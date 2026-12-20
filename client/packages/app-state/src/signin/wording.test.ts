@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { appRequest } from "./appRequest.ts";
 import {
-  appRequest,
   deviceSubtitle,
   issuerProblem,
   linkToken,

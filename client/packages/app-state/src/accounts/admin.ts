@@ -91,7 +91,8 @@ export function accountQuota(artifacts: string, mb: string): AccountQuotaInput |
   // MB may be a decimal (1.2 MB); it is stored as whole bytes. Dividing a byte count by 2^20 and multiplying back is
   // exact, so rounding never changes a limit read from the server.
   const max_bytes = Number.isFinite(megs) ? Math.round(megs * 1024 * 1024) : NaN;
-  if (!artifacts.trim() || !mb.trim() || megs < 0 || ![max_artifacts, max_bytes].every((n) => Number.isSafeInteger(n) && n >= 0)) return null;
+  if (!artifacts.trim() || !mb.trim() || megs < 0 || ![max_artifacts, max_bytes].every((n) => Number.isSafeInteger(n) && n >= 0))
+    return null;
   return { max_artifacts, max_bytes };
 }
 

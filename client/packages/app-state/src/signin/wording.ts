@@ -99,11 +99,3 @@ export function linkToken(hash: string): string | undefined {
   const t = new URLSearchParams(hash.replace(/^#/, "")).get("token");
   return t || undefined;
 }
-
-/** An app waiting for this sign-in: from ?app_challenge=…&app_redirect=… */
-export function appRequest(search: string): { challenge: string; redirect: string } | undefined {
-  const q = new URLSearchParams(search);
-  const challenge = q.get("app_challenge");
-  const redirect = q.get("app_redirect");
-  return challenge && redirect ? { challenge, redirect } : undefined;
-}

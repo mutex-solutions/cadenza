@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { NO_FILTERS, type TokenShelf } from "@cadenza/app-state";
 import { SourceRegistry, sourceFilters, statusOf, CALLBACK_PATH } from "./registry.ts";
+import { finishSignIn } from "./finish.ts";
 
 interface Sent {
   url: string;
   auth: string | null;
   body: unknown;
+  redirect?: RequestRedirect;
 }
 
 const A = "https://a.example";
@@ -20,7 +22,7 @@ function servers(opts: { down?: Set<string>; needs?: Record<string, number> } = 
     const url = new URL(String(input));
     const auth = new Headers(init.headers).get("Authorization");
     const body = typeof init.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
-    sent.push({ url: url.href, auth, body });
+    sent.push({ url: url.href, auth, body, redirect: init.redirect });
     if (opts.down?.has(url.origin)) throw new TypeError("Failed to fetch");
     const host = url.hostname.split(".")[0] ?? "";
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
@@ -64,6 +66,7 @@ function registry(net = servers(), s = shelf()) {
     crypto,
     pollMs: 60_000,
   });
+  r.setAccount("o_1");
   return { r, opened, net, shelf: s };
 }
 
@@ -73,8 +76,131 @@ async function signIn(r: SourceRegistry, opened: string[], id: string) {
   const u = new URL(opened[opened.length - 1] ?? "");
   const back = new URL(u.searchParams.get("app_redirect") ?? "");
   back.searchParams.set("code", `code-${id}`);
-  return r.finishSignIn(back.href, "Cadenza web");
+  return finishSignIn(r, back.href, "Cadenza web", "o_1");
 }
+
+/** Starts a sign-in and returns the address the source sends the browser back to. */
+async function started(r: SourceRegistry, opened: string[], id: string) {
+  await r.signIn(id);
+  const back = new URL(new URL(opened[opened.length - 1] ?? "").searchParams.get("app_redirect") ?? "");
+  back.searchParams.set("code", `code-${id}`);
+  return back.href;
+}
+
+describe("SourceRegistry: sign-ins belong to one home account (review of #214)", () => {
+  it("won't redeem a sign-in started by another home account, nor keep the old account's list", async () => {
+    const { r, opened, net, shelf: s } = registry();
+    r.setEnabled(true);
+    r.add(A);
+    const back = await started(r, opened, "a.example");
+    await expect(finishSignIn(r, back, "x", "o_2")).rejects.toThrow(/someone else/);
+    expect(net.sent.some((c) => c.url.endsWith("/v1/auth/app/token"))).toBe(false);
+    expect(s.data.has("cadenza.source-token.a.example")).toBe(false);
+    expect(s.data.has("cadenza.sources")).toBe(false);
+    expect(r.getState().sources).toEqual([]);
+  });
+
+  it("won't redeem while web sources are off, and a sign-in is used once", async () => {
+    const { r, opened, net } = registry();
+    r.setEnabled(true);
+    r.add(A);
+    const back = await started(r, opened, "a.example");
+    r.setEnabled(false);
+    await expect(finishSignIn(r, back, "x", "o_1")).rejects.toThrow();
+    r.setEnabled(true);
+    await expect(finishSignIn(r, back, "x", "o_1")).rejects.toThrow(/expired/);
+    expect(net.sent.some((c) => c.url.endsWith("/v1/auth/app/token"))).toBe(false);
+  });
+
+  it("drops a sign-in older than ten minutes", async () => {
+    let now = 1_000_000;
+    const s = shelf();
+    const net = servers();
+    const opened: string[] = [];
+    const r = new SourceRegistry({
+      shelf: s,
+      fetch: net.fetch,
+      assign: (u) => opened.push(u),
+      origin: HOME,
+      crypto,
+      pollMs: 60_000,
+      now: () => now,
+    });
+    r.setAccount("o_1");
+    r.setEnabled(true);
+    r.add(A);
+    const back = await started(r, opened, "a.example");
+    now += 11 * 60_000;
+    await expect(finishSignIn(r, back, "x", "o_1")).rejects.toThrow(/expired/);
+  });
+
+  it("signing out of home forgets every source token, even one missing from the list, and tells the sources", async () => {
+    const data = new Map<string, string>();
+    const store = {
+      data,
+      get length() {
+        return data.size;
+      },
+      key: (i: number) => [...data.keys()][i] ?? null,
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    };
+    const { r, opened, net } = registry(servers(), store);
+    r.setEnabled(true);
+    r.add(A);
+    await signIn(r, opened, "a.example");
+    r.start();
+    data.set("cadenza.source-token.orphan.example", "r");
+    await r.scope("a.example")?.library.reload();
+    r.resetSession();
+    expect([...data.keys()].filter((k) => k.startsWith("cadenza.source-token."))).toEqual([]);
+    const out = net.sent.find((c) => c.url === `${A}/v1/auth/logout`);
+    expect(out?.auth?.startsWith("Bearer a-access-")).toBe(true);
+    // The same account keeps its list; another one starts empty.
+    r.setAccount("o_1");
+    expect(r.getState().sources.map((v) => v.source.id)).toEqual(["a.example"]);
+    r.setAccount("o_2");
+    expect(r.getState().sources).toEqual([]);
+  });
+
+  it("loads no plain-http or path address from storage, and a re-added server starts signed out", () => {
+    const s = shelf();
+    s.data.set(
+      "cadenza.sources",
+      JSON.stringify([
+        { id: "plain.example", url: "http://plain.example", name: "Plain", addedAt: 1 },
+        { id: "a.example", url: A, name: "A", addedAt: 1 },
+      ]),
+    );
+    const { r } = registry(servers(), s);
+    r.setEnabled(true);
+    expect(r.getState().sources.map((v) => v.source.id)).toEqual(["a.example"]);
+    s.data.set("cadenza.source-token.b.example", "stale");
+    expect(r.add(B).ok).toBe(true);
+    expect(s.data.has("cadenza.source-token.b.example")).toBe(false);
+  });
+});
+
+describe("SourceRegistry: a search goes only to the sources shown (review of #214)", () => {
+  it("with one source picked, the others never get the search; All sends it to every one", async () => {
+    const net = servers();
+    const { r, opened } = registry(net);
+    r.setEnabled(true);
+    r.add(A);
+    r.add(B);
+    await signIn(r, opened, "a.example");
+    await signIn(r, opened, "b.example");
+    r.start();
+    r.setOnly("a.example");
+    r.follow({ ...NO_FILTERS, q: "secret" }, "machine");
+    const searched = (origin: string) => net.sent.some((c) => c.url.startsWith(`${origin}/v1/library`) && c.url.includes("secret"));
+    await vi.waitFor(() => expect(searched(A)).toBe(true));
+    expect(searched(B)).toBe(false);
+    r.setOnly(null);
+    await vi.waitFor(() => expect(searched(B)).toBe(true));
+  });
+});
 
 describe("SourceRegistry", () => {
   it("adds a server, refuses itself and duplicates, and keeps nothing when web sources are off", () => {
@@ -99,6 +225,7 @@ describe("SourceRegistry", () => {
     const redeem = net.sent.find((c) => c.url === `${A}/v1/auth/app/token`);
     expect(redeem?.body).toMatchObject({ grant: "authorization_code", code: "code-a.example", device_name: "Cadenza web" });
     expect((redeem?.body as { verifier: string }).verifier).toHaveLength(43);
+    expect(redeem?.redirect).toBe("error");
     expect(s.data.get("cadenza.source-token.a.example")).toBe("a-refresh-1");
     expect(s.data.has("cadenza.source-pending")).toBe(false);
     expect([...s.data.values()].some((v) => v.includes("access"))).toBe(false);
@@ -112,7 +239,7 @@ describe("SourceRegistry", () => {
     const back = new URL(new URL(opened[0] ?? "").searchParams.get("app_redirect") ?? "");
     back.searchParams.set("state", "forged");
     back.searchParams.set("code", "c");
-    await expect(r.finishSignIn(back.href, "x")).rejects.toThrow("didn't come from this app");
+    await expect(finishSignIn(r, back.href, "x", "o_1")).rejects.toThrow("didn't come from this app");
   });
 
   it("never sends one source's token to another, and one source down leaves the others working", async () => {

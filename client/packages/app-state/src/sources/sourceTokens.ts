@@ -45,8 +45,8 @@ export class SourceTokens {
   private readonly fetchFn: typeof fetch;
   private readonly exclusive: NonNullable<SourceTokensOptions["exclusive"]>;
   private readonly now: () => number;
-  /** The access tokens, in memory only. */
-  private readonly access = new Map<string, { token: string; expiresAt: number }>();
+  /** The access tokens, in memory only, each with the refresh token it came with. */
+  private readonly access = new Map<string, { token: string; expiresAt: number; refresh: string }>();
   /** A refresh running for a source, so calls at the same moment share it. */
   private readonly pending = new Map<string, Promise<void>>();
   private readonly listeners = new Set<(id: string) => void>();
@@ -85,7 +85,7 @@ export class SourceTokens {
   set(id: string, t: Tokens): void {
     const was = this.signedIn(id);
     this.shelf.setItem(KEY_PREFIX + id, t.refresh);
-    this.access.set(id, { token: t.access, expiresAt: t.expiresAt });
+    this.access.set(id, { token: t.access, expiresAt: t.expiresAt, refresh: t.refresh });
     if (!was) this.changed(id);
   }
 
@@ -101,21 +101,44 @@ export class SourceTokens {
     if (was) this.changed(id);
   }
 
-  /** clearAll forgets every source's tokens, e.g. when the server turns web sources off. */
+  /**
+   * clearAll forgets every source's tokens, e.g. when the server turns web
+   * sources off or the home account signs out: the ids given, the ones held in
+   * memory, and every token key on the shelf when it can list its keys (Web
+   * Storage), so a token for a source missing from the list never survives.
+   */
   clearAll(ids: readonly string[]): void {
-    for (const id of ids) this.clear(id);
+    const all = new Set([...ids, ...this.access.keys()]);
+    const shelf = this.shelf as TokenShelf & { length?: number; key?: (i: number) => string | null };
+    try {
+      if (typeof shelf.length === "number" && typeof shelf.key === "function") {
+        for (let i = 0; i < shelf.length; i++) {
+          const k = shelf.key(i);
+          if (k?.startsWith(KEY_PREFIX)) all.add(k.slice(KEY_PREFIX.length));
+        }
+      }
+    } catch {
+      /* storage blocked: nothing kept */
+    }
+    for (const id of all) this.clear(id);
   }
 
   /** token is the source's access token now, or null. */
   token(id: string): string | null {
-    return this.access.get(id)?.token ?? null;
+    const a = this.access.get(id);
+    // Another tab signed out, in again, or rotated the shared refresh token: this access token is someone else's past.
+    if (a && a.refresh !== this.refreshToken(id)) {
+      this.access.delete(id);
+      return null;
+    }
+    return a?.token ?? null;
   }
 
   /** fresh refreshes the source's access token when it is missing or about to expire. */
   private async fresh(id: string, origin: string): Promise<void> {
     const refresh = this.refreshToken(id);
     if (!refresh) return;
-    const a = this.access.get(id);
+    const a = this.token(id) ? this.access.get(id) : undefined;
     if (a && !needsRefresh({ access: a.token, refresh, expiresAt: a.expiresAt }, this.now())) return;
     let p = this.pending.get(id);
     if (!p) {

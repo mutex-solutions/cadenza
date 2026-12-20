@@ -18,7 +18,7 @@ import { QuotaDialog } from "./QuotaDialog.tsx";
 import { useServices } from "../../app/services.tsx";
 
 /** The server's 403 when deleting needs a sign-in from the last 10 minutes (as the phone's self-delete matches it). */
-export function needsFreshSignIn(e: unknown): boolean {
+function needsFreshSignIn(e: unknown): boolean {
   return e instanceof ApiError && e.status === 403 && /sign-in from the last/i.test(e.message);
 }
 

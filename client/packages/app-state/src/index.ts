@@ -140,8 +140,8 @@ export {
   usageLabel,
 } from "./accounts/admin.ts";
 export type { AdminSection, AdminUser } from "./accounts/admin.ts";
+export { appRequest } from "./signin/appRequest.ts";
 export {
-  appRequest,
   deviceSubtitle,
   issuerProblem,
   linkToken,

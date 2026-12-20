@@ -140,4 +140,32 @@ describe("SourceTokens", () => {
     t.clearAll(["a", "b"]);
     expect(s.data.size).toBe(0);
   });
+
+  it("clearAll also sweeps token keys for sources it wasn't told about (review of #214)", () => {
+    const data = new Map<string, string>([
+      ["cadenza.source-token.orphan.example", "r"],
+      ["cadenza.sources", "[]"],
+    ]);
+    const store = {
+      get length() {
+        return data.size;
+      },
+      key: (i: number) => [...data.keys()][i] ?? null,
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    };
+    const t = new SourceTokens({ shelf: store, fetch: net().fetch });
+    t.clearAll([]);
+    expect([...data.keys()]).toEqual(["cadenza.sources"]);
+  });
+
+  it("drops an access token once another tab changes the refresh token it came with (review of #214)", () => {
+    const s = shelf();
+    const t = new SourceTokens({ shelf: s, fetch: net().fetch });
+    t.set("a", { access: "old-access", refresh: "r1", expiresAt: 9e12 });
+    expect(t.token("a")).toBe("old-access");
+    s.setItem("cadenza.source-token.a", "r2");
+    expect(t.token("a")).toBeNull();
+  });
 });

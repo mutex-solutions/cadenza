@@ -9,10 +9,8 @@ import {
   addSource,
   checkServerUrl,
   createPkce,
-  exchangeCode,
   LibraryStore,
   parseSources,
-  readSignInReturn,
   removeSource,
   renameSource,
   serializeSources,
@@ -35,6 +33,26 @@ const PENDING_KEY = "cadenza.source-pending";
 /** The page on this web app that takes a source's sign-in back. */
 export const CALLBACK_PATH = "/sources/callback";
 const HOME_NAME_KEY = "cadenza.source-home";
+/** The home account the list and tokens belong to: another account signing in here starts empty. */
+const ACCOUNT_KEY = "cadenza.source-account";
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * A source address this web app talks to: a server root over https (http only
+ * on this computer), never this server itself. checkServerUrl's own form has
+ * no query, fragment or user.
+ */
+function allowedUrl(url: string, home: readonly string[]): boolean {
+  const checked = checkServerUrl(url);
+  const u = new URL(checked.ok ? url : "x:");
+  return (
+    checked.ok &&
+    checked.url === url &&
+    !home.includes(sourceId(url)) &&
+    u.pathname === "/" &&
+    (u.protocol === "https:" || LOOPBACK.has(u.hostname))
+  );
+}
 
 /** How a source is doing, for its band and its row in the sidebar. */
 export type SourceStatus = "signed-out" | "loading" | "ok" | "offline";
@@ -101,21 +119,14 @@ const webCrypto = {
   sha256: async (d: Uint8Array) => new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", Uint8Array.from(d))),
 };
 
-interface Pending {
+/** A sign-in on its way, bound to the source's address and the home account that started it (finish.ts redeems it). */
+export interface Pending {
   id: string;
+  url: string;
   verifier: string;
   state: string;
-}
-
-function readPending(shelf: TokenShelf): Pending | null {
-  try {
-    const v = JSON.parse(shelf.getItem(PENDING_KEY) ?? "null") as Partial<Pending> | null;
-    return v && typeof v.id === "string" && typeof v.verifier === "string" && typeof v.state === "string"
-      ? { id: v.id, verifier: v.verifier, state: v.state }
-      : null;
-  } catch {
-    return null;
-  }
+  account: string;
+  at: number;
 }
 
 /**
@@ -137,7 +148,7 @@ export function statusOf(signedIn: boolean, s: LibraryState): SourceStatus {
 export class SourceRegistry {
   readonly tokens: SourceTokens;
   private readonly d: RegistryDeps;
-  private readonly now: () => number;
+  readonly now: () => number;
   private list: Source[];
   private readonly scopes = new Map<string, SourceScope>();
   private readonly lastOk = new Map<string, number>();
@@ -150,6 +161,8 @@ export class SourceRegistry {
   private readonly modes = new Map<string, string>();
   private homeMode = "";
   private homeName = "Home";
+  /** The signed-in home account (Me.owner_id), "" while unknown or signed out. */
+  private account = "";
   private session = "";
   private groupBy: GroupBy = "machine";
   private readonly tab: TokenShelf;
@@ -172,13 +185,15 @@ export class SourceRegistry {
 
   getState = (): SourcesState => this.state;
 
+  private homeIds(): string[] {
+    return ["home", sourceId(this.d.origin), sourceId(this.d.homeApi || this.d.origin)];
+  }
+
   private readList(): Source[] {
     try {
       this.homeName = this.d.shelf.getItem(HOME_NAME_KEY) || "Home";
-      return parseSources(this.d.shelf.getItem(LIST_KEY)).filter((s) => {
-        const checked = checkServerUrl(s.url);
-        return checked.ok && checked.url === s.url && s.id === sourceId(s.url) && s.id !== "home";
-      });
+      const home = this.homeIds();
+      return parseSources(this.d.shelf.getItem(LIST_KEY)).filter((s) => s.id === sourceId(s.url) && allowedUrl(s.url, home));
     } catch {
       return [];
     }
@@ -202,11 +217,7 @@ export class SourceRegistry {
     if (!on) {
       for (const id of [...this.scopes.keys()]) this.dropScope(id);
       this.tokens.clearAll(this.list.map((s) => s.id));
-      try {
-        this.tab.removeItem(PENDING_KEY);
-      } catch {
-        /* nothing kept */
-      }
+      this.clearPending();
       this.adding = false;
       this.session = "";
       this.only = null;
@@ -214,11 +225,78 @@ export class SourceRegistry {
     this.publish();
   }
 
-  /** A different home account must never inherit the previous account's sign-ins. */
+  /**
+   * setAccount follows the signed-in home account. Another account than the
+   * one the list was made by starts with no sources, names or tokens: it never
+   * sees the previous account's servers or uses its sign-ins.
+   */
+  setAccount(account: string): void {
+    if (!account) return;
+    let owner: string | null = null;
+    try {
+      owner = this.d.shelf.getItem(ACCOUNT_KEY);
+    } catch {
+      /* storage blocked */
+    }
+    if (owner !== account) {
+      if (owner) this.forgetDevice();
+      try {
+        this.d.shelf.setItem(ACCOUNT_KEY, account);
+      } catch {
+        /* storage blocked: the list lasts until the page reloads */
+      }
+    }
+    this.account = account;
+    this.publish();
+  }
+
+  /** Drops every source, name, token and sign-in on its way from this device. */
+  private forgetDevice(): void {
+    for (const id of [...this.scopes.keys()]) this.dropScope(id);
+    this.tokens.clearAll(this.list.map((s) => s.id));
+    this.list = [];
+    this.homeName = "Home";
+    for (const k of [LIST_KEY, HOME_NAME_KEY]) {
+      try {
+        this.d.shelf.removeItem(k);
+      } catch {
+        /* nothing kept */
+      }
+    }
+    this.clearPending();
+    this.only = null;
+  }
+
+  private clearPending(): void {
+    try {
+      this.tab.removeItem(PENDING_KEY);
+    } catch {
+      /* nothing kept */
+    }
+  }
+
+  /**
+   * The home account signed out: every source's sign-in ends here (and, best
+   * effort, on the source), so a different home account never inherits them.
+   * The list stays for the same account; another one starts empty (setAccount).
+   */
   resetSession(): void {
+    // Best effort, with each token as it is now: the tokens here are gone before any answer.
+    for (const [id, sc] of this.scopes) {
+      const token = this.tokens.token(id);
+      if (!token) continue;
+      void this.d
+        .fetch(`${sourceApiUrl(sc.source.url)}/v1/auth/logout`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          keepalive: true,
+        })
+        .catch(() => undefined);
+    }
     this.stop();
     this.tokens.clearAll(this.list.map((s) => s.id));
-    this.tab.removeItem(PENDING_KEY);
+    this.clearPending();
+    this.account = "";
     this.only = null;
     this.session = "";
     this.adding = false;
@@ -250,7 +328,10 @@ export class SourceRegistry {
     return this.list.find((s) => s.id === id);
   }
 
-  /** follow applies the home library's search and chips to every source. */
+  /**
+   * follow applies the home library's search and chips to the sources shown:
+   * with one source picked, the others never get the search (review of #214).
+   */
   follow(f: LibraryFilters, groupBy: GroupBy): void {
     if (this.groupBy !== groupBy) {
       this.groupBy = groupBy;
@@ -260,8 +341,15 @@ export class SourceRegistry {
     const next = sourceFilters(f);
     if (this.filters && JSON.stringify(this.filters) === JSON.stringify(next)) return;
     this.filters = next;
+    this.pushFilters();
+  }
+
+  private pushFilters(): void {
+    const f = this.filters;
+    if (!f) return;
     for (const sc of this.scopes.values()) {
-      sc.library.setFilters(this.only === sc.source.id ? { ...next, session: this.session } : next);
+      if (this.only && this.only !== sc.source.id) continue;
+      sc.library.setFilters(this.only ? { ...f, session: this.session } : f);
     }
   }
 
@@ -280,6 +368,8 @@ export class SourceRegistry {
     this.session = session;
     if (oldSession && prev && prev !== id) this.scope(prev)?.library.setFilters((f) => ({ ...f, session: "" }));
     if (id && (session || oldSession)) this.scope(id)?.library.setFilters((f) => ({ ...f, session }));
+    // The sources now shown catch up with the search they didn't get while hidden.
+    if (!id || id !== prev) this.pushFilters();
     this.publish();
   }
 
@@ -289,15 +379,15 @@ export class SourceRegistry {
     const r = addSource(this.list, url, this.now());
     if (!r.ok) return r;
     const { id, url: address } = r.source;
-    if (id === "home" || id === sourceId(this.d.origin) || id === sourceId(this.d.homeApi || this.d.origin)) {
+    if (this.homeIds().includes(id)) {
       return { ok: false, error: "That's this server." };
     }
     const u = new URL(address);
     if (u.pathname !== "/") return { ok: false, error: "Enter the server address without a path." };
-    if (u.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) {
-      return { ok: false, error: "Use an https:// address for this server." };
-    }
+    if (!allowedUrl(address, this.homeIds())) return { ok: false, error: "Use an https:// address for this server." };
     if (this.nameTaken(id, r.source.name)) r.source.name = id;
+    // A newly added server starts signed out, whatever an older entry left behind.
+    this.tokens.clear(id);
     this.list = r.list;
     this.saveList();
     this.publish();
@@ -326,10 +416,10 @@ export class SourceRegistry {
   /** signIn opens the source's sign-in page; it comes back to CALLBACK_PATH with a code. */
   async signIn(id: string): Promise<void> {
     const s = this.source(id);
-    if (!s || !this.enabled) return;
+    if (!s || !this.enabled || !this.account) return;
     try {
       const p = await createPkce(this.d.crypto ?? webCrypto);
-      const pending: Pending = { id, verifier: p.verifier, state: p.state };
+      const pending: Pending = { id, url: s.url, verifier: p.verifier, state: p.state, account: this.account, at: this.now() };
       this.tab.setItem(PENDING_KEY, JSON.stringify(pending));
       this.d.assign(signInUrl(s.url, p, this.d.origin + CALLBACK_PATH));
     } catch {
@@ -337,22 +427,31 @@ export class SourceRegistry {
     }
   }
 
-  /**
-   * finishSignIn redeems the code the callback page got; it runs in the
-   * callback window. Returns the source's id, or throws why it failed.
-   */
-  async finishSignIn(returnUrl: string, deviceName: string): Promise<string> {
-    const pending = readPending(this.tab);
-    if (!pending) throw new Error("That sign-in has expired. Add the server again.");
-    const r = readSignInReturn(returnUrl, pending.state);
-    if (!r.ok) throw new Error(r.error);
-    const s = this.source(pending.id);
-    if (!s) throw new Error("That server isn't in your list any more.");
-    const tokens = await exchangeCode(this.d.fetch, sourceApiUrl(s.url), r.code, pending.verifier, deviceName);
-    this.tab.removeItem(PENDING_KEY);
-    if (!this.readList().some((v) => v.id === s.id && v.url === s.url)) throw new Error("That server was removed.");
-    this.tokens.set(s.id, tokens);
-    return s.id;
+  /** The sign-in on its way in this tab, used up as it is read (finish.ts). */
+  takePending(): unknown {
+    let raw: string | null = null;
+    try {
+      raw = this.tab.getItem(PENDING_KEY);
+    } catch {
+      /* storage blocked */
+    }
+    this.clearPending();
+    return raw;
+  }
+
+  /** The plain fetch, without any token. */
+  get fetch(): typeof fetch {
+    return this.d.fetch;
+  }
+
+  /** Whether the source is still in this device's list at this address. */
+  listed(id: string, url: string): boolean {
+    return this.readList().some((v) => v.id === id && v.url === url);
+  }
+
+  /** Whether web sources are on and this is still the signed-in home account. */
+  current(account: string): boolean {
+    return this.enabled && !!account && this.account === account;
   }
 
   /** signedInElsewhere picks up changes made in other tabs. */
@@ -367,7 +466,8 @@ export class SourceRegistry {
   /** signOut ends this device's sign-in to a source; the source stays in the list. */
   async signOut(id: string): Promise<void> {
     const sc = this.scopes.get(id);
-    if (sc) await sc.client.call("logout").catch(() => undefined);
+    // Tell the source, but never wait long: the token here goes either way.
+    if (sc) await Promise.race([sc.client.call("logout").catch(() => undefined), new Promise((ok) => setTimeout(ok, 3000))]);
     this.tokens.clear(id);
   }
 
@@ -418,7 +518,8 @@ export class SourceRegistry {
       },
       () => undefined,
     );
-    if (this.filters) library.setFilters({ ...this.filters, session: this.only === s.id ? this.session : "" });
+    if (this.filters && (!this.only || this.only === s.id))
+      library.setFilters({ ...this.filters, session: this.only === s.id ? this.session : "" });
     else void library.reload();
     void sync.start();
   }
