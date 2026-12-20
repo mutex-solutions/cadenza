@@ -33,7 +33,7 @@ export function PublishRequestCards({ artifactId, notify }: { artifactId: string
       decision === "allow"
         ? send
           ? `Allowed. Sent to ${r.to ?? "them"} as from you, sent by ${who}`
-          : `Allowed. Published to ${r.host ?? "the share host"}`
+          : `Allowed. Published to ${r.host ?? "the other source"}`
         : `Not ${send ? "sent" : "published"}. ${who} is told no`,
     );
     load();

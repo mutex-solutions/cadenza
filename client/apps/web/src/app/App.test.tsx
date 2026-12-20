@@ -341,6 +341,8 @@ describe("shell", () => {
     await waitFor(() => expect(document.title).toBe("(1) Checkout redesign · Cadenza"));
     act(() => navigate("/settings"));
     await waitFor(() => expect(document.title).toBe("(1) Settings · Cadenza"));
+    act(() => navigate("/admin"));
+    await waitFor(() => expect(document.title).toBe("(1) Admin · Cadenza"));
   });
 
   it("opens an artifact at /a/<id> beside the sidebar, and hides and shows the sidebar", async () => {

@@ -2,7 +2,7 @@
  * Welcome to Cadenza (the mock's welcomeSheet), on a web app that can show
  * other servers. This web app already comes from your server, so the first
  * step is pairing a CLI; signing in to Cadenza Hosted (never when the server
- * turned it off) and adding another server are the extras. Shown once;
+ * turned it off) and adding another source are the extras. Shown once;
  * Settings → Sources has "Show the welcome again".
  */
 import { HOSTED_LINK_HOST } from "@cadenza/app-state";
@@ -68,7 +68,7 @@ export default function WelcomeDialog() {
             sources.setAdding(true);
           }}
         >
-          Add another server
+          Add another source
         </button>
         <button type="button" className="linkbtn" onClick={close}>
           Do it later

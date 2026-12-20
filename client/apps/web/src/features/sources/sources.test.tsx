@@ -120,7 +120,7 @@ describe("several sources in the library", () => {
 });
 
 describe("Welcome to Cadenza", () => {
-  it("shows once on a fresh web app that can add servers, adds another server, and comes back from Settings", async () => {
+  it("shows once on a fresh web app that can add servers, adds another source, and comes back from Settings", async () => {
     const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([]) });
     act(() => {
       services.sources.setEnabled(true, "local");
@@ -136,11 +136,13 @@ describe("Welcome to Cadenza", () => {
     const welcome = await screen.findByRole("dialog", { name: "Welcome to Cadenza" });
     expect(within(welcome).queryByText(/Connect your server/)).toBeNull();
     expect(within(welcome).getByRole("button", { name: /Sign in to Cadenza Hosted/ })).toBeTruthy();
-    fireEvent.click(within(welcome).getByRole("button", { name: "Add another server" }));
+    fireEvent.click(within(welcome).getByRole("button", { name: "Add another source" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Welcome to Cadenza" })).toBeNull());
     expect(services.sources.getState().adding).toBe(true);
     act(() => services.sources.setAdding(false));
+    history.replaceState(null, "", "/settings");
     fireEvent.click(screen.getByRole("button", { name: "Show the welcome again" }));
+    expect(location.pathname).toBe("/");
     expect(await screen.findByRole("dialog", { name: "Welcome to Cadenza" })).toBeTruthy();
     services.sources.stop();
   });

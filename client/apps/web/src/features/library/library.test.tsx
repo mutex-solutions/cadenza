@@ -115,7 +115,9 @@ describe("full-page library", () => {
     renderWith(<LibraryPage />, services);
     const row = await screen.findByRole("link", { name: /^Checkout redesign/ });
     fireEvent.contextMenu(row);
-    expect(await screen.findByRole("menuitem", { name: "Copy id" })).toBeTruthy();
+    expect(await screen.findByRole("menuitem", { name: "Copy id for agents" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Share" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
   });
 
   it("stars a row from its ⋯ menu", async () => {
@@ -152,7 +154,7 @@ describe("full-page library", () => {
     expect(row.getAttribute("href")).toBe("https://home.example/s/slug-1");
     fireEvent.click(screen.getByRole("button", { name: "More for Onboarding flow" }));
     expect(screen.queryByRole("menuitem", { name: /Star/ })).toBeNull();
-    expect(await screen.findByRole("menuitem", { name: "Copy id" })).toBeTruthy();
+    expect(await screen.findByRole("menuitem", { name: "Copy id for agents" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
   });
 });
@@ -189,5 +191,6 @@ describe("empty states (U-39)", () => {
     renderWith(<LibraryPage />, services);
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
     expect(screen.getByText("cadenza post")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Pair a CLI" }).getAttribute("href")).toBe("/settings/clients?pair");
   });
 });

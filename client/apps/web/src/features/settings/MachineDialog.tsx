@@ -42,8 +42,8 @@ export function MachineDialog({ machine: m, store, state, say, onClose }: Props)
         )}
       </ul>
       <p className="set-never">
-        Revoking signs the session out and removes any access you gave it. Its artifacts stay in your library, and copies on share hosts
-        stay public.
+        Revoking signs the session out and removes any access you gave it. Its artifacts stay in your library, and public copies on other
+        sources stay public.
       </p>
       <MuteMachine machine={m} mute={muteFor("machine", m.id, state.mutes)} store={store} say={say} />
       {confirming ? (

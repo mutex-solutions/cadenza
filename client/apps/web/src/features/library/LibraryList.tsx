@@ -3,6 +3,7 @@ import { emptyText, isFiltered, type LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon } from "@cadenza/ui-web";
 import { foldedPref } from "../../app/prefs.ts";
+import { Link } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { DraftRow } from "./DraftRow.tsx";
 import { LibraryRow } from "./LibraryRow.tsx";
@@ -83,13 +84,14 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
         <div className="lib-empty">
           <b>Nothing here yet.</b>
           <span>
-            Agents add artifacts with <span className="mono">cadenza post</span>.
+            <Link to="/settings/clients?pair">Pair a CLI</Link>, then its agents add artifacts with{" "}
+            <span className="mono">cadenza post</span>.
           </span>
         </div>
       );
     // The mock's empty states: what was asked for, and where such things come from (U-39).
     const hint = f.q.trim()
-      ? "Search looks at titles, agents, machines and repos."
+      ? "Search looks at titles, agents, computers and repos."
       : f.need
         ? "Questions, approvals and access requests show up here."
         : f.who === "yours"

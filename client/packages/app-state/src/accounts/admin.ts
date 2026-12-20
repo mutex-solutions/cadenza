@@ -81,7 +81,7 @@ export function lastActiveLabel(ms: number | undefined, now = Date.now()): strin
 /** Counts and storage, never content: "12 artifacts · 4.2 MB · 1 machine". */
 export function usageLabel(u: Pick<AdminUser["usage"], "artifacts" | "bytes" | "machines">): string {
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
-  return [n(u.artifacts, "artifact", "artifacts"), megabytes(u.bytes), n(u.machines, "machine", "machines")].join(" · ");
+  return [n(u.artifacts, "artifact", "artifacts"), megabytes(u.bytes), n(u.machines, "CLI", "CLIs")].join(" · ");
 }
 
 /** The quota editor uses MB, but the server stores whole bytes. Never round an existing limit. */
