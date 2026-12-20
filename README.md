@@ -46,6 +46,26 @@ Gemini CLI to use Cadenza; in Claude Code you can instead run `/plugin install c
 Once v0.2.4 is released, use the image `ghcr.io/mutex-solutions/cadenza:v0.2.4` and
 `curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | CADENZA_VERSION=v0.2.4 sh`.
 
+## Install from a release
+
+```sh
+# The server: SQLite and files on disk, run as a user service (systemd or launchd).
+# Drop --yes to choose Postgres and S3 storage; --uninstall removes it.
+curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh -s -- --yes
+
+# The CLI, on each machine where agents work
+curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
+
+# Or with Homebrew
+brew install mutex-solutions/tap/cadenza mutex-solutions/tap/cadenza-server && brew services start cadenza-server
+
+# Or with Docker: SQLite, Postgres, and RustFS object storage in any mix
+git clone https://github.com/mutex-solutions/cadenza && cadenza/deploy/compose/up.sh postgres-rustfs
+```
+
+The server picks a free port on first start and prints its address and a QR code for your phone.
+[deploy/compose/README.md](deploy/compose/README.md) explains the Docker stacks.
+
 ## Documentation
 
 The user docs are at <https://mutex.solutions/docs/cadenza/>: the

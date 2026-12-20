@@ -95,6 +95,9 @@ jobs:
           MACOS_NOTARY_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           MACOS_NOTARY_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
 
+      # A multi-platform push needs the docker-container builder.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
@@ -129,9 +132,9 @@ jobs:
         with:
           context: .
           push: true
-          # linux/amd64 only: Dockerfile builds on the build platform and has no
-          # BUILDPLATFORM/TARGETARCH cross-compile support yet.
-          platforms: linux/amd64
+          # Go cross-compiles on the runner (BUILDPLATFORM/TARGETARCH in the
+          # Dockerfile), so arm64 needs no emulation.
+          platforms: linux/amd64,linux/arm64
           build-args: VERSION=${{ github.ref_name }}
           tags: ${{ steps.image.outputs.tags }}
 
@@ -160,7 +163,8 @@ jobs:
             curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${ver}/checksums.txt" -o /tmp/sums.txt && break
             sleep 5
           done
-          sh scripts/gen-formula.sh "$ver" /tmp/sums.txt > /tmp/cadenza.rb
+          sh scripts/gen-formula.sh "$ver" /tmp/sums.txt cadenza > /tmp/cadenza.rb
+          sh scripts/gen-formula.sh "$ver" /tmp/sums.txt cadenza-server > /tmp/cadenza-server.rb
 
           mkdir -p ~/.ssh
           printf '%s\n' "${TAP_DEPLOY_KEY}" > ~/.ssh/tap_deploy_key
@@ -171,12 +175,12 @@ jobs:
 
           git clone --quiet git@github.com:mutex-solutions/homebrew-tap.git /tmp/tap
           mkdir -p /tmp/tap/Formula
-          cp /tmp/cadenza.rb /tmp/tap/Formula/cadenza.rb
+          cp /tmp/cadenza.rb /tmp/cadenza-server.rb /tmp/tap/Formula/
           cd /tmp/tap
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # Stage first: plain `git diff` ignores a formula that is new to the tap.
-          git add Formula/cadenza.rb
+          git add Formula/cadenza.rb Formula/cadenza-server.rb
           if ! git diff --cached --quiet; then
             git commit -m "cadenza ${ver}"
             git push

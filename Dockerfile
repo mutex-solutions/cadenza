@@ -1,8 +1,11 @@
 # Cadenza server image. Build from the repository root:
 #   docker build -t cadenza .
 # The web app is built in the first stage and embedded in the binary.
+# Multi-arch: both build stages run on the build machine and Go cross-compiles
+# for TARGETARCH, so `docker buildx build --platform linux/amd64,linux/arm64`
+# needs no emulation.
 
-FROM node:24.23.0-alpine AS web
+FROM --platform=$BUILDPLATFORM node:24.23.0-alpine AS web
 WORKDIR /src/client
 RUN corepack enable
 COPY client/ ./
@@ -10,14 +13,16 @@ COPY client/ ./
 RUN pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build \
     && node tools/bundle-size/src/cli.ts prune apps/web/dist
 
-FROM golang:1.26.12-alpine AS server
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine AS server
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/client/apps/web/dist/ internal/adapters/webapp/dist/
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -tags nodynamic -ldflags "-s -w -X main.Version=${VERSION}" -o /cadenza-server ./cmd/cadenza-server
+ARG TARGETOS=linux
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -tags nodynamic -ldflags "-s -w -X main.Version=${VERSION}" -o /cadenza-server ./cmd/cadenza-server
 # An empty data folder owned by the distroless "nonroot" user (65532), so a
 # fresh volume mounted at /data is writable.
 RUN mkdir /data
@@ -29,4 +34,5 @@ ENV CADENZA_ADDR=:8080 CADENZA_DATA_DIR=/data
 VOLUME /data
 EXPOSE 8080
 USER nonroot
+HEALTHCHECK --interval=10s --timeout=6s --start-period=20s --retries=3 CMD ["/cadenza-server", "health"]
 ENTRYPOINT ["/cadenza-server"]
