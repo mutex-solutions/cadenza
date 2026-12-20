@@ -120,8 +120,11 @@ func keyRank(k string) int {
 
 func label(k string) string {
 	k = strings.ReplaceAll(k, "_", " ")
-	if k == "url" {
+	switch k {
+	case "url":
 		return "Open"
+	case "thread":
+		return "Artifact"
 	}
 	return strings.ToUpper(k[:1]) + k[1:]
 }

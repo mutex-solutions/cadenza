@@ -45,3 +45,11 @@ func TestHumanErrors(t *testing.T) {
 		t.Fatalf("stderr: %q", errOut.String())
 	}
 }
+
+func TestHumanCallsAThreadAnArtifact(t *testing.T) {
+	var b strings.Builder
+	_ = human(&b, map[string]any{"thread": "t_1", "post": "p_1"})
+	if !strings.Contains(b.String(), "Artifact") || strings.Contains(b.String(), "Thread") {
+		t.Fatalf("output:\n%s", b.String())
+	}
+}
