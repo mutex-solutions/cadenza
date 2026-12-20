@@ -2701,7 +2701,7 @@
         "shown_default": "stored setting, else from the addresses",
         "mode": "Both",
         "group": "Server and mode",
-        "description": "`local` or `public`. When set it wins and locks **Settings → Server mode**. Unset, the mode stored in Settings applies; without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. `local` refuses to start with a public address."
+        "description": "`local` or `public`. When set it wins and locks **Settings → Server admin → Server**. Unset, the mode stored in Settings applies; without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. `local` refuses to start with a public address."
       },
       {
         "name": "CADENZA_WEB_SOURCES",

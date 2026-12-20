@@ -49,7 +49,7 @@ var EnvVars = []EnvVar{
 		About: "The address and port the server listens on, e.g. `:8080`. Unset, the first start picks a free port between 20000 and 32767 " +
 			"and saves it in the data folder (`server.json`), and later starts reuse it; if it's taken, the server picks a new one and logs it."},
 	{Name: "CADENZA_MODE", Shown: "stored setting, else from the addresses", Mode: InAnyMode, Group: GroupServer,
-		About: "`local` or `public`. When set it wins and locks **Settings → Server mode**. Unset, the mode stored in Settings applies; " +
+		About: "`local` or `public`. When set it wins and locks **Settings → Server admin → Server**. Unset, the mode stored in Settings applies; " +
 			"without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. " +
 			"`local` refuses to start with a public address."},
 	{Name: "CADENZA_WEB_SOURCES", Shown: "`on` in Local mode, `off` in Public mode", Mode: InAnyMode, Group: GroupServer,
