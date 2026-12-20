@@ -54,6 +54,17 @@ func Actions() []Action {
 
 // Unmeasured lists the spec endpoints the benchmark leaves out, and why.
 var Unmeasured = map[string]string{
+	"synced-settings":           "settings sync (round 1): a few small calls per client per change, measured with the sync load model",
+	"synced-settings-merge":     "settings sync (round 1): a few small calls per client per change, measured with the sync load model",
+	"synced-settings-clear":     "settings sync (round 1): a few small calls per client per change, measured with the sync load model",
+	"connection-start":          "connecting servers by code (round 1): once per connection, never on a hot path",
+	"connection-status":         "connecting servers by code (round 1): once per connection, never on a hot path",
+	"connection-request":        "connecting servers by code (round 1): once per connection, never on a hot path",
+	"connection-poll":           "connecting servers by code (round 1): once per connection, never on a hot path",
+	"connection-pending":        "connecting servers by code (round 1): once per connection, never on a hot path",
+	"connection-approve":        "connecting servers by code (round 1): once per connection, never on a hot path",
+	"connection-deny":           "connecting servers by code (round 1): once per connection, never on a hot path",
+	"share-host-here":           "connecting servers by code (round 1): once per connection, never on a hot path",
 	"hosts":                     "sharing (v0.2.2): measured once its load model exists",
 	"share":                     "sharing (v0.2.2): measured once its load model exists",
 	"share-hosts":               "sharing (v0.2.2): measured once its load model exists",
