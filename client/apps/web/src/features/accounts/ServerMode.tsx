@@ -4,8 +4,9 @@ import { Confirm, ErrorText, Segmented, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 const NOTES: Record<string, string> = {
-  local: "No login. Only this computer and your network can reach it. Public links go through a share host.",
-  public: "Login required. Serves public links and what you send to people.",
+  local:
+    "Only you, from this computer and your network. You sign in with the password on this server; phones, browsers and CLIs join when you approve them under Settings → Clients.",
+  public: "Accounts for several people. You invite them, and each signs in. Serves public links and what you send to people.",
 };
 
 const MODES = [
@@ -13,7 +14,7 @@ const MODES = [
   { value: "public", label: "Public" },
 ] as const;
 
-/** Local turns off sign-in, so ask before switching. CADENZA_MODE locks the choice. */
+/** Local keeps one person's space, so ask before switching. CADENZA_MODE locks the choice. */
 export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) {
   const { client } = useServices();
   const [mode, setMode] = useState<Mode | null>(null);
@@ -73,7 +74,10 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
           onClose={() => setConfirming(false)}
           onConfirm={() => change("local")}
         >
-          <p>Local mode turns off sign-in. Only this computer and your network can reach it. Public links go through a share host.</p>
+          <p>
+            Local mode is for you alone, from this computer and your network. Invites stop; phones, browsers and CLIs still join when you
+            approve them under Settings → Clients.
+          </p>
         </Confirm>
       )}
     </section>
