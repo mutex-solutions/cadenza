@@ -107,7 +107,11 @@ describe("app.config google services", () => {
   });
 
   it("adds the file CI wrote", () => {
-    const c = appConfig.withGoogleServices({ android: { package: "dev.cadenza.app" } }, { CADENZA_GOOGLE_SERVICES_FILE: "/tmp/g.json" }, () => true);
+    const c = appConfig.withGoogleServices(
+      { android: { package: "dev.cadenza.app" } },
+      { CADENZA_GOOGLE_SERVICES_FILE: "/tmp/g.json" },
+      () => true,
+    );
     expect(c.android).toEqual({ package: "dev.cadenza.app", googleServicesFile: "/tmp/g.json" });
   });
 

@@ -56,8 +56,7 @@ function withGoogleServices(config, env, exists = require("node:fs").existsSync)
   return { ...config, android: { ...config.android, googleServicesFile: file } };
 }
 
-module.exports = ({ config }) =>
-  withGoogleServices(withLinks(withVersion(config, process.env), process.env), process.env);
+module.exports = ({ config }) => withGoogleServices(withLinks(withVersion(config, process.env), process.env), process.env);
 module.exports.withVersion = withVersion;
 module.exports.withLinks = withLinks;
 module.exports.withGoogleServices = withGoogleServices;
