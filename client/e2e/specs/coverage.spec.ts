@@ -3,8 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { e2eDir } from "../src/paths.ts";
 
-// Every case of the test guide (design/test-guide.html), by group and spec
-// file. A case added to the guide is added here and to its spec.
+// Every case of the test guide, by group and spec file. A case added to the guide is added here and to its spec.
 const guide: Record<string, string[]> = {
   "library.spec.ts": [
     "lib-land",

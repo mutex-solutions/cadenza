@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../src/fixtures.ts";
 
-// Layout fixes from the v0.2.7 web QA (F-3, F-5, F-9): nothing scrolls the page sideways, Markdown tables are
-// tables, the options template stacks its cards at 390, and the sidebar's machine heading stays on one line.
+// Layout checks: nothing scrolls the page sideways, Markdown tables are tables, the options template
+// stacks its cards at 390, and the sidebar's machine heading stays on one line.
 
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 

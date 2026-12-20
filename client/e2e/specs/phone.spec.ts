@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, guideCase, manualCase, test } from "../src/fixtures.ts";
 
-// Test guide group "Phone and tablet" (design/test-guide.html), on the web
-// app at phone width with touch. The native app has its own e2e flow.
+// Test guide group "Phone and tablet", on the web app at phone width with
+// touch. The native app has its own e2e flow.
 
 test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
 

@@ -1,8 +1,8 @@
 import { expect, guideCase } from "../src/fixtures.ts";
 
-// Test guide group "Sources and copies" (design/test-guide.html). Cases
-// with a second source need a second server in the scenario (Mutex); the
-// one-source and filter cases run on Home alone.
+// Test guide group "Sources and copies". Cases with a second source need a
+// second server in the scenario (Mutex); the one-source and filter cases run
+// on Home alone.
 
 guideCase("src-bands", "Source bands", ["library", "sources"], async ({ app, page }) => {
   await app.gotoLibrary();

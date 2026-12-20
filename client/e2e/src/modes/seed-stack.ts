@@ -1,4 +1,4 @@
-// Seeds a running Cadenza stack (scripts/modes/*.sh) with the mock's
+// Seeds a running Cadenza stack (scripts/modes/*.sh) with the e2e
 // scenario through the real CLI and API: two paired machines, their agent
 // sessions' posts, questions and read requests, the owner's uploads and
 // canvases, and one shared (exported) artifact. Writes the ids to
@@ -32,7 +32,7 @@ async function main(): Promise<void> {
   );
 }
 
-/** Exports an artifact as a signed .cadenza file: the share someone else opens (R77). */
+/** Exports an artifact as a signed .cadenza file: the share someone else opens. */
 async function exportShare(url: string, token: string, id: string): Promise<void> {
   const res = await fetch(`${url}/api/v1/artifacts/${id}/export`, {
     method: "POST",

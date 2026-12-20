@@ -1,6 +1,6 @@
 import { expect, guideCase } from "../src/fixtures.ts";
 
-// Test guide group "Sharing" (design/test-guide.html).
+// Test guide group "Sharing".
 
 guideCase("sh-copy", "Public copy", ["artifact", "canvas", "sharing"], async ({ app }) => {
   await app.open("u1");
@@ -25,7 +25,6 @@ guideCase("sh-new", "Make something public", ["artifact", "sharing", "library"],
     .dialog(/^Share/)
     .getByRole("button", { name: /Publish a copy/ })
     .click();
-  // The copy's link sits in a copy-link field, with where the copy is stored above it.
   await expect(
     app
       .dialog(/^Share/)
@@ -39,7 +38,7 @@ guideCase("sh-new", "Make something public", ["artifact", "sharing", "library"],
 
 guideCase("sh-hosts", "Share hosts in Settings", ["settings", "sharing"], async ({ app, page }) => {
   await app.settings("sources");
-  // No host keys to paste (round 1): a source is connected by a code confirmed on it.
+  // No host keys to paste: a source is connected by a code confirmed on it.
   await expect(page.getByRole("button", { name: /Connect Cadenza Hosted/ })).toBeVisible();
   await page.getByRole("button", { name: "Connect another source" }).click();
   await expect(page.getByRole("form", { name: "Connect a source" }).getByRole("textbox", { name: "Address of the source" })).toBeVisible();

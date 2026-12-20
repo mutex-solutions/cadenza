@@ -1,6 +1,6 @@
 import { expect, guideCase } from "../src/fixtures.ts";
 
-// Test guide group "Settings" (design/test-guide.html).
+// Test guide group "Settings".
 
 guideCase("v6-device", "Connect a phone (Local mode)", ["settings", "devices"], async ({ app, page }) => {
   await app.settings("devices");
@@ -18,7 +18,6 @@ guideCase("v6-level-review", "Narrowing the level", ["settings"], async ({ app, 
   await expect(levels.getByRole("radio", { name: /Own work/ })).toBeChecked();
   await expect(page.getByText(/1 artifact is still readable through permissions you gave/)).toBeVisible();
   await page.getByRole("button", { name: "Review", exact: true }).click();
-  // The mock's "Still readable" sheet: what the permissions you gave keep readable.
   await expect(app.dialog("Still readable").getByRole("link", { name: "Checkout tests" })).toBeVisible();
   await app.dialog("Still readable").getByRole("button", { name: "Close" }).click();
   await levels.getByRole("radio", { name: /Same machine/ }).click();
@@ -139,7 +138,7 @@ guideCase("set-about", "About", ["settings", "library"], async ({ app, page }) =
   await expect(app.heading("About")).toBeVisible();
   await expect(page.getByText("Mutex Solutions").first()).toBeVisible();
   await expect(page.getByText(/Apache 2\.0/)).toBeVisible();
-  // The library has no footer, as in the mock (U-38): About in Settings is where the maker shows.
+  // The library has no footer: About in Settings is where the maker shows.
   await app.gotoLibrary();
   await expect(page.getByRole("contentinfo")).toHaveCount(0);
 });

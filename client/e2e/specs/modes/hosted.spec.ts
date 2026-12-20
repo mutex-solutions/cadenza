@@ -35,7 +35,7 @@ test("the signed-in web app on its own host makes changes", async ({ app, page }
 });
 
 // A change from the web host passes the API's origin check because the
-// check accepts CADENZA_WEB_URL's origin (#74).
+// check accepts CADENZA_WEB_URL's origin.
 test("anyone can send a report from the web host; the owner sees it", async ({ browser, cadenza }) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
   const details = `e2e report ${Date.now()}`;

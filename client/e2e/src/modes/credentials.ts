@@ -15,7 +15,6 @@ function parseCredentials(text: string): Record<string, string> {
   return out;
 }
 
-/** Reads and parses a credentials file. */
 export function readCredentials(path: string): Record<string, string> {
   return parseCredentials(readFileSync(path, "utf8"));
 }

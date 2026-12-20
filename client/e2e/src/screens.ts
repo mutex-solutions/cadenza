@@ -5,13 +5,13 @@
  * fix the locators in src/app.ts until its cases pass.
  */
 const screens = {
-  /** Full-page library, sidebar, filters, groups, row menus, routes (build/web-shell-library). */
+  /** Full-page library, sidebar, filters, groups, row menus, routes. */
   library: true,
-  /** Artifact page: header path, ⋯ menu, question and review cards, Share, Who can read (build/web-artifact). */
+  /** Artifact page: header path, ⋯ menu, question and review cards, Share, Who can read. */
   artifact: true,
   /** Canvas editor, drop and paste uploads, rename, unpublish, delete (owner artifacts in the web app). */
   canvas: true,
-  /** v0.2 Settings: access levels, permissions review, machines, requests, notifications, about (build/web-settings). */
+  /** v0.2 Settings: access levels, permissions review, machines, requests, notifications, about. */
   settings: true,
   /** Public copies and share hosts (v0.2.2). */
   sharing: true,

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, guideCase } from "../src/fixtures.ts";
 
-// Test guide group "Look" (design/test-guide.html).
+// Test guide group "Look".
 
 /** WCAG contrast ratio of the body text against its background. */
 function bodyContrast(page: Page): Promise<number> {
