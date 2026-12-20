@@ -73,7 +73,10 @@ type Config struct {
 	// on this computer, for tests and trials; share hosts are otherwise
 	// reached only on public addresses. Never in production.
 	ShareHostsLoopback bool
-	Accounts           AccountsConfig // the mode, email and limits
+	// HostedOff (CADENZA_HOSTED=off) removes Cadenza Hosted from this
+	// server's apps, for companies that want no outside service named.
+	HostedOff bool
+	Accounts  AccountsConfig // the mode, email and limits
 	// AgentWritesPerMinute limits each agent session's writes: 0 is the
 	// default (600), below 0 none. No variable sets it: only cadenza-bench
 	// turns it off on its throwaway server, to measure writes.
@@ -142,6 +145,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		SSOAllowHTTP:       get("CADENZA_SSO_ALLOW_HTTP") == "1",
 		SSOAllowLoopback:   get("CADENZA_SSO_ALLOW_LOOPBACK") == "1",
 		ShareHostsLoopback: get("CADENZA_SHARE_HOSTS_LOOPBACK") == "1",
+		HostedOff:          get("CADENZA_HOSTED") == "off",
 		MetricsToken:       get("CADENZA_METRICS_TOKEN"),
 		LogFormat:          get("CADENZA_LOG_FORMAT"),
 		LogLevel:           get("CADENZA_LOG_LEVEL"),

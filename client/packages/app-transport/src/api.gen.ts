@@ -1571,6 +1571,7 @@ export interface Version {
   owner_unclaimed?: boolean;
   signup: string;
   web_sources: boolean;
+  hosted_off?: boolean;
   turnstile_site_key?: string;
   mode: string;
   addresses?: ServerAddress[];

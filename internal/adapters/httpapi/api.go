@@ -80,6 +80,8 @@ type Deps struct {
 	// WebSources lets this server's own web app add other servers as sources
 	// (Version.WebSources).
 	WebSources bool
+	// HostedOff hides Cadenza Hosted from this server's apps (Version.HostedOff).
+	HostedOff bool
 	// Human checks the web app's public forms (Cloudflare Turnstile); nil
 	// or a check with no site key is off.
 	Human HumanCheck

@@ -141,6 +141,9 @@ type Version struct {
 	// servers as sources (CADENZA_WEB_SOURCES); other apps can always add
 	// this one.
 	WebSources bool `json:"web_sources"`
+	// HostedOff is true when the operator turned Cadenza Hosted off
+	// (CADENZA_HOSTED=off): the apps then never offer or mention it.
+	HostedOff bool `json:"hosted_off,omitempty"`
 	// TurnstileSiteKey is set when the web app's public forms (email-link,
 	// setup-email, report) need a Cloudflare Turnstile token: the widget's
 	// public site key. Requests from the phone app (app_key) need none.

@@ -62,7 +62,7 @@ export default function SettingsPage({ params }: RouteProps) {
         {!state.loaded && <p className="set-hint loading">Loading…</p>}
         <StyleSection />
         <TextSizeSection />
-        <SourcesSection>
+        <SourcesSection hosted={!version?.hosted_off}>
           <SourcesSettings />
         </SourcesSection>
         {show?.signin && <SigninSettings passkeys={show.passkeys} />}

@@ -43,6 +43,8 @@ type Settings struct {
 	TrustedProxies []netip.Prefix
 	// WebSources lets this server's own web app add other servers.
 	WebSources bool
+	// HostedOff hides Cadenza Hosted (CADENZA_HOSTED=off).
+	HostedOff bool
 	// ShareHosts are the hosts this server's links use.
 	ShareHosts []string
 	// PushApps is set when the server can notify the phone apps.

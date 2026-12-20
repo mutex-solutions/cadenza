@@ -91,3 +91,38 @@
   padding: 0.5rem 0.625rem;
   resize: vertical;
 }
+
+/* Connecting a source by code, and the page that confirms it. */
+.set-connect {
+  display: block;
+}
+.set-connect-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.connect-page {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 48px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.connect-page h1 {
+  margin: 0;
+  font-size: 22px;
+}
+.connect-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+.connect-facts dt {
+  color: var(--muted, inherit);
+}
+.connect-facts dd {
+  margin: 0;
+}

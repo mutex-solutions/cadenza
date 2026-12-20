@@ -117,8 +117,14 @@ func TestCloudAgentFlow(t *testing.T) {
 	}
 	owner2, _ := e.Owner(t)
 	threads, _ := e.Library.Inbox(context.Background(), owner2, false)
-	v, _ := e.Library.ThreadView(context.Background(), owner2, threads.Threads[0].ID)
-	if !v.Replies[0].Delivered {
+	// A standalone ask is its own decision artifact: find the one answered.
+	var v library.ThreadView
+	for _, th := range threads.Threads {
+		if tv, _ := e.Library.ThreadView(context.Background(), owner2, th.ID); len(tv.Replies) > 0 {
+			v = tv
+		}
+	}
+	if len(v.Replies) == 0 || !v.Replies[0].Delivered {
 		t.Fatal("the answer must show as delivered after wait returned it")
 	}
 	if out, isErr = call(t, cs, "done", map[string]any{}); isErr {

@@ -149,6 +149,9 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_SSO_ALLOW_LOOPBACK", Mode: InPublicMode, Group: GroupSignIn,
 		About: "`1` lets the company sign-in provider be on this computer, for tests and trials. " +
 			"Providers are otherwise reached only on public addresses. Never in production."},
+	{Name: "CADENZA_HOSTED", Shown: "on", Mode: InAnyMode, Group: GroupHosted,
+		About: "`off` removes Cadenza Hosted (cadenza.mutex.solutions) from this server's web app and from phones connected to it: " +
+			"no Connect button, no suggestion, no mention. Connecting other Public sources still works."},
 	{Name: "CADENZA_SHARE_HOSTS_LOOPBACK", Mode: InAnyMode, Group: GroupSignIn,
 		About: "`1` lets share hosts be on this computer, for tests and trials. " +
 			"Share hosts are otherwise reached only on public addresses. Never in production."},
