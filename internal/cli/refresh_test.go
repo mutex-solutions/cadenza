@@ -59,7 +59,7 @@ func TestUpgradeRefreshesInstalledCopiesOnce(t *testing.T) {
 }
 
 // `cadenza upgrade` runs the new binary's version to probe it; that run must
-// leave the guides alone, so a rollback finds them as they were (review of #42).
+// leave the guides alone, so a rollback finds them as they were.
 func TestTheUpgradeProbeLeavesGuidesAlone(t *testing.T) {
 	m := newMachine(t)
 	m.mustRun("1.2.3", "setup")

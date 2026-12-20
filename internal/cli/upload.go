@@ -31,7 +31,7 @@ func (a *App) abs(p string) string {
 	return filepath.Join(a.Cwd, p)
 }
 
-// prepareFiles converts each file (plan D10, D11). The caller must call
+// prepareFiles converts each file. The caller must call
 // cleanup when done.
 func (a *App) prepareFiles(ctx context.Context, paths []string) (out []prepared, warnings []string, cleanup func(), err error) {
 	cleanup = func() {
@@ -53,7 +53,6 @@ func (a *App) prepareFiles(ctx context.Context, paths []string) (out []prepared,
 	return out, warnings, cleanup, nil
 }
 
-// cleaner is anything holding temporary files.
 type cleaner interface{ Cleanup() error }
 
 // removeTemp removes c's temporary files. Failing to is not worth failing
@@ -257,12 +256,10 @@ func (a *App) outputDir(kind, what, id string) (string, error) {
 	return dir, nil
 }
 
-// responseDir is the folder for one response's files.
 func (a *App) responseDir(id string) (string, error) {
 	return a.outputDir("responses", "response", id)
 }
 
-// artifactDir is the folder for one artifact's files.
 func (a *App) artifactDir(id string) (string, error) {
 	return a.outputDir("artifacts", "artifact", id)
 }

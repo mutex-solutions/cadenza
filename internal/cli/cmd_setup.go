@@ -16,7 +16,7 @@ import (
 // cannot do for them.
 const hermesNote = "add the guide to Hermes' instructions and pass --session (Hermes has no session id variable)"
 
-// cmdSetup installs the guide for each agent in the form it expects (R98):
+// cmdSetup installs the guide for each agent in the form it expects:
 // a skill for Claude Code, Codex and Gemini CLI, replacing the block older
 // versions put in their instruction files, and the plain file for every
 // other agent. --check reports stale copies, --remove uninstalls.

@@ -33,7 +33,7 @@ func cmdResponses(ctx context.Context, a *App, args []string) error {
 }
 
 // responses fetches new replies, saves their files, then acknowledges them,
-// so nothing is lost if this process dies halfway (plan gap G-6). A reply
+// so nothing is lost if this process dies halfway. A reply
 // whose files cannot be saved is still printed and acknowledged.
 func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput, error) {
 	var out spec.ResponsesOutput

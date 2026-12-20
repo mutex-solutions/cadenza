@@ -185,7 +185,7 @@ func TestLoginErrors(t *testing.T) {
 	}
 }
 
-// The plan's done-when scenario, through the CLI.
+// Post, ask, wait and read the responses, end to end through the CLI.
 func TestShowAskWaitResponses(t *testing.T) {
 	w := newWorld(t)
 	w.login()
@@ -515,7 +515,7 @@ func TestHelpAndVersion(t *testing.T) {
 }
 
 // `mcp --remote` prints the server's /mcp address and a working session key
-// for clients that can't run commands (QA D-5).
+// for clients that can't run commands.
 func TestMCPRemotePrintsTheKey(t *testing.T) {
 	w := newWorld(t)
 	w.login()

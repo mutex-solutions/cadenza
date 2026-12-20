@@ -60,7 +60,6 @@ func (a *App) checkGuides() (checkReport, error) {
 	return rep, nil
 }
 
-// add appends c and collects its fix.
 func (rep *checkReport) add(c copyStatus) {
 	rep.Copies = append(rep.Copies, c)
 	if c.Status == statusOK {

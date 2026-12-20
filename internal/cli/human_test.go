@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// People get sentences, not JSON (round 1 #12–13); --json keeps today's output.
+// People get sentences, not JSON; --json keeps the JSON output.
 func TestHumanOutputForPairingAndSetup(t *testing.T) {
 	var b bytes.Buffer
 	if err := human(&b, map[string]string{"paired": "vm2", "server": "http://192.168.1.20:24411", "next": "run `cadenza setup` to teach your agents to use Cadenza"}); err != nil {

@@ -92,7 +92,6 @@ func withoutPlanHook(entries []any) ([]any, bool) {
 	return kept, found
 }
 
-// setOrDrop sets m[key] to v when keep, and deletes it otherwise.
 func setOrDrop(m map[string]any, key string, keep bool, v any) {
 	if keep {
 		m[key] = v
