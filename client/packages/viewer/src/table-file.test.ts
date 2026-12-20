@@ -1,0 +1,42 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { renderAttachment } from "./core.ts";
+import { parseDelimited, tableDelimiter } from "./table-file.ts";
+import { ref } from "./test/fixtures.ts";
+import { flush, installIO, options } from "./test/setup.ts";
+
+beforeEach(() => installIO(true));
+
+describe("CSV and TSV files (F-6)", () => {
+  it("reads quoted cells, doubled quotes and both line ends", () => {
+    expect(parseDelimited('a,b\r\n"x, y","say ""hi"""\n3,4', ",", 10)).toEqual([
+      ["a", "b"],
+      ["x, y", 'say "hi"'],
+      ["3", "4"],
+    ]);
+    expect(parseDelimited("a\tb\n", "\t", 10)).toEqual([["a", "b"]]);
+    expect(parseDelimited("1\n2\n3\n4", ",", 2)).toHaveLength(2);
+    expect(tableDelimiter("Refunds.CSV")).toBe(",");
+    expect(tableDelimiter("notes.txt")).toBe("");
+  });
+
+  it("shows a CSV upload's first rows as a table above its card, as text", async () => {
+    const o = options({ fetchText: async () => "name,amount\n<b>Ann</b>,12\nBo,3" });
+    const el = renderAttachment({ index: 0, file: ref("./refunds.csv", "application/octet-stream") }, o);
+    document.body.append(el);
+    await flush();
+    await flush();
+    const cells = [...el.querySelectorAll("table.cz-table td")].map((c) => c.textContent);
+    expect([...el.querySelectorAll("table.cz-table th")].map((c) => c.textContent)).toEqual(["name", "amount"]);
+    expect(cells).toEqual(["<b>Ann</b>", "12", "Bo", "3"]);
+    expect(el.querySelector("table b")).toBeNull();
+    expect(el.querySelector(".cz-file button")?.textContent).toBe("Download");
+  });
+
+  it("leaves other files as a card", async () => {
+    const o = options();
+    const el = renderAttachment({ index: 0, file: ref("./blob.bin", "application/octet-stream") }, o);
+    await flush();
+    expect(el.querySelector("table")).toBeNull();
+    expect(o.fetchText).not.toHaveBeenCalled();
+  });
+});

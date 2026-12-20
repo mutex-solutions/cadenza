@@ -144,13 +144,13 @@
 .cz-ask-q p {
   margin: 0;
 }
-.cz-choices {
+.cz-ask .cz-choices {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   margin-bottom: 0.75rem;
 }
-.cz-choice {
+.cz-ask .cz-choice {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -164,11 +164,11 @@
   text-align: left;
   cursor: pointer;
 }
-.cz-choice[aria-checked="true"] {
+.cz-ask .cz-choice[aria-checked="true"] {
   border-color: var(--pencil);
   box-shadow: 0 0 0 1px var(--pencil);
 }
-.cz-choice-text {
+.cz-ask .cz-choice-text {
   flex: 1;
 }
 .cz-radio {
@@ -177,7 +177,7 @@
   border: 1.5px solid var(--lineStrong);
   border-radius: 50%;
 }
-.cz-choice[aria-checked="true"] .cz-radio {
+.cz-ask .cz-choice[aria-checked="true"] .cz-radio {
   border: 0.3125rem solid var(--pencil);
 }
 .cz-send {
@@ -568,16 +568,16 @@
 }
 
 /* Choices as the mock's option cards; the number hint only with a keyboard. */
-.cz-choice {
+.cz-ask .cz-choice {
   border: 0;
   box-shadow: 0 0 0 1px var(--line);
   font-weight: 500;
 }
-.cz-choice[aria-checked="true"] {
+.cz-ask .cz-choice[aria-checked="true"] {
   box-shadow: 0 0 0 2px var(--pencil);
 }
 @media not ((hover: hover) and (pointer: fine)) {
-  .cz-choice .cz-key,
+  .cz-ask .cz-choice .cz-key,
   .cz-send kbd {
     display: none;
   }
@@ -643,4 +643,63 @@
 .post-summary h2 {
   margin: 1.25rem 0 0.5rem;
   font-size: 1.125rem;
+}
+
+/* Prose never makes the page scroll sideways: a long unbroken word breaks (F-3). A Markdown table reads as a
+   table, scrolling inside itself when it is wider than the column. */
+.post-summary,
+.cz-md,
+.cz-summary {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.post-summary table,
+.cz-md table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0.75rem 0;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  overflow-wrap: normal;
+}
+.post-summary th,
+.post-summary td,
+.cz-md th,
+.cz-md td {
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.post-summary th,
+.cz-md th {
+  background: var(--sheet2);
+  font-weight: 600;
+}
+
+/* The options template as the mock's option cards (.optcards): stacked, never side by side, so nothing is cut off
+   at 390 (F-5). The ask card's choices are .cz-ask .cz-choice above. */
+.cz-body .cz-choices {
+  display: grid;
+  gap: 0.625rem;
+}
+.cz-body .cz-choice {
+  min-width: 0;
+  padding: 0.875rem;
+  border: 0;
+  border-radius: 0.875rem;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.cz-body .cz-choice h4 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.cz-body .cz-choice .cz-md {
+  font-size: 0.875rem;
+  color: var(--text2);
+}
+.cz-body .cz-choice ul {
+  font-size: 0.875rem;
 }

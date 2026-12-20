@@ -97,7 +97,7 @@ const names: Names = {
 
 describe("access words", () => {
   it("names the rule", () => {
-    expect(ruleLabel({ rule: "follow" }, 2, names)).toBe("Same machine (the level)");
+    expect(ruleLabel({ rule: "follow" }, 2, names)).toBe("Same machine (your default)");
     expect(ruleLabel({ rule: "owner" }, 2, names)).toBe("Only you");
     expect(ruleLabel({ rule: "machine", machine_id: "m_1" }, 2, names)).toBe("Agents on vm0");
     expect(ruleLabel({ rule: "machine", machine_id: "m_x" }, 2, names)).toBe("Agents on m_x");

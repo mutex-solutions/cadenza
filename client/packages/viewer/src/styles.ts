@@ -18,6 +18,10 @@ const CSS = `
 .cz-slot{margin:0 0 28px;position:relative}
 .cz-slot>h3{font-size:15px;font-weight:600;color:var(--_text);margin:0 0 10px;display:flex;align-items:center;gap:8px}.cz-attachment{counter-reset:cz-slot}.cz-slot{counter-increment:cz-slot}.cz-slot>h3::before{content:"[" counter(cz-slot,upper-alpha) "]";display:inline-block;min-width:24px;font:600 12px/1 var(--_mono);color:var(--_muted)}
 .cz-md>:first-child{margin-top:0}.cz-md>:last-child{margin-bottom:0}
+.cz-md,.cz-root p,.cz-root li{overflow-wrap:anywhere;min-width:0}
+.cz-md table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;margin:12px 0;overflow-wrap:normal}
+.cz-md th,.cz-md td{padding:6px 12px;border:1px solid var(--_line);text-align:left;vertical-align:top}
+.cz-md th{background:var(--_surface);font-weight:600}
 .cz-md a,.cz-links a{color:var(--_accent)}
 .cz-md pre,.cz-md code{font-family:var(--_mono);font-size:.9em}
 .cz-md img{max-width:100%}

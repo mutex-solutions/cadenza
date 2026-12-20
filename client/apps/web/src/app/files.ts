@@ -25,8 +25,14 @@ export function fileResolver(client: Client, now: () => number = Date.now): (sha
   };
 }
 
-/** Content types the server stores for other files. */
-function storedType(file: File): string {
+/**
+ * Content types the server stores for other files. A web page goes up as
+ * text/html, so it opens sandboxed as the CLI's do (F-6); a CSV or TSV is
+ * stored as a plain file and the viewer shows its first rows.
+ * @internal Exported for its tests.
+ */
+export function storedType(file: File): string {
+  if (file.type === "text/html" || /\.html?$/i.test(file.name)) return "text/html";
   if (file.type === "video/mp4") return "video/mp4";
   if (file.type === "application/pdf") return "application/pdf";
   if (file.type === "image/webp") return "image/webp";

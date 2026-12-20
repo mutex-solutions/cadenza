@@ -11,6 +11,19 @@ import { Radio } from "../ui/Radio.tsx";
 
 type Who = "owner" | "machine" | "agents";
 
+const fileCount = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
+
+/**
+ * The dialog's title says how it went (F-6): uploading, uploaded, or why not.
+ * @internal Exported for its tests.
+ */
+export function uploadDialogTitle(picked: number, ok: number, done: boolean, failed: boolean): string {
+  if (ok === 0) return picked === 1 ? "Can't upload this file" : "Can't upload these files";
+  if (failed) return "Upload failed";
+  if (!done) return `Uploading ${fileCount(ok)}`;
+  return ok < picked ? `Uploaded ${ok} of ${fileCount(picked)}` : `Uploaded ${fileCount(ok)}`;
+}
+
 /**
  * Your upload (R1): the files start uploading at once, secrets and files
  * over the limit are left out with the reason; several files become one
@@ -61,9 +74,8 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
     }
   });
 
-  const n = files.length;
   return (
-    <Dialog title={`Uploading ${n} ${n === 1 ? "file" : "files"}`} onClose={onClose}>
+    <Dialog title={uploadDialogTitle(files.length, ok.length, !!refs, !!send.error)} onClose={onClose}>
       <ul className="cz-uplist">
         {checked.map(({ file, problem }) => (
           <li key={file.name + file.size} className={problem ? "bad" : refs ? "ok" : ""}>

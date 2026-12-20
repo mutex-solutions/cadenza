@@ -16,6 +16,15 @@ describe("markdown preview", () => {
     expect(inlineSpans("")).toEqual([]);
   });
 
+  it("reads links, keeping only web and mail addresses (F-8)", () => {
+    expect(inlineSpans("See [docs](https://mutex.solutions).")).toEqual([
+      { text: "See " },
+      { text: "docs", href: "https://mutex.solutions" },
+      { text: "." },
+    ]);
+    expect(inlineSpans("[x](javascript:alert(1))")[0]).toEqual({ text: "x" });
+  });
+
   it("reads blocks", () => {
     const md = "# Title\n\nOne\ntwo **bold**\n\n- a\n- b\n1. x\n\n> q1\n> q2\n\n```\ncode <b>\n```\n#### deep";
     expect(markdownBlocks(md)).toEqual([
