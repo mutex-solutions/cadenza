@@ -43,6 +43,6 @@ func MovedAPI(log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeErr(w, log, &kernel.Error{Kind: kernel.KindOutdated,
 			Msg: "this Cadenza server is newer than your app or CLI: its API moved to /api",
-			Fix: "update the Cadenza app, or the CLI with `cadenza update`"})
+			Fix: "update the Cadenza app, or the CLI with `cadenza upgrade`"})
 	})
 }

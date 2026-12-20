@@ -44,7 +44,7 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	link := approveLink(server, start.Code, name)
-	fmt.Fprintf(a.Stderr, "\n  Pairing code: %s\n\n  Approve this machine: open %s\n  and press Approve (or enter the code in Cadenza → Machines).\n", start.Code, link)
+	fmt.Fprintf(a.Stderr, "\n  Pairing code: %s\n\n  Approve this computer: open %s\n  and press Approve (or enter the code in Settings → Clients → CLIs).\n", start.Code, link)
 	if a.OpenURL != nil && !f.bool("no-browser") && a.OpenURL(link) == nil {
 		fmt.Fprintf(a.Stderr, "  Opened it in your browser.\n")
 	}
