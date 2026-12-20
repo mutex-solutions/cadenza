@@ -16,7 +16,7 @@ var builtinNames = []string{
 	"ui-change", "feature-demo", "bug-fix", "code-change", "test-report",
 	"perf-compare", "data-report", "experiment", "options", "plan",
 	"research", "design-review", "progress", "incident", "release-notes",
-	"code", "decision",
+	"code", "decision", "note",
 }
 
 var builtins = loadBuiltins()

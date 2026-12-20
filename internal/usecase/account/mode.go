@@ -41,7 +41,7 @@ func (s *Service) storedMode(ctx context.Context) (string, error) {
 	return v, err
 }
 
-// ServerMode describes the mode for Settings → Server mode.
+// ServerMode describes the mode for Settings → Server admin → Server.
 func (s *Service) ServerMode() ServerMode {
 	return ServerMode{Mode: s.Mode(), Locked: ValidMode(s.d.Config.ModeEnv), PublicURL: s.d.Config.PublicURL,
 		Email: s.d.Mailer != nil && s.d.Mailer.Enabled()}

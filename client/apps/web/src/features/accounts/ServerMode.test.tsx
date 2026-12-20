@@ -12,10 +12,12 @@ describe("ServerMode", () => {
       "POST /api/v1/server/mode": () => ({ body: mode("public") }),
     });
     renderWith(<ServerMode />, services);
-    expect(await screen.findByText(/No login\. Only this computer and your network can reach it/)).toBeTruthy();
+    expect(await screen.findByText(/You sign in with the password on this server/)).toBeTruthy();
+    expect(screen.getByText(/approve them under Settings → Clients/)).toBeTruthy();
+    expect(screen.queryByText(/No login|share host/)).toBeNull();
     expect(screen.getByRole("radio", { name: "Local" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("radio", { name: "Public" }));
-    expect(await screen.findByText(/Login required\. Serves public links/)).toBeTruthy();
+    expect(await screen.findByText(/You invite them, and each signs in/)).toBeTruthy();
     expect(f.of("POST", "/api/v1/server/mode")[0]?.body).toEqual({ mode: "public" });
     expect(screen.getByRole("radio", { name: "Public" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByText("https://cadenza.example.com")).toBeTruthy();

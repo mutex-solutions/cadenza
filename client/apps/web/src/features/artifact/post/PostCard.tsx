@@ -74,7 +74,7 @@ export function PostCard({
     <article className="post" id={`post-${post.id}`} aria-labelledby={`post-title-${post.id}`}>
       <div className={post.title.trim() === threadTitle?.trim() ? "post-head sr-only" : "post-head"}>
         <div className="round">
-          {/^round\b/i.test(post.title.trim()) ? timeAgo(post.created_at) : `Round ${post.seq} · ${timeAgo(post.created_at)}`}
+          {/^(round|version)\b/i.test(post.title.trim()) ? timeAgo(post.created_at) : `Version ${post.seq} · ${timeAgo(post.created_at)}`}
         </div>
         <h2 id={`post-title-${post.id}`}>{post.title}</h2>
       </div>

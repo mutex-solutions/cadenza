@@ -107,7 +107,7 @@ func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, 
 // returns the post id the verdict reviewed.
 func (s *Service) checkReviewRound(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, q *Question, in AnswerInput) (string, error) {
 	if in.PostID != "" && q.PostID != "" && in.PostID != q.PostID {
-		return "", kernel.Conflict("this review is for a different round").WithFix("review the latest round and answer its review")
+		return "", kernel.Conflict("this review is for a different version").WithFix("review the latest version and answer its review")
 	}
 	selected := in.PostID
 	if selected == "" {
@@ -120,8 +120,8 @@ func (s *Service) checkReviewRound(ctx context.Context, r Repo, owner kernel.Own
 // a verdict on an older round could approve work the owner has not seen.
 func (s *Service) requireLatestPost(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, postID string) error {
 	return s.checkLatestPost(ctx, r, owner, t, postID, latestPostRule{
-		stale: "a newer round arrived; review it before approving or asking for changes",
-		fix:   "open the latest round and review its card, or ask the agent to post a new review",
+		stale: "a newer version arrived; review it before approving or asking for changes",
+		fix:   "open the latest version and review its card, or ask the agent to post a new review",
 	})
 }
 
@@ -129,7 +129,7 @@ func (s *Service) requireLatestPost(ctx context.Context, r Repo, owner kernel.Ow
 // could never be accepted, leaving a review card the owner can only dismiss.
 func (s *Service) requireAskPost(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, postID string) error {
 	return s.checkLatestPost(ctx, r, owner, t, postID, latestPostRule{
-		stale: "a newer round arrived; ask for review of the latest round",
+		stale: "a newer version arrived; ask for review of the latest version",
 		fix:   "ask on the latest post",
 	})
 }

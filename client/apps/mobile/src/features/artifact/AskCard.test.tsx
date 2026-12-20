@@ -114,10 +114,10 @@ describe("AskCard", () => {
       body: { verdict: "approve", post_id: "p1" },
     });
   });
-  it("disables stale verdicts and says a new round arrived when the review is for an older round", async () => {
+  it("disables stale verdicts and says a new version arrived when the review is for an older version", async () => {
     const s = setup(aQuestion({ review: true, choices: undefined, post_id: "p1" }), false, "p2");
     await renderInApp(s.ui, s);
-    expect(screen.getByText(/A new round arrived/)).toBeTruthy();
+    expect(screen.getByText(/A new version arrived/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ask for changes" }).props.accessibilityState.disabled).toBe(true);
     expect(screen.getByRole("button", { name: "Approve" }).props.accessibilityState.disabled).toBe(true);
     await fireEvent.press(screen.getByRole("button", { name: "Approve" }));

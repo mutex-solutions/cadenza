@@ -89,7 +89,7 @@ func printQR(w io.Writer, text string) {
 
 // startupBanner tells the person who started the server where to open it, and
 // shows a QR code the phone's camera opens in the Cadenza app.
-func startupBanner(w io.Writer, c Config) {
+func startupBanner(w io.Writer, c Config, setupToken string) {
 	addrs := c.Addresses()
 	if len(addrs) == 0 {
 		return
@@ -102,6 +102,9 @@ func startupBanner(w io.Writer, c Config) {
 		if phone == "" && (a.Kind == "lan" || a.Kind == "public") {
 			phone = a.URL
 		}
+	}
+	if setupToken != "" {
+		fmt.Fprintf(w, "\nFirst time: set your password. On this computer open the localhost address;\nfrom another computer, paste this setup token when asked:\n  %s\n", setupToken)
 	}
 	if phone != "" && c.Local() {
 		fmt.Fprintf(w, "\nOn your phone, scan this to add %s in the Cadenza app:\n", phone)

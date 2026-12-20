@@ -6,11 +6,12 @@ import { DiscoverPairings } from "./DiscoverPairings.tsx";
 import type { Say } from "./Notice.tsx";
 
 /**
- * Pair a machine: the code `cadenza login` shows, and a name. Opened from the
- * link that command prints (?pair=KQ7-4XM&name=vm-03), both are filled in and
- * shown for checking against the terminal; Approve is never focused, because
- * anyone can send such a link and one Enter would pair their machine. Machines
- * waiting on this network are listed above the form and still need a click.
+ * Pair a CLI: the code `cadenza login` shows, and the computer's name. Opened
+ * from the link that command prints (?pair=KQ7-4XM&name=vm-03), both are
+ * filled in and shown for checking against the terminal; Approve is never
+ * focused, because anyone can send such a link and one Enter would pair their
+ * computer. CLIs waiting on this network are listed above the form and still
+ * need a click.
  */
 export function PairDialog({ store, say, onClose }: { store: SettingsStore; say: Say; onClose: () => void }) {
   const [fromLink] = useState(() => pairFromLink(window.location.search));
@@ -18,8 +19,8 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
   const [name, setName] = useState(fromLink.name);
   const pair = useAction(async (pairCode: string, pairName: string) => {
     const out = await store.pair(pairCode, pairName);
-    if (fromLink.code) window.history.replaceState(null, "", window.location.pathname);
-    say(`${out.name} is paired. "cadenza login" on that machine finishes by itself.`);
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+    say(`${out.name} is paired. "cadenza login" on that computer finishes by itself.`);
     onClose();
   });
   const submit = (e: FormEvent) => {
@@ -33,12 +34,12 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
         <p className="set-hint">
           {fromLink.code ? (
             <>
-              A link asks you to pair a machine. Approve only if you ran <code className="mono">cadenza login</code> on it yourself and its
-              terminal shows this code.
+              A link asks you to pair a CLI. Approve only if you ran <code className="mono">cadenza login</code> on that computer yourself
+              and its terminal shows this code.
             </>
           ) : (
             <>
-              On the machine, run <code className="mono">cadenza login</code>. Enter the code it shows.
+              On your computer, run <code className="mono">cadenza login</code>. Enter the code it shows.
             </>
           )}
         </p>
@@ -56,13 +57,13 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
           // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog opened to type or check this code
           autoFocus
         />
-        <label htmlFor="pair-name">Name</label>
+        <label htmlFor="pair-name">Computer name</label>
         <input className="field" id="pair-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="vm-03" />
         {fromLink.code && (
-          <dl className="set-details" aria-label="Machine details">
+          <dl className="set-details" aria-label="CLI details">
             <dt>Code in the link</dt>
             <dd className="mono">{fromLink.code}</dd>
-            <dt>Machine name in the link</dt>
+            <dt>Computer name in the link</dt>
             <dd>{fromLink.name || "none"}</dd>
           </dl>
         )}

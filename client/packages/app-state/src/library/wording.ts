@@ -38,7 +38,7 @@ export function agentAtWork(it: Pick<LibraryItem, "author" | "status" | "groups"
   return !(isOwn(it) && it.status === "active");
 }
 
-/** What the artifact is, under its title: "Before & after · round 2" (see rowKind). */
+/** What the artifact is, under its title: "Before & after · version 2" (see rowKind). */
 export function rowWhat(it: RowItem): string {
   return rowKind(it);
 }

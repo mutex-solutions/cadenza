@@ -54,7 +54,7 @@ export function CommentSheet(props: { target: CommentTarget | null; agent: strin
   const where = props.target?.spot.block ? `On “${props.target.spot.block}”` : "On the spot you picked";
   return (
     <Sheet visible={props.target !== null} title="Comment" onClose={props.onClose} testID="comment-sheet">
-      <Text style={[styles.hint, { color: colors.text2 }]}>{where}. The agent reads it with this round.</Text>
+      <Text style={[styles.hint, { color: colors.text2 }]}>{where}. The agent reads it with this version.</Text>
       <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="What should change here?" testID="comment-text" />
       {error ? <Note tone="error">{error}</Note> : null}
       <Button title="Send" kind="accent" busy={busy} disabled={!text.trim()} onPress={() => void send()} testID="comment-send" />

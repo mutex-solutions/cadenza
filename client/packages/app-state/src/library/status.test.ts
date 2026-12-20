@@ -45,30 +45,30 @@ describe("rowStatus", () => {
 describe("kindText and rowAccessibleLabel", () => {
   const plain: RowStatus = { text: "Working", needsYou: false, tone: "plain" };
   it.each<[number, string]>([
-    [1, "1 round"],
-    [3, "3 rounds"],
+    [1, "1 version"],
+    [3, "3 versions"],
   ])("%d posts → %s", (posts, want) => {
     expect(kindText(libItem("a", { posts }))).toBe(want);
   });
   it.each<[string, Parameters<typeof libItem>[1], string, string]>([
-    ["an upload says its file type, never rounds", { kind: "upload", title: "refunds-q4.csv", posts: 1 }, "CSV", "CSV"],
+    ["an upload says its file type, never versions", { kind: "upload", title: "refunds-q4.csv", posts: 1 }, "CSV", "CSV"],
     ["a replaced upload says its version", { kind: "upload", title: "brand-guide.pdf", posts: 2 }, "PDF · version 2", "PDF"],
     ["an upload with no extension", { kind: "upload", title: "notes", posts: 1 }, "File", "File"],
     ["a canvas says its version", { kind: "canvas", title: "Checkout copy rules", posts: 3 }, "Canvas · version 3", ""],
     ["a canvas taken back", { kind: "canvas", title: "Rules", posts: 3, unpublished: true }, "Canvas · unpublished", ""],
-    ["a post", { kind: "post", posts: 2 }, "2 rounds", ""],
+    ["a post", { kind: "post", posts: 2 }, "2 versions", ""],
   ])("%s", (_name, over, kind, thumb) => {
     expect(kindText(libItem("a", over))).toBe(kind);
     expect(thumbLabel(libItem("a", over))).toBe(thumb);
   });
   it.each<[number, string]>([
-    [1_000, "Artifact a, 1 round, Working, now"],
-    [1_000 + 2 * 3600_000, "Artifact a, 1 round, Working, 2 h ago"],
-    [1_000 + 30 * 86400_000, "Artifact a, 1 round, Working, 1970-01-01"],
+    [1_000, "Artifact a, 1 version, Working, now"],
+    [1_000 + 2 * 3600_000, "Artifact a, 1 version, Working, 2 h ago"],
+    [1_000 + 30 * 86400_000, "Artifact a, 1 version, Working, 1970-01-01"],
   ])("at %d → %s", (now, want) => {
     expect(rowAccessibleLabel(libItem("a"), plain, now)).toBe(want);
   });
   it("leaves out an empty status", () => {
-    expect(rowAccessibleLabel(libItem("a"), { text: "", needsYou: false, tone: "plain" }, 1_000)).toBe("Artifact a, 1 round, now");
+    expect(rowAccessibleLabel(libItem("a"), { text: "", needsYou: false, tone: "plain" }, 1_000)).toBe("Artifact a, 1 version, now");
   });
 });

@@ -30,6 +30,20 @@ appId: dev.cadenza.app
     visible:
       id: "use-password"
     timeout: 15000
+    optional: true
+# A slow emulator can move the button as the network search settles, so the
+# tap misses: tap Continue again if the address screen is still showing.
+- runFlow:
+    when:
+      visible:
+        id: "connect-continue"
+    commands:
+      - tapOn:
+          id: "connect-continue"
+- extendedWaitUntil:
+    visible:
+      id: "use-password"
+    timeout: 20000
 - tapOn:
     id: "use-password"
 - tapOn:

@@ -20,7 +20,7 @@ const InvitePath = "/invite/"
 func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInput) (InviteOutput, error) {
 	if !s.Public() {
 		return InviteOutput{}, kernel.Conflict("Local mode has no other accounts").
-			WithFix("switch the server to Public in Settings → Server mode")
+			WithFix("switch the server to Public in Settings → Server admin → Server")
 	}
 	email := NormalizeEmail(in.Email)
 	if email == "" {

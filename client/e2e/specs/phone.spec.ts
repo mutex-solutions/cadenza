@@ -36,7 +36,7 @@ guideCase("ph-long", "Long-press a row", ["library", "phone", "canvas"], async (
     await page.mouse.up();
   };
   await longPress(/Checkout redesign/);
-  await expect(app.dialog().getByRole("button", { name: "Copy id" })).toBeVisible();
+  await expect(app.dialog().getByRole("button", { name: "Copy id for agents" })).toBeVisible();
   await expect(app.dialog().getByRole("button", { name: "Rename" })).toBeHidden();
   await page.keyboard.press("Escape");
   await longPress(/Checkout copy rules/);

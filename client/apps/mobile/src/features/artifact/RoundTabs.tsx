@@ -34,7 +34,7 @@ export function RoundTabs(props: { tabs: { value: string; label: string }[]; val
     >
       <Segmented
         testID="round-tabs"
-        label="Rounds"
+        label="Versions"
         size="round"
         options={props.tabs}
         value={props.value}

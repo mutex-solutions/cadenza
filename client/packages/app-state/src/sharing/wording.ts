@@ -56,6 +56,6 @@ export function sharedLine(it: SharedItem, shownTitle?: string): string {
 
 /** What the owner is asked about an agent's publish or send request. */
 export function publishRequestLine(r: PublishRequest): string {
-  const where = r.dest === "host" ? `publish it to ${r.host || "a share host"}` : `send it to ${r.to ?? "a person"}`;
+  const where = r.dest === "host" ? `publish it to ${r.host || "another source"}` : `send it to ${r.to ?? "a person"}`;
   return `${r.agent} asks to ${where}`;
 }

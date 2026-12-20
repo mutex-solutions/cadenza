@@ -59,7 +59,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, w io.Writer)
 	zw := zip.NewWriter(w)
 	ex := &exporter{zw: zw, man: Manifest{Format: FormatName, Version: FormatVersion, ExportedAt: kernel.Millis(s.d.Clock.Now()),
 		Account: ManifestAccount{Email: a.Email, Name: a.Name}, Tables: map[string]int{},
-		Notes: []string{"Machines and devices are not exported: pair them again after moving (R75)."}}}
+		Notes: []string{"Clients (CLIs, phones and browsers) are not exported: connect them again after moving."}}}
 	if err := s.d.Archive.ExportRows(ctx, owner, ex.row); err != nil {
 		return err
 	}

@@ -3,6 +3,28 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.2.10
+
+Polish from a walkthrough of the v0.2.9 guides. No breaking changes.
+
+### Added
+
+- `note`, a built-in template for text on its own. `cadenza post digest.md` with only text files posts a note
+  instead of refusing.
+
+### Fixed
+
+- Connecting a source checks the address: a private (LAN) address says so, a typo says it isn't a web address.
+- The startup banner shows the setup token until the server is set up.
+- CLI links built on `localhost` (no `CADENZA_PUBLIC_URL`) point at the address the CLI reached the server on.
+- Wording: Clients, CLIs, `cadenza upgrade`, and Settings → Server admin → Server for the mode.
+- Settings → Clients lists phones and browsers waiting for approval, with their code in full, and this browser.
+- The welcome on your own server starts with Pair a CLI, and never offers Cadenza Hosted with `CADENZA_HOSTED=off`.
+- Versions are called versions everywhere (never rounds). A synced text size applies at once. Stopping settings
+  sync asks first and says what happens on other devices.
+- An archived artifact says so on its page, with Restore.
+- The Android e2e runs its flow once more when the CI emulator drops off.
+
 ## v0.2.9 (round 1 of real use)
 
 From the owner's first week of real use (notes in the context repo). **Breaking:** the API moved under `/api`;

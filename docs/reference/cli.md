@@ -225,7 +225,7 @@ Exit codes of its own:
 cadenza hosts
 ```
 
-Share hosts; whether agents may publish there.
+Where public copies can go (Sharing); whether agents may publish there.
 
 ### share
 
@@ -287,7 +287,7 @@ You run these to pair a machine, install the guide and keep the CLI current.
 cadenza login <server-url> [--no-browser]
 ```
 
-Pair this machine with a Cadenza server (once per machine).
+Pair this computer's CLI with a Cadenza server (once per computer).
 
 | Flag | Takes a value |
 |---|---|
@@ -300,7 +300,7 @@ Pair this machine with a Cadenza server (once per machine).
 cadenza logout
 ```
 
-Forget every server pairing of this machine and all session keys.
+Forget every server pairing of this computer and all session keys.
 
 ### setup
 
@@ -362,7 +362,7 @@ Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP. --
 cadenza status
 ```
 
-Show the server, this machine and the current agent session.
+Show the server, this computer and the current agent session.
 
 ### version
 

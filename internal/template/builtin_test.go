@@ -8,8 +8,8 @@ import (
 
 func TestBuiltinsAllPresentAndValid(t *testing.T) {
 	defs := Builtins()
-	if len(defs) != 17 {
-		t.Fatalf("got %d built-ins, want 17", len(defs))
+	if len(defs) != 18 {
+		t.Fatalf("got %d built-ins, want 18", len(defs))
 	}
 	for i, d := range defs {
 		if d.Name != builtinNames[i] || d.Version != BuiltinVersion {

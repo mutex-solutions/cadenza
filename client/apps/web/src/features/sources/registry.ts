@@ -1,9 +1,6 @@
 /**
- * The other servers this web app shows next to its own (MP-2, the mock's
- * sources): each has its own client with its own PKCE tokens, its own
- * library store and its own live updates (polling the events of that
- * server). The home server keeps its cookie and its own services. One
- * source failing or signing out never touches another.
+ * The other servers this web app shows next to its own, each with its own
+ * PKCE tokens, library store and live updates. One failing never touches another.
  */
 import {
   addSource,
@@ -35,11 +32,8 @@ import {
   type SourceView,
 } from "./sourceModel.ts";
 
-/** Where the list of sources is kept on this device. */
 const LIST_KEY = "cadenza.sources";
-/** The sign-in on its way: which source, its verifier and state. */
 const PENDING_KEY = "cadenza.source-pending";
-/** The page on this web app that takes a source's sign-in back. */
 export const CALLBACK_PATH = "/sources/callback";
 const HOME_NAME_KEY = "cadenza.source-home";
 /** The home account the list and tokens belong to: another account signing in here starts empty. */
@@ -61,6 +55,7 @@ export class SourceRegistry {
   private only: string | null = null;
   private readonly modes = new Map<string, string>();
   private homeMode = "";
+  private hostedOff = false;
   private homeName = "Home";
   /** The signed-in home account (Me.owner_id), "" while unknown or signed out. */
   private account = "";
@@ -68,7 +63,16 @@ export class SourceRegistry {
   private groupBy: GroupBy = "machine";
   private readonly tab: TokenShelf;
   private adding = false;
-  private state: SourcesState = { enabled: false, sources: [], homeMode: "", homeName: "Home", session: "", only: null, adding: false };
+  private state: SourcesState = {
+    enabled: false,
+    sources: [],
+    homeMode: "",
+    homeName: "Home",
+    hostedOff: false,
+    session: "",
+    only: null,
+    adding: false,
+  };
 
   constructor(d: RegistryDeps) {
     this.d = d;
@@ -110,11 +114,13 @@ export class SourceRegistry {
 
   /**
    * setEnabled follows the home server's web_sources. Off: no other source
-   * shows and no token for one is kept on this device.
+   * shows and no token for one is kept on this device. hostedOff is the home
+   * server's hosted_off: the web app never offers Cadenza Hosted then.
    */
-  setEnabled(on: boolean, homeMode = ""): void {
+  setEnabled(on: boolean, homeMode = "", hostedOff = false): void {
     this.enabled = on;
     this.homeMode = homeMode;
+    this.hostedOff = hostedOff;
     if (!on) {
       for (const id of [...this.scopes.keys()]) this.dropScope(id);
       this.tokens.clearAll(this.list.map((s) => s.id));
@@ -224,7 +230,6 @@ export class SourceRegistry {
     return this.scopes.get(id);
   }
 
-  /** source is the source with this id. */
   source(id: string): Source | undefined {
     return this.list.find((s) => s.id === id);
   }
@@ -254,7 +259,6 @@ export class SourceRegistry {
     }
   }
 
-  /** setAdding opens or closes the Add a source dialog. */
   setAdding(on: boolean): void {
     this.adding = on && this.enabled;
     this.publish();
@@ -485,6 +489,7 @@ export class SourceRegistry {
       sources,
       homeMode: this.homeMode,
       homeName: this.homeName,
+      hostedOff: this.hostedOff,
       session: this.session,
       only: this.enabled ? this.only : null,
       adding: this.adding,

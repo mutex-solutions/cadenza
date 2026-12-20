@@ -53,7 +53,7 @@ describe("LibraryScreen", () => {
     expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "Yours, canvases and uploads you added" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "vm0, online · 1 session" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Checkout, 1 round, Asks a question/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Checkout, 1 version, Asks a question/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Needs you, 1" })).toBeTruthy();
   });
   it("opens a row in its source", async () => {
@@ -123,7 +123,7 @@ describe("LibraryScreen", () => {
   });
   it("regroups from Group by", async () => {
     await setup();
-    await fireEvent.press(screen.getByRole("button", { name: "Group by: Machine" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Group by: Computer" }));
     await fireEvent.press(screen.getByRole("radio", { name: /^None/ }));
     expect(screen.getByRole("button", { name: "Group by: None" })).toBeTruthy();
     expect(screen.queryByRole("header", { name: /^vm0/ })).toBeNull();
@@ -172,7 +172,7 @@ describe("LibraryScreen", () => {
     const { Wrapper } = shellWith(library);
     const props = { onOpen: jest.fn(), onOpenLink: jest.fn(), onSignIn: jest.fn(), menu: { copyLink: jest.fn(), access: jest.fn() } };
     const first = await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
-    await fireEvent.press(screen.getByRole("button", { name: "Group by: Machine" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Group by: Computer" }));
     await fireEvent.press(screen.getByRole("radio", { name: /^None/ }));
     await waitFor(() => expect(secureStore.setItemAsync).toHaveBeenCalledWith("cadenza.library.groupBy", "none"));
     await first.unmount();

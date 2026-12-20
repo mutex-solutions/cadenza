@@ -1,16 +1,20 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"runtime"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -21,16 +25,18 @@ import (
 // App is one invocation of the CLI. Everything it touches outside the
 // process is a field, so tests can run it in isolation.
 type App struct {
-	Stdin     io.Reader
-	Stdout    io.Writer
-	Stderr    io.Writer
-	Getenv    func(string) string
-	HTTP      *http.Client
-	ConfigDir string // ~/.config/cadenza unless set
-	Cwd       string
-	Home      string
-	Version   string
-	Hostname  string
+	// lastServer is the server address of the latest call.
+	lastServer atomic.Value
+	Stdin      io.Reader
+	Stdout     io.Writer
+	Stderr     io.Writer
+	Getenv     func(string) string
+	HTTP       *http.Client
+	ConfigDir  string // ~/.config/cadenza unless set
+	Cwd        string
+	Home       string
+	Version    string
+	Hostname   string
 	// Sleep is used between polls (pairing); tests make it instant.
 	Sleep func(context.Context, time.Duration) error
 	// OpenURL opens a link in the desktop browser; nil where there is none.
@@ -201,10 +207,54 @@ func (a *App) fail(err error) int {
 // print writes v on stdout: for a person, or with --json as one line of JSON.
 // Commands such as `cd dir && cadenza setup` stay readable: no \u0026.
 func (a *App) print(v any) error {
+	v = a.reachableURLs(v)
 	if !a.JSON {
 		return human(a.Stdout, v)
 	}
 	enc := json.NewEncoder(a.Stdout)
 	enc.SetEscapeHTML(false)
 	return enc.Encode(v)
+}
+
+// reachableURLs points a link the server built on localhost (no
+// CADENZA_PUBLIC_URL set) at the address this CLI reached it on.
+func (a *App) reachableURLs(v any) any {
+	fix := func(raw string) string {
+		u, err := url.Parse(raw)
+		last, _ := a.lastServer.Load().(string)
+		base, berr := url.Parse(last)
+		if err != nil || berr != nil || base.Host == "" || !isLoopback(u.Hostname()) || isLoopback(base.Hostname()) {
+			return raw
+		}
+		u.Scheme, u.Host = base.Scheme, base.Host
+		return u.String()
+	}
+	if _, isMap := v.(map[string]string); !isMap {
+		// Structs print by their JSON, so look at that.
+		if raw, err := json.Marshal(v); err == nil && bytes.Contains(raw, []byte(`"url"`)) {
+			var m map[string]any
+			if json.Unmarshal(raw, &m) == nil {
+				v = m
+			}
+		}
+	}
+	switch m := v.(type) {
+	case map[string]string:
+		if s, ok := m["url"]; ok {
+			m["url"] = fix(s)
+		}
+	case map[string]any:
+		if s, ok := m["url"].(string); ok {
+			m["url"] = fix(s)
+		}
+	}
+	return v
+}
+
+func isLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

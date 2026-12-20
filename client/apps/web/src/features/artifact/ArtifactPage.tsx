@@ -145,6 +145,7 @@ export default function ArtifactPage({ id }: { id: string }) {
       },
     },
   );
+  const restore = t?.status === "archived" ? menu.find((m) => m.label === S.menu.restore)?.onSelect : undefined;
   useEffect(() => {
     if (!view || !t) return;
     const action = requestedAction(search);
@@ -240,6 +241,16 @@ export default function ArtifactPage({ id }: { id: string }) {
           </button>
         )}
         {access.error ? <ErrorText error={access.error} onRetry={retry} /> : null}
+        {t.status === "archived" && (
+          <div className="cz-archived" role="note">
+            Archived. It's out of the library; Library ⋯ → Archived lists it.
+            {restore && (
+              <button type="button" className="cz-link" onClick={restore}>
+                {S.menu.restore}
+              </button>
+            )}
+          </div>
+        )}
         {t.unpublished && (
           <div className="cz-unpub">
             Unpublished. Agents you allowed see nothing until you publish again.

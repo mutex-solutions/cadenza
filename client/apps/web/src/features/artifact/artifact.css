@@ -87,6 +87,19 @@
   border-radius: 0.5rem;
   box-shadow: 0 0 0 1px var(--line);
 }
+.cz-archived {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.625rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--sheet2);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--text2);
+  font-size: 0.875rem;
+}
 .cz-unpub {
   display: flex;
   flex-wrap: wrap;

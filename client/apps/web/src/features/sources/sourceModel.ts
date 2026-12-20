@@ -57,6 +57,8 @@ export interface SourcesState {
   /** This server's mode, for its band. */
   homeMode: string;
   homeName: string;
+  /** The home server turned Cadenza Hosted off (CADENZA_HOSTED=off). */
+  hostedOff: boolean;
   /** The one source shown, "home" for this server, or null for all. */
   only: string | null;
   /** The Add a source dialog is open. */

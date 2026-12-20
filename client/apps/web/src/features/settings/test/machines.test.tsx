@@ -31,7 +31,7 @@ describe("Settings → Machines", () => {
     expect(document.activeElement).toBe(within(dialog).getByLabelText("Code"));
     fireEvent.change(within(dialog).getByLabelText("Code"), { target: { value: "kq7 4xm" } });
     expect(approve.disabled).toBe(true);
-    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: " vm-03 " } });
+    fireEvent.change(within(dialog).getByLabelText("Computer name"), { target: { value: " vm-03 " } });
     fireEvent.click(approve);
     expect(await screen.findByText(/vm-03 is paired/)).toBeTruthy();
     expect(f.of("POST", "/api/v1/pair/approve")[0]!.body).toEqual({ code: "KQ7-4XM", name: "vm-03" });
@@ -48,13 +48,25 @@ describe("Settings → Machines", () => {
     const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     expect((within(dialog).getByLabelText("Code") as HTMLInputElement).value).toBe("9A9-QFP");
     expect(within(dialog).getByText(/ran/)).toBeTruthy();
-    const details = within(dialog).getByLabelText("Machine details");
+    const details = within(dialog).getByLabelText("CLI details");
+    expect(details.textContent).toContain("Computer name in the link");
     expect(details.textContent).toContain("dev-laptop");
+    expect(dialog.textContent).not.toMatch(/machine/i);
     expect(document.activeElement).not.toBe(within(dialog).getByRole("button", { name: "Approve" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
     expect(await screen.findByText(/dev-laptop is paired/)).toBeTruthy();
     expect(f.of("POST", "/api/v1/pair/approve")[0]!.body).toEqual({ code: "9A9-QFP", name: "dev-laptop" });
     expect(window.location.search).toBe("");
+  });
+
+  it("opens Pair a CLI empty from a bare ?pair link", async () => {
+    history.replaceState(null, "", "/settings/clients?pair");
+    const { services } = makeServices(settingsRoutes());
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
+    const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
+    expect((within(dialog).getByLabelText("Code") as HTMLInputElement).value).toBe("");
+    expect(within(dialog).getByText(/On your computer, run/)).toBeTruthy();
+    history.replaceState(null, "", "/");
   });
 
   it("lists a machine waiting on this network and approves it after a click", async () => {
@@ -126,7 +138,7 @@ describe("Settings → Machines", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
     const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     const alert = await within(dialog).findByRole("alert");
-    expect(alert.textContent).toMatch(/More than one machine is waiting as "dinh-laptop"/);
+    expect(alert.textContent).toMatch(/More than one CLI is waiting as "dinh-laptop"/);
     expect(within(dialog).getAllByRole("button", { name: "Approve dinh-laptop" })).toHaveLength(2);
   });
 
@@ -148,7 +160,7 @@ describe("Settings → Machines", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
     const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     const note = await within(dialog).findByRole("note");
-    expect(note.textContent).toMatch(/More machines are waiting than fit here/);
+    expect(note.textContent).toMatch(/More CLIs are waiting than fit here/);
   });
 
   it("hides the waiting list in Public mode without polling", async () => {
@@ -232,7 +244,7 @@ describe("Settings → Machines", () => {
     expect(await screen.findByText("None paired yet.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Pair a CLI" }));
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "AAA-BBB" } });
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "x" } });
+    fireEvent.change(screen.getByLabelText("Computer name"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(await screen.findByText("No pairing with that code.")).toBeTruthy();
   });

@@ -115,7 +115,7 @@ func (a *App) loadConfig(serverOverride string) (*Config, string, error) {
 		if target != "" {
 			fix = "run `cadenza login " + target + "`"
 		}
-		return nil, "", kernel.Unauthorized("this machine is not paired with a Cadenza server").WithFix("%s", fix)
+		return nil, "", kernel.Unauthorized("this computer is not paired with a Cadenza server").WithFix("%s", fix)
 	}
 	legacy := len(raw.Pairings) == 0
 	pairings := map[string]Pairing{}
@@ -140,7 +140,7 @@ func (a *App) loadConfig(serverOverride string) (*Config, string, error) {
 			what = target
 			fix = "run `cadenza login " + target + "`"
 		}
-		return nil, "", kernel.Unauthorized("this machine is not paired with %s", what).WithFix("%s", fix)
+		return nil, "", kernel.Unauthorized("this computer is not paired with %s", what).WithFix("%s", fix)
 	}
 	var key []byte
 	if legacy {
@@ -149,7 +149,7 @@ func (a *App) loadConfig(serverOverride string) (*Config, string, error) {
 		key, err = os.ReadFile(serverKeyPath(dir, target))
 	}
 	if err != nil {
-		return nil, "", kernel.Unauthorized("this machine's key for %s is missing", target).WithFix("run `cadenza login %s` again", target)
+		return nil, "", kernel.Unauthorized("this computer's key for %s is missing", target).WithFix("run `cadenza login %s` again", target)
 	}
 	a.cleanLegacySessionKeys(dir)
 	return &Config{Server: target, MachineID: pairing.MachineID, MachineName: pairing.MachineName},

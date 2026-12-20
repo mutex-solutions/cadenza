@@ -35,6 +35,7 @@ func (s *Server) announceSetup(svc *access.Service, sg *access.Signin) {
 			"owner_email", s.cfg.Accounts.OwnerEmail)
 		return
 	}
+	s.setupToken = svc.NewSetupToken()
 	s.log.Warn("this server is not set up yet: open it on this computer, or enter this setup token when asked",
-		"setup_token", svc.NewSetupToken())
+		"setup_token", s.setupToken)
 }

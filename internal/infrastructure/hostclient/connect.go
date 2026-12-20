@@ -3,13 +3,16 @@ package hostclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/safedial"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -28,48 +31,60 @@ var configAPI = regexp.MustCompile(`"apiUrl"\s*:\s*"(https?://[^"]+)"`)
 // ResolveAPI finds a source's API from the address people know: the web
 // address itself when it answers the API, else the API its web app names in
 // /config.js. It says plainly when the address isn't a Cadenza server or is
-// one in Local mode (round 1 #37–38).
+// one in Local mode.
 func (c *Client) ResolveAPI(ctx context.Context, webURL string) (string, error) {
-	webURL = strings.TrimRight(webURL, "/")
-	if mode, ok := c.version(ctx, webURL); ok {
+	webURL = strings.TrimRight(strings.TrimSpace(webURL), "/")
+	if u, err := url.Parse(webURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", kernel.Invalid("that isn't a web address").
+			WithFix("enter the address you open the source at, such as https://cadenza.example.com")
+	}
+	mode, ok, err := c.version(ctx, webURL)
+	if errors.Is(err, safedial.ErrNotPublic) {
+		return "", kernel.Invalid("that address is on a private network, so it can't hold public links").
+			WithFix("connect a Public server on the internet")
+	}
+	if ok {
 		return webURL, checkMode(mode)
 	}
 	raw, err := c.get(ctx, webURL+"/config.js")
 	if err == nil {
 		if m := configAPI.FindSubmatch(raw); m != nil {
 			api := strings.TrimRight(string(m[1]), "/")
-			if mode, ok := c.version(ctx, api); ok {
+			if mode, ok, _ := c.version(ctx, api); ok {
 				return api, checkMode(mode)
 			}
 		}
 	}
-	return "", kernel.Invalid("%s isn't a Cadenza server, or can't be reached", webURL).
+	return "", kernel.Invalid("no Cadenza server answered at %s", webURL).
 		WithFix("check the address: it's the one you open the source at in a browser")
 }
 
 func checkMode(mode string) error {
 	if mode == "local" {
 		return kernel.Conflict("that server is in Local mode, so it can't hold copies for other servers").
-			WithFix("connect a Public server, such as Cadenza Hosted")
+			WithFix("connect a Public server instead")
 	}
 	return nil
 }
 
 // version reads a server's mode from /api/v1/version; ok is false when the
 // address doesn't answer as a Cadenza API.
-func (c *Client) version(ctx context.Context, base string) (string, bool) {
+func (c *Client) version(ctx context.Context, base string) (string, bool, error) {
 	raw, err := c.get(ctx, base+pathVersion)
 	if err != nil {
-		return "", false
+		return "", false, err
 	}
 	var v struct {
 		Server string `json:"server"`
 		Mode   string `json:"mode"`
 	}
-	if json.Unmarshal(raw, &v) != nil || v.Server == "" {
-		return "", false
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return "", false, err
 	}
-	return v.Mode, true
+	if v.Server == "" {
+		return "", false, nil
+	}
+	return v.Mode, true, nil
 }
 
 func (c *Client) get(ctx context.Context, url string) ([]byte, error) {

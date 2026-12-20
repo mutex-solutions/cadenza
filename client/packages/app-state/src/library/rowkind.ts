@@ -38,7 +38,7 @@ export function templateLabel(id: string): string {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : "";
 }
 
-/** The line under the title: "Before & after · round 2", "PDF · 12 pages · 2.4 MB", "Canvas · version 3". */
+/** The line under the title: "Before & after · version 2", "PDF · 12 pages · 2.4 MB", "Canvas · version 3". */
 export function rowKind(it: RowItem): string {
   if (it.kind === "upload") {
     const f = it.files;
@@ -51,7 +51,7 @@ export function rowKind(it: RowItem): string {
     return `Canvas · ${it.canvas_version > 0 ? `version ${it.canvas_version}` : "unpublished"}`;
   }
   const parts = [it.template ? templateLabel(it.template) : ""];
-  if (it.posts > 1) parts.push(`round ${it.posts}`);
+  if (it.posts > 1) parts.push(`version ${it.posts}`);
   if (it.status === "changes_requested") parts.push("changes requested");
   return parts.filter(Boolean).join(" · ");
 }

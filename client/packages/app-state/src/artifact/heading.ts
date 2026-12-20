@@ -50,7 +50,7 @@ export function agoText(ms: number, now: number = Date.now()): string {
   return t === "now" ? "just now" : /^\d{4}-/.test(t) ? t : `${t} ago`;
 }
 
-/** The small line under the title: "Canvas · version 3 · edited 5 min ago", "Round 2 · 4 min ago". */
+/** The small line under the title: "Canvas · version 3 · edited 5 min ago", "Version 2 · 4 min ago". */
 export function artifactMeta(
   t: Kinded & Pick<ThreadSummary, "updated_at" | "posts"> & { template?: string; files?: { count: number; ext: string; size: number } },
   now: number = Date.now(),
@@ -64,8 +64,8 @@ export function artifactMeta(
     const what = f.count > 1 ? `${f.count} files` : f.ext.toUpperCase();
     return `${what} · ${fileSize(f.size)} · uploaded ${when}`;
   }
-  // The mock's line: "Before & after · round 2 of 2 · 4m ago".
+  // "Before & after · version 2 of 2 · 4m ago".
   const kind = t.template ? templateLabel(t.template) : "";
-  const round = t.posts > 1 ? (kind ? `round ${t.posts} of ${t.posts}` : `Round ${t.posts}`) : "";
-  return [kind, round, when].filter(Boolean).join(" · ");
+  const version = t.posts > 1 ? (kind ? `version ${t.posts} of ${t.posts}` : `Version ${t.posts}`) : "";
+  return [kind, version, when].filter(Boolean).join(" · ");
 }

@@ -44,7 +44,7 @@ describe("users", () => {
     expect(isDisabled({ suspended: false, status: "active" })).toBe(false);
   });
   it("says usage as counts and sizes", () => {
-    expect(usageLabel({ artifacts: 1, bytes: 0, machines: 2 })).toBe("1 artifact · 0 MB · 2 machines");
+    expect(usageLabel({ artifacts: 1, bytes: 0, machines: 2 })).toBe("1 artifact · 0 MB · 2 CLIs");
   });
   it("says when someone was last active", () => {
     const now = new Date(2026, 11, 20, 12).getTime();

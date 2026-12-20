@@ -27,6 +27,7 @@ function NotFound({ path }: { path: string }) {
 const PAGE_TITLES: Record<string, string> = {
   library: S.library.title,
   settings: S.menu.settings,
+  admin: "Admin",
   shared: "Shared with you",
   "open-link": "Open a link",
   edit: "Edit canvas",

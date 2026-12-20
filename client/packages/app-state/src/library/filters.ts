@@ -31,13 +31,13 @@ export const WHO_OPTIONS: readonly { id: Who; label: string }[] = [
 
 export const ALSO_OPTIONS: readonly { id: Also; label: string; hint: string }[] = [
   { id: "public", label: "Public", hint: "Has a public copy" },
-  { id: "readable", label: "Agents can read", hint: "Other agents or machines can read it" },
+  { id: "readable", label: "Agents can read", hint: "Other agents or computers can read it" },
   { id: "approved", label: "Approved", hint: "You approved it" },
   { id: "archived", label: "Archived", hint: "Only what you archived" },
 ];
 
 export const GROUP_OPTIONS: readonly { id: GroupBy; label: string; hint: string }[] = [
-  { id: "machine", label: "Machine", hint: "Each machine and its sessions" },
+  { id: "machine", label: "Computer", hint: "Each computer and its sessions" },
   { id: "author", label: "Author", hint: "Yours, from agents, shared with you" },
   { id: "none", label: "None", hint: "One list, newest first" },
 ];

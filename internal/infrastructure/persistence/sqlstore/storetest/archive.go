@@ -106,7 +106,7 @@ func RoundTrip(t *testing.T, from, to Store) {
 	m, err := to.Access().GetMachine(ctx, mover, after["machines"][0]["id"].(string))
 	must(t, err)
 	if !m.Removed() {
-		t.Error("an imported machine must arrive removed: machines pair again (R75)")
+		t.Error("an imported machine must arrive removed: CLIs pair again")
 	}
 }
 

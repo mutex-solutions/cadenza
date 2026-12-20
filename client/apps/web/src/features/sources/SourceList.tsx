@@ -55,7 +55,7 @@ export function SourceList() {
       })}
       <button type="button" className="src-row src-add" onClick={() => sources.setAdding(true)}>
         <Icon name="plus" size={14} />
-        <span className="src-name">Add a server</span>
+        <span className="src-name">Add a source</span>
       </button>
     </nav>
   );

@@ -44,7 +44,7 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	link := approveLink(server, start.Code, name)
-	fmt.Fprintf(a.Stderr, "\n  Pairing code: %s\n\n  Approve this machine: open %s\n  and press Approve (or enter the code in Cadenza → Machines).\n", start.Code, link)
+	fmt.Fprintf(a.Stderr, "\n  Pairing code: %s\n\n  Approve this computer: open %s\n  and press Approve (or enter the code in Settings → Clients → CLIs).\n", start.Code, link)
 	if a.OpenURL != nil && !f.bool("no-browser") && a.OpenURL(link) == nil {
 		fmt.Fprintf(a.Stderr, "  Opened it in your browser.\n")
 	}
@@ -93,7 +93,7 @@ func cmdLogout(_ context.Context, a *App, _ []string) error {
 			return err
 		}
 	}
-	return a.print(map[string]string{"logged_out": dir, "note": "remove the machine in the app too, so its key stops working on the server"})
+	return a.print(map[string]string{"logged_out": dir, "note": "remove this CLI in Settings → Clients too, so its key stops working on the server"})
 }
 
 // maxLimitedPolls is how many rate-limited polls in a row login waits out

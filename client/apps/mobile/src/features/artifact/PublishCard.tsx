@@ -17,7 +17,7 @@ import { req as reqStyle } from "./requestCard";
  */
 export function publishWhere(r: PublishRequest): string {
   if (r.dest === "person" || (r.to && !r.host)) return `send this to ${r.to ?? "a person"}`;
-  return `publish this to ${r.host || "a share host"}`;
+  return `publish this to ${r.host || "a public server"}`;
 }
 
 /**
@@ -41,7 +41,7 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; onD
     setError("");
     try {
       await client.call("publish-request-decide", { params: { id: req.id }, body: { decision } });
-      toast(decision === "allow" ? (person ? "Sent" : `Public on ${req.host ?? "the share host"}`) : "Not allowed");
+      toast(decision === "allow" ? (person ? "Sent" : `Public on ${req.host ?? "the public server"}`) : "Not allowed");
       props.onDone();
     } catch (err) {
       setError(errorText(err));

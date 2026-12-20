@@ -253,7 +253,7 @@
     {
       "name": "hosts",
       "usage": "hosts",
-      "summary": "Share hosts; whether agents may publish there.",
+      "summary": "Where public copies can go (Sharing); whether agents may publish there.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -311,7 +311,7 @@
     {
       "name": "login",
       "usage": "login \u003cserver-url\u003e [--no-browser]",
-      "summary": "Pair this machine with a Cadenza server (once per machine).",
+      "summary": "Pair this computer's CLI with a Cadenza server (once per computer).",
       "agent": false,
       "flags": [
         {
@@ -328,7 +328,7 @@
     {
       "name": "logout",
       "usage": "logout",
-      "summary": "Forget every server pairing of this machine and all session keys.",
+      "summary": "Forget every server pairing of this computer and all session keys.",
       "agent": false,
       "flags": [],
       "exits": []
@@ -409,7 +409,7 @@
     {
       "name": "status",
       "usage": "status",
-      "summary": "Show the server, this machine and the current agent session.",
+      "summary": "Show the server, this computer and the current agent session.",
       "agent": false,
       "flags": [],
       "exits": []
@@ -2701,7 +2701,7 @@
         "shown_default": "stored setting, else from the addresses",
         "mode": "Both",
         "group": "Server and mode",
-        "description": "`local` or `public`. When set it wins and locks **Settings → Server mode**. Unset, the mode stored in Settings applies; without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. `local` refuses to start with a public address."
+        "description": "`local` or `public`. When set it wins and locks **Settings → Server admin → Server**. Unset, the mode stored in Settings applies; without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. `local` refuses to start with a public address."
       },
       {
         "name": "CADENZA_WEB_SOURCES",
@@ -3706,6 +3706,19 @@
           "name": "outcomes",
           "block": "text",
           "required": false
+        }
+      ]
+    },
+    {
+      "name": "note",
+      "use_for": "Text on its own: a digest, notes, a write-up in Markdown.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "body",
+          "block": "text",
+          "required": true
         }
       ]
     }

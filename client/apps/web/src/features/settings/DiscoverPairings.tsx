@@ -11,7 +11,7 @@ const PENDING_POLL_MS = 2000;
 const PENDING_LIST_MAX = 50;
 
 function pairingLabel(p: PendingPairing): string {
-  return p.name || p.hostname || "Machine";
+  return p.name || p.hostname || "Computer";
 }
 
 function duplicateLabels(pending: readonly PendingPairing[]): string[] {
@@ -91,18 +91,18 @@ export function DiscoverPairings({
       </h3>
       {duplicates.length > 0 && (
         <p className="set-hint set-warning" role="alert">
-          More than one machine is waiting as {duplicates.map((name) => `"${name}"`).join(", ")}. Check the code on each machine's terminal
+          More than one CLI is waiting as {duplicates.map((name) => `"${name}"`).join(", ")}. Check the code on each computer's terminal
           before approving.
         </p>
       )}
       {pending.length >= PENDING_LIST_MAX && (
         <p className="set-hint" role="note">
-          More machines are waiting than fit here. If yours isn't listed, type the code from its terminal below.
+          More CLIs are waiting than fit here. If yours isn't listed, type the code from its terminal below.
         </p>
       )}
       {pending.length === 0 ? (
         <p className="set-hint" role="status">
-          No machine is waiting for approval on this server.
+          No CLI is waiting for approval on this server.
         </p>
       ) : (
         <ul className="set-cells" aria-label="Waiting on this network">
@@ -117,8 +117,8 @@ export function DiscoverPairings({
                     {p.hostname && p.hostname !== label && <span> · {p.hostname}</span>}
                   </span>
                   <small>
-                    Code <b className="mono">{p.code}</b> · check it on the machine's terminal
-                    {clash && <span className="set-warning"> · another waiting machine has this name</span>}
+                    Code <b className="mono">{p.code}</b> · check it on the computer's terminal
+                    {clash && <span className="set-warning"> · another waiting CLI has this name</span>}
                   </small>
                 </span>
                 <span className="set-actions">

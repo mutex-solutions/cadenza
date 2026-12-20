@@ -53,12 +53,12 @@ function fileType(title: string): string {
 
 /**
  * kindText is the "what it is" line under a row's title, from the artifact's
- * kind (the mock's tempo line): "CSV", "Canvas · version 3", "2 rounds".
+ * kind (the mock's tempo line): "CSV", "Canvas · version 3", "2 versions".
  */
 export function kindText(item: LibraryItem): string {
   if (item.kind === "upload") return item.posts > 1 ? `${fileType(item.title)} · version ${item.posts}` : fileType(item.title);
   if (item.kind === "canvas") return item.unpublished || item.posts < 1 ? "Canvas · unpublished" : `Canvas · version ${item.posts}`;
-  return item.posts > 1 ? `${item.posts} rounds` : "1 round";
+  return item.posts > 1 ? `${item.posts} versions` : "1 version";
 }
 
 /** The short type label on a row's thumbnail: an upload's file type, "" for posts and canvases (drawn as text). */

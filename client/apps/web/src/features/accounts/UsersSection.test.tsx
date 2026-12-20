@@ -42,7 +42,7 @@ describe("Admin → Users", () => {
     expect(within(list).getByText("Long (you)")).toBeTruthy();
     expect(within(list).getAllByText(/Active today/)).toHaveLength(2);
     expect(within(list).getByText(/Never signed in/)).toBeTruthy();
-    expect(within(list).getAllByText("3 artifacts · 2 MB · 1 machine")).toHaveLength(3);
+    expect(within(list).getAllByText("3 artifacts · 2 MB · 1 CLI")).toHaveLength(3);
     expect(within(list).getByText("bo@acme.dev")).toBeTruthy();
     expect(within(list).getByText("Invited")).toBeTruthy();
     expect(screen.getByText(/Admins never see anyone's content/)).toBeTruthy();

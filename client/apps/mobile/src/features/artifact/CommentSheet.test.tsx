@@ -10,7 +10,7 @@ describe("CommentSheet", () => {
     const onSent = jest.fn();
     const target = { postId: "p1", spot: { attachment: 0, block: "Summary" } };
     await renderInApp(<CommentSheet target={target} agent="Claude Code" onClose={jest.fn()} onSent={onSent} />, { client, shell });
-    expect(screen.getByText("On “Summary”. The agent reads it with this round.")).toBeTruthy();
+    expect(screen.getByText("On “Summary”. The agent reads it with this version.")).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId("comment-text"), " Use the new copy ");
     await fireEvent.press(screen.getByTestId("comment-send"));
     await waitFor(() => expect(onSent).toHaveBeenCalled());

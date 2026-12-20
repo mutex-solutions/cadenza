@@ -39,7 +39,7 @@ All commands print short JSON. Pass file paths, never contents.
 - `cadenza open t_123 --reason "need the checkout copy rules"`
   Print an artifact's latest version; files go to .cadenza/artifacts/<id>/. Not readable yet: asks your human. Flags: --reason --timeout --wait.
 - `cadenza hosts`
-  Share hosts; whether agents may publish there.
+  Where public copies can go (Sharing); whether agents may publish there.
 - `cadenza share t_123 --to Mutex`
   Publish a copy of your own work; prints the link. Anything else, and sends to people, wait for your human's OK. Flags: --to --to-person --host --sync.
 - `cadenza templates [name]`

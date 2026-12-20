@@ -132,32 +132,24 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInpu
 		data = redactJSON(data)
 		in.Attachments = append(in.Attachments, spec.Attachment{Template: name, Version: def.Version, Data: data})
 	}
-	for _, p := range filePaths {
-		pf := byPath[p]
-		switch {
-		case pf.Inline && pf.Source == media.SourceText:
-			if in.Summary != "" {
-				in.Summary += "\n\n"
-			}
-			in.Summary += pf.Text
-		case pf.Inline:
-			return in, nil, cleanup, kernel.Invalid("%s is a %s source, which needs a template", p, pf.Source).
-				WithFix("put it in a template slot: diagrams use {\"mermaid\": \"…\"}, charts take the Vega-Lite spec; e.g. the plan or data-report template")
-		default:
-			ref := pf.File
-			if pf.Preview != nil {
-				ref.PreviewSHA256 = pf.Preview.File.SHA256
-			}
-			in.Attachments = append(in.Attachments, spec.Attachment{File: &ref})
-			hashes = append(hashes, ref.SHA256)
-		}
+	fileText, fileHashes, err := addPlainFiles(&in, filePaths, byPath)
+	if err != nil {
+		return in, nil, cleanup, err
+	}
+	hashes = append(hashes, fileHashes...)
+	note, err := addText(&in, fileText)
+	if err != nil {
+		return in, nil, cleanup, err
+	}
+	if note != nil {
+		name, tmplData = "note", note
 	}
 	if len([]rune(in.Summary)) > spec.MaxSummary {
 		return in, nil, cleanup, kernel.Invalid("the summary (with text files) is longer than %d characters", spec.MaxSummary).
 			WithFix("shorten it, or show the text as a file such as a PDF or HTML page")
 	}
 	if len(in.Attachments) == 0 {
-		return in, nil, cleanup, kernel.Invalid("nothing to show besides text").WithFix("add a template or a file; text files become the summary")
+		return in, nil, cleanup, kernel.Invalid("nothing to show besides text").WithFix("add a template or a file")
 	}
 	in.RetryID = f.str("retry-id")
 	if in.RetryID == "" {
@@ -242,4 +234,53 @@ func (a *App) artifactFlag(f *flags) string {
 		artifact = f.str("thread")
 	}
 	return artifact
+}
+
+// addPlainFiles attaches files that need no template; text files are
+// returned as one text instead.
+func addPlainFiles(in *spec.ShowInput, paths []string, byPath map[string]prepared) (string, []string, error) {
+	var text string
+	var hashes []string
+	for _, p := range paths {
+		pf := byPath[p]
+		switch {
+		case pf.Inline && pf.Source == media.SourceText:
+			if text != "" {
+				text += "\n\n"
+			}
+			text += pf.Text
+		case pf.Inline:
+			return "", nil, kernel.Invalid("%s is a %s source, which needs a template", p, pf.Source).
+				WithFix("put it in a template slot: diagrams use {\"mermaid\": \"…\"}, charts take the Vega-Lite spec; e.g. the plan or data-report template")
+		default:
+			ref := pf.File
+			if pf.Preview != nil {
+				ref.PreviewSHA256 = pf.Preview.File.SHA256
+			}
+			in.Attachments = append(in.Attachments, spec.Attachment{File: &ref})
+			hashes = append(hashes, ref.SHA256)
+		}
+	}
+	return text, hashes, nil
+}
+
+// addText adds text files to the summary, or, with nothing else to show,
+// posts them as a note and returns its data.
+func addText(in *spec.ShowInput, text string) (json.RawMessage, error) {
+	if text == "" {
+		return nil, nil
+	}
+	if len(in.Attachments) > 0 {
+		if in.Summary != "" {
+			in.Summary += "\n\n"
+		}
+		in.Summary += text
+		return nil, nil
+	}
+	data, err := json.Marshal(map[string]string{"body": text})
+	if err != nil {
+		return nil, err
+	}
+	in.Attachments = append(in.Attachments, spec.Attachment{Template: "note", Version: template.BuiltinVersion, Data: data})
+	return data, nil
 }

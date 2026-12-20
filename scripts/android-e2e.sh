@@ -75,9 +75,20 @@ adb shell settings put global hide_error_dialogs 1 || true
 adb install -r "$apk"
 
 step "Run the Maestro flow (the owner answers on the phone)"
-"$maestro" test "$root/client/apps/mobile/e2e/answer-question.yaml" \
-  -e SERVER_URL="$device_url" -e PASSWORD="$password" -e THREAD_TITLE="$title" \
-  -e QUESTION="$question" -e CHOICE="$choice"
+flow() {
+  "$maestro" test "$root/client/apps/mobile/e2e/answer-question.yaml" \
+    -e SERVER_URL="$device_url" -e PASSWORD="$password" -e THREAD_TITLE="$title" \
+    -e QUESTION="$question" -e CHOICE="$choice"
+}
+# The CI emulator sometimes drops off adb ("device offline"); that is the
+# runner, not the app, so reconnect and run the flow once more.
+if ! flow; then
+  grep -rqs "device offline" "$HOME/.maestro/tests" || exit 1
+  echo "The emulator went offline; reconnecting and running the flow again."
+  adb reconnect offline || true
+  adb wait-for-device
+  flow
+fi
 
 step "The agent's cadenza wait gets the answer"
 if ! wait "$wait_pid"; then
