@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -34,4 +35,14 @@ func (a *API) checkClient(r *http.Request, e spec.Endpoint) error {
 	}
 	msg, fix := spec.OutdatedCLI(v, a.d.Version, a.d.MinCLIVersion)
 	return &kernel.Error{Kind: kernel.KindOutdated, Msg: msg, Fix: fix}
+}
+
+// MovedAPI answers the paths the API had before it moved under /api (round
+// 1): an app or CLI that old gets "update" instead of a bare 404.
+func MovedAPI(log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeErr(w, log, &kernel.Error{Kind: kernel.KindOutdated,
+			Msg: "this Cadenza server is newer than your app or CLI: its API moved to /api",
+			Fix: "update the Cadenza app, or the CLI with `cadenza update`"})
+	})
 }

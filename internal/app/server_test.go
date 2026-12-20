@@ -84,7 +84,9 @@ func TestServerWiresEverything(t *testing.T) {
 	s := newServer(t)
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
-	for path, want := range map[string]int{"/healthz": 200, "/api/v1/version": 200, "/": 200, "/a/t_abc": 200, "/t/t_abc": 200, "/api/v1/me": 401, "/api/mcp": 401} {
+	for path, want := range map[string]int{"/healthz": 200, "/api/v1/version": 200, "/": 200, "/a/t_abc": 200, "/t/t_abc": 200, "/api/v1/me": 401, "/api/mcp": 401,
+		// Apps and CLIs from before /api are told to update.
+		"/v1/version": http.StatusUpgradeRequired, "/mcp": http.StatusUpgradeRequired} {
 		res, err := http.Get(srv.URL + path)
 		if err != nil {
 			t.Fatal(err)

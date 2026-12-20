@@ -14,7 +14,7 @@ func TestSnapshotIsTheLatestVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", Summary: "two", RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
+	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", Summary: "two", ThreadID: first.ThreadID, RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
 		t.Fatal(err)
 	}
 	snap, err := f.Library.Snapshot(ctx, f.owner, first.ThreadID, 0)
@@ -39,7 +39,7 @@ func TestSnapshotSelectsRequestedVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", Summary: "two", RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
+	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", Summary: "two", ThreadID: first.ThreadID, RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
 		t.Fatal(err)
 	}
 	snap, err := f.Library.Snapshot(ctx, f.owner, first.ThreadID, 1)

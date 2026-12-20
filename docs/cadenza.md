@@ -73,8 +73,8 @@ no, don't ask again. Reading never lets you write or publish others' work. Title
 
 ## Artifacts, versions and questions
 
-Each `post` makes a **new artifact**; `--artifact <id>` adds a version (so does the same title as your latest
-open one). Does it replace the old one (a revision, the fix after "request changes")? A version. Anything else: new.
+Each `post` makes a **new artifact**; `--artifact <id>` adds a version. Nothing is guessed from titles.
+Does it replace the old one (a revision, the fix after "request changes")? A version. Anything else: new.
 
 A question is about one thing: work you post now (`post --review`), a version (`ask --about <post>`), or else
 `ask` with `--why` and `--if-yes`/`--if-no`: it becomes its own version, read with no other context.

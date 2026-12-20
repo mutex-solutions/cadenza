@@ -2,7 +2,6 @@ package library
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -318,15 +317,17 @@ func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target)
 		return t, false, nil
 	case tg.forceNew:
 	default:
-		// New work is a new artifact unless it is the next version of the
-		// session's latest open one: the same title (round 1 #15). Agents
-		// name the artifact with --artifact to revise anything else.
-		t, err := latestOpenForUpdate(ctx, r, a)
-		if err == nil && (tg.anyLatest || sameTitle(t.Title, tg.title)) {
-			return t, false, nil
-		}
-		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-			return nil, false, err
+		// New work is a new artifact: nothing is guessed from titles (round 1
+		// decision 1). Agents name the artifact with --artifact to add a
+		// version; only the server's own context-free questions continue.
+		if tg.anyLatest {
+			t, err := latestOpenForUpdate(ctx, r, a)
+			if err == nil {
+				return t, false, nil
+			}
+			if !kernel.Is(err, kernel.KindNotFound) {
+				return nil, false, err
+			}
 		}
 	}
 	if tg.title == "" {
@@ -444,9 +445,4 @@ func clipRunes(s string, limit int) string {
 		n++
 	}
 	return s
-}
-
-// sameTitle compares titles as people read them: case and outer space ignored.
-func sameTitle(a, b string) bool {
-	return a != "" && strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
 }

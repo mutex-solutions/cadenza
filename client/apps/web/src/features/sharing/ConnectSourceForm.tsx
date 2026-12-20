@@ -8,6 +8,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { ConnectionStart } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Icon, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import "./sharing.css";
 
 /** Cadenza Hosted's web address. */
 const HOSTED_WEB_URL = "https://cadenza.mutex.solutions";

@@ -8,6 +8,7 @@ import type { PendingConnection } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useSearch } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
+import "./sharing.css";
 
 export default function ConnectPage() {
   const { client } = useServices();

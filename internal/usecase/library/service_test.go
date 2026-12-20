@@ -80,12 +80,12 @@ func TestShowCreatesThreadAndIsIdempotent(t *testing.T) {
 func TestShowContinuesLatestThreadAndHonoursNew(t *testing.T) {
 	f := setup(t)
 	first, _ := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Task A", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})
-	// The same title continues the session's latest artifact (round 1 #15)…
+	// Nothing is guessed from titles (round 1 decision 1): even the same
+	// title is a new artifact; naming the artifact adds a version.
 	second, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "task a", RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}})
-	if err != nil || second.ThreadID != first.ThreadID {
-		t.Fatalf("second post should continue the thread: %+v %v", second, err)
+	if err != nil || second.ThreadID == first.ThreadID {
+		t.Fatalf("the same title without --artifact should be a new artifact: %+v %v", second, err)
 	}
-	// …and a different one starts a new artifact.
 	other, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Stock report", RetryID: "r2b", Attachments: []library.AttachmentInput{f.uiChange(t)}})
 	if err != nil || other.ThreadID == first.ThreadID {
 		t.Fatalf("unrelated work should be a new artifact: %+v %v", other, err)
@@ -99,7 +99,7 @@ func TestShowContinuesLatestThreadAndHonoursNew(t *testing.T) {
 		t.Fatal("explicit thread id ignored")
 	}
 	v, _ := f.Library.ThreadView(ctx, f.owner, first.ThreadID)
-	if len(v.Posts) != 3 || v.Posts[2].Seq != 3 || v.Thread.Title != "Task A" {
+	if len(v.Posts) != 2 || v.Posts[1].Seq != 2 || v.Thread.Title != "Task A" {
 		t.Fatalf("posts %+v", v.Posts)
 	}
 	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "x", ThreadID: first.ThreadID, NewThread: true, RetryID: "r5", Attachments: []library.AttachmentInput{f.uiChange(t)}}); !kernel.Is(err, kernel.KindInvalid) {
@@ -343,7 +343,7 @@ func TestVerdictsCommentsAndAgentReply(t *testing.T) {
 	if err := f.Library.AgentReply(ctx, f.a, c.ReplyID, ""); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("empty agent reply accepted")
 	}
-	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "x", RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
+	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "x", ThreadID: show.ThreadID, RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
 		t.Fatal(err)
 	}
 	v, _ = f.Library.ThreadView(ctx, f.owner, show.ThreadID)

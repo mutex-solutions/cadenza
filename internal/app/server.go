@@ -131,6 +131,10 @@ func assemble(p parts) *Server {
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", requestBase(api, local, cfg.TrustedProxies))
 	mux.Handle("/api/mcp", requestBase(p.MCP, local, cfg.TrustedProxies))
+	// Apps and CLIs from before the move under /api hear that they must update.
+	moved := httpapi.MovedAPI(s.log)
+	mux.Handle("/v1/", moved)
+	mux.Handle("/mcp", moved)
 	mux.HandleFunc("GET "+access.SSOCallbackPath, api.SSOCallback)
 	if blobs.Handler != nil {
 		mux.Handle(diskblob.PathPrefix, blobs.Handler)
