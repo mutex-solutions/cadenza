@@ -44,6 +44,16 @@ type Config struct {
 	Now func() time.Time
 	// NewTicker creates the announce ticker; nil uses time.NewTicker.
 	NewTicker func(time.Duration) Ticker
+	// Advertise also announces the server over mDNS (_cadenza._tcp) on the
+	// given interfaces until ctx ends; nil skips it. Production passes
+	// mdns.Advertise.
+	Advertise func(ctx context.Context, s MDNSService) error
+}
+
+// MDNSService is what the mDNS advertisement says.
+type MDNSService struct {
+	Name, ID, Mode, Version string
+	Port                    int
 }
 
 // New validates cfg and returns an Announcer. It opens no socket until Run.

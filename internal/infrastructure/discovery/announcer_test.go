@@ -519,3 +519,23 @@ func TestAnnouncementsFollowTheMode(t *testing.T) {
 		}
 	}
 }
+
+// Run also advertises over mDNS with the listen port and the server's id,
+// even when the UDP transport can't open.
+func TestRunAdvertisesOverMDNS(t *testing.T) {
+	cfg := validConfig()
+	got := make(chan MDNSService, 1)
+	cfg.Advertise = func(_ context.Context, s MDNSService) error {
+		got <- s
+		return nil
+	}
+	a, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Run(context.Background())
+	s := <-got
+	if s.Port != 8080 || s.ID != "srv_test" || s.Name != "build-box" || s.Mode != "local" {
+		t.Fatalf("advertised %+v", s)
+	}
+}
