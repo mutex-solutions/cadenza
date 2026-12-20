@@ -499,7 +499,7 @@ func TestRestoreRefusals(t *testing.T) {
 }
 
 // Rows come with their thread counts; the count triggers must not add the
-// posts again, whatever order the tables load in (#39's counts).
+// posts again, whatever order the tables load in.
 func TestPostgresRestoreKeepsTheCounts(t *testing.T) {
 	admin := os.Getenv("CADENZA_TEST_POSTGRES")
 	if admin == "" {

@@ -50,7 +50,7 @@ type ownerRace struct {
 // testOwnerChangeRaces runs changes the owner makes to an artifact against
 // each other. Each loads the artifact and writes it back; on Postgres they
 // really run side by side, so without the row lock one would write back
-// what it read and undo the other (Fable's review of #49).
+// what it read and undo the other.
 func testOwnerChangeRaces(t *testing.T, s Store) {
 	lib := library.NewService(library.Deps{Store: s.Library(), Files: storedFiles{}, Renderer: plainText{},
 		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})

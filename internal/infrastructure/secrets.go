@@ -13,7 +13,6 @@ import (
 
 const fileSigningKey = "file_signing_seed"
 
-// settingOr returns a stored setting, or def when it is unset.
 func settingOr(ctx context.Context, st sqlstore.Settings, key, def string) (string, error) {
 	v, err := st.GetSetting(ctx, key)
 	if kernel.Is(err, kernel.KindNotFound) {

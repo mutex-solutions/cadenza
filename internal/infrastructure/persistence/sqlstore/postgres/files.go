@@ -11,8 +11,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
-// ---- files
-
 func (r *repo) GetFile(ctx context.Context, owner kernel.OwnerID, sha256 string) (*files.Record, error) {
 	f, err := r.q.GetFile(ctx, db.GetFileParams{OwnerID: string(owner), Sha256: sha256})
 	if err := notFound(err, "file"); err != nil {

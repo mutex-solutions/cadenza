@@ -15,8 +15,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// ---- profiles, contacts, blocks and reports
-
 func toProfile(p db.ShareProfile) sharingdomain.Profile {
 	return sharingdomain.Profile{Owner: kernel.OwnerID(p.OwnerID), Handle: p.Handle, Name: p.Name, Email: p.Email, WhoCanSend: p.WhoCanSend}
 }
@@ -110,8 +108,6 @@ func (r *repo) ListBlocked(ctx context.Context, owner kernel.OwnerID) ([]sharing
 	return toProfiles(ls), nil
 }
 
-// ---- invites
-
 func (r *repo) CreateShareInvite(ctx context.Context, i *sharingdomain.Invite) error {
 	return wrap(r.q.CreateShareInvite(ctx, db.CreateShareInviteParams{ID: i.ID, SenderID: string(i.Sender), Email: i.Email, CopyID: i.CopyID,
 		TokenHash: i.TokenHash, CreatedAt: ms(i.CreatedAt), ExpiresAt: ms(i.ExpiresAt), ClaimedAt: nullMS(i.ClaimedAt)}), "store invite")
@@ -151,8 +147,6 @@ func (r *repo) OpenShareInviteFor(ctx context.Context, copyID string, now time.T
 func (r *repo) CancelShareInvites(ctx context.Context, email string, at time.Time) error {
 	return wrap(r.q.CancelShareInvites(ctx, db.CancelShareInvitesParams{Now: ms(at), Email: email}), "close invites")
 }
-
-// ---- agents' publish requests
 
 func toPublishRequest(x db.PublishRequest) sharingdomain.PublishRequest {
 	out := sharingdomain.PublishRequest{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), SessionID: x.SessionID, MachineID: x.MachineID,

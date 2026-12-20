@@ -20,7 +20,7 @@ type CountListedPairingsFromParams struct {
 	Now    int64
 }
 
-// The live rows one source has in the waiting list (backlog B4: exact, not a window).
+// The live rows one source has in the waiting list: an exact count, not a window.
 func (q *Queries) CountListedPairingsFrom(ctx context.Context, arg CountListedPairingsFromParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countListedPairingsFrom, arg.Source, arg.Now)
 	var count int64

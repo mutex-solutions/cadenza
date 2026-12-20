@@ -105,8 +105,7 @@ func TestOffWithoutBothKeys(t *testing.T) {
 }
 
 // Cloudflare's always-pass test secret answers with hostname example.com and
-// no action, so with it only success counts (S-6); real secrets keep every
-// check.
+// no action, so with it only success counts; real secrets keep every check.
 func TestCloudflareTestKeys(t *testing.T) {
 	const pass = "1x0000000000000000000000000000000AA"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

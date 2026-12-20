@@ -37,7 +37,7 @@ var legacyRows = []string{
 	`INSERT INTO replies (id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files,
 	 extra, seq, created_at, agent_reply)
 	 VALUES ('r_old', 'o_1', 't_old', 'p_old', '', 's_old', 'note', '', '', '', '', '[{"sha256":"` + legacyPhoto + `"}]', '', 1, 1, '')`,
-	// The owner's password and a browser signed in with it (R48: both stay).
+	// The owner's password and a browser signed in with it; both stay.
 	`INSERT INTO owners (id, password_hash, created_at) VALUES ('o_1', 'argon2id$old', 1)`,
 	`INSERT INTO web_sessions (token_hash, owner_id, created_at, expires_at) VALUES ('th_old', 'o_1', 1, 4102444800000)`,
 }
@@ -51,7 +51,7 @@ var (
 
 // Upgrade checks the permission migration on a database with v0.1 data:
 // threads become agents' work, and every file they refer to is recorded, so
-// agents keep downloading what they could read before (R23). db is empty;
+// agents keep downloading what they could read before. db is empty;
 // open opens the store on it after the migration.
 func Upgrade(t *testing.T, db *sql.DB, engine string, open func(t *testing.T) Store) {
 	must(t, sqlstore.MigrateTo(ctx, db, engine, v01Schema))
@@ -104,7 +104,7 @@ func upgradedSignin(t *testing.T, s Store) {
 }
 
 // upgradedAccount checks a v0.1 server keeps its owner as the first account
-// and stays signed-in: Public mode (build overview §3).
+// and stays signed-in: Public mode.
 func upgradedAccount(t *testing.T, s Store) {
 	t.Helper()
 	a, err := s.Account().GetAccount(ctx, owner)

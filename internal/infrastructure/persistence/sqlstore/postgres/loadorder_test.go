@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Load order works for names that regclass would quote (review of #42).
+// Load order works for names that regclass would quote.
 func TestLoadOrderWithQuotedNames(t *testing.T) {
 	url := os.Getenv("CADENZA_TEST_POSTGRES")
 	if url == "" {

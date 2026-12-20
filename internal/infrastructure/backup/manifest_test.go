@@ -30,7 +30,7 @@ func TestManifestCheck(t *testing.T) {
 	}
 }
 
-// Database entries must match the engine's tables exactly (review of #42, M3).
+// Database entries must match the engine's tables exactly.
 func TestCheckDatabase(t *testing.T) {
 	pg := func(tables []string, paths ...string) Manifest {
 		m := Manifest{Engine: "postgres", Tables: tables}

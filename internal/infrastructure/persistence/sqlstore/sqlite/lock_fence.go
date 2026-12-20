@@ -19,7 +19,6 @@ func (f *openWriterFence) VerifyTx(context.Context, *sql.Tx) error { return nil 
 func (f *openWriterFence) Claim(int32)                             {}
 func (f *openWriterFence) Unconfirmed()                            {}
 
-// take hands the held lock to ClaimWriter once.
 func (f *openWriterFence) take() func() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

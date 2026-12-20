@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// ArchiveTable is one table an account export carries (R75).
+// ArchiveTable is one table an account export carries.
 type ArchiveTable struct {
 	Name string
 	// ViaPosts: the table has no owner_id; its rows are the account's posts'.
@@ -136,7 +136,6 @@ WHERE table_name = $1 AND table_schema = current_schema() ORDER BY ordinal_posit
 	return out, nil
 }
 
-// kept is cols without t's skipped ones.
 func (t ArchiveTable) kept(cols []Column) []Column {
 	out := cols[:0:0]
 	for _, c := range cols {

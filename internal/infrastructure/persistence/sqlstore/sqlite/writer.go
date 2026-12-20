@@ -32,7 +32,6 @@ func (s *Store) ClaimWriter(ctx context.Context) (release func() error, err erro
 	return f.Close, nil // closing the file releases the lock
 }
 
-// lockDatabaseFile opens and exclusively locks path + ".lock".
 func lockDatabaseFile(path string) (*os.File, error) {
 	f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {

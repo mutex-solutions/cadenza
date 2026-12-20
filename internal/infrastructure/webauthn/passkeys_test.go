@@ -151,7 +151,7 @@ func TestLoginRefusals(t *testing.T) {
 			if !kernel.Is(err, kernel.KindUnauthorized) {
 				t.Fatalf("err = %v, want unauthorized", err)
 			}
-			// F-16: the fix names a place that exists in both apps' Settings.
+			// The fix names a place that exists in both apps' Settings.
 			var ke *kernel.Error
 			if c.name == "counter went backwards" && (!errors.As(err, &ke) || !strings.Contains(ke.Fix, "your passkeys in Settings")) {
 				t.Fatalf("the fix must point to the passkeys in Settings: %v", err)

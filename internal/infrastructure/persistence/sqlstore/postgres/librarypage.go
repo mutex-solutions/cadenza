@@ -211,7 +211,6 @@ func sharedRowMatches(f library.Filter, r library.PageRow) bool {
 	return true
 }
 
-// titleHasWord reports whether a title has a word starting with w.
 func titleHasWord(title, w string) bool {
 	for _, tok := range strings.FieldsFunc(strings.ToLower(title), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)

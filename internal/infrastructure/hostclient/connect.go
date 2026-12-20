@@ -28,7 +28,7 @@ var configAPI = regexp.MustCompile(`"apiUrl"\s*:\s*"(https?://[^"]+)"`)
 // ResolveAPI finds a source's API from the address people know: the web
 // address itself when it answers the API, else the API its web app names in
 // /config.js. It says plainly when the address isn't a Cadenza server or is
-// one in Local mode (round 1 #37–38).
+// one in Local mode.
 func (c *Client) ResolveAPI(ctx context.Context, webURL string) (string, error) {
 	webURL = strings.TrimRight(webURL, "/")
 	if mode, ok := c.version(ctx, webURL); ok {

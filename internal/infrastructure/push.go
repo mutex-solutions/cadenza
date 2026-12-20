@@ -18,11 +18,9 @@ import (
 
 const relayKey = "relay_key"
 
-// NewPush builds the push providers: Web Push and UnifiedPush
-// always, with the server's own keys and no third party; the push relay for
-// the official apps unless turned off; Expo and FCM when the self-hoster
-// configured their own credentials. Keys are made on first start and kept
-// in the settings.
+// NewPush builds the push providers: Web Push and UnifiedPush always, with the
+// server's own keys; the push relay unless turned off; Expo and FCM when the
+// self-hoster configured credentials. Keys are made on first start.
 func NewPush(ctx context.Context, s Settings, st sqlstore.Settings) (usecase.Push, error) {
 	pub, priv, err := vapidKeys(ctx, st)
 	if err != nil {

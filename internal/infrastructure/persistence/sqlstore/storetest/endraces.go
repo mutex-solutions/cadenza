@@ -54,7 +54,6 @@ type racePair struct {
 	machineID, machineKey, sessionID, sessionKey, artifactID, requestID string
 }
 
-// raceServices are the services a race runs, over one store.
 type raceServices struct {
 	access *access.Service
 	perms  *permission.Service
@@ -93,7 +92,7 @@ func refusedBy(err error, kinds ...kernel.Kind) (bool, error) {
 }
 
 // Every use case that names a session or a machine, run at the same moment
-// as the owner revokes the session or removes the machine (R100): whichever
+// as the owner revokes the session or removes the machine: whichever
 // commits first, the end holds. The session stays revoked and the machine
 // removed, their keys stop working, no grant and no open request is left,
 // and a machine rule was set before the removal. Both orders must occur.
@@ -103,7 +102,6 @@ func testEndRaces(t *testing.T, s Store) {
 	}
 }
 
-// endRaces lists the races of testEndRaces.
 func endRaces() []endRace {
 	decide := func(d string) func(raceServices, racePair) (bool, error) {
 		return func(svc raceServices, p racePair) (bool, error) {
@@ -213,7 +211,6 @@ func runEndRace(t *testing.T, s Store, c endRace) {
 	checkEnded(t, s, svc, pairs, c.remove, since)
 }
 
-// newRacePairs stores racePairs pairs.
 func newRacePairs(t *testing.T, s Store) []racePair {
 	t.Helper()
 	out := make([]racePair, racePairs)

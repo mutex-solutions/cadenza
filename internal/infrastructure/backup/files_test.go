@@ -45,7 +45,7 @@ func writeTestArchive(t *testing.T, files map[string]string) string {
 const helloSum = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
 
 // A file whose bytes do not match its name is refused even when the
-// manifest was rewritten to match (review of #42, M2).
+// manifest was rewritten to match.
 func TestRestoreChecksFileNames(t *testing.T) {
 	good := writeTestArchive(t, map[string]string{helloSum[:2] + "/" + helloSum[2:]: "hello"})
 	if _, err := extract(good, t.TempDir()); err != nil {
@@ -63,7 +63,7 @@ func TestRestoreChecksFileNames(t *testing.T) {
 	}
 }
 
-// A restore is bounded and checks the free space first (review of #42).
+// A restore is bounded and checks the free space first.
 func TestRestoreSpace(t *testing.T) {
 	out := writeTestArchive(t, map[string]string{helloSum[:2] + "/" + helloSum[2:]: "hello"})
 	total, db, err := measure(out)

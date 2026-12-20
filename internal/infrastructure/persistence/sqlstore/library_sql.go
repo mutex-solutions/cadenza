@@ -21,7 +21,6 @@ const (
 // counts cannot disagree. Facts that need arguments are sqlBuilder methods
 // (library_facts_sql.go).
 const (
-	// factAuthor is who made the artifact.
 	factAuthor   = `t.author`
 	factApproved = `(t.status = '` + librarydomain.ThreadApproved + `')`
 	// factPublic: a public copy on a share host that was not removed.
@@ -79,7 +78,6 @@ func LibraryCountsSQL(d Dialect, owner string, f library.Filter) (string, []any)
 	return b.finish(sql), b.args
 }
 
-// counts are the SQL of the counts one pass makes.
 type counts struct {
 	total, needsYou, starred, matching, matchingNeedsYou string
 	// everyMatches: there is no filter, so the matching counts are the

@@ -167,7 +167,7 @@ const deleteArtifactStars = `-- name: DeleteArtifactStars :exec
 DELETE FROM stars WHERE artifact_id = ?1
 `
 
-// Every owner's stars on the artifact (#45): stars has no foreign key.
+// Every owner's stars on the artifact: stars has no foreign key.
 func (q *Queries) DeleteArtifactStars(ctx context.Context, artifactID string) error {
 	_, err := q.db.ExecContext(ctx, deleteArtifactStars, artifactID)
 	return err

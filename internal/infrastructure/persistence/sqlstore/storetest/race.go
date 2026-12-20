@@ -17,8 +17,8 @@ const raceCalls = 40
 
 // Requests made at the same moment still respect the 20-per-machine limit,
 // and the same session asking for the same artifact at once ends with one
-// request and no errors (R10, R70). On Postgres these really run in
-// parallel; on SQLite they serialize on its one writer.
+// request and no errors. On Postgres these really run in parallel; on
+// SQLite they serialize on its one writer.
 func testRequestRace(t *testing.T, s Store) {
 	svc := permission.NewService(permission.Deps{Store: s.Permission(), Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
 	canvas := func(i int) permissiondomain.Artifact {

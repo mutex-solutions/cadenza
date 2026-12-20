@@ -41,11 +41,10 @@ func (plainText) Render(md string) string { return md }
 
 type roleKey struct{}
 
-// syncBarrierStore runs two operations side by side on Postgres. Before the
-// fix both read the thread with GetThread; the wrapper holds both reads
-// until each completed and then lets Ask's write wait for Show's commit, so
-// the stale write always lands last. With the row lock the plain read is not
-// used at all and the real lock serializes the transactions.
+// syncBarrierStore runs two operations side by side on Postgres. It holds
+// both GetThread reads until each completed, then lets Ask's write wait for
+// Show's commit, so a stale write would land last. With the row lock the
+// plain read is not used and the lock serializes the transactions.
 type syncBarrierStore struct {
 	library.Store
 	both         chan struct{}
