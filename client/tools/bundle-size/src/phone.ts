@@ -9,7 +9,6 @@ export interface PhoneSizes {
   apk: number;
 }
 
-/** A line per size, and the failures. */
 export function checkPhone(s: PhoneSizes, b: Budgets): { lines: string[]; failures: string[] } {
   const items = [
     { what: "JS bundle (Hermes bytecode)", size: s.bundle, limit: b.phone.hermesBundleMB * MB },

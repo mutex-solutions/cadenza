@@ -1,7 +1,5 @@
-// Compression as the server sends it. The build writes a .br and a .gz next
-// to each text asset (the Go server serves them as they are), and the size
-// check measures with the same settings, so a budget is about the bytes a
-// phone downloads. Files are compressed in parallel on Node's thread pool.
+// Compression as the server sends it: the build writes .br and .gz next to each text asset, and the size
+// check measures with the same settings, so a budget is about the bytes a phone downloads.
 import { readdirSync, rmSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
@@ -71,10 +69,8 @@ export async function compressDir(dir: string): Promise<string[]> {
 }
 
 /**
- * Deletes every file that has a gzip copy, in the copy embedded in the
- * server: it sends the copies as they are and inflates the gzip one for the
- * rare client that accepts no encoding. Never run it on the build that is
- * measured. Returns the files deleted.
+ * Deletes every file that has a gzip copy, in the server's embedded copy (it inflates the .gz for clients
+ * that accept no encoding). Never run it on the measured build.
  */
 export function pruneDir(dir: string): string[] {
   const all = new Set(listFiles(dir));

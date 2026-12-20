@@ -62,7 +62,6 @@ function fileTable(input: ReportInput): string[] {
   ];
 }
 
-/** The report as Markdown. */
 export function markdown(input: ReportInput): string {
   const ok = input.failures.length === 0;
   const out = [MARKER, "## Bundle size", "", ok ? "✅ Within budget, no unexplained growth." : "❌ The size check failed:", ""];
