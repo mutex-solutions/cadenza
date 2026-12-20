@@ -110,8 +110,22 @@ func (p *Pages) validFormToken(r *http.Request) bool {
 
 // sameOrigin reports whether a form post came from this server's own
 // origin. Browsers send Origin on every POST; a request without one is not
-// a browser's.
+// a browser's. A browser sends "Origin: null" for a form whose page's
+// referrer policy hides it (and from sandboxed frames and opaque origins):
+// that counts only when Sec-Fetch-Site says the post came from this origin,
+// which an opaque-origin frame never does. Sec-Fetch-Site, when sent, must
+// not name another site.
 func (p *Pages) sameOrigin(r *http.Request) bool {
-	o := r.Header.Get("Origin")
-	return o == "" || weborigin.Same(r, o, p.d.SecureCookies)
+	site := r.Header.Get("Sec-Fetch-Site")
+	if site != "" && site != "same-origin" && site != "none" {
+		return false
+	}
+	switch o := r.Header.Get("Origin"); o {
+	case "":
+		return true
+	case "null":
+		return site == "same-origin"
+	default:
+		return weborigin.Same(r, o, p.d.SecureCookies)
+	}
 }

@@ -70,15 +70,45 @@ func TestInviteFormsAndOrigin(t *testing.T) {
 
 func TestSameOrigin(t *testing.T) {
 	p := New(Deps{})
-	for origin, ok := range map[string]bool{"": true, "https://cadenza.test": true, "https://cadenza.test:443": true,
-		"http://cadenza.test": false, "https://cadenza.test:8443": false, "https://evil.test": false, "%": false} {
+	for _, c := range []struct {
+		origin, site string
+		ok           bool
+	}{
+		{"", "", true}, {"https://cadenza.test", "", true}, {"https://cadenza.test:443", "", true},
+		{"http://cadenza.test", "", false}, {"https://cadenza.test:8443", "", false}, {"https://evil.test", "", false}, {"%", "", false},
+		// A same-origin form post from a page whose referrer policy hides the origin.
+		{"null", "same-origin", true},
+		// A sandboxed or opaque-origin frame, or no proof at all.
+		{"null", "", false}, {"null", "cross-site", false}, {"null", "same-site", false}, {"null", "none", false},
+		{"https://cadenza.test", "same-origin", true}, {"https://cadenza.test", "cross-site", false},
+		{"", "cross-site", false}, {"", "same-site", false},
+	} {
 		r := httptest.NewRequest("POST", "https://cadenza.test/invites/claim", nil)
-		if origin != "" {
-			r.Header.Set("Origin", origin)
+		if c.origin != "" {
+			r.Header.Set("Origin", c.origin)
 		}
-		if p.sameOrigin(r) != ok {
-			t.Errorf("%q: want %v", origin, ok)
+		if c.site != "" {
+			r.Header.Set("Sec-Fetch-Site", c.site)
 		}
+		if p.sameOrigin(r) != c.ok {
+			t.Errorf("Origin %q, Sec-Fetch-Site %q: want %v", c.origin, c.site, c.ok)
+		}
+	}
+}
+
+// The pages keep the Origin header on their own form posts: no-referrer
+// would make browsers post "Origin: null" (the invite forms answered 403).
+func TestPagesKeepOriginOnTheirFormPosts(t *testing.T) {
+	p := New(Deps{Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	w := httptest.NewRecorder()
+	w.Header().Set("Referrer-Policy", "no-referrer") // what the server's outer layer sets
+	p.ServeHTTP(w, httptest.NewRequest("GET", "https://cadenza.test/invites/stop?token=cz_in_s", nil))
+	if got := w.Header().Get("Referrer-Policy"); got != "same-origin" {
+		t.Fatalf("Referrer-Policy %q", got)
+	}
+	if body := w.Body.String(); !strings.Contains(body, `<meta name="referrer" content="same-origin">`) ||
+		strings.Contains(body, "no-referrer") {
+		t.Fatalf("page: %s", body)
 	}
 }
 
