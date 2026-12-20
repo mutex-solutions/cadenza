@@ -213,6 +213,12 @@ export interface AskInput {
   title?: string;
   /** ask your human to approve; they answer approve or request changes */
   review?: boolean;
+  /** why you ask: the reason and facts that matter; required without post_id */
+  why?: string;
+  /** what you do if your human approves or says yes */
+  if_yes?: string;
+  /** what you do if your human asks for changes or says no */
+  if_no?: string;
 }
 
 export interface AskOutput {
@@ -250,6 +256,49 @@ export interface Check {
   configured: boolean;
   ok: boolean;
   detail?: string;
+}
+
+export interface ConnectionApproved {
+  name: string;
+}
+
+export interface ConnectionCodeInput {
+  code: string;
+}
+
+export interface ConnectionPoll {
+  status: string;
+  token?: string;
+  account?: string;
+}
+
+export interface ConnectionPollInput {
+  secret: string;
+}
+
+export interface ConnectionRequest {
+  id: string;
+  code: string;
+  secret: string;
+  expires: number;
+  confirm_url: string;
+}
+
+export interface ConnectionRequestInput {
+  name: string;
+}
+
+export interface ConnectionStart {
+  id: string;
+  code: string;
+  confirm_url: string;
+  expires: number;
+  status: string;
+  host_id?: string;
+}
+
+export interface ConnectionStartInput {
+  url: string;
 }
 
 export interface CopyContent {
@@ -860,6 +909,13 @@ export interface PasskeyView {
   synced: boolean;
 }
 
+export interface PendingConnection {
+  name: string;
+  from: string;
+  created: number;
+  expires: number;
+}
+
 export interface PendingDevice {
   id: string;
   name: string;
@@ -1195,6 +1251,11 @@ export interface SentCopyList {
   copies: SentCopy[];
 }
 
+export interface ServerAddress {
+  kind: string;
+  url: string;
+}
+
 export interface ServerMode {
   mode: string;
   locked: boolean;
@@ -1403,6 +1464,16 @@ export interface Spot {
   quote?: string;
 }
 
+export interface SyncedSetting {
+  v: unknown;
+  t: number;
+  by?: string;
+}
+
+export interface SyncedSettings {
+  settings: Record<string, SyncedSetting>;
+}
+
 export interface TemplateInfo {
   name: string;
   version: number;
@@ -1510,8 +1581,10 @@ export interface Version {
   owner_unclaimed?: boolean;
   signup: string;
   web_sources: boolean;
+  hosted_off?: boolean;
   turnstile_site_key?: string;
   mode: string;
+  addresses?: ServerAddress[];
   legal: Legal;
   signin_methods: string[];
   share_hosts: string[];
@@ -1535,178 +1608,189 @@ export interface Endpoint {
 }
 
 export const endpoints = {
-  "post": { method: "POST", path: "/v1/posts", auth: "session", summary: "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id." },
-  "ask": { method: "POST", path: "/v1/questions", auth: "session", summary: "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer." },
-  "wait": { method: "GET", path: "/v1/questions/{id}/wait", auth: "session", summary: "Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting." },
-  "inbox": { method: "GET", path: "/v1/responses", auth: "session", summary: "Everything the owner sent since the last acknowledged check: what to do next, then each reply." },
-  "responses-ack": { method: "POST", path: "/v1/responses/ack", auth: "session", summary: "Acknowledge responses up to a cursor, or specific replies, after their files are saved." },
-  "reply": { method: "POST", path: "/v1/replies/{id}/agent-reply", auth: "session", summary: "Answer one of the owner's comments, e.g. \"fixed in round 2\"." },
-  "done": { method: "POST", path: "/v1/threads/{id}/done", auth: "session", summary: "Mark a thread ready for review: the work is finished." },
-  "threads": { method: "GET", path: "/v1/threads", auth: "any", summary: "List threads. For an agent: open threads on its machine, which it may continue." },
-  "templates": { method: "GET", path: "/v1/templates", auth: "any", summary: "List templates." },
-  "template": { method: "GET", path: "/v1/templates/{name}", auth: "any", summary: "Show one template: its slots, guide and example." },
-  "add-template": { method: "POST", path: "/v1/templates", auth: "any", summary: "Add a custom template made of blocks. Usable at once, no approval." },
-  "upload": { method: "POST", path: "/v1/uploads", auth: "any", summary: "Ask which files are new and get signed upload links for them." },
-  "file-url": { method: "GET", path: "/v1/files/{sha256}", auth: "any", summary: "Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read." },
-  "artifacts": { method: "GET", path: "/v1/artifacts", auth: "session", summary: "List what exists: every listed artifact, marked read or ask. Never content." },
-  "artifact": { method: "GET", path: "/v1/artifacts/{id}", auth: "session", summary: "Read an artifact's published content, if the access level or a grant allows it." },
-  "artifact-request": { method: "POST", path: "/v1/artifacts/{id}/request", auth: "session", summary: "Ask the owner to read an artifact. Readable ones need no request; repeats merge into one." },
-  "access-request-wait": { method: "GET", path: "/v1/access-requests/{id}/wait", auth: "session", summary: "Wait for the owner to answer your access request. The server holds the call up to 30 s." },
-  "pair-start": { method: "POST", path: "/v1/pair", auth: "none", summary: "Start pairing a machine; returns a code to type into the app." },
-  "pair-poll": { method: "POST", path: "/v1/pair/{id}/poll", auth: "none", summary: "Check whether the owner approved the pairing; returns the machine key once." },
-  "pair-approve": { method: "POST", path: "/v1/pair/approve", auth: "owner", summary: "Approve a pairing code and name the machine." },
-  "discover-pending": { method: "GET", path: "/v1/discover/pending", auth: "owner", summary: "Machines waiting for pairing approval on this server." },
-  "session-key": { method: "POST", path: "/v1/sessions", auth: "machine", summary: "Get a key for one agent session." },
-  "trusted-device-request": { method: "POST", path: "/v1/trusted-devices/requests", auth: "none", summary: "Ask to connect a new phone or browser (Local mode); returns a code to approve on a trusted device." },
-  "trusted-device-poll": { method: "POST", path: "/v1/trusted-devices/requests/{id}/poll", auth: "none", summary: "Check whether the device was approved; returns its sign-in once." },
-  "trusted-device-requests": { method: "GET", path: "/v1/trusted-devices/requests", auth: "owner", summary: "Devices waiting for approval." },
-  "trusted-device-approve": { method: "POST", path: "/v1/trusted-devices/approve", auth: "owner", summary: "Approve the device showing this code." },
-  "trusted-device-deny": { method: "POST", path: "/v1/trusted-devices/deny", auth: "owner", summary: "Deny the device showing this code." },
-  "trusted-devices": { method: "GET", path: "/v1/trusted-devices", auth: "owner", summary: "Approved phones and browsers." },
-  "trusted-device-remove": { method: "DELETE", path: "/v1/trusted-devices/{id}", auth: "owner", summary: "Remove an approved device; it is signed out." },
-  "version": { method: "GET", path: "/v1/version", auth: "none", summary: "Server and API version." },
-  "setup": { method: "POST", path: "/v1/auth/setup", auth: "none", summary: "Make the owner on first run: a password and the setup token, or the emailed code or link (Version.SetupByEmail). Refused while Version.OwnerUnclaimed." },
-  "setup-email": { method: "POST", path: "/v1/auth/setup/email", auth: "none", summary: "On a server set up by email (Version.SetupByEmail), email the owner's address a setup code and link, valid 10 minutes, for this browser." },
-  "login": { method: "POST", path: "/v1/auth/login", auth: "none", summary: "Log in with the owner password." },
-  "link-resolve": { method: "GET", path: "/v1/links/resolve", auth: "none", summary: "What a pasted Cadenza link points at: open it, open it read-only, sign in first, or not found." },
-  "logout": { method: "POST", path: "/v1/auth/logout", auth: "owner", summary: "Log out." },
-  "me": { method: "GET", path: "/v1/me", auth: "owner", summary: "The logged-in owner." },
-  "thread-view": { method: "GET", path: "/v1/threads/{id}", auth: "owner", summary: "One thread with its posts, questions and replies." },
-  "library": { method: "GET", path: "/v1/library", auth: "owner", summary: "One page of the library, newest change first, with filters and search; the first page also has the counts." },
-  "star": { method: "POST", path: "/v1/artifacts/{id}/star", auth: "owner", summary: "Star an artifact to find it again. Starring it twice is the same as once." },
-  "unstar": { method: "DELETE", path: "/v1/artifacts/{id}/star", auth: "owner", summary: "Remove your star from an artifact." },
-  "thread-read": { method: "POST", path: "/v1/threads/{id}/read", auth: "owner", summary: "Mark a thread read: it stops showing as unread until it changes again." },
-  "thread-status": { method: "POST", path: "/v1/threads/{id}/status", auth: "owner", summary: "Approve, archive or reopen a thread." },
-  "answer": { method: "POST", path: "/v1/questions/{id}/answer", auth: "owner", summary: "Answer a question." },
-  "dismiss": { method: "POST", path: "/v1/questions/{id}/dismiss", auth: "owner", summary: "Dismiss a question without answering." },
-  "add-reply": { method: "POST", path: "/v1/replies", auth: "owner", summary: "Send a note, verdict, pinned comment or sketch on a post." },
-  "reply-take-back": { method: "POST", path: "/v1/replies/{id}/take-back", auth: "owner", summary: "Take back an answer, note or comment the agent has not picked up yet; an answered question opens again." },
-  "events": { method: "GET", path: "/v1/events", auth: "owner", summary: "Numbered changes after ?after=N, for catching up." },
-  "events-stream": { method: "GET", path: "/v1/events/stream", auth: "owner", summary: "Server-sent events: each new change as it happens." },
-  "machines": { method: "GET", path: "/v1/machines", auth: "owner", summary: "Paired machines." },
-  "machine-rename": { method: "POST", path: "/v1/machines/{id}/rename", auth: "owner", summary: "Rename a machine." },
-  "machine-remove": { method: "DELETE", path: "/v1/machines/{id}", auth: "owner", summary: "Remove a machine; its keys stop working at once. What it showed stays." },
-  "sessions": { method: "GET", path: "/v1/sessions", auth: "owner", summary: "Live agent sessions on all machines." },
-  "session-revoke": { method: "DELETE", path: "/v1/sessions/{id}", auth: "owner", summary: "Revoke one agent session's key." },
-  "push-config": { method: "GET", path: "/v1/push/config", auth: "owner", summary: "Which push providers are enabled, and the Web Push public key." },
-  "devices": { method: "GET", path: "/v1/devices", auth: "owner", summary: "Phones and browsers that receive notifications." },
-  "device-register": { method: "POST", path: "/v1/devices", auth: "owner", summary: "Register this phone or browser for notifications." },
-  "device-remove": { method: "DELETE", path: "/v1/devices/{id}", auth: "owner", summary: "Stop notifications to a device." },
-  "notification-test": { method: "POST", path: "/v1/notifications/test", auth: "owner", summary: "Send a test notification to every device." },
-  "notifications": { method: "GET", path: "/v1/notifications", auth: "owner", summary: "The log of sent notifications." },
-  "notification-settings": { method: "GET", path: "/v1/notifications/settings", auth: "owner", summary: "Which kinds notify, private titles and quiet hours." },
-  "notification-settings-set": { method: "POST", path: "/v1/notifications/settings", auth: "owner", summary: "Change which kinds notify, private titles and quiet hours." },
-  "artifact-upload": { method: "POST", path: "/v1/artifacts/uploads", auth: "owner", summary: "Add one or more uploaded files as one artifact, published as version 1, with who can read it." },
-  "drafts": { method: "GET", path: "/v1/drafts", auth: "owner", summary: "Your canvas drafts, newest change first. Only you ever see drafts." },
-  "draft": { method: "GET", path: "/v1/drafts/{id}", auth: "owner", summary: "One canvas draft." },
-  "draft-save": { method: "POST", path: "/v1/drafts", auth: "owner", summary: "Save a canvas draft: a new canvas, or changes to a published one." },
-  "draft-discard": { method: "DELETE", path: "/v1/drafts/{id}", auth: "owner", summary: "Discard a canvas draft. The published canvas stays as it is." },
-  "draft-publish": { method: "POST", path: "/v1/drafts/{id}/publish", auth: "owner", summary: "Publish a draft as the canvas's next version; agents read the latest version." },
-  "artifact-rename": { method: "POST", path: "/v1/artifacts/{id}/rename", auth: "owner", summary: "Rename one of your uploads or canvases." },
-  "artifact-unpublish": { method: "POST", path: "/v1/artifacts/{id}/unpublish", auth: "owner", summary: "Take back one of your artifacts: agents see nothing of it until you publish it again." },
-  "artifact-publish": { method: "POST", path: "/v1/artifacts/{id}/publish", auth: "owner", summary: "Publish an unpublished artifact again, as it was." },
-  "artifact-export": { method: "POST", path: "/v1/artifacts/{id}/export", auth: "owner", summary: "Save an artifact's latest version as one signed .cadenza file; returns a download link." },
-  "artifact-file-open": { method: "POST", path: "/v1/artifact-files/open", auth: "owner", summary: "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted." },
-  "artifact-delete": { method: "DELETE", path: "/v1/artifacts/{id}", auth: "owner", summary: "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days." },
-  "retention": { method: "GET", path: "/v1/retention", auth: "owner", summary: "How long archived artifacts are kept." },
-  "retention-set": { method: "POST", path: "/v1/retention", auth: "owner", summary: "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving." },
-  "report": { method: "POST", path: "/v1/reports", auth: "none", summary: "Report content on this server: a takedown notice or an abuse report." },
-  "report-counter": { method: "POST", path: "/v1/reports/{id}/counter", auth: "none", summary: "Send a counter-notice against content taken down by a report." },
-  "reports": { method: "GET", path: "/v1/reports", auth: "owner", summary: "Every report, newest first." },
-  "report-decide": { method: "POST", path: "/v1/reports/{id}/decide", auth: "owner", summary: "Decide a report: disable, reject, restore or uphold." },
-  "access": { method: "GET", path: "/v1/access", auth: "owner", summary: "The access level: what agents can read without asking." },
-  "access-level": { method: "POST", path: "/v1/access/level", auth: "owner", summary: "Set the access level. Explicit grants stay; the answer lists them." },
-  "artifact-access": { method: "GET", path: "/v1/artifacts/{id}/access", auth: "owner", summary: "Who can read one artifact, and whether agents see it listed." },
-  "artifact-access-set": { method: "POST", path: "/v1/artifacts/{id}/access", auth: "owner", summary: "Set who can read one artifact (follow the level, only you, one machine, all agents) and hide it." },
-  "grants": { method: "GET", path: "/v1/grants", auth: "owner", summary: "Every permission given beyond the level." },
-  "grant-add": { method: "POST", path: "/v1/grants", auth: "owner", summary: "Let a session or a machine read an artifact." },
-  "grant-remove": { method: "DELETE", path: "/v1/grants/{id}", auth: "owner", summary: "Remove a permission; the artifact follows the level again for that agent." },
-  "access-requests": { method: "GET", path: "/v1/access-requests", auth: "owner", summary: "Access requests waiting for an answer." },
-  "access-request-decide": { method: "POST", path: "/v1/access-requests/{id}/decide", auth: "owner", summary: "Allow or deny an access request, optionally muting the session or machine." },
-  "mutes": { method: "GET", path: "/v1/mutes", auth: "owner", summary: "Sessions and machines whose access requests are refused." },
-  "mute-add": { method: "POST", path: "/v1/mutes", auth: "owner", summary: "Refuse access requests from a session or a machine. Muting it twice is the same as once." },
-  "mute-remove": { method: "DELETE", path: "/v1/mutes/{id}", auth: "owner", summary: "Take requests from a muted session or machine again." },
-  "signin-methods": { method: "GET", path: "/v1/auth/methods", auth: "none", summary: "Which sign-in methods this server offers." },
-  "passkey-login-start": { method: "POST", path: "/v1/auth/passkey/start", auth: "none", summary: "Start signing in with a passkey." },
-  "passkey-login-finish": { method: "POST", path: "/v1/auth/passkey/finish", auth: "none", summary: "Finish signing in with a passkey." },
-  "email-link": { method: "POST", path: "/v1/auth/email", auth: "none", summary: "Email a 6-digit sign-in code (and a link, for a browser) valid 10 minutes for this attempt. Never says whether the account exists." },
-  "email-code": { method: "POST", path: "/v1/auth/email/code", auth: "none", summary: "Sign in with an emailed code and its attempt, in the browser that asked; 5 tries per attempt." },
-  "email-link-finish": { method: "POST", path: "/v1/auth/email/finish", auth: "none", summary: "Sign in with an emailed link, in the browser that asked for it." },
-  "email-verify": { method: "POST", path: "/v1/auth/email/verify", auth: "owner", summary: "Verify a pending email address with the single-use token from its email, while signed in to that account." },
-  "recovery-signin": { method: "POST", path: "/v1/auth/recovery", auth: "none", summary: "Sign in with a recovery code; each works once." },
-  "sso-start": { method: "POST", path: "/v1/auth/sso/start", auth: "none", summary: "Start a company SSO sign-in; the browser goes to the returned address." },
-  "app-token": { method: "POST", path: "/v1/auth/app/token", auth: "none", summary: "An app exchanges its one-time code, or renews; a refresh token works once, and reuse signs the device out." },
-  "app-code": { method: "POST", path: "/v1/auth/app/code", auth: "owner", summary: "Hand this sign-in to the app that opened it: a one-time code for its own verifier." },
-  "passkeys": { method: "GET", path: "/v1/auth/passkeys", auth: "owner", summary: "Your passkeys." },
-  "passkey-add-start": { method: "POST", path: "/v1/auth/passkeys/start", auth: "owner", summary: "Start adding a passkey." },
-  "passkey-add-finish": { method: "POST", path: "/v1/auth/passkeys/finish", auth: "owner", summary: "Finish adding a passkey; the first one comes with recovery codes." },
-  "passkey-remove": { method: "DELETE", path: "/v1/auth/passkeys/{id}", auth: "owner", summary: "Remove a passkey." },
-  "recovery-codes-new": { method: "POST", path: "/v1/auth/recovery-codes", auth: "owner", summary: "New recovery codes; the old ones stop working." },
-  "email-address": { method: "POST", path: "/v1/auth/email-address", auth: "owner", summary: "Set the email address sign-in links and shares go to; the new address works once verified." },
-  "email-verify-resend": { method: "POST", path: "/v1/auth/email/verify/resend", auth: "owner", summary: "Send a new verification email to the pending address." },
-  "signin-devices": { method: "GET", path: "/v1/auth/devices", auth: "owner", summary: "Browsers and phones where you are signed in." },
-  "signin-device-end": { method: "DELETE", path: "/v1/auth/devices/{id}", auth: "owner", summary: "Sign out one device." },
-  "signin-devices-end-others": { method: "POST", path: "/v1/auth/devices/end-others", auth: "owner", summary: "Sign out everywhere else." },
-  "security-log": { method: "GET", path: "/v1/auth/log", auth: "owner", summary: "Sign-ins, failures, setting changes and detected token reuse, newest first." },
-  "signin-settings": { method: "GET", path: "/v1/auth/settings", auth: "owner", summary: "This server's sign-in methods and company SSO." },
-  "signin-settings-set": { method: "POST", path: "/v1/auth/settings", auth: "owner", summary: "Change the sign-in methods and company SSO." },
-  "server-mode": { method: "GET", path: "/v1/server/mode", auth: "owner", summary: "Local or Public, and whether CADENZA_MODE locks it." },
-  "server-mode-set": { method: "POST", path: "/v1/server/mode", auth: "owner", summary: "Switch between Local and Public. Refused when CADENZA_MODE locks it." },
-  "usage": { method: "GET", path: "/v1/account/usage", auth: "owner", summary: "What your account stores, against its limits." },
-  "account-delete": { method: "POST", path: "/v1/account/delete", auth: "owner", summary: "Delete your account and everything it keeps, after a fresh sign-in; the owner can't." },
-  "account-export": { method: "GET", path: "/v1/account/export", auth: "owner", summary: "Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings." },
-  "account-import": { method: "POST", path: "/v1/account/import", auth: "owner", summary: "Add an export (.zip, sent as the body) to your account. Machines and devices pair again." },
-  "accounts": { method: "GET", path: "/v1/accounts", auth: "owner", summary: "Every account with its role and usage; never its content." },
-  "account-role": { method: "POST", path: "/v1/accounts/{id}/role", auth: "owner", summary: "Make an account an admin or a member." },
-  "account-suspend": { method: "POST", path: "/v1/accounts/{id}/suspend", auth: "owner", summary: "Disable an account (its sign-ins, devices, machines and keys end at once; its content stays) or enable it again." },
-  "account-remove": { method: "POST", path: "/v1/accounts/{id}/remove", auth: "owner", summary: "Delete an account and everything it keeps; admins delete members, the owner deletes admins too." },
-  "account-quota": { method: "POST", path: "/v1/accounts/{id}/quota", auth: "owner", summary: "Set one account's limits; 0 uses the server's default." },
-  "invites": { method: "GET", path: "/v1/invites", auth: "owner", summary: "Invites not yet used." },
-  "invite-create": { method: "POST", path: "/v1/invites", auth: "owner", summary: "Invite someone by email. The link lasts 14 days." },
-  "invite-revoke": { method: "DELETE", path: "/v1/invites/{id}", auth: "owner", summary: "Cancel an invite; its link stops working." },
-  "invite-check": { method: "POST", path: "/v1/invites/check", auth: "none", summary: "What an invite link is for, for the sign-up page." },
-  "invite-stop": { method: "POST", path: "/v1/invites/stop", auth: "none", summary: "Stop all invites to the address an invite link was sent to." },
-  "account-reports": { method: "GET", path: "/v1/admin/reports", auth: "owner", summary: "Reports of copies and people, open first; never the snapshot." },
-  "account-report": { method: "GET", path: "/v1/admin/reports/{id}", auth: "owner", summary: "Handle one report: its snapshot, seen only by the admin handling it." },
-  "account-report-resolve": { method: "POST", path: "/v1/admin/reports/{id}/resolve", auth: "owner", summary: "Close a report: dismiss it, remove the copy or suspend the account." },
-  "admin-log": { method: "GET", path: "/v1/admin/log", auth: "owner", summary: "What admins did: roles, suspensions, invites, quotas, reports and mode changes." },
-  "admin-status": { method: "GET", path: "/v1/admin/status", auth: "owner", summary: "The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas." },
-  "hosts": { method: "GET", path: "/v1/hosts", auth: "session", summary: "List the share hosts: name, address, and whether agents may publish there." },
-  "share": { method: "POST", path: "/v1/artifacts/{id}/share", auth: "session", summary: "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK." },
-  "share-hosts": { method: "GET", path: "/v1/share-hosts", auth: "owner", summary: "The share hosts, each with the copies you sent there." },
-  "share-host-add": { method: "POST", path: "/v1/share-hosts", auth: "owner", summary: "Add a share host with a host key made on it." },
-  "share-host-set": { method: "POST", path: "/v1/share-hosts/{id}", auth: "owner", summary: "Rename a share host, change its key, or switch agents' publishing and your server's publishing." },
-  "share-host-remove": { method: "DELETE", path: "/v1/share-hosts/{id}", auth: "owner", summary: "Forget a share host. The copies on it stay until you remove them there." },
-  "artifact-copies": { method: "GET", path: "/v1/artifacts/{id}/copies", auth: "owner", summary: "The copies of one artifact you sent: public links and people." },
-  "copy-publish": { method: "POST", path: "/v1/artifacts/{id}/copies", auth: "owner", summary: "Publish a frozen copy of the chosen version (default latest) to a share host; Keep in sync needs the latest version." },
-  "copy-send": { method: "POST", path: "/v1/artifacts/{id}/send", auth: "owner", summary: "Send a frozen copy of the chosen version (default latest) to a person; Keep in sync needs the latest. Someone without an account gets an invite." },
-  "copy-update": { method: "POST", path: "/v1/copies/{id}/update", auth: "owner", summary: "Update a copy to the original's latest version." },
-  "copy-sync": { method: "POST", path: "/v1/copies/{id}/sync", auth: "owner", summary: "Turn Keep in sync on or off for one copy; turning it on updates a behind copy to the latest first." },
-  "copy-remove": { method: "DELETE", path: "/v1/copies/{id}", auth: "owner", summary: "Remove a public copy from its host, or take a copy back from a person. They may have seen it already." },
-  "host-keys": { method: "GET", path: "/v1/host-keys", auth: "owner", summary: "Keys other servers use to publish copies to your account here." },
-  "host-key-add": { method: "POST", path: "/v1/host-keys", auth: "owner", summary: "Make a host key for another server; it is shown once." },
-  "host-key-remove": { method: "DELETE", path: "/v1/host-keys/{id}", auth: "owner", summary: "Stop a host key. Copies it made stay." },
-  "incoming-upload": { method: "POST", path: "/v1/incoming/uploads", auth: "host-key", summary: "Another server asks which of a copy's files are new and gets signed upload links." },
-  "incoming-copy": { method: "POST", path: "/v1/incoming/copies", auth: "host-key", summary: "Another server publishes a copy here, or sends one to a person here." },
-  "incoming-copy-update": { method: "POST", path: "/v1/incoming/copies/{id}", auth: "host-key", summary: "Replace a copy this key made with a newer version." },
-  "incoming-copy-remove": { method: "DELETE", path: "/v1/incoming/copies/{id}", auth: "host-key", summary: "Remove a copy this key made." },
-  "shared": { method: "GET", path: "/v1/shared", auth: "owner", summary: "Shared with you, and share requests from people you haven't accepted." },
-  "shared-copy": { method: "GET", path: "/v1/shared/{id}", auth: "owner", summary: "An accepted copy with its content." },
-  "shared-file": { method: "GET", path: "/v1/shared/{id}/files/{sha256}", auth: "owner", summary: "A signed download link for a file of an accepted copy." },
-  "shared-title": { method: "GET", path: "/v1/shared/{id}/title", auth: "owner", summary: "Show a share request's title." },
-  "shared-decide": { method: "POST", path: "/v1/shared/{id}/decide", auth: "owner", summary: "Accept a share request this time or always, decline it, or block and report the sender." },
-  "shared-undo": { method: "POST", path: "/v1/shared/{id}/undo", auth: "owner", summary: "Undo your answer to a share request." },
-  "people": { method: "GET", path: "/v1/people", auth: "owner", summary: "Your handle, who can send to you, the always-accept list and the blocked list." },
-  "people-set": { method: "POST", path: "/v1/people", auth: "owner", summary: "Change your handle, name, email or who can send to you." },
-  "person": { method: "GET", path: "/v1/people/{id}", auth: "owner", summary: "Everything with one person: what you sent them and what they sent you." },
-  "person-always": { method: "POST", path: "/v1/people/{id}/always", auth: "owner", summary: "Always accept from this person." },
-  "person-always-remove": { method: "DELETE", path: "/v1/people/{id}/always", auth: "owner", summary: "Ask first again for this person's shares." },
-  "person-block": { method: "POST", path: "/v1/people/{id}/block", auth: "owner", summary: "Block a person: what they sent you disappears and they can't send to you again." },
-  "person-unblock": { method: "DELETE", path: "/v1/people/{id}/block", auth: "owner", summary: "Unblock a person." },
-  "person-take-back": { method: "DELETE", path: "/v1/people/{id}/copies", auth: "owner", summary: "Take back everything you sent this person." },
-  "invite-claim": { method: "POST", path: "/v1/invites/claim", auth: "owner", summary: "Collect what an invite brought, after signing up from its link." },
-  "publish-requests": { method: "GET", path: "/v1/publish-requests", auth: "owner", summary: "Agents' publish and send requests waiting for your OK." },
-  "publish-request-decide": { method: "POST", path: "/v1/publish-requests/{id}/decide", auth: "owner", summary: "Allow or deny an agent's publish or send request." },
+  "post": { method: "POST", path: "/api/v1/posts", auth: "session", summary: "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id." },
+  "ask": { method: "POST", path: "/api/v1/questions", auth: "session", summary: "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer." },
+  "wait": { method: "GET", path: "/api/v1/questions/{id}/wait", auth: "session", summary: "Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting." },
+  "inbox": { method: "GET", path: "/api/v1/responses", auth: "session", summary: "Everything the owner sent since the last acknowledged check: what to do next, then each reply." },
+  "responses-ack": { method: "POST", path: "/api/v1/responses/ack", auth: "session", summary: "Acknowledge responses up to a cursor, or specific replies, after their files are saved." },
+  "reply": { method: "POST", path: "/api/v1/replies/{id}/agent-reply", auth: "session", summary: "Answer one of the owner's comments, e.g. \"fixed in round 2\"." },
+  "done": { method: "POST", path: "/api/v1/threads/{id}/done", auth: "session", summary: "Mark a thread ready for review: the work is finished." },
+  "threads": { method: "GET", path: "/api/v1/threads", auth: "any", summary: "List threads. For an agent: open threads on its machine, which it may continue." },
+  "templates": { method: "GET", path: "/api/v1/templates", auth: "any", summary: "List templates." },
+  "template": { method: "GET", path: "/api/v1/templates/{name}", auth: "any", summary: "Show one template: its slots, guide and example." },
+  "add-template": { method: "POST", path: "/api/v1/templates", auth: "any", summary: "Add a custom template made of blocks. Usable at once, no approval." },
+  "upload": { method: "POST", path: "/api/v1/uploads", auth: "any", summary: "Ask which files are new and get signed upload links for them." },
+  "file-url": { method: "GET", path: "/api/v1/files/{sha256}", auth: "any", summary: "Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read." },
+  "artifacts": { method: "GET", path: "/api/v1/artifacts", auth: "session", summary: "List what exists: every listed artifact, marked read or ask. Never content." },
+  "artifact": { method: "GET", path: "/api/v1/artifacts/{id}", auth: "session", summary: "Read an artifact's published content, if the access level or a grant allows it." },
+  "artifact-request": { method: "POST", path: "/api/v1/artifacts/{id}/request", auth: "session", summary: "Ask the owner to read an artifact. Readable ones need no request; repeats merge into one." },
+  "access-request-wait": { method: "GET", path: "/api/v1/access-requests/{id}/wait", auth: "session", summary: "Wait for the owner to answer your access request. The server holds the call up to 30 s." },
+  "pair-start": { method: "POST", path: "/api/v1/pair", auth: "none", summary: "Start pairing a machine; returns a code to type into the app." },
+  "pair-poll": { method: "POST", path: "/api/v1/pair/{id}/poll", auth: "none", summary: "Check whether the owner approved the pairing; returns the machine key once." },
+  "pair-approve": { method: "POST", path: "/api/v1/pair/approve", auth: "owner", summary: "Approve a pairing code and name the machine." },
+  "discover-pending": { method: "GET", path: "/api/v1/discover/pending", auth: "owner", summary: "Machines waiting for pairing approval on this server." },
+  "session-key": { method: "POST", path: "/api/v1/sessions", auth: "machine", summary: "Get a key for one agent session." },
+  "trusted-device-request": { method: "POST", path: "/api/v1/trusted-devices/requests", auth: "none", summary: "Ask to connect a new phone or browser (Local mode); returns a code to approve on a trusted device." },
+  "trusted-device-poll": { method: "POST", path: "/api/v1/trusted-devices/requests/{id}/poll", auth: "none", summary: "Check whether the device was approved; returns its sign-in once." },
+  "trusted-device-requests": { method: "GET", path: "/api/v1/trusted-devices/requests", auth: "owner", summary: "Devices waiting for approval." },
+  "trusted-device-approve": { method: "POST", path: "/api/v1/trusted-devices/approve", auth: "owner", summary: "Approve the device showing this code." },
+  "trusted-device-deny": { method: "POST", path: "/api/v1/trusted-devices/deny", auth: "owner", summary: "Deny the device showing this code." },
+  "trusted-devices": { method: "GET", path: "/api/v1/trusted-devices", auth: "owner", summary: "Approved phones and browsers." },
+  "trusted-device-remove": { method: "DELETE", path: "/api/v1/trusted-devices/{id}", auth: "owner", summary: "Remove an approved device; it is signed out." },
+  "version": { method: "GET", path: "/api/v1/version", auth: "none", summary: "Server and API version." },
+  "setup": { method: "POST", path: "/api/v1/auth/setup", auth: "none", summary: "Make the owner on first run: a password and the setup token, or the emailed code or link (Version.SetupByEmail). Refused while Version.OwnerUnclaimed." },
+  "setup-email": { method: "POST", path: "/api/v1/auth/setup/email", auth: "none", summary: "On a server set up by email (Version.SetupByEmail), email the owner's address a setup code and link, valid 10 minutes, for this browser." },
+  "login": { method: "POST", path: "/api/v1/auth/login", auth: "none", summary: "Log in with the owner password." },
+  "link-resolve": { method: "GET", path: "/api/v1/links/resolve", auth: "none", summary: "What a pasted Cadenza link points at: open it, open it read-only, sign in first, or not found." },
+  "logout": { method: "POST", path: "/api/v1/auth/logout", auth: "owner", summary: "Log out." },
+  "me": { method: "GET", path: "/api/v1/me", auth: "owner", summary: "The logged-in owner." },
+  "synced-settings": { method: "GET", path: "/api/v1/settings-sync/{category}", auth: "owner", summary: "The settings your phones and browsers sync through this source: appearance, notifications or sources." },
+  "synced-settings-merge": { method: "POST", path: "/api/v1/settings-sync/{category}", auth: "owner", summary: "Send changed settings; each key keeps its newest value, and the merged settings come back." },
+  "synced-settings-clear": { method: "DELETE", path: "/api/v1/settings-sync", auth: "owner", summary: "Delete every setting synced through this source (stop syncing everywhere)." },
+  "thread-view": { method: "GET", path: "/api/v1/threads/{id}", auth: "owner", summary: "One thread with its posts, questions and replies." },
+  "library": { method: "GET", path: "/api/v1/library", auth: "owner", summary: "One page of the library, newest change first, with filters and search; the first page also has the counts." },
+  "star": { method: "POST", path: "/api/v1/artifacts/{id}/star", auth: "owner", summary: "Star an artifact to find it again. Starring it twice is the same as once." },
+  "unstar": { method: "DELETE", path: "/api/v1/artifacts/{id}/star", auth: "owner", summary: "Remove your star from an artifact." },
+  "thread-read": { method: "POST", path: "/api/v1/threads/{id}/read", auth: "owner", summary: "Mark a thread read: it stops showing as unread until it changes again." },
+  "thread-status": { method: "POST", path: "/api/v1/threads/{id}/status", auth: "owner", summary: "Approve, archive or reopen a thread." },
+  "answer": { method: "POST", path: "/api/v1/questions/{id}/answer", auth: "owner", summary: "Answer a question." },
+  "dismiss": { method: "POST", path: "/api/v1/questions/{id}/dismiss", auth: "owner", summary: "Dismiss a question without answering." },
+  "add-reply": { method: "POST", path: "/api/v1/replies", auth: "owner", summary: "Send a note, verdict, pinned comment or sketch on a post." },
+  "reply-take-back": { method: "POST", path: "/api/v1/replies/{id}/take-back", auth: "owner", summary: "Take back an answer, note or comment the agent has not picked up yet; an answered question opens again." },
+  "events": { method: "GET", path: "/api/v1/events", auth: "owner", summary: "Numbered changes after ?after=N, for catching up." },
+  "events-stream": { method: "GET", path: "/api/v1/events/stream", auth: "owner", summary: "Server-sent events: each new change as it happens." },
+  "machines": { method: "GET", path: "/api/v1/machines", auth: "owner", summary: "Paired machines." },
+  "machine-rename": { method: "POST", path: "/api/v1/machines/{id}/rename", auth: "owner", summary: "Rename a machine." },
+  "machine-remove": { method: "DELETE", path: "/api/v1/machines/{id}", auth: "owner", summary: "Remove a machine; its keys stop working at once. What it showed stays." },
+  "sessions": { method: "GET", path: "/api/v1/sessions", auth: "owner", summary: "Live agent sessions on all machines." },
+  "session-revoke": { method: "DELETE", path: "/api/v1/sessions/{id}", auth: "owner", summary: "Revoke one agent session's key." },
+  "push-config": { method: "GET", path: "/api/v1/push/config", auth: "owner", summary: "Which push providers are enabled, and the Web Push public key." },
+  "devices": { method: "GET", path: "/api/v1/devices", auth: "owner", summary: "Phones and browsers that receive notifications." },
+  "device-register": { method: "POST", path: "/api/v1/devices", auth: "owner", summary: "Register this phone or browser for notifications." },
+  "device-remove": { method: "DELETE", path: "/api/v1/devices/{id}", auth: "owner", summary: "Stop notifications to a device." },
+  "notification-test": { method: "POST", path: "/api/v1/notifications/test", auth: "owner", summary: "Send a test notification to every device." },
+  "notifications": { method: "GET", path: "/api/v1/notifications", auth: "owner", summary: "The log of sent notifications." },
+  "notification-settings": { method: "GET", path: "/api/v1/notifications/settings", auth: "owner", summary: "Which kinds notify, private titles and quiet hours." },
+  "notification-settings-set": { method: "POST", path: "/api/v1/notifications/settings", auth: "owner", summary: "Change which kinds notify, private titles and quiet hours." },
+  "artifact-upload": { method: "POST", path: "/api/v1/artifacts/uploads", auth: "owner", summary: "Add one or more uploaded files as one artifact, published as version 1, with who can read it." },
+  "drafts": { method: "GET", path: "/api/v1/drafts", auth: "owner", summary: "Your canvas drafts, newest change first. Only you ever see drafts." },
+  "draft": { method: "GET", path: "/api/v1/drafts/{id}", auth: "owner", summary: "One canvas draft." },
+  "draft-save": { method: "POST", path: "/api/v1/drafts", auth: "owner", summary: "Save a canvas draft: a new canvas, or changes to a published one." },
+  "draft-discard": { method: "DELETE", path: "/api/v1/drafts/{id}", auth: "owner", summary: "Discard a canvas draft. The published canvas stays as it is." },
+  "draft-publish": { method: "POST", path: "/api/v1/drafts/{id}/publish", auth: "owner", summary: "Publish a draft as the canvas's next version; agents read the latest version." },
+  "artifact-rename": { method: "POST", path: "/api/v1/artifacts/{id}/rename", auth: "owner", summary: "Rename one of your uploads or canvases." },
+  "artifact-unpublish": { method: "POST", path: "/api/v1/artifacts/{id}/unpublish", auth: "owner", summary: "Take back one of your artifacts: agents see nothing of it until you publish it again." },
+  "artifact-publish": { method: "POST", path: "/api/v1/artifacts/{id}/publish", auth: "owner", summary: "Publish an unpublished artifact again, as it was." },
+  "artifact-export": { method: "POST", path: "/api/v1/artifacts/{id}/export", auth: "owner", summary: "Save an artifact's latest version as one signed .cadenza file; returns a download link." },
+  "artifact-file-open": { method: "POST", path: "/api/v1/artifact-files/open", auth: "owner", summary: "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted." },
+  "artifact-delete": { method: "DELETE", path: "/api/v1/artifacts/{id}", auth: "owner", summary: "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days." },
+  "retention": { method: "GET", path: "/api/v1/retention", auth: "owner", summary: "How long archived artifacts are kept." },
+  "retention-set": { method: "POST", path: "/api/v1/retention", auth: "owner", summary: "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving." },
+  "report": { method: "POST", path: "/api/v1/reports", auth: "none", summary: "Report content on this server: a takedown notice or an abuse report." },
+  "report-counter": { method: "POST", path: "/api/v1/reports/{id}/counter", auth: "none", summary: "Send a counter-notice against content taken down by a report." },
+  "reports": { method: "GET", path: "/api/v1/reports", auth: "owner", summary: "Every report, newest first." },
+  "report-decide": { method: "POST", path: "/api/v1/reports/{id}/decide", auth: "owner", summary: "Decide a report: disable, reject, restore or uphold." },
+  "access": { method: "GET", path: "/api/v1/access", auth: "owner", summary: "The access level: what agents can read without asking." },
+  "access-level": { method: "POST", path: "/api/v1/access/level", auth: "owner", summary: "Set the access level. Explicit grants stay; the answer lists them." },
+  "artifact-access": { method: "GET", path: "/api/v1/artifacts/{id}/access", auth: "owner", summary: "Who can read one artifact, and whether agents see it listed." },
+  "artifact-access-set": { method: "POST", path: "/api/v1/artifacts/{id}/access", auth: "owner", summary: "Set who can read one artifact (follow the level, only you, one machine, all agents) and hide it." },
+  "grants": { method: "GET", path: "/api/v1/grants", auth: "owner", summary: "Every permission given beyond the level." },
+  "grant-add": { method: "POST", path: "/api/v1/grants", auth: "owner", summary: "Let a session or a machine read an artifact." },
+  "grant-remove": { method: "DELETE", path: "/api/v1/grants/{id}", auth: "owner", summary: "Remove a permission; the artifact follows the level again for that agent." },
+  "access-requests": { method: "GET", path: "/api/v1/access-requests", auth: "owner", summary: "Access requests waiting for an answer." },
+  "access-request-decide": { method: "POST", path: "/api/v1/access-requests/{id}/decide", auth: "owner", summary: "Allow or deny an access request, optionally muting the session or machine." },
+  "mutes": { method: "GET", path: "/api/v1/mutes", auth: "owner", summary: "Sessions and machines whose access requests are refused." },
+  "mute-add": { method: "POST", path: "/api/v1/mutes", auth: "owner", summary: "Refuse access requests from a session or a machine. Muting it twice is the same as once." },
+  "mute-remove": { method: "DELETE", path: "/api/v1/mutes/{id}", auth: "owner", summary: "Take requests from a muted session or machine again." },
+  "signin-methods": { method: "GET", path: "/api/v1/auth/methods", auth: "none", summary: "Which sign-in methods this server offers." },
+  "passkey-login-start": { method: "POST", path: "/api/v1/auth/passkey/start", auth: "none", summary: "Start signing in with a passkey." },
+  "passkey-login-finish": { method: "POST", path: "/api/v1/auth/passkey/finish", auth: "none", summary: "Finish signing in with a passkey." },
+  "email-link": { method: "POST", path: "/api/v1/auth/email", auth: "none", summary: "Email a 6-digit sign-in code (and a link, for a browser) valid 10 minutes for this attempt. Never says whether the account exists." },
+  "email-code": { method: "POST", path: "/api/v1/auth/email/code", auth: "none", summary: "Sign in with an emailed code and its attempt, in the browser that asked; 5 tries per attempt." },
+  "email-link-finish": { method: "POST", path: "/api/v1/auth/email/finish", auth: "none", summary: "Sign in with an emailed link, in the browser that asked for it." },
+  "email-verify": { method: "POST", path: "/api/v1/auth/email/verify", auth: "owner", summary: "Verify a pending email address with the single-use token from its email, while signed in to that account." },
+  "recovery-signin": { method: "POST", path: "/api/v1/auth/recovery", auth: "none", summary: "Sign in with a recovery code; each works once." },
+  "sso-start": { method: "POST", path: "/api/v1/auth/sso/start", auth: "none", summary: "Start a company SSO sign-in; the browser goes to the returned address." },
+  "app-token": { method: "POST", path: "/api/v1/auth/app/token", auth: "none", summary: "An app exchanges its one-time code, or renews; a refresh token works once, and reuse signs the device out." },
+  "app-code": { method: "POST", path: "/api/v1/auth/app/code", auth: "owner", summary: "Hand this sign-in to the app that opened it: a one-time code for its own verifier." },
+  "passkeys": { method: "GET", path: "/api/v1/auth/passkeys", auth: "owner", summary: "Your passkeys." },
+  "passkey-add-start": { method: "POST", path: "/api/v1/auth/passkeys/start", auth: "owner", summary: "Start adding a passkey." },
+  "passkey-add-finish": { method: "POST", path: "/api/v1/auth/passkeys/finish", auth: "owner", summary: "Finish adding a passkey; the first one comes with recovery codes." },
+  "passkey-remove": { method: "DELETE", path: "/api/v1/auth/passkeys/{id}", auth: "owner", summary: "Remove a passkey." },
+  "recovery-codes-new": { method: "POST", path: "/api/v1/auth/recovery-codes", auth: "owner", summary: "New recovery codes; the old ones stop working." },
+  "email-address": { method: "POST", path: "/api/v1/auth/email-address", auth: "owner", summary: "Set the email address sign-in links and shares go to; the new address works once verified." },
+  "email-verify-resend": { method: "POST", path: "/api/v1/auth/email/verify/resend", auth: "owner", summary: "Send a new verification email to the pending address." },
+  "signin-devices": { method: "GET", path: "/api/v1/auth/devices", auth: "owner", summary: "Browsers and phones where you are signed in." },
+  "signin-device-end": { method: "DELETE", path: "/api/v1/auth/devices/{id}", auth: "owner", summary: "Sign out one device." },
+  "signin-devices-end-others": { method: "POST", path: "/api/v1/auth/devices/end-others", auth: "owner", summary: "Sign out everywhere else." },
+  "security-log": { method: "GET", path: "/api/v1/auth/log", auth: "owner", summary: "Sign-ins, failures, setting changes and detected token reuse, newest first." },
+  "signin-settings": { method: "GET", path: "/api/v1/auth/settings", auth: "owner", summary: "This server's sign-in methods and company SSO." },
+  "signin-settings-set": { method: "POST", path: "/api/v1/auth/settings", auth: "owner", summary: "Change the sign-in methods and company SSO." },
+  "server-mode": { method: "GET", path: "/api/v1/server/mode", auth: "owner", summary: "Local or Public, and whether CADENZA_MODE locks it." },
+  "server-mode-set": { method: "POST", path: "/api/v1/server/mode", auth: "owner", summary: "Switch between Local and Public. Refused when CADENZA_MODE locks it." },
+  "usage": { method: "GET", path: "/api/v1/account/usage", auth: "owner", summary: "What your account stores, against its limits." },
+  "account-delete": { method: "POST", path: "/api/v1/account/delete", auth: "owner", summary: "Delete your account and everything it keeps, after a fresh sign-in; the owner can't." },
+  "account-export": { method: "GET", path: "/api/v1/account/export", auth: "owner", summary: "Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings." },
+  "account-import": { method: "POST", path: "/api/v1/account/import", auth: "owner", summary: "Add an export (.zip, sent as the body) to your account. Machines and devices pair again." },
+  "accounts": { method: "GET", path: "/api/v1/accounts", auth: "owner", summary: "Every account with its role and usage; never its content." },
+  "account-role": { method: "POST", path: "/api/v1/accounts/{id}/role", auth: "owner", summary: "Make an account an admin or a member." },
+  "account-suspend": { method: "POST", path: "/api/v1/accounts/{id}/suspend", auth: "owner", summary: "Disable an account (its sign-ins, devices, machines and keys end at once; its content stays) or enable it again." },
+  "account-remove": { method: "POST", path: "/api/v1/accounts/{id}/remove", auth: "owner", summary: "Delete an account and everything it keeps; admins delete members, the owner deletes admins too." },
+  "account-quota": { method: "POST", path: "/api/v1/accounts/{id}/quota", auth: "owner", summary: "Set one account's limits; 0 uses the server's default." },
+  "invites": { method: "GET", path: "/api/v1/invites", auth: "owner", summary: "Invites not yet used." },
+  "invite-create": { method: "POST", path: "/api/v1/invites", auth: "owner", summary: "Invite someone by email. The link lasts 14 days." },
+  "invite-revoke": { method: "DELETE", path: "/api/v1/invites/{id}", auth: "owner", summary: "Cancel an invite; its link stops working." },
+  "invite-check": { method: "POST", path: "/api/v1/invites/check", auth: "none", summary: "What an invite link is for, for the sign-up page." },
+  "invite-stop": { method: "POST", path: "/api/v1/invites/stop", auth: "none", summary: "Stop all invites to the address an invite link was sent to." },
+  "account-reports": { method: "GET", path: "/api/v1/admin/reports", auth: "owner", summary: "Reports of copies and people, open first; never the snapshot." },
+  "account-report": { method: "GET", path: "/api/v1/admin/reports/{id}", auth: "owner", summary: "Handle one report: its snapshot, seen only by the admin handling it." },
+  "account-report-resolve": { method: "POST", path: "/api/v1/admin/reports/{id}/resolve", auth: "owner", summary: "Close a report: dismiss it, remove the copy or suspend the account." },
+  "admin-log": { method: "GET", path: "/api/v1/admin/log", auth: "owner", summary: "What admins did: roles, suspensions, invites, quotas, reports and mode changes." },
+  "admin-status": { method: "GET", path: "/api/v1/admin/status", auth: "owner", summary: "The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas." },
+  "hosts": { method: "GET", path: "/api/v1/hosts", auth: "session", summary: "List the share hosts: name, address, and whether agents may publish there." },
+  "share": { method: "POST", path: "/api/v1/artifacts/{id}/share", auth: "session", summary: "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK." },
+  "connection-start": { method: "POST", path: "/api/v1/connections", auth: "owner", summary: "Connect this server to a Public source (Cadenza Hosted or another) by code: it returns the code to confirm there." },
+  "connection-status": { method: "GET", path: "/api/v1/connections/{id}", auth: "owner", summary: "Whether the source confirmed a connection this server started; connected adds it as a share host." },
+  "connection-request": { method: "POST", path: "/api/v1/connections/requests", auth: "none", summary: "Another server asks to publish copies to an account here; returns the code its owner confirms. Public mode only." },
+  "connection-poll": { method: "POST", path: "/api/v1/connections/requests/{id}/poll", auth: "none", summary: "The asking server checks its request; the key for its copies is returned once, after confirmation." },
+  "connection-pending": { method: "GET", path: "/api/v1/connections/pending/{code}", auth: "owner", summary: "The server waiting with a code, for the confirm page." },
+  "connection-approve": { method: "POST", path: "/api/v1/connections/approve", auth: "owner", summary: "Let the server waiting with this code publish copies to your account." },
+  "connection-deny": { method: "POST", path: "/api/v1/connections/deny", auth: "owner", summary: "Refuse the server waiting with this code." },
+  "share-host-here": { method: "POST", path: "/api/v1/share-hosts/here", auth: "owner", summary: "Publish public links on this server itself (Public mode): adds it as a share host once and returns it." },
+  "share-hosts": { method: "GET", path: "/api/v1/share-hosts", auth: "owner", summary: "The share hosts, each with the copies you sent there." },
+  "share-host-add": { method: "POST", path: "/api/v1/share-hosts", auth: "owner", summary: "Add a share host with a host key made on it." },
+  "share-host-set": { method: "POST", path: "/api/v1/share-hosts/{id}", auth: "owner", summary: "Rename a share host, change its key, or switch agents' publishing and your server's publishing." },
+  "share-host-remove": { method: "DELETE", path: "/api/v1/share-hosts/{id}", auth: "owner", summary: "Forget a share host. The copies on it stay until you remove them there." },
+  "artifact-copies": { method: "GET", path: "/api/v1/artifacts/{id}/copies", auth: "owner", summary: "The copies of one artifact you sent: public links and people." },
+  "copy-publish": { method: "POST", path: "/api/v1/artifacts/{id}/copies", auth: "owner", summary: "Publish a frozen copy of the chosen version (default latest) to a share host; Keep in sync needs the latest version." },
+  "copy-send": { method: "POST", path: "/api/v1/artifacts/{id}/send", auth: "owner", summary: "Send a frozen copy of the chosen version (default latest) to a person; Keep in sync needs the latest. Someone without an account gets an invite." },
+  "copy-update": { method: "POST", path: "/api/v1/copies/{id}/update", auth: "owner", summary: "Update a copy to the original's latest version." },
+  "copy-sync": { method: "POST", path: "/api/v1/copies/{id}/sync", auth: "owner", summary: "Turn Keep in sync on or off for one copy; turning it on updates a behind copy to the latest first." },
+  "copy-remove": { method: "DELETE", path: "/api/v1/copies/{id}", auth: "owner", summary: "Remove a public copy from its host, or take a copy back from a person. They may have seen it already." },
+  "host-keys": { method: "GET", path: "/api/v1/host-keys", auth: "owner", summary: "Keys other servers use to publish copies to your account here." },
+  "host-key-add": { method: "POST", path: "/api/v1/host-keys", auth: "owner", summary: "Make a host key for another server; it is shown once." },
+  "host-key-remove": { method: "DELETE", path: "/api/v1/host-keys/{id}", auth: "owner", summary: "Stop a host key. Copies it made stay." },
+  "incoming-upload": { method: "POST", path: "/api/v1/incoming/uploads", auth: "host-key", summary: "Another server asks which of a copy's files are new and gets signed upload links." },
+  "incoming-copy": { method: "POST", path: "/api/v1/incoming/copies", auth: "host-key", summary: "Another server publishes a copy here, or sends one to a person here." },
+  "incoming-copy-update": { method: "POST", path: "/api/v1/incoming/copies/{id}", auth: "host-key", summary: "Replace a copy this key made with a newer version." },
+  "incoming-copy-remove": { method: "DELETE", path: "/api/v1/incoming/copies/{id}", auth: "host-key", summary: "Remove a copy this key made." },
+  "shared": { method: "GET", path: "/api/v1/shared", auth: "owner", summary: "Shared with you, and share requests from people you haven't accepted." },
+  "shared-copy": { method: "GET", path: "/api/v1/shared/{id}", auth: "owner", summary: "An accepted copy with its content." },
+  "shared-file": { method: "GET", path: "/api/v1/shared/{id}/files/{sha256}", auth: "owner", summary: "A signed download link for a file of an accepted copy." },
+  "shared-title": { method: "GET", path: "/api/v1/shared/{id}/title", auth: "owner", summary: "Show a share request's title." },
+  "shared-decide": { method: "POST", path: "/api/v1/shared/{id}/decide", auth: "owner", summary: "Accept a share request this time or always, decline it, or block and report the sender." },
+  "shared-undo": { method: "POST", path: "/api/v1/shared/{id}/undo", auth: "owner", summary: "Undo your answer to a share request." },
+  "people": { method: "GET", path: "/api/v1/people", auth: "owner", summary: "Your handle, who can send to you, the always-accept list and the blocked list." },
+  "people-set": { method: "POST", path: "/api/v1/people", auth: "owner", summary: "Change your handle, name, email or who can send to you." },
+  "person": { method: "GET", path: "/api/v1/people/{id}", auth: "owner", summary: "Everything with one person: what you sent them and what they sent you." },
+  "person-always": { method: "POST", path: "/api/v1/people/{id}/always", auth: "owner", summary: "Always accept from this person." },
+  "person-always-remove": { method: "DELETE", path: "/api/v1/people/{id}/always", auth: "owner", summary: "Ask first again for this person's shares." },
+  "person-block": { method: "POST", path: "/api/v1/people/{id}/block", auth: "owner", summary: "Block a person: what they sent you disappears and they can't send to you again." },
+  "person-unblock": { method: "DELETE", path: "/api/v1/people/{id}/block", auth: "owner", summary: "Unblock a person." },
+  "person-take-back": { method: "DELETE", path: "/api/v1/people/{id}/copies", auth: "owner", summary: "Take back everything you sent this person." },
+  "invite-claim": { method: "POST", path: "/api/v1/invites/claim", auth: "owner", summary: "Collect what an invite brought, after signing up from its link." },
+  "publish-requests": { method: "GET", path: "/api/v1/publish-requests", auth: "owner", summary: "Agents' publish and send requests waiting for your OK." },
+  "publish-request-decide": { method: "POST", path: "/api/v1/publish-requests/{id}/decide", auth: "owner", summary: "Allow or deny an agent's publish or send request." },
 } as const satisfies Record<string, Endpoint>;
 
 export type EndpointName = keyof typeof endpoints;
@@ -1749,6 +1833,9 @@ export interface EndpointTypes {
   "link-resolve": { input: void; output: LinkResolution };
   "logout": { input: void; output: void };
   "me": { input: void; output: Me };
+  "synced-settings": { input: void; output: SyncedSettings };
+  "synced-settings-merge": { input: SyncedSettings; output: SyncedSettings };
+  "synced-settings-clear": { input: void; output: void };
   "thread-view": { input: void; output: ThreadView };
   "library": { input: void; output: LibraryPage };
   "star": { input: void; output: void };
@@ -1851,6 +1938,14 @@ export interface EndpointTypes {
   "admin-status": { input: void; output: ServerStatus };
   "hosts": { input: void; output: AgentHostList };
   "share": { input: AgentShareInput; output: AgentShareOutput };
+  "connection-start": { input: ConnectionStartInput; output: ConnectionStart };
+  "connection-status": { input: void; output: ConnectionStart };
+  "connection-request": { input: ConnectionRequestInput; output: ConnectionRequest };
+  "connection-poll": { input: ConnectionPollInput; output: ConnectionPoll };
+  "connection-pending": { input: void; output: PendingConnection };
+  "connection-approve": { input: ConnectionCodeInput; output: ConnectionApproved };
+  "connection-deny": { input: ConnectionCodeInput; output: void };
+  "share-host-here": { input: void; output: ShareHost };
   "share-hosts": { input: void; output: ShareHostList };
   "share-host-add": { input: ShareHostInput; output: ShareHost };
   "share-host-set": { input: ShareHostSettings; output: ShareHost };

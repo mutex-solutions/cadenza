@@ -27,7 +27,7 @@ function download(url: string, name: string): void {
 }
 
 /**
- * ⋯ → Export as a file (R77, ADR-0021): the latest version as one signed
+ * ⋯ → Export as a file (R77): the latest version as one signed
  * .cadenza file to send any way at all.
  */
 export function ExportDialog({

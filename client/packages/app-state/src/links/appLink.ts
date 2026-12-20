@@ -1,4 +1,4 @@
-// Links that open Cadenza (R45–R47, ADR-0013): every artifact has one web
+// Links that open Cadenza (R45–R47): every artifact has one web
 // link; the app also answers cadenza:// links ("Open in Cadenza" and the
 // sign-in return) and links pasted into search.
 import { KIND_OF_PREFIX, PREFIX_OF_KIND } from "./kinds.ts";

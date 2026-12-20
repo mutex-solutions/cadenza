@@ -24,7 +24,7 @@ def main() -> int:
         password = f.read().strip()
     jar = http.cookiejar.CookieJar()
     browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
-    start = post_json(browser, server + "/v1/auth/sso/start", {"return": "/"})
+    start = post_json(browser, server + "/api/v1/auth/sso/start", {"return": "/"})
     page = browser.open(start["url"]).read().decode()
     found = FORM.search(page)
     if not found:

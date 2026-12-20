@@ -45,7 +45,7 @@ describe("publishUpload", () => {
     expect(out.artifact_id).toBe("a1");
     expect(uploadAudienceApplied(out, { rule: "owner", hidden: false })).toBe(true);
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://cz.example.com/v1/artifacts/uploads");
+    expect(url).toBe("https://cz.example.com/api/v1/artifacts/uploads");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
     expect(JSON.parse(String(init.body))).toEqual({
       title: "a.png",

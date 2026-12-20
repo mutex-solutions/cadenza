@@ -17,31 +17,31 @@ const openableRequests = 5
 func permissionActions() []Action {
 	return []Action{
 		agentAction("artifacts", "artifacts", 0.3, func(_ *World, a agent, _ string, _ int) Call {
-			return Call{Method: "GET", Path: "/v1/artifacts", Token: a.key}
+			return Call{Method: "GET", Path: "/api/v1/artifacts", Token: a.key}
 		}),
 		agentAction("artifact", "artifact", 0.5, func(_ *World, a agent, thread string, _ int) Call {
-			return Call{Method: "GET", Path: "/v1/artifacts/" + thread, Token: a.key}
+			return Call{Method: "GET", Path: "/api/v1/artifacts/" + thread, Token: a.key}
 		}),
 		{Name: "artifact-request", Endpoint: "artifact-request", Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/artifacts/" + w.thread(i%openableRequests).ID + "/request", Token: w.probe.key,
+			return Call{Method: "POST", Path: "/api/v1/artifacts/" + w.thread(i%openableRequests).ID + "/request", Token: w.probe.key,
 				Body: spec.OpenRequestInput{Reason: "to match the earlier design"}}
 		}},
 		{Name: "file-url-agent", Endpoint: "file-url", Setup: openFiles, Call: func(w *World, i int) Call {
-			return Call{Method: "GET", Path: "/v1/files/" + w.queue[i%len(w.queue)], Token: w.probe.key}
+			return Call{Method: "GET", Path: "/api/v1/files/" + w.queue[i%len(w.queue)], Token: w.probe.key}
 		}},
-		ownerGet("access", "/v1/access", 0.05),
-		ownerGet("grants", "/v1/grants", 0.05),
-		ownerGet("access-requests", "/v1/access-requests", 0.1),
-		ownerGet("mutes", "/v1/mutes", 0),
+		ownerGet("access", "/api/v1/access", 0.05),
+		ownerGet("grants", "/api/v1/grants", 0.05),
+		ownerGet("access-requests", "/api/v1/access-requests", 0.1),
+		ownerGet("mutes", "/api/v1/mutes", 0),
 		{Name: "artifact-access", Endpoint: "artifact-access", Rate: 0.1, Call: func(w *World, i int) Call {
-			return Call{Method: "GET", Path: "/v1/artifacts/" + w.thread(i).ID + "/access", Token: w.owner}
+			return Call{Method: "GET", Path: "/api/v1/artifacts/" + w.thread(i).ID + "/access", Token: w.owner}
 		}},
 		{Name: "artifact-access-set", Endpoint: "artifact-access-set", Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/artifacts/" + w.fixtureFor(i).id + "/access", Token: w.owner,
+			return Call{Method: "POST", Path: "/api/v1/artifacts/" + w.fixtureFor(i).id + "/access", Token: w.owner,
 				Body: spec.ArtifactAccessInput{Rule: spec.RuleFollow}}
 		}},
 		{Name: "access-level", Endpoint: "access-level", Call: func(w *World, _ int) Call {
-			return Call{Method: "POST", Path: "/v1/access/level", Token: w.owner, Body: spec.AccessLevelInput{Level: spec.LevelSameMachine}}
+			return Call{Method: "POST", Path: "/api/v1/access/level", Token: w.owner, Body: spec.AccessLevelInput{Level: spec.LevelSameMachine}}
 		}},
 	}
 }
@@ -54,14 +54,14 @@ func openFiles(ctx context.Context, w *World, n int) error {
 	for i := 0; len(w.queue) < n && i < len(w.m.Threads); i++ {
 		id := w.thread(i).ID
 		var v spec.ThreadView
-		if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/v1/threads/" + id, Token: w.owner}, &v); err != nil {
+		if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/api/v1/threads/" + id, Token: w.owner}, &v); err != nil {
 			return err
 		}
 		shas := threadFiles(v)
 		if len(shas) == 0 {
 			continue
 		}
-		set := Call{Method: "POST", Path: "/v1/artifacts/" + id + "/access", Token: w.owner, Body: spec.ArtifactAccessInput{Rule: spec.RuleAllAgents}}
+		set := Call{Method: "POST", Path: "/api/v1/artifacts/" + id + "/access", Token: w.owner, Body: spec.ArtifactAccessInput{Rule: spec.RuleAllAgents}}
 		if _, err := w.c.Do(ctx, set, nil); err != nil {
 			return err
 		}

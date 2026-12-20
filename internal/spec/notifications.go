@@ -1,6 +1,6 @@
 package spec
 
-// NotificationSettings are what the owner chose to be told about (ADR-0016).
+// NotificationSettings are what the owner chose to be told about.
 // Shared-with-you and new sign-ins always notify; share requests from people
 // you haven't accepted never do.
 type NotificationSettings struct {

@@ -6,11 +6,11 @@ import { SourcesSettings } from "./SourcesSettings.tsx";
 import { welcomePref } from "../../app/prefs.ts";
 
 const routes = {
-  "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 })]),
-  "GET /v1/shared": () => ({ body: { items: [] } }),
-  "GET /v1/version": () => ({ body: { mode: "public", web_sources: false } }),
-  "POST /v1/auth/app/token": () => ({ body: { access_token: "acc", refresh_token: "ref2", expires: 9e12 } }),
-  "POST /v1/auth/logout": () => ({ body: {} }),
+  "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 })]),
+  "GET /api/v1/shared": () => ({ body: { items: [] } }),
+  "GET /api/v1/version": () => ({ body: { mode: "public", web_sources: false } }),
+  "POST /api/v1/auth/app/token": () => ({ body: { access_token: "acc", refresh_token: "ref2", expires: 9e12 } }),
+  "POST /api/v1/auth/logout": () => ({ body: {} }),
 };
 
 /** One other source, signed in on this device (its refresh token kept). */
@@ -52,7 +52,7 @@ describe("several sources in the library", () => {
         .getAttribute("href"),
     ).toBe("/a/t1");
     // the other source got its own token, and only over its own origin
-    const toWork = f.calls.filter((c) => c.url.startsWith("https://work.example/v1/library"));
+    const toWork = f.calls.filter((c) => c.url.startsWith("https://work.example/api/v1/library"));
     expect(toWork.length).toBeGreaterThan(0);
     expect(
       f.calls.filter((c) => !c.url.startsWith("https://work.example")).every((c) => !new Headers(c.headers).get("Authorization")),
@@ -121,7 +121,7 @@ describe("several sources in the library", () => {
 
 describe("Welcome to Cadenza", () => {
   it("shows once on a fresh web app that can add servers, opens Add a server, and comes back from Settings", async () => {
-    const { services } = makeServices({ ...routes, "GET /v1/library": () => libPage([]) });
+    const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([]) });
     act(() => {
       services.sources.setEnabled(true, "local");
       services.sources.start();

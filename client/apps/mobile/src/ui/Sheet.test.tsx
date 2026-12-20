@@ -48,7 +48,7 @@ describe("Sheet", () => {
       return { remove: () => undefined };
     }) as never);
     await render(
-      <Sheet visible title="Pair a machine" onClose={() => undefined} testID="pair">
+      <Sheet visible title="Pair a CLI" onClose={() => undefined} testID="pair">
         <Text>Body</Text>
       </Sheet>,
       { wrapper: SafeArea },

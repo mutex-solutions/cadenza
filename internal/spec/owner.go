@@ -171,7 +171,7 @@ type PushConfig struct {
 	VAPIDPublicKey string   `json:"vapid_public_key,omitempty"`
 	// RelayURL and RelayServer are set when the "relay" provider is on: the
 	// official apps register their push token at the relay for this server
-	// id and give the server only the sealed handle it returns (ADR-0016).
+	// id and give the server only the sealed handle it returns.
 	RelayURL    string `json:"relay_url,omitempty"`
 	RelayServer string `json:"relay_server,omitempty"`
 }
@@ -192,4 +192,19 @@ type NotificationEntry struct {
 	Status    string `json:"status"` // sent, failed; held by quiet hours, then summarized
 	Error     string `json:"error,omitempty"`
 	CreatedAt int64  `json:"created_at"`
+}
+
+// SyncedSetting is one synced setting: its value, when it changed (ms since
+// the epoch) and the client that changed it.
+type SyncedSetting struct {
+	V  json.RawMessage `json:"v"`
+	T  int64           `json:"t"`
+	By string          `json:"by,omitempty"`
+}
+
+// SyncedSettings is one category of settings a phone or browser syncs
+// through this source (appearance, notifications or sources), by key. The
+// server keeps the newer value of each key. Credentials never sync.
+type SyncedSettings struct {
+	Settings map[string]SyncedSetting `json:"settings"`
 }

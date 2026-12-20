@@ -14,19 +14,22 @@ const HOST = {
   created_at: 0,
 };
 
+const PENDING = { id: "cs_1", code: "KQ7-4XM", confirm_url: "https://cz.work.test/connect?code=KQ7-4XM", expires: 0, status: "pending" };
+
 describe("PublicCopiesSection", () => {
-  it("lists share hosts, lets agents publish, removes one, and adds one with a key", async () => {
+  it("lists share hosts, lets agents publish, removes one, and connects one by code", async () => {
     const { client, call } = fakeClient({
       "share-hosts": { hosts: [HOST] },
       "share-host-set": HOST,
       "share-host-remove": undefined,
-      "share-host-add": HOST,
+      "connection-start": PENDING,
+      "connection-status": { ...PENDING, status: "connected", host_id: "h2" },
     });
     const { Wrapper, shell } = shellOf([]);
     await render(
       <Wrapper>
         <InSource client={client}>
-          <PublicCopiesSection title="Public copies" />
+          <PublicCopiesSection title="Public copies" pollMs={5} />
         </InSource>
       </Wrapper>,
     );
@@ -36,13 +39,31 @@ describe("PublicCopiesSection", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Remove Mutex share" }));
     await waitFor(() => expect(call).toHaveBeenCalledWith("share-host-remove", { params: { id: "h1" } }));
     await fireEvent.press(screen.getByTestId("add-share-host"));
-    await fireEvent.changeText(screen.getByTestId("host-name"), "Work");
     await fireEvent.changeText(screen.getByTestId("host-url"), "https://cz.work.test");
-    await fireEvent.changeText(screen.getByTestId("host-key"), "hk_1");
     await fireEvent.press(screen.getByTestId("host-add"));
-    await waitFor(() =>
-      expect(call).toHaveBeenCalledWith("share-host-add", { body: { name: "Work", url: "https://cz.work.test", key: "hk_1" } }),
+    await waitFor(() => expect(call).toHaveBeenCalledWith("connection-start", { body: { url: "https://cz.work.test" } }));
+    expect(await screen.findByText(/confirm code KQ7-4XM/)).toBeTruthy();
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Connected. Share now offers it"));
+  });
+
+  it("offers Cadenza Hosted unless the server turned it off", async () => {
+    const { client } = fakeClient({ "share-hosts": { hosts: [] } });
+    const { Wrapper } = shellOf([]);
+    const view = await render(
+      <Wrapper>
+        <InSource client={client}>
+          <PublicCopiesSection title="Public copies" />
+        </InSource>
+      </Wrapper>,
     );
-    expect(shell.toast).toHaveBeenCalledWith("Added Work. Share now offers it");
+    expect(screen.getByTestId("connect-hosted")).toBeTruthy();
+    await view.rerender(
+      <Wrapper>
+        <InSource client={client}>
+          <PublicCopiesSection title="Public copies" hosted={false} />
+        </InSource>
+      </Wrapper>,
+    );
+    expect(screen.queryByTestId("connect-hosted")).toBeNull();
   });
 });

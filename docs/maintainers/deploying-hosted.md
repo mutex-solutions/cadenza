@@ -9,7 +9,7 @@ respect are in [deploy/hosted](../../deploy/hosted/README.md).
 
 1. A `v*` tag runs `.github/workflows/release.yml` (see [RELEASING.md](../../RELEASING.md)). After checking that the
    tag is on `main` and CI passed there, it pushes:
-   - `ghcr.io/mutex-solutions/cadenza:<tag>`, the server (API, `/mcp`, the script-free pages);
+   - `ghcr.io/mutex-solutions/cadenza:<tag>`, the server (API, `/api/mcp`, the script-free pages);
    - `ghcr.io/mutex-solutions/cadenza-web:<tag>`, the web app on its own origin (`web.Dockerfile`).
 
    Stable `vX.Y.Z` tags also move `latest` on both; prereleases do not. Nothing is pushed for commits on `main`.
@@ -19,7 +19,7 @@ respect are in [deploy/hosted](../../deploy/hosted/README.md).
    `Recreate` strategy: the old server stops before the new one starts, because only one server may hold the
    database lock. If the old pod died without closing its database session, the new server waits up to
    `CADENZA_DATABASE_LOCK_WAIT` (3 minutes) for Postgres to end it before it listens; give the pod a startup probe
-   that allows about 4 minutes (the [runbook](../hosted/runbook.md#writer-lock-held) has the symptom and the
+   that allows about 4 minutes (the [runbook](hosted-runbook.md#writer-lock-held) has the symptom and the
    manual unlock).
 3. **Web app → Pages.** When the Release workflow succeeds for a stable `vX.Y.Z` tag,
    `.github/workflows/deploy-pages.yml` builds that tag's web app, writes the Pages files with
@@ -63,4 +63,4 @@ deployment in the Pages dashboard.
 Before rolling back, confirm that the previous release can run on the migrated schema (its release notes and
 migrations) or restore the database backup taken before the deploy; when unsure, restore the pre-deployment backup,
 which is also what [Upgrading](https://mutex.solutions/docs/cadenza/self-host/upgrading/) requires before going back. See the
-[runbook](../hosted/runbook.md#rollback).
+[runbook](hosted-runbook.md#rollback).

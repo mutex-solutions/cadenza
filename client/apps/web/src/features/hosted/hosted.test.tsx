@@ -27,18 +27,18 @@ describe("runtime config", () => {
   });
 
   it("sends calls to that address with the session cookie", async () => {
-    const f = fakeFetch({ "GET https://api.example.com/v1/version": () => ({ body: {} }) });
+    const f = fakeFetch({ "GET https://api.example.com/api/v1/version": () => ({ body: {} }) });
     const s = createServices({ baseUrl: "https://api.example.com", fetch: f.fetch, eventSource: null });
     await s.client.call("version");
-    expect(f.calls[0]!.url).toBe("https://api.example.com/v1/version");
+    expect(f.calls[0]!.url).toBe("https://api.example.com/api/v1/version");
   });
 });
 
 describe("terms at first run", () => {
   it("needs the terms accepted and sends the version accepted", async () => {
     const { services, f } = makeServices({
-      "GET /v1/version": () => version,
-      "POST /v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /api/v1/version": () => version,
+      "POST /api/v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
     });
     renderWith(<App />, services);
     const box = (await screen.findByRole("checkbox")) as HTMLInputElement;
@@ -50,15 +50,15 @@ describe("terms at first run", () => {
     fireEvent.change(screen.getByLabelText("Type it again"), { target: { value: "hunter22" } });
     fireEvent.click(box);
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));
-    await waitFor(() => expect(f.of("POST", "/v1/auth/setup")).toHaveLength(1));
-    expect(f.of("POST", "/v1/auth/setup")[0]!.body).toEqual({ password: "hunter22", accept_terms: "2026-12" });
+    await waitFor(() => expect(f.of("POST", "/api/v1/auth/setup")).toHaveLength(1));
+    expect(f.of("POST", "/api/v1/auth/setup")[0]!.body).toEqual({ password: "hunter22", accept_terms: "2026-12" });
   });
 });
 
 describe("report pages", () => {
   it("open without signing in and send a takedown notice with its statements", async () => {
     history.replaceState(null, "", "/report?url=https%3A%2F%2Fcadenza.example.com%2Fp%2Fabc");
-    const { services, f } = makeServices({ "POST /v1/reports": () => ({ body: { id: "rp_1", status: "received" } }) });
+    const { services, f } = makeServices({ "POST /api/v1/reports": () => ({ body: { id: "rp_1", status: "received" } }) });
     renderWith(<App />, services);
     const url = (await screen.findByLabelText("Address of the content")) as HTMLInputElement;
     expect(url.value).toBe("https://cadenza.example.com/p/abc");
@@ -71,8 +71,8 @@ describe("report pages", () => {
     fireEvent.change(screen.getByLabelText("Signature: type your full name"), { target: { value: "Ana Example" } });
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
     expect(await screen.findByText("Report received")).toBeTruthy();
-    expect(f.of("GET", "/v1/me")).toHaveLength(0);
-    expect(f.of("POST", "/v1/reports")[0]!.body).toEqual({
+    expect(f.of("GET", "/api/v1/me")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/reports")[0]!.body).toEqual({
       url: "https://cadenza.example.com/p/abc",
       reason: "copyright",
       name: "Ana",
@@ -98,10 +98,10 @@ describe("report pages", () => {
       remove: vi.fn(),
     });
     const { services, f } = makeServices({
-      "GET /v1/version": () => ({
+      "GET /api/v1/version": () => ({
         body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "site-key" },
       }),
-      "POST /v1/reports": () => ({ body: { id: "rp_1", status: "received" } }),
+      "POST /api/v1/reports": () => ({ body: { id: "rp_1", status: "received" } }),
     });
     renderWith(<App />, services);
     fireEvent.change(await screen.findByLabelText("What is wrong"), { target: { value: "malware" } });
@@ -114,10 +114,10 @@ describe("report pages", () => {
     expect(send.disabled).toBe(false);
     fireEvent.click(send);
     expect(await screen.findByRole("button", { name: "Checking…" })).toBeTruthy();
-    expect(f.of("POST", "/v1/reports")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/reports")).toHaveLength(0);
     act(() => pass("tok-1"));
     expect(await screen.findByText("Report received")).toBeTruthy();
-    expect(f.of("POST", "/v1/reports")[0]!.body).toMatchObject({ reason: "malware", turnstile: "tok-1" });
+    expect(f.of("POST", "/api/v1/reports")[0]!.body).toMatchObject({ reason: "malware", turnstile: "tok-1" });
   });
 
   it("says when the check couldn't start, and tries again", async () => {
@@ -134,7 +134,7 @@ describe("report pages", () => {
       remove: vi.fn(),
     });
     const { services } = makeServices({
-      "GET /v1/version": () =>
+      "GET /api/v1/version": () =>
         ++versions === 1
           ? { status: 503, body: { error: { kind: "unavailable", message: "down" } } }
           : { body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "k" } },
@@ -153,7 +153,7 @@ describe("report pages", () => {
     history.replaceState(null, "", "/report/counter?id=rp_1");
     const restore = Date.UTC(2026, 11, 28);
     const { services, f } = makeServices({
-      "POST /v1/reports/rp_1/counter": () => ({ body: { id: "rp_1", status: "countered", restore_after: restore } }),
+      "POST /api/v1/reports/rp_1/counter": () => ({ body: { id: "rp_1", status: "countered", restore_after: restore } }),
     });
     renderWith(<App />, services);
     fireEvent.change(await screen.findByLabelText("Why the takedown is a mistake"), { target: { value: "I wrote it" } });
@@ -165,13 +165,13 @@ describe("report pages", () => {
     fireEvent.change(screen.getByLabelText("Signature: type your full name"), { target: { value: "Bo" } });
     fireEvent.click(screen.getByRole("button", { name: "Send counter-notice" }));
     expect(await screen.findByText("Counter-notice received")).toBeTruthy();
-    expect(f.of("POST", "/v1/reports/rp_1/counter")[0]!.body).toMatchObject({ address: "1 Road", consent_jurisdiction: true });
+    expect(f.of("POST", "/api/v1/reports/rp_1/counter")[0]!.body).toMatchObject({ address: "1 Road", consent_jurisdiction: true });
   });
 
   it("shows the server's error, such as an address on another server", async () => {
     history.replaceState(null, "", "/report");
     const { services } = makeServices({
-      "POST /v1/reports": () => ({
+      "POST /api/v1/reports": () => ({
         status: 400,
         body: { error: { kind: "invalid", message: "elsewhere.example is not on this server", fix: "report it there" } },
       }),

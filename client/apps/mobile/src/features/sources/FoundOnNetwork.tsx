@@ -23,6 +23,10 @@ export function FoundOnNetwork(props: {
   scanning: boolean;
   busyUrl?: string;
   onChoose: (server: DiscoveredServer) => void;
+  /** Discovery couldn't start (no Wi-Fi, no permission). */
+  failed?: boolean;
+  /** Look again; shown once a scan finds nothing. */
+  onRetry?: () => void;
 }) {
   const { colors } = useTheme();
   const [noticeExpired, setNoticeExpired] = useState(false);
@@ -37,11 +41,30 @@ export function FoundOnNetwork(props: {
   }, [props.scanning, props.servers.length]);
 
   if (props.servers.length === 0) {
-    return props.scanning && !noticeExpired ? (
-      <Text accessibilityLiveRegion="polite" style={[styles.label, { color: colors.muted }]}>
-        {S.onboarding.looking}
-      </Text>
-    ) : null;
+    if (props.scanning && !noticeExpired) {
+      return (
+        <Text accessibilityLiveRegion="polite" style={[styles.label, { color: colors.muted }]}>
+          {S.onboarding.looking}
+        </Text>
+      );
+    }
+    if (!props.onRetry) return null;
+    // Nothing found: say why it happens and where the address is, and offer to look again (round 1 #20).
+    return (
+      <View style={styles.wrap}>
+        <Text accessibilityLiveRegion="polite" style={[styles.label, { color: colors.muted }]}>
+          {props.failed ? S.onboarding.discoveryOff : S.onboarding.noneFound}
+        </Text>
+        <Text style={[styles.hint, { color: colors.muted }]}>{S.onboarding.whereAddress}</Text>
+        <OptionCard
+          testID="discovery-retry"
+          title={S.onboarding.retry}
+          hint={S.onboarding.retryHint}
+          icon="search"
+          onPress={props.onRetry}
+        />
+      </View>
+    );
   }
   return (
     <View style={styles.wrap}>
@@ -67,4 +90,5 @@ export function FoundOnNetwork(props: {
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
   label: { fontFamily: MONO, fontSize: 13 },
+  hint: { fontSize: 14, lineHeight: 20 },
 });

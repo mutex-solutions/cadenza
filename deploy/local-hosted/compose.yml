@@ -34,9 +34,9 @@ services:
       # Files stay on the server's disk (trial storage); the hosted service uses R2.
       CADENZA_METRICS_TOKEN: rehearsal-metrics-token-0123456789
       CADENZA_LOG_FORMAT: json
-      CADENZA_TERMS_URL: https://github.com/mutex-solutions/cadenza/blob/main/docs/hosted/legal/terms.md
+      CADENZA_TERMS_URL: https://app.cadenza.localhost/terms-rehearsal
       CADENZA_TERMS_VERSION: rehearsal-1
-      CADENZA_PRIVACY_URL: https://github.com/mutex-solutions/cadenza/blob/main/docs/hosted/legal/privacy.md
+      CADENZA_PRIVACY_URL: https://app.cadenza.localhost/privacy-rehearsal
       CADENZA_SUPPORT_URL: https://github.com/mutex-solutions/cadenza/issues
       CADENZA_STATUS_URL: https://github.com/mutex-solutions/cadenza/blob/main/deploy/local-hosted/README.md#status-page
       # Caddy is the only proxy in front of the API, at the fixed address

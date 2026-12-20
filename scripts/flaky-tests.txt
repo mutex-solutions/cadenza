@@ -1,4 +1,4 @@
-# Quarantined flaky Go tests (ADR-0019, CONTRIBUTING.md "CI").
+# Quarantined flaky Go tests (CONTRIBUTING.md "CI").
 # One per line: `<TestName> <YYYY-MM-DD added> <issue URL>`. A listed test is
 # skipped by the CI jobs that gate a merge and runs in the "Quarantined tests"
 # job, which reports but cannot fail the build. The name matches that

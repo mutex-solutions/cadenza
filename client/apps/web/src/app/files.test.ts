@@ -7,7 +7,7 @@ describe("fileResolver", () => {
   it("reuses signed links until shortly before they expire, and shares in-flight requests", async () => {
     let now = 1_000_000;
     let n = 0;
-    const f = fakeFetch({ "GET /v1/files/abc": () => ({ body: { url: `https://s3/abc?sig=${++n}`, expires: now + 60_000 } }) });
+    const f = fakeFetch({ "GET /api/v1/files/abc": () => ({ body: { url: `https://s3/abc?sig=${++n}`, expires: now + 60_000 } }) });
     const resolve = fileResolver(createClient({ fetch: f.fetch }), () => now);
     const [a, b] = await Promise.all([resolve("abc"), resolve("abc")]);
     expect(a).toBe("https://s3/abc?sig=1");

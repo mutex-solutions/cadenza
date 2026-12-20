@@ -549,6 +549,14 @@ label.set-cell {
   text-align: left;
   cursor: pointer;
 }
+/* A whole row that opens something keeps the cell's padding (round 1: "vm2" touched the edge). */
+.set-cell.set-open {
+  padding: 0.625rem 1rem;
+}
+.set-cell.set-open:hover {
+  text-decoration: none;
+  background: var(--sheet2);
+}
 .set-open:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -556,4 +564,73 @@ label.set-cell {
 .set-more {
   color: var(--pencilText);
   font-weight: 600;
+}
+
+/* Connect a phone: QR code beside the server's addresses (round 1 #19). */
+.set-addresses {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 12px;
+}
+.set-qr {
+  width: 160px;
+  height: 160px;
+  border-radius: 10px;
+  background: #fff;
+  padding: 6px;
+}
+.set-addr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.set-addr {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+.set-addr .mono {
+  overflow-wrap: anywhere;
+}
+.set-addr.on .mono {
+  color: var(--accent);
+  font-weight: 600;
+}
+.set-addr:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+@media (max-width: 560px) {
+  .set-addresses {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+}
+
+/* Settings scopes: This browser, then This server (round 1). */
+.set-scope {
+  margin-top: 2rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.set-scope:first-of-type {
+  margin-top: 0.5rem;
+}
+.set-scope-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.set-scope-hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
 }

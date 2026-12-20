@@ -34,7 +34,7 @@ async function main(): Promise<void> {
 
 /** Exports an artifact as a signed .cadenza file: the share someone else opens (R77). */
 async function exportShare(url: string, token: string, id: string): Promise<void> {
-  const res = await fetch(`${url}/v1/artifacts/${id}/export`, {
+  const res = await fetch(`${url}/api/v1/artifacts/${id}/export`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: "{}",

@@ -7,7 +7,7 @@ import { repoRoot, scratchDir, serverBin } from "./paths.ts";
 import { freePort, waitHealthy } from "./server.ts";
 
 /**
- * The hosted shape (ADR-0020, split) on this computer: a real cadenza-server
+ * The hosted shape (split) on this computer: a real cadenza-server
  * in Public mode as the API on one host, the built web app on another host
  * under the same parent (http://api.cadenza.localhost:<port> and
  * http://app.cadenza.localhost:<port>; Chromium resolves *.localhost to this

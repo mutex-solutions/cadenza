@@ -11,7 +11,7 @@ import (
 )
 
 // The owner takes an answer back before the agent picks it up: the reply is
-// gone, the question is open again, and the agent never sees it (ADR-0006).
+// gone, the question is open again, and the agent never sees it.
 func TestTakeBackBeforePickUp(t *testing.T) {
 	f := setup(t)
 	ask, _ := f.Library.Ask(ctx, f.a, library.AskInput{Title: "Task", Text: "Postgres?", Choices: []string{"yes", "no"}, RetryID: "q1"})

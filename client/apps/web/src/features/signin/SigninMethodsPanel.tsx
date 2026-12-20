@@ -23,7 +23,7 @@ function passwordHint(s: SigninSettings): string {
     : "Off. When on, it needs a passkey or a code too.";
 }
 
-/** Admin → Sign-in: which ways in this server offers (ADR-0015 §2). */
+/** Admin → Sign-in: which ways in this server offers. */
 export function SigninMethodsPanel({ onChanged }: { onChanged?: () => void }) {
   const { client } = useServices();
   const [s, setS] = useState<SigninSettings | null>(null);

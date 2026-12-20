@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/discovery"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/discovery/mdns"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/discovery/transport"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 )
@@ -24,10 +25,15 @@ func NewDiscovery(ctx context.Context, s Settings, st sqlstore.Settings, log *sl
 		return nil
 	}
 	ann, err := discovery.New(discovery.Config{ServerID: id, Name: s.ServerName, Mode: s.Mode, Version: s.Version,
-		Addr: s.Addr, Log: log, Open: transport.Listen})
+		Addr: s.Addr, Log: log, Open: transport.Listen, Advertise: advertiseMDNS})
 	if err != nil {
 		log.Warn("LAN discovery unavailable; continuing without it", "error", err)
 		return nil
 	}
 	return ann
+}
+
+// advertiseMDNS announces the server as _cadenza._tcp on its LAN interfaces.
+func advertiseMDNS(ctx context.Context, s discovery.MDNSService) error {
+	return mdns.Advertise(ctx, mdns.Service{Name: s.Name, Port: s.Port, ID: s.ID, Mode: s.Mode, Version: s.Version}, mdns.LANInterfaces())
 }

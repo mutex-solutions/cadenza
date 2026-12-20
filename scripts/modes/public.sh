@@ -42,7 +42,7 @@ for m in d.get("messages", []):
     sleep 1
   done
   [ -n "$token" ] || die "no email verification link for owner@acme.dev in Mailpit"
-  api "$1" POST /v1/auth/email/verify "{\"token\":\"$token\"}" >/dev/null
+  api "$1" POST /api/v1/auth/email/verify "{\"token\":\"$token\"}" >/dev/null
 }
 
 up() {
@@ -51,9 +51,9 @@ up() {
   start
   owner_setup "$state"
   say "Owner email, sign-in methods and company SSO (Keycloak realm cadenza)"
-  api "$state" POST /v1/auth/email-address '{"email":"owner@acme.dev"}' >/dev/null
+  api "$state" POST /api/v1/auth/email-address '{"email":"owner@acme.dev"}' >/dev/null
   verify_owner_email "$state"
-  api "$state" POST /v1/auth/settings "$(sso_settings)" >/dev/null
+  api "$state" POST /api/v1/auth/settings "$(sso_settings)" >/dev/null
   seed "$state"
   say "Second account: bob@acme.dev signs in through Keycloak"
   put_cred "$state" KEYCLOAK_ALICE_PASSWORD alice-harness-password
@@ -63,7 +63,7 @@ up() {
   rm -f "$state/.bob"
   put_cred "$state" BOB_TOKEN "$bob"
   say "Invite carol@acme.dev by email (lands in Mailpit)"
-  api "$state" POST /v1/invites '{"email":"carol@acme.dev"}' >/dev/null
+  api "$state" POST /api/v1/invites '{"email":"carol@acme.dev"}' >/dev/null
   summary "$state" $mode \
     "Mailpit      $mailpit   (every email the server sends)" \
     "Keycloak     $kc/realms/cadenza/account   (alice: admin group, bob: member)" \

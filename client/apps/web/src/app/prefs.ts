@@ -9,6 +9,8 @@ export interface Pref<T> {
   get(): T;
   set(v: T): void;
   use(): T;
+  /** Calls f after each change; returns a function that stops it. */
+  subscribe(f: () => void): () => void;
 }
 
 function read(key: string): string | null {
@@ -28,7 +30,9 @@ function makePref<T extends string | boolean>(key: string, fallback: T, valid: (
   const listeners = new Set<() => void>();
   const subscribe = (f: () => void) => {
     listeners.add(f);
-    return () => listeners.delete(f);
+    return () => {
+      listeners.delete(f);
+    };
   };
   return {
     get: () => value,
@@ -42,6 +46,7 @@ function makePref<T extends string | boolean>(key: string, fallback: T, valid: (
       for (const f of listeners) f();
     },
     use: () => useSyncExternalStore(subscribe, () => value),
+    subscribe,
   };
 }
 

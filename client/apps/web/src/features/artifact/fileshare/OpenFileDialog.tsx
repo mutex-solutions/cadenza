@@ -7,7 +7,7 @@ import { artifactPath } from "../paths.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 
 /**
- * + → Open a .cadenza file (R78, ADR-0021): it opens read-only. From
+ * + → Open a .cadenza file (R78): it opens read-only. From
  * someone new it first shows who sent what, and opens only if you say so.
  */
 export function OpenFileDialog({ onClose }: { onClose: () => void }) {

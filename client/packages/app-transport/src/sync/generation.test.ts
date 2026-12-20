@@ -20,9 +20,9 @@ const stored = (storage: KV) =>
 function baseRoutes(threadRoute: (call: number) => unknown) {
   let calls = 0;
   return fakeFetch({
-    "GET /v1/events": () => ({ body: { events: [], last: 1 } }),
-    "GET /v1/threads": () => ({ body: { threads: [] } }),
-    "GET /v1/threads/t1": () => threadRoute(++calls) as never,
+    "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+    "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+    "GET /api/v1/threads/t1": () => threadRoute(++calls) as never,
   });
 }
 
@@ -31,12 +31,12 @@ describe("SyncEngine response generations", () => {
     const rejects: ((err: Error) => void)[] = [];
     let threadCalls = 0;
     const f = fakeFetch({
-      "GET /v1/events": (c) => {
+      "GET /api/v1/events": (c) => {
         const after = Number(new URL(c.url, "http://x").searchParams.get("after"));
         return { body: { events: [ev(2, "post.added", "t1")].filter((e) => e.seq > after), last: 2 } };
       },
-      "GET /v1/threads": () => ({ body: { threads: [thread("t1", 1)] } }),
-      "GET /v1/threads/t1": () => {
+      "GET /api/v1/threads": () => ({ body: { threads: [thread("t1", 1)] } }),
+      "GET /api/v1/threads/t1": () => {
         threadCalls++;
         if (threadCalls <= 2) {
           return new Promise<{ body: unknown }>((_, reject) => {
@@ -166,12 +166,12 @@ describe("SyncEngine response generations", () => {
     let inboxCalls = 0;
     const resolvers: ((res: { body: unknown }) => void)[] = [];
     const f = fakeFetch({
-      "GET /v1/events": () => ({ body: { events: [], last: 1 } }),
-      "GET /v1/threads": () => {
+      "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+      "GET /api/v1/threads": () => {
         inboxCalls++;
         return { body: { threads: [thread("t1", 1)] } };
       },
-      "GET /v1/threads/t1": () =>
+      "GET /api/v1/threads/t1": () =>
         new Promise<{ body: unknown }>((resolve) => {
           resolvers.push(resolve);
         }),
@@ -210,8 +210,8 @@ describe("SyncEngine response generations", () => {
     let inboxCalls = 0;
     let resolveInbox!: (res: { body: unknown }) => void;
     const f = fakeFetch({
-      "GET /v1/events": () => ({ body: { events: [], last: 1 } }),
-      "GET /v1/threads": () => {
+      "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+      "GET /api/v1/threads": () => {
         inboxCalls++;
         return new Promise<{ body: unknown }>((resolve) => {
           resolveInbox = resolve;

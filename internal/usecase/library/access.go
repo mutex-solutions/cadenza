@@ -11,7 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
-// What agents may read goes through the permission context (ADR-0001): the
+// What agents may read goes through the permission context: the
 // level, the owner's choices and grants. Every agent call that names a
 // thread, question, reply, post or file checks it here.
 //
@@ -288,7 +288,7 @@ func entry(r ThreadRow, d permissiondomain.Decision) ArtifactEntry {
 }
 
 // ReadArtifact is a readable artifact's published content. Hidden or missing
-// is "not found"; listed but not readable answers "ask" (ADR-0003).
+// is "not found"; listed but not readable answers "ask".
 func (s *Service) ReadArtifact(ctx context.Context, a Actor, id string) (ArtifactContent, error) {
 	p, err := s.policy(ctx, a, id)
 	if err != nil {

@@ -8,7 +8,7 @@ import (
 )
 
 // Takedowns removes the copy a report was about when an admin closes it
-// with "removed" (ADR-0005): the account context's Remover. It needs only
+// with "removed": the account context's Remover. It needs only
 // the store, so the account context can have it before the sharing
 // service exists.
 type Takedowns struct {

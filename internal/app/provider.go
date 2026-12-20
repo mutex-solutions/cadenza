@@ -72,9 +72,9 @@ func usecaseSettings(c Config) usecase.Settings {
 }
 
 func adapterSettings(c Config, v Version) adapters.Settings {
-	return adapters.Settings{Version: string(v), MinCLIVersion: c.MinCLIVersion, MinAppVersion: c.MinAppVersion,
+	return adapters.Settings{Version: string(v), MinCLIVersion: c.MinCLIVersion, MinAppVersion: c.MinAppVersion, Addresses: c.Addresses, ServerName: discoveryName(),
 		SecureCookies: c.Secure(), Mode: c.mode(), LegalLinks: c.Hosted.Legal, WebOrigins: c.WebOrigins(), TrustedProxies: c.TrustedProxies,
-		WebSources: c.WebSources, ShareHosts: c.Hosts(), PushApps: c.PushRelay != "" || c.ExpoEnabled || c.FCMServiceAccount != "",
+		WebSources: c.WebSources, HostedOff: c.HostedOff, ShareHosts: c.Hosts(), PushApps: c.PushRelay != "" || c.ExpoEnabled || c.FCMServiceAccount != "",
 		StorageKind: c.storageKind(), AgentWritesPerMinute: c.AgentWritesPerMinute}
 }
 

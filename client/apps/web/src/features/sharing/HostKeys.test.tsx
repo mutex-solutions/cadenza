@@ -4,16 +4,21 @@ import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { HostKeys } from "./HostKeys.tsx";
 
 describe("HostKeys", () => {
-  it("shows a new key once and stops one", async () => {
+  it("lists the servers that publish here and disconnects one", async () => {
     const { services, f } = makeServices({
-      "GET /v1/host-keys": () => ({ body: { keys: [{ id: "hk1", label: "Another server", created_at: 0 }] } }),
-      "POST /v1/host-keys": () => ({ body: { id: "hk2", key: "cz_hk_secret" } }),
-      "DELETE /v1/host-keys/hk1": () => ({ body: {} }),
+      "GET /api/v1/host-keys": () => ({ body: { keys: [{ id: "hk1", label: "vm2", created_at: 0 }] } }),
+      "DELETE /api/v1/host-keys/hk1": () => ({ body: {} }),
     });
     renderWith(<HostKeys />, services);
-    fireEvent.click(screen.getByRole("button", { name: "Make a host key" }));
-    expect(await screen.findByText("cz_hk_secret")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
-    await waitFor(() => expect(f.of("DELETE", "/v1/host-keys/hk1")).toHaveLength(1));
+    expect(await screen.findByText("vm2")).toBeTruthy();
+    expect(screen.queryByText(/Make a host key/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(f.of("DELETE", "/api/v1/host-keys/hk1")).toHaveLength(1));
+  });
+
+  it("shows nothing when no server publishes here", async () => {
+    const { services } = makeServices({ "GET /api/v1/host-keys": () => ({ body: { keys: [] } }) });
+    const { container } = renderWith(<HostKeys />, services);
+    await waitFor(() => expect(container.textContent).toBe(""));
   });
 });

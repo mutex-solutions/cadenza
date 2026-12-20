@@ -30,6 +30,7 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 			about = f.str("post")
 		}
 	}
+	artifact := a.artifactFlag(f)
 	if strings.TrimSpace(text) == "" {
 		return kernel.Invalid("the question is empty").WithFix(`cadenza ask "your question" [--choice A --choice B]`)
 	}
@@ -37,7 +38,7 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	in := spec.AskInput{ThreadID: f.str("thread"), PostID: about, Text: media.Redact(text), Choices: media.RedactAll(f.all("choice")),
+	in := spec.AskInput{ThreadID: artifact, PostID: about, Why: media.Redact(f.str("why")), IfYes: media.Redact(f.str("if-yes")), IfNo: media.Redact(f.str("if-no")), Text: media.Redact(text), Choices: media.RedactAll(f.all("choice")),
 		Waiting: f.bool("waiting"), Replaces: f.str("replaces"), Notify: media.Redact(f.str("notify-title")), NewThread: f.bool("new"),
 		Title: media.Redact(f.str("title")), Review: f.bool("review"), RetryID: f.str("retry-id")}
 	if in.RetryID == "" {

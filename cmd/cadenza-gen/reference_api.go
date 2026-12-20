@@ -24,7 +24,7 @@ var apiSections = []struct {
 // APIReference renders docs/reference/api.md from spec.Endpoints.
 func APIReference() string {
 	var b strings.Builder
-	b.WriteString("Every HTTP call the server answers under `/v1/`, generated from the spec. The web and phone apps, " +
+	b.WriteString("Every HTTP call the server answers under `/api/v1/`, generated from the spec. The web and phone apps, " +
 		"the CLI and MCP all use these calls. Bodies and answers are JSON; the type names are in " +
 		"`client/packages/app-transport/src/api.gen.ts`.\n\n")
 	b.WriteString("An error answer is `{\"error\": {\"kind\", \"message\", \"fix\", \"request_id\"}}` " +

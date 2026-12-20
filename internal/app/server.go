@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -55,6 +56,9 @@ type Server struct {
 	// while serving; nil when the claim cannot be lost.
 	writerLost <-chan error
 	handler    http.Handler
+	// banner, when set, gets the startup addresses and QR code (the
+	// terminal of `cadenza-server serve`).
+	banner io.Writer
 	// serve replaces ListenAndServe in tests.
 	serve func(*http.Server) error
 }
@@ -78,6 +82,11 @@ func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts
 	var o options
 	for _, opt := range opts {
 		opt(&o)
+	}
+	if cfg.Addr == "" {
+		if _, err := cfg.ResolveListen(); err != nil {
+			return nil, err
+		}
 	}
 	s, _, err := initialize(ctx, cfg, Version(version), log, o.wrapDriver)
 	return s, err
@@ -120,8 +129,12 @@ func assemble(p parts) *Server {
 		return errors.Join(svc.Signin.EndAll(ctx, id), svc.Access.EndAgents(ctx, id))
 	})
 	mux := http.NewServeMux()
-	mux.Handle("/v1/", requestBase(api, local, cfg.TrustedProxies))
-	mux.Handle("/mcp", requestBase(p.MCP, local, cfg.TrustedProxies))
+	mux.Handle("/api/v1/", requestBase(api, local, cfg.TrustedProxies))
+	mux.Handle("/api/mcp", requestBase(p.MCP, local, cfg.TrustedProxies))
+	// Apps and CLIs from before the move under /api hear that they must update.
+	moved := httpapi.MovedAPI(s.log)
+	mux.Handle("/v1/", moved)
+	mux.Handle("/mcp", moved)
 	mux.HandleFunc("GET "+access.SSOCallbackPath, api.SSOCallback)
 	if blobs.Handler != nil {
 		mux.Handle(diskblob.PathPrefix, blobs.Handler)
@@ -133,6 +146,7 @@ func assemble(p parts) *Server {
 		hc.mail = m.Problem
 	}
 	mux.Handle("GET /healthz", hc)
+	mux.HandleFunc("GET /api/v1/server/qr.svg", s.serveQR)
 	api.SetChecks(hc)
 	requests := observe.NewRequests()
 	mux.Handle("GET /metrics", &metrics{s: s, token: cfg.MetricsToken, requests: requests, streams: api.Streams, version: string(p.Version)})
@@ -189,6 +203,10 @@ func (c Config) appOrigins() []string {
 // Handler is the server's HTTP handler (for tests).
 func (s *Server) Handler() http.Handler { return s.handler }
 
+// ShowBanner makes Run print where to open the server, with a QR code for
+// phones, on w (the terminal that started it).
+func (s *Server) ShowBanner(w io.Writer) { s.banner = w }
+
 func (s *Server) stopStreams() {
 	if s.api != nil {
 		s.api.StopStreams()
@@ -242,6 +260,9 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	go func() { errc <- serve(srv) }()
 	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.accounts.Mode())
+	if s.banner != nil {
+		startupBanner(s.banner, s.cfg)
+	}
 	if turnstile.TestSecret(s.cfg.Accounts.TurnstileSecret) {
 		s.log.Warn("Turnstile uses Cloudflare's test keys: the human check proves nothing; use real keys in production")
 	}
@@ -253,7 +274,7 @@ func (s *Server) Run(ctx context.Context) error {
 		return err
 	case lost = <-s.writerLost:
 		s.log.Error("lost the database writer lock; stopping so that only one server writes", "error", lost.Error(),
-			"next", "a restart waits up to CADENZA_DATABASE_LOCK_WAIT for the lock (docs/hosted/runbook.md)")
+			"next", "a restart waits up to CADENZA_DATABASE_LOCK_WAIT for the lock (docs/maintainers/hosted-runbook.md)")
 		stop()
 		s.stopStreams()
 		err := srv.Close()
@@ -295,7 +316,7 @@ func (s *Server) pruneEvents(ctx context.Context) {
 }
 
 // sweep deletes archived artifacts past retention and removes deleted
-// artifacts for good after their grace period, every hour (ADR-0017).
+// artifacts for good after their grace period, every hour.
 func (s *Server) sweep(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()

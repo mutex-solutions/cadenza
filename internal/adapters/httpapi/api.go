@@ -43,10 +43,14 @@ const (
 
 // Deps are the services the API serves.
 type Deps struct {
-	Access *access.Service
+	// ServerName is how this server names itself to sources it connects to.
+	ServerName string
+	// Addresses lists where clients reach this server (Local mode); nil when unknown.
+	Addresses func() []spec.ServerAddress
+	Access    *access.Service
 	// Signin is signing in: passkeys, email links, SSO, devices, the log.
 	Signin *access.Signin
-	// Accounts is the mode, accounts, invites, quotas and reports (ADR-0011).
+	// Accounts is the mode, accounts, invites, quotas and reports.
 	Accounts *account.Service
 	Library  *library.Service
 	// Permission is who can read what: the owner's side of it.
@@ -76,6 +80,8 @@ type Deps struct {
 	// WebSources lets this server's own web app add other servers as sources
 	// (Version.WebSources).
 	WebSources bool
+	// HostedOff hides Cadenza Hosted from this server's apps (Version.HostedOff).
+	HostedOff bool
 	// Human checks the web app's public forms (Cloudflare Turnstile); nil
 	// or a check with no site key is off.
 	Human HumanCheck
@@ -85,7 +91,7 @@ type Deps struct {
 	Mode string
 	// Legal runs reports, takedowns and the terms people accept.
 	Legal *legal.Service
-	// LegalLinks are the terms, privacy, support and status addresses /v1/version shows.
+	// LegalLinks are the terms, privacy, support and status addresses /api/v1/version shows.
 	LegalLinks spec.Legal
 	// WebOrigins are other origins (scheme://host[:port]) the web app is
 	// served from; a browser change from one of them passes the origin check.
@@ -119,7 +125,7 @@ type API struct {
 	checks  Checks
 	mux     *http.ServeMux
 	limiter *limiter
-	streams atomic.Int64  // open /v1/stream connections
+	streams atomic.Int64  // open /api/v1/stream connections
 	recheck time.Duration // how often an open stream checks its sign-in again
 	// streamBase is cancelled by StopStreams so shutdown ends open streams
 	// without cancelling ordinary in-flight requests.
@@ -154,6 +160,8 @@ func New(d Deps) *API {
 	maps.Copy(hs, a.legalHandlers())
 	maps.Copy(hs, a.linkHandlers())
 	maps.Copy(hs, a.sharingHandlers())
+	maps.Copy(hs, a.connectionHandlers())
+	maps.Copy(hs, a.syncHandlers())
 	maps.Copy(hs, a.hostKeyHandlers())
 	maps.Copy(hs, a.peopleHandlers())
 	for _, e := range spec.Endpoints {
@@ -163,12 +171,12 @@ func New(d Deps) *API {
 		}
 		a.mux.Handle(e.Method+" "+e.Path, a.wrap(e, h))
 	}
-	a.mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
+	a.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, a.d.Log, kernel.NotFound("no such API call: %s %s", r.Method, r.URL.Path))
 	})
-	// Under /v1/admin/ a caller who isn't an admin gets the admin calls' one
+	// Under /api/v1/admin/ a caller who isn't an admin gets the admin calls' one
 	// answer, 403, for any path, so the area answers alike whatever is asked.
-	a.mux.HandleFunc("/v1/admin/", func(w http.ResponseWriter, r *http.Request) {
+	a.mux.HandleFunc("/api/v1/admin/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		p, err := a.authenticate(r, spec.AuthOwner)
 		if err == nil {
@@ -288,7 +296,7 @@ const agentWritesPerMinute = 600
 
 func attemptsPerMinute(endpoint string) int {
 	switch endpoint {
-	case "pair-poll", "trusted-device-poll":
+	case "pair-poll", "trusted-device-poll", "connection-poll":
 		return 120
 	case "app-token": // phones behind one address renew every 15 minutes
 		return 60

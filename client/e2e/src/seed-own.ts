@@ -3,7 +3,7 @@ import { endpoints } from "@cadenza/app-transport/api";
 import type { Owner } from "./owner.ts";
 import { ownArtifacts, type OwnKey } from "./scenario.ts";
 
-/** The owner-artifact endpoints this seed needs (step 2, ADR-0002). */
+/** The owner-artifact endpoints this seed needs (step 2). */
 const needed = ["artifact-upload", "draft-save", "draft-publish"];
 
 /**
@@ -21,14 +21,14 @@ export async function seedOwnArtifacts(owner: Owner): Promise<Partial<Record<Own
 }
 
 async function canvas(owner: Owner, title: string, body: string): Promise<string> {
-  const draft = await call<{ id: string }>(owner, "POST", "/v1/drafts", { title, body });
-  return (await call<{ artifact_id: string }>(owner, "POST", `/v1/drafts/${draft.id}/publish`)).artifact_id;
+  const draft = await call<{ id: string }>(owner, "POST", "/api/v1/drafts", { title, body });
+  return (await call<{ artifact_id: string }>(owner, "POST", `/api/v1/drafts/${draft.id}/publish`)).artifact_id;
 }
 
 async function upload(owner: Owner, title: string, content: string): Promise<string> {
   const name = title.replace(/\.\w+$/, ".txt");
   const files = await uploadFiles(owner.client, [{ data: new Blob([content]), name, type: "application/octet-stream" }]);
-  return (await call<{ artifact_id: string }>(owner, "POST", "/v1/artifacts/uploads", { title, files })).artifact_id;
+  return (await call<{ artifact_id: string }>(owner, "POST", "/api/v1/artifacts/uploads", { title, files })).artifact_id;
 }
 
 /** A call to an endpoint the typed client does not know yet (it is generated from main's spec). */

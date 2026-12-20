@@ -1,4 +1,4 @@
-// Writes src/theme/tokens.gen.css from @cadenza/tokens (ADR-0008: one token
+// Writes src/theme/tokens.gen.css from @cadenza/tokens (one token
 // source). Run `pnpm gen:tokens` after changing a scheme or font pair; a test
 // fails while the file is out of date.
 import { writeFileSync } from "node:fs";

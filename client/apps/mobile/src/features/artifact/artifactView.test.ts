@@ -53,8 +53,8 @@ describe("roundTabs and metaLine", () => {
   const posts = [{ id: "p1" }, { id: "p2" }];
   it("names rounds oldest first", () => {
     expect(roundTabs(posts)).toEqual([
-      { value: "p1", label: "Round 1" },
-      { value: "p2", label: "Round 2" },
+      { value: "p1", label: "Version 1" },
+      { value: "p2", label: "Version 2" },
     ]);
   });
   it("says which round of how many, and when", () => {

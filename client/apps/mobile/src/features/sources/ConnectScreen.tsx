@@ -37,7 +37,14 @@ export function ConnectScreen(props: {
   // What was pressed, so only that shows the spinner: "typed" or a found server's url.
   const [via, setVia] = useState("");
   const [appActive, setAppActive] = useState(() => isAppActive(AppState.currentState));
-  const { servers, failed } = useDiscovery(props.discover && appActive && !props.checking);
+  // Retry restarts discovery: the hook stops while paused and starts again when it resumes.
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (!paused) return;
+    const t = setTimeout(() => setPaused(false), 300);
+    return () => clearTimeout(t);
+  }, [paused]);
+  const { servers, failed } = useDiscovery(props.discover && appActive && !props.checking && !paused);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => setAppActive(isAppActive(state)));
@@ -56,6 +63,8 @@ export function ConnectScreen(props: {
         scanning={props.discover && appActive && !props.checking && !failed}
         busyUrl={props.checking && via !== "typed" ? via : undefined}
         onChoose={(server: DiscoveredServer) => submit(server.url, server.url)}
+        failed={props.discover && failed}
+        onRetry={props.discover ? () => setPaused(true) : undefined}
       />
       <Field
         testID="server-url"

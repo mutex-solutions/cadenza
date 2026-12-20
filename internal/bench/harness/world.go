@@ -55,7 +55,7 @@ type fixture struct {
 func NewWorld(ctx context.Context, c *Client, m dataset.Manifest) (*World, error) {
 	w := &World{c: c, m: m, run: fmt.Sprintf("r%d", time.Now().UnixNano()), addrs: newAddrPool(c.base)}
 	var login spec.LoginOutput
-	if _, err := c.Do(ctx, Call{Method: "POST", Path: "/v1/auth/login", Body: spec.LoginInput{Password: dataset.Password}}, &login); err != nil {
+	if _, err := c.Do(ctx, Call{Method: "POST", Path: "/api/v1/auth/login", Body: spec.LoginInput{Password: dataset.Password}}, &login); err != nil {
 		return nil, fmt.Errorf("log in: %w", err)
 	}
 	w.owner = login.Token
@@ -86,7 +86,7 @@ func (w *World) startAgents(ctx context.Context) error {
 			return err
 		}
 		var open spec.ThreadList
-		if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/v1/threads", Token: key}, &open); err != nil {
+		if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/api/v1/threads", Token: key}, &open); err != nil {
 			return err
 		}
 		a := agent{key: key}
@@ -102,7 +102,7 @@ func (w *World) startAgents(ctx context.Context) error {
 
 func (w *World) mint(ctx context.Context, machine int, agentName, external string) (string, error) {
 	var out spec.SessionKeyOutput
-	_, err := w.c.Do(ctx, Call{Method: "POST", Path: "/v1/sessions", Token: w.machines[machine],
+	_, err := w.c.Do(ctx, Call{Method: "POST", Path: "/api/v1/sessions", Token: w.machines[machine],
 		Body: spec.SessionKeyInput{Agent: agentName, AgentSessionID: external}}, &out)
 	if err != nil {
 		return "", fmt.Errorf("session key: %w", err)
@@ -114,7 +114,7 @@ func (w *World) mint(ctx context.Context, machine int, agentName, external strin
 // measured post.
 func (w *World) loadExample(ctx context.Context) error {
 	var info spec.TemplateInfo
-	if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/v1/templates/progress", Token: w.owner}, &info); err != nil {
+	if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/api/v1/templates/progress", Token: w.owner}, &info); err != nil {
 		return err
 	}
 	w.example = info.Example
@@ -128,7 +128,7 @@ func (w *World) buildFixtures(ctx context.Context) error {
 			in := w.postInput(fmt.Sprintf("Fixture %d", i), f.id)
 			in.NewThread = f.id == ""
 			var out spec.ShowOutput
-			if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/v1/posts", Token: w.probe.key, Body: in}, &out); err != nil {
+			if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/api/v1/posts", Token: w.probe.key, Body: in}, &out); err != nil {
 				return fmt.Errorf("fixture %d.%d: %w", i, j, err)
 			}
 			f.id = out.ThreadID
@@ -148,7 +148,7 @@ func (w *World) giveEveryAgentAThread(ctx context.Context) error {
 		in := w.postInput("Fresh start", "")
 		in.NewThread = true
 		var out spec.ShowOutput
-		if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/v1/posts", Token: w.agents[i].key, Body: in}, &out); err != nil {
+		if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/api/v1/posts", Token: w.agents[i].key, Body: in}, &out); err != nil {
 			return err
 		}
 		w.agents[i].threads = []string{out.ThreadID}
@@ -166,7 +166,7 @@ func (w *World) postInput(title, threadID string) spec.ShowInput {
 func (w *World) findLatestEvent(ctx context.Context) error {
 	for {
 		var out spec.EventList
-		if _, err := w.c.Do(ctx, Call{Method: "GET", Path: fmt.Sprintf("/v1/events?after=%d", w.latest), Token: w.owner}, &out); err != nil {
+		if _, err := w.c.Do(ctx, Call{Method: "GET", Path: fmt.Sprintf("/api/v1/events?after=%d", w.latest), Token: w.owner}, &out); err != nil {
 			return err
 		}
 		if out.Reset || len(out.Events) == 0 {

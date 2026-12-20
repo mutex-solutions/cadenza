@@ -18,7 +18,7 @@ const (
 )
 
 // Bodies with private titles off, under the agent's own title. They never
-// quote the agent: its words show only in the app (ADR-0016).
+// quote the agent: its words show only in the app.
 const (
 	bodyQuestion = "Has a question for you."
 	bodyWaiting  = "Is waiting for your answer."

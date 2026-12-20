@@ -1,6 +1,6 @@
 import { endpoints, type EndpointName, type EndpointQueries, type EndpointTypes, type ErrorBody } from "./api.gen.ts";
 
-/** Names of the `{param}` parts of a path, e.g. "/v1/threads/{id}" -> "id". */
+/** Names of the `{param}` parts of a path, e.g. "/api/v1/threads/{id}" -> "id". */
 type ParamNames<P extends string> = P extends `${string}{${infer Name}}${infer Rest}` ? Name | ParamNames<Rest> : never;
 
 type PathOf<N extends EndpointName> = (typeof endpoints)[N]["path"];
@@ -160,6 +160,13 @@ export async function errorFromResponse(res: globalThis.Response): Promise<ApiEr
     const secs = wait ?? 60;
     return new ApiError("rate_limited", "too many attempts", 429, `try again in ${secs} s`, undefined, secs);
   }
+  const version = res.headers.get("Cadenza-Server-Version");
+  if (res.status === 404 && version) {
+    // A Cadenza server that doesn't know the /api paths is older than this
+    // app (v0.2.9 moved the API under /api): say so instead of a bare 404.
+    const v = /^\d/.test(version) ? ` (v${version})` : "";
+    return new ApiError("server_outdated", `this server runs an older Cadenza${v}`, 404, "update the server to use this app");
+  }
   return new ApiError(res.status === 401 ? "unauthorized" : "http", `The server answered ${res.status}`, res.status);
 }
 
@@ -171,7 +178,7 @@ function retryAfterHeader(h: string | null): number | undefined {
 
 /**
  * Which cookies a call sends: none in Bearer mode; in cookie mode the
- * session cookie, also to an API on another origin (split mode, ADR-0020),
+ * session cookie, also to an API on another origin (split mode),
  * which allows the web app's origin with credentials.
  */
 function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): RequestCredentials {
@@ -190,7 +197,7 @@ function lostSession(name: EndpointName, err: ApiError): boolean {
 /** Whether a call signs in (a sign-in call needs no session) or signs out, so the session's CSRF value changes. */
 function startsOrEndsSession(name: EndpointName): boolean {
   const ep = endpoints[name];
-  return name === "logout" || (ep.auth === "none" && ep.path.startsWith("/v1/auth/"));
+  return name === "logout" || (ep.auth === "none" && ep.path.startsWith("/api/v1/auth/"));
 }
 
 /** What one call may pass: path params, a JSON body, a query and an abort signal. */
@@ -216,7 +223,7 @@ export function createClient(opts: ClientOptions = {}): Client {
   const url = (name: EndpointName, params?: Record<string, string>, query?: object) =>
     baseUrl + fillPath(endpoints[name].path, params) + queryString(query);
 
-  // The CSRF value /v1/me returned: a web app on another origin than the API
+  // The CSRF value /api/v1/me returned: a web app on another origin than the API
   // can't read the API's cookie, so it keeps the value in memory instead.
   let learnedCsrf: string | undefined;
   const csrfFor = async (name: EndpointName): Promise<string | undefined> => {
@@ -225,7 +232,7 @@ export function createClient(opts: ClientOptions = {}): Client {
     if (fromCookie) return fromCookie;
     // Only an API on another origin keeps its cookie out of reach. Calls that
     // need no sign-in are not checked; every other change is, also the ones
-    // under /v1/auth/ (adding a passkey, signing out).
+    // under /api/v1/auth/ (adding a passkey, signing out).
     if (baseUrl && !learnedCsrf && endpoints[name].auth !== "none") {
       try {
         await call("me");

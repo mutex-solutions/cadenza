@@ -63,7 +63,7 @@ func hostHarness(t *testing.T) *harness {
 		Log: log, Cookie: httpapi.CookieName, SigninCookie: httpapi.BindingCookieName, FileOrigins: []string{e.Blobs.URL},
 		PublicURL: e.BaseURL})
 	mux := http.NewServeMux()
-	mux.Handle("/v1/", api)
+	mux.Handle("/api/v1/", api)
 	for _, p := range []string{"/p/", "/s/", "/invites/", "/invite/"} {
 		mux.Handle(p, pages)
 	}
@@ -81,9 +81,9 @@ func newWorld(t *testing.T) *world {
 	w.chiID, w.chi = w.host.Person(t, "chi")
 
 	var key spec.HostKeyOutput
-	w.host.mustCall(t, "POST", "/v1/host-keys", w.ana, spec.HostKeyInput{Label: "Home"}, &key)
+	w.host.mustCall(t, "POST", "/api/v1/host-keys", w.ana, spec.HostKeyInput{Label: "Home"}, &key)
 	var h spec.ShareHost
-	w.home.mustCall(t, "POST", "/v1/share-hosts", w.owner, spec.ShareHostInput{URL: w.host.srv.URL, Name: "Mutex", Key: key.Key}, &h)
+	w.home.mustCall(t, "POST", "/api/v1/share-hosts", w.owner, spec.ShareHostInput{URL: w.host.srv.URL, Name: "Mutex", Key: key.Key}, &h)
 	w.hostID = h.ID
 
 	var actor library.Actor
@@ -99,7 +99,7 @@ func (w *world) post(t *testing.T, title, thread string) string {
 	in := spec.ShowInput{Title: title, Summary: "Promo field **stays**", ThreadID: thread, RetryID: kernel.NewID("r"),
 		Attachments: []spec.Attachment{{File: &w.file}}}
 	var out spec.ShowOutput
-	w.home.mustCall(t, "POST", "/v1/posts", w.agent, in, &out)
+	w.home.mustCall(t, "POST", "/api/v1/posts", w.agent, in, &out)
 	return out.ThreadID
 }
 
@@ -144,7 +144,7 @@ func fileBytes(t *testing.T, u string) string {
 func (w *world) publishChecked(t *testing.T) spec.SentCopy {
 	t.Helper()
 	var pub spec.SentCopy
-	w.home.mustCall(t, "POST", "/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID}, &pub)
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID}, &pub)
 	if pub.State != spec.CopyPublic || !strings.Contains(pub.Link, "/p/") || pub.Version != 1 {
 		t.Fatalf("published: %+v", pub)
 	}
@@ -174,14 +174,14 @@ func TestPublicCopyIsFrozenUntilYouUpdateIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	var copies spec.SentCopyList
-	w.home.mustCall(t, "GET", "/v1/artifacts/"+w.thread+"/copies", w.owner, nil, &copies)
+	w.home.mustCall(t, "GET", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, nil, &copies)
 	if len(copies.Copies) != 1 || copies.Copies[0].Behind != 1 {
 		t.Fatalf("the copy is one version behind: %+v", copies)
 	}
 	if _, body := w.page(t, pub.Link, ""); !strings.Contains(body, "Version 1") {
 		t.Fatalf("the copy changed on its own: %s", body)
 	}
-	w.home.mustCall(t, "POST", "/v1/copies/"+pub.ID+"/update", w.owner, nil, &pub)
+	w.home.mustCall(t, "POST", "/api/v1/copies/"+pub.ID+"/update", w.owner, nil, &pub)
 	if _, body := w.page(t, pub.Link, ""); pub.Behind != 0 || !strings.Contains(body, "Version 2") {
 		t.Fatalf("updated %+v: %s", pub, body)
 	}
@@ -192,8 +192,8 @@ func TestPublicCopyIsFrozenUntilYouUpdateIt(t *testing.T) {
 func TestKeepInSyncAndForgettingTheHost(t *testing.T) {
 	w := newWorld(t)
 	var pub spec.SentCopy
-	w.home.mustCall(t, "POST", "/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID}, &pub)
-	w.home.mustCall(t, "POST", "/v1/copies/"+pub.ID+"/sync", w.owner, spec.CopySyncInput{Sync: true}, nil)
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID}, &pub)
+	w.home.mustCall(t, "POST", "/api/v1/copies/"+pub.ID+"/sync", w.owner, spec.CopySyncInput{Sync: true}, nil)
 	w.post(t, "Round 3", w.thread)
 	if n, err := w.home.Sharing.SyncDue(context.Background()); err != nil || n != 1 {
 		t.Fatalf("keep in sync: %d %v", n, err)
@@ -202,7 +202,7 @@ func TestKeepInSyncAndForgettingTheHost(t *testing.T) {
 		t.Fatalf("kept in sync: %s", body)
 	}
 
-	w.home.mustCall(t, "DELETE", "/v1/share-hosts/"+w.hostID, w.owner, nil, nil)
+	w.home.mustCall(t, "DELETE", "/api/v1/share-hosts/"+w.hostID, w.owner, nil, nil)
 	if code, _ := w.page(t, pub.Link, ""); code != http.StatusOK {
 		t.Fatalf("forgetting the host removed the copy: %d", code)
 	}
@@ -212,26 +212,26 @@ func TestKeepInSyncAndForgettingTheHost(t *testing.T) {
 func TestRemovingACopyTakesThePageDown(t *testing.T) {
 	w := newWorld(t)
 	var pub spec.SentCopy
-	w.home.mustCall(t, "POST", "/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID}, &pub)
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID}, &pub)
 
 	var other spec.HostKeyOutput
-	w.host.mustCall(t, "POST", "/v1/host-keys", w.bao, spec.HostKeyInput{}, &other)
+	w.host.mustCall(t, "POST", "/api/v1/host-keys", w.bao, spec.HostKeyInput{}, &other)
 	slug := pub.Link[strings.LastIndex(pub.Link, "/")+1:]
 	c, err := w.host.Sharing.PublicCopy(context.Background(), slug)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, _ := w.host.call(t, "DELETE", "/v1/incoming/copies/"+c.ID, other.Key, nil, nil); code != http.StatusNotFound {
+	if code, _ := w.host.call(t, "DELETE", "/api/v1/incoming/copies/"+c.ID, other.Key, nil, nil); code != http.StatusNotFound {
 		t.Fatalf("another key removed the copy: %d", code)
 	}
-	if code, _ := w.host.call(t, "DELETE", "/v1/incoming/copies/"+c.ID, w.bao, nil, nil); code != http.StatusUnauthorized {
+	if code, _ := w.host.call(t, "DELETE", "/api/v1/incoming/copies/"+c.ID, w.bao, nil, nil); code != http.StatusUnauthorized {
 		t.Fatalf("a sign-in removed the copy: %d", code)
 	}
-	w.home.mustCall(t, "DELETE", "/v1/copies/"+pub.ID, w.owner, nil, nil)
+	w.home.mustCall(t, "DELETE", "/api/v1/copies/"+pub.ID, w.owner, nil, nil)
 	if code, _ := w.page(t, pub.Link, ""); code != http.StatusNotFound {
 		t.Fatalf("removed copy still served: %d", code)
 	}
-	w.home.mustCall(t, "GET", "/v1/artifacts/"+w.thread+"/copies", w.owner, nil, &spec.SentCopyList{})
+	w.home.mustCall(t, "GET", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, nil, &spec.SentCopyList{})
 	if _, err := w.home.Library.ThreadView(context.Background(), w.ownerID, w.thread); err != nil {
 		t.Fatalf("removing the copy touched the original: %v", err)
 	}
@@ -241,13 +241,13 @@ func TestRemovingACopyTakesThePageDown(t *testing.T) {
 func (w *world) send(t *testing.T, to string) spec.SentCopy {
 	w.host.Clock.Advance(time.Minute) // newest first, in the order sent
 	var out spec.SentCopy
-	w.home.mustCall(t, "POST", "/v1/artifacts/"+w.thread+"/send", w.owner, spec.SendInput{To: to, HostID: w.hostID}, &out)
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/send", w.owner, spec.SendInput{To: to, HostID: w.hostID}, &out)
 	return out
 }
 
 func (w *world) shared(t *testing.T, token string) []spec.SharedItem {
 	var out spec.SharedList
-	w.host.mustCall(t, "GET", "/v1/shared", token, nil, &out)
+	w.host.mustCall(t, "GET", "/api/v1/shared", token, nil, &out)
 	return out.Items
 }
 
@@ -267,11 +267,11 @@ func TestConsentRequestsAndAccepting(t *testing.T) {
 		t.Fatalf("a request shows who and what kind, nothing more: %+v", items)
 	}
 	req := items[0].ID
-	if code, _ := w.host.call(t, "GET", "/v1/shared/"+req, w.bao, nil, nil); code != http.StatusForbidden {
+	if code, _ := w.host.call(t, "GET", "/api/v1/shared/"+req, w.bao, nil, nil); code != http.StatusForbidden {
 		t.Fatalf("a request's content opened: %d", code)
 	}
 	var title spec.ShareTitle
-	w.host.mustCall(t, "GET", "/v1/shared/"+req+"/title", w.bao, nil, &title)
+	w.host.mustCall(t, "GET", "/api/v1/shared/"+req+"/title", w.bao, nil, &title)
 	if title.Title != "Checkout redesign" {
 		t.Fatalf("show title: %+v", title)
 	}
@@ -285,9 +285,9 @@ func TestConsentRequestsAndAccepting(t *testing.T) {
 	}
 
 	var it spec.SharedItem
-	w.host.mustCall(t, "POST", "/v1/shared/"+req+"/decide", w.bao, spec.ShareDecisionInput{Decision: spec.ShareAcceptOnce}, &it)
+	w.host.mustCall(t, "POST", "/api/v1/shared/"+req+"/decide", w.bao, spec.ShareDecisionInput{Decision: spec.ShareAcceptOnce}, &it)
 	var cp spec.SharedCopy
-	w.host.mustCall(t, "GET", "/v1/shared/"+req, w.bao, nil, &cp)
+	w.host.mustCall(t, "GET", "/api/v1/shared/"+req, w.bao, nil, &cp)
 	if cp.Content.Title != "Checkout redesign" || !strings.Contains(cp.Content.Post.SummaryHTML, "stays") || cp.Origin.ArtifactID != w.thread {
 		t.Fatalf("accepted copy: %+v", cp)
 	}
@@ -301,32 +301,32 @@ func TestAlwaysAcceptAndTheSenderSeesSent(t *testing.T) {
 	w := newWorld(t)
 	w.send(t, "@bao")
 	first := w.shared(t, w.bao)[0].ID
-	w.host.mustCall(t, "POST", "/v1/shared/"+first+"/decide", w.bao, spec.ShareDecisionInput{Decision: spec.ShareAcceptOnce}, nil)
+	w.host.mustCall(t, "POST", "/api/v1/shared/"+first+"/decide", w.bao, spec.ShareDecisionInput{Decision: spec.ShareAcceptOnce}, nil)
 	second := w.send(t, "@bao")
 	items := w.shared(t, w.bao)
 	if len(items) != 2 || items[0].State != spec.ShareRequest {
 		t.Fatalf("accepting once doesn't accept the next: %+v", items)
 	}
-	w.host.mustCall(t, "POST", "/v1/shared/"+items[0].ID+"/decide", w.bao, spec.ShareDecisionInput{Decision: spec.ShareAcceptAlways}, nil)
+	w.host.mustCall(t, "POST", "/api/v1/shared/"+items[0].ID+"/decide", w.bao, spec.ShareDecisionInput{Decision: spec.ShareAcceptAlways}, nil)
 	w.send(t, "@bao")
 	items = w.shared(t, w.bao)
 	if len(items) != 3 || items[0].State != spec.ShareAccepted || items[0].Title == "" {
 		t.Fatalf("a contact's share arrives accepted: %+v", items)
 	}
 	var mine spec.SentCopyList
-	w.home.mustCall(t, "GET", "/v1/artifacts/"+w.thread+"/copies", w.owner, nil, &mine)
+	w.home.mustCall(t, "GET", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, nil, &mine)
 	for _, c := range mine.Copies {
 		if c.State != spec.CopySent {
 			t.Fatalf("the sender learned more than Sent: %+v (second %s)", c, second.ID)
 		}
 	}
 	var page spec.PersonPage
-	w.host.mustCall(t, "GET", "/v1/people/"+string(w.anaID), w.bao, nil, &page)
+	w.host.mustCall(t, "GET", "/api/v1/people/"+string(w.anaID), w.bao, nil, &page)
 	if !page.Always || len(page.Received) != 3 {
 		t.Fatalf("Ana's page for Bao: %+v", page)
 	}
 	var from spec.SharedList
-	w.host.mustCall(t, "GET", "/v1/shared?from="+string(w.chiID), w.bao, nil, &from)
+	w.host.mustCall(t, "GET", "/api/v1/shared?from="+string(w.chiID), w.bao, nil, &from)
 	if len(from.Items) != 0 {
 		t.Fatalf("filter by person: %+v", from)
 	}
@@ -340,16 +340,16 @@ func TestDeclineBlockAndUndo(t *testing.T) {
 	w.send(t, "@chi")
 	w.send(t, "@chi")
 	items := w.shared(t, w.chi)
-	w.host.mustCall(t, "POST", "/v1/shared/"+items[1].ID+"/decide", w.chi, spec.ShareDecisionInput{Decision: spec.ShareDecline}, nil)
+	w.host.mustCall(t, "POST", "/api/v1/shared/"+items[1].ID+"/decide", w.chi, spec.ShareDecisionInput{Decision: spec.ShareDecline}, nil)
 	if left := w.shared(t, w.chi); len(left) != 1 {
 		t.Fatalf("decline removes it: %+v", left)
 	}
-	w.host.mustCall(t, "POST", "/v1/shared/"+items[1].ID+"/undo", w.chi, nil, nil)
+	w.host.mustCall(t, "POST", "/api/v1/shared/"+items[1].ID+"/undo", w.chi, nil, nil)
 	if back := w.shared(t, w.chi); len(back) != 2 {
 		t.Fatalf("undo brings it back: %+v", back)
 	}
 
-	w.host.mustCall(t, "POST", "/v1/shared/"+items[0].ID+"/decide", w.chi, spec.ShareDecisionInput{Decision: spec.ShareBlock}, nil)
+	w.host.mustCall(t, "POST", "/api/v1/shared/"+items[0].ID+"/decide", w.chi, spec.ShareDecisionInput{Decision: spec.ShareBlock}, nil)
 	if left := w.shared(t, w.chi); len(left) != 0 {
 		t.Fatalf("blocking removes everything they sent: %+v", left)
 	}
@@ -358,11 +358,11 @@ func TestDeclineBlockAndUndo(t *testing.T) {
 		t.Fatalf("a blocked sender's send fails quietly: %+v", quiet)
 	}
 	var people spec.PeopleSettings
-	w.host.mustCall(t, "GET", "/v1/people", w.chi, nil, &people)
+	w.host.mustCall(t, "GET", "/api/v1/people", w.chi, nil, &people)
 	if len(people.Blocked) != 1 || people.Blocked[0].Handle != "ana" {
 		t.Fatalf("blocked list: %+v", people)
 	}
-	w.host.mustCall(t, "POST", "/v1/shared/"+items[0].ID+"/undo", w.chi, nil, nil)
+	w.host.mustCall(t, "POST", "/api/v1/shared/"+items[0].ID+"/undo", w.chi, nil, nil)
 	if back := w.shared(t, w.chi); len(back) != 2 {
 		t.Fatalf("undoing the block brings back what it hid: %+v", back)
 	}
@@ -374,7 +374,7 @@ func TestTakeBackAndWhoCanSend(t *testing.T) {
 	w := newWorld(t)
 	sent := w.send(t, "@bao")
 	items := w.shared(t, w.bao)
-	w.host.mustCall(t, "POST", "/v1/shared/"+items[0].ID+"/decide", w.bao, spec.ShareDecisionInput{Decision: spec.ShareAcceptOnce}, nil)
+	w.host.mustCall(t, "POST", "/api/v1/shared/"+items[0].ID+"/decide", w.bao, spec.ShareDecisionInput{Decision: spec.ShareAcceptOnce}, nil)
 	items = w.shared(t, w.bao)
 	if code, body := w.page(t, items[0].Link, w.bao); code != http.StatusOK || !strings.Contains(body, "Checkout redesign") {
 		t.Fatalf("the person's page: %d %s", code, body)
@@ -385,7 +385,7 @@ func TestTakeBackAndWhoCanSend(t *testing.T) {
 	if code, _ := w.page(t, items[0].Link, ""); code != http.StatusUnauthorized {
 		t.Fatalf("signed out: %d", code)
 	}
-	w.home.mustCall(t, "DELETE", "/v1/copies/"+sent.ID, w.owner, nil, nil)
+	w.home.mustCall(t, "DELETE", "/api/v1/copies/"+sent.ID, w.owner, nil, nil)
 	if left := w.shared(t, w.bao); len(left) != 0 {
 		t.Fatalf("taken back: %+v", left)
 	}
@@ -394,7 +394,7 @@ func TestTakeBackAndWhoCanSend(t *testing.T) {
 	}
 
 	nobody := spec.SendersNobody
-	w.host.mustCall(t, "POST", "/v1/people", w.bao, spec.PeopleInput{WhoCanSend: &nobody}, nil)
+	w.host.mustCall(t, "POST", "/api/v1/people", w.bao, spec.PeopleInput{WhoCanSend: &nobody}, nil)
 	if s := w.send(t, "@bao"); s.State != spec.CopySent || len(w.shared(t, w.bao)) != 0 {
 		t.Fatalf("nobody can send: %+v", s)
 	}
@@ -405,14 +405,14 @@ func TestTakeBackAndWhoCanSend(t *testing.T) {
 func (w *world) agentPublishesOwnWork(t *testing.T) {
 	t.Helper()
 	var hosts spec.AgentHostList
-	w.home.mustCall(t, "GET", "/v1/hosts", w.agent, nil, &hosts)
+	w.home.mustCall(t, "GET", "/api/v1/hosts", w.agent, nil, &hosts)
 	if len(hosts.Hosts) != 1 || hosts.Hosts[0].Name != "Mutex" || !hosts.Hosts[0].AgentsMayPublish {
 		t.Fatalf("hosts: %+v", hosts)
 	}
 	sub := w.home.Bus.Subscribe(16)
 	defer sub.Close()
 	var out spec.AgentShareOutput
-	w.home.mustCall(t, "POST", "/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{To: "mutex"}, &out)
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{To: "mutex"}, &out)
 	if out.Status != spec.SharePublished || !strings.Contains(out.Link, "/p/") {
 		t.Fatalf("own work: %+v", out)
 	}
@@ -428,30 +428,30 @@ func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
 	w := newWorld(t)
 	w.agentPublishesOwnWork(t)
 	var out spec.AgentShareOutput
-	w.home.mustCall(t, "POST", "/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{ToPerson: "@bao", Host: "Mutex"}, &out)
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{ToPerson: "@bao", Host: "Mutex"}, &out)
 	if out.Status != spec.ShareWaiting || out.RequestID == "" || len(w.shared(t, w.bao)) != 0 {
 		t.Fatalf("a send to a person waits: %+v", out)
 	}
 	off := false
-	w.home.mustCall(t, "POST", "/v1/share-hosts/"+w.hostID, w.owner, spec.ShareHostSettings{AgentsMayPublish: &off}, nil)
+	w.home.mustCall(t, "POST", "/api/v1/share-hosts/"+w.hostID, w.owner, spec.ShareHostSettings{AgentsMayPublish: &off}, nil)
 	var waiting spec.AgentShareOutput
-	w.home.mustCall(t, "POST", "/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{To: "Mutex"}, &waiting)
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{To: "Mutex"}, &waiting)
 	if waiting.Status != spec.ShareWaiting {
 		t.Fatalf("with agents' publishing off it asks: %+v", waiting)
 	}
 	var reqs spec.PublishRequestList
-	w.home.mustCall(t, "GET", "/v1/publish-requests", w.owner, nil, &reqs)
+	w.home.mustCall(t, "GET", "/api/v1/publish-requests", w.owner, nil, &reqs)
 	if len(reqs.Requests) != 2 {
 		t.Fatalf("requests: %+v", reqs)
 	}
 	var allowed spec.AgentShareOutput
-	w.home.mustCall(t, "POST", "/v1/publish-requests/"+out.RequestID+"/decide", w.owner, spec.PublishDecisionInput{Decision: spec.PublishAllow}, &allowed)
+	w.home.mustCall(t, "POST", "/api/v1/publish-requests/"+out.RequestID+"/decide", w.owner, spec.PublishDecisionInput{Decision: spec.PublishAllow}, &allowed)
 	items := w.shared(t, w.bao)
 	if allowed.Status != spec.CopySent || len(items) != 1 || items[0].SentBy != "Claude Code" {
 		t.Fatalf("allowed send: %+v %+v", allowed, items)
 	}
-	w.home.mustCall(t, "POST", "/v1/publish-requests/"+waiting.RequestID+"/decide", w.owner, spec.PublishDecisionInput{Decision: spec.PublishDeny}, nil)
-	if code, _ := w.home.call(t, "POST", "/v1/publish-requests/"+waiting.RequestID+"/decide", w.owner,
+	w.home.mustCall(t, "POST", "/api/v1/publish-requests/"+waiting.RequestID+"/decide", w.owner, spec.PublishDecisionInput{Decision: spec.PublishDeny}, nil)
+	if code, _ := w.home.call(t, "POST", "/api/v1/publish-requests/"+waiting.RequestID+"/decide", w.owner,
 		spec.PublishDecisionInput{Decision: spec.PublishAllow}, nil); code != http.StatusConflict {
 		t.Fatalf("answered twice: %d", code)
 	}

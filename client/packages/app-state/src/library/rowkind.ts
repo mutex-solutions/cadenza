@@ -90,7 +90,10 @@ export function accessLabel(it: RowItem): string {
 /** What waits for you on this row, or "" (the mock's needLabel): reviews before questions, then requests. */
 export function rowNeed(it: RowItem, agentInHeading: boolean): { text: string; icon: "needs" | "key" | "globe" | "users" } | null {
   const who = agentLabel(it.agent);
-  if (it.status === "ready") return { text: agentInHeading ? "Wants your OK" : `${who} wants your OK`, icon: "needs" };
+  // A finished thread ("ready", from `cadenza done`) wants your OK only while the server says it needs you; once
+  // you've answered, it's just finished (like status.ts).
+  if (it.status === "ready" && (it.needs_you || it.open_questions > 0))
+    return { text: agentInHeading ? "Wants your OK" : `${who} wants your OK`, icon: "needs" };
   if (it.open_questions > 0) return { text: agentInHeading ? "Asks a question" : `${who} asks a question`, icon: "needs" };
   if (it.wants_read) return { text: `${agentLabel(it.wants_read)} wants to read`, icon: "key" };
   if (it.wants_publish) return { text: `${agentLabel(it.wants_publish)} wants to publish`, icon: "globe" };

@@ -87,7 +87,8 @@ describe("app.config links", () => {
       `webcredentials:${HOSTED_LINK_HOST}`,
     ]);
     expect(HOSTED_URL).toBe(`https://${HOSTED_LINK_HOST}`);
-    expect(S.onboarding.hosted).toBe(`Sign in to ${HOSTED_LINK_HOST}`);
+    expect(S.onboarding.hosted).toBe("Sign in to Cadenza Hosted");
+    expect(S.onboarding.hostedHint).toContain(HOSTED_LINK_HOST);
   });
   it("takes your own domain for your own build", () => {
     const c = appConfig.withLinks({}, { CADENZA_LINK_HOST: "cadenza.example.com" });

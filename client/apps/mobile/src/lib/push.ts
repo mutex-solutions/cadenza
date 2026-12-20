@@ -2,7 +2,7 @@ import type { PhoneOS } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 
 /**
- * How this phone gets notifications from one source (ADR-0016):
+ * How this phone gets notifications from one source:
  * - "relay": the official app on any server. The server sends only "this
  *   device, this kind, this id" to the push relay, which wakes the phone
  *   through Google (FCM) or Apple (APNs); the phone then fetches the content

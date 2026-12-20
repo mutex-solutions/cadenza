@@ -49,6 +49,18 @@ function setup(copies: SentCopy[] = [], fail = false) {
 }
 
 describe("ShareSheet", () => {
+  it("offers public links on a Public server that has nowhere to publish yet", async () => {
+    const client = fakeClient({
+      "share-hosts": () => ({ hosts: [] }),
+      "artifact-copies": () => ({ copies: [] }),
+      version: () => ({ mode: "public" }),
+      "share-host-here": () => HOST,
+    });
+    await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: fakeShell() });
+    await fireEvent.press(await screen.findByTestId("share-here"));
+    await waitFor(() => expect(client.call).toHaveBeenCalledWith("share-host-here"));
+  });
+
   it("offers a person, a public copy on each share host and the link on your server", async () => {
     const s = setup();
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, s);

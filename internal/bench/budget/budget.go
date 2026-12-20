@@ -18,7 +18,7 @@ var Actions = map[string]Latency{
 	// Lists the owner opens: the library is the first 500 of 10,000 artifacts.
 	"library":          ms(15, 25, 40),
 	"library-archived": ms(15, 25, 40),
-	// The library in pages (ADR-0010): a first page with its counts, later
+	// The library in pages: a first page with its counts, later
 	// pages, the filter line and search, each on the 10,000 artifacts.
 	"library-page":   ms(15, 25, 40),
 	"library-scroll": ms(15, 25, 40),
@@ -49,7 +49,7 @@ var Actions = map[string]Latency{
 	// Admins' numbers: counts and sums over every artifact and file.
 	"usage":    ms(5, 10, 20),
 	"accounts": ms(10, 20, 40),
-	// POST /v1/uploads signs the upload and records the grant: about 1.2 ms
+	// POST /api/v1/uploads signs the upload and records the grant: about 1.2 ms
 	// since the upload proof (v0.2), so 1 ms left no room for CI noise.
 	"upload":        ms(2, 4, 10),
 	"responses-ack": ms(1, 3, 8),
@@ -70,6 +70,7 @@ var Actions = map[string]Latency{
 	"post":                ms(2, 5, 25),
 	"post-new":            ms(2, 5, 25),
 	"ask":                 ms(2, 5, 25),
+	"ask-decision":        ms(3, 8, 25), // a question on its own also posts a decision version
 	"answer":              ms(2, 5, 25),
 	"dismiss":             ms(2, 5, 25),
 	"done":                ms(2, 5, 25),
@@ -84,7 +85,7 @@ var Actions = map[string]Latency{
 	"session-key":         ms(2, 5, 25), // writes the session and its key hash
 	"star":                ms(2, 5, 25),
 	"unstar":              ms(2, 5, 25),
-	// The owner's uploads and canvases (ADR-0002). Uploading checks each
+	// The owner's uploads and canvases. Uploading checks each
 	// file is stored before its transaction; publishing renders the
 	// canvas's Markdown; a delete also removes stars, access and the draft.
 	"owner-upload":        ms(3, 6, 25),

@@ -1,6 +1,6 @@
 name: CI
 
-# Fast CI (ADR-0019, CONTRIBUTING.md "CI"): a pull request runs only the jobs
+# Fast CI (CONTRIBUTING.md "CI"): a pull request runs only the jobs
 # for the parts it changed, lint first, and gets every result in about 10
 # minutes; a docs-only change in about one. Pushes to main run everything.
 # Branch protection and the merge queue require the one "CI passed" job,
@@ -100,6 +100,11 @@ jobs:
         run: go run ./cmd/cadenza-check size
       - name: Baselines only shrink
         run: go run ./cmd/cadenza-check baselines -against origin/main
+      # shellcheck comes with the ubuntu runner.
+      - name: Installers
+        run: |
+          shellcheck install.sh install-server.sh scripts/test-install-server.sh deploy/compose/up.sh
+          sh scripts/test-install-server.sh
       # Dependencies change only with Go or web code.
       - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
@@ -236,7 +241,7 @@ jobs:
           fi
           echo "shard $SHARD of $SHARDS: ${pkgs[*]}"
           go test -tags nodynamic -race ${FLAKY:+-skip "$FLAKY"} "${pkgs[@]}"
-      - name: Fuzz the .cadenza file reader (ADR-0021)
+      - name: Fuzz the .cadenza file reader
         if: ${{ matrix.shard == 1 }}
         run: go test -run '^$' -fuzz FuzzOpen -fuzztime 30s ./internal/cadenzafile
 
@@ -375,7 +380,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-go
-      # A real Keycloak with the test realm (ADR-0015): login, wrong nonce,
+      # A real Keycloak with the test realm: login, wrong nonce,
       # wrong audience, expired token, rotated keys and group roles.
       - name: Start Keycloak
         run: |
@@ -457,7 +462,7 @@ jobs:
         run: |
           docker run -d --name cadenza -p 8080:8080 -v cadenza-data:/data cadenza:ci
           for i in $(seq 1 30); do curl -sf localhost:8080/healthz && break; sleep 1; done
-          curl -sf localhost:8080/v1/version | grep -q '"setup_needed":true'
+          curl -sf localhost:8080/api/v1/version | grep -q '"setup_needed":true'
           curl -sf localhost:8080/ | grep -q '<title>Cadenza'
       - name: Server logs
         if: failure()
@@ -620,7 +625,7 @@ jobs:
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.android == 'true' }}
     uses: ./.github/workflows/android.yml
 
-  # The same phone app, compiled for the iOS simulator (ADR-0004).
+  # The same phone app, compiled for the iOS simulator.
   ios:
     name: iOS
     needs: [changes, lint-repo, lint-web]
@@ -662,7 +667,7 @@ jobs:
             echo "::error::Did not pass: $failed"
             exit 1
           fi
-      # CI time is a budget (ADR-0019): warn when this run took longer.
+      # CI time is a budget: warn when this run took longer.
       # A warning, never a failure: a failed API call must not fail CI.
       - name: Within the CI time budget
         if: always()
@@ -677,5 +682,5 @@ jobs:
           echo "This run took $((took / 60))m$((took % 60))s (budget ${BUDGET_MINUTES}m)."
           echo "CI took $((took / 60))m$((took % 60))s (budget ${BUDGET_MINUTES}m)." >> "$GITHUB_STEP_SUMMARY"
           if [ "$took" -gt $((BUDGET_MINUTES * 60)) ]; then
-            echo "::warning::CI took $((took / 60))m$((took % 60))s, over the ${BUDGET_MINUTES}-minute budget (ADR-0019, CONTRIBUTING.md)."
+            echo "::warning::CI took $((took / 60))m$((took % 60))s, over the ${BUDGET_MINUTES}-minute budget (CONTRIBUTING.md)."
           fi

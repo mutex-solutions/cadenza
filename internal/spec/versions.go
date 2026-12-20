@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Version headers. Every /v1 response carries them, so a CLI or an app
+// Version headers. Every /api/v1 response carries them, so a CLI or an app
 // learns the server's version, and the oldest of each it still serves, from
 // whatever call it makes.
 const (

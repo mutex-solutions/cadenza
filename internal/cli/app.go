@@ -37,6 +37,9 @@ type App struct {
 	OpenURL func(string) error
 	// Self is how `cadenza upgrade` finds releases and replaces this binary.
 	Self Self
+	// JSON prints results and errors as JSON for agents (--json or
+	// CADENZA_OUTPUT=json); otherwise they are written for a person.
+	JSON bool
 }
 
 // NewApp returns an App wired to the real process environment.
@@ -114,6 +117,12 @@ func (a *App) Run(args []string) int {
 	if code, done := a.helpCommand(args); done {
 		return code
 	}
+	args, asked := takeJSONFlag(args)
+	if len(args) == 0 {
+		a.usage()
+		return 0
+	}
+	a.JSON = a.JSON || asked || a.Getenv("CADENZA_OUTPUT") == "json" || jsonOnly[args[0]]
 	cmd := commands()[args[0]]
 	if cmd.renamedTo != "" {
 		a.deprecated(args[0], cmd.renamedTo)
@@ -149,7 +158,7 @@ func (a *App) usage() {
 		c := commands()[n]
 		fmt.Fprintf(a.Stdout, "  cadenza %-*s  %s\n", width, c.Usage, firstSentence(c.Summary()))
 	}
-	fmt.Fprintln(a.Stdout, "\nGlobal: --session <id> (agent session, if your agent sets none), --server <url>.\nHelp: cadenza help <command>, or cadenza <command> --help.\nGuide: cadenza setup, or https://github.com/mutex-solutions/cadenza/blob/main/docs/cadenza.md")
+	fmt.Fprintln(a.Stdout, "\nGlobal: --json (output for programs and agents), --session <id> (agent session, if your agent sets none), --server <url>.\nHelp: cadenza help <command>, or cadenza <command> --help.\nGuide: cadenza setup, or https://github.com/mutex-solutions/cadenza/blob/main/docs/cadenza.md")
 }
 
 func firstSentence(s string) string {
@@ -177,14 +186,24 @@ func (a *App) fail(err error) int {
 	if ke.Err != nil && ke.Kind != kernel.KindUnavailable {
 		out["error"] = ke.Msg + ": " + ke.Err.Error()
 	}
-	b, _ := json.Marshal(out)
-	fmt.Fprintln(a.Stderr, string(b))
+	if a.JSON {
+		b, _ := json.Marshal(out)
+		fmt.Fprintln(a.Stderr, string(b))
+	} else {
+		fmt.Fprintf(a.Stderr, "error: %s\n", sentence(out["error"]))
+		if out["fix"] != "" {
+			fmt.Fprintf(a.Stderr, "  fix: %s\n", out["fix"])
+		}
+	}
 	return spec.ExitOf(ke.Kind)
 }
 
-// print writes v as one line of JSON on stdout.
+// print writes v on stdout: for a person, or with --json as one line of JSON.
 // Commands such as `cd dir && cadenza setup` stay readable: no \u0026.
 func (a *App) print(v any) error {
+	if !a.JSON {
+		return human(a.Stdout, v)
+	}
 	enc := json.NewEncoder(a.Stdout)
 	enc.SetEscapeHTML(false)
 	return enc.Encode(v)

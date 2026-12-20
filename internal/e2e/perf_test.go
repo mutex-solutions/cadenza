@@ -46,16 +46,16 @@ func TestPerformanceBudgets(t *testing.T) {
 		in := spec.ShowInput{Title: fmt.Sprintf("Task %d", i), NewThread: true, RetryID: fmt.Sprintf("seed-%d", i),
 			Summary: "Did **something** useful", Attachments: []spec.Attachment{{Template: "progress",
 				Data: []byte(`{"summary":"Halfway there","done":["step one","step two"],"next":["step three"]}`)}}}
-		agentCall(t, s, key, "POST", "/v1/posts", in, &long)
+		agentCall(t, s, key, "POST", "/api/v1/posts", in, &long)
 	}
 	for i := range 59 {
-		agentCall(t, s, key, "POST", "/v1/posts", spec.ShowInput{Title: fmt.Sprintf("Round %d", i+2), ThreadID: long.ThreadID,
+		agentCall(t, s, key, "POST", "/api/v1/posts", spec.ShowInput{Title: fmt.Sprintf("Round %d", i+2), ThreadID: long.ThreadID,
 			RetryID: fmt.Sprintf("long-%d", i), Attachments: []spec.Attachment{{File: &page}}}, nil)
 		if i%10 == 0 {
 			var q spec.AskOutput
-			agentCall(t, s, key, "POST", "/v1/questions", spec.AskInput{ThreadID: long.ThreadID, Text: "Which?", Choices: []string{"a", "b"},
+			agentCall(t, s, key, "POST", "/api/v1/questions", spec.AskInput{Why: "test reason", IfYes: "go on", IfNo: "stop", ThreadID: long.ThreadID, Text: "Which?", Choices: []string{"a", "b"},
 				RetryID: fmt.Sprintf("q-%d", i)}, &q)
-			s.api("POST", "/v1/questions/"+q.QuestionID+"/answer", spec.AnswerInput{Choice: "a"}, nil)
+			s.api("POST", "/api/v1/questions/"+q.QuestionID+"/answer", spec.AnswerInput{Choice: "a"}, nil)
 		}
 	}
 
@@ -74,8 +74,8 @@ func TestPerformanceBudgets(t *testing.T) {
 			t.Errorf("%s p95 %v is over the %v budget", name, p95, limit)
 		}
 	}
-	budget("inbox (300 threads)", "/v1/threads", 25*time.Millisecond)
-	budget("thread (60 posts)", "/v1/threads/"+long.ThreadID, 25*time.Millisecond)
+	budget("inbox (300 threads)", "/api/v1/threads", 25*time.Millisecond)
+	budget("thread (60 posts)", "/api/v1/threads/"+long.ThreadID, 25*time.Millisecond)
 
 	var times []time.Duration
 	for i := range 10 {

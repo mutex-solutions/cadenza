@@ -41,7 +41,7 @@ func TestDisablingAnAccountEndsItsSignInsAndKeys(t *testing.T) {
 	if a := accountOf(t, h, ownerTok, id); a.Status != spec.AccountActive || a.LastActiveAt == 0 || a.Usage.Machines != 1 {
 		t.Fatalf("member before: %+v", a)
 	}
-	path := "/v1/accounts/" + string(id) + "/suspend"
+	path := "/api/v1/accounts/" + string(id) + "/suspend"
 	if code, body := h.call(t, "POST", path, ownerTok, spec.AccountSuspendInput{Suspended: true}, nil); code != http.StatusOK {
 		t.Fatalf("disable: %d %+v", code, body)
 	}
@@ -59,10 +59,10 @@ func TestDisablingAnAccountEndsItsSignInsAndKeys(t *testing.T) {
 		t.Fatalf("member after: %+v", a)
 	}
 	admin, adminTok := e.Member(t, "ana@acme.dev", account.RoleAdmin)
-	if code, _ := h.call(t, "POST", "/v1/accounts/"+string(owner)+"/suspend", adminTok, spec.AccountSuspendInput{Suspended: true}, nil); code != http.StatusForbidden {
+	if code, _ := h.call(t, "POST", "/api/v1/accounts/"+string(owner)+"/suspend", adminTok, spec.AccountSuspendInput{Suspended: true}, nil); code != http.StatusForbidden {
 		t.Fatalf("an admin disabled the owner: %d", code)
 	}
-	if code, _ := h.call(t, "POST", "/v1/accounts/"+string(admin)+"/suspend", adminTok, spec.AccountSuspendInput{Suspended: true}, nil); code != http.StatusForbidden {
+	if code, _ := h.call(t, "POST", "/api/v1/accounts/"+string(admin)+"/suspend", adminTok, spec.AccountSuspendInput{Suspended: true}, nil); code != http.StatusForbidden {
 		t.Fatalf("an admin disabled themselves: %d", code)
 	}
 }
@@ -73,16 +73,16 @@ func TestAdminStatus(t *testing.T) {
 	_, ownerTok := e.Public(t)
 	h := harnessFor(t, e, func(d *httpapi.Deps) { d.StorageKind, d.PushApps, d.WebSources = "S3", true, true })
 	_, memberTok := e.Member(t, "mai@acme.dev", account.RoleMember)
-	if code, _ := h.call(t, "GET", "/v1/admin/status", memberTok, nil, nil); code != http.StatusForbidden {
+	if code, _ := h.call(t, "GET", "/api/v1/admin/status", memberTok, nil, nil); code != http.StatusForbidden {
 		t.Fatalf("a member read the status: %d", code)
 	}
 	var st spec.ServerStatus
-	if code, _ := h.call(t, "GET", "/v1/admin/status", ownerTok, nil, &st); code != http.StatusOK {
+	if code, _ := h.call(t, "GET", "/api/v1/admin/status", ownerTok, nil, &st); code != http.StatusOK {
 		t.Fatalf("status: %d", code)
 	}
 	checkStatus(t, st)
 	h.API.SetChecks(fakeChecks{storage: errors.New("bucket gone"), mail: errors.New("no TLS")})
-	if code, _ := h.call(t, "GET", "/v1/admin/status", ownerTok, nil, &st); code != http.StatusOK || st.Storage.OK || st.Email.OK {
+	if code, _ := h.call(t, "GET", "/api/v1/admin/status", ownerTok, nil, &st); code != http.StatusOK || st.Storage.OK || st.Email.OK {
 		t.Fatalf("failing status: %d %+v", code, st)
 	}
 }
@@ -93,7 +93,7 @@ func TestVersionCapabilities(t *testing.T) {
 	e := testkit.New(t)
 	h := harnessFor(t, e, func(d *httpapi.Deps) { d.ShareHosts = []string{"cadenza.example.com"} })
 	var v spec.Version
-	if code, _ := h.call(t, "GET", "/v1/version", "", nil, &v); code != http.StatusOK {
+	if code, _ := h.call(t, "GET", "/api/v1/version", "", nil, &v); code != http.StatusOK {
 		t.Fatalf("version: %d", code)
 	}
 	if len(v.ShareHosts) != 1 || v.ShareHosts[0] != "cadenza.example.com" || !v.Push.Web || v.Push.Apps || v.SigninMethods == nil {
@@ -101,11 +101,11 @@ func TestVersionCapabilities(t *testing.T) {
 	}
 }
 
-// accountOf is one account as GET /v1/accounts lists it.
+// accountOf is one account as GET /api/v1/accounts lists it.
 func accountOf(t *testing.T, h *harness, tok string, id kernel.OwnerID) spec.Account {
 	t.Helper()
 	var list spec.AccountList
-	if code, _ := h.call(t, "GET", "/v1/accounts", tok, nil, &list); code != http.StatusOK {
+	if code, _ := h.call(t, "GET", "/api/v1/accounts", tok, nil, &list); code != http.StatusOK {
 		t.Fatalf("accounts: %d", code)
 	}
 	for _, a := range list.Accounts {

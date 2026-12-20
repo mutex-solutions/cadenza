@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, AppState } from "react-native";
 import { Text } from "../../ui/Text";
 import { timeAgo } from "@cadenza/app-state";
 import type { Device, NotificationEntry } from "@cadenza/app-transport/api";
@@ -63,6 +63,8 @@ export function NotificationsSection(props: { title: string }) {
 
   useEffect(() => {
     void load();
+    const sub = AppState.addEventListener("change", (st) => st === "active" && void load());
+    return () => sub.remove();
   }, [load]);
 
   async function run(f: () => Promise<void>, done: string) {
@@ -123,7 +125,11 @@ export function NotificationsSection(props: { title: string }) {
           title="Delivery log"
           sub={log.length ? `${log.length} sent · ${devices.length} ${devices.length === 1 ? "device" : "devices"}` : "Nothing sent yet"}
           chevron
-          onPress={() => setShowLog((s) => !s)}
+          onPress={() => {
+            // Pushes keep arriving while Settings stays open: read the log again each time it opens.
+            if (!showLog) void load();
+            setShowLog((s) => !s);
+          }}
         />
       </CellGroup>
       {info ? <Note>{info}</Note> : null}

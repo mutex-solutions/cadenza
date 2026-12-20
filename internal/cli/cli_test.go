@@ -74,7 +74,7 @@ func (w *world) app(stdout io.Writer) *App {
 	if err := os.MkdirAll(cwd, 0o700); err != nil {
 		w.t.Fatal(err)
 	}
-	return &App{Stdin: strings.NewReader(""), Stdout: stdout, Stderr: w.stderr, Getenv: func(k string) string { return w.env[k] },
+	return &App{JSON: true, Stdin: strings.NewReader(""), Stdout: stdout, Stderr: w.stderr, Getenv: func(k string) string { return w.env[k] },
 		HTTP: http.DefaultClient, ConfigDir: filepath.Join(w.dir, "config"), Cwd: cwd, Home: filepath.Join(w.dir, "home"),
 		Version: "0.1.0", Hostname: "vm-03", Sleep: w.approveOnSleep}
 }
@@ -209,7 +209,7 @@ func TestShowAskWaitResponses(t *testing.T) {
 	if !strings.Contains(view, `"image/webp"`) || !strings.Contains(view, "before.webp") || !strings.Contains(view, "preview_sha256") {
 		t.Fatalf("PNG must arrive as WebP with a preview: %s", view)
 	}
-	ask := w.mustRun("ask", "Keep promo visible?", "--choice", "yes", "--choice", "no", "--waiting", "--about", post)
+	ask := w.mustRun("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Keep promo visible?", "--choice", "yes", "--choice", "no", "--waiting", "--about", post)
 	qid := ask["question"].(string)
 	if ask["thread"] != thread || !strings.Contains(ask["next"].(string), "cadenza wait") {
 		t.Fatalf("ask %v", ask)
@@ -340,7 +340,7 @@ func TestTemplatesAndCustomTemplate(t *testing.T) {
 	w := newWorld(t)
 	w.login()
 	list := w.mustRun("templates")["templates"].([]any)
-	if len(list) != 15 {
+	if len(list) != 17 {
 		t.Fatalf("templates %d", len(list))
 	}
 	if info := w.mustRun("templates", "bug-fix"); info["guide"] == "" {
@@ -371,7 +371,7 @@ func TestOldNamesStillWork(t *testing.T) {
 		{[]string{"show", "--title", "x", "a.html"}, "show is now post"},
 		{[]string{"responses"}, "responses is now inbox"},
 		{[]string{"inbox", "--peek"}, "--peek is now --no-ack"},
-		{[]string{"ask", "--text", "Ship it?"}, "--text is now the question as the first argument"},
+		{[]string{"ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "--text", "Ship it?"}, "--text is now the question as the first argument"},
 	}
 	var post string
 	for _, c := range cases {
@@ -385,7 +385,7 @@ func TestOldNamesStillWork(t *testing.T) {
 		}
 	}
 	w.stderr.Reset()
-	w.mustRun("ask", "Keep it?", "--post", post)
+	w.mustRun("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Keep it?", "--post", post)
 	if !strings.Contains(w.stderr.String(), "--post is now --about") {
 		t.Errorf("--post: stderr %q", w.stderr.String())
 	}
@@ -427,8 +427,8 @@ func TestReplyAndCommentFlow(t *testing.T) {
 func TestWaitExitCodes(t *testing.T) {
 	w := newWorld(t)
 	w.login()
-	q1 := w.mustRun("ask", "First?", "--title", "T")["question"].(string)
-	q2 := w.mustRun("ask", "Second?", "--replaces", q1)["question"].(string)
+	q1 := w.mustRun("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "First?", "--title", "T")["question"].(string)
+	q2 := w.mustRun("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Second?", "--replaces", q1)["question"].(string)
 	if out, code := w.run("wait", q1); code != spec.ExitReplaced || !strings.Contains(out, q2) {
 		t.Fatalf("replaced: %d %s", code, out)
 	}
@@ -492,7 +492,7 @@ func TestServerDownExitsFive(t *testing.T) {
 	w := newWorld(t)
 	w.login()
 	w.srv.Close()
-	if _, code := w.run("ask", "x?"); code != spec.ExitUnreachable {
+	if _, code := w.run("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "x?"); code != spec.ExitUnreachable {
 		t.Fatalf("exit %d", code)
 	}
 	if !strings.Contains(w.stderr.String(), "unreachable") {
@@ -522,7 +522,7 @@ func TestMCPRemotePrintsTheKey(t *testing.T) {
 	m := w.mustRun("mcp", "--remote")
 	headers, _ := m["headers"].(map[string]any)
 	auth, _ := headers["Authorization"].(string)
-	if m["url"] != w.srv.URL+"/mcp" || !strings.HasPrefix(auth, "Bearer ") {
+	if m["url"] != w.srv.URL+"/api/mcp" || !strings.HasPrefix(auth, "Bearer ") {
 		t.Fatalf("mcp --remote: %v", m)
 	}
 	if p, err := w.Access.Authenticate(context.Background(), strings.TrimPrefix(auth, "Bearer ")); err != nil || p.SessionID == "" {

@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/bench/dataset"
 )
 
-// Tiers (ADR-0019): quick on every pull request, full on demand and nightly.
+// Tiers: quick on every pull request, full on demand and nightly.
 const (
 	TierQuick = "quick"
 	TierFull  = "full"

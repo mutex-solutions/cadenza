@@ -1,0 +1,59 @@
+{
+  "name": "code",
+  "use_for": "Showing source files or snippets inline, as code blocks.",
+  "guide": "Use this to show your human code itself: new files, the file you changed, or a snippet you want them to read. For a change best explained as a diff, use code-change.\n\n- **summary**: what the code is and why it matters, in a sentence or two.\n- **file_1** … **file_3**: one code block each, with `filename`, `language` and the `code` itself. Put the most important file first.\n- **notes**: anything the reader should know (how to run it, what's left).",
+  "slots": [
+    {
+      "name": "summary",
+      "block": "text",
+      "required": true,
+      "label": "Summary",
+      "hint": "What this code is",
+      "max": 1000
+    },
+    {
+      "name": "file_1",
+      "block": "code",
+      "required": true,
+      "label": "File",
+      "hint": "The main file or snippet"
+    },
+    {
+      "name": "file_2",
+      "block": "code",
+      "label": "File",
+      "hint": "Another file, if any"
+    },
+    {
+      "name": "file_3",
+      "block": "code",
+      "label": "File",
+      "hint": "Another file, if any"
+    },
+    {
+      "name": "notes",
+      "block": "text",
+      "label": "Notes",
+      "hint": "How to run it, what's left"
+    }
+  ],
+  "example": {
+    "summary": "The theme module and its test: **Dark** is the default, a saved choice wins.",
+    "file_1": {
+      "filename": "theme.js",
+      "language": "javascript",
+      "code": "const THEMES = ['light', 'dark'];\nexport function resolveTheme(saved) {\n  return THEMES.includes(saved) ? saved : 'dark';\n}\n"
+    },
+    "file_2": {
+      "filename": "theme.test.js",
+      "language": "javascript",
+      "code": "import { resolveTheme } from './theme.js';\nconsole.assert(resolveTheme('light') === 'light');\nconsole.assert(resolveTheme(undefined) === 'dark');\n"
+    },
+    "notes": "Run the test with `node theme.test.js`.",
+    "file_3": {
+      "filename": "package.json",
+      "language": "json",
+      "code": "{\n  \"type\": \"module\"\n}\n"
+    }
+  }
+}

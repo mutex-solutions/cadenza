@@ -6,18 +6,18 @@ import { meOwner } from "./fixtures.ts";
 
 const current = { server: "0.2.7", mode: "public", signup: "invite", signin_methods: ["passkey", "email"] };
 const routes = (me: object, version: object) => ({
-  "GET /v1/me": () => ({ body: me }),
-  "GET /v1/version": () => ({ body: version }),
-  "GET /v1/server/mode": () => ({ body: { mode: "public", locked: true, public_url: "https://cadenza.example.com", email: true } }),
-  "GET /v1/auth/log": () => ({ body: { entries: [{ id: "1", at: Date.now(), kind: "signin", method: "passkey" }] } }),
-  "GET /v1/accounts": () => ({ body: { accounts: [] } }),
-  "GET /v1/invites": () => ({ body: { invites: [] } }),
-  "GET /v1/admin/reports": () => ({ body: { reports: [] } }),
-  "GET /v1/admin/log": () => ({
+  "GET /api/v1/me": () => ({ body: me }),
+  "GET /api/v1/version": () => ({ body: version }),
+  "GET /api/v1/server/mode": () => ({ body: { mode: "public", locked: true, public_url: "https://cadenza.example.com", email: true } }),
+  "GET /api/v1/auth/log": () => ({ body: { entries: [{ id: "1", at: Date.now(), kind: "signin", method: "passkey" }] } }),
+  "GET /api/v1/accounts": () => ({ body: { accounts: [] } }),
+  "GET /api/v1/invites": () => ({ body: { invites: [] } }),
+  "GET /api/v1/admin/reports": () => ({ body: { reports: [] } }),
+  "GET /api/v1/admin/log": () => ({
     body: { items: [{ at: Date.now(), actor: "Long", action: "role", target: "Mai Tran", detail: "admin" }] },
   }),
-  "GET /v1/reports": () => ({ body: { reports: [] } }),
-  "GET /v1/auth/settings": () => ({ status: 404, body: { error: { kind: "not_found", message: "no" } } }),
+  "GET /api/v1/reports": () => ({ body: { reports: [] } }),
+  "GET /api/v1/auth/settings": () => ({ status: 404, body: { error: { kind: "not_found", message: "no" } } }),
 });
 
 /** Makes the window wide (the menu beside the section) or phone-sized. */
@@ -48,7 +48,7 @@ describe("/admin", () => {
     const f = open("users", member);
     expect(await screen.findByText("There's no page at /admin/users.")).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Users" })).toBeNull();
-    expect(f.of("GET", "/v1/accounts")).toHaveLength(0);
+    expect(f.of("GET", "/api/v1/accounts")).toHaveLength(0);
   });
 
   it("is not found for a section that doesn't exist", async () => {
@@ -106,7 +106,7 @@ describe("/admin", () => {
     const f = open("server", meOwner, { server: "0.2.6", mode: "public" });
     expect(await screen.findByText("0.2.6")).toBeTruthy();
     expect(screen.queryByText("Sign-up")).toBeNull();
-    expect(f.of("GET", "/v1/admin/status")).toHaveLength(0);
+    expect(f.of("GET", "/api/v1/admin/status")).toHaveLength(0);
   });
 
   it("opens both report queues", async () => {

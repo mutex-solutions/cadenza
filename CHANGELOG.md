@@ -3,6 +3,43 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.2.9 (round 1 of real use)
+
+From the owner's first week of real use (notes in the context repo). **Breaking:** the API moved under `/api`;
+update every CLI (`cadenza upgrade`) and phone app with the server. Full notes:
+[docs/release-notes/v0.2.9.md](docs/release-notes/v0.2.9.md).
+
+### Changed
+
+- The API is under `/api/v1` and MCP under `/api/mcp`; old `/v1` and `/mcp` calls answer `426` with "update".
+- A server picks a free port (20000–32767) on first run and keeps it in `<data>/server.json`; `CADENZA_ADDR` still
+  chooses one.
+- The CLI prints readable text for people; agents add `--json` or set `CADENZA_OUTPUT=json`.
+- New work is a new artifact; `--artifact <id>` adds a version (replacing `--thread`). A question on its own is a
+  decision version and needs `--why`, `--if-yes` and `--if-no`. Answers stay on their own version.
+- Names: **Sources** are the servers your apps use; **Clients** are the phones, browsers and CLIs with access to
+  one (Pair a CLI); share hosts are under **Sharing**.
+
+### Added
+
+- Connect a server to Cadenza Hosted, or any Public server, by confirming a code: no host keys to copy.
+  `CADENZA_HOSTED=off` hides Cadenza Hosted.
+- Public links on a Public server itself, so someone who only uses Hosted can share.
+- Settings sync, off until turned on: appearance (web and phone) and the list of sources (phone), through a source
+  you choose. Sign-ins never sync.
+- The server's addresses and a QR code in the startup banner and in Settings → Clients → Connect a phone or browser.
+- mDNS discovery (`_cadenza._tcp`): Android and iPhone find the server on the same Wi-Fi; the iPhone no longer needs
+  Apple's multicast entitlement.
+- `install-server.sh`, Docker Compose stacks (SQLite or Postgres, with or without RustFS) and a Homebrew formula.
+- Built-in templates `code` and `decision`; Archived in the library menu; app icons.
+
+### Fixed
+
+- "Wants your OK" stayed after answering; a retried phone left several pending approvals; sharing a question-only
+  artifact gave a raw error.
+- The app badge now follows what needs you; the delivery log refreshes; one test push arrives once.
+- Android discovery binds to Wi-Fi, also probes the subnet broadcast, and says when it can't send.
+
 ## v0.2 (unreleased pre-release; version v0.2.4)
 
 Everything since v0.1.7, in development on `main` for the v0.2 line. The latest release tag is **v0.1.7**;

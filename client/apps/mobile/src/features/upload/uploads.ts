@@ -60,7 +60,7 @@ export function uploadRetryId(): string {
 
 /**
  * publishUpload adds stored files as one artifact of yours, published as
- * version 1 (ADR-0002, endpoint artifact-upload from the owner-artifacts
+ * version 1 (endpoint artifact-upload from the owner-artifacts
  * step), with who can read it in the same call.
  */
 export async function publishUpload(
@@ -71,7 +71,7 @@ export async function publishUpload(
   retryId: string,
   fetchFn: typeof fetch = globalThis.fetch,
 ): Promise<Published> {
-  const res = await fetchFn(`${client.baseUrl}/v1/artifacts/uploads`, {
+  const res = await fetchFn(`${client.baseUrl}/api/v1/artifacts/uploads`, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json", ...client.authHeaders() },
     body: JSON.stringify({

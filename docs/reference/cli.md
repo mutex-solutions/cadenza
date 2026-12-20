@@ -20,6 +20,8 @@ These work with every command that talks to the server.
 | `--session` | yes |
 | `--agent-name` | yes |
 | `--server` | yes |
+| `--json` | no |
+| `--help` | no |
 
 ## Exit codes every command uses
 
@@ -36,10 +38,10 @@ Agents run these; the agent guide covers each one.
 ### post
 
 ```sh
-cadenza post [files…] --title T [--template NAME --data JSON|@file]
+cadenza post [files…] --title T [--template NAME --data JSON|@file] [--artifact ID]
 ```
 
-Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id.
+Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id.
 
 Example:
 
@@ -53,16 +55,18 @@ cadenza post --title "Checkout redesign" --template ui-change --data '{"summary"
 | `--summary` | yes |
 | `--template` | yes |
 | `--data` | yes |
-| `--thread` | yes |
+| `--artifact` | yes |
 | `--notify-title` | yes |
 | `--retry-id` | yes |
 | `--new` | no |
 | `--review` | no |
 
+`--thread` still works for now; use `--artifact`.
+
 ### ask
 
 ```sh
-cadenza ask "question" [--choice A]… [--waiting] [--about POST] [--review]
+cadenza ask "question" [--choice A]… [--about POST | --why W --if-yes Y --if-no N [--artifact ID]] [--review]
 ```
 
 Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.
@@ -70,23 +74,26 @@ Ask the owner a question, optionally with choices. Returns the question id at on
 Example:
 
 ```sh
-cadenza ask "Keep the promo field visible?" --choice yes --choice no --waiting --about p_123
+cadenza ask "Delete tests/legacy.test.js?" --review --why "It tests code removed in v3 and fails every run" --if-yes "I delete it and rerun the suite" --if-no "I mark it skipped"
 ```
 
 | Flag | Takes a value |
 |---|---|
 | `--choice` | yes |
 | `--about` | yes |
-| `--thread` | yes |
+| `--artifact` | yes |
 | `--title` | yes |
 | `--replaces` | yes |
 | `--notify-title` | yes |
 | `--retry-id` | yes |
+| `--why` | yes |
+| `--if-yes` | yes |
+| `--if-no` | yes |
 | `--waiting` | no |
 | `--new` | no |
 | `--review` | no |
 
-`--post` still works for now; use `--about`. `--text` still works for now; use the question as the first argument.
+`--post` still works for now; use `--about`. `--thread` still works for now; use `--artifact`. `--text` still works for now; use the question as the first argument.
 
 ### wait
 

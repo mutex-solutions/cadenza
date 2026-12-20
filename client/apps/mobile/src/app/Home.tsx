@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { setAppBadge } from "../native/badge";
+import { badgeFor } from "./badge";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { webUrl } from "@cadenza/app-state";
+import { EMPTY_FILTER, webUrl } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useFolds } from "../../modules/cadenza-fold";
 import { AccessSheet } from "../features/artifact/AccessSheet";
@@ -49,6 +51,10 @@ export function Home(props: {
   const insets = useSafeAreaInsets();
   const side = sidebarFor(insets.left, width - insets.left - insets.right, useFolds());
   const needsYou = lib.libs.reduce((n, l) => n + (l.counts?.needs_you ?? 0), 0);
+  const badge = badgeFor(lib.libs);
+  useEffect(() => {
+    if (badge !== null) setAppBadge(badge);
+  }, [badge]);
 
   const copyLink = (source: string, id: string) => {
     const s = sources.conns[source]?.source;
@@ -148,6 +154,7 @@ export function Home(props: {
         onAddSource={() => nav({ type: "push", screen: { name: "add-source" } })}
         onSignIn={(id) => nav({ type: "push", screen: { name: "add-source", url: sources.conns[id]?.source.url, trusted: true } })}
         onPair={canvasSource ? () => setPairing(true) : undefined}
+        onArchived={() => void sources.library.setFilter({ ...EMPTY_FILTER, also: ["archived"] })}
       />
       {canvasSource ? (
         <SourceScope sourceId={canvasSource}>

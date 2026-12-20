@@ -40,7 +40,7 @@ func newCLIHarness(t *testing.T) *cliHarness {
 }
 
 func (h *cliHarness) app(stdout, stderr io.Writer) *App {
-	return &App{Stdin: strings.NewReader(""), Stdout: stdout, Stderr: stderr, Getenv: func(k string) string { return h.env[k] },
+	return &App{JSON: true, Stdin: strings.NewReader(""), Stdout: stdout, Stderr: stderr, Getenv: func(k string) string { return h.env[k] },
 		HTTP: http.DefaultClient, ConfigDir: h.configDir, Cwd: h.cwd, Home: h.home, Version: "0.1.0", Hostname: "vm-03",
 		Sleep: func(_ context.Context, d time.Duration) error {
 			h.sleeps = append(h.sleeps, d)
@@ -112,15 +112,15 @@ type serverPairingFixture struct {
 func newServerPairingFixture(t *testing.T) *serverPairingFixture {
 	t.Helper()
 	p := &serverPairingFixture{h: newCLIHarness(t), rec: &authRecorder{}, f1: newFakeAPI(t), f2: newFakeAPI(t), hits: &atomic.Int32{}}
-	p.f1.handle("GET /v1/threads", func(w http.ResponseWriter, r *http.Request) {
+	p.f1.handle("GET /api/v1/threads", func(w http.ResponseWriter, r *http.Request) {
 		p.rec.record("f1-threads", r)
 		_ = json.NewEncoder(w).Encode(spec.ThreadList{})
 	})
-	p.f1.handle("POST /v1/sessions", func(w http.ResponseWriter, r *http.Request) {
+	p.f1.handle("POST /api/v1/sessions", func(w http.ResponseWriter, r *http.Request) {
 		p.rec.record("f1-mint", r)
 		_, _ = io.WriteString(w, `{"session_id":"s-1","session_key":"fresh-session-key"}`)
 	})
-	p.f2.handle("GET /v1/threads", func(w http.ResponseWriter, r *http.Request) {
+	p.f2.handle("GET /api/v1/threads", func(w http.ResponseWriter, r *http.Request) {
 		p.rec.record("f2-threads", r)
 		_ = json.NewEncoder(w).Encode(spec.ThreadList{})
 	})
@@ -155,7 +155,7 @@ func must(t *testing.T, err error) {
 func TestServerOverrideUsesOnlyThatPairing(t *testing.T) {
 	p := newServerPairingFixture(t)
 	p.runOK("threads", "--server", p.f1.srv.URL)
-	if p.rec.get("f1-threads") != "Bearer session-key-one" || p.f2.called("GET /v1/threads") != 0 {
+	if p.rec.get("f1-threads") != "Bearer session-key-one" || p.f2.called("GET /api/v1/threads") != 0 {
 		t.Fatalf("server one got %q", p.rec.get("f1-threads"))
 	}
 	p.runOK("threads", "--server", p.f2.srv.URL)
@@ -194,13 +194,13 @@ func TestServerOverrideUnknownServerGetsNoKeys(t *testing.T) {
 // flag error points at --.
 func TestDoubleDashAcceptsTextStartingWithDash(t *testing.T) {
 	f := newFakeAPI(t)
-	f.answer("POST /v1/questions", spec.AskOutput{QuestionID: "q_1", ThreadID: "t_1"})
-	r := f.run("", "ask", "--", "-5 is wrong", "--not-a-flag")
+	f.answer("POST /api/v1/questions", spec.AskOutput{QuestionID: "q_1", ThreadID: "t_1"})
+	r := f.run("", "ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "--", "-5 is wrong", "--not-a-flag")
 	if r.code != 0 {
 		t.Fatalf("ask after --: exit %d %s", r.code, r.errOut.String())
 	}
 	var in spec.AskInput
-	f.body("POST /v1/questions", &in)
+	f.body("POST /api/v1/questions", &in)
 	if in.Text != "-5 is wrong --not-a-flag" {
 		t.Fatalf("ask text %q", in.Text)
 	}
@@ -353,7 +353,7 @@ func TestNoConfigDirIsQuiet(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	var out, errOut bytes.Buffer
-	a := &App{Stdout: &out, Stderr: &errOut, Getenv: func(string) string { return "" },
+	a := &App{JSON: true, Stdout: &out, Stderr: &errOut, Getenv: func(string) string { return "" },
 		HTTP: http.DefaultClient, Cwd: dir, Home: "", Version: "0.1.0", Hostname: "vm-03",
 		Sleep: func(context.Context, time.Duration) error { return nil }}
 	if code := a.Run([]string{"version"}); code != 0 || errOut.Len() != 0 {
@@ -370,11 +370,11 @@ func TestNoConfigDirIsQuiet(t *testing.T) {
 // login requires a real config directory instead of writing into the cwd.
 func TestLoginRequiresRealConfigDir(t *testing.T) {
 	f := newFakeAPI(t)
-	f.answer("GET /v1/version", spec.Version{API: spec.APIVersion})
+	f.answer("GET /api/v1/version", spec.Version{API: spec.APIVersion})
 	dir := t.TempDir()
 	t.Chdir(dir)
 	var out, errOut bytes.Buffer
-	a := &App{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errOut, Getenv: func(string) string { return "" },
+	a := &App{JSON: true, Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errOut, Getenv: func(string) string { return "" },
 		HTTP: http.DefaultClient, Cwd: dir, Home: "", Version: "0.1.0", Hostname: "vm-03",
 		Sleep: func(context.Context, time.Duration) error { return nil }}
 	code := a.Run([]string{"login", f.srv.URL, "--no-browser"})
@@ -384,7 +384,7 @@ func TestLoginRequiresRealConfigDir(t *testing.T) {
 	if !strings.Contains(errOut.String(), "config directory") || !strings.Contains(errOut.String(), "HOME") {
 		t.Fatalf("login must name the missing config dir: %s", errOut.String())
 	}
-	if f.called("GET /v1/version") != 0 {
+	if f.called("GET /api/v1/version") != 0 {
 		t.Fatal("login must fail before contacting the server")
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".config")); !os.IsNotExist(err) {

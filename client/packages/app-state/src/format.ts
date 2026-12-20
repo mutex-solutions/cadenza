@@ -78,12 +78,12 @@ export function clock(ms: number): string {
 }
 
 /**
- * How a post is named in pickers: "Round 2 · Layout". Agents often title
- * posts "Round 2: layout" themselves; then the title is used as is.
+ * How a post is named in pickers: "Version 2 · Layout". Agents often title
+ * posts "Version 2: layout" themselves; then the title is used as is.
  * @internal Exported for its tests.
  */
 export function postLabel(seq: number, title: string): string {
   const t = title.trim();
-  if (/^round\b/i.test(t)) return t;
-  return t ? `Round ${seq} · ${t}` : `Round ${seq}`;
+  if (/^(round|version)\b/i.test(t)) return t;
+  return t ? `Version ${seq} · ${t}` : `Version ${seq}`;
 }

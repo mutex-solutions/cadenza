@@ -19,7 +19,7 @@ const (
 // words, a prefix, two words, an agent and a machine.
 var librarySearches = []string{"checkout", "migr", "fix login", "claude", "vm-07", "search index"}
 
-// libraryActions are the owner's library in pages (ADR-0010). They are out
+// libraryActions are the owner's library in pages. They are out
 // of the background mix (rate 0) while the web app still loads the whole
 // list through "library"; the web app's switch (build step 7) moves the
 // owner's browsing rate to library-page.
@@ -27,30 +27,30 @@ func libraryActions() []Action {
 	return []Action{
 		// The first page: 50 rows and every count, as the library opens.
 		{Name: "library-page", Endpoint: "library", Call: func(w *World, _ int) Call {
-			return Call{Method: "GET", Path: "/v1/library", Token: w.owner}
+			return Call{Method: "GET", Path: "/api/v1/library", Token: w.owner}
 		}},
 		// Scrolling: later pages by cursor, one read each.
 		{Name: "library-scroll", Endpoint: "library", Setup: libraryCursors, Call: func(w *World, i int) Call {
-			return Call{Method: "GET", Path: "/v1/library?cursor=" + w.queue[i%len(w.queue)], Token: w.owner}
+			return Call{Method: "GET", Path: "/api/v1/library?cursor=" + w.queue[i%len(w.queue)], Token: w.owner}
 		}},
 		// The filter line: Needs you on one machine, or what agents made that you approved.
 		{Name: "library-filter", Endpoint: "library", Setup: machineIDs, Call: func(w *World, i int) Call {
 			if i%2 == 0 {
-				return Call{Method: "GET", Path: "/v1/library?need=1&machine=" + w.queue[i%len(w.queue)], Token: w.owner}
+				return Call{Method: "GET", Path: "/api/v1/library?need=1&machine=" + w.queue[i%len(w.queue)], Token: w.owner}
 			}
-			return Call{Method: "GET", Path: "/v1/library?who=agents&also=approved", Token: w.owner}
+			return Call{Method: "GET", Path: "/api/v1/library?who=agents&also=approved", Token: w.owner}
 		}},
 		{Name: "library-search", Endpoint: "library", Call: func(w *World, i int) Call {
 			q := url.Values{"q": {librarySearches[i%len(librarySearches)]}}
-			return Call{Method: "GET", Path: "/v1/library?" + q.Encode(), Token: w.owner}
+			return Call{Method: "GET", Path: "/api/v1/library?" + q.Encode(), Token: w.owner}
 		}},
 		// Starring runs before unstarring (actions run by name), so each
 		// unstar removes a star the star calls added.
 		{Name: "star", Endpoint: "star", Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/artifacts/" + w.thread(i).ID + "/star", Token: w.owner}
+			return Call{Method: "POST", Path: "/api/v1/artifacts/" + w.thread(i).ID + "/star", Token: w.owner}
 		}},
 		{Name: "unstar", Endpoint: "unstar", Call: func(w *World, i int) Call {
-			return Call{Method: "DELETE", Path: "/v1/artifacts/" + w.thread(i).ID + "/star", Token: w.owner}
+			return Call{Method: "DELETE", Path: "/api/v1/artifacts/" + w.thread(i).ID + "/star", Token: w.owner}
 		}},
 	}
 }
@@ -61,7 +61,7 @@ func libraryActions() []Action {
 // does not depend on how deep it is (the index seeks to it).
 func libraryCursors(ctx context.Context, w *World, _ int) error {
 	w.queue = w.queue[:0]
-	path := "/v1/library?limit=" + fmt.Sprint(scrollStep)
+	path := "/api/v1/library?limit=" + fmt.Sprint(scrollStep)
 	for range scrollPages {
 		var page spec.LibraryPage
 		if _, err := w.c.Do(ctx, Call{Method: "GET", Path: path, Token: w.owner}, &page); err != nil {
@@ -71,7 +71,7 @@ func libraryCursors(ctx context.Context, w *World, _ int) error {
 			break
 		}
 		w.queue = append(w.queue, page.Next)
-		path = "/v1/library?limit=" + fmt.Sprint(scrollStep) + "&cursor=" + page.Next
+		path = "/api/v1/library?limit=" + fmt.Sprint(scrollStep) + "&cursor=" + page.Next
 	}
 	if len(w.queue) == 0 {
 		return fmt.Errorf("the library has a single page: nothing to scroll")

@@ -14,6 +14,11 @@ public class CadenzaDiscoveryModule: Module {
   private var running = false
   private var groupReady = false
   private var sentInitialProbe = false
+  private var bonjour: BonjourBrowser?
+  // Each path failed; the screen hears an error only when both did, so
+  // Bonjour keeps the scan alive on an iPhone without the multicast entitlement.
+  private var udpFailed = false
+  private var bonjourFailed = false
 
   public func definition() -> ModuleDefinition {
     Name("CadenzaDiscovery")
@@ -49,11 +54,33 @@ public class CadenzaDiscoveryModule: Module {
 
   private func reportError(_ message: String) {
     NSLog("CadenzaDiscovery: %@", message)
-    sendEvent("onError", ["message": message])
+    udpFailed = true
+    if bonjourFailed || bonjour == nil { sendEvent("onError", ["message": message]) }
+  }
+
+  private func reportBonjourError(_ message: String) {
+    NSLog("CadenzaDiscovery: %@", message)
+    bonjourFailed = true
+    if udpFailed { sendEvent("onError", ["message": message]) }
+  }
+
+  private func startBonjour() {
+    guard bonjour == nil else { return }
+    bonjourFailed = false
+    let b = BonjourBrowser(queue: queue, emit: { [weak self] announce in
+      guard let self = self, self.running else { return }
+      self.sendEvent("onAnnounce", announce)
+    }, fail: { [weak self] message in
+      self?.reportBonjourError(message)
+    })
+    bonjour = b
+    b.start()
   }
 
   private func startOnQueue() {
     guard !running else { return }
+    udpFailed = false
+    startBonjour()
     guard let port = NWEndpoint.Port(rawValue: DiscoveryWire.port) else {
       reportError("Invalid multicast port \(DiscoveryWire.port)")
       return
@@ -93,7 +120,7 @@ public class CadenzaDiscoveryModule: Module {
         self.groupReady = false
         self.reportError("Local network discovery is waiting: \(error)")
       case .failed(let error):
-        self.stopOnQueue()
+        self.stopUdp()
         self.reportError("Local network discovery failed: \(error)")
       default:
         break
@@ -116,7 +143,14 @@ public class CadenzaDiscoveryModule: Module {
   }
 
   private func stopOnQueue() {
+    bonjour?.stop()
+    bonjour = nil
     running = false
+    stopUdp()
+  }
+
+  /// Stops the UDP group and probes only; Bonjour browsing goes on.
+  private func stopUdp() {
     groupReady = false
     sentInitialProbe = false
     timer?.cancel()

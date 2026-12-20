@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { isAdmin } from "@cadenza/app-state";
+import { isAdmin, NO_FILTERS } from "@cadenza/app-state";
 import { APPEARANCES, FONT_PAIRS, SCHEMES, STYLES } from "@cadenza/tokens";
 import { S } from "@cadenza/strings";
 import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
@@ -17,7 +17,7 @@ import { ThemeMenu } from "./ThemeMenu.tsx";
  * sidebar, Theme (a sub-page with Back) and Keys. The artifact's own ⋯ is about the artifact.
  */
 export function LibraryMenu() {
-  const { client, sources } = useServices();
+  const { client, sources, library } = useServices();
   const [theme, setTheme] = useState(false);
   const [admin, setAdmin] = useState(false);
   useEffect(() => {
@@ -54,6 +54,16 @@ export function LibraryMenu() {
             </MenuItem>
             <MenuItem hotkey="h" icon={<Icon name="people" size={15} />} onSelect={run(() => navigate(SHARED_PATH))}>
               Shared with you
+            </MenuItem>
+            <MenuItem
+              hotkey="v"
+              icon={<Icon name="archive" size={15} />}
+              onSelect={run(() => {
+                library.setFilters({ ...NO_FILTERS, also: ["archived"] });
+                navigate("/");
+              })}
+            >
+              Archived
             </MenuItem>
             {webSources && (
               <MenuItem hotkey="s" icon={<Icon name="machine" size={15} />} onSelect={run(() => sources.setAdding(true))}>

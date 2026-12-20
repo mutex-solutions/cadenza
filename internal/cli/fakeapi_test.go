@@ -103,7 +103,7 @@ func (f *fakeAPI) run(stdin string, args ...string) *fakeRun {
 	dir := f.t.TempDir()
 	res := &fakeRun{cwd: filepath.Join(dir, "work")}
 	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "sess-1", noGuideRefreshEnv: "1"}
-	a := &App{Stdin: strings.NewReader(stdin), Stdout: &res.out, Stderr: &res.errOut, Getenv: func(k string) string { return env[k] },
+	a := &App{JSON: true, Stdin: strings.NewReader(stdin), Stdout: &res.out, Stderr: &res.errOut, Getenv: func(k string) string { return env[k] },
 		HTTP: http.DefaultClient, ConfigDir: filepath.Join(dir, "config"), Cwd: res.cwd, Home: filepath.Join(dir, "home"), Version: "0.1.0"}
 	if err := a.saveConfig(&Config{Server: f.srv.URL, MachineName: "vm-03"}, "machine-key"); err != nil {
 		f.t.Fatal(err)

@@ -1,5 +1,5 @@
 /**
- * What a server can do, read from /v1/version (v0.2.7): open sign-up,
+ * What a server can do, read from /api/v1/version (v0.2.7): open sign-up,
  * sign-in methods, push, share hosts and Add a source on its web app. An
  * older server leaves the fields out; each reads as the v0.2.6 behaviour.
  */
@@ -16,6 +16,8 @@ export interface Capabilities {
   /** Public copies go to share hosts: the hosts the server names, or true when it only says it can. Unknown (null) on older servers. */
   shareHosts: boolean | null;
   webSources: boolean;
+  /** The operator turned Cadenza Hosted off (CADENZA_HOSTED=off): never offer or mention it. */
+  hostedOff: boolean;
   /** The terms version sign-up must accept, when open sign-up has terms. */
   termsVersion: string;
   termsUrl: string;
@@ -37,7 +39,7 @@ function shareHostsOf(v: unknown): boolean | null {
   return Array.isArray(v) ? true : bool(v);
 }
 
-/** capabilitiesOf reads /v1/version's answer, whatever its age. */
+/** capabilitiesOf reads /api/v1/version's answer, whatever its age. */
 export function capabilitiesOf(version: unknown): Capabilities {
   const v = (typeof version === "object" && version !== null ? version : {}) as Record<string, unknown>;
   const legal = (typeof v.legal === "object" && v.legal !== null ? v.legal : {}) as Record<string, unknown>;
@@ -52,6 +54,7 @@ export function capabilitiesOf(version: unknown): Capabilities {
     push: pushOf(v.push),
     shareHosts: shareHostsOf(v.share_hosts),
     webSources: v.web_sources === true,
+    hostedOff: v.hosted_off === true,
     termsVersion: signup === "open" ? str(legal.terms_version) : "",
     termsUrl: str(legal.terms_url),
   };

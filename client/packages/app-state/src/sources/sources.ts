@@ -1,10 +1,10 @@
-// The servers the phone app uses at once (R43, R96, ADR-0022): your own
+// The servers the phone app uses at once (R43, R96): your own
 // server first, cadenza.mutex.solutions next, then others in the order added.
 // Tokens are not kept here; they live in the phone's secure storage.
 import { checkServerUrl } from "./url.ts";
 
 /**
- * The hosted Cadenza service (ADR-0020, split): people know it by its web
+ * The hosted Cadenza service (split): people know it by its web
  * address, which is also the host of its links (App Links, Universal Links)
  * and of its passkeys; the app calls the API on its own host.
  */

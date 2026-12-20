@@ -14,14 +14,14 @@ describe("SyncEngine with server-sent events", () => {
     let inbox = [thread("t1", 1)];
     let view = threadView("t1", 1);
     const f = fakeFetch({
-      "GET /v1/threads": () => ({ body: { threads: inbox } }),
-      "GET /v1/threads/t1": () => ({ body: view }),
+      "GET /api/v1/threads": () => ({ body: { threads: inbox } }),
+      "GET /api/v1/threads/t1": () => ({ body: view }),
     });
     const storage = memoryStorage();
     const onEvent = vi.fn();
     const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: (u) => new FakeES(u), onEvent });
     await sync.start();
-    expect(FakeES.urls).toEqual(["/v1/events/stream"]);
+    expect(FakeES.urls).toEqual(["/api/v1/events/stream"]);
     expect(sync.getState().connection).toBe("connecting");
 
     FakeES.last!.emit("ready");
@@ -45,7 +45,7 @@ describe("SyncEngine with server-sent events", () => {
     expect(s.inbox[1]!.unread).toBe(true);
     expect(onEvent).toHaveBeenCalledTimes(2);
     // Changes in a burst are fetched once.
-    expect(f.calls.filter((c) => c.url === "/v1/threads/t1")).toHaveLength(2);
+    expect(f.calls.filter((c) => c.url === "/api/v1/threads/t1")).toHaveLength(2);
 
     // The copy is saved for next time.
     await flush(10);
@@ -61,8 +61,8 @@ describe("SyncEngine with server-sent events", () => {
       "sync:v1": { v: 1, inbox: [thread("old", 3)], threads: { old: threadView("old", 3) }, order: ["old"], cursor: 42 },
     });
     const f = fakeFetch({
-      "GET /v1/threads": () => ({ body: { threads: [thread("old", 3)] } }),
-      "GET /v1/threads/old": () => ({ body: threadView("old", 3) }),
+      "GET /api/v1/threads": () => ({ body: { threads: [thread("old", 3)] } }),
+      "GET /api/v1/threads/old": () => ({ body: threadView("old", 3) }),
     });
     const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: (u) => new FakeES(u) });
     await sync.start();
@@ -70,7 +70,7 @@ describe("SyncEngine with server-sent events", () => {
     expect(s.ready && s.fromCache).toBe(true);
     expect(s.inbox[0]!.id).toBe("old");
     expect(f.calls).toHaveLength(0);
-    expect(FakeES.urls).toEqual(["/v1/events/stream?after=42"]);
+    expect(FakeES.urls).toEqual(["/api/v1/events/stream?after=42"]);
     // A cached thread is returned at once and refreshed in the background.
     const v = await sync.openThread("old");
     expect(v.thread.id).toBe("old");
@@ -82,7 +82,7 @@ describe("SyncEngine with server-sent events", () => {
 
   it("reloads everything on reset", async () => {
     const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor: 5 } });
-    const f = fakeFetch({ "GET /v1/threads": () => ({ body: { threads: [thread("n", 9)] } }) });
+    const f = fakeFetch({ "GET /api/v1/threads": () => ({ body: { threads: [thread("n", 9)] } }) });
     const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: (u) => new FakeES(u) });
     await sync.start();
     const first = FakeES.last!;
@@ -91,15 +91,15 @@ describe("SyncEngine with server-sent events", () => {
     expect(first.closed).toBe(true);
     expect(sync.getState().cursor).toBe(0);
     expect(sync.getState().inbox[0]!.id).toBe("n");
-    expect(FakeES.urls.at(-1)).toBe("/v1/events/stream");
+    expect(FakeES.urls.at(-1)).toBe("/api/v1/events/stream");
     sync.stop();
   });
 
   it("falls back to polling after repeated stream errors", async () => {
     const pages: EventList[] = [{ events: [], last: 12 }];
     const f = fakeFetch({
-      "GET /v1/threads": () => ({ body: { threads: [] } }),
-      "GET /v1/events": () => ({ body: pages.shift() ?? { events: [], last: 12 } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/events": () => ({ body: pages.shift() ?? { events: [], last: 12 } }),
     });
     const sync = new SyncEngine({
       client: createClient({ fetch: f.fetch }),

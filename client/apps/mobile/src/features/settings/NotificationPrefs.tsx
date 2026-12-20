@@ -11,7 +11,7 @@ import { Switch } from "../../ui/Switch";
 import { useLoadError } from "./settingsErrors";
 
 /**
- * Settings → Notifications on one source (ADR-0016, the mock's Settings):
+ * Settings → Notifications on one source (the mock's Settings):
  * which kinds notify, Private titles and Quiet hours, as switches. The
  * server keeps them, so every device of the owner follows the same choices.
  */

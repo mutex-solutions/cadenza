@@ -87,7 +87,7 @@ owner_setup() {
   [ -n "$password" ] || { password=$(secret); put_cred "$1" OWNER_PASSWORD "$password"; }
   body=$(python3 -I -c 'import json,sys; b={"password":sys.argv[1]}; sys.argv[2] and b.update(accept_terms=sys.argv[2]); sys.argv[3] and b.update(setup_token=sys.argv[3]); print(json.dumps(b))' "$password" "${2:-}" "${3:-}")
   out=$(printf '%s' "$body" | curl -sf $curl_opts -XPOST -H 'Content-Type: application/json' --data-binary @- \
-    "$(cat "$1/api_url")/v1/auth/setup") || die "owner setup failed (already set up? run the clean command first)"
+    "$(cat "$1/api_url")/api/v1/auth/setup") || die "owner setup failed (already set up? run the clean command first)"
   put_cred "$1" OWNER_TOKEN "$(printf '%s' "$out" | json_field token)"
 }
 

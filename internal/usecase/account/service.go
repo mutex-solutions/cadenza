@@ -54,6 +54,8 @@ type Service struct {
 	quotas    map[kernel.OwnerID]Quota // accounts with their own limits
 	// onDisable ends a disabled account's sign-ins and keys (OnDisable).
 	onDisable func(ctx context.Context, id kernel.OwnerID) error
+	// syncMu orders merges of synced settings (settings_sync.go).
+	syncMu sync.Mutex
 }
 
 // DefaultQuota is the limits of accounts without their own.

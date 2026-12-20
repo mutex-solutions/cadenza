@@ -143,6 +143,21 @@ function SignedIn() {
     void check();
   }, [check, resetSession, services]);
 
+  // Settings sync (when this browser turned it on) runs while signed in; it
+  // loads after the library, outside the first bundle.
+  useEffect(() => {
+    if (auth !== "in") return;
+    let stop: (() => void) | undefined;
+    let live = true;
+    void import("./settingsSync.ts").then((m) => {
+      if (live) stop = m.startSettingsSync(client);
+    });
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, [auth, client]);
+
   useEffect(() => {
     if (auth !== "in") return;
     void sync.start();

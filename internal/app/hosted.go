@@ -8,9 +8,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// Hosted holds the settings a server open to the public needs (ADR-0020,
-// H1): where the web app lives when it is not served by this program, which
-// web origins may call the API, and the legal and support links.
+// Hosted holds the settings a server open to the public needs (H1): where the
+// web app lives when it is not served by this program, which web origins may
+// call the API, and the legal and support links.
 type Hosted struct {
 	// WebURL is where people open the web app. When its origin differs from
 	// the public URL's, the server runs split: the API answers those origins'

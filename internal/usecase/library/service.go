@@ -38,7 +38,7 @@ type Deps struct {
 	Renderer  Renderer
 	Clock     kernel.Clock
 	Publisher Publisher
-	// Permissions decides what agents may read (ADR-0001).
+	// Permissions decides what agents may read.
 	Permissions Permissions
 	// Sessions finds the session holding a thread (the access context).
 	Sessions Sessions

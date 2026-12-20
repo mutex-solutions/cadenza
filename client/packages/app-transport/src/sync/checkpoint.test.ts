@@ -21,17 +21,17 @@ const SAVED = {
 function routes(events: EventList["events"], inbox: () => { body: unknown } | Error) {
   let inboxCalls = 0;
   const f = fakeFetch({
-    "GET /v1/events": (c) => {
+    "GET /api/v1/events": (c) => {
       const after = Number(new URL(c.url, "http://x").searchParams.get("after"));
       return { body: { events: events.filter((e) => e.seq > after), last: 2 } };
     },
-    "GET /v1/threads": () => {
+    "GET /api/v1/threads": () => {
       inboxCalls++;
       const out = inbox();
       if (out instanceof Error) throw out;
       return out;
     },
-    "GET /v1/threads/t1": () => ({ body: threadView("t1", 2) }),
+    "GET /api/v1/threads/t1": () => ({ body: threadView("t1", 2) }),
   });
   return { f, inboxCalls: () => inboxCalls };
 }
@@ -44,11 +44,11 @@ function flakyInbox() {
   let fail = true;
   const fresh = [thread("t1", 2)];
   const f = fakeFetch({
-    "GET /v1/events": (c) => {
+    "GET /api/v1/events": (c) => {
       const after = Number(new URL(c.url, "http://x").searchParams.get("after"));
       return { body: { events: [ev(2, "post.added")].filter((e) => e.seq > after), last: 2 } };
     },
-    "GET /v1/threads": () => {
+    "GET /api/v1/threads": () => {
       calls++;
       if (fail) throw new TypeError("offline");
       return { body: { threads: fresh } };
@@ -95,18 +95,18 @@ describe("SyncEngine checkpoint", () => {
     let release: (() => void) | null = null;
     const fresh = [thread("t1", 2, { open_questions: 1 })];
     const f = fakeFetch({
-      "GET /v1/events": (c) => {
+      "GET /api/v1/events": (c) => {
         const after = Number(new URL(c.url, "http://x").searchParams.get("after"));
         const events = [ev(2, "question.asked", "t1")].filter((e) => e.seq > after);
         return { body: { events, last: 2 } };
       },
-      "GET /v1/threads": () =>
+      "GET /api/v1/threads": () =>
         failInbox
           ? new Promise((_, reject) => {
               release = () => reject(new TypeError("offline"));
             })
           : { body: { threads: fresh } },
-      "GET /v1/threads/t1": () => ({ body: threadView("t1", 2) }),
+      "GET /api/v1/threads/t1": () => ({ body: threadView("t1", 2) }),
     });
     const storage = memoryStorage({ "sync:v1": structuredClone(SAVED) });
     const client = createClient({ fetch: f.fetch });
@@ -132,11 +132,11 @@ describe("SyncEngine checkpoint", () => {
     let down = true;
     const fresh = [thread("t1", 1)];
     const f = fakeFetch({
-      "GET /v1/events": () => ({ body: { events: [], last: 2 } }),
-      "GET /v1/threads": () => ({ body: { threads: fresh } }),
+      "GET /api/v1/events": () => ({ body: { events: [], last: 2 } }),
+      "GET /api/v1/threads": () => ({ body: { threads: fresh } }),
     });
     const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (down && String(input).includes("/v1/threads")) throw new TypeError("offline");
+      if (down && String(input).includes("/api/v1/threads")) throw new TypeError("offline");
       return f.fetch(input, init);
     }) as typeof fetch;
     const storage = memoryStorage();
@@ -201,17 +201,17 @@ describe("SyncEngine checkpoint", () => {
     let version = 1;
     let threadCalls = 0;
     const f = fakeFetch({
-      "GET /v1/events": (c) => {
+      "GET /api/v1/events": (c) => {
         const after = Number(new URL(c.url, "http://x").searchParams.get("after"));
         if (after === 0) return { body: { events: [], last: 1 } };
         const events = after < 2 ? [ev(2, "question.asked", "t1")] : [];
         return { body: { events, last: 2 } };
       },
-      "GET /v1/threads": () => {
+      "GET /api/v1/threads": () => {
         if (failThread) throw new TypeError("offline");
         return { body: { threads: [thread("t1", version)] } };
       },
-      "GET /v1/threads/t1": () => {
+      "GET /api/v1/threads/t1": () => {
         threadCalls++;
         if (failThread) throw new TypeError("offline");
         return { body: threadView("t1", version) };
@@ -250,11 +250,11 @@ describe("SyncEngine checkpoint", () => {
   it("stops retrying a failed refresh when the server says unauthorized", async () => {
     let inboxCalls = 0;
     const f = fakeFetch({
-      "GET /v1/events": (c) => {
+      "GET /api/v1/events": (c) => {
         const after = Number(new URL(c.url, "http://x").searchParams.get("after"));
         return { body: { events: [ev(2, "post.added")].filter((e) => e.seq > after), last: 2 } };
       },
-      "GET /v1/threads": () => {
+      "GET /api/v1/threads": () => {
         inboxCalls++;
         return { status: 401, body: { error: { kind: "unauthorized", message: "Log in" } } };
       },

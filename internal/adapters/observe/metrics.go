@@ -13,7 +13,7 @@ import (
 )
 
 // durationBuckets are the histogram's upper bounds in seconds: fine below
-// the 25 ms budgets of the busiest reads (ADR-0018), coarse above.
+// the 25 ms budgets of the busiest reads, coarse above.
 var durationBuckets = [...]float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30}
 
 // Requests counts requests and their durations per route pattern and

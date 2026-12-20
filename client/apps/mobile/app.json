@@ -2,7 +2,7 @@
   "expo": {
     "name": "Cadenza",
     "slug": "cadenza",
-    "version": "0.2.4",
+    "version": "0.2.9",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -15,7 +15,11 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#0d1117"
+      }
     },
     "ios": {
       "bundleIdentifier": "dev.cadenza.app",
@@ -25,7 +29,8 @@
       },
       "infoPlist": {
         "UIBackgroundModes": ["remote-notification"],
-        "NSLocalNetworkUsageDescription": "Cadenza looks for servers on your local network."
+        "NSLocalNetworkUsageDescription": "Cadenza looks for servers on your local network.",
+        "NSBonjourServices": ["_cadenza._tcp"]
       }
     },
     "plugins": [
@@ -386,6 +391,7 @@
       "eas": {
         "projectId": ""
       }
-    }
+    },
+    "icon": "./assets/images/icon.png"
   }
 }

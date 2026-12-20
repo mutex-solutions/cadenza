@@ -52,7 +52,7 @@ describe("uploadFiles", () => {
     const previewRef = await fileRef(preview, "x", "image/webp");
     const puts: { url: string; headers: Record<string, string>; method: string }[] = [];
     const api = fakeFetch({
-      "POST /v1/uploads": (call) => {
+      "POST /api/v1/uploads": (call) => {
         const files = (call.body as { files: { sha256: string; name: string }[] }).files;
         expect(files.map((f) => f.sha256)).toEqual([previewRef.sha256, fullRef.sha256]);
         expect(files[0]!.name).toBe("photo.preview.webp");
@@ -99,7 +99,7 @@ describe("uploadFiles", () => {
     const preview = new Blob(["jpeg-small"], { type: "image/jpeg" });
     let sent: { name: string; type: string }[] = [];
     const api = fakeFetch({
-      "POST /v1/uploads": (call) => {
+      "POST /api/v1/uploads": (call) => {
         sent = (call.body as { files: { name: string; type: string }[] }).files;
         return { body: { uploads: [], existing: [] } };
       },
@@ -121,7 +121,7 @@ describe("uploadFiles", () => {
     const data = new Blob(["a"]);
     const ref = await fileRef(data, "a", "application/octet-stream");
     const api = fakeFetch({
-      "POST /v1/uploads": () => ({
+      "POST /api/v1/uploads": () => ({
         body: { uploads: [{ sha256: ref.sha256, url: "u", method: "PUT", headers: {}, expires: 1 }], existing: [] },
       }),
     });
@@ -135,7 +135,7 @@ describe("uploadFiles", () => {
     const data = new Blob(["a"]);
     const ref = await fileRef(data, "a", "application/octet-stream");
     const api = fakeFetch({
-      "POST /v1/uploads": () => ({
+      "POST /api/v1/uploads": () => ({
         body: { uploads: [{ sha256: ref.sha256, url: "u", method: "PUT", headers: {}, expires: 1 }], existing: [] },
       }),
     });
@@ -149,7 +149,7 @@ describe("uploadFiles", () => {
 
   it("refuses an upload link for a file it didn't send", async () => {
     const api = fakeFetch({
-      "POST /v1/uploads": () => ({
+      "POST /api/v1/uploads": () => ({
         body: { uploads: [{ sha256: "f".repeat(64), url: "u", method: "PUT", headers: {}, expires: 1 }], existing: [] },
       }),
     });

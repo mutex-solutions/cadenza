@@ -24,7 +24,7 @@ func TestLoadConfigDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Addr != ":8080" || c.PublicURL != "http://localhost:8080" || c.Database != "sqlite:./data/cadenza.db" || !c.Trial() || c.Secure() {
+	if c.Addr != "" || !c.AutoListen() || c.PublicURL != "http://localhost" || c.Database != "sqlite:./data/cadenza.db" || !c.Trial() || c.Secure() {
 		t.Fatalf("defaults %+v", c)
 	}
 	if c.ExpoEnabled {
@@ -84,7 +84,9 @@ func TestServerWiresEverything(t *testing.T) {
 	s := newServer(t)
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
-	for path, want := range map[string]int{"/healthz": 200, "/v1/version": 200, "/": 200, "/a/t_abc": 200, "/t/t_abc": 200, "/v1/me": 401, "/mcp": 401} {
+	for path, want := range map[string]int{"/healthz": 200, "/api/v1/version": 200, "/": 200, "/a/t_abc": 200, "/t/t_abc": 200, "/api/v1/me": 401, "/api/mcp": 401,
+		// Apps and CLIs from before /api are told to update.
+		"/v1/version": http.StatusUpgradeRequired, "/mcp": http.StatusUpgradeRequired} {
 		res, err := http.Get(srv.URL + path)
 		if err != nil {
 			t.Fatal(err)

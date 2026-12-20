@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -30,6 +31,16 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 		return AskOutput{QuestionID: prev.ID, ThreadID: prev.ThreadID, URL: s.threadURL(prev.ThreadID)}, nil
 	}
 	in.RetryID = retryID
+	// A standalone question becomes a version of its own: a decision post
+	// carrying what, why and what happens on each answer (round 1 #15). It
+	// goes to the artifact the agent names, else a new one.
+	if in.PostID == "" && in.Replaces == "" && (in.Why != "" || in.RequireContext) {
+		posted, err := s.postDecision(ctx, a, in)
+		if err != nil {
+			return AskOutput{}, err
+		}
+		in.ThreadID, in.PostID, in.NewThread = posted.ThreadID, posted.PostID, false
+	}
 	// A question or post the ask names decides the thread, so then the
 	// policy covers every artifact.
 	hint := in.ThreadID
@@ -106,11 +117,7 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 	if err != nil {
 		return AskOutput{}, err
 	}
-	title := in.Title
-	if title == "" {
-		title = firstLine(in.Text, MaxTitle)
-	}
-	t, created, err := s.resolveThread(ctx, r, a, target{id: threadID, forceNew: in.NewThread, title: title, gate: g})
+	t, created, err := s.resolveThread(ctx, r, a, askThread(in, threadID, g))
 	if err != nil {
 		return AskOutput{}, err
 	}
@@ -312,4 +319,48 @@ func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string)
 	}
 	out.Answer = &resp
 	return out, q, nil
+}
+
+// postDecision posts a standalone question's decision version.
+func (s *Service) postDecision(ctx context.Context, a Actor, in AskInput) (ShowOutput, error) {
+	if strings.TrimSpace(in.Why) == "" {
+		return ShowOutput{}, kernel.Invalid("a question on its own needs its context: why you ask").
+			WithFix(`add --why "<the reason and facts that matter>" (and --if-yes/--if-no: what you do on each answer), or ask --about <post id> for a question about work you posted`)
+	}
+	if (in.Review || len(in.Choices) == 0) && (strings.TrimSpace(in.IfYes) == "" || strings.TrimSpace(in.IfNo) == "") {
+		return ShowOutput{}, kernel.Invalid("a yes/no question needs what happens on each answer").
+			WithFix(`add --if-yes "<what you do on yes>" and --if-no "<what you do on no>"`)
+	}
+	data := map[string]string{"what": firstLine(in.Text, 500), "why": in.Why}
+	if in.IfYes != "" {
+		data["if_yes"] = in.IfYes
+	}
+	if in.IfNo != "" {
+		data["if_no"] = in.IfNo
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return ShowOutput{}, err
+	}
+	title := in.Title
+	if title == "" {
+		title = firstLine(in.Text, MaxTitle)
+	}
+	threadID := in.ThreadID
+	if threadID == LatestThread {
+		threadID = ""
+	}
+	return s.Show(ctx, a, ShowInput{ThreadID: threadID, NewThread: threadID == "", Title: title, Notify: in.Notify,
+		RetryID: "decision:" + in.RetryID, Attachments: []AttachmentInput{{Template: DecisionTemplate, Data: raw}}})
+}
+
+// askThread is where a question goes: the artifact it names, else (from
+// inside the server, with no context) the session's latest, else a new one
+// titled by the question.
+func askThread(in AskInput, threadID string, g *gate) target {
+	title := in.Title
+	if title == "" {
+		title = firstLine(in.Text, MaxTitle)
+	}
+	return target{id: threadID, forceNew: in.NewThread, title: title, gate: g, anyLatest: !in.RequireContext && in.Why == ""}
 }

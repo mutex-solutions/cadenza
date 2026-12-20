@@ -2,7 +2,7 @@ package spec
 
 import "encoding/json"
 
-// Signing in (ADR-0015, R48–R56): passkeys, the email link, recovery codes,
+// Signing in (R48–R56): passkeys, the email link, recovery codes,
 // company SSO, signed-in devices and the security log.
 
 // Sign-in methods, as recorded on a device and in the security log.
@@ -189,7 +189,7 @@ type SecurityLog struct {
 	Entries []SecurityEntry `json:"entries"`
 }
 
-// SigninSettings are the server's sign-in choices (ADR-0015 §2).
+// SigninSettings are the server's sign-in choices.
 type SigninSettings struct {
 	Passkey   bool         `json:"passkey"`
 	EmailLink bool         `json:"email_link"`

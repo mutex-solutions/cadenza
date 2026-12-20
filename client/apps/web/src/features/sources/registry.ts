@@ -187,7 +187,7 @@ export class SourceRegistry {
       const token = this.tokens.token(id);
       if (!token) continue;
       void this.d
-        .fetch(`${sourceApiUrl(sc.source.url)}/v1/auth/logout`, {
+        .fetch(`${sourceApiUrl(sc.source.url)}/api/v1/auth/logout`, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
           keepalive: true,

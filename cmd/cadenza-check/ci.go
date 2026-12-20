@@ -154,7 +154,7 @@ func runCITime(args []string, out io.Writer) error {
 		return err
 	}
 	if rep.OverBudget(*budget) {
-		fmt.Fprintf(out, "::warning::CI takes %s (median of %d pull request runs), over the %s budget (ADR-0019, CONTRIBUTING.md)\n",
+		fmt.Fprintf(out, "::warning::CI takes %s (median of %d pull request runs), over the %s budget (CONTRIBUTING.md)\n",
 			rep.Median.Round(time.Second), len(rep.Runs), *budget)
 	}
 	return nil

@@ -16,7 +16,7 @@ import (
 func (s *system) openRequest(id string) string {
 	s.t.Helper()
 	var list spec.AccessRequestList
-	s.api("GET", "/v1/access-requests", nil, &list)
+	s.api("GET", "/api/v1/access-requests", nil, &list)
 	for _, r := range list.Requests {
 		if r.ArtifactID == id {
 			return r.ID
@@ -47,7 +47,7 @@ func TestOpenAskAllowReadEndToEnd(t *testing.T) {
 	if _, again := s.cadenza("open", thread); again != spec.ExitWaiting || len(s.requestsFor(thread)) != 1 {
 		t.Fatal("asking again merges into the one request")
 	}
-	s.api("POST", "/v1/access-requests/"+s.openRequest(thread)+"/decide", spec.DecideInput{Decision: spec.DecisionAllow}, nil)
+	s.api("POST", "/api/v1/access-requests/"+s.openRequest(thread)+"/decide", spec.DecideInput{Decision: spec.DecisionAllow}, nil)
 
 	opened := s.mustCadenza("open", thread)
 	if opened["status"] != spec.OpenReadable || opened["version"] != float64(1) {
@@ -60,7 +60,7 @@ func TestOpenAskAllowReadEndToEnd(t *testing.T) {
 
 	ref := s.uploadAs(author, "page.html", []byte("<p>Say promo code, always"))
 	in := spec.ShowInput{Title: "Round 2", ThreadID: thread, RetryID: "round-2", Attachments: []spec.Attachment{{File: &ref}}}
-	if code := s.call(author, "POST", "/v1/posts", in, nil); code != http.StatusCreated {
+	if code := s.call(author, "POST", "/api/v1/posts", in, nil); code != http.StatusCreated {
 		t.Fatalf("round 2: %d", code)
 	}
 	inbox, _ := s.cadenza("inbox")
@@ -75,7 +75,7 @@ func TestOpenAskAllowReadEndToEnd(t *testing.T) {
 // requestsFor lists the open requests for artifact id.
 func (s *system) requestsFor(id string) []spec.AccessRequest {
 	var list spec.AccessRequestList
-	s.api("GET", "/v1/access-requests", nil, &list)
+	s.api("GET", "/api/v1/access-requests", nil, &list)
 	var out []spec.AccessRequest
 	for _, r := range list.Requests {
 		if r.ArtifactID == id {
@@ -111,7 +111,7 @@ func TestRequestLimitAndHiddenEndToEnd(t *testing.T) {
 		t.Fatalf("the refusal says why and what to do: %v %v", refused, err)
 	}
 
-	s.api("POST", "/v1/artifacts/"+threads[0]+"/access", spec.ArtifactAccessInput{Rule: spec.RuleFollow, Hidden: true}, nil)
+	s.api("POST", "/api/v1/artifacts/"+threads[0]+"/access", spec.ArtifactAccessInput{Rule: spec.RuleFollow, Hidden: true}, nil)
 	missing := "t_" + strings.Repeat("z", 26)
 	words := func(id string) string {
 		start := len(s.stderr.String())
@@ -126,23 +126,23 @@ func TestRequestLimitAndHiddenEndToEnd(t *testing.T) {
 }
 
 // The owner takes an answer back until the agent picks it up; after that,
-// taking back is refused (ADR-0006).
+// taking back is refused.
 func TestTakeBackEndToEnd(t *testing.T) {
 	s := start(t)
 	s.mustCadenza("login", s.url)
-	q := s.mustCadenza("ask", "Use Postgres?", "--choice", "yes", "--choice", "no", "--title", "Storage")["question"].(string)
+	q := s.mustCadenza("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Use Postgres?", "--choice", "yes", "--choice", "no", "--title", "Storage")["question"].(string)
 	var ans spec.ReplyOutput
-	s.api("POST", "/v1/questions/"+q+"/answer", spec.AnswerInput{Choice: "yes"}, &ans)
-	s.api("POST", "/v1/replies/"+ans.ReplyID+"/take-back", nil, nil)
+	s.api("POST", "/api/v1/questions/"+q+"/answer", spec.AnswerInput{Choice: "yes"}, &ans)
+	s.api("POST", "/api/v1/replies/"+ans.ReplyID+"/take-back", nil, nil)
 	if _, code := s.cadenza("wait", q, "--timeout", "0"); code != spec.ExitStillOpen {
 		t.Fatalf("taken back before pick-up: the question is open again, exit %d", code)
 	}
-	s.api("POST", "/v1/questions/"+q+"/answer", spec.AnswerInput{Choice: "no"}, &ans)
+	s.api("POST", "/api/v1/questions/"+q+"/answer", spec.AnswerInput{Choice: "no"}, &ans)
 	got := s.mustCadenza("wait", q, "--timeout", "0")
 	if got["answer"].(map[string]any)["choice"] != "no" {
 		t.Fatalf("wait: %v", got)
 	}
-	if code := s.call(s.owner, "POST", "/v1/replies/"+ans.ReplyID+"/take-back", nil, nil); code != http.StatusConflict {
+	if code := s.call(s.owner, "POST", "/api/v1/replies/"+ans.ReplyID+"/take-back", nil, nil); code != http.StatusConflict {
 		t.Fatalf("take back after pick-up: %d, want 409", code)
 	}
 }
@@ -152,15 +152,15 @@ func TestTakeBackEndToEnd(t *testing.T) {
 func TestReviewEndToEnd(t *testing.T) {
 	s := start(t)
 	s.mustCadenza("login", s.url)
-	q := s.mustCadenza("ask", "Ship the new backoff?", "--review", "--title", "Backoff")["question"].(string)
+	q := s.mustCadenza("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship the new backoff?", "--review", "--title", "Backoff")["question"].(string)
 	var threads spec.ThreadList
-	s.api("GET", "/v1/threads", nil, &threads)
+	s.api("GET", "/api/v1/threads", nil, &threads)
 	var view spec.ThreadView
-	s.api("GET", "/v1/threads/"+threads.Threads[0].ID, nil, &view)
+	s.api("GET", "/api/v1/threads/"+threads.Threads[0].ID, nil, &view)
 	if len(view.Questions) != 1 || !view.Questions[0].Review {
 		t.Fatalf("the app gets a review card: %+v", view.Questions)
 	}
-	s.api("POST", "/v1/questions/"+q+"/answer", spec.AnswerInput{Verdict: spec.VerdictApprove}, nil)
+	s.api("POST", "/api/v1/questions/"+q+"/answer", spec.AnswerInput{Verdict: spec.VerdictApprove}, nil)
 	got := s.mustCadenza("wait", q, "--timeout", "0")
 	if got["answer"].(map[string]any)["verdict"] != spec.VerdictApprove {
 		t.Fatalf("wait: %v", got)

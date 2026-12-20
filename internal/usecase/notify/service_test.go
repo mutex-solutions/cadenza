@@ -127,7 +127,7 @@ func TestPostCooldownAndFinished(t *testing.T) {
 	sub := e.Bus.Subscribe(50)
 	defer sub.Close()
 	show, _ := e.Library.Show(ctx, a, library.ShowInput{Title: "Task", RetryID: "r1", Attachments: []library.AttachmentInput{file(t, e, a)}})
-	if _, err := e.Library.Show(ctx, a, library.ShowInput{Title: "progress", RetryID: "r2", Attachments: []library.AttachmentInput{file(t, e, a)}}); err != nil {
+	if _, err := e.Library.Show(ctx, a, library.ShowInput{Title: "progress", ThreadID: show.ThreadID, RetryID: "r2", Attachments: []library.AttachmentInput{file(t, e, a)}}); err != nil {
 		t.Fatal(err)
 	}
 	drain(t, e, sub)
@@ -135,7 +135,7 @@ func TestPostCooldownAndFinished(t *testing.T) {
 		t.Fatalf("a second post within the cooldown must not notify, got %d", n)
 	}
 	e.Clock.Advance(notify.PostCooldown)
-	third, err := e.Library.Show(ctx, a, library.ShowInput{Title: "progress 2", RetryID: "r3", Attachments: []library.AttachmentInput{file(t, e, a)}})
+	third, err := e.Library.Show(ctx, a, library.ShowInput{Title: "progress 2", ThreadID: show.ThreadID, RetryID: "r3", Attachments: []library.AttachmentInput{file(t, e, a)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,6 +224,30 @@ func drain(t *testing.T, e *testkit.Env, sub *eventlog.Subscription) {
 			}
 		default:
 			return
+		}
+	}
+}
+
+// One sign-in registering a new token (a relay handle is new each time) is
+// the same phone: it replaces the old device, so a test arrives once.
+func TestRegisterReplacesTheSameSignInsOldToken(t *testing.T) {
+	e, owner, _ := setup(t)
+	before, _ := e.Notify.Devices(ctx, owner)
+	first, err := e.Notify.Register(ctx, owner, "si_phone", notify.DeviceInput{Provider: "webpush", Token: json.RawMessage(`{"endpoint":"https://push.test/a"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := e.Notify.Register(ctx, owner, "si_phone", notify.DeviceInput{Provider: "webpush", Token: json.RawMessage(`{"endpoint":"https://push.test/b"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := e.Notify.Devices(ctx, owner)
+	if len(list.Devices) != len(before.Devices)+1 || first.DeviceID == second.DeviceID {
+		t.Fatalf("devices after two registrations of one sign-in: %+v", list.Devices)
+	}
+	for _, d := range list.Devices {
+		if d.ID == first.DeviceID {
+			t.Fatal("the old token is still active")
 		}
 	}
 }

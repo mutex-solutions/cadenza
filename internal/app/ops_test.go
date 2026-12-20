@@ -88,12 +88,12 @@ func TestConfigDatabaseLockWait(t *testing.T) {
 func TestRequestIDsAndLogs(t *testing.T) {
 	var logs bytes.Buffer
 	_, srv := opsServer(t, &logs)
-	res, body := fetch(t, srv.URL+"/v1/threads/t_private?key=k_secret", "Authorization", "Bearer s_secret", spec.HeaderRequestID, "trace-42")
+	res, body := fetch(t, srv.URL+"/api/v1/threads/t_private?key=k_secret", "Authorization", "Bearer s_secret", spec.HeaderRequestID, "trace-42")
 	var e spec.Error
 	if err := json.Unmarshal([]byte(body), &e); err != nil || e.Error.RequestID != "trace-42" || res.Header.Get(spec.HeaderRequestID) != "trace-42" {
 		t.Fatalf("the id must come back in the header and the error body: %v %s", res.Header, body)
 	}
-	if !strings.Contains(logs.String(), `route="GET /v1/threads/{id}"`) {
+	if !strings.Contains(logs.String(), `route="GET /api/v1/threads/{id}"`) {
 		t.Fatalf("log: %s", logs.String())
 	}
 	for _, secret := range []string{"t_private", "k_secret", "s_secret"} {
@@ -108,7 +108,7 @@ func TestRequestIDsAndLogs(t *testing.T) {
 
 func TestMetricsNeedTheToken(t *testing.T) {
 	_, srv := opsServer(t, io.Discard)
-	fetch(t, srv.URL+"/v1/version")
+	fetch(t, srv.URL+"/api/v1/version")
 	if res, _ := fetch(t, srv.URL+"/metrics"); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("no token: %d", res.StatusCode)
 	}
@@ -119,7 +119,7 @@ func TestMetricsNeedTheToken(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/plain; version=0.0.4") {
 		t.Fatalf("%d %v", res.StatusCode, res.Header)
 	}
-	for _, want := range []string{`cadenza_http_requests_total{route="GET /v1/version",status="200"} 1`,
+	for _, want := range []string{`cadenza_http_requests_total{route="GET /api/v1/version",status="200"} 1`,
 		`cadenza_db_open_connections{pool="write"}`, `cadenza_db_open_connections{pool="read"}`,
 		"cadenza_sqlite_wal_pages ", "cadenza_sqlite_checkpoints_total ", "cadenza_sqlite_checkpoint_failing 0", "cadenza_bus_subscribers ", "cadenza_bus_lag_events 0", "cadenza_sse_streams 0",
 		"go_goroutines ", `cadenza_build_info{version="0.9.1",go_version="go`} {

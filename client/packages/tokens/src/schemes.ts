@@ -1,5 +1,5 @@
 /**
- * The ten Terminal colour schemes (ADR-0008), each in light and dark. A
+ * The ten Terminal colour schemes, each in light and dark. A
  * scheme sets a few base colours; the rest (lines, tints, surfaces) are mixed
  * from them by mixes.ts, the same way for every scheme.
  */

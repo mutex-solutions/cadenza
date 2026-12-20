@@ -6,20 +6,20 @@ import { host } from "./fixtures.ts";
 import { SourcesSection } from "./SourcesSection.tsx";
 
 describe("SourcesSection", () => {
-  it("lists the share hosts and the host keys", async () => {
+  it("lists the share hosts and offers to connect Cadenza Hosted by code", async () => {
     const { services } = makeServices({
-      "GET /v1/share-hosts": () => ({ body: { hosts: [host()] } }),
-      "GET /v1/host-keys": () => ({ body: { keys: [] } }),
+      "GET /api/v1/share-hosts": () => ({ body: { hosts: [host()] } }),
+      "GET /api/v1/host-keys": () => ({ body: { keys: [] } }),
     });
     renderWith(<SourcesSection />, services);
     expect(await screen.findByDisplayValue("Mutex")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Host keys" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Connect Cadenza Hosted/ })).toBeTruthy();
   });
 
   it("keeps whether new public copies stay in sync, for Share to start with", async () => {
     const { services } = makeServices({
-      "GET /v1/share-hosts": () => ({ body: { hosts: [] } }),
-      "GET /v1/host-keys": () => ({ body: { keys: [] } }),
+      "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }),
+      "GET /api/v1/host-keys": () => ({ body: { keys: [] } }),
     });
     renderWith(<SourcesSection />, services);
     const sync = screen.getByRole("switch", { name: "Keep new public copies in sync" });
@@ -33,9 +33,9 @@ describe("SourcesSection", () => {
   it("shows a failed host load with retry and clears the error on success", async () => {
     let fail = true;
     const { services } = makeServices({
-      "GET /v1/share-hosts": () =>
+      "GET /api/v1/share-hosts": () =>
         fail ? { status: 500, body: { error: { kind: "internal", message: "hosts down" } } } : { body: { hosts: [host()] } },
-      "GET /v1/host-keys": () => ({ body: { keys: [] } }),
+      "GET /api/v1/host-keys": () => ({ body: { keys: [] } }),
     });
     renderWith(<SourcesSection />, services);
     expect(await screen.findByText("Hosts down.")).toBeTruthy();

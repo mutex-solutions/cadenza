@@ -84,7 +84,7 @@ func TestLocalOnlyRefusesPublicCallers(t *testing.T) {
 		{"not-an-address", [2]string{}, http.StatusForbidden},
 	}
 	for _, c := range cases {
-		r := httptest.NewRequest("GET", "/v1/version", nil)
+		r := httptest.NewRequest("GET", "/api/v1/version", nil)
 		r.RemoteAddr = c.remote
 		if c.header[0] != "" {
 			r.Header.Set(c.header[0], c.header[1])
@@ -96,7 +96,7 @@ func TestLocalOnlyRefusesPublicCallers(t *testing.T) {
 		}
 	}
 	public := localOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }), func() bool { return false })
-	r := httptest.NewRequest("GET", "/v1/version", nil)
+	r := httptest.NewRequest("GET", "/api/v1/version", nil)
 	r.RemoteAddr = "203.0.113.5:5000"
 	w := httptest.NewRecorder()
 	public.ServeHTTP(w, r)
@@ -143,9 +143,9 @@ func TestRequestBaseFollowsTheClientsAddressInLocalMode(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var got string
 			inner := http.NewServeMux()
-			inner.HandleFunc("GET /v1/files/{sha}/url", func(_ http.ResponseWriter, r *http.Request) { got = linkbase.From(r.Context()) })
+			inner.HandleFunc("GET /api/v1/files/{sha}/url", func(_ http.ResponseWriter, r *http.Request) { got = linkbase.From(r.Context()) })
 			h := requestBase(inner, func() bool { return c.local }, proxies)
-			r := httptest.NewRequest("GET", "/v1/files/x/url", nil)
+			r := httptest.NewRequest("GET", "/api/v1/files/x/url", nil)
 			r.Host, r.RemoteAddr = c.host, c.remote
 			if c.fwdHost != "" {
 				r.Header.Set("X-Forwarded-Host", c.fwdHost)
@@ -154,7 +154,7 @@ func TestRequestBaseFollowsTheClientsAddressInLocalMode(t *testing.T) {
 			if got != c.want {
 				t.Errorf("link base = %q, want %q", got, c.want)
 			}
-			if r.Pattern != "GET /v1/files/{sha}/url" {
+			if r.Pattern != "GET /api/v1/files/{sha}/url" {
 				t.Errorf("route for the request log = %q", r.Pattern)
 			}
 		})

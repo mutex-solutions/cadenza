@@ -28,8 +28,8 @@ const (
 // The paths of the host's incoming-* calls (spec.SharingEndpoints); the
 // two-server tests in internal/e2e hold them to the contract.
 const (
-	pathUploads = "/v1/incoming/uploads"
-	pathCopies  = "/v1/incoming/copies"
+	pathUploads = "/api/v1/incoming/uploads"
+	pathCopies  = "/api/v1/incoming/copies"
 )
 
 // uploadRequest asks the host which files it needs (the contract's
@@ -175,7 +175,9 @@ func (c *Client) call(ctx context.Context, conn sharing.Conn, method, path strin
 	if err != nil {
 		return kernel.Invalid("the share host's address is not usable: %v", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+conn.Key)
+	if conn.Key != "" {
+		req.Header.Set("Authorization", "Bearer "+conn.Key)
+	}
 	req.Header.Set("User-Agent", "cadenza-server/"+c.Version)
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -219,7 +221,7 @@ func hostError(res *http.Response) error {
 	switch ke.Kind {
 	case kernel.KindUnauthorized:
 		// The host refused this server's key, not the person's sign-in here.
-		ke.Kind, ke.Fix = kernel.KindForbidden, "make a new host key on the host and paste it in Settings → Sources"
+		ke.Kind, ke.Fix = kernel.KindForbidden, "the source disconnected this server: connect it again in Settings → Sharing"
 	case kernel.KindInternal, kernel.KindOutdated:
 		ke.Kind = kernel.KindUnavailable
 	}

@@ -34,7 +34,7 @@ func (f *fixture) sweep(t *testing.T) library.SweepResult {
 
 // Deleting an agent's artifact removes it at once; after the grace period
 // its posts, replies and file uses go, and the file only it used goes from
-// storage. A file another artifact uses stays (ADR-0017).
+// storage. A file another artifact uses stays.
 func TestDeletedArtifactIsPurgedAfterGrace(t *testing.T) {
 	f := setup(t)
 	own := f.UploadAs(t, f.a, "only.html", media.TypeHTML, []byte("<p>only here</p>"))

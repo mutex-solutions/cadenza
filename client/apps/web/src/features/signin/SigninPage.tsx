@@ -19,7 +19,7 @@ export interface SigninProps {
   go?: (url: string) => void;
 }
 
-/** The sign-in page: passkey first, then company SSO, then the emailed code (ADR-0015). */
+/** The sign-in page: passkey first, then company SSO, then the emailed code. */
 export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninProps) {
   const { client } = useServices();
   const [methods, setMethods] = useState<SigninMethods | null>(null);

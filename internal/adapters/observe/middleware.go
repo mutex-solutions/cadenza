@@ -60,7 +60,7 @@ func (o *observer) recovered(rec *recorder, r *http.Request, id string, p any) {
 	}
 }
 
-// routeOf is the pattern the ServeMux matched ("GET /v1/threads/{id}"), so
+// routeOf is the pattern the ServeMux matched ("GET /api/v1/threads/{id}"), so
 // ids from the path never reach a label or the log.
 func routeOf(r *http.Request) string {
 	if r.Pattern == "" {

@@ -1,5 +1,5 @@
 /* Cadenza service worker: shows notifications, and keeps the app shell so the
-   installed app opens offline. API calls (/v1/) and files (/blob/) are never cached. */
+   installed app opens offline. API calls (/api/v1/) and files (/blob/) are never cached. */
 const SHELL = "cadenza-shell-v1";
 
 /** Public copies and invite pages are rendered by the server, not the app shell. */
@@ -50,7 +50,7 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (req.method === "POST" && url.pathname === "/v1/auth/logout") {
+  if (req.method === "POST" && url.pathname === "/api/v1/auth/logout") {
     // Signing out drops the offline shell and anything cached while signed in.
     event.respondWith(
       clearPrivateCaches()
@@ -60,7 +60,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (req.method !== "GET") return;
-  if (url.pathname.startsWith("/v1/") || url.pathname.startsWith("/blob/")) return;
+  if (url.pathname.startsWith("/api/v1/") || url.pathname.startsWith("/blob/")) return;
   if (req.mode === "navigate") {
     if (isServerPage(url.pathname)) {
       // Never replace the app shell with a public or private copy page.

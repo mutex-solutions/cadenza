@@ -10,7 +10,7 @@ describe("Settings → Notifications: kinds, private titles and quiet hours", ()
     const saved: NotificationSettings[] = [];
     const { services } = makeServices(
       settingsRoutes({
-        "POST /v1/notifications/settings": (req) => {
+        "POST /api/v1/notifications/settings": (req) => {
           const body = req.body as NotificationSettings;
           saved.push(body);
           return { body };

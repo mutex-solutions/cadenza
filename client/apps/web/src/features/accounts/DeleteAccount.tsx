@@ -58,7 +58,7 @@ export function DeleteAccount({
           <p className="dlg-hint">
             Everything in your account is removed: artifacts, files, devices, permissions and contacts. Agents lose access at once.
           </p>
-          <a className="btn block" href={`${client.baseUrl}/v1/account/export`} download>
+          <a className="btn block" href={`${client.baseUrl}/api/v1/account/export`} download>
             Export everything first
           </a>
           <TextField

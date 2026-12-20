@@ -5,13 +5,13 @@ import LibraryPage from "./LibraryPage.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 
 const routes = {
-  "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }), libItem("t2")]),
-  "POST /v1/artifacts/t1/star": () => ({ body: {} }),
-  "GET /v1/shared": () => ({ body: { items: [] } }),
+  "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }), libItem("t2")]),
+  "POST /api/v1/artifacts/t1/star": () => ({ body: {} }),
+  "GET /api/v1/shared": () => ({ body: { items: [] } }),
 };
 
 function queries(f: ReturnType<typeof makeServices>["f"]) {
-  return f.of("GET", "/v1/library").map((c) => new URL(c.url, "http://x").searchParams);
+  return f.of("GET", "/api/v1/library").map((c) => new URL(c.url, "http://x").searchParams);
 }
 
 beforeEach(() => history.replaceState(null, "", "/"));
@@ -28,7 +28,7 @@ describe("full-page library", () => {
     const from = { id: "o_alex", handle: "alex", name: "Alex Le", server: "c.test" };
     const { services } = makeServices({
       ...routes,
-      "GET /v1/shared": () => ({ body: { items: [{ id: "c1", from, state: "request", kind: "post", created_at: 0, updated_at: 0 }] } }),
+      "GET /api/v1/shared": () => ({ body: { items: [{ id: "c1", from, state: "request", kind: "post", created_at: 0, updated_at: 0 }] } }),
     });
     renderWith(<LibraryPage />, services);
     expect(await screen.findByText(/Alex Le wants to share a post/)).toBeTruthy();
@@ -78,7 +78,7 @@ describe("full-page library", () => {
   it("lists drafts of new canvases in Yours, and opens the editor on them", async () => {
     const draft = { id: "d1", title: "", updated_at: Date.now() };
     const published = { ...draft, id: "d2", title: "Edit of a canvas", artifact_id: "t9" };
-    const { services } = makeServices({ ...routes, "GET /v1/drafts": () => ({ body: { drafts: [draft, published] } }) });
+    const { services } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts: [draft, published] } }) });
     renderWith(<LibraryPage />, services);
     const row = await screen.findByRole("link", { name: "Untitled canvas, Draft · not published" });
     expect(row.getAttribute("href")).toBe("/new/d1");
@@ -88,8 +88,8 @@ describe("full-page library", () => {
   it("shows drafts in Yours when there are no artifacts yet", async () => {
     const draft = { id: "d1", title: "Draft one", updated_at: Date.now() };
     const { services } = makeServices({
-      "GET /v1/library": () => libPage([]),
-      "GET /v1/drafts": () => ({ body: { drafts: [draft] } }),
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/drafts": () => ({ body: { drafts: [draft] } }),
     });
     renderWith(<LibraryPage />, services);
     expect(await screen.findByRole("link", { name: "Draft one, Draft · not published" })).toBeTruthy();
@@ -99,15 +99,15 @@ describe("full-page library", () => {
   it("refetches drafts after a draft changes", async () => {
     let drafts: unknown[] = [];
     const { services, f } = makeServices({
-      "GET /v1/library": () => libPage([]),
-      "GET /v1/drafts": () => ({ body: { drafts } }),
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/drafts": () => ({ body: { drafts } }),
     });
     renderWith(<LibraryPage />, services);
-    await waitFor(() => expect(f.of("GET", "/v1/drafts")).toHaveLength(1));
+    await waitFor(() => expect(f.of("GET", "/api/v1/drafts")).toHaveLength(1));
     drafts = [{ id: "d2", title: "Fresh draft", updated_at: Date.now() }];
     act(() => draftsChanged());
     expect(await screen.findByRole("link", { name: "Fresh draft, Draft · not published" })).toBeTruthy();
-    expect(f.of("GET", "/v1/drafts")).toHaveLength(2);
+    expect(f.of("GET", "/api/v1/drafts")).toHaveLength(2);
   });
 
   it("opens a row's ⋯ menu on right-click", async () => {
@@ -124,16 +124,16 @@ describe("full-page library", () => {
     await screen.findByRole("link", { name: /^Checkout redesign/ });
     fireEvent.click(screen.getByRole("button", { name: "More for Checkout redesign" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Star/ }));
-    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/star")).toHaveLength(1));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/star")).toHaveLength(1));
   });
 
   it("archives a row from its ⋯ menu, and Filter → Archived asks for archived ones only (F-4)", async () => {
-    const { services, f } = makeServices({ ...routes, "POST /v1/threads/t1/status": () => ({ body: {} }) });
+    const { services, f } = makeServices({ ...routes, "POST /api/v1/threads/t1/status": () => ({ body: {} }) });
     renderWith(<LibraryPage />, services);
     await screen.findByRole("link", { name: /^Checkout redesign/ });
     fireEvent.click(screen.getByRole("button", { name: "More for Checkout redesign" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
-    await waitFor(() => expect(f.of("POST", "/v1/threads/t1/status")[0]?.body).toEqual({ status: "archived" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/threads/t1/status")[0]?.body).toEqual({ status: "archived" }));
     fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
     fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: /^Archived/ }));
     await waitFor(() => expect(queries(f).some((q) => q.get("also") === "archived")).toBe(true));
@@ -146,7 +146,7 @@ describe("full-page library", () => {
       shared_url: "https://home.example/s/slug-1",
       groups: { machine: "shared", author: "shared" },
     });
-    const { services } = makeServices({ ...routes, "GET /v1/library": () => libPage([shared]) });
+    const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([shared]) });
     renderWith(<LibraryPage />, services);
     const row = await screen.findByRole("link", { name: /^Onboarding flow/ });
     expect(row.getAttribute("href")).toBe("https://home.example/s/slug-1");
@@ -161,7 +161,7 @@ describe("library rows (U-31 to U-34)", () => {
   it("says what each artifact is, shows a thumbnail, and who can read your own", async () => {
     const { services } = makeServices({
       ...routes,
-      "GET /v1/library": () =>
+      "GET /api/v1/library": () =>
         libPage([
           libItem("t1", { title: "Checkout", template: "ui-change", posts: 2 } as never),
           libItem("t2", {
@@ -185,7 +185,7 @@ describe("library rows (U-31 to U-34)", () => {
 
 describe("empty states (U-39)", () => {
   it("says where artifacts come from when there are none", async () => {
-    const { services } = makeServices({ ...routes, "GET /v1/library": () => libPage([]) });
+    const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([]) });
     renderWith(<LibraryPage />, services);
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
     expect(screen.getByText("cadenza post")).toBeTruthy();

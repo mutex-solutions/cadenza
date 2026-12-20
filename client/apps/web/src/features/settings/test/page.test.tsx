@@ -47,7 +47,7 @@ describe("Settings page", () => {
 
   it("shows a load error from the server", async () => {
     const { services } = makeServices(
-      settingsRoutes({ "GET /v1/grants": () => ({ status: 500, body: { error: { kind: "internal", message: "boom" } } }) }),
+      settingsRoutes({ "GET /api/v1/grants": () => ({ status: 500, body: { error: { kind: "internal", message: "boom" } } }) }),
     );
     renderWith(<SettingsPage params={{}} />, services);
     expect(await screen.findByText("Boom.")).toBeTruthy();
@@ -58,17 +58,17 @@ describe("Settings page", () => {
     let devices = [{ id: "d_0", provider: "expo", name: "Pixel 6a", created_at: 1, last_ok_at: 0 }];
     const { services, f } = makeServices(
       settingsRoutes({
-        "GET /v1/devices": () => ({ body: { devices } }),
-        "GET /v1/push/config": () => ({ body: { providers: ["webpush"], vapid_public_key: "BAEC" } }),
-        "POST /v1/devices": () => {
+        "GET /api/v1/devices": () => ({ body: { devices } }),
+        "GET /api/v1/push/config": () => ({ body: { providers: ["webpush"], vapid_public_key: "BAEC" } }),
+        "POST /api/v1/devices": () => {
           devices = [...devices, { id: "d_1", provider: "webpush", name: "Chrome on Android", created_at: 1, last_ok_at: 0 }];
           return { body: { device_id: "d_1" } };
         },
-        "DELETE /v1/devices/d_1": () => {
+        "DELETE /api/v1/devices/d_1": () => {
           devices = devices.filter((d) => d.id !== "d_1");
           return {};
         },
-        "POST /v1/notifications/test": () => ({}),
+        "POST /api/v1/notifications/test": () => ({}),
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
@@ -81,11 +81,11 @@ describe("Settings page", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Send a test notification" }));
     expect(await screen.findByText(/Sent. It should arrive/)).toBeTruthy();
-    expect(f.of("POST", "/v1/notifications/test")).toHaveLength(1);
+    expect(f.of("POST", "/api/v1/notifications/test")).toHaveLength(1);
 
     fireEvent.click(sw);
     await waitFor(() => expect(sw.getAttribute("aria-checked")).toBe("false"));
-    expect(f.of("DELETE", "/v1/devices/d_1")).toHaveLength(1);
+    expect(f.of("DELETE", "/api/v1/devices/d_1")).toHaveLength(1);
   });
 
   it("removes another device", async () => {
@@ -93,8 +93,8 @@ describe("Settings page", () => {
     let devices = [{ id: "d_9", provider: "expo", name: "Pixel 6a", created_at: 1, last_ok_at: 0 }];
     const { services, f } = makeServices(
       settingsRoutes({
-        "GET /v1/devices": () => ({ body: { devices } }),
-        "DELETE /v1/devices/d_9": () => {
+        "GET /api/v1/devices": () => ({ body: { devices } }),
+        "DELETE /api/v1/devices/d_9": () => {
           devices = [];
           return {};
         },
@@ -102,7 +102,7 @@ describe("Settings page", () => {
     );
     renderWith(<SettingsPage params={{}} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Remove Pixel 6a" }));
-    await waitFor(() => expect(f.of("DELETE", "/v1/devices/d_9")).toHaveLength(1));
+    await waitFor(() => expect(f.of("DELETE", "/api/v1/devices/d_9")).toHaveLength(1));
     expect(await screen.findByText("Pixel 6a no longer gets notifications")).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Remove Pixel 6a" })).toBeNull());
   });

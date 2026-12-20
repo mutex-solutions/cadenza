@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -19,7 +20,12 @@ func (s *Service) RequestDevice(ctx context.Context, name string) (DeviceRequest
 	now := s.clock.Now()
 	d := &DeviceRequest{ID: kernel.NewID("dr"), Code: accessdomain.NewPairingCode(), SecretHash: kernel.HashSecret(secret),
 		Name: deviceName(name), Status: DeviceRequestPending, CreatedAt: now, ExpiresAt: now.Add(DeviceRequestTTL)}
-	err := s.deviceTx(ctx, d.ID, func(r Repo) error { return r.CreateDeviceRequest(ctx, d) })
+	err := s.deviceTx(ctx, d.ID, func(r Repo) error {
+		if err := supersedePending(ctx, r, d.Name, now); err != nil {
+			return err
+		}
+		return r.CreateDeviceRequest(ctx, d)
+	})
 	if err != nil {
 		return DeviceRequestOutput{}, err
 	}
@@ -47,14 +53,13 @@ func (s *Service) PendingDevices(ctx context.Context) (PendingDeviceList, error)
 // the server console.
 func (s *Service) ApproveDevice(ctx context.Context, owner kernel.OwnerID, code string) (TrustedDeviceView, error) {
 	var out TrustedDeviceView
-	err := s.decideDevice(ctx, owner, code, func(r Repo, d *DeviceRequest) error {
+	err := s.decideDevice(ctx, owner, code, func(_ Repo, d *DeviceRequest) error {
+		// The device itself is created when the phone collects the approval
+		// (claimDevice), so approving an attempt the phone already gave up on
+		// leaves no extra device behind.
 		now := s.clock.Now()
-		dev := &TrustedDevice{ID: kernel.NewID("dv"), Owner: owner, Name: d.Name, CreatedAt: now, LastSeenAt: now}
-		if err := r.CreateTrustedDevice(ctx, dev); err != nil {
-			return err
-		}
-		d.Status, d.Owner, d.DeviceID = DeviceRequestApproved, owner, dev.ID
-		out = TrustedDeviceView{ID: dev.ID, Name: dev.Name, CreatedAt: kernel.Millis(now), LastSeenAt: kernel.Millis(now)}
+		d.Status, d.Owner, d.DeviceID = DeviceRequestApproved, owner, kernel.NewID("dv")
+		out = TrustedDeviceView{ID: d.DeviceID, Name: d.Name, CreatedAt: kernel.Millis(now), LastSeenAt: kernel.Millis(now)}
 		return nil
 	})
 	return out, err
@@ -132,6 +137,13 @@ func (s *Service) claimDevice(ctx context.Context, r Repo, d *DeviceRequest) (De
 	case d.Status == DeviceRequestPending:
 		return DevicePollOutput{Status: DevicePending}, "", nil
 	}
+	if d.Expired(now) {
+		return DevicePollOutput{Status: DeviceExpired}, "", nil
+	}
+	dev := &TrustedDevice{ID: d.DeviceID, Owner: d.Owner, Name: d.Name, CreatedAt: now, LastSeenAt: now}
+	if err := r.CreateTrustedDevice(ctx, dev); err != nil {
+		return DevicePollOutput{}, "", err
+	}
 	token := kernel.NewSecret(accessdomain.PrefixWebSession)
 	expires := now.Add(DeviceSessionTTL)
 	ws := &accessdomain.WebSession{TokenHash: kernel.HashSecret(token), Owner: d.Owner, DeviceID: d.DeviceID, CreatedAt: now, ExpiresAt: expires}
@@ -182,4 +194,24 @@ func (s *Service) deviceTx(ctx context.Context, ref string, fn func(Repo) error)
 		_, err = batch.Append(ctx, r, eventlogdomain.Event{Owner: o.ID, Kind: eventlogdomain.EventDeviceChanged, RefID: ref, At: s.clock.Now()})
 		return err
 	})
+}
+
+// supersedePending denies the older pending requests from a device with the
+// same name: a phone that backs out of connecting and tries again replaces its
+// earlier attempt, so the approve list shows one request and one code for it.
+func supersedePending(ctx context.Context, r Repo, name string, now time.Time) error {
+	rows, err := r.ListPendingDeviceRequests(ctx, now)
+	if err != nil {
+		return err
+	}
+	for _, old := range rows {
+		if old.Name != name {
+			continue
+		}
+		old.Status = DeviceRequestDenied
+		if err := r.UpdateDeviceRequest(ctx, &old, DeviceRequestPending); err != nil {
+			return err
+		}
+	}
+	return nil
 }

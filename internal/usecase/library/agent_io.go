@@ -30,8 +30,37 @@ type ShowInput struct {
 	Review bool `json:"review,omitempty" jsonschema:"ask your human to approve this post; wait on the returned question"`
 }
 
-// ReviewQuestion is the text of the review question a post with Review asks.
+// ReviewQuestion is the text of the review question a post with Review asks;
+// ReviewQuestionFor names the version, so the record says what was approved.
 const ReviewQuestion = "Approve this?"
+
+// ReviewQuestionFor is the review question for one version.
+func ReviewQuestionFor(title string, version int) string {
+	if title == "" {
+		return ReviewQuestion
+	}
+	if version > 0 {
+		return "Approve \u201c" + title + "\u201d (version " + itoa(version) + ")?"
+	}
+	return "Approve \u201c" + title + "\u201d?"
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var b [20]byte
+	i := len(b)
+	for n > 0 {
+		i--
+		b[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(b[i:])
+}
+
+// DecisionTemplate is the built-in template a standalone question posts.
+const DecisionTemplate = "decision"
 
 // AttachmentInput is a filled template or a single file.
 type AttachmentInput struct {
@@ -65,6 +94,15 @@ type AskInput struct {
 	// Review makes the question a review: the owner answers with a verdict
 	// (approve or request changes), never a choice.
 	Review bool `json:"review,omitempty" jsonschema:"ask your human to approve; they answer approve or request changes"`
+	// Why, IfYes and IfNo give a standalone question (no PostID) its context:
+	// it is posted as a decision version of its own, so the answer records
+	// what was decided and never shows on other versions.
+	Why   string `json:"why,omitempty" jsonschema:"why you ask: the reason and facts that matter; required without post_id"`
+	IfYes string `json:"if_yes,omitempty" jsonschema:"what you do if your human approves or says yes"`
+	IfNo  string `json:"if_no,omitempty" jsonschema:"what you do if your human asks for changes or says no"`
+	// RequireContext is set by the agent entry points (CLI, MCP, HTTP): a
+	// question without post_id must then carry why/if_yes/if_no.
+	RequireContext bool `json:"-"`
 }
 
 // AskOutput is the question an agent just asked.

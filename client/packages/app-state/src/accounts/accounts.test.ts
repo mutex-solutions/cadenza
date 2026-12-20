@@ -42,12 +42,12 @@ describe("accounts", () => {
     expect(importSummary({ artifacts: 1, files: 3 })).toBe("Added 1 artifact and 3 files");
   });
 
-  /** A fake server: records each request and answers /v1/me with a CSRF value. */
+  /** A fake server: records each request and answers /api/v1/me with a CSRF value. */
   function server(answer: () => Response) {
     const seen: { url: string; init: RequestInit }[] = [];
     const fetch = (async (url: RequestInfo | URL, init: RequestInit = {}) => {
       seen.push({ url: String(url), init });
-      if (String(url).endsWith("/v1/me")) return new Response(JSON.stringify({ owner_id: "o1", csrf: "learned" }), { status: 200 });
+      if (String(url).endsWith("/api/v1/me")) return new Response(JSON.stringify({ owner_id: "o1", csrf: "learned" }), { status: 200 });
       return answer();
     }) as typeof globalThis.fetch;
     return { fetch, seen };
@@ -60,7 +60,7 @@ describe("accounts", () => {
     const file = new Blob(["zip"], { type: "application/zip" });
     await expect(importExport(client, file, "o1")).resolves.toEqual({ artifacts: 2, files: 1 });
     const { url, init } = s.seen.at(-1)!;
-    expect(url).toBe("/v1/account/import?account=o1");
+    expect(url).toBe("/api/v1/account/import?account=o1");
     expect(init.method).toBe("POST");
     expect(init.body).toBe(file);
     expect(init.credentials).toBe("same-origin");
@@ -74,7 +74,7 @@ describe("accounts", () => {
     const client = createClient({ baseUrl: "https://cadenza-api.example.com", fetch: s.fetch, csrf: () => undefined });
     await importExport(client, new Blob(["zip"]), "o1");
     const { url, init } = s.seen.at(-1)!;
-    expect(url).toBe("https://cadenza-api.example.com/v1/account/import?account=o1");
+    expect(url).toBe("https://cadenza-api.example.com/api/v1/account/import?account=o1");
     expect(init.credentials).toBe("include");
     expect((init.headers as Record<string, string>)["X-Cadenza-CSRF"]).toBe("learned");
   });

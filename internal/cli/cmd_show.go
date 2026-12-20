@@ -66,7 +66,7 @@ func waitNext(id string) string {
 // every file first.
 func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInput, []string, func(), error) {
 	noop := func() {}
-	in := spec.ShowInput{Title: media.Redact(f.str("title")), Summary: media.Redact(f.str("summary")), ThreadID: f.str("thread"),
+	in := spec.ShowInput{Title: media.Redact(f.str("title")), Summary: media.Redact(f.str("summary")), ThreadID: a.artifactFlag(f),
 		NewThread: f.bool("new"), Notify: media.Redact(f.str("notify-title"))}
 	if in.Title == "" {
 		return in, nil, noop, kernel.Invalid("--title is required").WithFix(`pass --title "what this is"`)
@@ -232,4 +232,14 @@ func withWarnings(v any, warnings []string) (any, error) {
 	}
 	m["warnings"] = warnings
 	return m, nil
+}
+
+// artifactFlag is --artifact, or the old --thread with a notice.
+func (a *App) artifactFlag(f *flags) string {
+	artifact := f.str("artifact")
+	if artifact == "" && f.str("thread") != "" {
+		a.deprecated("--thread", "--artifact")
+		artifact = f.str("thread")
+	}
+	return artifact
 }

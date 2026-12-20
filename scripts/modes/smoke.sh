@@ -47,7 +47,7 @@ step_pair() {
     sleep 0.2
   done
   [ -n "$code" ] || return 1
-  api "$state" POST /v1/pair/approve "{\"code\":\"$code\",\"name\":\"smoke machine\"}" >/dev/null
+  api "$state" POST /api/v1/pair/approve "{\"code\":\"$code\",\"name\":\"smoke machine\"}" >/dev/null
   wait "$pid"
 }
 
@@ -65,7 +65,7 @@ step_ask() {
 
 step_answer() {
   q=$(json_field question <"$run/ask.json")
-  api "$state" POST "/v1/questions/$q/answer" '{"choice":"Ship"}' >/dev/null
+  api "$state" POST "/api/v1/questions/$q/answer" '{"choice":"Ship"}' >/dev/null
   cli wait "$q" --timeout 20s >"$run/wait.json"
   [ "$(json_field status <"$run/wait.json")" = answered ]
 }
@@ -85,8 +85,8 @@ step_open_ask() {
 
 step_open_allow() {
   own=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["own"]["u1"])' "$state/stack.json")
-  req=$(api "$state" GET /v1/access-requests | python3 -I -c 'import json,sys; r=[x for x in json.load(sys.stdin)["requests"] if x["artifact_id"]==sys.argv[1]]; print(r[0]["id"])' "$own")
-  api "$state" POST "/v1/access-requests/$req/decide" '{"decision":"allow"}' >/dev/null
+  req=$(api "$state" GET /api/v1/access-requests | python3 -I -c 'import json,sys; r=[x for x in json.load(sys.stdin)["requests"] if x["artifact_id"]==sys.argv[1]]; print(r[0]["id"])' "$own")
+  api "$state" POST "/api/v1/access-requests/$req/decide" '{"decision":"allow"}' >/dev/null
   cli open "$own" >"$run/open2.out"
 }
 
@@ -110,7 +110,7 @@ assert hashlib.sha256(open(path, "rb").read()).hexdigest() == f["sha256"], path'
 step_delete() {
   id=$(cat "$run/upload.id")
   [ -n "$id" ] || return 1
-  api "$state" DELETE "/v1/artifacts/$id" >/dev/null
+  api "$state" DELETE "/api/v1/artifacts/$id" >/dev/null
   ! cli open "$id" >"$run/deleted.out" 2>&1
 }
 

@@ -8,6 +8,7 @@ import { useSession } from "../../app/session.tsx";
 import { BackBar } from "../../app/shell/BackBar.tsx";
 import { AccountData, useMe } from "../accounts/AccountSettings.tsx";
 import { PeopleSection, SourcesSection } from "../sharing/index.ts";
+import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
 import { SourcesSettings } from "../sources/SourcesSettings.tsx";
 import { SigninSettings } from "../signin/index.ts";
 import { AboutSection } from "./AboutSection.tsx";
@@ -60,21 +61,33 @@ export default function SettingsPage({ params }: RouteProps) {
         <h1>Settings</h1>
         <ErrorText error={state.error} />
         {!state.loaded && <p className="set-hint loading">Loading…</p>}
+        {/* Two scopes (round 1): what belongs to this browser, then the server this web app comes from. */}
+        <ScopeHeading title="This browser" hint="Kept in this browser; Settings sync can share it with your other devices." />
         <StyleSection />
         <TextSizeSection />
-        <SourcesSection>
-          <SourcesSettings />
-        </SourcesSection>
+        <SettingsSyncSection />
+        <KeyboardSection />
+        <SourcesSettings />
+        <ScopeHeading
+          title={`This server · ${location.host}`}
+          hint="Everything below belongs to this server, for every device that uses it."
+        />
+        <SourcesSection hosted={!version?.hosted_off} />
         {show?.signin && <SigninSettings passkeys={show.passkeys} />}
-        {show?.trustedDevices && <DevicesSection say={notice.say} />}
-        <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
+        <section className="set-section set-group" aria-labelledby="set-clients">
+          <h2 id="set-clients" className="set-lbl">
+            Clients
+          </h2>
+          <p className="set-note set-before">What has access to this server: phones, browsers and CLIs.</p>
+          {show?.trustedDevices && <DevicesSection say={notice.say} />}
+          <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
+        </section>
         {show?.notifications && <NotificationsSection say={notice.say} />}
         <AccessSection store={store} state={state} say={notice.say} />
         <RequestsSection store={store} state={state} say={notice.say} />
         <PeopleSection />
         <DataSection key={imports} say={notice.say} />
         {me && <AccountData me={me} onImported={imported} onDeleted={logout} />}
-        <KeyboardSection />
         {isAdmin(me) && (
           <section className="set-section" aria-labelledby="set-admin">
             <h2 id="set-admin" className="set-lbl">
@@ -97,5 +110,17 @@ export default function SettingsPage({ params }: RouteProps) {
         <Notice message={notice.message} onDone={notice.clear} />
       </div>
     </>
+  );
+}
+
+/** A heading for one scope of Settings: this browser, or this server. */
+function ScopeHeading({ title, hint }: { title: string; hint: string }) {
+  return (
+    <div className="set-scope">
+      <p className="set-scope-title" role="heading" aria-level={2}>
+        {title}
+      </p>
+      <p className="set-scope-hint">{hint}</p>
+    </div>
   );
 }

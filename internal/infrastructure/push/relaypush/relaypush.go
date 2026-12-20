@@ -1,5 +1,5 @@
 // Package relaypush sends notifications to the official iOS and Android apps
-// through the Cadenza push relay (ADR-0016). It implements notify.Sender for
+// through the Cadenza push relay. It implements notify.Sender for
 // the "relay" provider. What it sends carries no content: the kind of
 // notification, the artifact's id and the badge count (protocol.go).
 package relaypush

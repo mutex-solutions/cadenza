@@ -26,10 +26,10 @@ describe("format", () => {
     expect(clock(65_400)).toBe("1:05");
   });
   it("names posts without doubling Round", () => {
-    expect(postLabel(2, "layout")).toBe("Round 2 · layout");
-    expect(postLabel(2, "Round 2: layout")).toBe("Round 2: layout");
+    expect(postLabel(2, "layout")).toBe("Version 2 · layout");
+    expect(postLabel(2, "Version 2: layout")).toBe("Version 2: layout");
     expect(postLabel(3, "round 3 fixes")).toBe("round 3 fixes");
-    expect(postLabel(4, "Roundup of changes")).toBe("Round 4 · Roundup of changes");
-    expect(postLabel(5, "  ")).toBe("Round 5");
+    expect(postLabel(4, "Roundup of changes")).toBe("Version 4 · Roundup of changes");
+    expect(postLabel(5, "  ")).toBe("Version 5");
   });
 });

@@ -106,7 +106,7 @@ describe("service worker", () => {
 
   it("never touches API calls or file downloads", () => {
     const { handlers } = load();
-    for (const path of ["/v1/threads", "/blob/abc"]) {
+    for (const path of ["/api/v1/threads", "/blob/abc"]) {
       const e = event({ request: { method: "GET", url: `https://cz.test${path}`, mode: "cors" } });
       handlers.fetch(e);
       expect(e.responded).toBeUndefined();
@@ -165,7 +165,7 @@ describe("service worker", () => {
   it("clears private caches on sign-out and on a clear message", async () => {
     const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
     const { handlers, caches } = load({ fetchImpl });
-    const e = event({ request: { method: "POST", url: "https://cz.test/v1/auth/logout", mode: "cors" } });
+    const e = event({ request: { method: "POST", url: "https://cz.test/api/v1/auth/logout", mode: "cors" } });
     handlers.fetch(e);
     await e.responded;
     expect(caches.delete).toHaveBeenCalledWith("cadenza-shell-v1");

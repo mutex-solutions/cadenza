@@ -144,7 +144,7 @@ type SecurityLog struct {
 	Entries []SecurityEntryView `json:"entries"`
 }
 
-// SigninSettings are the server's sign-in choices (ADR-0015 §2).
+// SigninSettings are the server's sign-in choices.
 type SigninSettings struct {
 	Passkey   bool             `json:"passkey"`
 	EmailLink bool             `json:"email_link"`

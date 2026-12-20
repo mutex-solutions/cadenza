@@ -33,7 +33,7 @@ func TestWaitRetriesTransientPollErrors(t *testing.T) {
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
 	var calls atomic.Int32
-	f.handle("GET /v1/questions/q_1/wait", func(w http.ResponseWriter, r *http.Request) {
+	f.handle("GET /api/v1/questions/q_1/wait", func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {
 			writeFakeError(w, http.StatusServiceUnavailable, "unavailable", "server restarting", "")
 			return
@@ -42,7 +42,7 @@ func TestWaitRetriesTransientPollErrors(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered,
 			Answer: &spec.Response{ID: "r_1", Kind: spec.ReplyAnswer, Text: "ship it"}})
 	})
-	f.answer("POST /v1/responses/ack", map[string]bool{"ok": true})
+	f.answer("POST /api/v1/responses/ack", map[string]bool{"ok": true})
 
 	out, errOut, code := h.run("wait", "q_1", "--timeout", "10s")
 	if code != spec.ExitAnswered || !strings.Contains(out, "ship it") {
@@ -61,12 +61,12 @@ func TestWaitStopsAfterConsecutiveFailures(t *testing.T) {
 	h := newCLIHarness(t)
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
-	f.refuse("GET /v1/questions/q_1/wait", http.StatusServiceUnavailable, "unavailable", "server down", "")
+	f.refuse("GET /api/v1/questions/q_1/wait", http.StatusServiceUnavailable, "unavailable", "server down", "")
 	_, errOut, code := h.run("wait", "q_1", "--timeout", "10m")
 	if code != spec.ExitUnreachable {
 		t.Fatalf("exit %d %s", code, errOut)
 	}
-	if got := f.called("GET /v1/questions/q_1/wait"); got != waitMaxFailures {
+	if got := f.called("GET /api/v1/questions/q_1/wait"); got != waitMaxFailures {
 		t.Fatalf("calls %d, want %d", got, waitMaxFailures)
 	}
 	if len(h.sleeps) != waitMaxFailures-1 {
@@ -82,10 +82,10 @@ func TestWaitDoesNotRetryPermanentErrors(t *testing.T) {
 	h := newCLIHarness(t)
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
-	f.refuse("GET /v1/questions/q_missing/wait", http.StatusNotFound, "not_found", "question q_missing not found", "check the id")
+	f.refuse("GET /api/v1/questions/q_missing/wait", http.StatusNotFound, "not_found", "question q_missing not found", "check the id")
 	_, errOut, code := h.run("wait", "q_missing", "--timeout", "10s")
-	if code != spec.ExitError || !strings.Contains(errOut, "not_found") || f.called("GET /v1/questions/q_missing/wait") != 1 || len(h.sleeps) != 0 {
-		t.Fatalf("permanent error retried: exit %d calls %d sleeps %v %s", code, f.called("GET /v1/questions/q_missing/wait"), h.sleeps, errOut)
+	if code != spec.ExitError || !strings.Contains(errOut, "not_found") || f.called("GET /api/v1/questions/q_missing/wait") != 1 || len(h.sleeps) != 0 {
+		t.Fatalf("permanent error retried: exit %d calls %d sleeps %v %s", code, f.called("GET /api/v1/questions/q_missing/wait"), h.sleeps, errOut)
 	}
 }
 
@@ -94,13 +94,13 @@ func TestWaitDoesNotRetryNonJSON404(t *testing.T) {
 	h := newCLIHarness(t)
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
-	f.handle("GET /v1/questions/q_1/wait", func(w http.ResponseWriter, r *http.Request) {
+	f.handle("GET /api/v1/questions/q_1/wait", func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	})
 	_, errOut, code := h.run("wait", "q_1", "--timeout", "10s")
-	if code != spec.ExitError || f.called("GET /v1/questions/q_1/wait") != 1 || len(h.sleeps) != 0 ||
+	if code != spec.ExitError || f.called("GET /api/v1/questions/q_1/wait") != 1 || len(h.sleeps) != 0 ||
 		!strings.Contains(errOut, "not a Cadenza error") {
-		t.Fatalf("non-JSON 404: exit %d calls %d sleeps %v %s", code, f.called("GET /v1/questions/q_1/wait"), h.sleeps, errOut)
+		t.Fatalf("non-JSON 404: exit %d calls %d sleeps %v %s", code, f.called("GET /api/v1/questions/q_1/wait"), h.sleeps, errOut)
 	}
 }
 
@@ -109,11 +109,11 @@ func TestOpenWaitRetriesTransientPollErrors(t *testing.T) {
 	h := newCLIHarness(t)
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
-	path := "/v1/artifacts/" + openID
+	path := "/api/v1/artifacts/" + openID
 	f.refuse("GET "+path, http.StatusForbidden, "forbidden", "not readable", "ask")
 	f.answer("POST "+path+"/request", spec.OpenRequestOutput{Status: spec.OpenWaiting, RequestID: "ar_1"})
 	var calls atomic.Int32
-	f.handle("GET /v1/access-requests/ar_1/wait", func(w http.ResponseWriter, r *http.Request) {
+	f.handle("GET /api/v1/access-requests/ar_1/wait", func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {
 			writeFakeError(w, http.StatusServiceUnavailable, "unavailable", "restarting", "")
 			return
@@ -149,7 +149,7 @@ func TestNewAppSetsHTTPTimeout(t *testing.T) {
 // JSON calls carry a per-call deadline; file transfers carry none.
 func TestJSONCallsHaveDeadlineButFileTransfersDoNot(t *testing.T) {
 	rt := &deadlineRecorder{body: "{}"}
-	app := &App{HTTP: &http.Client{Transport: rt}, Version: "0.1.0", Sleep: func(context.Context, time.Duration) error { return nil }}
+	app := &App{JSON: true, HTTP: &http.Client{Transport: rt}, Version: "0.1.0", Sleep: func(context.Context, time.Duration) error { return nil }}
 	var v spec.Version
 	if err := app.do(context.Background(), "https://cadenza.test", "version", nil, nil, "", nil, &v); err != nil {
 		t.Fatal(err)

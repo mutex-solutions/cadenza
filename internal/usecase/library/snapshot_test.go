@@ -14,7 +14,7 @@ func TestSnapshotIsTheLatestVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", Summary: "two", RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
+	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", Summary: "two", ThreadID: first.ThreadID, RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
 		t.Fatal(err)
 	}
 	snap, err := f.Library.Snapshot(ctx, f.owner, first.ThreadID, 0)
@@ -39,7 +39,7 @@ func TestSnapshotSelectsRequestedVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", Summary: "two", RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
+	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", Summary: "two", ThreadID: first.ThreadID, RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
 		t.Fatal(err)
 	}
 	snap, err := f.Library.Snapshot(ctx, f.owner, first.ThreadID, 1)
@@ -152,5 +152,20 @@ func TestAgentSnapshotChecksPermission(t *testing.T) {
 	}
 	if _, err := f.Library.AgentSnapshot(ctx, f.a, "t_missing"); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("missing: %v", err)
+	}
+}
+
+// A decision artifact (a question asked on its own) shares as its decision:
+// what, why and what happens either way.
+func TestSnapshotOfADecisionArtifactIsTheDecision(t *testing.T) {
+	f := setup(t)
+	q, err := f.Library.Ask(ctx, f.a, library.AskInput{Text: "Delete the old logs?", Why: "the disk is 95% full",
+		IfYes: "I delete logs older than 30 days", IfNo: "I leave them", RetryID: "d1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := f.Library.Snapshot(ctx, f.owner, q.ThreadID, 0)
+	if err != nil || snap.Version != 1 {
+		t.Fatalf("decision snapshot %+v %v", snap, err)
 	}
 }

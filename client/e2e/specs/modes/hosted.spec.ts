@@ -19,7 +19,7 @@ test("the signed-in web app on its own host talks to the API host", async ({ app
 });
 
 // The API's CSRF cookie is out of the web host's reach, so the app learns
-// the value from /v1/me and sends it with each change.
+// the value from /api/v1/me and sends it with each change.
 test("the signed-in web app on its own host makes changes", async ({ app, page }) => {
   await app.open("a2");
   const ask = page.getByRole("region", { name: "Claude Code wants your OK" });

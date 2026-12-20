@@ -250,7 +250,18 @@ export default function ArtifactPage({ id }: { id: string }) {
         )}
         <OpenInCadenza origin={source?.url} path={artifactPath(id)} />
         {t.kind !== "canvas" && <RoundTabs posts={view.posts} round={round} onRound={setRound} />}
-        <RequestCards view={view} access={access} agent={agent} keys={!dialog} notify={notify} />
+        <RequestCards
+          view={view}
+          postId={view.posts[round]?.id}
+          onShowPost={(id) => {
+            const i = view.posts.findIndex((p) => p.id === id);
+            if (i >= 0) setRound(i);
+          }}
+          access={access}
+          agent={agent}
+          keys={!dialog}
+          notify={notify}
+        />
         <ArtifactBody
           title={t.title}
           posts={view.posts}

@@ -1,6 +1,6 @@
 # @cadenza/keys
 
-The keyboard registry (ADR-0009): every action's keys, the `?` help list,
+The keyboard registry: every action's keys, the `?` help list,
 and matching a key event to an action. No workspace imports, no DOM types
 beyond a key-event shape.
 

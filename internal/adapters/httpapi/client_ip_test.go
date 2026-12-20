@@ -23,7 +23,7 @@ func TestClientIP(t *testing.T) {
 		{"no header", "10.1.2.3:4000", "", proxies, "10.1.2.3"},
 	}
 	for _, c := range cases {
-		r := httptest.NewRequest("POST", "/v1/login", nil)
+		r := httptest.NewRequest("POST", "/api/v1/login", nil)
 		r.RemoteAddr = c.remote
 		if c.xff != "" {
 			r.Header.Set("X-Forwarded-For", c.xff)

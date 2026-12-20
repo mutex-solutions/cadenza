@@ -48,6 +48,7 @@ describe("route registry", () => {
       "report-counter",
       "open-link",
       "shared",
+      "connect",
       "admin",
       "source-artifact",
       "source-edit",

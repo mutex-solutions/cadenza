@@ -55,7 +55,7 @@ export async function postArtifact(machines: Record<MachineName, Machine>, seed:
   const out = await m.json<PostOutput>(s, seed.review ? [...args, "--review"] : args);
   if (seed.ask) {
     const choices = seed.ask.choices.flatMap((c) => ["--choice", c]);
-    const asked = await m.json<{ question: string }>(s, ["ask", seed.ask.text, ...choices, "--thread", out.thread, "--about", out.post]);
+    const asked = await m.json<{ question: string }>(s, ["ask", seed.ask.text, ...choices, "--artifact", out.thread, "--about", out.post]);
     out.question ??= asked.question;
   }
   if (seed.done) await m.json(s, ["done", "--thread", out.thread, "--summary", "Ready for your review"]);

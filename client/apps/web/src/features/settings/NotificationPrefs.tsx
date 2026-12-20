@@ -1,4 +1,4 @@
-/** Settings → Notifications: which kinds notify, private titles and quiet hours (ADR-0016). */
+/** Settings → Notifications: which kinds notify, private titles and quiet hours. */
 import { useCallback, useEffect, useState } from "react";
 import { KIND_SWITCHES, quietLine, settingsToast, withQuietHours } from "@cadenza/app-state";
 import type { NotificationSettings } from "@cadenza/app-transport/api";

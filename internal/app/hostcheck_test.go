@@ -22,7 +22,7 @@ func TestHostCheckRefusesRebinding(t *testing.T) {
 		"":                                 http.StatusMisdirectedRequest,
 	}
 	for host, want := range cases {
-		r := httptest.NewRequest(http.MethodGet, "/v1/version", nil)
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/version", nil)
 		r.Host = host
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)

@@ -1,6 +1,6 @@
 package spec
 
-// Server modes (R34, R35, ADR-0011).
+// Server modes (R34, R35).
 const (
 	// ModeLocal: one person's space, no accounts beyond the owner, reachable
 	// only from this computer and your network.
@@ -223,9 +223,9 @@ type AdminLog struct {
 	Items []AdminAction `json:"items"`
 }
 
-// ImportQuery is the query string of POST /v1/account/import.
+// ImportQuery is the query string of POST /api/v1/account/import.
 type ImportQuery struct {
-	// Account is the id (owner_id from /v1/me) of the account the import is
+	// Account is the id (owner_id from /api/v1/me) of the account the import is
 	// meant for. When it names another account than the caller's, the import
 	// is refused and nothing changes: the session changed after the file was
 	// chosen, for example by signing in as someone else in another tab.

@@ -1,6 +1,6 @@
 # Cadenza web app image (ghcr.io/mutex-solutions/cadenza-web): the web app
-# alone, for running it on its own origin apart from the API (ADR-0020,
-# split). Build from the repository root:
+# alone, for running it on its own origin apart from the API (split).
+# Build from the repository root:
 #   docker build -f web.Dockerfile -t cadenza-web .
 # Run with CADENZA_API_URL set (deploy/hosted/README.md lists every setting):
 #   docker run -p 8080:8080 -e CADENZA_API_URL=https://cadenza-api.example.com cadenza-web

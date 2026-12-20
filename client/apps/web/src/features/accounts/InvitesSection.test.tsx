@@ -15,13 +15,13 @@ const pending = {
 function setup(emailed: boolean) {
   let invites = [pending];
   return makeServices({
-    "GET /v1/invites": () => ({ body: { invites } }),
-    "POST /v1/invites": (c) => {
+    "GET /api/v1/invites": () => ({ body: { invites } }),
+    "POST /api/v1/invites": (c) => {
       const b = c.body as { email: string; role: string };
       invites = [{ ...pending, id: "iv_2", email: b.email, role: b.role }];
       return { body: { ...pending, id: "iv_2", email: b.email, role: b.role, link: "https://cadenza.test/invite/cz_inv_x", emailed } };
     },
-    "DELETE /v1/invites/iv_1": () => {
+    "DELETE /api/v1/invites/iv_1": () => {
       invites = [];
       return { body: {} };
     },
@@ -36,7 +36,7 @@ describe("Admin → Invites", () => {
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "admin" } });
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
     expect(await screen.findByText(/Email is off on this server: send this link yourself/)).toBeTruthy();
-    expect(f.of("POST", "/v1/invites")[0]?.body).toEqual({ email: "mai@acme.dev", role: "admin" });
+    expect(f.of("POST", "/api/v1/invites")[0]?.body).toEqual({ email: "mai@acme.dev", role: "admin" });
   });
 
   it("keeps the replacement link available when email is off", async () => {
@@ -48,25 +48,25 @@ describe("Admin → Invites", () => {
 
   it("revokes before resending: a failed replacement says the old link is gone, and leaves no two live links", async () => {
     const { services, f } = makeServices({
-      "GET /v1/invites": () => ({ body: { invites: [pending] } }),
-      "DELETE /v1/invites/iv_1": () => ({ body: {} }),
-      "POST /v1/invites": () => ({ status: 409, body: { error: { kind: "conflict", message: "daily limit" } } }),
+      "GET /api/v1/invites": () => ({ body: { invites: [pending] } }),
+      "DELETE /api/v1/invites/iv_1": () => ({ body: {} }),
+      "POST /api/v1/invites": () => ({ status: 409, body: { error: { kind: "conflict", message: "daily limit" } } }),
     });
     renderWith(<InvitesSection owner />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/revoked, but a new one couldn't be made/);
-    expect(f.of("DELETE", "/v1/invites/iv_1")).toHaveLength(1);
+    expect(f.of("DELETE", "/api/v1/invites/iv_1")).toHaveLength(1);
   });
 
   it("makes no new invite when the old one was already accepted or revoked", async () => {
     const { services, f } = makeServices({
-      "GET /v1/invites": () => ({ body: { invites: [pending] } }),
-      "DELETE /v1/invites/iv_1": () => ({ status: 404, body: { error: { kind: "not_found", message: "no open invite" } } }),
+      "GET /api/v1/invites": () => ({ body: { invites: [pending] } }),
+      "DELETE /api/v1/invites/iv_1": () => ({ status: 404, body: { error: { kind: "not_found", message: "no open invite" } } }),
     });
     renderWith(<InvitesSection owner />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(f.of("POST", "/v1/invites")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/invites")).toHaveLength(0);
   });
 
   it("offers an admin who isn't the owner neither the Admin role nor an admin's invite", async () => {
@@ -83,7 +83,7 @@ describe("Admin → Invites", () => {
     renderWith(<InvitesSection owner />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Revoke the invite to bo@acme.dev" }));
     expect(await screen.findByText("Revoked the invite to bo@acme.dev")).toBeTruthy();
-    expect(f.of("DELETE", "/v1/invites/iv_1")).toHaveLength(1);
+    expect(f.of("DELETE", "/api/v1/invites/iv_1")).toHaveLength(1);
     await waitFor(() => expect(screen.getByText(/No pending invites/)).toBeTruthy());
   });
 
@@ -92,7 +92,7 @@ describe("Admin → Invites", () => {
     renderWith(<InvitesSection owner />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
     expect(await screen.findByText("Sent a new invite to bo@acme.dev")).toBeTruthy();
-    expect(f.of("DELETE", "/v1/invites/iv_1")).toHaveLength(1);
-    expect(f.of("POST", "/v1/invites")[0]?.body).toEqual({ email: "bo@acme.dev", role: "admin" });
+    expect(f.of("DELETE", "/api/v1/invites/iv_1")).toHaveLength(1);
+    expect(f.of("POST", "/api/v1/invites")[0]?.body).toEqual({ email: "bo@acme.dev", role: "admin" });
   });
 });

@@ -21,9 +21,9 @@ type uploadServer struct {
 func newUploadServer(t *testing.T) uploadServer {
 	t.Helper()
 	h, owner, agent, _ := libraryHarness(t)
-	h.mustCall(t, "POST", "/v1/access/level", owner, spec.AccessLevelInput{Level: spec.LevelEverything}, nil)
+	h.mustCall(t, "POST", "/api/v1/access/level", owner, spec.AccessLevelInput{Level: spec.LevelEverything}, nil)
 	var machines spec.MachineList
-	h.mustCall(t, "GET", "/v1/machines", owner, nil, &machines)
+	h.mustCall(t, "GET", "/api/v1/machines", owner, nil, &machines)
 	if len(machines.Machines) == 0 {
 		t.Fatal("no machine paired")
 	}
@@ -37,17 +37,17 @@ func newUploadServer(t *testing.T) uploadServer {
 func TestUploadOwnerOnlyAudienceOverHTTP(t *testing.T) {
 	s := newUploadServer(t)
 	var up spec.PublishOutput
-	s.h.mustCall(t, "POST", "/v1/artifacts/uploads", s.owner, spec.UploadArtifactInput{Files: []media.FileRef{s.pdf},
+	s.h.mustCall(t, "POST", "/api/v1/artifacts/uploads", s.owner, spec.UploadArtifactInput{Files: []media.FileRef{s.pdf},
 		Rule: spec.RuleOwnerOnly}, &up)
 	if up.Rule != spec.RuleOwnerOnly || up.Hidden || up.MachineID != "" {
 		t.Fatalf("upload output does not echo the applied audience: %+v", up)
 	}
 	var acc spec.ArtifactAccess
-	s.h.mustCall(t, "GET", "/v1/artifacts/"+up.ArtifactID+"/access", s.owner, nil, &acc)
+	s.h.mustCall(t, "GET", "/api/v1/artifacts/"+up.ArtifactID+"/access", s.owner, nil, &acc)
 	if acc.Rule != spec.RuleOwnerOnly || acc.Hidden {
 		t.Fatalf("only-you upload access %+v", acc)
 	}
-	if code, _ := s.h.call(t, "GET", "/v1/artifacts/"+up.ArtifactID, s.agent, nil, nil); code != http.StatusForbidden {
+	if code, _ := s.h.call(t, "GET", "/api/v1/artifacts/"+up.ArtifactID, s.agent, nil, nil); code != http.StatusForbidden {
 		t.Fatalf("level 4 read an Only you upload: %d", code)
 	}
 }
@@ -56,17 +56,17 @@ func TestUploadOwnerOnlyAudienceOverHTTP(t *testing.T) {
 func TestUploadMachineAndHiddenAudienceOverHTTP(t *testing.T) {
 	s := newUploadServer(t)
 	var up spec.PublishOutput
-	s.h.mustCall(t, "POST", "/v1/artifacts/uploads", s.owner, spec.UploadArtifactInput{Files: []media.FileRef{s.pdf},
+	s.h.mustCall(t, "POST", "/api/v1/artifacts/uploads", s.owner, spec.UploadArtifactInput{Files: []media.FileRef{s.pdf},
 		Rule: spec.RuleMachine, MachineID: s.machines.Machines[0].ID, Hidden: true}, &up)
 	if up.Rule != spec.RuleMachine || up.MachineID != s.machines.Machines[0].ID || !up.Hidden {
 		t.Fatalf("upload output does not echo the machine audience: %+v", up)
 	}
 	var acc spec.ArtifactAccess
-	s.h.mustCall(t, "GET", "/v1/artifacts/"+up.ArtifactID+"/access", s.owner, nil, &acc)
+	s.h.mustCall(t, "GET", "/api/v1/artifacts/"+up.ArtifactID+"/access", s.owner, nil, &acc)
 	if acc.Rule != spec.RuleMachine || acc.MachineID != s.machines.Machines[0].ID || !acc.Hidden {
 		t.Fatalf("machine upload access %+v", acc)
 	}
-	if code, _ := s.h.call(t, "GET", "/v1/artifacts/"+up.ArtifactID, s.agent, nil, nil); code != http.StatusOK {
+	if code, _ := s.h.call(t, "GET", "/api/v1/artifacts/"+up.ArtifactID, s.agent, nil, nil); code != http.StatusOK {
 		t.Fatalf("the chosen machine cannot read the upload: %d", code)
 	}
 }
@@ -75,7 +75,7 @@ func TestUploadMachineAndHiddenAudienceOverHTTP(t *testing.T) {
 func TestUploadDefaultAudienceOverHTTP(t *testing.T) {
 	s := newUploadServer(t)
 	var up spec.PublishOutput
-	s.h.mustCall(t, "POST", "/v1/artifacts/uploads", s.owner, spec.UploadArtifactInput{Files: []media.FileRef{s.pdf}}, &up)
+	s.h.mustCall(t, "POST", "/api/v1/artifacts/uploads", s.owner, spec.UploadArtifactInput{Files: []media.FileRef{s.pdf}}, &up)
 	if up.Rule != spec.RuleFollow || up.Hidden {
 		t.Fatalf("default upload audience %+v", up)
 	}
@@ -86,7 +86,7 @@ func TestUploadDefaultAudienceOverHTTP(t *testing.T) {
 func TestUploadRefusesBadAudienceOverHTTP(t *testing.T) {
 	s := newUploadServer(t)
 	var before spec.LibraryPage
-	s.h.mustCall(t, "GET", "/v1/library", s.owner, nil, &before)
+	s.h.mustCall(t, "GET", "/api/v1/library", s.owner, nil, &before)
 	bad := []struct {
 		in   spec.UploadArtifactInput
 		want int
@@ -95,13 +95,13 @@ func TestUploadRefusesBadAudienceOverHTTP(t *testing.T) {
 		{spec.UploadArtifactInput{Files: []media.FileRef{s.pdf}, Rule: spec.RuleMachine, MachineID: "m_missing"}, http.StatusNotFound},
 	}
 	for _, c := range bad {
-		code, e := s.h.call(t, "POST", "/v1/artifacts/uploads", s.owner, c.in, nil)
+		code, e := s.h.call(t, "POST", "/api/v1/artifacts/uploads", s.owner, c.in, nil)
 		if code != c.want {
 			t.Errorf("invalid audience %+v: %d %+v, want %d", c.in, code, e, c.want)
 		}
 	}
 	var after spec.LibraryPage
-	s.h.mustCall(t, "GET", "/v1/library", s.owner, nil, &after)
+	s.h.mustCall(t, "GET", "/api/v1/library", s.owner, nil, &after)
 	if after.Counts.Total != before.Counts.Total {
 		t.Fatalf("a refused audience made an artifact: %d, want %d", after.Counts.Total, before.Counts.Total)
 	}
@@ -112,9 +112,9 @@ func TestUploadRetryConflictNamesArtifactOverHTTP(t *testing.T) {
 	s := newUploadServer(t)
 	in := spec.UploadArtifactInput{Files: []media.FileRef{s.pdf}, RetryID: "conflict", Rule: spec.RuleOwnerOnly}
 	var up spec.PublishOutput
-	s.h.mustCall(t, "POST", "/v1/artifacts/uploads", s.owner, in, &up)
+	s.h.mustCall(t, "POST", "/api/v1/artifacts/uploads", s.owner, in, &up)
 	in.Rule = spec.RuleAllAgents
-	code, e := s.h.call(t, "POST", "/v1/artifacts/uploads", s.owner, in, nil)
+	code, e := s.h.call(t, "POST", "/api/v1/artifacts/uploads", s.owner, in, nil)
 	if code != http.StatusConflict || e.ArtifactID != up.ArtifactID {
 		t.Fatalf("conflict: %d %+v, want conflict naming %s", code, e, up.ArtifactID)
 	}

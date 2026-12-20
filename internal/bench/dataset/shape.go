@@ -18,7 +18,7 @@ type Shape struct {
 	Seed               uint64 `json:"seed"`
 }
 
-// Standard is the library the budgets are measured on (ADR-0018).
+// Standard is the library the budgets are measured on.
 func Standard() Shape {
 	return Shape{Artifacts: 10000, Machines: 20, SessionsPerMachine: 25, Seed: 1}
 }

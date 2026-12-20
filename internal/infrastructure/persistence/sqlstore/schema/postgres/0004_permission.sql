@@ -1,4 +1,4 @@
--- Who can read what (ADR-0001): the access level, each artifact's rule and
+-- Who can read what: the access level, each artifact's rule and
 -- Hidden flag, grants, access requests and mutes; plus who made each thread
 -- and which files belong to it, which the checks need. Keep in step with
 -- schema/sqlite/0004_permission.sql.
@@ -8,7 +8,7 @@
 ALTER TABLE agent_sessions DROP CONSTRAINT agent_sessions_machine_id_agent_external_id_key;
 CREATE UNIQUE INDEX agent_sessions_live ON agent_sessions (machine_id, agent, external_id) WHERE revoked_at IS NULL;
 
--- Who made the thread: an agent, or (from v0.2) the owner (ADR-0002).
+-- Who made the thread: an agent, or (from v0.2) the owner.
 ALTER TABLE threads ADD COLUMN author TEXT NOT NULL DEFAULT 'agent';
 
 CREATE TABLE access_levels (

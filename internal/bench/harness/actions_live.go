@@ -25,13 +25,13 @@ func liveActions() []Action {
 // the time from the owner sending the answer to the agent having it.
 func answerToWait(ctx context.Context, w *World, i int) (time.Duration, error) {
 	var q spec.AskOutput
-	if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/v1/questions", Token: w.probe.key, Body: w.askInput(w.fixtureFor(i).id)}, &q); err != nil {
+	if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/api/v1/questions", Token: w.probe.key, Body: w.askAbout(w.fixtureFor(i), i)}, &q); err != nil {
 		return 0, err
 	}
 	done := make(chan error, 1)
 	go func() {
 		var out spec.WaitOutput
-		_, err := w.c.Do(ctx, Call{Method: "GET", Path: "/v1/questions/" + q.QuestionID + "/wait?timeout=30", Token: w.probe.key}, &out)
+		_, err := w.c.Do(ctx, Call{Method: "GET", Path: "/api/v1/questions/" + q.QuestionID + "/wait?timeout=30", Token: w.probe.key}, &out)
 		if err == nil && out.Status != spec.QuestionAnswered {
 			err = fmt.Errorf("wait returned %q", out.Status)
 		}
@@ -39,7 +39,7 @@ func answerToWait(ctx context.Context, w *World, i int) (time.Duration, error) {
 	}()
 	time.Sleep(parkDelay)
 	began := time.Now()
-	call := Call{Method: "POST", Path: "/v1/questions/" + q.QuestionID + "/answer", Token: w.owner, Body: spec.AnswerInput{Choice: "a"}}
+	call := Call{Method: "POST", Path: "/api/v1/questions/" + q.QuestionID + "/answer", Token: w.owner, Body: spec.AnswerInput{Choice: "a"}}
 	if _, err := w.c.Do(ctx, call, nil); err != nil {
 		return 0, err
 	}
@@ -57,7 +57,7 @@ func postToStream(ctx context.Context, w *World, i int) (time.Duration, error) {
 	f := w.fixtureFor(i)
 	began := time.Now()
 	var out spec.ShowOutput
-	if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/v1/posts", Token: w.probe.key, Body: w.postInput("Live round", f.id)}, &out); err != nil {
+	if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/api/v1/posts", Token: w.probe.key, Body: w.postInput("Live round", f.id)}, &out); err != nil {
 		return 0, err
 	}
 	seen, err := s.await(ctx, out.PostID)

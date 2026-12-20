@@ -46,7 +46,7 @@ const (
 // notifications can tell the person (R53).
 const EventDeviceSignedIn = "device.signed_in"
 
-// Sharing events that notify (ADR-0016). Share requests from people you
+// Sharing events that notify. Share requests from people you
 // haven't accepted never notify (R62), so they are not here.
 const (
 	EventCopyShared       = "copy.shared"       // an accepted contact shared something with you (R39)

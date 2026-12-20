@@ -36,7 +36,7 @@ func TestResponseFilesRejectUnsafeIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := fileServer(t, map[string]string{"/file": "content"})
-	a := &App{Cwd: cwd, HTTP: http.DefaultClient}
+	a := &App{JSON: true, Cwd: cwd, HTTP: http.DefaultClient}
 	for _, id := range []string{"../../..", "..", "a/b", `a\b`, "", "r.with.dot"} {
 		r := &spec.Response{ID: id, Files: []spec.ResponseFile{{FileRef: media.FileRef{Name: ".bashrc"}, URL: srv.URL + "/file"}}}
 		if err := a.saveResponseFiles(context.Background(), r); err == nil {
@@ -59,7 +59,7 @@ func TestResponseFilesRejectUnsafeIDs(t *testing.T) {
 // Artifact ids get the same safe folder check as response ids.
 func TestArtifactDirRejectsUnsafeIDs(t *testing.T) {
 	cwd := t.TempDir()
-	a := &App{Cwd: cwd}
+	a := &App{JSON: true, Cwd: cwd}
 	for _, id := range []string{"../../..", "..", "a/b", `a\b`, "", "t.with.dot"} {
 		if _, err := a.artifactDir(id); err == nil {
 			t.Errorf("artifact id %q was accepted", id)
@@ -84,7 +84,7 @@ func TestResponseFilesRefuseSymlinkedFolders(t *testing.T) {
 				t.Skipf("symlinks unavailable: %v", err)
 			}
 			srv := fileServer(t, map[string]string{"/file": "content"})
-			a := &App{Cwd: cwd, HTTP: http.DefaultClient}
+			a := &App{JSON: true, Cwd: cwd, HTTP: http.DefaultClient}
 			r := &spec.Response{ID: "r_x", Files: []spec.ResponseFile{{FileRef: media.FileRef{Name: ".bashrc"}, URL: srv.URL + "/file"}}}
 			if err := a.saveResponseFiles(context.Background(), r); err == nil {
 				t.Fatalf("symlink %s was followed", name)
@@ -112,7 +112,7 @@ func TestResponseFilesRefuseSymlinkedDestination(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 	srv := fileServer(t, map[string]string{"/file": "replaced"})
-	a := &App{Cwd: cwd, HTTP: http.DefaultClient}
+	a := &App{JSON: true, Cwd: cwd, HTTP: http.DefaultClient}
 	r := &spec.Response{ID: "r_x", Files: []spec.ResponseFile{{FileRef: media.FileRef{Name: "a.txt"}, URL: srv.URL + "/file"}}}
 	if err := a.saveResponseFiles(context.Background(), r); err == nil {
 		t.Fatal("a symlink destination was accepted")
@@ -128,7 +128,7 @@ func TestResponseFilesRefuseSymlinkedDestination(t *testing.T) {
 func TestResponseFilesKeepSameNamesApart(t *testing.T) {
 	cwd := t.TempDir()
 	srv := fileServer(t, map[string]string{"/one": "first", "/two": "second"})
-	a := &App{Cwd: cwd, HTTP: http.DefaultClient}
+	a := &App{JSON: true, Cwd: cwd, HTTP: http.DefaultClient}
 	r := &spec.Response{ID: "r_1", Files: []spec.ResponseFile{
 		{FileRef: media.FileRef{Name: "shot.png"}, URL: srv.URL + "/one"},
 		{FileRef: media.FileRef{Name: "shot.png"}, URL: srv.URL + "/two"},

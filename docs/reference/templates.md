@@ -30,6 +30,8 @@ Fill a template with `cadenza post --title <title> --template <name> --data <jso
 | [`progress`](#progress) | Status on a long task. |
 | [`incident`](#incident) | Something broke: what happened, cause, fix. |
 | [`release-notes`](#release-notes) | A version shipped. |
+| [`code`](#code) | Showing source files or snippets inline, as code blocks. |
+| [`decision`](#decision) | A question on its own: what you want to do, why, and what happens on each answer. |
 
 ### ui-change
 
@@ -767,6 +769,66 @@ Example `--data`:
     "tone": "warning",
     "text": "`cadenza show --file` is now `cadenza show <path>`. Update scripts."
   }
+}
+```
+
+### code
+
+Showing source files or snippets inline, as code blocks.
+
+| Slot | Block | Required | What goes in it |
+|---|---|---|---|
+| `summary` | `text` | yes | What this code is |
+| `file_1` | `code` | yes | The main file or snippet |
+| `file_2` | `code` | no | Another file, if any |
+| `file_3` | `code` | no | Another file, if any |
+| `notes` | `text` | no | How to run it, what's left |
+
+Example `--data`:
+
+```json
+{
+  "summary": "The theme module and its test: **Dark** is the default, a saved choice wins.",
+  "file_1": {
+    "filename": "theme.js",
+    "language": "javascript",
+    "code": "const THEMES = ['light', 'dark'];\nexport function resolveTheme(saved) {\n  return THEMES.includes(saved) ? saved : 'dark';\n}\n"
+  },
+  "file_2": {
+    "filename": "theme.test.js",
+    "language": "javascript",
+    "code": "import { resolveTheme } from './theme.js';\nconsole.assert(resolveTheme('light') === 'light');\nconsole.assert(resolveTheme(undefined) === 'dark');\n"
+  },
+  "notes": "Run the test with `node theme.test.js`.",
+  "file_3": {
+    "filename": "package.json",
+    "language": "json",
+    "code": "{\n  \"type\": \"module\"\n}\n"
+  }
+}
+```
+
+### decision
+
+A question on its own: what you want to do, why, and what happens on each answer.
+
+| Slot | Block | Required | What goes in it |
+|---|---|---|---|
+| `what` | `text` | yes | What you want to do or decide |
+| `why` | `text` | yes | The reason and the facts that matter |
+| `if_yes` | `text` | no | What you do on yes |
+| `if_no` | `text` | no | What you do on no |
+| `outcomes` | `text` | no | For a question with choices |
+
+Example `--data`:
+
+```json
+{
+  "what": "Delete `tests/legacy_theme.test.js`?",
+  "why": "It tests the theme code removed in v3 and fails on every run.",
+  "if_yes": "I delete the file and re-run the suite.",
+  "if_no": "I leave it and mark it skipped.",
+  "outcomes": "Approve: delete and rerun. Ask for changes: keep it, skipped."
 }
 ```
 

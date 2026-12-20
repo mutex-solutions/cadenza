@@ -41,11 +41,11 @@ CADENZA_DATA_DIR="$work/data" CADENZA_ADDR="0.0.0.0:$port" CADENZA_PUBLIC_URL="$
   "$work/cadenza-server" >"$work/server.log" 2>&1 &
 server_pid=$!
 for _ in $(seq 1 50); do curl -sf "$host_url/healthz" >/dev/null && break; sleep 0.2; done
-token=$(curl -sf -XPOST -H 'Content-Type: application/json' -d "{\"password\":\"$password\"}" "$host_url/v1/auth/setup" |
+token=$(curl -sf -XPOST -H 'Content-Type: application/json' -d "{\"password\":\"$password\"}" "$host_url/api/v1/auth/setup" |
   python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
 
 step "Pair the CLI as an agent machine"
-export CADENZA_CONFIG_DIR="$work/cfg" CADENZA_SESSION="maestro-e2e" CADENZA_SERVER="$host_url"
+export CADENZA_OUTPUT=json CADENZA_CONFIG_DIR="$work/cfg" CADENZA_SESSION="maestro-e2e" CADENZA_SERVER="$host_url"
 "$work/cadenza" login "$host_url" >"$work/login.out" 2>"$work/login.err" &
 login_pid=$!
 code=""
@@ -55,13 +55,15 @@ for _ in $(seq 1 50); do
   sleep 0.2
 done
 curl -sf -XPOST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-  -d "{\"code\":\"$code\",\"name\":\"e2e-agent\"}" "$host_url/v1/pair/approve" >/dev/null
+  -d "{\"code\":\"$code\",\"name\":\"e2e-agent\"}" "$host_url/api/v1/pair/approve" >/dev/null
 wait "$login_pid"
 
 step "The agent shows work and asks a question"
-"$work/cadenza" show --new --title "$title" --template ui-change \
-  --data '{"summary":"Checked end to end by Maestro.","changes":["One button moved"]}'
-qid=$("$work/cadenza" ask "$question" --choice "$choice" --choice "Hold" --waiting |
+post=$("$work/cadenza" post --new --title "$title" --template ui-change \
+  --data '{"summary":"Checked end to end by Maestro.","changes":["One button moved"]}' |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["post"])')
+# A question about the work just posted: it belongs to that version.
+qid=$("$work/cadenza" ask "$question" --about "$post" --choice "$choice" --choice "Hold" --waiting |
   python3 -c 'import json,sys; print(json.load(sys.stdin)["question"])')
 "$work/cadenza" wait "$qid" --timeout 300s >"$work/wait.out" 2>"$work/wait.err" &
 wait_pid=$!

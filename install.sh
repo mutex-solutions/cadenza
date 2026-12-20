@@ -88,6 +88,7 @@ install -m 0755 "$tmp/$BINARY" "$install_dir/$BINARY" 2>/dev/null \
 
 info "Installed to $install_dir/$BINARY"
 
+# shellcheck disable=SC2016 # $PATH is printed for the user to paste
 case ":$PATH:" in
   *":$install_dir:"*) ;;
   *) printf '\n  Add %s to your PATH:\n    export PATH="%s:$PATH"\n' "$install_dir" "$install_dir" ;;

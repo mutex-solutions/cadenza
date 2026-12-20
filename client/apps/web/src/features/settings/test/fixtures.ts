@@ -31,17 +31,17 @@ export const grant = (id: string, artifact: string, scope: string, subject: stri
 /** Every read Settings makes, answering with an empty server unless overridden. */
 export function settingsRoutes(over: Routes = {}): Routes {
   return {
-    "GET /v1/access": () => ({ body: { level: 2 } }),
-    "GET /v1/machines": () => ({ body: { machines: [] } }),
-    "GET /v1/sessions": () => ({ body: { sessions: [] } }),
-    "GET /v1/grants": () => ({ body: { grants: [] } }),
-    "GET /v1/mutes": () => ({ body: { mutes: [] } }),
-    "GET /v1/access-requests": () => ({ body: { requests: [] } }),
-    "GET /v1/library": () => ({ body: { items: [], as_of: 1 } }),
-    "GET /v1/push/config": () => ({ body: { providers: ["webpush"], vapid_public_key: "BAEC" } }),
-    "GET /v1/auth/methods": () => ({ body: { passkey: true } }),
-    "GET /v1/devices": () => ({ body: { devices: [] } }),
-    "GET /v1/notifications/settings": () => ({
+    "GET /api/v1/access": () => ({ body: { level: 2 } }),
+    "GET /api/v1/machines": () => ({ body: { machines: [] } }),
+    "GET /api/v1/sessions": () => ({ body: { sessions: [] } }),
+    "GET /api/v1/grants": () => ({ body: { grants: [] } }),
+    "GET /api/v1/mutes": () => ({ body: { mutes: [] } }),
+    "GET /api/v1/access-requests": () => ({ body: { requests: [] } }),
+    "GET /api/v1/library": () => ({ body: { items: [], as_of: 1 } }),
+    "GET /api/v1/push/config": () => ({ body: { providers: ["webpush"], vapid_public_key: "BAEC" } }),
+    "GET /api/v1/auth/methods": () => ({ body: { passkey: true } }),
+    "GET /api/v1/devices": () => ({ body: { devices: [] } }),
+    "GET /api/v1/notifications/settings": () => ({
       body: {
         question: true,
         review: true,
@@ -51,9 +51,9 @@ export function settingsRoutes(over: Routes = {}): Routes {
         quiet: { on: false, start: "22:00", end: "07:00", tz: "UTC" },
       },
     }),
-    "GET /v1/retention": () => ({ body: { archived_days: 0, grace_days: 7 } }),
-    "GET /v1/discover/pending": () => ({ body: { pending: [] } }),
-    "GET /v1/version": () => ({ body: { server: "1.2.3", api: 1, min_cli_version: "1", min_app_version: "1", setup_needed: false } }),
+    "GET /api/v1/retention": () => ({ body: { archived_days: 0, grace_days: 7 } }),
+    "GET /api/v1/discover/pending": () => ({ body: { pending: [] } }),
+    "GET /api/v1/version": () => ({ body: { server: "1.2.3", api: 1, min_cli_version: "1", min_app_version: "1", setup_needed: false } }),
     ...over,
   };
 }

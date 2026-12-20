@@ -1,19 +1,18 @@
 # Running the hosted service (cadenza.mutex.solutions)
 
-> **Not launched yet.** The legal texts are drafts ([docs/hosted/legal](../../docs/hosted/legal/README.md)) and
-> the launch checklist below is open. This folder is the deployment shape and runbook, not an announcement that
-> the service is available.
+> **Not open to the public yet.** The terms and privacy policy are still with a lawyer and the launch checklist
+> below is open. This folder is the deployment shape, not an announcement that the service is available.
 
-Hosted is Public mode run by us (ADR-0011), with the same open-source code as every self-hosted server
-(ADR-0014). Only credentials, keys and customer data are private. This folder is how we run it; a
+Hosted is Public mode run by us, with the same open-source code as every self-hosted server.
+Only credentials, keys and customer data are private. This folder is how we run it; a
 self-hoster who wants the same shape can copy it.
 
-## The shape (ADR-0020, split)
+## The shape (split)
 
 | Part | Runs as | Address |
 |---|---|---|
 | Web app | Cloudflare Pages project `cadenza` (static files) | `https://cadenza.mutex.solutions` |
-| API, `/mcp`, `/p/`, `/s/`, `/healthz`, `/metrics` | `ghcr.io/mutex-solutions/cadenza:<tag>` | `https://cadenza-api.mutex.solutions` |
+| API, `/api/mcp`, `/p/`, `/s/`, `/healthz`, `/metrics` | `ghcr.io/mutex-solutions/cadenza:<tag>` | `https://cadenza-api.mutex.solutions` |
 | Database | Postgres (managed, with point-in-time recovery) | private network / TLS |
 | Files | Cloudflare R2 (S3-compatible) | signed links, straight to apps and agents |
 
@@ -51,7 +50,7 @@ for it. Argo CD Image Updater follows the API image's semver release tags. What 
   (a NAT or load balancer in between can hide that from Postgres), the new server logs who holds the lock and
   waits up to `CADENZA_DATABASE_LOCK_WAIT` (3 minutes) for Postgres to end that session, before it listens. Give
   the API a startup probe that allows about 4 minutes, so it is not restarted while waiting
-  ([runbook](../../docs/hosted/runbook.md#writer-lock-held)).
+  ([runbook](../../docs/maintainers/hosted-runbook.md#writer-lock-held)).
 - **Live updates are long-lived responses** (server-sent events): the ingress in front of the API must not buffer
   them and must allow idle connections of several minutes.
 - **The web image** (a self-hosted split; hosted uses Pages) listens on `:8080`, runs as user 65532 with no
@@ -143,7 +142,7 @@ and the legal links.
 **Cloudflare Turnstile (optional).** Set `CADENZA_TURNSTILE_SITE_KEY` (public: the ConfigMap) and
 `CADENZA_TURNSTILE_SECRET` (secret: `infra-k8s/cadenza`) on the API, and the same site key on the web app
 (`CADENZA_TURNSTILE_SITE_KEY` for `cadenza-web` or the Pages build, so its security policy allows Turnstile's
-script and frame; the app reads the key itself from `/v1/version`). The widget's allowed hostnames must include the
+script and frame; the app reads the key itself from `/api/v1/version`). The widget's allowed hostnames must include the
 web app's host (`cadenza.mutex.solutions`) and the API's (`cadenza-api.mutex.solutions`, for the script-free invite
 page); those two are the only widget hosts Cadenza accepts: another web origin (for example one added with
 `CADENZA_CORS_ORIGINS`) can't use the check. With both keys, the web app's public forms need Turnstile's check: asking for a sign-in code, owner setup (Local mode),
@@ -158,8 +157,8 @@ Cloudflare can't be reached those forms are refused with "try again in a minute"
 | `cadenza.env.example` | The hosted API's environment, for the infrastructure repository to set. |
 | `monitoring/` | Prometheus scrape config, alert rules, blackbox probes, an Alertmanager example. |
 
-The on-call runbook is [docs/hosted/runbook.md](../../docs/hosted/runbook.md); the legal drafts are in
-[docs/hosted/legal/](../../docs/hosted/legal/). How a release reaches production is in
+The on-call runbook is [docs/maintainers/hosted-runbook.md](../../docs/maintainers/hosted-runbook.md). How a
+release reaches production is in
 [docs/maintainers/deploying-hosted.md](../../docs/maintainers/deploying-hosted.md).
 
 ## If the API ever needs several instances
@@ -203,16 +202,16 @@ setting.
    an account: the sign-in page says "Sign in or create an account", any address that asks gets a code (the answer
    is the same whether or not it has an account), and the account is made only once the code or the link is used,
    with the terms accepted on that page. New accounts get the default quotas below; Turnstile, the code limits and
-   the lockouts apply as for any sign-in, and invites keep working. `/v1/version` says `"signup": "open"`. To close
+   the lockouts apply as for any sign-in, and invites keep working. `/api/v1/version` says `"signup": "open"`. To close
    sign-ups again, set it back to `invite`: codes already sent for new addresses then stop working. Admins see the
    server's health (email, storage, push, Turnstile), the sign-up mode and the default quotas in the web app's
-   admin area (`GET /v1/admin/status`).
+   admin area (`GET /api/v1/admin/status`).
 
 ## Quotas for hosted accounts
 
 Quotas are open code. Only **artifacts** and **stored file megabytes** have configurable quotas in this release;
 set them as server defaults with `CADENZA_QUOTA_ARTIFACTS` and `CADENZA_QUOTA_MB` (`0` = no limit), and override
-one account with `POST /v1/accounts/{id}/quota` (`{"max_artifacts":N,"max_bytes":N}`; both `0` clears the
+one account with `POST /api/v1/accounts/{id}/quota` (`{"max_artifacts":N,"max_bytes":N}`; both `0` clears the
 override). Growth limits that are not configurable per account yet (largest single file, public copies, machines)
 are shown for reference and are not enforced as account quotas.
 
@@ -234,7 +233,7 @@ are shown for reference and are not enforced as account quotas.
   with a link to the counter-notice form. Public pages (`/p/`, `/s/`) are served by the API host; the web host
   redirects those paths to the API, so the `451` applies to links on either host.
 - **Rate limits** on every call that needs no sign-in, and quotas per account (above).
-- **Repeat infringers:** look up earlier reports for the same account in `GET /v1/reports` before deciding;
+- **Repeat infringers:** look up earlier reports for the same account in `GET /api/v1/reports` before deciding;
   account suspension exists today (Settings → Accounts); permanent account deletion is not implemented yet.
 
 ## What the infra teammate must provide

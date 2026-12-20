@@ -18,7 +18,10 @@ const stale = {
 describe("Admin → delete an account with an old sign-in", () => {
   it("offers to sign in again and comes back to /admin/users", async () => {
     const go = vi.fn();
-    const { services, f } = makeServices({ "POST /v1/accounts/o_3/remove": () => stale, "POST /v1/auth/logout": () => ({ body: {} }) });
+    const { services, f } = makeServices({
+      "POST /api/v1/accounts/o_3/remove": () => stale,
+      "POST /api/v1/auth/logout": () => ({ body: {} }),
+    });
     renderWith(
       <UserSheet me={meOwner} user={account("o_3", "Alex Le", "member")} onClose={() => {}} onChanged={() => {}} go={go} />,
       services,
@@ -29,12 +32,12 @@ describe("Admin → delete an account with an old sign-in", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete account" }));
     fireEvent.click(await within(confirm).findByRole("button", { name: "Sign in again" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("/signin?return=%2Fadmin%2Fusers"));
-    expect(f.of("POST", "/v1/accounts/o_3/remove")).toHaveLength(1);
+    expect(f.of("POST", "/api/v1/accounts/o_3/remove")).toHaveLength(1);
   });
 
   it("offers no sign-in for other refusals", async () => {
     const { services } = makeServices({
-      "POST /v1/accounts/o_3/remove": () => ({
+      "POST /api/v1/accounts/o_3/remove": () => ({
         status: 403,
         body: { error: { kind: "forbidden", message: "only the owner changes an admin's account" } },
       }),

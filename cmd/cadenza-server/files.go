@@ -27,7 +27,7 @@ func withOwner(cfg app.Config, fn func(ctx context.Context, s *app.Server, owner
 	return fn(ctx, s, owner)
 }
 
-// runExport saves an artifact as a signed .cadenza file (ADR-0021).
+// runExport saves an artifact as a signed .cadenza file.
 func runExport(cfg app.Config, args []string) error {
 	var pos []string
 	var in spec.ExportFileInput

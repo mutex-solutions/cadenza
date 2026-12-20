@@ -72,7 +72,8 @@ you own.
   decides this for typed and discovered servers alike.
 - Connect your server (reached from the Welcome, Settings → Sources → Add a
   source, or the empty library) looks for Cadenza servers on the same network
-  over UDP multicast (`239.255.77.77:53320`, `modules/cadenza-discovery`),
+  by mDNS (`_cadenza._tcp`: NsdManager on Android, Bonjour on iOS) and UDP
+  multicast (`239.255.77.77:53320`), both in `modules/cadenza-discovery`,
   only while that screen is open, after a note saying why the phone will ask.
   Tapping a found server connects to it: the app asks the server its mode and
   goes on to Approve this phone (Local) or the browser sign-in (Public).
@@ -81,9 +82,11 @@ you own.
   Wi-Fi multicast and network-state permissions in `app.json`; future Android
   local-network permission requirements are noted in the module README. iOS
   asks for local network access on first use (`NSLocalNetworkUsageDescription`)
-  and **requires Apple's `com.apple.developer.networking.multicast` entitlement**
-  for signed builds (request it from Apple and add it to the provisioning
-  profile). Most emulators cannot pass multicast, so check the list on a real
+  and browses Bonjour with `NSBonjourServices: ["_cadenza._tcp"]`, which needs
+  no special entitlement. Only the UDP path needs Apple's
+  `com.apple.developer.networking.multicast` entitlement in signed builds.
+  Scanning the server's QR code (`cadenza://add-source?url=…`) opens Add a
+  source with the address filled in. Most emulators cannot pass multicast, so check the list on a real
   phone on the same Wi-Fi as a server.
 - Sign-ins (each source's tokens and push registration) and small preferences
   are kept in the secure store (`expo-secure-store`: the Keychain on iOS,
@@ -143,7 +146,7 @@ Links on the link domain (`CADENZA_LINK_HOST` when building, default `cadenza.mu
 the server's `/.well-known/assetlinks.json` (`CADENZA_ANDROID_CERT_SHA256`, see `docs/maintainers/android-play-setup.md`).
 Every server's "Open in Cadenza" uses `cadenza://`.
 
-The hosted service is split (ADR-0020): the app knows it, shows it and matches its links by the web address
+The hosted service is split: the app knows it, shows it and matches its links by the web address
 `https://cadenza.mutex.solutions`, and makes every API call to `https://cadenza-api.mutex.solutions`
 (`HOSTED_URL`, `HOSTED_API_URL` and `HOSTED_LINK_HOST` in `@cadenza/app-state`, the one place for them). Its
 passkeys and link verification files belong to the web host, so the default link domain stays

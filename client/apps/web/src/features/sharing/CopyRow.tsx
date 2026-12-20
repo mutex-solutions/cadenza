@@ -4,6 +4,7 @@ import { behindLabel, copyStateLabel, copyWhere } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { LinkRow } from "./LinkRow.tsx";
 
 export function CopyRow({ copy, onChanged }: { copy: SentCopy; onChanged: () => void }) {
   const { client } = useServices();
@@ -45,11 +46,7 @@ export function CopyRow({ copy, onChanged }: { copy: SentCopy; onChanged: () => 
           </small>
         </span>
       </div>
-      {copy.link && !removed && (
-        <a className="cz-mono" href={copy.link} target="_blank" rel="noreferrer">
-          {copy.link}
-        </a>
-      )}
+      {copy.link && !removed && <LinkRow link={copy.link} label={`Link on ${copy.host || "the host"}`} />}
       {!removed && (
         <div className="row">
           {behind && (
@@ -80,7 +77,7 @@ export function CopyRow({ copy, onChanged }: { copy: SentCopy; onChanged: () => 
             disabled={act.busy}
             onClick={() => void act.run(() => client.call("copy-remove", { params: { id } }))}
           >
-            {copy.audience === "public" && copy.host ? `Remove copy from ${copy.host}` : "Remove"}
+            Remove copy
           </button>
         </div>
       )}

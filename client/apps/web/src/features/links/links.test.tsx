@@ -15,15 +15,15 @@ describe("resolveLink", () => {
   it("never asks the server about text that isn't a link", async () => {
     const { services, f } = makeServices({});
     expect(await resolveLink(services.client, "hello")).toEqual({ message: "That isn't a Cadenza link" });
-    expect(f.of("GET", "/v1/links/resolve")).toHaveLength(0);
+    expect(f.of("GET", "/api/v1/links/resolve")).toHaveLength(0);
   });
   it("sends the canonical address and opens your own artifact here", async () => {
-    const { services, f } = makeServices({ "GET /v1/links/resolve": () => resolution("open") });
+    const { services, f } = makeServices({ "GET /api/v1/links/resolve": () => resolution("open") });
     expect(await resolveLink(services.client, "c.example.com/t/t_1")).toEqual({ path: "/a/t_1" });
     expect(new URL(f.calls[0]!.url, "http://x").searchParams.get("url")).toBe("https://c.example.com/a/t_1");
   });
   it("sends public copies to their page", async () => {
-    const { services } = makeServices({ "GET /v1/links/resolve": () => resolution("read_only", "public") });
+    const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("read_only", "public") });
     expect(await resolveLink(services.client, "c.example.com/p/t_1")).toEqual({ href: "https://c.example.com/a/t_1" });
   });
 });
@@ -31,32 +31,32 @@ describe("resolveLink", () => {
 describe("Open a link", () => {
   it("offers Accept for a /s link sent to you that waits for your OK (#217)", async () => {
     const { services, f } = makeServices({
-      "GET /v1/links/resolve": () => ({
+      "GET /api/v1/links/resolve": () => ({
         body: { state: "pending", kind: "share", host: "c.example.com", id: "x", url: "u", share_id: "sh_1", title: "Plan" },
       }),
-      "POST /v1/shared/sh_1/decide": () => ({ body: {} }),
+      "POST /api/v1/shared/sh_1/decide": () => ({ body: {} }),
     });
     renderWith(<OpenLinkPage initial="https://c.example.com/s/abcdefgh" />, services);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
-    await waitFor(() => expect(f.of("POST", "/v1/shared/sh_1/decide")[0]?.body).toEqual({ decision: "once" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/shared/sh_1/decide")[0]?.body).toEqual({ decision: "once" }));
   });
   it("opens a pasted link to one of yours", async () => {
-    const { services } = makeServices({ "GET /v1/links/resolve": () => resolution("open") });
+    const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("open") });
     renderWith(<OpenLinkPage />, services);
     fireEvent.change(screen.getByLabelText("A Cadenza link someone sent you"), { target: { value: "https://c.example.com/a/t_1" } });
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     await waitFor(() => expect(location.pathname).toBe("/a/t_1"));
   });
   it("explains what it can't open, in the mock's words", async () => {
-    const { services } = makeServices({ "GET /v1/links/resolve": () => resolution("other_host", "artifact", "other.io") });
+    const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("other_host", "artifact", "other.io") });
     renderWith(<OpenLinkPage initial="https://other.io/a/t_1" />, services);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     expect((await screen.findByRole("alert")).textContent).toBe("other.io isn't one of your sources. Add it in Settings → Sources");
   });
   it("goes to a copy's page on its server", async () => {
     const go = vi.fn();
-    const { services } = makeServices({ "GET /v1/links/resolve": () => resolution("read_only", "public") });
+    const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("read_only", "public") });
     renderWith(<OpenLinkPage initial="c.example.com/p/t_1" go={go} />, services);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("https://c.example.com/a/t_1"));

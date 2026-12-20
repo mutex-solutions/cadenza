@@ -53,7 +53,7 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
   }
 
   return (
-    <Sheet visible={props.visible} title="Pair a machine" onClose={props.onClose} testID="pair-sheet">
+    <Sheet visible={props.visible} title="Pair a CLI" onClose={props.onClose} testID="pair-sheet">
       <Text style={[styles.hint, { color: colors.text2 }]}>
         On the machine, run <Text style={styles.mono}>cadenza login</Text>. Enter the code it shows.
       </Text>

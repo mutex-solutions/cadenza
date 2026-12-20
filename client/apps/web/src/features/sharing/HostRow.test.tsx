@@ -7,18 +7,18 @@ import { HostRow } from "./HostRow.tsx";
 describe("HostRow", () => {
   it("renames, switches and removes a host", async () => {
     const { services, f } = makeServices({
-      "POST /v1/share-hosts/h1": () => ({ body: host() }),
-      "DELETE /v1/share-hosts/h1": () => ({ body: {} }),
+      "POST /api/v1/share-hosts/h1": () => ({ body: host() }),
+      "DELETE /api/v1/share-hosts/h1": () => ({ body: {} }),
     });
     const changed = vi.fn();
     renderWith(<HostRow host={host()} onChanged={changed} />, services);
     const name = screen.getByLabelText("Name of https://mutex.test");
     fireEvent.change(name, { target: { value: "Team" } });
     fireEvent.blur(name);
-    await waitFor(() => expect(f.of("POST", "/v1/share-hosts/h1")[0]?.body).toEqual({ name: "Team" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/share-hosts/h1")[0]?.body).toEqual({ name: "Team" }));
     fireEvent.click(screen.getByRole("switch", { name: /^Agents may publish to / }));
-    await waitFor(() => expect(f.of("POST", "/v1/share-hosts/h1")[1]?.body).toEqual({ agents_may_publish: false }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/share-hosts/h1")[1]?.body).toEqual({ agents_may_publish: false }));
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(f.of("DELETE", "/v1/share-hosts/h1")).toHaveLength(1));
+    await waitFor(() => expect(f.of("DELETE", "/api/v1/share-hosts/h1")).toHaveLength(1));
   });
 });

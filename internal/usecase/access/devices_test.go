@@ -181,3 +181,30 @@ func TestDeviceSessionExpires(t *testing.T) {
 		t.Fatalf("device session past its lifetime: %v", err)
 	}
 }
+
+// A phone that backs out and asks again replaces its earlier request, and an
+// approval the phone never collects leaves no device behind (round 1 #29).
+func TestDeviceRetryReplacesEarlierRequest(t *testing.T) {
+	e, owner, _ := localEnv(t)
+	first, err := e.Access.RequestDevice(ctx, "SM-F971B (Cadenza app)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := e.Access.RequestDevice(ctx, "SM-F971B (Cadenza app)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending, _ := e.Access.PendingDevices(ctx)
+	if len(pending.Requests) != 1 || pending.Requests[0].Code != second.Code {
+		t.Fatalf("pending after retry: %+v", pending)
+	}
+	if out, _, _ := e.Access.PollDevice(ctx, first.RequestID, first.Secret); out.Status != access.DeviceDenied {
+		t.Fatalf("first request: %+v", out)
+	}
+	if _, err := e.Access.ApproveDevice(ctx, owner, second.Code); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := e.Access.Devices(ctx, owner); len(list.Devices) != 0 {
+		t.Fatalf("device before the phone collected its approval: %+v", list.Devices)
+	}
+}

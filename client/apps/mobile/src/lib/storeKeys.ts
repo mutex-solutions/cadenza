@@ -20,6 +20,9 @@ export const STORE_KEYS = {
   look: "cadenza.look",
   /** Settings → Public copies: new public copies keep in sync ("1") or not. */
   syncNewCopies: "cadenza.sync.new-copies",
+  /** Settings sync: on or off, the source it syncs through, and when each setting changed here (JSON). */
+  settingsSync: "cadenza.settings-sync",
+  settingsSyncStamps: "cadenza.settings-sync.stamps",
   /** The library's Group by. */
   groupBy: "cadenza.library.groupBy",
 } as const;

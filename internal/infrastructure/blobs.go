@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/s3"
@@ -32,6 +33,7 @@ func NewBlobs(ctx context.Context, s Settings, st sqlstore.Settings, log *slog.L
 		if err != nil {
 			return Blobs{}, fmt.Errorf("object storage: %w", err)
 		}
+		ensureBucket(ctx, b, s.S3.Bucket, log)
 		return Blobs{Store: b, Check: b}, nil
 	}
 	secret, err := storedSecret(ctx, st, "blob_signing_secret")
@@ -45,6 +47,20 @@ func NewBlobs(ctx context.Context, s Settings, st sqlstore.Settings, log *slog.L
 	}
 	log.Info("files are stored on this server's disk; set CADENZA_S3_BUCKET to keep them in object storage instead", "dir", s.BlobDir)
 	return Blobs{Store: d, Check: d, Handler: d.Handler()}, nil
+}
+
+// ensureBucket creates the bucket when it is missing. A store that does not
+// answer yet is only logged: /healthz reports it until it does.
+func ensureBucket(ctx context.Context, b *s3.Store, bucket string, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	created, err := b.EnsureBucket(ctx)
+	switch {
+	case err != nil:
+		log.Warn("could not check or create the bucket; files will fail until object storage answers", "bucket", bucket, "err", err)
+	case created:
+		log.Info("created the bucket", "bucket", bucket)
+	}
 }
 
 // BlobStore is the file store the contexts use.

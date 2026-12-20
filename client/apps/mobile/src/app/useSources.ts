@@ -27,6 +27,8 @@ export interface Sources {
   library: SourcesLibraryStore;
   /** Adds a source signed in with token (or updates the token of one already there). */
   add(url: string, token: SourceToken): Promise<Source>;
+  /** Adds a source not signed in yet (one settings sync brought); it shows Sign in. */
+  addSignedOut(url: string, name?: string): Promise<void>;
   rename(id: string, name: string): Promise<void>;
   remove(id: string): Promise<void>;
   signOut(id: string): Promise<void>;
@@ -92,6 +94,13 @@ export function useSources(store: SourceStore): Sources {
       await store.setToken(added.source.id, token);
       await persist(added.list);
       return added.source;
+    },
+    async addSignedOut(url, name) {
+      const current = saved?.sources ?? [];
+      if (current.some((s) => s.id === sourceId(url))) return;
+      const added = addSource(current, url, Date.now());
+      if (!added.ok) return;
+      await persist(name ? renameSource(added.list, added.source.id, name) : added.list);
     },
     rename: (id, name) => persist(renameSource(saved?.sources ?? [], id, name)),
     async remove(id) {
@@ -179,7 +188,7 @@ function useSavedSources(store: SourceStore) {
 
 /** Follows each signed-in source's changes while the app is on screen, and loads the library. */
 /**
- * Asks each source its mode once (/v1/version), so the band and Settings say
+ * Asks each source its mode once (/api/v1/version), so the band and Settings say
  * "Public" on a Public server instead of guessing "Local" (UP-6).
  */
 function useSourceModes(conns: Record<string, SourceConn>): Record<string, string> {

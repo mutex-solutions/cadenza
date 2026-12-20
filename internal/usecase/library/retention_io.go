@@ -1,7 +1,7 @@
 package library
 
 // DeleteGraceDays is how long a deleted artifact's posts, replies and files
-// stay before they are removed for good (ADR-0017).
+// stay before they are removed for good.
 const DeleteGraceDays = 7
 
 // RetentionSetting is how long archived artifacts are kept.

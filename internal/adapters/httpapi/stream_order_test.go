@@ -101,7 +101,7 @@ func openStream(t *testing.T, url, token string, lastID int64) *sseClient {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	req, _ := http.NewRequestWithContext(ctx, "GET", url+"/v1/events/stream", nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", url+"/api/v1/events/stream", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	if lastID > 0 {
 		req.Header.Set("Last-Event-ID", strconv.FormatInt(lastID, 10))
@@ -193,7 +193,7 @@ func TestStreamKeepsSequenceOrderWhenCommitsAreOutOfOrder(t *testing.T) {
 	waitSubscribers(bus, 2)
 	h := &harness{srv: srv}
 	var list spec.EventList
-	h.mustCall(t, "GET", "/v1/events?after=1", tok, nil, &list)
+	h.mustCall(t, "GET", "/api/v1/events?after=1", tok, nil, &list)
 	if len(list.Events) != 0 || list.Last != 1 {
 		t.Fatalf("poll returned %+v while 2 may still commit", list)
 	}
@@ -202,7 +202,7 @@ func TestStreamKeepsSequenceOrderWhenCommitsAreOutOfOrder(t *testing.T) {
 	slow.Commit()
 	live.want(t, 2, 3)
 	resumed.want(t, 2, 3)
-	h.mustCall(t, "GET", "/v1/events?after=1", tok, nil, &list)
+	h.mustCall(t, "GET", "/api/v1/events?after=1", tok, nil, &list)
 	if len(list.Events) != 2 || list.Last != 3 {
 		t.Fatalf("poll after commit %+v", list)
 	}

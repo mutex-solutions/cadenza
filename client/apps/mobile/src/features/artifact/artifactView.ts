@@ -13,9 +13,15 @@ export function crumbs(t: ThreadSummary, sourceName?: string, row?: RowItem): st
   return [sourceName, t.machine, agentLabel(t.agent), repo].filter((x): x is string => !!x);
 }
 
-/** The round tabs (the mock's `.rounds`): "Round 1", "Round 2", oldest first. */
-export function roundTabs(posts: readonly Pick<PostView, "id">[]): { value: string; label: string }[] {
-  return posts.map((p, i) => ({ value: p.id, label: `Round ${i + 1}` }));
+/** The version tabs (the mock's `.rounds`): "Version 1", "Version 2", oldest first. */
+export function roundTabs(
+  posts: readonly (Pick<PostView, "id"> & Partial<Pick<PostView, "attachments">>)[],
+): { value: string; label: string }[] {
+  // A decision version is a question of its own: marked "?" instead of a number (round 1 #15).
+  return posts.map((p, i) => ({
+    value: p.id,
+    label: p.attachments?.length === 1 && p.attachments[0]?.template === "decision" ? "? Question" : `Version ${i + 1}`,
+  }));
 }
 
 /**
@@ -24,7 +30,7 @@ export function roundTabs(posts: readonly Pick<PostView, "id">[]): { value: stri
  */
 export function metaLine(
   t: ThreadSummary,
-  posts: readonly Pick<PostView, "id">[],
+  posts: readonly (Pick<PostView, "id"> & Partial<Pick<PostView, "attachments">>)[],
   shownId: string | undefined,
   ago: string,
   row?: RowItem,

@@ -14,9 +14,9 @@ function held() {
 }
 
 describe("account loaders keep the newest reply (review of #215)", () => {
-  it("useMe ignores an earlier /v1/me that answers after a reload", async () => {
+  it("useMe ignores an earlier /api/v1/me that answers after a reload", async () => {
     const h = held();
-    const { services } = makeServices({ "GET /v1/me": h.reply });
+    const { services } = makeServices({ "GET /api/v1/me": h.reply });
     const wrapper = ({ children }: { children: ReactNode }) => <ServicesProvider value={services}>{children}</ServicesProvider>;
     const { result } = renderHook(() => useMe(), { wrapper });
     await waitFor(() => expect(h.queue).toHaveLength(1));
@@ -28,9 +28,9 @@ describe("account loaders keep the newest reply (review of #215)", () => {
     expect(result.current.me?.role).toBe("member");
   });
 
-  it("useAdminVersion ignores an earlier /v1/version that answers after a reload", async () => {
+  it("useAdminVersion ignores an earlier /api/v1/version that answers after a reload", async () => {
     const h = held();
-    const { services } = makeServices({ "GET /v1/version": h.reply });
+    const { services } = makeServices({ "GET /api/v1/version": h.reply });
     const wrapper = ({ children }: { children: ReactNode }) => <ServicesProvider value={services}>{children}</ServicesProvider>;
     const { result } = renderHook(() => useAdminVersion(), { wrapper });
     await waitFor(() => expect(h.queue).toHaveLength(1));

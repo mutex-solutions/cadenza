@@ -1,0 +1,441 @@
+#!/bin/sh
+# cadenza-server installer: downloads the server for your OS and architecture,
+# writes its settings and, if you want, runs it as a user service (systemd on
+# Linux, launchd on macOS).
+#
+#   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh -s -- --yes
+#
+# Options (without --yes it asks for anything not given):
+#   --db sqlite|postgres     database (default sqlite, in the data folder)
+#   --postgres-url URL       the postgres:// URL (or set CADENZA_DATABASE)
+#   --storage disk|s3        where uploaded files live (default disk, in the data folder)
+#   --s3-endpoint URL        e.g. http://localhost:9000; empty means AWS
+#   --s3-bucket NAME         created on first start when missing
+#   --s3-region REGION       default us-east-1
+#   --s3-access-key KEY      or set CADENZA_S3_ACCESS_KEY (flags show in `ps`)
+#   --s3-secret-key KEY      or set CADENZA_S3_SECRET_KEY
+#   --public-url URL         how phones and agents reach the server (default: the LAN address it prints)
+#   --data-dir DIR           where the server keeps its files
+#   --service / --no-service run it as a user service, started now and at login (default with --yes: yes)
+#   --yes                    take the defaults, ask nothing
+#   --uninstall              stop and remove the service and the binary; keeps settings and data
+#   --purge                  with --uninstall, also delete the settings file and the data folder
+#
+# Env overrides:
+#   CADENZA_VERSION=v0.2.0             install a specific tag (default: latest)
+#   CADENZA_INSTALL_DIR=~/.local/bin   where to put the binary
+#   CADENZA_SKIP_CHECKSUM=1            install without verifying checksums.txt (not recommended)
+#   CADENZA_CONFIG_DIR                 where the settings file goes (default ~/.config/cadenza-server)
+#
+# Everything runs inside main(), called on the last line, so a download cut off
+# mid-transfer executes nothing.
+set -eu
+
+REPO="mutex-solutions/cadenza"
+BINARY="cadenza-server"
+LAUNCHD_LABEL="solutions.mutex.cadenza-server"
+
+info() { printf '  %s\n' "$1"; }
+err()  { printf 'error: %s\n' "$1" >&2; exit 1; }
+
+main() {
+  db="" pg_url="${CADENZA_DATABASE:-}" storage=""
+  s3_endpoint="${CADENZA_S3_ENDPOINT:-}" s3_bucket="${CADENZA_S3_BUCKET:-}" s3_region="${CADENZA_S3_REGION:-}"
+  s3_access="${CADENZA_S3_ACCESS_KEY:-}" s3_secret="${CADENZA_S3_SECRET_KEY:-}"
+  public_url="${CADENZA_PUBLIC_URL:-}" data_dir="${CADENZA_DATA_DIR:-}"
+  service="" yes=0 uninstall=0 purge=0 configured=0
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --db) db=$(need_arg "$@"); shift; configured=1 ;;
+      --postgres-url) pg_url=$(need_arg "$@"); shift; configured=1 ;;
+      --storage) storage=$(need_arg "$@"); shift; configured=1 ;;
+      --s3-endpoint) s3_endpoint=$(need_arg "$@"); shift; configured=1 ;;
+      --s3-bucket) s3_bucket=$(need_arg "$@"); shift; configured=1 ;;
+      --s3-region) s3_region=$(need_arg "$@"); shift; configured=1 ;;
+      --s3-access-key) s3_access=$(need_arg "$@"); shift; configured=1 ;;
+      --s3-secret-key) s3_secret=$(need_arg "$@"); shift; configured=1 ;;
+      --public-url) public_url=$(need_arg "$@"); shift; configured=1 ;;
+      --data-dir) data_dir=$(need_arg "$@"); shift; configured=1 ;;
+      --service) service=1 ;;
+      --no-service) service=0 ;;
+      --yes|-y) yes=1 ;;
+      --uninstall) uninstall=1 ;;
+      --purge) purge=1 ;;
+      -h|--help) usage; return 0 ;;
+      *) err "unknown option: $1 (see --help)" ;;
+    esac
+    shift
+  done
+
+  detect_platform
+  config_dir="${CADENZA_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/cadenza-server}"
+  env_file="$config_dir/env"
+  install_dir=$(pick_install_dir)
+
+  if [ "$uninstall" = 1 ]; then
+    do_uninstall
+    return 0
+  fi
+
+  install_binary
+
+  if [ -f "$env_file" ] && [ "$configured" = 0 ]; then
+    info "Keeping your settings in $env_file (pass --db or --storage to write new ones)."
+  else
+    choose_settings
+    write_env
+  fi
+
+  if [ -z "$service" ]; then
+    if [ "$yes" = 1 ]; then service=1; else
+      ans=$(ask "Run cadenza-server as a service now and at login? [Y/n]" "y")
+      case "$ans" in [Nn]*) service=0 ;; *) service=1 ;; esac
+    fi
+  fi
+  if [ "$service" = 1 ]; then
+    install_service
+  else
+    printf '\n  Start it with:\n    set -a; . "%s"; set +a; %s\n' "$env_file" "$install_dir/$BINARY"
+  fi
+  printf '\n  The server prints its address and a QR code for your phone when it starts.\n'
+  printf '  Then pair agents with: cadenza login <address>   (CLI installer: install.sh)\n'
+}
+
+usage() {
+  cat <<'USAGE'
+usage: install-server.sh [options]
+  --db sqlite|postgres  --postgres-url URL
+  --storage disk|s3     --s3-endpoint URL --s3-bucket NAME --s3-region REGION
+                        --s3-access-key KEY --s3-secret-key KEY
+  --public-url URL      --data-dir DIR
+  --service | --no-service   --yes   --uninstall [--purge]
+The comments at the top of this script explain each option.
+USAGE
+}
+
+need_arg() {
+  [ $# -ge 2 ] || err "$1 needs a value"
+  printf '%s' "$2"
+}
+
+# ask prints the answer to a question read from the terminal, or the default
+# with --yes or without a terminal (a piped install with no tty).
+ask() {
+  if [ "$yes" = 1 ] || ! (: </dev/tty) 2>/dev/null; then
+    printf '%s' "$2"
+    return 0
+  fi
+  printf '  %s ' "$1" >/dev/tty
+  read -r reply </dev/tty || reply=""
+  printf '%s' "${reply:-$2}"
+}
+
+# ask_secret is ask without echoing what is typed.
+ask_secret() {
+  if [ "$yes" = 1 ] || ! (: </dev/tty) 2>/dev/null; then
+    return 0
+  fi
+  printf '  %s ' "$1" >/dev/tty
+  stty -echo </dev/tty 2>/dev/null || true
+  read -r reply </dev/tty || reply=""
+  stty echo </dev/tty 2>/dev/null || true
+  printf '\n' >/dev/tty
+  printf '%s' "$reply"
+}
+
+detect_platform() {
+  os=$(uname -s | tr '[:upper:]' '[:lower:]')
+  case "$os" in
+    linux|darwin) ;;
+    *) err "unsupported OS: $os (use Docker: deploy/compose/README.md)" ;;
+  esac
+  arch=$(uname -m)
+  case "$arch" in
+    x86_64|amd64) arch=amd64 ;;
+    arm64|aarch64) arch=arm64 ;;
+    *) err "unsupported architecture: $arch" ;;
+  esac
+}
+
+pick_install_dir() {
+  if [ -n "${CADENZA_INSTALL_DIR:-}" ]; then
+    printf '%s' "$CADENZA_INSTALL_DIR"
+  elif [ -w /usr/local/bin ] 2>/dev/null; then
+    printf '/usr/local/bin'
+  else
+    printf '%s/.local/bin' "$HOME"
+  fi
+}
+
+default_data_dir() {
+  if [ "$os" = darwin ]; then
+    printf '%s/Library/Application Support/cadenza-server' "$HOME"
+  else
+    printf '%s/cadenza-server' "${XDG_DATA_HOME:-$HOME/.local/share}"
+  fi
+}
+
+install_binary() {
+  version="${CADENZA_VERSION:-}"
+  if [ -z "$version" ]; then
+    info "Finding the latest release…"
+    version=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
+      | grep '"tag_name":' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+    [ -n "$version" ] || err "could not determine latest version (is a release published?)"
+  fi
+  base="${CADENZA_RELEASE_URL:-https://github.com/$REPO/releases/download/$version}"
+  archive="${BINARY}_${os}_${arch}.tar.gz"
+  if [ "$os" = darwin ]; then
+    # macOS ships one universal binary (Intel + Apple silicon).
+    archive="${BINARY}_darwin_universal.tar.gz"
+  fi
+
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  info "Downloading cadenza-server $version ($os/$arch)…"
+  curl -fsSL "$base/$archive" -o "$tmp/$archive" || err "download failed: $base/$archive"
+  verify_checksum
+  tar -xzf "$tmp/$archive" -C "$tmp" || err "extract failed"
+  [ -f "$tmp/$BINARY" ] || err "binary not found in archive"
+  mkdir -p "$install_dir"
+  install -m 0755 "$tmp/$BINARY" "$install_dir/$BINARY" 2>/dev/null \
+    || { mv "$tmp/$BINARY" "$install_dir/$BINARY" && chmod 0755 "$install_dir/$BINARY"; }
+  info "Installed $install_dir/$BINARY"
+  case ":$PATH:" in
+    *":$install_dir:"*) ;;
+    *) info "($install_dir is not on your PATH; the service uses the full path.)" ;;
+  esac
+}
+
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d' ' -f1
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | cut -d' ' -f1
+  else
+    return 1
+  fi
+}
+
+verify_checksum() {
+  if [ "${CADENZA_SKIP_CHECKSUM:-}" = "1" ]; then
+    info "Checksum verification skipped (CADENZA_SKIP_CHECKSUM=1)."
+    return 0
+  fi
+  curl -fsSL "$base/checksums.txt" -o "$tmp/checksums.txt" \
+    || err "could not download checksums.txt (set CADENZA_SKIP_CHECKSUM=1 to install anyway)"
+  expected=$(awk -v f="$archive" '$2 == f || $2 == "*" f { print $1; exit }' "$tmp/checksums.txt")
+  [ -n "$expected" ] || err "no checksum for $archive in checksums.txt"
+  actual=$(sha256_of "$tmp/$archive") || err "need sha256sum or shasum to verify the download (or set CADENZA_SKIP_CHECKSUM=1)"
+  [ "$actual" = "$expected" ] || err "checksum mismatch for $archive: expected $expected, got $actual"
+  info "Checksum verified."
+}
+
+choose_settings() {
+  [ -n "$data_dir" ] || data_dir=$(ask "Data folder? [$(default_data_dir)]" "$(default_data_dir)")
+
+  if [ -z "$db" ]; then
+    if [ -n "$pg_url" ]; then db=postgres; else
+      ans=$(ask "Database: 1) SQLite in the data folder (simple)  2) Postgres  [1]" "1")
+      case "$ans" in 2|p*|P*) db=postgres ;; *) db=sqlite ;; esac
+    fi
+  fi
+  case "$db" in
+    sqlite) pg_url="" ;;
+    postgres)
+      [ -n "$pg_url" ] || pg_url=$(ask_secret "Postgres URL (postgres://user:pass@host:5432/cadenza)?")
+      case "$pg_url" in
+        postgres://*|postgresql://*) ;;
+        *) err "--db postgres needs --postgres-url postgres://… (or CADENZA_DATABASE)" ;;
+      esac ;;
+    *) err "--db must be sqlite or postgres" ;;
+  esac
+
+  if [ -z "$storage" ]; then
+    if [ -n "$s3_bucket" ]; then storage=s3; else
+      ans=$(ask "Files: 1) on disk in the data folder (simple)  2) S3 object storage  [1]" "1")
+      case "$ans" in 2|s*|S*) storage=s3 ;; *) storage=disk ;; esac
+    fi
+  fi
+  case "$storage" in
+    disk) s3_bucket="" ;;
+    s3)
+      [ -n "$s3_endpoint" ] || s3_endpoint=$(ask "S3 endpoint (empty for AWS)? []" "")
+      [ -n "$s3_bucket" ] || s3_bucket=$(ask "Bucket (created if missing)? [cadenza]" "cadenza")
+      [ -n "$s3_region" ] || s3_region=$(ask "Region? [us-east-1]" "us-east-1")
+      [ -n "$s3_access" ] || s3_access=$(ask_secret "Access key?")
+      [ -n "$s3_secret" ] || s3_secret=$(ask_secret "Secret key?")
+      if [ -z "$s3_access" ] || [ -z "$s3_secret" ]; then
+        err "--storage s3 needs an access key and secret key (CADENZA_S3_ACCESS_KEY, CADENZA_S3_SECRET_KEY)"
+      fi ;;
+    *) err "--storage must be disk or s3" ;;
+  esac
+}
+
+# env_line writes NAME='value' for systemd's EnvironmentFile and for sh.
+env_line() {
+  [ -n "$2" ] || return 0
+  case "$2" in
+    *"'"*|*'
+'*) err "$1 must not contain a quote or a newline" ;;
+  esac
+  printf "%s='%s'\n" "$1" "$2"
+}
+
+write_env() {
+  mkdir -p "$config_dir" "$data_dir"
+  if [ -f "$env_file" ]; then
+    cp "$env_file" "$env_file.bak"
+    chmod 600 "$env_file.bak"
+    info "Saved your old settings as $env_file.bak"
+  fi
+  old_umask=$(umask)
+  umask 077
+  {
+    echo "# cadenza-server settings, written by install-server.sh. Every setting:"
+    echo "# https://github.com/mutex-solutions/cadenza/blob/main/docs/reference/configuration.md"
+    echo "# CADENZA_ADDR is left unset: the server picks a free port once and keeps it."
+    env_line CADENZA_DATA_DIR "$data_dir"
+    env_line CADENZA_DATABASE "$pg_url"
+    env_line CADENZA_PUBLIC_URL "$public_url"
+    if [ "$storage" = s3 ]; then
+      env_line CADENZA_S3_ENDPOINT "$s3_endpoint"
+      env_line CADENZA_S3_BUCKET "$s3_bucket"
+      env_line CADENZA_S3_REGION "$s3_region"
+      env_line CADENZA_S3_ACCESS_KEY "$s3_access"
+      env_line CADENZA_S3_SECRET_KEY "$s3_secret"
+    fi
+  } >"$env_file.tmp"
+  umask "$old_umask"
+  mv "$env_file.tmp" "$env_file"
+  info "Wrote $env_file ($db database, files on $storage)."
+}
+
+systemd_unit() { printf '%s/systemd/user/cadenza-server.service' "${XDG_CONFIG_HOME:-$HOME/.config}"; }
+launchd_plist() { printf '%s/Library/LaunchAgents/%s.plist' "$HOME" "$LAUNCHD_LABEL"; }
+
+install_service() {
+  if [ "$os" = darwin ]; then
+    install_launchd
+  elif command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+    install_systemd
+  else
+    info "No systemd user session here; start the server yourself:"
+    printf '    set -a; . "%s"; set +a; %s\n' "$env_file" "$install_dir/$BINARY"
+    return 0
+  fi
+  show_address
+}
+
+install_systemd() {
+  unit=$(systemd_unit)
+  mkdir -p "$(dirname "$unit")"
+  cat >"$unit" <<UNIT
+[Unit]
+Description=Cadenza server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=$env_file
+ExecStart="$install_dir/$BINARY" serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+UNIT
+  systemctl --user daemon-reload
+  systemctl --user enable cadenza-server.service >/dev/null 2>&1
+  systemctl --user restart cadenza-server.service
+  info "Started the systemd user service cadenza-server (logs: journalctl --user -u cadenza-server)."
+  if command -v loginctl >/dev/null 2>&1 && [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" != yes ]; then
+    info "To keep it running after you log out: loginctl enable-linger $(id -un)"
+  fi
+}
+
+install_launchd() {
+  plist=$(launchd_plist)
+  log_dir="$HOME/Library/Logs"
+  mkdir -p "$(dirname "$plist")" "$log_dir"
+  # launchd has no env-file setting, so sh reads the file and runs the server.
+  cat >"$plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LAUNCHD_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>set -a; . "\$0"; set +a; exec "\$1" serve</string>
+    <string>$env_file</string>
+    <string>$install_dir/$BINARY</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>$log_dir/cadenza-server.log</string>
+  <key>StandardErrorPath</key><string>$log_dir/cadenza-server.log</string>
+</dict>
+</plist>
+PLIST
+  domain="gui/$(id -u)"
+  launchctl bootout "$domain/$LAUNCHD_LABEL" >/dev/null 2>&1 || true
+  launchctl bootstrap "$domain" "$plist"
+  info "Started the launchd agent $LAUNCHD_LABEL (logs: $log_dir/cadenza-server.log)."
+}
+
+# show_address waits a little for the port the server saves on first start.
+show_address() {
+  dir=$(sed -n "s/^CADENZA_DATA_DIR='\(.*\)'$/\1/p" "$env_file")
+  [ -n "$dir" ] || return 0
+  i=0
+  while [ $i -lt 20 ]; do
+    if [ -f "$dir/server.json" ]; then
+      port=$(sed -n 's/.*"port":[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$dir/server.json")
+      [ -n "$port" ] && { info "Listening on port $port: open http://localhost:$port"; return 0; }
+    fi
+    i=$((i + 1))
+    sleep 0.5 2>/dev/null || sleep 1
+  done
+}
+
+do_uninstall() {
+  if [ "$os" = darwin ]; then
+    plist=$(launchd_plist)
+    if [ -f "$plist" ]; then
+      launchctl bootout "gui/$(id -u)/$LAUNCHD_LABEL" >/dev/null 2>&1 || true
+      rm -f "$plist"
+      info "Removed the launchd agent."
+    fi
+  else
+    unit=$(systemd_unit)
+    if [ -f "$unit" ]; then
+      systemctl --user disable --now cadenza-server.service >/dev/null 2>&1 || true
+      rm -f "$unit"
+      systemctl --user daemon-reload >/dev/null 2>&1 || true
+      info "Removed the systemd user service."
+    fi
+  fi
+  if [ -f "$install_dir/$BINARY" ]; then
+    rm -f "$install_dir/$BINARY"
+    info "Removed $install_dir/$BINARY"
+  fi
+  dir=""
+  [ -f "$env_file" ] && dir=$(sed -n "s/^CADENZA_DATA_DIR='\(.*\)'$/\1/p" "$env_file")
+  if [ "$purge" = 1 ]; then
+    case "$dir" in
+      ""|/|"$HOME"|"$HOME/") ;;
+      *) rm -rf "$dir"; info "Deleted the data folder $dir" ;;
+    esac
+    rm -rf "$config_dir"
+    info "Deleted the settings in $config_dir"
+  else
+    info "Kept your settings ($env_file) and data${dir:+ ($dir)}; --purge deletes them."
+  fi
+}
+
+main "$@"

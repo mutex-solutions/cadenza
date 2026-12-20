@@ -34,7 +34,7 @@ type watcher struct {
 
 func watch(ctx context.Context, base, token string) (*watcher, error) {
 	ctx, cancel := context.WithCancel(ctx)
-	req, err := http.NewRequestWithContext(ctx, "GET", base+"/v1/events/stream", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", base+"/api/v1/events/stream", nil)
 	if err != nil {
 		cancel()
 		return nil, err

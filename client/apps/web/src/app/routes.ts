@@ -9,7 +9,7 @@ import { sourcesRoutes } from "../features/sources/routes.ts";
 import { combine } from "./registry.ts";
 
 /**
- * Every screen and its address (ADR-0007: real paths, Back and reload work).
+ * Every screen and its address (real paths, Back and reload work).
  * Each feature brings its own FeatureRoutes from `features/<name>/routes.ts`;
  * plugging one in is one line here. Only the library loads with the app;
  * every other screen is a React.lazy chunk (bundle budget, guidelines §9).

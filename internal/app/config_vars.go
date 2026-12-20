@@ -43,17 +43,18 @@ const (
 // lists them. A test fails when the code reads a CADENZA_* variable that is
 // not here.
 var EnvVars = []EnvVar{
-	{Name: "CADENZA_PUBLIC_URL", Default: "http://localhost:8080", Mode: InAnyMode, Group: GroupServer,
+	{Name: "CADENZA_PUBLIC_URL", Shown: "`http://localhost:<port>`", Mode: InAnyMode, Group: GroupServer,
 		About: "The address phones, browsers and agents use to reach the server. Links and cookies depend on it; `https://` turns on secure cookies."},
-	{Name: "CADENZA_ADDR", Default: ":8080", Mode: InAnyMode, Group: GroupServer,
-		About: "The address and port the server listens on."},
+	{Name: "CADENZA_ADDR", Shown: "a free port, picked once and saved", Mode: InAnyMode, Group: GroupServer,
+		About: "The address and port the server listens on, e.g. `:8080`. Unset, the first start picks a free port between 20000 and 32767 " +
+			"and saves it in the data folder (`server.json`), and later starts reuse it; if it's taken, the server picks a new one and logs it."},
 	{Name: "CADENZA_MODE", Shown: "stored setting, else from the addresses", Mode: InAnyMode, Group: GroupServer,
 		About: "`local` or `public`. When set it wins and locks **Settings → Server mode**. Unset, the mode stored in Settings applies; " +
 			"without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. " +
 			"`local` refuses to start with a public address."},
 	{Name: "CADENZA_WEB_SOURCES", Shown: "`on` in Local mode, `off` in Public mode", Mode: InAnyMode, Group: GroupServer,
 		About: "`on` or `off`. Whether this server's own web app offers Add a source, to show other Cadenza servers next to this one " +
-			"(`web_sources` in `/v1/version`). Other apps, and other servers' web apps, can add this server either way."},
+			"(`web_sources` in `/api/v1/version`). Other apps, and other servers' web apps, can add this server either way."},
 	{Name: "CADENZA_DISCOVERY", Shown: "`on` in Local mode, `off` in Public mode", Mode: InAnyMode, Group: GroupServer,
 		About: "`on` or `off`. Answers the apps' probes on the local network and announces the server's name, mode, private LAN address, " +
 			"id and version on UDP multicast `239.255.77.77:53320`. Never content, secrets or pairing codes. Follows the mode the server started in."},
@@ -135,7 +136,7 @@ var EnvVars = []EnvVar{
 		About: "`invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that " +
 			"asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms " +
 			"then when the server has them. The answer to asking for a code is the same whether or not the address has an account. " +
-			"Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/v1/version`. " +
+			"Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/api/v1/version`. " +
 			"Requires `CADENZA_SMTP_URL`. Local mode ignores it."},
 	{Name: "CADENZA_INVITES_PER_DAY", Default: "0", Shown: "`0`: 20", Mode: InPublicMode, Group: GroupAccounts,
 		About: "How many account invites each admin may send a day."},
@@ -148,6 +149,9 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_SSO_ALLOW_LOOPBACK", Mode: InPublicMode, Group: GroupSignIn,
 		About: "`1` lets the company sign-in provider be on this computer, for tests and trials. " +
 			"Providers are otherwise reached only on public addresses. Never in production."},
+	{Name: "CADENZA_HOSTED", Shown: "on", Mode: InAnyMode, Group: GroupHosted,
+		About: "`off` removes Cadenza Hosted (cadenza.mutex.solutions) from this server's web app and from phones connected to it: " +
+			"no Connect button, no suggestion, no mention. Connecting other Public sources still works."},
 	{Name: "CADENZA_SHARE_HOSTS_LOOPBACK", Mode: InAnyMode, Group: GroupSignIn,
 		About: "`1` lets share hosts be on this computer, for tests and trials. " +
 			"Share hosts are otherwise reached only on public addresses. Never in production."},

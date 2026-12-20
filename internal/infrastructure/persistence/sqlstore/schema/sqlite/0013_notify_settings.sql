@@ -1,5 +1,5 @@
 -- Notification settings, quiet hours and one notification per event (build
--- step 4d, ADR-0016). Keep in step with schema/postgres/0013_notify_settings.sql.
+-- step 4d). Keep in step with schema/postgres/0013_notify_settings.sql.
 
 -- What each owner chose to be told about, as JSON (notifydomain.Preferences).
 CREATE TABLE notify_settings (

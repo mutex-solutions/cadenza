@@ -1,3 +1,4 @@
+import { artifactCards } from "@cadenza/app-state";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
@@ -64,7 +65,10 @@ export function ArtifactScreen(props: {
   const refresh = () => sync.refreshThread(props.id).catch((err: unknown) => setError(errorText(err)));
 
   const t = view?.thread;
-  const open = (view?.questions ?? []).filter((q) => q.status === "open");
+  // Cards belong to the version shown (round 1 #15); others get a one-line pointer.
+  const cards = view ? artifactCards(view, shown?.id) : null;
+  const open = cards ? [...cards.reviews, ...cards.questions] : [];
+  const elsewhere = cards?.elsewhere ?? [];
   const tabs = roundTabs(all);
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
@@ -137,6 +141,20 @@ export function ArtifactScreen(props: {
             {open.map((q) => (
               <AskCard key={q.id} q={q} agent={t.agent} latestPostId={latest?.id} onDone={() => void refresh()} />
             ))}
+            {elsewhere.map((q) => {
+              const p = all.find((x) => x.id === q.post_id);
+              return (
+                <Text
+                  key={q.id}
+                  accessibilityRole="button"
+                  onPress={p ? () => setRound(p.id) : undefined}
+                  style={[styles.note, { color: colors.text2 }]}
+                >
+                  {q.review ? "A review" : "A question"} waits on {p ? `version ${all.indexOf(p) + 1}` : "another version"}
+                  {p ? " · Show it" : ""}
+                </Text>
+              );
+            })}
             {req.requests.map((r) => (
               <AccessCard key={r.id} req={r} session={req.sessionOf(r.session_id)} onDone={() => void req.reload()} />
             ))}

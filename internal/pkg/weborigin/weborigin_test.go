@@ -6,7 +6,7 @@ import (
 )
 
 func TestSameComparesSchemeHostAndPort(t *testing.T) {
-	r := httptest.NewRequest("POST", "https://cadenza.test/v1/x", nil)
+	r := httptest.NewRequest("POST", "https://cadenza.test/api/v1/x", nil)
 	cases := map[string]bool{
 		"https://cadenza.test":      true,
 		"https://cadenza.test:443":  true,
@@ -22,7 +22,7 @@ func TestSameComparesSchemeHostAndPort(t *testing.T) {
 			t.Errorf("%q: got %v, want %v", origin, got, want)
 		}
 	}
-	forwarded := httptest.NewRequest("POST", "http://cadenza.test/v1/x", nil)
+	forwarded := httptest.NewRequest("POST", "http://cadenza.test/api/v1/x", nil)
 	forwarded.Header.Set("X-Forwarded-Proto", "https")
 	if !Same(forwarded, "https://cadenza.test", false) {
 		t.Error("a proxy's X-Forwarded-Proto sets the scheme")
@@ -30,7 +30,7 @@ func TestSameComparesSchemeHostAndPort(t *testing.T) {
 	if Same(forwarded, "http://cadenza.test", false) {
 		t.Error("plain http does not match a forwarded https request")
 	}
-	local := httptest.NewRequest("POST", "http://cadenza.test/v1/x", nil)
+	local := httptest.NewRequest("POST", "http://cadenza.test/api/v1/x", nil)
 	local.URL.Scheme = "" // as a server request's URL has no scheme
 	if !Same(local, "https://cadenza.test", true) {
 		t.Error("the server's https setting is the fallback scheme")

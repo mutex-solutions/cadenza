@@ -17,7 +17,7 @@ export default defineConfig({
   plugins: bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : [],
   server: {
     proxy: {
-      "/v1": { target: api, ws: false },
+      "/api/v1": { target: api, ws: false },
       "/blob": { target: api },
     },
   },

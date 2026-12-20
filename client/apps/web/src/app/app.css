@@ -1,4 +1,4 @@
-/* The shell: page, frames, sidebar layout, path header, `?` list. Sizes in rem (ADR-0009). Terminal style (plan 5.5). */
+/* The shell: page, frames, sidebar layout, path header, `?` list. Sizes in rem. Terminal style (plan 5.5). */
 *,
 *::before,
 *::after {

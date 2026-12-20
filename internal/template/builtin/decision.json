@@ -1,0 +1,51 @@
+{
+  "name": "decision",
+  "use_for": "A question on its own: what you want to do, why, and what happens on each answer.",
+  "guide": "`cadenza ask` without `--about` posts this for you from `--why`, `--if-yes` and `--if-no`; you rarely fill it yourself. Your human reads it on a phone with no other context, so make it stand alone.\n\n- **what**: what you want to do or decide, in one sentence.\n- **why**: the reason, with the facts that matter.\n- **if_yes**: what you do if they approve or say yes.\n- **if_no**: what you do if they ask for changes or say no.\n- **outcomes**: for a question with choices, what you do for each choice.",
+  "slots": [
+    {
+      "name": "what",
+      "block": "text",
+      "required": true,
+      "label": "Decision",
+      "hint": "What you want to do or decide",
+      "max": 500
+    },
+    {
+      "name": "why",
+      "block": "text",
+      "required": true,
+      "label": "Why",
+      "hint": "The reason and the facts that matter",
+      "max": 2000
+    },
+    {
+      "name": "if_yes",
+      "block": "text",
+      "label": "If you approve",
+      "hint": "What you do on yes",
+      "max": 1000
+    },
+    {
+      "name": "if_no",
+      "block": "text",
+      "label": "If you say no",
+      "hint": "What you do on no",
+      "max": 1000
+    },
+    {
+      "name": "outcomes",
+      "block": "text",
+      "label": "What each choice does",
+      "hint": "For a question with choices",
+      "max": 2000
+    }
+  ],
+  "example": {
+    "what": "Delete `tests/legacy_theme.test.js`?",
+    "why": "It tests the theme code removed in v3 and fails on every run.",
+    "if_yes": "I delete the file and re-run the suite.",
+    "if_no": "I leave it and mark it skipped.",
+    "outcomes": "Approve: delete and rerun. Ask for changes: keep it, skipped."
+  }
+}

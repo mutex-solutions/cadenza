@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { aSource, shellOf } from "../../test/shellSources";
 import { SettingsScreen } from "./SettingsScreen";
+import { SourceSettingsScreen } from "./SourceSettingsScreen";
 
 // The per-source sections have their own tests; here they only show which source they're for.
 type Stub = typeof import("../../test/sectionStub");
@@ -73,22 +74,25 @@ describe("SettingsScreen", () => {
     expect(screen.getByText(/Apache 2.0/)).toBeTruthy();
   });
 
-  it("shows one source's sections without its name", async () => {
-    const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
+  it("keeps this phone's settings apart, and opens a signed-in source's own page", async () => {
+    const OTHER = aSource("https://other.example", "Other");
+    const { shell, Wrapper } = shellOf([HOME, OTHER], { signedIn: [HOME.id] });
     await render(<SettingsScreen />, { wrapper: Wrapper });
-    expect(screen.getByText("Notifications for cz.local")).toBeTruthy();
-    expect(screen.getByText("Muted requests for cz.local")).toBeTruthy();
-    expect(screen.getByText("Your devices")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "This phone" })).toBeTruthy();
+    // No source's sections on the main page (round 1: which source am I managing?).
+    expect(screen.queryByText(/^Notifications/)).toBeNull();
+    await fireEvent.press(screen.getByTestId(`source-${HOME.id}`));
+    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "source-settings", source: HOME.id } });
+    await fireEvent.press(screen.getByTestId(`source-${OTHER.id}`));
+    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } });
   });
 
-  it("names each signed-in source when there are several, and skips signed-out ones", async () => {
-    const OTHER = aSource("https://other.example", "Other");
-    const { Wrapper } = shellOf([HOME, WORK, OTHER], { signedIn: [HOME.id, WORK.id] });
-    await render(<SettingsScreen />, { wrapper: Wrapper });
-    expect(screen.getByText("Notifications · Home for cz.local")).toBeTruthy();
-    expect(screen.getByText("Notifications · Work for cadenza.work.example")).toBeTruthy();
-    expect(screen.getByText("Muted requests · Work for cadenza.work.example")).toBeTruthy();
-    expect(screen.getByText("Your devices · Work")).toBeTruthy();
-    expect(screen.queryByText(/Notifications · Other/)).toBeNull();
+  it("shows a source's own sections on its page, without its name on each", async () => {
+    const { Wrapper } = shellOf([HOME, WORK], { signedIn: [HOME.id, WORK.id] });
+    await render(<SourceSettingsScreen sourceId={WORK.id} />, { wrapper: Wrapper });
+    expect(screen.getByRole("header", { name: "Work" })).toBeTruthy();
+    expect(screen.getByText("Notifications for cadenza.work.example")).toBeTruthy();
+    expect(screen.getByText("Clients: phones and browsers")).toBeTruthy();
+    expect(screen.queryByText(/for cz\.local/)).toBeNull();
   });
 });

@@ -34,6 +34,7 @@ Usage:
                                          save an artifact as a signed .cadenza file; whoever receives it can pass it on
   cadenza-server open <file.cadenza> [--accept]
                                          open a .cadenza file read-only; from someone new, shows the sender until --accept
+  cadenza-server health                  exit 0 when this machine's running server answers /healthz
   cadenza-server version                 print the version
 
 Configuration comes from CADENZA_* environment variables, e.g.
@@ -62,7 +63,7 @@ func run(args []string) error {
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 		return nil
-	case "serve", "owner", "backup", "restore", "device", "export", "open":
+	case "serve", "owner", "backup", "restore", "device", "export", "open", "health":
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
@@ -74,19 +75,16 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	switch cmd {
-	case "owner":
-		return resetPassword(cfg, args[1:])
-	case "backup":
-		return runBackup(cfg, args[1:])
-	case "restore":
-		return runRestore(cfg, args[1:])
-	case "device":
-		return runDevice(cfg, args[1:], os.Stdout)
-	case "export":
-		return runExport(cfg, args[1:])
-	case "open":
-		return runOpen(cfg, args[1:])
+	if cmd != "serve" {
+		cfg.SavedListen()
+		return runTool(cfg, cmd, args[1:])
+	}
+	note, err := cfg.ResolveListen()
+	if err != nil {
+		return err
+	}
+	if note != "" {
+		fmt.Fprintln(os.Stderr, "cadenza-server: "+note)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -95,7 +93,29 @@ func run(args []string) error {
 		return err
 	}
 	defer s.Close()
+	s.ShowBanner(os.Stdout)
 	return s.Run(ctx)
+}
+
+// runTool runs one of the commands other than serve.
+func runTool(cfg app.Config, cmd string, args []string) error {
+	switch cmd {
+	case "owner":
+		return resetPassword(cfg, args)
+	case "backup":
+		return runBackup(cfg, args)
+	case "restore":
+		return runRestore(cfg, args)
+	case "device":
+		return runDevice(cfg, args, os.Stdout)
+	case "export":
+		return runExport(cfg, args)
+	case "open":
+		return runOpen(cfg, args)
+	case "health":
+		return runHealth(context.Background(), cfg.Addr)
+	}
+	return fmt.Errorf("unknown command %q", cmd)
 }
 
 // commandHelp is each command's --help (device has its own, with the

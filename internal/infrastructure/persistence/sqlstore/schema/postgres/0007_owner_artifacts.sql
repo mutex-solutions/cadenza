@@ -1,4 +1,4 @@
--- The owner's uploads and canvases (ADR-0002): threads whose author is the
+-- The owner's uploads and canvases: threads whose author is the
 -- owner, with drafts beside them, and access given by attaching one to a
 -- reply (R16). Keep in step with schema/sqlite/0007_owner_artifacts.sql.
 
@@ -27,7 +27,7 @@ CREATE UNIQUE INDEX drafts_artifact ON drafts (owner_id, artifact_id) WHERE arti
 -- Deleted artifacts. Deleting removes the artifact's threads row, so no
 -- read has to filter it out (and SQLite's search trigger drops its words);
 -- its posts, replies and files stay until deletion and retention removes
--- them after the grace period (ADR-0017), starting from this list.
+-- them after the grace period, starting from this list.
 CREATE TABLE deleted_artifacts (
   owner_id    TEXT NOT NULL,
   artifact_id TEXT NOT NULL,

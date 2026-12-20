@@ -65,7 +65,7 @@ func newRelease(t *testing.T, program string) *release {
 
 // upgradeApp is a CLI at version 0.1.8 installed at exe, upgrading from rel.
 func upgradeApp(rel *release, exe string, stdout, stderr io.Writer) *App {
-	return &App{Stdout: stdout, Stderr: stderr, Getenv: func(string) string { return "" }, ConfigDir: filepath.Dir(exe),
+	return &App{JSON: true, Stdout: stdout, Stderr: stderr, Getenv: func(string) string { return "" }, ConfigDir: filepath.Dir(exe),
 		Version: "0.1.8", Self: Self{Releases: selfupdate.Source{HTTP: rel.srv.Client(), BaseURL: rel.srv.URL},
 			Executable: func() (string, error) { return exe, nil }, GOOS: "linux", GOARCH: "amd64",
 			Probe: func(_ context.Context, p string) (string, error) {

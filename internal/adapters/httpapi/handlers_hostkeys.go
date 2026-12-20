@@ -12,7 +12,7 @@ import (
 )
 
 // hostKeyHandlers serve the keys other servers publish here with, and the
-// calls those servers make with them (ADR-0022).
+// calls those servers make with them.
 func (a *API) hostKeyHandlers() map[string]handler {
 	sh := a.d.Sharing
 	return map[string]handler{

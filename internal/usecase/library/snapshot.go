@@ -65,12 +65,25 @@ func (s *Service) LatestVersion(ctx context.Context, owner kernel.OwnerID, id st
 }
 
 func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Snapshot, error) {
-	posts, err := s.store.ListPosts(ctx, row.Owner, row.ID)
+	all, err := s.store.ListPosts(ctx, row.Owner, row.ID)
 	if err != nil {
 		return Snapshot{}, err
 	}
+	// A decision version is a question, not the artifact's content: sharing
+	// skips it (round 1 #15).
+	posts := all[:0:0]
+	for _, p := range all {
+		if !isDecision(p) {
+			posts = append(posts, p)
+		}
+	}
 	if len(posts) == 0 {
-		return Snapshot{}, kernel.Conflict("artifact %s has no published version yet", row.ID).WithFix("publish it first")
+		// A decision artifact is its decision: share that.
+		posts = all
+	}
+	if len(posts) == 0 {
+		return Snapshot{}, kernel.Conflict("there's nothing to share yet: this artifact only holds a question").
+			WithFix("share it once the agent shows its work in it")
 	}
 	latest := posts[0]
 	for _, p := range posts {
@@ -123,4 +136,9 @@ func (s *Service) postFiles(ctx context.Context, owner kernel.OwnerID, p Post) (
 		out = append(out, tc.Files...)
 	}
 	return out, nil
+}
+
+// isDecision reports whether p is a standalone question's decision version.
+func isDecision(p Post) bool {
+	return len(p.Attachments) == 1 && p.Attachments[0].Template == DecisionTemplate
 }

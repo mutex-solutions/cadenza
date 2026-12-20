@@ -90,7 +90,7 @@ func TestHostedConfig(t *testing.T) {
 
 func TestSplitServerAllowsOnlyTheWebApp(t *testing.T) {
 	_, srv := splitServer(t, nil)
-	pre := do(t, http.MethodOptions, srv.URL+"/v1/auth/login", "Origin", webURL, "Access-Control-Request-Method", "POST",
+	pre := do(t, http.MethodOptions, srv.URL+"/api/v1/auth/login", "Origin", webURL, "Access-Control-Request-Method", "POST",
 		"Access-Control-Request-Headers", "content-type")
 	if pre.StatusCode != 204 || pre.Header.Get("Access-Control-Allow-Origin") != webURL ||
 		pre.Header.Get("Access-Control-Allow-Credentials") != "true" ||
@@ -98,19 +98,19 @@ func TestSplitServerAllowsOnlyTheWebApp(t *testing.T) {
 		!strings.Contains(pre.Header.Get("Access-Control-Allow-Headers"), "X-Cadenza-CSRF") {
 		t.Fatalf("preflight: %d %v", pre.StatusCode, pre.Header)
 	}
-	get := do(t, http.MethodGet, srv.URL+"/v1/version", "Origin", webURL)
+	get := do(t, http.MethodGet, srv.URL+"/api/v1/version", "Origin", webURL)
 	if get.Header.Get("Access-Control-Allow-Origin") != webURL || !strings.Contains(get.Header.Get("Access-Control-Expose-Headers"), spec.HeaderRequestID) {
 		t.Fatalf("simple request: %v", get.Header)
 	}
-	evil := do(t, http.MethodPost, srv.URL+"/v1/auth/logout", "Origin", "https://evil.cadenza.test", "Content-Type", "application/json")
+	evil := do(t, http.MethodPost, srv.URL+"/api/v1/auth/logout", "Origin", "https://evil.cadenza.test", "Content-Type", "application/json")
 	if evil.StatusCode != 403 || evil.Header.Get("Access-Control-Allow-Origin") != "" {
 		t.Fatalf("write from another origin: %d %v", evil.StatusCode, evil.Header)
 	}
-	read := do(t, http.MethodGet, srv.URL+"/v1/me", "Origin", "https://evil.cadenza.test")
+	read := do(t, http.MethodGet, srv.URL+"/api/v1/me", "Origin", "https://evil.cadenza.test")
 	if read.Header.Get("Access-Control-Allow-Origin") != "" {
 		t.Fatalf("a read without a token from another origin: %d %v", read.StatusCode, read.Header)
 	}
-	if cli := do(t, http.MethodPost, srv.URL+"/v1/pair", "Content-Type", "application/json"); cli.StatusCode >= 300 {
+	if cli := do(t, http.MethodPost, srv.URL+"/api/v1/pair", "Content-Type", "application/json"); cli.StatusCode >= 300 {
 		t.Fatalf("a call without Origin (the CLI) was refused: %d", cli.StatusCode)
 	}
 }
@@ -119,7 +119,7 @@ func TestSplitServerAllowsOnlyTheWebApp(t *testing.T) {
 // the web app; every API answer varies by Origin.
 func TestSplitServerPreflightAndCaching(t *testing.T) {
 	_, srv := splitServer(t, nil)
-	pre := do(t, http.MethodOptions, srv.URL+"/v1/auth/login", "Origin", webURL, "Access-Control-Request-Method", "POST")
+	pre := do(t, http.MethodOptions, srv.URL+"/api/v1/auth/login", "Origin", webURL, "Access-Control-Request-Method", "POST")
 	if pre.Header.Get("Access-Control-Max-Age") != corsMaxAge || !slices.Contains(pre.Header.Values("Vary"), "Origin") {
 		t.Fatalf("preflight: %d %v", pre.StatusCode, pre.Header)
 	}
@@ -131,14 +131,14 @@ func TestSplitServerPreflightAndCaching(t *testing.T) {
 		}
 	}
 	// Another origin's preflight is for token calls only: never credentials.
-	other := do(t, http.MethodOptions, srv.URL+"/v1/auth/login", "Origin", "https://evil.cadenza.test", "Access-Control-Request-Method", "POST")
+	other := do(t, http.MethodOptions, srv.URL+"/api/v1/auth/login", "Origin", "https://evil.cadenza.test", "Access-Control-Request-Method", "POST")
 	if other.Header.Get("Access-Control-Allow-Credentials") != "" || strings.Contains(other.Header.Get("Access-Control-Allow-Headers"), "CSRF") {
 		t.Fatalf("preflight from another origin: %d %v", other.StatusCode, other.Header)
 	}
 	// A file an <img> loaded (no Origin, no CORS headers) and cached must not
 	// answer the web app's fetch of the same address.
 	for _, h := range [][]string{nil, {"Origin", "https://evil.cadenza.test"}, {"Origin", webURL}} {
-		if res := do(t, http.MethodGet, srv.URL+"/v1/version", h...); !slices.Contains(res.Header.Values("Vary"), "Origin") {
+		if res := do(t, http.MethodGet, srv.URL+"/api/v1/version", h...); !slices.Contains(res.Header.Values("Vary"), "Origin") {
 			t.Errorf("no Vary: Origin with %v: %v", h, res.Header)
 		}
 	}
@@ -203,7 +203,7 @@ func TestAlertsNameRealMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, srv := splitServer(t, nil)
-	_, _ = fetch(t, srv.URL+"/v1/version") // so the request metrics have a sample
+	_, _ = fetch(t, srv.URL+"/api/v1/version") // so the request metrics have a sample
 	_, metrics := fetch(t, srv.URL+"/metrics", "Authorization", "Bearer "+metricsToken)
 	names := regexp.MustCompile(`\bcadenza_[a-z_]*[a-z]\b`).FindAllString(string(rules), -1)
 	if len(names) == 0 {

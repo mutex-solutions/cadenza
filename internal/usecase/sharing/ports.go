@@ -53,6 +53,9 @@ type Accounts interface {
 	// Suspended reports whether an admin suspended the account; its host
 	// keys stop and its public pages go offline at once.
 	Suspended(id kernel.OwnerID) bool
+	// Public reports whether this server is in Public mode, where its own
+	// people can publish public links on it.
+	Public() bool
 	FileReport(ctx context.Context, in account.NewReport) (string, error)
 	InvitesStopped(ctx context.Context, email string) (bool, error)
 	StopInvitesTo(ctx context.Context, email string) error
@@ -77,6 +80,15 @@ type Remote interface {
 	Create(ctx context.Context, c Conn, in IncomingCopy) (IncomingCopyOutput, error)
 	Update(ctx context.Context, c Conn, id string, in IncomingCopy) (IncomingCopyOutput, error)
 	Remove(ctx context.Context, c Conn, id string) error
+}
+
+// Connector is what connecting to a Public source by code needs from the
+// network: the source's API address and its two connection calls.
+type Connector interface {
+	// ResolveAPI turns a source's web address into its API address.
+	ResolveAPI(ctx context.Context, webURL string) (string, error)
+	RequestConnection(ctx context.Context, apiURL, name string) (ConnectionRequestOutput, error)
+	PollConnection(ctx context.Context, apiURL, id, secret string) (ConnectionPollOutput, error)
 }
 
 // Renderer turns Markdown into safe HTML. A copy's summary is rendered

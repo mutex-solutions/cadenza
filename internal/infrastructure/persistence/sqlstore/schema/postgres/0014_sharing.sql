@@ -1,4 +1,4 @@
--- Sharing (ADR-0005, ADR-0012): share hosts and the copies sent to them,
+-- Sharing: share hosts and the copies sent to them,
 -- copies held here (public, or for a person), consent, invites and agents'
 -- publish requests. Reports go to account_reports and the "stop all
 -- invites" list is invite_stops (0011_accounts). Keep in step with schema/sqlite/0014_sharing.sql.

@@ -9,16 +9,16 @@ const counts = { total: 3, matching: 3, needs_you: 1, starred: 0, machines: [], 
 
 function setup(pages: (q: URLSearchParams) => LibraryPage | { status: number; body: unknown }) {
   const f = fakeFetch({
-    "GET /v1/library": (c) => {
+    "GET /api/v1/library": (c) => {
       const r = pages(new URL(c.url, "http://x").searchParams);
       return "items" in r ? { body: r } : r;
     },
-    "POST /v1/artifacts/a/star": () => ({ status: 200 }),
-    "DELETE /v1/artifacts/a/star": () => ({ status: 500, body: { error: { kind: "internal", message: "boom" } } }),
+    "POST /api/v1/artifacts/a/star": () => ({ status: 200 }),
+    "DELETE /api/v1/artifacts/a/star": () => ({ status: 500, body: { error: { kind: "internal", message: "boom" } } }),
   });
   const store = new LibraryStore({ client: createClient({ fetch: f.fetch }), pageSize: 2, debounceMs: 10 });
   const queries = () =>
-    f.calls.filter((c) => c.url.startsWith("/v1/library")).map((c) => new URL(c.url, "http://x").searchParams.toString());
+    f.calls.filter((c) => c.url.startsWith("/api/v1/library")).map((c) => new URL(c.url, "http://x").searchParams.toString());
   return { store, f, queries };
 }
 

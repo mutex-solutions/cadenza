@@ -9,6 +9,10 @@ appId: dev.cadenza.app
     id: "library-more"
 - tapOn:
     id: "menu-settings"
+# A source's notifications are on that source's own page.
+- tapOn:
+    id: "source-.*"
+    index: 0
 - scrollUntilVisible:
     element: "Private titles.*"
     direction: DOWN

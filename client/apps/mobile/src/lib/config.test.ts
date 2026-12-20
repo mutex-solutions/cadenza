@@ -8,7 +8,7 @@ const app = appJson as unknown as {
 
 describe("app.json", () => {
   it("carries the current release version for local builds (CI overrides it per tag)", () => {
-    expect(app.expo.version).toBe("0.2.4");
+    expect(app.expo.version).toBe("0.2.9");
   });
 
   it("does not lock the orientation, so tablets and foldables can rotate", () => {
@@ -30,7 +30,7 @@ describe("app.json", () => {
 
 describe("app.json for iOS, links and sharing", () => {
   const expo = appJson.expo as unknown as { scheme: string; platforms: string[]; ios: { bundleIdentifier: string }; plugins: unknown[] };
-  it("builds for both phones from the same code (ADR-0004)", () => {
+  it("builds for both phones from the same code", () => {
     expect(expo.platforms).toEqual(["android", "ios"]);
     expect(expo.ios.bundleIdentifier).toBe("dev.cadenza.app");
   });

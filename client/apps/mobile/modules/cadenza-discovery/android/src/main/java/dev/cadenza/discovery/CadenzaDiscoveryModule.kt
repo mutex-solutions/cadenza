@@ -19,6 +19,10 @@ class CadenzaDiscoveryModule : Module() {
   private val mainHandler = Handler(Looper.getMainLooper())
   private var wantRunning = false
   private var session: DiscoverySession? = null
+  private var browser: NsdBrowser? = null
+  // Each path's last start or run failed; the screen hears an error only when both did.
+  private var udpFailed = false
+  private var nsdFailed = false
   private var watcher: NetworkWatcher? = null
 
   private val restartTask = Runnable { restart() }
@@ -33,7 +37,12 @@ class CadenzaDiscoveryModule : Module() {
   }
 
   private fun start() {
-    val context = appContext.reactContext?.applicationContext ?: return
+    val context = appContext.reactContext?.applicationContext
+    if (context == null) {
+      Log.w(TAG, "LAN discovery: no React context")
+      sendEvent("onError", mapOf("message" to "Local network discovery isn't ready"))
+      return
+    }
     synchronized(stateLock) {
       if (wantRunning) {
         if (session == null) startSessionLocked(context)
@@ -41,6 +50,7 @@ class CadenzaDiscoveryModule : Module() {
       }
       wantRunning = true
       watcher = NetworkWatcher(context) { scheduleRestart() }.also { it.start() }
+      startBrowserLocked(context)
       startSessionLocked(context)
     }
   }
@@ -50,16 +60,40 @@ class CadenzaDiscoveryModule : Module() {
     var next: DiscoverySession? = null
     try {
       val created = DiscoverySession(context, { announce -> sendEvent("onAnnounce", announce) }) { message ->
-        sendEvent("onError", mapOf("message" to message))
+        failed(udp = true, message)
       }
       next = created
       created.start()
       session = created
+      udpFailed = false
     } catch (e: Exception) {
       Log.w(TAG, "Could not start LAN discovery", e)
       next?.close()
-      sendEvent("onError", mapOf("message" to (e.message ?: "Could not start LAN discovery")))
+      failed(udp = true, e.message ?: "Could not start LAN discovery")
     }
+  }
+
+  private fun startBrowserLocked(context: Context) {
+    if (browser != null) return
+    try {
+      val created = NsdBrowser(context, { announce -> sendEvent("onAnnounce", announce) }) { message -> failed(udp = false, message) }
+      created.start()
+      browser = created
+      nsdFailed = false
+    } catch (e: Exception) {
+      Log.w(TAG, "Could not browse for $SERVICE_TYPE", e)
+      failed(udp = false, e.message ?: "Could not browse the local network")
+    }
+  }
+
+  /** One path failed: the screen hears it only when the other has failed too. */
+  private fun failed(udp: Boolean, message: String) {
+    val both = synchronized(stateLock) {
+      if (udp) udpFailed = true else nsdFailed = true
+      udpFailed && nsdFailed
+    }
+    Log.w(TAG, (if (udp) "UDP" else "mDNS") + " discovery: " + message)
+    if (both) sendEvent("onError", mapOf("message" to message))
   }
 
   private fun scheduleRestart() {
@@ -83,6 +117,10 @@ class CadenzaDiscoveryModule : Module() {
       wantRunning = false
       val current = session
       session = null
+      browser?.stop()
+      browser = null
+      udpFailed = false
+      nsdFailed = false
       val currentWatcher = watcher
       watcher = null
       current to currentWatcher

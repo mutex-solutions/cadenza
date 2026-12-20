@@ -1,7 +1,7 @@
 name: iOS
 
-# Builds the phone app for the iOS simulator from the same code as Android
-# (ADR-0004), without signing, so every change to the app proves it still
+# Builds the phone app for the iOS simulator from the same code as Android,
+# without signing, so every change to the app proves it still
 # compiles for iOS: the native project Expo generates, the share extension,
 # the Universal Links and Keychain settings. CI calls it for pull requests
 # that touch the phone app or the packages it uses, and on every push to
@@ -42,7 +42,7 @@ jobs:
       - name: Native wire tests
         working-directory: client/apps/mobile/modules/cadenza-discovery
         run: |
-          swiftc ios/DiscoveryWire.swift tests/main.swift -o "$RUNNER_TEMP/wire-tests"
+          swiftc ios/DiscoveryWire.swift ios/BonjourAnnounce.swift tests/main.swift -o "$RUNNER_TEMP/wire-tests"
           "$RUNNER_TEMP/wire-tests"
 
       - name: Generate the native project and install pods

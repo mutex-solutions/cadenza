@@ -18,7 +18,7 @@ import (
 
 const relayKey = "relay_key"
 
-// NewPush builds the push providers (ADR-0016): Web Push and UnifiedPush
+// NewPush builds the push providers: Web Push and UnifiedPush
 // always, with the server's own keys and no third party; the push relay for
 // the official apps unless turned off; Expo and FCM when the self-hoster
 // configured their own credentials. Keys are made on first start and kept

@@ -1,4 +1,4 @@
-// Package cadenzafile reads and writes .cadenza files (ADR-0021, R77–R78):
+// Package cadenzafile reads and writes .cadenza files (R77–R78):
 // one artifact in an ordinary ZIP that anyone can unpack. The layout is
 //
 //	manifest.json   what the file holds: format, artifact, sender, files

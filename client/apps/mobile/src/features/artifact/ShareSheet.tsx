@@ -71,7 +71,15 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
   const [syncNew] = useSyncNewCopies();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [mode, setMode] = useState<string>();
   const id = props.id;
+  useEffect(() => {
+    if (!id) return;
+    client.call("version").then(
+      (v) => setMode(v.mode),
+      () => undefined,
+    );
+  }, [client, id]);
 
   const load = useCallback(() => {
     if (!id) return;
@@ -156,10 +164,10 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
                 key={h.id}
                 icon="globe"
                 title={`Public link on ${h.name}`}
-                sub="Sends a frozen copy there. Your server stays private, and the link works while it's off."
+                sub={`The copy is stored on ${h.name} (${hostOf(h.url)}). Your server stays private, and the link works while it's off.`}
               >
                 <Button
-                  title="Publish a copy"
+                  title={`Publish a copy to ${h.name}`}
                   kind="primary"
                   disabled={busy}
                   onPress={() =>
@@ -182,6 +190,24 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
             </Dest>
           );
         })}
+
+      {!hosts.some((h) => h.publishes || publicOn(h)) ? (
+        <Dest icon="globe" title="Public link" sub="A frozen copy anyone with the link can read.">
+          {mode === "public" ? (
+            <Button
+              title="Make public links on this server"
+              kind="primary"
+              disabled={busy}
+              onPress={() => void act(() => client.call("share-host-here"), "Public links are on")}
+              testID="share-here"
+            />
+          ) : (
+            <Text style={[styles.small, { color: colors.muted }]}>
+              This server is private. Connect Cadenza Hosted or another Public source in Settings → Public copies to make public links.
+            </Text>
+          )}
+        </Dest>
+      ) : null}
 
       <Dest icon="server" title="Link on your server" sub="Works only where your server is reachable, like at home or on your VPN.">
         <LinkRow link={own} label="Copy the link on your server" />
@@ -266,3 +292,11 @@ const styles = StyleSheet.create({
   to: { flex: 1, height: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontFamily: MONO, fontSize: 15 },
   fill: { flex: 1 },
 });
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}

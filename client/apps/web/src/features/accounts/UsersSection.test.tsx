@@ -13,19 +13,19 @@ function setup(me = meOwner) {
     account("o_3", "Alex Le", "member", { last_active_at: Date.now() }),
   ];
   const s = makeServices({
-    "GET /v1/accounts": () => ({ body: { accounts } }),
-    "GET /v1/invites": () => ({ body: { invites: [invite] } }),
-    "POST /v1/accounts/o_3/role": () => {
+    "GET /api/v1/accounts": () => ({ body: { accounts } }),
+    "GET /api/v1/invites": () => ({ body: { invites: [invite] } }),
+    "POST /api/v1/accounts/o_3/role": () => {
       accounts = accounts.map((a) => (a.id === "o_3" ? { ...a, role: "admin" } : a));
       return { body: {} };
     },
-    "POST /v1/accounts/o_3/quota": () => ({ body: {} }),
-    "POST /v1/accounts/o_3/suspend": (c) => {
+    "POST /api/v1/accounts/o_3/quota": () => ({ body: {} }),
+    "POST /api/v1/accounts/o_3/suspend": (c) => {
       const { suspended } = c.body as { suspended: boolean };
       accounts = accounts.map((a) => (a.id === "o_3" ? { ...a, suspended, status: suspended ? "disabled" : "active" } : a));
       return { body: {} };
     },
-    "POST /v1/accounts/o_3/remove": () => {
+    "POST /api/v1/accounts/o_3/remove": () => {
       accounts = accounts.filter((a) => a.id !== "o_3");
       return { body: {} };
     },
@@ -65,23 +65,23 @@ describe("Admin → Users", () => {
     let sheet = screen.getByRole("dialog", { name: "Alex Le" });
     fireEvent.click(within(sheet).getByRole("button", { name: "Make admin" }));
     expect(await screen.findByText("Alex Le is now an admin")).toBeTruthy();
-    expect(f.of("POST", "/v1/accounts/o_3/role")[0]?.body).toEqual({ role: "admin" });
+    expect(f.of("POST", "/api/v1/accounts/o_3/role")[0]?.body).toEqual({ role: "admin" });
 
     fireEvent.click(screen.getByRole("button", { name: "Alex Le, admin" }));
     sheet = screen.getByRole("dialog", { name: "Alex Le" });
     fireEvent.click(within(sheet).getByRole("button", { name: "Disable Alex" }));
     expect(await screen.findByText(/Alex Le is disabled/)).toBeTruthy();
-    expect(f.of("POST", "/v1/accounts/o_3/suspend")[0]?.body).toEqual({ suspended: true });
+    expect(f.of("POST", "/api/v1/accounts/o_3/suspend")[0]?.body).toEqual({ suspended: true });
     expect(await screen.findByText("Disabled")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Alex Le, admin" }));
     fireEvent.click(screen.getByRole("button", { name: "Enable Alex" }));
     expect(await screen.findByText("Alex Le can sign in again")).toBeTruthy();
-    expect(f.of("POST", "/v1/accounts/o_3/suspend")[1]?.body).toEqual({ suspended: false });
+    expect(f.of("POST", "/api/v1/accounts/o_3/suspend")[1]?.body).toEqual({ suspended: false });
   });
 
   it("omits last activity when an older server doesn't send it", async () => {
     const { services } = makeServices({
-      "GET /v1/accounts": () => ({
+      "GET /api/v1/accounts": () => ({
         body: { accounts: [account("o_1", "Long", "owner", { last_active_at: undefined as unknown as number })] },
       }),
     });
@@ -99,12 +99,12 @@ describe("Admin → Users", () => {
     fireEvent.change(screen.getByLabelText("Artifact limit"), { target: { value: "-1" } });
     fireEvent.click(save);
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(f.of("POST", "/v1/accounts/o_3/quota")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/accounts/o_3/quota")).toHaveLength(0);
     fireEvent.change(screen.getByLabelText("Artifact limit"), { target: { value: "10" } });
     fireEvent.change(screen.getByLabelText("Storage limit (MB)"), { target: { value: "1.5" } });
     fireEvent.click(save);
     expect(await screen.findByText("Updated quota for Alex Le")).toBeTruthy();
-    expect(f.of("POST", "/v1/accounts/o_3/quota")[0]?.body).toEqual({ max_artifacts: 10, max_bytes: 1572864 });
+    expect(f.of("POST", "/api/v1/accounts/o_3/quota")[0]?.body).toEqual({ max_artifacts: 10, max_bytes: 1572864 });
   });
 
   it("deletes only after the email is typed", async () => {
@@ -114,11 +114,11 @@ describe("Admin → Users", () => {
     const confirm = screen.getByRole("dialog", { name: "Delete Alex Le?" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete account" }));
     expect(await within(confirm).findByText(/Type o_3@acme.dev to delete/)).toBeTruthy();
-    expect(f.of("POST", "/v1/accounts/o_3/remove")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/accounts/o_3/remove")).toHaveLength(0);
     fireEvent.change(within(confirm).getByLabelText(/Type o_3@acme.dev to confirm/), { target: { value: "o_3@acme.dev" } });
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete account" }));
     expect(await screen.findByText(/Deleted Alex Le/)).toBeTruthy();
-    expect(f.of("POST", "/v1/accounts/o_3/remove")[0]?.body).toEqual({ confirm: "o_3@acme.dev" });
+    expect(f.of("POST", "/api/v1/accounts/o_3/remove")[0]?.body).toEqual({ confirm: "o_3@acme.dev" });
     await waitFor(() => expect(screen.queryByText("Alex Le")).toBeNull());
   });
 

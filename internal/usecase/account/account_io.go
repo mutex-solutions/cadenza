@@ -1,6 +1,6 @@
 package account
 
-// Server modes (R34, R35, ADR-0011).
+// Server modes (R34, R35).
 const (
 	// ModeLocal: one person's space, no accounts beyond the owner, reachable
 	// only from this computer and your network.

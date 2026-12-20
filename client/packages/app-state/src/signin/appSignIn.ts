@@ -10,7 +10,7 @@ export const APP_REDIRECT = "cadenza://signin";
 /** The server's sign-in page, opened in the browser; it hands off to the app. */
 const SIGNIN_PATH = "/signin";
 /** Redeems a code or a refresh token for tokens (POST, JSON). */
-const TOKEN_PATH = "/v1/auth/app/token";
+const TOKEN_PATH = "/api/v1/auth/app/token";
 
 /** Refresh this long before the access token expires. */
 const REFRESH_MARGIN_MS = 60_000;

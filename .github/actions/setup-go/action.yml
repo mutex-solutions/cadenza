@@ -2,7 +2,7 @@ name: Set up Go with caches
 description: >-
   Go from go.mod, the module cache keyed on go.sum, and optionally a build
   cache of its own per kind of job, so a race-test job never restores what
-  a cross-compile saved (ADR-0019). Caches are saved only on pushes to main
+  a cross-compile saved. Caches are saved only on pushes to main
   and restored everywhere else, so pull requests don't crowd them out.
 
 inputs:

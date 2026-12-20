@@ -16,7 +16,7 @@ import (
 func setupFromElsewhere(t *testing.T, h *harness, token string) (int, map[string]*http.Cookie) {
 	t.Helper()
 	body := `{"password":"correct horse battery","setup_token":"` + token + `"}`
-	req, _ := http.NewRequest("POST", h.srv.URL+"/v1/auth/setup", bytes.NewBufferString(body))
+	req, _ := http.NewRequest("POST", h.srv.URL+"/api/v1/auth/setup", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-For", "192.168.1.20")
 	res, err := http.DefaultClient.Do(req)
@@ -52,7 +52,7 @@ func TestLocalSetupWithTheTokenSignsThatBrowserIn(t *testing.T) {
 		t.Fatalf("setup: %d, cookies %v", code, cookies)
 	}
 	// The session reads, and a change with its CSRF value goes through.
-	req, _ := http.NewRequest("POST", h.srv.URL+"/v1/retention", bytes.NewBufferString(`{"archived_days":30}`))
+	req, _ := http.NewRequest("POST", h.srv.URL+"/api/v1/retention", bytes.NewBufferString(`{"archived_days":30}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Cadenza-CSRF", csrf.Value)
 	req.AddCookie(session)
@@ -66,7 +66,7 @@ func TestLocalSetupWithTheTokenSignsThatBrowserIn(t *testing.T) {
 		t.Fatalf("a change from the new session: %d", res.StatusCode)
 	}
 	// The password still signs in only on the server's own computer.
-	login, _ := http.NewRequest("POST", h.srv.URL+"/v1/auth/login", bytes.NewBufferString(`{"password":"correct horse battery"}`))
+	login, _ := http.NewRequest("POST", h.srv.URL+"/api/v1/auth/login", bytes.NewBufferString(`{"password":"correct horse battery"}`))
 	login.Header.Set("Content-Type", "application/json")
 	login.Header.Set("X-Forwarded-For", "192.168.1.20")
 	res, err = http.DefaultClient.Do(login)

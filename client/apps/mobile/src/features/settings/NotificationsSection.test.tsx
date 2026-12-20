@@ -65,6 +65,19 @@ describe("NotificationsSection", () => {
     expect(ids.current()).toBeNull();
   });
 
+  it("reads the delivery log again when it opens, so pushes sent meanwhile show", async () => {
+    const { client, call } = fakeClient(answers([PHONE]));
+    await render(
+      <InSourceWithDevices client={client} devices={memDeviceIds("d1")}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    await screen.findByRole("button", { name: /^Delivery log/ });
+    const before = call.mock.calls.filter((c) => c[0] === "notifications").length;
+    await fireEvent.press(screen.getByRole("button", { name: /^Delivery log/ }));
+    expect(call.mock.calls.filter((c) => c[0] === "notifications").length).toBe(before + 1);
+  });
+
   it("keeps notifications on and shows the error when turning off fails, then retries", async () => {
     const { client } = fakeClient(answers([PHONE]));
     const ids = memDeviceIds("d1");

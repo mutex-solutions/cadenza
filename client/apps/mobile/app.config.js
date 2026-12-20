@@ -9,7 +9,7 @@
 //   CADENZA_GOOGLE_SERVICES_FILE  path to google-services.json; unset builds have no push
 // Local builds keep the values in app.json.
 
-/** The domain whose links open the official app (ADR-0013). */
+/** The domain whose links open the official app. */
 const DEFAULT_LINK_HOST = "cadenza.mutex.solutions";
 
 /** Paths on the link domain that open the app: artifacts, public and shared pages, sign-in returns. */

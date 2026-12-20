@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Reviews and taking answers back (R32, ADR-0006). A review is a question
+// Reviews and taking answers back (R32). A review is a question
 // answered with a verdict. The owner can take back a reply until the agent
 // picks it up: acknowledges it (responses-ack, which `cadenza wait` and
 // `cadenza inbox` send once files are saved). Both sides change the reply
@@ -185,4 +185,17 @@ func orTakenBack(err error, id string) error {
 		return kernel.NotFound("reply %s was taken back", id).WithFix("wait again or check your inbox: the owner may send another")
 	}
 	return err
+}
+
+// isLatestPost reports whether postID is the artifact's newest version; a
+// question about no post counts as the latest.
+func (s *Service) isLatestPost(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, postID string) (bool, error) {
+	if postID == "" {
+		return true, nil
+	}
+	p, err := r.GetPost(ctx, owner, postID)
+	if err != nil {
+		return false, err
+	}
+	return p.Seq == t.NextSeq-1, nil
 }

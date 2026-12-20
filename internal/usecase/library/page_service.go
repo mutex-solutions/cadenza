@@ -7,7 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Library is one page of the owner's library (ADR-0010). The first page
+// Library is one page of the owner's library. The first page
 // also counts the whole library, so "5 of 1,240" and every group heading are
 // true before the rest is loaded; later pages are one read each.
 func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (Page, error) {

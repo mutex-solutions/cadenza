@@ -1,6 +1,6 @@
 # @cadenza/tokens
 
-Theme and font tokens from one place (ADR-0008): ten colour schemes in light
+Theme and font tokens from one place: ten colour schemes in light
 and dark, font pairs, and the CSS variables the web app uses. No workspace
 imports.
 

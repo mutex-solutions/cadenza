@@ -28,24 +28,24 @@ describe("Settings → Data → Delete account (F-2)", () => {
 
   it("deletes only once the email is typed, then signs out here", async () => {
     const onDeleted = vi.fn();
-    const { services, f } = makeServices({ "POST /v1/account/delete": () => ({ body: {} }) });
+    const { services, f } = makeServices({ "POST /api/v1/account/delete": () => ({ body: {} }) });
     renderWith(<DeleteAccount me={member} onDeleted={onDeleted} />, services);
     const dlg = open();
-    expect(within(dlg).getByRole("link", { name: "Export everything first" }).getAttribute("href")).toBe("/v1/account/export");
+    expect(within(dlg).getByRole("link", { name: "Export everything first" }).getAttribute("href")).toBe("/api/v1/account/export");
     const go = within(dlg).getByRole("button", { name: "Delete account" }) as HTMLButtonElement;
     expect(go.disabled).toBe(true);
     fireEvent.change(within(dlg).getByLabelText("Type Sam@acme.dev to confirm"), { target: { value: "sam@acme.dev " } });
     expect(go.disabled).toBe(false);
     fireEvent.click(go);
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
-    expect(f.of("POST", "/v1/account/delete")).toHaveLength(1);
+    expect(f.of("POST", "/api/v1/account/delete")).toHaveLength(1);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("offers Sign in again when the sign-in is older than 10 minutes, and comes back to Settings → Data", async () => {
     const go = vi.fn();
     const onDeleted = vi.fn();
-    const { services } = makeServices({ "POST /v1/account/delete": () => stale, "POST /v1/auth/logout": () => ({ body: {} }) });
+    const { services } = makeServices({ "POST /api/v1/account/delete": () => stale, "POST /api/v1/auth/logout": () => ({ body: {} }) });
     renderWith(<DeleteAccount me={member} onDeleted={onDeleted} go={go} />, services);
     const dlg = open();
     fireEvent.change(within(dlg).getByLabelText(/to confirm/), { target: { value: "Sam@acme.dev" } });
@@ -57,7 +57,7 @@ describe("Settings → Data → Delete account (F-2)", () => {
 
   it("shows other refusals without Sign in again", async () => {
     const { services } = makeServices({
-      "POST /v1/account/delete": () => ({
+      "POST /api/v1/account/delete": () => ({
         status: 400,
         body: { error: { kind: "invalid", message: "type your email address to confirm" } },
       }),

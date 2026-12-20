@@ -60,7 +60,7 @@ func (s *Service) ownerChange(ctx context.Context, owner kernel.OwnerID, id, kin
 // so it is gone from every read at once, and its grants, rule, open
 // requests, stars and draft go in the same transaction, so nothing opens it
 // again. Its posts and files stay until the sweep removes them after
-// DeleteGrace (ADR-0017), starting from the deleted list RemoveArtifact
+// DeleteGrace, starting from the deleted list RemoveArtifact
 // records.
 func (s *Service) Delete(ctx context.Context, owner kernel.OwnerID, id string) error {
 	return s.remove(ctx, owner, id, func(*Thread) bool { return true })

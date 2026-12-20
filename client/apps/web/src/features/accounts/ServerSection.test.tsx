@@ -18,9 +18,9 @@ const status = {
 describe("ServerSection", () => {
   it("shows the server's health and default limits from admin-status", async () => {
     const { services } = makeServices({
-      "GET /v1/server/mode": () => ({ body: { mode: "public", locked: false, public_url: "https://c.example", email: true } }),
-      "GET /v1/version": () => ({ body: { server: "0.2.7", mode: "public", signup: "invite" } }),
-      "GET /v1/admin/status": () => ({ body: status }),
+      "GET /api/v1/server/mode": () => ({ body: { mode: "public", locked: false, public_url: "https://c.example", email: true } }),
+      "GET /api/v1/version": () => ({ body: { server: "0.2.7", mode: "public", signup: "invite" } }),
+      "GET /api/v1/admin/status": () => ({ body: status }),
     });
     renderWith(<ServerSection onModeChange={() => undefined} />, services);
     expect(await screen.findByText("Failing · smtp: failing, the server log says why")).toBeTruthy();

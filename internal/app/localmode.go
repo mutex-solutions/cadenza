@@ -15,7 +15,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// Local mode (ADR-0011, readiness question 3) is one person's space on a
+// Local mode (readiness question 3) is one person's space on a
 // private network: it listens only on loopback, private networks (RFC 1918,
 // IPv6 ULA) and Tailscale (100.64.0.0/10), refuses to start with a public
 // address or URL, and refuses requests from, or forwarded from, a public

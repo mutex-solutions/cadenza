@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Settings are a server's sign-in choices (ADR-0015 §2). The zero value is
+// Settings are a server's sign-in choices. The zero value is
 // not valid; DefaultSettings is what a server starts with.
 type Settings struct {
 	Passkey   bool        `json:"passkey"`
@@ -38,7 +38,7 @@ func DefaultSettings() Settings {
 }
 
 // Allows reports whether a method may be used to sign in. With SSO only,
-// everything else is off except for the owner's own recovery (ADR-0015 §2).
+// everything else is off except for the owner's own recovery.
 func (s Settings) Allows(method string, role AccountRole) bool {
 	if s.SSO.Only && s.SSO.On && method != MethodSSO {
 		return role == AccountOwner

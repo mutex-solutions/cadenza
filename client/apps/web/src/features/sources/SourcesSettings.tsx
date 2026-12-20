@@ -21,7 +21,11 @@ export function SourcesSettings() {
   ];
   const current = rows.find((r) => r.id === selected);
   return (
-    <>
+    <section className="set-section" aria-labelledby="set-web-sources">
+      <h2 id="set-web-sources" className="set-lbl">
+        Sources
+      </h2>
+      <p className="set-note set-before">The servers this browser shows work from.</p>
       <div className="set-cells">
         {rows.map(({ id, name, host, mode, status }) => (
           <button key={id} type="button" className="set-cell" onClick={() => select(id)}>
@@ -45,8 +49,7 @@ export function SourcesSettings() {
           Show the welcome again
         </button>
       </p>
-      <h3 className="set-lbl">Share hosts</h3>
       {current && <SourceDialog key={current.id} {...current} onClose={() => select(undefined)} />}
-    </>
+    </section>
   );
 }

@@ -19,7 +19,7 @@ type field struct {
 // reserved are the addresses a report can never take down: the API, the
 // agents' connection, operations, the report form itself and the files
 // served from disk (taken down through the page that shows them).
-var reserved = []string{"/v1", "/mcp", "/healthz", "/metrics", "/report", "/blobs", "/config.js", "/assets"}
+var reserved = []string{"/api", "/mcp", "/healthz", "/metrics", "/report", "/blobs", "/config.js", "/assets"}
 
 func reportFields(in ReportInput) []field {
 	return []field{{"url", in.URL, maxURL}, {"name", in.Name, maxShort}, {"email", in.Email, maxShort},

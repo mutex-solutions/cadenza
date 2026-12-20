@@ -72,7 +72,7 @@ describe("SignInScreen: Welcome", () => {
     expect(screen.getByRole("header", { name: "Welcome to Cadenza" })).toBeTruthy();
     expect(screen.getByText("Read what your agents make, and answer when they ask.")).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Connect your server, Find it on this network/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Sign in to cadenza\.mutex\.solutions, Hosted by us/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Sign in to Cadenza Hosted, Run by us at cadenza\.mutex\.solutions/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Do it later" })).toBeTruthy();
     expect(discovery).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Do it later" }));
@@ -85,7 +85,7 @@ describe("SignInScreen: Welcome", () => {
     await render(<SignInScreen welcome onDone={noop} />);
     await fireEvent.press(screen.getByTestId("welcome-hosted"));
     expect(await screen.findByRole("header", { name: "Sign in to cadenza.mutex.solutions" })).toBeTruthy();
-    // Shown by its web address, asked at its API host (ADR-0020, split).
+    // Shown by its web address, asked at its API host (split).
     expect(mockFake.baseUrls).toEqual(["https://cadenza-api.mutex.solutions"]);
     expect(discovery).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Back" }));
@@ -240,7 +240,7 @@ describe("SignInScreen: the next step", () => {
     await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
     await connectWith("http://192.168.1.5:8080");
     expect(await screen.findByRole("header", { name: "Approve this phone" })).toBeTruthy();
-    expect(screen.getByText(/open Cadenza → Settings → Your devices and approve Pixel 9 \(Cadenza app\)/)).toBeTruthy();
+    expect(screen.getByText(/open Cadenza → Settings → Clients and approve Pixel 9 \(Cadenza app\)/)).toBeTruthy();
     expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
     expect(screen.getByText("Waiting for approval…")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Use a password instead" })).toBeNull();

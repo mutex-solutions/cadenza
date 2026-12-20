@@ -13,8 +13,8 @@ import (
 // always outlives the attempt it starts.
 func TestEmailCodeRequestRefreshesTheBindingCookie(t *testing.T) {
 	b := codeBrowser(t)
-	first := cookieNamed(b.do(t, "POST", "/v1/auth/email", spec.EmailLinkInput{Email: codeOwner}, nil), "__Host-cadenza_signin")
-	second := cookieNamed(b.do(t, "POST", "/v1/auth/email", spec.EmailLinkInput{Email: codeOwner}, nil), "__Host-cadenza_signin")
+	first := cookieNamed(b.do(t, "POST", "/api/v1/auth/email", spec.EmailLinkInput{Email: codeOwner}, nil), "__Host-cadenza_signin")
+	second := cookieNamed(b.do(t, "POST", "/api/v1/auth/email", spec.EmailLinkInput{Email: codeOwner}, nil), "__Host-cadenza_signin")
 	if first == nil || second == nil || second.Value != first.Value || second.MaxAge < 15*60 {
 		t.Fatalf("binding cookie: %+v then %+v", first, second)
 	}
@@ -24,7 +24,7 @@ func TestEmailCodeRequestRefreshesTheBindingCookie(t *testing.T) {
 // code step only to a server that can do it.
 func TestSigninMethodsAdvertiseEmailCodes(t *testing.T) {
 	b := codeBrowser(t)
-	res := b.do(t, "GET", "/v1/auth/methods", nil, nil)
+	res := b.do(t, "GET", "/api/v1/auth/methods", nil, nil)
 	var m spec.SigninMethods
 	if err := json.NewDecoder(res.Body).Decode(&m); err != nil || !m.EmailCode || !m.EmailLink {
 		t.Fatalf("methods: %+v %v", m, err)
@@ -38,7 +38,7 @@ func TestAppEmailRequestsHaveAStricterLimit(t *testing.T) {
 	app := &http.Client{Transport: b.client.Transport}
 	for i := range 6 {
 		raw, _ := json.Marshal(spec.EmailLinkInput{Email: "someone" + string(rune('a'+i)) + "@example.com", AppKey: testAppKey})
-		req, _ := http.NewRequest("POST", b.srv.URL+"/v1/auth/email", strings.NewReader(string(raw)))
+		req, _ := http.NewRequest("POST", b.srv.URL+"/api/v1/auth/email", strings.NewReader(string(raw)))
 		req.Header.Set("Content-Type", "application/json")
 		res, err := app.Do(req)
 		if err != nil {

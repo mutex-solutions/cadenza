@@ -41,3 +41,13 @@ UDP IPv4 multicast, stdlib only, no extra npm dependencies.
 - Android Kotlin compiles in the release build (`./gradlew assembleRelease -PreactNativeArchitectures=x86_64 ...`); plain JVM tests run with `./gradlew :cadenza-discovery:testDebugUnitTest`; the app manifest includes the three permissions above.
 - iOS is built for the simulator in CI; it needs no simulator permission prompt, but the simulator does not pass multicast.
 - Multicast does not pass reliably on Android emulators or the iOS simulator: real-device verification is required on a phone on the same Wi-Fi as a server. Verify the iOS local network permission prompt appears and lists the server; a signed iOS build also needs the approved multicast entitlement. The Android Wi-Fi-change restart is verified on a real phone because emulators cannot switch Wi-Fi networks.
+
+## mDNS (`_cadenza._tcp`)
+
+The server also advertises itself over multicast DNS as `_cadenza._tcp`, with a TXT record `cadenza=1`, `id`, `name`,
+`mode` and `version`. Android browses it with `NsdManager` (`NsdBrowser.kt`), iOS with `NWBrowser`
+(`BonjourBrowser.swift`; needs `NSBonjourServices`, not the multicast entitlement). A resolved service becomes the same
+announce map as UDP (`NsdAnnounce.kt`, `BonjourAnnounce.swift`), so the TypeScript side dedupes both by `server_id`.
+
+Troubleshooting on Android: `adb logcat -s CadenzaDiscovery` shows the interface probed, the first probe sent, and
+mDNS browsing.

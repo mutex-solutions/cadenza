@@ -93,7 +93,11 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID)}
 	var asked *Question
 	if pl.question != nil {
-		q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: pl.question.Text, choices: pl.question.Choices,
+		text := pl.question.Text
+		if pl.question.NameVersion {
+			text = ReviewQuestionFor(pl.in.Title, post.Seq)
+		}
+		q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: text, choices: pl.question.Choices,
 			waiting: true, review: pl.question.Review, notify: pl.in.Notify, retryID: "post:" + pl.in.RetryID, at: now})
 		if err != nil {
 			return ShowOutput{}, err
@@ -194,7 +198,7 @@ func (c *checked) withReview(asked bool) error {
 		}
 		return nil
 	}
-	c.question = &TemplateQuestion{Text: ReviewQuestion, Review: true}
+	c.question = &TemplateQuestion{Text: ReviewQuestion, Review: true, NameVersion: true}
 	return nil
 }
 
@@ -284,8 +288,12 @@ func previewRef(f media.FileRef) media.FileRef {
 type target struct {
 	id       string
 	forceNew bool
-	title    string // for a new thread
-	gate     *gate
+	// anyLatest continues the session's latest open thread whatever its
+	// title: a question about it asked without context from inside the
+	// server (agents always name the artifact or post a decision).
+	anyLatest bool
+	title     string // for a new thread
+	gate      *gate
 }
 
 // resolveThread picks the thread for a post or question (plan gap G-5):
@@ -309,12 +317,17 @@ func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target)
 		return t, false, nil
 	case tg.forceNew:
 	default:
-		t, err := latestOpenForUpdate(ctx, r, a)
-		if err == nil {
-			return t, false, nil
-		}
-		if !kernel.Is(err, kernel.KindNotFound) {
-			return nil, false, err
+		// New work is a new artifact: nothing is guessed from titles (round 1
+		// decision 1). Agents name the artifact with --artifact to add a
+		// version; only the server's own context-free questions continue.
+		if tg.anyLatest {
+			t, err := latestOpenForUpdate(ctx, r, a)
+			if err == nil {
+				return t, false, nil
+			}
+			if !kernel.Is(err, kernel.KindNotFound) {
+				return nil, false, err
+			}
 		}
 	}
 	if tg.title == "" {

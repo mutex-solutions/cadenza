@@ -12,47 +12,47 @@ import (
 // case with the right status, and agents read only what was published.
 func TestOwnerArtifactsOverHTTP(t *testing.T) {
 	h, owner, agent, made := libraryHarness(t)
-	h.mustCall(t, "POST", "/v1/access/level", owner, spec.AccessLevelInput{Level: spec.LevelEverything}, nil)
+	h.mustCall(t, "POST", "/api/v1/access/level", owner, spec.AccessLevelInput{Level: spec.LevelEverything}, nil)
 	pdf := media.FileRef{SHA256: sha("plan"), Size: 4, Type: media.TypePDF, Name: "plan.pdf"}
 	h.upload(t, owner, pdf, []byte("plan"))
 
 	var up spec.PublishOutput
-	if code, e := h.call(t, "POST", "/v1/artifacts/uploads", owner, spec.UploadArtifactInput{Files: []media.FileRef{pdf}}, &up); code != http.StatusCreated {
+	if code, e := h.call(t, "POST", "/api/v1/artifacts/uploads", owner, spec.UploadArtifactInput{Files: []media.FileRef{pdf}}, &up); code != http.StatusCreated {
 		t.Fatalf("upload: %d %+v", code, e)
 	}
 	var d spec.DraftOutput
-	h.mustCall(t, "POST", "/v1/drafts", owner, spec.DraftInput{Title: "Copy rules", Body: "One step"}, &d)
+	h.mustCall(t, "POST", "/api/v1/drafts", owner, spec.DraftInput{Title: "Copy rules", Body: "One step"}, &d)
 	var list spec.DraftList
-	h.mustCall(t, "GET", "/v1/drafts", owner, nil, &list)
+	h.mustCall(t, "GET", "/api/v1/drafts", owner, nil, &list)
 	var one spec.Draft
-	h.mustCall(t, "GET", "/v1/drafts/"+d.ID, owner, nil, &one)
+	h.mustCall(t, "GET", "/api/v1/drafts/"+d.ID, owner, nil, &one)
 	if len(list.Drafts) != 1 || one.Body != "One step" {
 		t.Fatalf("drafts %+v %+v", list, one)
 	}
-	if code, _ := h.call(t, "GET", "/v1/artifacts", agent, nil, nil); code != http.StatusOK {
+	if code, _ := h.call(t, "GET", "/api/v1/artifacts", agent, nil, nil); code != http.StatusOK {
 		t.Fatalf("list: %d", code)
 	}
 	var canvas spec.PublishOutput
-	if code, e := h.call(t, "POST", "/v1/drafts/"+d.ID+"/publish", owner, nil, &canvas); code != http.StatusCreated || canvas.Version != 1 {
+	if code, e := h.call(t, "POST", "/api/v1/drafts/"+d.ID+"/publish", owner, nil, &canvas); code != http.StatusCreated || canvas.Version != 1 {
 		t.Fatalf("publish: %d %+v %+v", code, e, canvas)
 	}
 	var read spec.ArtifactContent
-	h.mustCall(t, "GET", "/v1/artifacts/"+canvas.ArtifactID, agent, nil, &read)
+	h.mustCall(t, "GET", "/api/v1/artifacts/"+canvas.ArtifactID, agent, nil, &read)
 	if read.Artifact.Kind != spec.KindCanvas || read.Artifact.Version != 1 || read.Artifact.Author != spec.AuthorOwner {
 		t.Fatalf("an agent reads the canvas at level 4: %+v", read.Artifact)
 	}
-	h.mustCall(t, "POST", "/v1/artifacts/"+canvas.ArtifactID+"/rename", owner, spec.RenameArtifactInput{Title: "Checkout copy"}, nil)
-	h.mustCall(t, "POST", "/v1/artifacts/"+canvas.ArtifactID+"/unpublish", owner, nil, nil)
-	if code, _ := h.call(t, "GET", "/v1/artifacts/"+canvas.ArtifactID, agent, nil, nil); code != http.StatusNotFound {
+	h.mustCall(t, "POST", "/api/v1/artifacts/"+canvas.ArtifactID+"/rename", owner, spec.RenameArtifactInput{Title: "Checkout copy"}, nil)
+	h.mustCall(t, "POST", "/api/v1/artifacts/"+canvas.ArtifactID+"/unpublish", owner, nil, nil)
+	if code, _ := h.call(t, "GET", "/api/v1/artifacts/"+canvas.ArtifactID, agent, nil, nil); code != http.StatusNotFound {
 		t.Fatalf("unpublished: %d", code)
 	}
-	h.mustCall(t, "POST", "/v1/artifacts/"+canvas.ArtifactID+"/publish", owner, nil, nil)
-	h.mustCall(t, "GET", "/v1/artifacts/"+canvas.ArtifactID, agent, nil, &read)
+	h.mustCall(t, "POST", "/api/v1/artifacts/"+canvas.ArtifactID+"/publish", owner, nil, nil)
+	h.mustCall(t, "GET", "/api/v1/artifacts/"+canvas.ArtifactID, agent, nil, &read)
 	if read.Artifact.Title != "Checkout copy" {
 		t.Fatalf("agents see the new name: %+v", read.Artifact)
 	}
-	h.mustCall(t, "DELETE", "/v1/artifacts/"+up.ArtifactID, owner, nil, nil)
-	if code, _ := h.call(t, "GET", "/v1/threads/"+up.ArtifactID, owner, nil, nil); code != http.StatusNotFound {
+	h.mustCall(t, "DELETE", "/api/v1/artifacts/"+up.ArtifactID, owner, nil, nil)
+	if code, _ := h.call(t, "GET", "/api/v1/threads/"+up.ArtifactID, owner, nil, nil); code != http.StatusNotFound {
 		t.Fatalf("deleted: %d", code)
 	}
 	for _, c := range []struct {
@@ -60,11 +60,11 @@ func TestOwnerArtifactsOverHTTP(t *testing.T) {
 		in           any
 		want         int
 	}{
-		{"POST", "/v1/artifacts/" + made[0] + "/rename", spec.RenameArtifactInput{Title: "x"}, http.StatusForbidden},
-		{"DELETE", "/v1/artifacts/t_missing", nil, http.StatusNotFound},
-		{"POST", "/v1/artifacts/t_missing/unpublish", nil, http.StatusNotFound},
-		{"POST", "/v1/artifacts/uploads", spec.UploadArtifactInput{}, http.StatusBadRequest},
-		{"DELETE", "/v1/drafts/d_missing", nil, http.StatusNotFound},
+		{"POST", "/api/v1/artifacts/" + made[0] + "/rename", spec.RenameArtifactInput{Title: "x"}, http.StatusForbidden},
+		{"DELETE", "/api/v1/artifacts/t_missing", nil, http.StatusNotFound},
+		{"POST", "/api/v1/artifacts/t_missing/unpublish", nil, http.StatusNotFound},
+		{"POST", "/api/v1/artifacts/uploads", spec.UploadArtifactInput{}, http.StatusBadRequest},
+		{"DELETE", "/api/v1/drafts/d_missing", nil, http.StatusNotFound},
 	} {
 		if code, e := h.call(t, c.method, c.path, owner, c.in, nil); code != c.want {
 			t.Errorf("%s %s: %d %+v, want %d", c.method, c.path, code, e, c.want)
@@ -79,22 +79,22 @@ func TestAttachToAnswerOverHTTP(t *testing.T) {
 	pdf := media.FileRef{SHA256: sha("guide"), Size: 5, Type: media.TypePDF, Name: "guide.pdf"}
 	h.upload(t, owner, pdf, []byte("guide"))
 	var up spec.PublishOutput
-	h.mustCall(t, "POST", "/v1/artifacts/uploads", owner, spec.UploadArtifactInput{Title: "Brand guide", Files: []media.FileRef{pdf}}, &up)
-	if code, _ := h.call(t, "GET", "/v1/artifacts/"+up.ArtifactID, agent, nil, nil); code != http.StatusForbidden {
+	h.mustCall(t, "POST", "/api/v1/artifacts/uploads", owner, spec.UploadArtifactInput{Title: "Brand guide", Files: []media.FileRef{pdf}}, &up)
+	if code, _ := h.call(t, "GET", "/api/v1/artifacts/"+up.ArtifactID, agent, nil, nil); code != http.StatusForbidden {
 		t.Fatalf("level 2 does not cover it: %d", code)
 	}
 	var q spec.AskOutput
-	h.mustCall(t, "POST", "/v1/questions", agent, spec.AskInput{ThreadID: made[2], Text: "Colours?", RetryID: "q"}, &q)
-	h.mustCall(t, "POST", "/v1/questions/"+q.QuestionID+"/answer", owner, spec.AnswerInput{Text: "See the guide",
+	h.mustCall(t, "POST", "/api/v1/questions", agent, spec.AskInput{Why: "test reason", IfYes: "go on", IfNo: "stop", ThreadID: made[2], Text: "Colours?", RetryID: "q"}, &q)
+	h.mustCall(t, "POST", "/api/v1/questions/"+q.QuestionID+"/answer", owner, spec.AnswerInput{Text: "See the guide",
 		Artifacts: []string{up.ArtifactID}}, nil)
-	if code, _ := h.call(t, "GET", "/v1/artifacts/"+up.ArtifactID, agent, nil, nil); code != http.StatusOK {
+	if code, _ := h.call(t, "GET", "/api/v1/artifacts/"+up.ArtifactID, agent, nil, nil); code != http.StatusOK {
 		t.Fatalf("attached, it opens: %d", code)
 	}
-	if code, _ := h.call(t, "GET", "/v1/files/"+pdf.SHA256, agent, nil, nil); code != http.StatusOK {
+	if code, _ := h.call(t, "GET", "/api/v1/files/"+pdf.SHA256, agent, nil, nil); code != http.StatusOK {
 		t.Fatalf("and so does its file: %d", code)
 	}
 	var in spec.ResponsesOutput
-	h.mustCall(t, "GET", "/v1/responses", agent, nil, &in)
+	h.mustCall(t, "GET", "/api/v1/responses", agent, nil, &in)
 	if len(in.Items) != 1 || len(in.Items[0].Artifacts) != 1 || in.Items[0].Artifacts[0] != up.ArtifactID {
 		t.Fatalf("inbox %+v", in)
 	}

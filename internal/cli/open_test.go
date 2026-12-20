@@ -14,7 +14,7 @@ import (
 
 var (
 	openID   = "t_" + strings.Repeat("a", 26)
-	openPath = "/v1/artifacts/" + openID
+	openPath = "/api/v1/artifacts/" + openID
 	shaA     = strings.Repeat("a", 64)
 	shaB     = strings.Repeat("b", 64)
 )
@@ -27,11 +27,11 @@ func readable(f *fakeAPI) {
 		Version: 2, Posts: []spec.PostView{{ID: "p_1", Seq: 1}, {ID: "p_2", Seq: 2, Attachments: []spec.AttachmentView{
 			{Index: 0, File: &media.FileRef{SHA256: shaA, Name: "rules.md"}}, {Index: 1, Template: "ui-change", Data: data}}}}})
 	for _, sha := range []string{shaA, shaB} {
-		f.answer("GET /v1/files/"+sha, spec.FileURL{URL: f.srv.URL + "/blob/" + sha})
+		f.answer("GET /api/v1/files/"+sha, spec.FileURL{URL: f.srv.URL + "/blob/" + sha})
 		body := "bytes of " + sha[:1]
 		f.handle("GET /blob/"+sha, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) })
 	}
-	f.answer("POST /v1/responses/ack", map[string]bool{"ok": true})
+	f.answer("POST /api/v1/responses/ack", map[string]bool{"ok": true})
 }
 
 // askOnly makes the artifact listed but not readable, and the request wait.
@@ -64,7 +64,7 @@ func TestOpenReadablePrintsAndSavesFiles(t *testing.T) {
 		t.Fatal("a readable artifact needs no request")
 	}
 	var ack spec.AckInput
-	f.body("POST /v1/responses/ack", &ack)
+	f.body("POST /api/v1/responses/ack", &ack)
 	if len(ack.Versions) != 1 || ack.Versions[0] != (spec.ArtifactVersion{ArtifactID: openID, Version: 2}) {
 		t.Fatalf("the version read is acknowledged once files are saved: %+v", ack)
 	}
@@ -87,7 +87,7 @@ func TestOpenNotReadableAsksAndExits2(t *testing.T) {
 func TestOpenWaitsForTheOwner(t *testing.T) {
 	f := newFakeAPI(t)
 	askOnly(f)
-	f.handle("GET /v1/access-requests/ar_1/wait", func(w http.ResponseWriter, r *http.Request) {
+	f.handle("GET /api/v1/access-requests/ar_1/wait", func(w http.ResponseWriter, r *http.Request) {
 		readable(f) // the owner allowed it: the artifact reads now
 		_ = json.NewEncoder(w).Encode(spec.OpenRequestOutput{Status: spec.OpenReadable, RequestID: "ar_1"})
 	})
@@ -98,7 +98,7 @@ func TestOpenWaitsForTheOwner(t *testing.T) {
 
 	f = newFakeAPI(t)
 	askOnly(f)
-	f.answer("GET /v1/access-requests/ar_1/wait", spec.OpenRequestOutput{Status: spec.OpenDenied, RequestID: "ar_1"})
+	f.answer("GET /api/v1/access-requests/ar_1/wait", spec.OpenRequestOutput{Status: spec.OpenDenied, RequestID: "ar_1"})
 	r = f.run("", "open", openID, "--timeout", "1m")
 	if r.code != spec.ExitNotAllowed || !strings.Contains(r.errOut.String(), "said no") {
 		t.Fatalf("denied: exit %d: %s", r.code, r.errOut.String())
@@ -134,7 +134,7 @@ func TestOpenUnreachableExits5(t *testing.T) {
 func TestOpenByTitleAndList(t *testing.T) {
 	f := newFakeAPI(t)
 	readable(f)
-	f.answer("GET /v1/artifacts", spec.ArtifactList{Artifacts: []spec.ArtifactEntry{
+	f.answer("GET /api/v1/artifacts", spec.ArtifactList{Artifacts: []spec.ArtifactEntry{
 		{ID: openID, Title: "Copy rules", Access: spec.AccessRead},
 		{ID: "t_" + strings.Repeat("b", 26), Title: "Copy rules v2", Access: spec.AccessAsk},
 		{ID: "t_" + strings.Repeat("c", 26), Title: "Copy rules v2", Access: spec.AccessAsk},
@@ -157,30 +157,30 @@ func TestOpenByTitleAndList(t *testing.T) {
 func TestInboxAcknowledgesNewVersions(t *testing.T) {
 	f := newFakeAPI(t)
 	up := spec.ArtifactUpdate{ArtifactVersion: spec.ArtifactVersion{ArtifactID: openID, Version: 4}, Title: "Copy rules", Text: "Copy rules: version 4"}
-	f.answer("GET /v1/responses", spec.ResponsesOutput{NextStep: "x", Items: []spec.Response{}, Updates: []spec.ArtifactUpdate{up}})
-	f.answer("POST /v1/responses/ack", map[string]bool{"ok": true})
+	f.answer("GET /api/v1/responses", spec.ResponsesOutput{NextStep: "x", Items: []spec.Response{}, Updates: []spec.ArtifactUpdate{up}})
+	f.answer("POST /api/v1/responses/ack", map[string]bool{"ok": true})
 	r := f.run("", "inbox")
 	if r.code != 0 || !strings.Contains(r.out.String(), "Copy rules: version 4") {
 		t.Fatalf("inbox: %d %s %s", r.code, r.out.String(), r.errOut.String())
 	}
 	var ack spec.AckInput
-	f.body("POST /v1/responses/ack", &ack)
+	f.body("POST /api/v1/responses/ack", &ack)
 	if len(ack.Versions) != 1 || ack.Versions[0] != up.ArtifactVersion {
 		t.Fatalf("ack %+v", ack)
 	}
-	if f.run("", "inbox", "--no-ack"); f.called("POST /v1/responses/ack") != 1 {
+	if f.run("", "inbox", "--no-ack"); f.called("POST /api/v1/responses/ack") != 1 {
 		t.Fatal("--no-ack acknowledges nothing")
 	}
 }
 
 func TestAskReview(t *testing.T) {
 	f := newFakeAPI(t)
-	f.answer("POST /v1/questions", spec.AskOutput{QuestionID: "q_1", ThreadID: "t_1"})
-	if r := f.run("", "ask", "Ship it?", "--review"); r.code != 0 || !strings.Contains(r.out.String(), "cadenza wait q_1") {
+	f.answer("POST /api/v1/questions", spec.AskOutput{QuestionID: "q_1", ThreadID: "t_1"})
+	if r := f.run("", "ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship it?", "--review"); r.code != 0 || !strings.Contains(r.out.String(), "cadenza wait q_1") {
 		t.Fatalf("ask: %d %s", r.code, r.out.String())
 	}
 	var in spec.AskInput
-	f.body("POST /v1/questions", &in)
+	f.body("POST /api/v1/questions", &in)
 	if !in.Review || in.Text != "Ship it?" {
 		t.Fatalf("ask body %+v", in)
 	}
@@ -190,9 +190,9 @@ func TestAskReview(t *testing.T) {
 // never shown: the question is open again.
 func TestWaitIgnoresAnAnswerTakenBack(t *testing.T) {
 	f := newFakeAPI(t)
-	f.answer("GET /v1/questions/q_1/wait", spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered,
+	f.answer("GET /api/v1/questions/q_1/wait", spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered,
 		Answer: &spec.Response{ID: "r_1", Kind: spec.ReplyAnswer, Choice: "yes"}})
-	f.refuse("POST /v1/responses/ack", http.StatusNotFound, "not_found", "reply r_1 was taken back", "wait again")
+	f.refuse("POST /api/v1/responses/ack", http.StatusNotFound, "not_found", "reply r_1 was taken back", "wait again")
 	r := f.run("", "wait", "q_1", "--timeout", "0")
 	if r.code != spec.ExitStillOpen || strings.Contains(r.out.String(), "yes") || !strings.Contains(r.out.String(), `"status":"open"`) {
 		t.Fatalf("exit %d: %s %s", r.code, r.out.String(), r.errOut.String())

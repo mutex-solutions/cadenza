@@ -1,7 +1,7 @@
 /**
  * Local mode from another computer on the network (S-12, the mock's "Approve
  * this browser"): this browser asks to connect and shows a code; a device the
- * owner already trusts approves it in Settings → Your devices (or
+ * owner already trusts approves it in Settings → Clients (or
  * `cadenza-server device approve <code>`), and the poll signs this browser in
  * with a session cookie.
  */
@@ -66,8 +66,8 @@ export function ConnectBrowser({ onDone }: { onDone: () => void }) {
     return (
       <div className="connect-browser">
         <p className="msg">
-          On a device that's already signed in, open Cadenza → Settings → Your devices and approve <b>{browserName()}</b>. Check it shows
-          this code.
+          On a device that's already signed in, open Cadenza → Settings → Clients and approve <b>{browserName()}</b>. Check it shows this
+          code.
         </p>
         <p className="ob-code" aria-label={`Code ${req.code}`}>
           {req.code}

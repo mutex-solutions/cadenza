@@ -4,6 +4,7 @@ import { AppContext, type AppContextValue } from "../context";
 import type { NavAction } from "../lib/nav";
 import type { SourceStore } from "../lib/sourceStore";
 import type { Appearance, LookPrefs } from "../theme";
+import type { SettingsSync } from "./useSettingsSync";
 import type { Sources } from "./useSources";
 
 /** What every screen can reach: the sources, navigation, the look and messages. */
@@ -18,6 +19,8 @@ export interface Shell {
   setLook: (l: Partial<LookPrefs>) => void;
   /** A short message at the bottom; with undo, an Undo button (plan §5.4). */
   toast: (text: string, undo?: () => void) => void;
+  /** Settings sync for this phone; absent in tests that don't need it. */
+  settingsSync?: SettingsSync;
 }
 
 export const ShellContext = createContext<Shell | null>(null);

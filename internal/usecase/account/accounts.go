@@ -13,7 +13,7 @@ type NewAccount struct {
 	Role  string // ignored for the first account, which is the owner
 }
 
-// Create makes an account (sign-in's hook, ADR-0015). The first account on
+// Create makes an account (sign-in's hook). The first account on
 // the server is the owner. In Local mode only that one exists (R68); more
 // come through invites in Public mode (AcceptInvite).
 func (s *Service) Create(ctx context.Context, in NewAccount) (*Account, error) {

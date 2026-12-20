@@ -31,6 +31,8 @@ export function LibraryMenuSheet(props: {
   onAddSource?: () => void;
   onSignIn?: (id: string) => void;
   onPair?: () => void;
+  /** Shows only what you archived (round 1 #30: archive had no list). */
+  onArchived?: () => void;
   sidebar?: { shown: boolean; toggle: () => void };
 }) {
   const [theme, setTheme] = useState(false);
@@ -132,7 +134,8 @@ export function LibraryMenuSheet(props: {
         </CellGroup>
       )}
       <CellGroup>
-        {props.onPair ? <SheetItem icon="plus" label="Pair a machine" onPress={run(props.onPair)} testID="menu-pair" /> : null}
+        {props.onPair ? <SheetItem icon="plus" label="Pair a CLI" onPress={run(props.onPair)} testID="menu-pair" /> : null}
+        {props.onArchived ? <SheetItem icon="funnel" label="Archived" onPress={run(props.onArchived)} testID="menu-archived" /> : null}
         <SheetItem icon="gear" label="Settings" onPress={run(props.onSettings)} testID="menu-settings" />
         {props.sidebar ? (
           <SheetItem icon="panel" label={props.sidebar.shown ? "Hide sidebar" : "Show sidebar"} onPress={run(props.sidebar.toggle)} />

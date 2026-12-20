@@ -1,0 +1,200 @@
+# Hosted service runbook
+
+For whoever is on call for cadenza.mutex.solutions. The setup is in
+[deploy/hosted](../../deploy/hosted/README.md); it runs on the Kubernetes cluster, deployed by Argo CD from the
+infrastructure repository, which names the namespace and workloads (`<ns>`, `<api>` and `<web>` below).
+
+Useful at any time:
+
+```sh
+kubectl -n <ns> get pods
+kubectl -n <ns> logs deploy/<api> --since=30m | grep -v '"level":"DEBUG"'
+curl -fsS https://cadenza-api.mutex.solutions/healthz
+curl -fsS -H "Authorization: Bearer $(cat /etc/prometheus/cadenza-metrics-token)" https://cadenza-api.mutex.solutions/metrics
+```
+
+Every error answer carries a `request_id`; search the log for it.
+
+## Alerts
+
+### CadenzaDown
+
+Prometheus can't scrape the API or `/healthz` doesn't answer.
+
+1. `curl -v https://cadenza-api.mutex.solutions/healthz` from outside. DNS, TLS, the ingress or the pod?
+2. `kubectl -n <ns> get pods`. If the API pod is restarting, read `kubectl -n <ns> logs deploy/<api> --previous --tail=100`.
+3. "another Cadenza server is using this database": see [Writer lock held](#writer-lock-held).
+4. Ingress or certificate errors: the ingress controller's and the certificate manager's logs.
+5. Post on the status page if it lasts more than 5 minutes.
+
+#### Writer lock held
+
+Only one server may write to the database; it holds a Postgres advisory lock on a dedicated session for as long
+as it runs. A starting server that finds the lock held logs
+`the database writer lock is held by another session; waiting for it to be released` every 10 seconds, naming
+the holder (backend pid, `application_name`, client address, state and idle time), and keeps trying for
+`CADENZA_DATABASE_LOCK_WAIT` (3 minutes) before it exits with the same details and the command that ends it.
+
+- **Another server really runs** (an overlapping rollout, more than one replica, a stray container): the holder's
+  `application` is `cadenza-server` and its state changes every 15 seconds. Stop the extra one; the right one then
+  starts.
+- **A dead server's session** (the pod is gone, but the network between it and Postgres, such as the provider's
+  NAT or load balancer, never told Postgres): the holder is `idle` and its idle time keeps growing. Postgres ends
+  it by itself: the lock session has `idle_session_timeout` of 1 minute (the live server checks it every 15
+  seconds), and every Cadenza session asks for TCP keepalives (30 s idle, 10 s interval, 6 probes) and a 60 s
+  `tcp_user_timeout`. The waiting restart then starts without help. A running server whose own lock connection
+  broke this way ends that one old session (matched by pid and start time) and takes the lock again rather than
+  stopping.
+- **A server that stopped with "lost the database writer lock; stopping"**: the `error` says which check failed
+  (the backend pid and the network error) and who held the lock when it tried to take it again.
+
+Last resort, only when no Cadenza server runs (`kubectl -n <ns> get pods`) and the wait ran out: find and end the
+holder in `psql` as the database owner.
+
+```sql
+SELECT l.pid, a.application_name, a.client_addr, a.state, now() - a.state_change AS idle_for, a.backend_start
+FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid = l.pid
+WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1
+  AND ((l.classid::bigint << 32) | l.objid::bigint) = 27973106520717921;  -- 0x636164656e7a61, "cadenza"
+
+SELECT pg_terminate_backend(<pid>);
+```
+
+Ending a live server's session makes that server stop writing at once and exit; that is safe, but never do it
+while two servers are meant to be running.
+
+### WebAppDown
+
+The web app doesn't answer. It is served by Cloudflare Pages (project `cadenza`): check the Cloudflare status
+page and the project's deployments in the dashboard. If the last deploy broke it, roll back to the previous
+deployment in the dashboard, or run **Deploy web app to Pages** with the previous tag (see [Rollback](#rollback)).
+
+### HealthzFailing
+
+`/healthz` answers `503`: the database or file storage is failing. The answer names which; the log has the cause
+(`health check failed`, with the request id).
+
+- **database:** is managed Postgres up, reachable, not out of disk or connections? The server reconnects on its
+  own once it is.
+- **storage:** is R2 reachable, and are the keys still valid (rotated, expired)?
+
+### HighErrorRate
+
+More than 5% of requests fail with a `5xx`. Group by route:
+`sum by (route) (rate(cadenza_http_requests_total{status=~"5.."}[10m]))`. Find request ids for that route in the
+log. Usually the database or storage (see HealthzFailing); if it started with a deploy, roll back.
+
+### SlowRequests
+
+p95 over 1 s for 10 minutes (live streams and waits excluded). Check the per-route histogram, database connection
+waits (DBPoolSaturated) and the API pod's CPU and memory. A sudden jump after a deploy: roll back and file an issue with
+the benchmark comparison.
+
+### Panics
+
+A request handler panicked. The log has the stack with the request id (`level=ERROR`, `panic`). The server keeps
+running. File an issue with the stack (never with user content); page only if it repeats on every request.
+
+### DBPoolSaturated
+
+Queries wait for a free connection. Look at `cadenza_db_in_use_connections` against
+`cadenza_db_max_open_connections`, slow queries on the Postgres side, and whether the Postgres plan's connection
+limit was lowered.
+
+### BusLag
+
+Committed changes aren't reaching apps and agents (`cadenza_bus_lag_events` over 1000 for 5 minutes). Check
+`cadenza_bus_held_events` and `cadenza_bus_open_batches`: a write that never ends holds everything after it. If it
+doesn't recover, restart the server (`kubectl -n <ns> rollout restart deploy/<api>`); apps catch up from the change log.
+
+### ReportWaiting
+
+A takedown or abuse report has waited a day for a decision. Handle it as in
+[Takedown notices](#takedown-notices).
+
+### RestoreDue
+
+A takedown was answered with a counter-notice and the waiting period (10–14 business days) is over. Unless the
+person who sent the notice told us they filed a court action, restore the content (`restore`); if they did, keep
+it down and `close` the report with a note.
+
+## Takedown notices
+
+Notices come in through the form at `https://cadenza.mutex.solutions/report` (or by email to the designated agent;
+enter those through the same form). The policy is the takedown draft (kept with the other legal drafts, outside this repository).
+
+```sh
+API=https://cadenza-api.mutex.solutions
+# Signed in as the owner (the web app's cookie), or with the owner's token:
+curl -fsS -H "Authorization: Bearer $OWNER_TOKEN" $API/api/v1/reports
+curl -fsS -H "Authorization: Bearer $OWNER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"action":"disable","note":"valid copyright notice"}' $API/api/v1/reports/<id>/decide
+```
+
+Actions: `disable` (the reported page answers `451` from now on and the uploader can send a counter-notice at
+`/report/counter`), `reject` (incomplete or not credible; reply to the sender why), `restore` (bring it back after
+a counter-notice and the waiting period), `close` (done, nothing more to do).
+
+1. Is the notice complete (work, URL on our service, contact, good-faith and accuracy statements, signature)? If
+   not, `reject` and ask for what's missing.
+2. Copyright, malware, phishing or clearly illegal content: `disable` the same day.
+3. Tell the uploader what was disabled and how to send a counter-notice.
+4. Counter-notice received: forward it to the sender; RestoreDue fires when the waiting period ends.
+5. Repeat infringers: suspend the account as the terms say.
+
+## Deploy
+
+A stable release tag publishes the API image, which Argo CD Image Updater picks up and Argo CD rolls out, and
+deploys the web app to Cloudflare Pages ([deploying hosted](deploying-hosted.md)). The API is one replica with the `Recreate` strategy: the
+old server stops before the new one starts. Never start a new server next to the old one: only one server may use
+the database (advisory lock), so the new one would refuse to start. The web app and the API update
+independently; each release keeps them compatible one release apart.
+
+## Rollback
+
+Pin the API image to the previous release tag in the infrastructure repository and let Argo CD sync (pause Image
+Updater for it until a fix is released), and run **Deploy web app to Pages** with the previous tag.
+
+**Do not assume migrations only add.** Migration 0020 moves account email addresses out of `email` into
+`pending_email`, so a previous release that reads `email` would see accounts without addresses. Before rolling
+back, confirm the previous release can run on the migrated schema (its release notes and migrations) or restore
+the database backup taken before the deploy; when in doubt, restore the pre-deployment backup.
+
+## Restore drill (monthly)
+
+1. Take a backup with the release's server image and the API's database and R2 settings (`backup` is safe while
+   the server runs). The image has no shell or `tar`, so `kubectl cp` cannot copy out of the API pod; run it as a
+   one-off job in the cluster writing to a volume you can read, or from a machine that reaches the database:
+   ```sh
+   docker run --rm --env-file <the API's settings> -v "$PWD:/out" \
+     ghcr.io/mutex-solutions/cadenza:<tag> backup /out/drill.tar.gz
+   ```
+2. Create a **new, empty scratch database** (never production or a second schema in it) and restore from the copied
+   file with the same image and only scratch settings (clear `CADENZA_*` from the environment; pass an explicit
+   scratch `CADENZA_DATABASE` and data dir):
+   ```sh
+   docker run --rm -v "$PWD/drill.tar.gz:/drill.tar.gz:ro" \
+     -e CADENZA_DATABASE='<scratch url>' -e CADENZA_DATA_DIR=/tmp/cadenza-drill \
+     ghcr.io/mutex-solutions/cadenza:<tag> restore /drill.tar.gz
+   ```
+3. Restore the R2 snapshot matching that backup into a **separate scratch bucket** — never point the scratch server
+   at the production R2 bucket, because a scratch server runs the sweep and can delete objects. Start a separate
+   server on another port with a clean environment pointed only at the scratch database and scratch bucket, with
+   outbound integrations isolated (no SMTP, `CADENZA_PUSH_RELAY=off`, no Expo/FCM credentials, outbound network
+   blocked from share hosts), open a few artifacts and **check their attachments actually open** (download a file
+   and view an image), not just that the library lists them. Then drop the scratch database and bucket and delete
+   the drill file (it holds secrets).
+
+R2 files are not in the database backups, and they are not immortal: deleted artifacts are purged 7 days after
+deletion (archived artifacts after the owner's 30/90-day retention) and files no account holds are deleted from the
+bucket. Keep bucket versioning or replication **at least as long as the database backup retention**, and restore
+the bucket version that matches the backup date into the scratch bucket for drills. `rclone sync` mirrors
+deletions; keep versions or dated copies ([backups](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)). See the launch checklist in
+[deploy/hosted/README.md](../../deploy/hosted/README.md).
+
+## Status page and support
+
+- Post on `status.mutex.solutions` when users notice: an outage over 5 minutes, failing uploads, slow pages. Say
+  what is affected, not the cause; update when it's fixed.
+- Support mail goes to `support@mutex.solutions`. We never open anyone's content to answer a question; only a
+  report's snapshot is visible to whoever handles that report.

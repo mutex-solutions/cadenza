@@ -74,8 +74,8 @@ func lastCode(t *testing.T, m *testkit.Mail) string {
 // The code then signs the browser that asked in, once.
 func TestEmailCodeSignsInTheBrowserThatAsked(t *testing.T) {
 	b := codeBrowser(t)
-	known, kk := sent(t, b.do(t, "POST", "/v1/auth/email", spec.EmailLinkInput{Email: codeOwner}, nil))
-	unknown, uk := sent(t, b.do(t, "POST", "/v1/auth/email", spec.EmailLinkInput{Email: "nobody@example.com"}, nil))
+	known, kk := sent(t, b.do(t, "POST", "/api/v1/auth/email", spec.EmailLinkInput{Email: codeOwner}, nil))
+	unknown, uk := sent(t, b.do(t, "POST", "/api/v1/auth/email", spec.EmailLinkInput{Email: "nobody@example.com"}, nil))
 	if !slices.Equal(kk, uk) || len(known.Attempt) != len(unknown.Attempt) || known.ResendIn != unknown.ResendIn || known.Expires != unknown.Expires {
 		t.Fatalf("the answers differ: %+v %v and %+v %v", known, kk, unknown, uk)
 	}
@@ -83,21 +83,21 @@ func TestEmailCodeSignsInTheBrowserThatAsked(t *testing.T) {
 		t.Fatalf("sent %d emails, want only the known address's", n)
 	}
 	code := lastCode(t, b.SigninMail)
-	if res := b.do(t, "POST", "/v1/auth/email/code", spec.EmailCodeInput{Attempt: unknown.Attempt, Code: code}, nil); res.StatusCode != http.StatusUnauthorized {
+	if res := b.do(t, "POST", "/api/v1/auth/email/code", spec.EmailCodeInput{Attempt: unknown.Attempt, Code: code}, nil); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("the code with another attempt: %d", res.StatusCode)
 	}
-	res := b.do(t, "POST", "/v1/auth/email/code", spec.EmailCodeInput{Attempt: known.Attempt, Code: code}, nil)
+	res := b.do(t, "POST", "/api/v1/auth/email/code", spec.EmailCodeInput{Attempt: known.Attempt, Code: code}, nil)
 	if res.StatusCode != http.StatusOK || cookieNamed(res, "__Host-cadenza_session") == nil {
 		t.Fatalf("sign in with the code: %d", res.StatusCode)
 	}
-	if res := b.do(t, "GET", "/v1/me", nil, nil); res.StatusCode != http.StatusOK {
+	if res := b.do(t, "GET", "/api/v1/me", nil, nil); res.StatusCode != http.StatusOK {
 		t.Fatalf("me after the code: %d", res.StatusCode)
 	}
-	if res := b.do(t, "POST", "/v1/auth/email/code", spec.EmailCodeInput{Attempt: known.Attempt, Code: code}, nil); res.StatusCode != http.StatusUnauthorized {
+	if res := b.do(t, "POST", "/api/v1/auth/email/code", spec.EmailCodeInput{Attempt: known.Attempt, Code: code}, nil); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("the code twice: %d", res.StatusCode)
 	}
 	_, tok, _ := strings.Cut(b.SigninMail.Sent()[0].Text, access.EmailLinkPath+"#token=")
-	if res := b.do(t, "POST", "/v1/auth/email/finish", spec.EmailLinkFinishInput{Token: strings.Fields(tok)[0]}, nil); res.StatusCode != http.StatusUnauthorized {
+	if res := b.do(t, "POST", "/api/v1/auth/email/finish", spec.EmailLinkFinishInput{Token: strings.Fields(tok)[0]}, nil); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("the link after the code: %d", res.StatusCode)
 	}
 }
@@ -118,22 +118,22 @@ func TestEmailCodeSignsInAnApp(t *testing.T) {
 		t.Cleanup(func() { res.Body.Close() })
 		return res
 	}
-	s, _ := sent(t, post("/v1/auth/email", spec.EmailLinkInput{Email: codeOwner, AppKey: testAppKey}))
+	s, _ := sent(t, post("/api/v1/auth/email", spec.EmailLinkInput{Email: codeOwner, AppKey: testAppKey}))
 	mail := b.SigninMail.Sent()[0].Text
 	if strings.Contains(mail, "#token=") || strings.Contains(mail, "http") && strings.Contains(mail, access.EmailLinkPath) {
 		t.Fatalf("an app's email has a link: %q", mail)
 	}
 	code := lastCode(t, b.SigninMail)
-	if res := b.do(t, "POST", "/v1/auth/email/code", spec.EmailCodeInput{Attempt: s.Attempt, Code: code}, nil); res.StatusCode != http.StatusUnauthorized {
+	if res := b.do(t, "POST", "/api/v1/auth/email/code", spec.EmailCodeInput{Attempt: s.Attempt, Code: code}, nil); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("an app's code in a browser: %d", res.StatusCode)
 	}
-	s, _ = sent(t, post("/v1/auth/email", spec.EmailLinkInput{Email: codeOwner, AppKey: testAppKey}))
-	res := post("/v1/auth/app/token", spec.AppTokenInput{Grant: spec.GrantEmailCode, Attempt: s.Attempt, Code: lastCode(t, b.SigninMail), DeviceName: "Pixel", AppKey: testAppKey})
+	s, _ = sent(t, post("/api/v1/auth/email", spec.EmailLinkInput{Email: codeOwner, AppKey: testAppKey}))
+	res := post("/api/v1/auth/app/token", spec.AppTokenInput{Grant: spec.GrantEmailCode, Attempt: s.Attempt, Code: lastCode(t, b.SigninMail), DeviceName: "Pixel", AppKey: testAppKey})
 	var out spec.AppTokenOutput
 	if err := json.NewDecoder(res.Body).Decode(&out); err != nil || res.StatusCode != http.StatusOK || out.AccessToken == "" || out.RefreshToken == "" {
 		t.Fatalf("app token: %d %+v %v", res.StatusCode, out, err)
 	}
-	req, _ := http.NewRequest("GET", b.srv.URL+"/v1/me", nil)
+	req, _ := http.NewRequest("GET", b.srv.URL+"/api/v1/me", nil)
 	req.Header.Set("Authorization", "Bearer "+out.AccessToken)
 	me, err := app.Do(req)
 	if err != nil {
@@ -148,18 +148,18 @@ func TestEmailCodeSignsInAnApp(t *testing.T) {
 // Five wrong codes end the attempt: the right code and the link then fail.
 func TestEmailCodeLocksAfterFiveWrongCodes(t *testing.T) {
 	b := codeBrowser(t)
-	s, _ := sent(t, b.do(t, "POST", "/v1/auth/email", spec.EmailLinkInput{Email: codeOwner}, nil))
+	s, _ := sent(t, b.do(t, "POST", "/api/v1/auth/email", spec.EmailLinkInput{Email: codeOwner}, nil))
 	code := lastCode(t, b.SigninMail)
 	wrong := "000000"
 	if code == wrong {
 		wrong = "111111"
 	}
 	for i := range access.EmailCodeTries {
-		if res := b.do(t, "POST", "/v1/auth/email/code", spec.EmailCodeInput{Attempt: s.Attempt, Code: wrong}, nil); res.StatusCode != http.StatusUnauthorized {
+		if res := b.do(t, "POST", "/api/v1/auth/email/code", spec.EmailCodeInput{Attempt: s.Attempt, Code: wrong}, nil); res.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("wrong code %d: %d", i, res.StatusCode)
 		}
 	}
-	if res := b.do(t, "POST", "/v1/auth/email/code", spec.EmailCodeInput{Attempt: s.Attempt, Code: code}, nil); res.StatusCode != http.StatusUnauthorized {
+	if res := b.do(t, "POST", "/api/v1/auth/email/code", spec.EmailCodeInput{Attempt: s.Attempt, Code: code}, nil); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("the right code after the lockout: %d", res.StatusCode)
 	}
 }
@@ -168,13 +168,13 @@ func TestEmailCodeLocksAfterFiveWrongCodes(t *testing.T) {
 // attempt, makes the owner in the browser that asked, without a password.
 func TestSetupByEmailCode(t *testing.T) {
 	h, browser := ownerEmailHarness(t)
-	code, body := post(t, browser, h.srv.URL+"/v1/auth/setup/email", spec.SetupEmailInput{Email: setupOwner})
+	code, body := post(t, browser, h.srv.URL+"/api/v1/auth/setup/email", spec.SetupEmailInput{Email: setupOwner})
 	wantCode(t, "asking for the code", http.StatusOK, code, body)
 	var s spec.EmailCodeSent
 	if err := json.Unmarshal([]byte(body), &s); err != nil {
 		t.Fatal(err)
 	}
-	setup := h.srv.URL + "/v1/auth/setup"
+	setup := h.srv.URL + "/api/v1/auth/setup"
 	postWant(t, "not a code", http.StatusBadRequest, browser, setup, spec.SetupInput{Attempt: s.Attempt, EmailCode: "12345x"})
 	wrong := "000000"
 	if lastCode(t, h.SigninMail) == wrong {

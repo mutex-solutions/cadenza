@@ -37,8 +37,8 @@ type ShowArgs struct {
 // AskArgs is the ask tool's input: spec.AskInput without the retry id, which
 // is derived from the arguments.
 type AskArgs struct {
-	ThreadID    string   `json:"thread_id,omitempty" jsonschema:"thread to ask in; defaults to your latest open thread"`
-	PostID      string   `json:"post_id,omitempty" jsonschema:"the post the question is about"`
+	ThreadID    string   `json:"thread_id,omitempty" jsonschema:"the artifact to ask in; without post_id the question becomes a version of its own there, else a new artifact"`
+	PostID      string   `json:"post_id,omitempty" jsonschema:"the post (version) the question is about"`
 	Text        string   `json:"text" jsonschema:"the question, markdown"`
 	Choices     []string `json:"choices,omitempty" jsonschema:"optional answers to pick from"`
 	Waiting     bool     `json:"waiting,omitempty" jsonschema:"you are blocked on this answer"`
@@ -47,6 +47,9 @@ type AskArgs struct {
 	NewThread   bool     `json:"new_thread,omitempty"`
 	Title       string   `json:"title,omitempty" jsonschema:"thread title if a new thread is started"`
 	Review      bool     `json:"review,omitempty" jsonschema:"ask your human to approve; they answer approve or request changes"`
+	Why         string   `json:"why,omitempty" jsonschema:"required without post_id: why you ask, the reason and the facts that matter"`
+	IfYes       string   `json:"if_yes,omitempty" jsonschema:"required for a yes/no or review question without post_id: what you do on yes"`
+	IfNo        string   `json:"if_no,omitempty" jsonschema:"required for a yes/no or review question without post_id: what you do on no"`
 }
 
 // Input converts the arguments to the API input with a derived retry id and
@@ -54,7 +57,8 @@ type AskArgs struct {
 func (a AskArgs) Input() spec.AskInput {
 	return spec.AskInput{ThreadID: a.ThreadID, PostID: a.PostID, Text: media.Redact(a.Text), Choices: media.RedactAll(a.Choices),
 		Waiting: a.Waiting, Replaces: a.Replaces, Notify: media.Redact(a.NotifyTitle), NewThread: a.NewThread,
-		Title: media.Redact(a.Title), Review: a.Review, RetryID: RetryID(a)}
+		Title: media.Redact(a.Title), Review: a.Review, RetryID: RetryID(a),
+		Why: media.Redact(a.Why), IfYes: media.Redact(a.IfYes), IfNo: media.Redact(a.IfNo)}
 }
 
 // MakeTemplateArgs is the make-template tool's input.

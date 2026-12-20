@@ -64,18 +64,18 @@ func runDevice(cfg app.Config, args []string, stdout io.Writer) error {
 	switch cmd {
 	case "list":
 		var out spec.PendingDeviceList
-		if err := c.call(http.MethodGet, "/v1/trusted-devices/requests", nil, &out); err != nil {
+		if err := c.call(http.MethodGet, "/api/v1/trusted-devices/requests", nil, &out); err != nil {
 			return err
 		}
 		return report(map[string]any{"waiting": out.Requests})
 	case "approve <code>":
 		var out spec.TrustedDevice
-		if err := c.call(http.MethodPost, "/v1/trusted-devices/approve", spec.DeviceCodeInput{Code: code}, &out); err != nil {
+		if err := c.call(http.MethodPost, "/api/v1/trusted-devices/approve", spec.DeviceCodeInput{Code: code}, &out); err != nil {
 			return err
 		}
 		return report(map[string]any{"approved": out.Name, "device_id": out.ID})
 	case "deny <code>":
-		if err := c.call(http.MethodPost, "/v1/trusted-devices/deny", spec.DeviceCodeInput{Code: code}, nil); err != nil {
+		if err := c.call(http.MethodPost, "/api/v1/trusted-devices/deny", spec.DeviceCodeInput{Code: code}, nil); err != nil {
 			return err
 		}
 		return report(map[string]any{"denied": code})

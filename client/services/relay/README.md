@@ -1,6 +1,6 @@
 # Cadenza push relay
 
-Lets self-hosted Cadenza servers notify the official iOS and Android apps (ADR-0016). Only the app's
+Lets self-hosted Cadenza servers notify the official iOS and Android apps. Only the app's
 publisher can send to it through Apple and Google, so servers send the relay a signed signal and the relay
 forwards it. It never sees content: a push is exactly `{v, handle, kind, id, badge, ts}`, and anything else is
 refused. The phone fetches the details from its server.

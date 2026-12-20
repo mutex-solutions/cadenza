@@ -14,7 +14,7 @@ import (
 var canvasBody = "# Checkout copy rules\n\n" + strings.Repeat("Keep the promo field under the order total; say what it does in one line.\n", 12) +
 	"\n- One step, not two\n- Name the field after what it does\n- No jargon\n"
 
-// artifactActions are the owner's own uploads and canvases (ADR-0002):
+// artifactActions are the owner's own uploads and canvases:
 // uploading, saving and publishing drafts, renaming, unpublishing and
 // deleting. Each write is one transaction; publishing renders Markdown.
 //
@@ -24,37 +24,37 @@ var canvasBody = "# Checkout copy rules\n\n" + strings.Repeat("Keep the promo fi
 func artifactActions() []Action {
 	return []Action{
 		{Name: "owner-upload", Endpoint: "artifact-upload", Setup: ownerFile, Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/artifacts/uploads", Token: w.owner,
+			return Call{Method: "POST", Path: "/api/v1/artifacts/uploads", Token: w.owner,
 				Body: spec.UploadArtifactInput{Title: fmt.Sprintf("Screenshots %d", i), Files: []media.FileRef{w.file}}}
 		}},
 		{Name: "owner-draft-save", Endpoint: "draft-save", Setup: drafts, MaxSamples: draftSamples, Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/drafts", Token: w.owner,
+			return Call{Method: "POST", Path: "/api/v1/drafts", Token: w.owner,
 				Body: spec.DraftInput{ID: w.queue[0], Title: "Checkout copy rules", Body: canvasBody + fmt.Sprint(i)}}
 		}},
 		{Name: "owner-draft-publish", Endpoint: "draft-publish", Setup: drafts, MaxSamples: draftSamples, Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/drafts/" + w.queue[i] + "/publish", Token: w.owner}
+			return Call{Method: "POST", Path: "/api/v1/drafts/" + w.queue[i] + "/publish", Token: w.owner}
 		}},
 		{Name: "owner-draft-discard", Endpoint: "draft-discard", Setup: drafts, MaxSamples: draftSamples, Call: func(w *World, i int) Call {
-			return Call{Method: "DELETE", Path: "/v1/drafts/" + w.queue[i], Token: w.owner}
+			return Call{Method: "DELETE", Path: "/api/v1/drafts/" + w.queue[i], Token: w.owner}
 		}},
 		{Name: "owner-draft", Endpoint: "draft", Setup: drafts, MaxSamples: draftSamples, Call: func(w *World, i int) Call {
-			return Call{Method: "GET", Path: "/v1/drafts/" + w.queue[i], Token: w.owner}
+			return Call{Method: "GET", Path: "/api/v1/drafts/" + w.queue[i], Token: w.owner}
 		}},
 		{Name: "owner-drafts", Endpoint: "drafts", Call: func(w *World, _ int) Call {
-			return Call{Method: "GET", Path: "/v1/drafts", Token: w.owner}
+			return Call{Method: "GET", Path: "/api/v1/drafts", Token: w.owner}
 		}},
 		{Name: "owner-rename", Endpoint: "artifact-rename", Setup: uploads(false), Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/artifacts/" + w.queue[i] + "/rename", Token: w.owner,
+			return Call{Method: "POST", Path: "/api/v1/artifacts/" + w.queue[i] + "/rename", Token: w.owner,
 				Body: spec.RenameArtifactInput{Title: fmt.Sprintf("Release notes %d", i)}}
 		}},
 		{Name: "owner-unpublish", Endpoint: "artifact-unpublish", Setup: uploads(false), Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/artifacts/" + w.queue[i] + "/unpublish", Token: w.owner}
+			return Call{Method: "POST", Path: "/api/v1/artifacts/" + w.queue[i] + "/unpublish", Token: w.owner}
 		}},
 		{Name: "owner-publish", Endpoint: "artifact-publish", Setup: uploads(true), Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/artifacts/" + w.queue[i] + "/publish", Token: w.owner}
+			return Call{Method: "POST", Path: "/api/v1/artifacts/" + w.queue[i] + "/publish", Token: w.owner}
 		}},
 		{Name: "owner-delete", Endpoint: "artifact-delete", Setup: uploads(false), Call: func(w *World, i int) Call {
-			return Call{Method: "DELETE", Path: "/v1/artifacts/" + w.queue[i], Token: w.owner}
+			return Call{Method: "DELETE", Path: "/api/v1/artifacts/" + w.queue[i], Token: w.owner}
 		}},
 	}
 }
@@ -63,7 +63,7 @@ func artifactActions() []Action {
 func ownerFile(ctx context.Context, w *World, _ int) error {
 	for i := 0; i < len(w.m.Threads); i++ {
 		var v spec.ThreadView
-		if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/v1/threads/" + w.thread(i).ID, Token: w.owner}, &v); err != nil {
+		if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/api/v1/threads/" + w.thread(i).ID, Token: w.owner}, &v); err != nil {
 			return err
 		}
 		for _, p := range v.Posts {
@@ -87,11 +87,11 @@ const draftSamples = spec.MaxDrafts - 50
 // drafts and queues them.
 func drafts(ctx context.Context, w *World, n int) error {
 	var left spec.DraftList
-	if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/v1/drafts", Token: w.owner}, &left); err != nil {
+	if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/api/v1/drafts", Token: w.owner}, &left); err != nil {
 		return err
 	}
 	for _, d := range left.Drafts {
-		if _, err := w.c.Do(ctx, Call{Method: "DELETE", Path: "/v1/drafts/" + d.ID, Token: w.owner}, nil); err != nil {
+		if _, err := w.c.Do(ctx, Call{Method: "DELETE", Path: "/api/v1/drafts/" + d.ID, Token: w.owner}, nil); err != nil {
 			return err
 		}
 	}
@@ -99,7 +99,7 @@ func drafts(ctx context.Context, w *World, n int) error {
 	for i := range n {
 		var out spec.DraftOutput
 		in := spec.DraftInput{Title: fmt.Sprintf("Copy rules %d", i), Body: canvasBody}
-		if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/v1/drafts", Token: w.owner, Body: in}, &out); err != nil {
+		if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/api/v1/drafts", Token: w.owner, Body: in}, &out); err != nil {
 			return err
 		}
 		w.queue = append(w.queue, out.ID)
@@ -118,11 +118,11 @@ func uploads(unpublished bool) func(ctx context.Context, w *World, n int) error 
 		for i := range n {
 			var out spec.PublishOutput
 			in := spec.UploadArtifactInput{Title: fmt.Sprintf("Mockups %d", i), Files: []media.FileRef{w.file}}
-			if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/v1/artifacts/uploads", Token: w.owner, Body: in}, &out); err != nil {
+			if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/api/v1/artifacts/uploads", Token: w.owner, Body: in}, &out); err != nil {
 				return err
 			}
 			if unpublished {
-				call := Call{Method: "POST", Path: "/v1/artifacts/" + out.ArtifactID + "/unpublish", Token: w.owner}
+				call := Call{Method: "POST", Path: "/api/v1/artifacts/" + out.ArtifactID + "/unpublish", Token: w.owner}
 				if _, err := w.c.Do(ctx, call, nil); err != nil {
 					return err
 				}

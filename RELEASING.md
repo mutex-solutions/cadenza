@@ -20,8 +20,8 @@ Releases are built by GoReleaser when a version tag is pushed.
 3. Tag and push:
 
    ```sh
-   git tag -a v0.2.4 -m "cadenza v0.2.4"
-   git push origin v0.2.4
+   git tag -a vX.Y.Z -m "cadenza vX.Y.Z"
+   git push origin vX.Y.Z
    ```
 
 `.github/workflows/release.yml` then:
@@ -35,12 +35,12 @@ Releases are built by GoReleaser when a version tag is pushed.
 - publishes `cadenza_<os>_<arch>.tar.gz` / `cadenza_darwin_universal.tar.gz` (zip on Windows),
   `cadenza-server_<os>_<arch>.tar.gz` / `cadenza-server_darwin_universal.tar.gz` and `checksums.txt` as a GitHub
   release,
-- pushes two images, both `linux/amd64` (arm64 waits for a cross-compiling server Dockerfile), with the release
-  tag; `latest` moves only for stable `vX.Y.Z` tags, prereleases stay pinned to their tag:
+- pushes two images with the release tag, the server for `linux/amd64` and `linux/arm64`, the web app for
+  `linux/amd64`; `latest` moves only for stable `vX.Y.Z` tags, prereleases stay pinned to their tag:
   - `ghcr.io/mutex-solutions/cadenza`, the server (`Dockerfile`);
   - `ghcr.io/mutex-solutions/cadenza-web`, the web app alone for a split deployment (`web.Dockerfile`; its settings
     are in [deploy/hosted](deploy/hosted/README.md)),
-- regenerates `Formula/cadenza.rb` in `mutex-solutions/homebrew-tap` when the tap deploy key secret is set. The
+- regenerates `Formula/cadenza.rb` and `Formula/cadenza-server.rb` in `mutex-solutions/homebrew-tap` when the tap deploy key secret is set. The
   workflow updates the tap for **every** tag, prereleases included; only the `latest` image tag is restricted to
   stable `vX.Y.Z`. (If the tap should follow stable tags only, the workflow needs a condition there.)
 
@@ -83,8 +83,11 @@ cadenza-server version
 
 What a release may change, and how long older clients keep working:
 
-- **The API stays `/v1` for all of 0.x.** Fields and calls are added, never changed in meaning. A field or call that
-  goes away is first marked deprecated in its release notes and keeps working for **at least two minor releases
+- **The API stays under `/api/v1` for the rest of 0.x.** It moved there from `/v1` (and MCP from `/mcp` to
+  `/api/mcp`) once, in v0.2.9, with no alias: that was the one break, made before there were outside users, so that
+  hosted and self-hosted servers serve the same paths on one origin. Old apps and CLIs that call `/v1` or `/mcp` get
+  `426 outdated` with "update". From here on, fields and calls are added, never changed in meaning. A field or call
+  that goes away is first marked deprecated in its release notes and keeps working for **at least two minor releases
   and at least 90 days**, whichever is longer.
 - **Renamed agent commands and flags keep their old name for one minor release**: it still works, prints one line
   saying the new name, and is left out of help and the agent guide (`renamed` in `internal/cli/app.go`,
@@ -93,12 +96,12 @@ What a release may change, and how long older clients keep working:
   raise `DefaultMinCLIVersion` in `internal/app/config.go` (never past a release that is at least 90 days old
   unless a security fix requires it) and say so in the release notes. Every call from an older CLI then fails with
   one line: `this cadenza is 0.1.7; the server (0.3.0) needs 0.2.0 or newer`, and the fix is `cadenza upgrade`
-  (or the install command, for CLIs from before `cadenza upgrade`). `GET /v1/version` stays open, so
+  (or the install command, for CLIs from before `cadenza upgrade`). `GET /api/v1/version` stays open, so
   `cadenza status` explains too. Self-hosters can override it with `CADENZA_MIN_CLI_VERSION`.
 - **A CLI newer than its server** (a later minor release) works for everything the server knows; a call the
   server lacks fails with a note that the CLI is newer and how to match the two (`cadenza upgrade --version
   <server version>`, or upgrade the server).
-- **Phone apps** read `min_app_version` (`DefaultMinAppVersion`, `CADENZA_MIN_APP_VERSION`) from `/v1/version` or
+- **Phone apps** read `min_app_version` (`DefaultMinAppVersion`, `CADENZA_MIN_APP_VERSION`) from `/api/v1/version` or
   the `Cadenza-Min-App-Version` header on any response, and ask to be updated when they are older.
 - Every `/v1` response carries `Cadenza-Server-Version`, `Cadenza-Min-Cli-Version` and `Cadenza-Min-App-Version`.
 
@@ -139,6 +142,10 @@ iOS release IPA and uploads it to TestFlight for internal testers (see
 [docs/maintainers/ios-testflight-setup.md](docs/maintainers/ios-testflight-setup.md)). It also runs by hand from Actions for builds that
 are not tied to a release; a rejected tag triggers neither. Pull requests only build the unsigned iOS simulator
 app through `.github/workflows/ios.yml`.
+
+A build run by hand takes its version from `expo.version` in `client/apps/mobile/app.json`. Set it to the
+next release (for example 0.2.9 while v0.2.8 is out) when work for it starts: TestFlight hides a build whose
+version is below one testers already have.
 
 ## Homebrew tap
 

@@ -17,12 +17,12 @@ describe("PublishRequests", () => {
       created_at: 0,
     };
     const { services, f } = makeServices({
-      "GET /v1/publish-requests": () => ({ body: { requests: [req] } }),
-      "POST /v1/publish-requests/r1/decide": () => ({ body: { status: "published" } }),
+      "GET /api/v1/publish-requests": () => ({ body: { requests: [req] } }),
+      "POST /api/v1/publish-requests/r1/decide": () => ({ body: { status: "published" } }),
     });
     renderWith(<PublishRequests />, services);
     expect(await screen.findByText("Codex asks to publish it to Mutex")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
-    await waitFor(() => expect(f.of("POST", "/v1/publish-requests/r1/decide")[0]?.body).toEqual({ decision: "allow" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/publish-requests/r1/decide")[0]?.body).toEqual({ decision: "allow" }));
   });
 });

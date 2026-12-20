@@ -6,11 +6,13 @@ import * as WebBrowser from "expo-web-browser";
 import { Home } from "./src/app/Home";
 import { ShellContext, SourceScope, useShell, type Shell } from "./src/app/shell";
 import { useIncoming } from "./src/app/useIncoming";
+import { addSourceUrl } from "./src/app/addSourceLink";
 import { useInstallCheck } from "./src/app/useInstallCheck";
 import { useLinkOpener } from "./src/app/useLinkOpener";
 import { useSources } from "./src/app/useSources";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { CanvasScreen } from "./src/features/canvas/CanvasScreen";
+import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
@@ -19,6 +21,7 @@ import { navReducer, sourceForNotification } from "./src/lib/nav";
 import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
 import { createSourceStore } from "./src/lib/sourceStore";
 import { useAppearance, useLook } from "./src/native/appearance";
+import { useSettingsSync } from "./src/app/useSettingsSync";
 import { installMarker } from "./src/native/installMarker";
 import { secureStore } from "./src/native/secureStore";
 import { TEXT_SIZES } from "@cadenza/tokens";
@@ -67,6 +70,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settingsSync = useSettingsSync({ ...props, sources });
   const showToast = useCallback((text: string, undo?: () => void) => {
     if (timer.current) clearTimeout(timer.current);
     setToast({ text, undo });
@@ -82,8 +86,9 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       look: props.look,
       setLook: props.setLook,
       toast: showToast,
+      settingsSync,
     }),
-    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast],
+    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast, settingsSync],
   );
 
   useEffect(() => {
@@ -130,7 +135,12 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
   useIncoming(
     { links: true, sources: list.length > 0 },
     {
-      onLink: (t) => void links.open(t),
+      onLink: (t) => {
+        // A QR code from a server's Settings (cadenza://add-source?url=…) opens Add a source with its address.
+        const add = addSourceUrl(t);
+        if (add) nav({ type: "push", screen: { name: "add-source", url: add } });
+        else void links.open(t);
+      },
       onFiles: (files) => setUpload({ files }),
       onNotification: (t) => {
         if (t.settings) {
@@ -196,6 +206,8 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
   switch (top.name) {
     case "settings":
       return swipeBack(<SettingsScreen />);
+    case "source-settings":
+      return swipeBack(<SourceSettingsScreen sourceId={top.source} />);
     case "sources":
       return swipeBack(
         <SourcesScreen

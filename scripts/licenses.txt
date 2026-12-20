@@ -22,7 +22,7 @@ allow CC-BY-4.0
 # Weak copyleft, used unmodified (category B).
 allow MPL-2.0
 allow EPL-2.0
-# Fonts, shipped unmodified as font files (category B; ADR-0008: the app's font pairs).
+# Fonts, shipped unmodified as font files (category B: the app's font pairs).
 allow OFL-1.1
 
 # Packages reviewed by hand, one version each (an upgrade is reviewed again):

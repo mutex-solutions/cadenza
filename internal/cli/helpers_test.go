@@ -96,7 +96,7 @@ func TestGitRemote(t *testing.T) {
 }
 
 func TestSessionKeyPathIsSafe(t *testing.T) {
-	a := &App{ConfigDir: "/cfg", Getenv: func(string) string { return "" }}
+	a := &App{JSON: true, ConfigDir: "/cfg", Getenv: func(string) string { return "" }}
 	p, err := a.sessionKeyPath("https://cadenza.test", "claude-code", "../../etc/passwd")
 	if err != nil || filepath.Dir(p) != "/cfg/sessions" {
 		t.Fatalf("path escaped: %s %v", p, err)

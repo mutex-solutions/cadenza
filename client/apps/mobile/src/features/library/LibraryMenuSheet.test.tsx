@@ -52,4 +52,12 @@ describe("LibraryMenuSheet", () => {
     await fireEvent.press(screen.getByRole("menuitem", { name: "Back" }));
     expect(screen.getByRole("header", { name: "Cadenza" })).toBeTruthy();
   });
+  it("shows what you archived", async () => {
+    const onArchived = jest.fn();
+    const { fns } = setup();
+    const look = { style: "terminal", scheme: "cadenza", font: "geist", textSize: "m" } as const;
+    await render(<LibraryMenuSheet visible appearance="dark" look={look} onArchived={onArchived} {...fns} />, { wrapper: SafeArea });
+    await fireEvent.press(screen.getByTestId("menu-archived"));
+    expect(onArchived).toHaveBeenCalled();
+  });
 });

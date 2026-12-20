@@ -4,7 +4,7 @@ import { decode, encode } from "./b64.ts";
 const KINDS = ["question", "review", "request", "publish", "shared", "device", "summary", "test"] as const;
 export type Kind = (typeof KINDS)[number];
 
-/** A push as the server signs it: no title, no text (ADR-0016). */
+/** A push as the server signs it: no title, no text. */
 export type Push = { v: 1; handle: string; kind: Kind; id: string; badge: number; ts: number };
 
 /** Protocol limits, shared with internal/infrastructure/push/relaypush/protocol.go. */

@@ -75,7 +75,7 @@ func start(t *testing.T) *system {
 	t.Cleanup(func() { ts.Close(); s.Close() })
 	sys := &system{t: t, url: url, dir: dir, stderr: &lockedBuffer{}, env: map[string]string{"CLAUDE_CODE_SESSION_ID": "e2e-session"}}
 	var login spec.LoginOutput
-	sys.api("POST", "/v1/auth/setup", spec.SetupInput{Password: "correct horse battery"}, &login)
+	sys.api("POST", "/api/v1/auth/setup", spec.SetupInput{Password: "correct horse battery"}, &login)
 	sys.owner = login.Token
 	return sys
 }
@@ -117,7 +117,7 @@ func (s *system) cadenza(args ...string) (string, int) {
 		s.t.Fatal(err)
 	}
 	var out bytes.Buffer
-	app := &cli.App{Stdin: strings.NewReader(""), Stdout: &out, Stderr: s.stderr, Getenv: func(k string) string { return s.env[k] },
+	app := &cli.App{JSON: true, Stdin: strings.NewReader(""), Stdout: &out, Stderr: s.stderr, Getenv: func(k string) string { return s.env[k] },
 		HTTP: http.DefaultClient, ConfigDir: filepath.Join(s.dir, "cfg"), Cwd: cwd, Home: filepath.Join(s.dir, "home"),
 		Version: "0.1.0", Hostname: "vm-03", Sleep: s.ownerApproves}
 	code := app.Run(args)
@@ -141,7 +141,7 @@ func (s *system) mustCadenza(args ...string) map[string]any {
 // `cadenza login` waits.
 func (s *system) ownerApproves(ctx context.Context, _ time.Duration) error {
 	if m := regexp.MustCompile(`Pairing code: (\S+)`).FindStringSubmatch(s.stderr.String()); m != nil {
-		s.api("POST", "/v1/pair/approve", spec.PairApproveInput{Code: m[1], Name: "vm-03"}, nil)
+		s.api("POST", "/api/v1/pair/approve", spec.PairApproveInput{Code: m[1], Name: "vm-03"}, nil)
 	}
 	return nil
 }
@@ -179,7 +179,7 @@ func TestDoneWhenScenario(t *testing.T) {
 
 	// The owner's browser registers for Web Push (the server made its keys on start).
 	var push spec.PushConfig
-	s.api("GET", "/v1/push/config", nil, &push)
+	s.api("GET", "/api/v1/push/config", nil, &push)
 	if push.VAPIDPublicKey == "" || !slices.Contains(push.Providers, "webpush") {
 		t.Fatalf("push config %+v", push)
 	}
@@ -190,17 +190,17 @@ func TestDoneWhenScenario(t *testing.T) {
 	s.file("shots/after.png", screenshot(s.t, 1600, 1000))
 	show := s.mustCadenza("post", "--title", "Checkout redesign", "--template", "ui-change", "--notify-title", "Checkout redesign",
 		"--data", `{"summary":"Promo field below the total","before":{"file":"./shots/before.png"},"after":{"file":"./shots/after.png"},"changes":["Promo field moved"]}`)
-	ask := s.mustCadenza("ask", "Keep the promo field visible?", "--choice", "yes", "--choice", "no", "--waiting", "--about", show["post"].(string))
+	ask := s.mustCadenza("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Keep the promo field visible?", "--choice", "yes", "--choice", "no", "--waiting", "--about", show["post"].(string))
 	qid := ask["question"].(string)
 
 	// The owner sees it in the inbox and opens the thread: both images load by signed link.
 	var inbox spec.ThreadList
-	s.api("GET", "/v1/threads", nil, &inbox)
+	s.api("GET", "/api/v1/threads", nil, &inbox)
 	if len(inbox.Threads) != 1 || inbox.Threads[0].Agent != "claude-code" || inbox.Threads[0].Machine != "vm-03" || inbox.Threads[0].Open != 1 {
 		t.Fatalf("inbox %+v", inbox)
 	}
 	var view spec.ThreadView
-	s.api("GET", "/v1/threads/"+show["thread"].(string), nil, &view)
+	s.api("GET", "/api/v1/threads/"+show["thread"].(string), nil, &view)
 	var v struct {
 		Slots []struct {
 			Name  string          `json:"name"`
@@ -229,7 +229,7 @@ func TestDoneWhenScenario(t *testing.T) {
 			images++
 			for _, sha := range []string{f.SHA256, f.Preview} {
 				var u spec.FileURL
-				s.api("GET", "/v1/files/"+sha, nil, &u)
+				s.api("GET", "/api/v1/files/"+sha, nil, &u)
 				res, err := http.Get(u.URL)
 				if err != nil || res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/webp" {
 					t.Fatalf("%s: GET signed link: %v %v %q", slot.Name, err, res.StatusCode, res.Header.Get("Content-Type"))
@@ -251,7 +251,7 @@ func TestDoneWhenScenario(t *testing.T) {
 	go func() { waitOut, waitCode = s.cadenza("wait", qid, "--timeout", "30s"); close(waitDone) }()
 	time.Sleep(200 * time.Millisecond)
 	answered := time.Now()
-	s.api("POST", "/v1/questions/"+qid+"/answer", spec.AnswerInput{Choice: "yes", Text: "and make it bold", Files: []media.FileRef{ref}}, nil)
+	s.api("POST", "/api/v1/questions/"+qid+"/answer", spec.AnswerInput{Choice: "yes", Text: "and make it bold", Files: []media.FileRef{ref}}, nil)
 	select {
 	case <-waitDone:
 	case <-time.After(10 * time.Second):
@@ -281,17 +281,17 @@ func TestDoneWhenScenario(t *testing.T) {
 	if !strings.HasPrefix(resp["next_step"].(string), "Nothing new") {
 		t.Fatalf("responses %v", resp)
 	}
-	s.mustCadenza("post", "--title", "Round 2: promo field in bold", "--template", "ui-change",
+	s.mustCadenza("post", "--artifact", show["thread"].(string), "--title", "Round 2: promo field in bold", "--template", "ui-change",
 		"--data", `{"summary":"Bold promo field","after":{"file":"./shots/after.png"}}`)
 	s.mustCadenza("done", "--summary", "Checkout redesign finished")
-	s.api("GET", "/v1/threads/"+show["thread"].(string), nil, &view)
+	s.api("GET", "/api/v1/threads/"+show["thread"].(string), nil, &view)
 	if view.Thread.Status != spec.ThreadReady || len(view.Posts) != 2 || !view.Replies[0].Delivered {
 		t.Fatalf("final thread %+v", view.Thread)
 	}
 
 	// Every send was attempted and logged (no device is registered, so nothing went out).
 	var log spec.NotificationLog
-	s.api("GET", "/v1/notifications", nil, &log)
+	s.api("GET", "/api/v1/notifications", nil, &log)
 
 	// The web app is served by the same server.
 	res, err := http.Get(s.url + "/a/" + show["thread"].(string))
@@ -308,7 +308,7 @@ func uploadAsOwner(t *testing.T, s *system, name string, data []byte) media.File
 	sum := sha256.Sum256(data)
 	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: media.TypeWebP, Name: name}
 	var up spec.UploadResponse
-	s.api("POST", "/v1/uploads", spec.UploadRequest{Files: []media.FileRef{ref}}, &up)
+	s.api("POST", "/api/v1/uploads", spec.UploadRequest{Files: []media.FileRef{ref}}, &up)
 	if len(up.Uploads) != 1 {
 		t.Fatalf("uploads %+v", up)
 	}

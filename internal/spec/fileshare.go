@@ -2,7 +2,7 @@ package spec
 
 import "github.com/mutex-solutions/cadenza/internal/media"
 
-// Sharing without a server (ADR-0021, R77–R78): an artifact saved as one
+// Sharing without a server (R77–R78): an artifact saved as one
 // signed .cadenza file, and opened read-only from one.
 
 // ExportFileNote is said on every export (R77).

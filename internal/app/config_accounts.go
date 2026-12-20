@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
-// AccountsConfig is how accounts run (ADR-0011): the mode, email and limits.
+// AccountsConfig is how accounts run: the mode, email and limits.
 type AccountsConfig struct {
 	Mode          string // CADENZA_MODE: "local" or "public" locks the mode; empty leaves it to Settings
 	SMTPURL       string // CADENZA_SMTP_URL, e.g. smtps://user:password@smtp.example.com:465

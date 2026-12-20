@@ -28,6 +28,10 @@ type Settings struct {
 	Version       string
 	MinCLIVersion string
 	MinAppVersion string
+	// ServerName is how this server names itself to sources it connects to.
+	ServerName string
+	// Addresses lists where clients reach this server (Local mode).
+	Addresses     func() []spec.ServerAddress
 	SecureCookies bool
 	Mode          string // spec.ModeLocal or spec.ModePublic, told to the apps
 	LegalLinks    spec.Legal
@@ -39,6 +43,8 @@ type Settings struct {
 	TrustedProxies []netip.Prefix
 	// WebSources lets this server's own web app add other servers.
 	WebSources bool
+	// HostedOff hides Cadenza Hosted (CADENZA_HOSTED=off).
+	HostedOff bool
 	// ShareHosts are the hosts this server's links use.
 	ShareHosts []string
 	// PushApps is set when the server can notify the phone apps.

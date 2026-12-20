@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// Pages reads the owner's library a page at a time (ADR-0010). The page and
+// Pages reads the owner's library a page at a time. The page and
 // the counts apply the same filter, but they are separate statements outside
 // any transaction: a write between them can make them differ by that write
 // (a count one off the rows shown). The events after the page's as_of carry

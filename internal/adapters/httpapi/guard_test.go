@@ -79,17 +79,17 @@ func allowed(method, path string, body any) guardCase {
 
 // agentCases has a case for every endpoint an agent's key can call.
 var agentCases = map[string]guardCase{
-	"post":          denied("POST", func(g *guarded) string { return "/v1/posts" }, postBody, http.StatusForbidden),
-	"ask":           denied("POST", func(g *guarded) string { return "/v1/questions" }, askBody, http.StatusForbidden),
-	"wait":          denied("GET", func(g *guarded) string { return "/v1/questions/" + g.question + "/wait?timeout=0" }, noBody, http.StatusForbidden),
-	"responses-ack": denied("POST", func(g *guarded) string { return "/v1/responses/ack" }, ackBody, http.StatusNotFound),
-	"reply": denied("POST", func(g *guarded) string { return "/v1/replies/" + g.note + "/agent-reply" },
+	"post":          denied("POST", func(g *guarded) string { return "/api/v1/posts" }, postBody, http.StatusForbidden),
+	"ask":           denied("POST", func(g *guarded) string { return "/api/v1/questions" }, askBody, http.StatusForbidden),
+	"wait":          denied("GET", func(g *guarded) string { return "/api/v1/questions/" + g.question + "/wait?timeout=0" }, noBody, http.StatusForbidden),
+	"responses-ack": denied("POST", func(g *guarded) string { return "/api/v1/responses/ack" }, ackBody, http.StatusNotFound),
+	"reply": denied("POST", func(g *guarded) string { return "/api/v1/replies/" + g.note + "/agent-reply" },
 		func(*guarded) any { return spec.AgentReplyInput{Text: "mine now"} }, http.StatusForbidden),
-	"done":     denied("POST", func(g *guarded) string { return "/v1/threads/" + g.thread + "/done" }, func(*guarded) any { return spec.DoneInput{} }, http.StatusForbidden),
-	"file-url": denied("GET", func(g *guarded) string { return "/v1/files/" + g.file }, noBody, http.StatusNotFound),
-	"artifact": denied("GET", func(g *guarded) string { return "/v1/artifacts/" + g.thread }, noBody, http.StatusForbidden),
+	"done":     denied("POST", func(g *guarded) string { return "/api/v1/threads/" + g.thread + "/done" }, func(*guarded) any { return spec.DoneInput{} }, http.StatusForbidden),
+	"file-url": denied("GET", func(g *guarded) string { return "/api/v1/files/" + g.file }, noBody, http.StatusNotFound),
+	"artifact": denied("GET", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread }, noBody, http.StatusForbidden),
 	"artifact-request": func(t *testing.T, g *guarded) {
-		denied("POST", func(g *guarded) string { return "/v1/artifacts/" + g.hidden + "/request" }, func(*guarded) any { return spec.OpenRequestInput{} },
+		denied("POST", func(g *guarded) string { return "/api/v1/artifacts/" + g.hidden + "/request" }, func(*guarded) any { return spec.OpenRequestInput{} },
 			http.StatusNotFound)(t, g)
 	},
 	"access-request-wait": func(t *testing.T, g *guarded) {
@@ -99,23 +99,23 @@ var agentCases = map[string]guardCase{
 		if err != nil || req.RequestID == "" {
 			t.Fatalf("request: %+v %v", req, err)
 		}
-		denied("GET", func(*guarded) string { return "/v1/access-requests/" + req.RequestID + "/wait?timeout=0" }, noBody,
+		denied("GET", func(*guarded) string { return "/api/v1/access-requests/" + req.RequestID + "/wait?timeout=0" }, noBody,
 			http.StatusNotFound)(t, g)
 	},
 	"inbox":     func(t *testing.T, g *guarded) { expectNoItems(t, g) },
 	"threads":   func(t *testing.T, g *guarded) { expectNoThreads(t, g) },
 	"artifacts": func(t *testing.T, g *guarded) { expectListedOnly(t, g) },
-	"hosts":     allowed("GET", "/v1/hosts", nil),
+	"hosts":     allowed("GET", "/api/v1/hosts", nil),
 	// Sharing what it can't read is refused before any host is looked up:
 	// reading never grants publishing, and not reading never lets it ask.
-	"share": denied("POST", func(g *guarded) string { return "/v1/artifacts/" + g.thread + "/share" },
+	"share": denied("POST", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread + "/share" },
 		func(*guarded) any { return spec.AgentShareInput{To: "Mutex"} }, http.StatusForbidden),
-	"templates": allowed("GET", "/v1/templates", nil),
-	"template":  allowed("GET", "/v1/templates/progress", nil),
-	"upload":    allowed("POST", "/v1/uploads", spec.UploadRequest{Files: []media.FileRef{{SHA256: sha("new"), Size: 3, Type: media.TypePNG, Name: "a.png"}}}),
+	"templates": allowed("GET", "/api/v1/templates", nil),
+	"template":  allowed("GET", "/api/v1/templates/progress", nil),
+	"upload":    allowed("POST", "/api/v1/uploads", spec.UploadRequest{Files: []media.FileRef{{SHA256: sha("new"), Size: 3, Type: media.TypePNG, Name: "a.png"}}}),
 	"add-template": func(t *testing.T, g *guarded) {
 		// The catalog holds templates, not artifacts; a bad definition is refused for its content.
-		if code, _ := g.call(t, "POST", "/v1/templates", g.intruder, spec.MakeTemplateInput{}, nil); code != http.StatusBadRequest {
+		if code, _ := g.call(t, "POST", "/api/v1/templates", g.intruder, spec.MakeTemplateInput{}, nil); code != http.StatusBadRequest {
 			t.Errorf("add-template: %d", code)
 		}
 	},
@@ -140,15 +140,15 @@ func TestEveryAgentEndpointIsGuarded(t *testing.T) {
 // not a broken setup.
 func TestGuardsLetTheAuthorThrough(t *testing.T) {
 	g := newGuarded(t)
-	g.mustCall(t, "GET", "/v1/files/"+g.file, g.author, nil, nil)
-	g.mustCall(t, "GET", "/v1/artifacts/"+g.thread, g.author, nil, nil)
-	g.mustCall(t, "GET", "/v1/artifacts/"+g.hidden, g.author, nil, nil)
-	g.mustCall(t, "GET", "/v1/questions/"+g.question+"/wait?timeout=0", g.author, nil, nil)
-	g.mustCall(t, "POST", "/v1/replies/"+g.note+"/agent-reply", g.author, spec.AgentReplyInput{Text: "done"}, nil)
-	g.mustCall(t, "GET", "/v1/files/"+g.file, g.owner, nil, nil)
+	g.mustCall(t, "GET", "/api/v1/files/"+g.file, g.author, nil, nil)
+	g.mustCall(t, "GET", "/api/v1/artifacts/"+g.thread, g.author, nil, nil)
+	g.mustCall(t, "GET", "/api/v1/artifacts/"+g.hidden, g.author, nil, nil)
+	g.mustCall(t, "GET", "/api/v1/questions/"+g.question+"/wait?timeout=0", g.author, nil, nil)
+	g.mustCall(t, "POST", "/api/v1/replies/"+g.note+"/agent-reply", g.author, spec.AgentReplyInput{Text: "done"}, nil)
+	g.mustCall(t, "GET", "/api/v1/files/"+g.file, g.owner, nil, nil)
 }
 
-// Hidden looks exactly like missing: same status, same words (R9, ADR-0003).
+// Hidden looks exactly like missing: same status, same words (R9).
 func TestHiddenLooksMissing(t *testing.T) {
 	g := newGuarded(t)
 	missing := "t_" + strings.Repeat("a", 26)
@@ -158,8 +158,8 @@ func TestHiddenLooksMissing(t *testing.T) {
 		if suffix != "" {
 			method, in = "POST", spec.OpenRequestInput{}
 		}
-		hc, he := g.call(t, method, "/v1/artifacts/"+g.hidden+suffix, g.intruder, in, nil)
-		mc, me := g.call(t, method, "/v1/artifacts/"+missing+suffix, g.intruder, in, nil)
+		hc, he := g.call(t, method, "/api/v1/artifacts/"+g.hidden+suffix, g.intruder, in, nil)
+		mc, me := g.call(t, method, "/api/v1/artifacts/"+missing+suffix, g.intruder, in, nil)
 		he.Message = strings.ReplaceAll(he.Message, g.hidden, "ID")
 		me.Message = strings.ReplaceAll(me.Message, missing, "ID")
 		if hc != http.StatusNotFound || hc != mc || he != me {
@@ -188,7 +188,7 @@ func TestOwnerEndpointsRefuseAgents(t *testing.T) {
 
 func expectNoItems(t *testing.T, g *guarded) {
 	var out spec.ResponsesOutput
-	g.mustCall(t, "GET", "/v1/responses", g.intruder, nil, &out)
+	g.mustCall(t, "GET", "/api/v1/responses", g.intruder, nil, &out)
 	if len(out.Items) != 0 {
 		t.Errorf("the intruder received another session's replies: %+v", out.Items)
 	}
@@ -196,7 +196,7 @@ func expectNoItems(t *testing.T, g *guarded) {
 
 func expectNoThreads(t *testing.T, g *guarded) {
 	var out spec.ThreadList
-	g.mustCall(t, "GET", "/v1/threads", g.intruder, nil, &out)
+	g.mustCall(t, "GET", "/api/v1/threads", g.intruder, nil, &out)
 	if len(out.Threads) != 0 {
 		t.Errorf("threads it can't continue were listed: %+v", out.Threads)
 	}
@@ -204,7 +204,7 @@ func expectNoThreads(t *testing.T, g *guarded) {
 
 func expectListedOnly(t *testing.T, g *guarded) {
 	var out spec.ArtifactList
-	g.mustCall(t, "GET", "/v1/artifacts", g.intruder, nil, &out)
+	g.mustCall(t, "GET", "/api/v1/artifacts", g.intruder, nil, &out)
 	if len(out.Artifacts) != 1 || out.Artifacts[0].ID != g.thread || out.Artifacts[0].Access != spec.AccessAsk {
 		t.Errorf("the list must show vm0's thread as ask and never the hidden one: %+v", out.Artifacts)
 	}
@@ -219,7 +219,9 @@ func postBody(g *guarded) any {
 }
 
 // askBody asks in vm0's thread.
-func askBody(g *guarded) any { return spec.AskInput{ThreadID: g.thread, Text: "x", RetryID: "qx"} }
+func askBody(g *guarded) any {
+	return spec.AskInput{Why: "test reason", IfYes: "go on", IfNo: "stop", ThreadID: g.thread, Text: "x", RetryID: "qx"}
+}
 
 // ackBody acknowledges the owner's note to vm0's agent.
 func ackBody(g *guarded) any { return spec.AckInput{ReplyIDs: []string{g.note}} }

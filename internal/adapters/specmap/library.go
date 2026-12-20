@@ -66,7 +66,13 @@ func ArtifactVersionToSpec(v library.ArtifactVersion) spec.ArtifactVersion {
 
 // AskInputFromSpec converts the contract's AskInput to the use case's.
 func AskInputFromSpec(v spec.AskInput) library.AskInput {
-	return library.AskInput(v)
+	in := library.AskInput{ThreadID: v.ThreadID, PostID: v.PostID, Text: v.Text, Choices: v.Choices, Waiting: v.Waiting,
+		Replaces: v.Replaces, Notify: v.Notify, RetryID: v.RetryID, NewThread: v.NewThread, Title: v.Title, Review: v.Review,
+		Why: v.Why, IfYes: v.IfYes, IfNo: v.IfNo}
+	// Every agent asks through here (HTTP, MCP, CLI): a question on its own
+	// must say why and what happens on each answer (round 1 #15).
+	in.RequireContext = true
+	return in
 }
 
 // AskOutputToSpec converts the use case's AskOutput to the contract's.

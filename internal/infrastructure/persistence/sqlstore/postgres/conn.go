@@ -19,7 +19,7 @@ import (
 // vanished without a word (a NAT or load balancer dropping the flow, a killed
 // pod) is noticed within about a minute and a half instead of the operating
 // system's two hours. On the server side that ends the backend, which
-// releases the writer lock a dead server held (docs/hosted/runbook.md).
+// releases the writer lock a dead server held (docs/maintainers/hosted-runbook.md).
 const (
 	keepaliveIdle     = 30 * time.Second
 	keepaliveInterval = 10 * time.Second

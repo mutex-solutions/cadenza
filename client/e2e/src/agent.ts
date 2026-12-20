@@ -83,7 +83,13 @@ export class Machine {
   }
 
   private env(session?: Session): NodeJS.ProcessEnv {
-    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: this.dir, CADENZA_CONFIG_DIR: join(this.dir, "config") };
+    // Agents read JSON (round 1: people get readable output by default).
+    const env: NodeJS.ProcessEnv = {
+      PATH: process.env.PATH,
+      HOME: this.dir,
+      CADENZA_CONFIG_DIR: join(this.dir, "config"),
+      CADENZA_OUTPUT: "json",
+    };
     // A stack behind a local CA (scripts/modes/hosted.sh) hands the CLI its CA bundle.
     if (process.env.SSL_CERT_FILE) env.SSL_CERT_FILE = process.env.SSL_CERT_FILE;
     if (session) Object.assign(env, { CADENZA_AGENT: session.agent, CADENZA_SESSION: session.id });

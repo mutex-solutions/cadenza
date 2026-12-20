@@ -37,14 +37,14 @@ func get(t *testing.T, url, userAgent string) *http.Response {
 
 func TestEveryResponseCarriesTheVersions(t *testing.T) {
 	srv := versionAPI(t)
-	for _, path := range []string{"/v1/version", "/v1/me", "/v1/nope"} {
+	for _, path := range []string{"/api/v1/version", "/api/v1/me", "/api/v1/nope"} {
 		h := get(t, srv.URL+path, "curl/8").Header
 		if h.Get(spec.HeaderServerVersion) != "0.3.0" || h.Get(spec.HeaderMinCLIVersion) != "0.2.0" || h.Get(spec.HeaderMinAppVersion) != "0.2.5" {
 			t.Errorf("%s: headers %v", path, h)
 		}
 	}
 	var v spec.Version
-	if err := json.NewDecoder(get(t, srv.URL+"/v1/version", "").Body).Decode(&v); err != nil {
+	if err := json.NewDecoder(get(t, srv.URL+"/api/v1/version", "").Body).Decode(&v); err != nil {
 		t.Fatal(err)
 	}
 	if v.MinCLIVersion != "0.2.0" || v.MinAppVersion != "0.2.5" || v.Server != "0.3.0" {
@@ -54,7 +54,7 @@ func TestEveryResponseCarriesTheVersions(t *testing.T) {
 
 func TestOldCLIIsRefusedWithTheUpdateCommand(t *testing.T) {
 	srv := versionAPI(t)
-	res := get(t, srv.URL+"/v1/me", "cadenza-cli/0.1.9")
+	res := get(t, srv.URL+"/api/v1/me", "cadenza-cli/0.1.9")
 	var e spec.Error
 	if err := json.NewDecoder(res.Body).Decode(&e); err != nil {
 		t.Fatal(err)
@@ -63,11 +63,11 @@ func TestOldCLIIsRefusedWithTheUpdateCommand(t *testing.T) {
 		t.Fatalf("%d %+v", res.StatusCode, e)
 	}
 	// The version call stays open, so `cadenza status` can explain.
-	if res := get(t, srv.URL+"/v1/version", "cadenza-cli/0.1.9"); res.StatusCode != http.StatusOK {
+	if res := get(t, srv.URL+"/api/v1/version", "cadenza-cli/0.1.9"); res.StatusCode != http.StatusOK {
 		t.Fatalf("version: %d", res.StatusCode)
 	}
 	for _, ua := range []string{"cadenza-cli/0.2.0", "cadenza-cli/dev", "Mozilla/5.0"} {
-		if res := get(t, srv.URL+"/v1/me", ua); res.StatusCode != http.StatusUnauthorized {
+		if res := get(t, srv.URL+"/api/v1/me", ua); res.StatusCode != http.StatusUnauthorized {
 			t.Errorf("%s: %d, want the usual 401", ua, res.StatusCode)
 		}
 	}

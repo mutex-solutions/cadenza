@@ -25,8 +25,8 @@ describe("Settings → Sign-in", () => {
   it("switches a method and sets up company SSO", async () => {
     let saved: Record<string, unknown> = {};
     const { services } = makeServices({
-      "GET /v1/auth/settings": () => ({ body: settings }),
-      "POST /v1/auth/settings": (c) => {
+      "GET /api/v1/auth/settings": () => ({ body: settings }),
+      "POST /api/v1/auth/settings": (c) => {
         saved = c.body as Record<string, unknown>;
         return { body: { ...settings, ...saved } };
       },
@@ -57,8 +57,8 @@ describe("Settings → Sign-in", () => {
   it("says an owner set up by email has no password, and how to set one when passwords are on", async () => {
     let current = { ...settings, owner_password: false };
     const { services } = makeServices({
-      "GET /v1/auth/settings": () => ({ body: current }),
-      "POST /v1/auth/settings": (c) => {
+      "GET /api/v1/auth/settings": () => ({ body: current }),
+      "POST /api/v1/auth/settings": (c) => {
         current = { ...current, ...(c.body as object) };
         return { body: current };
       },
@@ -74,7 +74,7 @@ describe("Settings → Sign-in", () => {
   });
 
   it("says the owner's own password still works while it has no passkey, with passwords off", async () => {
-    const { services } = makeServices({ "GET /v1/auth/settings": () => ({ body: { ...settings, owner_password_only: true } }) });
+    const { services } = makeServices({ "GET /api/v1/auth/settings": () => ({ body: { ...settings, owner_password_only: true } }) });
     renderWith(<SigninMethodsPanel />, services);
     expect(
       await screen.findByText("Off for everyone, but the owner's own password still works alone until the owner adds a passkey."),
@@ -83,31 +83,31 @@ describe("Settings → Sign-in", () => {
 
   it("shows a pending email address and resends its verification email", async () => {
     const { services, f } = makeServices({
-      "GET /v1/me": () => ({ body: { owner_id: "o", role: "member", email: "old@acme.dev", pending_email: "new@acme.dev" } }),
-      "GET /v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
-      "GET /v1/auth/devices": () => ({ body: { devices: [] } }),
-      "POST /v1/auth/email/verify/resend": () => ({ body: {} }),
+      "GET /api/v1/me": () => ({ body: { owner_id: "o", role: "member", email: "old@acme.dev", pending_email: "new@acme.dev" } }),
+      "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
+      "GET /api/v1/auth/devices": () => ({ body: { devices: [] } }),
+      "POST /api/v1/auth/email/verify/resend": () => ({ body: {} }),
     });
     renderWith(<SigninSettings />, services);
     expect(await screen.findByText(/Waiting for you to verify new@acme.dev/)).toBeTruthy();
     expect(screen.getByText(/Sign-in email: old@acme.dev/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Resend verification email" }));
     expect(await screen.findByText("Verification email sent to new@acme.dev")).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/email/verify/resend")).toHaveLength(1);
+    expect(f.of("POST", "/api/v1/auth/email/verify/resend")).toHaveLength(1);
   });
 
   it("leaves the server's sign-in methods to /admin, even for admins", async () => {
     const { services, f } = makeServices({
-      "GET /v1/me": () => ({ body: { owner_id: "o", role: "admin" } }),
-      "GET /v1/auth/settings": () => ({ body: settings }),
-      "GET /v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
-      "GET /v1/auth/devices": () => ({ body: { devices: [] } }),
+      "GET /api/v1/me": () => ({ body: { owner_id: "o", role: "admin" } }),
+      "GET /api/v1/auth/settings": () => ({ body: settings }),
+      "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
+      "GET /api/v1/auth/devices": () => ({ body: { devices: [] } }),
     });
     renderWith(<SigninSettings />, services);
     expect(await screen.findByRole("button", { name: "Add a passkey" })).toBeTruthy();
-    await waitFor(() => expect(f.of("GET", "/v1/me")).toHaveLength(1));
+    await waitFor(() => expect(f.of("GET", "/api/v1/me")).toHaveLength(1));
     expect(screen.queryByRole("heading", { name: "Sign-in" })).toBeNull();
-    expect(f.of("GET", "/v1/auth/settings")).toHaveLength(0);
+    expect(f.of("GET", "/api/v1/auth/settings")).toHaveLength(0);
   });
 });
 
@@ -116,13 +116,13 @@ describe("passkeys", () => {
     stubPasskeys({ id: "new" });
     let list: unknown[] = [];
     const { services, f } = makeServices({
-      "GET /v1/auth/passkeys": () => ({ body: { passkeys: list } }),
-      "POST /v1/auth/passkeys/start": () => ({ body: { ceremony_id: "c", options: { challenge: "x" } } }),
-      "POST /v1/auth/passkeys/finish": () => {
+      "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: list } }),
+      "POST /api/v1/auth/passkeys/start": () => ({ body: { ceremony_id: "c", options: { challenge: "x" } } }),
+      "POST /api/v1/auth/passkeys/finish": () => {
         list = [{ id: "p1", name: "Passkey", created_at: Date.now(), synced: true }];
         return { body: { passkey: list[0], recovery_codes: ["aaaaa-bbbbb", "ccccc-ddddd"] } };
       },
-      "DELETE /v1/auth/passkeys/p1": () => ({ body: {} }),
+      "DELETE /api/v1/auth/passkeys/p1": () => ({ body: {} }),
     });
     renderWith(<PasskeysPanel />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Add a passkey" }));
@@ -133,15 +133,15 @@ describe("passkeys", () => {
     expect(await screen.findByText(/Synced/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove Passkey" }));
     const confirm = screen.getByRole("dialog", { name: "Remove passkey “Passkey”?" });
-    expect(f.of("DELETE", "/v1/auth/passkeys/p1")).toHaveLength(0);
+    expect(f.of("DELETE", "/api/v1/auth/passkeys/p1")).toHaveLength(0);
     fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(f.of("DELETE", "/v1/auth/passkeys/p1")).toHaveLength(1));
+    await waitFor(() => expect(f.of("DELETE", "/api/v1/auth/passkeys/p1")).toHaveLength(1));
   });
 
   it("shows a retryable error instead of an empty passkey list", async () => {
     let fail = true;
     const { services } = makeServices({
-      "GET /v1/auth/passkeys": () =>
+      "GET /api/v1/auth/passkeys": () =>
         fail ? { status: 500, body: { error: { kind: "internal", message: "passkeys down" } } } : { body: { passkeys: [] } },
     });
     renderWith(<PasskeysPanel />, services);
@@ -166,7 +166,7 @@ describe("passkeys", () => {
   });
 
   it("closes the company SSO dialog with Escape", async () => {
-    const { services } = makeServices({ "GET /v1/auth/settings": () => ({ body: settings }) });
+    const { services } = makeServices({ "GET /api/v1/auth/settings": () => ({ body: settings }) });
     renderWith(<SigninMethodsPanel />, services);
     fireEvent.click(await screen.findByRole("button", { name: /Company SSO/ }));
     const dialog = screen.getByRole("dialog", { name: "Company SSO" });
@@ -177,7 +177,7 @@ describe("passkeys", () => {
   it("shows a retryable error instead of an empty signed-in devices list", async () => {
     let fail = true;
     const { services } = makeServices({
-      "GET /v1/auth/devices": () =>
+      "GET /api/v1/auth/devices": () =>
         fail ? { status: 500, body: { error: { kind: "internal", message: "devices down" } } } : { body: { devices: [] } },
     });
     renderWith(<DevicesPanel />, services);
@@ -188,7 +188,7 @@ describe("passkeys", () => {
   });
 
   it("asks for a passkey when the account has none", async () => {
-    const { services } = makeServices({ "GET /v1/me": () => ({ body: { owner_id: "o", needs_passkey: true } }) });
+    const { services } = makeServices({ "GET /api/v1/me": () => ({ body: { owner_id: "o", needs_passkey: true } }) });
     renderWith(<PasskeyBanner />, services);
     expect(await screen.findByRole("region", { name: "Add a passkey" })).toBeTruthy();
   });
@@ -209,10 +209,10 @@ describe("signed-in devices and the security log", () => {
   it("signs out a device, everywhere else, and opens the log", async () => {
     let devices = [device("d1", "This browser", true), device("d2", "Firefox on macOS")];
     const { services, f } = makeServices({
-      "GET /v1/auth/devices": () => ({ body: { devices } }),
-      "DELETE /v1/auth/devices/d2": () => ((devices = devices.slice(0, 1)), { body: {} }),
-      "POST /v1/auth/devices/end-others": () => ({ body: {} }),
-      "GET /v1/auth/log": () => ({
+      "GET /api/v1/auth/devices": () => ({ body: { devices } }),
+      "DELETE /api/v1/auth/devices/d2": () => ((devices = devices.slice(0, 1)), { body: {} }),
+      "POST /api/v1/auth/devices/end-others": () => ({ body: {} }),
+      "GET /api/v1/auth/log": () => ({
         body: {
           entries: [
             { id: "1", at: Date.now(), kind: "token_reuse", device: "Pixel 9" },
@@ -224,7 +224,7 @@ describe("signed-in devices and the security log", () => {
     renderWith(<DevicesPanel />, services);
     expect(await screen.findByText("this one")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Sign out everywhere else" }));
-    await waitFor(() => expect(f.of("POST", "/v1/auth/devices/end-others")).toHaveLength(1));
+    await waitFor(() => expect(f.of("POST", "/api/v1/auth/devices/end-others")).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: "Sign out Firefox on macOS" }));
     expect(await screen.findByText("Signed out Firefox on macOS")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Security log/ }));

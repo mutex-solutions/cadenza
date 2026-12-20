@@ -15,7 +15,7 @@ const (
 
 // Guard is how an endpoint decides what the caller may reach, beyond who may
 // call it (Auth). Every endpoint declares one, and a test fails if an
-// endpoint an agent can call has none or no test of it (R23, ADR-0001).
+// endpoint an agent can call has none or no test of it (R23).
 type Guard string
 
 // The guards. An agent reaches artifact content only through GuardArtifact,
@@ -61,13 +61,13 @@ const (
 var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "setup-email", "login",
 	"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish", "email-code",
 	"recovery-signin", "sso-start", "app-token", "invite-check", "invite-stop", "report", "report-counter", "link-resolve",
-	"trusted-device-request", "trusted-device-poll"}
+	"trusted-device-request", "trusted-device-poll", "connection-request", "connection-poll"}
 
 // Endpoint is one HTTP call.
 type Endpoint struct {
 	Name    string // stable id, e.g. "post"; also the MCP tool name for agent calls
 	Method  string
-	Path    string // Go 1.22 ServeMux pattern without the method, e.g. "/v1/questions/{id}/wait"
+	Path    string // Go 1.22 ServeMux pattern without the method, e.g. "/api/v1/questions/{id}/wait"
 	Auth    Auth
 	Guard   Guard
 	Summary string // one line, shown in help, MCP and cadenza.md
@@ -103,7 +103,14 @@ type ErrorBody struct {
 	RetryAfter int `json:"retry_after,omitempty"`
 }
 
-// Version is returned by GET /v1/version.
+// ServerAddress is one address a client can reach the server at. Kind is
+// lan, vpn, public or this_computer.
+type ServerAddress struct {
+	Kind string `json:"kind"`
+	URL  string `json:"url"`
+}
+
+// Version is returned by GET /api/v1/version.
 type Version struct {
 	Server        string `json:"server"`
 	API           int    `json:"api"`
@@ -134,6 +141,9 @@ type Version struct {
 	// servers as sources (CADENZA_WEB_SOURCES); other apps can always add
 	// this one.
 	WebSources bool `json:"web_sources"`
+	// HostedOff is true when the operator turned Cadenza Hosted off
+	// (CADENZA_HOSTED=off): the apps then never offer or mention it.
+	HostedOff bool `json:"hosted_off,omitempty"`
 	// TurnstileSiteKey is set when the web app's public forms (email-link,
 	// setup-email, report) need a Cloudflare Turnstile token: the widget's
 	// public site key. Requests from the phone app (app_key) need none.
@@ -141,6 +151,10 @@ type Version struct {
 	// Mode is local or public (ModeLocal, ModePublic). In Local mode a new
 	// phone or browser asks to connect with a device request.
 	Mode string `json:"mode"`
+	// Addresses are where phones and browsers on your networks reach this
+	// server: its LAN, VPN (Tailscale) and configured addresses. Local mode
+	// only; a Public server shares just its public URL.
+	Addresses []ServerAddress `json:"addresses,omitempty"`
 	// Legal links to the server's terms, privacy policy, support and status
 	// page, when it has them.
 	Legal Legal `json:"legal"`

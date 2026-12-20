@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/netip"
 	"net/url"
 	"path/filepath"
@@ -23,14 +24,16 @@ const (
 
 // Config is read from CADENZA_* environment variables (EnvVars; docs/reference/configuration.md).
 type Config struct {
-	Addr      string // listen address, e.g. ":8080"
+	Addr      string // listen address, e.g. ":24411"; empty until ResolveListen when CADENZA_ADDR is unset
+	autoAddr  bool   // CADENZA_ADDR unset: the port comes from the data folder
+	autoURL   bool   // CADENZA_PUBLIC_URL unset: http://localhost and the picked port
 	PublicURL string // how phones and agents reach this server, e.g. https://cadenza.example.com
 	Database  string // "sqlite:<path>" or "postgres://…"
 	DataDir   string // local files: the SQLite database and trial-mode blobs
 	// DatabaseLockWait is how long a starting server waits for a Postgres
 	// writer lock another session holds (CADENZA_DATABASE_LOCK_WAIT).
 	DatabaseLockWait time.Duration
-	// Mode is local or public (ADR-0011); LoadConfig settles it from
+	// Mode is local or public; LoadConfig settles it from
 	// CADENZA_MODE and the addresses (see resolveMode).
 	Mode string
 	// Discovery advertises this server on the local network for apps to find
@@ -48,8 +51,8 @@ type Config struct {
 	ExpoEnabled       bool   // send to the Android app through Expo push
 	ExpoAccessToken   string // the self-hoster's own Expo access token (optional)
 	FCMServiceAccount string // path to the self-hoster's Firebase service account JSON (optional)
-	// PushRelay is the push relay for the official iOS and Android apps
-	// (ADR-0016); empty when turned off with CADENZA_PUSH_RELAY=off.
+	// PushRelay is the push relay for the official iOS and Android apps;
+	// empty when turned off with CADENZA_PUSH_RELAY=off.
 	PushRelay string
 	// WebPushServices are the hosts browsers' push subscriptions may point
 	// at (CADENZA_WEBPUSH_SERVICES); empty means the browsers' own services.
@@ -70,7 +73,10 @@ type Config struct {
 	// on this computer, for tests and trials; share hosts are otherwise
 	// reached only on public addresses. Never in production.
 	ShareHostsLoopback bool
-	Accounts           AccountsConfig // the mode, email and limits
+	// HostedOff (CADENZA_HOSTED=off) removes Cadenza Hosted from this
+	// server's apps, for companies that want no outside service named.
+	HostedOff bool
+	Accounts  AccountsConfig // the mode, email and limits
 	// AgentWritesPerMinute limits each agent session's writes: 0 is the
 	// default (600), below 0 none. No variable sets it: only cadenza-bench
 	// turns it off on its throwaway server, to measure writes.
@@ -90,7 +96,7 @@ type Config struct {
 	Hosted        Hosted // the web app's address, allowed web origins, legal links (hosted.go)
 }
 
-// DefaultPushRelay is the push relay the official apps use (ADR-0016). It
+// DefaultPushRelay is the push relay the official apps use. It
 // carries no content: a kind, an id and a count.
 const DefaultPushRelay = "https://push.mutex.solutions"
 
@@ -139,6 +145,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		SSOAllowHTTP:       get("CADENZA_SSO_ALLOW_HTTP") == "1",
 		SSOAllowLoopback:   get("CADENZA_SSO_ALLOW_LOOPBACK") == "1",
 		ShareHostsLoopback: get("CADENZA_SHARE_HOSTS_LOOPBACK") == "1",
+		HostedOff:          get("CADENZA_HOSTED") == "off",
 		MetricsToken:       get("CADENZA_METRICS_TOKEN"),
 		LogFormat:          get("CADENZA_LOG_FORMAT"),
 		LogLevel:           get("CADENZA_LOG_LEVEL"),
@@ -168,6 +175,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return c, err
 	}
+	c.defaultAddresses()
 	c.Hosted = loadHosted(get, c.PublicURL)
 	if err := c.validate(); err != nil {
 		return c, err
@@ -263,4 +271,20 @@ func parseLockWait(v string) (time.Duration, error) {
 		return 0, fmt.Errorf("CADENZA_DATABASE_LOCK_WAIT %q must be a duration such as 3m (at most 1h), or 0", v)
 	}
 	return d, nil
+}
+
+// defaultAddresses fills what CADENZA_ADDR and CADENZA_PUBLIC_URL leave unset:
+// the port comes later from the data folder (ResolveListen), and the public
+// URL is this computer at that port.
+func (c *Config) defaultAddresses() {
+	c.autoAddr = c.Addr == ""
+	if c.PublicURL != "" {
+		return
+	}
+	c.PublicURL, c.autoURL = "http://localhost", true
+	if !c.autoAddr {
+		if _, port, err := net.SplitHostPort(c.Addr); err == nil {
+			c.PublicURL = "http://localhost:" + port
+		}
+	}
 }

@@ -8,11 +8,11 @@ import type { ShareHost } from "@cadenza/app-transport/api";
 import { ErrorText, SwitchRow } from "@cadenza/ui-web";
 import { syncNewCopiesPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
-import { AddHostForm } from "./AddHostForm.tsx";
+import { ConnectSourceForm } from "./ConnectSourceForm.tsx";
 import { HostKeys } from "./HostKeys.tsx";
 import { HostRow } from "./HostRow.tsx";
 
-export function SourcesSection({ children }: { children?: ReactNode }) {
+export function SourcesSection({ children, hosted = true }: { children?: ReactNode; hosted?: boolean }) {
   const { client } = useServices();
   const [hosts, setHosts] = useState<ShareHost[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -37,15 +37,16 @@ export function SourcesSection({ children }: { children?: ReactNode }) {
     <>
       <section className="set-section" aria-labelledby="set-sources">
         <h2 id="set-sources" className="set-lbl">
-          Sources
+          Sharing
         </h2>
+        <p className="set-note set-before">Where public copies from this server go. Each is a Public source you connected by code.</p>
         {children}
         {loading && hosts === null && !error ? <p className="set-hint">Loading…</p> : null}
         <ul className="set-cells">
           {hosts?.map((h) => (
             <HostRow key={h.id} host={h} onChanged={load} />
           ))}
-          <AddHostForm onAdded={load} />
+          <ConnectSourceForm onConnected={load} hosted={hosted} />
         </ul>
         <h3 className="set-lbl">Public copies</h3>
         <div className="set-cells">

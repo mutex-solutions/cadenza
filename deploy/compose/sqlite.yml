@@ -1,0 +1,22 @@
+# Cadenza with SQLite and files on disk: one container, one volume.
+# The simplest stack; fine for one person or a small team.
+#   ./up.sh sqlite        (or: docker compose -f sqlite.yml up -d)
+# See README.md for the other stacks and every variable.
+
+services:
+  cadenza:
+    image: ${CADENZA_IMAGE:-ghcr.io/mutex-solutions/cadenza}:${CADENZA_VERSION:-latest}
+    restart: unless-stopped
+    ports: ["${CADENZA_PORT:-24680}:8080"]
+    environment:
+      CADENZA_PUBLIC_URL: ${CADENZA_PUBLIC_URL:-http://localhost:${CADENZA_PORT:-24680}}
+    volumes: ["cadenza-data:/data"]
+    healthcheck:
+      test: ["CMD", "/cadenza-server", "health"]
+      interval: 10s
+      timeout: 6s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  cadenza-data:

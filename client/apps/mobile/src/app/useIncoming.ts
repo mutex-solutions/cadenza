@@ -12,7 +12,7 @@ export interface IncomingHandlers {
   onLink: (text: string) => void;
   /** Files shared into Cadenza from another app. */
   onFiles: (files: PendingFile[]) => void;
-  /** A tapped notification; notifications only ever open things (ADR-0016). */
+  /** A tapped notification; notifications only ever open things. */
   onNotification: (t: NotificationTarget) => void;
 }
 

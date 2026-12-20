@@ -13,7 +13,7 @@ function setup(initial: SourceToken | null, now = 1_000_000) {
   const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, auth: (init?.headers as Record<string, string> | undefined)?.Authorization });
-    if (url.endsWith("/v1/auth/app/token")) return json({ access_token: "acc2", refresh_token: "ref2", expires: now + 900_000 });
+    if (url.endsWith("/api/v1/auth/app/token")) return json({ access_token: "acc2", refresh_token: "ref2", expires: now + 900_000 });
     return json({ ok: true });
   });
   const save = vi.fn(async (t: SourceToken) => {
@@ -27,8 +27,8 @@ describe("sourceAuth", () => {
   it("passes a password login's token through unchanged", async () => {
     const s = setup({ kind: "password", token: "p" });
     expect(s.auth.token()).toBe("p");
-    await s.auth.fetch("https://a.example.com/v1/me", { headers: { Authorization: "Bearer p" } });
-    expect(s.calls).toEqual([{ url: "https://a.example.com/v1/me", auth: "Bearer p" }]);
+    await s.auth.fetch("https://a.example.com/api/v1/me", { headers: { Authorization: "Bearer p" } });
+    expect(s.calls).toEqual([{ url: "https://a.example.com/api/v1/me", auth: "Bearer p" }]);
   });
 
   it("has no token when signed out", () => {
@@ -38,8 +38,8 @@ describe("sourceAuth", () => {
   it("refreshes an access token about to expire, once for calls at the same moment, and sends the new one", async () => {
     const s = setup({ kind: "app", access: "acc1", refresh: "ref1", expiresAt: 1_000_030 });
     await Promise.all([
-      s.auth.fetch("https://a.example.com/v1/library", { headers: { Authorization: "Bearer acc1" } }),
-      s.auth.fetch("https://a.example.com/v1/machines", { headers: { Authorization: "Bearer acc1" } }),
+      s.auth.fetch("https://a.example.com/api/v1/library", { headers: { Authorization: "Bearer acc1" } }),
+      s.auth.fetch("https://a.example.com/api/v1/machines", { headers: { Authorization: "Bearer acc1" } }),
     ]);
     expect(s.calls.filter((c) => c.url.endsWith("/token"))).toHaveLength(1);
     expect(s.calls.filter((c) => !c.url.endsWith("/token")).map((c) => c.auth)).toEqual(["Bearer acc2", "Bearer acc2"]);
@@ -49,7 +49,7 @@ describe("sourceAuth", () => {
 
   it("keeps a token that is still fresh", async () => {
     const s = setup({ kind: "app", access: "acc1", refresh: "ref1", expiresAt: 9_000_000 });
-    await s.auth.fetch("https://a.example.com/v1/me", { headers: { Authorization: "Bearer acc1" } });
+    await s.auth.fetch("https://a.example.com/api/v1/me", { headers: { Authorization: "Bearer acc1" } });
     expect(s.save).not.toHaveBeenCalled();
   });
 
@@ -64,7 +64,7 @@ describe("sourceAuth", () => {
       const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         calls++;
-        if (url.endsWith("/v1/auth/app/token")) {
+        if (url.endsWith("/api/v1/auth/app/token")) {
           if (calls === 1) {
             if (fail instanceof Response) return fail;
             throw fail;
@@ -107,7 +107,7 @@ describe("sourceAuth", () => {
     const current: SourceToken = { kind: "app", access: "acc1", refresh: "ref1", expiresAt: 1_000_030 };
     let onUnauthorized = 0;
     const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input).endsWith("/v1/auth/app/token")) {
+      if (String(input).endsWith("/api/v1/auth/app/token")) {
         return json({ error: { kind: "unauthorized", message: "this sign-in ended", fix: "sign in again" } }, 401);
       }
       return json({ ok: true });

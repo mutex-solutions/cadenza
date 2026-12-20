@@ -1,6 +1,6 @@
 package spec
 
-// Link kinds: what a canonical address points at (R47, ADR-0013).
+// Link kinds: what a canonical address points at (R47).
 const (
 	LinkArtifact = "artifact" // /a/<id>: an artifact on its own server, for its owner
 	LinkPublic   = "public"   // /p/<slug>: a public, read-only copy on a share host

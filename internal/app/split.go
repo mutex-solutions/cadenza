@@ -17,7 +17,7 @@ import (
 const corsMaxAge = "600"
 
 // crossOrigin lets the configured web origins call the API with cookies
-// (ADR-0020, split mode), and any web app call it with a Bearer token, never
+// (split mode), and any web app call it with a Bearer token, never
 // with cookies (a web app with several servers). On a split server it also
 // refuses writes from any other origin that a browser names unless they
 // carry a Bearer token: sites under the same parent domain count as the same
@@ -41,7 +41,7 @@ func tokenOnly(r *http.Request) bool {
 		return true
 	}
 	switch r.URL.Path {
-	case "/v1/auth/app/token", "/v1/version":
+	case "/api/v1/auth/app/token", "/api/v1/version":
 		return true
 	}
 	// Signed files: their URL's signature is the credential, for reading and
@@ -123,7 +123,7 @@ func (c *crossOrigin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // apiPath reports whether a path is the API or files served from disk: the
 // parts a web app on another origin calls.
 func apiPath(p string) bool {
-	return strings.HasPrefix(p, "/v1/") || strings.HasPrefix(p, diskblob.PathPrefix)
+	return strings.HasPrefix(p, "/api/v1/") || strings.HasPrefix(p, diskblob.PathPrefix)
 }
 
 // takedowns answers 451 for content a report took down, and for everything

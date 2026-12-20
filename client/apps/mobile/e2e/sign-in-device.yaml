@@ -25,7 +25,7 @@ appId: dev.cadenza.app
       id: "device-code"
     timeout: 15000
 - assertVisible: "Approve this phone"
-- assertVisible: ".*Settings → Your devices and approve.*"
+- assertVisible: ".*Settings → Clients and approve.*"
 - assertVisible: "Waiting for approval…"
 - copyTextFrom:
     id: "device-code"

@@ -1,5 +1,5 @@
-// The library as one flat list of headings and rows (plan §5.1, R90,
-// ADR-0022): Starred first, then a band per source when there are several,
+// The library as one flat list of headings and rows (plan §5.1, R90):
+// Starred first, then a band per source when there are several,
 // and inside each source the Group by choice. One source looks exactly as it
 // did before sources existed: no band, no source names.
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";

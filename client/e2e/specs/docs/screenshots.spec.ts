@@ -7,12 +7,14 @@ import { cliBin, scratchDir, serverBin } from "../../src/paths.ts";
 
 // The docs' screenshots (<page>-<what>.webp, for the company site's docs), taken from the
 // seeded Local stack: scripts/docs-screenshots.sh runs this file alone with
-// CADENZA_E2E_DOCS set to the folder to write. Web only, 1280×800, light
-// theme, each cropped to the element the page talks about.
+// CADENZA_E2E_DOCS set to the folder to write, once per theme
+// (CADENZA_E2E_THEME light or dark; dark files end in -dark). Web only,
+// 1280×800, each cropped to the element the page talks about.
 
 const out = process.env.CADENZA_E2E_DOCS ?? "";
+const theme = process.env.CADENZA_E2E_THEME === "dark" ? "dark" : "light";
 
-test.use({ colorScheme: "light", viewport: { width: 1280, height: 800 } });
+test.use({ colorScheme: theme, viewport: { width: 1280, height: 800 } });
 
 /** Saves a WebP of the element (or of the whole window), encoded by the browser: Playwright writes PNG and JPEG only. */
 async function shot(context: BrowserContext, target: Locator | Page, name: string): Promise<void> {
@@ -33,7 +35,7 @@ async function shot(context: BrowserContext, target: Locator | Page, name: strin
       canvas.getContext("2d")!.drawImage(img, 0, 0);
       return canvas.toDataURL("image/webp", 0.9).split(",")[1]!;
     }, png.toString("base64"));
-    await writeFile(join(out, `${name}.webp`), Buffer.from(webp, "base64"));
+    await writeFile(join(out, `${name}${theme === "dark" ? "-dark" : ""}.webp`), Buffer.from(webp, "base64"));
   } finally {
     await blank.close();
   }
@@ -149,7 +151,7 @@ test("a post from a custom template", async ({ app, context }) => {
     review: true,
     example: {
       summary: "Orders now page with a cursor instead of an offset, so long lists stay fast.",
-      endpoints: { columns: ["Method", "Path", "Change"], rows: [["GET", "/v1/orders", "`offset` replaced by `cursor`"]] },
+      endpoints: { columns: ["Method", "Path", "Change"], rows: [["GET", "/api/v1/orders", "`offset` replaced by `cursor`"]] },
       breaking: { tone: "warning", text: "Clients that send `offset` get a 400 after 1 March." },
       migration: [
         { text: "Read `next_cursor` from each response", done: false },
@@ -203,12 +205,12 @@ test("the canvas editor", async ({ app, page, context }) => {
   await page.getByRole("button", { name: "Discard draft" }).click();
 });
 
-test("Pair a machine, with a machine waiting on the network", async ({ page, context, cadenza }) => {
+test("Pair a CLI, with a computer waiting on the network", async ({ page, context, cadenza }) => {
   const login = await pendingLogin(cadenza.server.url, "vm-03");
   try {
-    const machines = await settingsSection(page, "Machines");
+    const machines = await settingsSection(page, "Clients");
     await shot(context, machines, "pair-a-machine-machines");
-    await page.getByRole("button", { name: "Pair a machine" }).first().click();
+    await page.getByRole("button", { name: "Pair a CLI" }).first().click();
     const dialog = page.getByRole("dialog");
     // One address adds at most 3 rows every 10 minutes, so a rerun may show an earlier vm-03.
     await expect(dialog.getByRole("listitem").filter({ hasText: "vm-03" }).first()).toBeVisible();
@@ -219,7 +221,7 @@ test("Pair a machine, with a machine waiting on the network", async ({ page, con
 });
 
 test("a phone asking to connect", async ({ page, context, cadenza }) => {
-  const asked = await fetch(`${cadenza.server.url}/v1/trusted-devices/requests`, {
+  const asked = await fetch(`${cadenza.server.url}/api/v1/trusted-devices/requests`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ name: "Pixel 8" }),
@@ -238,22 +240,16 @@ test("notification settings", async ({ page, context }) => {
   await shot(context, await settingsSection(page, "Notifications"), "notifications-settings");
 });
 
-test("host keys", async ({ page, context, cadenza }) => {
-  const { client } = cadenza.owner;
-  const made = await client.call("host-key-add", { body: { label: "studio" } });
-  try {
-    await shot(context, await settingsSection(page, "Host keys"), "share-host-host-keys");
-  } finally {
-    await client.call("host-key-remove", { params: { id: made.id } });
-  }
+test("connecting a source by code", async ({ page, context }) => {
+  await shot(context, await settingsSection(page, "Sharing"), "share-host-connect");
 });
 
 test("the Company SSO sheet", async ({ page, context }) => {
   await page.goto("/settings");
-  await page
-    .getByRole("button", { name: /Company SSO/ })
-    .first()
-    .click();
+  const sso = page.getByRole("button", { name: /Company SSO/ }).first();
+  // Company SSO is a Public-mode setting; this stack may be Local.
+  test.skip(!(await sso.isVisible().catch(() => false)), "no Company SSO on this stack");
+  await sso.click();
   const sheet = page.getByRole("dialog");
   await sheet.getByLabel("Name on the button").fill("Acme SSO");
   await sheet.getByLabel("Issuer URL").fill("https://id.acme.dev/realms/acme");
@@ -264,12 +260,12 @@ test("the Company SSO sheet", async ({ page, context }) => {
 
 test("the first-run page", async ({ browser }) => {
   const server = await freshServer(18496);
-  const context = await browser.newContext({ colorScheme: "light", viewport: { width: 1280, height: 800 } });
+  const context = await browser.newContext({ colorScheme: theme, viewport: { width: 1280, height: 800 } });
   try {
     const page = await context.newPage();
     await page.goto("http://127.0.0.1:18496/");
     await expect(page.getByRole("heading", { name: "Set your password" })).toBeVisible();
-    await shot(context, page.locator(".auth.card"), "deploy-for-yourself-setup");
+    await shot(context, page.getByRole("main"), "deploy-for-yourself-setup");
   } finally {
     await context.close();
     server.kill();

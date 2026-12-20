@@ -377,7 +377,7 @@ type SetPendingAccountEmailParams struct {
 	ID    string
 }
 
-// Signing in (ADR-0015): accounts as sign-in sees them, signin_devices, refresh
+// Signing in: accounts as sign-in sees them, signin_devices, refresh
 // tokens, passkeys, recovery codes, sign-in steps, SSO identities, the
 // security log and the settings.
 func (q *Queries) SetPendingAccountEmail(ctx context.Context, arg SetPendingAccountEmailParams) (int64, error) {
