@@ -78,7 +78,10 @@ func (c *Client) version(ctx context.Context, base string) (string, bool, error)
 		Server string `json:"server"`
 		Mode   string `json:"mode"`
 	}
-	if json.Unmarshal(raw, &v) != nil || v.Server == "" {
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return "", false, err
+	}
+	if v.Server == "" {
 		return "", false, nil
 	}
 	return v.Mode, true, nil

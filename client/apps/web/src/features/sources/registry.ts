@@ -1,9 +1,6 @@
 /**
- * The other servers this web app shows next to its own (MP-2, the mock's
- * sources): each has its own client with its own PKCE tokens, its own
- * library store and its own live updates (polling the events of that
- * server). The home server keeps its cookie and its own services. One
- * source failing or signing out never touches another.
+ * The other servers this web app shows next to its own, each with its own
+ * PKCE tokens, library store and live updates. One failing never touches another.
  */
 import {
   addSource,
@@ -35,11 +32,8 @@ import {
   type SourceView,
 } from "./sourceModel.ts";
 
-/** Where the list of sources is kept on this device. */
 const LIST_KEY = "cadenza.sources";
-/** The sign-in on its way: which source, its verifier and state. */
 const PENDING_KEY = "cadenza.source-pending";
-/** The page on this web app that takes a source's sign-in back. */
 export const CALLBACK_PATH = "/sources/callback";
 const HOME_NAME_KEY = "cadenza.source-home";
 /** The home account the list and tokens belong to: another account signing in here starts empty. */
@@ -236,7 +230,6 @@ export class SourceRegistry {
     return this.scopes.get(id);
   }
 
-  /** source is the source with this id. */
   source(id: string): Source | undefined {
     return this.list.find((s) => s.id === id);
   }
@@ -266,7 +259,6 @@ export class SourceRegistry {
     }
   }
 
-  /** setAdding opens or closes the Add a source dialog. */
   setAdding(on: boolean): void {
     this.adding = on && this.enabled;
     this.publish();
