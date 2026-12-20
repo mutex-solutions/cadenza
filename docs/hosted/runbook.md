@@ -126,9 +126,9 @@ enter those through the same form). The policy is [legal/takedown.md](legal/take
 ```sh
 API=https://cadenza-api.mutex.solutions
 # Signed in as the owner (the web app's cookie), or with the owner's token:
-curl -fsS -H "Authorization: Bearer $OWNER_TOKEN" $API/v1/reports
+curl -fsS -H "Authorization: Bearer $OWNER_TOKEN" $API/api/v1/reports
 curl -fsS -H "Authorization: Bearer $OWNER_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"action":"disable","note":"valid copyright notice"}' $API/v1/reports/<id>/decide
+  -d '{"action":"disable","note":"valid copyright notice"}' $API/api/v1/reports/<id>/decide
 ```
 
 Actions: `disable` (the reported page answers `451` from now on and the uploader can send a counter-notice at

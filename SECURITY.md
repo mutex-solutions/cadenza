@@ -27,7 +27,7 @@ it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING
   limit), private or loopback source IPs only, and at most one probe reply per source per 500 ms. An
   announcement carries only the server's host name, mode, private (RFC 1918) LAN URL, stable server id and
   version — no secrets, content, public addresses or pairing codes. Pending pairing codes are read only over the
-  authenticated owner/admin `GET /v1/discover/pending` call, which returns only pairings started from a private
+  authenticated owner/admin `GET /api/v1/discover/pending` call, which returns only pairings started from a private
   or loopback source (never in Public mode), and the web list is hidden for non-admins and flags duplicate
   names. Discovery never trusts or approves anything by itself; pairing still needs the owner's click. Set
   `CADENZA_DISCOVERY=off` to disable it. See [docs/maintainers/lan-discovery.md](docs/maintainers/lan-discovery.md).

@@ -4,7 +4,7 @@ package spec
 var Endpoints = append([]Endpoint{
 	// Agent calls (CLI and MCP).
 	{Name: "post", Method: "POST", Path: "/api/v1/posts", Auth: AuthSession, Guard: GuardArtifact, Agent: true,
-		Summary: "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id.",
+		Summary: "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id.",
 		Input:   ShowInput{}, Output: ShowOutput{}},
 	{Name: "ask", Method: "POST", Path: "/api/v1/questions", Auth: AuthSession, Guard: GuardArtifact, Agent: true,
 		Summary: "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.",

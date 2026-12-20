@@ -83,8 +83,11 @@ cadenza-server version
 
 What a release may change, and how long older clients keep working:
 
-- **The API stays `/v1` for all of 0.x.** Fields and calls are added, never changed in meaning. A field or call that
-  goes away is first marked deprecated in its release notes and keeps working for **at least two minor releases
+- **The API stays under `/api/v1` for the rest of 0.x.** It moved there from `/v1` (and MCP from `/mcp` to
+  `/api/mcp`) once, in v0.2.9, with no alias: that was the one break, made before there were outside users, so that
+  hosted and self-hosted servers serve the same paths on one origin. Old apps and CLIs that call `/v1` or `/mcp` get
+  `426 outdated` with "update". From here on, fields and calls are added, never changed in meaning. A field or call
+  that goes away is first marked deprecated in its release notes and keeps working for **at least two minor releases
   and at least 90 days**, whichever is longer.
 - **Renamed agent commands and flags keep their old name for one minor release**: it still works, prints one line
   saying the new name, and is left out of help and the agent guide (`renamed` in `internal/cli/app.go`,
@@ -93,12 +96,12 @@ What a release may change, and how long older clients keep working:
   raise `DefaultMinCLIVersion` in `internal/app/config.go` (never past a release that is at least 90 days old
   unless a security fix requires it) and say so in the release notes. Every call from an older CLI then fails with
   one line: `this cadenza is 0.1.7; the server (0.3.0) needs 0.2.0 or newer`, and the fix is `cadenza upgrade`
-  (or the install command, for CLIs from before `cadenza upgrade`). `GET /v1/version` stays open, so
+  (or the install command, for CLIs from before `cadenza upgrade`). `GET /api/v1/version` stays open, so
   `cadenza status` explains too. Self-hosters can override it with `CADENZA_MIN_CLI_VERSION`.
 - **A CLI newer than its server** (a later minor release) works for everything the server knows; a call the
   server lacks fails with a note that the CLI is newer and how to match the two (`cadenza upgrade --version
   <server version>`, or upgrade the server).
-- **Phone apps** read `min_app_version` (`DefaultMinAppVersion`, `CADENZA_MIN_APP_VERSION`) from `/v1/version` or
+- **Phone apps** read `min_app_version` (`DefaultMinAppVersion`, `CADENZA_MIN_APP_VERSION`) from `/api/v1/version` or
   the `Cadenza-Min-App-Version` header on any response, and ask to be updated when they are older.
 - Every `/v1` response carries `Cadenza-Server-Version`, `Cadenza-Min-Cli-Version` and `Cadenza-Min-App-Version`.
 

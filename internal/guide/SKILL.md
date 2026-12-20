@@ -21,7 +21,7 @@ Prefer it to chat summaries when a picture, page, chart or video shows the resul
 All commands print short JSON. Pass file paths, never contents.
 
 - `cadenza post --title "Checkout redesign" --template ui-change --data '{"summary": "…", "after": {"file": "./after.png"}}'`
-  Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id. Flags: --title --summary --template --data --artifact --notify-title --retry-id --new --review.
+  Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. Flags: --title --summary --template --data --artifact --notify-title --retry-id --new --review.
 - `cadenza ask "Delete tests/legacy.test.js?" --review --why "It tests code removed in v3 and fails every run" --if-yes "I delete it and rerun the suite" --if-no "I mark it skipped"`
   Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. Flags: --choice --about --artifact --title --replaces --notify-title --retry-id --why --if-yes --if-no --waiting --new --review.
 - `cadenza wait q_123 --timeout 30m`

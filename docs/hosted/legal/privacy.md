@@ -25,7 +25,7 @@ Contact: [privacy@mutex.solutions]. [Data protection officer or EU representativ
 | Machines and agent sessions: names you or the CLI give them, the agent type, working folder and repository names the CLI sends | To show which agent did what and apply access levels | Contract |
 | Sharing data: contacts, blocks, people you share with, invites | To deliver shares and respect your choices | Contract |
 | Push tokens for your phones and browsers | To send notifications you turned on | Contract; consent where needed |
-| Request logs: time, request id, method, route pattern (such as `GET /v1/threads/{id}`), status, duration, size | To run, secure and debug the service | Legitimate interest |
+| Request logs: time, request id, method, route pattern (such as `GET /api/v1/threads/{id}`), status, duration, size | To run, secure and debug the service | Legitimate interest |
 | IP addresses: used in memory for rate limits; [kept in the TLS proxy's or host's logs for N days, if we keep those — decide] | To stop abuse and attacks | Legitimate interest |
 | Reports and takedown notices: the reporter's name, email and statements | To handle reports and meet legal duties | Legal obligation; legitimate interest |
 | The terms version you accepted and when | To show what you agreed to | Contract; legal obligation |

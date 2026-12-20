@@ -9,7 +9,7 @@ respect are in [deploy/hosted](../../deploy/hosted/README.md).
 
 1. A `v*` tag runs `.github/workflows/release.yml` (see [RELEASING.md](../../RELEASING.md)). After checking that the
    tag is on `main` and CI passed there, it pushes:
-   - `ghcr.io/mutex-solutions/cadenza:<tag>`, the server (API, `/mcp`, the script-free pages);
+   - `ghcr.io/mutex-solutions/cadenza:<tag>`, the server (API, `/api/mcp`, the script-free pages);
    - `ghcr.io/mutex-solutions/cadenza-web:<tag>`, the web app on its own origin (`web.Dockerfile`).
 
    Stable `vX.Y.Z` tags also move `latest` on both; prereleases do not. Nothing is pushed for commits on `main`.

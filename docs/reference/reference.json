@@ -4,7 +4,7 @@
     {
       "name": "post",
       "usage": "post [files…] --title T [--template NAME --data JSON|@file] [--artifact ID]",
-      "summary": "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id.",
+      "summary": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id.",
       "agent": true,
       "flags": [
         {
@@ -479,7 +479,7 @@
   "mcp_tools": [
     {
       "name": "post",
-      "description": "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id. Pass a template with data, or files.",
+      "description": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. Pass a template with data, or files.",
       "remote_only": false,
       "arguments": [
         {
@@ -820,7 +820,7 @@
       "auth": "session",
       "guard": "artifact",
       "agent": true,
-      "summary": "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id.",
+      "summary": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id.",
       "input": "ShowInput",
       "output": "ShowOutput"
     },

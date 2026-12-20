@@ -82,8 +82,9 @@ and the [agent guide](docs/cadenza.md).
 ## Status
 
 The latest release is on the [releases page](https://github.com/mutex-solutions/cadenza/releases/latest); the
-[v0.2 release notes](docs/release-notes/v0.2.md) say what changed. The Android app is tested on the emulator, the
-iPhone app is built in CI but not yet released, and the hosted service at cadenza.mutex.solutions has not launched.
+[v0.2.9 release notes](docs/release-notes/v0.2.9.md) say what changed. The iPhone app is on TestFlight; the Android
+app is on the releases page (without push) and in Firebase test builds (with push). Cadenza Hosted runs at
+cadenza.mutex.solutions.
 
 ## Project
 

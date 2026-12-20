@@ -19,7 +19,7 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 
 | Call | Method and path | Guard | What it does | Sends | Answers |
 |---|---|---|---|---|---|
-| `post` | `POST /api/v1/posts` | artifact | Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id. | `ShowInput` | `ShowOutput` |
+| `post` | `POST /api/v1/posts` | artifact | Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. | `ShowInput` | `ShowOutput` |
 | `ask` | `POST /api/v1/questions` | artifact | Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. | `AskInput` | `AskOutput` |
 | `wait` | `GET /api/v1/questions/{id}/wait` | artifact | Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. |  | `WaitOutput` |
 | `inbox` | `GET /api/v1/responses` | own-session | Everything the owner sent since the last acknowledged check: what to do next, then each reply. |  | `ResponsesOutput` |

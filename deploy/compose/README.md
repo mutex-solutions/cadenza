@@ -60,6 +60,14 @@ deliberately.
 For access from outside your network, put a TLS reverse proxy (Caddy, nginx, Traefik) in front of both ports and set
 `CADENZA_PUBLIC_URL` and `CADENZA_S3_PUBLIC_ENDPOINT` to the `https://` addresses.
 
+## Phones and discovery
+
+In a container on Docker's bridge network, LAN discovery (UDP and mDNS) doesn't reach your Wi-Fi, so phones won't
+find the server by themselves. Connect them with the QR code instead: open the web app, Settings → Clients →
+Connect a phone or browser, and scan it with the Cadenza app (or type `CADENZA_PUBLIC_URL`). On Linux,
+`network_mode: host` makes discovery work. The first start prints a setup token and the address in the logs:
+`docker compose logs cadenza`.
+
 ## Upgrade, stop, remove
 
 ```sh

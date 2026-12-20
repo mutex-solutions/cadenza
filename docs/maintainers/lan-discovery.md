@@ -2,11 +2,23 @@
 
 For maintainers and auditors. How to use it is in [Local mode and your network](https://mutex.solutions/docs/cadenza/self-host/local-network/).
 
-Cadenza servers advertise themselves on the local network so the apps can list nearby servers and machines
+Cadenza servers advertise themselves on the local network so the apps can list nearby servers
 without a typed address (issue #149). Discovery only suggests a server's LAN address; pairing or signing in
 still goes through the existing code and consent flow. Nothing is trusted automatically.
 
-## Protocol
+## mDNS (`_cadenza._tcp`)
+
+Beside the UDP protocol below, the server advertises itself over multicast DNS as `_cadenza._tcp` on its LAN
+interfaces (not docker, bridge, VPN or loopback ones), with the TXT record `cadenza=1`, `id` (the same `server_id`),
+`mode` and `version` (`internal/infrastructure/discovery/mdns`, `github.com/brutella/dnssd`). It shares port 5353
+with avahi or the macOS responder. The same `CADENZA_DISCOVERY` switch turns both off.
+
+The apps browse it with the platform's own service discovery: `NsdManager` on Android, Bonjour (`NWBrowser`) on
+iOS, which needs `NSBonjourServices` and the local network permission but not Apple's multicast entitlement. A
+resolved service becomes the same announce map as UDP, so the app dedupes by `server_id`. The phone reports
+"couldn't look" only when both paths failed.
+
+## Protocol (UDP)
 
 - UDP IPv4 multicast, group `239.255.77.77`, port `53320`, TTL `1` (link-local, never routed off the network),
   datagrams at most `2048` bytes, version `"cadenza":1`.
@@ -58,9 +70,9 @@ discovery.
 
 ## Pair dialog and pending pairings
 
-The web **Pair a machine** dialog polls `GET /v1/discover/pending` while open. That owner/admin authenticated
+The web **Pair a machine** dialog polls `GET /api/v1/discover/pending` while open. That owner/admin authenticated
 call lists this server's pending, unexpired pairings (`id`, `code`, `name`, `hostname`, `expires_at`) that
-started from a private or loopback address, at most 50, oldest first. `POST /v1/pair` is public, so pairing
+started from a private or loopback address, at most 50, oldest first. `POST /api/v1/pair` is public, so pairing
 records at start whether the source address was private; a pairing started from a public source never appears
 in the one-click list (its code can still be typed in manually). One source address adds at most 3 rows per
 10-minute window (counted in memory; the address is not stored; an IPv6 /64 counts as one source), which
@@ -84,7 +96,7 @@ pairing links behave as before.
 
 When `CADENZA_DISCOVERY` is unset, its default comes from the mode the server **starts** in: `on` in Local mode,
 `off` in Public mode (a Public server behind a TLS proxy must not announce a cleartext LAN URL by accident).
-The announced `mode` is that start-up mode too, as is `mode` in `GET /v1/version`. Switching mode in
+The announced `mode` is that start-up mode too, as is `mode` in `GET /api/v1/version`. Switching mode in
 **Settings → Server mode** changes the discovery default and the announced mode only after a restart; the
 waiting list in the pair dialog follows the switch at once. Set `CADENZA_DISCOVERY=on` to opt in explicitly in
 Public mode, or `CADENZA_DISCOVERY=off` to disable discovery in any mode. See

@@ -10,7 +10,7 @@ to confirm what applies].
 ## Where to send a report
 
 - **The form:** `<web URL>/report` (on the hosted service, https://cadenza.mutex.solutions/report).
-- **The API:** `POST /v1/reports`, with the same fields as the form.
+- **The API:** `POST /api/v1/reports`, with the same fields as the form.
 - **Email or post to our designated agent:** [name, address, email such as copyright@mutex.solutions, phone].
   [Registered with the US Copyright Office under number ...]
 
@@ -39,7 +39,7 @@ Incomplete notices are answered with what is missing.
 ## Counter-notices
 
 If you believe the material was removed by mistake or misidentified, send a counter-notice at
-`<web URL>/report/counter` or `POST /v1/reports/{id}/counter`, with the report id from the 451 page or our
+`<web URL>/report/counter` or `POST /api/v1/reports/{id}/counter`, with the report id from the 451 page or our
 message. It must contain:
 
 1. The material that was disabled and where it was on the service before.

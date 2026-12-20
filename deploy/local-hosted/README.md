@@ -6,7 +6,7 @@ locally, with real HTTPS:
 | Part | Here | Hosted |
 |---|---|---|
 | Web app (the `cadenza-web` image, reads `CADENZA_API_URL`) | `https://app.cadenza.localhost` | `https://cadenza.mutex.solutions` |
-| API, `/mcp`, `/healthz`, `/metrics` (the server image, split mode) | `https://api.cadenza.localhost` | `https://cadenza-api.mutex.solutions` |
+| API, `/api/mcp`, `/healthz`, `/metrics` (the server image, split mode) | `https://api.cadenza.localhost` | `https://cadenza-api.mutex.solutions` |
 | Database | Postgres 18 container | managed Postgres |
 | Files | the server's disk (trial storage) | Cloudflare R2 |
 | TLS in front of both | Caddy, with its own local CA | the cluster's ingress, public ACME |
@@ -47,14 +47,14 @@ API=https://api.cadenza.localhost
   belongs to `api.cadenza.localhost` and is sent with every API call from `app.cadenza.localhost`.
 - **CORS allows only the web origin.**
   ```sh
-  curl -si $CA -X OPTIONS $API/v1/version -H 'Origin: https://app.cadenza.localhost' \
+  curl -si $CA -X OPTIONS $API/api/v1/version -H 'Origin: https://app.cadenza.localhost' \
     -H 'Access-Control-Request-Method: GET' | grep -i access-control      # allowed
-  curl -si $CA -X OPTIONS $API/v1/version -H 'Origin: https://evil.example' \
+  curl -si $CA -X OPTIONS $API/api/v1/version -H 'Origin: https://evil.example' \
     -H 'Access-Control-Request-Method: GET' | grep -i access-control      # nothing: refused
   ```
 - **The API host sends people to the web app.** `curl -si $CA $API/` redirects to `https://app.cadenza.localhost/`.
 - **Takedown.** Send a report at <https://app.cadenza.localhost/report> for a page URL, decide it with `disable`
-  (`POST $API/v1/reports/<id>/decide`, see [the runbook](../../docs/hosted/runbook.md#takedown-notices)), and that
+  (`POST $API/api/v1/reports/<id>/decide`, see [the runbook](../../docs/hosted/runbook.md#takedown-notices)), and that
   path now answers `451`. Send a counter-notice at <https://app.cadenza.localhost/report/counter>, then `restore`.
 - **Health and metrics.**
   ```sh

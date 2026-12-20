@@ -13,7 +13,7 @@ self-hoster who wants the same shape can copy it.
 | Part | Runs as | Address |
 |---|---|---|
 | Web app | Cloudflare Pages project `cadenza` (static files) | `https://cadenza.mutex.solutions` |
-| API, `/mcp`, `/p/`, `/s/`, `/healthz`, `/metrics` | `ghcr.io/mutex-solutions/cadenza:<tag>` | `https://cadenza-api.mutex.solutions` |
+| API, `/api/mcp`, `/p/`, `/s/`, `/healthz`, `/metrics` | `ghcr.io/mutex-solutions/cadenza:<tag>` | `https://cadenza-api.mutex.solutions` |
 | Database | Postgres (managed, with point-in-time recovery) | private network / TLS |
 | Files | Cloudflare R2 (S3-compatible) | signed links, straight to apps and agents |
 
@@ -143,7 +143,7 @@ and the legal links.
 **Cloudflare Turnstile (optional).** Set `CADENZA_TURNSTILE_SITE_KEY` (public: the ConfigMap) and
 `CADENZA_TURNSTILE_SECRET` (secret: `infra-k8s/cadenza`) on the API, and the same site key on the web app
 (`CADENZA_TURNSTILE_SITE_KEY` for `cadenza-web` or the Pages build, so its security policy allows Turnstile's
-script and frame; the app reads the key itself from `/v1/version`). The widget's allowed hostnames must include the
+script and frame; the app reads the key itself from `/api/v1/version`). The widget's allowed hostnames must include the
 web app's host (`cadenza.mutex.solutions`) and the API's (`cadenza-api.mutex.solutions`, for the script-free invite
 page); those two are the only widget hosts Cadenza accepts: another web origin (for example one added with
 `CADENZA_CORS_ORIGINS`) can't use the check. With both keys, the web app's public forms need Turnstile's check: asking for a sign-in code, owner setup (Local mode),
@@ -203,16 +203,16 @@ setting.
    an account: the sign-in page says "Sign in or create an account", any address that asks gets a code (the answer
    is the same whether or not it has an account), and the account is made only once the code or the link is used,
    with the terms accepted on that page. New accounts get the default quotas below; Turnstile, the code limits and
-   the lockouts apply as for any sign-in, and invites keep working. `/v1/version` says `"signup": "open"`. To close
+   the lockouts apply as for any sign-in, and invites keep working. `/api/v1/version` says `"signup": "open"`. To close
    sign-ups again, set it back to `invite`: codes already sent for new addresses then stop working. Admins see the
    server's health (email, storage, push, Turnstile), the sign-up mode and the default quotas in the web app's
-   admin area (`GET /v1/admin/status`).
+   admin area (`GET /api/v1/admin/status`).
 
 ## Quotas for hosted accounts
 
 Quotas are open code. Only **artifacts** and **stored file megabytes** have configurable quotas in this release;
 set them as server defaults with `CADENZA_QUOTA_ARTIFACTS` and `CADENZA_QUOTA_MB` (`0` = no limit), and override
-one account with `POST /v1/accounts/{id}/quota` (`{"max_artifacts":N,"max_bytes":N}`; both `0` clears the
+one account with `POST /api/v1/accounts/{id}/quota` (`{"max_artifacts":N,"max_bytes":N}`; both `0` clears the
 override). Growth limits that are not configurable per account yet (largest single file, public copies, machines)
 are shown for reference and are not enforced as account quotas.
 
@@ -234,7 +234,7 @@ are shown for reference and are not enforced as account quotas.
   with a link to the counter-notice form. Public pages (`/p/`, `/s/`) are served by the API host; the web host
   redirects those paths to the API, so the `451` applies to links on either host.
 - **Rate limits** on every call that needs no sign-in, and quotas per account (above).
-- **Repeat infringers:** look up earlier reports for the same account in `GET /v1/reports` before deciding;
+- **Repeat infringers:** look up earlier reports for the same account in `GET /api/v1/reports` before deciding;
   account suspension exists today (Settings → Accounts); permanent account deletion is not implemented yet.
 
 ## What the infra teammate must provide

@@ -41,7 +41,7 @@ Agents run these; the agent guide covers each one.
 cadenza post [files…] --title T [--template NAME --data JSON|@file] [--artifact ID]
 ```
 
-Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id.
+Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id.
 
 Example:
 

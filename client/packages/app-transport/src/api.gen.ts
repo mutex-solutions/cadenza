@@ -1608,7 +1608,7 @@ export interface Endpoint {
 }
 
 export const endpoints = {
-  "post": { method: "POST", path: "/api/v1/posts", auth: "session", summary: "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id." },
+  "post": { method: "POST", path: "/api/v1/posts", auth: "session", summary: "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id." },
   "ask": { method: "POST", path: "/api/v1/questions", auth: "session", summary: "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer." },
   "wait": { method: "GET", path: "/api/v1/questions/{id}/wait", auth: "session", summary: "Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting." },
   "inbox": { method: "GET", path: "/api/v1/responses", auth: "session", summary: "Everything the owner sent since the last acknowledged check: what to do next, then each reply." },
