@@ -143,6 +143,10 @@ iOS release IPA and uploads it to TestFlight for internal testers (see
 are not tied to a release; a rejected tag triggers neither. Pull requests only build the unsigned iOS simulator
 app through `.github/workflows/ios.yml`.
 
+A build run by hand takes its version from `expo.version` in `client/apps/mobile/app.json`. Set it to the
+next release (for example 0.2.9 while v0.2.8 is out) when work for it starts: TestFlight hides a build whose
+version is below one testers already have.
+
 ## Homebrew tap
 
 The workflow pushes the formula with a write deploy key on `mutex-solutions/homebrew-tap`, stored as the secret
