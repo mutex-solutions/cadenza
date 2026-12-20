@@ -21,7 +21,7 @@ describe("CopyRow", () => {
     expect(f.of("POST", "/api/v1/copies/sc1/sync")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1/sync")[0]?.body).toEqual({ sync: true }));
-    fireEvent.click(screen.getByRole("button", { name: "Remove copy from Mutex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove copy" }));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(3));
   });
   it("cancels turning sync on for a behind copy without calling the server", () => {
@@ -42,7 +42,7 @@ describe("CopyRow", () => {
     const { services } = makeServices({});
     renderWith(<CopyRow copy={sent()} onChanged={() => {}} />, services);
     expect(screen.getByText(/up to date/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "https://mutex.test/p/x" })).toBeTruthy();
+    expect((screen.getByRole("textbox", { name: "Link on Mutex" }) as HTMLInputElement).value).toBe("https://mutex.test/p/x");
   });
   it("shows a person's copy as Sent, never declined", () => {
     const { services } = makeServices({});

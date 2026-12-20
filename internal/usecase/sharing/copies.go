@@ -76,7 +76,7 @@ func (s *Service) updateRemote(ctx context.Context, sent *sharingdomain.Sent, sn
 	if err := s.pushFiles(ctx, sent.Owner, conn, snap.Files); err != nil {
 		return err
 	}
-	_, err = s.d.Remote.Update(ctx, conn, sent.RemoteID, s.incoming(sent.Audience, sent.To, sent.SentBy, sent.ArtifactID, snap))
+	_, err = s.remote(conn).Update(ctx, conn, sent.RemoteID, s.incoming(sent.Audience, sent.To, sent.SentBy, sent.ArtifactID, snap))
 	return err
 }
 
@@ -188,7 +188,7 @@ func (s *Service) removeRemote(ctx context.Context, sent *sharingdomain.Sent) er
 	if err != nil {
 		return err
 	}
-	err = s.d.Remote.Remove(ctx, Conn{URL: h.URL, Key: h.Key}, sent.RemoteID)
+	err = s.remote(Conn{URL: h.URL, Key: h.Key}).Remove(ctx, Conn{URL: h.URL, Key: h.Key}, sent.RemoteID)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil
 	}

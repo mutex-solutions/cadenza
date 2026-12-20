@@ -164,6 +164,7 @@ A signed-in person: the web and phone apps.
 | `connection-pending` | `GET /api/v1/connections/pending/{code}` | owner-only | The server waiting with a code, for the confirm page. |  | `PendingConnection` |
 | `connection-approve` | `POST /api/v1/connections/approve` | owner-only | Let the server waiting with this code publish copies to your account. | `ConnectionCodeInput` | `ConnectionApproved` |
 | `connection-deny` | `POST /api/v1/connections/deny` | owner-only | Refuse the server waiting with this code. | `ConnectionCodeInput` |  |
+| `share-host-here` | `POST /api/v1/share-hosts/here` | owner-only | Publish public links on this server itself (Public mode): adds it as a share host once and returns it. |  | `ShareHost` |
 | `share-hosts` | `GET /api/v1/share-hosts` | owner-only | The share hosts, each with the copies you sent there. |  | `ShareHostList` |
 | `share-host-add` | `POST /api/v1/share-hosts` | owner-only | Add a share host with a host key made on it. | `ShareHostInput` | `ShareHost` |
 | `share-host-set` | `POST /api/v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. | `ShareHostSettings` | `ShareHost` |

@@ -81,7 +81,7 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 	if err := s.pushFiles(ctx, owner, conn, snap.Files); err != nil {
 		return SentCopy{}, err
 	}
-	out, err := s.d.Remote.Create(ctx, conn, s.incoming(sharingdomain.AudiencePublic, "", sentBy, artifactID, snap))
+	out, err := s.remote(conn).Create(ctx, conn, s.incoming(sharingdomain.AudiencePublic, "", sentBy, artifactID, snap))
 	if err != nil {
 		return SentCopy{}, err
 	}
@@ -128,5 +128,5 @@ func (s *Service) pushFiles(ctx context.Context, owner kernel.OwnerID, c Conn, r
 		}
 		srcs = append(srcs, FileSource{Ref: ref, URL: u.URL})
 	}
-	return s.d.Remote.Upload(ctx, c, srcs)
+	return s.remote(c).Upload(ctx, c, srcs)
 }

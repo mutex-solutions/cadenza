@@ -78,6 +78,9 @@ func (a *API) sharingHandlers() map[string]handler {
 			out, err := sh.AgentShare(r.Context(), actor(p), r.PathValue("id"), specmap.AgentShareInputFromSpec(in))
 			return respond(w)(specmap.AgentShareOutputToSpec(out), err)
 		},
+		"share-host-here": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.ShareHostToSpec)(sh.PublishHere(r.Context(), p.Owner)))
+		},
 		"share-hosts": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.ShareHostListToSpec)(sh.Hosts(r.Context(), p.Owner)))
 		},

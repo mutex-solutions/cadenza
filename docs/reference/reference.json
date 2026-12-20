@@ -2322,6 +2322,16 @@
       "input": "ConnectionCodeInput"
     },
     {
+      "name": "share-host-here",
+      "method": "POST",
+      "path": "/api/v1/share-hosts/here",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Publish public links on this server itself (Public mode): adds it as a share host once and returns it.",
+      "output": "ShareHost"
+    },
+    {
       "name": "share-hosts",
       "method": "GET",
       "path": "/api/v1/share-hosts",

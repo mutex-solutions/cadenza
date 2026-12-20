@@ -111,7 +111,7 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err := s.pushFiles(ctx, m.owner, conn, m.snap.Files); err != nil {
 		return SentCopy{}, err
 	}
-	out, err := s.d.Remote.Create(ctx, conn, s.incoming(sharingdomain.AudiencePerson, m.in.To, m.sentBy, m.artifactID, m.snap))
+	out, err := s.remote(conn).Create(ctx, conn, s.incoming(sharingdomain.AudiencePerson, m.in.To, m.sentBy, m.artifactID, m.snap))
 	if err != nil {
 		return SentCopy{}, err
 	}

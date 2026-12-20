@@ -26,6 +26,8 @@ var SharingEndpoints = []Endpoint{
 		Summary: "Let the server waiting with this code publish copies to your account.", Input: ConnectionCodeInput{}, Output: ConnectionApproved{}},
 	{Name: "connection-deny", Method: "POST", Path: "/api/v1/connections/deny", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Refuse the server waiting with this code.", Input: ConnectionCodeInput{}},
+	{Name: "share-host-here", Method: "POST", Path: "/api/v1/share-hosts/here", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Publish public links on this server itself (Public mode): adds it as a share host once and returns it.", Output: ShareHost{}},
 	{Name: "share-hosts", Method: "GET", Path: "/api/v1/share-hosts", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "The share hosts, each with the copies you sent there.", Output: ShareHostList{}},
 	{Name: "share-host-add", Method: "POST", Path: "/api/v1/share-hosts", Auth: AuthOwner, Guard: GuardOwnerOnly,

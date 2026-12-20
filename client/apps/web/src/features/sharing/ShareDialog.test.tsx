@@ -14,7 +14,7 @@ describe("ShareDialog", () => {
     expect(screen.getByText("Link on your server")).toBeTruthy();
     expect(screen.getByText("Send to a person")).toBeTruthy();
     expect(await screen.findByText("Public link on Mutex")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Publish a copy" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Publish a copy to Mutex" })).toBeTruthy();
     expect(screen.queryByText(/Sharing version/)).toBeNull();
   });
   it("says which version is shared", async () => {
@@ -24,7 +24,7 @@ describe("ShareDialog", () => {
     });
     renderWith(<ShareDialog id="t_1" title="Plan" link="https://c.test/a/t_1" version={1} latest={2} onClose={() => {}} />, services);
     expect(screen.getByText("Sharing version 1 of 2")).toBeTruthy();
-    expect(await screen.findByRole("button", { name: "Publish a copy" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Publish a copy to Mutex" })).toBeTruthy();
     expect((screen.getByRole("switch", { name: /Keep in sync/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

@@ -63,3 +63,18 @@ func TestSettingsSyncOverHTTP(t *testing.T) {
 		t.Fatalf("unknown category: %d", code)
 	}
 }
+
+// Someone who only uses a Public server makes public links on it: the
+// server becomes their share host once; a Local server refuses.
+func TestPublicLinkOnThisServer(t *testing.T) {
+	w := newWorld(t)
+	var h, again spec.ShareHost
+	w.host.mustCall(t, "POST", "/api/v1/share-hosts/here", w.ana, nil, &h)
+	w.host.mustCall(t, "POST", "/api/v1/share-hosts/here", w.ana, nil, &again)
+	if h.ID == "" || again.ID != h.ID || !h.Publishes {
+		t.Fatalf("here: %+v then %+v", h, again)
+	}
+	if code, _ := w.home.call(t, "POST", "/api/v1/share-hosts/here", w.owner, nil, nil); code != 409 {
+		t.Fatalf("a Local server must refuse: %d", code)
+	}
+}

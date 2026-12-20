@@ -53,6 +53,9 @@ type Accounts interface {
 	// Suspended reports whether an admin suspended the account; its host
 	// keys stop and its public pages go offline at once.
 	Suspended(id kernel.OwnerID) bool
+	// Public reports whether this server is in Public mode, where its own
+	// people can publish public links on it.
+	Public() bool
 	FileReport(ctx context.Context, in account.NewReport) (string, error)
 	InvitesStopped(ctx context.Context, email string) (bool, error)
 	StopInvitesTo(ctx context.Context, email string) error

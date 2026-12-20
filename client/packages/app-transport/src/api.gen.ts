@@ -1756,6 +1756,7 @@ export const endpoints = {
   "connection-pending": { method: "GET", path: "/api/v1/connections/pending/{code}", auth: "owner", summary: "The server waiting with a code, for the confirm page." },
   "connection-approve": { method: "POST", path: "/api/v1/connections/approve", auth: "owner", summary: "Let the server waiting with this code publish copies to your account." },
   "connection-deny": { method: "POST", path: "/api/v1/connections/deny", auth: "owner", summary: "Refuse the server waiting with this code." },
+  "share-host-here": { method: "POST", path: "/api/v1/share-hosts/here", auth: "owner", summary: "Publish public links on this server itself (Public mode): adds it as a share host once and returns it." },
   "share-hosts": { method: "GET", path: "/api/v1/share-hosts", auth: "owner", summary: "The share hosts, each with the copies you sent there." },
   "share-host-add": { method: "POST", path: "/api/v1/share-hosts", auth: "owner", summary: "Add a share host with a host key made on it." },
   "share-host-set": { method: "POST", path: "/api/v1/share-hosts/{id}", auth: "owner", summary: "Rename a share host, change its key, or switch agents' publishing and your server's publishing." },
@@ -1944,6 +1945,7 @@ export interface EndpointTypes {
   "connection-pending": { input: void; output: PendingConnection };
   "connection-approve": { input: ConnectionCodeInput; output: ConnectionApproved };
   "connection-deny": { input: ConnectionCodeInput; output: void };
+  "share-host-here": { input: void; output: ShareHost };
   "share-hosts": { input: void; output: ShareHostList };
   "share-host-add": { input: ShareHostInput; output: ShareHost };
   "share-host-set": { input: ShareHostSettings; output: ShareHost };

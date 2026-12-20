@@ -126,3 +126,17 @@
 .connect-facts dd {
   margin: 0;
 }
+
+/* Share: where the copy lives, said plainly (round 1 #33, #38). */
+.cz-where {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.cz-dest .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
