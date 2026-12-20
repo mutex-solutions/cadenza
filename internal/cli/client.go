@@ -108,6 +108,7 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 	if !ok {
 		return kernel.Internal(nil, "unknown endpoint %s", name)
 	}
+	a.lastServer.Store(server)
 	path := e.Path
 	for k, v := range params {
 		path = strings.ReplaceAll(path, "{"+k+"}", url.PathEscape(v))
