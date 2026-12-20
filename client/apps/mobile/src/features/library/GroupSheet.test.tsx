@@ -10,7 +10,7 @@ describe("GroupSheet", () => {
     const radios = screen.getAllByRole("radio");
     expect(radios).toHaveLength(3);
     expect(screen.getByRole("radio", { name: /^Author/ }).props.accessibilityState.checked).toBe(true);
-    expect(screen.getByRole("radio", { name: /^Machine/ }).props.accessibilityState.checked).toBe(false);
+    expect(screen.getByRole("radio", { name: /^Computer/ }).props.accessibilityState.checked).toBe(false);
   });
   it("picks a choice and closes", async () => {
     const onPick = jest.fn();
