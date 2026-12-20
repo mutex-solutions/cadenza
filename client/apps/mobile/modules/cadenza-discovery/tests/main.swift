@@ -1,5 +1,5 @@
 // Wire tests for DiscoveryWire.swift, run on macOS CI (ios.yml):
-//   swiftc ios/DiscoveryWire.swift tests/main.swift -o wire-tests && ./wire-tests
+//   swiftc ios/DiscoveryWire.swift ios/BonjourAnnounce.swift tests/main.swift -o wire-tests && ./wire-tests
 // Kept outside ios/ so the pod never compiles them into the app.
 import Foundation
 
@@ -36,6 +36,14 @@ if let probe = DiscoveryWire.probePayload(),
 } else {
   check(false, "a probe encodes")
 }
+
+let bonjour = BonjourAnnounce.make(name: "vm2", host: "192.168.100.102%en0", port: 20123,
+                                   txt: ["cadenza": "1", "id": "srv_1", "mode": "local", "version": "0.2.9"])
+check(bonjour?["url"] as? String == "http://192.168.100.102:20123", "a Bonjour service maps to a UDP-style announce, without the interface suffix")
+check(bonjour?["server_id"] as? String == "srv_1", "the TXT id is the server id")
+check(BonjourAnnounce.make(name: "x", host: "192.168.1.2", port: 80, txt: [:]) == nil, "a service without the Cadenza TXT record is ignored")
+check(BonjourAnnounce.make(name: "x", host: "fe80::1", port: 80, txt: ["cadenza": "1", "id": "a"]) == nil, "IPv6 hosts are ignored")
+check(BonjourAnnounce.make(name: "x", host: "192.168.1.2", port: 0, txt: ["cadenza": "1", "id": "a"]) == nil, "a bad port is ignored")
 
 if failures > 0 {
   exit(1)

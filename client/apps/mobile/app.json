@@ -25,7 +25,8 @@
       },
       "infoPlist": {
         "UIBackgroundModes": ["remote-notification"],
-        "NSLocalNetworkUsageDescription": "Cadenza looks for servers on your local network."
+        "NSLocalNetworkUsageDescription": "Cadenza looks for servers on your local network.",
+        "NSBonjourServices": ["_cadenza._tcp"]
       }
     },
     "plugins": [

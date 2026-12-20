@@ -42,7 +42,7 @@ jobs:
       - name: Native wire tests
         working-directory: client/apps/mobile/modules/cadenza-discovery
         run: |
-          swiftc ios/DiscoveryWire.swift tests/main.swift -o "$RUNNER_TEMP/wire-tests"
+          swiftc ios/DiscoveryWire.swift ios/BonjourAnnounce.swift tests/main.swift -o "$RUNNER_TEMP/wire-tests"
           "$RUNNER_TEMP/wire-tests"
 
       - name: Generate the native project and install pods
