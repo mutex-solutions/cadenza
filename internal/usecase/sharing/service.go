@@ -84,7 +84,7 @@ func (s *Service) server() string {
 	return s.d.BaseURL
 }
 
-// link is a copy's address: /p/ for public, /s/ for a person (ADR-0013),
+// link is a copy's address: /p/ for public, /s/ for a person,
 // at the address the request came in on when the server is in Local mode
 // (linkbase), else at the server's own.
 func (s *Service) link(ctx context.Context, c *Copy) string {

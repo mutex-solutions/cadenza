@@ -148,7 +148,7 @@ func TestGuardsLetTheAuthorThrough(t *testing.T) {
 	g.mustCall(t, "GET", "/api/v1/files/"+g.file, g.owner, nil, nil)
 }
 
-// Hidden looks exactly like missing: same status, same words (R9, ADR-0003).
+// Hidden looks exactly like missing: same status, same words (R9).
 func TestHiddenLooksMissing(t *testing.T) {
 	g := newGuarded(t)
 	missing := "t_" + strings.Repeat("a", 26)

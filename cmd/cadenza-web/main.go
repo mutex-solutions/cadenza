@@ -1,5 +1,5 @@
 // Command cadenza-web serves the web app on its own origin, apart from the
-// API (ADR-0020, split): the ghcr.io/mutex-solutions/cadenza-web image. It
+// API (split): the ghcr.io/mutex-solutions/cadenza-web image. It
 // reads CADENZA_API_URL and the other settings in deploy/hosted/README.md
 // when it starts. `cadenza-web pages <build-dir> <out-dir>` writes the same
 // app, with the same settings, as static files for Cloudflare Pages.

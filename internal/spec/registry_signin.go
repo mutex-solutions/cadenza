@@ -1,6 +1,6 @@
 package spec
 
-// signinEndpoints are the sign-in calls (ADR-0015). Those without
+// signinEndpoints are the sign-in calls. Those without
 // credentials are rate limited per address and per account.
 var signinEndpoints = []Endpoint{
 	{Name: "signin-methods", Method: "GET", Path: "/api/v1/auth/methods", Auth: AuthNone, Guard: GuardPublic,

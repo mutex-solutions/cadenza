@@ -84,7 +84,7 @@ func assertDeleted(t *testing.T, f *fixture, id, kept, draft string) {
 }
 
 // Who can read the owner's artifacts: nothing below level 4 unless a rule or
-// a grant opens them (ADR-0001, R6, R15).
+// a grant opens them (R6, R15).
 func TestWhoCanReadOwnerArtifacts(t *testing.T) {
 	f := setup(t)
 	up := f.upload(t, "Mockups", "m")

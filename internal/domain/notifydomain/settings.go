@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Preferences are what the owner chose to be told about (ADR-0016), stored
+// Preferences are what the owner chose to be told about, stored
 // as JSON. Shared-with-you and new sign-ins always notify; share requests
 // from people you haven't accepted never do.
 type Preferences struct {

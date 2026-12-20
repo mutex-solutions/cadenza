@@ -152,8 +152,8 @@ type BlobSweeper interface {
 	DropUnused(ctx context.Context, sha256s []string) error
 }
 
-// Remover takes down what a report was about (a copy on a share host,
-// ADR-0005); share hosts provide it. Nil until they do.
+// Remover takes down what a report was about (a copy on a share host);
+// share hosts provide it. Nil until they do.
 type Remover interface {
 	RemoveReported(ctx context.Context, r Report) error
 }

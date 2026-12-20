@@ -42,7 +42,7 @@ func NewCopy(owner kernel.OwnerID, audience string, c CopyContent, o CopyOrigin,
 		CreatedAt: now, UpdatedAt: now}, nil
 }
 
-// newSlug is 128 random bits, the unguessable part of a copy's link (ADR-0003).
+// newSlug is 128 random bits, the unguessable part of a copy's link.
 func newSlug() string { return strings.TrimPrefix(kernel.NewID("x"), "x_") }
 
 func checkContent(c CopyContent) error {

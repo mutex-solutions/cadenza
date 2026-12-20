@@ -1,4 +1,4 @@
--- Modes and accounts (ADR-0011, R34-R36, R65-R68, R75). Keep in step with
+-- Modes and accounts (R34-R36, R65-R68, R75). Keep in step with
 -- schema/sqlite/0011_accounts.sql.
 
 -- Each account is its own workspace: its id is the owner_id on everything it

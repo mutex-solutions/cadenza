@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
-// Passkeys runs WebAuthn ceremonies (ADR-0015 §1). The adapter checks the
+// Passkeys runs WebAuthn ceremonies. The adapter checks the
 // browser's signed answers: the challenge, the origin, the relying party and
 // the signature against the stored public key. State is opaque to access: it
 // is kept server-side between the two halves of a ceremony and given back.
@@ -52,7 +52,7 @@ type Passkey struct {
 	LastUsedAt     time.Time
 }
 
-// Mailer sends sign-in email (ADR-0015 §1, the email link).
+// Mailer sends sign-in email (the email link).
 type Mailer interface {
 	// Configured reports whether email can be sent at all; without it the
 	// email link is not offered.

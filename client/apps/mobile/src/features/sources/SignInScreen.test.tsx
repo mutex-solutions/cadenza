@@ -85,7 +85,7 @@ describe("SignInScreen: Welcome", () => {
     await render(<SignInScreen welcome onDone={noop} />);
     await fireEvent.press(screen.getByTestId("welcome-hosted"));
     expect(await screen.findByRole("header", { name: "Sign in to cadenza.mutex.solutions" })).toBeTruthy();
-    // Shown by its web address, asked at its API host (ADR-0020, split).
+    // Shown by its web address, asked at its API host (split).
     expect(mockFake.baseUrls).toEqual(["https://cadenza-api.mutex.solutions"]);
     expect(discovery).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Back" }));

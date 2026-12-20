@@ -83,7 +83,7 @@ describe("storage", () => {
   });
 });
 
-describe("the hosted service (ADR-0020, split)", () => {
+describe("the hosted service (split)", () => {
   it("is known by its web address and called at its API host", () => {
     expect(HOSTED_URL).toBe("https://cadenza.mutex.solutions");
     expect(HOSTED_API_URL).toBe("https://cadenza-api.mutex.solutions");

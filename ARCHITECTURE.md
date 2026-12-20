@@ -18,7 +18,7 @@ New actions start in the spec.
 
 ## Server: layers, with the bounded contexts inside them
 
-The server is laid out by layer first (ADR-0024), and inside each layer by **bounded context**: a part
+The server is laid out by layer first, and inside each layer by **bounded context**: a part
 of the product with its own rules and words (`access`, `account`, `library`, `permission`, `catalog`,
 `files`, `notify`, `eventlog`, `legal`, `links`, `fileshare`, `sharing`).
 
@@ -97,16 +97,16 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/spec` | pure | The contract: wire types, routes, agent commands and errors. |
 | `internal/media`, `internal/template`, `internal/cadenzafile` | pure | File formats and limits; template blocks and validation; the signed `.cadenza` file. |
 | `internal/usecase/access` | use case | Owner sign-in, machines, pairing, session keys. |
-| `internal/usecase/account` | use case | How the server runs and who has a workspace (ADR-0011): Local or Public mode, accounts and roles, invites, quotas, reports and the admins' log, and export and import of one account. Sign-in methods call its hooks (`Create`, `AcceptInvite`, `ByEmail`, `CheckSignIn`). |
+| `internal/usecase/account` | use case | How the server runs and who has a workspace: Local or Public mode, accounts and roles, invites, quotas, reports and the admins' log, and export and import of one account. Sign-in methods call its hooks (`Create`, `AcceptInvite`, `ByEmail`, `CheckSignIn`). |
 | `internal/usecase/library` | use case | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents, stars, your uploads, canvases and drafts, the library in pages ([Find things in the library](https://mutex.solutions/docs/cadenza/use/find-things-in-the-library/)). |
-| `internal/usecase/permission` | use case | Who can read what (ADR-0001): the access level, per-artifact rules and Hidden, grants, access requests and mutes. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked ([Access](https://mutex.solutions/docs/cadenza/concepts/access/)). |
+| `internal/usecase/permission` | use case | Who can read what: the access level, per-artifact rules and Hidden, grants, access requests and mutes. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked ([Access](https://mutex.solutions/docs/cadenza/concepts/access/)). |
 | `internal/usecase/catalog` | use case | The template catalog. |
 | `internal/usecase/files` | use case | Content-addressed files and their limits. |
 | `internal/usecase/fileshare` | use case | Export and opening of signed `.cadenza` files. |
 | `internal/usecase/notify` | use case | Notifications and push devices. |
 | `internal/usecase/eventlog` | use case | The numbered change log every change appends to, and the live event bus. |
 | `internal/usecase/legal` | use case | What a public server owes: the terms people accept, reports, takedowns and counter-notices (the 451 for content taken down). |
-| `internal/usecase/sharing` | use case | Copies and where they go (ADR-0005, ADR-0012, ADR-0022): share hosts and host keys, public copies at `/p/`, copies sent to a person at `/s/` with their consent (requests, contacts, blocks, invites), Keep in sync, and agents' `hosts` / `share` with the owner's OK. Reports and the "stop all invites" list are the account context's. |
+| `internal/usecase/sharing` | use case | Copies and where they go: share hosts and host keys, public copies at `/p/`, copies sent to a person at `/s/` with their consent (requests, contacts, blocks, invites), Keep in sync, and agents' `hosts` / `share` with the owner's OK. Reports and the "stop all invites" list are the account context's. |
 | `internal/domain/sharingdomain` | domain | Sharing's rules with no I/O: hosts, keys, what a sender keeps of a copy and may see, a recipient's answers, handles and look-alikes, invites and their limits, publish requests. |
 | `internal/usecase/links` | use case | Addresses (R45–R47): the canonical `/a/`, `/p/`, `/s/` links, what a pasted link points at (`links/resolve`) and the app-link files under `/.well-known/`. |
 | `internal/adapters/httpapi`, `internal/adapters/mcphttp` | adapter (in) | The HTTP API and the MCP endpoint: spec in, use case called, spec out. The API's route tables are `routes_*.go` and `handlers_*.go`, one per area. |
@@ -162,7 +162,7 @@ agent has a `kernel` kind and fix text. `ctx` is the first argument of anything 
 | `@cadenza/ui-web` (`client/packages/ui-web`) | Web building blocks: Menu, Dialog, Toast. | app-transport, app-state, tokens, keys, strings |
 | `@cadenza/viewer` (`client/packages/viewer`) | Renders artifacts in the locked-down viewer. | app-transport, app-state, tokens |
 | `apps/web`, `apps/mobile` | Screens and navigation; they compose the packages. | packages, never each other |
-| `services/relay` | The push relay (ADR-0016), a Cloudflare Worker: forwards a kind, an id and a count from servers to Apple and Google, never content. `pnpm dev` runs it locally under Node. | nothing in the workspace |
+| `services/relay` | The push relay, a Cloudflare Worker: forwards a kind, an id and a count from servers to Apple and Google, never content. `pnpm dev` runs it locally under Node. | nothing in the workspace |
 | `tools/bundle-size` | Build tooling: compresses the web build and checks the bundle budgets (CONTRIBUTING.md). It lives here, not in `internal/devtools`, because it reads the web build and uses Node's Brotli. | nothing in the workspace |
 
 - Import a package by its name (`@cadenza/app-state`), never a file inside its `src/`.

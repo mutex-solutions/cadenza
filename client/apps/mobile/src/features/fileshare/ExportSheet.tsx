@@ -23,7 +23,7 @@ export function cadenzaFileName(title: string): string {
 }
 
 /**
- * ⋯ → Export as a file (ADR-0021, the mock's `exportFileSheet`): one signed,
+ * ⋯ → Export as a file (the mock's `exportFileSheet`): one signed,
  * read-only .cadenza file of the latest version, sent any way you like
  * through the phone's share sheet.
  */

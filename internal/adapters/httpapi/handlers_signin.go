@@ -12,7 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
-// signinHandlers serve the public calls that sign a browser or app in (ADR-0015).
+// signinHandlers serve the public calls that sign a browser or app in.
 func (a *API) signinHandlers() map[string]handler {
 	sg := func() *access.Signin { return a.d.Signin }
 	return map[string]handler{

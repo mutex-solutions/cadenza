@@ -121,7 +121,7 @@ it down and `close` the report with a note.
 ## Takedown notices
 
 Notices come in through the form at `https://cadenza.mutex.solutions/report` (or by email to the designated agent;
-enter those through the same form). The policy is [legal/takedown.md](legal/takedown.md).
+enter those through the same form). The policy is the takedown draft (kept with the other legal drafts, outside this repository).
 
 ```sh
 API=https://cadenza-api.mutex.solutions
@@ -145,7 +145,7 @@ a counter-notice and the waiting period), `close` (done, nothing more to do).
 ## Deploy
 
 A stable release tag publishes the API image, which Argo CD Image Updater picks up and Argo CD rolls out, and
-deploys the web app to Cloudflare Pages ([deploying hosted](../maintainers/deploying-hosted.md)). The API is one replica with the `Recreate` strategy: the
+deploys the web app to Cloudflare Pages ([deploying hosted](deploying-hosted.md)). The API is one replica with the `Recreate` strategy: the
 old server stops before the new one starts. Never start a new server next to the old one: only one server may use
 the database (advisory lock), so the new one would refuse to start. The web app and the API update
 independently; each release keeps them compatible one release apart.
@@ -189,7 +189,7 @@ R2 files are not in the database backups, and they are not immortal: deleted art
 deletion (archived artifacts after the owner's 30/90-day retention) and files no account holds are deleted from the
 bucket. Keep bucket versioning or replication **at least as long as the database backup retention**, and restore
 the bucket version that matches the backup date into the scratch bucket for drills. `rclone sync` mirrors
-deletions; keep versions or dated copies ([backups](../../docs/backups.md)). See the launch checklist in
+deletions; keep versions or dated copies ([backups](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)). See the launch checklist in
 [deploy/hosted/README.md](../../deploy/hosted/README.md).
 
 ## Status page and support

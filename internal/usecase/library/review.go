@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Reviews and taking answers back (R32, ADR-0006). A review is a question
+// Reviews and taking answers back (R32). A review is a question
 // answered with a verdict. The owner can take back a reply until the agent
 // picks it up: acknowledges it (responses-ack, which `cadenza wait` and
 // `cadenza inbox` send once files are saved). Both sides change the reply

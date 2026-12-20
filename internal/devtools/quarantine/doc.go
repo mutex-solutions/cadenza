@@ -1,4 +1,4 @@
-// Package quarantine reads the list of flaky Go tests (ADR-0019: flaky tests
+// Package quarantine reads the list of flaky Go tests (flaky tests
 // are quarantined and fixed, never retried forever). A listed test is skipped
 // by the CI jobs that gate a merge and run on its own in a job that reports
 // but cannot fail the build. Every entry has the date it was added and links

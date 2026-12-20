@@ -17,7 +17,7 @@ import (
 const corsMaxAge = "600"
 
 // crossOrigin lets the configured web origins call the API with cookies
-// (ADR-0020, split mode), and any web app call it with a Bearer token, never
+// (split mode), and any web app call it with a Bearer token, never
 // with cookies (a web app with several servers). On a split server it also
 // refuses writes from any other origin that a browser names unless they
 // carry a Bearer token: sites under the same parent domain count as the same

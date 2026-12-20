@@ -147,8 +147,8 @@ This repository keeps what comes from the code, and the site fetches it from Git
 - `docs/reference/reference.json`: every command and flag, MCP tool and argument, endpoint, environment variable
   (server, CLI and installer), error kind with its HTTP status and exit code, template and block. The site's CI
   checks its hand-written pages against it.
-- `docs/maintainers/` (release, store and benchmark setup), `docs/hosted/` and `docs/release-notes/`, and stubs at
-  old page paths that released binaries print.
+- `docs/maintainers/` (release, store, benchmark and hosted-service setup, and the on-call runbook) and
+  `docs/release-notes/`.
 
 ```sh
 make docs-check            # links and anchors in docs/, names that match the code, the generated reference
@@ -171,7 +171,7 @@ changing the form on purpose, run `go test ./internal/cli -run Golden -update`.
 
 ## CI
 
-CI gets a budget like the product (ADR-0019): a pull request gets every result in about **10 minutes**, lint
+CI gets a budget like the product: a pull request gets every result in about **10 minutes**, lint
 and unit tests in about 3, and a docs-only change in about one. A change that slows CI says why in its PR.
 
 - **Only what changed.** The first job (`cadenza-check changes`, rules in

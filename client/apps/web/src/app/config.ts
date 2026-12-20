@@ -1,5 +1,5 @@
 /**
- * Settings read when the app starts, from /config.js (ADR-0020): one web
+ * Settings read when the app starts, from /config.js: one web
  * build runs inside the server or in the cadenza-web image, which answers
  * /config.js with the API's address (CADENZA_API_URL) when it starts.
  */

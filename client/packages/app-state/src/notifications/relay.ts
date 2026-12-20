@@ -1,5 +1,5 @@
 /**
- * The official phone apps' side of the push relay (ADR-0016). The app seals
+ * The official phone apps' side of the push relay. The app seals
  * its native push token at the relay for one server and gives that server only
  * the handle; a push then carries a kind, an artifact id and a count, never
  * text, so the app shows a fixed sentence and loads the rest from the server.

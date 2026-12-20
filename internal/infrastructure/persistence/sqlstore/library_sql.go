@@ -21,7 +21,7 @@ const (
 // counts cannot disagree. Facts that need arguments are sqlBuilder methods
 // (library_facts_sql.go).
 const (
-	// factAuthor is who made the artifact (ADR-0002).
+	// factAuthor is who made the artifact.
 	factAuthor   = `t.author`
 	factApproved = `(t.status = '` + librarydomain.ThreadApproved + `')`
 	// factPublic: a public copy on a share host that was not removed.

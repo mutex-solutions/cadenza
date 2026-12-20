@@ -22,7 +22,7 @@ export interface RouteDef {
   component: ComponentType<RouteProps>;
 }
 
-/** Old addresses and where they go now (ADR-0007: old links redirect). */
+/** Old addresses and where they go now (old links redirect). */
 export interface Redirect {
   from: string;
   to: string;

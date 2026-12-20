@@ -4,7 +4,7 @@ import "github.com/mutex-solutions/cadenza/internal/kernel"
 
 // NotFound is the error for an artifact an agent may not see. It is worded
 // exactly like the error for an id that doesn't exist, so a hidden artifact
-// can't be told from a missing one (R9, ADR-0003).
+// can't be told from a missing one (R9).
 func NotFound(id string) error {
 	return kernel.NotFound("thread %s not found", id).
 		WithFix("run `cadenza list` to see what exists, or `cadenza threads` for threads you can continue")

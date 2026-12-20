@@ -4,7 +4,7 @@ name: Bundle size
 # size"). On a pull request it builds the change and main, comments the
 # difference per file, and fails past a budget or when a group of files grows
 # more than 5 KB without a `size-growth:` line in the PR description. On main
-# it keeps the measurement, so pull requests don't rebuild main (ADR-0019).
+# it keeps the measurement, so pull requests don't rebuild main.
 # In the merge queue it checks the budgets alone (growth was judged on the PR).
 on:
   pull_request:

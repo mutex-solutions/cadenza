@@ -104,7 +104,7 @@ const (
 	StepAppCode       = "app-code"
 	StepSecondFactor  = "second-factor"
 	stepLifetimeShort = 5 * time.Minute
-	// EmailLinkTTL is how long an emailed link works (ADR-0015 §1).
+	// EmailLinkTTL is how long an emailed link works.
 	EmailLinkTTL = 10 * time.Minute
 	appCodeTTL   = time.Minute
 )

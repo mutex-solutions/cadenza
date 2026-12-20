@@ -1,14 +1,13 @@
 # Running the hosted service (cadenza.mutex.solutions)
 
-> **Not launched yet.** The legal texts are drafts ([docs/hosted/legal](../../docs/hosted/legal/README.md)) and
-> the launch checklist below is open. This folder is the deployment shape and runbook, not an announcement that
-> the service is available.
+> **Not open to the public yet.** The terms and privacy policy are still with a lawyer and the launch checklist
+> below is open. This folder is the deployment shape, not an announcement that the service is available.
 
-Hosted is Public mode run by us (ADR-0011), with the same open-source code as every self-hosted server
-(ADR-0014). Only credentials, keys and customer data are private. This folder is how we run it; a
+Hosted is Public mode run by us, with the same open-source code as every self-hosted server.
+Only credentials, keys and customer data are private. This folder is how we run it; a
 self-hoster who wants the same shape can copy it.
 
-## The shape (ADR-0020, split)
+## The shape (split)
 
 | Part | Runs as | Address |
 |---|---|---|
@@ -51,7 +50,7 @@ for it. Argo CD Image Updater follows the API image's semver release tags. What 
   (a NAT or load balancer in between can hide that from Postgres), the new server logs who holds the lock and
   waits up to `CADENZA_DATABASE_LOCK_WAIT` (3 minutes) for Postgres to end that session, before it listens. Give
   the API a startup probe that allows about 4 minutes, so it is not restarted while waiting
-  ([runbook](../../docs/hosted/runbook.md#writer-lock-held)).
+  ([runbook](../../docs/maintainers/hosted-runbook.md#writer-lock-held)).
 - **Live updates are long-lived responses** (server-sent events): the ingress in front of the API must not buffer
   them and must allow idle connections of several minutes.
 - **The web image** (a self-hosted split; hosted uses Pages) listens on `:8080`, runs as user 65532 with no
@@ -158,8 +157,8 @@ Cloudflare can't be reached those forms are refused with "try again in a minute"
 | `cadenza.env.example` | The hosted API's environment, for the infrastructure repository to set. |
 | `monitoring/` | Prometheus scrape config, alert rules, blackbox probes, an Alertmanager example. |
 
-The on-call runbook is [docs/hosted/runbook.md](../../docs/hosted/runbook.md); the legal drafts are in
-[docs/hosted/legal/](../../docs/hosted/legal/). How a release reaches production is in
+The on-call runbook is [docs/maintainers/hosted-runbook.md](../../docs/maintainers/hosted-runbook.md). How a
+release reaches production is in
 [docs/maintainers/deploying-hosted.md](../../docs/maintainers/deploying-hosted.md).
 
 ## If the API ever needs several instances

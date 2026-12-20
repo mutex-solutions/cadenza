@@ -12,7 +12,7 @@ import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 
 /**
- * Add → Open a .cadenza file (ADR-0021, the mock's `openFileSheet`): it
+ * Add → Open a .cadenza file (the mock's `openFileSheet`): it
  * opens read-only. From someone new it first says who sent what, and opens
  * only if you say so.
  */

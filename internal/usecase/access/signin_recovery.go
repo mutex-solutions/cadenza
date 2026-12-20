@@ -69,7 +69,7 @@ func (s *Signin) NewRecoveryCodes(ctx context.Context, account kernel.OwnerID) (
 }
 
 // RecoverySignin signs in with a recovery code, which is then used up. It
-// works even with SSO only, for the owner (ADR-0015 §2).
+// works even with SSO only, for the owner.
 func (s *Signin) RecoverySignin(ctx context.Context, c Client, code string) (Grant, error) {
 	n := normalizeRecoveryCode(code)
 	if len(n) != 10 {

@@ -78,7 +78,7 @@ check: lint
 bench:
 	go test $(GOTAGS) -run '^$$' -bench . -benchmem ./...
 
-# Server benchmarks (docs/benchmarks.md): the quick tier, as CI runs it on a PR.
+# Server benchmarks (docs/maintainers/benchmarks.md): the quick tier, as CI runs it on a PR.
 bench-server:
 	go run $(GOTAGS) ./cmd/cadenza-bench run
 

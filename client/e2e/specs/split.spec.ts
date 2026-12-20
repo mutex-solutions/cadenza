@@ -6,7 +6,7 @@ import { sessions } from "../src/scenario.ts";
 import { postArtifact } from "../src/seed.ts";
 import { startSplit, type SplitStack } from "../src/split.ts";
 
-// The hosted shape end to end (ADR-0020, split): the web app on its own host
+// The hosted shape end to end (split): the web app on its own host
 // calls the API on another host of the same site with the API's cookies, as
 // cadenza.mutex.solutions and cadenza-api.mutex.solutions do. One browser
 // signs in with the password, adds a passkey and signs in with it, gets a

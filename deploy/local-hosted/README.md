@@ -1,6 +1,6 @@
 # Rehearse the hosted shape on your machine
 
-The hosted deployment runs the web app and the API on two hostnames (ADR-0020). This folder runs the same shape
+The hosted deployment runs the web app and the API on two hostnames. This folder runs the same shape
 locally, with real HTTPS:
 
 | Part | Here | Hosted |
@@ -15,8 +15,8 @@ locally, with real HTTPS:
 
 Browsers decide which cookies to send by *site*: the registrable domain, from the public suffix rules. Every
 `*.localhost` name is its own site, so `cadenza.localhost` and `cadenza-api.localhost` would be two unrelated sites:
-the sign-in cookie would not be sent from one to the other, which is the weaker "unrelated domains" case in
-ADR-0020. `app.cadenza.localhost` and `api.cadenza.localhost` share the site `cadenza.localhost`, just as
+the sign-in cookie would not be sent from one to the other, which is the weaker "unrelated domains" case.
+`app.cadenza.localhost` and `api.cadenza.localhost` share the site `cadenza.localhost`, just as
 `cadenza.mutex.solutions` and `cadenza-api.mutex.solutions` share `mutex.solutions`.
 
 ## Start
@@ -54,7 +54,7 @@ API=https://api.cadenza.localhost
   ```
 - **The API host sends people to the web app.** `curl -si $CA $API/` redirects to `https://app.cadenza.localhost/`.
 - **Takedown.** Send a report at <https://app.cadenza.localhost/report> for a page URL, decide it with `disable`
-  (`POST $API/api/v1/reports/<id>/decide`, see [the runbook](../../docs/hosted/runbook.md#takedown-notices)), and that
+  (`POST $API/api/v1/reports/<id>/decide`, see [the runbook](../../docs/maintainers/hosted-runbook.md#takedown-notices)), and that
   path now answers `451`. Send a counter-notice at <https://app.cadenza.localhost/report/counter>, then `restore`.
 - **Health and metrics.**
   ```sh

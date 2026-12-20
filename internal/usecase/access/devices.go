@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Local mode device approval (R67, ADR-0011): a new phone or browser asks to
+// Local mode device approval (R67): a new phone or browser asks to
 // connect and shows a code; a device the owner already trusts, or the
 // server console, approves it once. The device then holds a long web
 // session tied to it, so removing the device signs it out.

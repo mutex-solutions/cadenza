@@ -91,7 +91,7 @@ func (r Report) OverBudget(budget time.Duration) bool {
 // Markdown renders the report for a job summary.
 func (r Report) Markdown(budget time.Duration, slowest int) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "### CI time (budget %s, ADR-0019)\n\n", budget)
+	fmt.Fprintf(&b, "### CI time (budget %s)\n\n", budget)
 	if len(r.Runs) == 0 {
 		b.WriteString("No finished pull request runs to measure.\n")
 		return b.String()

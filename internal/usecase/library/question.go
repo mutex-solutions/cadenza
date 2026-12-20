@@ -83,7 +83,7 @@ func (q *Question) Decide(verdict string, now time.Time) error {
 }
 
 // Reopen opens an answered question again, after the owner took the answer
-// back before the agent picked it up (ADR-0006).
+// back before the agent picked it up.
 func (q *Question) Reopen() error {
 	if q.Status != librarydomain.QuestionAnswered {
 		return kernel.Conflict("question %s is %s", q.ID, q.Status)

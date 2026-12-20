@@ -1,6 +1,6 @@
 name: Deploy push relay
 
-# Deploys the push relay Worker (client/services/relay, ADR-0016) to
+# Deploys the push relay Worker (client/services/relay) to
 # https://push.mutex.solutions when it changes on main, or by hand. Code and
 # secrets go up in one `wrangler deploy --secrets-file`, so a version never
 # runs without its keys. The values live in 1Password (infra-repo-secrets/

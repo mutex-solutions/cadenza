@@ -46,3 +46,5 @@ Thumbs.db
 /internal/adapters/webapp/dist/*
 !/internal/adapters/webapp/dist/.gitkeep
 /client/apps/mobile/modules/*/android/build/
+/mockdata
+/cadenza-gen

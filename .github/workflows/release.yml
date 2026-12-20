@@ -138,8 +138,8 @@ jobs:
           build-args: VERSION=${{ github.ref_name }}
           tags: ${{ steps.image.outputs.tags }}
 
-      # The web app alone, for serving it on its own origin (ADR-0020,
-      # split; deploy/hosted/README.md). Same platforms as the server image.
+      # The web app alone, for serving it on its own origin (split;
+      # deploy/hosted/README.md). Same platforms as the server image.
       - name: Build and push the web app image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:

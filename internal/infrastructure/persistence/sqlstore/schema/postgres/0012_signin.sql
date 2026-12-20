@@ -1,4 +1,4 @@
--- Signing in (build step 4a, ADR-0015). Keep in step with
+-- Signing in (build step 4a). Keep in step with
 -- schema/sqlite/0012_signin.sql.
 
 -- A signed-in device is a browser or phone where someone is signed in (words.md). Its

@@ -9,7 +9,7 @@ const CHOICES: [number, string][] = [
   [30, "30 days"],
 ];
 
-/** Settings → Data (ADR-0017): how long archived artifacts are kept. */
+/** Settings → Data: how long archived artifacts are kept. */
 export function DataSection({ say }: { say: Say }) {
   const { client } = useServices();
   const [days, setDays] = useState<number | null>(null);

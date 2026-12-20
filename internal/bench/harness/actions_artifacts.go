@@ -14,7 +14,7 @@ import (
 var canvasBody = "# Checkout copy rules\n\n" + strings.Repeat("Keep the promo field under the order total; say what it does in one line.\n", 12) +
 	"\n- One step, not two\n- Name the field after what it does\n- No jargon\n"
 
-// artifactActions are the owner's own uploads and canvases (ADR-0002):
+// artifactActions are the owner's own uploads and canvases:
 // uploading, saving and publishing drafts, renaming, unpublishing and
 // deleting. Each write is one transaction; publishing renders Markdown.
 //

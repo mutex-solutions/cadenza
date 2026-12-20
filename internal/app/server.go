@@ -274,7 +274,7 @@ func (s *Server) Run(ctx context.Context) error {
 		return err
 	case lost = <-s.writerLost:
 		s.log.Error("lost the database writer lock; stopping so that only one server writes", "error", lost.Error(),
-			"next", "a restart waits up to CADENZA_DATABASE_LOCK_WAIT for the lock (docs/hosted/runbook.md)")
+			"next", "a restart waits up to CADENZA_DATABASE_LOCK_WAIT for the lock (docs/maintainers/hosted-runbook.md)")
 		stop()
 		s.stopStreams()
 		err := srv.Close()
@@ -316,7 +316,7 @@ func (s *Server) pruneEvents(ctx context.Context) {
 }
 
 // sweep deletes archived artifacts past retention and removes deleted
-// artifacts for good after their grace period, every hour (ADR-0017).
+// artifacts for good after their grace period, every hour.
 func (s *Server) sweep(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()

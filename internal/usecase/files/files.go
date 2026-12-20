@@ -18,7 +18,7 @@ const (
 	// can be confirmed (posted, attached) for the first time.
 	UploadGrantTTL = 24 * time.Hour
 	// DownloadTTL is short so that taking access away works almost at once
-	// (R20, ADR-0003); the apps ask for a fresh link when one runs out.
+	// (R20); the apps ask for a fresh link when one runs out.
 	DownloadTTL = 5 * time.Minute
 )
 

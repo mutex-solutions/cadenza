@@ -31,7 +31,7 @@ type Drafts interface {
 type Removal interface {
 	// RemoveArtifact deletes t's row, so every read of artifacts leaves it
 	// out, and records it as deleted at at. Its posts, replies and files
-	// stay until deletion and retention removes them (ADR-0017).
+	// stay until deletion and retention removes them.
 	RemoveArtifact(ctx context.Context, t *Thread, at time.Time) error
 	// WasDeleted reports whether the artifact was deleted.
 	WasDeleted(ctx context.Context, owner kernel.OwnerID, artifactID string) (bool, error)

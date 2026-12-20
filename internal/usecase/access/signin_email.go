@@ -39,7 +39,7 @@ type emailLinkData struct {
 // EmailLink emails a 6-digit code, and to a browser a link, that sign in to
 // the account with this verified address, if it may sign in this way. The
 // answer is the same either way, so it never says whether an account
-// exists (ADR-0015 §3): an unknown address gets an attempt that no code
+// exists: an unknown address gets an attempt that no code
 // matches, and no email. A browser's attempt finishes only in that browser
 // (c.Binding); the phone app's (appKey, its own random key) only through the
 // app's token exchange with the same key, and its email has no link. Both

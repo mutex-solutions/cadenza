@@ -1,6 +1,6 @@
 package spec
 
-// Copies (ADR-0005, ADR-0012, ADR-0022): a frozen version of an artifact
+// Copies: a frozen version of an artifact
 // sent somewhere else. A public copy lives on a share host at /p/<slug>; a
 // copy sent to a person opens only for them, signed in, at /s/<slug>.
 

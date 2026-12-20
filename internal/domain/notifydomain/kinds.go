@@ -1,7 +1,7 @@
 package notifydomain
 
 // What a notification is about. The kind is all a push relay ever carries
-// besides an id and a count (ADR-0016): the app shows a fixed sentence for
+// besides an id and a count: the app shows a fixed sentence for
 // the kind and fetches the details from the server itself.
 const (
 	KindQuestion = "question" // an agent asks a question

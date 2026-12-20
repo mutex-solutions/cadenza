@@ -4,7 +4,7 @@ import { Dialog } from "@cadenza/ui-web";
 import { setKeysHelp } from "../help.ts";
 import { singleKeysPref } from "../prefs.ts";
 
-/** The `?` list: every key by where it works, from the one key list (ADR-0009). */
+/** The `?` list: every key by where it works, from the one key list. */
 export function KeysHelp() {
   const single = singleKeysPref.use();
   return (

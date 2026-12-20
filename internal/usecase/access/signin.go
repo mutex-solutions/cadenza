@@ -57,7 +57,7 @@ type SigninDeps struct {
 	OpenSignup bool
 }
 
-// Signin implements signing in to Public and Hosted servers (ADR-0015):
+// Signin implements signing in to Public and Hosted servers:
 // passkeys, the email link, recovery codes, the password kept from v0.1,
 // company SSO, apps' one-time codes and refresh tokens, devices and the
 // security log.
@@ -194,7 +194,7 @@ func (s *Signin) passwordOnly(ctx context.Context, r Repo) (bool, error) {
 }
 
 // Open signs in an account that another part of the server has already
-// verified (accepting an invite, ADR-0015), on a new browser device.
+// verified (accepting an invite), on a new browser device.
 func (s *Signin) Open(ctx context.Context, c Client, id kernel.OwnerID, method string) (Grant, error) {
 	acct, err := s.account(ctx, id)
 	if err != nil {

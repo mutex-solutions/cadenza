@@ -1,4 +1,4 @@
--- The library in pages (ADR-0010): stars, the index the pages walk, and
+-- The library in pages: stars, the index the pages walk, and
 -- search over titles and block names. Keep in step with
 -- schema/sqlite/0005_library.sql.
 

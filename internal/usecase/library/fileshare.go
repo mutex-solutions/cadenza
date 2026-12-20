@@ -8,8 +8,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// Exported is one artifact's latest version, as a .cadenza file holds it
-// (ADR-0021): its text, its files and its filled templates' data.
+// Exported is one artifact's latest version, as a .cadenza file holds it:
+// its text, its files and its filled templates' data.
 type Exported struct {
 	ID, Title, Kind string
 	Version         int

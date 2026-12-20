@@ -126,7 +126,7 @@ func TestRequestLimitAndHiddenEndToEnd(t *testing.T) {
 }
 
 // The owner takes an answer back until the agent picks it up; after that,
-// taking back is refused (ADR-0006).
+// taking back is refused.
 func TestTakeBackEndToEnd(t *testing.T) {
 	s := start(t)
 	s.mustCadenza("login", s.url)

@@ -146,7 +146,7 @@ Links on the link domain (`CADENZA_LINK_HOST` when building, default `cadenza.mu
 the server's `/.well-known/assetlinks.json` (`CADENZA_ANDROID_CERT_SHA256`, see `docs/maintainers/android-play-setup.md`).
 Every server's "Open in Cadenza" uses `cadenza://`.
 
-The hosted service is split (ADR-0020): the app knows it, shows it and matches its links by the web address
+The hosted service is split: the app knows it, shows it and matches its links by the web address
 `https://cadenza.mutex.solutions`, and makes every API call to `https://cadenza-api.mutex.solutions`
 (`HOSTED_URL`, `HOSTED_API_URL` and `HOSTED_LINK_HOST` in `@cadenza/app-state`, the one place for them). Its
 passkeys and link verification files belong to the web host, so the default link domain stays

@@ -57,7 +57,7 @@ jobs:
         working-directory: client
         run: pnpm install --frozen-lockfile
 
-      # Gradle's dependencies, wrapper and build cache (ADR-0019). Saved by
+      # Gradle's dependencies, wrapper and build cache. Saved by
       # main only; a pull request restores main's newest.
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

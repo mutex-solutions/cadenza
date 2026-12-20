@@ -1,4 +1,4 @@
-// Local mode device approval (R67, ADR-0011): a new phone or browser asks to
+// Local mode device approval (R67): a new phone or browser asks to
 // connect, shows a code, and waits until a device the owner already trusts
 // approves or denies it. Shared by the web and phone apps.
 import type { DeviceRequestOutput, PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";

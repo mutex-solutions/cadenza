@@ -1,5 +1,5 @@
 /**
- * Settings → Notifications (ADR-0016): which kinds notify, private titles and
+ * Settings → Notifications: which kinds notify, private titles and
  * quiet hours, as the server keeps them, and the words the apps show for them.
  */
 import type { NotificationSettings } from "@cadenza/app-transport/api";

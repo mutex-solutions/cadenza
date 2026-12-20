@@ -1,6 +1,6 @@
 package spec
 
-// SharingEndpoints are sharing (ADR-0005, ADR-0012): agents' hosts and
+// SharingEndpoints are sharing: agents' hosts and
 // share, the owner's hosts, copies, people and consent, and the calls
 // another server makes with a host key. They are part of Endpoints.
 var SharingEndpoints = []Endpoint{

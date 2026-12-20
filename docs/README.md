@@ -11,5 +11,4 @@ What stays here:
   the [agent guide](reference/agent-guide.md), with [reference.json](reference/reference.json) for checking the site's
   pages against the code. [cadenza.md](cadenza.md) is the agent guide as the CLI prints its path.
 - [maintainers/](maintainers/): release, store and benchmark setup for contributors.
-- [hosted/](hosted/): the hosted service's runbook and legal pages; [release-notes/](release-notes/).
-- Stubs at the old page paths, which released binaries and older links print.
+- [release-notes/](release-notes/): the notes for each release.

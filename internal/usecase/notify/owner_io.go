@@ -36,7 +36,7 @@ type PushConfig struct {
 	VAPIDPublicKey string   `json:"vapid_public_key,omitempty"`
 	// RelayURL and RelayServer are set when the "relay" provider is on: the
 	// official apps register their push token at the relay for this server
-	// id and give the server only the sealed handle it returns (ADR-0016).
+	// id and give the server only the sealed handle it returns.
 	RelayURL    string `json:"relay_url,omitempty"`
 	RelayServer string `json:"relay_server,omitempty"`
 }

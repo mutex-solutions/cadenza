@@ -3,7 +3,7 @@ package library
 import "github.com/mutex-solutions/cadenza/internal/media"
 
 // Snapshot is the latest published version of an artifact, frozen for a
-// copy (ADR-0022): what the sharing context sends.
+// copy: what the sharing context sends.
 type Snapshot struct {
 	Title   string
 	Kind    string // librarydomain.KindPost: a copy is shown as an agent's work is

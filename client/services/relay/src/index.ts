@@ -1,4 +1,4 @@
-// The Cadenza push relay as a Cloudflare Worker (ADR-0016). Self-hosted
+// The Cadenza push relay as a Cloudflare Worker. Self-hosted
 // servers reach the official iOS and Android apps through it without it
 // ever seeing content: it checks each server's signature, applies limits
 // and forwards a kind, an id and a count to Apple or Google.

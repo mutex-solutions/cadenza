@@ -50,7 +50,7 @@ type Deps struct {
 	Access    *access.Service
 	// Signin is signing in: passkeys, email links, SSO, devices, the log.
 	Signin *access.Signin
-	// Accounts is the mode, accounts, invites, quotas and reports (ADR-0011).
+	// Accounts is the mode, accounts, invites, quotas and reports.
 	Accounts *account.Service
 	Library  *library.Service
 	// Permission is who can read what: the owner's side of it.

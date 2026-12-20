@@ -1,7 +1,7 @@
 # Server benchmarks
 
 Cadenza's server is measured on every pull request and every night, so a
-change that makes it slower is caught before it ships (ADR-0018). The code
+change that makes it slower is caught before it ships. The code
 lives in `internal/bench` and runs through `cmd/cadenza-bench`.
 
 ## What is measured

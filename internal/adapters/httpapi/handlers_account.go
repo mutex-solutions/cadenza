@@ -36,7 +36,7 @@ func importTimeout(size int64) time.Duration {
 	return d
 }
 
-// accountHandlers serve modes and accounts (ADR-0011). GuardAdmin calls are
+// accountHandlers serve modes and accounts. GuardAdmin calls are
 // checked in wrap before they get here.
 func (a *API) accountHandlers() map[string]handler {
 	acc := func(r *http.Request) kernel.OwnerID { return kernel.OwnerID(r.PathValue("id")) }

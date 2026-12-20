@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// fileShareHandlers serve .cadenza files (ADR-0021): export an artifact,
+// fileShareHandlers serve .cadenza files: export an artifact,
 // open an uploaded file.
 func (a *API) fileShareHandlers() map[string]handler {
 	return map[string]handler{

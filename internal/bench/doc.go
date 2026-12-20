@@ -1,4 +1,4 @@
-// Package bench is the home of Cadenza's server benchmarks (ADR-0018). The
+// Package bench is the home of Cadenza's server benchmarks. The
 // work is split by job:
 //
 //   - dataset builds a realistic library through the real services and caches it;

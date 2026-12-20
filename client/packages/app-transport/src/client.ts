@@ -178,7 +178,7 @@ function retryAfterHeader(h: string | null): number | undefined {
 
 /**
  * Which cookies a call sends: none in Bearer mode; in cookie mode the
- * session cookie, also to an API on another origin (split mode, ADR-0020),
+ * session cookie, also to an API on another origin (split mode),
  * which allows the web app's origin with credentials.
  */
 function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): RequestCredentials {

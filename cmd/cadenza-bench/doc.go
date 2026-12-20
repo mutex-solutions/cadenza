@@ -1,4 +1,4 @@
-// Command cadenza-bench measures the Cadenza server (ADR-0018): it builds and
+// Command cadenza-bench measures the Cadenza server: it builds and
 // caches a realistic library, runs the real server in process, times every
 // action at p50/p95/p99 under load, checks server health, and compares a
 // change against main.

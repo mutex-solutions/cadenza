@@ -1,6 +1,6 @@
 /**
  * The app's fonts: a monospace for the app and a sans for long reading, the
- * pair picked under Settings → Font (ADR-0008; the mock's TFONTS). Geist is
+ * pair picked under Settings → Font (the mock's TFONTS). Geist is
  * the default. The expo-font config plugin in app.json embeds each pair's
  * 400, 500, 600 and 700 weights at build time under these family names on
  * iOS and Android alike.

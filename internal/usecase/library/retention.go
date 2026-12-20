@@ -10,7 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Deletion and retention (ADR-0017, R5). Deleting an artifact removes its
+// Deletion and retention (R5). Deleting an artifact removes its
 // row at once (Delete); after DeleteGrace the sweep removes everything left
 // of it: posts, attachments, questions, replies, reads, requests,
 // notifications and its file uses, then the files nothing else uses. The

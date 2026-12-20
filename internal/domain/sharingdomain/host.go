@@ -17,7 +17,7 @@ type Host struct {
 	Name  string
 	URL   string
 	// Key is the host key made on the host for this server. It is the only
-	// credential a server ever holds for another (ADR-0022).
+	// credential a server ever holds for another.
 	Key              string
 	AgentsMayPublish bool
 	Publishes        bool

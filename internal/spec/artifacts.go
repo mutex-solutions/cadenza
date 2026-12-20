@@ -2,7 +2,7 @@ package spec
 
 import "github.com/mutex-solutions/cadenza/internal/media"
 
-// The owner's own artifacts (ADR-0002, R1–R5): uploads and canvases. They are
+// The owner's own artifacts (R1–R5): uploads and canvases. They are
 // threads whose author is the owner; each publish is a post, numbered as the
 // artifact's version, and agents read only the latest published one. A
 // canvas is written as a draft, which only the owner ever sees.

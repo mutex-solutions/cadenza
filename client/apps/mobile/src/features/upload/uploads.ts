@@ -60,7 +60,7 @@ export function uploadRetryId(): string {
 
 /**
  * publishUpload adds stored files as one artifact of yours, published as
- * version 1 (ADR-0002, endpoint artifact-upload from the owner-artifacts
+ * version 1 (endpoint artifact-upload from the owner-artifacts
  * step), with who can read it in the same call.
  */
 export async function publishUpload(

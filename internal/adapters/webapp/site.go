@@ -14,7 +14,7 @@ import (
 )
 
 // SiteConfig is the web app served on its own origin, apart from the API
-// (ADR-0020, split): the cadenza-web image. Everything here is read when
+// (split): the cadenza-web image. Everything here is read when
 // the program starts, so one build runs against any API.
 type SiteConfig struct {
 	// Addr is where to listen, e.g. ":8080".

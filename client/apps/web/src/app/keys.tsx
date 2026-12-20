@@ -28,7 +28,7 @@ function insidePopup(t: EventTarget | null): boolean {
 }
 
 /**
- * One keydown listener for the whole app (ADR-0009). Screens register
+ * One keydown listener for the whole app. Screens register
  * handlers by key-list id; the newest registration wins, so the screen in
  * front gets the key first.
  */

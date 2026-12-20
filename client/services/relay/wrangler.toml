@@ -1,4 +1,4 @@
-# The Cadenza push relay on Cloudflare Workers (ADR-0016).
+# The Cadenza push relay on Cloudflare Workers.
 # Deploy: npx wrangler@<a release at least 14 days old> deploy, from this folder.
 # CI deploys it: .github/workflows/deploy-relay.yml, from main, with the relay
 # environment's secrets (HANDLE_KEY, FCM_SERVICE_ACCOUNT, APNS_KEY) uploaded in the

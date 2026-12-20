@@ -41,7 +41,7 @@ var Endpoints = append([]Endpoint{
 		Summary: "Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read.",
 		Output:  FileURL{}},
 
-	// Agents and the access level (ADR-0001): cadenza list and cadenza open.
+	// Agents and the access level: cadenza list and cadenza open.
 	{Name: "artifacts", Method: "GET", Path: "/api/v1/artifacts", Auth: AuthSession, Guard: GuardListed, Agent: true,
 		Summary: "List what exists: every listed artifact, marked read or ask. Never content.", Output: ArtifactList{}},
 	{Name: "artifact", Method: "GET", Path: "/api/v1/artifacts/{id}", Auth: AuthSession, Guard: GuardArtifact, Agent: true,
@@ -162,7 +162,7 @@ var Endpoints = append([]Endpoint{
 	{Name: "notification-settings-set", Method: "POST", Path: "/api/v1/notifications/settings", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Change which kinds notify, private titles and quiet hours.", Input: NotificationSettings{}, Output: NotificationSettings{}},
 
-	// The owner's uploads and canvases (ADR-0002).
+	// The owner's uploads and canvases.
 	{Name: "artifact-upload", Method: "POST", Path: "/api/v1/artifacts/uploads", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Add one or more uploaded files as one artifact, published as version 1, with who can read it.",
 		Input:   UploadArtifactInput{}, Output: PublishOutput{}},
@@ -242,7 +242,7 @@ var Endpoints = append([]Endpoint{
 
 func init() { Endpoints = append(Endpoints, accountEndpoints...) }
 
-// accountEndpoints are modes and accounts (ADR-0011): the server mode, your
+// accountEndpoints are modes and accounts: the server mode, your
 // own account's usage, export and import, and the admins' calls.
 var accountEndpoints = []Endpoint{
 	{Name: "server-mode", Method: "GET", Path: "/api/v1/server/mode", Auth: AuthOwner, Guard: GuardOwnerOnly,

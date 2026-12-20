@@ -18,7 +18,7 @@ import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelco
 const ShareRequests = lazy(() => import("../sharing/ShareRequests.tsx").then((m) => ({ default: m.ShareRequests })));
 
 /**
- * The landing page: the full-page library (ADR-0007, plan 5.1). Title with
+ * The landing page: the full-page library (plan 5.1). Title with
  * the count, one search box with Group by, one filter line, the result line
  * while filtering, share requests waiting for an answer, then Starred, Yours and each machine's sessions.
  */

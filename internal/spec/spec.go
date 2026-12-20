@@ -15,7 +15,7 @@ const (
 
 // Guard is how an endpoint decides what the caller may reach, beyond who may
 // call it (Auth). Every endpoint declares one, and a test fails if an
-// endpoint an agent can call has none or no test of it (R23, ADR-0001).
+// endpoint an agent can call has none or no test of it (R23).
 type Guard string
 
 // The guards. An agent reaches artifact content only through GuardArtifact,

@@ -35,7 +35,7 @@ function asApiError(e: unknown): ApiError {
 }
 
 /**
- * The library as the screens see it (ADR-0010): pages from the server,
+ * The library as the screens see it: pages from the server,
  * filters and search on the server, counts that cover everything, and a
  * refresh when the live stream says something changed. The full page and
  * the sidebar share one store, so they always agree.

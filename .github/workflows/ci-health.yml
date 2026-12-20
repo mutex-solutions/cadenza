@@ -1,6 +1,6 @@
 name: CI health
 
-# Nightly checks that CI stays fast and honest (ADR-0019, CONTRIBUTING.md "CI"):
+# Nightly checks that CI stays fast and honest (CONTRIBUTING.md "CI"):
 #   time:       a pull request gets every result in about 10 minutes. Reports
 #               the median and slowest wall-clock times of the last pull
 #               request runs of CI, and warns when the median is over. Each

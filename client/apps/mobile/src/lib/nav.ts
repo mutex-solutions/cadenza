@@ -1,6 +1,6 @@
 import { sourceId } from "@cadenza/app-state";
 
-/** The app's screens. An artifact is named by its source (ADR-0022) and id. */
+/** The app's screens. An artifact is named by its source and id. */
 export type Screen =
   | { name: "library" }
   | { name: "artifact"; source: string; id: string }
@@ -52,7 +52,7 @@ const ID = /^[A-Za-z0-9_-]{1,128}$/;
  * "/t/<id>", on its server), data.thread_id, or the push relay's kind and
  * id. A shared-with-you notification opens Shared with you, a sign-in opens
  * Settings, and neither ever opens an artifact; notifications only ever open
- * things (ADR-0016).
+ * things.
  */
 export function notificationTarget(data: unknown): NotificationTarget | null {
   if (typeof data !== "object" || data === null) return null;

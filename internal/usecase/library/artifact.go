@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// The owner's own artifacts (ADR-0002): an upload or a canvas is a thread
+// The owner's own artifacts: an upload or a canvas is a thread
 // whose author is the owner, with no machine or session. Each publish adds a
 // post, numbered as the artifact's version; agents read only the latest.
 // These rules sit on Thread with the agents' ones, so one viewer, one
@@ -35,7 +35,7 @@ func (t *Thread) Version() int { return t.NextSeq - 1 }
 
 // mustBeOwnerMade refuses an action only the owner's own artifacts allow:
 // an agent's artifact is renamed by its next post, and deleting agents'
-// work comes with deletion and retention (ADR-0017).
+// work comes with deletion and retention.
 func (t *Thread) mustBeOwnerMade(action string) error {
 	if t.OwnerMade() {
 		return nil

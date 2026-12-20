@@ -33,7 +33,7 @@ type Config struct {
 	// DatabaseLockWait is how long a starting server waits for a Postgres
 	// writer lock another session holds (CADENZA_DATABASE_LOCK_WAIT).
 	DatabaseLockWait time.Duration
-	// Mode is local or public (ADR-0011); LoadConfig settles it from
+	// Mode is local or public; LoadConfig settles it from
 	// CADENZA_MODE and the addresses (see resolveMode).
 	Mode string
 	// Discovery advertises this server on the local network for apps to find
@@ -51,8 +51,8 @@ type Config struct {
 	ExpoEnabled       bool   // send to the Android app through Expo push
 	ExpoAccessToken   string // the self-hoster's own Expo access token (optional)
 	FCMServiceAccount string // path to the self-hoster's Firebase service account JSON (optional)
-	// PushRelay is the push relay for the official iOS and Android apps
-	// (ADR-0016); empty when turned off with CADENZA_PUSH_RELAY=off.
+	// PushRelay is the push relay for the official iOS and Android apps;
+	// empty when turned off with CADENZA_PUSH_RELAY=off.
 	PushRelay string
 	// WebPushServices are the hosts browsers' push subscriptions may point
 	// at (CADENZA_WEBPUSH_SERVICES); empty means the browsers' own services.
@@ -96,7 +96,7 @@ type Config struct {
 	Hosted        Hosted // the web app's address, allowed web origins, legal links (hosted.go)
 }
 
-// DefaultPushRelay is the push relay the official apps use (ADR-0016). It
+// DefaultPushRelay is the push relay the official apps use. It
 // carries no content: a kind, an id and a count.
 const DefaultPushRelay = "https://push.mutex.solutions"
 
