@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { View } from "react-native";
-import type { ShareHost } from "@cadenza/app-transport/api";
+import { Linking, View } from "react-native";
+import type { ConnectionStart, ShareHost } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { useSyncNewCopies } from "../../native/syncNewCopies";
@@ -17,15 +17,19 @@ import { Switch } from "../../ui/Switch";
 /**
  * Settings → Public copies (the mock's section): Keep new public copies in
  * sync, and the share hosts you publish to, each with whether agents may
- * publish there, its copies, and Remove; Add a share host.
+ * publish there, its copies, and Remove; Connect Cadenza Hosted or another
+ * Public source by a code confirmed on it (no key to paste).
  */
-export function PublicCopiesSection(props: { title: string }) {
+const HOSTED_WEB_URL = "https://cadenza.mutex.solutions";
+
+export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { title: string; hosted?: boolean; pollMs?: number }) {
   const { client } = useApp();
   const { toast } = useShell();
   const [sync, setSync] = useSyncNewCopies();
   const [hosts, setHosts] = useState<ShareHost[]>([]);
   const [adding, setAdding] = useState(false);
-  const [form, setForm] = useState({ name: "", url: "", key: "" });
+  const [url, setUrl] = useState("");
+  const [conn, setConn] = useState<ConnectionStart>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -53,10 +57,38 @@ export function PublicCopiesSection(props: { title: string }) {
     }
   }
 
-  const ok = form.name.trim() && /^https?:\/\/[\w-]+(\.[\w-]+)+/.test(form.url.trim()) && form.key.trim();
+  async function connect(to: string) {
+    setBusy(true);
+    setError("");
+    try {
+      setConn(await client.call("connection-start", { body: { url: to } }));
+      setAdding(false);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  // Poll the server until the source's owner confirms, refuses or the code expires.
+  useEffect(() => {
+    if (conn?.status !== "pending") return;
+    const t = setTimeout(() => {
+      client.call("connection-status", { params: { id: conn.id } }).then(
+        (next) => {
+          setConn(next);
+          if (next.status === "connected") {
+            toast("Connected. Share now offers it");
+            load();
+          }
+        },
+        (e: unknown) => setError(errorText(e)),
+      );
+    }, pollMs);
+    return () => clearTimeout(t);
+  }, [client, conn, pollMs, load, toast]);
   return (
     <View>
-      <SectionLabel>{props.title}</SectionLabel>
+      <SectionLabel>{title}</SectionLabel>
       <CellGroup>
         <Cell
           title="Keep new public copies in sync"
@@ -68,7 +100,7 @@ export function PublicCopiesSection(props: { title: string }) {
         A public copy is frozen and lives on the host you publish it to, so your server stays private. Deleting something here never deletes
         its copy there.
       </Note>
-      <SectionLabel>Share hosts</SectionLabel>
+      <SectionLabel>Where public copies go</SectionLabel>
       <CellGroup testID="share-hosts">
         {hosts.map((h) => (
           <View key={h.id}>
@@ -104,52 +136,59 @@ export function PublicCopiesSection(props: { title: string }) {
             />
           </View>
         ))}
-        <Cell icon="plus" tone="add" title="Add a share host" onPress={() => setAdding(true)} testID="add-share-host" />
+        {hosted ? (
+          <Cell
+            icon="plus"
+            tone="add"
+            title="Connect Cadenza Hosted"
+            sub="cadenza.mutex.solutions"
+            onPress={() => void connect(HOSTED_WEB_URL)}
+            testID="connect-hosted"
+          />
+        ) : null}
+        <Cell icon="plus" tone="add" title="Connect another source" onPress={() => setAdding(true)} testID="add-share-host" />
       </CellGroup>
-      {error && !adding ? <Note tone="error">{error}</Note> : null}
-      <Sheet visible={adding} title="Add a share host" onClose={() => setAdding(false)} testID="add-host-sheet">
-        <Note>
-          Another Cadenza server that is public, like your company&apos;s. Make a host key on it (Settings → Host keys), then paste it here.
-        </Note>
-        <Field label="Name" value={form.name} onChangeText={(name) => setForm((f) => ({ ...f, name }))} testID="host-name" />
+      {error && !adding && !conn ? <Note tone="error">{error}</Note> : null}
+      <Sheet visible={adding} title="Connect a source" onClose={() => setAdding(false)} testID="add-host-sheet">
+        <Note>A Public Cadenza server, like your company&apos;s. You&apos;ll confirm a code on it; there&apos;s no key to copy.</Note>
         <Field
           label="Address"
-          value={form.url}
-          onChangeText={(url) => setForm((f) => ({ ...f, url }))}
+          value={url}
+          onChangeText={setUrl}
           placeholder="https://cadenza.example.com"
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
           testID="host-url"
         />
-        <Field
-          label="Host key"
-          value={form.key}
-          onChangeText={(key) => setForm((f) => ({ ...f, key }))}
-          autoCapitalize="none"
-          autoCorrect={false}
-          secureTextEntry
-          testID="host-key"
-        />
         {error ? <Note tone="error">{error}</Note> : null}
         <Button
-          title="Add"
+          title="Get a code"
           kind="primary"
           busy={busy}
-          disabled={!ok}
-          onPress={() =>
-            void act(
-              () => client.call("share-host-add", { body: { name: form.name.trim(), url: form.url.trim(), key: form.key.trim() } }),
-              `Added ${form.name.trim()}. Share now offers it`,
-            ).then((done) => {
-              if (done) {
-                setAdding(false);
-                setForm({ name: "", url: "", key: "" });
-              }
-            })
-          }
+          disabled={!url.trim()}
+          onPress={() => void connect(url.trim())}
           testID="host-add"
         />
+      </Sheet>
+      <Sheet visible={!!conn} title="Confirm on the source" onClose={() => setConn(undefined)} testID="connect-sheet">
+        {conn?.status === "pending" ? (
+          <>
+            <Note>
+              Open the source, signed in to the account that should hold your public copies, and confirm code {conn.code}. It works for 10
+              minutes.
+            </Note>
+            <Button
+              title="Open the source to confirm"
+              kind="primary"
+              onPress={() => void Linking.openURL(conn.confirm_url)}
+              testID="connect-open"
+            />
+          </>
+        ) : null}
+        {conn?.status === "connected" ? <Note>Connected. Public copies can now go there.</Note> : null}
+        {conn?.status === "denied" ? <Note tone="error">The source refused the connection.</Note> : null}
+        {conn?.status === "expired" ? <Note tone="error">The code expired before it was confirmed. Try again.</Note> : null}
       </Sheet>
     </View>
   );

@@ -33,7 +33,7 @@ export function SourceSettings(props: { name: string; many: boolean; hasClient: 
       {show?.signIn !== false && info?.caps.mode !== "local" ? <SignInSection title={named("Sign-in")} /> : null}
       {show?.devices !== false ? <DevicesSection title={named("Your devices")} /> : null}
       <MachinesSection title={named("Machines")} />
-      {show?.publicCopies !== false ? <PublicCopiesSection title={named("Public copies")} /> : null}
+      {show?.publicCopies !== false ? <PublicCopiesSection title={named("Public copies")} hosted={!info?.caps.hostedOff} /> : null}
       {show?.notifications !== false ? <NotificationsSection title={named("Notifications")} /> : null}
       {show?.notifications !== false ? <NotificationPrefs /> : null}
       <AccessSection title={named("Access")} />

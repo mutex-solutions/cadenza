@@ -16,6 +16,8 @@ export interface Capabilities {
   /** Public copies go to share hosts: the hosts the server names, or true when it only says it can. Unknown (null) on older servers. */
   shareHosts: boolean | null;
   webSources: boolean;
+  /** The operator turned Cadenza Hosted off (CADENZA_HOSTED=off): never offer or mention it. */
+  hostedOff: boolean;
   /** The terms version sign-up must accept, when open sign-up has terms. */
   termsVersion: string;
   termsUrl: string;
@@ -52,6 +54,7 @@ export function capabilitiesOf(version: unknown): Capabilities {
     push: pushOf(v.push),
     shareHosts: shareHostsOf(v.share_hosts),
     webSources: v.web_sources === true,
+    hostedOff: v.hosted_off === true,
     termsVersion: signup === "open" ? str(legal.terms_version) : "",
     termsUrl: str(legal.terms_url),
   };
