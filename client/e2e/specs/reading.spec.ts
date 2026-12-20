@@ -114,8 +114,9 @@ guideCase("web-upload", "Drop and paste files", ["library", "canvas"], async ({ 
   await expect(app.row(/notes\.txt/)).toBeVisible();
   // A secret is refused in the same sheet, with the reason.
   await drop(".env", "API_KEY=abc");
-  await expect(sheet).toContainText("Looks like a secret (.env). Not uploaded.");
-  await sheet.getByRole("button", { name: "Close" }).last().click();
+  const refused = app.dialog(/Can't upload/);
+  await expect(refused).toContainText("Looks like a secret (.env). Not uploaded.");
+  await refused.getByRole("button", { name: "Close" }).last().click();
   await expect(app.row(/^\.env/)).toBeHidden();
 });
 
