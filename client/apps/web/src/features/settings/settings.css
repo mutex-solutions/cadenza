@@ -613,3 +613,24 @@ label.set-cell {
     justify-items: center;
   }
 }
+
+/* Settings scopes: This browser, then This server (round 1). */
+.set-scope {
+  margin-top: 2rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.set-scope:first-of-type {
+  margin-top: 0.5rem;
+}
+.set-scope-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.set-scope-hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}

@@ -27,6 +27,12 @@ function open(me: object, version: object, over: Routes = {}) {
 const heading = (name: string) => screen.queryByRole("heading", { name });
 
 describe("Settings shows only what applies", () => {
+  it("separates what belongs to this browser from what belongs to this server", async () => {
+    open(owner, { mode: "local" });
+    expect(await screen.findByRole("heading", { name: "This browser" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^This server · / })).toBeTruthy();
+  });
+
   it("never shows the server's own settings, and links admins to /admin", async () => {
     open(owner, { mode: "public", push: true, signin_methods: ["passkey", "email"] });
     expect(await screen.findByRole("link", { name: /Server admin/ })).toBeTruthy();
