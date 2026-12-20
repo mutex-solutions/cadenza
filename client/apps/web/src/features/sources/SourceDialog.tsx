@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Button, Confirm, Dialog, TextField } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import type { SourceStatus } from "./registry.ts";
+import type { SourceStatus } from "./sourceModel.ts";
 import { modeName, statusWord } from "./wording.ts";
 
 interface Props {

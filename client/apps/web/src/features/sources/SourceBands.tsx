@@ -6,7 +6,7 @@ import { useLibrary } from "../library/useLibrary.ts";
 import { SourceBand } from "./SourceBand.tsx";
 import { SourceServices } from "./SourceServices.tsx";
 import { useSources } from "./useSources.ts";
-import type { SourceView } from "./registry.ts";
+import type { SourceView } from "./sourceModel.ts";
 
 /** One other source's rows, with its own services. */
 function SourceRows({ compact, currentId }: { compact: boolean; currentId?: string }) {

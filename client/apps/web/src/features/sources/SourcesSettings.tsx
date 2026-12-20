@@ -5,7 +5,7 @@ import { welcomePref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 import { useLibrary } from "../library/useLibrary.ts";
 import { SourceDialog } from "./SourceDialog.tsx";
-import { statusOf } from "./registry.ts";
+import { statusOf } from "./sourceModel.ts";
 import { modeName, statusWord } from "./wording.ts";
 import { useSources } from "./useSources.ts";
 
