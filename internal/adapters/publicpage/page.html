@@ -17,14 +17,21 @@
 <p class="meta">Version {{.Copy.Content.Version}} · {{.Note}}</p>
 </header>
 {{- if .Summary}}<section class="summary">{{.Summary}}</section>{{end}}
+{{- if .Post}}
+<div id="cz-view" data-base="{{.Base}}" hidden></div>
+<script type="application/json" id="cz-post">{{.Post}}</script>
+<script src="/viewer/viewer-page.js" defer></script>
+{{- end}}
+<div id="cz-fallback">
 {{- range .Parts}}
 <section class="part">
 {{- if .Image}}<img src="{{.Href}}" alt="{{.Name}}">
 {{- else if .Href}}<p><a href="{{.Href}}" rel="noopener">{{.Name}}</a></p>
-{{- else}}<h2>{{.Name}}</h2>{{range .Lines}}<p>{{.}}</p>{{end}}
+{{- else}}{{.Slots}}
 {{- end}}
 </section>
 {{- end}}
+</div>
 {{- else}}
 <h1>{{.Title}}</h1>
 <p>{{.Message}}</p>

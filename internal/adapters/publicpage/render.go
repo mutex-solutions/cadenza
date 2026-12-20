@@ -22,6 +22,9 @@ func (p *Pages) render(w http.ResponseWriter, status int, v view) {
 	if v.Title == "" && v.Copy != nil {
 		v.Title = v.Copy.Content.Title
 	}
+	if v.Copy != nil {
+		w.Header().Set("Content-Security-Policy", p.copyCSP)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := page.Execute(w, v); err != nil {

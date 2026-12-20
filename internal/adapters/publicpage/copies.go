@@ -16,7 +16,7 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, err)
 		return
 	}
-	v := copyView(c, "/p/"+c.Slug, "Public copy · read-only")
+	v := copyView(c, p.d.Sharing.Readable(c), "/p/"+c.Slug, "Public copy · read-only")
 	v.Report = reportLink(p.d.PublicURL, "/p/"+c.Slug)
 	p.render(w, http.StatusOK, v)
 }
@@ -47,7 +47,7 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, err)
 		return
 	}
-	p.render(w, http.StatusOK, copyView(c, "/s/"+c.Slug, "Shared with you · read-only"))
+	p.render(w, http.StatusOK, copyView(c, p.d.Sharing.Readable(c), "/s/"+c.Slug, "Shared with you · read-only"))
 }
 
 // request explains a copy that waits for the viewer to accept it: who sent

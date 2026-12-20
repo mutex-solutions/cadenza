@@ -1,0 +1,217 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import type { Client } from "@cadenza/app-transport";
+import { Machine, type Session } from "../src/agent.ts";
+import { signInOwner, sessionCookie, type Owner } from "../src/owner.ts";
+import { repoRoot } from "../src/paths.ts";
+import { exampleData } from "../src/seed.ts";
+import { signUpPerson } from "../src/seed-people.ts";
+import { startServer, type RunningServer } from "../src/server.ts";
+import { startSmtpSink, type SmtpSink } from "../src/smtp-sink.ts";
+
+// Every built-in template, posted by an agent, read on its server-rendered
+// pages: the public copy on a share host (/p/, signed out) and the copy
+// sent to a person (/s/, as them). The pages draw with the app's viewer, so
+// the key values show as the app shows them, never as a field dump.
+
+interface Slot {
+  name: string;
+  block: string;
+}
+interface Definition {
+  name: string;
+  slots: Slot[];
+  example: Record<string, unknown>;
+}
+
+const builtinDir = join(repoRoot, "internal", "template", "builtin");
+const templates: Definition[] = readdirSync(builtinDir)
+  .filter((f) => f.endsWith(".json"))
+  .sort()
+  .map((f) => JSON.parse(readFileSync(join(builtinDir, f), "utf8")) as Definition);
+
+// A valid 1×1 PNG for the image and gallery slots.
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+const session: Session = { agent: "claude-code", id: "copy-pages", repo: "cadenza" };
+
+let sink: SmtpSink;
+let server: RunningServer;
+let host: RunningServer;
+let owner: Owner;
+let hostId: string;
+let bao: { client: Client; token: string };
+let machine: Machine;
+
+test.describe.configure({ mode: "default" });
+
+test.beforeAll(async () => {
+  test.setTimeout(90_000);
+  sink = await startSmtpSink();
+  server = await startServer({
+    CADENZA_MODE: "",
+    CADENZA_SMTP_URL: sink.url,
+    CADENZA_SMTP_FROM: "Cadenza <cadenza@e2e.test>",
+    CADENZA_SIGNUP: "open",
+    CADENZA_WEB_SOURCES: "off",
+  });
+  host = await startServer();
+  owner = await signInOwner(server.url);
+  await owner.client.call("server-mode-set", { body: { mode: "public" } });
+  await owner.client.call("people-set", { body: { handle: "you", name: "You" } });
+  const hostOwner = await signInOwner(host.url);
+  const key = await hostOwner.client.call("host-key-add", { body: { label: "e2e share host" } });
+  hostId = (await owner.client.call("share-host-add", { body: { name: "Share host", url: host.url, key: key.key } })).id;
+  bao = await signUpPerson(server.url, sink, "bao", { name: "Bao Nguyen", email: "bao@acme.dev" });
+  machine = await Machine.pair(server.url, owner, "copy-pages", server.dir);
+});
+
+test.afterAll(async () => {
+  await server?.stop();
+  await host?.stop();
+  await sink?.stop();
+});
+
+/** The example data with files the CLI can attach: a PNG for images, no videos. */
+async function postData(def: Definition): Promise<Record<string, unknown>> {
+  const data: Record<string, unknown> = { ...(await exampleData(def.name)) };
+  const image = await machine.file(session, "shot.png", png);
+  for (const s of def.slots) {
+    if (s.block === "image") data[s.name] = { file: image };
+    if (s.block === "gallery") data[s.name] = [{ file: image, caption: "Shot" }];
+  }
+  return data;
+}
+
+/** Posts the template, publishes it to the share host and sends it to Bao, who accepts. */
+async function share(def: Definition): Promise<{ publicLink: string; personLink: string }> {
+  const title = `Copy of ${def.name}`;
+  const data = await postData(def);
+  const out = await machine.json<{ thread: string }>(session, [
+    "post",
+    "--new",
+    "--title",
+    title,
+    "--template",
+    def.name,
+    "--data",
+    JSON.stringify(data),
+  ]);
+  const published = await owner.client.call("copy-publish", { params: { id: out.thread }, body: { host_id: hostId } });
+  const sent = await owner.client.call("copy-send", { params: { id: out.thread }, body: { to: "@bao" } });
+  // Bao accepts the first one always; later ones from you then arrive accepted.
+  const shared = await bao.client.call("shared", {});
+  for (const it of shared.items.filter((i) => i.state === "request")) {
+    await bao.client.call("shared-decide", { params: { id: it.id }, body: { decision: "always" } });
+  }
+  if (!published.link || !sent.link) throw new Error(`no links: ${JSON.stringify({ published, sent })}`);
+  return { publicLink: new URL(published.link, host.url).href, personLink: new URL(sent.link, server.url).href };
+}
+
+/** What a reader must see of a slot's example value, drawn by the viewer. */
+async function expectSlot(page: Page, def: Definition, slot: Slot): Promise<void> {
+  const value = def.example[slot.name];
+  const box = page.locator(`#cz-view .cz-slot[data-slot="${slot.name}"]`);
+  if (value === undefined || value === null || slot.block === "video") return;
+  await box.scrollIntoViewIfNeeded();
+  await expect(box, `${def.name}.${slot.name}`).toBeVisible();
+  switch (slot.block) {
+    case "metrics": {
+      const first = (value as { label: string; value: unknown }[])[0]!;
+      await expect(box.locator(".cz-metrics")).toContainText(first.label);
+      const shown =
+        typeof first.value === "number" && Number.isInteger(first.value) ? first.value.toLocaleString("en-US") : String(first.value);
+      await expect(box.locator(".cz-metrics")).toContainText(shown);
+      break;
+    }
+    case "table": {
+      const t = value as { columns: string[]; rows: unknown[][] };
+      await expect(box.locator("table.cz-table th").first()).toHaveText(t.columns[0]!);
+      await expect(box.locator("table.cz-table tbody tr").first()).toContainText(String(t.rows[0]![0]));
+      break;
+    }
+    case "chart":
+      await expect(box.locator(".cz-chart-canvas svg, .cz-chart-canvas canvas").first()).toBeVisible({ timeout: 15_000 });
+      break;
+    case "diagram":
+      await expect(box.locator(".cz-diagram-canvas svg").first()).toBeVisible({ timeout: 20_000 });
+      break;
+    case "list":
+      await expect(box.locator("ul.cz-list li")).toHaveCount((value as unknown[]).length);
+      break;
+    case "checklist":
+      await expect(box.locator("ul.cz-checklist li")).toHaveCount((value as unknown[]).length);
+      break;
+    case "callout":
+      await expect(box.locator(".cz-callout")).toBeVisible();
+      break;
+    case "code":
+      await expect(box.locator(".cz-code")).toBeVisible();
+      break;
+    case "diff":
+      await expect(box.locator(".cz-diff .cz-line").first()).toBeVisible();
+      break;
+    case "links": {
+      const first = (value as { url: string }[])[0]!;
+      await expect(box.locator(".cz-links a[href]").first()).toHaveAttribute("href", first.url);
+      break;
+    }
+    case "choices": {
+      const first = (value as { title: string }[])[0]!;
+      await expect(box.locator(".cz-choice h4").first()).toHaveText(first.title);
+      break;
+    }
+    case "image":
+    case "gallery": {
+      const img = box.locator("img").first();
+      await expect(img).toBeVisible();
+      await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      break;
+    }
+    case "text": {
+      // The first word as the reader sees it, without Markdown marks.
+      const words = String((value as string) ?? "")
+        .replace(/[*_`#>[\]]/g, "")
+        .split(/\s+/)
+        .find(Boolean);
+      if (words) await expect(box.locator(".cz-md")).toContainText(words);
+      break;
+    }
+  }
+}
+
+async function expectDrawn(page: Page, def: Definition): Promise<void> {
+  await expect(page.locator("#cz-view")).toBeVisible();
+  await expect(page.locator("#cz-fallback")).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("block:");
+  await expect(page.locator("main")).not.toContainText("md:");
+  for (const slot of def.slots) await expectSlot(page, def, slot);
+}
+
+for (const def of templates) {
+  test(`${def.name} reads on its public and shared pages`, async ({ browser }) => {
+    test.setTimeout(60_000);
+    const { publicLink, personLink } = await share(def);
+    const errors: string[] = [];
+
+    const anon = await browser.newContext();
+    const reader = await anon.newPage();
+    reader.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    await reader.goto(publicLink);
+    await expect(reader.getByRole("heading", { level: 1 })).toHaveText(`Copy of ${def.name}`);
+    await expectDrawn(reader, def);
+    await anon.close();
+
+    const signedIn = await browser.newContext();
+    await signedIn.addCookies([{ name: sessionCookie, value: bao.token, url: server.url }]);
+    const recipient = await signedIn.newPage();
+    recipient.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    await recipient.goto(personLink);
+    await expect(recipient.getByRole("heading", { level: 1 })).toHaveText(`Copy of ${def.name}`);
+    await expectDrawn(recipient, def);
+    await signedIn.close();
+
+    expect(errors.filter((e) => /Content Security Policy|Refused/.test(e))).toEqual([]);
+  });
+}

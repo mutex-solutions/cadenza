@@ -149,8 +149,10 @@ func (w *world) publishChecked(t *testing.T) spec.SentCopy {
 		t.Fatalf("published: %+v", pub)
 	}
 	code, body := w.page(t, pub.Link, "")
+	// The only scripts are the page's own: its post data and the viewer.
+	scripts := strings.NewReplacer(`<script type="application/json" id="cz-post">`, "", `<script src="/viewer/viewer-page.js" defer>`, "").Replace(body)
 	if code != http.StatusOK || !strings.Contains(body, "Checkout redesign") || !strings.Contains(body, "Promo field") ||
-		strings.Contains(body, "<script") {
+		strings.Contains(scripts, "<script") {
 		t.Fatalf("public page %d: %s", code, body)
 	}
 	if report := `href="/report?url=` + url.QueryEscape(pub.Link) + `"`; !strings.Contains(body, report) {

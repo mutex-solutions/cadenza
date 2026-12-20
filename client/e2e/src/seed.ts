@@ -70,7 +70,7 @@ async function askToRead(machines: Record<MachineName, Machine>, key: keyof type
 }
 
 /** A built-in template's example data without its file slots (the seed attaches no files). */
-async function exampleData(template: string): Promise<Record<string, unknown>> {
+export async function exampleData(template: string): Promise<Record<string, unknown>> {
   const path = join(repoRoot, "internal", "template", "builtin", `${template}.json`);
   const def = JSON.parse(await readFile(path, "utf8")) as { slots: { name: string; block: string }[]; example: Record<string, unknown> };
   const fileSlots = new Set(def.slots.filter((s) => ["image", "video", "gallery", "file"].includes(s.block)).map((s) => s.name));

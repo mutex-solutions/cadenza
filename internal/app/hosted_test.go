@@ -163,6 +163,10 @@ func TestSplitServerSendsBrowsersToTheWebApp(t *testing.T) {
 	if res := do(t, http.MethodGet, srv.URL+"/healthz"); res.StatusCode != 200 {
 		t.Fatalf("healthz on a split server: %d", res.StatusCode)
 	}
+	// The /p/ and /s/ pages load the viewer from this server, not the web app's.
+	if res := do(t, http.MethodGet, srv.URL+"/viewer/viewer-page.js"); res.StatusCode == 302 {
+		t.Fatalf("the viewer on a split server is sent to %s", res.Header.Get("Location"))
+	}
 }
 
 func TestTakenDownContentAnswers451(t *testing.T) {

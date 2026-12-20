@@ -1,0 +1,379 @@
+package publicpage
+
+import (
+	"encoding/json"
+	"fmt"
+	"html"
+	"html/template"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// The page draws a template attachment twice: here, as plain HTML that
+// needs no script, and in the browser with the app's viewer
+// (/viewer/viewer.js), which replaces it. Every value is escaped here; the
+// only HTML kept is markdown this server rendered (sharing.Readable).
+
+// viewData is a template attachment's data (internal/template View).
+type viewData struct {
+	Template string `json:"template"`
+	Slots    []struct {
+		Name  string          `json:"name"`
+		Block string          `json:"block"`
+		Label string          `json:"label"`
+		Value json.RawMessage `json:"value"`
+	} `json:"slots"`
+}
+
+// markdownValue is a markdown field: its source and this server's HTML.
+type markdownValue struct {
+	MD   string `json:"md"`
+	HTML string `json:"html"`
+}
+
+// fileValue is a stored file a block points to.
+type fileValue struct {
+	SHA256 string `json:"sha256"`
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+}
+
+// slotsHTML draws a View's slots; base is the page's path, which serves
+// the copy's files under base/files/.
+func slotsHTML(raw json.RawMessage, base string) template.HTML {
+	var v viewData
+	if json.Unmarshal(raw, &v) != nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, s := range v.Slots {
+		label := s.Label
+		if label == "" {
+			label = s.Name
+		}
+		fmt.Fprintf(&b, `<div class="slot" data-block="%s"><h3>%s</h3>`, esc(s.Block), esc(label))
+		blockHTML(&b, s.Block, s.Value, base)
+		b.WriteString("</div>")
+	}
+	return template.HTML(b.String()) //nolint:gosec // every value escaped; markdown rendered and sanitized here
+}
+
+// drawer draws one block's value; base is the page's path.
+type drawer func(b *strings.Builder, raw json.RawMessage, base string)
+
+// drawers are the blocks the page draws, by kind; an unknown kind draws
+// nothing but its label.
+var drawers = map[string]drawer{
+	"text":      func(b *strings.Builder, raw json.RawMessage, _ string) { writeMarkdown(b, decode[markdownValue](raw)) },
+	"callout":   calloutHTML,
+	"list":      listHTML,
+	"checklist": checklistHTML,
+	"image":     fileBlock(true),
+	"video":     fileBlock(false),
+	"file":      fileBlock(false),
+	"webpage":   fileBlock(false),
+	"gallery":   galleryHTML,
+	"compare":   compareHTML,
+	"chart":     func(b *strings.Builder, raw json.RawMessage, _ string) { chartHTML(b, raw) },
+	"table":     tableHTML,
+	"metrics":   func(b *strings.Builder, raw json.RawMessage, _ string) { metricsHTML(b, raw) },
+	"code": func(b *strings.Builder, raw json.RawMessage, _ string) {
+		c := decode[struct{ Code, Filename string }](raw)
+		writeSource(b, c.Filename, c.Code)
+	},
+	"diff": func(b *strings.Builder, raw json.RawMessage, _ string) {
+		d := decode[struct{ Diff, Filename string }](raw)
+		writeSource(b, d.Filename, d.Diff)
+	},
+	"diagram": func(b *strings.Builder, raw json.RawMessage, _ string) {
+		writeSource(b, "", decode[struct{ Mermaid string }](raw).Mermaid)
+	},
+	"links":   linksHTML,
+	"choices": func(b *strings.Builder, raw json.RawMessage, _ string) { choicesHTML(b, raw) },
+}
+
+func blockHTML(b *strings.Builder, block string, raw json.RawMessage, base string) {
+	if draw, ok := drawers[block]; ok {
+		draw(b, raw, base)
+	}
+}
+
+// decode reads a block's value; a value of another shape reads as empty.
+func decode[T any](raw json.RawMessage) T {
+	var v T
+	_ = json.Unmarshal(raw, &v)
+	return v
+}
+
+func calloutHTML(b *strings.Builder, raw json.RawMessage, _ string) {
+	c := decode[struct {
+		Tone string        `json:"tone"`
+		Text markdownValue `json:"text"`
+	}](raw)
+	fmt.Fprintf(b, `<div class="callout tone-%s">`, esc(c.Tone))
+	writeMarkdown(b, c.Text)
+	b.WriteString("</div>")
+}
+
+func listHTML(b *strings.Builder, raw json.RawMessage, _ string) {
+	b.WriteString(`<ul class="list">`)
+	for _, it := range decode[[]markdownValue](raw) {
+		b.WriteString("<li>")
+		writeMarkdown(b, it)
+		b.WriteString("</li>")
+	}
+	b.WriteString("</ul>")
+}
+
+func checklistHTML(b *strings.Builder, raw json.RawMessage, _ string) {
+	b.WriteString(`<ul class="checklist">`)
+	for _, it := range decode[[]struct {
+		Text markdownValue `json:"text"`
+		Done bool          `json:"done"`
+	}](raw) {
+		mark := "☐"
+		if it.Done {
+			mark = "☑"
+		}
+		fmt.Fprintf(b, `<li data-done="%t"><span class="check" aria-hidden="true">%s</span>`, it.Done, mark)
+		writeMarkdown(b, it.Text)
+		b.WriteString("</li>")
+	}
+	b.WriteString("</ul>")
+}
+
+// fileBlock draws {"file": …}: an image in place, anything else as a link.
+func fileBlock(image bool) drawer {
+	return func(b *strings.Builder, raw json.RawMessage, base string) {
+		writeFile(b, decode[struct {
+			File fileValue `json:"file"`
+		}](raw).File, image, base)
+	}
+}
+
+func galleryHTML(b *strings.Builder, raw json.RawMessage, base string) {
+	for _, it := range decode[[]struct {
+		File    fileValue `json:"file"`
+		Caption string    `json:"caption"`
+	}](raw) {
+		b.WriteString("<figure>")
+		writeFile(b, it.File, true, base)
+		writeCaption(b, it.Caption)
+		b.WriteString("</figure>")
+	}
+}
+
+func compareHTML(b *strings.Builder, raw json.RawMessage, base string) {
+	type side struct {
+		File fileValue `json:"file"`
+	}
+	c := decode[struct {
+		Before  side   `json:"before"`
+		After   side   `json:"after"`
+		Caption string `json:"caption"`
+	}](raw)
+	b.WriteString(`<figure class="compare"><div>Before`)
+	writeFile(b, c.Before.File, true, base)
+	b.WriteString(`</div><div>After`)
+	writeFile(b, c.After.File, true, base)
+	b.WriteString("</div>")
+	writeCaption(b, c.Caption)
+	b.WriteString("</figure>")
+}
+
+func writeCaption(b *strings.Builder, caption string) {
+	if caption != "" {
+		fmt.Fprintf(b, "<figcaption>%s</figcaption>", esc(caption))
+	}
+}
+
+func tableHTML(b *strings.Builder, raw json.RawMessage, _ string) {
+	t := decode[struct {
+		Columns []string `json:"columns"`
+		Rows    [][]any  `json:"rows"`
+	}](raw)
+	writeTable(b, t.Columns, t.Rows)
+}
+
+func linksHTML(b *strings.Builder, raw json.RawMessage, _ string) {
+	b.WriteString(`<ul class="list">`)
+	for _, it := range decode[[]struct {
+		Title string `json:"title"`
+		URL   string `json:"url"`
+	}](raw) {
+		title := it.Title
+		if title == "" {
+			title = it.URL
+		}
+		if webLink(it.URL) {
+			fmt.Fprintf(b, `<li><a href="%s" rel="nofollow noopener noreferrer">%s</a></li>`, esc(it.URL), esc(title))
+		} else {
+			fmt.Fprintf(b, "<li>%s</li>", esc(title))
+		}
+	}
+	b.WriteString("</ul>")
+}
+
+func choicesHTML(b *strings.Builder, raw json.RawMessage) {
+	var items []struct {
+		Title string        `json:"title"`
+		Text  markdownValue `json:"text"`
+		Pros  []string      `json:"pros"`
+		Cons  []string      `json:"cons"`
+	}
+	_ = json.Unmarshal(raw, &items)
+	for _, it := range items {
+		fmt.Fprintf(b, `<div class="choice"><h4>%s</h4>`, esc(it.Title))
+		writeMarkdown(b, it.Text)
+		for _, pc := range []struct {
+			name  string
+			items []string
+		}{{"Pros", it.Pros}, {"Cons", it.Cons}} {
+			if len(pc.items) == 0 {
+				continue
+			}
+			fmt.Fprintf(b, `<p class="meta">%s</p><ul class="list">`, pc.name)
+			for _, s := range pc.items {
+				fmt.Fprintf(b, "<li>%s</li>", esc(s))
+			}
+			b.WriteString("</ul>")
+		}
+		b.WriteString("</div>")
+	}
+}
+
+// metricsHTML draws key numbers: label, value and unit, and the value before.
+func metricsHTML(b *strings.Builder, raw json.RawMessage) {
+	var items []struct {
+		Label  string `json:"label"`
+		Value  any    `json:"value"`
+		Before any    `json:"before"`
+		Unit   string `json:"unit"`
+	}
+	_ = json.Unmarshal(raw, &items)
+	b.WriteString(`<dl class="metrics">`)
+	for _, m := range items {
+		fmt.Fprintf(b, `<div class="metric"><dt>%s</dt><dd><span class="value">%s</span>`, esc(m.Label), esc(cell(m.Value)))
+		if m.Unit != "" {
+			fmt.Fprintf(b, ` <span class="unit">%s</span>`, esc(m.Unit))
+		}
+		if m.Before != nil {
+			fmt.Fprintf(b, ` <span class="before">was %s</span>`, esc(cell(m.Before)))
+		}
+		b.WriteString("</dd></div>")
+	}
+	b.WriteString("</dl>")
+}
+
+// chartHTML shows a chart's inline data as a table until the viewer draws it.
+func chartHTML(b *strings.Builder, raw json.RawMessage) {
+	var spec struct {
+		Title any `json:"title"`
+		Data  struct {
+			Values []map[string]any `json:"values"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(raw, &spec)
+	if t, ok := spec.Title.(string); ok && t != "" {
+		fmt.Fprintf(b, `<p class="meta">%s</p>`, esc(t))
+	}
+	var cols []string
+	seen := map[string]bool{}
+	for _, row := range spec.Data.Values {
+		for _, k := range sortedKeys(row) {
+			if !seen[k] {
+				seen[k] = true
+				cols = append(cols, k)
+			}
+		}
+	}
+	rows := make([][]any, 0, len(spec.Data.Values))
+	for _, row := range spec.Data.Values {
+		r := make([]any, len(cols))
+		for i, c := range cols {
+			r[i] = row[c]
+		}
+		rows = append(rows, r)
+	}
+	b.WriteString(`<div class="chart">`)
+	if len(rows) > 0 {
+		writeTable(b, cols, rows)
+	}
+	b.WriteString("</div>")
+}
+
+func writeTable(b *strings.Builder, cols []string, rows [][]any) {
+	b.WriteString(`<div class="table"><table><thead><tr>`)
+	for _, c := range cols {
+		fmt.Fprintf(b, "<th>%s</th>", esc(c))
+	}
+	b.WriteString("</tr></thead><tbody>")
+	for _, r := range rows {
+		b.WriteString("<tr>")
+		for _, c := range r {
+			fmt.Fprintf(b, "<td>%s</td>", esc(cell(c)))
+		}
+		b.WriteString("</tr>")
+	}
+	b.WriteString("</tbody></table></div>")
+}
+
+func writeSource(b *strings.Builder, name, text string) {
+	if name != "" {
+		fmt.Fprintf(b, `<p class="meta">%s</p>`, esc(name))
+	}
+	fmt.Fprintf(b, "<pre><code>%s</code></pre>", esc(text))
+}
+
+func writeFile(b *strings.Builder, f fileValue, image bool, base string) {
+	if f.SHA256 == "" {
+		return
+	}
+	href := base + "/files/" + url.PathEscape(f.SHA256)
+	if image {
+		fmt.Fprintf(b, `<img src="%s" alt="%s">`, esc(href), esc(f.Name))
+		return
+	}
+	fmt.Fprintf(b, `<p><a href="%s" rel="noopener">%s</a></p>`, esc(href), esc(f.Name))
+}
+
+// writeMarkdown writes the HTML this server rendered from the field's
+// markdown (sharing.Readable), never HTML from elsewhere.
+func writeMarkdown(b *strings.Builder, m markdownValue) {
+	fmt.Fprintf(b, `<div class="md">%s</div>`, m.HTML)
+}
+
+// cell is a table cell or metric value as text.
+func cell(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return x
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case bool:
+		return strconv.FormatBool(x)
+	}
+	out, _ := json.Marshal(v)
+	return string(out)
+}
+
+func webLink(u string) bool {
+	p, err := url.Parse(u)
+	return err == nil && (p.Scheme == "https" || p.Scheme == "http") && p.Host != ""
+}
+
+func esc(s string) string { return html.EscapeString(s) }
+
+// sortedKeys is m's keys in a stable order.
+func sortedKeys(m map[string]any) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}

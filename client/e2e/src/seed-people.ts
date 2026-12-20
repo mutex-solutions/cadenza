@@ -73,6 +73,16 @@ export async function startPeopleServer(): Promise<PeopleServer> {
  * then send the code the sink caught with the same browser's binding cookie.
  */
 async function signUp(url: string, sink: SmtpSink, handle: string, who: { name: string; email: string }): Promise<Client> {
+  return (await signUpPerson(url, sink, handle, who)).client;
+}
+
+/** signUp, with the web session token the browser holds as its cookie. */
+export async function signUpPerson(
+  url: string,
+  sink: SmtpSink,
+  handle: string,
+  who: { name: string; email: string },
+): Promise<{ client: Client; token: string }> {
   const asked = await fetch(`${url}/v1/auth/email`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -93,7 +103,7 @@ async function signUp(url: string, sink: SmtpSink, handle: string, who: { name: 
   const { token } = (await signedIn.json()) as { token: string };
   const client = createClient({ baseUrl: url, token: () => token });
   await client.call("people-set", { body: { handle, name: who.name } });
-  return client;
+  return { client, token };
 }
 
 /** Writes a canvas and sends it to you by handle. */
