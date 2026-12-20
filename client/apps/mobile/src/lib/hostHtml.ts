@@ -36,7 +36,7 @@ export interface HostOptions {
 }
 
 /** The reading type: the Text size scale and the font pair's families. */
-export interface HostType {
+interface HostType {
   scale: number;
   sans: string;
   mono: string;
