@@ -14,7 +14,7 @@ export function OwnLink({ link }: { link: string }) {
           <small>Only you can open it: it needs your sign-in, and your server must be reachable, like at home or on your VPN.</small>
         </span>
       </div>
-      <LinkRow link={link} autoFocus />
+      <LinkRow link={link} focusFirst />
     </div>
   );
 }

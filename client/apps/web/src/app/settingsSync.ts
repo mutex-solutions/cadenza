@@ -39,7 +39,7 @@ const changed = () => {
 };
 
 /** This browser's appearance as synced values. */
-export function appearanceValues(): Values {
+function appearanceValues(): Values {
   const l = currentLook();
   return { appearance: l.appearance, scheme: l.scheme, font: l.font, style: l.style, textSize: textSizePref.get() };
 }

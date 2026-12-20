@@ -160,6 +160,8 @@ func New(d Deps) *API {
 	maps.Copy(hs, a.legalHandlers())
 	maps.Copy(hs, a.linkHandlers())
 	maps.Copy(hs, a.sharingHandlers())
+	maps.Copy(hs, a.connectionHandlers())
+	maps.Copy(hs, a.syncHandlers())
 	maps.Copy(hs, a.hostKeyHandlers())
 	maps.Copy(hs, a.peopleHandlers())
 	for _, e := range spec.Endpoints {

@@ -2,13 +2,13 @@
 import { useState } from "react";
 import { copyText } from "../../app/clipboard.ts";
 
-export function LinkRow({ link, label = "Link", autoFocus }: { link: string; label?: string; autoFocus?: boolean }) {
+export function LinkRow({ link, label = "Link", focusFirst }: { link: string; label?: string; focusFirst?: boolean }) {
   const [copied, setCopied] = useState<boolean | null>(null);
   return (
     <>
       <div className="cz-linkrow">
         <input className="mono" readOnly value={link} aria-label={label} onFocus={(e) => e.currentTarget.select()} />
-        <button type="button" data-autofocus={autoFocus ? true : undefined} onClick={() => void copyText(link).then(setCopied)}>
+        <button type="button" data-autofocus={focusFirst ? true : undefined} onClick={() => void copyText(link).then(setCopied)}>
           {copied ? "Copied" : "Copy link"}
         </button>
       </div>

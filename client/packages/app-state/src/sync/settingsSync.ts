@@ -47,7 +47,7 @@ export async function syncCategory(client: Client, category: SyncCategory, local
 }
 
 /** mergeAnswer picks, from the source's merged settings, what to apply here. */
-export function mergeAnswer(merged: Record<string, { v: unknown; t: number }>, local: Values, stamps: Stamps): SyncResult {
+function mergeAnswer(merged: Record<string, { v: unknown; t: number }>, local: Values, stamps: Stamps): SyncResult {
   const apply: Values = {};
   const out = { ...stamps };
   for (const [k, m] of Object.entries(merged)) {

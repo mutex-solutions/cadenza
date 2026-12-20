@@ -10,7 +10,7 @@ import { Button, ErrorText, Icon, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 /** Cadenza Hosted's web address. */
-export const HOSTED_WEB_URL = "https://cadenza.mutex.solutions";
+const HOSTED_WEB_URL = "https://cadenza.mutex.solutions";
 
 export function ConnectSourceForm({
   onConnected,

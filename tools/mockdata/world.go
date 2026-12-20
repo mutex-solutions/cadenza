@@ -250,7 +250,7 @@ func worldNames() []string {
 // readWorld returns a world's JSON: a built-in name or a file path.
 func readWorld(nameOrPath string) ([]byte, error) {
 	if strings.ContainsAny(nameOrPath, `/\`) || strings.HasSuffix(nameOrPath, ".json") {
-		return os.ReadFile(filepath.Clean(nameOrPath))
+		return os.ReadFile(filepath.Clean(nameOrPath)) //nolint:gosec // a world file the developer named on the command line
 	}
 	b, err := embedded.ReadFile("worlds/" + nameOrPath + ".json")
 	if err != nil {

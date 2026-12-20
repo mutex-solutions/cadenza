@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
-import { mergeAnswer, parseSyncChoice, stampChanges, syncCategory } from "./settingsSync.ts";
+import { parseSyncChoice, stampChanges, syncCategory } from "./settingsSync.ts";
 
 describe("settings sync", () => {
   it("stamps only the keys that changed", () => {
@@ -10,11 +10,14 @@ describe("settings sync", () => {
     });
   });
 
-  it("applies only values newer than this client's", () => {
-    const out = mergeAnswer(
-      { theme: { v: "light", t: 20 }, font: { v: "mono", t: 5 } },
+  it("applies only values newer than this client's", async () => {
+    const call = vi.fn().mockResolvedValue({ settings: { theme: { v: "light", t: 20 }, font: { v: "mono", t: 5 } } });
+    const out = await syncCategory(
+      { call } as unknown as Client,
+      "appearance",
       { theme: "dark", font: "geist" },
       { theme: 10, font: 9 },
+      "web",
     );
     expect(out.apply).toEqual({ theme: "light" });
     expect(out.stamps).toEqual({ theme: 20, font: 9 });

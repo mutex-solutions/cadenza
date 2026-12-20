@@ -12,7 +12,7 @@ import { useServices } from "../../app/services.tsx";
 import { ConnectSourceForm } from "./ConnectSourceForm.tsx";
 
 /** Where a copy on this host lives, in one sentence. */
-export function whereLine(h: ShareHost): string {
+function whereLine(h: ShareHost): string {
   const host = hostOf(h.url);
   if (h.name === "This server") return `The copy is stored on this server (${host}). Anyone with the link can read it.`;
   return `The copy is stored on ${h.name} (${host}). Anyone with the link can read it; your server stays private.`;

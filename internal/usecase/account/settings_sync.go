@@ -55,9 +55,14 @@ func (s *Service) Synced(ctx context.Context, owner kernel.OwnerID, category str
 	if err != nil {
 		return nil, err
 	}
+	// A document that no longer parses starts over empty rather than
+	// blocking sync for good.
 	doc := SyncedDoc{}
-	if json.Unmarshal([]byte(raw), &doc) != nil {
-		return SyncedDoc{}, nil
+	if !json.Valid([]byte(raw)) {
+		return doc, nil
+	}
+	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		return SyncedDoc{}, kernel.Internal(err, "read synced settings")
 	}
 	return doc, nil
 }

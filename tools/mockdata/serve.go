@@ -131,7 +131,8 @@ func waitHealthy(ctx context.Context, url string, done chan error) error {
 func (t *throwaway) close() {
 	t.stop()
 	select {
-	case <-t.done:
+	case err := <-t.done:
+		_ = err // the server's own result; it is closing either way
 	case <-time.After(15 * time.Second):
 	}
 	_ = t.mail.close()

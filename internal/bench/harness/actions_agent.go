@@ -72,6 +72,7 @@ func agentAction(name, endpoint string, rate float64, call func(w *World, a agen
 
 func (w *World) askInput(threadID string) spec.AskInput {
 	return spec.AskInput{ThreadID: threadID, Text: "Which **option**?", Choices: []string{"a", "b"},
+		Why: "the next step depends on it", IfYes: "go on", IfNo: "stop",
 		RetryID: fmt.Sprintf("%s-q%d", w.run, w.seq.Add(1))}
 }
 

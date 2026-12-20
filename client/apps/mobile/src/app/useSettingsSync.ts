@@ -13,18 +13,18 @@ import { secureStore } from "../native/secureStore";
 import type { Appearance } from "../theme";
 import type { Sources } from "./useSources";
 
-export interface SyncedSource {
+interface SyncedSource {
   url: string;
   name: string;
 }
 
 /** The phone's appearance as synced values (the web uses the same names). */
-export function appearanceValues(appearance: Appearance, look: LookPrefs): Values {
+function appearanceValues(appearance: Appearance, look: LookPrefs): Values {
   return { appearance, style: look.style, scheme: look.scheme, font: look.font, textSize: look.textSize };
 }
 
 /** The phone's sources as one synced value: the whole list, newest wins. */
-export function sourcesValues(list: { url: string; name: string }[]): Values {
+function sourcesValues(list: { url: string; name: string }[]): Values {
   return { list: list.map((s) => ({ url: s.url, name: s.name })) };
 }
 
@@ -89,32 +89,10 @@ export function useSettingsSync(d: Deps): SettingsSync {
   }, [key, list]);
 
   const syncNow = useCallback(async () => {
-    const { sources } = deps.current;
     if (!choice.on) return;
-    const conn = Object.values(sources.conns).find((c) => c.source.url === choice.through && c.signedIn);
-    if (!conn) return;
     applying.current = true;
     try {
-      if (choice.categories.includes("appearance")) {
-        const cur = deps.current;
-        const out = await syncCategory(
-          conn.client,
-          "appearance",
-          appearanceValues(cur.appearance, cur.look),
-          stamps.current.appearance ?? {},
-          "phone",
-        );
-        const { appearance, ...look } = out.apply;
-        if (appearance === "auto" || appearance === "light" || appearance === "dark") cur.setAppearance(appearance);
-        if (Object.keys(look).length) cur.setLook(look as Partial<LookPrefs>);
-        stamps.current.appearance = out.stamps;
-      }
-      if (choice.categories.includes("sources")) {
-        const out = await syncCategory(conn.client, "sources", sourcesValues(sources.list ?? []), stamps.current.sources ?? {}, "phone");
-        const synced = (out.apply.list ?? []) as SyncedSource[];
-        for (const s of synced) await sources.addSignedOut(s.url, s.name);
-        stamps.current.sources = out.stamps;
-      }
+      stamps.current = await syncRound(choice, deps.current, stamps.current);
       await secureStore.setItemAsync(STORE_KEYS.settingsSyncStamps, JSON.stringify(stamps.current)).catch(() => undefined);
       setLast(Date.now());
     } finally {
@@ -138,4 +116,24 @@ export function useSettingsSync(d: Deps): SettingsSync {
     void secureStore.setItemAsync(STORE_KEYS.settingsSync, JSON.stringify(c)).catch(() => undefined);
   }, []);
   return useMemo(() => ({ choice, last, setChoice, syncNow }), [choice, last, setChoice, syncNow]);
+}
+
+/** syncRound syncs each chosen category through the chosen source, applies what's newer there, and returns the new stamps. */
+async function syncRound(choice: SyncChoice, d: Deps, stamps: AllStamps): Promise<AllStamps> {
+  const conn = Object.values(d.sources.conns).find((c) => c.source.url === choice.through && c.signedIn);
+  if (!conn) return stamps;
+  const out = { ...stamps };
+  if (choice.categories.includes("appearance")) {
+    const r = await syncCategory(conn.client, "appearance", appearanceValues(d.appearance, d.look), stamps.appearance ?? {}, "phone");
+    const { appearance, ...look } = r.apply;
+    if (appearance === "auto" || appearance === "light" || appearance === "dark") d.setAppearance(appearance);
+    if (Object.keys(look).length) d.setLook(look as Partial<LookPrefs>);
+    out.appearance = r.stamps;
+  }
+  if (choice.categories.includes("sources")) {
+    const r = await syncCategory(conn.client, "sources", sourcesValues(d.sources.list ?? []), stamps.sources ?? {}, "phone");
+    for (const src of (r.apply.list ?? []) as SyncedSource[]) await d.sources.addSignedOut(src.url, src.name);
+    out.sources = r.stamps;
+  }
+  return out;
 }
