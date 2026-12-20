@@ -8,7 +8,6 @@ export type Outcome = "sent" | "gone" | "failed";
 export type Send = (d: Delivery) => Promise<Outcome>;
 type Fetch = typeof fetch;
 
-/** Google service account fields the relay uses. */
 type ServiceAccount = { project_id: string; client_email: string; private_key: string; token_uri?: string };
 
 /** Fixed wording per kind; it never quotes anything an agent wrote. */
@@ -23,17 +22,11 @@ const WORDING: Record<Kind, { title: string; body: string }> = {
   test: { title: "Test notification from Cadenza", body: "Notifications are working." },
 };
 
-/** The notification wording for a kind, with a fixed fallback for an unknown one. */
 function wording(kind: Kind): { title: string; body: string } {
   return WORDING[kind] ?? { title: "Cadenza", body: "Open Cadenza to see it." };
 }
 
-/**
- * FCM HTTP v1: a high-priority message with the fixed wording for its kind,
- * shown by Android even when the app is in the background, plus data for the
- * app to fetch the details from the server. UNREGISTERED (404) or a bad token
- * (400) is "gone".
- */
+/** FCM HTTP v1, high priority so Android shows it in the background. 404 (UNREGISTERED) or 400 is "gone". */
 export function fcm(accountJSON: string, doFetch: Fetch, now: () => number, base = "https://fcm.googleapis.com"): Send {
   const account = JSON.parse(accountJSON) as ServiceAccount;
   let key: Promise<Signer> | undefined;
@@ -79,13 +72,11 @@ export function fcm(accountJSON: string, doFetch: Fetch, now: () => number, base
   };
 }
 
-/** APNs settings: the .p8 key, its id, the team and the app's bundle id. */
 export type APNsConfig = { key: string; keyId: string; teamId: string; topic: string; host?: string };
 
 /**
- * APNs: an alert with the fixed wording for the kind, never text from the
- * server; the tap data sits under "body", the key expo-notifications reads
- * into content.data. 410, or 400 BadDeviceToken, is "gone".
+ * APNs. The tap data sits under "body", the key expo-notifications reads into content.data.
+ * 410, or 400 BadDeviceToken, is "gone".
  */
 export function apns(cfg: APNsConfig, doFetch: Fetch, now: () => number): Send {
   let key: Promise<Signer> | undefined;

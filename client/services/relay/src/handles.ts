@@ -8,10 +8,8 @@ export type Platform = "fcm" | "apns";
 export const HANDLE_TTL_SECONDS = 90 * 24 * 60 * 60;
 
 /**
- * When handles first carried a lifetime (2026-12-16 00:00 UTC). Handles
- * sealed before then have no iat/exp; they are treated as issued then so they
- * keep working until the migration window ends, then expire so apps register
- * a fresh handle.
+ * When handles first carried a lifetime (2026-12-16 00:00 UTC). Older handles have no iat/exp and count as
+ * issued then, so they expire after one TTL and apps register a fresh handle.
  */
 const LEGACY_HANDLE_ISSUED_AT = 1797379200;
 

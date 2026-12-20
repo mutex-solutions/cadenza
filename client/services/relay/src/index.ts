@@ -1,7 +1,6 @@
-// The Cadenza push relay as a Cloudflare Worker. Self-hosted
-// servers reach the official iOS and Android apps through it without it
-// ever seeing content: it checks each server's signature, applies limits
-// and forwards a kind, an id and a count to Apple or Google.
+// The Cadenza push relay as a Cloudflare Worker. Self-hosted servers reach the official apps through it
+// without it ever seeing content: it checks each server's signature, applies limits and forwards a kind,
+// an id and a count to Apple or Google.
 import { handleKey } from "./handles.ts";
 import { handle, type Deps, type Limiter } from "./relay.ts";
 import { apns, fcm, type Send } from "./upstream.ts";
@@ -19,7 +18,6 @@ export type Env = {
   HANDLE_LIMIT: Limiter;
 };
 
-/** Builds the relay's dependencies from the environment. */
 export async function depsFrom(env: Env, doFetch: typeof fetch = fetch, now: () => number = Date.now): Promise<Deps> {
   const send: Deps["send"] = {};
   if (env.FCM_SERVICE_ACCOUNT) send.fcm = fcm(env.FCM_SERVICE_ACCOUNT, doFetch, now);
