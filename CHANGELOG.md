@@ -3,6 +3,22 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.2.10
+
+Polish from a walkthrough of the v0.2.9 guides. No breaking changes.
+
+### Added
+
+- `note`, a built-in template for text on its own. `cadenza post digest.md` with only text files posts a note
+  instead of refusing.
+
+### Fixed
+
+- Connecting a source checks the address: a private (LAN) address says so, a typo says it isn't a web address.
+- The startup banner shows the setup token until the server is set up.
+- CLI links built on `localhost` (no `CADENZA_PUBLIC_URL`) point at the address the CLI reached the server on.
+- Wording: Clients, CLIs, `cadenza upgrade`, and Settings → Server admin → Server for the mode.
+
 ## v0.2.9 (round 1 of real use)
 
 From the owner's first week of real use (notes in the context repo). **Breaking:** the API moved under `/api`;
