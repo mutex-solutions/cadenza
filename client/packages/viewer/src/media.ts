@@ -3,6 +3,7 @@ import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, whenVisible } from "./dom.ts";
 import { sandboxSrcdoc } from "./sandbox.ts";
 import { tableFile } from "./table-file.ts";
+import { textFile } from "./text-file.ts";
 import type { Ctx } from "./types.ts";
 
 /** Resolves a file's signed URL once it's near the screen; shows "unavailable" if that fails. */
@@ -155,12 +156,14 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
 export function plainFile(ctx: Ctx, f: FileRef): HTMLElement {
   switch (f.type) {
     case "image/webp":
+    case "image/jpeg":
+    case "image/png":
       return image(ctx, f, f.name);
     case "video/mp4":
       return video(ctx, f);
     case "text/html":
       return webpage(ctx, f, f.name);
     default:
-      return tableFile(ctx, f, fileCard(ctx, f));
+      return textFile(ctx, f, tableFile(ctx, f, fileCard(ctx, f)));
   }
 }

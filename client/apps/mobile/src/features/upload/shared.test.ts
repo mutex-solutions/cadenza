@@ -19,6 +19,21 @@ describe("sharedAction", () => {
     });
   });
 
+  it("marks shared photos to re-encode, so their GPS never leaves the phone (QA F5)", () => {
+    const out = sharedAction({
+      files: [
+        { fileName: "IMG_0003.jpeg", mimeType: "image/jpeg", path: "/tmp/IMG_0003.jpeg", size: 3_000_000 },
+        { fileName: "IMG_0004.HEIC", mimeType: "", path: "/tmp/IMG_0004.HEIC", size: null },
+        { fileName: "a.gif", mimeType: "image/gif", path: "/tmp/a.gif", size: 10 },
+      ],
+    });
+    expect(out.kind === "files" && out.files.map((f) => [f.name, !!f.photo])).toEqual([
+      ["IMG_0003.jpeg", true],
+      ["IMG_0004.HEIC", true],
+      ["a.gif", false],
+    ]);
+  });
+
   it("opens a shared link (Share → Cadenza on a link)", () => {
     expect(sharedAction({ webUrl: "https://cadenza.mutex.solutions/a/abcd1234" })).toEqual({
       kind: "link",

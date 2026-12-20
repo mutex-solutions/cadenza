@@ -1,4 +1,5 @@
 import { looksLikeLink } from "@cadenza/app-state";
+import { isPhotoFile } from "../../lib/photo";
 import { storedType, type PendingFile } from "./uploads";
 
 /** What Share → Cadenza sent (the parts of expo-share-intent's ShareIntent the app reads). */
@@ -21,6 +22,8 @@ export function sharedAction(s: Shared): SharedAction {
         name: f.fileName,
         type: storedType(f.mimeType),
         size: f.size ?? undefined,
+        // Photos from the Photos share sheet keep their GPS: they're re-encoded before upload.
+        ...(isPhotoFile(f.mimeType, f.fileName) ? { photo: true } : {}),
       })),
     };
   }

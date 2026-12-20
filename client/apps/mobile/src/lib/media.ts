@@ -1,6 +1,6 @@
 import type { UploadItem } from "@cadenza/app-transport";
 import { storedType, type PendingFile } from "../features/upload/uploads";
-import { preparePhoto, type PhotoDeps } from "./photo";
+import { cameraTitle, preparePhoto, preparePhotoFile, type PhotoDeps } from "./photo";
 
 /** A photo or video the camera took or the library picker returned (the parts of an expo-image-picker asset the app reads). */
 export interface PickedMedia {
@@ -17,6 +17,8 @@ export interface PickedMedia {
 export interface MediaUpload {
   files: PendingFile[];
   photos: UploadItem[];
+  /** The upload's title when a file name would say nothing (the camera's). */
+  title?: string;
 }
 
 /** A video's file name: its own, or "video-<time>-<n>" with the extension its type implies. */
@@ -45,4 +47,16 @@ export async function splitMedia(assets: PickedMedia[], deps: PhotoDeps, now: nu
     }
   }
   return { files, photos };
+}
+
+/** The title of what the camera took: "Photo, 20 Dec 14:05", or "Video, …" for a video. */
+export function cameraUploadTitle(m: MediaUpload, at: Date): string {
+  if (m.files.length && !m.photos.length) return cameraTitle("Video", at);
+  return cameraTitle(m.photos.length + m.files.length > 1 ? "Photos" : "Photo", at);
+}
+
+/** One picked or shared file as an upload item: a photo re-encoded without its metadata, anything else as it is. */
+export async function readPending(f: PendingFile, deps: PhotoDeps): Promise<UploadItem> {
+  if (f.photo) return preparePhotoFile(f, deps);
+  return { data: await deps.readBlob(f.uri), name: f.name, type: f.type };
 }

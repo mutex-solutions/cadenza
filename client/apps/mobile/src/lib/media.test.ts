@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { splitMedia } from "./media";
+import { cameraUploadTitle, splitMedia } from "./media";
 
 const deps = {
   toWebP: vi.fn(async (uri: string, width: number, height: number) => ({ uri: `${uri}.webp`, width, height })),
@@ -23,5 +23,12 @@ describe("splitMedia", () => {
       // A camera video in a QuickTime file is stored as plain bytes.
       { uri: "file:///c.MOV", name: "video-42-3.mov", type: "application/octet-stream", size: undefined },
     ]);
+  });
+
+  it("titles a camera upload by its time (QA F9)", () => {
+    const at = new Date(2026, 11, 20, 14, 5);
+    const photo = { data: new Blob(["x"]), name: "photo-1-1.webp", type: "image/webp" };
+    expect(cameraUploadTitle({ files: [], photos: [photo] }, at)).toBe("Photo, 20 Dec 14:05");
+    expect(cameraUploadTitle({ files: [{ uri: "u", name: "v.mov", type: "x" }], photos: [] }, at)).toBe("Video, 20 Dec 14:05");
   });
 });

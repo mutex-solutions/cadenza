@@ -30,6 +30,8 @@ import {
 export interface PendingUpload {
   files: PendingFile[];
   photos?: UploadItem[];
+  /** The title to use instead of the first file's name (a camera upload's "Photo, 20 Dec 14:05"). */
+  title?: string;
 }
 
 /** One row of the sheet: a file, why it can't go (if so), and how far it got. */
@@ -44,8 +46,8 @@ function rowsOf(p: PendingUpload | null): Row[] {
   if (!p) return [];
   const files: Row[] = p.files.map((f) => ({
     file: f,
-    // An unknown size (some shares) is left to the server to check.
-    problem: uploadProblem({ name: f.name, type: f.type, size: f.size ?? 1 }),
+    // An unknown size (some shares) is left to the server to check; a photo is checked after it shrinks to WebP.
+    problem: uploadProblem({ name: f.name, type: f.type, size: f.photo ? 1 : (f.size ?? 1) }),
     state: "waiting",
   }));
   const photos: Row[] = (p.photos ?? []).map((x) => ({
@@ -90,7 +92,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   useEffect(() => {
     const r = rowsOf(props.pending);
     setRows(r);
-    setTitle(uploadTitle(r.filter((x) => !x.problem).map((x) => x.file)));
+    setTitle(props.pending?.title ?? uploadTitle(r.filter((x) => !x.problem).map((x) => x.file)));
     setChoice("owner");
     setError("");
     retryId.current = uploadRetryId();
@@ -148,7 +150,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     setBusy(true);
     setError("");
     try {
-      const fallback = uploadTitle(ok.map((r) => r.file));
+      const fallback = props.pending?.title ?? uploadTitle(ok.map((r) => r.file));
       const out = await publishUpload(conn.client, refs, ok.length > 1 ? title.trim() || fallback : fallback, audience, retryId.current);
       if (!uploadAudienceApplied(out, audience)) {
         // An older server ignored the audience in the upload call: apply it now.
