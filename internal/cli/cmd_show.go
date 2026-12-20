@@ -132,14 +132,15 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInpu
 		data = redactJSON(data)
 		in.Attachments = append(in.Attachments, spec.Attachment{Template: name, Version: def.Version, Data: data})
 	}
+	var fileText string
 	for _, p := range filePaths {
 		pf := byPath[p]
 		switch {
 		case pf.Inline && pf.Source == media.SourceText:
-			if in.Summary != "" {
-				in.Summary += "\n\n"
+			if fileText != "" {
+				fileText += "\n\n"
 			}
-			in.Summary += pf.Text
+			fileText += pf.Text
 		case pf.Inline:
 			return in, nil, cleanup, kernel.Invalid("%s is a %s source, which needs a template", p, pf.Source).
 				WithFix("put it in a template slot: diagrams use {\"mermaid\": \"…\"}, charts take the Vega-Lite spec; e.g. the plan or data-report template")
@@ -150,6 +151,21 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInpu
 			}
 			in.Attachments = append(in.Attachments, spec.Attachment{File: &ref})
 			hashes = append(hashes, ref.SHA256)
+		}
+	}
+	if fileText != "" {
+		if len(in.Attachments) == 0 {
+			// Text on its own is a note: the whole text, not a summary.
+			data, err := json.Marshal(map[string]string{"body": fileText})
+			if err != nil {
+				return in, nil, cleanup, err
+			}
+			in.Attachments = append(in.Attachments, spec.Attachment{Template: "note", Version: template.BuiltinVersion, Data: data})
+		} else {
+			if in.Summary != "" {
+				in.Summary += "\n\n"
+			}
+			in.Summary += fileText
 		}
 	}
 	if len([]rune(in.Summary)) > spec.MaxSummary {

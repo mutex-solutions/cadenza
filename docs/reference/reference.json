@@ -253,7 +253,7 @@
     {
       "name": "hosts",
       "usage": "hosts",
-      "summary": "Share hosts; whether agents may publish there.",
+      "summary": "Where public copies can go (Sharing); whether agents may publish there.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -311,7 +311,7 @@
     {
       "name": "login",
       "usage": "login \u003cserver-url\u003e [--no-browser]",
-      "summary": "Pair this machine with a Cadenza server (once per machine).",
+      "summary": "Pair this computer's CLI with a Cadenza server (once per computer).",
       "agent": false,
       "flags": [
         {
@@ -3706,6 +3706,19 @@
           "name": "outcomes",
           "block": "text",
           "required": false
+        }
+      ]
+    },
+    {
+      "name": "note",
+      "use_for": "Text on its own: a digest, notes, a write-up in Markdown.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "body",
+          "block": "text",
+          "required": true
         }
       ]
     }

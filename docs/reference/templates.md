@@ -32,6 +32,7 @@ Fill a template with `cadenza post --title <title> --template <name> --data <jso
 | [`release-notes`](#release-notes) | A version shipped. |
 | [`code`](#code) | Showing source files or snippets inline, as code blocks. |
 | [`decision`](#decision) | A question on its own: what you want to do, why, and what happens on each answer. |
+| [`note`](#note) | Text on its own: a digest, notes, a write-up in Markdown. |
 
 ### ui-change
 
@@ -829,6 +830,22 @@ Example `--data`:
   "if_yes": "I delete the file and re-run the suite.",
   "if_no": "I leave it and mark it skipped.",
   "outcomes": "Approve: delete and rerun. Ask for changes: keep it, skipped."
+}
+```
+
+### note
+
+Text on its own: a digest, notes, a write-up in Markdown.
+
+| Slot | Block | Required | What goes in it |
+|---|---|---|---|
+| `body` | `text` | yes | The text, in Markdown |
+
+Example `--data`:
+
+```json
+{
+  "body": "## Daily news · 2026-12-21\n\n- **Go 1.27 RC1** is out: range-over-func iterators in the standard library.\n- **Cloudflare** cut Workers cold starts in half.\n\nFull links below each item."
 }
 ```
 

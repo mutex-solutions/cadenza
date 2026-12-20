@@ -310,6 +310,18 @@ func TestShowPlainFilesAndTextSummary(t *testing.T) {
 	}
 }
 
+func TestShowTextAloneIsANote(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	w.writeFile("digest.md", []byte("## Daily news\n\n- One thing happened."))
+	show := w.mustRun("post", "--title", "Daily news", "digest.md")
+	v, _ := w.Library.ThreadView(context.Background(), w.owner, show["thread"].(string))
+	p := v.Posts[0]
+	if len(p.Attachments) != 1 || p.Attachments[0].Template != "note" || p.SummaryHTML != "" {
+		t.Fatalf("post %+v", p)
+	}
+}
+
 func TestShowErrorsGiveFixes(t *testing.T) {
 	w := newWorld(t)
 	w.login()
@@ -340,7 +352,7 @@ func TestTemplatesAndCustomTemplate(t *testing.T) {
 	w := newWorld(t)
 	w.login()
 	list := w.mustRun("templates")["templates"].([]any)
-	if len(list) != 17 {
+	if len(list) != 18 {
 		t.Fatalf("templates %d", len(list))
 	}
 	if info := w.mustRun("templates", "bug-fix"); info["guide"] == "" {
