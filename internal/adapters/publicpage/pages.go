@@ -24,18 +24,40 @@ var pageHTML string
 
 var page = template.Must(template.New("page").Parse(pageHTML))
 
-// style is the pages' only CSS, allowed by its hash.
-const style = `body{margin:0;font:1rem/1.55 system-ui,sans-serif;color:#1d1d1f;background:#fbfbf9}` +
+// style is the pages' only CSS, allowed by its hash. Its colours are the
+// app's default scheme (Cadenza, light and dark), set as the --cz-*
+// variables the viewer reads, so a copy reads as it does in the app; the
+// rest styles the script-free drawing the viewer replaces.
+const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c0c0e;--text2:#45454b;--muted:#6a6a72;` +
+	`--line:#dcdcdf;--surface:#f2f2f3;--link:#4c30db;--good:#1b6e3f;--bad:#b3261e;--warn:#8a5700;` +
+	`--mono:ui-monospace,SFMono-Regular,Consolas,monospace}` +
+	`@media (prefers-color-scheme:dark){:root{--bg:#09090b;--sheet:#111114;--ink:#e9e9ee;--text2:#a6a6b0;--muted:#8a8a95;` +
+	`--line:#2e2e33;--surface:#1a1a1e;--link:#b6a8ff;--good:#59c48b;--bad:#f2766e;--warn:#e3a84e}}` +
+	`body{margin:0;font:1rem/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);` +
+	`--cz-bg:var(--sheet);--cz-surface:var(--surface);--cz-line:var(--line);--cz-text:var(--ink);--cz-muted:var(--muted);` +
+	`--cz-accent:var(--link);--cz-good:var(--good);--cz-bad:var(--bad);--cz-warn:var(--warn);--cz-mono:var(--mono)}` +
 	`main{max-width:46rem;margin:0 auto;padding:2rem 1.25rem 4rem}h1{font-size:1.6rem;line-height:1.25;margin:.25rem 0}` +
-	`h2{font-size:1rem;margin:1.5rem 0 .25rem}.by,.meta{color:#6b6b70;font-size:.875rem;margin:0}` +
-	`img{max-width:100%;height:auto;border:1px solid #e3e3e0;border-radius:.375rem}a{color:#2456c7}` +
-	`pre,code{font:.875rem ui-monospace,monospace}form{display:grid;gap:.625rem;max-width:23.75rem;margin-top:1.25rem}` +
+	`h2{font-size:1rem;margin:1.5rem 0 .25rem}h3{font-size:.95rem;margin:0 0 .6rem}h4{margin:.5rem 0 .25rem}` +
+	`.by,.meta{color:var(--muted);font-size:.875rem;margin:0}header{margin-bottom:1.25rem}` +
+	`.summary{color:var(--text2);margin:0 0 1.5rem}` +
+	`img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:.5rem}a{color:var(--link)}` +
+	`pre,code{font:.85rem/1.5 var(--mono)}pre{background:var(--surface);border:1px solid var(--line);border-radius:.6rem;` +
+	`padding:.75rem;overflow:auto;white-space:pre}.part,.slot{margin:0 0 1.75rem}` +
+	`.callout{background:var(--surface);border-radius:.6rem;padding:.75rem .9rem}.tone-success{color:var(--good)}` +
+	`.tone-warning{color:var(--warn)}.tone-danger{color:var(--bad)}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}` +
+	`.checklist{list-style:none;padding:0}.checklist li{display:flex;gap:.5rem}` +
+	`.metrics{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.75rem;margin:0}` +
+	`.metric{border:1px solid var(--line);border-radius:.6rem;padding:.6rem .75rem;background:var(--sheet)}` +
+	`.metric dt{font-size:.8rem;color:var(--muted)}.metric dd{margin:0}.metric .value{font:600 1.25rem var(--mono)}` +
+	`.metric .unit,.metric .before{color:var(--muted);font-size:.8rem}` +
+	`.table{overflow-x:auto;border:1px solid var(--line);border-radius:.6rem}table{border-collapse:collapse;width:100%;` +
+	`font:.8rem/1.5 var(--mono)}th,td{padding:.5rem .75rem;border-bottom:1px solid var(--line);text-align:left}` +
+	`th{background:var(--surface);color:var(--muted);font-weight:500}figure{margin:0 0 .75rem}figcaption{color:var(--muted);font-size:.85rem}` +
+	`.choice{border:1px solid var(--line);border-radius:.6rem;padding:.6rem .9rem;margin:0 0 .75rem}` +
+	`form{display:grid;gap:.625rem;max-width:23.75rem;margin-top:1.25rem}` +
 	`form>div{width:100%}button{min-height:2.875rem;border:0;border-radius:.625rem;padding:0 1.125rem;` +
-	`font:600 .9375rem system-ui,sans-serif;background:#0c0c0e;color:#fff;cursor:pointer}` +
-	`footer{margin-top:3rem;font-size:.875rem}footer a{color:#6b6b70}` +
-	`@media (prefers-color-scheme:dark){body{color:#ececec;background:#151516}.by,.meta{color:#a0a0a6}a{color:#7ea6ff}` +
-	`button{background:#e9e9ee;color:#09090b}` +
-	`footer a{color:#a0a0a6}}`
+	`font:600 .9375rem system-ui,sans-serif;background:var(--ink);color:var(--bg);cursor:pointer}` +
+	`footer{margin-top:3rem;font-size:.875rem}footer a{color:var(--muted)}`
 
 // referrerPolicy keeps the Origin header on the pages' own form posts and
 // sends no referrer anywhere else; page.html's meta tag says the same.
@@ -91,7 +113,10 @@ type Pages struct {
 	// humanCSP is csp with Cloudflare Turnstile's script and frame allowed,
 	// for the one form that shows its widget.
 	humanCSP string
-	mux      *http.ServeMux
+	// copyCSP is the policy of a copy's page: the app's viewer script
+	// (/viewer/viewer-page.js), its injected styles and the copy's files.
+	copyCSP string
+	mux     *http.ServeMux
 	// invites limits invite sign-ups per client address, before any email
 	// or human check is attempted.
 	invites *rateLimit
@@ -108,7 +133,11 @@ func New(d Deps) *Pages {
 	sum := sha256.Sum256([]byte(style))
 	base := "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; img-src 'self' " +
 		strings.Join(d.FileOrigins, " ") + "; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-	p := &Pages{d: d, mux: http.NewServeMux(), csp: base, invites: newRateLimit(invitesPerMinute), views: newRateLimit(viewsPerMinute),
+	files := strings.Join(d.FileOrigins, " ")
+	copyCSP := "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: " + files +
+		"; media-src 'self' blob: " + files + "; connect-src 'self' " + files + "; frame-src 'self' blob: data:; font-src 'self' data:; " +
+		"form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+	p := &Pages{d: d, mux: http.NewServeMux(), csp: base, copyCSP: copyCSP, invites: newRateLimit(invitesPerMinute), views: newRateLimit(viewsPerMinute),
 		humanCSP: base + "; script-src " + turnstileOrigin + "; frame-src " + turnstileOrigin + "; connect-src " + turnstileOrigin}
 	p.mux.HandleFunc("GET /p/{slug}", p.public)
 	p.mux.HandleFunc("GET /p/{slug}/files/{sha}", p.publicFile)

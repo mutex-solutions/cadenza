@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -109,12 +110,15 @@ func (s *Service) keyCopy(ctx context.Context, k *sharingdomain.HostKey, id stri
 	return c, nil
 }
 
-// files are the files a copy refers to.
+// copyFiles are the files a copy refers to: attached ones and those its
+// filled templates point to.
 func copyFiles(c CopyContent) []media.FileRef {
 	var out []media.FileRef
 	for _, a := range c.Post.Attachments {
 		if a.File != nil {
 			out = append(out, *a.File)
+		} else if len(a.Data) > 0 {
+			out = append(out, template.ViewFiles(a.Data)...)
 		}
 	}
 	return out

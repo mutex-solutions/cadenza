@@ -138,6 +138,8 @@ func assemble(p parts) *Server {
 	mux.Handle("GET /metrics", &metrics{s: s, token: cfg.MetricsToken, requests: requests, streams: api.Streams, version: string(p.Version)})
 	if cfg.Split() {
 		mux.Handle("/", toWebApp(cfg.Hosted.WebURL))
+		// The /p/ and /s/ pages draw with the viewer from this server.
+		mux.Handle("GET /viewer/", webapp.Handler())
 	} else {
 		mux.Handle("/", webapp.Handler())
 	}

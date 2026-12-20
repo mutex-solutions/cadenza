@@ -1,0 +1,85 @@
+package publicpage
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/template"
+)
+
+// Each block kind draws its values without script: what a reader must see
+// is there, and nothing from the data is left unescaped.
+func TestSlotsDrawEveryBlock(t *testing.T) {
+	file := `{"sha256":"ab12","name":"shot.webp","type":"image/webp","size":3}`
+	cases := []struct {
+		block, value string
+		want         []string
+	}{
+		{"text", `{"md":"Hi","html":"<p>Hi <strong>there</strong></p>"}`, []string{`<div class="md"><p>Hi <strong>there</strong></p></div>`}},
+		{"callout", `{"tone":"warning","text":{"md":"Careful","html":"<p>Careful</p>"}}`, []string{`class="callout tone-warning"`, "<p>Careful</p>"}},
+		{"checklist", `[{"text":{"md":"a","html":"<p>Write tests</p>"},"done":true},{"text":{"md":"b","html":"<p>Ship</p>"}}]`,
+			[]string{`data-done="true"`, "☑", "Write tests", `data-done="false"`, "☐", "Ship"}},
+		{"list", `[{"md":"One","html":"<p>One</p>"},{"md":"Two","html":"<p>Two</p>"}]`, []string{"<li><div class=\"md\"><p>One</p>", "<p>Two</p>"}},
+		{"image", `{"file":` + file + `}`, []string{`<img src="/p/s/files/ab12" alt="shot.webp">`}},
+		{"gallery", `[{"file":` + file + `,"caption":"Home"}]`, []string{`<img src="/p/s/files/ab12"`, "<figcaption>Home</figcaption>"}},
+		{"compare", `{"before":{"file":` + file + `},"after":{"file":{"sha256":"cd34","name":"after.webp"}},"caption":"Promo"}`,
+			[]string{"/p/s/files/ab12", "/p/s/files/cd34", "Promo"}},
+		{"video", `{"file":{"sha256":"vv","name":"demo.mp4","type":"video/mp4"}}`, []string{`href="/p/s/files/vv"`, "demo.mp4"}},
+		{"chart", `{"title":"Weekly signups","mark":"bar","data":{"values":[{"week":"W1","signups":120},{"week":"W2","signups":180}]}}`,
+			[]string{"Weekly signups", "<th>signups</th>", "<th>week</th>", "<td>180</td>", "<td>W2</td>"}},
+		{"table", `{"columns":["Region","Revenue"],"rows":[["EU",1250.5],["US",true]]}`,
+			[]string{"<th>Region</th>", "<td>EU</td>", "<td>1250.5</td>", "<td>true</td>"}},
+		{"metrics", `[{"label":"p95 latency","value":120,"before":340,"unit":"ms","good":"down"}]`,
+			[]string{"<dt>p95 latency</dt>", `<span class="value">120</span>`, `<span class="unit">ms</span>`, "was 340"}},
+		{"code", `{"language":"go","code":"if a < b {}","filename":"main.go"}`, []string{"main.go", "<pre><code>if a &lt; b {}</code></pre>"}},
+		{"diff", `{"diff":"-old\n+new","filename":"x.go"}`, []string{"x.go", "-old\n+new"}},
+		{"diagram", `{"mermaid":"graph TD; A-->B"}`, []string{"graph TD; A--&gt;B"}},
+		{"file", `{"file":{"sha256":"ff","name":"report.pdf"}}`, []string{`<a href="/p/s/files/ff" rel="noopener">report.pdf</a>`}},
+		{"webpage", `{"file":{"sha256":"ww","name":"demo.html"}}`, []string{`href="/p/s/files/ww"`, "demo.html"}},
+		{"links", `[{"title":"Go spec","url":"https://go.dev/ref/spec"},{"title":"Bad","url":"javascript:alert(1)"}]`,
+			[]string{`<a href="https://go.dev/ref/spec" rel="nofollow noopener noreferrer">Go spec</a>`, "<li>Bad</li>"}},
+		{"choices", `[{"title":"River","text":{"md":"x","html":"<p>Postgres queue</p>"},"pros":["one database"],"cons":["new"]}]`,
+			[]string{"<h4>River</h4>", "<p>Postgres queue</p>", "Pros", "<li>one database</li>", "Cons", "<li>new</li>"}},
+	}
+	covered := map[string]bool{}
+	for _, c := range cases {
+		covered[c.block] = true
+		raw := fmt.Sprintf(`{"template":"t","slots":[{"name":"s","block":%q,"label":"Slot <b>","value":%s}]}`, c.block, c.value)
+		got := string(slotsHTML(json.RawMessage(raw), "/p/s"))
+		if !strings.Contains(got, `<h3>Slot &lt;b&gt;</h3>`) || !strings.Contains(got, fmt.Sprintf(`data-block="%s"`, c.block)) {
+			t.Errorf("%s: label or block missing: %s", c.block, got)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: want %q in %s", c.block, w, got)
+			}
+		}
+		if strings.Contains(got, "javascript:") {
+			t.Errorf("%s: a script link: %s", c.block, got)
+		}
+	}
+	for _, b := range template.Blocks() {
+		if !covered[string(b)] {
+			t.Errorf("block %q has no case", b)
+		}
+	}
+}
+
+// Plain-text values from the data are escaped wherever they appear.
+func TestSlotsEscapeValues(t *testing.T) {
+	evil := `<img src=x onerror=alert(1)>`
+	q, _ := json.Marshal(evil)
+	raw := fmt.Sprintf(`{"slots":[{"name":"a","block":"table","label":"T","value":{"columns":[%[1]s],"rows":[[%[1]s]]}},`+
+		`{"name":"b","block":"metrics","label":"M","value":[{"label":%[1]s,"value":%[1]s,"unit":%[1]s}]},`+
+		`{"name":"c","block":"code","label":"C","value":{"code":%[1]s,"filename":%[1]s}},`+
+		`{"name":"d","block":"callout","label":"D","value":{"tone":"\"><script>","text":{"md":"","html":""}}}]}`, q)
+	got := string(slotsHTML(json.RawMessage(raw), "/p/s"))
+	if strings.Contains(got, "<img") || strings.Contains(got, "<script") || !strings.Contains(got, "&lt;img src=x onerror=alert(1)&gt;") {
+		t.Fatalf("unescaped: %s", got)
+	}
+	if slotsHTML(json.RawMessage(`not json`), "/p/s") != "" {
+		t.Fatal("data that isn't a view drew something")
+	}
+}

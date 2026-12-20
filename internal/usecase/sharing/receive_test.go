@@ -2,6 +2,7 @@ package sharing_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -67,5 +68,34 @@ func TestReceiveWithAHostKey(t *testing.T) {
 	must(t, err)
 	if got.Content.Post.Attachments[1].Data != nil || got.Origin.Source != "https://home.test" {
 		t.Fatalf("another server's template data is left out of the viewer: %+v", got.Content.Post.Attachments)
+	}
+}
+
+// Files a copy's templates point to are stored with it, like attached
+// ones: one that wasn't uploaded refuses the copy, and an uploaded one is
+// served on its page.
+func TestReceiveKeepsTemplateFiles(t *testing.T) {
+	f := setup(t)
+	out, err := f.Sharing.AddHostKey(ctx, f.ana, "Home")
+	must(t, err)
+	k, err := f.Sharing.AuthenticateHostKey(ctx, out.Key)
+	must(t, err)
+	withImage := func(ref media.FileRef) sharing.IncomingCopy {
+		in := incoming(sharingdomain.AudiencePublic, "", f.file)
+		b, _ := json.Marshal(ref)
+		in.Content.Post.Attachments = []library.AttachmentView{{Index: 0, Template: "ui-change",
+			Data: json.RawMessage(`{"template":"ui-change","slots":[{"name":"after","block":"image","label":"After","value":{"file":` + string(b) + `}}]}`)}}
+		return in
+	}
+	missing := media.FileRef{SHA256: strings.Repeat("e", 64), Size: 3, Type: media.TypeWebP, Name: "gone.webp"}
+	if _, err := f.Sharing.Receive(ctx, k, withImage(missing)); err == nil {
+		t.Fatal("a copy whose template file was never uploaded was kept")
+	}
+	pub, err := f.Sharing.Receive(ctx, k, withImage(f.file))
+	must(t, err)
+	c, err := f.Sharing.PublicCopy(ctx, slugOf(pub.Link))
+	must(t, err)
+	if _, err := f.Sharing.CopyFile(ctx, c, f.file.SHA256); err != nil {
+		t.Fatalf("the template's file on its page: %v", err)
 	}
 }
