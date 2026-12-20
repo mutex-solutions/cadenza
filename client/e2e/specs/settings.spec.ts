@@ -31,7 +31,7 @@ guideCase("v6-follow", "Follow the level", ["artifact", "canvas"], async ({ app 
   await app.moreMenu("Who can read this");
   await app.choose(app.dialog("Who can read this").getByRole("radio", { name: /Follow the level/ }));
   await app.page.keyboard.press("Escape");
-  await expect(app.artifact).toContainText("Same machine (the level)");
+  await expect(app.artifact).toContainText("Same machine (your default)");
 });
 
 guideCase("v6-notify", "Notification settings", ["settings", "notifyPrefs"], async ({ app, page }) => {
