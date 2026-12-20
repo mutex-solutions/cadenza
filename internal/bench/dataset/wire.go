@@ -30,7 +30,6 @@ type Store interface {
 // few minutes per artifact from here.
 var start = time.Date(2026, 1, 5, 8, 0, 0, 0, time.UTC)
 
-// services are the real services the generator drives.
 type services struct {
 	clock   *kernel.FakeClock
 	access  *access.Service

@@ -29,7 +29,6 @@ func snapshot(c *Client, counter *sqlcount.Counter) counts {
 	return counts{goroutines: runtime.NumGoroutine(), conns: counter.OpenConns()}
 }
 
-// settled reports whether now is back to normal compared with base.
 func settled(base, now counts) bool {
 	return now.goroutines <= base.goroutines+goroutineSlack && now.conns <= max(base.conns, idleConnsAllowed)
 }
@@ -50,7 +49,6 @@ func settle(c *Client, counter *sqlcount.Counter, base counts) (counts, bool) {
 	}
 }
 
-// heapMB is the live heap after a full collection.
 func heapMB() float64 {
 	runtime.GC()
 	var ms runtime.MemStats

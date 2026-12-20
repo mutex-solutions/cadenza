@@ -10,7 +10,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 )
 
-// columnTypes returns what database/sql reports about a query's columns.
 func columnTypes(t *testing.T, db *sql.DB) []*sql.ColumnType {
 	t.Helper()
 	rows, err := db.Query(`SELECT 7 AS n, 'x' AS s`)

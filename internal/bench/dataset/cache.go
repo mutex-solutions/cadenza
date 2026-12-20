@@ -14,7 +14,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 )
 
-// File names inside one cached data set.
 const (
 	dbFile       = "cadenza.db"
 	manifestFile = "manifest.json"

@@ -49,8 +49,8 @@ var Actions = map[string]Latency{
 	// Admins' numbers: counts and sums over every artifact and file.
 	"usage":    ms(5, 10, 20),
 	"accounts": ms(10, 20, 40),
-	// POST /api/v1/uploads signs the upload and records the grant: about 1.2 ms
-	// since the upload proof (v0.2), so 1 ms left no room for CI noise.
+	// POST /api/v1/uploads signs the upload and records the grant: about 1.2 ms,
+	// so 1 ms leaves no room for CI noise.
 	"upload":        ms(2, 4, 10),
 	"responses-ack": ms(1, 3, 8),
 	// Who can read what. An agent's reads pay for the permission check (one
@@ -110,14 +110,11 @@ var Actions = map[string]Latency{
 // checkpoints), so its writes take a few milliseconds more.
 var EngineFactor = map[string]float64{"sqlite": 1, "postgres": 2.5}
 
-// Health limits.
 const (
-	// MaxStartup is server start on the standard library: open, migrate, wire.
+	// MaxStartup is server start on the standard library.
 	MaxStartup = time.Second
-	// MaxBinaryBytes is the cadenza-server binary as `make build` makes it:
-	// accounts, SSO, passkeys, sharing, notifications and the Postgres store
-	// took v0.2 from 40 MB to about 43 MB; 48 MB leaves headroom for one
-	// more feature round before the budget is revisited.
+	// MaxBinaryBytes is the cadenza-server binary as `make build` makes it
+	// (about 43 MB), with headroom before the budget is revisited.
 	MaxBinaryBytes = 48 << 20
 	// MaxImageBytes is the container image.
 	MaxImageBytes = 60 << 20

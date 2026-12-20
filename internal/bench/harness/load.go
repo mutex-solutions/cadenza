@@ -8,7 +8,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/bench/result"
 )
 
-// Capacity search settings.
 const (
 	minStepRPS     = 50
 	maxStepRPS     = 50000
@@ -94,7 +93,6 @@ func holdRate(ctx context.Context, w *World, m []Action, rate float64, d time.Du
 	return s
 }
 
-// alive reports whether the server still answers its health check.
 func alive(ctx context.Context, w *World) bool {
 	req, err := http.NewRequestWithContext(ctx, "GET", w.c.base+"/healthz", nil)
 	if err != nil {

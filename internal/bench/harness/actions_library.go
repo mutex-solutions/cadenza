@@ -19,10 +19,9 @@ const (
 // words, a prefix, two words, an agent and a machine.
 var librarySearches = []string{"checkout", "migr", "fix login", "claude", "vm-07", "search index"}
 
-// libraryActions are the owner's library in pages. They are out
-// of the background mix (rate 0) while the web app still loads the whole
-// list through "library"; the web app's switch (build step 7) moves the
-// owner's browsing rate to library-page.
+// libraryActions are the owner's library in pages. They stay out of the
+// background mix (rate 0) while the web app loads the whole list through
+// "library".
 func libraryActions() []Action {
 	return []Action{
 		// The first page: 50 rows and every count, as the library opens.

@@ -88,7 +88,6 @@ func exactUpperTail(ranks []int, k, observed int) float64 {
 // corrected for ties and for continuity.
 func normalUpperTail(ranks []int, n1, n2, observed int) float64 {
 	n := float64(n1 + n2)
-	// Back to ordinary ranks.
 	w := float64(observed) / 2
 	mean := float64(n2) * (n + 1) / 2
 	counts := map[int]int{}

@@ -123,8 +123,7 @@ func TestComparisonCatchesAnInjectedSlowAction(t *testing.T) {
 // is caught by the soak; the same soak without it is not. The short soak runs
 // at a low rate and judges against a wide limit: a shared CI machine's heap
 // noise over a couple of seconds can look like a few KB per request, so the
-// old 512 B budget made this test depend on the machine's load rather than
-// on the leak (issue #67).
+// 512 B budget would make this test depend on the machine's load.
 func TestSoakCatchesAnInjectedLeak(t *testing.T) {
 	const leakBudget = 64 << 10
 	o := smallOptions(t)
@@ -185,7 +184,6 @@ func TestLoadTestFindsTheLastStepWithinBudget(t *testing.T) {
 	}
 }
 
-// stepCounter counts logged load steps (one line each).
 type stepCounter struct{ n *int }
 
 func (s stepCounter) Write(p []byte) (int, error) {

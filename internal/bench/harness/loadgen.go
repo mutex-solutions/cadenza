@@ -11,7 +11,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/bench/stats"
 )
 
-// Load generator limits.
 const (
 	tick        = time.Millisecond
 	maxInFlight = 2048 // more requests than this waiting means overload; the rest are dropped
@@ -122,7 +121,6 @@ func (l *openLoop) record(name string, took time.Duration, err error) {
 	l.done.Add(1)
 }
 
-// summary returns latency per action and over all requests.
 func (l *openLoop) summary() (map[string]stats.Summary, stats.Summary) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -135,14 +133,12 @@ func (l *openLoop) summary() (map[string]stats.Summary, stats.Summary) {
 	return per, stats.Summarize(all)
 }
 
-// counts returns completed, failed and dropped requests.
 func (l *openLoop) counts() (done, errors, dropped int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return int(l.done.Load()), l.errors, l.dropped
 }
 
-// mix returns the actions in the expected load.
 func mix(actions []Action) []Action {
 	var out []Action
 	for _, a := range actions {
