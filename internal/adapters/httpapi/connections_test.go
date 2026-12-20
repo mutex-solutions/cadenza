@@ -78,3 +78,23 @@ func TestPublicLinkOnThisServer(t *testing.T) {
 		t.Fatalf("a Local server must refuse: %d", code)
 	}
 }
+
+// Wrong connection codes are limited (security review P0-1): guessing someone
+// else's waiting code is refused long before it could succeed.
+func TestConnectionCodesCannotBeGuessed(t *testing.T) {
+	w := newWorld(t)
+	limited := false
+	for i := 0; i < 40 && !limited; i++ {
+		code, _ := w.host.call(t, "POST", "/api/v1/connections/approve", w.ana, spec.ConnectionCodeInput{Code: "ZZZ-ZZZ"}, nil)
+		switch code {
+		case 404:
+		case 429:
+			limited = true
+		default:
+			t.Fatalf("wrong code answered %d", code)
+		}
+	}
+	if !limited {
+		t.Fatal("40 wrong codes in a row were never limited")
+	}
+}

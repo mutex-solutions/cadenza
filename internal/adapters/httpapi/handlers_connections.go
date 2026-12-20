@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -47,8 +48,12 @@ func (a *API) connectionHandlers() map[string]handler {
 			out, err := sh.PollConnection(r.Context(), r.PathValue("id"), in.Secret)
 			return respond(w)(spec.ConnectionPoll{Status: out.Status, Token: out.Token, Account: out.Account}, err)
 		},
-		"connection-pending": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+		"connection-pending": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			if err := a.limitConnCodes(r, p); err != nil {
+				return err
+			}
 			out, err := sh.PendingConnectionByCode(r.Context(), r.PathValue("code"))
+			a.connCodeResult(r, p, err)
 			return respond(w)(spec.PendingConnection{Name: out.Name, From: out.From, Created: out.Created.UnixMilli(),
 				Expires: out.Expires.UnixMilli()}, err)
 		},
@@ -57,15 +62,24 @@ func (a *API) connectionHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
+			if err := a.limitConnCodes(r, p); err != nil {
+				return err
+			}
 			name, err := sh.ApproveConnection(r.Context(), p.Owner, "", in.Code)
+			a.connCodeResult(r, p, err)
 			return respond(w)(spec.ConnectionApproved{Name: name}, err)
 		},
-		"connection-deny": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+		"connection-deny": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.ConnectionCodeInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, sh.DenyConnection(r.Context(), in.Code))
+			if err := a.limitConnCodes(r, p); err != nil {
+				return err
+			}
+			err := sh.DenyConnection(r.Context(), in.Code)
+			a.connCodeResult(r, p, err)
+			return done(w, err)
 		},
 	}
 }
@@ -115,4 +129,26 @@ func syncedToSpec(d account.SyncedDoc) spec.SyncedSettings {
 		out.Settings[k] = spec.SyncedSetting(v)
 	}
 	return out
+}
+
+// limitConnCodes caps wrong connection codes per address and per account
+// (review P0-1): codes are short, so guessing one must stay hopeless.
+func (a *API) limitConnCodes(r *http.Request, p *accessdomain.Principal) error {
+	if err := a.limitCodes(r); err != nil {
+		return err
+	}
+	key := "conn-codes#" + string(p.Owner)
+	if a.limiter.under(key, codesPerMinute) {
+		return nil
+	}
+	return a.limiter.refuse(key)
+}
+
+// connCodeResult counts a code that matched nothing.
+func (a *API) connCodeResult(r *http.Request, p *accessdomain.Principal, err error) {
+	if !kernel.Is(err, kernel.KindNotFound) {
+		return
+	}
+	a.codeFailed(r)
+	a.limiter.allow("conn-codes#"+string(p.Owner), codesPerMinute)
 }

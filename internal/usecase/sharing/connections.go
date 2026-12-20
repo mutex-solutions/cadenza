@@ -24,6 +24,8 @@ const (
 	ConnConnected = "connected"
 	ConnDenied    = "denied"
 	ConnExpired   = "expired"
+	// connApproving is a request being confirmed right now; polls see pending.
+	connApproving = "approving"
 )
 
 // connRequest is a request B holds for A.
@@ -114,6 +116,9 @@ func (s *Service) PollConnection(_ context.Context, id, secret string) (Connecti
 		r.status = ConnExpired
 	}
 	out := ConnectionPollOutput{Status: r.status}
+	if r.status == connApproving {
+		out.Status = ConnPending
+	}
 	if r.status == ConnConnected && !r.claimed {
 		out.Token, out.Account, r.claimed, r.token = r.token, r.account, true, ""
 	}
@@ -158,14 +163,23 @@ func (s *Service) ApproveConnection(ctx context.Context, owner kernel.OwnerID, a
 	if err != nil {
 		return "", err
 	}
-	key, err := s.AddHostKey(ctx, owner, r.name)
-	if err != nil {
-		return "", err
-	}
+	// Claim the request before minting, so two approvals make one key.
 	c := s.conns()
 	c.mu.Lock()
-	r.status, r.owner, r.token, r.account = ConnConnected, owner, key.Key, account
+	if r.status != ConnPending {
+		c.mu.Unlock()
+		return "", kernel.NotFound("no server is waiting with code %s", code)
+	}
+	r.status = connApproving
 	c.mu.Unlock()
+	key, err := s.AddHostKey(ctx, owner, r.name)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err != nil {
+		r.status = ConnPending
+		return "", err
+	}
+	r.status, r.owner, r.token, r.account = ConnConnected, owner, key.Key, account
 	return r.name, nil
 }
 
@@ -226,17 +240,19 @@ func (s *Service) ConnectionStatus(ctx context.Context, owner kernel.OwnerID, id
 	c := s.conns()
 	c.mu.Lock()
 	st, ok := c.starts[id]
-	c.mu.Unlock()
 	if !ok || st.owner != string(owner) {
+		c.mu.Unlock()
 		return StartConnectionOutput{}, kernel.NotFound("no connection %s", id).WithFix("start connecting again")
 	}
-	if st.status != ConnPending {
-		return st.view(), nil
-	}
-	if s.d.Clock.Now().After(st.expires) {
+	if st.status == ConnPending && s.d.Clock.Now().After(st.expires) {
 		st.status = ConnExpired
-		return st.view(), nil
 	}
+	if st.status != ConnPending {
+		v := st.view()
+		c.mu.Unlock()
+		return v, nil
+	}
+	c.mu.Unlock()
 	poll, err := s.d.Connector.PollConnection(ctx, st.apiURL, st.requestID, st.secret)
 	if err != nil {
 		return StartConnectionOutput{}, err
@@ -250,10 +266,16 @@ func (s *Service) ConnectionStatus(ctx context.Context, owner kernel.OwnerID, id
 		if _, err := s.SetHost(ctx, owner, h.ID, ShareHostSettings{Publishes: ptr(true)}); err != nil {
 			return StartConnectionOutput{}, err
 		}
+		c.mu.Lock()
 		st.status, st.hostID = ConnConnected, h.ID
+		c.mu.Unlock()
 	case ConnDenied, ConnExpired:
+		c.mu.Lock()
 		st.status = poll.Status
+		c.mu.Unlock()
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return st.view(), nil
 }
 
