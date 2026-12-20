@@ -61,7 +61,7 @@ guideCase("lib-groupby", "Group by and From agents", ["library"], async ({ app, 
   await page.reload();
   await expect(app.groupBy).toHaveAccessibleName(/None/);
   await app.groupBy.click();
-  await app.menu.getByRole("menuitemradio", { name: "Machine" }).click();
+  await app.menu.getByRole("menuitemradio", { name: "Computer" }).click();
 });
 
 guideCase("lib-order", "Groups stay in place", ["library"], async ({ app, page }) => {
@@ -93,7 +93,7 @@ guideCase("lib-rowmenu", "A menu on each row", ["library"], async ({ app, page }
   await expect(app.toast(/Starred/)).toBeVisible();
   await app.undo();
   await app.row(/Checkout tests/, app.sidebar).click({ button: "right" });
-  await expect(app.menu.getByRole("menuitem", { name: "Copy id" })).toBeVisible();
+  await expect(app.menu.getByRole("menuitem", { name: "Copy id for agents" })).toBeVisible();
   await expect(app.menu.getByRole("menuitem", { name: "Delete" })).toBeHidden();
   await page.keyboard.press("Escape");
   await app.row(/Checkout tests/, app.sidebar).focus();

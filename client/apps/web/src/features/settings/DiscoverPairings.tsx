@@ -11,7 +11,7 @@ const PENDING_POLL_MS = 2000;
 const PENDING_LIST_MAX = 50;
 
 function pairingLabel(p: PendingPairing): string {
-  return p.name || p.hostname || "Machine";
+  return p.name || p.hostname || "Computer";
 }
 
 function duplicateLabels(pending: readonly PendingPairing[]): string[] {
