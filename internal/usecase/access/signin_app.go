@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -121,20 +122,74 @@ func (s *Signin) webAppOrigin(u *url.URL) (string, bool) {
 	if u == nil || u.User != nil || u.Fragment != "" || u.Host == "" || u.Opaque != "" {
 		return "", false
 	}
-	if base, err := url.Parse(s.d.BaseURL); err != nil || strings.EqualFold(u.Host, base.Host) {
+	o, ok := canonicalOrigin(u)
+	if !ok {
 		return "", false
 	}
-	switch u.Scheme {
+	for _, own := range []string{s.d.BaseURL, s.d.WebURL} {
+		if b, err := url.Parse(own); err == nil && b.Host != "" && sameOrigin(o, b) {
+			return "", false
+		}
+	}
+	switch o.scheme {
 	case "https":
 	case "http":
-		if h := u.Hostname(); h != "localhost" && h != "127.0.0.1" && h != "::1" {
+		if !loopbackHost(o.host) {
 			return "", false
 		}
 	default:
 		return "", false
 	}
-	return u.Scheme + "://" + strings.ToLower(u.Host), true
+	return o.String(), true
 }
+
+// origin is a browser origin in its canonical form: lowercase scheme and
+// host, no trailing dot, and no port when it is the scheme's default, as
+// a browser's Origin header has it (review of #205).
+type origin struct{ scheme, host, port string }
+
+func (o origin) String() string {
+	h := o.host
+	if strings.Contains(h, ":") {
+		h = "[" + h + "]"
+	}
+	if o.port != "" {
+		h += ":" + o.port
+	}
+	return o.scheme + "://" + h
+}
+
+// canonicalOrigin is u's origin; false for an empty or invalid port.
+func canonicalOrigin(u *url.URL) (origin, bool) {
+	o := origin{scheme: strings.ToLower(u.Scheme), host: strings.TrimSuffix(strings.ToLower(u.Hostname()), "."), port: u.Port()}
+	if o.host == "" || strings.HasSuffix(u.Host, ":") {
+		return origin{}, false
+	}
+	if o.port != "" {
+		n, err := strconv.Atoi(o.port)
+		if err != nil || n <= 0 || n > 65535 {
+			return origin{}, false
+		}
+		o.port = strconv.Itoa(n)
+	}
+	if (o.scheme == "https" && o.port == "443") || (o.scheme == "http" && o.port == "80") {
+		o.port = ""
+	}
+	return o, true
+}
+
+// sameOrigin reports whether o is base's origin, counting every loopback
+// name for the same port as one (localhost, 127.0.0.1 and ::1 reach the
+// same server).
+func sameOrigin(o origin, base *url.URL) bool {
+	b, ok := canonicalOrigin(base)
+	if !ok || b.scheme != o.scheme || b.port != o.port {
+		return false
+	}
+	return b.host == o.host || (loopbackHost(b.host) && loopbackHost(o.host))
+}
+
+func loopbackHost(h string) bool { return h == "localhost" || h == "127.0.0.1" || h == "::1" }
 
 // appLinkPath is the one web path that hands a sign-in back to the app. Any
 // other path on this server (a signed file link, for example) could run

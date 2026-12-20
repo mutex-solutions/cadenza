@@ -44,7 +44,13 @@ func tokenOnly(r *http.Request) bool {
 	case "/v1/auth/app/token", "/v1/version":
 		return true
 	}
-	return r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, diskblob.PathPrefix)
+	// Signed files: their URL's signature is the credential, for reading and
+	// for the upload a web app with several servers makes (never a cookie).
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodPut:
+		return strings.HasPrefix(r.URL.Path, diskblob.PathPrefix)
+	}
+	return false
 }
 
 // tokenHeaders are the request headers a web app calling with a token may

@@ -118,3 +118,37 @@ func TestDeleteMemberRules(t *testing.T) {
 		}
 	}
 }
+
+// The deletion re-checks the actor inside its transaction: an admin demoted
+// since can't finish it. A deletion is logged with it, and the invites the
+// deleted admin sent stop working (review of #207).
+func TestDeletionRechecksTheActorAndClosesItsInvites(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	admin, _ := e.Member(t, "ana@example.com", account.RoleAdmin)
+	m1, _ := e.Member(t, "mai@example.com", account.RoleMember)
+	m2, _ := e.Member(t, "bao@example.com", account.RoleMember)
+	_, err := e.Accounts.Invite(ctx, admin, account.InviteInput{Email: "new@example.com"})
+	must(t, err)
+	must(t, e.Accounts.DeleteMember(ctx, admin, m1, "mai@example.com"))
+	must(t, e.Accounts.SetRole(ctx, owner, admin, account.RoleMember))
+	wantKind(t, e.Accounts.DeleteMember(ctx, admin, m2, "bao@example.com"), kernel.KindForbidden, "a demoted admin")
+	wantKind(t, e.Accounts.DeleteMember(ctx, owner, m1, "mai@example.com"), kernel.KindNotFound, "a second deletion")
+	log, err := e.Accounts.AdminLog(ctx)
+	must(t, err)
+	deletes := 0
+	for _, a := range log.Items {
+		if a.Action == "delete" {
+			deletes++
+		}
+	}
+	if deletes != 1 {
+		t.Fatalf("%d deletions logged, want 1: %+v", deletes, log.Items)
+	}
+	must(t, e.Accounts.DeleteMember(ctx, owner, admin, "ana@example.com"))
+	inv, err := e.Accounts.Invites(ctx)
+	must(t, err)
+	if len(inv.Invites) != 0 {
+		t.Fatalf("the deleted admin's invites stay: %+v", inv.Invites)
+	}
+}

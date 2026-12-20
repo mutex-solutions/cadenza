@@ -67,6 +67,8 @@ type Signin struct {
 	graces    *refreshGraces
 	refreshMu sync.Mutex
 	out       *outbox
+	// appJoins caps open sign-ups the phone app's requests start.
+	appJoins appSignups
 	// onSignUp runs once an open sign-up made an account (OnSignUp).
 	onSignUp func(ctx context.Context, id kernel.OwnerID) error
 }

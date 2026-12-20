@@ -250,8 +250,7 @@ func (a *API) stillSignedIn(ctx context.Context, token string) bool {
 	if token == "" || a.d.Access == nil {
 		return false
 	}
-	_, err := a.d.Access.Authenticate(ctx, token)
-	return err == nil
+	return a.d.Access.StillSignedIn(ctx, token) == nil
 }
 
 // sse writes server-sent events, each with a fresh write deadline.

@@ -96,12 +96,23 @@ func (s *Signin) addressee(ctx context.Context, a *emailAttempt) error {
 		}
 		a.deliver, a.data = unclaimed, emailLinkData{ClaimOwner: unclaimed}
 	case acct == nil && s.SignupOpen() && st.Allows(MethodEmail, AccountMember):
-		ready, err := s.joinable(ctx)
-		if err != nil {
-			return err
-		}
-		a.deliver, a.data = ready, emailLinkData{SignUp: ready}
+		return s.signUpAddressee(ctx, a)
 	}
+	return nil
+}
+
+// signUpAddressee decides whether a new address on an open server gets a
+// sign-up code: once the server has its owner, and for the phone app's
+// requests within the hour's cap (AppSignupsPerHour).
+func (s *Signin) signUpAddressee(ctx context.Context, a *emailAttempt) error {
+	ready, err := s.joinable(ctx)
+	if err != nil {
+		return err
+	}
+	if ready && a.app {
+		ready = s.appJoins.allow(s.d.Clock.Now())
+	}
+	a.deliver, a.data = ready, emailLinkData{SignUp: ready}
 	return nil
 }
 

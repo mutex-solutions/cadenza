@@ -209,6 +209,12 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 		"https:///cb",
 		"cadenza://elsewhere",
 		"cadenza://signin/extra",
+		// This server's own origin spelled another way (review of #205).
+		"https://cadenza.test:443/blob/x",
+		"https://cadenza.test:/blob/x",
+		"https://cadenza.test./blob/x",
+		"https://CADENZA.test:0443/blob/x",
+		"https://app.example.com:99999/cb",
 	} {
 		_, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: challenge, Redirect: redirect})
 		wantKind(t, err, kernel.KindInvalid)
@@ -266,6 +272,16 @@ func TestWebAppCodeWorksOnlyFromItsOrigin(t *testing.T) {
 	tok, err := e.sg.AppToken(ctx, from("https://app.example.com"), in)
 	if err != nil || tok.AccessToken == "" {
 		t.Fatalf("from its origin: %v", err)
+	}
+	// An explicit default port is the same origin the browser sends without it.
+	out, err = e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"),
+		Redirect: "https://app.example.com:443/sources/callback"})
+	must(t, err)
+	u, _ = url.Parse(out.URL)
+	ported := in
+	ported.Code = u.Query().Get("code")
+	if tok, err := e.sg.AppToken(ctx, from("https://app.example.com"), ported); err != nil || tok.AccessToken == "" {
+		t.Fatalf("a :443 callback redeemed from its portless origin: %v", err)
 	}
 	if _, err := e.sg.AppToken(ctx, from("https://app.example.com"), in); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatalf("a code works once: %v", err)
@@ -394,4 +410,22 @@ func TestConcurrentRefreshReplayGetsSameTokens(t *testing.T) {
 	if k := e.logKinds(t); slices.Contains(k, access.LogTokenReuse) {
 		t.Fatalf("a concurrent retry must not be logged as reuse: %v", k)
 	}
+}
+
+// A sign-in handed to an app is only as fresh as the browser sign-in it came
+// from: an old browser session can't mint a "fresh" app session to pass the
+// step-up before deleting an account (review of #207, P0).
+func TestHandedOffSignInIsAsOldAsItsBrowser(t *testing.T) {
+	e := newSigninEnv(t)
+	must(t, e.sg.RecentSignIn(ctx, e.owner))
+	e.Clock.Advance(11 * time.Minute)
+	wantKind(t, e.sg.RecentSignIn(ctx, e.owner), kernel.KindForbidden)
+	verifier := kernel.NewSecret("")
+	code, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge(verifier), Redirect: "cadenza://signin"})
+	must(t, err)
+	u, _ := url.Parse(code.URL)
+	out, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantCode, Code: u.Query().Get("code"), Verifier: verifier, DeviceName: "Pixel"})
+	must(t, err)
+	app := e.auth(t, out.AccessToken)
+	wantKind(t, e.sg.RecentSignIn(ctx, app), kernel.KindForbidden)
 }
