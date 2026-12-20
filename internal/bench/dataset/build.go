@@ -82,7 +82,7 @@ func (b *builder) setupOwner(ctx context.Context) error {
 // pairMachine pairs machine i the way `cadenza login` does and starts its
 // agent sessions.
 func (b *builder) pairMachine(ctx context.Context, i int) error {
-	name := fmt.Sprintf("vm-%02d", i+1)
+	name := MachineName(i)
 	start, err := b.s.access.PairStart(ctx, name, access.PairOrigin{Private: true, Addr: "192.168.1.20"})
 	if err != nil {
 		return err
@@ -171,3 +171,6 @@ func (b *builder) artifact(ctx context.Context, i int) error {
 	}
 	return b.finish(ctx, a, first.ThreadID, posts[len(posts)-1])
 }
+
+// MachineName is the name of machine i (from 0) in every library.
+func MachineName(i int) string { return fmt.Sprintf("vm-%02d", i+1) }

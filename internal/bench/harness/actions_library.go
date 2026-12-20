@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 
+	"github.com/mutex-solutions/cadenza/internal/bench/dataset"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -16,8 +17,15 @@ const (
 )
 
 // librarySearches are what the owner types into the search box: title
-// words, a prefix, two words, an agent and a machine.
-var librarySearches = []string{"checkout", "migr", "fix login", "claude", "vm-07", "search index"}
+// words, a prefix, two words, an agent and a machine. Each one finds rows in
+// the small library of the query-growth check as in the large one: a search
+// that finds nothing skips reading the rows' facts, two statements fewer,
+// which would read as queries growing with the library.
+var librarySearches = []string{"checkout", "migr", "fix login", "claude", dataset.MachineName(searchedMachine), "search index"}
+
+// searchedMachine is the machine searched for: every library has at least
+// two (dataset.Shape.Scaled).
+const searchedMachine = 1
 
 // libraryActions are the owner's library in pages. They stay out of the
 // background mix (rate 0) while the web app loads the whole list through
