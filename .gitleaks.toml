@@ -14,6 +14,10 @@ regexes = [
   # relay's test vector, made from the fixed test seed 0x01 * 32. Public keys
   # are not secrets; the generic rule only sees a long value named "key".
   '''iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w''',
+  # tools/mockdata (commit e89ea813): a made-up Web Push subscription "auth"
+  # for a mock device whose endpoint the server never calls. Now built at
+  # run time; this keeps the old commit from failing the history scan.
+  '''tBHItJI5svbpez7KI4CCXg''',
 ]
 # Test files are scanned too. Synthetic keys in tests are split across string
 # concatenations so the rules never see them whole.
