@@ -88,7 +88,14 @@ jobs:
           tag=""
           if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ]; then tag="${RELEASE_TAG}"; fi
           if [ -z "$tag" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then tag="${GITHUB_REF_NAME}"; fi
-          if [ -n "$tag" ]; then name="${tag#v}"; else name="0.0.0-dev.${GITHUB_RUN_NUMBER}"; fi
+          if [ -n "$tag" ]; then
+            name="${tag#v}"
+          else
+            # A build between releases is named after the last release: 0.2.8-dev.35.
+            last=$(git ls-remote --tags --refs "https://github.com/${GITHUB_REPOSITORY}.git" 'v*' | sed 's#.*refs/tags/v##' \
+              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+            name="${last:-0.0.0}-dev.${GITHUB_RUN_NUMBER}"
+          fi
           echo "CADENZA_VERSION_CODE=$code" >> "$GITHUB_ENV"
           echo "CADENZA_VERSION_NAME=$name" >> "$GITHUB_ENV"
           echo "Building $name ($code)"
