@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, createClient, fillPath } from "./client.ts";
+import { ApiError, createClient, errorFromResponse, fillPath } from "./client.ts";
 import { fakeFetch } from "./test/fakes.ts";
 
 describe("fillPath", () => {
@@ -177,5 +177,20 @@ describe("createClient", () => {
   it("returns undefined for an empty body", async () => {
     const c = createClient({ fetch: (async () => new Response("", { status: 200 })) as typeof fetch });
     await expect(c.call("logout")).resolves.toBeUndefined();
+  });
+});
+
+describe("errorFromResponse", () => {
+  it("says a Cadenza server without the /api paths is older than the app", async () => {
+    const res = new Response("404 page not found", { status: 404, headers: { "Cadenza-Server-Version": "0.2.8" } });
+    const err = await errorFromResponse(res);
+    expect(err.kind).toBe("server_outdated");
+    expect(err.message).toBe("this server runs an older Cadenza (v0.2.8)");
+    expect(err.fix).toBe("update the server to use this app");
+  });
+
+  it("keeps a bare 404 from something that isn't Cadenza", async () => {
+    const err = await errorFromResponse(new Response("nope", { status: 404 }));
+    expect(err.kind).toBe("http");
   });
 });

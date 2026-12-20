@@ -160,6 +160,13 @@ export async function errorFromResponse(res: globalThis.Response): Promise<ApiEr
     const secs = wait ?? 60;
     return new ApiError("rate_limited", "too many attempts", 429, `try again in ${secs} s`, undefined, secs);
   }
+  const version = res.headers.get("Cadenza-Server-Version");
+  if (res.status === 404 && version) {
+    // A Cadenza server that doesn't know the /api paths is older than this
+    // app (v0.2.9 moved the API under /api): say so instead of a bare 404.
+    const v = /^\d/.test(version) ? ` (v${version})` : "";
+    return new ApiError("server_outdated", `this server runs an older Cadenza${v}`, 404, "update the server to use this app");
+  }
   return new ApiError(res.status === 401 ? "unauthorized" : "http", `The server answered ${res.status}`, res.status);
 }
 
