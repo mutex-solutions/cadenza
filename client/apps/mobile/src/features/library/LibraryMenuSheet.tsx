@@ -132,7 +132,7 @@ export function LibraryMenuSheet(props: {
         </CellGroup>
       )}
       <CellGroup>
-        {props.onPair ? <SheetItem icon="plus" label="Pair a machine" onPress={run(props.onPair)} testID="menu-pair" /> : null}
+        {props.onPair ? <SheetItem icon="plus" label="Pair a CLI" onPress={run(props.onPair)} testID="menu-pair" /> : null}
         <SheetItem icon="gear" label="Settings" onPress={run(props.onSettings)} testID="menu-settings" />
         {props.sidebar ? (
           <SheetItem icon="panel" label={props.sidebar.shown ? "Hide sidebar" : "Show sidebar"} onPress={run(props.sidebar.toggle)} />

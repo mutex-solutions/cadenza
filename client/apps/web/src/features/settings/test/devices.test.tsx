@@ -19,19 +19,19 @@ function localRoutes(over: Routes = {}): Routes {
   });
 }
 
-describe("Settings → Your devices", () => {
+describe("Settings → Phones and browsers", () => {
   it("is hidden in Public mode", async () => {
     const { services } = makeServices(settingsRoutes({ "GET /api/v1/version": version("public") }));
     renderWith(<SettingsPage params={{}} />, services);
     expect(await screen.findByText("1.2.3 · API 1")).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Your devices" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Phones and browsers" })).toBeNull();
   });
 
   it("lists approved devices and removes one", async () => {
     let removed = false;
     const { services } = makeServices(localRoutes({ "DELETE /api/v1/trusted-devices/td_1": () => ((removed = true), {}) }));
     renderWith(<SettingsPage params={{}} />, services);
-    const devices = await screen.findByRole("region", { name: "Your devices" });
+    const devices = await screen.findByRole("region", { name: "Phones and browsers" });
     expect(await within(devices).findByText("Galaxy Z Fold 8")).toBeTruthy();
     fireEvent.click(within(devices).getByRole("button", { name: "Remove Galaxy Z Fold 8" }));
     await waitFor(() => expect(removed).toBe(true));
@@ -47,7 +47,7 @@ describe("Settings → Your devices", () => {
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
-    const section = await screen.findByRole("region", { name: "Your devices" });
+    const section = await screen.findByRole("region", { name: "Phones and browsers" });
     expect(await within(section).findByText("Devices down.")).toBeTruthy();
     expect(within(section).queryByText("No devices yet.")).toBeNull();
     fail = false;

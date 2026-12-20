@@ -5,7 +5,7 @@ import { MachineDialog } from "./MachineDialog.tsx";
 import type { Say } from "./Notice.tsx";
 import { PairDialog } from "./PairDialog.tsx";
 
-/** Settings → Machines: each paired machine opens its sessions; Pair a machine adds one. */
+/** Settings → Clients → CLIs: each paired CLI's computer opens its sessions; Pair a CLI adds one. */
 export function MachinesSection({
   store,
   state,
@@ -23,9 +23,9 @@ export function MachinesSection({
   const open = state.machines.find((m) => m.id === openId);
   return (
     <section className="set-section" aria-labelledby="set-machines">
-      <h2 id="set-machines" className="set-lbl">
-        Machines
-      </h2>
+      <h3 id="set-machines" className="set-lbl">
+        CLIs
+      </h3>
       <ul className="set-cells">
         {state.machines.map((m) => (
           <li key={m.id}>
@@ -51,7 +51,7 @@ export function MachinesSection({
         <li>
           <button type="button" className="set-cell set-add" onClick={() => setPairing(true)}>
             <Icon name="plus" size={18} />
-            Pair a machine
+            Pair a CLI
           </button>
         </li>
       </ul>

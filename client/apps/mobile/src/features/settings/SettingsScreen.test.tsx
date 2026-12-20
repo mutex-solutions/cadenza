@@ -78,7 +78,7 @@ describe("SettingsScreen", () => {
     await render(<SettingsScreen />, { wrapper: Wrapper });
     expect(screen.getByText("Notifications for cz.local")).toBeTruthy();
     expect(screen.getByText("Muted requests for cz.local")).toBeTruthy();
-    expect(screen.getByText("Your devices")).toBeTruthy();
+    expect(screen.getByText("Clients: phones and browsers")).toBeTruthy();
   });
 
   it("names each signed-in source when there are several, and skips signed-out ones", async () => {
@@ -88,7 +88,7 @@ describe("SettingsScreen", () => {
     expect(screen.getByText("Notifications · Home for cz.local")).toBeTruthy();
     expect(screen.getByText("Notifications · Work for cadenza.work.example")).toBeTruthy();
     expect(screen.getByText("Muted requests · Work for cadenza.work.example")).toBeTruthy();
-    expect(screen.getByText("Your devices · Work")).toBeTruthy();
+    expect(screen.getByText("Clients: phones and browsers · Work")).toBeTruthy();
     expect(screen.queryByText(/Notifications · Other/)).toBeNull();
   });
 });

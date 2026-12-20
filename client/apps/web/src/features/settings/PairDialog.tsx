@@ -27,7 +27,7 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
     void pair.run(code, name);
   };
   return (
-    <Dialog title="Pair a machine" onClose={onClose}>
+    <Dialog title="Pair a CLI" onClose={onClose}>
       <DiscoverPairings store={store} busy={pair.busy} onApprove={(c, n) => void pair.run(c, n)} />
       <form onSubmit={submit} className="set-form">
         <p className="set-hint">

@@ -23,11 +23,11 @@ describe("Cell and CellGroup", () => {
   it("draws the add and danger tones", async () => {
     await render(
       <CellGroup>
-        <Cell title="Pair a machine" icon="plus" tone="add" onPress={() => undefined} />
+        <Cell title="Pair a CLI" icon="plus" tone="add" onPress={() => undefined} />
         <Cell title="Delete account" tone="danger" onPress={() => undefined} />
       </CellGroup>,
     );
-    expect(screen.getByText("Pair a machine")).toHaveStyle({ color: "#4C30DB", fontWeight: "600" });
+    expect(screen.getByText("Pair a CLI")).toHaveStyle({ color: "#4C30DB", fontWeight: "600" });
     expect(screen.getByText("Delete account")).toHaveStyle({ color: "#B3261E" });
   });
   it("skips empty children in a group", async () => {

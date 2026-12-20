@@ -66,8 +66,14 @@ export default function SettingsPage({ params }: RouteProps) {
           <SourcesSettings />
         </SourcesSection>
         {show?.signin && <SigninSettings passkeys={show.passkeys} />}
-        {show?.trustedDevices && <DevicesSection say={notice.say} />}
-        <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
+        <section className="set-section set-group" aria-labelledby="set-clients">
+          <h2 id="set-clients" className="set-lbl">
+            Clients
+          </h2>
+          <p className="set-note set-before">What has access to this server: phones, browsers and CLIs.</p>
+          {show?.trustedDevices && <DevicesSection say={notice.say} />}
+          <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
+        </section>
         {show?.notifications && <NotificationsSection say={notice.say} />}
         <AccessSection store={store} state={state} say={notice.say} />
         <RequestsSection store={store} state={state} say={notice.say} />

@@ -25,8 +25,8 @@ describe("Settings → Machines", () => {
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Pair a machine" }));
-    const dialog = screen.getByRole("dialog", { name: "Pair a machine" });
+    fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
+    const dialog = screen.getByRole("dialog", { name: "Pair a CLI" });
     const approve = within(dialog).getByRole("button", { name: "Approve" }) as HTMLButtonElement;
     expect(document.activeElement).toBe(within(dialog).getByLabelText("Code"));
     fireEvent.change(within(dialog).getByLabelText("Code"), { target: { value: "kq7 4xm" } });
@@ -39,13 +39,13 @@ describe("Settings → Machines", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("opens Pair a machine filled in from the link cadenza login prints, then clears the link", async () => {
+  it("opens Pair a CLI filled in from the link cadenza login prints, then clears the link", async () => {
     history.replaceState(null, "", "/machines?pair=9a9-qfp&name=dev-laptop");
     const { services, f } = makeServices(
       settingsRoutes({ "POST /api/v1/pair/approve": () => ({ body: { machine_id: "m_2", name: "dev-laptop" } }) }),
     );
     renderWith(<SettingsPage params={{ "*": "machines" }} />, services);
-    const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
+    const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     expect((within(dialog).getByLabelText("Code") as HTMLInputElement).value).toBe("9A9-QFP");
     expect(within(dialog).getByText(/ran/)).toBeTruthy();
     const details = within(dialog).getByLabelText("Machine details");
@@ -67,8 +67,8 @@ describe("Settings → Machines", () => {
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Pair a machine" }));
-    const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
+    fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     expect(await within(dialog).findByRole("heading", { name: "Waiting on this network" })).toBeTruthy();
     const list = await within(dialog).findByRole("list", { name: "Waiting on this network" });
     expect(await within(list).findByText("Build box")).toBeTruthy();
@@ -95,7 +95,7 @@ describe("Settings → Machines", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
-      fireEvent.click(screen.getByRole("button", { name: "Pair a machine" }));
+      fireEvent.click(screen.getByRole("button", { name: "Pair a CLI" }));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
@@ -123,8 +123,8 @@ describe("Settings → Machines", () => {
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Pair a machine" }));
-    const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
+    fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     const alert = await within(dialog).findByRole("alert");
     expect(alert.textContent).toMatch(/More than one machine is waiting as "dinh-laptop"/);
     expect(within(dialog).getAllByRole("button", { name: "Approve dinh-laptop" })).toHaveLength(2);
@@ -145,8 +145,8 @@ describe("Settings → Machines", () => {
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Pair a machine" }));
-    const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
+    fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     const note = await within(dialog).findByRole("note");
     expect(note.textContent).toMatch(/More machines are waiting than fit here/);
   });
@@ -160,8 +160,8 @@ describe("Settings → Machines", () => {
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Pair a machine" }));
-    const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
+    fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     await waitFor(() => expect(f.of("GET", "/api/v1/me").length).toBeGreaterThanOrEqual(1));
     expect(within(dialog).queryByRole("heading", { name: "Waiting on this network" })).toBeNull();
     expect(f.of("GET", "/api/v1/discover/pending")).toHaveLength(0);
@@ -176,8 +176,8 @@ describe("Settings → Machines", () => {
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Pair a machine" }));
-    const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
+    fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     await waitFor(() => expect(f.of("GET", "/api/v1/me").length).toBeGreaterThanOrEqual(1));
     expect(within(dialog).queryByRole("heading", { name: "Waiting on this network" })).toBeNull();
     expect(f.of("GET", "/api/v1/discover/pending")).toHaveLength(0);
@@ -199,7 +199,7 @@ describe("Settings → Machines", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
-      fireEvent.click(screen.getByRole("button", { name: "Pair a machine" }));
+      fireEvent.click(screen.getByRole("button", { name: "Pair a CLI" }));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
@@ -230,7 +230,7 @@ describe("Settings → Machines", () => {
     );
     renderWith(<SettingsPage params={{}} />, services);
     expect(await screen.findByText("None paired yet.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Pair a machine" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pair a CLI" }));
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "AAA-BBB" } });
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));

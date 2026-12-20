@@ -33,14 +33,14 @@ describe("MachinesSection", () => {
     await render(
       <Wrapper>
         <InSource client={client}>
-          <MachinesSection title="Machines" />
+          <MachinesSection title="CLIs" />
         </InSource>
       </Wrapper>,
     );
     expect(await screen.findByLabelText("Studio, 0 sessions · never seen")).toBeTruthy();
     expect(screen.getByLabelText("Laptop, 3 sessions · online")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Pair a machine" }));
-    expect(screen.getByRole("header", { name: "Pair a machine" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Pair a CLI" }));
+    expect(screen.getByRole("header", { name: "Pair a CLI" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
     await fireEvent.changeText(screen.getByLabelText("Code"), "kq7 4x");
     expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
@@ -67,7 +67,7 @@ describe("MachinesSection", () => {
     await render(
       <Wrapper>
         <InSource client={client}>
-          <MachinesSection title="Machines" />
+          <MachinesSection title="CLIs" />
         </InSource>
       </Wrapper>,
     );

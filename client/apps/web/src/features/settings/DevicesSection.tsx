@@ -7,7 +7,7 @@ import { ConnectDevice } from "./ConnectDevice.tsx";
 import type { Say } from "./Notice.tsx";
 
 /**
- * Settings → Your devices (Local mode, R67): the phones and browsers approved
+ * Settings → Clients (Local mode, R67): the phones and browsers approved
  * on this server, Remove, and Connect a phone or browser. Public mode signs
  * people in instead, so the section is hidden there.
  */
@@ -29,9 +29,9 @@ export function DevicesSection({ say }: { say: Say }) {
   useEffect(load, [load]);
   return (
     <section className="set-section" aria-labelledby="set-devices">
-      <h2 id="set-devices" className="set-lbl">
-        Your devices
-      </h2>
+      <h3 id="set-devices" className="set-lbl">
+        Phones and browsers
+      </h3>
       {error ? <ErrorText error={error} onRetry={load} /> : null}
       {!error && devices === null && <p className="set-hint">Loading…</p>}
       <ul className="set-cells">

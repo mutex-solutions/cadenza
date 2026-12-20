@@ -37,8 +37,9 @@ export function SourcesSection({ children, hosted = true }: { children?: ReactNo
     <>
       <section className="set-section" aria-labelledby="set-sources">
         <h2 id="set-sources" className="set-lbl">
-          Sources
+          Sharing
         </h2>
+        <p className="set-note set-before">Where public copies from this server go. Each is a Public source you connected by code.</p>
         {children}
         {loading && hosts === null && !error ? <p className="set-hint">Loading…</p> : null}
         <ul className="set-cells">

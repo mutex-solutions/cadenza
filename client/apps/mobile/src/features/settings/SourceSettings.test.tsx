@@ -65,7 +65,7 @@ describe("SourceSettings", () => {
     await show({ version: PUBLIC, me: { role: "member" } });
     await screen.findByText("0.2.7");
     expect(screen.queryByText("Notifications")).toBeNull();
-    expect(screen.queryByText("Your devices")).toBeNull();
+    expect(screen.queryByText("Clients: phones and browsers")).toBeNull();
     expect(screen.queryByTestId("server-admin")).toBeNull();
     expect(screen.getByText("Muted requests")).toBeTruthy();
   });
@@ -80,14 +80,14 @@ describe("SourceSettings", () => {
     await show({ version: { mode: "local", server: "0.2.6", legal: {} }, me: { role: "owner" } });
     await screen.findByText("0.2.6");
     expect(screen.getByText("Notifications")).toBeTruthy();
-    expect(screen.getByText("Your devices")).toBeTruthy();
+    expect(screen.getByText("Clients: phones and browsers")).toBeTruthy();
     expect(screen.queryByTestId("server-admin")).toBeNull();
   });
 
   it("shows the sections as before when the server doesn't answer", async () => {
     await show({ version: new Error("offline"), me: new Error("offline") });
     expect(screen.getByText("Notifications")).toBeTruthy();
-    expect(screen.getByText("Your devices")).toBeTruthy();
+    expect(screen.getByText("Clients: phones and browsers")).toBeTruthy();
     expect(screen.queryByTestId("server-admin")).toBeNull();
   });
 });

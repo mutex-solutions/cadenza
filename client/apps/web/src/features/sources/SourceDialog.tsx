@@ -97,7 +97,7 @@ export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
       </div>
       {machines && (
         <div>
-          <h3 className="set-lbl">Machines</h3>
+          <h3 className="set-lbl">CLIs</h3>
           <div className="set-cells">
             {machines.length ? (
               machines.map((m) => (

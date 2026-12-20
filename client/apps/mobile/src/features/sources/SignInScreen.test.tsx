@@ -240,7 +240,7 @@ describe("SignInScreen: the next step", () => {
     await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
     await connectWith("http://192.168.1.5:8080");
     expect(await screen.findByRole("header", { name: "Approve this phone" })).toBeTruthy();
-    expect(screen.getByText(/open Cadenza → Settings → Your devices and approve Pixel 9 \(Cadenza app\)/)).toBeTruthy();
+    expect(screen.getByText(/open Cadenza → Settings → Clients and approve Pixel 9 \(Cadenza app\)/)).toBeTruthy();
     expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
     expect(screen.getByText("Waiting for approval…")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Use a password instead" })).toBeNull();

@@ -31,8 +31,8 @@ export function SourceSettings(props: { name: string; many: boolean; hasClient: 
       {props.hasClient ? <AccountEmailSection /> : null}
       {/* The mock's order: how you get in, machines, notifications, access, data, then the server. */}
       {show?.signIn !== false && info?.caps.mode !== "local" ? <SignInSection title={named("Sign-in")} /> : null}
-      {show?.devices !== false ? <DevicesSection title={named("Your devices")} /> : null}
-      <MachinesSection title={named("Machines")} />
+      {show?.devices !== false ? <DevicesSection title={named("Clients: phones and browsers")} /> : null}
+      <MachinesSection title={named("Clients: CLIs")} />
       {show?.publicCopies !== false ? <PublicCopiesSection title={named("Public copies")} hosted={!info?.caps.hostedOff} /> : null}
       {show?.notifications !== false ? <NotificationsSection title={named("Notifications")} /> : null}
       {show?.notifications !== false ? <NotificationPrefs /> : null}

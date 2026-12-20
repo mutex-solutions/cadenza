@@ -97,7 +97,7 @@ export function MachinesSection(props: { title: string }) {
             />
           );
         })}
-        <Cell icon="plus" tone="add" title="Pair a machine" onPress={() => setPairing(true)} testID="pair-machine" />
+        <Cell icon="plus" tone="add" title="Pair a CLI" onPress={() => setPairing(true)} testID="pair-machine" />
       </CellGroup>
       {sessions.length ? (
         <>
