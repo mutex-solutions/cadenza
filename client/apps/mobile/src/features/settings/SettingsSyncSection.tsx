@@ -6,19 +6,21 @@ import { errorText } from "../../context";
 import { Button } from "../../ui/Button";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
+import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Segmented } from "../../ui/Segmented";
 import { Switch } from "../../ui/Switch";
 
 /**
- * Settings → This phone → Settings sync (round 1, like VS Code's): off until
+ * Settings → This phone → Settings sync (like VS Code's): off until
  * turned on; then appearance and the list of sources stay the same on every
  * phone and browser that syncs through the source chosen here.
  */
 export function SettingsSyncSection() {
   const { settingsSync: sync, sources } = useShell();
   const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState(false);
   if (!sync) return null;
   const { choice } = sync;
   const signedIn = Object.values(sources.conns).filter((c) => c.signedIn);
@@ -32,6 +34,7 @@ export function SettingsSyncSection() {
     try {
       await through?.client.call("synced-settings-clear");
       sync.setChoice({ ...choice, on: false });
+      setConfirming(false);
     } catch (e) {
       setError(errorText(e));
     }
@@ -71,9 +74,20 @@ export function SettingsSyncSection() {
         source, so every client signed in there already shares them.
       </Note>
       {choice.on ? (
-        <Button title="Stop everywhere and delete synced settings" onPress={() => void stopEverywhere()} testID="sync-stop-everywhere" />
+        <Button title="Stop here and delete synced settings" onPress={() => setConfirming(true)} testID="sync-stop-everywhere" />
       ) : null}
       {error ? <Note tone="error">{error}</Note> : null}
+      <ConfirmSheet
+        visible={confirming}
+        title="Stop syncing and delete synced settings?"
+        message="This phone stops syncing and the synced copy is deleted. Other phones and browsers keep their settings and save them again the next time they sync."
+        confirmLabel="Stop and delete"
+        cancelLabel="Keep syncing"
+        danger
+        error={error}
+        onConfirm={() => void stopEverywhere()}
+        onCancel={() => setConfirming(false)}
+      />
     </View>
   );
 }

@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { ShellContext, type Shell } from "../../app/shell";
 import { SYNC_OFF } from "@cadenza/app-state";
+import { SafeArea } from "../../test/safeArea";
 import { SettingsSyncSection } from "./SettingsSyncSection";
 
 function shellWith(on: boolean, call = jest.fn<(...a: unknown[]) => Promise<unknown>>().mockResolvedValue(undefined)) {
@@ -19,7 +20,9 @@ describe("SettingsSyncSection", () => {
     const { shell, setChoice } = shellWith(false);
     await render(
       <ShellContext.Provider value={shell}>
-        <SettingsSyncSection />
+        <SafeArea>
+          <SettingsSyncSection />
+        </SafeArea>
       </ShellContext.Provider>,
     );
     await fireEvent(screen.getByTestId("settings-sync"), "onChange", true);
@@ -30,10 +33,14 @@ describe("SettingsSyncSection", () => {
     const { shell, setChoice, call } = shellWith(true);
     await render(
       <ShellContext.Provider value={shell}>
-        <SettingsSyncSection />
+        <SafeArea>
+          <SettingsSyncSection />
+        </SafeArea>
       </ShellContext.Provider>,
     );
     await fireEvent.press(screen.getByTestId("sync-stop-everywhere"));
+    expect(call).not.toHaveBeenCalledWith("synced-settings-clear");
+    await fireEvent.press(screen.getByText("Stop and delete"));
     await waitFor(() => expect(call).toHaveBeenCalledWith("synced-settings-clear"));
     expect(setChoice).toHaveBeenCalledWith(expect.objectContaining({ on: false }));
   });
