@@ -27,8 +27,8 @@ describe("sourceAuth", () => {
   it("passes a password login's token through unchanged", async () => {
     const s = setup({ kind: "password", token: "p" });
     expect(s.auth.token()).toBe("p");
-    await s.auth.fetch("https://a.example.com/v1/me", { headers: { Authorization: "Bearer p" } });
-    expect(s.calls).toEqual([{ url: "https://a.example.com/v1/me", auth: "Bearer p" }]);
+    await s.auth.fetch("https://a.example.com/api/v1/me", { headers: { Authorization: "Bearer p" } });
+    expect(s.calls).toEqual([{ url: "https://a.example.com/api/v1/me", auth: "Bearer p" }]);
   });
 
   it("has no token when signed out", () => {
@@ -38,8 +38,8 @@ describe("sourceAuth", () => {
   it("refreshes an access token about to expire, once for calls at the same moment, and sends the new one", async () => {
     const s = setup({ kind: "app", access: "acc1", refresh: "ref1", expiresAt: 1_000_030 });
     await Promise.all([
-      s.auth.fetch("https://a.example.com/v1/library", { headers: { Authorization: "Bearer acc1" } }),
-      s.auth.fetch("https://a.example.com/v1/machines", { headers: { Authorization: "Bearer acc1" } }),
+      s.auth.fetch("https://a.example.com/api/v1/library", { headers: { Authorization: "Bearer acc1" } }),
+      s.auth.fetch("https://a.example.com/api/v1/machines", { headers: { Authorization: "Bearer acc1" } }),
     ]);
     expect(s.calls.filter((c) => c.url.endsWith("/token"))).toHaveLength(1);
     expect(s.calls.filter((c) => !c.url.endsWith("/token")).map((c) => c.auth)).toEqual(["Bearer acc2", "Bearer acc2"]);
@@ -49,7 +49,7 @@ describe("sourceAuth", () => {
 
   it("keeps a token that is still fresh", async () => {
     const s = setup({ kind: "app", access: "acc1", refresh: "ref1", expiresAt: 9_000_000 });
-    await s.auth.fetch("https://a.example.com/v1/me", { headers: { Authorization: "Bearer acc1" } });
+    await s.auth.fetch("https://a.example.com/api/v1/me", { headers: { Authorization: "Bearer acc1" } });
     expect(s.save).not.toHaveBeenCalled();
   });
 

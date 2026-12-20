@@ -1588,7 +1588,7 @@ export const endpoints = {
   "machine-remove": { method: "DELETE", path: "/api/v1/machines/{id}", auth: "owner", summary: "Remove a machine; its keys stop working at once. What it showed stays." },
   "sessions": { method: "GET", path: "/api/v1/sessions", auth: "owner", summary: "Live agent sessions on all machines." },
   "session-revoke": { method: "DELETE", path: "/api/v1/sessions/{id}", auth: "owner", summary: "Revoke one agent session's key." },
-  "push-config": { method: "GET", path: "/v1/push/config", auth: "owner", summary: "Which push providers are enabled, and the Web Push public key." },
+  "push-config": { method: "GET", path: "/api/v1/push/config", auth: "owner", summary: "Which push providers are enabled, and the Web Push public key." },
   "devices": { method: "GET", path: "/api/v1/devices", auth: "owner", summary: "Phones and browsers that receive notifications." },
   "device-register": { method: "POST", path: "/api/v1/devices", auth: "owner", summary: "Register this phone or browser for notifications." },
   "device-remove": { method: "DELETE", path: "/api/v1/devices/{id}", auth: "owner", summary: "Stop notifications to a device." },

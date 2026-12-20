@@ -23,22 +23,22 @@ describe("createClient", () => {
   });
 
   it("sends the session cookie to an API on another origin (split mode)", async () => {
-    const f = fakeFetch({ "GET https://api.example.com/v1/me": () => ({ body: { owner_id: "o_1" } }) });
+    const f = fakeFetch({ "GET https://api.example.com/api/v1/me": () => ({ body: { owner_id: "o_1" } }) });
     const c = createClient({ baseUrl: "https://api.example.com", fetch: f.fetch });
     await c.call("me");
-    expect(f.calls[0]!.url).toBe("https://api.example.com/v1/me");
+    expect(f.calls[0]!.url).toBe("https://api.example.com/api/v1/me");
     expect(f.calls[0]!.credentials).toBe("include");
   });
 
   it("learns the CSRF value from /api/v1/me when the API's cookie is out of reach (split mode)", async () => {
     const f = fakeFetch({
-      "GET https://api.example.com/v1/me": () => ({ body: { owner_id: "o_1", csrf: "c5rf" } }),
-      "POST https://api.example.com/v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }),
-      "POST https://api.example.com/v1/auth/logout": () => ({ body: {} }),
+      "GET https://api.example.com/api/v1/me": () => ({ body: { owner_id: "o_1", csrf: "c5rf" } }),
+      "POST https://api.example.com/api/v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }),
+      "POST https://api.example.com/api/v1/auth/logout": () => ({ body: {} }),
     });
     const c = createClient({ baseUrl: "https://api.example.com", fetch: f.fetch, csrf: () => undefined });
     await c.call("answer", { params: { id: "q_1" }, body: { choice: "yes" } });
-    expect(f.calls.map((x) => x.url)).toEqual(["https://api.example.com/v1/me", "https://api.example.com/v1/questions/q_1/answer"]);
+    expect(f.calls.map((x) => x.url)).toEqual(["https://api.example.com/api/v1/me", "https://api.example.com/api/v1/questions/q_1/answer"]);
     expect(f.calls[1]!.headers["X-Cadenza-CSRF"]).toBe("c5rf");
     await c.call("logout");
     await c.call("answer", { params: { id: "q_1" }, body: { choice: "yes" } });
@@ -47,11 +47,11 @@ describe("createClient", () => {
 
   it("sends the CSRF value with signed-in changes under /api/v1/auth/ too, and not with sign-in calls (split mode)", async () => {
     const f = fakeFetch({
-      "GET https://api.example.com/v1/me": () => ({ body: { owner_id: "o_1", csrf: "c5rf" } }),
-      "POST https://api.example.com/v1/auth/passkeys/start": () => ({ body: { ceremony_id: "c", options: {} } }),
-      "POST https://api.example.com/v1/auth/app/code": () => ({ body: { url: "cadenza://signin?code=x" } }),
-      "POST https://api.example.com/v1/auth/logout": () => ({ body: {} }),
-      "POST https://api.example.com/v1/auth/login": () => ({ body: { token: "t" } }),
+      "GET https://api.example.com/api/v1/me": () => ({ body: { owner_id: "o_1", csrf: "c5rf" } }),
+      "POST https://api.example.com/api/v1/auth/passkeys/start": () => ({ body: { ceremony_id: "c", options: {} } }),
+      "POST https://api.example.com/api/v1/auth/app/code": () => ({ body: { url: "cadenza://signin?code=x" } }),
+      "POST https://api.example.com/api/v1/auth/logout": () => ({ body: {} }),
+      "POST https://api.example.com/api/v1/auth/login": () => ({ body: { token: "t" } }),
     });
     const c = createClient({ baseUrl: "https://api.example.com", fetch: f.fetch, csrf: () => undefined });
     await c.call("passkey-add-start", { body: {} });
@@ -82,7 +82,7 @@ describe("createClient", () => {
     const out = await c.call("answer", { params: { id: "q_1" }, body: { choice: "yes" } });
     expect(out).toEqual({ reply: "r_1" });
     const call = f.calls[0]!;
-    expect(call.url).toBe("https://cz.example.com/v1/questions/q_1/answer");
+    expect(call.url).toBe("https://cz.example.com/api/v1/questions/q_1/answer");
     expect(call.method).toBe("POST");
     expect(call.headers.Authorization).toBe("Bearer tok");
     expect(call.headers["Content-Type"]).toBe("application/json");
@@ -168,8 +168,8 @@ describe("createClient", () => {
 
   it("builds URLs and auth headers", () => {
     const c = createClient({ baseUrl: "https://a.b", token: () => "t" });
-    expect(c.url("file-url", { sha256: "abc" })).toBe("https://a.b/v1/files/abc");
-    expect(c.url("events", undefined, { after: 5 })).toBe("https://a.b/v1/events?after=5");
+    expect(c.url("file-url", { sha256: "abc" })).toBe("https://a.b/api/v1/files/abc");
+    expect(c.url("events", undefined, { after: 5 })).toBe("https://a.b/api/v1/events?after=5");
     expect(c.authHeaders()).toEqual({ Authorization: "Bearer t" });
     expect(createClient().authHeaders()).toEqual({});
   });

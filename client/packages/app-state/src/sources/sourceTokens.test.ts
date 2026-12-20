@@ -95,12 +95,12 @@ describe("SourceTokens", () => {
     const fa = t.fetchFor("a.example", A);
     await fa(`${A}/api/v1/library`);
     await fa(`${B}/api/v1/library`, { headers: { Authorization: "Bearer tokA" } });
-    await fa("https://a.example.evil.test/v1/library");
+    await fa("https://a.example.evil.test/api/v1/library");
     await t.fetchFor("b.example:8443", B)(`${B}/api/v1/library`);
     expect(n.sent.map((c) => [c.url, c.auth])).toEqual([
       [`${A}/api/v1/library`, "Bearer tokA"],
       [`${B}/api/v1/library`, null],
-      ["https://a.example.evil.test/v1/library", null],
+      ["https://a.example.evil.test/api/v1/library", null],
       [`${B}/api/v1/library`, "Bearer tokB"],
     ]);
     // no request ever carries cookies

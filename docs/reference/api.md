@@ -86,7 +86,7 @@ A signed-in person: the web and phone apps.
 | `machine-remove` | `DELETE /api/v1/machines/{id}` | owner-only | Remove a machine; its keys stop working at once. What it showed stays. |  |  |
 | `sessions` | `GET /api/v1/sessions` | owner-only | Live agent sessions on all machines. |  | `SessionList` |
 | `session-revoke` | `DELETE /api/v1/sessions/{id}` | owner-only | Revoke one agent session's key. |  |  |
-| `push-config` | `GET /v1/push/config` | owner-only | Which push providers are enabled, and the Web Push public key. |  | `PushConfig` |
+| `push-config` | `GET /api/v1/push/config` | owner-only | Which push providers are enabled, and the Web Push public key. |  | `PushConfig` |
 | `devices` | `GET /api/v1/devices` | owner-only | Phones and browsers that receive notifications. |  | `DeviceList` |
 | `device-register` | `POST /api/v1/devices` | owner-only | Register this phone or browser for notifications. | `DeviceInput` | `DeviceOutput` |
 | `device-remove` | `DELETE /api/v1/devices/{id}` | owner-only | Stop notifications to a device. |  |  |

@@ -139,7 +139,7 @@ var Endpoints = append([]Endpoint{
 		Summary: "Live agent sessions on all machines.", Output: SessionList{}},
 	{Name: "session-revoke", Method: "DELETE", Path: "/api/v1/sessions/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Revoke one agent session's key."},
-	{Name: "push-config", Method: "GET", Path: "/v1/push/config", Auth: AuthOwner, Guard: GuardOwnerOnly,
+	{Name: "push-config", Method: "GET", Path: "/api/v1/push/config", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Which push providers are enabled, and the Web Push public key.", Output: PushConfig{}},
 	{Name: "devices", Method: "GET", Path: "/api/v1/devices", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Phones and browsers that receive notifications.", Output: DeviceList{}},

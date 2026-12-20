@@ -74,7 +74,7 @@ describe("accounts", () => {
     const client = createClient({ baseUrl: "https://cadenza-api.example.com", fetch: s.fetch, csrf: () => undefined });
     await importExport(client, new Blob(["zip"]), "o1");
     const { url, init } = s.seen.at(-1)!;
-    expect(url).toBe("https://cadenza-api.example.com/v1/account/import?account=o1");
+    expect(url).toBe("https://cadenza-api.example.com/api/v1/account/import?account=o1");
     expect(init.credentials).toBe("include");
     expect((init.headers as Record<string, string>)["X-Cadenza-CSRF"]).toBe("learned");
   });

@@ -49,7 +49,7 @@ func readActions() []Action {
 		ownerGet("sessions", "/api/v1/sessions", 0.1),
 		ownerGet("devices", "/api/v1/devices", 0),
 		ownerGet("notifications", "/api/v1/notifications", 0),
-		ownerGet("push-config", "/v1/push/config", 0),
+		ownerGet("push-config", "/api/v1/push/config", 0),
 		ownerGet("me", "/api/v1/me", 0.5),
 		ownerGet("server-mode", "/api/v1/server/mode", 0),
 		ownerGet("usage", "/api/v1/account/usage", 0.05),

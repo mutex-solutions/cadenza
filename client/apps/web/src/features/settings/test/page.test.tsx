@@ -59,7 +59,7 @@ describe("Settings page", () => {
     const { services, f } = makeServices(
       settingsRoutes({
         "GET /api/v1/devices": () => ({ body: { devices } }),
-        "GET /v1/push/config": () => ({ body: { providers: ["webpush"], vapid_public_key: "BAEC" } }),
+        "GET /api/v1/push/config": () => ({ body: { providers: ["webpush"], vapid_public_key: "BAEC" } }),
         "POST /api/v1/devices": () => {
           devices = [...devices, { id: "d_1", provider: "webpush", name: "Chrome on Android", created_at: 1, last_ok_at: 0 }];
           return { body: { device_id: "d_1" } };

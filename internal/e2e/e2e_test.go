@@ -117,7 +117,7 @@ func (s *system) cadenza(args ...string) (string, int) {
 		s.t.Fatal(err)
 	}
 	var out bytes.Buffer
-	app := &cli.App{Stdin: strings.NewReader(""), Stdout: &out, Stderr: s.stderr, Getenv: func(k string) string { return s.env[k] },
+	app := &cli.App{JSON: true, Stdin: strings.NewReader(""), Stdout: &out, Stderr: s.stderr, Getenv: func(k string) string { return s.env[k] },
 		HTTP: http.DefaultClient, ConfigDir: filepath.Join(s.dir, "cfg"), Cwd: cwd, Home: filepath.Join(s.dir, "home"),
 		Version: "0.1.0", Hostname: "vm-03", Sleep: s.ownerApproves}
 	code := app.Run(args)
@@ -179,7 +179,7 @@ func TestDoneWhenScenario(t *testing.T) {
 
 	// The owner's browser registers for Web Push (the server made its keys on start).
 	var push spec.PushConfig
-	s.api("GET", "/v1/push/config", nil, &push)
+	s.api("GET", "/api/v1/push/config", nil, &push)
 	if push.VAPIDPublicKey == "" || !slices.Contains(push.Providers, "webpush") {
 		t.Fatalf("push config %+v", push)
 	}

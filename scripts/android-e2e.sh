@@ -41,7 +41,7 @@ CADENZA_DATA_DIR="$work/data" CADENZA_ADDR="0.0.0.0:$port" CADENZA_PUBLIC_URL="$
   "$work/cadenza-server" >"$work/server.log" 2>&1 &
 server_pid=$!
 for _ in $(seq 1 50); do curl -sf "$host_url/healthz" >/dev/null && break; sleep 0.2; done
-token=$(curl -sf -XPOST -H 'Content-Type: application/json' -d "{\"password\":\"$password\"}" "$host_url/v1/auth/setup" |
+token=$(curl -sf -XPOST -H 'Content-Type: application/json' -d "{\"password\":\"$password\"}" "$host_url/api/v1/auth/setup" |
   python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
 
 step "Pair the CLI as an agent machine"
@@ -55,7 +55,7 @@ for _ in $(seq 1 50); do
   sleep 0.2
 done
 curl -sf -XPOST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-  -d "{\"code\":\"$code\",\"name\":\"e2e-agent\"}" "$host_url/v1/pair/approve" >/dev/null
+  -d "{\"code\":\"$code\",\"name\":\"e2e-agent\"}" "$host_url/api/v1/pair/approve" >/dev/null
 wait "$login_pid"
 
 step "The agent shows work and asks a question"

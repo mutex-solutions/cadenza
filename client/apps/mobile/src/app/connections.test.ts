@@ -31,7 +31,7 @@ describe("connect", () => {
     const conn = connect({ id: "cadenza.mutex.solutions", name: "Mutex", url: HOSTED_URL, addedAt: 1 }, deps());
     await conn.client.call("version");
     expect(urls).toHaveLength(1);
-    expect(urls[0]).toMatch(/^https:\/\/cadenza-api\.mutex\.solutions\/v1\//);
+    expect(urls[0]).toMatch(/^https:\/\/cadenza-api\.mutex\.solutions\/api\/v1\//);
     expect(conn.source.url).toBe(HOSTED_URL);
   });
 
@@ -39,6 +39,6 @@ describe("connect", () => {
     const urls = stubFetch();
     const conn = connect({ id: "home.example.com", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
     await conn.client.call("version");
-    expect(urls[0]).toMatch(/^https:\/\/home\.example\.com\/v1\//);
+    expect(urls[0]).toMatch(/^https:\/\/home\.example\.com\/api\/v1\//);
   });
 });

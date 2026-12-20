@@ -1307,7 +1307,7 @@
     {
       "name": "push-config",
       "method": "GET",
-      "path": "/v1/push/config",
+      "path": "/api/v1/push/config",
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,

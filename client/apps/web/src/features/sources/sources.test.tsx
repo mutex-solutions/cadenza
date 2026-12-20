@@ -52,7 +52,7 @@ describe("several sources in the library", () => {
         .getAttribute("href"),
     ).toBe("/a/t1");
     // the other source got its own token, and only over its own origin
-    const toWork = f.calls.filter((c) => c.url.startsWith("https://work.example/v1/library"));
+    const toWork = f.calls.filter((c) => c.url.startsWith("https://work.example/api/v1/library"));
     expect(toWork.length).toBeGreaterThan(0);
     expect(
       f.calls.filter((c) => !c.url.startsWith("https://work.example")).every((c) => !new Headers(c.headers).get("Authorization")),

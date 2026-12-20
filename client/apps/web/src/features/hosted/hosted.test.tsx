@@ -27,10 +27,10 @@ describe("runtime config", () => {
   });
 
   it("sends calls to that address with the session cookie", async () => {
-    const f = fakeFetch({ "GET https://api.example.com/v1/version": () => ({ body: {} }) });
+    const f = fakeFetch({ "GET https://api.example.com/api/v1/version": () => ({ body: {} }) });
     const s = createServices({ baseUrl: "https://api.example.com", fetch: f.fetch, eventSource: null });
     await s.client.call("version");
-    expect(f.calls[0]!.url).toBe("https://api.example.com/v1/version");
+    expect(f.calls[0]!.url).toBe("https://api.example.com/api/v1/version");
   });
 });
 
