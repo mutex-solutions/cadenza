@@ -67,6 +67,7 @@ export const S = {
     whereAddress:
       "The phone needs the same Wi-Fi as the server. The address is in the server's web app under Settings → Your devices → Connect a phone (with a QR code to scan), and in the terminal where the server started.",
     retry: "Look again",
+    retryHint: "Search this Wi-Fi for Cadenza servers once more.",
     address: "Type the address",
     orAddress: "Or type the address",
     addressPlaceholder: "192.168.1.20:7380 or cadenza.example.com",
