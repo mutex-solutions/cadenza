@@ -140,3 +140,10 @@
   gap: 0.5rem;
   align-items: center;
 }
+.set-add .set-sub {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
