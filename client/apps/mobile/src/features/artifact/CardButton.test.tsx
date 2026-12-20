@@ -7,7 +7,7 @@ describe("CardButton", () => {
     const onPress = jest.fn();
     await render(<CardButton label="Send" primary onPress={onPress} />);
     const btn = screen.getByRole("button", { name: "Send" });
-    expect(btn.props.accessibilityState).toEqual({ disabled: false, busy: false });
+    expect(btn.props.accessibilityState).toEqual({ disabled: false });
     await fireEvent.press(btn);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
@@ -15,7 +15,7 @@ describe("CardButton", () => {
     const onPress = jest.fn();
     await render(<CardButton label="Send" disabled onPress={onPress} />);
     const btn = screen.getByRole("button", { name: "Send" });
-    expect(btn.props.accessibilityState).toEqual({ disabled: true, busy: false });
+    expect(btn.props.accessibilityState).toEqual({ disabled: true });
     await fireEvent.press(btn);
     expect(onPress).not.toHaveBeenCalled();
   });

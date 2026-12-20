@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Linking, StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
@@ -7,6 +7,7 @@ import { fromHost, jsCall, type HostMarker, type HostPost } from "../../lib/brid
 import { newBridgeKey } from "../../native/bridgeKey";
 import { buildHostHtml } from "../../lib/hostHtml";
 import { useTheme } from "../../theme";
+import { TypeContext } from "../../ui/Text";
 
 // The package's class defaults its extra props to `undefined`, which makes
 // all props `never` under strict React 19 types; pin them to "none".
@@ -40,6 +41,7 @@ function isHostLoad(url: string, serverUrl: string): boolean {
  */
 export function PostWebView(props: Props) {
   const { colors, scheme } = useTheme();
+  const { scale, sans, mono } = useContext(TypeContext);
   const web = useRef<Web>(null);
   const [mounted, setMounted] = useState(false);
   const [ready, setReady] = useState(false);
@@ -51,6 +53,7 @@ export function PostWebView(props: Props) {
         serverUrl: props.serverUrl,
         theme: scheme,
         key,
+        type: { scale, sans, mono },
         colors: {
           bg: colors.bg,
           surface: colors.sheet2,
@@ -64,7 +67,7 @@ export function PostWebView(props: Props) {
           warn: colors.warn,
         },
       }),
-    [props.serverUrl, scheme, key, colors],
+    [props.serverUrl, scheme, key, colors, scale, sans, mono],
   );
 
   useEffect(() => {

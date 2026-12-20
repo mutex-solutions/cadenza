@@ -34,6 +34,12 @@ export function relayHandleRequest(
   };
 }
 
+/** Where to check the official relay answers before offering push through it, or null when the server doesn't use it. */
+export function relayProbeUrl(cfg: PushConfig): string | null {
+  if (!cfg.providers.includes("relay") || !cfg.relay_url) return null;
+  return cfg.relay_url.replace(/\/+$/, "") === OFFICIAL_RELAY ? OFFICIAL_RELAY + "/" : null;
+}
+
 /** The relay's answer to the handle request, checked; what the app registers with the server as the "relay" token. */
 export function relayDeviceToken(answer: unknown): { handle: string } {
   const handle = (answer as { handle?: unknown } | null)?.handle;

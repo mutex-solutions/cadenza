@@ -151,7 +151,7 @@ export function Home(props: {
       />
       {canvasSource ? (
         <SourceScope sourceId={canvasSource}>
-          <PairSheet visible={pairing} onClose={() => setPairing(false)} />
+          <PairSheet visible={pairing} onClose={() => setPairing(false)} chooseSource />
         </SourceScope>
       ) : null}
       <OpenLinkSheet

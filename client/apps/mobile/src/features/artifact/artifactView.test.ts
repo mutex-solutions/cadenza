@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReplyView, ThreadSummary } from "@cadenza/app-transport/api";
-import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
+import { crumbs, markersOf, metaLine, roundTabs, tabScrollX } from "./artifactView";
 
 const t: ThreadSummary = {
   id: "t1",
@@ -65,5 +65,14 @@ describe("roundTabs and metaLine", () => {
   it("calls a canvas by its version and an upload a file", () => {
     expect(metaLine({ ...t, kind: "canvas" }, [{ id: "v1" }, { id: "v2" }, { id: "v3" }], "v3", "2h")).toBe("Canvas · version 3 · 2h ago");
     expect(metaLine({ ...t, kind: "upload" }, [{ id: "f" }], "f", "3h")).toBe("File · 3h ago");
+  });
+});
+
+describe("tabScrollX (QA F14)", () => {
+  it("centres the chosen round tab, within the row's ends", () => {
+    expect(tabScrollX({ x: 900, width: 100 }, 400, 1200)).toBe(750);
+    expect(tabScrollX({ x: 1100, width: 100 }, 400, 1200)).toBe(800);
+    expect(tabScrollX({ x: 20, width: 100 }, 400, 1200)).toBe(0);
+    expect(tabScrollX({ x: 20, width: 100 }, 400, 300)).toBe(0);
   });
 });

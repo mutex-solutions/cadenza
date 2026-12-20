@@ -42,6 +42,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
   const { sources } = useShell();
   const [name, setName] = useState(props.source.name);
   const [confirming, setConfirming] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [busy, setBusy] = useState(false);
   const [removeError, setRemoveError] = useState("");
   const s = props.source;
@@ -78,7 +79,7 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
       </Text>
       <View style={styles.row}>
         {props.signedIn ? (
-          <CardButton label={S.account.signOut} onPress={act(() => sources.signOut(s.id), "Signed out")} />
+          <CardButton testID="source-sign-out" label={S.account.signOut} onPress={() => setSigningOut(true)} />
         ) : (
           <CardButton label={S.account.signIn} primary onPress={props.onSignIn} />
         )}
@@ -91,6 +92,19 @@ function SourceCard(props: { source: Source; signedIn: boolean; onSignIn: () => 
           }}
         />
       </View>
+      <ConfirmSheet
+        visible={signingOut}
+        title={S.sources.signOutQuestion(s.name)}
+        message={S.sources.signOutNote(s.name)}
+        confirmLabel={S.account.signOut}
+        cancelLabel={S.sources.staySignedIn}
+        danger
+        onConfirm={() => {
+          setSigningOut(false);
+          act(() => sources.signOut(s.id), "Signed out")();
+        }}
+        onCancel={() => setSigningOut(false)}
+      />
       <ConfirmSheet
         visible={confirming}
         title={S.sources.removeQuestion(s.name)}

@@ -1,5 +1,13 @@
 /** Push registration for one source, including automatic relay-handle renewal. */
-import { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS, relayDeviceToken, relayHandleRequest, type PhoneOS } from "@cadenza/app-state";
+import {
+  RELAY_HANDLE_RENEW_BEFORE_MS,
+  RELAY_HANDLE_TTL_MS,
+  relayDeviceToken,
+  relayHandleRequest,
+  relayProbeUrl,
+  type PhoneOS,
+} from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { PushConfig } from "@cadenza/app-transport/api";
 import { choosePushRoute, type PushRoute } from "./push";
@@ -211,11 +219,17 @@ async function mintRelayHandle(
 ): Promise<{ token: { handle: string }; mintedAt: number }> {
   const req = relayHandleRequest(cfg, d.os, native);
   if (!req) throw new Error("This server's push relay is not set up.");
-  const res = await d.fetch(req.url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(req.body),
-  });
+  let res: Response;
+  try {
+    res = await d.fetch(req.url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(req.body),
+    });
+  } catch {
+    // The relay can't be reached (not deployed yet, or no network): say so, not the raw fetch error (QA F3).
+    throw new Error(S.notifications.comingSoon);
+  }
   if (!res.ok) throw new Error(`The push relay refused this phone (${res.status}). Try again later.`);
   return { token: relayDeviceToken(await res.json()), mintedAt: d.now() };
 }
@@ -223,4 +237,25 @@ async function mintRelayHandle(
 /** Drops the device whose handle was replaced; best effort because an expired handle's device is already disabled. */
 async function removeDevice(client: Client, deviceId: string): Promise<void> {
   await client.call("device-remove", { params: { id: deviceId } }).catch(() => undefined);
+}
+
+/**
+ * Whether this phone can get notifications from a source at all: false when
+ * the source sends through the official relay and the relay can't be
+ * reached, so Settings says "Coming soon" instead of offering a switch that
+ * fails (QA F1, F3). Any other route is the server's to judge.
+ */
+export async function phonePushAvailable(d: Pick<PushRegistrationDeps, "client" | "fetch">): Promise<boolean> {
+  let url: string | null;
+  try {
+    url = relayProbeUrl(await d.client.call("push-config"));
+  } catch {
+    return true;
+  }
+  if (!url) return true;
+  try {
+    return (await d.fetch(url, { method: "GET" })).ok;
+  } catch {
+    return false;
+  }
 }

@@ -6,6 +6,7 @@ import {
   enablePushNotifications,
   ensurePushRegistration,
   needsRenewal,
+  phonePushAvailable,
   relayServerOf,
   type DeviceRegistration,
   type PushRegistrationDeps,
@@ -444,5 +445,28 @@ describe("overlapping push operations", () => {
     expect(state.removed).toEqual(["d-new"]);
     expect(state.active).toEqual([]);
     expect(s.mem.current()).toBeNull();
+  });
+});
+
+describe("phone push while the relay isn't deployed (QA F1, F3)", () => {
+  const nxdomain = vi.fn(async () => Promise.reject(new TypeError("A server with the specified hostname could not be found.")));
+
+  it("is unavailable when the official relay can't be reached", async () => {
+    const { d } = setup({ answers: registrationAnswers() });
+    expect(await phonePushAvailable({ client: d.client, fetch: nxdomain as unknown as typeof fetch })).toBe(false);
+    expect(nxdomain).toHaveBeenCalledWith("https://push.mutex.solutions/", { method: "GET" });
+  });
+
+  it("is available when the relay answers, or when the server doesn't use it", async () => {
+    const ok = vi.fn(async () => new Response("relay", { status: 200 }));
+    const { d } = setup({ answers: registrationAnswers() });
+    expect(await phonePushAvailable({ client: d.client, fetch: ok as unknown as typeof fetch })).toBe(true);
+    const fcm = setup({ answers: { "push-config": { providers: ["fcm"] } } });
+    expect(await phonePushAvailable({ client: fcm.d.client, fetch: nxdomain as unknown as typeof fetch })).toBe(true);
+  });
+
+  it("turning it on says Coming soon, never the raw fetch error", async () => {
+    const { d } = setup({ answers: registrationAnswers() });
+    await expect(enablePushNotifications({ ...d, fetch: nxdomain as unknown as typeof fetch })).rejects.toThrow(/^Coming soon/);
   });
 });

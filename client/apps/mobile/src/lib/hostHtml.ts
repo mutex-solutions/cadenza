@@ -31,7 +31,24 @@ export interface HostOptions {
    * script knows the key, so the app ignores everything else (M12).
    */
   key: string;
+  /** The reader's type from Settings → Font and Text size; the defaults when not given. */
+  type?: HostType;
 }
+
+/** The reading type: the Text size scale and the font pair's families. */
+export interface HostType {
+  scale: number;
+  sans: string;
+  mono: string;
+}
+
+const DEFAULT_TYPE: HostType = { scale: 1, sans: "", mono: "" };
+
+/** A family name safe inside a CSS string: the bundled names are letters, digits and spaces. */
+const family = (name: string) => name.replace(/[^A-Za-z0-9 ]/g, "").trim();
+
+/** px for a size at the reader's scale, to a tenth. */
+const px = (n: number, scale: number) => `${Math.round(n * scale * 10) / 10}px`;
 
 /**
  * The host page's Content-Security-Policy.
@@ -223,13 +240,17 @@ const COLORS: Record<"light" | "dark", HostColors> = {
 
 /**
  * The page's styles: the app's colours on the viewer's --cz-* variables, the
- * mock's reading type (sans 17/27) and block labels ("[A] Summary").
+ * mock's reading type (sans 17/27, at the reader's Text size and in their
+ * font, QA selfhost F10) and block labels ("[A] Summary").
  * @internal Exported for its tests.
  */
-export function hostStyles(c: HostColors, theme: "light" | "dark"): string {
+export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType = DEFAULT_TYPE): string {
+  // The chosen fonts first; the system's when the WebView can't load them.
+  const sans = family(t.sans) ? `"${family(t.sans)}",` : "";
+  const mono = family(t.mono) ? `"${family(t.mono)}",` : "";
   return [
-    `html,body{margin:0;background:${c.bg};color:${c.text};font:17px/27px system-ui,-apple-system,sans-serif;color-scheme:${theme};-webkit-text-size-adjust:100%}`,
-    `#posts{padding:10px 16px 24px;max-width:780px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-radius:10px;--cz-mono:ui-monospace,Menlo,monospace}`,
+    `html,body{margin:0;background:${c.bg};color:${c.text};font:${px(17, t.scale)}/${px(27, t.scale)} ${sans}system-ui,-apple-system,sans-serif;color-scheme:${theme};-webkit-text-size-adjust:100%}`,
+    `#posts{padding:10px 16px 24px;max-width:780px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-radius:10px;--cz-mono:${mono}ui-monospace,monospace}`,
     ".cz-host-post{margin:0;counter-reset:blk}",
     `.cz-host-summary{color:${c.text};margin:22px 0 4px}`,
     ".cz-host-summary p{margin:0 0 10px}",
@@ -239,7 +260,7 @@ export function hostStyles(c: HostColors, theme: "light" | "dark"): string {
     "#posts .cz-slot{counter-increment:blk;margin:26px 0 0}",
     `#posts .cz-slot>h3{font:600 15px/24px ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
     `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";font:600 12px/24px ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
-    ".cz-md{font-size:17px;line-height:27px}",
+    `.cz-md{font-size:${px(17, t.scale)};line-height:${px(27, t.scale)}}`,
   ].join("\n");
 }
 
@@ -255,7 +276,7 @@ export function buildHostHtml(o: HostOptions): string {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <style>
-${hostStyles(c, theme)}
+${hostStyles(c, theme, o.type)}
 </style>
 </head>
 <body>

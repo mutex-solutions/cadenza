@@ -8,6 +8,7 @@ import {
   disablePushRegistration,
   enablePushNotifications,
   ensurePushRegistration,
+  phonePushAvailable,
   type DeviceRegistrations,
   type PushRegistrationDeps,
 } from "../lib/pushRegistration";
@@ -65,6 +66,11 @@ function deps(client: Client, devices: DeviceRegistrations): PushRegistrationDep
 /** Asks for permission, gets this phone's push token for the route the server offers, and registers it there. */
 export async function enableNotifications(client: Client, devices: DeviceRegistrations): Promise<void> {
   await enablePushNotifications(deps(client, devices));
+}
+
+/** Whether notifications can reach this phone from this source (false while the official relay can't be reached). */
+export function pushAvailable(client: Client): Promise<boolean> {
+  return phonePushAvailable({ client, fetch: (input, init) => globalThis.fetch(input, init) });
 }
 
 /** Renews this source's saved registration without prompting when its relay handle is due or the server lost it. */

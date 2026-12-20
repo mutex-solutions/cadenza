@@ -9,13 +9,13 @@ import { ReplyPanel } from "./reply/ReplyPanel";
 import { errorText, useApp, useSync } from "../../context";
 import type { HostPost } from "../../lib/bridge";
 import { MONO, useTheme } from "../../theme";
-import { Segmented } from "../../ui/Segmented";
 import { AccessCard } from "./AccessCard";
 import { PublishCard } from "./PublishCard";
 import { ArtifactBar } from "./ArtifactBar";
 import { CommentSheet, type CommentTarget } from "./CommentSheet";
 import { AskCard } from "./AskCard";
 import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
+import { RoundTabs } from "./RoundTabs";
 import { useArtifactRequests } from "./useArtifactRequests";
 import { useMarkRead } from "./useMarkRead";
 
@@ -131,11 +131,7 @@ export function ArtifactScreen(props: {
                   Finished: {t.summary}
                 </Text>
               ) : null}
-              {tabs.length > 1 ? (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs} contentContainerStyle={styles.tabsIn}>
-                  <Segmented testID="round-tabs" label="Rounds" size="round" options={tabs} value={shown?.id ?? ""} onChange={setRound} />
-                </ScrollView>
-              ) : null}
+              {tabs.length > 1 ? <RoundTabs tabs={tabs} value={shown?.id ?? ""} onChange={setRound} /> : null}
             </View>
             {error || req.error ? <Text style={[styles.note, { color: colors.danger }]}>{error || req.error}</Text> : null}
             {open.map((q) => (
@@ -183,6 +179,4 @@ const styles = StyleSheet.create({
   title: { fontFamily: MONO, fontSize: 30, lineHeight: 36, fontWeight: "700", letterSpacing: -0.6, marginTop: 8 },
   meta: { fontFamily: MONO, fontSize: 13, lineHeight: 23, marginTop: 4 },
   state: { fontFamily: MONO, fontSize: 13, fontWeight: "600", marginTop: 10 },
-  tabs: { marginTop: 16, marginHorizontal: -16 },
-  tabsIn: { paddingHorizontal: 16 },
 });

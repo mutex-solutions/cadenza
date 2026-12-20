@@ -32,10 +32,16 @@ describe("SourcesScreen", () => {
     expect(screen.queryByRole("button", { name: "cadenza.mutex.solutions" })).toBeNull();
   });
 
-  it("signs out and confirms before removing, saying so", async () => {
+  it("confirms before signing out (QA F15) and before removing, saying so", async () => {
     const { shell, sources, Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
     await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });
-    await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+    await fireEvent.press(screen.getByTestId("source-sign-out"));
+    expect(sources.signOut).not.toHaveBeenCalled();
+    expect(screen.getByRole("header", { name: "Sign out of Home?" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Stay signed in" }));
+    expect(sources.signOut).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("source-sign-out"));
+    await fireEvent.press(screen.getByTestId("confirm-action"));
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Signed out"));
     expect(sources.signOut).toHaveBeenCalledWith(HOME.id);
     await fireEvent.press(screen.getByRole("button", { name: "Remove" }));

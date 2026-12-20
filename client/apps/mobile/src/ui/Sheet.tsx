@@ -4,6 +4,7 @@ import { Text } from "./Text";
 import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
+import { useKeyboardHeight } from "./useKeyboardHeight";
 
 /**
  * A bottom sheet: every menu and dialog on phones and tablets (plan §5.2,
@@ -16,9 +17,14 @@ export function Sheet(props: { visible: boolean; title: string; onClose: () => v
   // Inside a Modal the provider can report no top inset on iOS: fall back to the window's own.
   // The mock's `.sheet` max-height: calc(100% - safeT - 0.75rem); a tall sheet stops below the status bar.
   const top = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0, Platform.OS === "ios" ? 44 : 0);
+  // The sheet rides above the keyboard, so its fields and buttons stay in sight (Pair a machine, Delete account).
+  const keyboard = useKeyboardHeight();
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose} statusBarTranslucent>
-      <View style={[styles.root, { paddingTop: top + 12 }]}>
+      <View
+        testID={props.testID ? `${props.testID}-root` : undefined}
+        style={[styles.root, { paddingTop: top + 12, paddingBottom: keyboard }]}
+      >
         <Pressable
           style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
           onPress={props.onClose}
@@ -28,7 +34,7 @@ export function Sheet(props: { visible: boolean; title: string; onClose: () => v
         <View
           testID={props.testID}
           accessibilityViewIsModal
-          style={[styles.sheet, { backgroundColor: colors.sheet, paddingBottom: insets.bottom + 8 }]}
+          style={[styles.sheet, { backgroundColor: colors.sheet, paddingBottom: keyboard ? 8 : insets.bottom + 8 }]}
         >
           <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={[styles.bar, { backgroundColor: colors.lineStrong }]} />

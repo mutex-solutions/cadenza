@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { Text } from "./Text";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Keyboard, StyleSheet, type KeyboardEvent } from "react-native";
 import { SafeArea } from "../test/safeArea";
 import { Sheet } from "./Sheet";
 
@@ -38,5 +39,28 @@ describe("Sheet", () => {
     const closers = screen.getAllByLabelText("Close", { includeHiddenElements: true });
     await fireEvent.press(closers[0]!);
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("rides above the keyboard while it's up, so fields and buttons stay in sight (QA F4)", async () => {
+    const on: Record<string, (e: KeyboardEvent) => void> = {};
+    const spy = jest.spyOn(Keyboard, "addListener").mockImplementation(((name: string, f: (e: KeyboardEvent) => void) => {
+      on[name] = f;
+      return { remove: () => undefined };
+    }) as never);
+    await render(
+      <Sheet visible title="Pair a machine" onClose={() => undefined} testID="pair">
+        <Text>Body</Text>
+      </Sheet>,
+      { wrapper: SafeArea },
+    );
+    const pad = () => StyleSheet.flatten(screen.getByTestId("pair-root").props.style).paddingBottom;
+    expect(pad()).toBe(0);
+    const show = on.keyboardWillShow ?? on.keyboardDidShow;
+    const hide = on.keyboardWillHide ?? on.keyboardDidHide;
+    await act(() => show!({ endCoordinates: { height: 336, screenX: 0, screenY: 508, width: 390 } } as KeyboardEvent));
+    expect(pad()).toBe(336);
+    await act(() => hide!({} as KeyboardEvent));
+    expect(pad()).toBe(0);
+    spy.mockRestore();
   });
 });

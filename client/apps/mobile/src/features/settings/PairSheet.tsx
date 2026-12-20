@@ -5,6 +5,9 @@ import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
+import { CellGroup } from "../../ui/CellGroup";
+import { SectionLabel } from "../../ui/SectionLabel";
+import { SheetItem } from "../../ui/SheetItem";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
@@ -12,12 +15,16 @@ import { Text } from "../../ui/Text";
 
 /**
  * Pair a machine (the mock's `pairSheet`): run `cadenza login` on it, enter
- * the code it shows here. From Settings → Machines and the library's ⋯.
+ * the code it shows here. From Settings → Machines (that source) and the
+ * library's ⋯, which asks which source when several are signed in (QA F13).
  */
-export function PairSheet(props: { visible: boolean; onClose: () => void; onPaired?: () => void }) {
+export function PairSheet(props: { visible: boolean; onClose: () => void; onPaired?: () => void; chooseSource?: boolean }) {
   const { colors } = useTheme();
-  const { client } = useApp();
-  const { toast } = useShell();
+  const app = useApp();
+  const { toast, sources } = useShell();
+  const targets = props.chooseSource ? (sources.list ?? []).filter((s) => sources.conns[s.id]?.signedIn) : [];
+  const [to, setTo] = useState(app.sourceId);
+  const client = (targets.length > 1 && sources.conns[to]?.client) || app.client;
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +34,8 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
     setCode("");
     setName("");
     setError("");
-  }, [props.visible]);
+    setTo(app.sourceId);
+  }, [props.visible, app.sourceId]);
 
   async function approve() {
     setBusy(true);
@@ -49,6 +57,16 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
       <Text style={[styles.hint, { color: colors.text2 }]}>
         On the machine, run <Text style={styles.mono}>cadenza login</Text>. Enter the code it shows.
       </Text>
+      {targets.length > 1 ? (
+        <>
+          <SectionLabel inSheet>Pair with</SectionLabel>
+          <CellGroup>
+            {targets.map((s) => (
+              <SheetItem key={s.id} kind="radio" label={s.name} checked={to === s.id} onPress={() => setTo(s.id)} />
+            ))}
+          </CellGroup>
+        </>
+      ) : null}
       <Field
         label="Code"
         value={code}

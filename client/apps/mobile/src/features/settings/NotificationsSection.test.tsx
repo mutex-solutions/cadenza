@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { DeviceRegistration, DeviceRegistrations } from "../../lib/pushRegistration";
-import { disableNotifications } from "../../native/notifications";
+import { disableNotifications, pushAvailable } from "../../native/notifications";
 import { fakeClient } from "../../test/source";
 import { InSourceWithDevices, memDeviceIds } from "../../test/shellSources";
 import { NotificationsSection } from "./NotificationsSection";
@@ -9,6 +9,7 @@ import { NotificationsSection } from "./NotificationsSection";
 jest.mock("../../native/notifications", () => ({
   enableNotifications: jest.fn(async (_c: unknown, ids: DeviceRegistrations) => ids.set({ deviceId: "d1", route: "expo" })),
   disableNotifications: jest.fn(async (_c: unknown, ids: DeviceRegistrations) => ids.clear()),
+  pushAvailable: jest.fn(async () => true),
 }));
 
 const NOW = Date.now();
@@ -109,5 +110,19 @@ describe("NotificationsSection", () => {
     });
     await fireEvent.press(screen.getByRole("button", { name: /^Send a test/ }));
     await waitFor(() => expect(screen.getByText("No push route.")).toBeTruthy());
+  });
+
+  it("says Coming soon, with no switch or test, while the push relay can't be reached (QA F1, F3)", async () => {
+    jest.mocked(pushAvailable).mockResolvedValueOnce(false);
+    const { client } = fakeClient(answers([]));
+    await render(
+      <InSourceWithDevices client={client} devices={memDeviceIds()}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    expect(await screen.findByTestId("notify-soon")).toBeTruthy();
+    expect(screen.getByText(/^Coming soon/)).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: "Notifications on this phone" })).toBeNull();
+    expect(screen.queryByTestId("notify-test")).toBeNull();
   });
 });

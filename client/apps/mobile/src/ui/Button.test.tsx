@@ -8,7 +8,8 @@ describe("Button", () => {
     const onPress = jest.fn();
     await render(<Button title="Save" kind="primary" onPress={onPress} />);
     const btn = screen.getByRole("button", { name: "Save" });
-    expect(btn.props.accessibilityState).toEqual({ disabled: false, busy: false });
+    // Idle, it doesn't mention busy at all (QA F7: Sign in read "busy" while idle).
+    expect(btn.props.accessibilityState).toEqual({ disabled: false });
     await fireEvent.press(btn);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
@@ -23,6 +24,7 @@ describe("Button", () => {
     await render(<Button testID="b" title="Save" busy onPress={onPress} />);
     expect(screen.queryByText("Save")).toBeNull();
     expect(screen.getByTestId("b").props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+    expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
     await fireEvent.press(screen.getByTestId("b"));
     expect(onPress).not.toHaveBeenCalled();
   });
