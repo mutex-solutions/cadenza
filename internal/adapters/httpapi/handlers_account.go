@@ -11,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // maxImport is the largest export an import takes. Import bodies get a
@@ -41,6 +42,25 @@ func importTimeout(size int64) time.Duration {
 func (a *API) accountHandlers() map[string]handler {
 	acc := func(r *http.Request) kernel.OwnerID { return kernel.OwnerID(r.PathValue("id")) }
 	return map[string]handler{
+		"synced-settings": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			out, err := a.d.Accounts.Synced(r.Context(), p.Owner, r.PathValue("category"))
+			return respond(w)(syncedToSpec(out), err)
+		},
+		"synced-settings-merge": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.SyncedSettings
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			doc := account.SyncedDoc{}
+			for k, v := range in.Settings {
+				doc[k] = account.SyncedValue(v)
+			}
+			out, err := a.d.Accounts.MergeSynced(r.Context(), p.Owner, r.PathValue("category"), doc)
+			return respond(w)(syncedToSpec(out), err)
+		},
+		"synced-settings-clear": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return done(w, a.d.Accounts.ClearSynced(r.Context(), p.Owner))
+		},
 		"me": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Accounts.Me(r.Context(), p.Owner)
 			me := specmap.MeToSpec(out)
@@ -238,4 +258,12 @@ func (a *API) removeAccount(w http.ResponseWriter, r *http.Request, p *accessdom
 		return err
 	}
 	return done(w, a.d.Accounts.DeleteMember(r.Context(), p.Owner, kernel.OwnerID(r.PathValue("id")), in.Confirm))
+}
+
+func syncedToSpec(d account.SyncedDoc) spec.SyncedSettings {
+	out := spec.SyncedSettings{Settings: make(map[string]spec.SyncedSetting, len(d))}
+	for k, v := range d {
+		out.Settings[k] = spec.SyncedSetting(v)
+	}
+	return out
 }

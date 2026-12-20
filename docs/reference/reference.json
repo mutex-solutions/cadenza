@@ -1188,6 +1188,36 @@
       "output": "Me"
     },
     {
+      "name": "synced-settings",
+      "method": "GET",
+      "path": "/api/v1/settings-sync/{category}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "The settings your phones and browsers sync through this source: appearance, notifications or sources.",
+      "output": "SyncedSettings"
+    },
+    {
+      "name": "synced-settings-merge",
+      "method": "POST",
+      "path": "/api/v1/settings-sync/{category}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Send changed settings; each key keeps its newest value, and the merged settings come back.",
+      "input": "SyncedSettings",
+      "output": "SyncedSettings"
+    },
+    {
+      "name": "synced-settings-clear",
+      "method": "DELETE",
+      "path": "/api/v1/settings-sync",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Delete every setting synced through this source (stop syncing everywhere)."
+    },
+    {
       "name": "thread-view",
       "method": "GET",
       "path": "/api/v1/threads/{id}",

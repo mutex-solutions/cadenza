@@ -44,3 +44,22 @@ func TestConnectBySourceCodeOverHTTP(t *testing.T) {
 		t.Fatalf("second approve: %d", code)
 	}
 }
+
+// Settings sync over HTTP: a client sends its appearance and gets the
+// merged document back; a newer value from another client wins.
+func TestSettingsSyncOverHTTP(t *testing.T) {
+	w := newWorld(t)
+	var out spec.SyncedSettings
+	w.host.mustCall(t, "POST", "/api/v1/settings-sync/appearance", w.ana,
+		spec.SyncedSettings{Settings: map[string]spec.SyncedSetting{"theme": {V: []byte(`"dark"`), T: 2, By: "phone"}}}, &out)
+	w.host.mustCall(t, "POST", "/api/v1/settings-sync/appearance", w.ana,
+		spec.SyncedSettings{Settings: map[string]spec.SyncedSetting{"theme": {V: []byte(`"light"`), T: 1, By: "laptop"}}}, &out)
+	var got spec.SyncedSettings
+	w.host.mustCall(t, "GET", "/api/v1/settings-sync/appearance", w.ana, nil, &got)
+	if string(got.Settings["theme"].V) != `"dark"` {
+		t.Fatalf("synced: %+v", got)
+	}
+	if code, _ := w.host.call(t, "GET", "/api/v1/settings-sync/tokens", w.ana, nil, nil); code != 400 {
+		t.Fatalf("unknown category: %d", code)
+	}
+}

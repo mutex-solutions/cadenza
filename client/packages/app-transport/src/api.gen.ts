@@ -1464,6 +1464,16 @@ export interface Spot {
   quote?: string;
 }
 
+export interface SyncedSetting {
+  v: unknown;
+  t: number;
+  by?: string;
+}
+
+export interface SyncedSettings {
+  settings: Record<string, SyncedSetting>;
+}
+
 export interface TemplateInfo {
   name: string;
   version: number;
@@ -1634,6 +1644,9 @@ export const endpoints = {
   "link-resolve": { method: "GET", path: "/api/v1/links/resolve", auth: "none", summary: "What a pasted Cadenza link points at: open it, open it read-only, sign in first, or not found." },
   "logout": { method: "POST", path: "/api/v1/auth/logout", auth: "owner", summary: "Log out." },
   "me": { method: "GET", path: "/api/v1/me", auth: "owner", summary: "The logged-in owner." },
+  "synced-settings": { method: "GET", path: "/api/v1/settings-sync/{category}", auth: "owner", summary: "The settings your phones and browsers sync through this source: appearance, notifications or sources." },
+  "synced-settings-merge": { method: "POST", path: "/api/v1/settings-sync/{category}", auth: "owner", summary: "Send changed settings; each key keeps its newest value, and the merged settings come back." },
+  "synced-settings-clear": { method: "DELETE", path: "/api/v1/settings-sync", auth: "owner", summary: "Delete every setting synced through this source (stop syncing everywhere)." },
   "thread-view": { method: "GET", path: "/api/v1/threads/{id}", auth: "owner", summary: "One thread with its posts, questions and replies." },
   "library": { method: "GET", path: "/api/v1/library", auth: "owner", summary: "One page of the library, newest change first, with filters and search; the first page also has the counts." },
   "star": { method: "POST", path: "/api/v1/artifacts/{id}/star", auth: "owner", summary: "Star an artifact to find it again. Starring it twice is the same as once." },
@@ -1819,6 +1832,9 @@ export interface EndpointTypes {
   "link-resolve": { input: void; output: LinkResolution };
   "logout": { input: void; output: void };
   "me": { input: void; output: Me };
+  "synced-settings": { input: void; output: SyncedSettings };
+  "synced-settings-merge": { input: SyncedSettings; output: SyncedSettings };
+  "synced-settings-clear": { input: void; output: void };
   "thread-view": { input: void; output: ThreadView };
   "library": { input: void; output: LibraryPage };
   "star": { input: void; output: void };
