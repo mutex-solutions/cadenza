@@ -4,10 +4,8 @@ import { isPrivateHost } from "./hosts.ts";
 export type ServerUrlCheck = { ok: true; url: string; warning?: string } | { ok: false; error: string };
 
 /**
- * Checks and normalizes a server address: https, or http on a private network
- * with a warning. A bare address gets a scheme: http:// for a private or LAN
- * host (192.168.1.20:8080), where servers rarely have a certificate, and
- * https:// for anything else (cadenza.example.com).
+ * Checks and normalizes a server address: https, or http on a private network with a warning.
+ * A bare private or LAN host gets http://, as such servers rarely have a certificate.
  */
 export function checkServerUrl(input: string): ServerUrlCheck {
   let s = input.trim();

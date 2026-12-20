@@ -12,9 +12,8 @@ export interface DialogProps {
 }
 
 /**
- * A dialog centred in the window that scrolls inside itself (plan 5.2), for
- * anything you fill in or confirm; below 40rem it is a sheet from the bottom. Tab stays inside; Esc and the × close it;
- * focus goes back where it was.
+ * A dialog for anything you fill in or confirm; below 40rem it is a sheet from the bottom. Tab stays inside and
+ * focus goes back where it was on close.
  */
 export function Dialog({ title, onClose, children, className }: DialogProps) {
   const id = useId();

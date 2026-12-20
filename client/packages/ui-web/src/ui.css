@@ -1,6 +1,5 @@
-/* Building blocks with the design mock's values (design/app-web.html, signin.html): buttons, fields, selects,
-   segmented controls, switches, grouped cells, menus, dialogs that become sheets on a phone, the toast.
-   Colours come from @cadenza/tokens; sizes in rem. */
+/* Shared building blocks: buttons, fields, selects, segmented controls, switches, grouped cells, menus, dialogs
+   that become sheets on a phone, the toast. Colours come from @cadenza/tokens; sizes in rem. */
 
 /* The app's chrome is in the mono face (the Terminal style); sign-in pages and long reading use the prose face. */
 :root {
@@ -658,8 +657,8 @@ a.cell {
   }
 }
 
-/* ---- sign-in, setup and other pages without the app around them (design/signin.html) ---- */
-/* Sign-in keeps the mock's pixel sizes: no denser desktop root here. */
+/* ---- sign-in, setup and other pages without the app around them ---- */
+/* Sign-in keeps fixed pixel sizes: no denser desktop root here. */
 html:has(main.auth):not([data-text-size]) {
   font-size: 100%;
 }
@@ -882,7 +881,7 @@ html:has(main.auth):not([data-text-size]) {
   }
 }
 
-/* A menu row's icon (the mock's menus). */
+/* A menu row's icon. */
 .mi-ic {
   display: inline-grid;
   place-items: center;

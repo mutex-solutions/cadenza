@@ -1,6 +1,5 @@
-// A CSV or TSV file's first rows as a table above its card, so an upload of
-// one reads at a glance. Reading the text never evaluates it, and the cells
-// are set as text.
+// A CSV or TSV file's first rows as a table above its card, so an upload reads at a glance. Reading the text
+// never evaluates it, and the cells are set as text.
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, whenVisible } from "./dom.ts";
 import type { Ctx } from "./types.ts";
@@ -21,8 +20,7 @@ export function tableDelimiter(name: string): string {
 }
 
 /**
- * Splits delimited text into rows of cells, with quoted cells ("a, b" and
- * doubled "" quotes), stopping after max rows.
+ * Splits delimited text into rows of cells, with quoted cells ("a, b" and doubled "" quotes), stopping after max rows.
  * @internal Exported for its tests.
  */
 export function parseDelimited(text: string, delim: string, max: number): string[][] {

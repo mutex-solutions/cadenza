@@ -1,17 +1,12 @@
 /**
- * The official phone apps' side of the push relay. The app seals
- * its native push token at the relay for one server and gives that server only
- * the handle; a push then carries a kind, an artifact id and a count, never
- * text, so the app shows a fixed sentence and loads the rest from the server.
+ * The official phone apps' side of the push relay.
+ * A server only ever holds a sealed handle, and a push carries no text, so the app shows a fixed sentence.
  */
 import type { PushConfig } from "@cadenza/app-transport/api";
 
 export type PhoneOS = "android" | "ios";
 
-/**
- * The official relay: the only one that can reach the official apps, so the
- * app never sends its native token anywhere else, whatever a server says (T11).
- */
+/** The only relay that can reach the official apps; the native token never goes anywhere else, whatever a server says. */
 const OFFICIAL_RELAY = "https://push.mutex.solutions";
 
 /** How long a sealed handle works; keep in sync with the relay's HANDLE_TTL_SECONDS (90 days). */
@@ -47,7 +42,6 @@ export function relayDeviceToken(answer: unknown): { handle: string } {
   return { handle };
 }
 
-/** The fixed wording for each kind: a relay push has nothing else to show. */
 const WORDING: Record<string, { title: string; body: string }> = {
   question: { title: "An agent asks a question", body: "Open Cadenza to see it." },
   review: { title: "An agent wants your OK", body: "Open Cadenza to see it." },

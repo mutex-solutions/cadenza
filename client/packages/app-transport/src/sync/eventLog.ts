@@ -14,10 +14,7 @@ export async function newestChange(client: Client): Promise<number> {
   }
 }
 
-/**
- * Reads every change after the cursor, handing each page over as it arrives.
- * Returns "reset" when the server no longer has the changes after the cursor.
- */
+/** Reads every change after the cursor, page by page; "reset" when the server no longer has them. */
 export async function readChanges(
   client: Client,
   cursor: () => number,

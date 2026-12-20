@@ -28,7 +28,7 @@ export interface PermissionGroup {
   rows: PermissionRow[];
 }
 
-/** PermissionNames to show: artifact titles by id, plus the machines and sessions grants name. */
+/** Names to show: artifact titles by id, plus the machines and sessions grants name. */
 export interface PermissionNames {
   titles: ReadonlyMap<string, string>;
   machines: readonly Machine[];
@@ -40,7 +40,7 @@ function titleOf(id: string, titles: ReadonlyMap<string, string>): string {
   return titles.get(id) || "Untitled artifact";
 }
 
-/** Groups grants by machine or session for the review list (R80), newest first inside each. */
+/** Groups grants by machine or session for the review list, newest first inside each. */
 export function groupGrants(grants: readonly Grant[], names: PermissionNames): PermissionGroup[] {
   const groups = new Map<string, PermissionGroup>();
   const sorted = [...grants].sort((a, b) => b.created_at - a.created_at);
@@ -60,7 +60,7 @@ export function groupGrants(grants: readonly Grant[], names: PermissionNames): P
   return [...groups.values()];
 }
 
-/** The number of distinct artifacts readable through grants: what narrowing the level keeps (R69). */
+/** The number of distinct artifacts readable through grants: what narrowing the level keeps. */
 export function grantedArtifacts(grants: readonly Grant[]): number {
   return new Set(grants.map((g) => g.artifact_id)).size;
 }

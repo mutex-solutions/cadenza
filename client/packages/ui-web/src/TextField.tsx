@@ -13,7 +13,7 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   mono?: boolean;
 }
 
-/** A labelled text field, full width, with the mock's look (46px, 10px corners). */
+/** A labelled text field, full width. */
 export function TextField({ label, hint, error, mono, inputClass, id, type = "text", ...rest }: TextFieldProps) {
   const auto = useId();
   const fid = id ?? auto;

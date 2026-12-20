@@ -1,4 +1,3 @@
-/** The sync engine: keeps the inbox and recently opened threads current and saved for offline use. */
 import type { Event as ChangeEvent, ThreadView } from "../api.gen.ts";
 import { ApiError } from "../client.ts";
 import { newestChange, readChanges } from "./eventLog.ts";
@@ -13,11 +12,7 @@ const MAX_BACKOFF_MS = 60_000;
 
 const EMPTY: SyncState = { ready: false, fromCache: false, inbox: [], threads: {}, unavailable: {}, cursor: 0, connection: "connecting" };
 
-/**
- * Keeps the inbox and open threads up to date: shows the saved copy at once,
- * then follows the numbered change log, live over server-sent events or by
- * polling `events?after=N`. A "reset" (too far behind) reloads everything.
- */
+/** Keeps the inbox and open threads current: the saved copy at once, then the change log, live or by polling. */
 export class SyncEngine {
   private o: Required<Omit<SyncOptions, "eventSource" | "onEvent">> & Pick<SyncOptions, "eventSource" | "onEvent">;
   private state: SyncState = EMPTY;
@@ -46,8 +41,7 @@ export class SyncEngine {
   private gen = 0;
 
   constructor(opts: SyncOptions) {
-    // An option passed as undefined keeps its default: spreading it would set the
-    // poll delay to undefined, and setTimeout(poll, undefined) polls without pause.
+    // An option passed as undefined keeps its default: setTimeout(poll, undefined) would poll without pause.
     this.o = {
       ...opts,
       pollMs: opts.pollMs ?? 5000,
@@ -175,7 +169,6 @@ export class SyncEngine {
     return this.refreshThread(id);
   }
 
-  /** Fetches one thread now. */
   async refreshThread(id: string): Promise<ThreadView> {
     const { view, error } = await this.threads.fetch(id);
     if (view) return view;
@@ -219,10 +212,7 @@ export class SyncEngine {
     }
   }
 
-  /**
-   * Tells the server the owner looked at a thread (thread-read). The thread
-   * shows as read at once; the server's answer comes with the next refresh.
-   */
+  /** Shows a thread as read at once and tells the server; its answer comes with the next refresh. */
   async markRead(id: string): Promise<void> {
     const gen = this.gen;
     const clear = <T extends { unread?: boolean }>(t: T): T => (t.unread ? { ...t, unread: false } : t);
@@ -280,8 +270,8 @@ export class SyncEngine {
       error: (closedForGood) => {
         if (gen !== this.gen || !this.running) return;
         this.sseErrors++;
-        // EventSource retries by itself (sending Last-Event-ID). Give up after a few
-        // failures in a row, or when it closed for good (e.g. 401), and poll instead.
+        // EventSource retries by itself (sending Last-Event-ID); give up after a few failures in a row,
+        // or when it closed for good (e.g. 401), and poll instead.
         if (closedForGood || this.sseErrors >= MAX_SSE_ERRORS) {
           this.closeStream();
           this.startPolling();
@@ -318,8 +308,7 @@ export class SyncEngine {
       if (this.state.cursor === 0) {
         const newest = await newestChange(this.o.client);
         if (!active()) return;
-        // Initialization only counts once the inbox and cached threads loaded;
-        // until then the cursor and checkpoint stay where they were.
+        // Until the inbox and cached threads have loaded, the cursor and checkpoint stay where they were.
         const init = await this.reloadAll();
         if (!active()) return;
         if (init === "stop") return;

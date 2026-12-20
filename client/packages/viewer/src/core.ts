@@ -1,5 +1,5 @@
-// Everything except the default lazy loaders. The IIFE build starts here so
-// that chart and diagram code stays out of viewer.js.
+// Everything except the default lazy loaders. The IIFE build starts here so chart and diagram code stays out of
+// viewer.js.
 export { renderAttachment, renderPost, VERSION } from "./viewer.ts";
 export { injectStyles } from "./styles.ts";
 export { WEBPAGE_CSP, sandboxSrcdoc } from "./sandbox.ts";

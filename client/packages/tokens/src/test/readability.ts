@@ -2,7 +2,7 @@ import { contrast } from "../color.ts";
 import { resolve, type ResolvedColors } from "../mixes.ts";
 import type { Scheme } from "../schemes.ts";
 
-/** WCAG AA for normal text. Every text colour on every surface it sits on must reach it. */
+/** WCAG AA for normal text. */
 const MIN_CONTRAST = 4.5;
 
 /** Text on a filled accent button: white in light mode, the page colour in dark mode. */

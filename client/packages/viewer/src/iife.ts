@@ -1,6 +1,5 @@
-// Entry for dist/viewer.js (one file, global CadenzaViewer), used inside the
-// Android WebView. Charts and diagrams load from viewer-chart.js and
-// viewer-diagram.js next to it, only when needed.
+// Entry for dist/viewer.js (global CadenzaViewer) in the Android WebView. Charts and diagrams load from
+// viewer-chart.js and viewer-diagram.js next to it, only when needed.
 import * as api from "./core.ts";
 import type { ChartModule, DiagramModule } from "./types.ts";
 

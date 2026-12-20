@@ -1,4 +1,4 @@
-// The web addresses of a Cadenza link (R47): /a/<id> for an artifact, /p/ for a
+// The web addresses of a Cadenza link: /a/<id> for an artifact, /p/ for a
 // public page, /s/ for a shared copy; /t/ is the v0.1 artifact address, still read.
 
 /** What a canonical address points at. */

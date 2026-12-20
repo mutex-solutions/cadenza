@@ -31,11 +31,7 @@ export interface CrumbSession {
   repo?: string;
 }
 
-/**
- * Where an artifact sits, for the header (plan §5.2): your own under "Yours",
- * an agent's under its machine and repo (`vm0 › shop-web › title`), or its
- * agent while the repo is not known.
- */
+/** Where an artifact sits, for the header: "Yours › title" or `vm0 › shop-web › title`. */
 export function artifactCrumbs(t: Kinded & Pick<ThreadSummary, "machine" | "agent" | "title">, session?: CrumbSession): Crumb[] {
   const title = { label: t.title, current: true };
   if (isOwnArtifact(t)) return [{ label: "Yours" }, title];
@@ -58,13 +54,11 @@ export function artifactMeta(
   const when = agoText(t.updated_at, now);
   if (t.kind === "canvas") return `Canvas · version ${t.posts} · edited ${when}`;
   if (t.kind === "upload") {
-    // The mock's line: "DOCX · 120 KB · uploaded 2d ago".
     const f = t.files;
     if (!f) return `Upload · ${when}`;
     const what = f.count > 1 ? `${f.count} files` : f.ext.toUpperCase();
     return `${what} · ${fileSize(f.size)} · uploaded ${when}`;
   }
-  // The mock's line: "Before & after · round 2 of 2 · 4m ago".
   const kind = t.template ? templateLabel(t.template) : "";
   const round = t.posts > 1 ? (kind ? `round ${t.posts} of ${t.posts}` : `Round ${t.posts}`) : "";
   return [kind, round, when].filter(Boolean).join(" · ");

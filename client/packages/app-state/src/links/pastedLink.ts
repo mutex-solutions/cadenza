@@ -12,11 +12,7 @@ export interface ParsedLink {
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
-/**
- * Reads a pasted link the way the server does (internal/usecase/links.Parse): the
- * scheme may be missing, /t/ is the old artifact address, and a
- * cadenza://open?url=… link is unwrapped. Anything else is null.
- */
+/** Reads a pasted link the way the server does (internal/usecase/links.Parse); anything else is null. */
 export function parseLink(raw: string): ParsedLink | null {
   let text = raw.trim();
   if (text.startsWith("cadenza://open?")) text = new URLSearchParams(text.slice("cadenza://open?".length)).get("url") ?? "";
@@ -41,10 +37,7 @@ export function openInAppUrl(link: string): string {
   return `cadenza://open?url=${encodeURIComponent(link)}`;
 }
 
-/**
- * What the app does with a resolved link: open an artifact of its own, go to
- * a copy's page on its server, or explain why not.
- */
+/** What the app does with a resolved link: open it, visit a copy's page, or explain why not. */
 export type LinkOutcome =
   | { open: string }
   | { visit: string }
@@ -52,7 +45,7 @@ export type LinkOutcome =
   /** A /s link sent to you that you haven't accepted: answer the share request (shared-decide) with this id. */
   | { pending: string; title?: string };
 
-/** Turns links/resolve's answer into what to do, in the mock's words (R46). */
+/** Turns links/resolve's answer into what to do. */
 export function linkOutcome(r: LinkResolution): LinkOutcome {
   switch (r.state) {
     case "open":

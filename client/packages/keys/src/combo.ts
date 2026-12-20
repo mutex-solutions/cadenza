@@ -17,7 +17,6 @@ export interface KeyEventLike {
   altKey: boolean;
 }
 
-// Names used in the key list, mapped to KeyboardEvent.key.
 const NAMED: Record<string, string> = {
   enter: "Enter",
   esc: "Escape",
@@ -33,7 +32,6 @@ const NAMED: Record<string, string> = {
   "→": "ArrowRight",
 };
 
-/** Parses one combo of the key list. */
 export function parseCombo(text: string): Combo {
   const parts = text.trim().split(/\s+/);
   const last = parts.pop() ?? "";
@@ -55,9 +53,8 @@ export function matches(e: KeyEventLike, c: Combo): boolean {
 }
 
 /**
- * True for a single-character shortcut: a letter, digit or symbol with no
- * ctrl or alt. These are the ones Settings → Keyboard can turn off (WCAG
- * 2.1.4) and the ones a text field keeps for typing.
+ * True for a single-character shortcut (no ctrl or alt): the ones Settings → Keyboard can turn off (WCAG 2.1.4)
+ * and a text field keeps for typing.
  */
 export function isCharacterKey(c: Combo): boolean {
   return c.key.length === 1 && c.key !== " " && !c.ctrl && !c.alt;

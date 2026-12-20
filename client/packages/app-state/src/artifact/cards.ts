@@ -4,11 +4,11 @@ import type { QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport
 export interface AnsweredCard {
   question: QuestionView;
   reply: ReplyView;
-  /** True while the agent has not picked it up (plan R32, reply-take-back). */
+  /** True while the agent has not picked it up. */
   canTakeBack: boolean;
 }
 
-/** The request cards on an artifact, in the order they show above its body (plan §5.4). */
+/** The request cards on an artifact, in the order they show above its body. */
 export interface ArtifactCards {
   /** Open reviews, newest first; an earlier round's review can still be dismissed. */
   reviews: QuestionView[];
@@ -20,15 +20,11 @@ export interface ArtifactCards {
   elsewhere: QuestionView[];
 }
 
-/**
- * Which cards an artifact shows. Cards only appear when an agent asks (R32):
- * an open review, open questions, then your recent answers, so you can see
- * whether the agent has them and take one back while it hasn't.
- */
+/** Which cards an artifact shows: an open review, open questions, then your recent answers. */
 export function artifactCards(view: ThreadView, postId?: string): ArtifactCards {
   const latestPost = [...view.posts].sort((a, b) => b.seq - a.seq)[0]?.id;
   const shown = postId ?? latestPost;
-  // A question belongs to one version (round 1 #15); one about no version belongs to the latest.
+  // A question belongs to one version; one about no version belongs to the latest.
   const here = (q: QuestionView) => !shown || (q.post_id || latestPost) === shown;
   const open = view.questions.filter((q) => q.status === "open");
   const reviews = open.filter((q) => q.review && here(q)).sort((a, b) => b.created_at - a.created_at);

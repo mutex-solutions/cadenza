@@ -1,11 +1,7 @@
 import type { ReactNode } from "react";
 import { Logo } from "./Icon.tsx";
 
-/**
- * The page every sign-in, setup and first-run screen sits on (design/signin.html):
- * no card, one 380px column in the middle, the Cadenza mark, a mono title and
- * the server's address under it.
- */
+/** The page every sign-in, setup and first-run screen sits on. */
 export function AuthPage({
   title,
   where = location.host,

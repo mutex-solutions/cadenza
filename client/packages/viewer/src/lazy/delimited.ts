@@ -1,6 +1,5 @@
-// Readers for CSV, TSV and other delimited chart data that never evaluate
-// strings: d3-dsv's parse() builds each row with new Function, which a CSP
-// without 'unsafe-eval' (the web app and the phone's WebView) refuses.
+// Readers for CSV, TSV and other delimited chart data that never evaluate strings: d3-dsv's parse() builds each
+// row with new Function, which a CSP without 'unsafe-eval' (the web app and the phone's WebView) refuses.
 import { dsvFormat } from "d3-dsv";
 
 interface DelimitedFormat {

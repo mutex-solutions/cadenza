@@ -1,7 +1,7 @@
 import type { AccessRequest, ArtifactAccess, Grant, Machine, Session } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
 
-/** The access level names (R6), by number. */
+/** The access level names, by number. */
 export const LEVEL_NAMES: Record<number, string> = {
   1: "Own work",
   2: "Same machine",
@@ -9,7 +9,7 @@ export const LEVEL_NAMES: Record<number, string> = {
   4: "Everything",
 };
 
-/** Who can read one artifact: the four rules the server knows (R15, R17). */
+/** Who can read one artifact: the four rules the server knows. */
 export type Rule = "follow" | "owner" | "machine" | "agents";
 
 /** Names for ids the server sends: machines and agent sessions. */
@@ -62,7 +62,7 @@ export function expiresIn(expiresAt: number, now: number = Date.now()): string {
   return min < 60 ? `expires in ${min} min` : `expires in ${Math.round(min / 60)} h`;
 }
 
-/** What the owner can answer to an access request (R12). */
+/** What the owner can answer to an access request. */
 export type Decision = "allow" | "allow-session" | "deny" | "deny-mute-session" | "deny-mute-machine";
 
 /** The message after answering a request, e.g. "Agents on vm0 can read it". */

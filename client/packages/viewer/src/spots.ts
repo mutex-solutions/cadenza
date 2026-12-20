@@ -49,10 +49,8 @@ function pickArea(spot: Spot, target: Element, x: number, y: number, s: PickStar
 }
 
 /**
- * The spot a pick that started at `s` and ended at (x, y) on `target` points
- * at: a code line, a point or area on an image, a moment in a video, or a
- * block with the selected (or first) text. Null when target is outside any
- * attachment.
+ * The spot a pick from `s` to (x, y) on `target` points at: a code line, an image point or area, a video moment,
+ * or a block with its selected (or first) text. Null outside any attachment.
  */
 export function spotFor(doc: Document, target: Element, x: number, y: number, s: PickStart): Spot | null {
   const attachment = attachmentOf(target);
@@ -116,7 +114,6 @@ export class MarkerLayer {
     return b;
   }
 
-  /** Replaces every marker with `markers`. */
   set(markers: Marker[]): void {
     for (const el of Array.from(this.root.querySelectorAll(".cz-marker, .cz-pin-rect, .cz-chips"))) el.remove();
     for (const m of markers) this.place(m);

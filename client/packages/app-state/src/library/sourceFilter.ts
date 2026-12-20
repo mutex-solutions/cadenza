@@ -1,6 +1,4 @@
-// The filter line across several sources (R91, plan §5.1), as the phone app
-// shows it: Where picks a source or one machine on it, and each source gets
-// its own server query. The single-source rules are in filters.ts.
+// The filter line across several sources, where each source gets its own query; filters.ts has the one-source rules.
 import type { LibraryQuery } from "@cadenza/app-transport/api";
 import { ALSO_OPTIONS, WHO_OPTIONS, type Also, type Who } from "./filters.ts";
 
@@ -39,17 +37,17 @@ const ALSO_EMPTY: Record<Also, string> = {
   archived: "archived",
 };
 
-/** filterCount is the number on Filter ▾: Who, Where and each Also that is set. */
+/** The number on Filter ▾: Who, Where and each Also that is set. */
 export function filterCount(f: LibraryFilter): number {
   return (f.who !== "all" ? 1 : 0) + (f.where ? 1 : 0) + f.also.length;
 }
 
-/** isFiltering is true when the list shows less than everything. */
+/** True when the list shows less than everything. */
 export function isFiltering(f: LibraryFilter): boolean {
   return f.q.trim() !== "" || f.need || f.star || filterCount(f) > 0;
 }
 
-/** toLibraryQuery is the server query for one source, or null when Where leaves that source out. */
+/** The server query for one source, or null when Where leaves that source out. */
 export function toLibraryQuery(f: LibraryFilter, sourceId: string): LibraryQuery | null {
   if (f.where && f.where.source !== sourceId) return null;
   const q: LibraryQuery = {};
@@ -71,7 +69,7 @@ function parseWhere(value: string): Where | null {
   return null;
 }
 
-/** pick applies a choice in the Filter sheet. Where values: "all", "src:<source>", "m:<source>:<machine>". */
+/** Applies a choice in the Filter sheet. Where values: "all", "src:<source>", "m:<source>:<machine>". */
 export function pick(f: LibraryFilter, key: "who" | "where" | "also", value: string): LibraryFilter {
   if (key === "who") {
     const who = WHO_OPTIONS.find((o) => o.id === value)?.id ?? "all";
@@ -89,7 +87,7 @@ function whereLabel(w: Where, names: FilterNames): string {
   return w.machine ? names.machine(w.source, w.machine) : names.source(w.source);
 }
 
-/** filterTags are the active filters, in the order the result line shows them. */
+/** The active filters, in the order the result line shows them. */
 export function sourceFilterTags(f: LibraryFilter, names: FilterNames): SourceFilterTag[] {
   const tags: SourceFilterTag[] = [];
   if (f.star) tags.push({ key: "star", label: "Starred" });
@@ -100,7 +98,7 @@ export function sourceFilterTags(f: LibraryFilter, names: FilterNames): SourceFi
   return tags;
 }
 
-/** removeTag clears the filter behind a tag's ×. */
+/** Clears the filter behind a tag's ×. */
 export function removeSourceTag(f: LibraryFilter, key: string): LibraryFilter {
   switch (key) {
     case "star":
@@ -116,14 +114,14 @@ export function removeSourceTag(f: LibraryFilter, key: string): LibraryFilter {
   }
 }
 
-/** resultLine says what is shown while filtering: "2 of 12", or `3 of 12 match “check”`. */
+/** What is shown while filtering: "2 of 12", or `3 of 12 match “check”`. */
 export function resultLine(f: LibraryFilter, shown: number, total: number): string | null {
   if (!isFiltering(f)) return null;
   const q = f.q.trim();
   return q ? `${shown} of ${total} match “${q}”` : `${shown} of ${total}`;
 }
 
-/** emptyText names the active filters when nothing matches, e.g. "Nothing starred from agents on vm0 needs you". */
+/** Names the active filters when nothing matches, e.g. "Nothing starred from agents on vm0 needs you". */
 export function sourceEmptyText(f: LibraryFilter, names: FilterNames): string {
   const words = ["Nothing", f.star ? "starred" : "", f.also.map((a) => ALSO_EMPTY[a]).join(", "), WHO_EMPTY[f.who]];
   let t = words.filter(Boolean).join(" ");

@@ -1,5 +1,5 @@
-// What a library row says about the artifact itself (the mock's "tempo" line, its thumbnail and its access line),
-// from the artifact's kind and template rather than its thread state (audit RC-4, U-31 to U-34, MP-4).
+// What a library row says about the artifact itself (its kind line, thumbnail and access line),
+// from the artifact's kind and template rather than its thread state.
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, fileSize } from "../format.ts";
 
@@ -8,10 +8,9 @@ export function isOwn(it: Pick<LibraryItem, "author" | "groups">): boolean {
   return it.groups?.author === "yours" || it.author === "owner" || it.author === "yours";
 }
 
-/** A library item with the row fields the server sends (#234): template, files, canvas_version, access, public… */
+/** A library item with the row fields the server sends: template, files, canvas_version, access, public… */
 export type RowItem = LibraryItem;
 
-/** Template ids as the row names them (the mock's wording). */
 const TEMPLATE_LABELS: Record<string, string> = {
   "ui-change": "Before & after",
   "test-report": "Test report",
@@ -87,11 +86,11 @@ export function accessLabel(it: RowItem): string {
   return a.grants > 1 ? `${first} + ${a.grants - 1} more` : first;
 }
 
-/** What waits for you on this row, or "" (the mock's needLabel): reviews before questions, then requests. */
+/** What waits for you on this row, or null: reviews before questions, then requests. */
 export function rowNeed(it: RowItem, agentInHeading: boolean): { text: string; icon: "needs" | "key" | "globe" | "users" } | null {
   const who = agentLabel(it.agent);
-  // A finished thread ("ready", from `cadenza done`) wants your OK only while the server says it needs you; once
-  // you've answered, it's just finished (like status.ts).
+  // A finished thread ("ready", from `cadenza done`) wants your OK only while the server says it needs you;
+  // once you've answered, it's just finished.
   if (it.status === "ready" && (it.needs_you || it.open_questions > 0))
     return { text: agentInHeading ? "Wants your OK" : `${who} wants your OK`, icon: "needs" };
   if (it.open_questions > 0) return { text: agentInHeading ? "Asks a question" : `${who} asks a question`, icon: "needs" };

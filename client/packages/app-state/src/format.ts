@@ -16,7 +16,7 @@ export function statusLabel(status: string): string {
   }
 }
 
-/** A repo as the mock names it: `https://github.com/acme/shop-web.git` → `shop-web`. */
+/** A repo's short name: `https://github.com/acme/shop-web.git` → `shop-web`. */
 export function repoName(repo: string): string {
   const name = repo
     .replace(/[/\s]+$/, "")
@@ -78,8 +78,7 @@ export function clock(ms: number): string {
 }
 
 /**
- * How a post is named in pickers: "Version 2 · Layout". Agents often title
- * posts "Version 2: layout" themselves; then the title is used as is.
+ * How a post is named in pickers: "Version 2 · Layout"; a title that already says "Version 2" is used as is.
  * @internal Exported for its tests.
  */
 export function postLabel(seq: number, title: string): string {

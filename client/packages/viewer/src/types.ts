@@ -2,7 +2,7 @@ import type { AttachmentView, FileRef, Spot } from "@cadenza/app-transport/api";
 
 export type { AttachmentView, FileRef, Spot };
 
-/** The fixed set of blocks templates are built from (plan D7). */
+/** The fixed set of blocks templates are built from. */
 export type BlockName =
   | "text"
   | "callout"
@@ -93,7 +93,6 @@ export interface LazyLoaders {
 export interface Ctx {
   opts: ViewerOptions;
   doc: Document;
-  /** Attachment index. */
   index: number;
   /** Run on destroy: observers, listeners. */
   cleanups: (() => void)[];

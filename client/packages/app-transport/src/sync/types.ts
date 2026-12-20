@@ -12,9 +12,7 @@ export interface EventSourceLike {
 }
 export type EventSourceFactory = (url: string) => EventSourceLike;
 
-/**
- * live: server-sent events; polling: asking every few seconds; offline: can't reach the server.
- */
+/** live: server-sent events; polling: asking every few seconds; offline: can't reach the server. */
 type Connection = "connecting" | "live" | "polling" | "offline";
 
 export interface SyncState {
@@ -27,7 +25,7 @@ export interface SyncState {
   threads: Record<string, ThreadView>;
   /** Threads the server confirmed are gone (404), by id, with the error. */
   unavailable: Record<string, ApiError>;
-  /** The number of the last change seen (plan D15). */
+  /** The number of the last change seen. */
   cursor: number;
   connection: Connection;
   /** The last error, e.g. not logged in. Cleared on the next success. */

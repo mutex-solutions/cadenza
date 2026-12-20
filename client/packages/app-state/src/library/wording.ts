@@ -30,10 +30,7 @@ export function spokenAgo(ms: number, now: number = Date.now()): string {
   return new Date(ms).toLocaleDateString("en", { month: "long", day: "numeric" });
 }
 
-/**
- * Whether the row's status describes an agent's work. Your own uploads and
- * canvases are "active" while open, but no agent is working on them.
- */
+/** Whether the row's status describes an agent's work; your own uploads and canvases are "active" while open. */
 export function agentAtWork(it: Pick<LibraryItem, "author" | "status" | "groups">): boolean {
   return !(isOwn(it) && it.status === "active");
 }

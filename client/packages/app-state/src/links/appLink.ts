@@ -1,6 +1,4 @@
-// Links that open Cadenza (R45–R47): every artifact has one web
-// link; the app also answers cadenza:// links ("Open in Cadenza" and the
-// sign-in return) and links pasted into search.
+// Links the phone app opens: web links, cadenza:// links ("Open in Cadenza", the sign-in return) and pasted links.
 import { KIND_OF_PREFIX, PREFIX_OF_KIND } from "./kinds.ts";
 
 /** What a link points at. */
@@ -53,19 +51,19 @@ function parseApp(u: URL): LinkTarget | null {
   return web ? parseWeb(web) : null;
 }
 
-/** parseAppLink reads a web link, a cadenza:// link or a sign-in return; anything else is null. */
+/** Reads a web link, a cadenza:// link or a sign-in return; anything else is null. */
 export function parseAppLink(text: string): LinkTarget | null {
   const u = parseUrl(text.trim());
   if (!u) return null;
   return u.protocol === "cadenza:" ? parseApp(u) : parseWeb(u);
 }
 
-/** looksLikeLink tells the search box to treat what was typed or pasted as a link. */
+/** Tells the search box to treat what was typed or pasted as a link. */
 export function looksLikeLink(text: string): boolean {
   return /^(https?|cadenza):\/\//i.test(text.trim());
 }
 
-/** webUrl is the one link that works everywhere for a target (R47). */
+/** The one link that works everywhere for a target. */
 export function webUrl(target: WebTarget): string {
   return `${target.origin}/${PREFIX_OF_KIND[target.kind]}/${target.id}`;
 }

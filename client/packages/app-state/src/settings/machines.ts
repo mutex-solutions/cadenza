@@ -34,7 +34,7 @@ export function sessionsOn(machineId: string, sessions: readonly Session[]): Ses
   return sessions.filter((s) => s.machine_id === machineId).sort((a, b) => b.last_used_at - a.last_used_at);
 }
 
-/** A machine seen this recently counts as online (the library uses the same window). */
+/** The library uses the same window. */
 const ONLINE_WITHIN_MS = 5 * 60_000;
 
 /** True when the machine was seen in the last five minutes. */
@@ -42,7 +42,7 @@ export function machineOnline(m: Machine, now: number = Date.now()): boolean {
   return m.last_seen_at > 0 && now - m.last_seen_at < ONLINE_WITHIN_MS;
 }
 
-/** A machine's line in the list, as in the mock: "3 sessions · online", "3 sessions · offline, seen 2 h ago". */
+/** A machine's line in the list: "3 sessions · online", "3 sessions · offline, seen 2 h ago". */
 export function machineLine(m: Machine, sessions: number, now: number = Date.now()): string {
   const count = `${sessions} ${sessions === 1 ? "session" : "sessions"}`;
   if (!m.last_seen_at) return `${count} · never seen`;
@@ -52,7 +52,7 @@ export function machineLine(m: Machine, sessions: number, now: number = Date.now
 
 /** What a session is called on screen: "Claude Code in …/shop/web". */
 export function sessionLabel(s: Session): string {
-  // A repo reads by its short name ("shop-web", UP-3), never its git URL; a folder by its last parts.
+  // A repo reads by its short name ("shop-web"), never its git URL; a folder by its last parts.
   const where = s.repo ? repoName(s.repo) : s.cwd ? shortPath(s.cwd) : "";
   return where ? `${agentLabel(s.agent)} in ${where}` : agentLabel(s.agent);
 }
@@ -69,7 +69,7 @@ export function muteFor(scope: "machine" | "session", id: string, mutes: readonl
   return mutes.find((m) => m.scope === scope && m.subject_id === id);
 }
 
-/** The line under "Mute requests from …", as in the mock. */
+/** The line under "Mute requests from …". */
 export function muteLine(muted: boolean): string {
   return muted ? "Its agents can't ask you for anything." : "Its agents can ask (5 open per session, 20 per machine).";
 }
