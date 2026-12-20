@@ -38,13 +38,14 @@ ON CONFLICT (email, purpose) DO NOTHING;
 
 -- Counts one email to the address in the window that started after
 -- window_start (a new window when the last began earlier), and returns the
--- count. One statement, so requests at once each get their own count.
+-- count and when the window began. One statement, so requests at once each
+-- get their own count.
 -- name: CountEmailSent :one
 UPDATE email_code_guards SET
   sent = CASE WHEN sent_since <= sqlc.arg(window_start) THEN 1 ELSE sent + 1 END,
   sent_since = CASE WHEN sent_since <= sqlc.arg(window_start) THEN sqlc.arg(now) ELSE sent_since END
 WHERE email = sqlc.arg(email) AND purpose = sqlc.arg(purpose)
-RETURNING sent;
+RETURNING sent, sent_since;
 
 -- name: EmailCodeLockedUntil :one
 SELECT locked_until FROM email_code_guards WHERE email = sqlc.arg(email) AND purpose = sqlc.arg(purpose);

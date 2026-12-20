@@ -68,7 +68,7 @@ UPDATE email_code_guards SET
   sent = CASE WHEN sent_since <= $1 THEN 1 ELSE sent + 1 END,
   sent_since = CASE WHEN sent_since <= $1 THEN $2 ELSE sent_since END
 WHERE email = $3 AND purpose = $4
-RETURNING sent
+RETURNING sent, sent_since
 `
 
 type CountEmailSentParams struct {
@@ -78,19 +78,25 @@ type CountEmailSentParams struct {
 	Purpose     string
 }
 
+type CountEmailSentRow struct {
+	Sent      int64
+	SentSince int64
+}
+
 // Counts one email to the address in the window that started after
 // window_start (a new window when the last began earlier), and returns the
-// count. One statement, so requests at once each get their own count.
-func (q *Queries) CountEmailSent(ctx context.Context, arg CountEmailSentParams) (int64, error) {
+// count and when the window began. One statement, so requests at once each
+// get their own count.
+func (q *Queries) CountEmailSent(ctx context.Context, arg CountEmailSentParams) (CountEmailSentRow, error) {
 	row := q.db.QueryRowContext(ctx, countEmailSent,
 		arg.WindowStart,
 		arg.Now,
 		arg.Email,
 		arg.Purpose,
 	)
-	var sent int64
-	err := row.Scan(&sent)
-	return sent, err
+	var i CountEmailSentRow
+	err := row.Scan(&i.Sent, &i.SentSince)
+	return i, err
 }
 
 const createEmailCode = `-- name: CreateEmailCode :exec

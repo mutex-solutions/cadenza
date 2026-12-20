@@ -184,3 +184,20 @@ func TestOnlyTheOwnerInvitesAdmins(t *testing.T) {
 	must(t, e.Accounts.RevokeInvite(ctx, admin, member.ID))
 	must(t, e.Accounts.RevokeInvite(ctx, owner, owners.ID))
 }
+
+// An invite to someone who then joined another way (open sign-up) no longer
+// shows as pending; an invite to an address only pending elsewhere still does.
+func TestInviteLeavesPendingOnceThePersonJoined(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	_, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "mai@acme.dev"})
+	must(t, err)
+	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "bao@acme.dev"})
+	must(t, err)
+	e.Member(t, "Mai@Acme.dev", account.RoleMember)
+	list, err := e.Accounts.Invites(ctx)
+	must(t, err)
+	if len(list.Invites) != 1 || list.Invites[0].Email != "bao@acme.dev" {
+		t.Fatalf("pending invites after mai joined: %+v", list.Invites)
+	}
+}

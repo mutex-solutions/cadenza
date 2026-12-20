@@ -63,9 +63,6 @@ func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent) error {
 		if err := r.UpdateSent(ctx, sent); err != nil {
 			return err
 		}
-		if err := s.tellTakenBack(ctx, r, rec, sent, now); err != nil {
-			return err
-		}
 		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, now)
 	})
 }
@@ -155,6 +152,9 @@ func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent) error {
 			}
 		}
 		if err := r.UpdateSent(ctx, sent); err != nil {
+			return err
+		}
+		if err := s.tellTakenBack(ctx, r, rec, sent, now); err != nil {
 			return err
 		}
 		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, now)

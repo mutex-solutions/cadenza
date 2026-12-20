@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -29,5 +30,27 @@ func TestAgentWritesAreRateLimited(t *testing.T) {
 	}
 	if code, _ := h.call(t, "GET", "/v1/threads", loop, nil, nil); code == http.StatusTooManyRequests {
 		t.Fatal("reads were limited")
+	}
+}
+
+// The limit can be set per server: lower for a test, or off for the
+// benchmark's throwaway server, which measures writes in bulk.
+func TestAgentWriteLimitIsConfigurable(t *testing.T) {
+	low := newHarnessWith(t, func(d *httpapi.Deps) { d.AgentWritesPerMinute = 3 })
+	low.Owner(t)
+	s, _ := low.Session(t, low.Machine(t, "vm-1"), "s-1")
+	for range 3 {
+		low.call(t, "POST", "/v1/posts", s, spec.ShowInput{}, nil)
+	}
+	if code, _ := low.call(t, "POST", "/v1/posts", s, spec.ShowInput{}, nil); code != http.StatusTooManyRequests {
+		t.Fatalf("write 4 of 3: %d", code)
+	}
+	off := newHarnessWith(t, func(d *httpapi.Deps) { d.AgentWritesPerMinute = -1 })
+	off.Owner(t)
+	s, _ = off.Session(t, off.Machine(t, "vm-1"), "s-1")
+	for i := range 700 {
+		if code, _ := off.call(t, "POST", "/v1/posts", s, spec.ShowInput{}, nil); code == http.StatusTooManyRequests {
+			t.Fatalf("limited after %d writes with the limit off", i)
+		}
 	}
 }

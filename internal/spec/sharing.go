@@ -301,6 +301,9 @@ type ShareTitle struct {
 // ShareDecisionInput answers a share request (R61).
 type ShareDecisionInput struct {
 	Decision string `json:"decision"`
+	// Reason is why, for Block and report: the admins read it with the
+	// report. Optional; ignored for the other answers.
+	Reason string `json:"reason,omitempty"`
 }
 
 // PeopleSettings is Settings → People (R63).

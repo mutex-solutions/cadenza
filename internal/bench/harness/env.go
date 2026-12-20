@@ -79,6 +79,9 @@ func Start(ctx context.Context, eng Engine, shape dataset.Shape, cacheDir, workD
 		ln.Close()
 		return nil, err
 	}
+	// The benchmark makes far more writes a minute than an agent may: the
+	// per-session limit would answer 429 and nothing would be measured.
+	cfg.AgentWritesPerMinute = -1
 	counter := sqlcount.New(slowQuery)
 	began := time.Now()
 	srv, err := app.New(ctx, cfg, "bench", slog.New(slog.NewTextHandler(io.Discard, nil)), app.WithDriverWrapper(counter.Wrap))

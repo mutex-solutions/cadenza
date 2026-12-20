@@ -102,10 +102,11 @@ func testEmailCodeGuards(t *testing.T, a access.Store) {
 	t.Helper()
 	const addr = "guard@example.com"
 	for i, at := range []time.Time{t0, t0.Add(time.Minute), t0.Add(11 * time.Minute)} {
-		n, err := a.CountEmailSent(ctx, addr, access.CodeSignin, at, at.Add(-10*time.Minute))
+		n, since, err := a.CountEmailSent(ctx, addr, access.CodeSignin, at, at.Add(-10*time.Minute))
 		want := []int{1, 2, 1}[i]
-		if err != nil || n != want {
-			t.Fatalf("email %d counted %d, %v; want %d", i, n, err, want)
+		wantSince := []time.Time{t0, t0, t0.Add(11 * time.Minute)}[i]
+		if err != nil || n != want || !since.Equal(wantSince) {
+			t.Fatalf("email %d counted %d since %v, %v; want %d since %v", i, n, since, err, want, wantSince)
 		}
 	}
 	testEmailCodeLockout(t, a, addr)

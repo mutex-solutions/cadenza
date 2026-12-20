@@ -96,6 +96,9 @@ type Deps struct {
 	PushApps bool
 	// StorageKind names where files are kept, for admin-status: disk or S3.
 	StorageKind string
+	// AgentWritesPerMinute is how many writes one agent session may make a
+	// minute: 0 means agentWritesPerMinute, below 0 no limit (benchmarks).
+	AgentWritesPerMinute int
 }
 
 // Checks are the server's health checks admin-status shows: each returns
@@ -269,7 +272,14 @@ func (a *API) agentLimit(e spec.Endpoint, r *http.Request, p *accessdomain.Princ
 	if !e.Agent || r.Method != http.MethodPost || p.Role != accessdomain.RoleSession {
 		return nil
 	}
-	return a.limiter.check("agent-writes#"+p.SessionID, agentWritesPerMinute)
+	limit := a.d.AgentWritesPerMinute
+	switch {
+	case limit < 0:
+		return nil
+	case limit == 0:
+		limit = agentWritesPerMinute
+	}
+	return a.limiter.check("agent-writes#"+p.SessionID, limit)
 }
 
 // agentWritesPerMinute is how many posts, questions and other writes one

@@ -115,18 +115,31 @@ func inviteOut(i *Invite, by string) InviteView {
 		ExpiresAt: kernel.Millis(i.ExpiresAt)}
 }
 
-// Invites lists the invites not yet used, newest first.
+// Invites lists the invites not yet used, newest first. An invite to an
+// address that has joined another way (open sign-up, SSO) is not waiting
+// for anyone, so it is left out.
 func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 	list, err := s.d.Store.OpenInvites(ctx, s.d.Clock.Now())
 	if err != nil {
 		return InviteList{}, err
 	}
-	names, err := s.labels(ctx)
+	all, err := s.d.Store.ListAccounts(ctx)
 	if err != nil {
 		return InviteList{}, err
 	}
+	names := make(map[kernel.OwnerID]string, len(all))
+	joined := make(map[string]bool, len(all))
+	for i := range all {
+		names[all[i].ID] = all[i].Label()
+		if all[i].Email != "" {
+			joined[NormalizeEmail(all[i].Email)] = true
+		}
+	}
 	out := InviteList{Invites: make([]InviteView, 0, len(list))}
 	for i := range list {
+		if joined[NormalizeEmail(list[i].Email)] {
+			continue
+		}
 		out.Invites = append(out.Invites, inviteOut(&list[i], names[list[i].InvitedBy]))
 	}
 	return out, nil

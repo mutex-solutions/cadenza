@@ -21,8 +21,12 @@ type view struct {
 	Parts   []part
 	// Post is the attachments for the viewer script; Base is the page's
 	// path, under which it finds the copy's files.
-	Post    []library.AttachmentView
-	Base    string
+	Post []library.AttachmentView
+	Base string
+	// Live is the copy's id on a page sent to a person (/s/): the page
+	// script follows the reader's changes and drops the copy when it is
+	// taken back. Empty on public pages, which have no reader to follow.
+	Live    string
 	Message string
 	Form    *form
 	Link    *link

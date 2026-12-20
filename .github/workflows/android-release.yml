@@ -97,3 +97,10 @@ jobs:
             exit 1
           fi
           gh release upload "$TAG" cadenza-android-arm64.apk --clobber --repo "$GITHUB_REPOSITORY"
+          # Add the APK to the release's checksums.txt (GoReleaser made it
+          # without the APK), replacing a line from an earlier upload.
+          gh release download "$TAG" --pattern checksums.txt --dir sums --clobber --repo "$GITHUB_REPOSITORY"
+          grep -v '  cadenza-android-arm64.apk$' sums/checksums.txt > sums/next.txt || true
+          sha256sum cadenza-android-arm64.apk >> sums/next.txt
+          mv sums/next.txt sums/checksums.txt
+          gh release upload "$TAG" sums/checksums.txt --clobber --repo "$GITHUB_REPOSITORY"

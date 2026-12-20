@@ -1,22 +1,85 @@
+import { fileSize } from "@cadenza/app-state";
+import type { Check, ServerStatus } from "@cadenza/app-transport/api";
 import { ErrorText } from "@cadenza/ui-web";
 import { ServerMode } from "./ServerMode.tsx";
+import { useAdminStatus } from "./useAdminStatus.ts";
 import { useAdminVersion } from "./useAdminVersion.ts";
 
-function ValueRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function ValueRow({ label, value, mono, bad }: { label: string; value: string; mono?: boolean; bad?: boolean }) {
   return (
     <li className="set-cell">
       <span className="set-tx">
         <span className="set-ink">{label}</span>
       </span>
-      <span className={`adm-value${mono ? " mono" : ""}`}>{value}</span>
+      <span className={`adm-value${mono ? " mono" : ""}${bad ? " adm-bad" : ""}`}>{value}</span>
     </li>
   );
 }
 
-/** Admin → Server: the mode and the server's advertised configuration. */
+/**
+ * What one health check says, in words.
+ * @internal Exported for its tests.
+ */
+export function checkText(c: Check): { text: string; bad: boolean } {
+  if (!c.configured) return { text: "Not set up", bad: false };
+  const detail = c.detail ? ` · ${c.detail}` : "";
+  return c.ok ? { text: `Working${detail}`, bad: false } : { text: `Failing${detail}`, bad: true };
+}
+
+/**
+ * Whether a server's version is at least min ("0.2.7"); a dev build such as
+ * "v0.2.7-3-gabc" counts as its release.
+ * @internal Exported for its tests.
+ */
+export function atLeast(version: string, min: string): boolean {
+  const parts = (v: string) => (v.replace(/^v/, "").split(/[-+]/)[0] ?? "").split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const a = parts(version);
+  const b = parts(min);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  }
+  return true;
+}
+
+/** An account limit: artifacts and storage, 0 meaning no limit. */
+function limitText(q: ServerStatus["quotas"]): string {
+  const a = q.max_artifacts > 0 ? `${q.max_artifacts.toLocaleString("en-US")} artifacts` : "Any number of artifacts";
+  const b = q.max_bytes > 0 ? `${fileSize(q.max_bytes)} of files` : "no file limit";
+  return `${a}, ${b}`;
+}
+
+/** Health: email, storage, push and Turnstile (admin-status, v0.2.7 and later). */
+function Health({ reloadKey }: { reloadKey: unknown }) {
+  const { status, error, reload } = useAdminStatus(reloadKey);
+  return (
+    <section className="set-section" aria-labelledby="server-health-title">
+      <h2 id="server-health-title" className="set-lbl">
+        Health
+      </h2>
+      <ErrorText error={error} onRetry={reload} />
+      {status && (
+        <ul className="set-cells">
+          {(
+            [
+              ["Email", status.email],
+              ["File storage", status.storage],
+              ["Phone notifications", status.push],
+              ["Human check (Turnstile)", status.turnstile],
+            ] as const
+          ).map(([label, c]) => {
+            const { text, bad } = checkText(c);
+            return <ValueRow key={label} label={label} value={text} bad={bad} />;
+          })}
+          <ValueRow label="Default limit per account" value={limitText(status.quotas)} />
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Admin → Server: the mode, the server's health and its advertised configuration. */
 export function ServerSection({ onModeChange }: { onModeChange: () => void }) {
   const { version, error, reload } = useAdminVersion();
-  // TODO(server): add health and default limits when admin-status is generated.
   return (
     <>
       <ServerMode
@@ -25,6 +88,7 @@ export function ServerSection({ onModeChange }: { onModeChange: () => void }) {
           onModeChange();
         }}
       />
+      {version && atLeast(version.server, "0.2.7") && <Health reloadKey={version} />}
       <section className="set-section" aria-labelledby="about-server-title">
         <h2 id="about-server-title" className="set-lbl">
           This server

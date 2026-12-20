@@ -73,7 +73,7 @@ func TestCopyPageDrawsTemplatePosts(t *testing.T) {
 	}
 	for _, want := range []string{
 		`<span class="value">1240</span>`, "was 980", "<td>EU</td>", "<td>630</td>", "<th>signups</th>", "Mobile drove",
-		`<div id="cz-view" data-base="/s/` + slug + `" hidden>`, `<script src="/viewer/viewer-page.js" defer></script>`,
+		`<div id="cz-view" data-base="/s/` + slug + `" data-copy="c_`, `<script src="/viewer/viewer-page.js" defer></script>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q in %s", want, body)

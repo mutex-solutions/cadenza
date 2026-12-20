@@ -71,6 +71,10 @@ type Config struct {
 	// reached only on public addresses. Never in production.
 	ShareHostsLoopback bool
 	Accounts           AccountsConfig // the mode, email and limits
+	// AgentWritesPerMinute limits each agent session's writes: 0 is the
+	// default (600), below 0 none. No variable sets it: only cadenza-bench
+	// turns it off on its throwaway server, to measure writes.
+	AgentWritesPerMinute int
 
 	// TrustedProxies are the reverse proxies in front of the server
 	// (CADENZA_TRUSTED_PROXIES): only their X-Forwarded-For is believed.

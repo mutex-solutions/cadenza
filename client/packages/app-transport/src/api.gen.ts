@@ -1261,6 +1261,7 @@ export interface SetupInput {
 
 export interface ShareDecisionInput {
   decision: string;
+  reason?: string;
 }
 
 export interface ShareHost {

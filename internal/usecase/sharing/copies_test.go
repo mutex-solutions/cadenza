@@ -70,3 +70,37 @@ func hasEvent(t *testing.T, f *fixture, who kernel.OwnerID, kind string) bool {
 	}
 	return false
 }
+
+// Taking a copy back tells the person who had it in Shared with you; an
+// update does not (QA F11: the open /s/ page follows this event).
+func TestTakingBackTellsTheRecipient(t *testing.T) {
+	f := setup(t)
+	sent := f.send(t, "@bao")
+	items := f.shared(t, f.bao)
+	if len(items) != 1 {
+		t.Fatalf("shared %+v", items)
+	}
+	_, err := f.Sharing.Decide(ctx, f.bao, items[0].ID, sharingdomain.ShareAcceptOnce)
+	must(t, err)
+	takenBack := func() []string {
+		evs, err := f.Store.Events().ListEvents(ctx, f.bao, 0, 100)
+		must(t, err)
+		var refs []string
+		for _, e := range evs {
+			if e.Kind == sharingdomain.EventCopyTakenBack {
+				refs = append(refs, e.RefID)
+			}
+		}
+		return refs
+	}
+	f.publish(t, f.artifact)
+	_, err = f.Sharing.UpdateCopy(ctx, f.ana, sent.ID)
+	must(t, err)
+	if got := takenBack(); len(got) != 0 {
+		t.Fatalf("an update said the copy was taken back: %v", got)
+	}
+	must(t, f.Sharing.RemoveCopy(ctx, f.ana, sent.ID))
+	if got := takenBack(); len(got) != 1 || got[0] != items[0].ID {
+		t.Fatalf("taken back events %v, want [%s]", got, items[0].ID)
+	}
+}

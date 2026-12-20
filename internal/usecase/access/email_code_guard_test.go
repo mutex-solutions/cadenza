@@ -152,7 +152,7 @@ type countingRepo struct {
 
 func (r countingRepo) note(name string) { *r.calls = append(*r.calls, name) }
 
-func (r countingRepo) CountEmailSent(ctx context.Context, email, purpose string, now, windowStart time.Time) (int, error) {
+func (r countingRepo) CountEmailSent(ctx context.Context, email, purpose string, now, windowStart time.Time) (int, time.Time, error) {
 	r.note("CountEmailSent")
 	return r.Repo.CountEmailSent(ctx, email, purpose, now, windowStart)
 }
@@ -221,4 +221,40 @@ func TestEmailCodeWorkIsTheSameForUnknownAddresses(t *testing.T) {
 	if !slices.Contains(knownAsk, "AppendSecurity") || !slices.Contains(knownWrong, "AppendSecurity") {
 		t.Fatalf("no security log line: %v %v", knownAsk, knownWrong)
 	}
+}
+
+// A disabled account gets no sign-in code: the answer is the one an
+// unknown address gets, and no email goes out (QA F9).
+func TestDisabledAccountGetsNoCode(t *testing.T) {
+	e := testkit.New(t)
+	ownerID, _ := e.Public(t)
+	mai, _ := e.Member(t, "mai@acme.dev", account.RoleMember)
+	must(t, e.Accounts.Suspend(ctx, ownerID, mai, account.SuspendInput{Suspended: true}))
+	sent := len(e.SigninMail.Sent())
+	out, err := e.Signin.EmailLink(ctx, access.Client{Binding: "b"}, "mai@acme.dev", "")
+	if err != nil || out.Attempt == "" {
+		t.Fatalf("a disabled account's request: %+v %v", out, err)
+	}
+	if n := len(e.SigninMail.Sent()); n != sent {
+		t.Fatalf("%d emails sent to a disabled account", n-sent)
+	}
+	must(t, e.Accounts.Suspend(ctx, ownerID, mai, account.SuspendInput{Suspended: false}))
+	if _, err := e.Signin.EmailLink(ctx, access.Client{Binding: "b"}, "mai@acme.dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(e.SigninMail.Sent()); n != sent+1 {
+		t.Fatalf("enabled again: %d emails", n-sent)
+	}
+}
+
+// Over the address's allowance, the wait is what is left of its window,
+// not the whole window (QA F14).
+func TestEmailAllowanceSaysTheTimeLeft(t *testing.T) {
+	e := codeEnv(t)
+	for range 3 {
+		e.ask(t, browser())
+	}
+	e.Clock.Advance(4 * time.Minute)
+	_, err := e.sg.EmailLink(ctx, browser(), codeAddr, "")
+	wantRetryAfter(t, err, 6*time.Minute)
 }

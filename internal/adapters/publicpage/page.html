@@ -17,8 +17,8 @@
 <p class="meta">Version {{.Copy.Content.Version}} · {{.Note}}</p>
 </header>
 {{- if .Summary}}<section class="summary">{{.Summary}}</section>{{end}}
-{{- if .Post}}
-<div id="cz-view" data-base="{{.Base}}" hidden></div>
+{{- if or .Post .Live}}
+<div id="cz-view" data-base="{{.Base}}"{{if .Live}} data-copy="{{.Live}}"{{end}} hidden></div>
 <script type="application/json" id="cz-post">{{.Post}}</script>
 <script src="/viewer/viewer-page.js" defer></script>
 {{- end}}

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPost } from "./core.ts";
-import { bootPage } from "./page.ts";
+import { bootPage, watchPage } from "./page.ts";
 
 function page(post: unknown): void {
   document.body.innerHTML =
@@ -51,5 +51,51 @@ describe("bootPage", () => {
   it("does nothing on a page without a post", () => {
     document.body.innerHTML = "<p>Sign in</p>";
     expect(bootPage(document, renderPost)).toBe(false);
+  });
+});
+
+/** A fake event stream the test pushes changes into. */
+function fakeStream() {
+  const listeners: ((e: MessageEvent) => void)[] = [];
+  const s = {
+    url: "",
+    closed: false,
+    addEventListener: (_: string, l: (e: MessageEvent) => void) => listeners.push(l),
+    close: () => {
+      s.closed = true;
+    },
+    push: (data: unknown) => listeners.forEach((l) => l({ data: JSON.stringify(data) } as MessageEvent)),
+  };
+  return s;
+}
+
+describe("watchPage", () => {
+  beforeEach(() => {
+    document.body.innerHTML =
+      `<main><h1>Plan</h1><div id="cz-view" data-base="/s/abc" data-copy="c_1"></div>` +
+      `<div id="cz-fallback"><p>secret plan</p></div></main>`;
+  });
+
+  it("drops the copy when its sender takes it back", () => {
+    const s = fakeStream();
+    watchPage(document, (url) => {
+      s.url = url;
+      return s;
+    });
+    expect(s.url).toBe("/v1/events/stream");
+    s.push({ kind: "copy.taken_back", ref: "c_other" });
+    s.push({ kind: "copy.shared", ref: "c_1" });
+    expect(document.body.textContent).toContain("secret plan");
+    s.push({ kind: "copy.taken_back", ref: "c_1" });
+    expect(document.body.textContent).not.toContain("secret plan");
+    expect(document.querySelector("h1")?.textContent).toBe("This was taken back");
+    expect(s.closed).toBe(true);
+  });
+
+  it("follows nothing on a public page", () => {
+    document.getElementById("cz-view")!.removeAttribute("data-copy");
+    const open = vi.fn();
+    expect(watchPage(document, open)).toBeNull();
+    expect(open).not.toHaveBeenCalled();
   });
 });

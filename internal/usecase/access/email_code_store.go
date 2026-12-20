@@ -59,8 +59,9 @@ type EmailCodeRepo interface {
 	DeleteOldEmailCodes(ctx context.Context, now time.Time) (int, error)
 
 	// CountEmailSent counts one email to the address and returns how many
-	// went out since the window that began after windowStart.
-	CountEmailSent(ctx context.Context, email, purpose string, now, windowStart time.Time) (int, error)
+	// went out since the window that began after windowStart, and when that
+	// window began.
+	CountEmailSent(ctx context.Context, email, purpose string, now, windowStart time.Time) (int, time.Time, error)
 	// EmailCodeLockedUntil is when the address's code lockout ends; zero
 	// when it has none.
 	EmailCodeLockedUntil(ctx context.Context, email, purpose string) (time.Time, error)

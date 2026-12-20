@@ -1,6 +1,7 @@
 import { filterTags, isFiltered, NO_FILTERS, removeTag, resultCount, type LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
+import { useAllCounts } from "./allCounts.ts";
 import { useMachineName } from "./useLibrary.ts";
 
 /**
@@ -11,13 +12,14 @@ import { useMachineName } from "./useLibrary.ts";
 export function ResultLine({ state }: { state: LibraryState }) {
   const { library } = useServices();
   const machineName = useMachineName(state);
+  const counts = useAllCounts(state);
   const f = state.filters;
-  const on = isFiltered(f) && !!state.counts;
+  const on = isFiltered(f) && !!counts;
   return (
     <p className="lt-sub" role="status">
-      {on && state.counts && (
+      {on && counts && (
         <>
-          <span className="cnt">{resultCount(state.counts, f.q)}</span>
+          <span className="cnt">{resultCount(counts, f.q)}</span>
           {filterTags(f, machineName).map((t) => (
             <span key={t.key} className="tag">
               {" · "}

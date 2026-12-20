@@ -163,14 +163,14 @@ func (s *Signin) issueEmailCode(ctx context.Context, c Client, a emailAttempt) (
 			if err := r.CreateEmailCode(ctx, row); err != nil {
 				return err
 			}
-			n, err := r.CountEmailSent(ctx, a.email, a.purpose, now, now.Add(-attemptWindow))
+			n, since, err := r.CountEmailSent(ctx, a.email, a.purpose, now, now.Add(-attemptWindow))
 			if err != nil {
 				return err
 			}
 			if n > limit {
-				// The count is over the last window: by its end the
-				// oldest of them no longer counts.
-				return errSlowDown(attemptWindow)
+				// The address's window started at since: the count starts
+				// afresh when it ends.
+				return errSlowDown(max(since.Add(attemptWindow).Sub(now), time.Second))
 			}
 			return s.logClient(ctx, r, logAccount(a.deliver, a.account), LogEmailCodeSent, c, a.purpose)
 		})
