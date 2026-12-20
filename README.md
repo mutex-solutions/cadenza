@@ -16,7 +16,8 @@ and a web app and phone app where you read and answer. Your artifacts, files and
 and in your storage. Notifications pass through push services: the phone apps' through a relay that gets only a
 kind, an id and a count, browsers' through the browser vendor's service. See [PRIVACY.md](PRIVACY.md#what-the-apps-handle).
 
-![The web app's library: your uploads and canvases, then each machine's agent sessions and what they made](.github/assets/library.webp)
+![The web app's library: your uploads and canvases, then each computer's agent sessions and what they made](.github/assets/library.webp#gh-light-mode-only)
+![The web app's library: your uploads and canvases, then each computer's agent sessions and what they made](.github/assets/library-dark.webp#gh-dark-mode-only)
 
 ## Get started from source
 
