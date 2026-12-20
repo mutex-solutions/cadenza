@@ -2,7 +2,7 @@ package spec
 
 import "encoding/json"
 
-// Signing in (R48–R56): passkeys, the email link, recovery codes,
+// Signing in: passkeys, the email link, recovery codes,
 // company SSO, signed-in devices and the security log.
 
 // Sign-in methods, as recorded on a device and in the security log.
@@ -16,7 +16,7 @@ const (
 )
 
 // EventDeviceSignedIn is appended when a new device signs in, so the apps and
-// notifications can tell the person (R53).
+// notifications can tell the person.
 const EventDeviceSignedIn = "device.signed_in"
 
 // SigninMethods is what the sign-in page offers on this server.
@@ -235,7 +235,7 @@ type EmailVerifyInput struct {
 }
 
 // AppCodeInput asks for a one-time code for the app that opened this
-// sign-in (R51): Challenge is base64url(SHA-256(the app's verifier)).
+// sign-in: Challenge is base64url(SHA-256(the app's verifier)).
 // Redirect is cadenza://signin, this server's /app/signin, or the https
 // address of a web app on another origin (one that shows several servers);
 // a web app's code is redeemed only from that origin, with its verifier.

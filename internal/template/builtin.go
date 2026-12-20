@@ -11,7 +11,7 @@ var builtinFS embed.FS
 // BuiltinVersion is the version of every built-in template.
 const BuiltinVersion = 1
 
-// builtinNames is the order built-ins are listed in (plan §4).
+// builtinNames is the order built-ins are listed in.
 var builtinNames = []string{
 	"ui-change", "feature-demo", "bug-fix", "code-change", "test-report",
 	"perf-compare", "data-report", "experiment", "options", "plan",
@@ -43,7 +43,7 @@ func loadBuiltins() []Definition {
 	return defs
 }
 
-// Builtins returns the built-in templates in plan order. The caller owns the
+// Builtins returns the built-in templates in their listed order. The caller owns the
 // returned slice and may change it.
 func Builtins() []Definition {
 	out := make([]Definition, len(builtins))

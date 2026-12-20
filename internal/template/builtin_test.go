@@ -96,7 +96,7 @@ func TestBuiltinMatchesFile(t *testing.T) {
 }
 
 // ui-change's metrics and diff are optional and checked like the blocks of
-// perf-compare and code-change (mock a1).
+// perf-compare and code-change.
 func TestUIChangeMetricsAndDiff(t *testing.T) {
 	d, _ := Builtin("ui-change")
 	ok := map[string]any{"summary": "s", "metrics": []any{map[string]any{"label": "Steps", "before": 3, "value": 2, "good": "down"}},

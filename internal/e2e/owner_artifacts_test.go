@@ -56,7 +56,7 @@ func (s *system) listed(key, id string) bool {
 	return false
 }
 
-// Row 2 of the build: the owner uploads, an agent asks for it, the owner
+// The owner uploads, an agent asks for it, the owner
 // allows, the agent reads it and its file.
 func TestOwnerUploadAskAllowRead(t *testing.T) {
 	s := start(t)

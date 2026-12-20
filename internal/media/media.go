@@ -172,5 +172,4 @@ func HumanSize(n int64) string {
 	}
 }
 
-// trimZero drops a ".0" ending: "25.0" is "25".
 func trimZero(s string) string { return strings.TrimSuffix(s, ".0") }

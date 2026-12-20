@@ -2,7 +2,7 @@ package spec
 
 import "github.com/mutex-solutions/cadenza/internal/media"
 
-// The owner's own artifacts (R1–R5): uploads and canvases. They are
+// The owner's own artifacts: uploads and canvases. They are
 // threads whose author is the owner; each publish is a post, numbered as the
 // artifact's version, and agents read only the latest published one. A
 // canvas is written as a draft, which only the owner ever sees.
@@ -34,7 +34,7 @@ const (
 	EventDraftChanged = "draft.changed"
 )
 
-// UploadArtifactInput adds one or more files as one artifact (R1). The
+// UploadArtifactInput adds one or more files as one artifact. The
 // files must be uploaded first (the upload call).
 type UploadArtifactInput struct {
 	// Title defaults to the first file's name.
@@ -44,8 +44,8 @@ type UploadArtifactInput struct {
 	// result.
 	RetryID string `json:"retry_id,omitempty"`
 	// Rule, MachineID and Hidden are who can read the upload from the moment
-	// it exists (R15, R17, R24a), applied in the same transaction. An omitted
-	// Rule follows the access level and Hidden is false, as before.
+	// it exists, applied in the same transaction. An omitted Rule follows the
+	// access level and Hidden is false.
 	Rule      string `json:"rule,omitempty"`
 	MachineID string `json:"machine_id,omitempty"`
 	Hidden    bool   `json:"hidden,omitempty"`
@@ -56,14 +56,14 @@ type PublishOutput struct {
 	ArtifactID string `json:"artifact_id"`
 	PostID     string `json:"post_id"`
 	Version    int    `json:"version"`
-	// Rule, MachineID and Hidden echo the audience in effect for an upload
-	// (R15, R17, R24a), so a new app can tell an older server ignored them.
+	// Rule, MachineID and Hidden echo the audience in effect for an upload,
+	// so a new app can tell an older server ignored them.
 	Rule      string `json:"rule,omitempty"`
 	MachineID string `json:"machine_id,omitempty"`
 	Hidden    bool   `json:"hidden,omitempty"`
 }
 
-// DraftInput saves a canvas draft (R2, R3). Without an id it starts a new
+// DraftInput saves a canvas draft. Without an id it starts a new
 // draft: of a new canvas, or of the canvas ArtifactID names, which has at
 // most one draft (saving another updates it).
 type DraftInput struct {

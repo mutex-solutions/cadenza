@@ -1,6 +1,6 @@
 package spec
 
-// Link kinds: what a canonical address points at (R47).
+// Link kinds: what a canonical address points at.
 const (
 	LinkArtifact = "artifact" // /a/<id>: an artifact on its own server, for its owner
 	LinkPublic   = "public"   // /p/<slug>: a public, read-only copy on a share host
@@ -8,7 +8,7 @@ const (
 )
 
 // What links/resolve found. The app opens on LinkOpen and LinkPublic, offers
-// sign-in on LinkSignIn and explains the rest (R46).
+// sign-in on LinkSignIn and explains the rest.
 const (
 	LinkOpen      = "open"       // the caller may open it
 	LinkReadOnly  = "read_only"  // a public copy: open read-only, with Save to library

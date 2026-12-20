@@ -94,7 +94,7 @@ func TestDetect(t *testing.T) {
 	}
 }
 
-// Size-limit messages never read "is 25 MB; the limit is 25 MB" (QA S-14).
+// Size-limit messages never read "is 25 MB; the limit is 25 MB".
 func TestOverLimit(t *testing.T) {
 	cases := map[string]string{
 		OverLimit(25*MB+1, 25*MB, KindOther):         "is just over the 25 MB limit for files",

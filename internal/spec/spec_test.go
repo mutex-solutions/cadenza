@@ -51,7 +51,7 @@ func TestEndpointsAreWellFormed(t *testing.T) {
 // Every endpoint declares how it decides what the caller may reach, and the
 // guard fits who may call it: public calls are only the listed ones, owner
 // calls are owner-only, and everything an agent's key can reach goes through
-// one of the agent guards (R23).
+// one of the agent guards.
 func TestEveryEndpointHasAFittingGuard(t *testing.T) {
 	public := map[string]bool{}
 	for _, n := range PublicEndpoints {

@@ -1,8 +1,8 @@
 // Package e2e runs the whole system in one process: the real server (as
 // cadenza-server builds it, with SQLite and trial-mode disk storage behind
 // real HTTP) and the real CLI, with no fakes. It is the integration test for
-// the plan's done-when scenario, and the home of the performance budgets
-// (plan §12), which run when CADENZA_PERF=1.
+// the core scenario, and the home of the performance budgets, which run when
+// CADENZA_PERF=1.
 package e2e
 
 import (
@@ -171,7 +171,7 @@ func screenshot(t testing.TB, w, h int) []byte {
 	return b.Bytes()
 }
 
-// The plan's done-when scenario, end to end with nothing faked: an agent on a
+// The core scenario, end to end with nothing faked: an agent on a
 // VM shows a ui-change and asks; the owner picks an answer and adds a photo;
 // the agent continues with both.
 func TestDoneWhenScenario(t *testing.T) {

@@ -14,7 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// Performance budgets from plan §12, measured on the CI runner. They run only
+// Performance budgets, measured on the CI runner. They run only
 // with CADENZA_PERF=1 (CI runs them without -race, which slows everything).
 //
 //	server: inbox and thread load under 25 ms; under 60 MB memory idle

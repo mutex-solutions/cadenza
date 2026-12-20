@@ -6,27 +6,27 @@ package spec
 
 // Who a copy is for.
 const (
-	AudiencePublic = "public" // anyone with the link (R26)
-	AudiencePerson = "person" // one person, who can be taken back from (R37–R38)
+	AudiencePublic = "public" // anyone with the link
+	AudiencePerson = "person" // one person, who can be taken back from
 )
 
-// How a copy follows its original (R28).
+// How a copy follows its original.
 const (
 	SyncManual = "manual" // changes only when you press Update copy
 	SyncAuto   = "auto"   // your server pushes each new version itself
 )
 
-// What the sender sees of a copy (R72): never a decline or a block.
+// What the sender sees of a copy: never a decline or a block.
 const (
 	CopyPublic  = "public"  // a public copy on a host
 	CopySent    = "sent"    // sent to someone who always accepts from you, or through a share host
 	CopyPending = "pending" // sent to someone who hasn't accepted you: it shows only once they accept; a decline looks the same
 	CopyOpened  = "opened"  // a contact opened it
-	CopyInvited = "invited" // no account yet: an invite went out (R40)
+	CopyInvited = "invited" // no account yet: an invite went out
 	CopyRemoved = "removed" // removed from the host, or taken back
 )
 
-// Where a copy sent to you stands (R60–R61).
+// Where a copy sent to you stands.
 const (
 	ShareRequest  = "request"  // from someone you haven't accepted: no content, no title
 	ShareAccepted = "accepted" // in Shared with you
@@ -34,7 +34,7 @@ const (
 	ShareBlocked  = "blocked"  // the sender is blocked; removed and stopped
 )
 
-// Answers to a share request (R61).
+// Answers to a share request.
 const (
 	ShareAcceptOnce   = "once"    // Accept this time
 	ShareAcceptAlways = "always"  // Always accept from this person: they become a contact
@@ -42,14 +42,14 @@ const (
 	ShareBlock        = "block"   // Block and report
 )
 
-// Who can send to you (R63).
+// Who can send to you.
 const (
 	SendersApprove  = "approve"  // anyone, after you accept (the default)
 	SendersContacts = "contacts" // only people you always accept
 	SendersNobody   = "nobody"   // nobody
 )
 
-// What an agent's share answers (R29, R41).
+// What an agent's share answers.
 const (
 	SharePublished = "published" // its own work, on a host that lets agents publish
 	ShareWaiting   = "waiting"   // the owner must OK it in the app first
@@ -67,13 +67,13 @@ const (
 	DestPerson = "person"
 )
 
-// Limits on sending (R64, R73).
+// Limits on sending.
 const (
 	// SendsPerHour is how many copies one account may send to people in an hour.
 	SendsPerHour = 60
 	// InvitesPerDay is how many invites one account may send in a day.
 	InvitesPerDay = 20
-	// InviteDays is how long an invite stays open (R40).
+	// InviteDays is how long an invite stays open.
 	InviteDays = 14
 )
 
@@ -81,19 +81,19 @@ const (
 const (
 	EventCopyChanged      = "copy.changed"      // a copy you sent was published, updated or removed
 	EventCopyShared       = "copy.shared"       // a contact sent you something: it notifies
-	EventShareRequested   = "share.requested"   // someone new sent you something: it never pushes (R62)
+	EventShareRequested   = "share.requested"   // someone new sent you something: it never pushes
 	EventShareDecided     = "share.decided"     // you answered a share request or undid it
-	EventPublishRequested = "publish.requested" // an agent asks to publish or send (R29, R41)
+	EventPublishRequested = "publish.requested" // an agent asks to publish or send
 	EventPublishDecided   = "publish.decided"   // you answered it
 	EventCopyTakenBack    = "copy.taken_back"   // the sender took back something in your Shared with you
 )
 
-// ShareHost is a server you publish copies to, as Settings → Sources shows it (R25, R96).
+// ShareHost is a server you publish copies to, as Settings → Sources shows it.
 type ShareHost struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	URL  string `json:"url"`
-	// AgentsMayPublish lets agents publish their own work there (R29).
+	// AgentsMayPublish lets agents publish their own work there.
 	AgentsMayPublish bool `json:"agents_may_publish"`
 	// Publishes is "<your server> publishes copies here": it signs in to
 	// the host itself, so Update copy works while the app is closed.
@@ -134,8 +134,8 @@ type AgentHostList struct {
 	Hosts []AgentHost `json:"hosts"`
 }
 
-// SentCopy is a copy you sent out: your server keeps only this reference
-// (R27). The original lists only the copies it sent (R92).
+// SentCopy is a copy you sent out: your server keeps only this reference.
+// The original lists only the copies it sent.
 type SentCopy struct {
 	ID         string `json:"id"`
 	ArtifactID string `json:"artifact_id"`
@@ -162,7 +162,7 @@ type SentCopyList struct {
 	Copies []SentCopy `json:"copies"`
 }
 
-// PublishInput sends a public copy to a share host (R26). Version is the
+// PublishInput sends a public copy to a share host. Version is the
 // published version (post seq) to freeze; 0 means the latest.
 type PublishInput struct {
 	HostID  string `json:"host_id"`
@@ -170,7 +170,7 @@ type PublishInput struct {
 	Version int    `json:"version,omitempty"`
 }
 
-// SendInput sends a copy to a person: @handle or email (R37). With a
+// SendInput sends a copy to a person: @handle or email. With a
 // HostID it goes through that host, where the person has an account.
 // Version is the published version to freeze; 0 means the latest.
 type SendInput struct {
@@ -186,7 +186,7 @@ type CopySyncInput struct {
 }
 
 // HostKey lets another server publish copies to your account here, and
-// manage only the copies it made (threat model T11).
+// manage only the copies it made.
 type HostKey struct {
 	ID         string `json:"id"`
 	Label      string `json:"label"`
@@ -222,7 +222,7 @@ type CopyContent struct {
 	Post    PostView `json:"post"`
 }
 
-// CopyOrigin is where a copy came from (R92).
+// CopyOrigin is where a copy came from.
 type CopyOrigin struct {
 	Source     string `json:"source"`
 	ArtifactID string `json:"artifact_id"`
@@ -249,7 +249,7 @@ type IncomingCopyOutput struct {
 }
 
 // Person is someone who can send to you or receive from you, always with
-// their handle and server (R74).
+// their handle and server.
 type Person struct {
 	ID     string `json:"id"`
 	Handle string `json:"handle"`
@@ -261,7 +261,7 @@ type Person struct {
 }
 
 // SharedItem is a copy sent to you. A request shows only who sent it and
-// what kind of thing it is (R60).
+// what kind of thing it is.
 type SharedItem struct {
 	ID    string `json:"id"`
 	From  Person `json:"from"`
@@ -276,7 +276,7 @@ type SharedItem struct {
 	UpdatedAt int64  `json:"updated_at"`
 }
 
-// SharedQuery narrows Shared with you to one sender (Filter → From, R64).
+// SharedQuery narrows Shared with you to one sender (Filter → From).
 type SharedQuery struct {
 	From string `json:"from,omitempty"`
 }
@@ -298,7 +298,7 @@ type ShareTitle struct {
 	Title string `json:"title"`
 }
 
-// ShareDecisionInput answers a share request (R61).
+// ShareDecisionInput answers a share request.
 type ShareDecisionInput struct {
 	Decision string `json:"decision"`
 	// Reason is why, for Block and report: the admins read it with the
@@ -306,7 +306,7 @@ type ShareDecisionInput struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// PeopleSettings is Settings → People (R63).
+// PeopleSettings is Settings → People.
 type PeopleSettings struct {
 	Handle     string   `json:"handle"`
 	Name       string   `json:"name"`
@@ -325,7 +325,7 @@ type PeopleInput struct {
 	WhoCanSend *string `json:"who_can_send,omitempty"`
 }
 
-// PersonPage is everything with one person (R79).
+// PersonPage is everything with one person.
 type PersonPage struct {
 	Person   Person       `json:"person"`
 	Sent     []SentCopy   `json:"sent"`
@@ -350,7 +350,7 @@ type AgentShareOutput struct {
 	RequestID string `json:"request_id,omitempty"`
 }
 
-// PublishRequest is an agent asking to publish or send something (R29, R41).
+// PublishRequest is an agent asking to publish or send something.
 type PublishRequest struct {
 	ID         string `json:"id"`
 	ArtifactID string `json:"artifact_id"`

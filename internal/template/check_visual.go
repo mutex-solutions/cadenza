@@ -61,7 +61,7 @@ func checkChart(c *checker, where string, v any) any {
 		c.add(where+" is an empty chart", "pass a Vega-Lite spec, e.g. "+specs[BlockChart].shape)
 		return nil
 	}
-	// usermeta.embedOptions would override the viewer's own options (M14);
+	// usermeta.embedOptions would override the viewer's own options;
 	// a chart never needs usermeta to draw.
 	delete(m, "usermeta")
 	return m

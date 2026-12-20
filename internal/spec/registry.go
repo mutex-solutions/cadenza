@@ -69,7 +69,7 @@ var Endpoints = append([]Endpoint{
 		Summary: "Get a key for one agent session.",
 		Input:   SessionKeyInput{}, Output: SessionKeyOutput{}},
 
-	// Local mode device approval (R67).
+	// Local mode device approval.
 	{Name: "trusted-device-request", Method: "POST", Path: "/api/v1/trusted-devices/requests", Auth: AuthNone, Guard: GuardPublic,
 		Summary: "Ask to connect a new phone or browser (Local mode); returns a code to approve on a trusted device.",
 		Input:   DeviceRequestInput{}, Output: DeviceRequestOutput{}},
@@ -197,7 +197,7 @@ var Endpoints = append([]Endpoint{
 	{Name: "retention-set", Method: "POST", Path: "/api/v1/retention", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving.",
 		Input:   RetentionInput{}, Output: Retention{}},
-	// Reports and takedowns (H1): anyone may report or counter; the owner decides.
+	// Reports and takedowns: anyone may report or counter; the owner decides.
 	{Name: "report", Method: "POST", Path: "/api/v1/reports", Auth: AuthNone, Guard: GuardPublic,
 		Summary: "Report content on this server: a takedown notice or an abuse report.",
 		Input:   ReportInput{}, Output: ReportOutput{}},

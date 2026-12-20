@@ -25,7 +25,7 @@ type Definition struct {
 	// owner to pick one of the choices in a choices slot.
 	Ask *QuestionSpec `json:"question,omitempty"`
 	// Review, when true, makes a post with this template ask for the owner's
-	// OK, as `cadenza post --review` does (R32).
+	// OK, as `cadenza post --review` does.
 	Review bool `json:"review,omitempty"`
 }
 

@@ -291,7 +291,7 @@ func TestResultAndRetryID(t *testing.T) {
 }
 
 // Bad arguments come back naming the tool's arguments, never the CLI's
-// flags or the schema validator's wording (QA S-17).
+// flags or the schema validator's wording.
 func TestReadableArgumentErrors(t *testing.T) {
 	cs, _ := connect(t, true)
 	for _, c := range []struct {
