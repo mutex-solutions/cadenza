@@ -31,6 +31,11 @@ type fakeS3 struct {
 	objects map[string][]byte // path -> bytes
 	uploads map[string]string // path -> x-amz-meta-upload-id
 	heads   map[string]int    // path -> forced HEAD status
+	// buckets holds the buckets made by CreateBucket ("/name" -> location
+	// constraint body); nil until the first one.
+	buckets map[string]string
+	// createStatus, when set, is the answer to every CreateBucket.
+	createStatus int
 }
 
 func newFakeS3(t *testing.T) *fakeS3 {
@@ -40,6 +45,13 @@ func newFakeS3(t *testing.T) *fakeS3 {
 func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if isBucketPath(r.URL.Path) && f.serveBucket(w, r) {
+		return
+	}
+	f.serveObject(w, r)
+}
+
+func (f *fakeS3) serveObject(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodHead:
 		if code, ok := f.heads[r.URL.Path]; ok {
@@ -104,6 +116,40 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
+}
+
+func isBucketPath(p string) bool {
+	return strings.Count(p, "/") == 1
+}
+
+// serveBucket answers HeadBucket for buckets it made and CreateBucket. It
+// returns false to leave other bucket requests to ServeHTTP.
+func (f *fakeS3) serveBucket(w http.ResponseWriter, r *http.Request) bool {
+	switch {
+	case r.Method == http.MethodHead && f.heads[r.URL.Path] == 0:
+		if _, ok := f.buckets[r.URL.Path]; ok {
+			w.WriteHeader(http.StatusOK)
+		} else {
+			w.WriteHeader(http.StatusNotFound)
+		}
+		return true
+	case r.Method == http.MethodPut && r.Header.Get("Authorization") != "":
+		if f.createStatus != 0 {
+			w.WriteHeader(f.createStatus)
+			if f.createStatus == http.StatusConflict {
+				_, _ = io.WriteString(w, `<Error><Code>BucketAlreadyOwnedByYou</Code></Error>`)
+			}
+			return true
+		}
+		body, _ := io.ReadAll(r.Body)
+		if f.buckets == nil {
+			f.buckets = map[string]string{}
+		}
+		f.buckets[r.URL.Path] = string(body)
+		w.WriteHeader(http.StatusOK)
+		return true
+	}
+	return false
 }
 
 // verifyPresigned recomputes the SigV4 query signature from the request as
