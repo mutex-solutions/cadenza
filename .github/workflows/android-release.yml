@@ -57,6 +57,8 @@ jobs:
     with:
       tag: ${{ inputs.tag || github.event.workflow_run.head_branch }}
       sha: ${{ needs.preflight.outputs.sha }}
+    secrets:
+      ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
 
   release:
     name: Attach the APK to the release

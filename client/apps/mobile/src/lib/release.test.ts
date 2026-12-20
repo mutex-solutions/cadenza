@@ -99,3 +99,23 @@ describe("app.config links", () => {
     }
   });
 });
+
+describe("app.config google services", () => {
+  it("leaves the config alone without a file", () => {
+    const base = { android: { package: "dev.cadenza.app" } };
+    expect(appConfig.withGoogleServices(base, {})).toBe(base);
+  });
+
+  it("adds the file CI wrote", () => {
+    const c = appConfig.withGoogleServices(
+      { android: { package: "dev.cadenza.app" } },
+      { CADENZA_GOOGLE_SERVICES_FILE: "/tmp/g.json" },
+      () => true,
+    );
+    expect(c.android).toEqual({ package: "dev.cadenza.app", googleServicesFile: "/tmp/g.json" });
+  });
+
+  it("refuses a path with no file", () => {
+    expect(() => appConfig.withGoogleServices({}, { CADENZA_GOOGLE_SERVICES_FILE: "/nope.json" }, () => false)).toThrow(/missing file/);
+  });
+});

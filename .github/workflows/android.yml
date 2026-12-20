@@ -16,6 +16,10 @@ on:
         description: "Verified release commit to build (default: the calling ref)"
         type: string
         default: ""
+    secrets:
+      ANDROID_GOOGLE_SERVICES_JSON:
+        description: "google-services.json of the official app; pull requests build without it"
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -81,6 +85,21 @@ jobs:
           ref="${TAG_INPUT:-$GITHUB_REF_NAME}"
           case "$ref" in v*) echo "CADENZA_VERSION_NAME=${ref#v}" >> "$GITHUB_ENV" ;; esac
           echo "CADENZA_VERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+      # The Firebase client file lets the app get an FCM token, so it can
+      # receive notifications through the push relay. It isn't in the repo;
+      # without the secret the build works but gets no notifications.
+      - name: Write the Firebase client file
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            umask 077
+            printf '%s' "$GOOGLE_SERVICES_JSON" > "$RUNNER_TEMP/google-services.json"
+            echo "CADENZA_GOOGLE_SERVICES_FILE=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
+          else
+            echo "::notice::ANDROID_GOOGLE_SERVICES_JSON is not set: this build can't receive notifications."
+          fi
 
       # The APK attached to GitHub releases is intentionally debug-signed for
       # sideloading. Firebase and Play builds use their own upload key.

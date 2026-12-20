@@ -21,8 +21,13 @@ Point a server at it with `CADENZA_PUSH_RELAY=http://localhost:8787`.
 
 ## Deploy (Cloudflare Workers)
 
-`wrangler.toml` holds the route (`push.mutex.solutions`), the rate limits and the non-secret settings. Set the
-secrets once with `wrangler secret put`:
+`wrangler.toml` holds the route (`push.mutex.solutions`), the rate limits and the non-secret settings, including
+the APNs key id and team. The **Deploy push relay** workflow (`.github/workflows/deploy-relay.yml`) deploys it from
+`main` whenever this folder changes, or by hand, and uploads the secrets in the same `wrangler deploy --secrets-file`
+step. They come from the repository's `relay` environment, which the infrastructure repository fills from 1Password
+(`infra-repo-secrets/cadenza-relay`), with the Cloudflare token it mints (`relay-deploy-cadenza`: Workers Scripts on
+the account, Workers Routes on mutex.solutions). To rotate a key, change it in 1Password, run the infrastructure
+repository's secret sync, then run the workflow.
 
 | Secret                | What                                                                                     |
 | --------------------- | ---------------------------------------------------------------------------------------- |
@@ -30,4 +35,6 @@ secrets once with `wrangler secret put`:
 | `FCM_SERVICE_ACCOUNT` | The Firebase service account JSON of the official Android app.                           |
 | `APNS_KEY`            | The APNs `.p8` key; with `APNS_KEY_ID` and `APNS_TEAM_ID` in `wrangler.toml`.            |
 
-A platform without credentials is simply not served.
+A platform without credentials is simply not served. The relay talks to Apple's production APNs host, which is
+what TestFlight and App Store builds use; a development build installed from Xcode gets sandbox tokens, which Apple
+refuses there. Test the relay with a TestFlight build.

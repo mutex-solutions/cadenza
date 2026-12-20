@@ -20,6 +20,7 @@ client/apps/web/bundle-map.html
 client/**/.expo/
 client/apps/mobile/android/
 client/apps/mobile/ios/
+client/apps/mobile/google-services.json
 *.tsbuildinfo
 
 # Env and secrets

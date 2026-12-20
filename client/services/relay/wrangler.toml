@@ -1,6 +1,8 @@
 # The Cadenza push relay on Cloudflare Workers (ADR-0016).
 # Deploy: npx wrangler@<a release at least 14 days old> deploy, from this folder.
-# Secrets (never in this file): wrangler secret put HANDLE_KEY, FCM_SERVICE_ACCOUNT, APNS_KEY.
+# CI deploys it: .github/workflows/deploy-relay.yml, from main, with the relay
+# environment's secrets (HANDLE_KEY, FCM_SERVICE_ACCOUNT, APNS_KEY) uploaded in the
+# same step. They are never in this file.
 name = "cadenza-relay"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
@@ -8,9 +10,14 @@ workers_dev = false
 routes = [{ pattern = "push.mutex.solutions", custom_domain = true }]
 
 [vars]
-APNS_KEY_ID = ""
-APNS_TEAM_ID = ""
+# The APNs key "Cadenza push" of team X7PS9SMPS6 (sandbox and production).
+APNS_KEY_ID = "4L49HZM6A8"
+APNS_TEAM_ID = "X7PS9SMPS6"
 APNS_TOPIC = "dev.cadenza.app"
+
+# The deploy fails rather than ship a relay that can't seal handles.
+[secrets]
+required = ["HANDLE_KEY"]
 
 # Per server and per handle: 120 pushes a minute.
 [[ratelimits]]
