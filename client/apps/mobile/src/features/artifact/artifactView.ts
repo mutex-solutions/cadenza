@@ -14,7 +14,9 @@ export function crumbs(t: ThreadSummary, sourceName?: string, row?: RowItem): st
 }
 
 /** The version tabs (the mock's `.rounds`): "Version 1", "Version 2", oldest first. */
-export function roundTabs(posts: readonly (Pick<PostView, "id"> & Partial<Pick<PostView, "attachments">>)[]): { value: string; label: string }[] {
+export function roundTabs(
+  posts: readonly (Pick<PostView, "id"> & Partial<Pick<PostView, "attachments">>)[],
+): { value: string; label: string }[] {
   // A decision version is a question of its own: marked "?" instead of a number (round 1 #15).
   return posts.map((p, i) => ({
     value: p.id,

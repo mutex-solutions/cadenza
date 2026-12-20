@@ -30,13 +30,7 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 			about = f.str("post")
 		}
 	}
-	artifact := f.str("artifact")
-	if f.str("thread") != "" {
-		a.deprecated("--thread", "--artifact")
-		if artifact == "" {
-			artifact = f.str("thread")
-		}
-	}
+	artifact := a.artifactFlag(f)
 	if strings.TrimSpace(text) == "" {
 		return kernel.Invalid("the question is empty").WithFix(`cadenza ask "your question" [--choice A --choice B]`)
 	}

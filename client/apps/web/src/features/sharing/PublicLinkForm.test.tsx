@@ -31,7 +31,9 @@ describe("PublicLinkForm", () => {
       expect(sync.disabled).toBe(true);
       expect(sync.getAttribute("aria-checked")).toBe("false");
       fireEvent.click(screen.getByRole("button", { name: "Publish a copy" }));
-      await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body).toEqual({ host_id: "h1", sync: false, version: 1 }));
+      await waitFor(() =>
+        expect(f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body).toEqual({ host_id: "h1", sync: false, version: 1 }),
+      );
     } finally {
       syncNewCopiesPref.set(false);
     }

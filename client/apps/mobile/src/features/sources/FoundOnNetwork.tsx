@@ -56,7 +56,13 @@ export function FoundOnNetwork(props: {
           {props.failed ? S.onboarding.discoveryOff : S.onboarding.noneFound}
         </Text>
         <Text style={[styles.hint, { color: colors.muted }]}>{S.onboarding.whereAddress}</Text>
-        <OptionCard testID="discovery-retry" title={S.onboarding.retry} hint={S.onboarding.retryHint} icon="search" onPress={props.onRetry} />
+        <OptionCard
+          testID="discovery-retry"
+          title={S.onboarding.retry}
+          hint={S.onboarding.retryHint}
+          icon="search"
+          onPress={props.onRetry}
+        />
       </View>
     );
   }

@@ -37,11 +37,11 @@ func human(w io.Writer, v any) error {
 	}
 	var m map[string]any
 	if json.Unmarshal(b, &m) != nil || m == nil {
-		var any any
-		if err := json.Unmarshal(b, &any); err != nil {
+		var v any
+		if err := json.Unmarshal(b, &v); err != nil {
 			return err
 		}
-		writeValue(w, "", any)
+		writeValue(w, "", v)
 		return nil
 	}
 	if headline := headlineFor(m); headline != "" {
@@ -53,7 +53,9 @@ func human(w io.Writer, v any) error {
 			keys = append(keys, k)
 		}
 	}
-	sort.SliceStable(keys, func(i, j int) bool { return keyRank(keys[i]) < keyRank(keys[j]) || keyRank(keys[i]) == keyRank(keys[j]) && keys[i] < keys[j] })
+	sort.SliceStable(keys, func(i, j int) bool {
+		return keyRank(keys[i]) < keyRank(keys[j]) || keyRank(keys[i]) == keyRank(keys[j]) && keys[i] < keys[j]
+	})
 	width := 0
 	for _, k := range keys {
 		width = max(width, len(label(k)))

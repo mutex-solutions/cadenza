@@ -73,7 +73,9 @@ describe("your own artifacts", () => {
   });
 
   it("offers Restore on an archived artifact", async () => {
-    const { f } = openArtifact(threadView("t1", { thread: thread("t1", { status: "archived" }) }), { "POST /api/v1/threads/t1/status": ok });
+    const { f } = openArtifact(threadView("t1", { thread: thread("t1", { status: "archived" }) }), {
+      "POST /api/v1/threads/t1/status": ok,
+    });
     await screen.findByRole("heading", { level: 1 });
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /^Restore/ }));

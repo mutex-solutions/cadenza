@@ -113,13 +113,18 @@ describe("the ⋯ menu and Who can read this", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "+ Give access" }));
     fireEvent.change(within(dialog).getByRole("combobox", { name: "Give access to" }), { target: { value: "machine:m_1" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Give access" }));
-    await waitFor(() => expect(f.of("POST", "/api/v1/grants")[0]?.body).toEqual({ artifact_id: "t1", scope: "machine", subject_id: "m_1" }));
+    await waitFor(() =>
+      expect(f.of("POST", "/api/v1/grants")[0]?.body).toEqual({ artifact_id: "t1", scope: "machine", subject_id: "m_1" }),
+    );
     fireEvent.keyDown(document.activeElement ?? dialog, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("comments on the shown round, with Undo", async () => {
-    const { f } = openArtifact(undefined, { "POST /api/v1/replies": () => ({ body: { reply: "r_5" } }), "POST /api/v1/replies/r_5/take-back": ok });
+    const { f } = openArtifact(undefined, {
+      "POST /api/v1/replies": () => ({ body: { reply: "r_5" } }),
+      "POST /api/v1/replies/r_5/take-back": ok,
+    });
     await screen.findByRole("heading", { level: 1 });
     key("c");
     const dialog = screen.getByRole("dialog", { name: "Comment" });

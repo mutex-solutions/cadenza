@@ -11,7 +11,10 @@ import (
 // writes are the calls that continue vm0's thread, as the intruder.
 func writes(g *guarded) map[string]func(t *testing.T) int {
 	return map[string]func(t *testing.T) int{
-		"post": func(t *testing.T) int { c, _ := g.call(t, "POST", "/api/v1/posts", g.intruder, postBody(g), nil); return c },
+		"post": func(t *testing.T) int {
+			c, _ := g.call(t, "POST", "/api/v1/posts", g.intruder, postBody(g), nil)
+			return c
+		},
 		"ask": func(t *testing.T) int {
 			c, _ := g.call(t, "POST", "/api/v1/questions", g.intruder, askBody(g), nil)
 			return c

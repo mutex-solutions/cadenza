@@ -313,8 +313,11 @@ describe("first run and login", () => {
 describe("shell", () => {
   const routes = {
     ...signedIn,
-    "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }), libItem("t2")]),
-    "GET /api/v1/threads/t1": () => ({ body: { thread: thread("t1", { title: "Checkout redesign" }), posts: [], questions: [], replies: [] } }),
+    "GET /api/v1/library": () =>
+      libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }), libItem("t2")]),
+    "GET /api/v1/threads/t1": () => ({
+      body: { thread: thread("t1", { title: "Checkout redesign" }), posts: [], questions: [], replies: [] },
+    }),
     "POST /api/v1/threads/t1/read": () => ({ body: {} }),
     "GET /api/v1/artifacts/t1/access": () => ({ body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } }),
     "GET /api/v1/access": () => ({ body: { level: 2 } }),
@@ -396,7 +399,8 @@ describe("shell", () => {
       "GET /api/v1/version": () => version(),
       "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }),
       "GET /api/v1/me": () => ({ body: { owner_id: phase } }),
-      "GET /api/v1/library": () => libPage(phase === "a" ? [libItem("t1", { title: "Alice work" })] : [libItem("t2", { title: "Bob work" })]),
+      "GET /api/v1/library": () =>
+        libPage(phase === "a" ? [libItem("t1", { title: "Alice work" })] : [libItem("t2", { title: "Bob work" })]),
       "GET /api/v1/threads": () => ({ body: { threads: [] } }),
       "GET /api/v1/notifications": () => ({ body: { items: [] } }),
       "POST /api/v1/auth/logout": () => {

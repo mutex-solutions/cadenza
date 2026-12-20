@@ -28,8 +28,8 @@ export function ServerAddresses() {
       live = false;
     };
   }, [client]);
-  if (!addrs || addrs.length === 0) return null;
-  const chosen = addrs[Math.min(pick, addrs.length - 1)]!;
+  const chosen = addrs?.[Math.min(pick, addrs.length - 1)];
+  if (!addrs || !chosen) return null;
   const qr = `${client.baseUrl}/api/v1/server/qr.svg?url=${encodeURIComponent(chosen.url)}`;
   return (
     <div className="set-addresses">

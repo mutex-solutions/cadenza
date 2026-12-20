@@ -219,7 +219,9 @@ func postBody(g *guarded) any {
 }
 
 // askBody asks in vm0's thread.
-func askBody(g *guarded) any { return spec.AskInput{Why: "test reason", IfYes: "go on", IfNo: "stop", ThreadID: g.thread, Text: "x", RetryID: "qx"} }
+func askBody(g *guarded) any {
+	return spec.AskInput{Why: "test reason", IfYes: "go on", IfNo: "stop", ThreadID: g.thread, Text: "x", RetryID: "qx"}
+}
 
 // ackBody acknowledges the owner's note to vm0's agent.
 func ackBody(g *guarded) any { return spec.AckInput{ReplyIDs: []string{g.note}} }

@@ -12,8 +12,8 @@ import (
 	"strconv"
 )
 
-// ListenFile, in the data folder, keeps the port the server picked on its
-// first start, so phones, browsers and paired CLIs find it at the same address
+// ListenFile is the file in the data folder that keeps the port the server
+// picked on its first start, so phones, browsers and paired CLIs find it at the same address
 // after a restart.
 const ListenFile = "server.json"
 

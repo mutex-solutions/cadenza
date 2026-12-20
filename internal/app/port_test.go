@@ -30,6 +30,12 @@ func TestListenPortIsPickedSavedAndReused(t *testing.T) {
 	if _, err := again.ResolveListen(); err != nil || again.Addr != first {
 		t.Fatalf("restart: %q, want %q (%v)", again.Addr, first, err)
 	}
+	takenPortMoves(t, dir, first)
+}
+
+// takenPortMoves holds the saved port and checks the next start moves.
+func takenPortMoves(t *testing.T, dir, first string) {
+	t.Helper()
 	l, err := net.Listen("tcp", first)
 	if err != nil {
 		t.Skip("can't hold the port:", err)

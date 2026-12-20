@@ -66,7 +66,9 @@ describe("Settings → Access", () => {
     // Outside the open dialog the page is inert: the message sits inside it.
     expect(dialog.contains(screen.getByRole("button", { name: "Undo" }))).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(f.of("POST", "/api/v1/grants")[0]?.body).toEqual({ artifact_id: "a1", scope: "machine", subject_id: "m_1" }));
+    await waitFor(() =>
+      expect(f.of("POST", "/api/v1/grants")[0]?.body).toEqual({ artifact_id: "a1", scope: "machine", subject_id: "m_1" }),
+    );
   });
 
   it("says when nothing is readable beyond the level", async () => {

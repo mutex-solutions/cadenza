@@ -45,7 +45,7 @@ const (
 type Deps struct {
 	// Addresses lists where clients reach this server (Local mode); nil when unknown.
 	Addresses func() []spec.ServerAddress
-	Access *access.Service
+	Access    *access.Service
 	// Signin is signing in: passkeys, email links, SSO, devices, the log.
 	Signin *access.Signin
 	// Accounts is the mode, accounts, invites, quotas and reports (ADR-0011).

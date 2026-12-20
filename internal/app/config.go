@@ -171,15 +171,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	c.autoAddr = c.Addr == ""
-	if c.PublicURL == "" {
-		c.PublicURL, c.autoURL = "http://localhost", true
-		if !c.autoAddr {
-			if _, port, err := net.SplitHostPort(c.Addr); err == nil {
-				c.PublicURL = "http://localhost:" + port
-			}
-		}
-	}
+	c.defaultAddresses()
 	c.Hosted = loadHosted(get, c.PublicURL)
 	if err := c.validate(); err != nil {
 		return c, err
@@ -275,4 +267,20 @@ func parseLockWait(v string) (time.Duration, error) {
 		return 0, fmt.Errorf("CADENZA_DATABASE_LOCK_WAIT %q must be a duration such as 3m (at most 1h), or 0", v)
 	}
 	return d, nil
+}
+
+// defaultAddresses fills what CADENZA_ADDR and CADENZA_PUBLIC_URL leave unset:
+// the port comes later from the data folder (ResolveListen), and the public
+// URL is this computer at that port.
+func (c *Config) defaultAddresses() {
+	c.autoAddr = c.Addr == ""
+	if c.PublicURL != "" {
+		return
+	}
+	c.PublicURL, c.autoURL = "http://localhost", true
+	if !c.autoAddr {
+		if _, port, err := net.SplitHostPort(c.Addr); err == nil {
+			c.PublicURL = "http://localhost:" + port
+		}
+	}
 }

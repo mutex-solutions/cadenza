@@ -18,7 +18,10 @@ const stale = {
 describe("Admin → delete an account with an old sign-in", () => {
   it("offers to sign in again and comes back to /admin/users", async () => {
     const go = vi.fn();
-    const { services, f } = makeServices({ "POST /api/v1/accounts/o_3/remove": () => stale, "POST /api/v1/auth/logout": () => ({ body: {} }) });
+    const { services, f } = makeServices({
+      "POST /api/v1/accounts/o_3/remove": () => stale,
+      "POST /api/v1/auth/logout": () => ({ body: {} }),
+    });
     renderWith(
       <UserSheet me={meOwner} user={account("o_3", "Alex Le", "member")} onClose={() => {}} onChanged={() => {}} go={go} />,
       services,

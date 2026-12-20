@@ -293,8 +293,8 @@ type target struct {
 	// title: a question about it asked without context from inside the
 	// server (agents always name the artifact or post a decision).
 	anyLatest bool
-	title    string // for a new thread
-	gate     *gate
+	title     string // for a new thread
+	gate      *gate
 }
 
 // resolveThread picks the thread for a post or question (plan gap G-5):

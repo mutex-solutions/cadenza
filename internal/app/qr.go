@@ -50,7 +50,7 @@ func (s *Server) serveQR(w http.ResponseWriter, r *http.Request) {
 			}
 			w.Header().Set("Content-Type", "image/svg+xml")
 			w.Header().Set("Cache-Control", "no-store")
-			_, _ = w.Write(svg)
+			_, _ = w.Write(svg) //nolint:gosec // drawn by qrSVG from one of this server's own addresses
 			return
 		}
 	}

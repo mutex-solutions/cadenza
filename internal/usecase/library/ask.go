@@ -117,12 +117,7 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 	if err != nil {
 		return AskOutput{}, err
 	}
-	title := in.Title
-	if title == "" {
-		title = firstLine(in.Text, MaxTitle)
-	}
-	t, created, err := s.resolveThread(ctx, r, a, target{id: threadID, forceNew: in.NewThread, title: title, gate: g,
-		anyLatest: !in.RequireContext && in.Why == ""})
+	t, created, err := s.resolveThread(ctx, r, a, askThread(in, threadID, g))
 	if err != nil {
 		return AskOutput{}, err
 	}
@@ -357,4 +352,15 @@ func (s *Service) postDecision(ctx context.Context, a Actor, in AskInput) (ShowO
 	}
 	return s.Show(ctx, a, ShowInput{ThreadID: threadID, NewThread: threadID == "", Title: title, Notify: in.Notify,
 		RetryID: "decision:" + in.RetryID, Attachments: []AttachmentInput{{Template: DecisionTemplate, Data: raw}}})
+}
+
+// askThread is where a question goes: the artifact it names, else (from
+// inside the server, with no context) the session's latest, else a new one
+// titled by the question.
+func askThread(in AskInput, threadID string, g *gate) target {
+	title := in.Title
+	if title == "" {
+		title = firstLine(in.Text, MaxTitle)
+	}
+	return target{id: threadID, forceNew: in.NewThread, title: title, gate: g, anyLatest: !in.RequireContext && in.Why == ""}
 }

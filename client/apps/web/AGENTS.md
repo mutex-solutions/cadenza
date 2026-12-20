@@ -4,6 +4,7 @@ The web app: React + Vite, installable on phones (PWA, Web Push). The Go
 server embeds `dist/` and serves it at `/`.
 
 ## Map
+
 - `src/main.tsx`: entry. `src/app/`: the shell, router and routes, services
   (client, stores, file links and uploads) in React context, preferences, the
   action registry and keys. `src/app/test/`: test setup and render helpers.
@@ -15,6 +16,7 @@ server embeds `dist/` and serves it at `/`.
 - `scripts/`: token CSS, icons, copying the viewer build into `dist/`.
 
 ## Commands (from `client/`)
+
 ```sh
 pnpm --filter @cadenza/web dev     # /v1 and /blob go to CADENZA_API or http://localhost:8080
 pnpm --filter @cadenza/web test    # Vitest + Testing Library on happy-dom
@@ -23,6 +25,7 @@ pnpm size                          # bundle budgets (size-budgets.json)
 ```
 
 ## Rules and traps
+
 - Features import each other only through what the app shell needs (routes,
   upload host); share logic through `@cadenza/app-state`, not across features.
 - Components never call `fetch`: they use the client and stores from

@@ -53,17 +53,7 @@ func listenIPs(host string) []netip.Addr {
 		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || virtualIface(ifc.Name) {
 			continue
 		}
-		addrs, _ := ifc.Addrs()
-		for _, a := range addrs {
-			p, err := netip.ParsePrefix(a.String())
-			if err != nil {
-				continue
-			}
-			ip := p.Addr().Unmap()
-			if ip.Is4() && (ip.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip)) {
-				out = append(out, ip)
-			}
-		}
+		out = append(out, ifaceIPs(ifc)...)
 	}
 	// LAN before VPN, so the first address is the one a phone on Wi-Fi wants.
 	sort.SliceStable(out, func(i, j int) bool { return out[i].IsPrivate() && !out[j].IsPrivate() })
@@ -86,6 +76,22 @@ func dedupe(in []spec.ServerAddress) []spec.ServerAddress {
 		if !seen[a.URL] {
 			seen[a.URL] = true
 			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// ifaceIPs are an interface's private and VPN IPv4 addresses.
+func ifaceIPs(ifc net.Interface) []netip.Addr {
+	addrs, _ := ifc.Addrs()
+	var out []netip.Addr
+	for _, a := range addrs {
+		p, err := netip.ParsePrefix(a.String())
+		if err != nil {
+			continue
+		}
+		if ip := p.Addr().Unmap(); ip.Is4() && (ip.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip)) {
+			out = append(out, ip)
 		}
 	}
 	return out
