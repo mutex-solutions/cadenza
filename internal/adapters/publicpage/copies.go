@@ -53,7 +53,7 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 }
 
 // request explains a copy that waits for the viewer to accept it: who sent
-// it and what kind of thing, and where to answer (R60). The page itself
+// it and what kind of thing, and where to answer. The page itself
 // never accepts: the answer, with its Undo, is in the app.
 func (p *Pages) request(w http.ResponseWriter, r *http.Request, viewer kernel.OwnerID, slug string) {
 	it, err := p.d.Sharing.PersonRequest(r.Context(), viewer, slug)

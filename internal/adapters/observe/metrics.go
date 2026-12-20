@@ -162,7 +162,6 @@ func labels(pairs []string) string {
 	return "{" + strings.Join(parts, ",") + "}"
 }
 
-// quote escapes a label value as the text format requires.
 func quote(v string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(v) + `"`
 }

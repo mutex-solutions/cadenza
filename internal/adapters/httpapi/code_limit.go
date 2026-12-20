@@ -9,7 +9,7 @@ import (
 )
 
 // codesPerMinute is how many pairing or device codes one address may try a
-// minute, whichever accounts it signs in as (M1). The use case limits each
+// minute, whichever accounts it signs in as. The use case limits each
 // account's wrong codes too.
 const codesPerMinute = 20
 
@@ -24,7 +24,6 @@ func (a *API) limitCodes(r *http.Request) error {
 	return a.limiter.refuse(key)
 }
 
-// codeFailed counts a code that did not work against the address's minute.
 func (a *API) codeFailed(r *http.Request) {
 	a.limiter.allow(codeLimitKey(r, a.d.TrustedProxies), codesPerMinute)
 }

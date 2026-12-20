@@ -35,24 +35,20 @@ type Settings struct {
 	SecureCookies bool
 	Mode          string // spec.ModeLocal or spec.ModePublic, told to the apps
 	LegalLinks    spec.Legal
-	// WebOrigins are the web app's origins on other hosts (the hosted
-	// shape's CADENZA_WEB_URL and CADENZA_CORS_ORIGINS); browsers there may
-	// make changes like the API's own origin.
+	// WebOrigins are the web app's origins on other hosts; browsers there
+	// may make changes like the API's own origin.
 	WebOrigins []string
 	// TrustedProxies are the proxies whose X-Forwarded-For names the client.
 	TrustedProxies []netip.Prefix
 	// WebSources lets this server's own web app add other servers.
 	WebSources bool
-	// HostedOff hides Cadenza Hosted (CADENZA_HOSTED=off).
-	HostedOff bool
-	// ShareHosts are the hosts this server's links use.
-	ShareHosts []string
-	// PushApps is set when the server can notify the phone apps.
-	PushApps bool
-	// StorageKind names where files are kept: disk or S3.
-	StorageKind string
+	// HostedOff hides Cadenza Hosted.
+	HostedOff   bool
+	ShareHosts  []string
+	PushApps    bool
+	StorageKind string // "disk" or "S3"
 	// AgentWritesPerMinute limits each agent session's writes: 0 is the
-	// default, below 0 none (the benchmark's throwaway server).
+	// default, below 0 none (benchmarks).
 	AgentWritesPerMinute int
 }
 
@@ -74,6 +70,5 @@ type Services struct {
 	Bus        *eventlog.Bus
 	Clock      kernel.Clock
 	Log        *slog.Logger
-	// Human checks the web app's public forms (Cloudflare Turnstile).
-	Human httpapi.HumanCheck
+	Human      httpapi.HumanCheck
 }

@@ -6,7 +6,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// Connecting by code (round 1: no pasted keys): Home asks the Public server,
+// Connecting by code, with no pasted keys: Home asks the Public server,
 // Ana confirms the same code there, and Home ends up publishing to her
 // account with a key nobody saw.
 func TestConnectBySourceCodeOverHTTP(t *testing.T) {
@@ -79,7 +79,7 @@ func TestPublicLinkOnThisServer(t *testing.T) {
 	}
 }
 
-// Wrong connection codes are limited (security review P0-1): guessing someone
+// Wrong connection codes are limited: guessing someone
 // else's waiting code is refused long before it could succeed.
 func TestConnectionCodesCannotBeGuessed(t *testing.T) {
 	w := newWorld(t)

@@ -13,7 +13,7 @@ import (
 
 // Every MCP tool is an agent endpoint of the spec, so the guard its HTTP
 // twin declares (and httpapi's guard test checks) is the one it goes
-// through: both call the same service methods (R23).
+// through: both call the same service methods.
 func TestEveryToolIsAGuardedEndpoint(t *testing.T) {
 	reachable := map[string]spec.Guard{}
 	for _, e := range spec.AgentReachable() {

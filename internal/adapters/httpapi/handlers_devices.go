@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
-// deviceHandlers serve Local mode device approval (R67): a new phone or
+// deviceHandlers serve Local mode device approval: a new phone or
 // browser asks and polls; a trusted device or the server console approves.
 func (a *API) deviceHandlers() map[string]handler {
 	return map[string]handler{

@@ -12,7 +12,7 @@ import (
 )
 
 // links/resolve answers with or without credentials; only the owner's open
-// private links, and nobody else learns whether they exist (R46).
+// private links, and nobody else learns whether they exist.
 func TestLinkResolveIsRateLimited(t *testing.T) {
 	h := newHarness(t)
 	link := "/api/v1/links/resolve?url=" + url.QueryEscape("https://cadenza.test/a/t_x")

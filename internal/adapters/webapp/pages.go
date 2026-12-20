@@ -16,17 +16,12 @@ import (
 )
 
 // Cloudflare Pages serves the same build as Site, from static files: the
-// hosted web app (deploy/hosted/README.md). Everything Site decides at run
-// time is written out here from the same code, so the two cannot drift:
-// /config.js, the security headers and caching (_headers), the server pages
-// sent to the API (_redirects), the .well-known files and /healthz. Pages
-// falls back to index.html for app routes because the build has no
-// top-level 404.html; the 404.html under assets/ and .well-known/ keeps a
-// missing file there a 404, as Site answers. (Elsewhere a missing file such
-// as /favicon.ico gets the app on Pages and a 404 from Site: harmless.)
+// hosted web app. Everything Site decides at run time is written out here
+// from the same code, so the two cannot drift. Pages falls back to
+// index.html for app routes because the build has no top-level 404.html; the
+// 404.html under assets/ and .well-known/ keeps a missing file there a 404,
+// as Site answers.
 
-// pagesNotFound is the body of the 404 pages Pages serves under assets/ and
-// .well-known/.
 const pagesNotFound = "<!doctype html><meta charset=\"utf-8\"><title>Not found</title><p>Not found.</p>\n"
 
 // pagesDefaultHeaders are headers Pages adds to static files that Site never
@@ -85,7 +80,6 @@ func writeFile(name string, b []byte) error {
 	return os.WriteFile(name, b, 0o644) //nolint:gosec // published web files, meant to be world-readable
 }
 
-// pagesFiles are the files Pages needs on top of the build, by path.
 func pagesFiles(c SiteConfig) map[string][]byte {
 	files := map[string][]byte{
 		"config.js":             configJS(c.APIURL),
@@ -101,7 +95,6 @@ func pagesFiles(c SiteConfig) map[string][]byte {
 	return files
 }
 
-// wellKnownFiles are the configured .well-known files, by path.
 func wellKnownFiles(c SiteConfig) map[string][]byte {
 	files := map[string][]byte{}
 	if b := c.Apps.AssetLinks(); b != nil {

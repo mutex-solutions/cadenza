@@ -33,7 +33,6 @@ type markdownValue struct {
 	HTML string `json:"html"`
 }
 
-// fileValue is a stored file a block points to.
 type fileValue struct {
 	SHA256 string `json:"sha256"`
 	Name   string `json:"name"`
@@ -345,7 +344,6 @@ func writeMarkdown(b *strings.Builder, m markdownValue) {
 	fmt.Fprintf(b, `<div class="md">%s</div>`, m.HTML)
 }
 
-// cell is a table cell or metric value as text.
 func cell(v any) string {
 	switch x := v.(type) {
 	case nil:
@@ -368,7 +366,6 @@ func webLink(u string) bool {
 
 func esc(s string) string { return html.EscapeString(s) }
 
-// sortedKeys is m's keys in a stable order.
 func sortedKeys(m map[string]any) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {

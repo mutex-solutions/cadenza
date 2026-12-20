@@ -16,13 +16,11 @@ import (
 // send a minute: enough for a person, little for a script.
 const reportsPerMinute = 5
 
-// setup makes the owner on first run (with a password, or by email without
-// one), once the person accepted the
-// server's current terms (when it has terms), and records that they did. The
-// setup token then stops working, and this browser is signed in directly: in
-// Local mode a password login from another device is refused, so without
-// this a browser that set the server up through Docker's port forwarding
-// would be left signed out.
+// setup makes the owner on first run once the person accepted the server's
+// current terms, and records that they did. The setup token then stops
+// working, and this browser is signed in directly: in Local mode a password
+// login from another device is refused, so without this a browser that set
+// the server up through Docker's port forwarding would be left signed out.
 func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 	var in spec.SetupInput
 	if err := decode(r, &in); err != nil {
@@ -62,8 +60,8 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *accessdomain.Prin
 
 // setupByEmail makes the owner on a server locked to a configured owner
 // address: neither the setup token nor the server's own computer is enough,
-// only the emailed link, or its code with the attempt it was sent for. The owner gets no password: it signs in with a link
-// to that address, or a passkey. A password sent here is refused rather than
+// only the emailed link, or its code with the attempt it was sent for. The
+// owner gets no password. A password sent here is refused rather than
 // dropped, so a client never believes it set one. Everything else is checked
 // before the link's one-time token is used up, so a mistake does not cost it.
 func (a *API) setupByEmail(w http.ResponseWriter, r *http.Request, in spec.SetupInput) error {

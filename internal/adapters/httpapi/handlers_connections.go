@@ -11,7 +11,7 @@ import (
 )
 
 // connectionHandlers connect this server to a Public source by code, on
-// both sides (round 1: no pasted keys).
+// both sides, so no key is ever pasted.
 func (a *API) connectionHandlers() map[string]handler {
 	sh := a.d.Sharing
 	return map[string]handler{
@@ -131,8 +131,8 @@ func syncedToSpec(d account.SyncedDoc) spec.SyncedSettings {
 	return out
 }
 
-// limitConnCodes caps wrong connection codes per address and per account
-// (review P0-1): codes are short, so guessing one must stay hopeless.
+// limitConnCodes caps wrong connection codes per address and per account:
+// codes are short, so guessing one must stay hopeless.
 func (a *API) limitConnCodes(r *http.Request, p *accessdomain.Principal) error {
 	if err := a.limitCodes(r); err != nil {
 		return err

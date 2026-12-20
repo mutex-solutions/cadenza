@@ -8,8 +8,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// The reviewer's probe: an agent that knows the hash and size of a hidden
-// artifact's file asks to upload it, posts it into its own thread, then
+// An agent that knows the hash and size of a hidden artifact's file asks
+// to upload it, posts it into its own thread, then
 // downloads it from there. The upload answer must not reveal the file, the
 // post must be refused, and the download must fail.
 func TestFileLaunderingFails(t *testing.T) {
@@ -43,7 +43,6 @@ func TestFileLaunderingFails(t *testing.T) {
 		Attachments: []spec.Attachment{{File: &fresh}}}, nil)
 }
 
-// sessionOnVM0 starts another session on the author's machine.
 func (g *guarded) sessionOnVM0(t *testing.T) string {
 	key, _ := g.Session(t, g.vm0, "probe")
 	return key

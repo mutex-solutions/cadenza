@@ -12,7 +12,7 @@ import (
 )
 
 // decideTimeout bounds an answer to an access request: it is one short
-// transaction, so anything near this is a hang (issue #46).
+// transaction, so anything near this is a hang.
 const decideTimeout = 10 * time.Second
 
 // decide answers an access request as the owner and returns the status, or
@@ -36,8 +36,8 @@ func decide(t *testing.T, h *harness, owner, requestID, decision string) int {
 // Allowing an access request, for the machine or for the session, answers
 // at once on the in-memory store every HTTP test uses (one connection), and
 // the agent then reads the artifact. Checking that the session or machine
-// still exists used to read outside the transaction and wait for its
-// connection forever (#46).
+// still exists must read inside the transaction, or it waits for a
+// connection forever.
 func TestAllowingARequestOverHTTP(t *testing.T) {
 	for _, decision := range []string{spec.DecisionAllow, spec.DecisionAllowSession} {
 		t.Run(decision, func(t *testing.T) {

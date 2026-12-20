@@ -10,7 +10,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/pkg/ipkey"
 )
 
-// turnstileOrigin serves Cloudflare Turnstile's script and frame.
 const turnstileOrigin = "https://challenges.cloudflare.com"
 
 // invitesPerMinute is how many invite sign-ups one client address may send
@@ -38,7 +37,6 @@ func (p *Pages) humanFailed(w http.ResponseWriter, err error) {
 		Message: "Go back, let the check on the invite page finish, and send it again."})
 }
 
-// clientIP is the address a request came from, through the trusted proxies.
 func (p *Pages) clientIP(r *http.Request) string {
 	if p.d.ClientIP != nil {
 		return p.d.ClientIP(r)

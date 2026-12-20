@@ -32,8 +32,7 @@ func (a *API) version(w http.ResponseWriter, r *http.Request, _ *accessdomain.Pr
 }
 
 // signupMode is open only when a new address can really sign up: open
-// sign-up is on, the server has its owner, and email sign-in is offered
-// (review of #212).
+// sign-up is on, the server has its owner, and email sign-in is offered.
 func (a *API) signupMode(hasOwner bool, m access.SigninMethods) string {
 	if !hasOwner || !m.EmailLink {
 		return spec.SignupInvite
@@ -80,7 +79,7 @@ func (a *API) adminStatus(w http.ResponseWriter, r *http.Request, _ *accessdomai
 	return ok(w, out)
 }
 
-// nonNil returns an empty list for nil, so JSON says [] not null.
+// nonNil makes JSON say [] not null.
 func nonNil(v []string) []string {
 	if v == nil {
 		return []string{}

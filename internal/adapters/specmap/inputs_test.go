@@ -10,8 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
-// Upload, publish and send inputs carry their new optional fields through
-// the contract mapping unchanged.
+// Upload, publish and send inputs carry their optional fields through unchanged.
 func TestUploadAndSharingInputsRoundTrip(t *testing.T) {
 	file := media.FileRef{SHA256: "ab", Size: 1, Type: media.TypePNG, Name: "a.png"}
 	up := UploadArtifactInputFromSpec(spec.UploadArtifactInput{Title: "Plan", Files: []media.FileRef{file}, RetryID: "r1",

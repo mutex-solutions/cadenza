@@ -37,8 +37,8 @@ func TestServerWideCallsAreAdminOnly(t *testing.T) {
 }
 
 // TestMemberIsRefusedEveryAdminCall signs in a member and calls every admin
-// endpoint: each must answer the same 403 (F-11: one answer for every admin
-// call, so a member can't tell them apart) and change nothing.
+// endpoint: each must answer the same 403 (so a member can't tell them
+// apart) and change nothing.
 func TestMemberIsRefusedEveryAdminCall(t *testing.T) {
 	h := newHarness(t)
 	h.Public(t)
@@ -65,7 +65,7 @@ func TestMemberIsRefusedEveryAdminCall(t *testing.T) {
 }
 
 // TestAdminAreaAnswersMembersAlike: a path under /api/v1/admin/ that is no call
-// answers a member 403 like the real ones (F-11), and an admin 404.
+// answers a member 403 like the real ones, and an admin 404.
 func TestAdminAreaAnswersMembersAlike(t *testing.T) {
 	h := newHarness(t)
 	_, ownerToken := h.Public(t)

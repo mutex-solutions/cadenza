@@ -17,7 +17,7 @@ import (
 )
 
 // wait holds the request until the question is no longer open, the timeout
-// passes or the client leaves (plan gap G-8). The CLI calls it in a loop.
+// passes or the client leaves. The CLI calls it in a loop.
 func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	id := r.PathValue("id")
 	timeout := waitTimeout(r)
@@ -92,12 +92,11 @@ func (a *API) requestWait(w http.ResponseWriter, r *http.Request, p *accessdomai
 	}
 }
 
-// pageSize is how many stored changes one read returns.
 const pageSize = 500
 
-// events returns numbered changes after ?after=N for catching up (plan D15).
-// It stops at the bus's released number, so a change that commits late with a
-// lower number than one already returned is never skipped (issue #27).
+// events returns numbered changes after ?after=N for catching up. It stops at
+// the bus's released number, so a change that commits late with a lower
+// number than one already returned is never skipped.
 func (a *API) events(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	ctx := r.Context()
@@ -139,7 +138,7 @@ const heartbeat = 20 * time.Second
 // Last-Event-ID (or ?after=N); a client too far behind gets a "reset" event.
 //
 // Every change goes out once, in sequence order, even when transactions commit
-// out of order (issue #27): the stream subscribes first, reads stored changes
+// out of order: the stream subscribes first, reads stored changes
 // only up to the subscription's From (all committed), then forwards live
 // changes, which the bus delivers in order and only above From (eventlog.Bus).
 func (a *API) stream(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
@@ -278,7 +277,6 @@ func (s sse) send(event string, id int64, data any) error {
 	return s.rc.Flush()
 }
 
-// ping is a comment line that keeps proxies from closing an idle stream.
 func (s sse) ping() error {
 	if err := extendDeadline(s.rc); err != nil {
 		return err

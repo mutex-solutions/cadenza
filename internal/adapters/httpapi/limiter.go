@@ -7,7 +7,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// limitWindow is the window every limit here counts in.
 const limitWindow = time.Minute
 
 // limiter is a fixed-window counter per key, for unauthenticated calls

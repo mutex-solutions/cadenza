@@ -295,7 +295,7 @@ func TestPairPollAllowsASlowApproval(t *testing.T) {
 	}
 }
 
-// The done-when scenario from the plan: an agent shows a ui-change and asks;
+// The core flow: an agent shows a ui-change and asks;
 // the owner answers with a choice and a photo; the agent's wait returns with both.
 func TestShowAskWaitAnswerFlow(t *testing.T) {
 	h := newHarness(t)

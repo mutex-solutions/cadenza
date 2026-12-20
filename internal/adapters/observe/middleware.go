@@ -43,7 +43,6 @@ func Handler(next http.Handler, log *slog.Logger, m *Requests, quiet ...string) 
 	})
 }
 
-// observer is where Handler reports each request.
 type observer struct {
 	log   *slog.Logger
 	m     *Requests
@@ -69,7 +68,6 @@ func routeOf(r *http.Request) string {
 	return r.Pattern
 }
 
-// finish records a request in the metrics and the log.
 func (o *observer) finish(rec *recorder, r *http.Request, id string, d time.Duration) {
 	route, status := routeOf(r), rec.statusCode()
 	o.m.Observe(route, status, d)
