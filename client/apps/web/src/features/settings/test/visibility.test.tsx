@@ -43,7 +43,7 @@ describe("Settings shows only what applies", () => {
 
   it("on a Public server: your sign-in, no device approval", async () => {
     open(member, { mode: "public", push: { web: true, apps: false } });
-    expect(await screen.findByRole("heading", { name: "Signed-in devices" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Clients: phones and browsers signed in" })).toBeTruthy();
     expect(heading("Phones and browsers")).toBeNull();
   });
 
@@ -51,12 +51,12 @@ describe("Settings shows only what applies", () => {
     open({ ...owner, mode: "local" }, { mode: "local", push: true });
     expect(await screen.findByRole("heading", { name: "Phones and browsers" })).toBeTruthy();
     expect(heading("Your passkeys")).toBeNull();
-    expect(heading("Signed-in devices")).toBeNull();
+    expect(heading("Clients: phones and browsers signed in")).toBeNull();
   });
 
   it("hides passkeys when they're off, and notifications when push isn't set up", async () => {
     open(member, { mode: "public", push: false, signin_methods: ["email"] });
-    expect(await screen.findByRole("heading", { name: "Signed-in devices" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Clients: phones and browsers signed in" })).toBeTruthy();
     expect(heading("Your passkeys")).toBeNull();
     expect(heading("Notifications")).toBeNull();
   });

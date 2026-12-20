@@ -44,10 +44,10 @@ export function DevicesPanel() {
   return (
     <section className="set-section" aria-labelledby="devices-title">
       <h2 id="devices-title" className="set-lbl">
-        Signed-in devices
+        Clients: phones and browsers signed in
       </h2>
       {error ? <ErrorText error={error} onRetry={load} /> : null}
-      <ul className="set-cells" aria-label="Signed-in devices">
+      <ul className="set-cells" aria-label="Phones and browsers signed in">
         {shown.map((d) => (
           <li key={d.id} className="set-cell">
             <span className="set-tx">

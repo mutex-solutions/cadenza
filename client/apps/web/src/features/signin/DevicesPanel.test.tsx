@@ -19,7 +19,7 @@ describe("Signed-in devices", () => {
     const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
     renderWith(<DevicesPanel />, services);
     const more = await screen.findByRole("button", { name: "Show 4 more" });
-    const list = screen.getByRole("list", { name: "Signed-in devices" });
+    const list = screen.getByRole("list", { name: "Phones and browsers signed in" });
     expect(list.querySelector(".set-ink")?.textContent).toBe("Browser 0");
     fireEvent.click(more);
     expect(screen.getByText("Browser 9")).toBeTruthy();

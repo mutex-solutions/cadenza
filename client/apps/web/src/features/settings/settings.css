@@ -549,6 +549,14 @@ label.set-cell {
   text-align: left;
   cursor: pointer;
 }
+/* A whole row that opens something keeps the cell's padding (round 1: "vm2" touched the edge). */
+.set-cell.set-open {
+  padding: 0.625rem 1rem;
+}
+.set-cell.set-open:hover {
+  text-decoration: none;
+  background: var(--sheet2);
+}
 .set-open:hover {
   text-decoration: underline;
   text-underline-offset: 3px;

@@ -64,9 +64,8 @@ export default function SettingsPage({ params }: RouteProps) {
         <StyleSection />
         <TextSizeSection />
         <SettingsSyncSection />
-        <SourcesSection hosted={!version?.hosted_off}>
-          <SourcesSettings />
-        </SourcesSection>
+        <SourcesSettings />
+        <SourcesSection hosted={!version?.hosted_off} />
         {show?.signin && <SigninSettings passkeys={show.passkeys} />}
         <section className="set-section set-group" aria-labelledby="set-clients">
           <h2 id="set-clients" className="set-lbl">
