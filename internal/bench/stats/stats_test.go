@@ -51,7 +51,6 @@ func TestMannWhitneyExactMatchesTables(t *testing.T) {
 	if p := MannWhitneyGreater(base, head); !near(p, 1.0/252, 1e-12) {
 		t.Fatalf("separated p = %v", p)
 	}
-	// The other direction: certainly not greater.
 	if p := MannWhitneyGreater(head, base); p != 1 {
 		t.Fatalf("reversed p = %v", p)
 	}

@@ -7,8 +7,8 @@ import (
 )
 
 // NewReport is something reported to the admins: by a person (Block and
-// report, R61) or a visitor (Report this page). Snapshot is the reported
-// copy's text as it was, the one piece of content the handling admin sees.
+// report) or a visitor (Report this page). Snapshot is the reported copy's
+// text, the one piece of content the handling admin sees.
 type NewReport struct {
 	Kind      string         // spec.ReportCopy or spec.ReportAccount
 	AccountID kernel.OwnerID // whose copy, or who was reported
@@ -61,9 +61,8 @@ func summary(r *Report, names map[kernel.OwnerID]string) ReportSummary {
 		CreatedAt: kernel.Millis(r.CreatedAt)}
 }
 
-// OpenReport shows one report with its snapshot to the admin handling it.
-// The first admin to open a report handles it; to the others the snapshot
-// stays closed (R66).
+// OpenReport shows one report with its snapshot. The first admin to open a
+// report handles it; to the others the snapshot stays closed.
 func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id string) (ReportView, error) {
 	var rep *Report
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
@@ -117,7 +116,6 @@ func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id st
 	})
 }
 
-// act does what closing a report with action means.
 func (s *Service) act(ctx context.Context, admin kernel.OwnerID, rep *Report, action string) error {
 	switch action {
 	case ReportDismissed:

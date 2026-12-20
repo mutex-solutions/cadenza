@@ -139,7 +139,6 @@ func (w *World) buildFixtures(ctx context.Context) error {
 	return w.giveEveryAgentAThread(ctx)
 }
 
-// giveEveryAgentAThread starts a thread for agents whose machine has none open.
 func (w *World) giveEveryAgentAThread(ctx context.Context) error {
 	for i := range w.agents {
 		if len(w.agents[i].threads) > 0 {

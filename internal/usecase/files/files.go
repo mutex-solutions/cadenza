@@ -17,8 +17,8 @@ const (
 	// UploadGrantTTL is how long after an upload was handed out its file
 	// can be confirmed (posted, attached) for the first time.
 	UploadGrantTTL = 24 * time.Hour
-	// DownloadTTL is short so that taking access away works almost at once
-	// (R20); the apps ask for a fresh link when one runs out.
+	// DownloadTTL is short so that taking access away works almost at once;
+	// the apps ask for a fresh link when one runs out.
 	DownloadTTL = 5 * time.Minute
 )
 
@@ -144,7 +144,6 @@ func (s *Service) ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessio
 	})
 }
 
-// prepare signs an upload for each file that isExisting says is not there.
 func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef,
 	isExisting func(context.Context, media.FileRef) (bool, error)) (UploadResponse, error) {
 	if len(refs) == 0 || len(refs) > 100 {
@@ -285,7 +284,7 @@ func (s *Service) blobMatchesGrant(ctx context.Context, ref media.FileRef, grant
 	return size, true, nil
 }
 
-// sizeMatches reports whether a stored size satisfies want; zero means any.
+// sizeMatches treats a want of zero as any size.
 func sizeMatches(want, stored int64) bool {
 	return want == 0 || want == stored
 }
@@ -309,7 +308,6 @@ func (s *Service) Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.
 	return nil
 }
 
-// record saves the owner's record of a stored file.
 func (s *Service) record(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, size int64) (ok, created bool, err error) {
 	typ, name := ref.Type, ref.Name
 	if typ == "" {

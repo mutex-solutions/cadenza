@@ -6,7 +6,7 @@ import (
 	"unicode"
 )
 
-// Files that hold secrets by their nature are never stored (R1, plan §11):
+// Files that hold secrets by their nature are never stored:
 // the CLI refuses them before an agent posts, and the server refuses them
 // in the owner's uploads and canvases. The list is small on purpose; it
 // catches the common mistakes, not every possible secret.
@@ -65,11 +65,9 @@ func sshKey(n string) bool {
 }
 
 // NormalName is a file's base name as the secret check compares it: format
-// characters (zero-width spaces and joiners, direction marks) removed,
-// fullwidth letters and signs folded to ASCII (the part of Unicode's NFKC
-// that matters for ASCII names; the full table needs a module the pure
-// packages may not import), surrounding spaces and trailing dots trimmed,
-// which file systems such as Windows drop too, and lower case.
+// characters removed, fullwidth forms folded to ASCII (the part of NFKC that
+// matters here; the full table needs a module pure packages may not import),
+// spaces and trailing dots trimmed as Windows does, and lower case.
 func NormalName(name string) string {
 	var b strings.Builder
 	for _, r := range name {

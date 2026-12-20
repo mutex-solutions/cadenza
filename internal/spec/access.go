@@ -129,7 +129,7 @@ type Me struct {
 	PendingEmail string `json:"pending_email,omitempty"`
 	Name         string `json:"name"`
 	Mode         string `json:"mode"` // the server's mode: local or public
-	// NeedsPasskey asks for a passkey: this account signs in without one (R48).
+	// NeedsPasskey asks for a passkey: this account signs in without one.
 	NeedsPasskey bool `json:"needs_passkey,omitempty"`
 	// CSRF is the value a browser signed in with the session cookie sends
 	// as X-Cadenza-CSRF with every change. A web app on another origin

@@ -112,7 +112,7 @@ type DeleteUndeliveredReplyParams struct {
 }
 
 // What agents picked up and read: taking back a reply, handing an answer
-// over, and the versions of artifacts a session knows (R19).
+// over, and the versions of artifacts a session knows.
 // Only while the agent has not picked the reply up; 0 rows means it has, or
 // it is gone.
 func (q *Queries) DeleteUndeliveredReply(ctx context.Context, arg DeleteUndeliveredReplyParams) (int64, error) {

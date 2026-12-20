@@ -9,7 +9,7 @@ import (
 )
 
 // An agent that opened another's artifact hears of its new versions in the
-// inbox, once, and only while it can still read it (R19).
+// inbox, once, and only while it can still read it.
 func TestInboxReportsNewVersionsOfWhatTheAgentRead(t *testing.T) {
 	f := setup(t)
 	_, reader := f.Session(t, f.mk, "session-2")

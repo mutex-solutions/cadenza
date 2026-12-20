@@ -9,7 +9,7 @@ import (
 )
 
 // A host is added with a key made on it, changed, listed for the owner and
-// for agents (names only), and forgotten (R25, R29).
+// for agents (names only), and forgotten.
 func TestHostsAddSetListRemove(t *testing.T) {
 	f := setup(t)
 	h, err := f.Sharing.AddHost(ctx, f.ana, sharing.ShareHostInput{URL: "https://cadenza.mutex.solutions", Key: sharingdomain.PrefixHostKey + "k"})

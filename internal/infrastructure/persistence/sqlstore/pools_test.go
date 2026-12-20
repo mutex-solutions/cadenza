@@ -36,7 +36,6 @@ func TestIsRead(t *testing.T) {
 	}
 }
 
-// memDB is a private in-memory database with one connection.
 func memDB(t *testing.T) *sql.DB {
 	t.Helper()
 	d, err := sql.Open("sqlite", ":memory:")
@@ -88,7 +87,6 @@ func TestLockWriteGivesUpWithContext(t *testing.T) {
 		t.Fatalf("got %v, want context.Canceled", err)
 	}
 	unlock()
-	// The cancelled waiter did not keep the lock.
 	u, err := p.LockWrite(context.Background())
 	if err != nil {
 		t.Fatal(err)

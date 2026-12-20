@@ -31,7 +31,6 @@ func goFuncs(name string, src []byte) ([]fn, error) {
 	return out, nil
 }
 
-// goFuncName returns Name, or Type.Name for a method.
 func goFuncName(d *ast.FuncDecl) string {
 	if d.Recv == nil || len(d.Recv.List) == 0 {
 		return d.Name.Name

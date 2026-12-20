@@ -204,7 +204,7 @@ func TestPresignGetDisposition(t *testing.T) {
 		{media.TypeWebP, "shot.webp", media.TypeWebP, `inline; filename=shot.webp`},
 		{media.TypeMP4, "", media.TypeMP4, `inline`},
 		{media.TypePDF, "report.pdf", media.TypePDF, `inline; filename=report.pdf`},
-		// A page never answers as HTML from the storage origin (S-5).
+		// A page never answers as HTML from the storage origin.
 		{media.TypeHTML, "page.html", media.TypeOctetStream, `attachment; filename=page.html`},
 		{media.TypeOctetStream, "report final.zip", media.TypeOctetStream, `attachment; filename="report final.zip"`},
 		{"text/x-evil", "a.sh", media.TypeOctetStream, `attachment; filename=a.sh`},

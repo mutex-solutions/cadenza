@@ -35,7 +35,7 @@ func (s *Signin) OnSignUp(f func(ctx context.Context, id kernel.OwnerID) error) 
 
 // joinable reports whether a new address may sign up now: only once the
 // server has its owner. Before the owner (CADENZA_OWNER_EMAIL) claims it,
-// nobody else makes an account (review of #212).
+// nobody else makes an account.
 func (s *Signin) joinable(ctx context.Context) (bool, error) {
 	err := s.noOwnerYet(ctx)
 	switch {
@@ -51,8 +51,7 @@ func (s *Signin) joinable(ctx context.Context) (bool, error) {
 // new addresses, server-wide: those requests have no Turnstile check (the
 // app can't show one), so a script posing as the app could otherwise make
 // accounts in bulk. Past it, new addresses get the same answer and no email
-// until the hour is over; sign-up in the browser is not affected (review of
-// #212, until App Attest and Play Integrity).
+// until the hour is over; sign-up in the browser is not affected.
 const AppSignupsPerHour = 30
 
 // appSignups counts sign-up emails the phone app's requests started this hour.

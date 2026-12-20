@@ -97,7 +97,7 @@ func TestSameOrigin(t *testing.T) {
 }
 
 // The pages keep the Origin header on their own form posts: no-referrer
-// would make browsers post "Origin: null" (the invite forms answered 403).
+// would make browsers post "Origin: null", which the invite forms refuse.
 func TestPagesKeepOriginOnTheirFormPosts(t *testing.T) {
 	p := New(Deps{Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	w := httptest.NewRecorder()

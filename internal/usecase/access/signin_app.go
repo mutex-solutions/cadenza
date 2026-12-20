@@ -13,7 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
-// AppScheme is the custom scheme the apps register (R51).
+// AppScheme is the custom scheme the apps register.
 const AppScheme = "cadenza"
 
 // RefreshGrace is how long an app may replay the refresh token it just
@@ -79,7 +79,7 @@ type appCode struct {
 
 // AppCode hands the browser's sign-in to the app that opened it: a one-time
 // code, valid a minute, that only the holder of the app's verifier can
-// redeem (R51). The redirect goes to the app's scheme or to this server
+// redeem. The redirect goes to the app's scheme or to this server
 // (an App Link).
 func (s *Signin) AppCode(ctx context.Context, p *accessdomain.Principal, in AppCodeInput) (AppCodeOutput, error) {
 	if len(in.Challenge) != 43 {
@@ -145,7 +145,7 @@ func (s *Signin) webAppOrigin(u *url.URL) (string, bool) {
 
 // origin is a browser origin in its canonical form: lowercase scheme and
 // host, no trailing dot, and no port when it is the scheme's default, as
-// a browser's Origin header has it (review of #205).
+// a browser's Origin header has it.
 type origin struct{ scheme, host, port string }
 
 func (o origin) String() string {
@@ -287,7 +287,7 @@ func (s *Signin) mintApp(ctx context.Context, c Client, account kernel.OwnerID, 
 }
 
 // refresh renews an app's sign-in. Each refresh token works once; using one
-// again means it was copied, so the device is signed out everywhere (R51).
+// again means it was copied, so the device is signed out everywhere.
 // A phone that retries with the old token within RefreshGrace after its
 // rotation gets the same new tokens back.
 func (s *Signin) refresh(ctx context.Context, token string) (AppTokenOutput, error) {
@@ -376,7 +376,7 @@ func (s *Signin) renew(ctx context.Context, r Repo, rt *RefreshToken, accessHash
 		return kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
 	}
 	// An SSO sign-in never renews past its cap: after it the provider is
-	// asked again whether the person still belongs (T7).
+	// asked again whether the person still belongs.
 	expires := accessdomain.Until(d.Method == MethodSSO, d.CreatedAt, now.Add(accessdomain.AppRefreshTTL))
 	if d.Method == MethodSSO && expires.After(d.ExpiresAt) {
 		expires = d.ExpiresAt

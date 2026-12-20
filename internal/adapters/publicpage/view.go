@@ -34,7 +34,6 @@ type view struct {
 	Report string
 }
 
-// link is a plain link under the message.
 type link struct {
 	Href, Text string
 }
@@ -85,7 +84,7 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 }
 
 // requestView is a share request's page: who sent it and what kind of
-// thing, never the title (R60), and a link to answer it in the app.
+// thing, never the title, and a link to answer it in the app.
 func requestView(it sharing.SharedItem, appURL string) view {
 	v := view{Title: "Waiting for you to accept", Message: fmt.Sprintf("%s wants to share %s with you. "+
 		"Nothing shows until you accept it in Shared with you.", sender(it.From), article(it.Kind))}
@@ -95,8 +94,7 @@ func requestView(it sharing.SharedItem, appURL string) view {
 	return v
 }
 
-// sender names a person with their handle and server, as requests always
-// do (R74).
+// sender names a person with their handle and server, as requests always do.
 func sender(p sharing.Person) string {
 	who := p.Name
 	switch {

@@ -11,9 +11,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// Uploads to a store that can't check hashes itself (UncheckedStore): the
-// server checks them.
-
 // presignPut signs ref's upload. A store that takes any bytes under a hash
 // gets bytes it already holds at a spare key instead, so the upload can't
 // replace someone's file; the answer looks the same either way, so it says

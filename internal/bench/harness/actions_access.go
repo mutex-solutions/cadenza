@@ -21,7 +21,6 @@ const (
 	pairSamples = 200
 )
 
-// accessActions are pairing, keys and sign-in.
 func accessActions() []Action {
 	return []Action{
 		{Name: "session-key", Endpoint: "session-key", Rate: 0.1, Call: func(w *World, i int) Call {
@@ -80,7 +79,6 @@ func newSessions(ctx context.Context, w *World, n int) error {
 	return nil
 }
 
-// machineIDs lists the machines to rename.
 func machineIDs(ctx context.Context, w *World, _ int) error {
 	var out spec.MachineList
 	if _, err := w.c.Do(ctx, Call{Method: "GET", Path: "/api/v1/machines", Token: w.owner}, &out); err != nil {

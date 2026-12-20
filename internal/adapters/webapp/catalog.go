@@ -18,7 +18,6 @@ import (
 // app.js.br and app.js.gz, no app.js. Files that weren't compressed stay as
 // they are. The catalog, built once at startup, says what each path has.
 
-// entry is one servable path of the build.
 type entry struct {
 	raw    bool   // the file itself is embedded
 	br, gz bool   // compressed copies are embedded
@@ -209,7 +208,6 @@ func gzipSize(f fs.File, length int64) (int64, error) {
 	return int64(binary.LittleEndian.Uint32(trailer[:])), nil
 }
 
-// rewind moves f back to its start for a second read.
 func rewind(f fs.File) error {
 	rs, ok := f.(io.Seeker)
 	if !ok {

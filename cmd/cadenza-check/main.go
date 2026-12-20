@@ -32,7 +32,6 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) error{
 	"ci-time":    func(a []string, o, _ io.Writer) error { return runCITime(a, o) },
 }
 
-// run dispatches a command and returns the exit code.
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || commands[args[0]] == nil {
 		fmt.Fprint(stderr, usage)

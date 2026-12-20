@@ -21,7 +21,7 @@ const ServiceType = "_cadenza._tcp"
 type Service struct {
 	Name    string // shown to people nearby, usually the host name
 	Port    int
-	ID      string // the server's stable discovery id
+	ID      string
 	Mode    string // local or public
 	Version string
 }

@@ -9,7 +9,7 @@ import (
 )
 
 // guideBudget is the most bytes the guide may take: agents load it into
-// every session that uses Cadenza (R97).
+// every session that uses Cadenza.
 const guideBudget = 6500
 
 // The skill's name and the description agents read to decide when to load it.

@@ -157,7 +157,7 @@ type FileReferencedParams struct {
 }
 
 // Whether any artifact, canvas draft or live held copy of the owner still
-// uses the owner's file: a copy is frozen and keeps its files (R27).
+// uses the owner's file: a copy is frozen and keeps its files.
 func (q *Queries) FileReferenced(ctx context.Context, arg FileReferencedParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, fileReferenced, arg.OwnerID, arg.Sha256)
 	var column_1 int64

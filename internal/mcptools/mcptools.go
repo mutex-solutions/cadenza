@@ -17,7 +17,7 @@ import (
 )
 
 // MaxWait caps one wait call: Codex and Cursor end MCP tool calls after about
-// 60 s (plan C1). The agent calls wait again to keep waiting.
+// 60 s. The agent calls wait again to keep waiting.
 const MaxWait = 45 * time.Second
 
 // ShowArgs is the post tool's input.
@@ -134,7 +134,7 @@ type Backend interface {
 	// Open reads an artifact, or asks the owner for access (see Open).
 	Open(ctx context.Context, in OpenArgs) (any, error)
 	// Hosts lists the share hosts; Share publishes or sends a copy, or asks
-	// the owner to (R29, R41).
+	// the owner to.
 	Hosts(ctx context.Context) (any, error)
 	Share(ctx context.Context, in ShareArgs) (any, error)
 	Templates(ctx context.Context, name string) (any, error)
@@ -163,8 +163,8 @@ var Calls = map[string][]string{
 	"open": {"artifacts", "artifact", "artifact-request", "access-request-wait"},
 }
 
-// ToolNames are the tools Register adds, so the agent guide can cover them
-// (R97). A test checks Register adds exactly these.
+// ToolNames are the tools Register adds, so the agent guide can cover them.
+// A test checks Register adds exactly these.
 func ToolNames(remote bool) []string {
 	names := append([]string(nil), localTools...)
 	if remote {
@@ -257,7 +257,7 @@ func Result(v any, err error) *mcp.CallToolResult {
 }
 
 // check refuses a post the CLI would refuse, naming the tool's arguments
-// rather than the CLI's flags (QA S-17).
+// rather than the CLI's flags.
 func (a ShowArgs) check() error {
 	switch {
 	case strings.TrimSpace(a.Title) == "" && a.ThreadID == "":

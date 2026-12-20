@@ -16,9 +16,8 @@ import (
 // pushes the write-ahead log past 1,000 pages, so that write pays for copying
 // pages and syncing the database file; and while readers keep arriving it can
 // never copy the whole log, so the log is never restarted and grows without
-// end (issue #31). The server turns it off and checkpoints from here instead.
+// end. The server turns it off and checkpoints from here instead.
 const (
-	// checkpointEvery is how often the log is copied into the database.
 	checkpointEvery = time.Second
 	// restartOverPages: a log longer than this after copying is restarted
 	// from the beginning, pausing writers for a moment (64 MB at 4 KB pages).
@@ -62,7 +61,6 @@ type checkpointer struct {
 	stats walCounters
 }
 
-// walCounters count what the checkpointer did, for metrics.
 type walCounters struct {
 	logPages atomic.Int64
 	passes   atomic.Uint64
@@ -199,7 +197,6 @@ func (c *checkpointer) restart(ctx context.Context, deadline time.Time) (restart
 	}
 }
 
-// walState is what PRAGMA wal_checkpoint reports.
 type walState struct {
 	busy        bool  // the checkpoint could not finish (readers or a writer in the way)
 	logPages    int64 // pages in the log

@@ -35,7 +35,7 @@ func testMaxSeq(t *testing.T, s Store) {
 // testEventOrder runs concurrent transactions that append through one bus,
 // some rolling back, while clients follow live or resume from storage up to
 // their subscription's From. Each must see every committed event once, in
-// order (issue #27). On Postgres the commits really do land out of order.
+// order. On Postgres the commits really do land out of order.
 func testEventOrder(t *testing.T, s Store) {
 	const writers, txs, resumers = 8, 30, 4
 	bus := eventlog.NewBus(0)

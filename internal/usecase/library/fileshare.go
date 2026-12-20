@@ -58,7 +58,7 @@ type Imported struct {
 	Files []media.FileRef
 }
 
-// Import adds an artifact opened from a .cadenza file (R78) as the owner's
+// Import adds an artifact opened from a .cadenza file as the owner's
 // read-only upload: its text rendered like a canvas, its files attached.
 func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported) (PublishOutput, error) {
 	if err := checkFiles(in.Files); err != nil {

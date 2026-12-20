@@ -32,7 +32,6 @@ const (
 // setupAgents are the agents --agent all means, in output order.
 var setupAgents = []string{agentClaude, agentCodex, agentGemini}
 
-// skillDir is the folder name of the Cadenza skill.
 const skillDir = "cadenza"
 
 // placement is one file setup writes, or cleans, for an agent.

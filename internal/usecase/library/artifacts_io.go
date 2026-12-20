@@ -11,7 +11,7 @@ const MaxCanvasBody = 100000
 // drafts list always holds all of them.
 const MaxDrafts = 200
 
-// UploadArtifactInput adds one or more files as one artifact (R1). The
+// UploadArtifactInput adds one or more files as one artifact. The
 // files must be uploaded first (the upload call).
 type UploadArtifactInput struct {
 	// Title defaults to the first file's name.
@@ -21,8 +21,8 @@ type UploadArtifactInput struct {
 	// result.
 	RetryID string `json:"retry_id,omitempty"`
 	// Rule, MachineID and Hidden are who can read the upload from the moment
-	// it exists (R15, R17, R24a), applied in the same transaction. An omitted
-	// Rule follows the access level and Hidden is false, as before.
+	// it exists, applied in the same transaction. An omitted Rule follows the
+	// access level and Hidden is false.
 	Rule      string `json:"rule,omitempty"`
 	MachineID string `json:"machine_id,omitempty"`
 	Hidden    bool   `json:"hidden,omitempty"`
@@ -39,7 +39,7 @@ type PublishOutput struct {
 	Hidden    bool   `json:"hidden,omitempty"`
 }
 
-// DraftInput saves a canvas draft (R2, R3). Without an id it starts a new
+// DraftInput saves a canvas draft. Without an id it starts a new
 // draft: of a new canvas, or of the canvas ArtifactID names, which has at
 // most one draft (saving another updates it).
 type DraftInput struct {

@@ -32,21 +32,18 @@ const (
 	pathCopies  = "/api/v1/incoming/copies"
 )
 
-// uploadRequest asks the host which files it needs (the contract's
-// UploadRequest).
+// uploadRequest is the contract's UploadRequest.
 type uploadRequest struct {
 	Files []media.FileRef `json:"files"`
 }
 
-// errorBody is the error answer every Cadenza server sends (the
-// contract's Error).
+// errorBody is the contract's Error.
 type errorBody struct {
 	Error struct {
-		Kind    string `json:"kind"`
-		Message string `json:"message"`
-		Fix     string `json:"fix"`
-		// RetryAfter is the seconds to wait after a rate_limited answer.
-		RetryAfter int `json:"retry_after"`
+		Kind       string `json:"kind"`
+		Message    string `json:"message"`
+		Fix        string `json:"fix"`
+		RetryAfter int    `json:"retry_after"` // seconds
 	} `json:"error"`
 }
 
@@ -56,9 +53,8 @@ type Client struct {
 	// or a host sent, so production passes a safedial client.
 	HTTP *http.Client
 	// Own reads this server's own signed file links.
-	Own *http.Client
-	// Version is this server's, sent as the User-Agent.
-	Version string
+	Own     *http.Client
+	Version string // sent as the User-Agent
 }
 
 // New returns a client that reaches hosts over hc (http.DefaultClient when

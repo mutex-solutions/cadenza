@@ -94,7 +94,6 @@ func (r *pollRetry) fail(ctx context.Context, a *App, what string, err error, de
 	return nil
 }
 
-// ok resets the retry state after a successful poll.
 func (r *pollRetry) ok() {
 	r.delay, r.failures = waitRetryInitial, 0
 }
@@ -217,7 +216,6 @@ func parseTimeout(v string) (time.Duration, bool, error) {
 	return d, false, nil
 }
 
-// exit prints v and ends with code.
 func (a *App) exit(v any, code int) error {
 	if err := a.print(v); err != nil {
 		return err

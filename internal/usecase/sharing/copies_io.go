@@ -2,7 +2,7 @@ package sharing
 
 import "github.com/mutex-solutions/cadenza/internal/usecase/library"
 
-// SentCopy is a copy the owner sent, as the apps show it (R30, R72).
+// SentCopy is a copy the owner sent, as the apps show it.
 type SentCopy struct {
 	ID         string `json:"id"`
 	ArtifactID string `json:"artifact_id"`
@@ -54,7 +54,7 @@ type CopyContent struct {
 	Post    library.PostView `json:"post"`
 }
 
-// CopyOrigin is where a copy came from (R92).
+// CopyOrigin is where a copy came from.
 type CopyOrigin struct {
 	Source     string `json:"source"`
 	ArtifactID string `json:"artifact_id"`

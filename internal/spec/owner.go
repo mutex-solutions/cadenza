@@ -70,7 +70,7 @@ type AnswerInput struct {
 	PostID string          `json:"post_id,omitempty"`
 	Files  []media.FileRef `json:"files,omitempty"`
 	// Artifacts are your uploads and canvases to attach: agents on the
-	// asking agent's machine get access to each (R16).
+	// asking agent's machine get access to each.
 	Artifacts []string `json:"artifacts,omitempty"`
 }
 
@@ -100,7 +100,7 @@ type ThreadStatusInput struct {
 	PostID string `json:"post_id,omitempty"`
 }
 
-// Event is one numbered change (plan D15).
+// Event is one numbered change.
 type Event struct {
 	Seq      int64  `json:"seq"`
 	Kind     string `json:"kind"`

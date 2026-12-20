@@ -25,7 +25,7 @@ func openTest(t *testing.T) *Store {
 }
 
 // An account moves from a Local server on SQLite to a Postgres one, as from
-// Local to Hosted (R36, R75).
+// Local to Hosted.
 func TestArchiveFromSQLite(t *testing.T) {
 	to := openTest(t)
 	from, err := sqlite.Open(context.Background(), ":memory:")

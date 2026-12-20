@@ -37,8 +37,8 @@ func (a *API) checkClient(r *http.Request, e spec.Endpoint) error {
 	return &kernel.Error{Kind: kernel.KindOutdated, Msg: msg, Fix: fix}
 }
 
-// MovedAPI answers the paths the API had before it moved under /api (round
-// 1): an app or CLI that old gets "update" instead of a bare 404.
+// MovedAPI answers the paths the API had before it moved under /api: an app
+// or CLI that old gets "update" instead of a bare 404.
 func MovedAPI(log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeErr(w, log, &kernel.Error{Kind: kernel.KindOutdated,

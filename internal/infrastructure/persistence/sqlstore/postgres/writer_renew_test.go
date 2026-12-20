@@ -155,7 +155,7 @@ func TestWriterRenewReportsLossWhenAnotherWriterHasTheLock(t *testing.T) {
 	}
 }
 
-// The incident case: the network dropped the lock connection without
+// The network dropped the lock connection without
 // Postgres noticing, so the reconnect meets this server's own old session
 // holding the lock. That session is ended and the lock taken again; the
 // attempt that met it does not count.

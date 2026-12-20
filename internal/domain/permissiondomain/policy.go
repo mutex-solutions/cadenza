@@ -9,11 +9,10 @@ type Decision int
 // The decisions.
 const (
 	// Unseen: hidden, another owner's or missing. Agents get "not found",
-	// the same as for an id that doesn't exist (R9, R24a).
+	// the same as for an id that doesn't exist.
 	Unseen Decision = iota
-	// Ask: listed, so the agent sees it exists; reading needs a request (R24).
+	// Ask: listed, so the agent sees it exists; reading needs a request.
 	Ask
-	// Read: the agent may read it.
 	Read
 )
 
@@ -59,9 +58,10 @@ func NewPolicy(v Viewer, level Level, settings []Setting, grants []Grant) *Polic
 func (p *Policy) Level() Level { return p.level }
 
 // Decide says what the policy's viewer may do with a. In order: another
-// owner's artifact, or an unpublished one, is unseen; a session's own work and anything a grant
-// covers are readable; an explicit rule replaces the level; a hidden
-// artifact is never covered by the level; whatever is left is listed.
+// owner's artifact, or an unpublished one, is unseen; a session's own work
+// and anything a grant covers are readable; an explicit rule replaces the
+// level; a hidden artifact is never covered by the level; whatever is left
+// is listed.
 func (p *Policy) Decide(a Artifact) Decision {
 	if p == nil {
 		return Unseen

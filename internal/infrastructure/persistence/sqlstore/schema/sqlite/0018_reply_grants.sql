@@ -1,5 +1,5 @@
--- The replies that need each grant given by attaching an artifact to a reply
--- (R16). A grant stays while any reply that added access still needs it;
+-- The replies that need each grant given by attaching an artifact to a reply.
+-- A grant stays while any reply that added access still needs it;
 -- taking back a reply removes its link and deletes the grant only when no
 -- reply link remains. Keep in step with schema/postgres/0018_reply_grants.sql.
 

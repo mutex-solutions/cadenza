@@ -110,7 +110,7 @@ func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
 }
 
 // Wait checks the question until it changes or d passes, again as soon
-// as an event says it changed (QA S-16), and at least every second.
+// as an event says it changed, and at least every second.
 func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, error) {
 	deadline := time.Now().Add(d)
 	sub := b.subscribe()

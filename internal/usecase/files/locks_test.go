@@ -22,7 +22,6 @@ func lockFilesTimes(t *testing.T, d *Dropper, shas []string) func() {
 	}
 }
 
-// validShas returns n distinct 64-character lowercase hex hashes.
 func validShas(n int) []string {
 	out := make([]string, n)
 	for i := range out {

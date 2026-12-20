@@ -1,5 +1,5 @@
--- Reports, takedowns and accepted terms (H1, the hosted launch). Keep in
--- step with schema/sqlite/0007_legal.sql.
+-- Reports, takedowns and accepted terms. Keep in
+-- step with schema/sqlite/0008_legal.sql.
 
 -- A takedown notice or abuse report about one address on this server, and
 -- the operator's decision. Content is down while status is disabled,

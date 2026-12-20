@@ -10,7 +10,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// hold logs a notification quiet hours keep back, for the summary.
 func (s *Service) hold(ctx context.Context, owner kernel.OwnerID, msg Message) error {
 	return s.repo.CreateNotification(ctx, &notifydomain.Entry{ID: kernel.NewID("n"), Owner: owner, Kind: msg.Kind, Title: msg.Title,
 		Body: msg.Body, ThreadID: msg.ThreadID, Status: notifydomain.StatusHeld, CreatedAt: s.clock.Now()})
@@ -104,7 +103,6 @@ func (s *Service) endSummary(owner kernel.OwnerID) {
 	s.summariesMu.Unlock()
 }
 
-// summaryMessage says how many notifications quiet hours held back.
 func summaryMessage(n int) Message {
 	body := "1 notification is waiting in Cadenza."
 	if n != 1 {

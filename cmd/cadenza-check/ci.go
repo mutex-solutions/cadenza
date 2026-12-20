@@ -171,7 +171,6 @@ func splitNUL(s string) []string {
 	return out
 }
 
-// readInput reads a file, or standard input for "-".
 func readInput(path string) (string, error) {
 	var raw []byte
 	var err error

@@ -59,8 +59,7 @@ const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c
 	`font:600 .9375rem system-ui,sans-serif;background:var(--ink);color:var(--bg);cursor:pointer}` +
 	`footer{margin-top:3rem;font-size:.875rem}footer a{color:var(--muted)}`
 
-// referrerPolicy keeps the Origin header on the pages' own form posts and
-// sends no referrer anywhere else; page.html's meta tag says the same.
+// referrerPolicy must match page.html's meta tag.
 const referrerPolicy = "same-origin"
 
 // Deps are what the pages need.
@@ -74,21 +73,16 @@ type Deps struct {
 	// and object storage, as scheme://host, or scheme://*.host for a bucket
 	// addressed by subdomain. File links redirect only there.
 	FileOrigins []string
-	// AppURL is where people open the web app; a share request's page
-	// links to Shared with you there.
-	AppURL string
-	// Cookie names the web session cookie.
-	Cookie string
-	// SigninCookie names the sign-in binding cookie for invite sign-up; the
+	AppURL      string
+	Cookie      string
+	// SigninCookie is the sign-in binding cookie for invite sign-up; the
 	// API reads the same cookie when finishing the emailed link.
-	SigninCookie string
-	// SecureCookies sets the Secure flag (true when served over HTTPS).
+	SigninCookie  string
 	SecureCookies bool
 	// PublicURL is this server's address, for the report link on public
 	// copies; empty leaves the report form's address for the visitor to fill.
 	PublicURL string
-	// Human checks the invite form (Cloudflare Turnstile); nil or a check
-	// with no site key is off.
+	// Human checks the invite form; nil or a check with no site key is off.
 	Human HumanCheck
 	// ClientIP is the address a request came from, through the server's
 	// trusted proxies; nil means the connection's address.
@@ -103,7 +97,6 @@ type HumanCheck interface {
 	Check(ctx context.Context, token, remoteIP, action string) error
 }
 
-// inviteAction is the Turnstile action the invite form's widget names.
 const inviteAction = "invite"
 
 // Pages serves the public pages.
@@ -117,11 +110,9 @@ type Pages struct {
 	// (/viewer/viewer-page.js), its injected styles and the copy's files.
 	copyCSP string
 	mux     *http.ServeMux
-	// invites limits invite sign-ups per client address, before any email
-	// or human check is attempted.
+	// invites is checked before any email or human check is attempted.
 	invites *rateLimit
-	// views limits /p/ and /s/ pages and their files per client address.
-	views *rateLimit
+	views   *rateLimit
 }
 
 // viewsPerMinute is how many /p/ and /s/ pages and files one address may
@@ -169,8 +160,7 @@ func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.mux.ServeHTTP(w, r)
 }
 
-// tooMany answers a rate limit: 429, Retry-After and a page saying when to
-// try again (message has one %d for the seconds).
+// tooMany answers 429; message has one %d for the seconds.
 func (p *Pages) tooMany(w http.ResponseWriter, wait time.Duration, message string) {
 	secs := kernel.Seconds(wait)
 	w.Header().Set("Retry-After", strconv.Itoa(secs))

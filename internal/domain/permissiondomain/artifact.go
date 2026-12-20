@@ -23,7 +23,7 @@ type Artifact struct {
 	// setting is dated after this, never at the same instant.
 	CreatedAt time.Time
 	// Unpublished: the owner took it back (or never published it). No
-	// agent sees it, whatever the level, rules and grants say (R3, R5).
+	// agent sees it, whatever the level, rules and grants say.
 	Unpublished bool
 }
 

@@ -200,7 +200,6 @@ func (f *fakeBlobs) UploadProof(_ context.Context, sha string) (int64, string, b
 	return n, f.proofs[sha], true, nil
 }
 
-// put simulates a client PUT through the latest upload signed for sha.
 func (f *fakeBlobs) put(sha string, size int64) {
 	if f.objects == nil {
 		f.objects = map[string]int64{}

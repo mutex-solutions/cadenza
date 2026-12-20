@@ -7,7 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Public links on this server (round 1): a Public server is also where its
+// Public links on this server: a Public server is also where its
 // own people publish, so someone who only uses Cadenza Hosted can make a
 // public link. "This server" is a share host like any other, whose calls go
 // straight to this server's receiving side instead of over the network.
@@ -56,7 +56,6 @@ func (s *Service) PublishHere(ctx context.Context, owner kernel.OwnerID) (ShareH
 	return s.SetHost(ctx, owner, h.ID, ShareHostSettings{Publishes: ptr(true)})
 }
 
-// here is this server's receiving side as a Remote.
 type here struct{ s *Service }
 
 func (h here) Upload(context.Context, Conn, []FileSource) error {

@@ -11,7 +11,7 @@ import (
 )
 
 // Bus fans committed events out to subscribers in this process, in sequence
-// order, and never past a sequence number that might still commit (issue #27).
+// order, and never past a sequence number that might still commit.
 //
 // Why ordering is needed: storage numbers an event when it is appended, inside
 // the writer's transaction, but transactions commit in any order. If one

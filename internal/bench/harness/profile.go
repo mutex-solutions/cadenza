@@ -47,7 +47,6 @@ func profile(ctx context.Context, env *Env, w *World, a Action, n int) (*result.
 	}, nil
 }
 
-// serveDirect hands call to the handler without a network round trip.
 func serveDirect(ctx context.Context, h http.Handler, call Call) error {
 	req, err := newRequest(ctx, "", call)
 	if err != nil {

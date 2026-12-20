@@ -36,7 +36,7 @@ type refThread struct {
 	public   bool // a public copy on a share host, not removed
 }
 
-// needsYou is the plan's Needs you at now (unix milliseconds).
+// needsYou is the Needs you filter at now (unix milliseconds).
 func (r refThread) needsYou(now int64) bool {
 	return r.open > 0 || (!r.request.IsZero() && kernel.Millis(r.request) > now)
 }
@@ -268,7 +268,7 @@ func (fx *libraryFixture) pairedAt(machineID string) int64 {
 	return 0
 }
 
-// matches is the filter line and search as the plan describes them.
+// matches is the filter line and search, modelled in Go.
 func (r refThread) matches(f library.Filter) bool {
 	ok := (!f.NeedsYou || r.needsYou(f.Now)) && (!f.Starred || r.starred) && r.madeBy(f.Who) &&
 		(f.MachineID == "" || f.MachineID == r.machineID) && (f.SessionID == "" || f.SessionID == r.sessionID)

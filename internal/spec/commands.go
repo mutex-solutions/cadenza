@@ -4,7 +4,7 @@ import "github.com/mutex-solutions/cadenza/internal/kernel"
 
 // Command is one `cadenza` subcommand. The CLI takes its usage, help and
 // flags from here, and the agent guide must mention every agent command, its
-// flags and its exit codes (R97), so a command changes in this file first.
+// flags and its exit codes, so a command changes in this file first.
 type Command struct {
 	Name  string
 	Usage string // after "cadenza ", as help prints it

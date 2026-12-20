@@ -32,7 +32,7 @@ type Library interface {
 	Import(ctx context.Context, owner kernel.OwnerID, in library.Imported) (library.PublishOutput, error)
 }
 
-// Quota refuses new or exported files over an account's storage limit (package account).
+// Quota refuses new or exported files over an account's storage limit.
 type Quota interface {
 	AllowBytes(ctx context.Context, owner kernel.OwnerID, add int64) error
 }

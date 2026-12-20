@@ -22,7 +22,7 @@ func (f *fixture) progress(t *testing.T) library.AttachmentInput {
 }
 
 // post --review asks for the owner's OK with a review question, answered
-// with a verdict that reaches the agent (R32).
+// with a verdict that reaches the agent.
 func TestPostReviewAsksForTheOwnersOK(t *testing.T) {
 	f := setup(t)
 	out, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout", RetryID: "r1", Review: true, Attachments: []library.AttachmentInput{f.progress(t)}})

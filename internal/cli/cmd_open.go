@@ -18,7 +18,7 @@ import (
 // expire after a day, so waiting longer could never end otherwise.
 const openForever = 24 * time.Hour
 
-// cmdList prints what the session may see exists, marked read or ask (R24).
+// cmdList prints what the session may see exists, marked read or ask.
 func cmdList(ctx context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("list", args)
 	if err != nil {
@@ -35,7 +35,7 @@ func cmdList(ctx context.Context, a *App, args []string) error {
 	return a.print(out)
 }
 
-// cmdOpen reads an artifact, or asks the owner for access to it (R8). Exit
+// cmdOpen reads an artifact, or asks the owner for access to it. Exit
 // codes: 0 readable, 2 waiting, 3 not allowed or not found, 5 unreachable.
 func cmdOpen(ctx context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("open", args)
@@ -145,7 +145,7 @@ type opened struct {
 
 // showOpened saves the latest version's files under
 // .cadenza/artifacts/<id>/, then acknowledges the version so the inbox can
-// tell of newer ones (R19), and returns what to print.
+// tell of newer ones, and returns what to print.
 func (a *App) showOpened(ctx context.Context, c *client, res mcptools.Opened) (opened, error) {
 	ct := res.Content
 	out := opened{Status: res.Status, Artifact: ct.Artifact, Version: ct.Version}

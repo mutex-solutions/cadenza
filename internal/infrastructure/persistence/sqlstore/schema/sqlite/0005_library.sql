@@ -2,7 +2,7 @@
 -- search over titles and block names. Keep in step with
 -- schema/postgres/0005_library.sql.
 
--- Your marks on artifacts to find them again (R83), one row per starred
+-- Your marks on artifacts to find them again, one row per starred
 -- artifact. Starring never changes the artifact, so it never moves in the list.
 CREATE TABLE stars (
   owner_id    TEXT NOT NULL,

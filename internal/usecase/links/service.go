@@ -27,7 +27,7 @@ func NewService(hosts []string, artifacts Artifacts, copies Copies) *Service {
 
 // Resolve says what raw points at for viewer, who is empty when signed out.
 // A signed-out caller learns nothing about private links, not even whether
-// they exist (R46); a signed-in one gets not found for anything missing or
+// they exist; a signed-in one gets not found for anything missing or
 // not theirs.
 func (s *Service) Resolve(ctx context.Context, viewer kernel.OwnerID, raw string) (LinkResolution, error) {
 	l, err := Parse(raw)

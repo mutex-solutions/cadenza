@@ -13,7 +13,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// builder holds the state of one build.
 type builder struct {
 	s      *services
 	c      *content
@@ -54,7 +53,6 @@ func Build(ctx context.Context, st Store, shape Shape) (Manifest, error) {
 	return *b.m, nil
 }
 
-// usedFiles returns up to n files that posts used, in a fixed order.
 func (b *builder) usedFiles(ctx context.Context, n int) []media.FileRef {
 	var out []media.FileRef
 	for _, f := range b.c.files {

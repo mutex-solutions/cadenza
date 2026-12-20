@@ -12,7 +12,7 @@ import (
 const PrefixInvite = "cz_in_"
 
 // Invite brings a copy to someone without an account: signing up from its
-// link collects it (R40). Only its hash is stored.
+// link collects it. Only its hash is stored.
 type Invite struct {
 	ID        string
 	Sender    kernel.OwnerID
@@ -34,7 +34,7 @@ func NewInvite(sender kernel.OwnerID, email, copyID string, now time.Time) (*Inv
 // Open reports whether the invite can still be collected.
 func (i *Invite) Open(now time.Time) bool { return i.ClaimedAt == nil && now.Before(i.ExpiresAt) }
 
-// InviteRules are the server's limits on invites (R73).
+// InviteRules are the server's limits on invites.
 type InviteRules struct {
 	// Domains, when set, are the only email domains invites may go to: on
 	// servers that allow SSO only, the allowed domains.

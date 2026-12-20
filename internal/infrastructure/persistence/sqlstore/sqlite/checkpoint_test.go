@@ -27,8 +27,8 @@ func fill(t *testing.T, s *Store, prefix string, n int) {
 // newTestCheckpointer is a checkpointer on its own connection to the
 // store's file that restarts logs longer than restartAt pages. It does not
 // tick; tests call pass. The store's own checkpointer is stopped first:
-// two checkpointers on one file race for SQLite's checkpoint lock, and under
-// load the background tick made these tests flaky (issue #61).
+// two checkpointers on one file race for SQLite's checkpoint lock and make
+// these tests flaky under load.
 func newTestCheckpointer(t *testing.T, s *Store, path string, restartAt int64) *checkpointer {
 	t.Helper()
 	if bg := s.p.Upkeep(); bg != nil {
@@ -141,7 +141,6 @@ func TestRestartSucceedsUnderSteadyReadsAndWrites(t *testing.T) {
 	}
 }
 
-// seedRows saves n large settings in one transaction.
 func seedRows(ctx context.Context, t *testing.T, s *Store, n int) {
 	t.Helper()
 	err := s.inTx(ctx, func(r *repo) error {
@@ -160,7 +159,6 @@ func seedRows(ctx context.Context, t *testing.T, s *Store, n int) {
 // restartScans is how many scans' time the restart under steady load gets.
 const restartScans = 5
 
-// timeScan measures one scan of the settings table.
 func timeScan(ctx context.Context, t *testing.T, s *Store) time.Duration {
 	t.Helper()
 	began := time.Now()
@@ -171,7 +169,6 @@ func timeScan(ctx context.Context, t *testing.T, s *Store) time.Duration {
 	return time.Since(began)
 }
 
-// scanUntil reads the whole settings table over and over until stop.
 func scanUntil(ctx context.Context, t *testing.T, s *Store, stop <-chan struct{}) {
 	for {
 		select {

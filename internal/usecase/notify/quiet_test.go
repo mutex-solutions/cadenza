@@ -176,7 +176,8 @@ func TestQuietHoursFinishFailureDoesNotResend(t *testing.T) {
 	}
 }
 
-// failingCountRepo fails CountHeld for one owner.
+// A provider outage logs at most one failed summary row per device each
+// summaryFailureLogEvery, and the summary goes out once it recovers.
 func TestQuietHoursOutageDoesNotRackUpFailedRows(t *testing.T) {
 	e, owner, _ := quietWithHeld(t, true)
 	boom := errors.New("push service down")

@@ -20,7 +20,7 @@ import (
 )
 
 // Export saves an artifact's latest version as a signed .cadenza file,
-// stores it as one of the owner's files and returns a link to it (R77).
+// stores it as one of the owner's files and returns a link to it.
 func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, in ExportFileInput) (ExportFileOutput, error) {
 	name, err := s.senderName(ctx, owner, in.SenderName)
 	if err != nil {
@@ -85,7 +85,6 @@ func (s *Service) pack(ctx context.Context, owner kernel.OwnerID, key ed25519.Pr
 	return ref, s.d.Blobs.WriteBlob(ctx, ref.SHA256, size, tmp)
 }
 
-// blocks are an artifact's filled templates as JSON files, kept in memory.
 type blocks struct {
 	refs  []media.FileRef
 	bytes map[string][]byte
@@ -121,7 +120,6 @@ func (b blocks) source(stored cadenzafile.Source) cadenzafile.Source {
 
 var notSlug = regexp.MustCompile(`[^a-z0-9]+`)
 
-// slug is a file name made from a title, as the mock names exports.
 func slug(title string) string {
 	s := strings.Trim(notSlug.ReplaceAllString(strings.ToLower(title), "-"), "-")
 	if len(s) > 40 {

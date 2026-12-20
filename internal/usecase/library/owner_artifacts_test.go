@@ -99,7 +99,7 @@ func TestUploadIsOneArtifactAtVersionOne(t *testing.T) {
 	}
 }
 
-// R4: your artifacts are in the same library, under Yours.
+// Your artifacts are in the same library, under Yours.
 func TestUploadsAreYours(t *testing.T) {
 	f := setup(t)
 	f.post(t, "Checkout")
@@ -116,7 +116,7 @@ func TestUploadsAreYours(t *testing.T) {
 }
 
 // A retry id replays the first upload until it is deleted, and each owner
-// has their own retry ids (Fable's review of #49).
+// has their own retry ids.
 func TestUploadRetries(t *testing.T) {
 	f := setup(t)
 	ref := f.Upload("plan.pdf", media.TypePDF, []byte("plan"))
@@ -161,7 +161,7 @@ func TestUploadRefusals(t *testing.T) {
 	}
 }
 
-// R3: drafts are private; agents see a canvas only once it is published.
+// Drafts are private; agents see a canvas only once it is published.
 func TestDraftsArePrivate(t *testing.T) {
 	f := setup(t)
 	f.setLevel(t, permissiondomain.LevelEverything)
@@ -190,7 +190,7 @@ func TestDraftsArePrivate(t *testing.T) {
 	}
 }
 
-// R3: each publish is a version; agents read only the latest one.
+// Each publish is a version; agents read only the latest one.
 func TestCanvasVersions(t *testing.T) {
 	f := setup(t)
 	f.setLevel(t, permissiondomain.LevelEverything)
@@ -232,7 +232,7 @@ func (f *fixture) saveTwice(t *testing.T, canvas string) string {
 }
 
 // Agents read only the latest version, so a file dropped from a canvas is
-// neither linkable nor attachable any more (Fable's review of #49).
+// neither linkable nor attachable any more.
 func TestDroppedFilesCloseWithTheVersion(t *testing.T) {
 	f := setup(t)
 	f.setLevel(t, permissiondomain.LevelEverything)
@@ -258,8 +258,7 @@ func TestDroppedFilesCloseWithTheVersion(t *testing.T) {
 	}
 }
 
-// Drafts are capped per owner, and the list holds every one of them
-// (Fable's review of #49).
+// Drafts are capped per owner, and the list holds every one of them.
 func TestDraftCap(t *testing.T) {
 	f := setup(t)
 	c := f.canvas(t, "Plan", "Ship")
@@ -319,7 +318,7 @@ func TestDraftRules(t *testing.T) {
 	}
 }
 
-// R5: rename. Search finds the new name only; an agent's work keeps the
+// Rename: search finds the new name only; an agent's work keeps the
 // name its posts give it.
 func TestRename(t *testing.T) {
 	f := setup(t)

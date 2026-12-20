@@ -31,7 +31,7 @@ var (
 
 // coverageProblems lists every agent command, flag, exit code and MCP tool
 // the guide does not mention, and every command or flag it mentions that the
-// spec no longer has (R97). An empty list means the guide covers the contract.
+// spec no longer has. An empty list means the guide covers the contract.
 func coverageProblems(guide string, c contract) []string {
 	var problems []string
 	commands, flags := map[string]bool{}, map[string]bool{}

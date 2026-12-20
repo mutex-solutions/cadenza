@@ -128,7 +128,6 @@ func openPools(ctx context.Context, path string, wrap sqlstore.DriverWrapper, lo
 	return pools, nil
 }
 
-// readers is the size of the read pool: one per CPU, within bounds.
 func readers() int { return min(max(runtime.NumCPU(), minReaders), maxReaders) }
 
 func openPool(path string, wrap sqlstore.DriverWrapper, conns int, r role) (*sql.DB, error) {

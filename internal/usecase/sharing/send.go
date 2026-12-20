@@ -23,7 +23,7 @@ type sending struct {
 	sentID     string
 }
 
-// Send sends a frozen copy to a person by @handle or email (R37): here, or
+// Send sends a frozen copy to a person by @handle or email: here, or
 // through a share host where they have an account.
 func (s *Service) Send(ctx context.Context, owner kernel.OwnerID, artifactID string, in SendInput) (SentCopy, error) {
 	snap, err := s.d.Artifacts.Snapshot(ctx, owner, artifactID, in.Version)
@@ -82,7 +82,7 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 }
 
 // senderNamed refuses a send from an account with no handle: a share
-// request and an invite say who sent them by handle (R60, R74), and
+// request and an invite say who sent them by handle, and
 // without one the person can't tell who it is from.
 func (s *Service) senderNamed(ctx context.Context, owner kernel.OwnerID) error {
 	p, err := s.d.Store.GetProfile(ctx, owner)
@@ -139,8 +139,8 @@ type delivered struct {
 }
 
 // deliver stores a copy for a person (an account here, or an invite) and
-// applies their consent (R60–R64). A blocked sender's copy is stored but
-// never shown, so the sender can't tell (R72).
+// applies their consent. A blocked sender's copy is stored but never shown,
+// so the sender can't tell.
 func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, to target) (delivered, error) {
 	now := s.d.Clock.Now()
 	if err := r.LockOwner(ctx, c.Owner); err != nil {
@@ -168,7 +168,6 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 	return delivered{person: p.Owner}, s.reach(ctx, r, rec, c, p, now)
 }
 
-// reach adds person p as the copy's recipient, as their consent decides.
 func (s *Service) reach(ctx context.Context, r Repo, rec *recorder, c *Copy, p sharingdomain.Profile, now time.Time) error {
 	contact, err := r.IsContact(ctx, p.Owner, c.Owner)
 	if err != nil {
@@ -229,7 +228,7 @@ func (s *Service) findPerson(ctx context.Context, to string) (target, error) {
 	return target{person: p}, err
 }
 
-// seen is what the sender may learn of a person copy held here (R72).
+// seen is what the sender may learn of a person copy held here.
 func (s *Service) seen(ctx context.Context, sent *sharingdomain.Sent) (sharingdomain.Seen, error) {
 	if sent.CopyID == "" || sent.Removed() {
 		return sharingdomain.Seen{}, nil
@@ -250,7 +249,7 @@ func (s *Service) seen(ctx context.Context, sent *sharingdomain.Sent) (sharingdo
 	return sharingdomain.Seen{Opened: !rc.OpenedAt.IsZero(), Contact: contact, Pending: !contact && !delivered}, err
 }
 
-// TakeBackFrom takes back everything you sent one person here (R79).
+// TakeBackFrom takes back everything you sent one person here.
 func (s *Service) TakeBackFrom(ctx context.Context, owner kernel.OwnerID, person string) error {
 	sent, err := s.d.Store.ListSentTo(ctx, owner, kernel.OwnerID(person))
 	if err != nil {

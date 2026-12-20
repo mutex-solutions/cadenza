@@ -49,7 +49,7 @@ func TestOutdatedCLIFix(t *testing.T) {
 }
 
 // Versions reach download URLs and printed commands: only strict release
-// numbers pass (review of #42, H1).
+// numbers pass.
 func TestValidVersion(t *testing.T) {
 	for _, v := range []string{"0.2.1", "v0.2.1", "10.20.30", "0.2.1-rc.1", "1.0.0-beta"} {
 		if !ValidVersion(v) {

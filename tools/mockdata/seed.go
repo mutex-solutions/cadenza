@@ -233,7 +233,7 @@ func (s *seeder) revoke(ctx context.Context, se Session) error {
 
 // writeResult saves the ids as JSON for test agents.
 func writeResult(file string, r *Result) error {
-	b, err := json.MarshalIndent(r, "", "  ") //nolint:gosec // the mock owner's password is part of the result on purpose
+	b, err := json.MarshalIndent(r, "", "  ") //nolint:gosec // the seeded owner's password is part of the result on purpose
 	if err != nil {
 		return err
 	}

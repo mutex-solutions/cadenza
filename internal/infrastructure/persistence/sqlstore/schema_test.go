@@ -18,7 +18,6 @@ func TestSchemaDigestIsStableAndShort(t *testing.T) {
 	}
 }
 
-// countingDriver counts the connections it opens.
 type countingDriver struct {
 	driver.Driver
 	opened int

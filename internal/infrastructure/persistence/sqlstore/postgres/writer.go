@@ -26,8 +26,7 @@ const (
 	// reconnected before the lock counts as lost. A database that stalls for
 	// one check must not stop the server when it is reachable again.
 	writerReconnectAttempts = 3
-	// writerReconnectPause is the wait between reconnect attempts.
-	writerReconnectPause = time.Second
+	writerReconnectPause    = time.Second
 	// writerIdleTimeout is idle_session_timeout on the lock connection once
 	// the monitor pings it every writerCheckEvery: Postgres then ends the
 	// session of a server that stopped pinging, whatever the network between
@@ -151,8 +150,8 @@ FROM pg_stat_activity WHERE pid = $1 AND backend_start = $2`, old.PID(), old.Sta
 	return ended, nil
 }
 
-// lockConn is the dedicated connection holding the advisory lock, with the
-// backend PID that pg_locks names as its holder and when that backend started.
+// lockConn is the writer lock's connection, with the backend PID pg_locks
+// names as holder and when that backend started.
 type lockConn struct {
 	*sql.Conn
 	pid     int32
@@ -163,7 +162,6 @@ func (c *lockConn) PID() int32 { return c.pid }
 
 func (c *lockConn) Started() time.Time { return c.started }
 
-// heldConn is the dedicated connection holding the advisory lock.
 type heldConn interface {
 	PingContext(context.Context) error
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
@@ -174,8 +172,6 @@ type heldConn interface {
 	Started() time.Time
 }
 
-// writerClaim is one held writer lock and the goroutine watching its
-// connection.
 type writerClaim struct {
 	cancel    context.CancelFunc
 	every     time.Duration
@@ -319,14 +315,12 @@ func (c *writerClaim) adopt(parent context.Context, conn heldConn) error {
 	return nil
 }
 
-// endStaleWithin is endStale with the check timeout.
 func (c *writerClaim) endStaleWithin(parent context.Context, old heldConn) (bool, error) {
 	ctx, cancel := context.WithTimeout(parent, c.timeout)
 	defer cancel()
 	return c.endStale(ctx, old)
 }
 
-// sleepContext waits for d or until ctx ends.
 func sleepContext(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)
 	defer t.Stop()

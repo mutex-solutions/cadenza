@@ -137,8 +137,7 @@ func BenchmarkHandler(b *testing.B) {
 	}
 }
 
-// A panic is logged with the request id, counted and answered with 500
-// (review of #42).
+// A panic is logged with the request id, counted and answered with 500.
 func TestHandlerRecoversPanics(t *testing.T) {
 	m := NewRequests()
 	mux := http.NewServeMux()

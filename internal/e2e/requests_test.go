@@ -26,9 +26,9 @@ func (s *system) openRequest(id string) string {
 	return ""
 }
 
-// Step 3 through the real server and CLI: an agent lists what exists, asks
-// for what it can't read, reads it once allowed (files saved), and hears of
-// new versions in its inbox (R8, R19, R24).
+// Through the real server and CLI: an agent lists what exists, asks for what
+// it can't read, reads it once allowed (files saved), and hears of new
+// versions in its inbox.
 func TestOpenAskAllowReadEndToEnd(t *testing.T) {
 	s := start(t)
 	s.mustCadenza("login", s.url)
@@ -85,8 +85,8 @@ func (s *system) requestsFor(id string) []spec.AccessRequest {
 	return out
 }
 
-// The 6th open request in a session is refused with the fix (R70); a hidden
-// artifact and a missing id both exit 3 with the same words (R9).
+// The 6th open request in a session is refused with the fix; a hidden
+// artifact and a missing id both exit 3 with the same words.
 func TestRequestLimitAndHiddenEndToEnd(t *testing.T) {
 	s := start(t)
 	s.mustCadenza("login", s.url)
@@ -148,7 +148,7 @@ func TestTakeBackEndToEnd(t *testing.T) {
 }
 
 // post --review and ask --review reach the owner as reviews, answered with a
-// verdict the agent's wait prints (R32).
+// verdict the agent's wait prints.
 func TestReviewEndToEnd(t *testing.T) {
 	s := start(t)
 	s.mustCadenza("login", s.url)

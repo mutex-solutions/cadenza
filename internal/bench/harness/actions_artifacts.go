@@ -59,7 +59,6 @@ func artifactActions() []Action {
 	}
 }
 
-// ownerFile picks a stored file from the library for the owner's uploads.
 func ownerFile(ctx context.Context, w *World, _ int) error {
 	for i := 0; i < len(w.m.Threads); i++ {
 		var v spec.ThreadView

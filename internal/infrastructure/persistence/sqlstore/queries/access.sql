@@ -61,7 +61,7 @@ VALUES (sqlc.arg(id), sqlc.arg(code), sqlc.arg(secret_hash), sqlc.arg(hostname),
   sqlc.arg(expires_at));
 
 -- name: CountListedPairingsFrom :one
--- The live rows one source has in the waiting list (backlog B4: exact, not a window).
+-- The live rows one source has in the waiting list: an exact count, not a window.
 SELECT COUNT(*) FROM pairings
 WHERE source = sqlc.arg(source) AND status = 'pending' AND expires_at > sqlc.arg(now) AND private_origin = TRUE;
 

@@ -10,7 +10,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
-// tokenOf is the token at the end of an invite link.
 func tokenOf(t *testing.T, link string) string {
 	t.Helper()
 	_, tok, ok := strings.Cut(link, account.InvitePath)
@@ -105,7 +104,7 @@ func TestInviteExpiresAndRevokes(t *testing.T) {
 }
 
 // Each inviter sends a limited number a day, and an address that stopped
-// invites gets none again (T17).
+// invites gets none again.
 func TestInviteLimitsAndStop(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Public(t)
@@ -129,7 +128,7 @@ func TestInviteLimitsAndStop(t *testing.T) {
 	wantKind(t, err, kernel.KindInvalid, "inviting an owner")
 }
 
-// A report's snapshot is seen only by the admin handling it (R66).
+// A report's snapshot is seen only by the admin handling it.
 func TestReportsShowTheSnapshotToOneAdmin(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Public(t)

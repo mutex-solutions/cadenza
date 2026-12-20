@@ -236,7 +236,6 @@ type Device struct {
 //go:embed schema.json worlds/*.json
 var embedded embed.FS
 
-// worldNames lists the built-in worlds.
 func worldNames() []string {
 	ents, _ := embedded.ReadDir("worlds")
 	var names []string

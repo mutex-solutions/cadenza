@@ -102,7 +102,6 @@ func (e *Env) Close() error {
 	return e.srv.Close()
 }
 
-// prepare returns the database URL to serve and the data set in it.
 func prepare(ctx context.Context, eng Engine, shape dataset.Shape, cacheDir, workDir string) (string, DatasetInfo, dataset.Manifest, error) {
 	if eng.Name == "postgres" {
 		m, err := buildPostgres(ctx, eng, shape)
@@ -175,7 +174,6 @@ func buildPostgres(ctx context.Context, eng Engine, shape dataset.Shape) (datase
 	return dataset.Build(ctx, st, shape)
 }
 
-// destructiveWarning is the prominent notice printed before the schema drop.
 func destructiveWarning(name string) string {
 	return fmt.Sprintf("WARNING: destructive benchmark setup: dropping the entire public schema of postgres database %q. Every table and row in it will be deleted; use only a disposable database.\n", name)
 }

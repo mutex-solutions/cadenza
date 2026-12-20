@@ -19,7 +19,7 @@ type Settings struct {
 	Hosts        []string
 	TermsVersion string
 	// InviteDomains, when set, are the only email domains share invites
-	// go to (R73).
+	// go to.
 	InviteDomains []string
 	SSOAllowHTTP  bool
 	// OwnerEmail locks first-run setup to this address, proven by an emailed

@@ -11,7 +11,7 @@ import (
 )
 
 // Responses lists what the owner sent since the session's last
-// acknowledgement. Nothing is marked delivered until Ack (plan gap G-6).
+// acknowledgement. Nothing is marked delivered until Ack.
 func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, error) {
 	cursor, hasUpdates, err := s.store.InboxState(ctx, a.Owner, a.SessionID)
 	if err != nil {
@@ -19,7 +19,7 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 	}
 	// A reply is numbered by its event. Stop at the bus's released number: a
 	// reply above it may sit beside a lower one that has not committed yet,
-	// and acknowledging past that one would mark it delivered unseen (#27).
+	// and acknowledging past that one would mark it delivered unseen.
 	upTo := s.pub.Released()
 	reps, err := s.store.Undelivered(ctx, a.Owner, a.SessionID, cursor, 200)
 	if err != nil {

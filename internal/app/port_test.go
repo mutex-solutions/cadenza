@@ -8,7 +8,7 @@ import (
 )
 
 // Without CADENZA_ADDR the first start picks a free port and saves it; the next
-// start reuses it; a taken port is replaced and reported (round 1 #23).
+// start reuses it; a taken port is replaced and reported.
 func TestListenPortIsPickedSavedAndReused(t *testing.T) {
 	dir := t.TempDir()
 	c, err := LoadConfig(env(map[string]string{"CADENZA_DATA_DIR": dir}))

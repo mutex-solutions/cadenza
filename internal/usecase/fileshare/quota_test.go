@@ -34,7 +34,6 @@ func sharedServer(t *testing.T) *side {
 	return s
 }
 
-// uploadAs stores data as account who uploads it from the app.
 func uploadAs(t *testing.T, s *side, who kernel.OwnerID, name, typ string, data []byte) media.FileRef {
 	t.Helper()
 	sum := sha256.Sum256(data)

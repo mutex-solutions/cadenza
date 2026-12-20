@@ -11,7 +11,7 @@ import (
 )
 
 // Opening an artifact is one flow for `cadenza open`, `cadenza mcp` and the
-// server's /mcp (R8): find it by id or title, read it if the level or a grant
+// server's /mcp: find it by id or title, read it if the level or a grant
 // allows, else ask the owner (once; repeats merge) and optionally wait for
 // the answer. Each side gives it an Opener that reaches the server its way.
 
@@ -125,7 +125,7 @@ func Acknowledgement(out spec.ResponsesOutput) spec.AckInput {
 }
 
 // OpenedVersion acknowledges the version of an artifact the agent opened,
-// so the inbox tells it of newer ones (R19).
+// so the inbox tells it of newer ones.
 func OpenedVersion(c *spec.ArtifactContent) spec.AckInput {
 	return spec.AckInput{Versions: []spec.ArtifactVersion{{ArtifactID: c.Artifact.ID, Version: c.Version}}}
 }

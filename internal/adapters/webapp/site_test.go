@@ -132,7 +132,7 @@ func TestSiteServesWellKnownFiles(t *testing.T) {
 	}
 }
 
-// With CADENZA_WEB_SOURCES=on the split web app also reaches the servers Add a server allows, as the server does.
+// With CADENZA_WEB_SOURCES=on the split web app reaches the same servers the API's web app does.
 func TestSiteAllowsWebSources(t *testing.T) {
 	c, err := LoadSiteConfig(env(map[string]string{"CADENZA_API_URL": "https://api.example.com", "CADENZA_WEB_SOURCES": "on"}))
 	if err != nil || !c.WebSources {

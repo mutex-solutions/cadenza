@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// One agent session's writes are limited per minute (S-19), counted before
+// One agent session's writes are limited per minute, counted before
 // the body is even read; another session is unaffected, and reads are free.
 func TestAgentWritesAreRateLimited(t *testing.T) {
 	h := newHarness(t)

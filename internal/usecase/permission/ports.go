@@ -76,7 +76,7 @@ type Repo interface {
 }
 
 // RequestRow is an open request with when its machine was last told no for
-// the same artifact (R14); zero if never.
+// the same artifact; zero if never.
 type RequestRow struct {
 	Request
 	DeniedAt time.Time

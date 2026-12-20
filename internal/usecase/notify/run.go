@@ -12,7 +12,7 @@ import (
 
 // Run timings and sizes. Each owner's events are handled in that owner's
 // own queue, so one account's slow or hostile push endpoint delays only
-// that account's notifications (H7).
+// that account's notifications.
 const (
 	// TickEvery is how often Run checks whether quiet hours ended.
 	TickEvery = time.Minute
@@ -93,7 +93,6 @@ func (d *dispatcher) follow(ctx context.Context, bus *eventlog.Bus, sub *eventlo
 	}
 }
 
-// catchUp handles every stored event after after, up to upTo.
 func (d *dispatcher) catchUp(ctx context.Context, after, upTo int64) error {
 	if d.s.events == nil {
 		return nil
@@ -216,7 +215,6 @@ func (d *dispatcher) stopIdle(owner kernel.OwnerID, q chan eventlogdomain.Event)
 	return true
 }
 
-// tick checks quiet hours every TickEvery until ctx ends.
 func (d *dispatcher) tick(ctx context.Context) {
 	defer d.wg.Done()
 	t := time.NewTicker(TickEvery)

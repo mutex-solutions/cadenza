@@ -37,8 +37,8 @@ func (d *Dropper) DropUnused(ctx context.Context, sha256s []string) error {
 	return nil
 }
 
-// dropIfUnused deletes sha's bytes if nobody holds them, with no upload or
-// import recording them in between.
+// dropIfUnused holds sha's lock so no upload or import records the bytes
+// between the holder check and the delete.
 func (d *Dropper) dropIfUnused(ctx context.Context, sha string) error {
 	defer d.locks.lock(sha)()
 	n, err := d.repo.FileHolders(ctx, sha)

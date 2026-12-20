@@ -42,7 +42,6 @@ func NewClient(base string) *Client {
 	return &Client{base: base, http: newHTTPClient(nil), byAddr: map[string]*http.Client{}}
 }
 
-// from returns the client that connects from the local address addr.
 func (c *Client) from(addr string) *http.Client {
 	c.mu.Lock()
 	defer c.mu.Unlock()

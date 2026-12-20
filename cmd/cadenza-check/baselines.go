@@ -95,7 +95,6 @@ func grownSince(base string, k baselines.Kind, renames map[string]string) ([]str
 	return baselines.Grown(before.Renamed(renames), after), nil
 }
 
-// git runs git and returns its standard output.
 func git(args ...string) (string, error) {
 	var stderr bytes.Buffer
 	cmd := exec.Command("git", args...)

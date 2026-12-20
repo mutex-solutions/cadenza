@@ -11,10 +11,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// An ask that replaces a question locks the thread, then the old question.
-// An answer to that question used to lock the question, then (through the
-// count trigger) the thread: the two deadlocked. Both now take the thread
-// first, so the answer waits and both commit.
+// An ask that replaces a question and an answer to that question both lock
+// the thread before the question; the other order (the answer reaching the
+// thread through the count trigger) deadlocks.
 func TestAskAndAnswerTakeLocksInTheSameOrder(t *testing.T) {
 	url := os.Getenv("CADENZA_TEST_POSTGRES")
 	if url == "" {

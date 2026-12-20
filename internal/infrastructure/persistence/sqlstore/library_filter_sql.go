@@ -158,7 +158,6 @@ func (b *sqlBuilder) placeMatch(owner string, p librarydomain.PlaceMatch) string
 	return w + strings.Join(by, " OR ") + "))"
 }
 
-// list is one mark per value, comma-separated.
 func (b *sqlBuilder) list(values []string) string {
 	marks := make([]string, len(values))
 	for i, v := range values {

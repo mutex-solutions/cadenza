@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
-// Browser cookies (R52). Over HTTPS each name gets the __Host- prefix: the
+// Browser cookies. Over HTTPS each name gets the __Host- prefix: the
 // browser then only accepts it Secure, for this host, on every path.
 const (
 	// CookieName holds a browser's session token (HttpOnly).
@@ -27,7 +27,6 @@ const (
 	bindingLife = 15 * time.Minute
 )
 
-// name is a cookie's name on this server.
 func (a *API) name(base string) string {
 	if a.d.SecureCookies {
 		return "__Host-" + base
@@ -78,7 +77,6 @@ func (a *API) renewCookie(w http.ResponseWriter, r *http.Request, p *accessdomai
 	}
 }
 
-// clearSession removes the session and CSRF cookies.
 func (a *API) clearSession(w http.ResponseWriter) {
 	http.SetCookie(w, a.newCookie(CookieName, "", -1, true))
 	http.SetCookie(w, a.newCookie(csrfCookie, "", -1, false))

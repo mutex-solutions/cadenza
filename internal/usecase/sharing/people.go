@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// People is Settings → People (R63).
+// People is Settings → People.
 func (s *Service) People(ctx context.Context, owner kernel.OwnerID) (PeopleSettings, error) {
 	p, err := s.d.Store.GetProfile(ctx, owner)
 	if err != nil {
@@ -49,7 +49,7 @@ func (s *Service) SetPeople(ctx context.Context, owner kernel.OwnerID, in People
 	return s.People(ctx, owner)
 }
 
-// Person is everything with one person (R79).
+// Person is everything with one person.
 func (s *Service) Person(ctx context.Context, owner kernel.OwnerID, id string) (PersonPage, error) {
 	person := kernel.OwnerID(id)
 	contacts, err := s.d.Store.ListContacts(ctx, owner)
@@ -95,7 +95,7 @@ func (s *Service) Always(ctx context.Context, owner kernel.OwnerID, id string, o
 	return s.d.Store.AddContact(ctx, owner, kernel.OwnerID(id), s.d.Clock.Now())
 }
 
-// Block blocks a person: what they sent you disappears and stops (R71);
+// Block blocks a person: what they sent you disappears and stops;
 // on false, unblocks them. What a block removed stays removed.
 func (s *Service) Block(ctx context.Context, owner kernel.OwnerID, id string, on bool) error {
 	person := kernel.OwnerID(id)

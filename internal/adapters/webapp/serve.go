@@ -8,7 +8,6 @@ import (
 	"strconv"
 )
 
-// static serves the build's embedded files.
 type static struct {
 	files fs.FS
 }
@@ -107,7 +106,6 @@ func unavailable(w http.ResponseWriter) {
 	http.Error(w, "web app file unreadable", http.StatusInternalServerError)
 }
 
-// writeHead sends a 200 with p's type and the given encoding and length.
 func writeHead(w http.ResponseWriter, p, contentEncoding string, length int64) {
 	h := w.Header()
 	h.Set("Content-Type", contentType(p))

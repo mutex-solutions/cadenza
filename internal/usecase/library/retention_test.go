@@ -99,7 +99,7 @@ func expectPurged(t *testing.T, f *fixture, id, sha string) {
 	}
 }
 
-// A held copy is frozen and keeps its files (R27): purging the original
+// A held copy is frozen and keeps its files: purging the original
 // after DeleteGrace must not remove a file the copy still refers to.
 func TestDeletedArtifactKeepsFilesUsedByHeldCopy(t *testing.T) {
 	f := setup(t)

@@ -161,9 +161,8 @@ func waitSubscribers(b *eventlog.Bus, n int) {
 	}
 }
 
-// Issue #27, forced: the transaction numbered 3 commits and reaches the bus
-// before the one numbered 2. A live stream used to send 3 and then drop 2; a
-// resume or poll used to read 3 from storage and move past 2.
+// The transaction numbered 3 commits and reaches the bus before the one
+// numbered 2: neither a live stream nor a resume may skip 2.
 func TestStreamKeepsSequenceOrderWhenCommitsAreOutOfOrder(t *testing.T) {
 	e := testkit.New(t)
 	owner, tok := e.Owner(t)

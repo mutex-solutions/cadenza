@@ -94,7 +94,6 @@ func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts
 	return s, err
 }
 
-// parts are what assemble puts together.
 type parts struct {
 	Config    Config
 	Log       *slog.Logger
@@ -123,9 +122,8 @@ func assemble(p parts) *Server {
 	// An open sign-up's person accepted the terms when asking for the code.
 	svc.Signin.OnSignUp(func(ctx context.Context, id kernel.OwnerID) error { return svc.Legal.RecordTerms(ctx, string(id)) })
 	// A disabled account's browsers, phones, machines and agent sessions end
-	// for good; its content stays.
-	// Both run to the end whatever the request does, and an error in one
-	// doesn't skip the other (review of #212).
+	// for good; its content stays. Both run to the end whatever the request
+	// does, and an error in one doesn't skip the other.
 	svc.Accounts.OnDisable(func(ctx context.Context, id kernel.OwnerID) error {
 		ctx = context.WithoutCancel(ctx)
 		return errors.Join(svc.Signin.EndAll(ctx, id), svc.Access.EndAgents(ctx, id))

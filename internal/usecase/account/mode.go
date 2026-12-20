@@ -6,7 +6,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// settingMode is the settings key that holds the mode.
 const settingMode = "server_mode"
 
 // ValidMode reports whether m names a mode.
@@ -47,9 +46,8 @@ func (s *Service) ServerMode() ServerMode {
 		Email: s.d.Mailer != nil && s.d.Mailer.Enabled()}
 }
 
-// SetMode switches the mode. CADENZA_MODE, when set, wins (R35). Local is one
-// person's space (R68), so a server with other accounts stays Public. The
-// stored setting overrides the startup default until the environment locks it.
+// SetMode switches the mode. CADENZA_MODE, when set, wins. Local is one
+// person's space, so a server with other accounts stays Public.
 func (s *Service) SetMode(ctx context.Context, actor kernel.OwnerID, mode string) (ServerMode, error) {
 	if !ValidMode(mode) {
 		return ServerMode{}, kernel.Invalid("the mode is local or public, not %q", mode)

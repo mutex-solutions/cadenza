@@ -11,9 +11,8 @@ import (
 // easy to read aloud.
 var idEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
 
-// Id lengths after the prefix: new ids carry 128 random bits (R9:
-// at least 96, so nobody can guess one); ids made before v0.2 carry 80 and
-// keep working.
+// Id lengths after the prefix: new ids carry 128 random bits so nobody can
+// guess one; ids made before v0.2 carry 80 and keep working.
 const (
 	idChars       = 26 // 16 bytes in base32
 	legacyIDChars = 16 // 10 bytes in base32

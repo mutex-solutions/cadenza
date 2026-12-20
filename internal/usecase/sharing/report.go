@@ -9,7 +9,7 @@ import (
 )
 
 // report tells the admins about a copy its recipient blocked and reported
-// (R61, R66), with a snapshot of what was sent: the one piece of the
+// with a snapshot of what was sent: the one piece of the
 // copy's content an admin sees. It runs after the block committed, since
 // the report is the account context's to store.
 func (s *Service) report(ctx context.Context, row *Shared, why string) error {

@@ -13,7 +13,7 @@ const (
 	DeviceApp     = "app"
 )
 
-// Sign-in lifetimes (R51, R52).
+// Sign-in lifetimes.
 const (
 	// SSOIdle ends a device signed in with SSO after this long unused.
 	SSOIdle = 12 * time.Hour
@@ -23,7 +23,7 @@ const (
 	AppRefreshTTL = 30 * 24 * time.Hour
 	// SSOMaxAge is the longest a device signed in with SSO stays signed in,
 	// renewals included: the provider is asked again after it, so a person
-	// removed there loses access (T7).
+	// removed there loses access.
 	SSOMaxAge = 7 * 24 * time.Hour
 	// WebSessionMaxAge is the longest a browser stays signed in, renewals
 	// included: a browser in use renews its session, but not past this.

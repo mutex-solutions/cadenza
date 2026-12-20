@@ -101,7 +101,6 @@ func classify(dest string) (safe, external bool) {
 	}
 }
 
-// unwrap replaces n with its children.
 func unwrap(n ast.Node) {
 	parent := n.Parent()
 	for c := n.FirstChild(); c != nil; {
@@ -112,7 +111,6 @@ func unwrap(n ast.Node) {
 	parent.RemoveChild(parent, n)
 }
 
-// replace swaps n for r in n's parent.
 func replace(n, r ast.Node) {
 	n.Parent().ReplaceChild(n.Parent(), n, r)
 }

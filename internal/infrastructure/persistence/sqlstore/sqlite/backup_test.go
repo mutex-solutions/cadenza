@@ -33,7 +33,7 @@ func snapshotOf(t *testing.T, dir string) (string, int64) {
 	return cp, v
 }
 
-// Paths with ?, # or % are files, not URI parts (review of #42).
+// Paths with ?, # or % are files, not URI parts.
 func TestSnapshotOfAPathWithURICharacters(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "a?b#c%20d")
 	if err := os.Mkdir(dir, 0o700); err != nil {
@@ -78,7 +78,7 @@ func TestRestoreChecksTheCopy(t *testing.T) {
 	}
 }
 
-// --force keeps the replaced database as .before-restore (review of #42).
+// --force keeps the replaced database as .before-restore.
 func TestForcedRestoreKeepsTheOldDatabase(t *testing.T) {
 	cp, v := snapshotOf(t, t.TempDir())
 	target := filepath.Join(t.TempDir(), "cadenza.db")

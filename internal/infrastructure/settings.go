@@ -31,8 +31,7 @@ type Settings struct {
 	ExpoEnabled       bool
 	ExpoAccessToken   string
 	FCMServiceAccount string // path to a Firebase service account JSON file
-	// PushRelay is the push relay for the official apps; empty
-	// when turned off.
+	// PushRelay is the push relay for the official apps; empty when off.
 	PushRelay string
 	// WebPushServices are the push services browsers' subscriptions may
 	// point at; nil means webpush.DefaultServices.

@@ -15,9 +15,7 @@ import (
 // makes them sleep and retry; readers never wait behind them. Pause stops
 // writers and new reads for a moment, for upkeep that needs the database to
 // itself (restarting SQLite's write-ahead log). On Postgres both are the same
-// pool and nothing is serialized.
-//
-// Pools satisfies the DBTX interface sqlc generates for both engines.
+// pool and nothing is serialized. Pools satisfies sqlc's DBTX for both engines.
 type Pools struct {
 	Write *sql.DB
 	Read  *sql.DB
@@ -25,11 +23,9 @@ type Pools struct {
 	gate chan struct{}
 	// reads is held shared while a read starts, and exclusively by Pause.
 	reads sync.RWMutex
-	// readSlots lets at most as many reads start at once as the read pool
-	// has connections. Pause waits for the reads that are starting; without
-	// the slots that could be a whole backlog queued for a connection, with
-	// them it is at most one read per connection, each waiting at most for a
-	// running read to give its connection back.
+	// readSlots caps reads starting at once at the read pool's connections,
+	// so Pause waits for at most one starting read per connection rather
+	// than a whole backlog queued for one.
 	readSlots chan struct{}
 	// bg is background upkeep (SQLite's checkpointer), or nil.
 	bg Background
@@ -55,7 +51,7 @@ func SerialWriter(write, read *sql.DB, readers int) *Pools {
 // Run attaches background upkeep, already started, to the pools.
 func (p *Pools) Run(bg Background) { p.bg = bg }
 
-// Upkeep is the background upkeep Run attached, or nil (metrics read it).
+// Upkeep is the background upkeep Run attached, or nil.
 func (p *Pools) Upkeep() Background { return p.bg }
 
 // LockWrite waits for the right to write, in arrival order, or for ctx to

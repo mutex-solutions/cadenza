@@ -15,8 +15,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
-// The repositories each context declares, served by the one database.
-
 // AccessStore is the access context's repository.
 func AccessStore(d *Database) access.Store { return d.Store.Access() }
 

@@ -8,11 +8,9 @@ import (
 )
 
 // Suspend disables an account or enables it again. A disabled account's
-// sign-ins, machine and session keys stop at once (access.Gate), the hook
-// set with OnDisable ends them for good, and its public pages go offline
-// (share hosts check Suspended). Its content stays. Nobody disables the
-// owner or themselves, and only the owner disables an admin, so the server
-// always keeps an owner who can sign in.
+// keys stop at once (access.Gate), OnDisable ends them for good, and its
+// public pages go offline; its content stays. The changeOther role rules
+// keep an owner who can always sign in.
 func (s *Service) Suspend(ctx context.Context, actor, id kernel.OwnerID, in SuspendInput) error {
 	err := s.changeOther(ctx, actor, id, func(r Repo, _, _ *Account) error {
 		var at = s.d.Clock.Now()
@@ -32,7 +30,7 @@ func (s *Service) Suspend(ctx context.Context, actor, id kernel.OwnerID, in Susp
 	s.setSuspended(id, in.Suspended)
 	if s.onDisable != nil {
 		// On enable too: a sign-in or pairing that raced the disable and
-		// slipped in after its cleanup ends now (review of #212).
+		// slipped in after its cleanup ends here.
 		return s.onDisable(ctx, id)
 	}
 	return nil
@@ -44,10 +42,8 @@ func (s *Service) Suspend(ctx context.Context, actor, id kernel.OwnerID, in Susp
 // before the server serves.
 func (s *Service) OnDisable(f func(ctx context.Context, id kernel.OwnerID) error) { s.onDisable = f }
 
-// SetQuota sets one account's limits; zero for both goes back to the
-// server's defaults. Like any change to another account, admins set
-// members' limits, only the owner sets an admin's, and nobody sets the
-// owner's or their own.
+// SetQuota sets one account's limits under the changeOther role rules; zero
+// for both goes back to the server's defaults.
 func (s *Service) SetQuota(ctx context.Context, actor, id kernel.OwnerID, in QuotaInput) error {
 	if in.MaxArtifacts < 0 || in.MaxBytes < 0 {
 		return kernel.Invalid("limits are 0 (the default) or more")
@@ -121,7 +117,6 @@ func (s *Service) AllowBytes(ctx context.Context, id kernel.OwnerID, add int64) 
 	return nil
 }
 
-// allowArtifacts refuses adding n artifacts over the account's limit.
 func (s *Service) allowArtifacts(ctx context.Context, id kernel.OwnerID, n int64) error {
 	limit := s.quota(id).MaxArtifacts
 	if limit <= 0 || n == 0 {

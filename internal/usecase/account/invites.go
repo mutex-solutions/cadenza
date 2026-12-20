@@ -16,7 +16,7 @@ const InvitePath = "/invite/"
 
 // Invite invites someone to make an account (Public mode only). Each inviter
 // may send InvitesPerDay a day, and an address that asked for no invites
-// gets none (T17). The link is in the answer once, for when email is off.
+// gets none. The link is in the answer once, for when email is off.
 func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInput) (InviteOutput, error) {
 	if !s.Public() {
 		return InviteOutput{}, kernel.Conflict("Local mode has no other accounts").
@@ -69,9 +69,8 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInp
 	return out, nil
 }
 
-// checkInvite refuses an invite over the daily limit, to an address that
-// stopped invites, or to someone who has an account (only a verified email
-// counts; a pending address never blocks an invite). It returns the inviter.
+// checkInvite returns the inviter. Only a verified email counts as having an
+// account; a pending address never blocks an invite.
 func (s *Service) checkInvite(ctx context.Context, r Repo, actor kernel.OwnerID, email string, now time.Time) (*Account, error) {
 	n, err := r.CountInvitesSince(ctx, actor, now.Add(-24*time.Hour))
 	if err != nil {
@@ -175,7 +174,6 @@ func (s *Service) RevokeInvite(ctx context.Context, actor kernel.OwnerID, id str
 	})
 }
 
-// usableInvite finds the invite a token names, if it can still be used.
 func (s *Service) usableInvite(ctx context.Context, r Repo, token string) (*Invite, error) {
 	inv, err := r.GetInviteByToken(ctx, kernel.HashSecret(strings.TrimSpace(token)))
 	if kernel.Is(err, kernel.KindNotFound) || (err == nil && !inv.Usable(s.d.Clock.Now())) {
@@ -210,9 +208,9 @@ func (s *Service) InviteEmail(ctx context.Context, token string) (string, error)
 	return inv.Email, nil
 }
 
-// StopInvites is the "stop all invites to this address" link: the invite
-// closes, as does every other one to that address, and nobody can invite it
-// again (T17). It works on expired invites too.
+// StopInvites is the "stop all invites to this address" link: every invite
+// to that address closes and nobody can invite it again. It works on expired
+// invites too.
 func (s *Service) StopInvites(ctx context.Context, token string) error {
 	inv, err := s.d.Store.GetInviteByToken(ctx, kernel.HashSecret(strings.TrimSpace(token)))
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -249,11 +247,10 @@ func (s *Service) StopInvitesTo(ctx context.Context, email string) error {
 	})
 }
 
-// SignUp makes a member account for an address an emailed code just proved,
-// on a server open to sign-up (sign-in checks that). New accounts get the
-// server's default limits. When the address already has an account, made
-// by an invite or by another sign-up racing this one, SignUp returns it:
-// the address is proven either way.
+// SignUp makes a member account for an address an emailed code just proved;
+// sign-in checks the server is open to sign-up. When the address already has
+// an account (an invite, or a racing sign-up), SignUp returns it: the address
+// is proven either way.
 func (s *Service) SignUp(ctx context.Context, email string) (*Account, error) {
 	if !s.Public() {
 		return nil, kernel.Conflict("this server is in Local mode, which has no other accounts")

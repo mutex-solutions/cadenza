@@ -1,6 +1,6 @@
 package account
 
-// Server modes (R34, R35).
+// Server modes.
 const (
 	// ModeLocal: one person's space, no accounts beyond the owner, reachable
 	// only from this computer and your network.
@@ -9,7 +9,7 @@ const (
 	ModePublic = "public"
 )
 
-// Account roles (R65).
+// Account roles.
 const (
 	RoleOwner  = "owner"  // the first account; there is one
 	RoleAdmin  = "admin"  // manages accounts, invites, sign-in, quotas and reports
@@ -37,7 +37,7 @@ type Usage struct {
 	MaxBytes     int64 `json:"max_bytes"`
 }
 
-// View is one account as admins see it: names and numbers, never content (R66).
+// View is one account as admins see it: names and numbers, never content.
 type View struct {
 	ID        string `json:"id"`
 	Email     string `json:"email"`
@@ -145,8 +145,8 @@ type ReportList struct {
 	Reports []ReportSummary `json:"reports"`
 }
 
-// ReportView is one report with the snapshot of what was reported. Only the
-// admin handling the report sees it (R66).
+// ReportView is one report with its snapshot. Only the admin handling the
+// report sees it.
 type ReportView struct {
 	ReportSummary
 	Snapshot string `json:"snapshot"` // text of the reported copy as it was

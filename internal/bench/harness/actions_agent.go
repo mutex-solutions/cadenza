@@ -85,13 +85,11 @@ func (w *World) askInput(threadID string) spec.AskInput {
 		RetryID: fmt.Sprintf("%s-q%d", w.run, w.seq.Add(1))}
 }
 
-// askAbout is a question about one of the fixture's versions.
 func (w *World) askAbout(f fixture, i int) spec.AskInput {
 	return spec.AskInput{ThreadID: f.id, PostID: f.posts[i%len(f.posts)], Text: "Which **option**?", Choices: []string{"a", "b"},
 		RetryID: fmt.Sprintf("%s-q%d", w.run, w.seq.Add(1))}
 }
 
-// openQuestions has the probe agent ask n questions on the fixtures.
 func openQuestions(ctx context.Context, w *World, n int) error {
 	w.queue = w.queue[:0]
 	for i := range n {
@@ -105,7 +103,6 @@ func openQuestions(ctx context.Context, w *World, n int) error {
 	return nil
 }
 
-// answeredQuestions makes n questions the owner has answered.
 func answeredQuestions(ctx context.Context, w *World, n int) error {
 	if err := openQuestions(ctx, w, n); err != nil {
 		return err
@@ -119,7 +116,6 @@ func answeredQuestions(ctx context.Context, w *World, n int) error {
 	return nil
 }
 
-// ownerNotes leaves n owner notes on the probe agent's fixture posts.
 func ownerNotes(ctx context.Context, w *World, n int) error {
 	w.queue = w.queue[:0]
 	for i := range n {

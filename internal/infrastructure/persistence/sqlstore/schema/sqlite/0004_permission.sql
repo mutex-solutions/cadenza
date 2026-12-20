@@ -71,10 +71,10 @@ CREATE TABLE access_requests (
   expires_at  BIGINT NOT NULL,
   decided_at  BIGINT
 );
--- One open request per session and artifact (R10); repeats merge into it.
+-- One open request per session and artifact; repeats merge into it.
 CREATE UNIQUE INDEX access_requests_one_open ON access_requests (owner_id, session_id, artifact_id) WHERE status = 'open';
 -- One row per machine, locked by every new request on it, so concurrent
--- requests can't both pass the limits (R70).
+-- requests can't both pass the limits.
 CREATE TABLE request_locks (
   owner_id   TEXT NOT NULL,
   machine_id TEXT NOT NULL,
@@ -94,7 +94,7 @@ CREATE TABLE mutes (
 );
 
 -- Which thread each stored file belongs to, so a download link is signed
--- only for an agent that can read one of those threads (R23).
+-- only for an agent that can read one of those threads.
 CREATE TABLE artifact_files (
   owner_id  TEXT NOT NULL,
   sha256    TEXT NOT NULL,

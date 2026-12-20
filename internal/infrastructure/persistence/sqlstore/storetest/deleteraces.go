@@ -12,8 +12,8 @@ import (
 
 // testDeleteRaces races deleting a canvas against publishing its next
 // version and against saving a draft of it. Whichever comes first, nothing
-// may outlive the delete: no version published after it, no draft left
-// (Fable's review of #49). On Postgres they really run side by side.
+// may outlive the delete: no version published after it, no draft left.
+// On Postgres they really run side by side.
 func testDeleteRaces(t *testing.T, s Store) {
 	lib := library.NewService(library.Deps{Store: s.Library(), Files: storedFiles{}, Renderer: plainText{},
 		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})

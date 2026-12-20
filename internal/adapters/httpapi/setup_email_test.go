@@ -146,8 +146,6 @@ func passwordlessAfterSetup(t *testing.T, h *harness, browser *http.Client, toke
 	postWant(t, "finishing the email link", http.StatusOK, browser, h.srv.URL+"/api/v1/auth/email/finish", spec.EmailLinkFinishInput{Token: strings.Fields(tok)[0]})
 }
 
-// setupVersion checks that version says setup by email is (or no longer is)
-// needed.
 func setupVersion(t *testing.T, h *harness, needed bool) {
 	t.Helper()
 	var v spec.Version
@@ -156,14 +154,12 @@ func setupVersion(t *testing.T, h *harness, needed bool) {
 	}
 }
 
-// askLink asks for the setup link for email and returns its token.
 func askLink(t *testing.T, h *harness, browser *http.Client, email string) string {
 	t.Helper()
 	postWant(t, "asking for the link", http.StatusOK, browser, h.srv.URL+"/api/v1/auth/setup/email", spec.SetupEmailInput{Email: email})
 	return setupToken(t, h.SigninMail)
 }
 
-// postWant posts body and fails unless the answer has status want.
 func postWant(t *testing.T, what string, want int, c *http.Client, url string, body any) {
 	t.Helper()
 	code, out := post(t, c, url, body)
@@ -177,8 +173,8 @@ func wantCode(t *testing.T, what string, want, code int, body string) {
 	}
 }
 
-// Without CADENZA_OWNER_EMAIL, setup is as before: no email step, the token
-// works, and setup-email is refused.
+// Without CADENZA_OWNER_EMAIL there is no email step: the token works and
+// setup-email is refused.
 func TestSetupWithoutOwnerEmailKeepsTheToken(t *testing.T) {
 	h := newHarness(t)
 	var v spec.Version

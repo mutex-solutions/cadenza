@@ -7,7 +7,7 @@ import (
 )
 
 // Sent is what the original's server keeps of a copy it sent out: a
-// reference, never the copy (R27). The copy is on a host (HostID and
+// reference, never the copy. The copy is on a host (HostID and
 // RemoteID) or held here for a person (CopyID).
 type Sent struct {
 	ID         string
@@ -47,7 +47,7 @@ func NewSent(o Original, audience string, sync bool, now time.Time) *Sent {
 	return s
 }
 
-// SetSync turns Keep in sync on or off (R28).
+// SetSync turns Keep in sync on or off.
 func (s *Sent) SetSync(on bool) {
 	s.Sync = SyncManual
 	if on {
@@ -84,7 +84,7 @@ func (s *Sent) Behind(latest int) int {
 	return 0
 }
 
-// Seen is what a sender may learn of a copy sent to a person here (R72).
+// Seen is what a sender may learn of a copy sent to a person here.
 type Seen struct {
 	Invited bool // an invite is open: the person has no account yet
 	Opened  bool // they opened it
@@ -96,8 +96,7 @@ type Seen struct {
 }
 
 // State is what the sender sees: never a decline or a block, "Opened" only
-// from someone who always accepts from them, and "Pending" for anyone else
-// (R72).
+// from someone who always accepts from them, and "Pending" for anyone else.
 func (s *Sent) State(seen Seen) string {
 	switch {
 	case s.Removed():

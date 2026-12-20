@@ -11,14 +11,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/pkg/weborigin"
 )
 
-// safeMethod reports whether a method only reads.
 func safeMethod(m string) bool { return m == http.MethodGet || m == http.MethodHead }
 
-// checkOrigin refuses changes a browser sends on another site's behalf
-// (R52): a cross-site fetch, or an Origin that isn't this server or one of
-// the web app's configured origins (the hosted shape serves the web app from
-// its own host). A Bearer token is not sent by browsers on their own, so such
-// calls are not checked.
+// checkOrigin refuses changes a browser sends on another site's behalf: a
+// cross-site fetch, or an Origin that isn't this server or one of the web
+// app's configured origins. A Bearer token is not sent by browsers on their
+// own, so such calls are not checked.
 //
 // A Bearer token skips the check only on an endpoint that authenticates it:
 // on one that needs no credentials (setup, pairing, sign-in) the header

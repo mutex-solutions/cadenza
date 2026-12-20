@@ -22,8 +22,8 @@ type Threshold struct {
 // Thresholds per quantile: the tail is noisier, so it needs a larger change.
 // p99 is reported but does not gate: a run's p99 of 200 calls is set by its
 // two slowest calls, and in A/A runs (the same server on both sides) it
-// failed about 0.4% of action comparisons, about one pull request in eight
-// (issue #38). The nightly full tier (1,000 calls per action) and the p99
+// failed about 0.4% of action comparisons, about one pull request in eight.
+// The nightly full tier (1,000 calls per action) and the p99
 // budgets still guard the tail.
 var Thresholds = map[string]Threshold{
 	"p50": {Alpha: 0.05, Relative: 0.15, AbsoluteMs: 0.2, Gates: true},
@@ -52,7 +52,7 @@ type Row struct {
 	Cells          map[string]Cell // by quantile name
 }
 
-// Report is the whole judgement.
+// Report is the judgement of a change.
 type Report struct {
 	BaseRuns, HeadRuns int
 	Rows               []Row
@@ -125,8 +125,6 @@ func Judge(in Inputs) Report {
 	return r
 }
 
-// addRegression records a regression as a failure, or as a note when its
-// quantile does not gate.
 func (r *Report) addRegression(engine, action, quantile string, c Cell) {
 	msg := fmt.Sprintf("%s: %s %s regressed %.2f → %.2f ms (%+.0f%%, p = %.3f)",
 		engine, action, quantile, c.BaseMs, c.HeadMs, 100*c.Change, c.P)
@@ -137,7 +135,6 @@ func (r *Report) addRegression(engine, action, quantile string, c Cell) {
 	r.Notes = append(r.Notes, msg)
 }
 
-// judge compares one quantile across runs.
 func judge(quantile string, base, head []float64) Cell {
 	c := Cell{Base: base, Head: head, HeadMs: stats.Median(head), P: 1}
 	if len(base) == 0 || len(head) == 0 {
@@ -160,7 +157,7 @@ func judge(quantile string, base, head []float64) Cell {
 // pairShare is the share of paired runs that must each be slower for a
 // regression: main and the change run alternately on one runner, so a real
 // slowdown shows in (nearly) every pair, while a shared runner's drift
-// shows in some (#143 flagged +22% on a test-only change).
+// shows in some (it once flagged +22% on a test-only change).
 const pairShare = 0.8
 
 // mostPairsSlower reports whether at least pairShare of the paired runs
@@ -179,7 +176,6 @@ func mostPairsSlower(base, head []float64, rel float64) bool {
 	return float64(slower) >= pairShare*float64(len(base))
 }
 
-// values returns the quantile of an action in each run that measured it.
 func values(runs []result.Run, engine, action string, of func(stats.Summary) float64) []float64 {
 	var out []float64
 	for _, r := range runs {
@@ -207,7 +203,6 @@ func missingRuns(in Inputs) []string {
 	return out
 }
 
-// withHealth fills the one-off measurements of folded from health runs.
 func withHealth(folded result.Run, health []result.Run) result.Run {
 	for _, h := range health {
 		folded.BinaryBytes = max(folded.BinaryBytes, h.BinaryBytes)

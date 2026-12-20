@@ -67,7 +67,7 @@ type Mail struct {
 	Text    string
 }
 
-// SSO talks to a company's OpenID Connect provider (R49). The server does
+// SSO talks to a company's OpenID Connect provider. The server does
 // the whole code flow; apps never talk to the provider.
 type SSO interface {
 	// AuthURL is where the browser goes to sign in: the provider's
@@ -106,8 +106,7 @@ type SSOClaims struct {
 	Expiry        time.Time
 }
 
-// Accounts is the account model as sign-in needs it. Accounts and roles are
-// their own build step; until they land, the adapter serves the owner.
+// Accounts is the account model as sign-in needs it.
 type Accounts interface {
 	// AccountByEmail finds the account with this verified email; NotFound if
 	// none. A pending address never matches.

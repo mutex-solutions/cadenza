@@ -107,8 +107,6 @@ func holdOwnerLock(t *testing.T, st *Store, owner kernel.OwnerID) (func(), <-cha
 	return unlock, txDone
 }
 
-// runInvites starts calls concurrent Invite requests into the returned
-// results channel.
 func runInvites(ctx context.Context, svc *account.Service, owner *account.Account, calls int) <-chan error {
 	errs := make(chan error, calls)
 	start := make(chan struct{})

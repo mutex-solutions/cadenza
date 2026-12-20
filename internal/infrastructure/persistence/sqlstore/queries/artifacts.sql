@@ -44,7 +44,7 @@ SELECT CAST(COUNT(*) AS BIGINT) FROM deleted_artifacts WHERE owner_id = sqlc.arg
 DELETE FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: DeleteArtifactStars :exec
--- Every owner's stars on the artifact (#45): stars has no foreign key.
+-- Every owner's stars on the artifact: stars has no foreign key.
 DELETE FROM stars WHERE artifact_id = sqlc.arg(artifact_id);
 
 -- name: ArtifactGrants :many

@@ -44,9 +44,9 @@ type Files interface {
 }
 
 // Accounts is what sharing needs from the account context: who has an
-// account here, reports for the admins (Block and report, R61) and the
-// "stop all invites" list (R73), which account invites and share invites
-// have in common.
+// account here, reports for the admins (Block and report) and the
+// "stop all invites" list, which account invites and share invites have in
+// common.
 type Accounts interface {
 	Get(ctx context.Context, id kernel.OwnerID) (*account.Account, error)
 	ByEmail(ctx context.Context, email string) (*account.Account, error)

@@ -32,7 +32,7 @@ type SSOSettings struct {
 }
 
 // DefaultSettings are the sign-in settings of a new server: passkeys and
-// the email link on, password and SSO off (R48).
+// the email link on, password and SSO off.
 func DefaultSettings() Settings {
 	return Settings{Passkey: true, EmailLink: true}
 }
@@ -56,7 +56,7 @@ func (s Settings) Allows(method string, role AccountRole) bool {
 
 // MayJoin reports whether a person the provider vouched for may have an
 // account: their verified email's domain is allowed, and they are in the
-// required group, when those are set (R50).
+// required group, when those are set.
 func (s SSOSettings) MayJoin(c *SSOClaims) bool {
 	if len(s.Domains) > 0 {
 		_, domain, ok := strings.Cut(strings.ToLower(c.Email), "@")
@@ -155,7 +155,6 @@ func (s Settings) Methods(mailReady bool) SigninMethods {
 	return m
 }
 
-// jsonBytes encodes settings for storage.
 func jsonBytes(s Settings) ([]byte, error) {
 	raw, err := json.Marshal(s)
 	if err != nil {

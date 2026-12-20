@@ -12,7 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// The export format (R75, R77): a ZIP with
+// The export format: a ZIP with
 //
 //	manifest.json          what this is: format, version, account, counts
 //	index.html             a readable list for people without Cadenza
@@ -47,7 +47,7 @@ type ManifestAccount struct {
 	Name  string `json:"name"`
 }
 
-// Export writes everything the account owns to w as one ZIP (R75).
+// Export writes everything the account owns to w as one ZIP.
 func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, w io.Writer) error {
 	if s.d.Archive == nil || s.d.Blobs == nil {
 		return kernel.Unavailable("export is not available on this server")
@@ -72,7 +72,6 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, w io.Writer)
 	return zw.Close()
 }
 
-// exporter writes one export, a table at a time.
 type exporter struct {
 	zw     *zip.Writer
 	man    Manifest
@@ -143,7 +142,6 @@ func (e *exporter) copyFile(sha string, r io.Reader) error {
 	return nil
 }
 
-// finish writes the manifest and the readable page.
 func (e *exporter) finish() error {
 	w, err := e.zw.Create(manifestName)
 	if err != nil {

@@ -6,7 +6,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// agentSession is the agent session the CLI acts for.
 type agentSession struct {
 	Agent string
 	ID    string
@@ -22,7 +21,7 @@ var knownSessionVars = []struct{ env, agent string }{
 	{"HERMES_SESSION_ID", "hermes"},
 }
 
-// resolveSession finds the agent session (plan gap G-1): an explicit
+// resolveSession finds the agent session: an explicit
 // --session or CADENZA_SESSION first, then a known agent variable. With
 // neither it refuses rather than guess, because a guessed id would not
 // survive the agent resuming.

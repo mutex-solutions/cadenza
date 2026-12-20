@@ -26,7 +26,7 @@ type ShowInput struct {
 	Notify      string       `json:"notify_title,omitempty" jsonschema:"short title for the notification; defaults to the thread title"`
 	RetryID     string       `json:"retry_id" jsonschema:"repeat the same retry id to retry without creating a duplicate"`
 	Attachments []Attachment `json:"attachments" jsonschema:"one or more filled templates or files"`
-	// Review asks the owner to approve the post (R32): it adds a review
+	// Review asks the owner to approve the post: it adds a review
 	// question, returned as QuestionID. Templates such as plan set it by default.
 	Review bool `json:"review,omitempty" jsonschema:"ask your human to approve this post; wait on the returned question"`
 }
@@ -161,7 +161,7 @@ type ResponsesOutput struct {
 	NextStep string     `json:"next_step"`
 	Items    []Response `json:"items"`
 	// Updates are new versions of artifacts the session opened and can
-	// still read (R19).
+	// still read.
 	Updates []ArtifactUpdate `json:"updates,omitempty"`
 	// Cursor acknowledges these items when passed to responses-ack.
 	Cursor int64 `json:"cursor"`

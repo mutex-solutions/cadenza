@@ -1,6 +1,5 @@
-// Package permission decides what agents may read (plan R6–R24,
-// R69–R70): the access level, each artifact's rule and Hidden flag, explicit
-// grants, access requests and mutes.
+// Package permission decides what agents may read: the access level, each
+// artifact's rule and Hidden flag, explicit grants, access requests and mutes.
 //
 // Agents see what exists and read what the level or a grant allows. Policy
 // is the one check: every path by which an agent reaches content asks it,

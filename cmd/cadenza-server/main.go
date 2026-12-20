@@ -97,7 +97,6 @@ func run(args []string) error {
 	return s.Run(ctx)
 }
 
-// runTool runs one of the commands other than serve.
 func runTool(cfg app.Config, cmd string, args []string) error {
 	switch cmd {
 	case "owner":

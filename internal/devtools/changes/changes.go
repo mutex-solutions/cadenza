@@ -11,9 +11,8 @@ type Area string
 
 // The areas, in the order they are printed.
 const (
-	// Go runs Go lint, tests (sharded), Postgres, S3, the e2e budgets,
-	// cross-compiles, govulncheck, the server image and the web e2e (the
-	// test guide in Playwright against the real server).
+	// Go runs Go lint, tests, Postgres, S3, the e2e budgets, cross-compiles,
+	// govulncheck, the server image and the web e2e.
 	Go Area = "go"
 	// Web runs web lint, typecheck, tests and build, the server image
 	// (which embeds the web app) and the web e2e.
@@ -21,9 +20,7 @@ const (
 	// Android builds the phone app (the Android release APK and the iOS
 	// simulator build) and runs the Maestro e2e flow.
 	Android Area = "android"
-	// E2E runs the Maestro flow on the phone against the real server and
-	// CLI: set by the phone app and by the API surface the phone and the
-	// agents use.
+	// E2E runs the Maestro flow on the phone against the real server and CLI.
 	E2E Area = "e2e"
 	// MacOS runs the Go tests on macOS: code whose behaviour depends on the
 	// operating system (the agent CLI, its setup and file preparation).
@@ -72,9 +69,7 @@ var rules = []rule{
 	// how CI selects jobs is proven on every job.
 	{regexp.MustCompile(`^\.github/workflows/ci\.yml$|^\.github/actions/|^cmd/cadenza-check/|^internal/devtools/`), Areas},
 	{regexp.MustCompile(`^(cmd|internal)/|\.go$|^go\.(mod|sum)$|^\.golangci\.yml$|^\.goreleaser\.yml$`), []Area{Go}},
-	// Inputs of Go checks that live outside the Go folders: generated files,
-	// baselines, the licence policy, the flaky-test list, test weights.
-	// Generated reference pages are docs too.
+	// Inputs of Go checks that live outside the Go folders.
 	{generated, []Area{Go}},
 	{docs, []Area{Docs}},
 	{regexp.MustCompile(`^scripts/|^Makefile$`), []Area{Go}},
@@ -84,12 +79,10 @@ var rules = []rule{
 	// root of client/ (lockfile, Node version, shared configs, budgets).
 	{regexp.MustCompile(`^client/apps/mobile/|^client/packages/|^client/tools/bundle-size/|^client/[^/]+$`), []Area{Android, E2E}},
 	{regexp.MustCompile(`^scripts/android-e2e\.sh$|^\.github/workflows/(android(-e2e)?|ios)\.yml$`), []Area{Android, E2E}},
-	// The API the phone and the agents call: the phone flow runs on it too,
-	// until the merge queue (which runs the flow for every Go change) is on.
+	// The API the phone and the agents call.
 	{regexp.MustCompile(`^internal/(spec|adapters/httpapi|mcptools)/`), []Area{E2E}},
-	// Code that behaves differently per operating system, the packages the
-	// CLI is built from, and dependency changes, which can bring in code
-	// that does.
+	// Code that behaves differently per operating system, and dependency
+	// changes, which can bring some in.
 	{regexp.MustCompile(`^internal/(cli|bench/harness|infrastructure/blob/diskblob|media|kernel|spec|template|mcptools|guide)/|^cmd/cadenza/|^go\.(mod|sum)$`), []Area{MacOS}},
 	{regexp.MustCompile(`_(darwin|windows|unix|linux|other|bsd)(_test)?\.go$`), []Area{MacOS}},
 }

@@ -43,8 +43,7 @@ func (w *nopWriteCloser) String() string {
 	return w.b.String()
 }
 
-// A client that closes stdin right after a call still gets its answer
-// (QA S-17).
+// A client that closes stdin right after a call still gets its answer.
 func TestStdioAnswersRequestsReadBeforeTheEnd(t *testing.T) {
 	b := &slowWait{started: make(chan struct{}), release: make(chan struct{})}
 	s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: "test"}, nil)

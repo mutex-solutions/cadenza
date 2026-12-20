@@ -1,7 +1,7 @@
 package spec
 
 // In Local mode (ModeLocal, account.go) each new phone or browser is
-// approved once (R67).
+// approved once.
 
 // EventDeviceChanged is sent when a device asked to connect, was approved,
 // denied or removed. The app refreshes its device list and pending requests.

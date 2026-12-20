@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// AddHost adds a share host (R25). Its key was made on the host.
+// AddHost adds a share host. Its key was made on the host.
 func (s *Service) AddHost(ctx context.Context, owner kernel.OwnerID, in ShareHostInput) (ShareHost, error) {
 	h, err := sharingdomain.NewHost(owner, in.Name, in.URL, in.Key, s.d.Clock.Now(), s.d.AllowLoopback)
 	if err != nil {
@@ -35,7 +35,7 @@ func (s *Service) SetHost(ctx context.Context, owner kernel.OwnerID, id string, 
 	return hostView(h, nil), nil
 }
 
-// RemoveHost forgets a host. The copies on it stay (R27): they are the
+// RemoveHost forgets a host. The copies on it stay: they are the
 // host's now, removed only by their own action.
 func (s *Service) RemoveHost(ctx context.Context, owner kernel.OwnerID, id string) error {
 	if _, err := s.host(ctx, s.d.Store, owner, id); err != nil {
@@ -44,7 +44,7 @@ func (s *Service) RemoveHost(ctx context.Context, owner kernel.OwnerID, id strin
 	return s.d.Store.DeleteShareHost(ctx, owner, id)
 }
 
-// Hosts lists the share hosts with the copies sent to each (R30, R96).
+// Hosts lists the share hosts with the copies sent to each.
 func (s *Service) Hosts(ctx context.Context, owner kernel.OwnerID) (ShareHostList, error) {
 	hosts, err := s.d.Store.ListShareHosts(ctx, owner)
 	if err != nil {
@@ -71,7 +71,7 @@ func (s *Service) Hosts(ctx context.Context, owner kernel.OwnerID) (ShareHostLis
 	return out, nil
 }
 
-// AgentHosts is `cadenza hosts`: names and addresses, nothing else (R29).
+// AgentHosts is `cadenza hosts`: names and addresses, nothing else.
 func (s *Service) AgentHosts(ctx context.Context, owner kernel.OwnerID) (AgentHostList, error) {
 	hosts, err := s.d.Store.ListShareHosts(ctx, owner)
 	if err != nil {

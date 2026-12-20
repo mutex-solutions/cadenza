@@ -10,7 +10,6 @@ import (
 )
 
 // BlobStore is object storage addressed by media.ObjectKey(sha256).
-// Implementations: infrastructure/blob/s3 (real use) and infrastructure/blob/diskblob (trial mode).
 type BlobStore interface {
 	// PresignPut returns a signed upload for ref under uploadID. The store must
 	// reject bytes whose SHA-256 does not match ref.SHA256 where it can (S3
@@ -24,7 +23,6 @@ type BlobStore interface {
 	// whose SHA-256 is not the one signed (so an upload can never replace a
 	// stored file with other bytes).
 	VerifiesHash() bool
-	// Stat reports whether the object exists and its size.
 	Stat(ctx context.Context, sha256 string) (size int64, exists bool, err error)
 	// UploadProof reports the object's size and the id of the upload that
 	// wrote it ("" when the server wrote the bytes itself or the store cannot
@@ -43,7 +41,6 @@ type UncheckedStore interface {
 	// PresignStagedPut is PresignPut to a spare key named by uploadID, never
 	// the file's own key.
 	PresignStagedPut(ctx context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (Upload, error)
-	// ReadBlob opens the bytes stored under sha256.
 	ReadBlob(ctx context.Context, sha256 string) (io.ReadCloser, error)
 	// ReadStaged opens the bytes put under uploadID's spare key; a NotFound
 	// error when there are none.

@@ -58,8 +58,6 @@ var settingChecks = map[string]struct {
 	"retention_settings": {"archived_days", librarydomain.CheckRetention},
 }
 
-// checkSettings refuses settings rows a settings change would refuse, and
-// more than one row of a setting.
 func checkSettings(tables []Table) error {
 	for _, t := range tables {
 		rule, ok := settingChecks[t.Name]

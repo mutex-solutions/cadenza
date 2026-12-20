@@ -14,13 +14,10 @@ import (
 // deleted, or the decision is made again with a fresh date.
 const MaxAge = 30 * 24 * time.Hour
 
-// dateLayout is the date format of an entry.
 const dateLayout = "2006-01-02"
 
 var (
-	// testName is a top-level Go test function name.
 	testName = regexp.MustCompile(`^Test[A-Za-z0-9_]*$`)
-	// issueURL is a GitHub issue link.
 	issueURL = regexp.MustCompile(`^https://github\.com/[^/]+/[^/]+/issues/[0-9]+$`)
 )
 
@@ -56,7 +53,6 @@ func Parse(r io.Reader) ([]Entry, error) {
 	return out, sc.Err()
 }
 
-// parseEntry reads one non-blank, non-comment line.
 func parseEntry(line string) (Entry, error) {
 	fields := strings.Fields(line)
 	if len(fields) != 3 || !testName.MatchString(fields[0]) || !issueURL.MatchString(fields[2]) {

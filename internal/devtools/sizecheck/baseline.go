@@ -50,7 +50,6 @@ func ParseBaseline(r io.Reader) (Baseline, error) {
 
 func knownMetric(m Metric) bool { return m == FileLines || m == FuncLines || m == Args }
 
-// baselineHeader explains the file to whoever opens it.
 const baselineHeader = `# Size baseline: files and functions that were already over the hard limits of
 # the code guidelines (§4) when the check started. It may only shrink: a listed
 # entry may not grow, and when one shrinks or is split, lower or remove it with

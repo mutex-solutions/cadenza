@@ -86,7 +86,7 @@ func tablesOf(rows map[string][]account.Row) []account.Table {
 
 // RoundTrip exports an account from one store, imports it into another
 // under a new account, and checks every row of every table came across:
-// the export carries everything in R75 between engines too.
+// the export carries everything between engines too.
 func RoundTrip(t *testing.T, from, to Store) {
 	fillAccount(t, from)
 	before := export(t, from, owner)
@@ -249,7 +249,7 @@ func testArchiveImportSetsSettings(t *testing.T, s Store) {
 }
 
 // ArchiveCovers checks every table is either exported or listed as left out
-// with a reason, so a new table can't be forgotten by export (R75).
+// with a reason, so a new table can't be forgotten by export.
 func ArchiveCovers(t *testing.T, tables []string) {
 	t.Helper()
 	known := map[string]bool{}

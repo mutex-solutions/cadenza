@@ -10,7 +10,7 @@ import (
 )
 
 // Shared is Shared with you and the share requests, from one person or
-// everyone (R39, R60, R64). A request shows who sent it and what kind of
+// everyone. A request shows who sent it and what kind of
 // thing it is, never its title or content.
 func (s *Service) Shared(ctx context.Context, owner kernel.OwnerID, from string) (SharedList, error) {
 	rows, err := s.d.Store.ListShared(ctx, owner, kernel.OwnerID(from))
@@ -35,7 +35,6 @@ func (s *Service) Shared(ctx context.Context, owner kernel.OwnerID, from string)
 	return out, nil
 }
 
-// item is one shared copy as its recipient sees it.
 func (s *Service) item(ctx context.Context, row *Shared, contacts []sharingdomain.Profile) (SharedItem, error) {
 	from, err := s.person(ctx, row.Copy.Owner, contacts)
 	if err != nil {
@@ -51,7 +50,7 @@ func (s *Service) item(ctx context.Context, row *Shared, contacts []sharingdomai
 }
 
 // person is an account as others see it, flagged when it looks like one of
-// the viewer's contacts (R74).
+// the viewer's contacts.
 func (s *Service) person(ctx context.Context, id kernel.OwnerID, contacts []sharingdomain.Profile) (Person, error) {
 	p, err := s.d.Store.GetProfile(ctx, id)
 	if err != nil {
@@ -61,7 +60,7 @@ func (s *Service) person(ctx context.Context, id kernel.OwnerID, contacts []shar
 }
 
 // SharedCopy is an accepted copy with its content; opening it is recorded,
-// which a contact's sender sees as "Opened" (R72).
+// which a contact's sender sees as "Opened".
 func (s *Service) SharedCopy(ctx context.Context, owner kernel.OwnerID, id string) (SharedCopy, error) {
 	row, err := s.accepted(ctx, owner, id)
 	if err != nil {
@@ -102,7 +101,7 @@ func (s *Service) copyFile(ctx context.Context, c *Copy, sha256 string) (files.F
 	return s.d.Files.DownloadURL(ctx, c.Owner, sha256)
 }
 
-// SharedTitle shows a request's title, only when asked (Show title, R60).
+// SharedTitle shows a request's title, only when asked (Show title).
 func (s *Service) SharedTitle(ctx context.Context, owner kernel.OwnerID, id string) (ShareTitle, error) {
 	row, err := s.visible(ctx, s.d.Store, owner, id)
 	if err != nil {

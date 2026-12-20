@@ -98,7 +98,7 @@ func (s *Service) rowFacts(ctx context.Context, owner kernel.OwnerID, rows []Pag
 	return s.store.LibraryRowFacts(ctx, owner, ids, s.clock.Now())
 }
 
-// Star stars an artifact (R83). Stars are the owner's own marks: starring
+// Star stars an artifact. Stars are the owner's own marks: starring
 // leaves the artifact as it was, so it does not move in the library.
 func (s *Service) Star(ctx context.Context, owner kernel.OwnerID, id string) error {
 	return s.setStar(ctx, owner, id, true)

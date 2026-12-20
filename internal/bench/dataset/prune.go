@@ -10,7 +10,6 @@ import (
 // usedFile marks when a cached data set was last used.
 const usedFile = "last-used"
 
-// markUsed records that the data set in dir was used now.
 func markUsed(dir string, now time.Time) error {
 	return os.WriteFile(filepath.Join(dir, usedFile), []byte(now.UTC().Format(time.RFC3339)), 0o600)
 }

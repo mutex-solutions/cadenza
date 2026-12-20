@@ -20,7 +20,6 @@ func run(jitter float64, actions map[string][3]float64) result.Run {
 	return result.Run{Schema: result.Schema, Tier: "quick", Engines: []result.Engine{e}}
 }
 
-// runs makes n runs whose jitter walks through ±spread.
 func runs(n int, spread float64, actions map[string][3]float64) []result.Run {
 	var out []result.Run
 	for i := range n {
@@ -152,8 +151,7 @@ func TestFullTierSectionsAreShown(t *testing.T) {
 	}
 }
 
-// A slower p99 alone is reported, not failed (issue #38): five quick-tier
-// runs cannot judge the tail reliably.
+// Five quick-tier runs cannot judge the tail reliably.
 func TestP99RegressionIsReportedNotFailed(t *testing.T) {
 	tail := map[string][3]float64{"thread-view": {0.5, 0.9, 9.2}, "library": {4, 6, 7}} // p99 +8 ms only
 	r := Compare(runs(5, 0.1, normal), runs(5, 0.1, tail))
@@ -172,7 +170,7 @@ func TestP99RegressionIsReportedNotFailed(t *testing.T) {
 }
 
 // Runner drift that slows only some of the alternating pairs is not a
-// regression, even when the medians and the rank test say so (#143); a
+// regression, even when the medians and the rank test say so; a
 // slowdown in every pair still is.
 func TestDriftInSomePairsIsNotARegression(t *testing.T) {
 	base := []float64{10, 10, 10, 10, 10}

@@ -14,8 +14,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// ---- library: the owner's drafts
-
 func toDraft(x db.Draft) (*library.Draft, error) {
 	files, err := fromJSON[[]media.FileRef](x.Files)
 	if err != nil {
@@ -89,8 +87,6 @@ func (r *repo) ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]library.
 	}
 	return out, nil
 }
-
-// ---- library: deleting an artifact and what goes with it
 
 func (r *repo) RemoveArtifact(ctx context.Context, t *library.Thread, at time.Time) error {
 	n, err := r.q.DeleteThread(ctx, db.DeleteThreadParams{OwnerID: string(t.Owner), ID: t.ID})

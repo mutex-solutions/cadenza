@@ -1,6 +1,6 @@
 package sharingdomain
 
-// Delivery is what happens to a copy sent to someone (R60–R64).
+// Delivery is what happens to a copy sent to someone.
 type Delivery int
 
 // Deliveries.

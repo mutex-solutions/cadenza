@@ -9,8 +9,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Host is a share host this server publishes copies to (R25): another
-// Cadenza server in Public or Hosted mode, or this one.
+// Host is a share host this server publishes copies to: another Cadenza
+// server in Public or Hosted mode, or this one.
 type Host struct {
 	ID    string
 	Owner kernel.OwnerID
@@ -33,7 +33,7 @@ type HostChange struct {
 }
 
 // NewHost checks a host before it is added. Agents may publish there and
-// this server publishes by default (R29). An empty name is taken from the
+// this server publishes by default. An empty name is taken from the
 // address. allowLoopback permits plain http for a host on this computer.
 func NewHost(owner kernel.OwnerID, name, rawURL, key string, now time.Time, allowLoopback bool) (*Host, error) {
 	u, err := HostURL(rawURL, allowLoopback)
@@ -131,7 +131,7 @@ func loopbackHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// defaultHostName is the second-level label of the address (R89):
+// defaultHostName is the second-level label of the address:
 // cadenza.mutex.solutions is "Mutex".
 func defaultHostName(u string) string {
 	host := strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://")

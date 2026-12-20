@@ -228,8 +228,8 @@ func (s *Service) touchMachine(ctx context.Context, m *accessdomain.Machine) err
 // pairings from a private origin appear in the one-click waiting list, at
 // most listedPerSource live rows per source (an IPv4 address or IPv6 /64,
 // stored hashed), counted exactly, so one host on the network cannot push
-// the real machine off the list. Others still pair when
-// their code is typed in.
+// the real machine off the list. Others still pair when their code is typed
+// in.
 func (s *Service) PairStart(ctx context.Context, hostname string, origin PairOrigin) (PairStartOutput, error) {
 	hostname = clip(strings.TrimSpace(hostname), 64)
 	secret := kernel.NewSecret("")

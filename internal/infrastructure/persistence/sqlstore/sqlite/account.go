@@ -167,7 +167,6 @@ func (r *repo) DeleteQuota(ctx context.Context, id kernel.OwnerID) error {
 	return wrap(r.q.DeleteQuota(ctx, string(id)), "delete quota")
 }
 
-// archive exports and imports one account's rows (account.Archive).
 type archive struct{ s *Store }
 
 func (a archive) ExportRows(ctx context.Context, owner kernel.OwnerID, emit func(string, account.Row) error) error {
