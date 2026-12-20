@@ -186,7 +186,6 @@ func (s *seeder) finishArtifact(ctx context.Context, a Artifact, m *machine, out
 	return s.markArtifact(ctx, out.Thread, a.Star, a.Read)
 }
 
-// markArtifact stars an artifact and marks it read.
 func (s *seeder) markArtifact(ctx context.Context, id string, star, read bool) error {
 	if star {
 		if err := s.owner.do(ctx, request{"POST", "/artifacts/" + id + "/star", nil}, nil); err != nil {
