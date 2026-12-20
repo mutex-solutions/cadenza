@@ -1,5 +1,5 @@
 // The wire format of Cadenza LAN discovery: multicast group, probe payload
-// and announce filter. Shared by the iOS network session.
+// and announce filter.
 import Foundation
 
 enum DiscoveryWire {

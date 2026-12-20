@@ -1,11 +1,7 @@
-// Expo config plugin: keep the app running, and the user's place, when the
-// screen changes under it: rotation, folding or unfolding a foldable (the
-// inner and cover screens can have different sizes and densities), resizing
-// in split screen or desktop windows, or a display-size setting change.
-//
-// The activity handles these changes itself (React Native re-lays out from
-// useWindowDimensions) instead of Android destroying and recreating it, which
-// would reset the app to the inbox.
+// Expo config plugin: keep the app and the user's place across rotation, folding,
+// split-screen or desktop resizing and display-size changes. The activity handles
+// these itself (React Native re-lays out from useWindowDimensions); letting Android
+// recreate it would reset the app to the inbox.
 const { withAndroidManifest, withGradleProperties } = require("expo/config-plugins");
 
 const HANDLED = ["keyboard", "keyboardHidden", "orientation", "screenSize", "screenLayout", "smallestScreenSize", "density", "uiMode"];
@@ -24,10 +20,9 @@ function setLargeScreen(manifest) {
 }
 
 /**
- * setLegacyPackaging stores native libraries compressed and unpacks them at
- * install. Without it the app loads them straight from the APK, which fails
- * on x86_64 emulators running the arm64 APK through translation (the app
- * crashed at start there). It also makes the download smaller.
+ * setLegacyPackaging stores native libraries compressed and unpacks them at install.
+ * Loading them straight from the APK crashes at start on x86_64 emulators running
+ * the arm64 APK through translation.
  */
 function setLegacyPackaging(props) {
   const out = props.filter((p) => !(p.type === "property" && p.key === "expo.useLegacyPackaging"));

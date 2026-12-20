@@ -5,9 +5,7 @@ import { Link } from "../router.tsx";
 
 /**
  * The bar on top of a page of its own (Settings, the editor) and of the
- * reading view on a phone, as in the mock: "‹ Library" on the left, the
- * page's own buttons on the right, and the title in the middle once the page
- * has scrolled under the bar.
+ * reading view on a phone; the title shows once the page has scrolled under it.
  */
 export function BackBar({
   to = "/",

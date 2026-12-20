@@ -11,9 +11,8 @@ export interface Mix {
 }
 
 /**
- * The colours every scheme derives from its base: surfaces, lines and the
- * soft tints behind requests and states. Emitted as CSS color-mix() so the
- * browser follows the scheme, and computed here for the contrast check.
+ * The colours every scheme derives from its base. Emitted as CSS color-mix() so the browser follows the scheme,
+ * and computed here for the contrast check.
  */
 export const MIXES = {
   sheet2: { a: "sheet", weight: 0.94, b: "ink" },

@@ -25,7 +25,7 @@ describe("colorsFor", () => {
   });
 });
 
-describe("text contrast (plan §5.5: 4.5:1 in every scheme, tinted cards included)", () => {
+describe("text contrast (4.5:1 in every scheme, tinted cards included)", () => {
   const pairs: [Exclude<keyof Colors, "agents">, Exclude<keyof Colors, "agents">][] = [
     ["text", "bg"],
     ["text", "sheet"],
@@ -48,15 +48,14 @@ describe("text contrast (plan §5.5: 4.5:1 in every scheme, tinted cards include
   }
 });
 
-describe("mixed colours (the mock's color-mix)", () => {
+describe("mixed colours (color-mix)", () => {
   it("mixes like CSS color-mix in srgb", () => {
     expect(mix("#FFFFFF", 50, "#000000")).toBe("#808080");
     expect(mix("#111114", 100, "#E9E9EE")).toBe("#111114");
   });
 
-  it("gives the mock's computed lines and fills in dark", () => {
+  it("gives the computed lines and fills in dark", () => {
     const { colors } = colorsFor("dark", null);
-    // getComputedStyle on app-mobile.html: --line rgb(47,47,51), --sheet2 rgb(30,30,33), --sheet3 rgb(43,43,46).
     expect(colors.line).toBe("#2F2F33");
     expect(colors.sheet2).toBe("#1E1E21");
     expect(colors.surface).toBe("#2B2B2E");
@@ -69,7 +68,7 @@ describe("mixed colours (the mock's color-mix)", () => {
 });
 
 describe("agentColor", () => {
-  it("colours Claude Code, Codex and Gemini like the mock's badges", () => {
+  it("colours Claude Code, Codex and Gemini like their badges", () => {
     const { colors } = colorsFor("dark", null);
     expect(agentColor(colors, "claude-code")).toBe(colors.agents.a1);
     expect(agentColor(colors, "Codex")).toBe(colors.agents.a2);

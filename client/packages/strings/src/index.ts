@@ -1,8 +1,4 @@
-/**
- * Every sentence the apps show, keyed by screen (code guidelines §3): one
- * place to keep wording consistent with the mock, and to translate later.
- * Short, plain, sentence case; one name per thing (plan 5.5).
- */
+/** Every sentence the apps show, keyed by screen: one place to keep wording consistent and to translate later. */
 export const S = {
   app: {
     name: "Cadenza",

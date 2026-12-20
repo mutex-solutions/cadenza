@@ -1,19 +1,14 @@
-// A plain text file's first lines (.txt, .md, .log) above its card, so an
-// upload of notes reads without a download. The text is set as text, never
-// parsed as HTML.
+// A plain text file's first lines (.txt, .md, .log) above its card, so an upload of notes reads without a
+// download. The text is set as text, never parsed as HTML.
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, whenVisible } from "./dom.ts";
 import type { Ctx } from "./types.ts";
 
 /** Files larger than this only get their card. */
 const MAX_BYTES = 2 * 1024 * 1024;
-/** How much of the text is shown. */
 const MAX_CHARS = 20_000;
 
-/**
- * Whether a file reads as plain text by its name.
- * @internal Exported for its tests.
- */
+/** @internal Exported for its tests. */
 export function isTextName(name: string): boolean {
   return /\.(txt|text|md|markdown|log)$/i.test(name);
 }

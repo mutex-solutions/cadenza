@@ -1,14 +1,11 @@
-/** One message at the bottom of the screen, with Undo when the action can be taken back (plan 5.4). */
+/** One message at the bottom of the screen, with Undo when the action can be taken back. */
 export interface Toast {
   id: number;
   text: string;
   undo?: () => void;
 }
 
-/**
- * How long a message stays: longer when it offers Undo.
- * @internal Exported for its tests.
- */
+/** @internal Exported for its tests. */
 export const TOAST_MS = 3400;
 /** @internal Exported for its tests. */
 export const TOAST_UNDO_MS = 6000;

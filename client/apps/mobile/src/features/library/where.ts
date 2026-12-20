@@ -14,7 +14,7 @@ export function whereValue(w: Where | null): string {
   return w.machine ? `m:${w.source}:${w.machine}` : `src:${w.source}`;
 }
 
-/** Where's choices (R91): All, then each source (when there are several) followed by its machines. */
+/** Where's choices: All, then each source (when there are several) followed by its machines. */
 export function whereOptions(libs: SourceLibrary[]): WhereOption[] {
   const out: WhereOption[] = [{ value: "all", label: "All" }];
   const many = libs.length > 1;

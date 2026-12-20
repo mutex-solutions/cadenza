@@ -9,10 +9,8 @@ import { TermsCheck } from "./TermsCheck.tsx";
 type Legal = Output<"version">["legal"];
 
 /**
- * The emailed setup link's page on a server locked to its owner's address:
- * the link proved the address, so the owner is made without a password. It
- * asks only for what is left (the terms, when the server has them), then
- * offers a passkey.
+ * The emailed setup link's page on a server locked to its owner's address: the link proved the address, so the
+ * owner is made without a password.
  */
 export function FinishSetup({
   emailToken,

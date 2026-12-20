@@ -10,12 +10,7 @@ import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import type { ShareActions } from "./useShareRequests";
 
-/**
- * A share request (R60–R61, the mock's `.ask.share-req`), shown in a sheet
- * from its row in the library: who sent it, with their handle and server,
- * and what kind of thing; the title only after Show title, never the
- * content. Decline, Accept this time, Always accept, and Block and report.
- */
+/** A share request in a sheet: who sent what kind of thing; the title only after Show title, never the content. */
 export function ShareRequestCard(props: { item: SharedItem; sourceName?: string; actions: ShareActions; onDone?: () => void }) {
   const { colors } = useTheme();
   const { item, actions } = props;

@@ -15,11 +15,7 @@ export interface CanvasContent {
  */
 export const SAVE_AFTER_MS = 800;
 
-/**
- * A new canvas's private draft on the server (the mock's draft line):
- * each change saves after a pause with draft-save, Publish saves what is
- * left and publishes, Discard throws the draft away.
- */
+/** A new canvas's private draft on the server: saved after each pause, then published or discarded. */
 type Client = ReturnType<typeof useApp>["client"];
 
 /** What a canvas editor starts from. */

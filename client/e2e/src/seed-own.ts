@@ -3,7 +3,7 @@ import { endpoints } from "@cadenza/app-transport/api";
 import type { Owner } from "./owner.ts";
 import { ownArtifacts, type OwnKey } from "./scenario.ts";
 
-/** The owner-artifact endpoints this seed needs (step 2). */
+/** The owner-artifact endpoints this seed needs. */
 const needed = ["artifact-upload", "draft-save", "draft-publish"];
 
 /**

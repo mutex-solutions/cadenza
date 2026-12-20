@@ -27,10 +27,10 @@ export default tseslint.config(
   comments.recommended,
   {
     rules: {
-      // A lint disable says why on the same line (guidelines §7).
+      // A lint disable says why on the same line.
       "@eslint-community/eslint-comments/require-description": "error",
       "@typescript-eslint/no-explicit-any": "error",
-      // `!` needs a disable comment that says why it is safe (guidelines §3).
+      // `!` needs a disable comment that says why it is safe.
       "@typescript-eslint/no-non-null-assertion": "error",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
       "no-empty": ["error", { allowEmptyCatch: false }],

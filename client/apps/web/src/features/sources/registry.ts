@@ -1,6 +1,6 @@
 /**
- * The other servers this web app shows next to its own, each with its own
- * PKCE tokens, library store and live updates. One failing never touches another.
+ * The other servers this web app shows next to its own, each with its own PKCE tokens, library store and live
+ * updates. One failing never touches another.
  */
 import {
   addSource,
@@ -39,7 +39,6 @@ const HOME_NAME_KEY = "cadenza.source-home";
 /** The home account the list and tokens belong to: another account signing in here starts empty. */
 const ACCOUNT_KEY = "cadenza.source-account";
 
-/** SourceRegistry keeps the other sources, their tokens and their stores. */
 export class SourceRegistry {
   readonly tokens: SourceTokens;
   private readonly d: RegistryDeps;
@@ -112,11 +111,7 @@ export class SourceRegistry {
     }
   }
 
-  /**
-   * setEnabled follows the home server's web_sources. Off: no other source
-   * shows and no token for one is kept on this device. hostedOff is the home
-   * server's hosted_off: the web app never offers Cadenza Hosted then.
-   */
+  /** setEnabled follows the home server's web_sources (off keeps no other source or token here); hostedOff hides Cadenza Hosted. */
   setEnabled(on: boolean, homeMode = "", hostedOff = false): void {
     this.enabled = on;
     this.homeMode = homeMode;
@@ -133,9 +128,8 @@ export class SourceRegistry {
   }
 
   /**
-   * setAccount follows the signed-in home account. Another account than the
-   * one the list was made by starts with no sources, names or tokens: it never
-   * sees the previous account's servers or uses its sign-ins.
+   * setAccount follows the signed-in home account. Another account starts with no sources, names or tokens, so
+   * it never sees the previous account's servers or uses its sign-ins.
    */
   setAccount(account: string): void {
     if (!account) return;
@@ -183,9 +177,8 @@ export class SourceRegistry {
   }
 
   /**
-   * The home account signed out: every source's sign-in ends here (and, best
-   * effort, on the source), so a different home account never inherits them.
-   * The list stays for the same account; another one starts empty (setAccount).
+   * The home account signed out: every source's sign-in ends here (and, best effort, on the source), so a
+   * different home account never inherits them.
    */
   resetSession(): void {
     // Best effort, with each token as it is now: the tokens here are gone before any answer.
@@ -210,7 +203,6 @@ export class SourceRegistry {
     this.publish();
   }
 
-  /** start connects every signed-in source. */
   start(): void {
     this.started = true;
     if (!this.enabled) return this.publish();
@@ -218,14 +210,13 @@ export class SourceRegistry {
     this.publish();
   }
 
-  /** stop disconnects every source (the home server signed out); tokens stay. */
+  /** stop disconnects every source; tokens stay. */
   stop(): void {
     this.started = false;
     for (const id of [...this.scopes.keys()]) this.dropScope(id);
     this.publish();
   }
 
-  /** scope is a source's live parts while it is signed in. */
   scope(id: string): SourceScope | undefined {
     return this.scopes.get(id);
   }
@@ -234,10 +225,7 @@ export class SourceRegistry {
     return this.list.find((s) => s.id === id);
   }
 
-  /**
-   * follow applies the home library's search and chips to the sources shown:
-   * with one source picked, the others never get the search (review of #214).
-   */
+  /** follow applies the home library's search and chips to the shown sources only; hidden ones never get it. */
   follow(f: LibraryFilters, groupBy: GroupBy): void {
     if (this.groupBy !== groupBy) {
       this.groupBy = groupBy;

@@ -1,8 +1,4 @@
-/**
- * The sources UI loads only when this server lets its web app add others and
- * one is there (or being added): a library with one source never downloads
- * it (bundle budget).
- */
+/** The sources UI loads only when web sources are on and one is there or being added (bundle budget). */
 import { lazy, Suspense, type ComponentProps } from "react";
 import { welcomePref } from "../../app/prefs.ts";
 import { useSources } from "./useSources.ts";
@@ -42,11 +38,7 @@ export function LazyAddSourceDialog() {
   );
 }
 
-/**
- * Welcome to Cadenza: once, on a fresh start (this server has nothing yet and
- * no other server is added) when this web app can show other servers; or
- * when asked again from Settings.
- */
+/** Welcome to Cadenza: once on a fresh start when this web app can show other servers, or when asked from Settings. */
 export function LazyWelcome({ empty }: { empty: boolean }) {
   const st = useSources();
   const w = welcomePref.use();

@@ -1,6 +1,5 @@
 // Turns a resolved _cadenza._tcp service into the same announce object the
 // UDP path emits, so TypeScript validates, dedupes and expires both alike.
-// Pure, for the macOS wire tests.
 import Foundation
 
 enum BonjourAnnounce {

@@ -1,4 +1,4 @@
-// The mock's icon set (app-mobile.html `P`), as shapes for react-native-svg.
+// The app's icon set, as shapes for react-native-svg.
 // Stroke icons on a 24-unit grid; `dots` is filled.
 
 type Shape =

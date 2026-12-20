@@ -48,14 +48,13 @@ export function link(ctx: Ctx, url: unknown, text: string): HTMLElement {
   return a;
 }
 
-/** Is this value a {md, html} markdown field? */
 export function isMarkdown(v: unknown): v is { md: string; html: string } {
   return typeof v === "object" && v !== null && typeof (v as { html?: unknown }).html === "string";
 }
 
 /**
- * Markdown HTML from the server (already sanitized there) goes in as HTML.
- * Links inside it still only open web addresses, in a new tab.
+ * Markdown HTML from the server (already sanitized there) goes in as HTML. Links inside it still only open web
+ * addresses, in a new tab.
  */
 export function markdown(ctx: Ctx, v: unknown, cls = "cz-md"): HTMLElement {
   const el = h(ctx.doc, "div", { class: cls });
@@ -91,10 +90,7 @@ export function plain(v: unknown): string {
   return JSON.stringify(v);
 }
 
-/**
- * Runs `f` once the element is near the screen (IntersectionObserver), or at
- * once where there's no IntersectionObserver.
- */
+/** Runs `f` once the element is near the screen, or at once where there's no IntersectionObserver. */
 export function whenVisible(ctx: Ctx, el: Element, f: () => void): void {
   const IO = (ctx.doc.defaultView as (Window & typeof globalThis) | null)?.IntersectionObserver ?? globalThis.IntersectionObserver;
   if (typeof IO !== "function") {

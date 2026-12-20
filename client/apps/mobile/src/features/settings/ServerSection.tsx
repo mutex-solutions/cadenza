@@ -6,11 +6,7 @@ import { CellGroup } from "../../ui/CellGroup";
 import { SectionLabel } from "../../ui/SectionLabel";
 import type { ServerInfo } from "./useServerInfo";
 
-/**
- * The mock's Server section for one source: its address and version, and
- * for owners and admins of a Public server one "Server admin" row that
- * opens the web admin in the browser. The app has no admin screens.
- */
+/** One source's Server section: address, version and, for admins of a Public server, a link to the web admin. */
 export function ServerSection(props: { title: string; info: ServerInfo | null }) {
   const { serverUrl } = useApp();
   const host = new URL(serverUrl).host;

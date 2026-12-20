@@ -33,7 +33,6 @@ import { Toast } from "./src/ui/Toast";
 
 const sourceStore = createSourceStore(secureStore);
 
-/** How long a message stays at the bottom. */
 const TOAST_MS = 5000;
 
 export default function App() {
@@ -45,7 +44,6 @@ export default function App() {
 function Checked() {
   const [appearance, setAppearance] = useAppearance();
   const [look, setLook] = useLook();
-  // Text size and the style's faces apply live through the app's Text (src/ui/Text).
   const type = useMemo(
     () => ({ scale: TEXT_SIZES.find((t) => t.id === look.textSize)?.scale ?? 1, ...lookFamilies(look.style, look.font) }),
     [look.textSize, look.style, look.font],
@@ -193,7 +191,6 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
   if (list.length === 0 && !props.later && top.name !== "add-source" && top.name !== "welcome") {
     return <SignInScreen welcome onDone={addSource} onLater={props.onLater} />;
   }
-  // A pushed screen goes back with a swipe from the left edge, like the artifact.
   const swipeBack = (screen: ReactNode) =>
     props.stack.length > 1 ? (
       <View style={styles.fill}>

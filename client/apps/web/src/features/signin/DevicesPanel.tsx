@@ -8,7 +8,7 @@ import { SecurityEntries } from "./SecurityEntries.tsx";
 /** How many signed-in devices show before "Show N more". */
 const SHOWN = 6;
 
-/** Settings → Signed-in devices, with sign-out and the security log (R53, R54). */
+/** Settings → Signed-in devices, with sign-out and the security log. */
 export function DevicesPanel() {
   const { client } = useServices();
   const [list, setList] = useState<SigninDevice[] | null>(null);

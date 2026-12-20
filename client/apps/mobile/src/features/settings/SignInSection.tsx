@@ -14,12 +14,7 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 import { useLoadError } from "./settingsErrors";
 
-/**
- * Settings → Sign-in, your own (the mock's Sign-in and Signed-in devices):
- * your passkeys, the devices signed in as you with Sign out and Sign out
- * everywhere else, and the security log. Server-wide methods are in the
- * web admin.
- */
+/** Settings → Sign-in: your passkeys, signed-in devices and security log. Server-wide methods are in the web admin. */
 export function SignInSection(props: { title: string }) {
   const { colors } = useTheme();
   const { client } = useApp();

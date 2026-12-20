@@ -14,12 +14,11 @@ export function browserShelf(key: "localStorage" | "sessionStorage"): TokenShelf
   }
 }
 
-/** needsYouText is the note for a source where more needs you now. */
 function needsYouText(name: string, n: number): string {
   return `${n} ${n === 1 ? "needs" : "need"} you on ${name}`;
 }
 
-/** notifyNeedsYou says so at the bottom of the screen and, while the tab is in the background, as a notification. */
+/** notifyNeedsYou shows a toast and, while the tab is in the background, a notification. */
 export function notifyNeedsYou(toaster: Toaster, name: string, n: number): void {
   const text = needsYouText(name, n);
   toaster.show(text);

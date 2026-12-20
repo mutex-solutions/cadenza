@@ -9,12 +9,7 @@ import type { Say } from "./Notice.tsx";
 import { PendingDeviceRow } from "./PendingDeviceRow.tsx";
 import { usePendingDevices } from "./usePendingDevices.ts";
 
-/**
- * Settings → Clients (Local mode): devices waiting to connect with their
- * codes, this browser, the phones and browsers approved on this server with
- * Remove, and Connect a phone or browser. Public mode signs people in
- * instead, so the section is hidden there.
- */
+/** Settings → Clients (Local mode; Public mode signs people in): waiting devices, this browser and the approved ones. */
 export function DevicesSection({ say }: { say: Say }) {
   const { client } = useServices();
   const mine = trustedDevicePref.use();

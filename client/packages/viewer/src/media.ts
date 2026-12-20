@@ -83,8 +83,7 @@ export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
   btn.addEventListener("click", () => {
     status.textContent = "";
     // In a browser the tab opens now, while the click still counts as the user's, and goes to the file once its
-    // link is ready: a tab opened after waiting for the link is blocked as a pop-up (F-18). An app (the phone)
-    // opens links itself.
+    // link is ready: a tab opened after waiting for the link is blocked as a pop-up. The phone opens links itself.
     const tab = ctx.opts.openLink ? null : ctx.doc.defaultView?.open("about:blank", "_blank");
     if (tab) tab.opener = null;
     ctx.opts.resolveFile(f.sha256).then(
@@ -113,9 +112,8 @@ export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
 }
 
 /**
- * An agent's webpage in a locked box: sandbox="allow-scripts" without
- * allow-same-origin (no access to the app or its login), a CSP that blocks
- * all network use, and no referrer.
+ * An agent's webpage in a locked box: sandbox="allow-scripts" without allow-same-origin (no access to the app
+ * or its login), a CSP that blocks all network use, and no referrer.
  */
 export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
   const wrap = h(ctx.doc, "div", { class: "cz-frame-wrap cz-pick-area" });

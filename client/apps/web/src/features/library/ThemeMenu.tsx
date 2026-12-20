@@ -3,12 +3,7 @@ import { S } from "@cadenza/strings";
 import { MenuItem, Segmented } from "@cadenza/ui-web";
 import { setLook, useLook } from "../../theme/look.ts";
 
-/**
- * Theme, a sub-page of the library ⋯ menu (the mock's theme sheet): Appearance
- * as a segmented control, the ten colour schemes named for the current mode
- * with their swatches, and the font pairs shown in their own face. A choice
- * applies at once; the menu stays open to compare.
- */
+/** Theme, a sub-page of the library ⋯ menu. A choice applies at once; the menu stays open to compare. */
 export function ThemeMenu({ onBack }: { onBack: () => void }) {
   const look = useLook();
   const dark = document.documentElement.getAttribute("data-mode") === "dark";

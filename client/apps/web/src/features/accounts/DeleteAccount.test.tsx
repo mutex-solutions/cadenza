@@ -16,7 +16,7 @@ function open() {
   return screen.getByRole("dialog", { name: "Delete your account?" });
 }
 
-describe("Settings → Data → Delete account (F-2)", () => {
+describe("Settings → Data → Delete account", () => {
   it("is in Settings → Data for a member, never for the owner", () => {
     const { services } = makeServices({});
     const { unmount } = renderWith(<AccountData me={member} onDeleted={() => {}} />, services);

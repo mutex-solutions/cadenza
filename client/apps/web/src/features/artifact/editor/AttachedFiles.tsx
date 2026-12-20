@@ -4,10 +4,7 @@ import type { FileRef } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 
-/**
- * Files attached to a canvas (R2): Attach uploads them (photos become WebP),
- * each can be removed. They publish with the canvas, below its text.
- */
+/** Files attached to a canvas (photos become WebP); they publish with it, below its text. */
 export function AttachedFiles({
   files,
   onChange,

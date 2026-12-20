@@ -5,7 +5,7 @@ import { accessLabel, rowKind, rowNeed, rowThumb, templateLabel, type RowItem } 
 const item = (over: Partial<RowItem> = {}): RowItem => ({ ...libraryItem("a"), ...over });
 
 describe("row kind line", () => {
-  it("names the template as the mock does, with the version", () => {
+  it("names the template, with the version", () => {
     expect(rowKind(item({ template: "ui-change" }))).toBe("Before & after");
     expect(rowKind(item({ template: "ui-change", posts: 2 }))).toBe("Before & after · version 2");
     expect(rowKind(item({ template: "perf-compare" }))).toBe("Before & after, in numbers");

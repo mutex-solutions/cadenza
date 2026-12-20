@@ -4,7 +4,6 @@ import { FermataIcon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { MONO, useTheme } from "../theme";
 
-/** The library's app bar (the mock's `#lib-nav`): the fermata and Cadenza, + (add) and ⋯ (the library menu). */
 export function AppBar(props: { onAdd: () => void; onMore: () => void }) {
   const { colors } = useTheme();
   return (

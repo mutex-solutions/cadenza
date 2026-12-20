@@ -23,12 +23,7 @@ export function useMe(): { me: Me | null; error: unknown; reload: () => void } {
   return { me, error, reload };
 }
 
-/**
- * Settings → Data's export and import, under the retention choice, and
- * Delete account for everyone but the owner; onImported runs after an
- * import, so the page can reload what it replaced, onDeleted after the
- * account is gone. The server's own settings are in /admin (AdminPage).
- */
+/** Settings → Data's export and import, and Delete account for everyone but the owner. */
 export function AccountData({ me, onImported, onDeleted }: { me: Me; onImported?: () => void; onDeleted: () => void }) {
   const danger = me.role === "owner" ? undefined : <DeleteAccount me={me} onDeleted={onDeleted} />;
   return <DataSection account={me.owner_id} onImported={onImported} danger={danger} />;

@@ -4,11 +4,7 @@ import { Icon } from "@cadenza/ui-web";
 import { useKeys } from "../../app/keys.tsx";
 import { useServices } from "../../app/services.tsx";
 
-/**
- * The one search box (plan 5.1): filters as you type, on the server, over
- * titles, block names, agents, machines and repos. `/` or ctrl K puts you
- * here; esc clears it, then leaves it.
- */
+/** The library search: filters as you type, on the server. Esc clears it, then leaves it. */
 export function SearchBox({ q }: { q: string }) {
   const { library } = useServices();
   const input = useRef<HTMLInputElement>(null);

@@ -2,10 +2,7 @@ import { useEffect, useRef } from "react";
 import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "../theme";
 
-/**
- * The mock's switch (`.sw`): 51×31, a white knob that slides, the pencil when
- * on and a strong line when off. It reads as a switch with its label.
- */
+/** An on/off switch with a sliding knob, read as a switch with its label. */
 export function Switch(props: { value: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean; testID?: string }) {
   const { colors } = useTheme();
   const x = useRef(new Animated.Value(props.value ? 1 : 0)).current;

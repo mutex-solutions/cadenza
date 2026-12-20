@@ -3,10 +3,7 @@ import { MIXES, type Mix } from "./mixes.ts";
 import { DEFAULT_SCHEME, SCHEMES, type BaseColors } from "./schemes.ts";
 import { STYLES } from "./styles.ts";
 
-/**
- * The attributes on <html> that pick the look. The app sets them; the
- * stylesheet from themeCss() follows them.
- */
+/** The attributes on <html> that pick the look; the stylesheet from themeCss() follows them. */
 export const THEME_ATTRS = { scheme: "data-scheme", mode: "data-mode", font: "data-font", style: "data-style" } as const;
 
 function vars(colors: BaseColors | Readonly<Record<string, string>>): string {
@@ -20,8 +17,7 @@ function mixVar(name: string, m: Mix): string {
 }
 
 /**
- * The CSS custom properties of every scheme, mode and font pair, generated
- * from this package's data. The default scheme and pair also sit on bare
+ * The CSS custom properties of every scheme, mode and font pair. The default scheme and pair also sit on bare
  * :root, so the page is styled before the app sets any attribute.
  */
 export function themeCss(): string {
@@ -42,8 +38,8 @@ export function themeCss(): string {
     const sel = f.id === DEFAULT_FONT_PAIR ? `:root,:root[${F}="${f.id}"]` : `:root[${F}="${f.id}"]`;
     lines.push(`${sel}{--mono:${f.mono};--prose:${f.prose};}`);
   }
-  // Styles other than Terminal bring their own neutrals, accent and faces, over any scheme or font pair.
-  // Their rules come last, so they win over the scheme rules of the same specificity.
+  // Styles other than Terminal override any scheme or font pair: their rules come last, so they win over the
+  // scheme rules of the same specificity.
   const { style: Y } = THEME_ATTRS;
   for (const y of STYLES) {
     if (y.takesScheme) continue;

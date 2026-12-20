@@ -129,7 +129,7 @@ describe("full-page library", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/star")).toHaveLength(1));
   });
 
-  it("archives a row from its ⋯ menu, and Filter → Archived asks for archived ones only (F-4)", async () => {
+  it("archives a row from its ⋯ menu, and Filter → Archived asks for archived ones only", async () => {
     const { services, f } = makeServices({ ...routes, "POST /api/v1/threads/t1/status": () => ({ body: {} }) });
     renderWith(<LibraryPage />, services);
     await screen.findByRole("link", { name: /^Checkout redesign/ });

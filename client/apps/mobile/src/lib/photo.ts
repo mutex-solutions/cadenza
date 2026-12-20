@@ -9,7 +9,6 @@ export interface PickedPhoto {
   fileName?: string | null;
 }
 
-/** A converted image file on the device. */
 interface SavedImage {
   uri: string;
   width: number;

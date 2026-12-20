@@ -11,7 +11,7 @@ export interface RowMenuActions {
   star: (item: LibraryItem, on: boolean) => void;
   copyLink: (item: LibraryItem) => void;
   access: (item: LibraryItem) => void;
-  /** Share (UP-11), where the source can share. */
+  /** Share, where the source can share. */
   share?: (item: LibraryItem) => void;
   /** Rename one of your uploads or canvases. */
   rename?: (item: LibraryItem) => void;
@@ -20,11 +20,7 @@ export interface RowMenuActions {
   toast: (text: string) => void;
 }
 
-/**
- * A row's menu (long-press, the mock's quick actions): Share, Who can read,
- * Star, Copy link, Copy id, Rename (yours), Delete, each with its icon. A copy shared with you shows
- * only Copy id: it is someone else's artifact.
- */
+/** A row's menu (long-press). A copy shared with you shows only Copy id: it is someone else's artifact. */
 export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenuActions; onClose: () => void }) {
   const x = props.item;
   const shared = x?.author === "shared";

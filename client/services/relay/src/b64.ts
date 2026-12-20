@@ -14,7 +14,6 @@ export function decode(text: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** UTF-8 bytes of a string. */
 export function utf8(text: string): Uint8Array<ArrayBuffer> {
   const b = new TextEncoder().encode(text);
   const out = new Uint8Array(new ArrayBuffer(b.length));

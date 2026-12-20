@@ -1,8 +1,5 @@
-// How the web app stays signed in to the other servers it shows (MP-2): each
-// source has its own PKCE sign-in (signin/appSignIn.ts). The refresh token is
-// kept on this device so a reload stays signed in; the 15-minute access token
-// lives only in memory. Every refresh rotates the refresh token, and a
-// source's token is only ever sent to that source's own origin.
+// How the web app stays signed in to the other servers it shows. Refresh tokens are kept on this device, access
+// tokens only in memory, and a source's token is only ever sent to that source's own origin.
 import { ApiError } from "@cadenza/app-transport";
 import { needsRefresh, refreshTokens, type Tokens } from "../signin/appSignIn.ts";
 
@@ -13,7 +10,6 @@ export interface TokenShelf {
   removeItem(key: string): void;
 }
 
-/** Options for SourceTokens. */
 export interface SourceTokensOptions {
   shelf: TokenShelf;
   /** The plain fetch, without any token. */
@@ -39,7 +35,7 @@ function requestUrl(input: RequestInfo | URL): string {
   return input.url;
 }
 
-/** SourceTokens holds every source's tokens and makes each source's fetch. */
+/** Every source's tokens, and each source's fetch. */
 export class SourceTokens {
   private readonly shelf: TokenShelf;
   private readonly fetchFn: typeof fetch;
@@ -58,7 +54,7 @@ export class SourceTokens {
     this.now = o.now ?? Date.now;
   }
 
-  /** onChange calls fn with a source's id when it signs in or out there. */
+  /** Calls fn with a source's id when it signs in or out there. */
   onChange(fn: (id: string) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -76,12 +72,12 @@ export class SourceTokens {
     }
   }
 
-  /** signedIn is true while this device has a refresh token for the source. */
+  /** True while this device has a refresh token for the source. */
   signedIn(id: string): boolean {
     return !!this.refreshToken(id);
   }
 
-  /** set keeps a source's new tokens after a sign-in or a refresh. */
+  /** Keeps a source's new tokens after a sign-in or a refresh. */
   set(id: string, t: Tokens): void {
     const was = this.signedIn(id);
     this.shelf.setItem(KEY_PREFIX + id, t.refresh);
@@ -89,7 +85,7 @@ export class SourceTokens {
     if (!was) this.changed(id);
   }
 
-  /** clear forgets a source's tokens (sign out, remove, or a refused refresh). */
+  /** Forgets a source's tokens (sign out, remove, or a refused refresh). */
   clear(id: string): void {
     const was = this.signedIn(id) || this.access.has(id);
     this.access.delete(id);
@@ -102,10 +98,8 @@ export class SourceTokens {
   }
 
   /**
-   * clearAll forgets every source's tokens, e.g. when the server turns web
-   * sources off or the home account signs out: the ids given, the ones held in
-   * memory, and every token key on the shelf when it can list its keys (Web
-   * Storage), so a token for a source missing from the list never survives.
+   * Forgets every source's tokens, e.g. when the home account signs out.
+   * Also sweeps the shelf's token keys when it can list them, so a source missing from `ids` never keeps one.
    */
   clearAll(ids: readonly string[]): void {
     const all = new Set([...ids, ...this.access.keys()]);
@@ -123,7 +117,7 @@ export class SourceTokens {
     for (const id of all) this.clear(id);
   }
 
-  /** token is the source's access token now, or null. */
+  /** The source's access token now, or null. */
   token(id: string): string | null {
     const a = this.access.get(id);
     // Another tab signed out, in again, or rotated the shared refresh token: this access token is someone else's past.
@@ -134,7 +128,7 @@ export class SourceTokens {
     return a?.token ?? null;
   }
 
-  /** fresh refreshes the source's access token when it is missing or about to expire. */
+  /** Refreshes the source's access token when it is missing or about to expire. */
   private async fresh(id: string, origin: string): Promise<void> {
     const refresh = this.refreshToken(id);
     if (!refresh) return;
@@ -160,10 +154,7 @@ export class SourceTokens {
     await p;
   }
 
-  /**
-   * fetchFor is the fetch for one source's API client: it refreshes the
-   * token when needed and adds it only to requests for that source's origin.
-   */
+  /** The fetch for one source's API client: it adds the token, refreshed when needed, only for that source's origin. */
   fetchFor(id: string, apiUrl: string): typeof fetch {
     const origin = originOf(apiUrl);
     return (async (input: RequestInfo | URL, init?: RequestInit) => {

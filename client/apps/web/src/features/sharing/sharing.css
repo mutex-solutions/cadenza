@@ -1,4 +1,4 @@
-/* Share requests at the top of the library: compact pencil cards, as in the mock's share request. */
+/* Share requests at the top of the library: compact pencil cards. */
 .share-reqs {
   margin: 1rem 0 0.25rem;
 }
@@ -127,7 +127,7 @@
   margin: 0;
 }
 
-/* Share: where the copy lives, said plainly (round 1 #33, #38). */
+/* Share: where the copy lives, said plainly. */
 .cz-where {
   margin: 0;
   color: var(--muted);

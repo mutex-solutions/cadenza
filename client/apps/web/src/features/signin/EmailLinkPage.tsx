@@ -5,8 +5,8 @@ import { useServices } from "../../app/services.tsx";
 import { takeReturn } from "./returnPath.ts";
 
 /**
- * /signin/email#token=…: finishes an emailed link in this browser. The token
- * is in the fragment, so it never reaches a server log; it is used once.
+ * /signin/email#token=…: finishes an emailed link. The token is in the fragment, so it never reaches a server
+ * log; it is used once.
  */
 export function EmailLinkPage({ onDone, go = (u) => location.assign(u) }: { onDone: () => void; go?: (url: string) => void }) {
   const { client } = useServices();

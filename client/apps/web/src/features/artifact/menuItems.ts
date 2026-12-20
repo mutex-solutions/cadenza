@@ -1,7 +1,6 @@
 import { S } from "@cadenza/strings";
 import type { MenuItem } from "./ui/Menu.tsx";
 
-/** The dialogs the artifact ⋯ menu opens. */
 export type DialogName = "comment" | "share" | "who" | "rename" | "delete" | "export" | "save-copy";
 
 export interface MenuState {
@@ -9,7 +8,6 @@ export interface MenuState {
   own: boolean;
   kind?: string;
   unpublished?: boolean;
-  /** Starred in the library. */
   starred?: boolean;
   /** The "Who can read this" line, e.g. "Only you". */
   access?: string;
@@ -31,12 +29,7 @@ export interface MenuActions {
   toggleArchived: () => void;
 }
 
-/**
- * The artifact ⋯ menu (plan §5.4, §5.5: it is about the artifact only).
- * Comment is here, never a default button (R33); your own artifacts add
- * Edit, Rename, Unpublish and Delete. Archive (Restore when archived) is for
- * everything in your library that isn't shared with you.
- */
+/** The artifact ⋯ menu, about the artifact only; Comment lives here, never as a default button. */
 export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
   const items: (MenuItem | false)[] = [
     !s.own && { label: "Comment", hint: "c", onSelect: () => a.open("comment") },

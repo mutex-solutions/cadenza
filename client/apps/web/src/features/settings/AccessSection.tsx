@@ -11,7 +11,7 @@ import {
 import type { Say } from "./Notice.tsx";
 import { PermissionsDialog } from "./PermissionsDialog.tsx";
 
-/** Settings → Access: the four levels (R6), and what stays readable after narrowing (R69). */
+/** Settings → Access: the four levels, and what stays readable after narrowing. */
 export function AccessSection({ store, state, say }: { store: SettingsStore; state: SettingsState; say: Say }) {
   const [note, setNote] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<"all" | "kept" | null>(null);

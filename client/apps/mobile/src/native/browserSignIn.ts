@@ -10,12 +10,11 @@ const crypto = {
 };
 
 /**
- * Signs in to a source in the browser (R43, R51): the server's own page
- * (passkey, email link, SSO) comes back to the app with a one-time code,
- * which the app redeems with its PKCE verifier. Resolves null when the
- * person closes the browser. The page is on the address people know (the
- * hosted service's web host, where its passkeys live); the code is redeemed
- * at its API.
+ * Signs in to a source in the browser: the server's own page (passkey, email
+ * link, SSO) comes back to the app with a one-time code, which the app redeems
+ * with its PKCE verifier. Resolves null when the person closes the browser.
+ * The page is on the address people know (the hosted service's web host, where
+ * its passkeys live); the code is redeemed at its API.
  */
 export async function signInInBrowser(origin: string): Promise<SourceToken | null> {
   const pkce = await createPkce(crypto);

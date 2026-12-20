@@ -20,26 +20,20 @@ export interface LibraryState {
 
 export interface LibraryStoreOptions {
   client: Client;
-  /** Rows per page. Default 50 (plan 5.1). */
+  /** Rows per page. Default 50. */
   pageSize?: number;
   /** Typing in search and bursts of changes are fetched once after this delay. Default 150 ms. */
   debounceMs?: number;
   groupBy?: GroupBy;
 }
 
-/** The most rows one refresh asks for: the server's page limit. */
 const MAX_LIMIT = 200;
 
 function asApiError(e: unknown): ApiError {
   return e instanceof ApiError ? e : new ApiError("network", e instanceof Error ? e.message : String(e), 0);
 }
 
-/**
- * The library as the screens see it: pages from the server,
- * filters and search on the server, counts that cover everything, and a
- * refresh when the live stream says something changed. The full page and
- * the sidebar share one store, so they always agree.
- */
+/** One server's library; the full page and the sidebar share one store, so they always agree. */
 export class LibraryStore {
   private state: LibraryState;
   private readonly listeners = new Set<(s: LibraryState) => void>();

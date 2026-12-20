@@ -16,7 +16,7 @@ describe("markdown preview", () => {
     expect(inlineSpans("")).toEqual([]);
   });
 
-  it("reads links, keeping only web and mail addresses (F-8)", () => {
+  it("reads links, keeping only web and mail addresses", () => {
     expect(inlineSpans("See [docs](https://mutex.solutions).")).toEqual([
       { text: "See " },
       { text: "docs", href: "https://mutex.solutions" },

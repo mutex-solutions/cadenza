@@ -15,11 +15,7 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { Switch } from "../../ui/Switch";
 import { useLoadError } from "./settingsErrors";
 
-/**
- * Settings → Notifications for one source, one section (UP-9): this phone on
- * or off, a test, and the delivery log on request; NotificationPrefs follows
- * with which kinds notify, Private titles and Quiet hours.
- */
+/** Settings → Notifications for one source: this phone on or off, a test, and the delivery log. */
 export function NotificationsSection(props: { title: string }) {
   const { colors } = useTheme();
   const { client, devices: ids } = useApp();

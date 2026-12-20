@@ -14,7 +14,6 @@ export interface Session {
   readonly repo: string;
 }
 
-/** The result of one CLI command. */
 export interface CliResult {
   readonly code: number;
   readonly stdout: string;
@@ -83,7 +82,7 @@ export class Machine {
   }
 
   private env(session?: Session): NodeJS.ProcessEnv {
-    // Agents read JSON (round 1: people get readable output by default).
+    // The CLI prints readable output by default; agents read JSON.
     const env: NodeJS.ProcessEnv = {
       PATH: process.env.PATH,
       HOME: this.dir,

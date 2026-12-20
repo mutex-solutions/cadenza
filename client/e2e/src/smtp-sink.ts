@@ -1,6 +1,5 @@
 import { createServer, type Server } from "node:net";
 
-/** One email the server sent. */
 interface SentMail {
   readonly to: string[];
   readonly data: string;

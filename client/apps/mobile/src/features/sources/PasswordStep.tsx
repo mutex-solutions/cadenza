@@ -4,7 +4,7 @@ import { Field } from "../../ui/Field";
 import { CardButton } from "../artifact/CardButton";
 import { StepScreen } from "./StepScreen";
 
-/** Sign in with a password: a server still on its v0.1 owner password (R48), behind "Use a password instead". */
+/** Sign in with a password: a server still on its v0.1 owner password, behind "Use a password instead". */
 export function PasswordStep(props: {
   host: string;
   busy: boolean;

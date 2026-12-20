@@ -50,7 +50,6 @@ export function stableKey(file: string): string {
   return file.startsWith("assets/") ? file.replace(BUILD_HASH, "$1") : file;
 }
 
-/** The attributes of every tag with this name in html. */
 function tags(html: string, name: string): Record<string, string>[] {
   const out: Record<string, string>[] = [];
   for (const tag of html.matchAll(new RegExp(`<${name}\\b([^>]*)>`, "gi"))) {
@@ -133,11 +132,8 @@ export async function measureDist(dist: string, pages: string[] = [APP_PAGE]): P
 const HASHED_REF = /-[A-Za-z0-9_-]{8}(\.(?:m?js|css))/g;
 
 /**
- * The file with the build hashes in the names it refers to replaced by a
- * fixed placeholder of the same length. A large chunk imports a dozen others
- * by hashed name, so when any of them changes, its Brotli size moves by a few
- * hundred bytes with no change of its own; measured without them, a chunk's
- * size changes only when its own code does.
+ * The file with the hashed names it refers to replaced by a fixed placeholder, so a chunk's Brotli size moves
+ * only when its own code does, not when a chunk it imports changes.
  * @internal Exported for its tests.
  */
 export function withoutHashedRefs(data: Buffer): Buffer {
@@ -146,12 +142,7 @@ export function withoutHashedRefs(data: Buffer): Buffer {
   return out === text ? data : Buffer.from(out, "latin1");
 }
 
-/**
- * A file's size as the server sends it, give or take the hashes it refers to
- * (withoutHashedRefs): the copy the build wrote when the file names no hashed
- * file (same settings, and it saves compressing twice), else compressed here.
- * Fonts are compressed already and sent as they are.
- */
+/** A file's size as the server sends it, ignoring the hashes it refers to (withoutHashedRefs). */
 async function compressedSize(path: string, data: Buffer, ext: string, compress: typeof gzip) {
   if (FONTS.has(extname(path))) return data.length;
   const stable = withoutHashedRefs(data);

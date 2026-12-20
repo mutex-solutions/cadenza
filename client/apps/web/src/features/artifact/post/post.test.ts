@@ -48,7 +48,7 @@ describe("spots and markers", () => {
     expect(safeHtml('<p><a href="https://x">x</a></p>')).toBe('<p><a href="https://x" target="_blank" rel="noopener noreferrer">x</a></p>');
   });
 
-  it("keeps only what Markdown makes, whatever another server sends (review of #214)", () => {
+  it("keeps only what Markdown makes, whatever another server sends", () => {
     const out = safeHtml(
       '<p onclick="x()" style="position:fixed">hi <b>bold</b></p><script>alert(1)</script><style>*{}</style>' +
         '<form action="https://evil"><input type="password" name="p"><button>Sign in</button></form>' +

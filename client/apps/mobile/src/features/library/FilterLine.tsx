@@ -14,11 +14,7 @@ import { Chip } from "../../ui/Chip";
 import { FermataIcon, Icon } from "../../ui/Icon";
 import { MONO, useTheme } from "../../theme";
 
-/**
- * The filter line (R91): Needs you · ★ · Filter ▾, one row that never wraps,
- * and while filtering the line that says what is shown, each filter with ×,
- * and Clear (plan §5.1).
- */
+/** The filter line (Needs you · ★ · Filter ▾, never wrapping) and, while filtering, what is shown with Clear. */
 export function FilterLine(props: {
   filter: LibraryFilter;
   needsYou: number;

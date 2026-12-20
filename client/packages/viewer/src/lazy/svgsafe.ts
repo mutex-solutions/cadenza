@@ -1,8 +1,7 @@
-// Mermaid's "strict" mode sanitizes its SVG, but a label can still carry an
-// <img> (or an SVG <image>, or a CSS url()) that loads from another server:
-// a tracking pixel in an agent's diagram. The web app's CSP blocks it; the
-// phone's WebView and other embedders may not, so the renderer drops every
-// external reference itself (QA S-9). data: URLs stay; they load nothing.
+// Mermaid's "strict" mode sanitizes its SVG, but a label can still carry an <img> (or an SVG <image>, or a CSS
+// url()) that loads from another server: a tracking pixel in an agent's diagram. The web app's CSP blocks it; the
+// phone's WebView and other embedders may not, so the renderer drops every external reference itself. data: URLs
+// stay; they load nothing.
 
 const URL_ATTRS = ["src", "href", "xlink:href", "srcset", "poster", "background"];
 
@@ -14,8 +13,7 @@ const EXTERNAL_CSS_URL = /url\(\s*(?!['"]?\s*(?:#|data:))[^)]*\)/gi;
 /** Removes references to anything outside the SVG itself. */
 export function stripExternal(root: Element): void {
   for (const el of Array.from(root.querySelectorAll("*"))) {
-    // Scripts, frames and <link> never get here: mermaid's strict mode
-    // (DOMPurify) removed them.
+    // Scripts, frames and <link> never get here: mermaid's strict mode (DOMPurify) removed them.
     const tag = el.localName.toLowerCase();
     for (const name of URL_ATTRS) {
       const v = el.getAttribute(name);

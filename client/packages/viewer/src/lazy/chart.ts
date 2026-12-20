@@ -19,9 +19,8 @@ function offlineLoader() {
 }
 
 /**
- * The spec without `usermeta`: vega-embed reads `usermeta.embedOptions` and
- * lets them override the options below (actions menu, eval), so an agent's
- * spec never gets to set them (M14).
+ * The spec without `usermeta`: vega-embed lets `usermeta.embedOptions` override the options below (actions menu,
+ * eval), so an agent's spec never gets to set them.
  */
 function withoutUsermeta(spec: unknown): unknown {
   if (!spec || typeof spec !== "object" || Array.isArray(spec) || !("usermeta" in spec)) return spec;
@@ -32,14 +31,11 @@ function withoutUsermeta(spec: unknown): unknown {
 /** Keys that make a Vega-Lite spec a composition, which can't be sized to its container. */
 const COMPOSED = ["facet", "repeat", "concat", "hconcat", "vconcat"];
 
-/** The default chart height in pixels when a spec doesn't set one. */
 const DEFAULT_HEIGHT = 180;
 
 /**
- * A single-view Vega-Lite spec that sets no width fills the post's width,
- * and gets a moderate height: Vega-Lite's own defaults draw a few ordinal
- * points about 60 px wide and 300 px tall. Vega specs (marks) and
- * compositions keep their own sizing.
+ * A single-view Vega-Lite spec with no width fills the post's width and gets a moderate height: Vega-Lite's own
+ * defaults draw a few ordinal points about 60 px wide and 300 px tall.
  * @internal Exported for its tests.
  */
 export function sizedToContainer(spec: unknown): unknown {
@@ -54,10 +50,7 @@ export function sizedToContainer(spec: unknown): unknown {
 }
 
 /**
- * The app's chart look (U-20): monochrome marks in the page's ink, quiet axes
- * and grid in its line and muted colours, the page's font. Read from the
- * viewer's CSS variables, so a chart follows the theme; without them it keeps
- * neutral greys.
+ * The app's chart look, read from the viewer's CSS variables so a chart follows the theme.
  * @internal Exported for its tests.
  */
 export function themedConfig(el: HTMLElement): Record<string, unknown> {
@@ -101,15 +94,13 @@ export function themedConfig(el: HTMLElement): Record<string, unknown> {
 
 export async function renderChart(el: HTMLElement, spec: unknown): Promise<void> {
   await embed(el, sizedToContainer(withoutUsermeta(spec)) as Parameters<typeof embed>[1], {
-    // No eval: expressions run through vega's interpreter, so charts work under a
-    // CSP without 'unsafe-eval' (the Android WebView). With ast: true, vega-embed
-    // uses its own bundled expressionInterpreter (vega-interpreter) as `expr`.
+    // No eval: with ast: true, vega-embed runs expressions through its bundled vega-interpreter, so charts work
+    // under a CSP without 'unsafe-eval' (the Android WebView).
     ast: true,
     actions: false,
     renderer: "svg",
     loader: offlineLoader(),
-    // The page's own background shows through: the dark theme's grey card
-    // looks like a hole in a dark page.
+    // The page's own background shows through: the dark theme's grey card looks like a hole in a dark page.
     config: themedConfig(el),
   });
 }

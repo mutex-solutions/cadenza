@@ -15,10 +15,8 @@ export interface ConfirmProps {
 }
 
 /**
- * A dialog that asks before a final action, keeping the error if the action
- * fails. While the action runs it can't be dismissed (Cancel, Esc, × and a
- * click outside do nothing): closing would hide an action that still
- * finishes, and let another one start beside it.
+ * A dialog that asks before a final action. While the action runs it can't be dismissed: closing would hide an
+ * action that still finishes, and let another one start beside it.
  */
 export function Confirm({ title, children, confirmLabel, cancelLabel = "Cancel", danger, onConfirm, onClose }: ConfirmProps) {
   const [busy, setBusy] = useState(false);

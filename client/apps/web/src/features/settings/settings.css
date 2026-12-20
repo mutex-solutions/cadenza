@@ -1,4 +1,4 @@
-/* Settings: one 645px column of labelled groups of cells, as in the mock (app-web.html renderSettings). Sizes in rem. */
+/* Settings: one 645px column of labelled groups of cells. Sizes in rem. */
 .set {
   max-width: 48.75rem;
   margin: 0 auto;
@@ -265,7 +265,6 @@ button.set-cell {
   color: var(--bad);
   font-weight: 600;
 }
-/* The pairing code, big and centred like the mock's code boxes. */
 .set-code {
   height: 3.25rem;
   font: 600 1.375rem/1 var(--mono);
@@ -278,7 +277,7 @@ button.set-cell {
   color: var(--text2);
 }
 
-/* Access levels: one list of radio rows, a check on the chosen one (mock .radios.lvl). */
+/* Access levels: one list of radio rows, a check on the chosen one. */
 .set-radios {
   margin: 0;
   padding: 0;
@@ -504,7 +503,6 @@ label.set-cell {
   margin-top: -0.25rem;
 }
 
-/* ---- Style, Colours and Font pickers (the mock's .skins / .skin-b) ---- */
 .skins {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
@@ -571,7 +569,7 @@ label.set-cell {
   text-align: left;
   cursor: pointer;
 }
-/* A whole row that opens something keeps the cell's padding (round 1: "vm2" touched the edge). */
+/* A whole row that opens something keeps the cell's padding. */
 .set-cell.set-open {
   padding: 0.625rem 1rem;
 }
@@ -588,7 +586,7 @@ label.set-cell {
   font-weight: 600;
 }
 
-/* Connect a phone: QR code beside the server's addresses (round 1 #19). */
+/* Connect a phone: QR code beside the server's addresses. */
 .set-addresses {
   display: grid;
   grid-template-columns: 160px minmax(0, 1fr);
@@ -636,7 +634,7 @@ label.set-cell {
   }
 }
 
-/* Settings scopes: This browser, then This server (round 1). */
+/* Settings scopes: This browser, then This server. */
 .set-scope {
   margin-top: 2rem;
   padding-bottom: 0.5rem;

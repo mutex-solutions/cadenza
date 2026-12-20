@@ -19,9 +19,8 @@ export interface MenuProps {
 }
 
 /**
- * A button that drops a menu down under itself (plan 5.2: menus drop down,
- * never leaving the screen); on a phone it opens as a sheet from the bottom. Arrow keys move, a letter runs the item that
- * shows it, Esc closes and returns focus to the button.
+ * A button that drops a menu down under itself, or a sheet from the bottom on a phone. A letter runs the item
+ * that shows it; Esc closes and returns focus to the button.
  */
 export function Menu({ label, button, children, buttonClass, open: openProp, onOpenChange, title, tabIndex }: MenuProps) {
   const [own, setOwn] = useState(false);
@@ -123,7 +122,6 @@ export interface MenuItemProps {
   /** Smaller words under the label. */
   hint?: string;
   danger?: boolean;
-  /** A small icon before the label, as the mock's menus have. */
   icon?: ReactNode;
 }
 

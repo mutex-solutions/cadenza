@@ -1,4 +1,4 @@
-/* The library, full page and sidebar (plan 5.1, the mock's Terminal style). */
+/* The library, full page and sidebar (Terminal style). */
 .lib-page {
   min-height: 100vh;
   display: flex;
@@ -64,7 +64,6 @@
   color: var(--ink);
 }
 
-/* Search and Group by. */
 .find-row {
   display: flex;
   gap: 0.375rem;
@@ -171,7 +170,6 @@
   color: inherit;
 }
 
-/* What is shown while filtering. */
 .lt-sub {
   min-height: 1.25rem;
   margin: 0.25rem 0 0.5rem;
@@ -192,7 +190,6 @@
   margin-left: 0.75rem;
 }
 
-/* Headings and rows. */
 .lsec {
   margin-top: 1.5rem;
 }
@@ -406,7 +403,7 @@
 .sidebar .grp-btn {
   height: 2.25rem;
 }
-/* The theme menu (the mock's theme sheet): swatches and "Aa" before each name, Appearance as a segmented row. */
+/* The theme menu: swatches and "Aa" before each name, Appearance as a segmented row. */
 .swatch {
   display: inline-flex;
   gap: 2px;
@@ -455,7 +452,6 @@
   box-shadow: 0 8px 20px rgb(0 0 0 / 18%);
 }
 
-/* A row's text column and thumbnail (the mock's .rtx and .thumb). */
 .rtx {
   display: flex;
   flex-direction: column;
@@ -533,7 +529,6 @@
   color: var(--text2);
   letter-spacing: 0.02em;
 }
-/* Who can read your own artifact, and the public globe (the mock's .acc, .pub, .pubm). */
 .acc,
 .pub,
 .pubm {
@@ -563,8 +558,7 @@
   font-size: 0.8125rem;
 }
 
-/* A row eases in when it first appears (the mock's .enter / .arrive); rows already shown keep their place and don't
-   move again, since React keeps them by id (W-051). */
+/* A row eases in when it first appears; rows already shown don't move again, since React keeps them by id. */
 @media (prefers-reduced-motion: no-preference) {
   .lib-list:not(.compact) .lrow {
     animation: lrow-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -577,7 +571,7 @@
   }
 }
 
-/* Key hints only where there is a keyboard (the mock's .fine-only). */
+/* Key hints only where there is a keyboard. */
 @media not ((hover: hover) and (pointer: fine)) {
   .kh {
     display: none;
@@ -605,7 +599,6 @@
   }
 }
 
-/* A machine's heading says whether it is online (the mock's dot and green "online"). */
 .mdot {
   display: inline-block;
   width: 0.4375rem;
@@ -626,13 +619,12 @@
   content: "· ";
 }
 
-/* F-9. The "## " before a machine is the Terminal style's (the mock's [data-skin="terminal"] .mach h2::before);
-   other styles and the tight sidebar leave it out. */
+/* The "## " before a machine is the Terminal style's; other styles and the tight sidebar leave it out. */
 :root[data-style]:not([data-style="terminal"]) .mach .fold::before,
 .compact .mach .fold::before {
   content: none;
 }
-/* The sidebar's headings stay on one line, the note ("offline · 6 sessions") cut short, as the mock's pinned list. */
+/* The sidebar's headings stay on one line, the note ("offline · 6 sessions") cut short. */
 .compact .mach,
 .compact .mach .fold {
   flex-wrap: nowrap;

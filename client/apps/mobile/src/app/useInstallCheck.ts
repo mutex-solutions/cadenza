@@ -1,9 +1,8 @@
-/** Runs the fresh-install wipe before anything reads the secure store. */
 import { useEffect, useState } from "react";
 import { forgetEarlierInstall, type InstallMarker } from "../lib/freshInstall";
 import type { SecureStoreLike } from "../lib/session";
 
-/** False until the check is done; the app shows nothing until then. */
+/** Runs the fresh-install wipe before anything reads the secure store; false until it is done. */
 export function useInstallCheck(store: SecureStoreLike, marker: InstallMarker): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {

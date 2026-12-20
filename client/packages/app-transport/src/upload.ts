@@ -23,8 +23,7 @@ export function base64Bytes(b64: string): Uint8Array {
 }
 
 /**
- * A Blob's bytes. React Native's Blob has no arrayBuffer(), so there it is
- * read as a data: URL and decoded.
+ * A Blob's bytes; React Native's Blob has no arrayBuffer(), so there it goes through a data: URL.
  * @internal Exported for its tests.
  */
 export async function blobBytes(blob: Blob): Promise<ArrayBuffer> {
@@ -39,8 +38,7 @@ export async function blobBytes(blob: Blob): Promise<ArrayBuffer> {
 }
 
 /**
- * Lowercase hex SHA-256 of some bytes, using the platform's SubtleCrypto when
- * it has one and plain JavaScript when it doesn't (plain-HTTP pages, some phones).
+ * Lowercase hex SHA-256, in plain JavaScript where SubtleCrypto is missing (plain-HTTP pages, some phones).
  * @internal Exported for its tests.
  */
 export async function sha256Hex(
@@ -57,7 +55,6 @@ export async function sha256Hex(
   return hex;
 }
 
-/** One file to upload. */
 export interface UploadItem {
   data: Blob;
   name: string;
@@ -82,11 +79,7 @@ export async function fileRef(data: Blob, name: string, type: string): Promise<F
   return { sha256: await sha256Hex(data), size: data.size, type, name };
 }
 
-/**
- * Stores files: hashes them, asks the server which are new, PUTs only those to
- * their signed links with exactly the headers given, and returns the FileRefs
- * to send with an answer or reply. Files the server already has are skipped.
- */
+/** Uploads the files the server doesn't have yet and returns their FileRefs; PUTs carry exactly the signed headers. */
 export async function uploadFiles(client: Client, items: UploadItem[], opts: UploadOptions = {}): Promise<FileRef[]> {
   if (items.length === 0) return [];
   const doFetch = opts.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));

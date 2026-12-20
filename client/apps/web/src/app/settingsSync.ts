@@ -1,9 +1,6 @@
 /**
- * Settings sync for this browser: when it's on, this browser's appearance
- * (style, scheme, font, light or dark, text size) is kept on its server with
- * the newest value of each setting winning, so every browser and phone that
- * syncs looks the same. Sign-ins never sync. The choice and the stamps stay
- * on this browser.
+ * Settings sync for this browser: when on, its appearance is kept on its server, the newest value of each setting
+ * winning. Sign-ins never sync; the choice and the stamps stay on this browser.
  */
 import { useSyncExternalStore } from "react";
 import type { Client } from "@cadenza/app-transport";
@@ -38,7 +35,6 @@ const changed = () => {
   for (const f of listeners) f();
 };
 
-/** This browser's appearance as synced values. */
 function appearanceValues(): Values {
   const l = currentLook();
   return { appearance: l.appearance, scheme: l.scheme, font: l.font, style: l.style, textSize: textSizePref.get() };
@@ -114,7 +110,6 @@ export function startSettingsSync(client: Client): () => void {
   };
 }
 
-/** setSyncChoice turns sync on or off for this browser. */
 export function setSyncChoice(next: SyncChoice) {
   choice = next;
   save(CHOICE, JSON.stringify(next));

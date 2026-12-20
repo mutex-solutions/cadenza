@@ -21,7 +21,7 @@ const MODES = [
   { value: "preview", label: "Preview" },
 ] as const;
 
-/** The toolbar's Markdown buttons (the mock's `.edbar`): what each puts around the selection or at the line's start. */
+/** The toolbar's Markdown buttons: what each puts around the selection or at the line's start. */
 const TOOLS: { label: string; mark: string; edit: (e: Edit) => Edit }[] = [
   { label: "Heading", mark: "H", edit: (e) => prefixLine(e, "## ") },
   { label: "Bold", mark: "B", edit: (e) => wrapSelection(e, "**", "**", "bold") },
@@ -31,11 +31,7 @@ const TOOLS: { label: string; mark: string; edit: (e: Edit) => Edit }[] = [
   { label: "Code", mark: "</>", edit: (e) => wrapSelection(e, "`", "`", "code") },
 ];
 
-/**
- * New canvas (the mock's canvas editor): a title, Markdown with Write and
- * Preview, a toolbar for headings, lists and files, and a private draft
- * saved as you type. Publish makes it version 1 and opens it.
- */
+/** New canvas: Markdown with Write and Preview, and a private draft saved as you type. Publish makes it version 1. */
 export function CanvasScreen(props: { artifactId?: string; draftId?: string } = {}) {
   const { colors } = useTheme();
   const { client, sourceId } = useApp();

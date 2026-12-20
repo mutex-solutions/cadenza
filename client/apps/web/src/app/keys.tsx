@@ -27,11 +27,7 @@ function insidePopup(t: EventTarget | null): boolean {
   return t instanceof Element && !!t.closest('[role="dialog"], [role="menu"], dialog[open]');
 }
 
-/**
- * One keydown listener for the whole app. Screens register
- * handlers by key-list id; the newest registration wins, so the screen in
- * front gets the key first.
- */
+/** One keydown listener for the whole app; the newest registration wins, so the screen in front gets the key first. */
 export function KeyProvider({ children }: { children: ReactNode }) {
   const stack = useRef<{ current: KeyHandlers }[]>([]);
   const registry = useRef<Registry>({

@@ -9,7 +9,6 @@ export function draftsChanged(): void {
   for (const f of listeners) f();
 }
 
-/** Changes whenever drafts change; useDrafts lists it as a dependency. */
 export function useDraftsVersion(): number {
   return useSyncExternalStore(
     (f) => {

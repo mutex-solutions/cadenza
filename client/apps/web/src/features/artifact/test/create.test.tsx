@@ -127,7 +127,7 @@ describe("uploads", () => {
   });
 });
 
-describe("the upload dialog's title (F-6)", () => {
+describe("the upload dialog's title", () => {
   it("says how the upload went", () => {
     expect(uploadDialogTitle(2, 2, false, false)).toBe("Uploading 2 files");
     expect(uploadDialogTitle(1, 1, true, false)).toBe("Uploaded 1 file");

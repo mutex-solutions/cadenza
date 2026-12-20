@@ -1,8 +1,4 @@
-/**
- * Which Settings sections a person sees for one source (v0.2.7 filtered
- * Settings): only what this user, server and mode can use, so no section
- * shows up empty. Both apps read it.
- */
+/** Which Settings sections a person sees for one source, so no section shows up empty. */
 import type { Capabilities } from "../sources/capabilities.ts";
 
 /** The sections Settings may show for one source. */
@@ -19,11 +15,7 @@ export interface VisibleSettings {
   serverAdmin: boolean;
 }
 
-/**
- * visibleSettings decides the sections from the server's capabilities and
- * your role on it. Unknown capabilities (an older server) keep a section,
- * as it showed before.
- */
+/** The sections for a server's capabilities and your role; unknown capabilities (an older server) keep a section. */
 export function visibleSettings(caps: Capabilities, role: string | undefined): VisibleSettings {
   const publicMode = caps.mode === "public";
   return {

@@ -18,10 +18,8 @@ import { QuotaDialog } from "./QuotaDialog.tsx";
 import { useServices } from "../../app/services.tsx";
 
 /**
- * One user, opened from Admin → Users (a sheet on a phone): who they are,
- * their usage, and what I may do: change the role, disable or enable, delete.
- * The rules for disabling and deleting are the same: an admin acts on
- * members, only the owner on admins, and nobody on the owner or themselves.
+ * One user, opened from Admin → Users. An admin acts on members, only the owner
+ * on admins, and nobody on the owner or themselves.
  */
 export function UserSheet({
   me,

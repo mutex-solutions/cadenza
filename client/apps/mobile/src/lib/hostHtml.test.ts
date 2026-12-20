@@ -65,7 +65,7 @@ describe("hostStyles", () => {
     expect(css).toContain("--cz-surface:#1E1E21");
     expect(css).not.toMatch(/0b0f14|0f141b/i);
   });
-  it("letters each block like the mock ([A] Summary) and reads at 17/27", () => {
+  it("letters each block ([A] Summary) and reads at 17/27", () => {
     const css = hostStyles(c, "dark");
     expect(css).toContain("counter(blk,upper-alpha)");
     expect(css).toContain("17px/27px");

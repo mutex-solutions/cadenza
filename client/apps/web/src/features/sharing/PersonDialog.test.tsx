@@ -4,7 +4,7 @@ import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { mai, sent } from "./fixtures.ts";
 import { PersonDialog } from "./PersonDialog.tsx";
 
-describe("PersonDialog (the mock's person sheet)", () => {
+describe("PersonDialog (the person sheet)", () => {
   it("lists what you sent and takes one or all back with the shared endpoints", async () => {
     const page = {
       person: mai,

@@ -1,4 +1,4 @@
-/** The Filter ▾ menu's choices: Who, Where and Also (R91). They apply at once and the menu stays open. */
+/** The Filter ▾ menu's choices, split out so they load when the menu first opens. */
 import { ALSO_OPTIONS, NO_FILTERS, toggleAlso, WHO_OPTIONS, type LibraryState } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { MenuItem } from "@cadenza/ui-web";

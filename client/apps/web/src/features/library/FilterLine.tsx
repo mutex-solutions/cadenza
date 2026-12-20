@@ -7,9 +7,8 @@ import { useServices } from "../../app/services.tsx";
 import { FilterMenu } from "./FilterMenu.tsx";
 
 /**
- * The one filter line (R91): Needs you · ★ · Filter ▾. It never wraps; the
- * chips show their counts over the whole library, and a chip with nothing
- * behind it stays hidden unless it is on.
+ * The filter line: Needs you · ★ · Filter ▾. Chips count over the whole library;
+ * a chip with nothing behind it stays hidden unless it is on.
  */
 export function FilterLine({ state, compact }: { state: LibraryState; compact: boolean }) {
   const { library } = useServices();

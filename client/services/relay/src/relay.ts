@@ -50,17 +50,12 @@ async function handles(req: Request, d: Deps): Promise<Response> {
     return answer(400, { error: "server must be the server's relay id" });
   const iat = Math.floor(d.now() / 1000);
   const handle = await seal(d.key, { p: platform, t: body.token, s: body.server, iat, exp: iat + HANDLE_TTL_SECONDS });
-  // Escaping or multi-byte tokens can seal past what push accepts; never
-  // issue a handle the push parser would refuse.
+  // Escaping or multi-byte tokens can seal past what push accepts; never issue a handle push would refuse.
   if (handle.length > MAX_HANDLE) return answer(400, { error: "token is too long" });
   return answer(200, { handle });
 }
 
-/**
- * Reads at most limit bytes from req. It checks Content-Length first and
- * cancels an oversized stream instead of buffering the whole body, so an
- * unauthenticated caller cannot make the relay read a huge push.
- */
+/** Reads at most limit bytes, cancelling an oversized body so an unauthenticated caller can't make the relay read it. */
 async function boundedBody(req: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | null> {
   const declared = req.headers.get("content-length");
   if (declared !== null) {
@@ -112,8 +107,7 @@ async function push(req: Request, d: Deps): Promise<Response> {
   if (sealed.exp <= now) return answer(410, { error: "handle expired" });
   const send = d.send[sealed.p];
   if (!send) return answer(400, { error: "platform not served" });
-  // Per phone, not per handle: anyone can seal the same token again, under
-  // as many made-up server keys as they like, for a fresh handle (T11).
+  // Per phone, not per handle: anyone can reseal the same token under made-up server keys for a fresh handle.
   for (const key of [`s:${server}`, `t:${await phoneKey(sealed)}`]) {
     if (!(await d.pushLimit.limit({ key })).success) return answer(429, { error: "rate limited" });
   }

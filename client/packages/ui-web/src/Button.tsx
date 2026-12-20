@@ -9,14 +9,12 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   small?: boolean;
   /** As wide as its column (sign-in, sheets). */
   block?: boolean;
-  /** An icon before the words. */
   icon?: ReactNode;
   /** While the action runs: the button reads as busy and ignores clicks, without looking disabled. */
   busy?: boolean;
   className?: string;
 }
 
-/** The app's button, with the mock's sizes: 46px high, 10px corners. */
 export function Button({ variant = "sec", small, block, icon, busy, className, children, type = "button", onClick, ...rest }: ButtonProps) {
   const link = variant === "link" || variant === "link-danger";
   const cls = link

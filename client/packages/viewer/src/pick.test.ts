@@ -219,7 +219,6 @@ describe("setMarkers", () => {
     expect(onMarkerClick).toHaveBeenCalledWith("r1");
     expect(onMarkerClick).toHaveBeenCalledWith("r4");
 
-    // Setting markers again replaces them.
     v.setMarkers([{ id: "x", label: "1", spot: { attachment: 0, block: "risks" } }]);
     expect(el.querySelectorAll(".cz-marker")).toHaveLength(1);
     expect(el.querySelectorAll(".cz-pin-rect, .cz-chips")).toHaveLength(0);

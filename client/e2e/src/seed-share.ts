@@ -2,7 +2,7 @@ import type { Owner } from "./owner.ts";
 import { signInOwner } from "./owner.ts";
 import { startServer, type RunningServer } from "./server.ts";
 
-/** The mock's share host: where public copies of your artifacts live. */
+/** The share host: where public copies of your artifacts live. */
 const shareHostName = "Mutex share";
 
 /** A share host the scenario uses, with its server (stopped with the worker's). */
@@ -14,7 +14,7 @@ export interface SeededHost {
 }
 
 /**
- * Seeds sharing as the mock has it: a second server on this computer as the
+ * Seeds sharing: a second server on this computer as the
  * share host (a host key made there, added here), and a public copy of the
  * canvas u1 that is one version behind, so Share shows Update copy.
  */

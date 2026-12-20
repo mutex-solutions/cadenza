@@ -8,11 +8,7 @@ import { Html } from "../post/Html.tsx";
 import { inReadingPane } from "../keys.ts";
 import type { Notify } from "../notify.ts";
 
-/**
- * A question from the agent (plan §5.4): pick one of its choices (1–9), add
- * an optional note, Send. The message after sending has Undo, which takes the
- * answer back while the agent hasn't picked it up.
- */
+/** A question from the agent; Undo takes the answer back while the agent hasn't picked it up. */
 function readDraft(key: string): { choice: string | null; note: string } {
   try {
     const raw = JSON.parse(sessionStorage.getItem(key) ?? "null") as { choice?: unknown; note?: unknown } | null;
@@ -33,7 +29,7 @@ function writeDraft(key: string, choice: string | null, note: string): void {
 
 export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: string; keys: boolean; notify: Notify }) {
   const { client } = useServices();
-  // A half-written answer survives a reload (S-18): kept in this tab until it's sent.
+  // A half-written answer survives a reload: kept in this tab until it's sent.
   const key = `cadenza.answer.${q.id}`;
   const [choice, setChoiceState] = useState<string | null>(() => readDraft(key).choice);
   const [note, setNoteState] = useState(() => readDraft(key).note);
@@ -60,7 +56,7 @@ export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: st
     });
   });
 
-  // A reload while the answer is on its way would drop it without a word (F-12): the browser asks first.
+  // A reload while the answer is on its way would drop it without a word: the browser asks first.
   const sending = send.busy;
   useEffect(() => {
     if (!sending) return;

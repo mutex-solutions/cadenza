@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { Dialog } from "./ui/Dialog.tsx";
 
-/** Rename one of your artifacts (R5). Agents see the new name the next time they open it. */
+/** Rename one of your artifacts. Agents see the new name the next time they open it. */
 export function RenameDialog({
   title,
   onClose,

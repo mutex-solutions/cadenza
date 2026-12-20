@@ -1,4 +1,3 @@
-/** The table block. */
 import { h, plain } from "../dom.ts";
 import type { Ctx } from "../types.ts";
 import { arr, type Obj } from "./values.ts";

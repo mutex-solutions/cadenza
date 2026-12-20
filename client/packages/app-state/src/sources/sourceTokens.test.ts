@@ -141,7 +141,7 @@ describe("SourceTokens", () => {
     expect(s.data.size).toBe(0);
   });
 
-  it("clearAll also sweeps token keys for sources it wasn't told about (review of #214)", () => {
+  it("clearAll also sweeps token keys for sources it wasn't told about", () => {
     const data = new Map<string, string>([
       ["cadenza.source-token.orphan.example", "r"],
       ["cadenza.sources", "[]"],
@@ -160,7 +160,7 @@ describe("SourceTokens", () => {
     expect([...data.keys()]).toEqual(["cadenza.sources"]);
   });
 
-  it("drops an access token once another tab changes the refresh token it came with (review of #214)", () => {
+  it("drops an access token once another tab changes the refresh token it came with", () => {
     const s = shelf();
     const t = new SourceTokens({ shelf: s, fetch: net().fetch });
     t.set("a", { access: "old-access", refresh: "r1", expiresAt: 9e12 });

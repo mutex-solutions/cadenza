@@ -1,8 +1,6 @@
 /**
- * A small Markdown reader for the canvas editor's Preview tab: headings,
- * lists, quotes, code blocks and paragraphs, with bold, italic, code and
- * links inside. It makes plain data, never HTML, so nothing typed can run. The
- * published canvas is rendered by the server.
+ * A small Markdown reader for the canvas editor's Preview tab.
+ * It makes plain data, never HTML, so nothing typed can run.
  */
 
 /** A run of text inside a block. */

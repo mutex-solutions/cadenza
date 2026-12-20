@@ -1,11 +1,11 @@
-/** One access level (R6): what agents can read without asking. */
+/** One access level: what agents can read without asking. */
 export interface AccessLevel {
   n: number;
   title: string;
   help: string;
 }
 
-/** The four access levels, in order, with the mock's wording. */
+/** The four access levels, in order. */
 export const ACCESS_LEVELS: readonly AccessLevel[] = [
   { n: 1, title: "Own work", help: "Only what that session made, and its thread after /clear." },
   { n: 2, title: "Same machine", help: "Everything agents made on that machine. They can already read its files." },
@@ -26,10 +26,7 @@ export function levelChangedMessage(n: number): string {
   return `Agents read without asking: ${levelTitle(n)}`;
 }
 
-/**
- * After narrowing the level, the note that some artifacts stay readable
- * through permissions you gave (R69); null when widening or when none do.
- */
+/** After narrowing the level, the note that some artifacts stay readable through permissions you gave. */
 export function narrowingNote(was: number, now: number, stillReadable: number): string | null {
   if (now >= was || stillReadable <= 0) return null;
   const what = stillReadable === 1 ? "artifact is" : "artifacts are";

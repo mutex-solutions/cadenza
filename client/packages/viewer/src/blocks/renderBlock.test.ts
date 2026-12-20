@@ -16,7 +16,7 @@ describe("renderBlock", () => {
     expect(renderBlock(ctx(), slot("toString", 1)).className).toBe("cz-source");
   });
 
-  it("draws ui-change's metrics strip and diff (MP-8, template slots from #229)", () => {
+  it("draws ui-change's metrics strip and diff", () => {
     const m = renderBlock(ctx(), slot("metrics", [{ label: "LCP", before: 2.4, value: 1.2, unit: "s", good: "down" }]));
     expect(m.className).toContain("cz-metrics");
     expect(m.textContent).toContain("LCP");

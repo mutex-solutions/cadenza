@@ -8,7 +8,6 @@ describe("Button", () => {
     const onPress = jest.fn();
     await render(<Button title="Save" kind="primary" onPress={onPress} />);
     const btn = screen.getByRole("button", { name: "Save" });
-    // Idle, it doesn't mention busy at all (QA F7: Sign in read "busy" while idle).
     expect(btn.props.accessibilityState).toEqual({ disabled: false });
     await fireEvent.press(btn);
     expect(onPress).toHaveBeenCalledTimes(1);
@@ -28,7 +27,7 @@ describe("Button", () => {
     await fireEvent.press(screen.getByTestId("b"));
     expect(onPress).not.toHaveBeenCalled();
   });
-  it.each(["light", "dark"] as const)("primary is ink with the mock's text on ink in %s, never the accent", (scheme) => {
+  it.each(["light", "dark"] as const)("primary is ink with text on ink in %s, never the accent", (scheme) => {
     const { colors } = colorsFor(scheme, null);
     expect(buttonColors(colors, scheme, "primary", false)).toEqual({ bg: colors.ink, fg: colors.onInk });
     expect(buttonColors(colors, scheme, "primary", false).bg).not.toBe(colors.accent);

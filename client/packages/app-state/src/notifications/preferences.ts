@@ -1,10 +1,7 @@
-/**
- * Settings → Notifications: which kinds notify, private titles and
- * quiet hours, as the server keeps them, and the words the apps show for them.
- */
+/** Settings → Notifications: kinds, private titles and quiet hours, and the words the apps show for them. */
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 
-/** The switches for kinds of notification, in the order Settings shows them (the mock's wording). */
+/** The switches for kinds of notification, in the order Settings shows them. */
 export const KIND_SWITCHES = [
   { key: "question", label: "When an agent asks a question" },
   { key: "review", label: "When an agent wants your OK" },
@@ -39,7 +36,7 @@ export function withQuietHours(s: NotificationSettings, on: boolean, timeZone: s
   return { ...s, quiet: { ...s.quiet, on, tz: on && timeZone ? timeZone : s.quiet.tz } };
 }
 
-/** The toast after a switch changes, as in the mock. */
+/** The toast after a switch changes. */
 export function settingsToast(before: NotificationSettings, after: NotificationSettings): string {
   if (before.private_titles !== after.private_titles) return after.private_titles ? "Private titles on" : "Titles show on the lock screen";
   if (before.quiet.on !== after.quiet.on)

@@ -7,7 +7,7 @@ import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { whereOptions, whereValue } from "./where";
 
-/** Filter ▾ on the phone: Who, Where (a source or one of its machines) and Also, as a sheet (R91). */
+/** Filter ▾ on the phone: Who, Where (a source or one of its machines) and Also, as a sheet. */
 export function FilterSheet(props: {
   visible: boolean;
   filter: LibraryFilter;

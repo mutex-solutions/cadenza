@@ -1,7 +1,5 @@
-// Where a server's host name points: this device, the local network,
-// Tailscale, or the internet. One rule for typed addresses (plain http is
-// allowed off the internet) and for servers found on the network (only
-// local hosts are believed), so the two can never disagree.
+// Where a server's host name points. One rule for typed addresses and for servers found on the network,
+// so the two can never disagree.
 
 /** Where a host is: this device, the local network (private, link-local or .local), Tailscale, or the internet. */
 type HostPlace = "loopback" | "lan" | "tailscale" | "public";

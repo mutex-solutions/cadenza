@@ -12,7 +12,7 @@ function focusSidebar(): void {
 }
 
 /**
- * Keys that work on every screen (plan 5.6): ? keys, `,` Settings, ctrl Z
+ * Keys that work on every screen: ? keys, `,` Settings, ctrl Z
  * undo, shift L sidebar on/off, l to the sidebar, and while reading: j k
  * next or previous artifact, * star, esc back to the library.
  */

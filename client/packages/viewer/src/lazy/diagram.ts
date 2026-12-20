@@ -11,8 +11,8 @@ export async function renderDiagram(el: HTMLElement, source: string, id: string)
     ready = true;
   }
   const { svg } = await mermaid.render(id, source);
-  // securityLevel "strict" makes mermaid sanitize its SVG output; labels can
-  // still point at other servers, which stripExternal drops.
+  // securityLevel "strict" makes mermaid sanitize its SVG output; labels can still point at other servers, which
+  // stripExternal drops.
   el.innerHTML = svg;
   stripExternal(el);
 }

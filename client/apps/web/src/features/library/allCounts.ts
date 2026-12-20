@@ -9,9 +9,8 @@ export interface AllCounts {
 }
 
 /**
- * This server's counts plus each other source's that is shown (all, or the
- * one picked), so the title and the result line count the whole library,
- * not only this server's part (QA F13). Undefined until this server answers.
+ * This server's counts plus each shown source's, so the title and the result line count the whole library.
+ * Undefined until this server answers.
  * @internal Exported for its tests.
  */
 export function combineCounts(home: AllCounts | undefined, st: SourcesState): AllCounts | undefined {

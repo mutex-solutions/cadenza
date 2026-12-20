@@ -12,11 +12,7 @@ import { SearchBox } from "./SearchBox.tsx";
 import { useLibrary } from "./useLibrary.ts";
 import { LazySourceBands as SourceBands, LazySourceList as SourceList } from "../sources/lazy.tsx";
 
-/**
- * The one sidebar beside an artifact (plan 5.2): compact one-line rows, the
- * same search and filters as the full page. Its header is the sidebar icon
- * and "Library N" (what needs you), which opens the full-page library.
- */
+/** The sidebar beside an artifact: compact rows with the same search and filters as the full page. */
 export function Sidebar({ currentId, currentSource }: { currentId?: string; currentSource?: string }) {
   const state = useLibrary();
   const need = state.counts?.needs_you ?? 0;

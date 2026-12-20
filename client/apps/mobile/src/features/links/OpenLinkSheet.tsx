@@ -5,7 +5,7 @@ import { MONO, useTheme } from "../../theme";
 import { Sheet } from "../../ui/Sheet";
 import { CardButton } from "../artifact/CardButton";
 
-/** + → Open a link (R46): paste a Cadenza link someone sent you. */
+/** + → Open a link: paste a Cadenza link someone sent you. */
 export function OpenLinkSheet(props: { visible: boolean; message: string; onOpen: (text: string) => void; onClose: () => void }) {
   const { colors } = useTheme();
   const [text, setText] = useState("");

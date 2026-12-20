@@ -9,7 +9,7 @@ import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 
 /**
- * The file name the mock shows: the title as a slug, ".cadenza".
+ * The exported file's name: the title as a slug, ".cadenza".
  * @internal Exported for its tests.
  */
 export function cadenzaFileName(title: string): string {
@@ -22,11 +22,7 @@ export function cadenzaFileName(title: string): string {
   return `${slug}.cadenza`;
 }
 
-/**
- * ⋯ → Export as a file (the mock's `exportFileSheet`): one signed,
- * read-only .cadenza file of the latest version, sent any way you like
- * through the phone's share sheet.
- */
+/** ⋯ → Export as a file: one signed, read-only .cadenza file of the latest version, through the share sheet. */
 export function ExportSheet(props: { id: string | null; title: string; onClose: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();

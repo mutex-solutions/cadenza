@@ -13,11 +13,7 @@ function modeLabel(mode: DiscoveredServer["mode"]): string {
   return mode === "local" ? "Local" : "Public";
 }
 
-/**
- * "Found on this network" on Connect your server: Cadenza servers heard over
- * UDP multicast, one card each with its name, Local or Public, and address.
- * Tapping one connects to it.
- */
+/** "Found on this network": Cadenza servers heard over UDP multicast; tapping one connects to it. */
 export function FoundOnNetwork(props: {
   servers: DiscoveredServer[];
   scanning: boolean;
@@ -49,7 +45,6 @@ export function FoundOnNetwork(props: {
       );
     }
     if (!props.onRetry) return null;
-    // Nothing found: say why it happens and where the address is, and offer to look again (round 1 #20).
     return (
       <View style={styles.wrap}>
         <Text accessibilityLiveRegion="polite" style={[styles.label, { color: colors.muted }]}>

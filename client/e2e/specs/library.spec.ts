@@ -1,6 +1,6 @@
 import { expect, guideCase } from "../src/fixtures.ts";
 
-// Test guide group "Library" (design/test-guide.html).
+// Test guide group "Library".
 
 guideCase("lib-land", "Landing on the web", ["library"], async ({ app }) => {
   await app.gotoLibrary();

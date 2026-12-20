@@ -1,10 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-/**
- * Small settings kept on this device: whether the sidebar is shown, single-key
- * shortcuts on or off (Settings → Keyboard), and Group by. Each re-renders
- * its readers when it changes.
- */
+/** Small settings kept on this device; each re-renders its readers when it changes. */
 export interface Pref<T> {
   get(): T;
   set(v: T): void;
@@ -52,7 +48,7 @@ function makePref<T extends string | boolean>(key: string, fallback: T, valid: (
 
 const bool = (raw: string) => raw === "1" || raw === "0";
 
-/** The sidebar beside an artifact: on by default on the web (plan 5.2). */
+/** The sidebar beside an artifact: on by default on the web. */
 export const sidebarPref = makePref<boolean>("cadenza.sidebar", true, bool);
 
 /** Single-key shortcuts (WCAG 2.1.4); Settings → Keyboard turns them off. */
@@ -79,7 +75,6 @@ export function applyTextSize(size = textSizePref.get(), root: HTMLElement = doc
   else root.dataset.textSize = size;
 }
 
-/** Group by in the library. */
 export const groupByPref = makePref<"machine" | "author" | "none">("cadenza.groupBy", "machine", (r) =>
   ["machine", "author", "none"].includes(r),
 );

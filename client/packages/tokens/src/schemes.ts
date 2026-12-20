@@ -1,8 +1,4 @@
-/**
- * The ten Terminal colour schemes, each in light and dark. A
- * scheme sets a few base colours; the rest (lines, tints, surfaces) are mixed
- * from them by mixes.ts, the same way for every scheme.
- */
+/** The ten Terminal colour schemes, each in light and dark; mixes.ts derives the rest from their base colours. */
 
 /** The base colours every scheme sets, in #RRGGBB. */
 export interface BaseColors {
@@ -46,8 +42,7 @@ export type SchemeId =
 
 export const DEFAULT_SCHEME: SchemeId = "cadenza";
 
-// Values follow the mock (design/app-web.html); a few accents are a shade
-// darker or lighter than the upstream palette so text passes 4.5:1.
+// A few accents are a shade darker or lighter than the upstream palette so text passes 4.5:1.
 export const SCHEMES: readonly Scheme[] = [
   {
     id: "cadenza",
@@ -441,7 +436,7 @@ export const SCHEMES: readonly Scheme[] = [
   },
 ];
 
-/** The scheme with this id, or the default for an unknown one (e.g. an old saved value). */
+/** The scheme with this id, or the default for an unknown one. */
 export function schemeById(id: string | null | undefined): Scheme {
   return SCHEMES.find((s) => s.id === id) ?? (SCHEMES[0] as Scheme);
 }

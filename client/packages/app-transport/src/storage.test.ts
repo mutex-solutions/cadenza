@@ -16,7 +16,6 @@ describe("storage", () => {
     const s = indexedDBStorage("test-db");
     await s.set("x", { n: 1 });
     expect(await s.get("x")).toEqual({ n: 1 });
-    // A second instance sees the same data.
     expect(await indexedDBStorage("test-db").get("x")).toEqual({ n: 1 });
     await s.delete("x");
     expect(await s.get("x")).toBeUndefined();

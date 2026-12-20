@@ -58,10 +58,7 @@ function cleanName(raw: unknown): string {
   return Array.from(trimmed).slice(0, MAX_NAME_LENGTH).join("").trim();
 }
 
-/**
- * Checks a server URL from an announce: http or https, a local-network host,
- * and no userinfo. Returns the trimmed address and its host, or null.
- */
+/** An announce's server URL if it is http or https, on a local-network host, with no userinfo; else null. */
 function parseServerUrl(raw: unknown): { url: string; host: string } | null {
   if (typeof raw !== "string") return null;
   const url = raw.trim();
@@ -83,11 +80,9 @@ function parseServerUrl(raw: unknown): { url: string; host: string } | null {
 }
 
 /**
- * Turns one announce from the wire (an object or a JSON string) into a server
- * suggestion, or null when it is not a valid Cadenza announce. URL validation
- * keeps a hostile announce from placing a public host, non-http URL or
- * userinfo in the address field; the display name strips control and bidi
- * override characters and is capped at 128 characters.
+ * Turns one announce (an object or a JSON string) into a server suggestion, or
+ * null. A hostile announce can't place a public host, non-http URL or userinfo
+ * in the address, nor control or bidi-override characters in the name.
  */
 export function parseAnnounce(raw: unknown): DiscoveredServer | null {
   let value: unknown = raw;

@@ -1,7 +1,7 @@
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { Dialog } from "./ui/Dialog.tsx";
 
-/** Delete one of your artifacts (R5): it goes for you, and every agent's access to it goes. */
+/** Delete one of your artifacts: it goes for you, and every agent's access to it goes. */
 export function DeleteDialog({ title, onClose, onDelete }: { title: string; onClose: () => void; onDelete: () => Promise<void> }) {
   const del = useAction(onDelete);
   return (

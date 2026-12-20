@@ -6,9 +6,8 @@ const SourceArtifact = lazy(() => import("./SourceArtifact.tsx"));
 const SourceCallback = lazy(() => import("./SourceCallback.tsx"));
 
 /**
- * Other sources' screens: an artifact on one (/sources/<source>/a/<id>), and the
- * page their sign-in comes back to. That page is not public: it shows only once
- * this server's own sign-in and web_sources are known (review of #214).
+ * Other sources' screens: an artifact on one, and the page their sign-in comes back to. That page shows only once
+ * this server's own sign-in and web_sources are known.
  */
 export const sourcesRoutes: FeatureRoutes = {
   routes: [

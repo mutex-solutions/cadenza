@@ -3,7 +3,7 @@ import { Keyboard, Platform } from "react-native";
 
 /**
  * How tall the on-screen keyboard is, 0 when it's down. A bottom sheet sits
- * above it by this much: a Modal doesn't resize for the keyboard (QA F4).
+ * above it by this much: a Modal doesn't resize for the keyboard.
  * iOS says before the keyboard moves, Android only after.
  */
 export function useKeyboardHeight(): number {

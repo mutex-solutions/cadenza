@@ -17,10 +17,7 @@ import { ShareSheet } from "./ShareSheet";
 import { ExportSheet } from "../fileshare/ExportSheet";
 import { SaveCopySheet } from "../fileshare/SaveCopySheet";
 
-/**
- * The artifact's bar: back to the library (or the sidebar icon on a Fold or
- * tablet, with the needs-you count) and ⋯, the menu about this artifact.
- */
+/** The artifact's bar: back to the library (or the sidebar icon on a Fold or tablet) and ⋯. */
 export function ArtifactBar(props: {
   view: ThreadView | undefined;
   onBack: () => void;

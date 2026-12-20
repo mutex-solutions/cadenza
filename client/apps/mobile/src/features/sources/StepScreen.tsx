@@ -5,10 +5,7 @@ import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { MONO, useTheme } from "../../theme";
 import { ScreenBar } from "../settings/ScreenBar";
 
-/**
- * One step of connecting a server: the screen bar with Back and the step's
- * name, then a column no wider than a form, that scrolls above the keyboard.
- */
+/** One step of connecting a server: the bar with Back, then a form-wide column that scrolls above the keyboard. */
 export function StepScreen(props: { title: string; onBack: () => void; note?: string; children: ReactNode }) {
   const { colors } = useTheme();
   return (

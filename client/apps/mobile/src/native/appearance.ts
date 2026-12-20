@@ -26,11 +26,7 @@ export function useAppearance(): [Appearance, (a: Appearance) => void] {
   return [value, set];
 }
 
-/**
- * The chosen Style, colour scheme and font pair, kept on this phone; setting
- * part of it keeps the rest. Fonts and text size apply live through the
- * app's Text (src/ui/Text).
- */
+/** The chosen Style, colour scheme and font pair, kept on this phone; setting part of it keeps the rest. */
 export function useLook(): [LookPrefs, (l: Partial<LookPrefs>) => void] {
   const [value, setValue] = useState<LookPrefs>(DEFAULT_LOOK);
   useEffect(() => {

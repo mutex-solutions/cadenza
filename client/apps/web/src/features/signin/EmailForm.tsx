@@ -16,8 +16,8 @@ interface Sent {
 }
 
 /**
- * "Email me a code": the email has a 6-digit code for this screen and a link
- * for this browser. The answer never says whether the account exists.
+ * "Email me a code": a code for this screen and a link for this browser. The answer never says whether the
+ * account exists.
  */
 export function EmailForm({
   returnTo,

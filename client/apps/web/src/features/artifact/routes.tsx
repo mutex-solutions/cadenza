@@ -19,11 +19,7 @@ const NewCanvasScreen = lazy(() =>
   })),
 );
 
-/**
- * The artifact feature's screens: `/a/<id>` reads one, `/a/<id>/edit` edits
- * your canvas, `/new` starts one and `/new/<draft>` goes back to its draft.
- * Old thread links (/t/<id>) lead to /a/<id>.
- */
+/** The artifact screens: `/a/<id>`, `/a/<id>/edit`, `/new` and `/new/<draft>`; old `/t/<id>` links redirect. */
 export const artifactRoutes: FeatureRoutes = {
   routes: [
     { name: "artifact", pattern: "/a/:id", frame: "sidebar", component: ArtifactScreen },

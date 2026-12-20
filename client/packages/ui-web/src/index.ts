@@ -1,8 +1,8 @@
 /**
  * @packageDocumentation
- * Web building blocks the web app composes, with the design mock's values:
- * buttons, fields, selects, segmented controls, switches, menus, dialogs
- * (sheets on a phone), toasts, icons, error text, and the useAction hook. React, no app logic.
+ * Web building blocks the web app composes: buttons, fields, selects,
+ * segmented controls, switches, menus, dialogs (sheets on a phone), toasts,
+ * icons, error text, and the useAction hook. React, no app logic.
  */
 export { AuthPage } from "./AuthPage.tsx";
 export { Button } from "./Button.tsx";

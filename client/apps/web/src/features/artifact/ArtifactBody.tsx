@@ -6,10 +6,7 @@ import { PostCard } from "./post/PostCard.tsx";
 
 const noViewer = () => {};
 
-/**
- * The artifact itself: one version at a time, the latest first, with
- * version tabs when there are several. `[` and `]` step through them.
- */
+/** The artifact, one version at a time, latest first; `[` and `]` step through the versions. */
 export function ArtifactBody({
   posts,
   replies,
@@ -58,11 +55,7 @@ export function ArtifactBody({
   );
 }
 
-/**
- * The version tabs, above the question and the body: the latest first
- * chosen. With many versions the strip scrolls sideways and keeps the chosen
- * one in view.
- */
+/** The version tabs, latest first; with many versions the strip scrolls and keeps the chosen one in view. */
 export function RoundTabs({ posts, round, onRound }: { posts: PostView[]; round: number; onRound: (i: number) => void }) {
   const tabs = useRef<HTMLDivElement>(null);
   useEffect(() => {

@@ -14,10 +14,8 @@ import { SheetItem } from "../../ui/SheetItem";
 import { cadenzaFileName } from "./ExportSheet";
 
 /**
- * ⋯ → Save a copy (the mock's `saveCopySheet`): a frozen copy you own, on
- * this source or another one you're signed in to. It is the same path as a
- * .cadenza file (as on the web): export it here, upload it there, open it
- * there; it won't follow changes to the original.
+ * ⋯ → Save a copy: a frozen copy you own, here or on another signed-in source. It goes through a .cadenza file, as on
+ * the web, so it won't follow changes to the original.
  */
 export function SaveCopySheet(props: { from: { source: string; id: string; title: string } | null; onClose: () => void }) {
   const { colors } = useTheme();

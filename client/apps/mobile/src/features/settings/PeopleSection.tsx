@@ -21,11 +21,7 @@ const WHO = [
   { value: "nobody", title: "Nobody", help: "No one can send to you." },
 ] as const;
 
-/**
- * Settings → People (the mock's `peopleSettings`): who can send to you, the
- * people you always accept (each opens what you sent each other), and the
- * blocked list with Unblock.
- */
+/** Settings → People: who can send to you, the people you always accept, and the blocked list. */
 export function PeopleSection(props: { title: string }) {
   const { client } = useApp();
   const { toast } = useShell();
@@ -109,10 +105,7 @@ export function PeopleSection(props: { title: string }) {
   );
 }
 
-/**
- * One person (the mock's `personSheet`): what you sent them, each with
- * Remove and Remove from all; what they sent you; Always accept; Block.
- */
+/** One person: what you sent each other, Always accept and Block. */
 function PersonSheet(props: { person: Person | null; onClose: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();

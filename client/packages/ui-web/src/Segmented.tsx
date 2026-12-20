@@ -15,10 +15,7 @@ export interface SegmentedProps<T extends string> {
   disabled?: boolean;
 }
 
-/**
- * One choice of a few, side by side (Text size, Appearance, Server mode). A
- * radio group: arrow keys move and choose, Tab enters on the chosen one.
- */
+/** One choice of a few, side by side: a radio group where arrow keys move and choose, Tab enters on the chosen one. */
 export function Segmented<T extends string>({ label, options, value, onChange, small, disabled }: SegmentedProps<T>) {
   const box = useRef<HTMLDivElement>(null);
   const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {

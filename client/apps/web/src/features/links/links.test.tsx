@@ -29,7 +29,7 @@ describe("resolveLink", () => {
 });
 
 describe("Open a link", () => {
-  it("offers Accept for a /s link sent to you that waits for your OK (#217)", async () => {
+  it("offers Accept for a /s link sent to you that waits for your OK", async () => {
     const { services, f } = makeServices({
       "GET /api/v1/links/resolve": () => ({
         body: { state: "pending", kind: "share", host: "c.example.com", id: "x", url: "u", share_id: "sh_1", title: "Plan" },
@@ -48,7 +48,7 @@ describe("Open a link", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     await waitFor(() => expect(location.pathname).toBe("/a/t_1"));
   });
-  it("explains what it can't open, in the mock's words", async () => {
+  it("explains what it can't open, in plain words", async () => {
     const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("other_host", "artifact", "other.io") });
     renderWith(<OpenLinkPage initial="https://other.io/a/t_1" />, services);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));

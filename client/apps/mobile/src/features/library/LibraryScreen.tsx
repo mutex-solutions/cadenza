@@ -46,10 +46,7 @@ export interface LibraryScreenProps {
   };
 }
 
-/**
- * The library (plan §5.1): every source merged, the filter line, share
- * requests waiting for an answer, pull to refresh, long-press for a row's menu.
- */
+/** The library: every source merged, with filters, share requests, pull to refresh and a row menu on long-press. */
 export function LibraryScreen(props: LibraryScreenProps) {
   const { colors } = useTheme();
   const { sources, toast } = useShell();
@@ -135,11 +132,10 @@ export function LibraryScreen(props: LibraryScreenProps) {
               onChange={setFilter}
               onOpenFilter={() => setSheet("filter")}
             />
-            {/* An unreachable source says so once: in the empty state, or the quiet line below (UP-16). */}
+            {/* An unreachable source says so once: in the empty state, or the quiet line below. */}
             {state.error && !offline.length && empty.tone !== "offline" ? (
               <Text style={[styles.note, { color: colors.danger }]}>{state.error}</Text>
             ) : null}
-            {/* Offline with saved rows still shown: one quiet line (an empty library says it instead). */}
             {offline.length && view.rows.length ? (
               <Text testID="offline-line" style={[styles.note, { color: colors.muted }]}>
                 Can&apos;t reach {offline.length === 1 && offline[0] ? offline[0].source.name : "some sources"}. Showing what was saved.
@@ -232,8 +228,7 @@ const styles = StyleSheet.create({
 });
 
 /**
- * New rows ease in where they belong instead of the list jumping (the mock's
- * `.row.enter`): the next layout change animates when rows arrive.
+ * New rows ease in instead of the list jumping: the next layout change animates when rows arrive.
  * @internal Exported for its tests.
  */
 export function useEaseIn(ids: readonly string[]): void {

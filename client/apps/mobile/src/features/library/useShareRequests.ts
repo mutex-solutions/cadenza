@@ -13,17 +13,13 @@ interface PendingShare {
 
 /** What a request card can do on its source. */
 export interface ShareActions {
-  /** The request's title, shown only when asked (R60). */
+  /** The request's title, shown only when asked. */
   title: (id: string) => Promise<string>;
-  /** Answers a request, then says what happened with Undo (R61). */
+  /** Answers a request, then says what happened with Undo. */
   decide: (item: SharedItem, decision: string, shownTitle?: string) => Promise<void>;
 }
 
-/**
- * The share requests on every signed-in source (R60–R62): loaded with the
- * library, again on pull and on each share event. Requests never push;
- * this is the quiet list.
- */
+/** The share requests on every signed-in source, loaded with the library, on pull and on each share event. */
 export function useShareRequests() {
   const { sources, toast } = useShell();
   const conns = useMemo(() => sources.conns ?? {}, [sources.conns]);

@@ -1,8 +1,4 @@
-/**
- * The rules behind the web's /admin area: which sections it has on this
- * server, and the words for each user row (status, last active, usage) and
- * the server settings. Admins see counts and sizes, never content (R66).
- */
+/** The rules and words behind the web's /admin area; admins see counts and sizes, never content. */
 import type { Account, AccountQuotaInput } from "@cadenza/app-transport/api";
 import { megabytes } from "./accounts.ts";
 
@@ -22,11 +18,7 @@ const ALL: readonly AdminSection[] = [
   { key: "server", label: "Server", hint: "Mode, version and sign-up" },
 ];
 
-/**
- * The sections /admin shows. Local mode has no invites (only your network
- * reaches the server); sign-in methods and SSO can still be set up there,
- * ready for Public mode.
- */
+/** The sections /admin shows; Local mode has no invites, as only your network reaches the server. */
 export function adminSections(mode: string): AdminSection[] {
   if (mode === "public") return [...ALL];
   return ALL.filter((s) => s.key !== "invites");
@@ -88,8 +80,7 @@ export function usageLabel(u: Pick<AdminUser["usage"], "artifacts" | "bytes" | "
 export function accountQuota(artifacts: string, mb: string): AccountQuotaInput | null {
   const max_artifacts = Number(artifacts);
   const megs = Number(mb);
-  // MB may be a decimal (1.2 MB); it is stored as whole bytes. Dividing a byte count by 2^20 and multiplying back is
-  // exact, so rounding never changes a limit read from the server.
+  // Dividing a byte count by 2^20 and multiplying back is exact, so rounding never changes a limit read from the server.
   const max_bytes = Number.isFinite(megs) ? Math.round(megs * 1024 * 1024) : NaN;
   if (!artifacts.trim() || !mb.trim() || megs < 0 || ![max_artifacts, max_bytes].every((n) => Number.isSafeInteger(n) && n >= 0))
     return null;

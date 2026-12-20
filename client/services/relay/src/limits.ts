@@ -1,10 +1,6 @@
 import type { Limiter } from "./relay.ts";
 
-/**
- * A fixed-window limiter in memory: `max` calls per key per `periodMs`. The
- * local runner and tests use it; on Cloudflare the rate limiting binding
- * takes its place.
- */
+/** A fixed-window in-memory limiter for the local runner and tests; Cloudflare's binding replaces it. */
 export function memoryLimiter(max: number, periodMs: number, now: () => number): Limiter {
   const windows = new Map<string, { start: number; count: number }>();
   return {

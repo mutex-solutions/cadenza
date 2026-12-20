@@ -12,9 +12,8 @@ import { CardButton } from "../artifact/CardButton";
 import { StepScreen } from "./StepScreen";
 
 /**
- * Approve this phone: a Local mode server approves each new phone once
- * (R67). This phone asks under its name, shows the code large, and waits
- * until the owner approves it on a computer that already uses the server.
+ * Approve this phone: a Local mode server approves each new phone once, so this phone shows a code and waits until the
+ * owner approves it on a computer that already uses the server.
  */
 export function DeviceWait(props: {
   url: string;

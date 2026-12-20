@@ -1,4 +1,4 @@
-/** Settings → Text size (test guide look-text) and Appearance: kept on this device, as in the mock. */
+/** Settings → Text size and Appearance, kept on this device. */
 import { APPEARANCES, TEXT_SIZES, type Appearance } from "@cadenza/tokens";
 import { Segmented } from "@cadenza/ui-web";
 import { applyTextSize, textSizePref } from "../../app/prefs.ts";

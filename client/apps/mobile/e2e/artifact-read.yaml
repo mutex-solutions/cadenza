@@ -1,4 +1,4 @@
-# Open an artifact and read it (plan §5.3): where it is, its title and
+# Open an artifact and read it: where it is, its title and
 # status, then the artifact itself in the viewer; ⋯ holds what to do with it.
 # Inputs: SERVER_URL, PASSWORD.
 appId: dev.cadenza.app

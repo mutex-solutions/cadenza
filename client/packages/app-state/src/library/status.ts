@@ -1,6 +1,4 @@
-// What a library row says it needs, and how a screen reader reads the row
-// (plan §5.1, §5.6). Request flags name the agent only where the session
-// heading doesn't already.
+// What a library row says it needs, and how a screen reader reads the row.
 import type { AccessRequest, LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, statusLabel, timeAgo } from "../format.ts";
 import { agentAtWork } from "./wording.ts";
@@ -14,7 +12,6 @@ export interface RowStatus {
   tone: "ask" | "read" | "done" | "plain";
 }
 
-/** Options for rowStatus. */
 export interface RowStatusOptions {
   /** Name the agent: false under a session heading, which already does. */
   showAgent: boolean;
@@ -29,7 +26,7 @@ function sentence(agent: string | null, verb: string): string {
   return verb.charAt(0).toUpperCase() + verb.slice(1);
 }
 
-/** rowStatus is the row's need ("Asks a question", "Codex wants to read") or its plain status. */
+/** The row's need ("Asks a question", "Codex wants to read") or its plain status. */
 export function rowStatus(item: LibraryItem, opts: RowStatusOptions): RowStatus {
   const agent = opts.showAgent ? agentLabel(item.agent) : null;
   if (item.open_questions > 0) return { text: sentence(agent, "asks a question"), needsYou: true, tone: "ask" };
@@ -39,22 +36,19 @@ export function rowStatus(item: LibraryItem, opts: RowStatusOptions): RowStatus 
     const who = opts.agentOfSession?.(req.session_id);
     return { text: who ? `${agentLabel(who)} wants to read` : "An agent wants to read", needsYou: true, tone: "read" };
   }
-  // Only states worth a glance: "Working" on every open row says nothing (the mock shows the time alone).
+  // "Working" on every open row says nothing; the time alone shows.
   const quiet = item.status === "active" || !agentAtWork(item);
   return { text: quiet ? "" : statusLabel(item.status), needsYou: false, tone: item.status === "approved" ? "done" : "plain" };
 }
 
-/** The file type an upload's name ends with, as the mock shows it: "CSV", "PDF". */
+/** The file type an upload's name ends with: "CSV", "PDF". */
 function fileType(title: string): string {
   const dot = title.lastIndexOf(".");
   const ext = dot > 0 ? title.slice(dot + 1) : "";
   return /^[A-Za-z0-9]{1,8}$/.test(ext) ? ext.toUpperCase() : "File";
 }
 
-/**
- * kindText is the "what it is" line under a row's title, from the artifact's
- * kind (the mock's tempo line): "CSV", "Canvas · version 3", "2 versions".
- */
+/** The "what it is" line under a row's title: "CSV", "Canvas · version 3", "2 versions". */
 export function kindText(item: LibraryItem): string {
   if (item.kind === "upload") return item.posts > 1 ? `${fileType(item.title)} · version ${item.posts}` : fileType(item.title);
   if (item.kind === "canvas") return item.unpublished || item.posts < 1 ? "Canvas · unpublished" : `Canvas · version ${item.posts}`;
@@ -66,7 +60,7 @@ export function thumbLabel(item: LibraryItem): string {
   return item.kind === "upload" ? fileType(item.title) : "";
 }
 
-/** rowAccessibleLabel reads a row as "title, what it is, status, 2 h ago", without decoration. */
+/** Reads a row as "title, what it is, status, 2 h ago", without decoration. */
 export function rowAccessibleLabel(item: LibraryItem, status: RowStatus, now: number): string {
   const ago = timeAgo(item.updated_at, now);
   // "now" and dates (older than a week) read as they are.

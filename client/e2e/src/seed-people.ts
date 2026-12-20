@@ -8,7 +8,7 @@ import { startSmtpSink, type SmtpSink } from "./smtp-sink.ts";
 /** Your handle on the Public-mode people server. */
 const ownerHandle = "you";
 
-/** The mock's people (design/app-web.html): who sends you things. */
+/** The people who send you things. */
 const people = {
   mai: { name: "Mai Tran", email: "mai@acme.dev" },
   alex: { name: "Alex Le", email: "alex@acme.dev" },
@@ -24,7 +24,7 @@ export interface PeopleServer {
 }
 
 /**
- * Starts a server for the people cases (#94): set up in Local mode on this
+ * Starts a server for the people cases: set up in Local mode on this
  * computer, switched to Public mode with open sign-up and a mail sink, where
  * Alex Le, someone you have never accepted, sends you "Launch checklist",
  * and Mai Tran, whom you always accept, shares "Onboarding flow v2".

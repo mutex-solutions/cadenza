@@ -3,7 +3,7 @@ import { contrast } from "./color.ts";
 import { DEFAULT_STYLE, STYLES, styleById, TEXT_SIZES } from "./styles.ts";
 
 describe("styles", () => {
-  it("has the mock's six styles, in the mock's order, with unique ids", () => {
+  it("has the six styles, in order, with unique ids", () => {
     expect(STYLES.map((s) => s.id)).toEqual(["graphite", "redpencil", "slate", "studio", "terminal", "soft"]);
     expect(new Set(STYLES.map((s) => s.name)).size).toBe(STYLES.length);
   });
@@ -37,7 +37,7 @@ describe("styles", () => {
 });
 
 describe("text sizes", () => {
-  it("scales the root font size as the mock does", () => {
+  it("scales the root font size", () => {
     expect(TEXT_SIZES.map((t) => [t.id, t.scale])).toEqual([
       ["s", 0.875],
       ["m", 1],

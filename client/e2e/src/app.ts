@@ -12,8 +12,7 @@ const paths = {
 };
 
 /**
- * The web app as the test guide describes it, in the mock's words. Every
- * locator lives here, so when a screen lands its specs are fixed in one place.
+ * The web app as the test guide describes it. Every locator lives here, so a changed screen is fixed in one place.
  */
 export class App {
   constructor(
@@ -21,7 +20,7 @@ export class App {
     private readonly cadenza: Cadenza,
   ) {}
 
-  /** The real id of a seeded artifact by its mock key (a1, u1, …). */
+  /** The real id of a seeded artifact by its scenario key (a1, u1, …). */
   id(key: string): string {
     const id = this.cadenza.seed.ids[key] ?? this.cadenza.seed.own[key as OwnKey];
     if (!id) throw new Error(`nothing was seeded as ${key}`);
@@ -76,7 +75,6 @@ export class App {
     return this.cadenza.seed.post(key, seed);
   }
 
-  // Library and sidebar.
   get sidebar(): Locator {
     return this.page.getByRole("complementary", { name: "Sidebar" });
   }
@@ -115,7 +113,6 @@ export class App {
       .click();
   }
 
-  // Menus, dialogs and messages.
   get menu(): Locator {
     return this.page.getByRole("menu");
   }
@@ -126,19 +123,16 @@ export class App {
   async menuItem(name: string | RegExp): Promise<void> {
     await this.menu.getByRole("menuitem", { name }).click();
   }
-  /** ⋯ → item, on the artifact or library header. */
   async moreMenu(item: string | RegExp): Promise<void> {
     await this.more.click();
     await this.menuItem(item);
   }
-  /** A row's own ⋯ menu → item. */
   async rowMenu(title: string | RegExp, item: string | RegExp): Promise<void> {
     const row = this.row(title).first();
     await row.hover();
     await row.locator("..").getByRole("button", { name: "More" }).click();
     await this.menuItem(item);
   }
-  /** The + button: New canvas, Open a link, Open a .cadenza file. */
   async add(item: string | RegExp): Promise<void> {
     await this.page.getByRole("button", { name: "Add a canvas or files" }).click();
     await this.page
@@ -150,7 +144,6 @@ export class App {
   dialog(name?: string | RegExp): Locator {
     return name ? this.page.getByRole("dialog", { name }) : this.page.getByRole("dialog");
   }
-  /** A message (toast) at the bottom: "Approved. Sent to Claude Code", with Undo. */
   toast(text: string | RegExp): Locator {
     return this.page.getByRole("status").filter({ hasText: text });
   }
@@ -169,18 +162,14 @@ export class App {
     await control.click();
     await expect(control).toBeChecked();
   }
-  /** Turns a switch on or off (role switch, saved at once). */
   async setSwitch(control: Locator, on: boolean): Promise<void> {
     if ((await control.getAttribute("aria-checked")) !== String(on)) await control.click();
     await expect(control).toHaveAttribute("aria-checked", String(on));
   }
 
-  // Artifact page.
-  /** The header path: vm0 › shop-web › title. */
   get crumbs(): Locator {
     return this.page.getByRole("navigation", { name: "Where this is" });
   }
-  /** The open artifact: its title, the line under it, and its rounds. */
   get artifact(): Locator {
     return this.page.getByRole("main");
   }

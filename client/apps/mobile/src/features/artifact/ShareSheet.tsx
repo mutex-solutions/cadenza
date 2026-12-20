@@ -18,7 +18,7 @@ import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 import { Switch } from "../../ui/Switch";
 
-/** One destination card of the sheet (the mock's `.dest`): an icon tile, a title and a line under it. */
+/** One destination card of the sheet. */
 function Dest(props: { icon: IconName; title: string; sub: string; right?: ReactNode; children?: ReactNode }) {
   const { colors } = useTheme();
   return (
@@ -38,7 +38,7 @@ function Dest(props: { icon: IconName; title: string; sub: string; right?: React
   );
 }
 
-/** A link in mono with Copy, as the mock draws it. */
+/** A link in mono with Copy. */
 function LinkRow(props: { link: string; label: string }) {
   const { colors } = useTheme();
   const { toast } = useShell();
@@ -56,11 +56,7 @@ function LinkRow(props: { link: string; label: string }) {
   );
 }
 
-/**
- * Share (the mock's `shareSheet`, UP-11): send a copy to a person, publish
- * a frozen public copy on a share host, or copy the link on your own server;
- * then each copy you sent, with Update copy, Keep in sync and Remove.
- */
+/** Share: send a copy to a person, publish a public copy on a share host, or copy the link; then the copies you sent. */
 export function ShareSheet(props: { id: string | null; title: string; onClose: () => void }) {
   const { colors } = useTheme();
   const { client, serverUrl } = useApp();
@@ -122,7 +118,6 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
       <Text style={[styles.hint, { color: colors.text2 }]}>Send “{props.title}” to a person, or make a read-only public link.</Text>
 
       <Dest icon="users" title="Send to a person" sub="They get a read-only copy. Someone new gets a request first.">
-        {/* The mock's send row: the address and Send on one line. */}
         <View style={styles.sendRow}>
           <TextInput
             accessibilityLabel="Email or @handle"
@@ -226,7 +221,7 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
   );
 }
 
-/** A sent copy's state, with Update copy when behind, Keep in sync and Remove. */
+/** One copy you sent and its state. */
 function CopyLine(props: { copy: SentCopy; busy: boolean; act: (f: () => Promise<unknown>, done?: string) => Promise<void> }) {
   const { client } = useApp();
   const c = props.copy;

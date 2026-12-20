@@ -1,6 +1,4 @@
-// The library store the screens subscribe to: it loads every source's first
-// page with the current filter, pages further on demand, and keeps what it
-// had when a source can't be reached (R44, R90). Components never fetch.
+// The merged library of every source; it keeps what it had when a source can't be reached.
 import type { LibraryCounts, LibraryItem, LibraryPage, Machine } from "@cadenza/app-transport/api";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import { timeAgo } from "../format.ts";
@@ -8,10 +6,8 @@ import { HOSTED_URL, sourceId, type Source } from "../sources/sources.ts";
 import { EMPTY_FILTER, toLibraryQuery, type LibraryFilter } from "./sourceFilter.ts";
 import type { LibraryMachine, SourceLibrary } from "./rows.ts";
 
-/** A machine seen this recently counts as online. */
 const ONLINE_WITHIN_MS = 5 * 60_000;
 const DEFAULT_PAGE = 50;
-/** The server's largest page for a library query. */
 const MAX_LIMIT = 200;
 
 /** A source and its API client; no client means signed out there. */
@@ -32,7 +28,6 @@ export interface SourcesLibraryState {
   filter: LibraryFilter;
 }
 
-/** Options for SourcesLibraryStore. */
 export interface SourcesLibraryStoreOptions {
   connections: SourceConnection[];
   now?: () => number;
@@ -63,7 +58,6 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** SourcesLibraryStore holds the merged library of every source. */
 export class SourcesLibraryStore {
   private readonly conns: SourceConnection[];
   private readonly now: () => number;
@@ -81,30 +75,29 @@ export class SourcesLibraryStore {
     this.pageSize = opts.pageSize ?? DEFAULT_PAGE;
   }
 
-  /** subscribe calls fn after every change; returns the unsubscribe. */
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   };
 
-  /** getState is the current snapshot; the same object until something changes. */
+  /** The current snapshot; the same object until something changes. */
   getState = (): SourcesLibraryState => this.state;
 
-  /** setFilter applies a filter and reloads every source's first page. */
+  /** Applies a filter and reloads every source's first page. */
   async setFilter(f: LibraryFilter): Promise<void> {
     this.set({ filter: f, loading: true, error: null });
     await this.reloadAll();
     this.set({ loading: false });
   }
 
-  /** refresh reloads everything (pull to refresh). */
+  /** Reloads everything (pull to refresh). */
   async refresh(): Promise<void> {
     this.set({ refreshing: true, error: null });
     await this.reloadAll();
     this.set({ refreshing: false });
   }
 
-  /** loadMore loads a source's next page, if it has one. */
+  /** Loads a source's next page, if it has one. */
   async loadMore(id: string): Promise<void> {
     const conn = this.conns.find((c) => c.source.id === id);
     const had = this.loaded.get(id);
@@ -129,7 +122,7 @@ export class SourcesLibraryStore {
     }
   }
 
-  /** star stars or unstars an artifact at once, and puts it back if the server refuses. */
+  /** Stars or unstars an artifact at once, and puts it back if the server refuses. */
   async star(id: string, artifactId: string, on: boolean): Promise<void> {
     const conn = this.conns.find((c) => c.source.id === id);
     if (!conn?.client || !this.loaded.has(id)) return;
@@ -149,11 +142,7 @@ export class SourcesLibraryStore {
     this.publish();
   }
 
-  /**
-   * reload quietly reloads one source's first page (or every source's), for
-   * a change its event stream reported: no loading flag, and what is shown
-   * stays until the new page arrives.
-   */
+  /** Quietly reloads one source's first page (or every source's): what is shown stays until the new page arrives. */
   async reload(id?: string): Promise<void> {
     if (id === undefined) return this.reloadAll();
     const conn = this.conns.find((c) => c.source.id === id);

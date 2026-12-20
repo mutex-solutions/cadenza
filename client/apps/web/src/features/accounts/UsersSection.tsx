@@ -9,11 +9,7 @@ import { InviteForm } from "./InviteForm.tsx";
 import { InviteReceipt } from "./InviteReceipt.tsx";
 import { UserSheet } from "./UserSheet.tsx";
 
-/**
- * Admin → Users: everyone on the server with their role, when they joined
- * and were last active, and their usage (counts and storage, never content),
- * plus pending invites. Search narrows the list; a row opens its actions.
- */
+/** Admin → Users: everyone on the server with their role, activity and usage (never content). */
 export function UsersSection({ me }: { me: Me }) {
   const { client } = useServices();
   const [users, setUsers] = useState<AdminUser[] | null>(null);

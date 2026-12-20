@@ -17,8 +17,7 @@ import { useLoadError } from "./settingsErrors";
 const ONLINE_MS = 5 * 60_000;
 
 /**
- * A machine's line, as the mock writes it: "3 sessions · online", or
- * "2 sessions · offline, seen 18m ago".
+ * A machine's line: "3 sessions · online" or "2 sessions · offline, seen 18m ago".
  * @internal Exported for its tests.
  */
 export function machineSub(m: Machine, now: number): string {
@@ -30,7 +29,7 @@ export function machineSub(m: Machine, now: number): string {
   return `${n} · offline, seen ${ago} ago`;
 }
 
-/** Settings → Machines (the mock's list): each paired machine, online or when seen, and Pair a machine. */
+/** Settings → Machines: each paired machine, and Pair a machine. */
 export function MachinesSection(props: { title: string }) {
   const { colors } = useTheme();
   const { client } = useApp();

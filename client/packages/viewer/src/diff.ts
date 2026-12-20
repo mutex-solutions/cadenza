@@ -11,8 +11,8 @@ export interface DiffRow {
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
 /**
- * Parses unified diff text. Lines inside a hunk are counted against the hunk
- * header, so a removed line that starts with "--" is not taken for a file header.
+ * Parses unified diff text. Lines inside a hunk are counted against the hunk header, so a removed line that
+ * starts with "--" is not taken for a file header.
  */
 export function parseDiff(text: string): DiffRow[] {
   const lines = text.split("\n");

@@ -1,10 +1,4 @@
-/**
- * Welcome to Cadenza (the mock's welcomeSheet), on a web app that can show
- * other servers. This web app already comes from your server, so the first
- * step is pairing a CLI; signing in to Cadenza Hosted (never when the server
- * turned it off) and adding another source are the extras. Shown once;
- * Settings → Sources has "Show the welcome again".
- */
+/** Welcome to Cadenza: pair a CLI first, then Cadenza Hosted or another source; shown once, and again from Settings → Sources. */
 import { HOSTED_LINK_HOST } from "@cadenza/app-state";
 import { Dialog, ErrorText, Icon } from "@cadenza/ui-web";
 import { useState } from "react";

@@ -3,7 +3,6 @@ import { h, isMarkdown, markdown, plain } from "../dom.ts";
 import type { Ctx } from "../types.ts";
 import { arr, obj, str } from "./values.ts";
 
-/** Draws every option side by side. */
 export function choices(ctx: Ctx, value: unknown): HTMLElement {
   return h(ctx.doc, "div", { class: "cz-choices" }, ...arr(value).map((it) => choice(ctx, obj(it))));
 }

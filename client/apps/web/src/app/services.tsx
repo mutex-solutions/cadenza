@@ -35,7 +35,7 @@ export interface Services {
   onChange: (f: (e: ChangeEvent) => void) => () => void;
   /** Set by the app shell: called when the server says we're not logged in. */
   unauthorized: { handler: () => void };
-  /** The other servers shown next to this one (MP-2). */
+  /** The other servers shown next to this one. */
   sources: SourceRegistry;
   source?: Source;
   homeLibrary: LibraryStore;
@@ -78,7 +78,6 @@ export function createServices(o: ServiceOptions = {}): Services {
     pollMs: o.pollMs,
     onEvent: (e) => {
       library.changed();
-      // The mock's "Mai Tran took back …": a copy in Shared with you went away (W-122).
       const gone = goneLine(e.kind);
       if (gone) toaster.show(gone);
       for (const f of changeListeners) f(e);

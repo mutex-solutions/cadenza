@@ -1,11 +1,5 @@
-// Window size classes and the layout decisions that follow from them.
-// Breakpoints follow Material's window size classes, in density-independent
-// pixels (dp): compact < 600 ≤ medium < 840 ≤ expanded.
-//
-// Reference sizes: a phone, or a foldable's cover screen, is about 360–420 dp
-// wide (compact). A book-style foldable's inner screen (Galaxy Z Fold) is about
-// 700–830 dp in either orientation (medium). Tablets in landscape are
-// expanded.
+// Window size classes (Material's, in dp: compact < 600 ≤ medium < 840 ≤ expanded) and the layout that follows.
+// A phone or a foldable's cover screen is about 360–420 dp wide; a Galaxy Z Fold's inner screen about 700–830 dp.
 
 /** @internal Exported for its tests. */
 export type WindowClass = "compact" | "medium" | "expanded";
@@ -17,7 +11,7 @@ export function windowClass(widthDp: number): WindowClass {
   return "expanded";
 }
 
-/** Two panes from 720 dp, as the mock's wide layout (`min-width: 720px`): a list and a readable artifact. */
+/** Two panes from 720 dp: room for a list and a readable artifact. */
 const TWO_PANE_MIN_WIDTH = 720;
 
 /** Widest a form or settings column grows; wider looks stretched. */
