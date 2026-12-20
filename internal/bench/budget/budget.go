@@ -23,7 +23,7 @@ var Actions = map[string]Latency{
 	"library-page":   ms(15, 25, 40),
 	"library-scroll": ms(15, 25, 40),
 	"library-filter": ms(15, 25, 40),
-	"library-search": ms(15, 25, 40),
+	"library-search": ms(18, 25, 40), // every search matches rows, so each pays for its row facts
 	"sessions":       ms(8, 12, 20),
 	"machines":       ms(3, 5, 15),
 	"agent-threads":  ms(6, 10, 20),
