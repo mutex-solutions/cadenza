@@ -26,7 +26,7 @@ describe("reading an artifact", () => {
     expect(screen.queryByText("Still working")).toBeNull();
     expect(screen.getByText("viewer with 1 attachment(s)")).toBeTruthy();
     await waitFor(() => expect(f.of("POST", "/api/v1/threads/t1/read")).toHaveLength(1));
-    expect(screen.queryByRole("tablist", { name: "Rounds" })).toBeNull();
+    expect(screen.queryByRole("tablist", { name: "Versions" })).toBeNull();
   });
 
   it("shows the done summary on a finished thread", async () => {
@@ -45,7 +45,7 @@ describe("reading an artifact", () => {
     const v = threadView("t1");
     const p1 = v.posts[0]!;
     openArtifact({ ...v, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] });
-    const tabs = await screen.findByRole("tablist", { name: "Rounds" });
+    const tabs = await screen.findByRole("tablist", { name: "Versions" });
     expect(within(tabs).getByRole("tab", { name: "Version 2" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("viewer with 0 attachment(s)")).toBeTruthy();
     key("[");
@@ -66,7 +66,7 @@ describe("reading an artifact", () => {
       const p1 = v.posts[0]!;
       const posts = Array.from({ length: 12 }, (_, i) => ({ ...p1, id: `p_${i + 1}`, seq: i + 1, attachments: [] }));
       openArtifact({ ...v, posts });
-      await screen.findByRole("tablist", { name: "Rounds" });
+      await screen.findByRole("tablist", { name: "Versions" });
       expect(seen.at(-1)).toBe("Version 12");
       key("[");
       expect(seen.at(-1)).toBe("Version 11");
@@ -108,7 +108,7 @@ describe("reading an artifact", () => {
         }),
       },
     );
-    await screen.findByRole("tablist", { name: "Rounds" });
+    await screen.findByRole("tablist", { name: "Versions" });
     key("[");
     key("s");
     const dialog = await screen.findByRole("dialog", { name: "Share" });
@@ -319,7 +319,7 @@ describe("reviews", () => {
     const { f } = openArtifact(view, { "POST /api/v1/questions/q_r/dismiss": ok });
     fireEvent.click(await screen.findByRole("button", { name: "Show it" }));
     const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
-    expect(within(card).getByRole("status").textContent).toContain("A new round arrived");
+    expect(within(card).getByRole("status").textContent).toContain("A new version arrived");
     expect((within(card).getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
     expect((within(card).getByRole("button", { name: "Ask for changes" }) as HTMLButtonElement).disabled).toBe(true);
     key("a");

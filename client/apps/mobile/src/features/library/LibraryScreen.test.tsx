@@ -53,7 +53,7 @@ describe("LibraryScreen", () => {
     expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "Yours, canvases and uploads you added" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "vm0, online · 1 session" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Checkout, 1 round, Asks a question/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Checkout, 1 version, Asks a question/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Needs you, 1" })).toBeTruthy();
   });
   it("opens a row in its source", async () => {

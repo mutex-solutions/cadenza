@@ -95,7 +95,7 @@ describe("ReplyPanel", () => {
     await renderInApp(<Harness first={first} next={next} />, { client: s.client });
     expect(screen.getByText("About round 1: First draft")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("arrive"));
-    expect(screen.getByText(/A new round arrived/)).toBeTruthy();
+    expect(screen.getByText(/A new version arrived/)).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Your note"), "For round 1");
     await fireEvent.press(btn("Send note"));
     expect(s.client.call).toHaveBeenCalledWith("add-reply", {
@@ -129,7 +129,7 @@ describe("ReplyPanel", () => {
     const s = setup(first);
     await renderInApp(<Harness first={first} next={next} />, { client: s.client });
     await fireEvent.press(screen.getByTestId("arrive"));
-    expect(screen.getAllByText(/A new round arrived/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/A new version arrived/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Approve" }).props.accessibilityState.disabled).toBe(true);
     await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
     expect(s.client.call).not.toHaveBeenCalledWith("answer", expect.anything());

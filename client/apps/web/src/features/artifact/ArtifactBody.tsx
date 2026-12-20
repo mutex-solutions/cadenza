@@ -7,8 +7,8 @@ import { PostCard } from "./post/PostCard.tsx";
 const noViewer = () => {};
 
 /**
- * The artifact itself: one round (version) at a time, the latest first, with
- * Round tabs when there are several. `[` and `]` step through them.
+ * The artifact itself: one version at a time, the latest first, with
+ * version tabs when there are several. `[` and `]` step through them.
  */
 export function ArtifactBody({
   posts,
@@ -59,8 +59,8 @@ export function ArtifactBody({
 }
 
 /**
- * The Round tabs, above the question and the body (U-22): the latest first
- * chosen. With many rounds the strip scrolls sideways and keeps the chosen
+ * The version tabs, above the question and the body: the latest first
+ * chosen. With many versions the strip scrolls sideways and keeps the chosen
  * one in view.
  */
 export function RoundTabs({ posts, round, onRound }: { posts: PostView[]; round: number; onRound: (i: number) => void }) {
@@ -70,7 +70,7 @@ export function RoundTabs({ posts, round, onRound }: { posts: PostView[]; round:
   }, [round, posts.length]);
   if (posts.length < 2) return null;
   return (
-    <div className="cz-rounds" role="tablist" aria-label="Rounds" ref={tabs}>
+    <div className="cz-rounds" role="tablist" aria-label="Versions" ref={tabs}>
       {posts.map((p, i) => (
         <button key={p.id} type="button" role="tab" aria-selected={i === round} onClick={() => onRound(i)}>
           {p.attachments.length === 1 && p.attachments[0]?.template === "decision" ? "? Question" : `Version ${p.seq}`}

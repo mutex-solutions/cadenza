@@ -175,7 +175,7 @@ describe("library rows (U-31 to U-34)", () => {
         ]),
     });
     const { container } = renderWith(<LibraryPage />, services);
-    expect(await screen.findByText("Before & after · round 2")).toBeTruthy();
+    expect(await screen.findByText("Before & after · version 2")).toBeTruthy();
     expect(screen.getByText("PDF · 3 pages · 2.0 KB")).toBeTruthy();
     expect(screen.getByText("All my agents")).toBeTruthy();
     expect(container.querySelector(".thumb.ext b")?.textContent).toBe("PDF");

@@ -123,8 +123,8 @@ export const S = {
     writeNote: "Write a note",
     askedForChanges: "Asked for changes",
     staleReview:
-      "A new round arrived. This review is for an earlier round; review the latest round before approving or asking for changes.",
-    staleNote: "A new round arrived. Close this and open the latest round to review it.",
+      "A new version arrived. This review is for an earlier version; review the latest version before approving or asking for changes.",
+    staleNote: "A new version arrived. Close this and open the latest version to review it.",
   },
   sharing: {
     requests: "Share requests",
