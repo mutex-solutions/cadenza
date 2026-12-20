@@ -162,3 +162,5 @@ export {
   sharedLine,
 } from "./sharing/wording.ts";
 export { shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
+export { SYNC_OFF, mergeAnswer, parseSyncChoice, stampChanges, syncCategory } from "./sync/settingsSync.ts";
+export type { Stamps, SyncCategory, SyncChoice, SyncResult, Values } from "./sync/settingsSync.ts";

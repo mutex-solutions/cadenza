@@ -66,8 +66,8 @@ export function ConnectBrowser({ onDone }: { onDone: () => void }) {
     return (
       <div className="connect-browser">
         <p className="msg">
-          On a device that's already signed in, open Cadenza → Settings → Clients and approve <b>{browserName()}</b>. Check it shows
-          this code.
+          On a device that's already signed in, open Cadenza → Settings → Clients and approve <b>{browserName()}</b>. Check it shows this
+          code.
         </p>
         <p className="ob-code" aria-label={`Code ${req.code}`}>
           {req.code}

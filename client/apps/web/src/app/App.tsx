@@ -23,6 +23,7 @@ import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
 import { useServices } from "./services.tsx";
+import { startSettingsSync } from "./settingsSync.ts";
 import { SessionProvider } from "./session.tsx";
 import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
 
@@ -142,6 +143,9 @@ function SignedIn() {
     };
     void check();
   }, [check, resetSession, services]);
+
+  // Settings sync (when this browser turned it on) runs while signed in.
+  useEffect(() => (auth === "in" ? startSettingsSync(client) : undefined), [auth, client]);
 
   useEffect(() => {
     if (auth !== "in") return;

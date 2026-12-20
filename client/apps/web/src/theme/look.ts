@@ -58,6 +58,16 @@ function subscribe(f: () => void) {
   return () => listeners.delete(f);
 }
 
+/** Calls f whenever the look changes (settings sync watches it). */
+export function onLookChange(f: () => void): () => void {
+  return subscribe(f);
+}
+
+/** The current look, outside React. */
+export function currentLook(): Look {
+  return current;
+}
+
 /** The current look; re-renders when it changes. */
 export function useLook(): Look {
   return useSyncExternalStore(subscribe, () => current);

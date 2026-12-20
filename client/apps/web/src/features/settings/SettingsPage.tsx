@@ -8,6 +8,7 @@ import { useSession } from "../../app/session.tsx";
 import { BackBar } from "../../app/shell/BackBar.tsx";
 import { AccountData, useMe } from "../accounts/AccountSettings.tsx";
 import { PeopleSection, SourcesSection } from "../sharing/index.ts";
+import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
 import { SourcesSettings } from "../sources/SourcesSettings.tsx";
 import { SigninSettings } from "../signin/index.ts";
 import { AboutSection } from "./AboutSection.tsx";
@@ -62,6 +63,7 @@ export default function SettingsPage({ params }: RouteProps) {
         {!state.loaded && <p className="set-hint loading">Loading…</p>}
         <StyleSection />
         <TextSizeSection />
+        <SettingsSyncSection />
         <SourcesSection hosted={!version?.hosted_off}>
           <SourcesSettings />
         </SourcesSection>
