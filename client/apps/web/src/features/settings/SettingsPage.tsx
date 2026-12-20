@@ -65,7 +65,7 @@ export default function SettingsPage({ params }: RouteProps) {
         <ScopeHeading title="This browser" hint="Kept in this browser; Settings sync can share it with your other devices." />
         <StyleSection />
         <TextSizeSection />
-        <SettingsSyncSection />
+        <SettingsSyncSection say={notice.say} />
         <KeyboardSection />
         <SourcesSettings />
         <ScopeHeading

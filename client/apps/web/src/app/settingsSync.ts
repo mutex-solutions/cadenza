@@ -10,7 +10,7 @@ import type { Client } from "@cadenza/app-transport";
 import { parseSyncChoice, stampChanges, syncCategory, type Stamps, type SyncChoice, type Values } from "@cadenza/app-state";
 import type { Look } from "@cadenza/tokens";
 import { currentLook, onLookChange, setLook } from "../theme/look.ts";
-import { textSizePref } from "./prefs.ts";
+import { applyTextSize, textSizePref } from "./prefs.ts";
 
 const CHOICE = "cadenza.settings-sync";
 const STAMPS = "cadenza.settings-sync.appearance";
@@ -47,7 +47,10 @@ function appearanceValues(): Values {
 function applyAppearance(v: Values) {
   const { textSize, ...look } = v;
   if (Object.keys(look).length) setLook(look as Partial<Look>);
-  if (textSize === "s" || textSize === "m" || textSize === "l") textSizePref.set(textSize);
+  if (textSize === "s" || textSize === "m" || textSize === "l") {
+    textSizePref.set(textSize);
+    applyTextSize(textSize);
+  }
 }
 
 function stamps(): Stamps {
