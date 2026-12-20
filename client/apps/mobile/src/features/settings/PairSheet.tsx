@@ -13,11 +13,7 @@ import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 import { Text } from "../../ui/Text";
 
-/**
- * Pair a machine (the mock's `pairSheet`): run `cadenza login` on it, enter
- * the code it shows here. From Settings → Machines (that source) and the
- * library's ⋯, which asks which source when several are signed in (QA F13).
- */
+/** Pair a machine: run `cadenza login` on it and enter the code it shows. */
 export function PairSheet(props: { visible: boolean; onClose: () => void; onPaired?: () => void; chooseSource?: boolean }) {
   const { colors } = useTheme();
   const app = useApp();

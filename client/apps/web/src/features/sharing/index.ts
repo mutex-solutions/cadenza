@@ -1,4 +1,4 @@
-/** The sharing feature's surface: the Share dialog, and its Settings sections; the route is in routes.ts (loaded with the app). */
+/** The sharing feature's surface: the Share dialog and its Settings sections (routes are in routes.ts). */
 export { PeopleSection } from "./PeopleSection.tsx";
 export { ShareDialog } from "./ShareDialog.tsx";
 export { SourcesSection } from "./SourcesSection.tsx";

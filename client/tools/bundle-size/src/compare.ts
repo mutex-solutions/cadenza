@@ -3,11 +3,7 @@
 import { KB } from "./baseline.ts";
 import type { Group, Measurement } from "./measure.ts";
 
-/**
- * One file before and after, in Brotli bytes; absent on one side is 0.
- * group is where the file is in this PR, baseGroup where it was on main
- * (the same unless the file moved, say from a lazy chunk to startup).
- */
+/** One file before and after, in Brotli bytes; group is where it is in this PR, baseGroup where it was on main. */
 export interface Row {
   key: string;
   group: Group;
@@ -39,9 +35,8 @@ export function compareFiles(base: Measurement, head: Measurement): Row[] {
 }
 
 /**
- * Each group's size on main and in this PR. A file counts in its main group
- * before and its PR group after, so a lazy chunk that moves to startup is
- * startup growth; a chunk renamed or split moves bytes within its group.
+ * Each group's size on main and in this PR. A file counts in its main group before and its PR group after,
+ * so a lazy chunk that moves to startup is startup growth.
  */
 export function groupTotals(rows: Row[]): Map<Group, { before: number; after: number }> {
   const out = new Map<Group, { before: number; after: number }>();

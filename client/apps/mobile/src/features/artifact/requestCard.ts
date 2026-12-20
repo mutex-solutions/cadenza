@@ -1,7 +1,7 @@
 import { StyleSheet } from "react-native";
 import { MONO } from "../../theme";
 
-/** The mock's `.ask.req`, shared by the access and publish request cards: the pencil edge, rounded on the right. */
+/** Shared by the access and publish request cards: the pencil edge, rounded on the right. */
 export const req = StyleSheet.create({
   card: {
     borderLeftWidth: 2.5,

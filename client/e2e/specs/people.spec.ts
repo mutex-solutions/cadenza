@@ -1,6 +1,6 @@
 import { expect, guideCase, manualCase, peopleTest } from "../src/fixtures.ts";
 
-// Test guide group "People, sources and links" (design/test-guide.html).
+// Test guide group "People, sources and links".
 // People and links need a second server (the share host) in the scenario;
 // they stay fixme until those screens exist.
 
@@ -30,7 +30,7 @@ guideCase(
   ["library", "artifact", "people"],
   async ({ app, page }) => {
     await app.gotoLibrary();
-    // The mock's request card, on a Public server where Alex Le sent you a canvas (seed-people.ts).
+    // A Public server where Alex Le sent you a canvas (seed-people.ts).
     const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem").filter({ hasText: "Alex Le" });
     await expect(card).not.toContainText("Launch checklist");
     await card.getByRole("button", { name: "Show title" }).click();
@@ -119,7 +119,7 @@ guideCase("au-sso", "Company SSO", ["settings", "publicMode"], async ({ page }) 
   await page.getByRole("button", { name: /Company SSO/ }).click();
   const issuer = page.getByRole("textbox", { name: /Issuer/ });
   await issuer.fill("http://sso.acme.dev");
-  // The address is checked when you save (the mock's "The issuer must be an https address").
+  // The address is checked when you save.
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(/https/).first()).toBeVisible();
   await issuer.fill("https://sso.acme.dev/realms/acme");

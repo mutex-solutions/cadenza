@@ -3,7 +3,7 @@ import { Text } from "./Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
 
-/** A message at the bottom, announced to screen readers, with Undo when the action can be undone (plan §5.4). */
+/** A message at the bottom, announced to screen readers, with Undo when the action can be undone. */
 export function Toast(props: { text: string; onUndo?: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();

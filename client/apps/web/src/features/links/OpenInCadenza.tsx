@@ -9,9 +9,8 @@ export function isPhoneBrowser(ua: string = navigator.userAgent): boolean {
 }
 
 /**
- * Open in Cadenza (R45): on a phone's browser, a link that hands this page's
- * address to the app. Links on other servers than ours can't open the app by
- * themselves, so the page offers it.
+ * Open in Cadenza: on a phone's browser, a link that hands this page's address to the app, since links on other
+ * servers than ours can't open the app by themselves.
  */
 export function OpenInCadenza({ path, ua, origin = location.origin }: { path: string; ua?: string; origin?: string }) {
   if (!isPhoneBrowser(ua)) return null;

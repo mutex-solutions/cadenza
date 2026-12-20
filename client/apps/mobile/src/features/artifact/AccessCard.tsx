@@ -20,11 +20,7 @@ const DONE: Record<Decision, string> = {
   "deny-mute-machine": "Not allowed, machine muted",
 };
 
-/**
- * An agent asks to read this artifact (plan §5.7, R11–R12): who, where, its
- * own unverified reason, Allow on the machine, Only this session, Don't
- * allow, or Don't allow and mute.
- */
+/** An agent asks to read this artifact, with its own unverified reason. */
 export function AccessCard(props: { req: AccessRequest; session?: Session; onDone: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();

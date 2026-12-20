@@ -12,12 +12,7 @@ export interface Crumb {
   onClick?: () => void;
 }
 
-/**
- * The header of a screen beside the sidebar (plan 5.2): where you are, as a
- * path (`vm0 › shop-web › title`), and the screen's own buttons on the right.
- * With the sidebar hidden it starts with the sidebar icon, showing what needs
- * you, and "Library ›".
- */
+/** The header of a screen beside the sidebar: where you are as a path (`vm0 › shop-web › title`), and its buttons. */
 export function PageHeader({ crumbs, actions }: { crumbs: Crumb[]; actions?: ReactNode }) {
   const shown = sidebarPref.use();
   const { library } = useServices();

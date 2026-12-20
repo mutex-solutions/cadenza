@@ -13,10 +13,8 @@ import { FermataIcon } from "../../ui/Icon";
 
 import { haptics } from "../../native/haptics";
 /**
- * A question card (plan §5.4, R32): pick one answer, an optional note, Send.
- * A review asks for your OK instead: Approve, or Ask for changes with a
- * note. Every answer can be taken back from the message until the agent
- * picks it up.
+ * A question card: pick an answer and Send, or for a review Approve or Ask for changes. An answer can be taken back
+ * until the agent picks it up.
  */
 export function AskCard(props: { q: QuestionView; agent: string; onDone: () => void; latestPostId?: string }) {
   const { colors } = useTheme();
@@ -24,7 +22,7 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
   const { toast } = useShell();
   const { q } = props;
   const [choice, setChoiceState] = useState<string | undefined>();
-  // The note opens with the first choice and stays open (the mock's #ask-more).
+  // The note opens with the first choice and stays open.
   const [opened, setOpened] = useState(false);
   const setChoice = (c: string | undefined) => {
     setChoiceState(c);
@@ -113,7 +111,6 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
           })}
         </View>
       ) : null}
-      {/* The note grows open after a choice (the mock's #ask-more), or at once for a question with no choices. */}
       {(q.review && changes) || (!q.review && (opened || !!note || !(q.choices?.length ?? 0))) ? (
         <TextInput
           testID="ask-note"
@@ -184,7 +181,7 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
   );
 }
 
-/** "4m ago", "just now": the card's time, like the mock. */
+/** "4m ago", "just now": the card's time. */
 function agoText(ms: number): string {
   const t = shortAgo(ms);
   return t === "now" ? "just now" : `${t} ago`;

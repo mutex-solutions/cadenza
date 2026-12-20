@@ -96,7 +96,6 @@ describe("sourceAuth", () => {
       expect(save).not.toHaveBeenCalled();
       expect(current).toMatchObject({ kind: "app", access: "acc1", refresh: "ref1" });
 
-      // The next call tries the refresh again and sends the new access token.
       await expect(client.call("me")).resolves.toMatchObject({ auth: "Bearer acc2" });
       expect(save).toHaveBeenCalledTimes(1);
       expect(current).toMatchObject({ kind: "app", access: "acc2", refresh: "ref2" });

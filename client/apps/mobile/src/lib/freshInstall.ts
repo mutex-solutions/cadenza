@@ -13,10 +13,6 @@ export interface InstallMarker {
   set(): Promise<void>;
 }
 
-/**
- * Every secure-store key this app may have written: the fixed ones, and each
- * per-source key for every source the store lists.
- */
 async function everyKey(store: SecureStoreLike): Promise<string[]> {
   const listed = await store.getItemAsync(STORE_KEYS.sources).catch(() => null);
   const ids = listed ? parseSources(listed).map((s) => s.id) : [];
@@ -24,9 +20,8 @@ async function everyKey(store: SecureStoreLike): Promise<string[]> {
 }
 
 /**
- * On a fresh install (no marker), deletes every Cadenza key left in the
- * secure store by an earlier install, then sets the marker; an update keeps
- * everything. Returns whether it wiped. The marker is set only after the
+ * On a fresh install (no marker), deletes every Cadenza key an earlier install
+ * left in the secure store and returns true. The marker is set only after the
  * wipe, so an interrupted wipe runs again on the next launch.
  */
 export async function forgetEarlierInstall(store: SecureStoreLike, marker: InstallMarker): Promise<boolean> {

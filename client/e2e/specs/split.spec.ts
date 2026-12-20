@@ -77,7 +77,6 @@ async function verifyOwnerEmail(): Promise<void> {
   await owner.client.call("email-verify", { body: { token } });
 }
 
-/** The session cookie's hosts in a browser. */
 async function sessionHosts(ctx: BrowserContext): Promise<string[]> {
   return (await ctx.cookies()).filter((c) => c.name === sessionCookie).map((c) => c.domain);
 }
@@ -116,7 +115,7 @@ async function signOut(): Promise<void> {
 test("signs in with the password; the session cookie is the API host's alone", async () => {
   await page.goto(`${stack.web}/`);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-  // The password form is folded under a link when other ways in exist (signin.html).
+  // The password form is folded under a link when other ways in exist.
   const fold = page.getByRole("button", { name: /password/i });
   if (await fold.count()) await fold.first().click();
   await page.getByLabel("Password").fill("e2e owner password, not a secret");
@@ -130,7 +129,7 @@ test("adds a passkey for the web app's host, then signs out", async () => {
   await page.goto(`${stack.web}/settings`);
   await page.getByRole("button", { name: "Add a passkey" }).click();
   await page.getByRole("button", { name: "I saved them" }).click();
-  // The list also holds its Add a passkey and New recovery codes rows (the mock's grouped cells): count the passkeys.
+  // The list also holds its Add a passkey and New recovery codes rows: count the passkeys.
   const passkeys = page
     .getByRole("list", { name: "Passkeys" })
     .getByRole("listitem")

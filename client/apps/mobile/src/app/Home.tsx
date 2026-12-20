@@ -27,11 +27,7 @@ import { AppBar } from "./AppBar";
 import { SourceScope, useLibrary, useShell } from "./shell";
 import { useLinkOpener } from "./useLinkOpener";
 
-/**
- * The library, or an artifact (plan §5.3): on a phone one at a time, a
- * swipe from the left edge goes back; on a Fold or tablet one sidebar,
- * hidden by default, shown with the sidebar icon or a swipe from the edge.
- */
+/** The library or an artifact; on a Fold or tablet the library can also show as a sidebar beside the artifact. */
 export function Home(props: {
   open: { source: string; id: string } | null;
   upload: PendingUpload | null;

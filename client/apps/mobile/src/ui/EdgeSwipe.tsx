@@ -24,9 +24,9 @@ function makeSwipe(onSwipe: () => void, capture?: (x0: number, dx: number, dy: n
 }
 
 /**
- * A strip along the left edge: a swipe from it goes back on a phone, or
- * shows the sidebar on a Fold or tablet (plan §5.3). Screen readers use
- * the Back or sidebar button instead.
+ * A strip along the left edge: a swipe from it goes back on a phone, or shows
+ * the sidebar on a Fold or tablet. Screen readers use the Back or sidebar
+ * button instead.
  */
 export function EdgeSwipe(props: { onSwipe: () => void }) {
   const pan = useMemo(() => makeSwipe(props.onSwipe), [props.onSwipe]);

@@ -58,7 +58,7 @@ export function Icon({ name, size = 16, filled = false }: { name: IconName; size
   );
 }
 
-/** The Cadenza mark: a fermata (an arc over a dot), as in the design mock. */
+/** The Cadenza mark: a fermata (an arc over a dot). */
 export function Logo({ size = 22 }: { size?: number }) {
   return (
     <svg

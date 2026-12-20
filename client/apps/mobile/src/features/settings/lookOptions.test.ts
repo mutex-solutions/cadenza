@@ -6,7 +6,7 @@ describe("look options", () => {
     expect(STYLE_SWATCHES.map((s) => s.id)).toEqual(["graphite", "redpencil", "slate", "studio", "terminal", "soft"]);
     expect(STYLE_SWATCHES.every((s) => s.colors.length === 4)).toBe(true);
   });
-  it("names each scheme for the mode, as the mock does", () => {
+  it("names each scheme for the mode", () => {
     const light = schemeSwatches("light").find((s) => s.id === "dracula");
     const dark = schemeSwatches("dark").find((s) => s.id === "dracula");
     expect(light?.name).toBe("Alucard");

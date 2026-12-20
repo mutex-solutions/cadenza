@@ -3,11 +3,7 @@ import { AuthPage, Button, ErrorText, Icon } from "@cadenza/ui-web";
 import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { usePasskeyAdder } from "./usePasskeyAdder.ts";
 
-/**
- * Offered once a passwordless owner is signed in: a passkey is a faster way
- * in than the emailed link. "Not now" goes on; the app keeps asking with its
- * banner until one is added.
- */
+/** Offers a passkey once a passwordless owner is signed in; after "Not now" the banner keeps asking. */
 export function PasskeyOffer({ email, onDone }: { email?: string; onDone: () => void }) {
   const [codes, setCodes] = useState<string[] | null>(null);
   const add = usePasskeyAdder((c) => {

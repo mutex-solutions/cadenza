@@ -1,8 +1,4 @@
-/**
- * The one list of keys: it runs the actions, renders the `?` list
- * and decides what the single-key switch turns off. Browser-safe keys only.
- * Wording follows the mock's key list.
- */
+/** The one list of keys: it runs the actions, renders the `?` list and decides what the single-key switch turns off. */
 
 export type KeyGroup = "Anywhere" | "Library" | "Reading" | "When an agent asks";
 

@@ -1,7 +1,4 @@
-/**
- * Settings → Style (the mock's skin picker): six whole-app looks. Terminal also offers the colour scheme, named for
- * the current mode, and the font pair. Kept on this device, applied at once.
- */
+/** Settings → Style: six whole-app looks; Terminal also offers the colour scheme and the font pair. */
 import { FONT_PAIRS, SCHEMES, STYLES } from "@cadenza/tokens";
 import { useServices } from "../../app/services.tsx";
 import { setLook, useLook } from "../../theme/look.ts";

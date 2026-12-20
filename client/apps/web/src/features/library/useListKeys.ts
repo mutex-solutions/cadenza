@@ -3,7 +3,6 @@ import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useKeys } from "../../app/keys.tsx";
 import { useStar } from "./useLibrary.ts";
 
-/** pgup and pgdn move this many rows. */
 const PAGE_ROWS = 10;
 
 function rowEl(list: HTMLElement | null, id: string | undefined): HTMLElement | null {
@@ -11,9 +10,8 @@ function rowEl(list: HTMLElement | null, id: string | undefined): HTMLElement | 
 }
 
 /**
- * Moving through the library with keys (plan 5.6): the list is one Tab stop,
- * ↑ ↓ (j k), home end and pgup pgdn move inside it, enter opens, * stars and
- * . opens the row's menu. Returns the id of the row that takes Tab.
+ * Moving through the library with keys: the list is one Tab stop; ↑ ↓ (j k), home end and pgup pgdn move inside it,
+ * enter opens, * stars and . opens the row's menu. Returns the id of the row that takes Tab.
  */
 export function useListKeys(list: RefObject<HTMLElement | null>, rows: LibraryItem[], currentId?: string): string | undefined {
   const [focused, setFocused] = useState<string | undefined>();

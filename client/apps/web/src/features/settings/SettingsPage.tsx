@@ -27,13 +27,8 @@ import { useSettings } from "./useSettings.ts";
 import "./settings.css";
 
 /**
- * Settings, one page in the mock's order (app-web.html renderSettings): how
- * it looks, sources, your sign-in, machines, notifications, access, people,
- * data, keyboard, server and about, leaving out what doesn't apply to this
- * person, server and mode (visibleSettings). The server's own settings
- * are in /admin, linked here for admins only. The rest
- * of the path (/settings/machines) scrolls to one of them; a pairing link
- * (?pair=CODE) opens Pair a CLI with the code filled in; a bare ?pair opens it empty.
+ * Settings, one page leaving out what doesn't apply to this person, server and mode (visibleSettings). The rest of
+ * the path (/settings/machines) scrolls to a section; ?pair=CODE opens Pair a CLI with the code filled in.
  */
 export default function SettingsPage({ params }: RouteProps) {
   const section = params["*"] || undefined;
@@ -61,7 +56,6 @@ export default function SettingsPage({ params }: RouteProps) {
         <h1>Settings</h1>
         <ErrorText error={state.error} />
         {!state.loaded && <p className="set-hint loading">Loading…</p>}
-        {/* Two scopes (round 1): what belongs to this browser, then the server this web app comes from. */}
         <ScopeHeading title="This browser" hint="Kept in this browser; Settings sync can share it with your other devices." />
         <StyleSection />
         <TextSizeSection />
@@ -113,7 +107,6 @@ export default function SettingsPage({ params }: RouteProps) {
   );
 }
 
-/** A heading for one scope of Settings: this browser, or this server. */
 function ScopeHeading({ title, hint }: { title: string; hint: string }) {
   return (
     <div className="set-scope">

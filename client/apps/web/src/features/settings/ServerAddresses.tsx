@@ -10,9 +10,8 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 /**
- * Where a phone reaches this server, with a QR code the phone's camera opens
- * in the Cadenza app (round 1 #19). Local mode only: the server lists its
- * addresses in /api/v1/version and draws the code itself.
+ * Where a phone reaches this server, with a QR code that opens the Cadenza app. Local mode only: the server lists its
+ * addresses in /api/v1/version and draws the code.
  */
 export function ServerAddresses() {
   const { client } = useServices();

@@ -103,7 +103,6 @@ export async function enablePush(client: Client, nav: Navigator = navigator): Pr
   return out.device_id;
 }
 
-/** Turns notifications off for this browser. */
 export async function disablePush(client: Client, nav: Navigator = navigator): Promise<void> {
   const id = savedDeviceId();
   if (id) await client.call("device-remove", { params: { id } });

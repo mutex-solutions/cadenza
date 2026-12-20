@@ -1,8 +1,6 @@
 /**
- * Save a copy (the mock's saveCopySheet): a frozen copy of an artifact on
- * another source, kept on this server and owned by you. It is the export and
- * open-a-file flow end to end: the source signs a .cadenza file, this server
- * opens it read-only. The phone does the same, so no new API.
+ * Save a copy: a frozen copy of an artifact on another source, kept on this server and owned by you. It reuses
+ * export and open-a-file (the source signs a .cadenza file, this server opens it), so it needs no new API.
  */
 import type { FileRef } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";

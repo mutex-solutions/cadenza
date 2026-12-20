@@ -11,10 +11,8 @@ import type { Notify } from "../notify.ts";
 import { WriteDialog } from "../WriteDialog.tsx";
 
 /**
- * The agent asked for your OK (cadenza post --review, R32): Approve (a) or
- * Ask for changes (c), which asks what should change. Both have Undo. When a
- * newer round arrives, verdicts are disabled and the stale card can be
- * dismissed.
+ * The agent asked for your OK (`cadenza post --review`). Once a newer round arrives, verdicts are disabled and the
+ * stale card can be dismissed.
  */
 export function ReviewCard({
   q,

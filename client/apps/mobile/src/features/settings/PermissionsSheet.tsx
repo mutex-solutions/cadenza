@@ -13,11 +13,7 @@ import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 
-/**
- * Settings → Access → Review all permissions (the mock's `permAllSheet`):
- * everything agents can read beyond the level, grouped by machine or
- * session, each with Remove and Undo.
- */
+/** Settings → Access → Review all permissions: everything agents can read beyond the level, each with Remove. */
 export function PermissionsSheet(props: { visible: boolean; onClose: () => void; title?: string }) {
   const { colors } = useTheme();
   const { client } = useApp();

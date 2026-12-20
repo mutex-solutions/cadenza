@@ -29,7 +29,6 @@ const empty: SettingsState = {
   titles: new Map(),
 };
 
-/** Event kinds after which Settings loads again. */
 const RELOAD_ON = /^(machine\.|access\.)/;
 
 /** True when a change from the server touches what Settings shows. */
@@ -37,11 +36,7 @@ export function settingsEvent(kind: string): boolean {
   return RELOAD_ON.test(kind);
 }
 
-/**
- * The Settings store: loads machines, sessions and access from the server and
- * runs each change, then loads again so the screen always shows the server's
- * truth. Framework-free: the web and phone apps subscribe to it.
- */
+/** Machines, sessions and access for Settings; every change loads everything again, so it shows the server's truth. */
 export class SettingsStore {
   private state: SettingsState = empty;
   private readonly listeners = new Set<() => void>();

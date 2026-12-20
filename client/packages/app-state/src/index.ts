@@ -1,9 +1,6 @@
 /**
  * @packageDocumentation
- * What the web and phone apps share beyond talking to the server: the stores
- * that hold cross-feature state (library, sources, settings) and the plain
- * rules both apps follow, such as filters, grouping, row wording, links,
- * sign-in and device approval. No DOM and no React.
+ * What the web and phone apps share beyond transport: cross-feature stores and the plain rules both apps follow.
  */
 export { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, browserImageConverter, fitWithin, withExtension } from "./image.ts";
 export type { ImageConverter } from "./image.ts";

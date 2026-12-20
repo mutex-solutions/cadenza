@@ -1,4 +1,4 @@
-/** A draft of a new canvas in Yours (the mock's "Draft · not published"): it opens the editor again. */
+/** A draft of a new canvas in Yours ("Draft · not published"): it opens the editor again. */
 import type { DraftSummary } from "@cadenza/app-transport/api";
 import { shortAgo } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";

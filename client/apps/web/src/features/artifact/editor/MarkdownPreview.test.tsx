@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { MarkdownPreview } from "./MarkdownPreview.tsx";
 
-describe("the canvas Preview tab (F-8)", () => {
+describe("the canvas Preview tab", () => {
   it("shows a Markdown link as a link that opens in a new tab, and an unsafe one as text", () => {
     render(<MarkdownPreview body={"See [docs](https://mutex.solutions) and [x](javascript:alert)."} />);
     const a = screen.getByRole("link", { name: "docs" });

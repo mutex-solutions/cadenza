@@ -29,9 +29,8 @@ function allowed(c: Combo, o: MatchOptions): boolean {
 }
 
 /**
- * The actions a keydown asks for, in key-list order. Several can match (j is
- * "next in the list" and "next artifact"); the app runs the first one that
- * has a handler where focus is.
+ * The actions a keydown asks for, in key-list order. Several can match (j is "next in the list" and "next
+ * artifact"); the app runs the first one that has a handler where focus is.
  */
 export function actionsFor(e: KeyEventLike, o: MatchOptions, bindings: readonly KeyBinding[] = BINDINGS): KeyId[] {
   const out: KeyId[] = [];

@@ -29,7 +29,7 @@ export function CopyRow({ copy, onChanged }: { copy: SentCopy; onChanged: () => 
     setConfirmSync(false);
     void act.run(() => client.call("copy-sync", { params: { id }, body: { sync: true } }));
   };
-  // The mock names the host on each control: "Keep the copy on Mutex share in sync".
+  // Each control names the host: "Keep the copy on Mutex share in sync".
   const where = copy.host ? `on ${copy.host}` : "";
   return (
     <li className="cz-dest">

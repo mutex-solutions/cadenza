@@ -19,10 +19,8 @@ interface Sent {
 }
 
 /**
- * First run on a server locked to its owner's address: the owner enters it,
- * then the code from the email (or its link, in this browser) and, when the
- * server has terms, accepts them. The owner is made without a password,
- * signed in, and offered a passkey. Any address gets the same answer.
+ * First run on a server locked to its owner's address: the address, then the emailed code. Any address gets the
+ * same answer.
  */
 export function SetupEmailForm({ legal, onDone }: { legal?: Legal; onDone: () => void }) {
   const { client } = useServices();

@@ -1,8 +1,4 @@
-/**
- * The words sharing screens show that depend on data: where a sent copy
- * stands (never a decline or a block, R72), how a share request reads before
- * and after its title is shown (R60), and who a person is (R74).
- */
+/** The words sharing screens show that depend on data. */
 import type { Person, PublishRequest, SentCopy, SharedItem } from "@cadenza/app-transport/api";
 
 const COPY_STATES: Record<string, string> = {
@@ -14,10 +10,8 @@ const COPY_STATES: Record<string, string> = {
 };
 
 /**
- * The state of a copy you sent, as the sender may see it. A copy to someone
- * who hasn't accepted you went as a request and reads the same whether they
- * accepted it this once, declined or haven't answered (R72), so it never
- * says they still have to accept (F-15). Unknown states read "Sent".
+ * The state of a copy you sent, as the sender may see it.
+ * A request reads the same whether it was accepted once, declined or not answered, so a decline never shows.
  */
 export function copyStateLabel(c: SentCopy): string {
   if (c.state === "pending") return c.to ? `Sent to ${c.to} as a request` : "Sent as a request";

@@ -23,7 +23,6 @@ describe("EdgeSwipe", () => {
       useWideSwipe(() => undefined);
       return null;
     };
-    // render the hook; PanResponder.create is called once with capture callbacks
     await render(<Probe />);
     const config = create.mock.calls.at(-1)?.[0];
     create.mockRestore();

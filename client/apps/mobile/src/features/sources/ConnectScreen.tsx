@@ -14,12 +14,8 @@ function isAppActive(state: string | null | undefined): boolean {
 }
 
 /**
- * Connect your server (R43): looks for servers on this Wi-Fi (the first time,
- * the phone asks to allow that; the note above says why), lists what it
- * finds, and takes a typed address, with or without its scheme. Discovery
- * runs only when asked (not for a known source, the hosted one or a link's
- * address), while this screen is open, the app is in front and nothing is
- * being checked.
+ * Connect your server: servers found on this Wi-Fi, or a typed address. Discovery runs only when asked, while this
+ * screen is open, the app is in front and nothing is being checked.
  */
 export function ConnectScreen(props: {
   initialUrl?: string;

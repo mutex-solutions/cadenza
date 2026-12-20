@@ -5,9 +5,8 @@ import { useAllCounts } from "./allCounts.ts";
 import { useMachineName } from "./useLibrary.ts";
 
 /**
- * While filtering or searching, one line says what is shown, each filter
- * with its × and Clear for all (plan 5.1): `2 of 12 · Needs you · vm0  Clear`.
- * It is a status, so screen readers hear the new count; Clear puts you in search.
+ * While filtering or searching, one line says what is shown: `2 of 12 · Needs you · vm0  Clear`.
+ * It is a status, so screen readers hear the new count.
  */
 export function ResultLine({ state }: { state: LibraryState }) {
   const { library } = useServices();
@@ -39,7 +38,7 @@ export function ResultLine({ state }: { state: LibraryState }) {
             className="linkbtn"
             onClick={(e) => {
               library.setFilters(NO_FILTERS);
-              // Clear puts you in search (the mock's clear-f), in the page or the sidebar it sits in.
+              // Clear puts you in search, in the page or the sidebar it sits in.
               e.currentTarget.closest("main, aside")?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
             }}
           >

@@ -161,7 +161,6 @@ describe("questions", () => {
     expect(within(card).getByText("Retry or quarantine?")).toBeTruthy();
     const send = within(card).getByRole("button", { name: "Send" }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
-    // The note opens once a choice is picked (U-24).
     expect(within(card).queryByRole("textbox", { name: "Add a note (optional)" })).toBeNull();
     key("2");
     expect(
@@ -170,7 +169,6 @@ describe("questions", () => {
         .getAttribute("aria-checked"),
     ).toBe("true");
     fireEvent.change(within(card).getByRole("textbox", { name: "Add a note (optional)" }), { target: { value: "until Monday" } });
-    // A reload keeps the half-written answer (S-18).
     expect(Object.values({ ...sessionStorage }).some((v) => String(v).includes("until Monday"))).toBe(true);
     fireEvent.click(send);
     await waitFor(() =>
@@ -180,7 +178,7 @@ describe("questions", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/replies/r_9/take-back")).toHaveLength(1));
   });
 
-  it("keeps the picked choice when it is clicked again, and asks before leaving while the answer is on its way (F-12)", async () => {
+  it("keeps the picked choice when it is clicked again, and asks before leaving while the answer is on its way", async () => {
     let release: (v: { body: unknown }) => void = () => undefined;
     openArtifact(threadView("t1", { questions: [question("q_1")] }), {
       "POST /api/v1/questions/q_1/answer": () => new Promise((r) => (release = r)),
@@ -305,7 +303,7 @@ describe("reviews", () => {
     await act(async () => {
       await services.sync.refreshThread("t1");
     });
-    // The review belongs to version 1 (round 1 #15): version 2 shows a pointer to it, never its card.
+    // The review belongs to version 1: version 2 shows a pointer to it, never its card.
     expect(await screen.findByText(/A review waits on version 1/)).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Claude Code wants your OK" })).toBeNull();
     expect(f.of("POST", "/api/v1/questions/q_r/answer")).toHaveLength(0);
@@ -386,7 +384,7 @@ describe("single-key shortcuts", () => {
   });
 });
 
-describe("back online (F-10)", () => {
+describe("back online", () => {
   it("loads the artifact again by itself when the browser comes back online", async () => {
     let offline = true;
     const { f } = openArtifact(threadView("t1"), {

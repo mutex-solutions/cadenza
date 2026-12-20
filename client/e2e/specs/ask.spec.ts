@@ -1,13 +1,13 @@
 import { expect, guideCase } from "../src/fixtures.ts";
 
-// Test guide group "When an agent asks" (design/test-guide.html).
+// Test guide group "When an agent asks".
 
 guideCase("ask-q", "Answer a question", ["artifact"], async ({ app, page, cadenza }) => {
   await app.open("a3");
   await page.keyboard.press("r");
   await page.keyboard.press("2");
   await page.getByRole("textbox", { name: /note/i }).fill("Redis is already on the roadmap");
-  // The note is a text area: ctrl Enter sends it (the mock's ask-note).
+  // The note is a text area: ctrl Enter sends it.
   await page.keyboard.press("Control+Enter");
   const card = app.card(/You answered/);
   await expect(card).toContainText(/You answered.*Asynq \(Redis\)/);

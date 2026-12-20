@@ -7,7 +7,7 @@ import type { SeededHost } from "./seed-share.ts";
 import { repoRoot } from "./paths.ts";
 import { artifacts, requests, sessions, type ArtifactKey, type ArtifactSeed, type MachineName, type OwnKey } from "./scenario.ts";
 
-/** What the seed made: real ids for the mock's keys, and the machines to post more from. */
+/** What the seed made: real ids for the scenario's keys, and the machines to post more from. */
 export interface Seeded {
   readonly machines: Record<MachineName, Machine>;
   /** Thread (artifact) id for each seeded artifact key. */
@@ -28,7 +28,7 @@ interface PostOutput {
   question?: string;
 }
 
-/** Seeds the mock's scenario through the real CLI (agents) and the real API (owner). */
+/** Seeds the scenario through the real CLI (agents) and the real API (owner). */
 export async function seedScenario(serverUrl: string, owner: Owner, dir: string): Promise<Seeded> {
   const [vm0, macbook] = await Promise.all([Machine.pair(serverUrl, owner, "vm0", dir), Machine.pair(serverUrl, owner, "macbook", dir)]);
   const machines = { vm0, macbook };

@@ -1,8 +1,4 @@
-/**
- * An agent asks to publish this artifact or send it to a person (the mock's
- * publish and send request cards, MP-7): Allow goes out under your name.
- * Settings → Publish requests lists the same requests for every artifact.
- */
+/** An agent asks to publish this artifact or send it to a person; Allow goes out under your name. */
 import { useCallback, useEffect, useState } from "react";
 import { agentLabel } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";

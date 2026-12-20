@@ -7,11 +7,7 @@ import { Sheet } from "../../ui/Sheet";
 /** How long the sheet takes to slide away before a system picker can open. */
 const SHEET_GONE_MS = 450;
 
-/**
- * + on the library (the mock's Add): a new canvas, a photo or video from the
- * camera or the photo library, files from the system picker, or a link
- * someone sent you. Upload is always offered.
- */
+/** + on the library: a new canvas, a photo or video, files, or a link. Upload is always offered. */
 export function CreateSheet(props: {
   visible: boolean;
   onClose: () => void;

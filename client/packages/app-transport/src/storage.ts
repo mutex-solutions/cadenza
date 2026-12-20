@@ -29,10 +29,7 @@ function req<T>(r: IDBRequest<T>): Promise<T> {
   });
 }
 
-/**
- * IndexedDB store (browser). Falls back to memory when IndexedDB is missing or
- * blocked (private windows), so the app still works, just without the copy.
- */
+/** IndexedDB store; falls back to memory when IndexedDB is missing or blocked (private windows). */
 export function indexedDBStorage(dbName = "cadenza", factory: IDBFactory | null = globalThis.indexedDB ?? null): KV {
   const STORE = "kv";
   let dbp: Promise<IDBDatabase> | undefined;

@@ -1,6 +1,5 @@
 // The discovered-server list: one row per server id and address, expiring
-// rows not heard for 15 seconds. Pure and clock-injected, so tests need no
-// timers.
+// rows not heard for 15 seconds.
 import type { DiscoveredServer } from "./protocol";
 
 /** @internal Exported for its tests. A server heard longer ago than this disappears from the list. */

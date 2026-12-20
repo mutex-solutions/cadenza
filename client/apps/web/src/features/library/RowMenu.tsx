@@ -9,10 +9,8 @@ import { useServices } from "../../app/services.tsx";
 import { useStar } from "./useLibrary.ts";
 
 /**
- * A row's ⋯ menu (plan 5.2): Star, Share, Who can read, Copy id, Archive (or
- * Restore) for what isn't shared with you, and Rename and Delete for your own
- * artifacts. The artifact screen runs Share, Who can
- * read, Rename and Delete; the menu opens it with the action in the address.
+ * A row's ⋯ menu. The artifact screen runs Share, Who can read, Rename and
+ * Delete; the menu opens it with the action in the address.
  */
 export function RowMenu({ item }: { item: LibraryItem }) {
   const { client, library, toaster } = useServices();

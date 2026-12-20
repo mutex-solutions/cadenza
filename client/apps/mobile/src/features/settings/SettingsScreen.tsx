@@ -17,12 +17,7 @@ import { FontPicker } from "./FontPicker";
 import { schemeSwatches, STYLE_SWATCHES } from "./lookOptions";
 import { ScreenBar } from "./ScreenBar";
 
-/**
- * Settings (the mock's `renderSettings`): Style (and Colours under
- * Terminal), Appearance, Sources, then each
- * signed-in source's sections under muted title-case labels, in rounded
- * groups with switches, and About.
- */
+/** Settings: the phone's look and sources, then each signed-in source, and About. */
 export function SettingsScreen() {
   const { colors, scheme } = useTheme();
   const { sources, nav, appearance, setAppearance, look, setLook, toast } = useShell();

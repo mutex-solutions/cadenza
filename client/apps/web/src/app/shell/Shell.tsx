@@ -60,11 +60,7 @@ export class ShellErrorBoundary extends Component<{ resetKey: string; children: 
   }
 }
 
-/**
- * The signed-in app: picks the screen for the address from the route
- * registry and puts it in its frame (the full-page library, or beside the
- * one sidebar), with the keys, messages and `?` list every screen shares.
- */
+/** The signed-in app: the screen for the address in its frame, with the keys, messages and `?` list. */
 export function Shell() {
   const path = usePath();
   const { toaster } = useServices();

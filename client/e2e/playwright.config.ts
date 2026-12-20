@@ -7,12 +7,11 @@ const mode = process.env.CADENZA_E2E_MODE;
 // Set to a folder to take the docs' screenshots there (scripts/docs-screenshots.sh) instead of testing.
 const docs = !!process.env.CADENZA_E2E_DOCS;
 
-// The test guide (design/test-guide.html) as Playwright tests against a real
-// cadenza-server with the web app built in. Global setup builds them
-// (`make web build`) unless CADENZA_E2E_PREBUILT=1; each worker starts its
-// own server on SQLite and seeds the mock's scenario through the real CLI.
-// Against a mode stack, the smoke spec and that mode's specs run on the one
-// shared, already-seeded stack.
+// The test guide as Playwright tests against a real cadenza-server with the web
+// app built in. Global setup builds them (`make web build`) unless
+// CADENZA_E2E_PREBUILT=1; each worker starts its own server on SQLite and seeds
+// the scenario through the real CLI. Against a mode stack, the smoke spec and
+// that mode's specs run on the one shared, already-seeded stack.
 export default defineConfig({
   testDir: "specs",
   ...(docs

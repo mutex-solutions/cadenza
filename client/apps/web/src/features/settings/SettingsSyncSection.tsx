@@ -1,9 +1,6 @@
 /**
- * Settings → This browser → Settings sync (like VS Code's): off until turned
- * on; this browser's appearance then stays the same as every phone and
- * browser that syncs through this server. Sign-ins never sync. Stopping turns
- * sync off here and deletes what the server keeps; other devices keep their
- * own switch, so any still on send their settings again when they next sync.
+ * Settings → This browser → Settings sync: off until turned on; sign-ins never sync. Stopping deletes what the
+ * server keeps; other devices still on send their settings again when they next sync.
  */
 import { useState } from "react";
 import { Button, Confirm, SwitchRow, useAction } from "@cadenza/ui-web";

@@ -8,11 +8,7 @@ import { ReviewCard } from "./cards/ReviewCard.tsx";
 import type { Notify } from "./notify.ts";
 import type { AccessData } from "./useArtifactAccess.ts";
 
-/**
- * The cards above an artifact's body, only when an agent asks (R32): its
- * review, its questions, your answers it hasn't picked up, then requests to
- * read this. Keys go to the first card of each kind.
- */
+/** The cards above an artifact's body, only when an agent asks; keys go to the first card of each kind. */
 export function RequestCards({
   view,
   postId,
@@ -23,7 +19,7 @@ export function RequestCards({
   notify,
 }: {
   view: ThreadView;
-  /** The version shown: cards belong to it (round 1 #15). */
+  /** The version shown: cards belong to it. */
   postId?: string;
   /** Shows another version, from the "a question waits on version N" line. */
   onShowPost?: (postId: string) => void;

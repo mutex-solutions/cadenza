@@ -1,8 +1,4 @@
-/**
- * The four font pairs: a monospace for the app and a sans for long
- * text inside artifacts. Cadenza serves the font files itself; the app's
- * stylesheet declares them, and a browser downloads only the pair in use.
- */
+/** The four font pairs: a monospace for the app and a sans for long text inside artifacts. */
 export interface FontPair {
   id: FontPairId;
   /** The name in the picker. */

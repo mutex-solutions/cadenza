@@ -68,11 +68,7 @@ function groupSection(key: string, items: LibraryItem[], by: GroupBy, counts: Li
   return { key, kind: key, title: TITLES[key] ?? key, note: NOTES[key] ?? "", blocks: [{ key: `${key}:rows`, items }] };
 }
 
-/**
- * The library as headings and rows (R86, R87). Starred artifacts sit in
- * Starred at the top; the rest follow Group by. While searching, results
- * are one list, best match first as the server sent them.
- */
+/** The library as headings and rows; while searching, one list in the server's best-match order. */
 export function buildSections(items: LibraryItem[], by: GroupBy, counts?: LibraryCounts, searching = false): Section[] {
   if (searching || by === "none")
     return items.length ? [{ key: "all", kind: "all", title: "", note: "", blocks: [{ key: "all", items }] }] : [];

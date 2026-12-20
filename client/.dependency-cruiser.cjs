@@ -1,4 +1,4 @@
-// Import boundaries of the client workspace (code guidelines §3, ARCHITECTURE.md):
+// Import boundaries of the client workspace (ARCHITECTURE.md):
 // packages never import apps, apps never import each other, and nobody reaches
 // into another package's src/ instead of its entry point.
 /** @type {import('dependency-cruiser').IConfiguration} */

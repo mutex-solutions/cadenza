@@ -1,7 +1,7 @@
 import { expect, test } from "../../src/fixtures.ts";
 
 // Local mode only (CADENZA_E2E_MODE=local): no accounts; a new phone or
-// browser connects when a trusted device approves the code it shows (R67).
+// browser connects when a trusted device approves the code it shows.
 
 test("a new browser connects once the owner approves its code", async ({ page, cadenza, browser }) => {
   const api = cadenza.server.url;

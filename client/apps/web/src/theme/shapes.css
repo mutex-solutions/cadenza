@@ -1,7 +1,6 @@
 /*
- * Per-style shapes (the mock's [data-skin] rules, design/app-web.html). The app's base is Terminal; every other
- * style first takes the mock's rounder default (Graphite), then its own touches. Colours and faces come from the
- * token stylesheet; this is only form.
+ * Per-style shapes. The app's base is Terminal; every other style first takes the rounder default (Graphite),
+ * then its own touches. Colours and faces come from the token stylesheet; this is only form.
  */
 :root[data-style]:not([data-style="terminal"]) .group {
   border-radius: var(--group-radius, 1rem);

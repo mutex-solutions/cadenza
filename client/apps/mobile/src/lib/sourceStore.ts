@@ -5,9 +5,9 @@ import type { SecureStoreLike } from "./session";
 import { STORE_KEYS, deviceKey, tokenKey } from "./storeKeys";
 
 /**
- * How the phone is signed in to one source (R51): a browser sign-in's
- * rotating tokens, or a session token from a v0.1 server's password login
- * or a Local mode device approval (R67).
+ * How the phone is signed in to one source: a browser sign-in's rotating
+ * tokens, or a session token from a v0.1 server's password login or a Local
+ * mode device approval.
  */
 export type SourceToken = ({ kind: "app" } & Tokens) | { kind: "password"; token: string; deviceId?: string };
 

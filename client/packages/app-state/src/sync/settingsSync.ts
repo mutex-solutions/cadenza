@@ -1,11 +1,8 @@
 import type { Client } from "@cadenza/app-transport";
 
 /**
- * Settings sync (round 1, like VS Code's): a phone or browser that turned it
- * on keeps its appearance and list of sources on one source it picked. Each
- * setting carries when it last changed here; the server keeps the newest
- * value of each key, and this side applies what came back newer than its
- * own. Credentials never go in: callers pass only plain settings.
+ * Settings sync through one chosen source: the newest value of each key wins.
+ * Credentials never go in: callers pass only plain settings.
  */
 
 export type SyncCategory = "appearance" | "notifications" | "sources";
@@ -18,7 +15,7 @@ export type Values = Record<string, unknown>;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** stampChanges records now for every key whose value differs from before. */
+/** Records now for every key whose value differs from before. */
 export function stampChanges(before: Values, after: Values, stamps: Stamps, now: number): Stamps {
   const out = { ...stamps };
   for (const k of Object.keys(after)) {
@@ -34,10 +31,8 @@ export interface SyncResult {
 }
 
 /**
- * syncCategory sends this client's values with their stamps and applies the
- * merged answer: a key comes back to apply when the source holds a newer
- * value than this client's. Keys never stamped here go with stamp 0, so a
- * client that just joined takes what the others chose.
+ * Merges this client's stamped values with the source's and returns what to apply here.
+ * Keys never stamped here go with stamp 0, so a client that just joined takes what the others chose.
  */
 export async function syncCategory(client: Client, category: SyncCategory, local: Values, stamps: Stamps, by: string): Promise<SyncResult> {
   const settings: Record<string, { v: unknown; t: number; by: string }> = {};
@@ -46,7 +41,7 @@ export async function syncCategory(client: Client, category: SyncCategory, local
   return mergeAnswer(merged.settings, local, stamps);
 }
 
-/** mergeAnswer picks, from the source's merged settings, what to apply here. */
+/** Picks, from the source's merged settings, what to apply here. */
 function mergeAnswer(merged: Record<string, { v: unknown; t: number }>, local: Values, stamps: Stamps): SyncResult {
   const apply: Values = {};
   const out = { ...stamps };
@@ -67,7 +62,7 @@ export interface SyncChoice {
 
 export const SYNC_OFF: SyncChoice = { on: false, through: "", categories: ["appearance", "notifications", "sources"] };
 
-/** parseSyncChoice reads a stored choice, falling back to off. */
+/** Reads a stored choice, falling back to off. */
 export function parseSyncChoice(raw: string | null): SyncChoice {
   if (!raw) return SYNC_OFF;
   try {

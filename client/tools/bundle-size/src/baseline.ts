@@ -1,6 +1,5 @@
-// The bundle baseline (client/size-baseline.txt): what was already over budget
-// when the check arrived, one "<key> <KB>" line each. It may only shrink:
-// `cadenza-check baselines` fails a PR that adds or raises a line.
+// The bundle baseline (client/size-baseline.txt): what was already over budget when the check arrived.
+// It may only shrink: `cadenza-check baselines` fails a PR that adds or raises a line.
 
 /** Allowed size per budget key, in whole KB (1024 bytes). */
 export type Baseline = Map<string, number>;

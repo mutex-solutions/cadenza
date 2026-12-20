@@ -3,10 +3,7 @@ import { Text } from "../../ui/Text";
 import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
 
-/**
- * The library's title with the count beside it, `Library 12` (the mock's
- * `.lt`). The app bar above it holds + and ⋯.
- */
+/** The library's title with the count beside it, `Library 12`. */
 export function LibraryHeader(props: { total: number; needsYou: number; compact?: boolean }) {
   const { colors } = useTheme();
   const label = `${S.library.title}, ${props.total}${props.needsYou ? `, ${props.needsYou} need${props.needsYou === 1 ? "s" : ""} you` : ""}`;

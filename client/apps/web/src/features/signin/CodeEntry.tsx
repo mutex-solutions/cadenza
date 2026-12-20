@@ -14,11 +14,7 @@ function useCountdown(seconds: number, restart: unknown): number {
   return left;
 }
 
-/**
- * "Enter the code we sent to …": one field for the emailed code (typed or
- * pasted whole), Resend once its countdown ends, and Use a different email.
- * children go above the button (the terms, on first run).
- */
+/** "Enter the code we sent to …", with Resend once its countdown ends; children go above the button. */
 export function CodeEntry(props: {
   email: string;
   /** Seconds before Resend; the attempt it counts for restarts it. */

@@ -1,9 +1,8 @@
 /**
  * The app's fonts: a monospace for the app and a sans for long reading, the
- * pair picked under Settings → Font (the mock's TFONTS). Geist is
- * the default. The expo-font config plugin in app.json embeds each pair's
- * 400, 500, 600 and 700 weights at build time under these family names on
- * iOS and Android alike.
+ * pair picked under Settings → Font (Geist by default). The expo-font config
+ * plugin in app.json embeds each pair's 400 to 700 weights under these family
+ * names on iOS and Android alike.
  */
 import type { FontPairId, StyleId } from "@cadenza/tokens";
 
@@ -16,9 +15,8 @@ export const FONT_FAMILIES: Record<FontPairId, { mono: string; sans: string }> =
 };
 
 /**
- * The faces of the styles other than Terminal (the mock's [data-skin] fonts,
- * @cadenza/tokens STYLES): they set the interface in their sans, and keep a
- * mono for code. The phone draws its interface text in the sans.
+ * The faces of the styles other than Terminal (@cadenza/tokens STYLES): they
+ * set the interface in their sans and keep a mono for code.
  * @internal Exported for its tests.
  */
 export const STYLE_FAMILIES: Record<Exclude<StyleId, "terminal">, { mono: string; sans: string }> = {

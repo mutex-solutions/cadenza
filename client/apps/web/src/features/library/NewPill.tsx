@@ -1,15 +1,13 @@
 /**
- * The "1 new artifact" pill on the full-page library (test guide lib-arrive):
- * when artifacts arrive while you are scrolled down, it says how many; a
- * click brings the newest into view (under its machine, so not always at the
- * top). It goes away at the top, on its own after a few seconds, or when clicked.
+ * The "1 new artifact" pill on the full-page library while you are scrolled down; a click brings the newest into
+ * view (under its machine, so not always at the top).
  */
 import { useEffect, useRef, useState } from "react";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 
-/** Scrolled further than this, arrivals are out of sight (the mock's 120 px). */
+/** Scrolled further than this (px), arrivals are out of sight. */
 const scrolledDown = 120;
 const showMs = 5000;
 

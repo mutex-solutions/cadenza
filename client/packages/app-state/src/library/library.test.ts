@@ -52,7 +52,7 @@ describe("filters", () => {
     expect(toggleAlso({ ...NO_FILTERS, also: ["public"] }, "public").also).toEqual([]);
   });
 
-  it("asks the server for archived artifacts only under Filter → Archived (F-4)", () => {
+  it("asks the server for archived artifacts only under Filter → Archived", () => {
     expect(toQuery(toggleAlso(NO_FILTERS, "archived"))).toEqual({ also: "archived" });
     expect(menuFilterCount(toggleAlso(NO_FILTERS, "archived"))).toBe(1);
   });
@@ -116,7 +116,7 @@ describe("wording", () => {
     expect(rowNeed(item("a", { open_questions: 1 }), false)?.text ?? "").toBe("Codex asks a question");
     expect(rowNeed(item("a", { open_questions: 1 }), true)?.text ?? "").toBe("Asks a question");
     expect(rowNeed(item("a", { status: "ready", needs_you: true }), false)?.text ?? "").toBe("Codex wants your OK");
-    // Answered and finished: nothing waits for you any more (round 1 feedback #22).
+    // Answered and finished: nothing waits for you any more.
     expect(rowNeed(item("a", { status: "ready", needs_you: false }), false)).toBeNull();
     expect(rowNeed(item("a", { needs_you: true }), true)?.text ?? "").toBe("Needs you");
     expect(rowNeed(item("a"), true)?.text ?? "").toBe("");

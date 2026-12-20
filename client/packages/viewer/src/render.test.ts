@@ -257,7 +257,7 @@ describe("files", () => {
     expect(other.querySelector(".cz-file-status")!.textContent).toMatch(/unavailable/);
   });
 
-  it("in a browser, opens the PDF's tab during the click and sends it to the file once the link is ready (F-18)", async () => {
+  it("in a browser, opens the PDF's tab during the click and sends it to the file once the link is ready", async () => {
     let finish: (u: string) => void = () => undefined;
     const tab = { opener: {} as unknown, location: { replace: vi.fn() }, close: vi.fn() };
     const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);

@@ -19,7 +19,6 @@ import "./admin.css";
 
 const WIDE = "(min-width: 56rem)";
 
-/** Whether the window is wide enough for the section menu beside the section. */
 function useWide(): boolean {
   const query = () => typeof matchMedia === "function" && matchMedia(WIDE).matches;
   const [wide, setWide] = useState(query);
@@ -60,11 +59,7 @@ function Body({ section, me, reload }: { section: AdminSection; me: Me; reload: 
 }
 
 /**
- * /admin: the server's own settings, apart from Settings, for owners and
- * admins. A section menu (Users, Invites, Sign-up and sign-in, Content
- * reports, Security log, Server) sits beside the open section on a wide
- * window; on a phone /admin is the menu and each section is its own page
- * with "‹ Admin". Anyone else gets "not found", as if it didn't exist
+ * /admin: the server's own settings, for owners and admins. Anyone else gets "not found", as if it didn't exist
  * (the server refuses these calls to members anyway).
  */
 export default function AdminPage({ params }: RouteProps) {

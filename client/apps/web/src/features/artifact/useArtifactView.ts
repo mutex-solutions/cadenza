@@ -2,11 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useServices, useSync } from "../../app/services.tsx";
 
-/**
- * One artifact from the sync store: the saved copy at once, then the
- * server's. Opening it marks it read, and so does any change that arrives
- * while it's open and on screen.
- */
+/** One artifact from the sync store, saved copy first; opening it, or a change while on screen, marks it read. */
 export function useArtifactView(id: string): { view?: ThreadView; error: unknown; refresh: () => void } {
   const { sync } = useServices();
   const view: ThreadView | undefined = useSync().threads[id];

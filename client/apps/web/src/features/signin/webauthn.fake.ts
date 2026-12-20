@@ -1,8 +1,8 @@
 import { vi } from "vitest";
 
 /**
- * A virtual authenticator for component tests: stubs PublicKeyCredential's
- * JSON parsers and navigator.credentials, answering with a fixed credential.
+ * A virtual authenticator for component tests: stubs PublicKeyCredential's JSON parsers and
+ * navigator.credentials, answering with a fixed credential.
  */
 export function stubPasskeys(answer: unknown = { id: "cred-1", type: "public-key" }) {
   const parsed: unknown[] = [];

@@ -1,7 +1,4 @@
-/**
- * Files to upload, from anywhere in the app: the + menu's "Upload files",
- * a drop, or a paste. The UploadHost shows the upload dialog for them.
- */
+/** Files to upload from anywhere in the app (the + menu, a drop or a paste); UploadHost shows the dialog for them. */
 type Listener = (files: File[]) => void;
 const listeners = new Set<Listener>();
 

@@ -42,11 +42,7 @@ const DIALOG_FOR_ACTION: Record<ArtifactAction, DialogName> = {
   delete: "delete",
 };
 
-/**
- * Reading one artifact (plan §5.2, §5.4): the path header and ⋯ menu, the
- * title, who can read it when that isn't the default, the cards when an
- * agent asks, then the artifact itself.
- */
+/** Reading one artifact: header, title, who can read it, the agent's cards, then the body. */
 export default function ArtifactPage({ id }: { id: string }) {
   const { client, library, toaster, source } = useServices();
   const base = useContext(PathBase);
@@ -59,16 +55,14 @@ export default function ArtifactPage({ id }: { id: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const search = useSearch();
   const loaded = !!view;
-  // Focus never disappears (plan 5.6): arriving with nothing focused (j, k,
-  // a link, Back), the artifact's title takes it. A row still focused in the
-  // sidebar keeps it.
+  // Arriving with nothing focused (j, k, a link, Back), the title takes focus so it never disappears; a row still
+  // focused in the sidebar keeps it.
   useEffect(() => {
     if (loaded && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus({ preventScroll: true });
   }, [loaded]);
 
   const reloadAccess = access.reload;
-  // Try again, or the browser coming back online (F-10): fetch the artifact and who can read it again, and draw the
-  // body anew so its files are asked for again too.
+  // Try again or back online: draw the body anew too, so its files are asked for again.
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => {
     refresh();
@@ -157,7 +151,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     setDialog(DIALOG_FOR_ACTION[action]);
   }, [view, t, search]);
 
-  // An open review takes c for Ask for changes (plan §5.6); the menu keeps the rest.
+  // An open review takes c for Ask for changes; the menu keeps the rest.
   const reviewOpen = !!view?.questions.some((q) => q.review && q.status === "open");
   const handlers: KeyHandlers = {};
   for (const m of menu) {

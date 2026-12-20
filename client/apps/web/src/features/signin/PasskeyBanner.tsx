@@ -4,7 +4,7 @@ import { useServices } from "../../app/services.tsx";
 import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { usePasskeyAdder } from "./usePasskeyAdder.ts";
 
-/** Asks someone who signs in without a passkey to add one (R48). */
+/** Asks someone who signs in without a passkey to add one. */
 export function PasskeyBanner() {
   const { client } = useServices();
   const [needed, setNeeded] = useState(false);

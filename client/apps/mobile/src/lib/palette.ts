@@ -1,10 +1,8 @@
 /**
- * The Terminal style's Cadenza scheme, light and dark: the mock's
- * `[data-skin="terminal"][data-term="cadenza"]` (app-mobile.html). A scheme
- * is a few base colours; the quiet fills and lines are mixed from them the
- * way the mock's CSS does (`color-mix(in srgb, …)`), so every screen reads
- * the same names and a scheme never has to list them all. The schemes come
- * from @cadenza/tokens, shared with the web app.
+ * The app's colours for each look. A scheme (from @cadenza/tokens, shared with
+ * the web app) is a few base colours; the quiet fills and lines are mixed from
+ * them like CSS `color-mix(in srgb, …)`, so every screen reads the same names
+ * and a scheme never has to list them all.
  */
 import {
   FONT_PAIRS,
@@ -22,9 +20,9 @@ export interface Colors {
   bg: string;
   /** Cards, groups, sheets and the search box. */
   sheet: string;
-  /** Chips, thumbnails and pressed rows (the mock's --sheet2). */
+  /** Chips, thumbnails and pressed rows. */
   sheet2: string;
-  /** Segmented controls and quiet buttons (the mock's --sheet3). */
+  /** Segmented controls and quiet buttons. */
   surface: string;
   line: string;
   lineStrong: string;
@@ -55,7 +53,7 @@ export interface Colors {
   agents: { a1: string; a2: string; a3: string };
 }
 
-/** The base colours of one scheme in one mode (the mock's TERMS rows), from the shared tokens. */
+/** The base colours of one scheme in one mode, from the shared tokens. */
 type SchemeBase = (typeof SCHEMES)[number]["light"]["colors"];
 
 function rgb(hex: string): [number, number, number] {
@@ -77,7 +75,7 @@ export function mix(a: string, pct: number, b: string): string {
   return `#${out.join("").toUpperCase()}`;
 }
 
-/** Every colour the app uses, mixed from a scheme's base like the mock's CSS. */
+/** Every colour the app uses, mixed from a scheme's base. */
 function deriveColors(b: SchemeBase, scheme: "light" | "dark"): Colors {
   const dark = scheme === "dark";
   return {
@@ -124,7 +122,7 @@ export interface LookPrefs {
   scheme: SchemeId;
   /** The font pair under Terminal. */
   font: FontPairId;
-  /** Text size: small, default or large (the mock's 87.5%, 100%, 112.5%). */
+  /** Text size: small, default or large (87.5%, 100%, 112.5%). */
   textSize: TextSize;
 }
 
@@ -208,7 +206,7 @@ export function colorsFor(
   return { colors: lookColors(look, mode), scheme: mode };
 }
 
-/** An agent's badge colour, like the mock's `.agent[data-a]`: Claude Code, Codex, Gemini, others plain. */
+/** An agent's badge colour: Claude Code, Codex, Gemini, others plain. */
 export function agentColor(colors: Colors, agent: string): string {
   const a = agent.toLowerCase();
   if (a.startsWith("claude")) return colors.agents.a1;

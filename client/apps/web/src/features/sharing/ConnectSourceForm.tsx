@@ -1,8 +1,6 @@
 /**
- * Connect this server to a Public source by code (round 1: no pasted keys):
- * Cadenza Hosted in one press, or any Public source by its address. The
- * source shows the same code to its signed-in owner, who confirms it there;
- * this server then publishes copies to that account.
+ * Connect this server to a Public source by code, never a pasted key: the source's owner confirms the same code
+ * there, and this server then publishes copies to that account.
  */
 import { useEffect, useState, type FormEvent } from "react";
 import type { ConnectionStart } from "@cadenza/app-transport/api";
@@ -10,7 +8,6 @@ import { Button, ErrorText, Icon, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import "./sharing.css";
 
-/** Cadenza Hosted's web address. */
 const HOSTED_WEB_URL = "https://cadenza.mutex.solutions";
 
 export function ConnectSourceForm({

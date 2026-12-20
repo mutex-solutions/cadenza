@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../src/fixtures.ts";
 
-// Layout fixes from the v0.2.7 web QA (F-3, F-5, F-9): nothing scrolls the page sideways, Markdown tables are
-// tables, the options template stacks its cards at 390, and the sidebar's machine heading stays on one line.
+// Layout checks: nothing scrolls the page sideways, Markdown tables are tables, the options template
+// stacks its cards at 390, and the sidebar's machine heading stays on one line.
 
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-test("a long unbroken word wraps and a Markdown table is a table (F-3)", async ({ cadenza, page }) => {
+test("a long unbroken word wraps and a Markdown table is a table", async ({ cadenza, page }) => {
   const id = await cadenza.seed.post("f3", {
     session: "s1",
     title: "Long words",
@@ -21,7 +21,7 @@ test("a long unbroken word wraps and a Markdown table is a table (F-3)", async (
   }
 });
 
-test("the options template stacks its cards at 390 (F-5)", async ({ cadenza, page }) => {
+test("the options template stacks its cards at 390", async ({ cadenza, page }) => {
   const id = await cadenza.seed.post("f5", {
     session: "s3",
     title: "Options at 390",
@@ -44,7 +44,7 @@ test("the options template stacks its cards at 390 (F-5)", async ({ cadenza, pag
   expect(await sideways(page)).toBeLessThanOrEqual(0);
 });
 
-test("the sidebar's machine heading is one line, without the ## glyph (F-9)", async ({ app }) => {
+test("the sidebar's machine heading is one line, without the ## glyph", async ({ app }) => {
   await app.open("a1");
   const heading = app.sidebar.locator(".mach .fold").first();
   await expect(heading).toBeVisible();

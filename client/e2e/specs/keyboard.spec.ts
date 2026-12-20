@@ -1,6 +1,6 @@
 import { expect, guideCase } from "../src/fixtures.ts";
 
-// Test guide group "Keyboard and screen readers" (design/test-guide.html).
+// Test guide group "Keyboard and screen readers".
 
 guideCase("kb-tab", "Tab through the app", ["library"], async ({ app, page }) => {
   await app.gotoLibrary();

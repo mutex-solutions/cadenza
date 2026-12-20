@@ -1,4 +1,3 @@
-/** React hook over discovery: runs while active and cleans up on unmount. */
 import { useEffect, useState } from "react";
 import { discover, type DiscoveryNative } from "./discover";
 import type { DiscoveredServer } from "./protocol";

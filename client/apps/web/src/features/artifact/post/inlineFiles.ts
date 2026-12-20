@@ -2,7 +2,7 @@ import type { AttachmentView } from "@cadenza/app-transport/api";
 
 type FileRef = NonNullable<AttachmentView["file"]>;
 
-/** How the server names an attached file in a canvas's text (#248); older canvases keep the bare file name. */
+/** How the server names an attached file in a canvas's text; older canvases keep the bare file name. */
 const FILE_SCHEME = "cadenza-file:";
 
 /** The attached files a canvas's text names in an image (`![](promo-after.png)`), by name. */
@@ -17,9 +17,8 @@ export function inlineNames(html: string): Set<string> {
 }
 
 /**
- * Puts a canvas's attached files where its text names them: images show
- * (through the signed file link), other files become a link to download. The
- * server's sanitized HTML keeps the file name as the image's src.
+ * Puts a canvas's attached files where its text names them: images through the signed link, others as a
+ * download link. The server's sanitized HTML keeps the file name as the image's src.
  */
 export async function placeInlineFiles(root: HTMLElement, files: FileRef[], resolve: (sha256: string) => Promise<string>): Promise<void> {
   const byName = new Map(files.flatMap((f) => [[f.name, f] as const, [FILE_SCHEME + f.sha256, f] as const]));

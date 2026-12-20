@@ -56,7 +56,7 @@ describe("artifactCards", () => {
     expect(c.questions.map((x) => x.id)).toEqual(["b", "a"]);
   });
 
-  it("shows each answer only on the version it was given on (round 1 #15)", () => {
+  it("shows each answer only on the version it was given on", () => {
     const v = view(
       [
         q("old", { status: "answered", post_id: "p1" }),

@@ -13,7 +13,7 @@ function pointer(coarse: boolean) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Add menu", () => {
-  it("always offers file upload, and the camera on a touch screen (MP-6)", () => {
+  it("always offers file upload, and the camera on a touch screen", () => {
     pointer(true);
     render(<AddMenu />);
     fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));

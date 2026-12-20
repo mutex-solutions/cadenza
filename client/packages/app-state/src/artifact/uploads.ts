@@ -1,6 +1,5 @@
 /**
- * Upload checks the app makes before sending anything (R1): the same secret
- * file names the CLI refuses (internal/cli/prepare/secrets.go) and the
+ * Upload checks before sending: the secret file names the CLI refuses (internal/cli/prepare/secrets.go) and the
  * server's size limits (internal/media). The server checks again.
  */
 

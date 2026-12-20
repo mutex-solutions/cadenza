@@ -5,11 +5,7 @@ import { PendingDeviceRow } from "./PendingDeviceRow.tsx";
 import { ServerAddresses } from "./ServerAddresses.tsx";
 import type { PendingDevices } from "./usePendingDevices.ts";
 
-/**
- * Connect a phone or browser: where the new device opens Cadenza, then the
- * devices waiting with their codes (the same list Settings → Clients shows),
- * or a typed code, to approve or deny one.
- */
+/** Connect a phone or browser: where it opens Cadenza, then approve or deny a waiting device by its code. */
 export function ConnectDevice({ actions, onClose }: { actions: PendingDevices; onClose: () => void }) {
   const [code, setCode] = useState("");
   const { pending, approve, busy, error } = actions;

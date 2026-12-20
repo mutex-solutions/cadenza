@@ -7,7 +7,7 @@ const admin = { owner_id: "o2", role: "admin" };
 const member = { owner_id: "o3", role: "member" };
 
 describe("accounts", () => {
-  it("labels roles as the mock does", () => {
+  it("labels roles", () => {
     expect(roleLabel("owner")).toBe("Owner");
     expect(roleLabel("admin")).toBe("Admin: manages accounts, sign-in and reports");
     expect(roleLabel("member")).toBe("Member");

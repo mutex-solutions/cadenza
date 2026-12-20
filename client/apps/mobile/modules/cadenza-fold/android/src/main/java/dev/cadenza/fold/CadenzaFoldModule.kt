@@ -11,12 +11,8 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
- * Reports a foldable's hinge to JavaScript, so the app can split its two
- * panes along the fold instead of drawing content across it.
- *
- * Each fold is sent with its bounds in window pixels (JavaScript converts to
- * dp), its orientation, its state (flat or half-opened) and whether it
- * separates the window into two areas. Phones and tablets report no folds.
+ * Reports a foldable's hinge to JavaScript, so the app can split its two panes
+ * along the fold. Bounds are in window pixels; JavaScript converts to dp.
  */
 class CadenzaFoldModule : Module() {
   private var adapter: WindowInfoTrackerCallbackAdapter? = null

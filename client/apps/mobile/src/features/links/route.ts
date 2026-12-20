@@ -1,6 +1,6 @@
 import { parseAppLink, sourceForUrl, webUrl, type Source } from "@cadenza/app-state";
 
-/** Where a link takes the person (R46). */
+/** Where a link takes the person. */
 export type LinkRoute =
   | { kind: "open"; source: string; id: string }
   | { kind: "sign-in"; origin: string; host: string }
@@ -9,11 +9,8 @@ export type LinkRoute =
   | { kind: "invalid" };
 
 /**
- * routeLink decides what a link does: an artifact on a source you're
- * signed in to opens; one on a server you're not signed in to asks you to
- * sign in there ("Sign in to <server> to open this"); public and shared
- * pages open read-only on the web for now. A sign-in return is handled by
- * the sign-in that is waiting for it.
+ * routeLink decides what a link does: open an artifact on a signed-in source, ask to sign in to another server, or open
+ * public and shared pages read-only on the web. A sign-in return is handled by the sign-in waiting for it.
  */
 export function routeLink(text: string, sources: Source[], signedIn: (id: string) => boolean): LinkRoute {
   const t = parseAppLink(text);

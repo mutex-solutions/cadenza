@@ -30,12 +30,7 @@ function useSecondsUntil(until: number): number {
   return Math.max(0, Math.ceil((until - now) / 1000));
 }
 
-/**
- * Sign in with an emailed code, all in the app (no browser, no app link):
- * the email address, then "Enter the code we sent to …" with Resend after
- * its countdown and Use a different email. The code works only with the
- * attempt this app was given.
- */
+/** Sign in with an emailed code, all in the app. The code works only with the attempt this app was given. */
 export function EmailCodeStep(props: {
   host: string;
   /** The heading when it isn't the usual one, e.g. "Sign in or create an account". */

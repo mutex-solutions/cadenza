@@ -9,10 +9,7 @@ import { MONO, useTheme } from "../../theme";
  */
 export const UP_TO_DATE_MS = 1500;
 
-/**
- * The line a pull on the library shows (plan §5.1, the mock's "Pull to
- * check"): Checking… while it checks, then Up to date for a moment.
- */
+/** The line a pull on the library shows: Checking…, then Up to date for a moment. */
 export function PullStatus(props: { refreshing: boolean }) {
   const { colors } = useTheme();
   const [done, setDone] = useState(false);

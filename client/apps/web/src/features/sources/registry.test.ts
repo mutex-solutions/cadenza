@@ -88,7 +88,7 @@ async function started(r: SourceRegistry, opened: string[], id: string) {
   return back.href;
 }
 
-describe("SourceRegistry: sign-ins belong to one home account (review of #214)", () => {
+describe("SourceRegistry: sign-ins belong to one home account", () => {
   it("won't redeem a sign-in started by another home account, nor keep the old account's list", async () => {
     const { r, opened, net, shelf: s } = registry();
     r.setEnabled(true);
@@ -183,7 +183,7 @@ describe("SourceRegistry: sign-ins belong to one home account (review of #214)",
   });
 });
 
-describe("SourceRegistry: a search goes only to the sources shown (review of #214)", () => {
+describe("SourceRegistry: a search goes only to the sources shown", () => {
   it("with one source picked, the others never get the search; All sends it to every one", async () => {
     const net = servers();
     const { r, opened } = registry(net);

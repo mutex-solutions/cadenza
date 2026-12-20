@@ -28,7 +28,7 @@ describe("colour arithmetic", () => {
 });
 
 describe("schemes", () => {
-  it("has the ten schemes of the plan, each with a light and a dark name", () => {
+  it("has the ten schemes, each with a light and a dark name", () => {
     expect(SCHEMES.map((s) => s.id)).toEqual([
       "cadenza",
       "dracula",

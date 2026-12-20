@@ -14,7 +14,7 @@ const req = (x: object) => ({
   ...x,
 });
 
-describe("publish and send request cards (MP-7)", () => {
+describe("publish and send request cards", () => {
   it("asks about sending this artifact to a person, and allows it", async () => {
     const { services, f } = makeServices({
       "GET /api/v1/publish-requests": () => ({

@@ -6,7 +6,7 @@ import { flush, installIO, options } from "./test/setup.ts";
 
 beforeEach(() => installIO(true));
 
-describe("CSV and TSV files (F-6)", () => {
+describe("CSV and TSV files", () => {
   it("reads quoted cells, doubled quotes and both line ends", () => {
     expect(parseDelimited('a,b\r\n"x, y","say ""hi"""\n3,4', ",", 10)).toEqual([
       ["a", "b"],

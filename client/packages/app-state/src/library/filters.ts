@@ -4,10 +4,10 @@ import type { LibraryQuery } from "@cadenza/app-transport/api";
 export type Who = "all" | "yours" | "agents" | "shared";
 /** Filter → Also: public copy, agents can read beyond the level, approved by you, archived (only archived ones). */
 export type Also = "public" | "readable" | "approved" | "archived";
-/** Group by (R87). */
+/** Group by. */
 export type GroupBy = "machine" | "author" | "none";
 
-/** The filter line (R91) and the search box. */
+/** The filter line and the search box. */
 export interface LibraryFilters {
   q: string;
   need: boolean;

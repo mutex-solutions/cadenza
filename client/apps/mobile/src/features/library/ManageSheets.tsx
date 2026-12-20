@@ -15,11 +15,7 @@ export interface Managed {
   action: "rename" | "delete";
 }
 
-/**
- * The mock's Rename sheet (your uploads and canvases) and Delete prompt
- * (yours or an agent's: gone everywhere at once), from a row's menu. The
- * library reloads after either.
- */
+/** The Rename sheet and Delete prompt from a row's menu; the library reloads after either. */
 export function ManageSheets(props: { target: Managed | null; onClose: () => void }) {
   const { sources, toast } = useShell();
   const t = props.target;

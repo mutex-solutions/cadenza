@@ -1,9 +1,6 @@
 /**
- * Local mode from another computer on the network (S-12, the mock's "Approve
- * this browser"): this browser asks to connect and shows a code; a device the
- * owner already trusts approves it in Settings → Clients (or
- * `cadenza-server device approve <code>`), and the poll signs this browser in
- * with a session cookie.
+ * Local mode from another computer on the network: this browser shows a code, a device the owner already trusts
+ * approves it (Settings → Clients or `cadenza-server device approve <code>`), and the poll signs it in.
  */
 import { useEffect, useRef, useState } from "react";
 import { DeviceRefusedError, refusalText, requestApproval, waitForApproval } from "@cadenza/app-state";

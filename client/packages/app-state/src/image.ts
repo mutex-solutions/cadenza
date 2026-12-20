@@ -7,7 +7,6 @@ export const WEBP_QUALITY = 0.8;
 /** JPEG quality when the browser cannot make WebP (older Safari). */
 const JPEG_QUALITY = 0.85;
 
-/** A photo ready to upload. */
 interface ConvertedImage {
   /** The full image, at most MAX_IMAGE_SIDE on its longest side. */
   full: Blob;
@@ -65,10 +64,8 @@ const browserDeps: BrowserImageDeps = {
 };
 
 /**
- * Browser converter: decodes with createImageBitmap and encodes with
- * canvas.toBlob("image/webp", 0.8). Browsers that can't encode WebP (older
- * Safari) return PNG instead; then both images are made again as JPEG, which
- * every browser can encode and which is far smaller than PNG.
+ * The browser's converter.
+ * Browsers that can't encode WebP (older Safari) return PNG instead; then both images are made again as JPEG.
  */
 export function browserImageConverter(deps: BrowserImageDeps = browserDeps): ImageConverter {
   return {

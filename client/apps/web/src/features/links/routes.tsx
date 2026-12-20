@@ -14,7 +14,7 @@ const OpenLinkScreen = lazy(() =>
   })),
 );
 
-/** The links feature's screen: `/open` asks the server what a pasted link points at (R46). */
+/** The links feature's screen: `/open` asks the server what a pasted link points at. */
 export const linksRoutes: FeatureRoutes = {
   routes: [{ name: "open-link", pattern: OPEN_LINK_PATH, frame: "sidebar", component: OpenLinkScreen }],
 };

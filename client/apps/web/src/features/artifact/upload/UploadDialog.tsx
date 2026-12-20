@@ -14,7 +14,7 @@ type Who = "owner" | "machine" | "agents";
 const fileCount = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
 /**
- * The dialog's title says how it went (F-6): uploading, uploaded, or why not.
+ * The dialog's title says how it went: uploading, uploaded, or why not.
  * @internal Exported for its tests.
  */
 export function uploadDialogTitle(picked: number, ok: number, done: boolean, failed: boolean): string {
@@ -24,11 +24,7 @@ export function uploadDialogTitle(picked: number, ok: number, done: boolean, fai
   return ok < picked ? `Uploaded ${ok} of ${fileCount(picked)}` : `Uploaded ${fileCount(ok)}`;
 }
 
-/**
- * Your upload (R1): the files start uploading at once, secrets and files
- * over the limit are left out with the reason; several files become one
- * upload. Done adds it with the chosen audience and opens it.
- */
+/** Your upload: secrets and files over the limit are left out with the reason; several files become one upload. */
 export default function UploadDialog({ files, onClose }: { files: File[]; onClose: () => void }) {
   const { client, upload } = useServices();
   const checked = useMemo(() => files.map((f) => ({ file: f, problem: uploadProblem(f) })), [files]);
@@ -51,8 +47,7 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
 
   const done = useAction(async () => {
     if (!refs) return;
-    // The audience goes with the upload, so the artifact is never readable
-    // by more than this from the moment it exists.
+    // The audience goes with the upload, so the artifact is never readable by more than this from the moment it exists.
     const machine_id = who === "machine" ? machines[0]?.id : undefined;
     const audience = { rule: who, machine_id, hidden: false };
     try {
@@ -63,8 +58,7 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
       navigate(artifactPath(out.artifact_id));
     } catch (err) {
       if (err instanceof ApiError && err.kind === "conflict" && err.artifactId) {
-        // The first attempt made the upload but its answer was lost; the
-        // retry asked for another audience. Apply that choice to it and open it.
+        // The first attempt made the upload but its answer was lost, and the retry asked for another audience.
         await client.call("artifact-access-set", { params: { id: err.artifactId }, body: audience });
         onClose();
         navigate(artifactPath(err.artifactId));

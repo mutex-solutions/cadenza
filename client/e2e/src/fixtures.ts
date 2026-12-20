@@ -8,7 +8,7 @@ import { startPeopleServer } from "./seed-people.ts";
 import { startServer, type RunningServer } from "./server.ts";
 import { loadStack, stackMode, stackOwner, stackSeed, type Stack } from "./modes/stack.ts";
 
-/** One real server per Playwright worker, seeded with the mock's scenario. */
+/** One real server per Playwright worker, seeded with the scenario. */
 export interface Cadenza {
   readonly server: RunningServer;
   readonly owner: Owner;
@@ -81,7 +81,7 @@ export { expect };
 
 /**
  * The people cases' tests: their worker serves a Public-mode server where
- * other people share with you (seed-people.ts) instead of the mock's
+ * other people share with you (seed-people.ts) instead of the
  * Local-mode scenario. Not against a mode stack, which has no such people.
  */
 export const peopleTest = test.extend<object, WorkerFixtures>({
@@ -101,8 +101,7 @@ export const peopleTest = test.extend<object, WorkerFixtures>({
 type Body = Parameters<typeof test>[2];
 
 /**
- * One case of the test guide (design/test-guide.html). The title starts with
- * the case id; a case whose screens main does not have yet is test.fixme.
+ * One case of the test guide. The title starts with the case id; a case whose screens main does not have yet is test.fixme.
  */
 export function guideCase(id: string, title: string, needs: readonly Screen[], body: Body, on: typeof test = test): void {
   const name = `${id}: ${title}`;

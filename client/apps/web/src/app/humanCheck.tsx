@@ -64,12 +64,10 @@ function loadTurnstile(): Promise<TurnstileApi> {
   return loading;
 }
 
-/** The app's light or dark mode right now (Settings → Appearance or the device), for the widget's theme. */
 function appTheme(): "light" | "dark" {
   return document.documentElement.getAttribute("data-mode") === "dark" ? "dark" : "light";
 }
 
-/** Follows the app's light or dark mode, so the widget is drawn again when it changes. */
 function useAppTheme(): "light" | "dark" {
   const [theme, setTheme] = useState(appTheme);
   useEffect(() => {
@@ -80,10 +78,9 @@ function useAppTheme(): "light" | "dark" {
   return theme;
 }
 
-/** What the form shows while a send waits for the check. */
 export const CHECKING = "Checking…";
 
-/** A send stopped because the check failed; the check says why itself, with Try again (F-17). */
+/** A send stopped because the check failed; the check says why itself, with Try again. */
 class HumanCheckStopped extends Error {}
 
 interface Waiter {
@@ -92,13 +89,9 @@ interface Waiter {
 }
 
 /**
- * The human check for one form. The widget stays out of sight unless
- * Turnstile needs a click (interaction-only), is as wide as the form's fields
- * and follows the app's theme. The form's button is never disabled for it:
- * `ready()` gives the token, waiting for it when the check is still running
- * (the button says CHECKING meanwhile), so a press sends as soon as the check
- * passes. Errors and timeouts show in the app's own words with Try again.
- * Each token works once: call reset after sending it.
+ * The human check for one form; the widget shows only when Turnstile needs a click.
+ * The button is never disabled: `ready()` waits for the token while the check runs,
+ * so a press sends as soon as it passes. Each token works once: call reset after sending it.
  */
 export function useHumanCheck(action: string): {
   state: HumanCheckState;
@@ -130,7 +123,7 @@ export function useHumanCheck(action: string): {
     waiters.current = [];
     for (const f of w) f.resolve(t);
   }, []);
-  // The check failed: a send waiting for it stops, so its button reads as before again (F-17).
+  // A send waiting for the check stops, so its button reads as before again.
   const fail = useCallback((why: string) => {
     live.current.failed = true;
     setError(why);
@@ -248,11 +241,7 @@ export function useHumanCheck(action: string): {
   return { state, needed: state !== "off", token, checking, ready, widget, reset, formError };
 }
 
-/**
- * Where the widget goes (out of sight once it has passed, so no "Success!"
- * box stays behind), and what went wrong with a Try again; nothing when the
- * server doesn't use the check.
- */
+/** Where the widget goes: out of sight once it has passed, so no "Success!" box stays behind. */
 function HumanCheckBox(props: {
   state: HumanCheckState;
   box: RefObject<HTMLDivElement | null>;

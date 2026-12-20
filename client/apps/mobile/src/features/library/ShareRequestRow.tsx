@@ -5,11 +5,7 @@ import type { SharedItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 
-/**
- * A share request as one compact row at the top of the library (UP-15): who
- * wants to share what kind of thing, flagged "Wants to share with you" like
- * the mock's row; tapping it opens the request.
- */
+/** A share request as one compact row at the top of the library; tapping it opens the request. */
 export function ShareRequestRow(props: { item: SharedItem; sourceName?: string; first: boolean; last: boolean; onOpen: () => void }) {
   const { colors } = useTheme();
   const { item } = props;

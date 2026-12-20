@@ -4,15 +4,12 @@ import { Text } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 
-/** How far down the list counts as scrolled away from the top (the mock's 120 px). */
+/** How far down the list counts as scrolled away from the top. */
 const SCROLLED = 120;
-/** How long the pill stays. */
 const SHOW_MS = 5000;
 
 /**
- * New artifacts arriving while you're scrolled down (the mock's `#newpill`):
- * how many, from the ids at the top of the list; it hides after 5 s or when
- * you're back at the top.
+ * New artifacts arriving while you're scrolled down, counted from the ids at the top of the list.
  * @internal Exported for its tests.
  */
 export function useNewItems(ids: readonly string[], offset: number): { count: number; clear: () => void } {

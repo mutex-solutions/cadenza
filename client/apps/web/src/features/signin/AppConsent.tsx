@@ -9,9 +9,8 @@ import { useServices } from "../../app/services.tsx";
 import { handOffToApp } from "./webauthn.ts";
 
 /**
- * The origin of a web app on another origin that asked for this sign-in (a
- * web app with several servers), or "" for the phone app and this server's
- * own App Link.
+ * The origin of a web app elsewhere that asked for this sign-in, or "" for the phone app and this server's own
+ * App Link.
  */
 function webAppOrigin(redirect: string, host: string): string {
   try {
@@ -23,7 +22,6 @@ function webAppOrigin(redirect: string, host: string): string {
   }
 }
 
-/** Asks before signing the Cadenza app in with this browser's sign-in. */
 export function AppConsent({ onCancel, go }: { onCancel: () => void; go: (url: string) => void }) {
   const { client } = useServices();
   const host = location.host;

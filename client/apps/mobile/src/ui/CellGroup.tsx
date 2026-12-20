@@ -3,8 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { useTheme } from "../theme";
 
 /**
- * A rounded group of cells (the mock's `.cell-g`): a sheet with 16 pt
- * corners and a hairline ring, a line between cells. Empty children (false,
+ * A rounded group of cells with a line between them. Empty children (false,
  * null) are skipped, so a cell can be left out with `cond && <Cell …/>`.
  */
 export function CellGroup(props: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {

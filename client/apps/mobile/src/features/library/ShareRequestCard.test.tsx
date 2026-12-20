@@ -48,7 +48,7 @@ describe("ShareRequestCard", () => {
     }
   });
 
-  it("offers Always accept by the sender's first name, as the mock does", async () => {
+  it("offers Always accept by the sender's first name", async () => {
     await render(<ShareRequestCard item={item} actions={actions()} />);
     expect(screen.getByText("Always accept from Alex")).toBeTruthy();
   });

@@ -23,7 +23,7 @@ describe("emptyMessage", () => {
       "Can't reach your sources.",
     );
   });
-  it("is the mock's empty library otherwise", () => {
+  it("is the empty library otherwise", () => {
     expect(emptyMessage([lib()], EMPTY_FILTER, names)).toEqual({
       title: "Nothing here yet.",
       body: "Agents add artifacts with cadenza post.",

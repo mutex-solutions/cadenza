@@ -2,10 +2,7 @@ import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { useTheme } from "../theme";
 import { ICONS, type IconName } from "./icons";
 
-/**
- * A stroke icon from the mock's set (24-unit grid, 1.75 stroke, round caps),
- * hidden from screen readers: the control around it carries the label.
- */
+/** A stroke icon, hidden from screen readers: the control around it carries the label. */
 export function Icon(props: { name: IconName; size?: number; color?: string; strokeWidth?: number; fill?: string }) {
   const { colors } = useTheme();
   const color = props.color ?? colors.text;
@@ -32,7 +29,7 @@ export function Icon(props: { name: IconName; size?: number; color?: string; str
   );
 }
 
-/** Cadenza's mark, the fermata: an arc over a dot (the mock's FERM). */
+/** Cadenza's mark, the fermata: an arc over a dot. */
 export function FermataIcon(props: { size?: number; color?: string }) {
   const { colors } = useTheme();
   const color = props.color ?? colors.text;

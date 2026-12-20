@@ -6,7 +6,7 @@ export interface SourceAuthDeps {
   origin: string;
   /** The token now; changes when it is refreshed. */
   get(): SourceToken | null;
-  /** Saves a refreshed token (the refresh token changes on every use, R51). */
+  /** Saves a refreshed token (the refresh token changes on every use). */
   save(t: SourceToken): Promise<void>;
   fetch: typeof fetch;
   now(): number;

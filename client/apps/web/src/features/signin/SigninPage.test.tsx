@@ -177,7 +177,7 @@ describe("sign-in page", () => {
     expect(reset).toHaveBeenCalledWith("w1");
   });
 
-  it("lets the button go after the check fails, and sends once Try again passes (F-17)", async () => {
+  it("lets the button go after the check fails, and sends once Try again passes", async () => {
     let o: Record<string, unknown> = {};
     vi.stubGlobal("turnstile", {
       render: (_el: HTMLElement, opts: Record<string, unknown>) => {

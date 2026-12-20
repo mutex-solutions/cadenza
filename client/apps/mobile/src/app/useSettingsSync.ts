@@ -1,8 +1,6 @@
 /**
- * Settings sync on the phone (round 1, like VS Code's): when it's on, the
- * phone's appearance and its list of sources are kept on the one source it
- * syncs through, with the newest value of each setting winning. A source
- * that arrives this way shows Sign in: sign-ins never sync.
+ * Settings sync on the phone (like VS Code's): the appearance and the list of sources are kept on one source, the
+ * newest value of each setting winning. Sign-ins never sync, so a source that arrives this way shows Sign in.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";

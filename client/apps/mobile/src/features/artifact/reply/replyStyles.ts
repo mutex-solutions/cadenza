@@ -1,4 +1,4 @@
-/** Layout shared by the reply panel's cards: the card frame, text boxes, button rows and choice chips. */
+/** Styles shared by the reply panel's cards. */
 import { StyleSheet } from "react-native";
 
 export const replyStyles = StyleSheet.create({

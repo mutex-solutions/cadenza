@@ -1,13 +1,12 @@
 import type { Session } from "./agent.ts";
 
 /**
- * The mock's scenario (design/app-web.html), as far as the real server can
- * hold it: two machines, five agent sessions, their artifacts, the questions
- * and reviews waiting for you, and access requests. Keys (s1, a1, …) are the
- * mock's ids, so a test can say "a3" as the test guide does.
+ * The e2e scenario: two machines, five agent sessions, their artifacts, the
+ * questions and reviews waiting for you, and access requests. Keys (s1, a1, …)
+ * are the test guide's ids, so a test can say "a3" as the guide does.
  */
 
-/** Agent sessions by mock id, with the machine each runs on. */
+/** Agent sessions by key, with the machine each runs on. */
 export const sessions = {
   s1: { machine: "vm0", agent: "claude-code", id: "e2e-s1-3f2a", repo: "shop-web" },
   s2: { machine: "vm0", agent: "gemini", id: "e2e-s2-81c0", repo: "shop-web" },
@@ -33,7 +32,7 @@ export interface ArtifactSeed {
   done?: boolean;
 }
 
-/** Oldest first, so the newest (a1) ends up on top, as in the mock. */
+/** Oldest first, so the newest (a1) ends up on top. */
 export const artifacts = {
   a8: { session: "s5", title: "Release notes 0.1.7", template: "release-notes", done: true, data: { version: "0.1.7" } },
   a7: { session: "s4", title: "Webhook outage, Dec 9", template: "incident", done: true },

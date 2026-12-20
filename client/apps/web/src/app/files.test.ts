@@ -48,7 +48,7 @@ describe("toUploadItems", () => {
   });
 });
 
-describe("storedType (F-6)", () => {
+describe("storedType", () => {
   it("sends a web page as text/html, so it opens sandboxed, and a CSV as a plain file", () => {
     expect(storedType(new File(["<p>"], "page.html", { type: "text/html" }))).toBe("text/html");
     expect(storedType(new File(["<p>"], "Page.HTM", { type: "" }))).toBe("text/html");

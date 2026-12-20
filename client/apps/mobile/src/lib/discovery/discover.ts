@@ -1,6 +1,5 @@
 // Runs LAN discovery: wires the injected native module and timer to the
-// protocol parser and server store. Pure TypeScript (no React Native), so it
-// is unit-tested with a fake native module and fake timers.
+// protocol parser and server store.
 import { parseAnnounce, type DiscoveredServer } from "./protocol";
 import { ServerStore } from "./store";
 
@@ -33,11 +32,7 @@ export interface DiscoveryHandle {
   stop(): void;
 }
 
-/**
- * Starts discovery and reports the servers heard. Every valid announce
- * refreshes that server's 15-second lifetime. stop() removes the listener,
- * clears the timer and stops the native socket.
- */
+/** Starts discovery and reports the servers heard; each valid announce refreshes that server's 15-second lifetime. */
 export function discover(options: DiscoveryOptions): DiscoveryHandle {
   const { native } = options;
   if (!native) {

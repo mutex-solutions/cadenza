@@ -4,10 +4,7 @@ import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
 import { useShape } from "./shape";
 
-/**
- * A filter-line chip (the mock's `.fchip`): Needs you, ★, Filter ▾. Pressed
- * reads as a toggle and fills with the accent; icon sits before the label.
- */
+/** A filter-line chip (Needs you, ★, Filter ▾); pressed reads as a toggle and fills with the accent. */
 export function Chip(props: {
   label?: string;
   count?: number;
@@ -50,7 +47,7 @@ export function Chip(props: {
 }
 
 /**
- * The chip is drawn 32 pt tall like the mock; the slop makes the tap target 44 pt.
+ * The chip is drawn 32 pt tall; the slop makes the tap target 44 pt.
  * @internal Exported for its tests.
  */
 export const CHIP_SLOP = { top: 6, bottom: 6, left: 2, right: 2 };

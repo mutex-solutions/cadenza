@@ -19,7 +19,7 @@ describe("Chip", () => {
     await fireEvent.press(chip);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
-  it("is drawn 32 pt tall like the mock, with a 44 pt tap target", async () => {
+  it("is drawn 32 pt tall, with a 44 pt tap target", async () => {
     await render(<Chip label="Filter" menu onPress={() => undefined} accessibilityLabel="Filter" />);
     const h = height(screen.getByRole("button", { name: "Filter" }));
     expect(h).toBe(32);

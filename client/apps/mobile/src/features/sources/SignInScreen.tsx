@@ -42,16 +42,11 @@ type Step = "welcome" | "connect" | "next" | "password" | "email";
 class PasskeyNeeded extends Error {}
 
 /**
- * Adding a source and signing in (R43, R51, R67), one step at a time: the
- * Welcome (first run, or Settings → Show the welcome again), Connect your
- * server, then one next step chosen by the server's mode: Local approves
- * this phone from a computer that already uses the server; Public continues
- * to the server's own sign-in in the browser, or to an emailed code typed
- * here. A server that takes a password offers "Use a password instead".
+ * Adding a source and signing in, one step at a time: Welcome, Connect your server, then the step the server's mode
+ * needs (approve this phone, browser sign-in, emailed code or password).
  *
- * Every check and sign-in is an attempt with an id; going to another step,
- * Back and Cancel end the attempt, and anything it answers later is dropped,
- * so a slow server can't reopen a step or save a source the person left.
+ * Every check and sign-in is an attempt with an id; changing step, Back and Cancel end it, and anything it answers
+ * later is dropped, so a slow server can't reopen a step or save a source the person left.
  */
 export function SignInScreen(props: {
   /** Start on the Welcome. */
@@ -272,11 +267,9 @@ export function SignInScreen(props: {
 }
 
 /**
- * Asks a server how it signs in: its mode (version), and whether it takes a
- * password (sign-in methods). Only a server too old to have sign-in methods
- * (404) is assumed to take its v0.1 password; any other failure or an answer
- * that isn't one leaves the password out rather than offering it to, say, an
- * SSO-only server that is briefly down.
+ * Asks a server how it signs in: its mode, and whether it takes a password. Only a server too old to have sign-in
+ * methods (404) is assumed to take its v0.1 password; any other failure leaves the password out rather than offering
+ * it to, say, an SSO-only server that is briefly down.
  */
 async function probe(url: string): Promise<Omit<Target, "warning">> {
   const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
@@ -301,10 +294,7 @@ async function probe(url: string): Promise<Omit<Target, "warning">> {
   };
 }
 
-/**
- * Asks a server to email a sign-in code to this app (no link, no browser),
- * bound to the app's key; null when the server answered with no attempt.
- */
+/** Asks a server to email a sign-in code bound to the app's key; null when the server answered with no attempt. */
 async function askCode(url: string, email: string, key: string, terms?: string): Promise<CodeSent | null> {
   const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
   // Open sign-up with terms: every caller accepts them, so the answer never says whether the address has an account.

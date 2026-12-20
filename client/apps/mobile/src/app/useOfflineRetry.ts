@@ -4,11 +4,7 @@ import { retryDelay } from "../lib/retry";
 
 type Library = Pick<SourcesLibraryStore, "getState" | "subscribe" | "reload">;
 
-/**
- * Tries again, with backoff, to reach each signed-in source the library
- * couldn't, so a server that comes back shows again without a pull to
- * refresh (QA F12). A source that answers starts over from the first wait.
- */
+/** Retries, with backoff, each signed-in source the library couldn't reach, so it returns without a pull to refresh. */
 export function useOfflineRetry(library: Library): void {
   useEffect(() => {
     const attempts = new Map<string, number>();

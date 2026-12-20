@@ -13,14 +13,14 @@ import { LinkButton } from "../../ui/LinkButton";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { MONO, useTheme } from "../../theme";
 
-/** The rules for one artifact (spec permission.go Rule*), with Follow the level first (plan §5.7). */
+/** The rules for one artifact (spec permission.go Rule*), with Follow the level first. */
 const RULES = [
   { rule: "follow", label: "Follow the level", hint: "Settings → Access decides" },
   { rule: "owner", label: "Only you", hint: "No agent reads it through the level" },
   { rule: "agents", label: "All your agents", hint: "Every agent on every machine" },
 ] as const;
 
-/** Who can read this: the rule, one machine, hide it from agents' lists, and the permissions given beyond it. */
+/** Who can read this artifact, and the permissions given beyond its rule. */
 export function AccessSheet(props: { id: string | null; onClose: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();

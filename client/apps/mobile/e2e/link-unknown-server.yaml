@@ -1,4 +1,4 @@
-# A link to an artifact on a server this phone doesn't know (R46): the app
+# A link to an artifact on a server this phone doesn't know: the app
 # fills in Connect your server and says which server the link named, but
 # never asks that server anything until the person presses Continue (no
 # device request, no discovery). Inputs: SERVER_URL, PASSWORD, SECOND_URL.

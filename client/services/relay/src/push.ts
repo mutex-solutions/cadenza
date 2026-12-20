@@ -37,9 +37,8 @@ export async function verify(keyHeader: string | null, sigHeader: string | null,
 }
 
 /**
- * Parses a push, accepting exactly the protocol's fields: anything else
- * (a title, a body, any text) is refused, so the relay can't carry content
- * even if a server tried. Null when invalid or outside the time window.
+ * Parses a push, or null when invalid or outside the time window. Any field beyond the protocol's is refused,
+ * so the relay can't carry content even if a server tried.
  */
 export function parse(body: Uint8Array, nowSeconds: number): Push | null {
   let p: Record<string, unknown>;

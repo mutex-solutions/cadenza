@@ -3,7 +3,7 @@ import { StyleSheet } from "react-native";
 import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
 
-/** A muted note under a group (the mock's `.set-note`). */
+/** A muted note under a group. */
 export function Note(props: { children: ReactNode; tone?: "error"; testID?: string }) {
   const { colors } = useTheme();
   return (

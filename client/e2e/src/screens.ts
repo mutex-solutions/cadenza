@@ -5,13 +5,13 @@
  * fix the locators in src/app.ts until its cases pass.
  */
 const screens = {
-  /** Full-page library, sidebar, filters, groups, row menus, routes (build/web-shell-library). */
+  /** Full-page library, sidebar, filters, groups, row menus, routes. */
   library: true,
-  /** Artifact page: header path, ⋯ menu, question and review cards, Share, Who can read (build/web-artifact). */
+  /** Artifact page: header path, ⋯ menu, question and review cards, Share, Who can read. */
   artifact: true,
   /** Canvas editor, drop and paste uploads, rename, unpublish, delete (owner artifacts in the web app). */
   canvas: true,
-  /** v0.2 Settings: access levels, permissions review, machines, requests, notifications, about (build/web-settings). */
+  /** v0.2 Settings: access levels, permissions review, machines, requests, notifications, about. */
   settings: true,
   /** Public copies and share hosts (v0.2.2). */
   sharing: true,
@@ -59,7 +59,7 @@ export const knownGaps: Record<string, string> = {
   "pl-people": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
   "perm-person": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
   "pl-send": "Needs a Public-mode source in the seed where Alex Le has an account to send to (#94)",
-  "pl-link": "Open a link is a page, not the mock's dialog, and a public link has no Save to library (#95)",
+  "pl-link": "Open a link is a page, not a dialog, and a public link has no Save to library (#95)",
   "v6-send": "An agent's send request shows only on the Shared page: no card on the artifact (#93)",
   ...Object.fromEntries(
     [
@@ -84,7 +84,7 @@ export const knownGaps: Record<string, string> = {
   "v6-roles": "Accounts and reports need a Public-mode server with a second account and a report (#98)",
   "pl-mode": "Switching Local ↔ Public in Settings would change the worker's shared server; it is locked by CADENZA_MODE there (#98)",
   "au-devices": "Signing a device out has no Undo yet, and the seed has no second signed-in device (#92)",
-  "v6-device": "Connect a phone shows no QR code of this server's address, as the mock does (#99)",
+  "v6-device": "Connect a phone shows no QR code of this server's address (#99)",
   "src-import-dup": "Opening a .cadenza file you already have doesn't say so, and has no Add anyway (#100)",
   ...Object.fromEntries(
     ["ph-basics", "ph-long", "ph-fold", "src-filter-phone"].map((id) => [

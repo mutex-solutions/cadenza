@@ -1,10 +1,8 @@
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The e2e package folder (client/e2e). */
 export const e2eDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The repository root, where `make` builds the server and the CLI. */
 export const repoRoot = resolve(e2eDir, "../..");
 
 /** Where the binaries are: bin/ after `make web build`, or CADENZA_E2E_BIN. */

@@ -8,11 +8,9 @@ const bundleMap = process.env.BUNDLE_MAP === "1";
 // `pnpm dev` sends API calls to a local server; CADENZA_API picks another one.
 const api = process.env.CADENZA_API ?? "http://localhost:8080";
 
-// The Go server embeds dist/ and serves it at "/", with unknown paths
-// falling back to index.html (thread URLs are /t/<id>). Build settings follow
-// CONTRIBUTING.md "Bundle size": modern browsers only (no legacy build or
-// polyfills), hashed file names under assets/, and the build script writes
-// Brotli and gzip copies the server sends as they are.
+// The Go server embeds dist/ and serves it at "/", falling back to index.html
+// for unknown paths. Modern browsers only (no legacy build or polyfills), as
+// CONTRIBUTING.md "Bundle size" asks.
 export default defineConfig({
   plugins: bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : [],
   server: {

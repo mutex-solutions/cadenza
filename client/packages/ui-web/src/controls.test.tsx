@@ -9,7 +9,7 @@ import { SwitchRow } from "./SwitchRow.tsx";
 import { TextField } from "./TextField.tsx";
 
 describe("Button", () => {
-  it("draws the mock's variants: a black primary, a secondary, a text link", () => {
+  it("draws the variants: a black primary, a secondary, a text link", () => {
     render(
       <>
         <Button variant="pri">Save</Button>

@@ -18,9 +18,7 @@ type QueryValues = Record<string, string | number | boolean | undefined>;
 /** The query string an endpoint takes: its type from the spec, or plain values. */
 type Query<N extends EndpointName> = N extends keyof EndpointQueries ? EndpointQueries[N] : QueryValues;
 
-/**
- * Options for one call: path params, query string and JSON body, as the endpoint needs.
- */
+/** Options for one call: path params, query string and JSON body, as the endpoint needs. */
 type CallOptions<N extends EndpointName> = ParamsArg<N> &
   BodyArg<N> & {
     query?: Query<N>;
@@ -65,7 +63,6 @@ export class ApiError extends Error {
     return this.status === 401 || this.kind === "unauthorized";
   }
 
-  /** True when the server could not be reached at all. */
   get offline(): boolean {
     return this.status === 0;
   }
@@ -74,26 +71,15 @@ export class ApiError extends Error {
 export interface ClientOptions {
   /** Server address, e.g. "https://cadenza.example.com". Empty means the same origin (web app). */
   baseUrl?: string;
-  /**
-   * Bearer mode (Android): returns the login token. Leave it out for cookie
-   * mode (web), where the browser sends the cadenza_session cookie.
-   */
+  /** Bearer mode (Android): returns the login token; leave it out for cookie mode (web). */
   token?: () => string | null | undefined;
-  /** fetch to use; defaults to the global fetch. */
   fetch?: typeof fetch;
   /** Called after any 401, e.g. to show the login screen. */
   onUnauthorized?: () => void;
-  /**
-   * Cookie mode: returns the CSRF value the server set (the cadenza_csrf
-   * cookie). It is sent with every change, which the server requires when
-   * the session cookie signs the request.
-   */
+  /** Cookie mode: returns the CSRF value from the cadenza_csrf cookie, which every change must carry. */
   csrf?: () => string | null | undefined;
 }
 
-/**
- * The header that carries the CSRF value.
- */
 const CSRF_HEADER = "X-Cadenza-CSRF";
 
 /** Reads the CSRF value from a document.cookie string; either cookie name works. */
@@ -113,10 +99,7 @@ export interface Client {
   url<N extends EndpointName>(name: N, params?: Record<string, string>, query?: CallOptions<N>["query"]): string;
   /** Headers that authenticate a request (Bearer mode only; empty for cookies). */
   authHeaders(): Record<string, string>;
-  /**
-   * Calls an endpoint whose body is a raw file rather than JSON (an account
-   * import's .zip), with the same credentials and CSRF value as `call`.
-   */
+  /** Calls an endpoint whose body is a raw file (an account import's .zip) rather than JSON. */
   send<N extends EndpointName>(name: N, file: Blob, contentType: string, query?: CallOptions<N>["query"]): Promise<Output<N>>;
 }
 
@@ -162,8 +145,7 @@ export async function errorFromResponse(res: globalThis.Response): Promise<ApiEr
   }
   const version = res.headers.get("Cadenza-Server-Version");
   if (res.status === 404 && version) {
-    // A Cadenza server that doesn't know the /api paths is older than this
-    // app (v0.2.9 moved the API under /api): say so instead of a bare 404.
+    // A Cadenza server that doesn't know the /api paths predates v0.2.9: say so instead of a bare 404.
     const v = /^\d/.test(version) ? ` (v${version})` : "";
     return new ApiError("server_outdated", `this server runs an older Cadenza${v}`, 404, "update the server to use this app");
   }
@@ -176,20 +158,13 @@ function retryAfterHeader(h: string | null): number | undefined {
   return Number(h);
 }
 
-/**
- * Which cookies a call sends: none in Bearer mode; in cookie mode the
- * session cookie, also to an API on another origin (split mode),
- * which allows the web app's origin with credentials.
- */
+/** Bearer mode sends no cookies; cookie mode sends the session cookie, also to an API on another origin (split mode). */
 function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): RequestCredentials {
   if (token) return "omit";
   return baseUrl ? "include" : "same-origin";
 }
 
-/**
- * Whether an error means the session is gone. A 401 from a call that needs
- * no sign-in is a wrong password, code or link: the form that sent it shows it.
- */
+/** Whether an error means the session is gone; a 401 from a call that needs no sign-in is a wrong password or code. */
 function lostSession(name: EndpointName, err: ApiError): boolean {
   return err.unauthorized && endpoints[name].auth !== "none";
 }
@@ -223,16 +198,14 @@ export function createClient(opts: ClientOptions = {}): Client {
   const url = (name: EndpointName, params?: Record<string, string>, query?: object) =>
     baseUrl + fillPath(endpoints[name].path, params) + queryString(query);
 
-  // The CSRF value /api/v1/me returned: a web app on another origin than the API
-  // can't read the API's cookie, so it keeps the value in memory instead.
+  // A web app on another origin than the API can't read its CSRF cookie, so it keeps the value /api/v1/me returned.
   let learnedCsrf: string | undefined;
   const csrfFor = async (name: EndpointName): Promise<string | undefined> => {
     if (opts.token || endpoints[name].method === "GET") return undefined;
     const fromCookie = opts.csrf?.();
     if (fromCookie) return fromCookie;
-    // Only an API on another origin keeps its cookie out of reach. Calls that
-    // need no sign-in are not checked; every other change is, also the ones
-    // under /api/v1/auth/ (adding a passkey, signing out).
+    // Only an API on another origin keeps its cookie out of reach. Calls that need no sign-in are not checked;
+    // every other change is, also the ones under /api/v1/auth/ (adding a passkey, signing out).
     if (baseUrl && !learnedCsrf && endpoints[name].auth !== "none") {
       try {
         await call("me");
@@ -269,7 +242,6 @@ export function createClient(opts: ClientOptions = {}): Client {
       if (err instanceof DOMException && err.name === "AbortError") throw err;
       throw new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0);
     }
-    // Signing in or out starts a new session, with a new CSRF value.
     if (startsOrEndsSession(name)) learnedCsrf = undefined;
     if (!res.ok) {
       const err = await errorFromResponse(res);

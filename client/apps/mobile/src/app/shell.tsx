@@ -17,7 +17,7 @@ export interface Shell {
   /** Style, and Colours under Terminal (Settings, and ⋯ → Theme). */
   look: LookPrefs;
   setLook: (l: Partial<LookPrefs>) => void;
-  /** A short message at the bottom; with undo, an Undo button (plan §5.4). */
+  /** A short message at the bottom; with undo, an Undo button. */
   toast: (text: string, undo?: () => void) => void;
   /** Settings sync for this phone; absent in tests that don't need it. */
   settingsSync?: SettingsSync;

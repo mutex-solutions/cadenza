@@ -4,11 +4,7 @@ import { TextLink } from "../../ui/TextLink";
 import { CardButton } from "../artifact/CardButton";
 import { StepScreen } from "./StepScreen";
 
-/**
- * A Public mode server's next step (R43, R51): Continue opens the server's
- * own sign-in page in the browser (passkey, email, SSO), which comes back
- * to the app; or, when the server emails codes, a code typed in the app.
- */
+/** A Public mode server's next step: sign in in the browser, or with an emailed code when the server sends them. */
 export function BrowserStep(props: {
   host: string;
   /** The heading: "Sign in or create an account" on a server with open sign-up. */

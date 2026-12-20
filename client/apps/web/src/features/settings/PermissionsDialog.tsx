@@ -5,7 +5,7 @@ import { Link } from "../../app/router.tsx";
 import { Dialog } from "./Dialog.tsx";
 import type { Say } from "./Notice.tsx";
 
-/** Every permission given beyond the level, grouped by machine and session, each with Remove (R80). */
+/** Every permission given beyond the level, grouped by machine and session, each with Remove. */
 export function PermissionsDialog({
   store,
   state,
@@ -17,7 +17,7 @@ export function PermissionsDialog({
   state: SettingsState;
   say: Say;
   onClose: () => void;
-  /** Opened from the note after narrowing the level: the mock's "Still readable" sheet. */
+  /** Opened from the note after narrowing the level ("Still readable"). */
   afterNarrowing?: boolean;
 }) {
   const groups = groupGrants(state.grants, state);

@@ -3,7 +3,7 @@ import { Text } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 
-/** The bar of a pushed screen (the mock's `.nav`): ‹ and where Back goes, and the screen's name. */
+/** The bar of a pushed screen: Back and the screen's name. */
 export function ScreenBar(props: { title: string; onBack: () => void; backLabel?: string }) {
   const { colors } = useTheme();
   const back = props.backLabel ?? "Back";

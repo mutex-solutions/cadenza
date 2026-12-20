@@ -9,7 +9,7 @@ function subscribe(f: () => void): () => void {
   return () => mq.removeEventListener("change", f);
 }
 
-/** A phone-width window (the mock's phone layout, below 40rem). */
+/** A phone-width window (below 40rem). */
 export function useNarrow(): boolean {
   return useSyncExternalStore(subscribe, () => typeof matchMedia === "function" && matchMedia(QUERY).matches);
 }

@@ -1,8 +1,4 @@
-/**
- * Share requests in the library (R60–R62): which copies wait for your
- * answer, which events change them, and what the message after an answer
- * says. Both apps show them the same way.
- */
+/** Share requests in the library: which copies wait for your answer, and the message after one. */
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { personLabel } from "./wording.ts";
 
@@ -18,7 +14,7 @@ export function shareEvent(kind: string): boolean {
   return SHARE_EVENTS.has(kind);
 }
 
-/** The message after answering a request. A decline or block never reaches the sender (R72). */
+/** The message after answering a request. A decline or block never reaches the sender. */
 export function shareAnswerLine(it: SharedItem, decision: string): string {
   const who = personLabel(it.from);
   switch (decision) {

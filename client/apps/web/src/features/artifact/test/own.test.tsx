@@ -61,7 +61,7 @@ describe("your own artifacts", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")).toHaveLength(1));
   });
 
-  it("archives from the menu with Undo, and restores an archived one (F-4)", async () => {
+  it("archives from the menu with Undo, and restores an archived one", async () => {
     const { f } = openArtifact(threadView("t1"), { "POST /api/v1/threads/t1/status": ok });
     await screen.findByRole("heading", { level: 1 });
     fireEvent.click(screen.getByRole("button", { name: "More" }));

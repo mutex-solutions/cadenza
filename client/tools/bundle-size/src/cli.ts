@@ -42,7 +42,6 @@ function measure(paths: Paths, dist: string): Promise<Measurement> {
   return measureDist(dist, [APP_PAGE, ...budgets.web.publicPages]);
 }
 
-/** Options of the check command. */
 export interface CheckOptions {
   dist?: string;
   head?: string;
@@ -64,7 +63,6 @@ export async function check(paths: Paths, o: CheckOptions): Promise<string[]> {
   return failures;
 }
 
-/** The phone command: checks the Android build's sizes, given in bytes. */
 function phone(paths: Paths, values: { bundle?: string; apk?: string }): number {
   const sizes = { bundle: Number(values.bundle), apk: Number(values.apk) };
   if (!(sizes.bundle > 0 && sizes.apk > 0)) {
@@ -77,7 +75,6 @@ function phone(paths: Paths, values: { bundle?: string; apk?: string }): number 
   return r.failures.length ? 1 : 0;
 }
 
-/** Runs a command and returns the exit code. */
 export async function run(argv: string[], paths: Paths = DEFAULT_PATHS, env = process.env): Promise<number> {
   const [command, ...rest] = argv;
   const { values, positionals } = parseArgs({

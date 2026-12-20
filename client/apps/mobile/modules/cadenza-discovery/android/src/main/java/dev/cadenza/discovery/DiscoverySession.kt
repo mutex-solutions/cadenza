@@ -19,10 +19,8 @@ private const val SEND_FAILURES_BEFORE_ERROR = 2
 private const val TAG = "CadenzaDiscovery"
 
 /**
- * One UDP multicast discovery session: binds 53320 with address reuse, joins
- * 239.255.77.77 on the Wi-Fi interface, sends a probe immediately and every
- * 2 seconds, and emits valid announces. Close stops the loop and releases the
- * Wi-Fi multicast lock.
+ * One UDP multicast discovery session on its own thread: joins the group on the
+ * Wi-Fi interface, probes every 2 seconds and emits valid announces.
  */
 internal class DiscoverySession(
   private val context: Context,

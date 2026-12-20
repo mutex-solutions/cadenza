@@ -1,8 +1,6 @@
 /**
- * Share → Public link: choose where the frozen copy lives first, read where
- * that is, then publish. With nowhere to publish yet, it offers the way to
- * get one: public links on this server (Public mode), or connecting Cadenza
- * Hosted or another Public source (Local mode).
+ * Share → Public link: choose where the frozen copy lives, then publish. With nowhere to publish yet, it offers
+ * public links on this server (Public mode) or connecting a Public source (Local mode).
  */
 import { useEffect, useState, type FormEvent } from "react";
 import type { ShareHost } from "@cadenza/app-transport/api";

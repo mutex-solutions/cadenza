@@ -1,7 +1,5 @@
-// The library as one flat list of headings and rows (plan §5.1, R90):
-// Starred first, then a band per source when there are several,
-// and inside each source the Group by choice. One source looks exactly as it
-// did before sources existed: no band, no source names.
+// The library as one flat list of headings and rows: Starred, then a band per source when there are several,
+// and inside each source the Group by choice.
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, repoName } from "../format.ts";
 import { shortAgo, shortSession } from "./wording.ts";
@@ -48,7 +46,6 @@ export type LibraryRow =
     }
   | { kind: "item"; key: string; sourceId: string; item: LibraryItem; showAgent: boolean; showSource: boolean };
 
-/** Options for libraryRows. */
 export interface LibraryRowOptions {
   now: number;
   /** Name sources on bands and rows; defaults to "two or more sources". */
@@ -70,7 +67,7 @@ function itemRow(c: Ctx, item: LibraryItem, showAgent: boolean, prefix = ""): Li
 }
 
 /**
- * bandDetail is the text beside a source's name.
+ * The text beside a source's name.
  * @internal Exported for its tests.
  */
 export function bandDetail(lib: SourceLibrary): string {
@@ -166,7 +163,6 @@ function byAuthor(c: Ctx, items: LibraryItem[]): void {
   }
 }
 
-/** libraryRows turns every source's loaded items into the list the library shows. */
 export function libraryRows(libs: SourceLibrary[], groupBy: GroupBy, opts: LibraryRowOptions): LibraryRow[] {
   const many = opts.sourceNames ?? libs.length >= 2;
   const out: LibraryRow[] = [];

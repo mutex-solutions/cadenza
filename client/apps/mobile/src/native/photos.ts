@@ -45,9 +45,8 @@ export async function pickPhotos(source: "library" | "camera"): Promise<UploadIt
 }
 
 /**
- * Add → Take a photo or video, or Add → Photo library: photos and videos to
- * upload. Videos go as they are (up to a minute from the camera, so a
- * phone's video stays under the upload limit); photos become WebP.
+ * Photos and videos from the camera or library: videos as they are (a minute at most from the camera, to stay
+ * under the upload limit), photos as WebP.
  */
 export async function pickMedia(source: "library" | "camera"): Promise<MediaUpload> {
   const opts: ImagePicker.ImagePickerOptions = {

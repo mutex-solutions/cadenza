@@ -11,11 +11,7 @@ import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 
-/**
- * Add → Open a .cadenza file (the mock's `openFileSheet`): it
- * opens read-only. From someone new it first says who sent what, and opens
- * only if you say so.
- */
+/** Add → Open a .cadenza file, read-only. From someone new it first says who sent what, and opens only if you say so. */
 export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
   const { client, sourceId } = useApp();

@@ -1,8 +1,4 @@
-/**
- * Settings → Sources: the share hosts this server publishes copies to
- * (R25, R96), each with its switches, whether new public copies keep in
- * sync (kept on this device), and the keys other servers use here.
- */
+/** Settings → Sources: the share hosts this server publishes copies to, and the keys other servers use here. */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { ErrorText, SwitchRow } from "@cadenza/ui-web";

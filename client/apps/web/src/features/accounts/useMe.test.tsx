@@ -13,7 +13,7 @@ function held() {
   return { queue, reply };
 }
 
-describe("account loaders keep the newest reply (review of #215)", () => {
+describe("account loaders keep the newest reply", () => {
   it("useMe ignores an earlier /api/v1/me that answers after a reload", async () => {
     const h = held();
     const { services } = makeServices({ "GET /api/v1/me": h.reply });

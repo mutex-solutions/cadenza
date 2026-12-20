@@ -1,6 +1,6 @@
 import { expect, guideCase } from "../src/fixtures.ts";
 
-// Test guide group "Your artifacts" (design/test-guide.html).
+// Test guide group "Your artifacts".
 
 guideCase("own-canvas", "New canvas", ["library", "canvas"], async ({ app, page }) => {
   await app.gotoLibrary();

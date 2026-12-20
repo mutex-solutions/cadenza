@@ -1,8 +1,6 @@
 /**
- * The Style picker (the mock's SKINS, design/app-web.html): six whole-app looks,
- * each with its own neutrals, accent, type and shapes. Terminal is the one that
- * also takes a colour scheme (schemes.ts) and a font pair (fonts.ts); the others
- * carry their own colours and fonts. Values are the mock's, unchanged.
+ * The Style picker's six whole-app looks. Terminal also takes a colour scheme (schemes.ts) and a font pair
+ * (fonts.ts); the others carry their own colours and fonts.
  */
 
 /** The base colours a style sets, in #RRGGBB (rgba for glass). */
@@ -43,7 +41,7 @@ export interface Style {
   light: StyleColors;
   dark: StyleColors;
   fonts: StyleFonts;
-  /** Corner radius of grouped lists, in rem (the mock's `.group`). */
+  /** Corner radius of grouped lists, in rem. */
   groupRadius: number;
   /** True when the colour scheme and font pair pickers apply (Terminal only). */
   takesScheme: boolean;
@@ -330,7 +328,7 @@ export function styleById(id: string | null | undefined): Style {
 
 export type TextSize = "s" | "m" | "l";
 
-/** Text size (Settings → Text size): the root font-size scale, as in the mock (87.5%, 100%, 112.5%). */
+/** The root font-size scales of Settings → Text size. */
 export const TEXT_SIZES: readonly { id: TextSize; name: string; scale: number }[] = [
   { id: "s", name: "Small", scale: 0.875 },
   { id: "m", name: "Default", scale: 1 },

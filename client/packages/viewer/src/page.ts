@@ -3,11 +3,8 @@ import type { AttachmentView, PostViewer, ViewerOptions } from "./types.ts";
 type RenderPost = (container: HTMLElement, attachments: AttachmentView[], opts: ViewerOptions) => PostViewer;
 
 /**
- * Draws a copy's page (/p/ and /s/, internal/adapters/publicpage) with the
- * app's viewer: the attachments come from the page's #cz-post JSON, files
- * from the page's own /files/ path. The server's script-free drawing
- * (#cz-fallback) is removed only once the viewer has drawn, so a failure
- * leaves it in place. Returns whether the viewer drew.
+ * Draws a copy's page (/p/ and /s/) with the app's viewer and returns whether it drew. The server's script-free
+ * drawing (#cz-fallback) is removed only once the viewer has drawn, so a failure leaves it in place.
  */
 export function bootPage(doc: Document, renderPost: RenderPost): boolean {
   const data = doc.getElementById("cz-post");
@@ -37,10 +34,8 @@ interface Stream {
 }
 
 /**
- * Follows the signed-in reader's changes on a copy sent to them (/s/, where
- * #cz-view has data-copy): when the sender takes it back, the page drops its
- * content at once instead of keeping it until a reload. Returns the stream,
- * or null on a page that has none to follow.
+ * Follows changes to a copy sent to the signed-in reader (/s/), so the page drops its content as soon as the
+ * sender takes it back. Null on a page with nothing to follow.
  */
 export function watchPage(doc: Document, open: (url: string) => Stream): Stream | null {
   const box = doc.getElementById("cz-view");

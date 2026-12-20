@@ -36,10 +36,7 @@ function useNewDrafts(): SourceDraft[] {
   return list;
 }
 
-/**
- * The mock's draft row at the top of the library: an unpublished new canvas,
- * "Draft · not published", Only you, when it was saved. Tap goes on writing.
- */
+/** A draft row at the top of the library: an unpublished new canvas; tap goes on writing. */
 export function DraftRows(props: { now: number }) {
   const { colors } = useTheme();
   const { nav } = useShell();

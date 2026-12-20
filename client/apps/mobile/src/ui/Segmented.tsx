@@ -3,10 +3,8 @@ import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
 
 /**
- * The mock's segmented control (`.seg`): equal segments on a quiet track, the
- * chosen one raised. Reads as tabs, each with its selected state. "round"
- * sizes it like the reading view's round tabs (`.rounds`): only as wide as
- * its labels, 30 pt segments.
+ * A segmented control, read as tabs. "round" sizes it like the reading view's
+ * round tabs: only as wide as its labels.
  */
 export function Segmented<T extends string>(props: {
   options: readonly { value: T; label: string }[];

@@ -34,10 +34,8 @@ function isHostLoad(url: string, serverUrl: string): boolean {
 }
 
 /**
- * Shows posts with the shared viewer, as tall as its content: the screen's
- * own scroll view scrolls it with the header and the cards above it, so
- * nothing is pinned over the body (UP-1). The WebView is created after the
- * first frame so the screen appears at once.
+ * Shows posts with the shared viewer, as tall as its content, so the screen's one scroll view scrolls it with everything
+ * above it. The WebView is created after the first frame so the screen appears at once.
  */
 export function PostWebView(props: Props) {
   const { colors, scheme } = useTheme();
@@ -76,7 +74,6 @@ export function PostWebView(props: Props) {
   }, [props.pickFor]);
 
   useEffect(() => {
-    // Wait for the first frame to be drawn, then create the WebView.
     let inner = 0;
     const outer = requestAnimationFrame(() => {
       inner = requestAnimationFrame(() => setMounted(true));

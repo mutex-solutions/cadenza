@@ -1,11 +1,7 @@
-// How both apps word an error: the server's message and fix are plain
-// lower-case phrases ("that code isn't right: 4 tries left"), shown to people
-// as sentences ("That code isn't right: 4 tries left.").
+// How both apps word an error: the server's lower-case phrases ("that code isn't right: 4 tries left") as sentences.
 
 /**
- * A phrase as a sentence: a capital first letter and a full stop. A phrase
- * that starts with an id, a name or a code ("t_123 not found", "`cadenza`…")
- * keeps its first word as it is.
+ * A phrase as a sentence; one that starts with an id, a name or a code ("t_123 not found") keeps its first word.
  * @internal Exported for its tests.
  */
 export function sentence(phrase: string): string {

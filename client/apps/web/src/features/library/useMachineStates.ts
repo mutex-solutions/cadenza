@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { timeAgo } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
 
-/** A machine counts as online when it was seen in the last few minutes. */
 const ONLINE_MS = 5 * 60_000;
 
 /** How a machine is doing, for its library heading: "online" or "offline · seen 3 h ago". */

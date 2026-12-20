@@ -42,18 +42,13 @@ export function renderAttachment(att: AttachmentView, opts: ViewerOptions): HTML
   return el;
 }
 
-/**
- * Draws a post's attachments into `container`: stacked on wide screens, a
- * swipeable carousel on narrow ones. Also picks spots for pinned comments and
- * draws their markers.
- */
+/** Draws a post's attachments into `container`, with spot picking and pinned-comment markers. */
 export function renderPost(container: HTMLElement, attachments: AttachmentView[], opts: ViewerOptions): PostViewer {
   const doc = opts.document ?? container.ownerDocument;
   injectStyles(doc);
   const cleanups: (() => void)[] = [];
   const root = h(doc, "div", { class: "cz-root cz-post", attrs: { "data-count": String(attachments.length) } });
 
-  // Spot picking bar.
   const cancelBtn = h(doc, "button", { text: "Cancel", attrs: { type: "button" } });
   const pickbar = h(
     doc,
@@ -63,7 +58,7 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
     cancelBtn,
   );
 
-  // Carousel controls (shown on narrow screens only, by CSS).
+  // Shown on narrow screens only, by CSS.
   const prev = h(doc, "button", { text: "‹", attrs: { type: "button", "aria-label": "Previous attachment" } });
   const next = h(doc, "button", { text: "›", attrs: { type: "button", "aria-label": "Next attachment" } });
   const counter = h(doc, "span", { class: "cz-counter", attrs: { "aria-live": "polite" } });
@@ -102,7 +97,6 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
 
   container.replaceChildren(root);
 
-  // --- spot picking -------------------------------------------------------
   let pending: ((s: Spot | null) => void) | null = null;
   let start: { x: number; y: number; target: Element } | null = null;
   // The click that follows the pointerup that finished a pick must not act (e.g. open the image).
@@ -154,7 +148,6 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
   doc.addEventListener("keydown", onKey);
   cancelBtn.addEventListener("click", () => finish(null));
 
-  // --- markers --------------------------------------------------------------
   const markers = new MarkerLayer(doc, root, sections, opts.onMarkerClick);
   const setMarkers = (list: Marker[]) => markers.set(list);
 

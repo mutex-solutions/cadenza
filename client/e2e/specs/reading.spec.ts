@@ -1,6 +1,6 @@
 import { expect, guideCase } from "../src/fixtures.ts";
 
-// Test guide group "Reading on the web" (design/test-guide.html).
+// Test guide group "Reading on the web".
 
 guideCase("web-sidebar", "Sidebar on by default", ["library", "artifact"], async ({ app }) => {
   await app.gotoLibrary();
@@ -107,12 +107,11 @@ guideCase("web-upload", "Drop and paste files", ["library", "canvas"], async ({ 
     await page.dispatchEvent("body", "dragenter", { dataTransfer: dt });
     await page.dispatchEvent("body", "drop", { dataTransfer: dt });
   };
-  // The mock's upload sheet: the file uploads at once, Done adds it to Yours.
+  // The file uploads at once; Done adds it to Yours.
   await drop("notes.txt", "hello");
   const sheet = app.dialog(/Upload(ing|ed) 1 file/);
   await sheet.getByRole("button", { name: "Done" }).click();
   await expect(app.row(/notes\.txt/)).toBeVisible();
-  // A secret is refused in the same sheet, with the reason.
   await drop(".env", "API_KEY=abc");
   const refused = app.dialog(/Can't upload/);
   await expect(refused).toContainText("Looks like a secret (.env). Not uploaded.");
