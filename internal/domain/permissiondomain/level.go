@@ -4,7 +4,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Level is what agents can read without asking, one setting per source (R6).
+// Level is what agents can read without asking, one setting per source.
 type Level int
 
 // DefaultLevel is same machine: an agent there can already read the

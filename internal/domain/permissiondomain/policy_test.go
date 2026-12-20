@@ -19,7 +19,7 @@ var (
 	canvas = Artifact{ID: "t_canvas", Owner: owner, Author: AuthorOwner}
 )
 
-// One row per level, viewer and artifact: what the level alone allows (R6).
+// One row per level, viewer and artifact: what the level alone allows.
 func TestLevels(t *testing.T) {
 	cases := []struct {
 		level  Level
@@ -71,7 +71,7 @@ func TestDefaultDeny(t *testing.T) {
 }
 
 // Hidden means hidden at every level: not listed, not covered by the level,
-// only a grant opens it (R24a).
+// only a grant opens it.
 func TestHiddenOpensOnlyWithAGrant(t *testing.T) {
 	hidden := []Setting{{ArtifactID: post.ID, Hidden: true}}
 	for _, l := range []Level{LevelOwnWork, LevelSameMachine, LevelAllAgents, LevelEverything} {
@@ -89,7 +89,7 @@ func TestHiddenOpensOnlyWithAGrant(t *testing.T) {
 }
 
 // Rules other than Follow the level replace the level for one artifact,
-// widening or narrowing it (R15, R17).
+// widening or narrowing it.
 func TestRules(t *testing.T) {
 	rule := func(kind, machine string) []Setting {
 		r, err := NewRule(kind, machine)
@@ -146,8 +146,6 @@ func TestGrants(t *testing.T) {
 	}
 }
 
-// Changing the level never removes a grant (R69): narrowing to level 1
-// leaves what was granted readable.
 // Taking over another session's thread needs it seen, not hidden and not
 // "Only you", whatever the level or grants say.
 func TestAdoptable(t *testing.T) {
@@ -244,7 +242,7 @@ func TestNewGrantChecks(t *testing.T) {
 }
 
 // An unpublished artifact is unseen by every agent: no level, rule or
-// grant opens it until the owner publishes it again (R3, R5).
+// grant opens it until the owner publishes it again.
 func TestUnpublishedIsUnseen(t *testing.T) {
 	taken := canvas
 	taken.Unpublished = true

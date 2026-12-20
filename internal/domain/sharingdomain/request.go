@@ -7,12 +7,12 @@ import (
 )
 
 // MaxOpenPerSession is how many publish requests one agent session may
-// have waiting, as for access requests (R70).
+// have waiting, as for access requests.
 const MaxOpenPerSession = 5
 
-// PublishRequest is an agent asking its owner to publish or send something
-// (R29, R41): reading never grants publishing, and every send to a person
-// goes out under the owner's name.
+// PublishRequest is an agent asking its owner to publish or send something:
+// reading never grants publishing, and every send to a person goes out under
+// the owner's name.
 type PublishRequest struct {
 	ID         string
 	Owner      kernel.OwnerID

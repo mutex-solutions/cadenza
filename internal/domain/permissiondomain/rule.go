@@ -6,10 +6,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Rule is who can read one artifact (R15, R17). The zero Rule follows the
-// level; any other rule is the owner's explicit choice and replaces the
-// level for that artifact, widening or narrowing it. Changing the level
-// never touches it (R69).
+// Rule is who can read one artifact. The zero Rule follows the level; any
+// other rule is the owner's explicit choice and replaces the level for that
+// artifact, widening or narrowing it. Changing the level never touches it.
 type Rule struct {
 	kind      string // "" for follow
 	machineID string // for spec.RuleMachine
@@ -67,7 +66,7 @@ type Setting struct {
 	ArtifactID string
 	Rule       Rule
 	// Hidden artifacts are not listed and not covered by the level, even
-	// level 4; only an explicit rule or a grant opens them (R24a).
+	// level 4; only an explicit rule or a grant opens them.
 	Hidden    bool
 	UpdatedAt time.Time
 }

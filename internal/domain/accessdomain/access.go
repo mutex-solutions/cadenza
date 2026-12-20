@@ -18,7 +18,7 @@ const (
 // Lifetimes.
 const (
 	WebSessionTTL     = 30 * 24 * time.Hour
-	SessionKeyIdleTTL = 7 * 24 * time.Hour // plan §7: until 7 days unused
+	SessionKeyIdleTTL = 7 * 24 * time.Hour
 	PairingTTL        = 10 * time.Minute
 	TouchEvery        = time.Minute // how often last-used times are written
 	// MachineIdleTTL ends a machine's key after this long unused: the

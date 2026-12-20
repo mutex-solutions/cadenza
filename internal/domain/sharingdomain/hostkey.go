@@ -14,7 +14,7 @@ const PrefixHostKey = "cz_hk_"
 const TouchEvery = time.Minute
 
 // HostKey lets another server publish copies to its owner's account here
-// and change only the copies it made (threat model T11).
+// and change only the copies it made.
 type HostKey struct {
 	ID         string
 	Owner      kernel.OwnerID

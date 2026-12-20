@@ -6,14 +6,13 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Handle lengths (R74).
 const (
 	handleMin = 2
 	handleMax = 32
 )
 
 // CheckHandle enforces the handle rules: lowercase letters, digits, dot,
-// dash and underscore, starting with a letter or digit (R74).
+// dash and underscore, starting with a letter or digit.
 func CheckHandle(h string) error {
 	if len(h) < handleMin || len(h) > handleMax {
 		return kernel.Invalid("a handle has %d to %d characters", handleMin, handleMax).WithFix("pick a handle like mai.tran")
@@ -40,7 +39,7 @@ func skeleton(s string) string {
 }
 
 // LooksLike returns the contact whose handle or name looks confusingly like
-// p's without being p (R74), or "" when none does. Requests show it so a
+// p's without being p, or "" when none does. Requests show it so a
 // stranger can't pass as someone you know.
 func LooksLike(p Profile, contacts []Profile) string {
 	for _, c := range contacts {

@@ -1,6 +1,6 @@
 package permissiondomain
 
-// Access levels (R6): what agents can read without asking, one setting per
+// Access levels: what agents can read without asking, one setting per
 // source. LevelSameMachine is the default, which is how v0.1 behaves.
 const (
 	LevelOwnWork     = 1 // what the session itself made
@@ -9,8 +9,8 @@ const (
 	LevelEverything  = 4 // agents' work and the owner's
 )
 
-// Who can read one artifact (R15, R17). Anything but RuleFollow is an
-// explicit choice that changing the level never touches (R69).
+// Who can read one artifact. Anything but RuleFollow is an explicit choice
+// that changing the level never touches.
 const (
 	RuleFollow    = "follow"  // the level decides
 	RuleOwnerOnly = "owner"   // only the owner: no agent through the level
@@ -28,10 +28,10 @@ const (
 const (
 	OriginRequest = "request" // the owner allowed an access request
 	OriginDirect  = "direct"  // the owner gave access without a request
-	OriginReply   = "reply"   // the owner attached the artifact to a reply (R16)
+	OriginReply   = "reply"   // the owner attached the artifact to a reply
 )
 
-// What the owner answers to an access request (R12).
+// What the owner answers to an access request.
 const (
 	DecisionAllow           = "allow"             // agents on that machine
 	DecisionAllowSession    = "allow-session"     // that session only
