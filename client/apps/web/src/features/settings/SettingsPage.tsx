@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { isAdmin, pairFromLink } from "@cadenza/app-state";
+import { isAdmin } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon } from "@cadenza/ui-web";
 import type { RouteProps } from "../../app/registry.ts";
@@ -33,7 +33,7 @@ import "./settings.css";
  * person, server and mode (visibleSettings). The server's own settings
  * are in /admin, linked here for admins only. The rest
  * of the path (/settings/machines) scrolls to one of them; a pairing link
- * (?pair=CODE) opens Pair a machine with the code filled in.
+ * (?pair=CODE) opens Pair a CLI with the code filled in; a bare ?pair opens it empty.
  */
 export default function SettingsPage({ params }: RouteProps) {
   const section = params["*"] || undefined;
@@ -42,7 +42,7 @@ export default function SettingsPage({ params }: RouteProps) {
   const { me } = useMe();
   const { version, show } = useServerCaps();
   const notice = useNotice();
-  const [pairing, setPairing] = useState(() => pairFromLink(window.location.search).code !== "");
+  const [pairing, setPairing] = useState(() => new URLSearchParams(window.location.search).has("pair"));
   // An import replaces the access level and retention: reload them, and
   // remount the Data section so it reads its retention again.
   const [imports, setImports] = useState(0);

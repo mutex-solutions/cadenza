@@ -120,7 +120,7 @@ describe("several sources in the library", () => {
 });
 
 describe("Welcome to Cadenza", () => {
-  it("shows once on a fresh web app that can add servers, opens Add a server, and comes back from Settings", async () => {
+  it("shows once on a fresh web app that can add servers, adds another server, and comes back from Settings", async () => {
     const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([]) });
     act(() => {
       services.sources.setEnabled(true, "local");
@@ -133,13 +133,43 @@ describe("Welcome to Cadenza", () => {
       </>,
       services,
     );
-    expect(await screen.findByRole("dialog", { name: "Welcome to Cadenza" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Connect your server/ }));
+    const welcome = await screen.findByRole("dialog", { name: "Welcome to Cadenza" });
+    expect(within(welcome).queryByText(/Connect your server/)).toBeNull();
+    expect(within(welcome).getByRole("button", { name: /Sign in to Cadenza Hosted/ })).toBeTruthy();
+    fireEvent.click(within(welcome).getByRole("button", { name: "Add another server" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Welcome to Cadenza" })).toBeNull());
     expect(services.sources.getState().adding).toBe(true);
     act(() => services.sources.setAdding(false));
     fireEvent.click(screen.getByRole("button", { name: "Show the welcome again" }));
     expect(await screen.findByRole("dialog", { name: "Welcome to Cadenza" })).toBeTruthy();
+    services.sources.stop();
+  });
+
+  it("starts with Pair a CLI, which opens Settings → Clients to pair", async () => {
+    welcomePref.set("new");
+    const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([]) });
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, services);
+    const welcome = await screen.findByRole("dialog", { name: "Welcome to Cadenza" });
+    fireEvent.click(within(welcome).getByRole("button", { name: /Pair a CLI/ }));
+    expect(location.pathname + location.search).toBe("/settings/clients?pair");
+    expect(welcomePref.get()).toBe("done");
+    services.sources.stop();
+  });
+
+  it("never mentions Cadenza Hosted when the server turned it off", async () => {
+    welcomePref.set("new");
+    const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([]) });
+    act(() => {
+      services.sources.setEnabled(true, "local", true);
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, services);
+    const welcome = await screen.findByRole("dialog", { name: "Welcome to Cadenza" });
+    expect(welcome.textContent).not.toMatch(/Hosted|cadenza\.mutex\.solutions/);
     services.sources.stop();
   });
 
