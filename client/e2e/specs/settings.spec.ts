@@ -68,7 +68,7 @@ guideCase("v6-roles", "Roles and reports (Public mode)", ["settings", "publicMod
 
 guideCase("v6-mute", "Mute a machine", ["settings"], async ({ app, page }) => {
   await app.settings("machines");
-  await page.getByRole("region", { name: "Machines" }).getByRole("button", { name: /^vm0/ }).click();
+  await page.getByRole("region", { name: "CLIs" }).getByRole("button", { name: /^vm0/ }).click();
   const dialog = app.dialog("vm0");
   const mute = dialog.getByRole("switch", { name: "Mute requests from vm0" });
   await expect(dialog).toContainText(/5 (open )?per session, 20 per machine/);
@@ -102,7 +102,7 @@ guideCase("v6-delete-copies", "Delete with or without copies", ["artifact", "can
 
 guideCase("set-mach", "Machines", ["settings"], async ({ app, page }) => {
   await app.settings("machines");
-  const machines = page.getByRole("region", { name: "Machines" });
+  const machines = page.getByRole("region", { name: "CLIs" });
   await expect(machines.getByRole("button", { name: /^vm0/ })).toBeVisible();
   await expect(machines.getByRole("button", { name: /^macbook/ })).toBeVisible();
   await machines.getByRole("button", { name: /^macbook/ }).click();
@@ -110,7 +110,7 @@ guideCase("set-mach", "Machines", ["settings"], async ({ app, page }) => {
   await expect(dialog.getByRole("button", { name: /^Revoke / }).first()).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Remove macbook" })).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
-  await machines.getByRole("button", { name: /Pair a machine/ }).click();
+  await machines.getByRole("button", { name: /Pair a CLI/ }).click();
   await expect(app.dialog()).toBeVisible();
 });
 

@@ -462,7 +462,7 @@ jobs:
         run: |
           docker run -d --name cadenza -p 8080:8080 -v cadenza-data:/data cadenza:ci
           for i in $(seq 1 30); do curl -sf localhost:8080/healthz && break; sleep 1; done
-          curl -sf localhost:8080/v1/version | grep -q '"setup_needed":true'
+          curl -sf localhost:8080/api/v1/version | grep -q '"setup_needed":true'
           curl -sf localhost:8080/ | grep -q '<title>Cadenza'
       - name: Server logs
         if: failure()

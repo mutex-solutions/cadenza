@@ -78,6 +78,10 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 		}
 	}
 	if len(posts) == 0 {
+		// A decision artifact is its decision: share that.
+		posts = all
+	}
+	if len(posts) == 0 {
 		return Snapshot{}, kernel.Conflict("there's nothing to share yet: this artifact only holds a question").
 			WithFix("share it once the agent shows its work in it")
 	}

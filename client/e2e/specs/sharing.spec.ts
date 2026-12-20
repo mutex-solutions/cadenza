@@ -25,7 +25,13 @@ guideCase("sh-new", "Make something public", ["artifact", "sharing", "library"],
     .dialog(/^Share/)
     .getByRole("button", { name: /Publish a copy/ })
     .click();
-  await expect(app.dialog(/^Share/).getByRole("link", { name: /\/p\// })).toBeVisible();
+  // The copy's link sits in a copy-link field, with where the copy is stored above it.
+  await expect(
+    app
+      .dialog(/^Share/)
+      .getByRole("textbox", { name: /^Link on / })
+      .first(),
+  ).toHaveValue(/\/p\//);
   await app.gotoLibrary();
   await app.pickFilter("Public");
   await expect(app.row(/Refunds by country, Q4/)).toBeVisible();
@@ -33,14 +39,11 @@ guideCase("sh-new", "Make something public", ["artifact", "sharing", "library"],
 
 guideCase("sh-hosts", "Share hosts in Settings", ["settings", "sharing"], async ({ app, page }) => {
   await app.settings("sources");
-  // The form opens from its button (the mock's Add a share host sheet) and also takes the host key made on that host.
-  await page.getByRole("button", { name: "Add a share host" }).first().click();
-  const form = page.getByRole("form", { name: "Add a share host" });
-  await form.getByRole("textbox", { name: "Address of the share host" }).fill("https://share.example.com");
-  await form.getByRole("textbox", { name: "Host key" }).fill("cz_hk_e2e-not-a-real-key");
-  await form.getByRole("textbox", { name: /^Name/ }).fill("Example share");
-  await form.getByRole("button", { name: "Add a share host" }).click();
-  await expect(page.getByRole("switch", { name: "Agents may publish to Example share" })).toBeVisible();
+  // No host keys to paste (round 1): a source is connected by a code confirmed on it.
+  await expect(page.getByRole("button", { name: /Connect Cadenza Hosted/ })).toBeVisible();
+  await page.getByRole("button", { name: "Connect another source" }).click();
+  await expect(page.getByRole("form", { name: "Connect a source" }).getByRole("textbox", { name: "Address of the source" })).toBeVisible();
+  await page.getByRole("form", { name: "Connect a source" }).getByRole("button", { name: "Cancel" }).click();
   const agents = page.getByRole("switch", { name: /Agents may publish to/ }).first();
   const was = await agents.isChecked();
   await agents.click();
