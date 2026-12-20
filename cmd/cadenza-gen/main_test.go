@@ -34,7 +34,7 @@ func TestTypeScriptCoversTheSpec(t *testing.T) {
 }
 
 // The guide, as generated and as committed, covers every agent command, flag
-// and exit code in the spec, and stays within its size budget (R97).
+// and exit code in the spec, and stays within its size budget.
 func TestGuideCoversTheSpec(t *testing.T) {
 	for name, g := range map[string]string{"generated": Guide(), "committed": guide.Markdown} {
 		for _, p := range coverageProblems(g, specContract()) {

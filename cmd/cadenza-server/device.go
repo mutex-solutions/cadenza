@@ -45,7 +45,7 @@ func wantsHelp(args []string) bool {
 	return false
 }
 
-// runDevice is the server console approving devices in Local mode (R67):
+// runDevice is the server console approving devices in Local mode:
 // it calls the running server on this computer with the console key from
 // the data folder.
 func runDevice(cfg app.Config, args []string, stdout io.Writer) error {

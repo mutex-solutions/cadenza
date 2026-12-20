@@ -21,7 +21,6 @@ func main() {
 	}
 }
 
-// generated maps each generated file to its content.
 func generated() map[string]string {
 	files := map[string]string{
 		"client/packages/app-transport/src/api.gen.ts": TypeScript(),
