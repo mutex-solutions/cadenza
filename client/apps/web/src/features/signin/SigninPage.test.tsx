@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { trustedDevicePref } from "../../app/prefs.ts";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { EmailLinkPage } from "./EmailLinkPage.tsx";
 import { SigninPage } from "./SigninPage.tsx";
@@ -38,6 +39,8 @@ describe("sign-in page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Connect this browser" }));
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect(f.of("POST", "/api/v1/trusted-devices/requests")[0]?.body).toMatchObject({ name: expect.any(String) });
+    expect(trustedDevicePref.get()).toBe("dev1");
+    trustedDevicePref.set("");
   });
 
   it("says Sign in or create an account when sign-up is open, and asks everyone for the terms", async () => {
