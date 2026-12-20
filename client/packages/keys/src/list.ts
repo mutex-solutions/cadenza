@@ -49,7 +49,7 @@ export const KEY_LIST = [
   { id: "artifact-next", combos: ["j"], help: read(["j", "k"], "Next or previous artifact") },
   { id: "artifact-prev", combos: ["k"] },
   { id: "sidebar-focus", combos: ["l"], help: read(["l"], "Go to the sidebar") },
-  { id: "round-prev", combos: ["["], help: read(["[", "]"], "Previous or next round") },
+  { id: "round-prev", combos: ["["], help: read(["[", "]"], "Previous or next version") },
   { id: "round-next", combos: ["]"] },
   { id: "menu", combos: ["."], help: read(["."], "Menu, then a letter (on a row: that row's menu)") },
   { id: "comment", combos: ["c"], help: read(["c"], "Comment on the block in view") },

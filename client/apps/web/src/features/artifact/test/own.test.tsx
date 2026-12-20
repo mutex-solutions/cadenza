@@ -82,6 +82,25 @@ describe("your own artifacts", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/threads/t1/status")[0]?.body).toEqual({ status: "active" }));
   });
 
+  it("marks an archived artifact's page, with Restore there", async () => {
+    const { f } = openArtifact(threadView("t1", { thread: thread("t1", { status: "archived" }) }), {
+      "POST /api/v1/threads/t1/status": ok,
+    });
+    const note = await screen.findByRole("note");
+    expect(note.textContent).toMatch(/^Archived\. It's out of the library; Library ⋯ → Archived lists it\./);
+    fireEvent.click(within(note).getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/threads/t1/status")[0]?.body).toEqual({ status: "active" }));
+  });
+
+  it("shows no archived mark on an artifact in the library, and its Archive hint names Library ⋯ → Archived", async () => {
+    openArtifact(threadView("t1"), {});
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByText(/It's out of the library/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const item = within(screen.getByRole("menu")).getByRole("menuitem", { name: /^Archive/ });
+    expect(item.textContent).toContain("Library ⋯ → Archived finds it");
+  });
+
   it("deletes after asking, then goes to the library", async () => {
     navigate("/a/t1");
     const { f } = openArtifact(ownView("upload"), { "DELETE /api/v1/artifacts/t1": ok });

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Icon } from "@cadenza/ui-web";
 import { welcomePref } from "../../app/prefs.ts";
+import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { useLibrary } from "../library/useLibrary.ts";
 import { SourceDialog } from "./SourceDialog.tsx";
@@ -40,12 +41,19 @@ export function SourcesSettings() {
           </button>
         ))}
         <button type="button" className="set-cell set-add" onClick={() => sources.setAdding(true)}>
-          <Icon name="plus" size={18} /> Add a server
+          <Icon name="plus" size={18} /> Add a source
         </button>
       </div>
       <p className="set-note">
         Other servers’ sign-ins stay on this device.{" "}
-        <button type="button" className="set-link" onClick={() => welcomePref.set("again")}>
+        <button
+          type="button"
+          className="set-link"
+          onClick={() => {
+            welcomePref.set("again");
+            navigate("/");
+          }}
+        >
           Show the welcome again
         </button>
       </p>

@@ -58,6 +58,9 @@ export const sidebarPref = makePref<boolean>("cadenza.sidebar", true, bool);
 /** Single-key shortcuts (WCAG 2.1.4); Settings → Keyboard turns them off. */
 export const singleKeysPref = makePref<boolean>("cadenza.keys.single", true, bool);
 
+/** This browser's id among Settings → Clients' approved devices, kept when it was approved (Local mode). */
+export const trustedDevicePref = makePref<string>("cadenza.trusted-device", "", () => true);
+
 /** The welcome was seen (or put off); Settings → Sources can show it again. */
 export const welcomePref = makePref<"new" | "done" | "again">("cadenza.welcome", "new", (r) => ["new", "done", "again"].includes(r));
 

@@ -18,7 +18,7 @@ export interface MenuState {
   elsewhere?: boolean;
   /** Yours to archive: not shared with you and not on another source. */
   archivable?: boolean;
-  /** Archived: out of the library until Filter → Archived. */
+  /** Archived: out of the library; Library ⋯ → Archived lists it. */
   archived?: boolean;
 }
 
@@ -61,7 +61,7 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
     },
     !!s.archivable && {
       label: s.archived ? S.menu.restore : S.menu.archive,
-      sub: s.archived ? "Back in the library" : "Out of the library; Filter → Archived finds it",
+      sub: s.archived ? "Back in the library" : "Out of the library; Library ⋯ → Archived finds it",
       onSelect: a.toggleArchived,
     },
     s.own && { label: "Delete", sub: "Removes it for you and every agent", hint: "d", danger: true, onSelect: () => a.open("delete") },

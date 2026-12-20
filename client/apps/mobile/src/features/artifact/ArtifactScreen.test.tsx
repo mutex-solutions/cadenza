@@ -68,10 +68,10 @@ describe("ArtifactScreen", () => {
     const s = setup(two, []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByRole("tab", { name: "Version 2" }).props.accessibilityState).toEqual({ selected: true });
-    expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^round 2 of 2/);
+    expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^version 2 of 2/);
     await fireEvent.press(screen.getByRole("tab", { name: "Version 1" }));
     expect(screen.getByRole("tab", { name: "Version 1" }).props.accessibilityState).toEqual({ selected: true });
-    expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^round 1 of 2/);
+    expect(screen.getByTestId("artifact-meta").props.children).toMatch(/^version 1 of 2/);
   });
   it("shows the done summary on a finished thread", async () => {
     const s = setup(aView({ thread: aThread({ status: "ready", summary: "Shipped the redesign" }) }), []);

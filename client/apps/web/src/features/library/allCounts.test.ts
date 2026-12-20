@@ -11,6 +11,7 @@ const state = (sources: SourceView[], only: string | null = null, enabled = true
   only,
   homeMode: "local",
   homeName: "Home",
+  hostedOff: false,
   adding: false,
   session: "",
 });

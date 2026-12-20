@@ -61,6 +61,7 @@ export class SourceRegistry {
   private only: string | null = null;
   private readonly modes = new Map<string, string>();
   private homeMode = "";
+  private hostedOff = false;
   private homeName = "Home";
   /** The signed-in home account (Me.owner_id), "" while unknown or signed out. */
   private account = "";
@@ -68,7 +69,16 @@ export class SourceRegistry {
   private groupBy: GroupBy = "machine";
   private readonly tab: TokenShelf;
   private adding = false;
-  private state: SourcesState = { enabled: false, sources: [], homeMode: "", homeName: "Home", session: "", only: null, adding: false };
+  private state: SourcesState = {
+    enabled: false,
+    sources: [],
+    homeMode: "",
+    homeName: "Home",
+    hostedOff: false,
+    session: "",
+    only: null,
+    adding: false,
+  };
 
   constructor(d: RegistryDeps) {
     this.d = d;
@@ -110,11 +120,13 @@ export class SourceRegistry {
 
   /**
    * setEnabled follows the home server's web_sources. Off: no other source
-   * shows and no token for one is kept on this device.
+   * shows and no token for one is kept on this device. hostedOff is the home
+   * server's hosted_off: the web app never offers Cadenza Hosted then.
    */
-  setEnabled(on: boolean, homeMode = ""): void {
+  setEnabled(on: boolean, homeMode = "", hostedOff = false): void {
     this.enabled = on;
     this.homeMode = homeMode;
+    this.hostedOff = hostedOff;
     if (!on) {
       for (const id of [...this.scopes.keys()]) this.dropScope(id);
       this.tokens.clearAll(this.list.map((s) => s.id));
@@ -485,6 +497,7 @@ export class SourceRegistry {
       sources,
       homeMode: this.homeMode,
       homeName: this.homeName,
+      hostedOff: this.hostedOff,
       session: this.session,
       only: this.enabled ? this.only : null,
       adding: this.adding,

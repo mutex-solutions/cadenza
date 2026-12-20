@@ -42,7 +42,7 @@ export function DataSection({ say }: { say: Say }) {
       />
       <ErrorText error={set.error} />
       <p className="set-note">
-        A deleted artifact is gone at once; its files are removed for good after {grace} days. Copies on share hosts stay.
+        A deleted artifact is gone at once; its files are removed for good after {grace} days. Public copies on other sources stay.
       </p>
     </section>
   );

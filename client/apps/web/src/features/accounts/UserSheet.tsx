@@ -79,8 +79,7 @@ export function UserSheet({
         onConfirm={remove}
       >
         <p>
-          This removes their artifacts, files, shares, machines and sessions for good. Their email can join again later. You can&apos;t undo
-          it.
+          This removes their artifacts, files, shares, CLIs and sessions for good. Their email can join again later. You can&apos;t undo it.
         </p>
         <TextField label={`Type ${confirmWord} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
         {stale && (

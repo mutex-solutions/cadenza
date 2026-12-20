@@ -25,8 +25,8 @@ export function roundTabs(
 }
 
 /**
- * The line under the title: what it is and which round, then when ("Canvas ·
- * version 3 · 4m ago", "round 2 of 2 · 4m ago").
+ * The line under the title: what it is and which version, then when ("Canvas ·
+ * version 3 · 4m ago", "version 2 of 2 · 4m ago").
  */
 export function metaLine(
   t: ThreadSummary,
@@ -46,7 +46,7 @@ export function metaLine(
   if (t.kind === "upload") return n > 1 ? `File · version ${at} of ${n} · ${when}` : `File · ${when}`;
   // What it is from the row's template ("Before & after"), as the mock's tempo line.
   const what = row?.template ? `${rowWhat({ ...row, posts: 1 })} · ` : "";
-  return n > 1 ? `${what}round ${at} of ${n} · ${when}` : `${what}1 round · ${when}`;
+  return n > 1 ? `${what}version ${at} of ${n} · ${when}` : `${what}1 version · ${when}`;
 }
 
 /** Pinned comments as numbered markers on the posts they point at. */

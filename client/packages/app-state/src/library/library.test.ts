@@ -121,12 +121,12 @@ describe("wording", () => {
     expect(rowNeed(item("a", { needs_you: true }), true)?.text ?? "").toBe("Needs you");
     expect(rowNeed(item("a"), true)?.text ?? "").toBe("");
     expect(rowNeed(item("a", { status: "ready", open_questions: 1 }), true)?.text ?? "").toBe("Wants your OK");
-    expect(rowWhat(item("a", { posts: 3 }))).toBe("round 3");
+    expect(rowWhat(item("a", { posts: 3 }))).toBe("version 3");
   });
 
   it("never says a row is still working just because its thread is open (U-31)", () => {
     expect(rowWhat(item("a"))).toBe("");
-    expect(rowWhat(item("a", { author: "yours", posts: 2 }))).toBe("round 2");
+    expect(rowWhat(item("a", { author: "yours", posts: 2 }))).toBe("version 2");
   });
 
   it("reads a row for screen readers", () => {

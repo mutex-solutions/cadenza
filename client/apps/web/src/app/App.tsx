@@ -114,7 +114,7 @@ function SignedIn() {
       const v = await client.call("version");
       setLegal(v.legal);
       setSetupByEmail(v.setup_by_email ?? false);
-      services.sources.setEnabled(v.web_sources ?? false, v.mode);
+      services.sources.setEnabled(v.web_sources ?? false, v.mode, v.hosted_off ?? false);
       if (v.setup_needed) return setAuth("setup");
       const me = await client.call("me");
       services.sources.setAccount(me.owner_id);

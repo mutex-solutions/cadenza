@@ -27,7 +27,7 @@ export function AddSourceDialog() {
     void sources.signIn(r.source.id);
   };
   return (
-    <Dialog title="Add a server" onClose={close} className="src-dlg">
+    <Dialog title="Add a source" onClose={close} className="src-dlg">
       <form onSubmit={add} className="src-add-form">
         <p className="muted">
           Another Cadenza server, like your company's. Type its address, then sign in there. Servers never see each other.

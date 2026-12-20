@@ -18,11 +18,11 @@ describe("ItemRow", () => {
   it("shows the title, what it is and when, read as one label, with no 'Working' on an open row", async () => {
     const { ui } = setup();
     await render(ui);
-    const row = screen.getByRole("button", { name: "Checkout, 1 round, 2 h ago" });
+    const row = screen.getByRole("button", { name: "Checkout, 1 version, 2 h ago" });
     expect(row.props.accessibilityHint).toBe("Long-press for more");
     expect(row.props.accessibilityState).toEqual({ selected: false });
     expect(screen.getByText("Checkout")).toBeTruthy();
-    expect(screen.getByText("1 round")).toBeTruthy();
+    expect(screen.getByText("1 version")).toBeTruthy();
     expect(screen.getByText("2h")).toBeTruthy();
     expect(screen.queryByText("Working")).toBeNull();
   });
@@ -31,7 +31,7 @@ describe("ItemRow", () => {
     const { ui } = setup(item, { sourceName: "home", selected: true });
     await render(ui);
     expect(screen.getByText("Untitled")).toBeTruthy();
-    expect(screen.getByText("3 rounds · home")).toBeTruthy();
+    expect(screen.getByText("3 versions · home")).toBeTruthy();
     expect(screen.getByText("Claude Code asks a question")).toHaveStyle({ color: "#4C30DB" });
     expect(screen.getByText("now")).toBeTruthy();
     expect(screen.getByTestId("row-a2").props.accessibilityState).toEqual({ selected: true });

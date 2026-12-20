@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { DeviceRefusedError, refusalText, requestApproval, waitForApproval } from "@cadenza/app-state";
 import type { DeviceRequestOutput } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
+import { trustedDevicePref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 
 /** "Chrome on macOS": how the owner sees this browser when approving it. */
@@ -53,7 +54,8 @@ export function ConnectBrowser({ onDone }: { onDone: () => void }) {
     const r = await requestApproval(client, browserName());
     setReq(r);
     try {
-      await waitForApproval(client, r, { cancelled: () => cancelled.current });
+      const signedIn = await waitForApproval(client, r, { cancelled: () => cancelled.current });
+      trustedDevicePref.set(signedIn.deviceId);
       onDone();
     } catch (e) {
       setReq(null);
