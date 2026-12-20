@@ -62,6 +62,11 @@ export const S = {
     lanNote: "Cadenza looks for servers on your Wi-Fi; your phone will ask to allow this.",
     found: "Found on this network",
     looking: "Looking for servers on your network…",
+    noneFound: "No server found on this network.",
+    discoveryOff: "Couldn't look for servers: connect to Wi-Fi, and allow Cadenza to find devices on your network.",
+    whereAddress:
+      "The phone needs the same Wi-Fi as the server. The address is in the server's web app under Settings → Your devices → Connect a phone (with a QR code to scan), and in the terminal where the server started.",
+    retry: "Look again",
     address: "Type the address",
     orAddress: "Or type the address",
     addressPlaceholder: "192.168.1.20:7380 or cadenza.example.com",

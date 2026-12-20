@@ -6,6 +6,7 @@ import * as WebBrowser from "expo-web-browser";
 import { Home } from "./src/app/Home";
 import { ShellContext, SourceScope, useShell, type Shell } from "./src/app/shell";
 import { useIncoming } from "./src/app/useIncoming";
+import { addSourceUrl } from "./src/app/addSourceLink";
 import { useInstallCheck } from "./src/app/useInstallCheck";
 import { useLinkOpener } from "./src/app/useLinkOpener";
 import { useSources } from "./src/app/useSources";
@@ -130,7 +131,12 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
   useIncoming(
     { links: true, sources: list.length > 0 },
     {
-      onLink: (t) => void links.open(t),
+      onLink: (t) => {
+        // A QR code from a server's Settings (cadenza://add-source?url=…) opens Add a source with its address.
+        const add = addSourceUrl(t);
+        if (add) nav({ type: "push", screen: { name: "add-source", url: add } });
+        else void links.open(t);
+      },
       onFiles: (files) => setUpload({ files }),
       onNotification: (t) => {
         if (t.settings) {
