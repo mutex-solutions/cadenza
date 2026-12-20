@@ -36,7 +36,6 @@ func TestDerivedIDIsStableAndWellFormed(t *testing.T) {
 	}
 }
 
-// Ids made before v0.2 are shorter and keep working.
 func TestHasPrefixAcceptsLegacyIDs(t *testing.T) {
 	if !HasPrefix("t_abcdefghijklmnop", "t") {
 		t.Fatal("an 80-bit id from v0.1 must still be accepted")
