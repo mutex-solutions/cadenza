@@ -300,7 +300,7 @@ Pair this computer's CLI with a Cadenza server (once per computer).
 cadenza logout
 ```
 
-Forget every server pairing of this machine and all session keys.
+Forget every server pairing of this computer and all session keys.
 
 ### setup
 
@@ -362,7 +362,7 @@ Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP. --
 cadenza status
 ```
 
-Show the server, this machine and the current agent session.
+Show the server, this computer and the current agent session.
 
 ### version
 

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,16 +27,16 @@ import (
 type App struct {
 	// lastServer is the server address of the latest call.
 	lastServer atomic.Value
-	Stdin     io.Reader
-	Stdout    io.Writer
-	Stderr    io.Writer
-	Getenv    func(string) string
-	HTTP      *http.Client
-	ConfigDir string // ~/.config/cadenza unless set
-	Cwd       string
-	Home      string
-	Version   string
-	Hostname  string
+	Stdin      io.Reader
+	Stdout     io.Writer
+	Stderr     io.Writer
+	Getenv     func(string) string
+	HTTP       *http.Client
+	ConfigDir  string // ~/.config/cadenza unless set
+	Cwd        string
+	Home       string
+	Version    string
+	Hostname   string
 	// Sleep is used between polls (pairing); tests make it instant.
 	Sleep func(context.Context, time.Duration) error
 	// OpenURL opens a link in the desktop browser; nil where there is none.
@@ -227,6 +228,15 @@ func (a *App) reachableURLs(v any) any {
 		}
 		u.Scheme, u.Host = base.Scheme, base.Host
 		return u.String()
+	}
+	if _, isMap := v.(map[string]string); !isMap {
+		// Structs print by their JSON, so look at that.
+		if raw, err := json.Marshal(v); err == nil && bytes.Contains(raw, []byte(`"url"`)) {
+			var m map[string]any
+			if json.Unmarshal(raw, &m) == nil {
+				v = m
+			}
+		}
 	}
 	switch m := v.(type) {
 	case map[string]string:

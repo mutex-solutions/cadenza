@@ -105,6 +105,14 @@ describe("Settings → Phones and browsers", () => {
     expect(within(section).queryByText(/No devices yet/)).toBeNull();
   });
 
+  it("adds no second This browser row for a browser approved before it remembered its id", async () => {
+    const { services } = makeServices(localRoutes());
+    renderWith(<SettingsPage params={{}} />, services);
+    const section = await screen.findByRole("region", { name: "Phones and browsers" });
+    expect(await within(section).findByText(/^Galaxy Z Fold 8/)).toBeTruthy();
+    expect(within(section).queryByText("Signed in now")).toBeNull();
+  });
+
   it("names its own approved row This browser", async () => {
     trustedDevicePref.set("td_1");
     const { services } = makeServices(localRoutes());

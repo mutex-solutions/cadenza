@@ -93,7 +93,7 @@ func cmdLogout(_ context.Context, a *App, _ []string) error {
 			return err
 		}
 	}
-	return a.print(map[string]string{"logged_out": dir, "note": "remove the machine in the app too, so its key stops working on the server"})
+	return a.print(map[string]string{"logged_out": dir, "note": "remove this CLI in Settings → Clients too, so its key stops working on the server"})
 }
 
 // maxLimitedPolls is how many rate-limited polls in a row login waits out

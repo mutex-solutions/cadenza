@@ -56,7 +56,18 @@ export function MachinesSection({
         </li>
       </ul>
       {open && <MachineDialog machine={open} store={store} state={state} say={say} onClose={() => setOpenId(null)} />}
-      {pairing && <PairDialog store={store} say={say} onClose={() => setPairing(false)} />}
+      {pairing && <PairDialog store={store} say={say} onClose={() => closePairing(setPairing)} />}
     </section>
   );
+}
+
+/** Closes Pair a CLI and drops its link from the address, so a reload doesn't reopen it. */
+function closePairing(setPairing: (open: boolean) => void) {
+  setPairing(false);
+  const url = new URL(window.location.href);
+  if (url.searchParams.has("pair")) {
+    url.searchParams.delete("pair");
+    url.searchParams.delete("name");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }
 }

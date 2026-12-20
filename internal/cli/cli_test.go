@@ -320,6 +320,12 @@ func TestShowTextAloneIsANote(t *testing.T) {
 	if len(p.Attachments) != 1 || p.Attachments[0].Template != "note" || p.SummaryHTML != "" {
 		t.Fatalf("post %+v", p)
 	}
+	// The next day's text, same title, same artifact: a new version, not a retry.
+	w.writeFile("digest.md", []byte("## Daily news\n\n- Another thing happened."))
+	next := w.mustRun("post", "--title", "Daily news", "--artifact", show["thread"].(string), "digest.md")
+	if next["post"] == show["post"] {
+		t.Fatal("a different text was taken for a retry of the first post")
+	}
 }
 
 func TestShowErrorsGiveFixes(t *testing.T) {

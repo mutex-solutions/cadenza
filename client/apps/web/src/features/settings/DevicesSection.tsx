@@ -49,7 +49,7 @@ export function DevicesSection({ say }: { say: Say }) {
         {requests.pending.map((p) => (
           <PendingDeviceRow key={p.id} request={p} actions={requests} />
         ))}
-        {!listed && (
+        {devices !== null && (mine ? !listed : devices.length === 0) && (
           <li className="set-cell">
             <span className="set-tx">
               <span className="set-ink">This browser</span>
@@ -69,7 +69,15 @@ export function DevicesSection({ say }: { say: Say }) {
       </ul>
       {!connecting && <ErrorText error={requests.error} />}
       <p className="set-note">Local mode has no accounts. Each new device is approved once from one you already trust.</p>
-      {connecting && <ConnectDevice actions={requests} onClose={() => setConnecting(false)} />}
+      {connecting && (
+        <ConnectDevice
+          actions={requests}
+          onClose={() => {
+            requests.clearError();
+            setConnecting(false);
+          }}
+        />
+      )}
     </section>
   );
 }

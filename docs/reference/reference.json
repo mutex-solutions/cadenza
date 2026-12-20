@@ -328,7 +328,7 @@
     {
       "name": "logout",
       "usage": "logout",
-      "summary": "Forget every server pairing of this machine and all session keys.",
+      "summary": "Forget every server pairing of this computer and all session keys.",
       "agent": false,
       "flags": [],
       "exits": []
@@ -409,7 +409,7 @@
     {
       "name": "status",
       "usage": "status",
-      "summary": "Show the server, this machine and the current agent session.",
+      "summary": "Show the server, this computer and the current agent session.",
       "agent": false,
       "flags": [],
       "exits": []

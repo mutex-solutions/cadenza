@@ -41,7 +41,7 @@ func (c *Client) ResolveAPI(ctx context.Context, webURL string) (string, error) 
 	mode, ok, err := c.version(ctx, webURL)
 	if errors.Is(err, safedial.ErrNotPublic) {
 		return "", kernel.Invalid("that address is on a private network, so it can't hold public links").
-			WithFix("connect a server on the public internet, such as Cadenza Hosted")
+			WithFix("connect a Public server on the internet")
 	}
 	if ok {
 		return webURL, checkMode(mode)
@@ -62,7 +62,7 @@ func (c *Client) ResolveAPI(ctx context.Context, webURL string) (string, error) 
 func checkMode(mode string) error {
 	if mode == "local" {
 		return kernel.Conflict("that server is in Local mode, so it can't hold copies for other servers").
-			WithFix("connect a Public server, such as Cadenza Hosted")
+			WithFix("connect a Public server instead")
 	}
 	return nil
 }

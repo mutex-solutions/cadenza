@@ -158,7 +158,7 @@ var Commands = []Command{
 
 	{Name: "login", Usage: "login <server-url> [--no-browser]", Help: "Pair this computer's CLI with a Cadenza server (once per computer).",
 		Flags: flags(valued("name"), switches("no-browser"))},
-	{Name: "logout", Usage: "logout", Help: "Forget every server pairing of this machine and all session keys."},
+	{Name: "logout", Usage: "logout", Help: "Forget every server pairing of this computer and all session keys."},
 	{Name: "setup", Usage: "setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]",
 		Help: "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex or gemini (default all). " +
 			"--plan-check also installs Claude Code's plan-check hook.",
@@ -176,7 +176,7 @@ var Commands = []Command{
 		"--remote prints instead what a client that can't run commands needs for the server's /mcp: its URL and this agent " +
 		"session's key as a Bearer header. The key is a password: paste it only into that client's settings.",
 		Flags: switches("remote")},
-	{Name: "status", Usage: "status", Help: "Show the server, this machine and the current agent session."},
+	{Name: "status", Usage: "status", Help: "Show the server, this computer and the current agent session."},
 	{Name: "version", Usage: "version", Help: "Print the version."},
 	{Name: "upgrade", Usage: "upgrade [--version V] [--check]",
 		Help:  "Replace this cadenza with the latest release, or --version V, after checking its checksum. --check only reports.",

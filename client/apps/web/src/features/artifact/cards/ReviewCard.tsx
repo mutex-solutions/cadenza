@@ -107,7 +107,7 @@ export function ReviewCard({
         <WriteDialog
           title="What should change?"
           placeholder="What should change?"
-          hint={`${agent} reads it the next time it checks, and answers with a new round.`}
+          hint={`${agent} reads it the next time it checks, and answers with a new version.`}
           action="Send"
           disabled={stale}
           onClose={() => setChanging(false)}

@@ -161,6 +161,7 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInpu
 				return in, nil, cleanup, err
 			}
 			in.Attachments = append(in.Attachments, spec.Attachment{Template: "note", Version: template.BuiltinVersion, Data: data})
+			name, tmplData = "note", data
 		} else {
 			if in.Summary != "" {
 				in.Summary += "\n\n"
@@ -173,7 +174,7 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInpu
 			WithFix("shorten it, or show the text as a file such as a PDF or HTML page")
 	}
 	if len(in.Attachments) == 0 {
-		return in, nil, cleanup, kernel.Invalid("nothing to show besides text").WithFix("add a template or a file; text files become the summary")
+		return in, nil, cleanup, kernel.Invalid("nothing to show besides text").WithFix("add a template or a file")
 	}
 	in.RetryID = f.str("retry-id")
 	if in.RetryID == "" {

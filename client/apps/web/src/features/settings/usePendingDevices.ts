@@ -13,6 +13,7 @@ export function usePendingDevices(onDone: (message: string) => void) {
   useEffect(() => {
     let live = true;
     const load = () =>
+      !document.hidden &&
       client.call("trusted-device-requests").then(
         (r) => live && setPending(r.requests),
         () => undefined,
@@ -35,7 +36,11 @@ export function usePendingDevices(onDone: (message: string) => void) {
     settle(code);
     onDone(`Denied. ${name} can't connect`);
   });
-  return { pending, approve, deny, busy: approve.busy || deny.busy, error: approve.error ?? deny.error };
+  const clearError = () => {
+    approve.setError(null);
+    deny.setError(null);
+  };
+  return { pending, approve, deny, clearError, busy: approve.busy || deny.busy, error: approve.error ?? deny.error };
 }
 
 export type PendingDevices = ReturnType<typeof usePendingDevices>;
