@@ -102,6 +102,22 @@ jobs:
           cache: pnpm
           cache-dependency-path: client/pnpm-lock.yaml
 
+      # The Firebase client file lets the app get an FCM token, so it can
+      # receive notifications through the push relay. It isn't in the repo;
+      # without the secret the build works but gets no notifications.
+      - name: Write the Firebase client file
+        if: env.HAS_SECRETS == 'true'
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            umask 077
+            printf '%s' "$GOOGLE_SERVICES_JSON" > "$RUNNER_TEMP/google-services.json"
+            echo "CADENZA_GOOGLE_SERVICES_FILE=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
+          else
+            echo "::notice::ANDROID_GOOGLE_SERVICES_JSON is not set: this build can't receive notifications."
+          fi
+
       - name: Decode the upload key
         if: env.HAS_SECRETS == 'true'
         env:

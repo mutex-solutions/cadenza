@@ -52,14 +52,15 @@ Then open the app, enter your server address and password, and turn on
 notifications in Settings. "Send a test" checks the whole chain; the log
 below it shows every notification and any error.
 
-The ready-made `cadenza-android-arm64.apk` attached to releases is **not**
-built with a Firebase client configuration (`google-services.json` is not in
-the repository and the release build does not supply one), so it cannot get a
-push token and **does not receive notifications**; it shows new questions
-while open. Build the app yourself as above to enable notifications. If you
-build a configured official-style app for the relay, it uses the relay by
-default; `CADENZA_PUSH_RELAY=off` turns the relay off, and building your own
-app with your own Firebase/Expo project uses only services you own.
+The official Android builds (the APK attached to releases, Firebase App
+Distribution and Google Play) are built with the official app's
+`google-services.json`, which CI writes from the `ANDROID_GOOGLE_SERVICES_JSON`
+secret (`CADENZA_GOOGLE_SERVICES_FILE` in `app.config.js`), so they get a push
+token and receive notifications through the relay. A build without it, such as
+your own build before step 3, works but gets no notifications; it shows new
+questions while open. `CADENZA_PUSH_RELAY=off` turns the relay off, and
+building your own app with your own Firebase/Expo project uses only services
+you own.
 
 ## Notes
 

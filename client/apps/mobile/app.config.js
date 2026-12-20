@@ -4,6 +4,9 @@
 //                         and TestFlight (Android versionCode, iOS buildNumber)
 // and, for your own build of the app, the domain whose links open it:
 //   CADENZA_LINK_HOST     default cadenza.mutex.solutions (App Links, Universal Links, passkeys)
+// and, for the official Android builds, the Firebase client file that lets the app
+// get a push token (CI writes it from the ANDROID_GOOGLE_SERVICES_JSON secret):
+//   CADENZA_GOOGLE_SERVICES_FILE  path to google-services.json; unset builds have no push
 // Local builds keep the values in app.json.
 
 /** The domain whose links open the official app (ADR-0013). */
@@ -45,7 +48,17 @@ function withLinks(config, env) {
   };
 }
 
-module.exports = ({ config }) => withLinks(withVersion(config, process.env), process.env);
+/** withGoogleServices adds the Firebase client file to an Android build when CI gives one, so FCM can issue a push token. */
+function withGoogleServices(config, env, exists = require("node:fs").existsSync) {
+  const file = env.CADENZA_GOOGLE_SERVICES_FILE;
+  if (!file) return config;
+  if (!exists(file)) throw new Error(`CADENZA_GOOGLE_SERVICES_FILE points to a missing file: ${file}`);
+  return { ...config, android: { ...config.android, googleServicesFile: file } };
+}
+
+module.exports = ({ config }) =>
+  withGoogleServices(withLinks(withVersion(config, process.env), process.env), process.env);
 module.exports.withVersion = withVersion;
 module.exports.withLinks = withLinks;
+module.exports.withGoogleServices = withGoogleServices;
 module.exports.LINK_PATHS = LINK_PATHS;
