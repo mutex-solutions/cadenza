@@ -14,6 +14,8 @@ import java.security.SecureRandom
 
 private const val PROBE_INTERVAL_MS = 2_000L
 private const val RECEIVE_TIMEOUT_MS = 200
+/** Report a send failure to JavaScript after this many probes in a row fail (one retry). */
+private const val SEND_FAILURES_BEFORE_ERROR = 2
 private const val TAG = "CadenzaDiscovery"
 
 /**
@@ -31,6 +33,9 @@ internal class DiscoverySession(
   private val random = SecureRandom()
   private val socket: MulticastSocket
   private val multicastLock: WifiManager.MulticastLock?
+  private val sendFailures = FailureStreak(SEND_FAILURES_BEFORE_ERROR)
+  @Volatile
+  private var broadcast: InetAddress? = null
 
   @Volatile
   private var active = true
@@ -55,10 +60,20 @@ internal class DiscoverySession(
   /** Joins the group on the Wi-Fi (or Ethernet) interface; on failure the session is closed. */
   fun start() {
     try {
-      val iface = lanInterface(context) ?: throw SocketException("Not on Wi-Fi: there is no local network to search")
+      val link = lanLink(context) ?: throw SocketException("Not on Wi-Fi: there is no local network to search")
       multicastLock?.acquire()
-      socket.networkInterface = iface
-      socket.joinGroup(InetSocketAddress(groupAddress, DiscoveryWire.GROUP_PORT), iface)
+      // Route through Wi-Fi even when the default network is mobile data or a VPN. A VPN that forbids
+      // bypass refuses this; multicast with IP_MULTICAST_IF may still leave, so log and go on.
+      try {
+        link.network.bindSocket(socket)
+      } catch (e: Exception) {
+        Log.w(TAG, "Could not bind discovery to ${link.iface.name}", e)
+      }
+      socket.networkInterface = link.iface
+      socket.joinGroup(InetSocketAddress(groupAddress, DiscoveryWire.GROUP_PORT), link.iface)
+      broadcast = link.broadcast
+      socket.broadcast = broadcast != null
+      Log.i(TAG, "Probing ${DiscoveryWire.GROUP_HOST}:${DiscoveryWire.GROUP_PORT} and ${broadcast?.hostAddress ?: "no broadcast"} on ${link.iface.name}")
     } catch (e: Exception) {
       close()
       throw e
@@ -115,8 +130,20 @@ internal class DiscoverySession(
     if (payload.size > DiscoveryWire.MAX_DATAGRAM) return
     try {
       socket.send(DatagramPacket(payload, payload.size, groupAddress, DiscoveryWire.GROUP_PORT))
+      if (sendFailures.succeeded()) Log.i(TAG, "Discovery probe sent")
     } catch (e: Exception) {
-      if (active) Log.w(TAG, "Sending discovery probe failed", e)
+      if (!active) return
+      Log.w(TAG, "Sending discovery probe failed", e)
+      // Tell JavaScript once per streak, so the screen stops promising a scan.
+      if (sendFailures.failed()) fail(e.message ?: "Could not send on the local network")
+    }
+    // The same probe to the subnet's broadcast address: the server listens on 0.0.0.0, and some
+    // access points drop multicast between clients. Best effort.
+    val to = broadcast ?: return
+    try {
+      socket.send(DatagramPacket(payload, payload.size, to, DiscoveryWire.GROUP_PORT))
+    } catch (e: Exception) {
+      if (active) Log.d(TAG, "Broadcast probe failed", e)
     }
   }
 }

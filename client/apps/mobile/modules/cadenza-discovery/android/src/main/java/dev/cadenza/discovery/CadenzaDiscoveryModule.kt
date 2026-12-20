@@ -33,7 +33,12 @@ class CadenzaDiscoveryModule : Module() {
   }
 
   private fun start() {
-    val context = appContext.reactContext?.applicationContext ?: return
+    val context = appContext.reactContext?.applicationContext
+    if (context == null) {
+      Log.w(TAG, "LAN discovery: no React context")
+      sendEvent("onError", mapOf("message" to "Local network discovery isn't ready"))
+      return
+    }
     synchronized(stateLock) {
       if (wantRunning) {
         if (session == null) startSessionLocked(context)
