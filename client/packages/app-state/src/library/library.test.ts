@@ -115,7 +115,9 @@ describe("wording", () => {
   it("says what a row needs, naming the agent only where the heading doesn't", () => {
     expect(rowNeed(item("a", { open_questions: 1 }), false)?.text ?? "").toBe("Codex asks a question");
     expect(rowNeed(item("a", { open_questions: 1 }), true)?.text ?? "").toBe("Asks a question");
-    expect(rowNeed(item("a", { status: "ready" }), false)?.text ?? "").toBe("Codex wants your OK");
+    expect(rowNeed(item("a", { status: "ready", needs_you: true }), false)?.text ?? "").toBe("Codex wants your OK");
+    // Answered and finished: nothing waits for you any more (round 1 feedback #22).
+    expect(rowNeed(item("a", { status: "ready", needs_you: false }), false)).toBeNull();
     expect(rowNeed(item("a", { needs_you: true }), true)?.text ?? "").toBe("Needs you");
     expect(rowNeed(item("a"), true)?.text ?? "").toBe("");
     expect(rowNeed(item("a", { status: "ready", open_questions: 1 }), true)?.text ?? "").toBe("Wants your OK");
