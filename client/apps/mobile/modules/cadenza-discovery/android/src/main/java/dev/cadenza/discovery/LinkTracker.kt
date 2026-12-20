@@ -1,10 +1,8 @@
 package dev.cadenza.discovery
 
 /**
- * Remembers each Wi-Fi network's interface and addresses, so discovery
- * restarts only when one of them really changes: a new network, a lost one,
- * or another interface or address. Signal-strength and other capability
- * updates change neither and never rebind the socket. Pure, for unit tests.
+ * Remembers each Wi-Fi network's interface and addresses, so discovery restarts
+ * only when one really changes, never on signal-strength or other capability updates.
  */
 internal class LinkTracker {
   private val links = HashMap<String, String>()

@@ -7,7 +7,6 @@ internal const val SERVICE_TYPE = "_cadenza._tcp"
  * Turns a resolved _cadenza._tcp service into the same announce map the UDP
  * path emits, so TypeScript validates, dedupes and expires both alike.
  * Null without a Cadenza TXT record, an id, a usable port or an IPv4 host.
- * Pure, for unit tests.
  */
 internal object NsdAnnounce {
   private val ipv4 = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""")

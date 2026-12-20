@@ -11,10 +11,8 @@ import android.util.Log
 private const val TAG = "CadenzaDiscovery"
 
 /**
- * Watches Wi-Fi so discovery can restart on the new interface: joining the
- * multicast group once goes stale after a Wi-Fi switch. It calls onChange
- * only when a Wi-Fi network comes or goes, or its interface or addresses
- * change (LinkTracker); capability updates such as signal strength don't.
+ * Watches Wi-Fi so discovery can restart on the new interface: a multicast group
+ * membership goes stale after a Wi-Fi switch.
  */
 internal class NetworkWatcher(context: Context, private val onChange: () -> Unit) {
   private val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager

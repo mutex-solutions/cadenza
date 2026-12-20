@@ -1,14 +1,6 @@
-// Expo config plugin: sign release builds with your Play upload key when it is
-// provided, so Google Play accepts the bundle.
-//
-// The key comes from environment variables set by CI (never from the repo):
-//   CADENZA_UPLOAD_STORE_FILE      path to the upload keystore (.jks)
-//   CADENZA_UPLOAD_STORE_PASSWORD  keystore password
-//   CADENZA_UPLOAD_KEY_ALIAS       key alias
-//   CADENZA_UPLOAD_KEY_PASSWORD    key password
-// A release build fails when the key is missing. The only way to debug-sign
-// one is to set CADENZA_ALLOW_DEBUG_SIGNING=1 explicitly, for an emulator or
-// sideload test APK.
+// Expo config plugin: sign release builds with the Play upload key from CI's CADENZA_UPLOAD_* variables
+// (never from the repo). A release build fails without them unless CADENZA_ALLOW_DEBUG_SIGNING=1, for an
+// emulator or sideload test APK.
 const { withAppBuildGradle } = require("expo/config-plugins");
 
 const REQUIRED_ENV = [

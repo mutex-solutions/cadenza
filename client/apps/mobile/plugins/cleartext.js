@@ -1,9 +1,6 @@
-// Expo config plugin: allow plain http:// servers in release builds.
-//
-// Self-hosters often run Cadenza on a home network or a trial machine without
-// HTTPS. Android blocks cleartext traffic in release builds by default, so the
-// app could not reach such a server at all. The login screen warns when the
-// address is not https://; this plugin makes the connection possible.
+// Expo config plugin: allow plain http:// servers in release builds. Self-hosters
+// often run Cadenza without HTTPS, and Android blocks cleartext traffic in release
+// builds by default. The sign-in screen warns when the address is not https://.
 const { withAndroidManifest } = require("expo/config-plugins");
 
 /** setCleartext marks the manifest's <application> as allowing cleartext traffic. */
