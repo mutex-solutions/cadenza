@@ -1,12 +1,14 @@
 import type { InviteOutput } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useState } from "react";
+import { copyText } from "../../app/clipboard.ts";
 
 /** The server only returns the link once, when an invite is created or resent. */
 export function InviteReceipt({ invite, resent }: { invite: InviteOutput; resent?: boolean }) {
   const [copied, setCopied] = useState(false);
   const copy = useAction(async () => {
-    await navigator.clipboard.writeText(invite.link);
+    // Without HTTPS the browser has no clipboard: say so rather than show a TypeError.
+    if (!(await copyText(invite.link))) throw new Error("This browser can't copy here. Select the link and copy it.");
     setCopied(true);
   });
   if (invite.emailed)

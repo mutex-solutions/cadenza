@@ -47,7 +47,7 @@ function Body({ section, me, reload }: { section: AdminSection; me: Me; reload: 
     case "users":
       return <UsersSection me={me} />;
     case "invites":
-      return <InvitesSection />;
+      return <InvitesSection owner={me.role === "owner"} />;
     case "signin":
       return <SigninSection />;
     case "reports":

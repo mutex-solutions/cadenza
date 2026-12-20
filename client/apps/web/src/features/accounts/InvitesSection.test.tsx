@@ -31,7 +31,7 @@ function setup(emailed: boolean) {
 describe("Admin → Invites", () => {
   it("shows the link to send yourself when email is off", async () => {
     const { services, f } = setup(false);
-    renderWith(<InvitesSection />, services);
+    renderWith(<InvitesSection owner />, services);
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "mai@acme.dev" } });
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "admin" } });
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
@@ -41,25 +41,46 @@ describe("Admin → Invites", () => {
 
   it("keeps the replacement link available when email is off", async () => {
     const { services } = setup(false);
-    renderWith(<InvitesSection />, services);
+    renderWith(<InvitesSection owner />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
     expect(await screen.findByText("https://cadenza.test/invite/cz_inv_x")).toBeTruthy();
   });
 
-  it("keeps the original invite when a resend fails", async () => {
+  it("revokes before resending: a failed replacement says the old link is gone, and leaves no two live links", async () => {
     const { services, f } = makeServices({
       "GET /v1/invites": () => ({ body: { invites: [pending] } }),
+      "DELETE /v1/invites/iv_1": () => ({ body: {} }),
       "POST /v1/invites": () => ({ status: 409, body: { error: { kind: "conflict", message: "daily limit" } } }),
     });
-    renderWith(<InvitesSection />, services);
+    renderWith(<InvitesSection owner />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/revoked, but a new one couldn't be made/);
+    expect(f.of("DELETE", "/v1/invites/iv_1")).toHaveLength(1);
+  });
+
+  it("makes no new invite when the old one was already accepted or revoked", async () => {
+    const { services, f } = makeServices({
+      "GET /v1/invites": () => ({ body: { invites: [pending] } }),
+      "DELETE /v1/invites/iv_1": () => ({ status: 404, body: { error: { kind: "not_found", message: "no open invite" } } }),
+    });
+    renderWith(<InvitesSection owner />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(f.of("DELETE", "/v1/invites/iv_1")).toHaveLength(0);
+    expect(f.of("POST", "/v1/invites")).toHaveLength(0);
+  });
+
+  it("offers an admin who isn't the owner neither the Admin role nor an admin's invite", async () => {
+    const { services } = setup(true);
+    renderWith(<InvitesSection />, services);
+    expect(await screen.findByText("bo@acme.dev")).toBeTruthy();
+    expect(screen.queryByLabelText("Role")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resend the invite to bo@acme.dev" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Revoke the invite to bo@acme.dev" })).toBeNull();
   });
 
   it("revokes a pending invite", async () => {
     const { services, f } = setup(true);
-    renderWith(<InvitesSection />, services);
+    renderWith(<InvitesSection owner />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Revoke the invite to bo@acme.dev" }));
     expect(await screen.findByText("Revoked the invite to bo@acme.dev")).toBeTruthy();
     expect(f.of("DELETE", "/v1/invites/iv_1")).toHaveLength(1);
@@ -68,7 +89,7 @@ describe("Admin → Invites", () => {
 
   it("resends as a fresh invite with the same address and role", async () => {
     const { services, f } = setup(true);
-    renderWith(<InvitesSection />, services);
+    renderWith(<InvitesSection owner />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
     expect(await screen.findByText("Sent a new invite to bo@acme.dev")).toBeTruthy();
     expect(f.of("DELETE", "/v1/invites/iv_1")).toHaveLength(1);

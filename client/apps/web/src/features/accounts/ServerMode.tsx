@@ -51,7 +51,7 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
           options={MODES}
           value={mode.mode}
           disabled={set.busy}
-          onChange={(next) => (next === "local" ? setConfirming(true) : void set.run(next))}
+          onChange={(next) => next !== mode.mode && (next === "local" ? setConfirming(true) : void set.run(next))}
         />
       )}
       <p className="set-note">{NOTES[mode.mode]}</p>

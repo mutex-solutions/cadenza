@@ -7,11 +7,11 @@ import { useServices } from "../../app/services.tsx";
 export function QuotaDialog({ user, onClose, onChanged }: { user: AdminUser; onClose: () => void; onChanged: (message: string) => void }) {
   const { client } = useServices();
   const name = accountName(user);
-  const [artifacts, setArtifacts] = useState(String(user.usage.max_artifacts));
-  const [mb, setMB] = useState(String(user.usage.max_bytes / (1024 * 1024)));
+  const [artifacts, setArtifacts] = useState(String(user.usage.max_artifacts ?? 0));
+  const [mb, setMB] = useState(String((user.usage.max_bytes ?? 0) / (1024 * 1024)));
   const save = async () => {
     const body = accountQuota(artifacts, mb);
-    if (!body) throw new Error("Enter non-negative limits in whole artifacts and whole bytes.");
+    if (!body) throw new Error("Enter a whole number of artifacts and a storage limit of 0 MB or more.");
     await client.call("account-quota", { params: { id: user.id }, body });
     onChanged(`Updated quota for ${name}`);
   };

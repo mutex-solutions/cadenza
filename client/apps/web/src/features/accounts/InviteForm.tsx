@@ -3,8 +3,11 @@ import type { InviteOutput } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Select, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
-/** Invite someone by email; with email off, the link to send yourself. */
-export function InviteForm({ onSent }: { onSent: (invite: InviteOutput) => void }) {
+/**
+ * Invite someone by email; with email off, the link to send yourself. Only the
+ * owner may invite an admin (the server refuses the rest).
+ */
+export function InviteForm({ onSent, owner = false }: { onSent: (invite: InviteOutput) => void; owner?: boolean }) {
   const { client } = useServices();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("member");
@@ -27,15 +30,17 @@ export function InviteForm({ onSent }: { onSent: (invite: InviteOutput) => void 
     <form className="set-invite" onSubmit={submit} aria-label="Invite" noValidate>
       <div className="fld-row">
         <TextField type="email" label="Email" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Select
-          label="Role"
-          options={[
-            { value: "member", label: "Member" },
-            { value: "admin", label: "Admin" },
-          ]}
-          value={role}
-          onChange={setRole}
-        />
+        {owner && (
+          <Select
+            label="Role"
+            options={[
+              { value: "member", label: "Member" },
+              { value: "admin", label: "Admin" },
+            ]}
+            value={role}
+            onChange={setRole}
+          />
+        )}
         <Button variant="pri" type="submit" busy={invite.busy}>
           Invite
         </Button>

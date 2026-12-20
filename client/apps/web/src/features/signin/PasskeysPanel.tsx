@@ -6,8 +6,13 @@ import { useServices } from "../../app/services.tsx";
 import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { usePasskeyAdder } from "./usePasskeyAdder.ts";
 
-/** Your passkeys: add one, remove one, and get new recovery codes. */
-export function PasskeysPanel() {
+/**
+ * Your passkeys: add one, remove one, and get new recovery codes. When this
+ * server doesn't take new passkeys (canAdd false, e.g. SSO only) the passkeys
+ * you have can still be removed and their recovery codes renewed; with none,
+ * the panel is hidden.
+ */
+export function PasskeysPanel({ canAdd = true }: { canAdd?: boolean }) {
   const { client } = useServices();
   const [list, setList] = useState<PasskeyView[] | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -29,6 +34,7 @@ export function PasskeysPanel() {
     load();
   });
   const fresh = useAction(async () => setCodes((await client.call("recovery-codes-new")).codes));
+  if (!canAdd && !error && !list?.length) return null;
   return (
     <section className="set-section" aria-labelledby="passkeys-title">
       <h2 id="passkeys-title" className="set-lbl">
@@ -49,19 +55,21 @@ export function PasskeysPanel() {
             </button>
           </li>
         ))}
-        {!error && list?.length === 0 && (
+        {canAdd && !error && list?.length === 0 && (
           <li className="set-cell">
             <span className="set-tx">
               <small>None yet. A passkey is the safest way to sign in.</small>
             </span>
           </li>
         )}
-        <li>
-          <button type="button" className="set-cell set-add" onClick={() => void add.run()} disabled={add.busy}>
-            <Icon name="plus" size={18} />
-            Add a passkey
-          </button>
-        </li>
+        {canAdd && (
+          <li>
+            <button type="button" className="set-cell set-add" onClick={() => void add.run()} disabled={add.busy}>
+              <Icon name="plus" size={18} />
+              Add a passkey
+            </button>
+          </li>
+        )}
         {list && list.length > 0 && (
           <li>
             <button type="button" className="set-cell" onClick={() => void fresh.run()} disabled={fresh.busy}>
