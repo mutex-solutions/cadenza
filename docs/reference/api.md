@@ -156,6 +156,11 @@ A signed-in person: the web and phone apps.
 | `account-report-resolve` | `POST /api/v1/admin/reports/{id}/resolve` | admin | Close a report: dismiss it, remove the copy or suspend the account. | `ReportResolveInput` |  |
 | `admin-log` | `GET /api/v1/admin/log` | admin | What admins did: roles, suspensions, invites, quotas, reports and mode changes. |  | `AdminLog` |
 | `admin-status` | `GET /api/v1/admin/status` | admin | The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas. |  | `ServerStatus` |
+| `connection-start` | `POST /api/v1/connections` | owner-only | Connect this server to a Public source (Cadenza Hosted or another) by code: it returns the code to confirm there. | `ConnectionStartInput` | `ConnectionStart` |
+| `connection-status` | `GET /api/v1/connections/{id}` | owner-only | Whether the source confirmed a connection this server started; connected adds it as a share host. |  | `ConnectionStart` |
+| `connection-pending` | `GET /api/v1/connections/pending/{code}` | owner-only | The server waiting with a code, for the confirm page. |  | `PendingConnection` |
+| `connection-approve` | `POST /api/v1/connections/approve` | owner-only | Let the server waiting with this code publish copies to your account. | `ConnectionCodeInput` | `ConnectionApproved` |
+| `connection-deny` | `POST /api/v1/connections/deny` | owner-only | Refuse the server waiting with this code. | `ConnectionCodeInput` |  |
 | `share-hosts` | `GET /api/v1/share-hosts` | owner-only | The share hosts, each with the copies you sent there. |  | `ShareHostList` |
 | `share-host-add` | `POST /api/v1/share-hosts` | owner-only | Add a share host with a host key made on it. | `ShareHostInput` | `ShareHost` |
 | `share-host-set` | `POST /api/v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. | `ShareHostSettings` | `ShareHost` |
@@ -226,3 +231,5 @@ No credentials.
 | `app-token` | `POST /api/v1/auth/app/token` | public | An app exchanges its one-time code, or renews; a refresh token works once, and reuse signs the device out. | `AppTokenInput` | `AppTokenOutput` |
 | `invite-check` | `POST /api/v1/invites/check` | public | What an invite link is for, for the sign-up page. | `InviteTokenInput` | `InviteInfo` |
 | `invite-stop` | `POST /api/v1/invites/stop` | public | Stop all invites to the address an invite link was sent to. | `InviteTokenInput` |  |
+| `connection-request` | `POST /api/v1/connections/requests` | public | Another server asks to publish copies to an account here; returns the code its owner confirms. Public mode only. | `ConnectionRequestInput` | `ConnectionRequest` |
+| `connection-poll` | `POST /api/v1/connections/requests/{id}/poll` | public | The asking server checks its request; the key for its copies is returned once, after confirmation. | `ConnectionPollInput` | `ConnectionPoll` |

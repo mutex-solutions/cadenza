@@ -43,6 +43,8 @@ const (
 
 // Deps are the services the API serves.
 type Deps struct {
+	// ServerName is how this server names itself to sources it connects to.
+	ServerName string
 	// Addresses lists where clients reach this server (Local mode); nil when unknown.
 	Addresses func() []spec.ServerAddress
 	Access    *access.Service
@@ -290,7 +292,7 @@ const agentWritesPerMinute = 600
 
 func attemptsPerMinute(endpoint string) int {
 	switch endpoint {
-	case "pair-poll", "trusted-device-poll":
+	case "pair-poll", "trusted-device-poll", "connection-poll":
 		return 120
 	case "app-token": // phones behind one address renew every 15 minutes
 		return 60

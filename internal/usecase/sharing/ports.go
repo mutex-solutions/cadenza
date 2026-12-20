@@ -79,6 +79,15 @@ type Remote interface {
 	Remove(ctx context.Context, c Conn, id string) error
 }
 
+// Connector is what connecting to a Public source by code needs from the
+// network: the source's API address and its two connection calls.
+type Connector interface {
+	// ResolveAPI turns a source's web address into its API address.
+	ResolveAPI(ctx context.Context, webURL string) (string, error)
+	RequestConnection(ctx context.Context, apiURL, name string) (ConnectionRequestOutput, error)
+	PollConnection(ctx context.Context, apiURL, id, secret string) (ConnectionPollOutput, error)
+}
+
 // Renderer turns Markdown into safe HTML. A copy's summary is rendered
 // here, never taken as HTML from the server that sent it.
 type Renderer interface {

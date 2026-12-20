@@ -28,6 +28,8 @@ type Settings struct {
 	Version       string
 	MinCLIVersion string
 	MinAppVersion string
+	// ServerName is how this server names itself to sources it connects to.
+	ServerName string
 	// Addresses lists where clients reach this server (Local mode).
 	Addresses     func() []spec.ServerAddress
 	SecureCookies bool

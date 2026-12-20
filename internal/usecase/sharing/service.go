@@ -26,6 +26,9 @@ type Service struct {
 	// that a retry resumes.
 	claimsMu sync.Mutex
 	claims   map[string]bool
+	// connState holds connection codes in flight (connections.go).
+	connOnce  sync.Once
+	connState *connections
 }
 
 // Deps are the Service's collaborators.
@@ -48,6 +51,20 @@ type Deps struct {
 	// AllowLoopback lets a share host be on this computer with plain http,
 	// for tests and trials; never in production.
 	AllowLoopback bool
+	// Connector talks to another server while connecting to it by code; nil
+	// in tests that don't connect.
+	Connector Connector
+	// WebURL is where this server's web app is, for confirm links; BaseURL
+	// when unset.
+	WebURLFn func() string
+}
+
+// WebURL is this server's web app address.
+func (d Deps) WebURL() string {
+	if d.WebURLFn != nil {
+		return d.WebURLFn()
+	}
+	return d.BaseURL
 }
 
 // NewService returns the sharing service over its ports.

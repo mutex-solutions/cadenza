@@ -258,6 +258,49 @@ export interface Check {
   detail?: string;
 }
 
+export interface ConnectionApproved {
+  name: string;
+}
+
+export interface ConnectionCodeInput {
+  code: string;
+}
+
+export interface ConnectionPoll {
+  status: string;
+  token?: string;
+  account?: string;
+}
+
+export interface ConnectionPollInput {
+  secret: string;
+}
+
+export interface ConnectionRequest {
+  id: string;
+  code: string;
+  secret: string;
+  expires: number;
+  confirm_url: string;
+}
+
+export interface ConnectionRequestInput {
+  name: string;
+}
+
+export interface ConnectionStart {
+  id: string;
+  code: string;
+  confirm_url: string;
+  expires: number;
+  status: string;
+  host_id?: string;
+}
+
+export interface ConnectionStartInput {
+  url: string;
+}
+
 export interface CopyContent {
   title: string;
   kind: string;
@@ -864,6 +907,13 @@ export interface PasskeyView {
   created_at: number;
   last_used_at?: number;
   synced: boolean;
+}
+
+export interface PendingConnection {
+  name: string;
+  from: string;
+  created: number;
+  expires: number;
 }
 
 export interface PendingDevice {
@@ -1685,6 +1735,13 @@ export const endpoints = {
   "admin-status": { method: "GET", path: "/api/v1/admin/status", auth: "owner", summary: "The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas." },
   "hosts": { method: "GET", path: "/api/v1/hosts", auth: "session", summary: "List the share hosts: name, address, and whether agents may publish there." },
   "share": { method: "POST", path: "/api/v1/artifacts/{id}/share", auth: "session", summary: "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK." },
+  "connection-start": { method: "POST", path: "/api/v1/connections", auth: "owner", summary: "Connect this server to a Public source (Cadenza Hosted or another) by code: it returns the code to confirm there." },
+  "connection-status": { method: "GET", path: "/api/v1/connections/{id}", auth: "owner", summary: "Whether the source confirmed a connection this server started; connected adds it as a share host." },
+  "connection-request": { method: "POST", path: "/api/v1/connections/requests", auth: "none", summary: "Another server asks to publish copies to an account here; returns the code its owner confirms. Public mode only." },
+  "connection-poll": { method: "POST", path: "/api/v1/connections/requests/{id}/poll", auth: "none", summary: "The asking server checks its request; the key for its copies is returned once, after confirmation." },
+  "connection-pending": { method: "GET", path: "/api/v1/connections/pending/{code}", auth: "owner", summary: "The server waiting with a code, for the confirm page." },
+  "connection-approve": { method: "POST", path: "/api/v1/connections/approve", auth: "owner", summary: "Let the server waiting with this code publish copies to your account." },
+  "connection-deny": { method: "POST", path: "/api/v1/connections/deny", auth: "owner", summary: "Refuse the server waiting with this code." },
   "share-hosts": { method: "GET", path: "/api/v1/share-hosts", auth: "owner", summary: "The share hosts, each with the copies you sent there." },
   "share-host-add": { method: "POST", path: "/api/v1/share-hosts", auth: "owner", summary: "Add a share host with a host key made on it." },
   "share-host-set": { method: "POST", path: "/api/v1/share-hosts/{id}", auth: "owner", summary: "Rename a share host, change its key, or switch agents' publishing and your server's publishing." },
@@ -1863,6 +1920,13 @@ export interface EndpointTypes {
   "admin-status": { input: void; output: ServerStatus };
   "hosts": { input: void; output: AgentHostList };
   "share": { input: AgentShareInput; output: AgentShareOutput };
+  "connection-start": { input: ConnectionStartInput; output: ConnectionStart };
+  "connection-status": { input: void; output: ConnectionStart };
+  "connection-request": { input: ConnectionRequestInput; output: ConnectionRequest };
+  "connection-poll": { input: ConnectionPollInput; output: ConnectionPoll };
+  "connection-pending": { input: void; output: PendingConnection };
+  "connection-approve": { input: ConnectionCodeInput; output: ConnectionApproved };
+  "connection-deny": { input: ConnectionCodeInput; output: void };
   "share-hosts": { input: void; output: ShareHostList };
   "share-host-add": { input: ShareHostInput; output: ShareHost };
   "share-host-set": { input: ShareHostSettings; output: ShareHost };

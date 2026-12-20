@@ -2218,6 +2218,80 @@
       "output": "AgentShareOutput"
     },
     {
+      "name": "connection-start",
+      "method": "POST",
+      "path": "/api/v1/connections",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Connect this server to a Public source (Cadenza Hosted or another) by code: it returns the code to confirm there.",
+      "input": "ConnectionStartInput",
+      "output": "ConnectionStart"
+    },
+    {
+      "name": "connection-status",
+      "method": "GET",
+      "path": "/api/v1/connections/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Whether the source confirmed a connection this server started; connected adds it as a share host.",
+      "output": "ConnectionStart"
+    },
+    {
+      "name": "connection-request",
+      "method": "POST",
+      "path": "/api/v1/connections/requests",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Another server asks to publish copies to an account here; returns the code its owner confirms. Public mode only.",
+      "input": "ConnectionRequestInput",
+      "output": "ConnectionRequest"
+    },
+    {
+      "name": "connection-poll",
+      "method": "POST",
+      "path": "/api/v1/connections/requests/{id}/poll",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "The asking server checks its request; the key for its copies is returned once, after confirmation.",
+      "input": "ConnectionPollInput",
+      "output": "ConnectionPoll"
+    },
+    {
+      "name": "connection-pending",
+      "method": "GET",
+      "path": "/api/v1/connections/pending/{code}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "The server waiting with a code, for the confirm page.",
+      "output": "PendingConnection"
+    },
+    {
+      "name": "connection-approve",
+      "method": "POST",
+      "path": "/api/v1/connections/approve",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Let the server waiting with this code publish copies to your account.",
+      "input": "ConnectionCodeInput",
+      "output": "ConnectionApproved"
+    },
+    {
+      "name": "connection-deny",
+      "method": "POST",
+      "path": "/api/v1/connections/deny",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Refuse the server waiting with this code.",
+      "input": "ConnectionCodeInput"
+    },
+    {
       "name": "share-hosts",
       "method": "GET",
       "path": "/api/v1/share-hosts",
