@@ -6,6 +6,8 @@ export type Screen =
   | { name: "artifact"; source: string; id: string }
   | { name: "settings" }
   | { name: "sources" }
+  /** One source's own settings: its clients, sharing, access, notifications and server. */
+  | { name: "source-settings"; source: string }
   /** trusted: chosen in the app (a known source, the hosted one); a link's address is not. */
   | { name: "add-source"; url?: string; trusted?: boolean }
   | { name: "welcome" }

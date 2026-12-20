@@ -12,6 +12,7 @@ import { useLinkOpener } from "./src/app/useLinkOpener";
 import { useSources } from "./src/app/useSources";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { CanvasScreen } from "./src/features/canvas/CanvasScreen";
+import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
@@ -205,6 +206,8 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
   switch (top.name) {
     case "settings":
       return swipeBack(<SettingsScreen />);
+    case "source-settings":
+      return swipeBack(<SourceSettingsScreen sourceId={top.source} />);
     case "sources":
       return swipeBack(
         <SourcesScreen

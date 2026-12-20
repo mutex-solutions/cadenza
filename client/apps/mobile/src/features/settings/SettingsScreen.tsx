@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { TEXT_SIZES, type TextSize } from "@cadenza/tokens";
 import { Text } from "../../ui/Text";
 import { S } from "@cadenza/strings";
-import { SourceScope, useShell } from "../../app/shell";
+import { useShell } from "../../app/shell";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { APPEARANCES, MONO, useTheme, type Appearance } from "../../theme";
 import { Cell } from "../../ui/Cell";
@@ -16,7 +16,6 @@ import { SwatchPicker } from "../../ui/SwatchPicker";
 import { FontPicker } from "./FontPicker";
 import { schemeSwatches, STYLE_SWATCHES } from "./lookOptions";
 import { ScreenBar } from "./ScreenBar";
-import { SourceSettings } from "./SourceSettings";
 
 /**
  * Settings (the mock's `renderSettings`): Style (and Colours under
@@ -29,7 +28,6 @@ export function SettingsScreen() {
   const { sources, nav, appearance, setAppearance, look, setLook, toast } = useShell();
   const named = (list: readonly { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? id;
   const list = sources.list ?? [];
-  const many = list.length > 1;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScreenBar title="" backLabel="Library" onBack={() => nav({ type: "pop" })} />
@@ -37,7 +35,9 @@ export function SettingsScreen() {
         <Text accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
           Settings
         </Text>
-        <SectionLabel first>Style</SectionLabel>
+        <SectionLabel first>This phone</SectionLabel>
+        <Note>Kept on this phone. Settings sync can share it with your other phones and browsers.</Note>
+        <SectionLabel>Style</SectionLabel>
         <SwatchPicker
           label="Style"
           options={STYLE_SWATCHES}
@@ -111,7 +111,8 @@ export function SettingsScreen() {
                   </Text>
                 }
                 chevron
-                onPress={() => nav({ type: "push", screen: { name: "sources" } })}
+                accessibilityLabel={`${s.name} settings`}
+                onPress={() => nav({ type: "push", screen: on ? { name: "source-settings", source: s.id } : { name: "sources" } })}
               />
             );
           })}
@@ -124,13 +125,7 @@ export function SettingsScreen() {
           />
         </CellGroup>
 
-        {list
-          .filter((s) => sources.conns[s.id]?.signedIn)
-          .map((s) => (
-            <SourceScope key={s.id} sourceId={s.id}>
-              <SourceSettings name={s.name} many={many} hasClient={!!sources.conns[s.id]?.client} />
-            </SourceScope>
-          ))}
+        <Note>Tap a source for its own settings: its clients (phones, browsers, CLIs), sharing, access and notifications.</Note>
 
         <SectionLabel>About</SectionLabel>
         <CellGroup>
