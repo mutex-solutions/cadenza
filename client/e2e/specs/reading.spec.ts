@@ -109,7 +109,7 @@ guideCase("web-upload", "Drop and paste files", ["library", "canvas"], async ({ 
   };
   // The mock's upload sheet: the file uploads at once, Done adds it to Yours.
   await drop("notes.txt", "hello");
-  const sheet = app.dialog(/Uploading 1 file/);
+  const sheet = app.dialog(/Upload(ing|ed) 1 file/);
   await sheet.getByRole("button", { name: "Done" }).click();
   await expect(app.row(/notes\.txt/)).toBeVisible();
   // A secret is refused in the same sheet, with the reason.
