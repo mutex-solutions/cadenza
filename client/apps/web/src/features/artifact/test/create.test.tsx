@@ -6,6 +6,7 @@ import { makeServices, renderWith, type Routes } from "../../../app/test/helpers
 import CanvasEditor from "../editor/CanvasEditor.tsx";
 import { forgetUnsavedDrafts } from "../editor/useDraft.ts";
 import { requestUpload } from "../upload/uploadRequests.ts";
+import { uploadDialogTitle } from "../upload/UploadDialog.tsx";
 import { UploadHost } from "../upload/UploadHost.tsx";
 import { machines, ownView } from "./setup.tsx";
 
@@ -35,7 +36,7 @@ describe("uploads", () => {
         new File(["KEY=1"], ".env", { type: "text/plain" }),
       ]),
     );
-    const dialog = await screen.findByRole("dialog", { name: "Uploading 3 files" });
+    const dialog = await screen.findByRole("dialog", { name: /^Upload/ });
     expect(within(dialog).getByText(/Looks like a secret \(\.env\)/)).toBeTruthy();
     const name = within(dialog).getByRole("textbox") as HTMLInputElement;
     expect(name.value).toBe("refunds.csv and 1 more");
@@ -43,6 +44,7 @@ describe("uploads", () => {
     fireEvent.click(await within(dialog).findByRole("radio", { name: "Agents on vm0" }));
     const done = within(dialog).getByRole("button", { name: "Done" }) as HTMLButtonElement;
     await waitFor(() => expect(done.disabled).toBe(false));
+    expect(screen.getByRole("dialog", { name: "Uploaded 2 of 3 files" })).toBe(dialog);
     fireEvent.click(done);
     await waitFor(() => expect(location.pathname).toBe("/a/t_9"));
     const body = f.of("POST", "/v1/artifacts/uploads")[0]?.body as {
@@ -67,7 +69,7 @@ describe("uploads", () => {
       "POST /v1/artifacts/uploads": () => ({ body: { artifact_id: "t_10", post_id: "p", version: 1 } }),
     });
     act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
-    const dialog = await screen.findByRole("dialog", { name: "Uploading 1 file" });
+    const dialog = await screen.findByRole("dialog", { name: /^Upload(ing|ed) 1 file$/ });
     expect(within(dialog).getByRole("radio", { name: "Only you, for now" }).getAttribute("aria-checked")).toBe("true");
     const done = within(dialog).getByRole("button", { name: "Done" }) as HTMLButtonElement;
     await waitFor(() => expect(done.disabled).toBe(false));
@@ -90,7 +92,7 @@ describe("uploads", () => {
       "POST /v1/artifacts/t_7/access": ok,
     });
     act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
-    const dialog = await screen.findByRole("dialog", { name: "Uploading 1 file" });
+    const dialog = await screen.findByRole("dialog", { name: /^Upload(ing|ed) 1 file$/ });
     const done = within(dialog).getByRole("button", { name: "Done" }) as HTMLButtonElement;
     await waitFor(() => expect(done.disabled).toBe(false));
     fireEvent.click(done);
@@ -109,19 +111,29 @@ describe("uploads", () => {
     const paste = new Event("paste") as ClipboardEvent;
     Object.defineProperty(paste, "clipboardData", { value: { files: [new File(["x"], "shot.txt", { type: "text/plain" })] } });
     act(() => void window.dispatchEvent(paste));
-    expect(await screen.findByRole("dialog", { name: "Uploading 1 file" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: /^Upload(ing|ed) 1 file$/ })).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("closes when nothing can be uploaded", async () => {
     const { f } = host();
     act(() => requestUpload([new File(["k"], "id_rsa", { type: "" })]));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", { name: "Can't upload this file" });
     expect(within(dialog).getByText("Nothing here can be uploaded.")).toBeTruthy();
     const closers = within(dialog).getAllByRole("button", { name: "Close" });
     fireEvent.click(closers[closers.length - 1]!);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(f.of("POST", "/v1/uploads")).toHaveLength(0);
+  });
+});
+
+describe("the upload dialog's title (F-6)", () => {
+  it("says how the upload went", () => {
+    expect(uploadDialogTitle(2, 2, false, false)).toBe("Uploading 2 files");
+    expect(uploadDialogTitle(1, 1, true, false)).toBe("Uploaded 1 file");
+    expect(uploadDialogTitle(3, 2, true, false)).toBe("Uploaded 2 of 3 files");
+    expect(uploadDialogTitle(1, 1, false, true)).toBe("Upload failed");
+    expect(uploadDialogTitle(2, 0, false, false)).toBe("Can't upload these files");
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createClient } from "@cadenza/app-transport";
-import { fileResolver, toUploadItems } from "./files.ts";
+import { fileResolver, storedType, toUploadItems } from "./files.ts";
 import { fakeConverter, fakeFetch } from "./test/helpers.tsx";
 
 describe("fileResolver", () => {
@@ -45,5 +45,13 @@ describe("toUploadItems", () => {
     expect((await toUploadItems([new File(["x"], "b.jpg", { type: "image/jpeg" })], broken))[0]!.type).toBe("image/jpeg");
     expect((await toUploadItems([new File(["x"], "c.png", { type: "image/png" })], broken))[0]!.type).toBe("image/png");
     expect((await toUploadItems([new File(["x"], "d.heic", { type: "image/heic" })], broken))[0]!.type).toBe("application/octet-stream");
+  });
+});
+
+describe("storedType (F-6)", () => {
+  it("sends a web page as text/html, so it opens sandboxed, and a CSV as a plain file", () => {
+    expect(storedType(new File(["<p>"], "page.html", { type: "text/html" }))).toBe("text/html");
+    expect(storedType(new File(["<p>"], "Page.HTM", { type: "" }))).toBe("text/html");
+    expect(storedType(new File(["a,b"], "refunds.csv", { type: "text/csv" }))).toBe("application/octet-stream");
   });
 });

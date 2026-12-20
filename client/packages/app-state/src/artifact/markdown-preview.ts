@@ -1,7 +1,7 @@
 /**
  * A small Markdown reader for the canvas editor's Preview tab: headings,
- * lists, quotes, code blocks and paragraphs, with bold, italic and code
- * inside. It makes plain data, never HTML, so nothing typed can run. The
+ * lists, quotes, code blocks and paragraphs, with bold, italic, code and
+ * links inside. It makes plain data, never HTML, so nothing typed can run. The
  * published canvas is rendered by the server.
  */
 
@@ -11,6 +11,8 @@ export interface Span {
   bold?: boolean;
   italic?: boolean;
   code?: boolean;
+  /** A link's address: only http, https and mailto; any other link stays text. */
+  href?: string;
 }
 
 export type MdBlock =
@@ -20,10 +22,12 @@ export type MdBlock =
   | { kind: "code"; text: string }
   | { kind: "paragraph"; spans: Span[] };
 
-const INLINE = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|_[^_]+_)/g;
+const INLINE = /(\[[^\]]+\]\([^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|_[^_]+_)/g;
+const LINK = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
+const SAFE_LINK = /^(https?:\/\/|mailto:)/i;
 
 /**
- * Splits a line into plain, bold, italic and code runs.
+ * Splits a line into plain, bold, italic, code and link runs.
  * @internal Exported for its tests.
  */
 export function inlineSpans(line: string): Span[] {
@@ -31,6 +35,8 @@ export function inlineSpans(line: string): Span[] {
     .split(INLINE)
     .filter((part) => part !== "")
     .map((part) => {
+      const link = LINK.exec(part);
+      if (link) return SAFE_LINK.test(link[2] ?? "") ? { text: link[1] ?? "", href: link[2] } : { text: link[1] ?? "" };
       if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return { text: part.slice(2, -2), bold: true };
       if (part.startsWith("`") && part.endsWith("`") && part.length > 2) return { text: part.slice(1, -1), code: true };
       if (/^([*_]).+\1$/.test(part)) return { text: part.slice(1, -1), italic: true };

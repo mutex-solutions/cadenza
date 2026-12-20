@@ -2,6 +2,7 @@ import { fileSize } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, whenVisible } from "./dom.ts";
 import { sandboxSrcdoc } from "./sandbox.ts";
+import { tableFile } from "./table-file.ts";
 import type { Ctx } from "./types.ts";
 
 /** Resolves a file's signed URL once it's near the screen; shows "unavailable" if that fails. */
@@ -160,6 +161,6 @@ export function plainFile(ctx: Ctx, f: FileRef): HTMLElement {
     case "text/html":
       return webpage(ctx, f, f.name);
     default:
-      return fileCard(ctx, f);
+      return tableFile(ctx, f, fileCard(ctx, f));
   }
 }

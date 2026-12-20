@@ -83,16 +83,17 @@ func cmdPlanCheck(ctx context.Context, a *App, args []string) error {
 	return a.planVerdict(out)
 }
 
-// postPlan posts the plan for review with the plan template (the whole plan
-// as its goal, its list items as steps) and returns the review question. The
+// postPlan posts the plan for review with the plan template (the plan as
+// its goal, its list items as steps) and returns the review question. The
 // same plan posted again is the same post and question, so presenting it
 // again only waits again.
 func (a *App) postPlan(ctx context.Context, c *client, f *flags, plan string) (string, error) {
-	data, err := json.Marshal(map[string]any{"goal": cut(plan, template.MaxTextChars), "steps": planSteps(plan)})
+	goal, steps := planParts(plan)
+	data, err := json.Marshal(map[string]any{"goal": cut(goal, template.MaxTextChars), "steps": steps})
 	if err != nil {
 		return "", err
 	}
-	f.values["title"] = []string{"Plan: " + firstLine(plan, planTitleLength)}
+	f.values["title"] = []string{planTitle(plan)}
 	f.values["template"] = []string{planTemplate}
 	f.values["data"] = []string{string(data)}
 	in, _, cleanup, err := a.buildShow(ctx, c, f)
@@ -114,19 +115,47 @@ func (a *App) postPlan(ctx context.Context, c *client, f *flags, plan string) (s
 // listItem is a Markdown list item: "- step", "* step", "1. step".
 var listItem = regexp.MustCompile(`^\s*(?:[-*+]|\d+[.)])\s+(.+)$`)
 
-// planSteps are the plan's list items as a checklist, or one step when it
-// has none.
-func planSteps(plan string) []map[string]any {
+// planPrefix is a title that already says it is a plan: "Plan: …", "plan - …".
+var planPrefix = regexp.MustCompile(`(?i)^plan\s*[:\-–—]\s*`)
+
+// planTitle is "Plan: " and the plan's first line, which often says "Plan:"
+// itself; it is said once.
+func planTitle(plan string) string {
+	return "Plan: " + firstLine(planPrefix.ReplaceAllString(firstLine(plan, planTitleLength), ""), planTitleLength)
+}
+
+// planParts splits a plan into the goal and the steps. The steps are its list
+// items as a checklist, or one step when it has none; the goal is the rest,
+// without the heading that became the title, so nothing shows twice.
+func planParts(plan string) (string, []map[string]any) {
 	var steps []map[string]any
+	var goal []string
+	titled := false
 	for _, line := range strings.Split(plan, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !titled && trimmed != "" {
+			titled = true
+			if strings.HasPrefix(trimmed, "#") {
+				continue
+			}
+		}
 		if m := listItem.FindStringSubmatch(line); m != nil && len(steps) < template.MaxListItems {
 			steps = append(steps, map[string]any{"text": cut(strings.TrimSpace(m[1]), template.MaxShortChars), "done": false})
+			continue
 		}
+		if trimmed == "" && (len(goal) == 0 || goal[len(goal)-1] == "") {
+			continue
+		}
+		goal = append(goal, line)
 	}
 	if len(steps) == 0 {
 		steps = append(steps, map[string]any{"text": "Carry out the plan above", "done": false})
 	}
-	return steps
+	text := strings.TrimSpace(strings.Join(goal, "\n"))
+	if text == "" {
+		text = firstLine(plan, template.MaxTextChars)
+	}
+	return text, steps
 }
 
 // cut shortens s to at most n characters.

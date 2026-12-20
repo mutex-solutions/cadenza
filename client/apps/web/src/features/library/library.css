@@ -625,3 +625,35 @@
 .mstate + .note::before {
   content: "· ";
 }
+
+/* F-9. The "## " before a machine is the Terminal style's (the mock's [data-skin="terminal"] .mach h2::before);
+   other styles and the tight sidebar leave it out. */
+:root[data-style]:not([data-style="terminal"]) .mach .fold::before,
+.compact .mach .fold::before {
+  content: none;
+}
+/* The sidebar's headings stay on one line, the note ("offline · 6 sessions") cut short, as the mock's pinned list. */
+.compact .mach,
+.compact .mach .fold {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.compact .mach .fold {
+  gap: 0.375rem;
+}
+.compact .mach .note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* No gap above the list while nothing is filtered: the empty result line takes no room in the sidebar. */
+.sidebar .lt-sub:empty {
+  min-height: 0;
+  margin: 0;
+}
+.compact .lsec:first-child {
+  margin-top: 0.5rem;
+}

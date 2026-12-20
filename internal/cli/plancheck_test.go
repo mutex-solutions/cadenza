@@ -77,15 +77,34 @@ func TestPostReview(t *testing.T) {
 }
 
 func TestPlanSteps(t *testing.T) {
-	steps := planSteps("Intro\n- one\n  2. two\n* three\nnot a step")
-	if len(steps) != 3 || steps[1]["text"] != "two" {
-		t.Fatalf("%+v", steps)
+	goal, steps := planParts("Intro\n- one\n  2. two\n* three\nnot a step")
+	if len(steps) != 3 || steps[1]["text"] != "two" || goal != "Intro\nnot a step" {
+		t.Fatalf("%q %+v", goal, steps)
 	}
-	if steps := planSteps("just prose"); len(steps) != 1 {
-		t.Fatalf("a plan without a list has one step: %+v", steps)
+	if goal, steps := planParts("just prose"); len(steps) != 1 || goal != "just prose" {
+		t.Fatalf("a plan without a list has one step: %q %+v", goal, steps)
 	}
 	if firstLine("\n## Title here\nmore", 80) != "Title here" || firstLine("", 5) != "untitled" || firstLine("abcdefgh", 5) != "abcd…" {
 		t.Fatal("firstLine")
+	}
+}
+
+// F-7: a plan headed "# Plan: …" is titled once, and its steps show once,
+// as the checklist, not again in the goal.
+func TestPlanSaysEverythingOnce(t *testing.T) {
+	plan := "# Plan: add CSV export\n\n1. Add an export endpoint.\n2. Add a button in Settings.\n\nRisks: large accounts."
+	if got := planTitle(plan); got != "Plan: add CSV export" {
+		t.Fatalf("title %q", got)
+	}
+	if got := planTitle("# Add GitHub sign-in"); got != "Plan: Add GitHub sign-in" {
+		t.Fatalf("title %q", got)
+	}
+	goal, steps := planParts(plan)
+	if goal != "Risks: large accounts." || len(steps) != 2 || steps[0]["text"] != "Add an export endpoint." {
+		t.Fatalf("goal %q steps %+v", goal, steps)
+	}
+	if goal, _ := planParts("# Only a title\n- one"); goal != "Only a title" {
+		t.Fatalf("a plan of a title and steps keeps the title as its goal: %q", goal)
 	}
 }
 
