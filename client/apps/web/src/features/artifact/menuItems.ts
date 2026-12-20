@@ -1,3 +1,4 @@
+import { S } from "@cadenza/strings";
 import type { MenuItem } from "./ui/Menu.tsx";
 
 /** The dialogs the artifact ⋯ menu opens. */
@@ -15,6 +16,10 @@ export interface MenuState {
   id: string;
   /** It lives on another source: Save a copy brings a frozen copy home. */
   elsewhere?: boolean;
+  /** Yours to archive: not shared with you and not on another source. */
+  archivable?: boolean;
+  /** Archived: out of the library until Filter → Archived. */
+  archived?: boolean;
 }
 
 export interface MenuActions {
@@ -23,12 +28,14 @@ export interface MenuActions {
   copyId: () => void;
   togglePublished: () => void;
   toggleStar: () => void;
+  toggleArchived: () => void;
 }
 
 /**
  * The artifact ⋯ menu (plan §5.4, §5.5: it is about the artifact only).
  * Comment is here, never a default button (R33); your own artifacts add
- * Edit, Rename, Unpublish and Delete.
+ * Edit, Rename, Unpublish and Delete. Archive (Restore when archived) is for
+ * everything in your library that isn't shared with you.
  */
 export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
   const items: (MenuItem | false)[] = [
@@ -51,6 +58,11 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
       sub: s.unpublished ? "Agents you allowed can read it again" : "Agents see nothing until you publish again",
       hint: "u",
       onSelect: a.togglePublished,
+    },
+    !!s.archivable && {
+      label: s.archived ? S.menu.restore : S.menu.archive,
+      sub: s.archived ? "Back in the library" : "Out of the library; Filter → Archived finds it",
+      onSelect: a.toggleArchived,
     },
     s.own && { label: "Delete", sub: "Removes it for you and every agent", hint: "d", danger: true, onSelect: () => a.open("delete") },
   ];

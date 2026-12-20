@@ -32,7 +32,12 @@ export interface SourceFilterTag {
 export const EMPTY_FILTER: LibraryFilter = { q: "", need: false, star: false, who: "all", where: null, also: [] };
 
 const WHO_EMPTY: Record<Who, string> = { all: "", yours: "of yours", agents: "from agents", shared: "shared with you" };
-const ALSO_EMPTY: Record<Also, string> = { public: "public", readable: "readable by other agents", approved: "approved" };
+const ALSO_EMPTY: Record<Also, string> = {
+  public: "public",
+  readable: "readable by other agents",
+  approved: "approved",
+  archived: "archived",
+};
 
 /** filterCount is the number on Filter ▾: Who, Where and each Also that is set. */
 export function filterCount(f: LibraryFilter): number {

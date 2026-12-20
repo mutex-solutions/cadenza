@@ -127,6 +127,18 @@ describe("full-page library", () => {
     await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/star")).toHaveLength(1));
   });
 
+  it("archives a row from its ⋯ menu, and Filter → Archived asks for archived ones only (F-4)", async () => {
+    const { services, f } = makeServices({ ...routes, "POST /v1/threads/t1/status": () => ({ body: {} }) });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    fireEvent.click(screen.getByRole("button", { name: "More for Checkout redesign" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+    await waitFor(() => expect(f.of("POST", "/v1/threads/t1/status")[0]?.body).toEqual({ status: "archived" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: /^Archived/ }));
+    await waitFor(() => expect(queries(f).some((q) => q.get("also") === "archived")).toBe(true));
+  });
+
   it("opens a shared row on its copy link and hides Star", async () => {
     const shared = libItem("c_s1", {
       title: "Onboarding flow",
@@ -141,6 +153,7 @@ describe("full-page library", () => {
     fireEvent.click(screen.getByRole("button", { name: "More for Onboarding flow" }));
     expect(screen.queryByRole("menuitem", { name: /Star/ })).toBeNull();
     expect(await screen.findByRole("menuitem", { name: "Copy id" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
   });
 });
 

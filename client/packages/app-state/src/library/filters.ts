@@ -2,8 +2,8 @@ import type { LibraryQuery } from "@cadenza/app-transport/api";
 
 /** Who the artifact is from (Filter → Who). */
 export type Who = "all" | "yours" | "agents" | "shared";
-/** Filter → Also: public copy, agents can read beyond the level, approved by you. */
-export type Also = "public" | "readable" | "approved";
+/** Filter → Also: public copy, agents can read beyond the level, approved by you, archived (only archived ones). */
+export type Also = "public" | "readable" | "approved" | "archived";
 /** Group by (R87). */
 export type GroupBy = "machine" | "author" | "none";
 
@@ -33,6 +33,7 @@ export const ALSO_OPTIONS: readonly { id: Also; label: string; hint: string }[] 
   { id: "public", label: "Public", hint: "Has a public copy" },
   { id: "readable", label: "Agents can read", hint: "Other agents or machines can read it" },
   { id: "approved", label: "Approved", hint: "You approved it" },
+  { id: "archived", label: "Archived", hint: "Only what you archived" },
 ];
 
 export const GROUP_OPTIONS: readonly { id: GroupBy; label: string; hint: string }[] = [

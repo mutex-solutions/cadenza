@@ -23,7 +23,8 @@ type LibraryQuery struct {
 	Machine string `json:"machine,omitempty"`
 	// Session keeps one agent session's artifacts.
 	Session string `json:"session,omitempty"`
-	// Also is a comma-separated list of public, readable and approved.
+	// Also is a comma-separated list of public, readable, approved and
+	// archived (archived artifacts only).
 	Also string `json:"also,omitempty"`
 	// Archived includes archived artifacts.
 	Archived bool `json:"archived,omitempty"`
@@ -38,6 +39,7 @@ const (
 	AlsoPublic   = "public"   // has a copy on a share host
 	AlsoReadable = "readable" // agents can read it beyond the level: a grant or a wider rule
 	AlsoApproved = "approved" // you approved it
+	AlsoArchived = "archived" // you archived it; only archived artifacts
 )
 
 // LibraryPage is one page of the library, newest change first.

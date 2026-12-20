@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from "react";
+import { useState, type ChangeEvent, type ReactNode } from "react";
 import { importExport, importSummary } from "@cadenza/app-state";
 import type { ImportOutput } from "@cadenza/app-transport/api";
 import { Confirm, Icon } from "@cadenza/ui-web";
@@ -26,8 +26,11 @@ export function DataSection({
   account,
   upload,
   onImported,
+  danger,
 }: {
   account: string;
+  /** The last cell, Delete account, when this account may delete itself. */
+  danger?: ReactNode;
   upload?: (file: File, account: string) => Promise<ImportOutput>;
   onImported?: () => void;
 }) {
@@ -91,6 +94,7 @@ export function DataSection({
             />
           </label>
         </li>
+        {danger && <li>{danger}</li>}
       </ul>
       {result && (
         <p className="set-note" role="status">

@@ -303,6 +303,8 @@ func (r refThread) also(a string) bool {
 		return r.status == librarydomain.ThreadApproved
 	case librarydomain.AlsoReadable:
 		return r.readable
+	case librarydomain.AlsoArchived:
+		return r.status == librarydomain.ThreadArchived
 	}
 	return false
 }

@@ -1,0 +1,93 @@
+import { useState } from "react";
+import type { Me } from "@cadenza/app-transport/api";
+import { Button, Dialog, ErrorText, TextField, useAction } from "@cadenza/ui-web";
+import { useServices } from "../../app/services.tsx";
+import { needsFreshSignIn, signInAgain } from "./freshSignIn.ts";
+
+/**
+ * Settings → Data's "Delete account" (the mock's delAccountSheet, as the
+ * phone's DeleteAccountSheet): type your email to confirm. The server wants
+ * a sign-in from the last 10 minutes; when it is older, the dialog offers
+ * Sign in again and comes back here. AccountData leaves it out for the
+ * owner, whose account always stays.
+ */
+export function DeleteAccount({
+  me,
+  onDeleted,
+  go = (url) => location.assign(url),
+}: {
+  me: Me;
+  /** Runs after the server deleted the account: sign out here. */
+  onDeleted: () => void;
+  /** Leaves for the sign-in page; tests pass a spy. */
+  go?: (url: string) => void;
+}) {
+  const { client } = useServices();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [stale, setStale] = useState(false);
+  const want = me.email || me.owner_id;
+  const ok = typed.trim().toLowerCase() === want.toLowerCase();
+  const remove = useAction(async () => {
+    setStale(false);
+    try {
+      await client.call("account-delete", { body: { confirm: typed.trim() } });
+    } catch (e) {
+      setStale(needsFreshSignIn(e));
+      throw e;
+    }
+    setOpen(false);
+    onDeleted();
+  });
+  const close = () => {
+    if (remove.busy) return;
+    setOpen(false);
+    setTyped("");
+    setStale(false);
+    remove.setError(null);
+  };
+  return (
+    <>
+      <button type="button" className="set-cell" onClick={() => setOpen(true)}>
+        <span className="set-tx">
+          <span className="set-danger">Delete account</span>
+        </span>
+      </button>
+      {open && (
+        <Dialog title="Delete your account?" onClose={close}>
+          <p className="dlg-hint">
+            Everything in your account is removed: artifacts, files, devices, permissions and contacts. Agents lose access at once.
+          </p>
+          <a className="btn block" href={`${client.baseUrl}/v1/account/export`} download>
+            Export everything first
+          </a>
+          <TextField
+            label={`Type ${want} to confirm`}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+          <ErrorText error={remove.error} />
+          {stale && (
+            <p className="dlg-hint">
+              Deleting your account needs a sign-in from the last 10 minutes.{" "}
+              <Button variant="link" onClick={() => void signInAgain(client, go, "/settings/data")}>
+                Sign in again
+              </Button>
+            </p>
+          )}
+          <div className="dlg-actions">
+            <Button disabled={remove.busy} onClick={close}>
+              Cancel
+            </Button>
+            <Button variant="danger" disabled={!ok} busy={remove.busy} onClick={() => void remove.run()}>
+              Delete account
+            </Button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}

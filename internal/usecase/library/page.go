@@ -28,7 +28,7 @@ type Filter struct {
 	Who       string // "" (all), spec.WhoYours, spec.WhoAgents or spec.WhoShared
 	MachineID string
 	SessionID string
-	Also      []string // spec.AlsoPublic, spec.AlsoReadable, spec.AlsoApproved; all must hold
+	Also      []string // spec.AlsoPublic, spec.AlsoReadable, spec.AlsoApproved, spec.AlsoArchived; all must hold
 	// Words are the search terms, lowercased letters and digits; every one
 	// must match the title, a block name, the agent, the machine or the repo.
 	Words []string
@@ -102,13 +102,15 @@ func ParseFilter(q Query) (Filter, error) {
 	for _, a := range strings.Split(q.Also, ",") {
 		switch a = strings.TrimSpace(a); a {
 		case "":
-		case librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved:
+		case librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved, librarydomain.AlsoArchived:
 			if !contains(f.Also, a) {
 				f.Also = append(f.Also, a)
 			}
+			// Archived only: the archived rows have to be read at all.
+			f.Archived = f.Archived || a == librarydomain.AlsoArchived
 		default:
 			return Filter{}, kernel.Invalid("unknown also %q", a).
-				WithFix("use a comma-separated list of %s, %s and %s", librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved)
+				WithFix("use a comma-separated list of %s, %s, %s and %s", librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved, librarydomain.AlsoArchived)
 		}
 	}
 	return f, nil

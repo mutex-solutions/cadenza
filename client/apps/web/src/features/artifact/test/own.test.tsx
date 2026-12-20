@@ -1,12 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { navigate } from "../../../app/router.tsx";
-import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
+import { makeServices, renderWith, thread } from "../../../app/test/helpers.tsx";
 import { AddMenu } from "../AddMenu.tsx";
 import { artifactMenu } from "../menuItems.ts";
 import { matchRoute, redirectFor } from "../../../app/registry.ts";
 import { artifactRoutes } from "../routes.tsx";
-import { openArtifact, ownView } from "./setup.tsx";
+import { openArtifact, ownView, threadView } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
   renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
@@ -61,6 +61,25 @@ describe("your own artifacts", () => {
     await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/publish")).toHaveLength(1));
   });
 
+  it("archives from the menu with Undo, and restores an archived one (F-4)", async () => {
+    const { f } = openArtifact(threadView("t1"), { "POST /v1/threads/t1/status": ok });
+    await screen.findByRole("heading", { level: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /^Archive/ }));
+    await waitFor(() => expect(f.of("POST", "/v1/threads/t1/status")[0]?.body).toEqual({ status: "archived" }));
+    expect(await screen.findByText("Archived")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(f.of("POST", "/v1/threads/t1/status")[1]?.body).toEqual({ status: "active" }));
+  });
+
+  it("offers Restore on an archived artifact", async () => {
+    const { f } = openArtifact(threadView("t1", { thread: thread("t1", { status: "archived" }) }), { "POST /v1/threads/t1/status": ok });
+    await screen.findByRole("heading", { level: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /^Restore/ }));
+    await waitFor(() => expect(f.of("POST", "/v1/threads/t1/status")[0]?.body).toEqual({ status: "active" }));
+  });
+
   it("deletes after asking, then goes to the library", async () => {
     navigate("/a/t1");
     const { f } = openArtifact(ownView("upload"), { "DELETE /v1/artifacts/t1": ok });
@@ -101,7 +120,7 @@ describe("routes and menus", () => {
   });
 
   it("builds the ⋯ menu for each kind", () => {
-    const acts = { open: vi.fn(), edit: vi.fn(), copyId: vi.fn(), togglePublished: vi.fn(), toggleStar: vi.fn() };
+    const acts = { open: vi.fn(), edit: vi.fn(), copyId: vi.fn(), togglePublished: vi.fn(), toggleStar: vi.fn(), toggleArchived: vi.fn() };
     const hints = (s: Parameters<typeof artifactMenu>[0]) => artifactMenu(s, acts).map((i) => i.hint);
     expect(hints({ own: false, id: "t" })).toEqual(["c", "s", "w", "*", "x", "i"]);
     expect(hints({ own: true, kind: "upload", id: "t" })).toEqual(["s", "w", "*", "x", "i", "r", "u", "d"]);

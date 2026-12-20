@@ -87,7 +87,9 @@ export function resultCount(counts: Pick<LibraryCounts, "matching" | "total">, q
 export function emptyText(f: LibraryFilters, machineName: (id: string) => string): string {
   if (f.q.trim()) return `Nothing matches “${f.q.trim()}”`;
   const who = { all: "", yours: "of yours", agents: "from agents", shared: "shared with you" }[f.who];
-  const also = f.also.map((a) => ({ public: "public", readable: "readable by other agents", approved: "approved" })[a]);
+  const also = f.also.map(
+    (a) => ({ public: "public", readable: "readable by other agents", approved: "approved", archived: "archived" })[a],
+  );
   let t = ["Nothing", f.star ? "starred" : "", also.join(", "), who].filter(Boolean).join(" ");
   if (f.machine) t += ` on ${machineName(f.machine)}`;
   if (f.need) t += " needs you";

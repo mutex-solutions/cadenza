@@ -23,6 +23,8 @@ func TestParseFilter(t *testing.T) {
 			Filter{NeedsYou: true, Starred: true, MachineID: "m_1", SessionID: "s_1", Archived: true, Who: librarydomain.WhoAgents}, false},
 		{"also list, spaces and repeats", Query{Also: "approved, public,approved,"},
 			Filter{Also: []string{librarydomain.AlsoApproved, librarydomain.AlsoPublic}}, false},
+		{"archived only reads the archived rows", Query{Also: "archived"},
+			Filter{Also: []string{librarydomain.AlsoArchived}, Archived: true}, false},
 		{"search words", Query{Q: "Fix  checkout"}, Filter{Words: []string{"fix", "checkout"}}, false},
 		{"unknown who", Query{Who: "mine"}, Filter{}, true},
 		{"unknown also", Query{Also: "approved,secret"}, Filter{}, true},

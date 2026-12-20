@@ -148,6 +148,8 @@ export const S = {
     whoCanRead: "Who can read",
     copyId: "Copy id",
     rename: "Rename",
+    archive: "Archive",
+    restore: "Restore",
     delete: "Delete",
     pair: "Pair a machine",
     machines: "Machines",
@@ -172,6 +174,8 @@ export const S = {
     unstarred: "Unstarred",
     copied: "Copied",
     starFailed: "Couldn't change the star. Try again.",
+    archived: "Archived",
+    restored: "Restored",
   },
   keys: {
     title: "Keys",
