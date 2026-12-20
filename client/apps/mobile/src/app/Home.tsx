@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { setAppBadge } from "../native/notifications";
+import { setAppBadge } from "../native/badge";
 import { badgeFor } from "./badge";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import * as Clipboard from "expo-clipboard";

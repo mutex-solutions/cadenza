@@ -56,7 +56,7 @@ export const S = {
     connect: "Connect your server",
     connectHint: "Find it on this network, or type its address.",
     hosted: "Sign in to Cadenza Hosted",
-    hostedHint: "cadenza.mutex.solutions, run by us. No server to install.",
+    hostedHint: "Run by us at cadenza.mutex.solutions. No server to install.",
     later: "Do it later",
     showAgain: "Show the welcome again",
     lanNote: "Cadenza looks for servers on your Wi-Fi; your phone will ask to allow this.",

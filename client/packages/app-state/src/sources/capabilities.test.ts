@@ -20,6 +20,7 @@ describe("capabilitiesOf", () => {
       push: true,
       shareHosts: false,
       webSources: true,
+      hostedOff: false,
       termsVersion: "2026-12",
       termsUrl: "https://x.test/terms",
     });
