@@ -56,7 +56,7 @@ func templateCopyPage(t *testing.T) (*httptest.ResponseRecorder, string) {
 	pages := New(Deps{Sharing: e.Sharing, Access: e.Access, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Cookie: "cadenza_session", FileOrigins: []string{"https://files.cadenza.test"}})
 	r := httptest.NewRequest("GET", "https://cadenza.test/s/"+slug, nil)
-	r.AddCookie(&http.Cookie{Name: "cadenza_session", Value: baoToken})
+	r.AddCookie(&http.Cookie{Name: "cadenza_session", Value: baoToken, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	w := httptest.NewRecorder()
 	pages.ServeHTTP(w, r)
 	return w, slug
