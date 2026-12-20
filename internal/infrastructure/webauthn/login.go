@@ -50,7 +50,7 @@ func (p *Passkeys) FinishLogin(state, response []byte, find func(userHandle, cre
 	}
 	if cred.Authenticator.CloneWarning {
 		return nil, kernel.Unauthorized("this passkey's counter went backwards, so it may have been copied").
-			WithFix("sign in another way and remove this passkey in Settings → Sign-in")
+			WithFix("sign in another way, then remove this passkey from your passkeys in Settings")
 	}
 	pk := toPasskey(cred)
 	pk.Account = account.Account

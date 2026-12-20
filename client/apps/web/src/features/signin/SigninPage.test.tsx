@@ -174,6 +174,39 @@ describe("sign-in page", () => {
     expect(reset).toHaveBeenCalledWith("w1");
   });
 
+  it("lets the button go after the check fails, and sends once Try again passes (F-17)", async () => {
+    let o: Record<string, unknown> = {};
+    vi.stubGlobal("turnstile", {
+      render: (_el: HTMLElement, opts: Record<string, unknown>) => {
+        o = opts;
+        return "w1";
+      },
+      reset: vi.fn(),
+      remove: vi.fn(),
+    });
+    const { services, f } = makeServices({
+      "GET /v1/auth/methods": () => ({ body: methods }),
+      "GET /v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "k" } }),
+      "POST /v1/auth/email": () => ({ body: sent }),
+    });
+    renderWith(<SigninPage onDone={() => {}} />, services);
+    fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
+    await waitFor(() => expect(o.callback).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
+    expect(await screen.findByRole("button", { name: "Checking…" })).toBeTruthy();
+    act(() => void (o["error-callback"] as () => void)());
+    expect(await screen.findByRole("button", { name: "Email me a sign-in code" })).toBeTruthy();
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([expect.stringContaining("didn't finish")]);
+    // Pressed again before Try again: it stops at once rather than waiting.
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Checking…" })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    act(() => void (o.callback as (t: string) => void)("tok-9"));
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
+    await waitFor(() => expect(f.of("POST", "/v1/auth/email")[0]?.body).toEqual({ email: "you@acme.dev", turnstile: "tok-9" }));
+  });
+
   it("waits for a fresh check before Resend, but not before the code", async () => {
     let pass: (token: string) => void = () => {};
     vi.stubGlobal("turnstile", {

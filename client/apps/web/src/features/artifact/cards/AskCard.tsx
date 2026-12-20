@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { agoText } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
@@ -60,6 +60,18 @@ export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: st
     });
   });
 
+  // A reload while the answer is on its way would drop it without a word (F-12): the browser asks first.
+  const sending = send.busy;
+  useEffect(() => {
+    if (!sending) return;
+    const hold = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", hold);
+    return () => window.removeEventListener("beforeunload", hold);
+  }, [sending]);
+
   useKeys(
     keys
       ? {
@@ -90,14 +102,7 @@ export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: st
         {choices.length > 0 && (
           <div className="cz-choices" role="radiogroup" aria-label="Choices">
             {choices.map((c, i) => (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={choice === c}
-                key={c}
-                className="cz-choice"
-                onClick={() => setChoice(choice === c ? null : c)}
-              >
+              <button type="button" role="radio" aria-checked={choice === c} key={c} className="cz-choice" onClick={() => setChoice(c)}>
                 <span className="cz-radio" aria-hidden="true" />
                 <span className="cz-choice-text">{c}</span>
                 {i < 9 && (

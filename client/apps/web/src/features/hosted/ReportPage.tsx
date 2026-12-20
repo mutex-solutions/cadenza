@@ -87,7 +87,7 @@ export default function ReportPage() {
             />
           </>
         )}
-        <ErrorText error={action.error} />
+        <ErrorText error={human.formError(action.error)} />
         {human.widget}
         <Button variant="pri" block type="submit" busy={action.busy}>
           {human.checking ? CHECKING : action.busy ? "Sending…" : "Send report"}

@@ -44,7 +44,7 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 		case rep.Kind == librarydomain.ReplyVerdict:
 			return kernel.Conflict("a verdict can't be taken back").WithFix("set the thread's status instead")
 		case rep.DeliveredAt != nil:
-			return pickedUp(id)
+			return pickedUp()
 		}
 		t, err := r.GetThread(ctx, owner, rep.ThreadID)
 		if err != nil {
@@ -65,7 +65,7 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 			return err
 		}
 		if !taken {
-			return pickedUp(id)
+			return pickedUp()
 		}
 		grants, err := r.DeleteReplyGrants(ctx, owner, id)
 		if err != nil {
@@ -172,9 +172,10 @@ func (s *Service) saveStatus(ctx context.Context, r Repo, rec *recorder, t *Thre
 	return err
 }
 
-// pickedUp is the error for taking back a reply the agent already has.
-func pickedUp(id string) error {
-	return kernel.Conflict("the agent already picked up reply %s", id).WithFix("send a new reply instead")
+// pickedUp is the error for taking back a reply the agent already has. It is
+// said to the person who sent it, so it names no internal id (F-13).
+func pickedUp() error {
+	return kernel.Conflict("the agent already has your reply, so it can't be taken back").WithFix("send a new reply instead")
 }
 
 // orTakenBack says a reply that is gone was taken back; any other error

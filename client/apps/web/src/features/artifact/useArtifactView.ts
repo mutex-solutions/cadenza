@@ -35,6 +35,11 @@ export function useArtifactView(id: string): { view?: ThreadView; error: unknown
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [id, sync]);
 
-  const refresh = useCallback(() => void sync.refreshThread(id).catch((e: unknown) => setError(e)), [id, sync]);
+  // Asks the server again; a load that failed (offline) is tried as if opened anew.
+  const refresh = useCallback(() => {
+    setError(null);
+    const load = sync.getState().threads[id] ? sync.refreshThread(id) : sync.openThread(id);
+    void load.catch((e: unknown) => setError(e));
+  }, [id, sync]);
   return { view, error, refresh };
 }

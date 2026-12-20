@@ -257,6 +257,24 @@ describe("files", () => {
     expect(other.querySelector(".cz-file-status")!.textContent).toMatch(/unavailable/);
   });
 
+  it("in a browser, opens the PDF's tab during the click and sends it to the file once the link is ready (F-18)", async () => {
+    let finish: (u: string) => void = () => undefined;
+    const tab = { opener: {} as unknown, location: { replace: vi.fn() }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    try {
+      const o = options({ openLink: undefined, resolveFile: vi.fn(() => new Promise<string>((r) => (finish = r))) });
+      const pdf = renderAttachment({ index: 0, file: ref("./spec.pdf", "application/pdf") }, o);
+      pdf.querySelector("button")!.click();
+      expect(open).toHaveBeenCalledWith("about:blank", "_blank");
+      expect(tab.opener).toBeNull();
+      finish("https://files.test/spec");
+      await flush();
+      expect(tab.location.replace).toHaveBeenCalledWith("https://files.test/spec");
+    } finally {
+      open.mockRestore();
+    }
+  });
+
   it("says when an attachment has no usable data", () => {
     const el = renderAttachment({ index: 0, template: "x", data: { nope: 1 } }, options());
     expect(el.textContent).toContain("can't be shown");

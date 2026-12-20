@@ -88,7 +88,7 @@ export function SetupEmailForm({ legal, onDone }: { legal?: Legal; onDone: () =>
               // eslint-disable-next-line jsx-a11y/no-autofocus -- the page has one field; setup starts there
               autoFocus
             />
-            <ErrorText error={send.error} />
+            <ErrorText error={human.formError(send.error)} />
             {human.widget}
             <Button variant="pri" block type="submit" busy={send.busy}>
               {human.checking ? CHECKING : "Email me a setup code"}

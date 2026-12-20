@@ -37,7 +37,8 @@ func TestServerWideCallsAreAdminOnly(t *testing.T) {
 }
 
 // TestMemberIsRefusedEveryAdminCall signs in a member and calls every admin
-// endpoint: each must answer 403 or 404 and change nothing.
+// endpoint: each must answer the same 403 (F-11: one answer for every admin
+// call, so a member can't tell them apart) and change nothing.
 func TestMemberIsRefusedEveryAdminCall(t *testing.T) {
 	h := newHarness(t)
 	h.Public(t)
@@ -54,12 +55,31 @@ func TestMemberIsRefusedEveryAdminCall(t *testing.T) {
 			body = map[string]any{}
 		}
 		code, got := h.call(t, e.Method, path, member, body, nil)
-		if code != http.StatusForbidden && code != http.StatusNotFound {
-			t.Errorf("%s as a member: %d %+v, want 403 or 404", e.Name, code, got)
+		if code != http.StatusForbidden {
+			t.Errorf("%s as a member: %d %+v, want 403", e.Name, code, got)
 		}
 	}
 	if n < len(serverWide) {
 		t.Errorf("only %d admin endpoints, want at least %d", n, len(serverWide))
+	}
+}
+
+// TestAdminAreaAnswersMembersAlike: a path under /v1/admin/ that is no call
+// answers a member 403 like the real ones (F-11), and an admin 404.
+func TestAdminAreaAnswersMembersAlike(t *testing.T) {
+	h := newHarness(t)
+	_, ownerToken := h.Public(t)
+	_, member := h.Member(t, "m@example.com", spec.RoleMember)
+	for _, path := range []string{"/v1/admin/users", "/v1/admin/log", "/v1/admin/nothing/here"} {
+		if code, got := h.call(t, "GET", path, member, nil, nil); code != http.StatusForbidden {
+			t.Errorf("member GET %s: %d %+v, want 403", path, code, got)
+		}
+	}
+	if code, _ := h.call(t, "GET", "/v1/admin/users", ownerToken, nil, nil); code != http.StatusNotFound {
+		t.Errorf("owner GET /v1/admin/users: %d, want 404", code)
+	}
+	if code, _ := h.call(t, "GET", "/v1/admin/users", "", nil, nil); code != http.StatusUnauthorized {
+		t.Errorf("signed out GET /v1/admin/users: %d, want 401", code)
 	}
 }
 

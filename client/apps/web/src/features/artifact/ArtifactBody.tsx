@@ -17,7 +17,10 @@ export function ArtifactBody({
   onRound,
   keys,
   title,
+  attempt = 0,
 }: {
+  /** Goes up on Try again or back online: the post is drawn anew, so files that failed load again. */
+  attempt?: number;
   /** The artifact's title, which the posts don't repeat. */
   title?: string;
   posts: PostView[];
@@ -45,7 +48,7 @@ export function ArtifactBody({
   return (
     <div className="cz-body">
       <PostCard
-        key={post.id}
+        key={`${post.id}:${attempt}`}
         post={post}
         replies={replies.filter((r) => r.post === post.id && !r.question)}
         onViewer={noViewer}
