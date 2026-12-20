@@ -19,7 +19,8 @@ import (
 func testLibraryFilters(t *testing.T, s Store) {
 	fx := buildLibraryFixture(t, s)
 	alsos := [][]string{nil, {librarydomain.AlsoPublic}, {librarydomain.AlsoReadable}, {librarydomain.AlsoApproved}, {librarydomain.AlsoPublic, librarydomain.AlsoApproved},
-		{librarydomain.AlsoReadable, librarydomain.AlsoApproved}, {librarydomain.AlsoPublic, librarydomain.AlsoReadable}, {librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved}}
+		{librarydomain.AlsoReadable, librarydomain.AlsoApproved}, {librarydomain.AlsoPublic, librarydomain.AlsoReadable}, {librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved},
+		{librarydomain.AlsoArchived}, {librarydomain.AlsoArchived, librarydomain.AlsoPublic}}
 	n := 0
 	for _, need := range []bool{false, true} {
 		for _, star := range []bool{false, true} {

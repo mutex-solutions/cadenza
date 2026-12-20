@@ -11,22 +11,11 @@ import {
   roleLabel,
   usageLabel,
 } from "@cadenza/app-state";
-import { ApiError } from "@cadenza/app-transport";
 import type { Me } from "@cadenza/app-transport/api";
 import { Button, Confirm, Dialog, ErrorText, TextField, useAction } from "@cadenza/ui-web";
+import { needsFreshSignIn, signInAgain } from "./freshSignIn.ts";
 import { QuotaDialog } from "./QuotaDialog.tsx";
 import { useServices } from "../../app/services.tsx";
-
-/** The server's 403 when deleting needs a sign-in from the last 10 minutes (as the phone's self-delete matches it). */
-function needsFreshSignIn(e: unknown): boolean {
-  return e instanceof ApiError && e.status === 403 && /sign-in from the last/i.test(e.message);
-}
-
-/** Sign out here and come back to /admin/users after signing in again. */
-async function signInAgain(client: { call: (name: "logout") => Promise<unknown> }, go: (url: string) => void) {
-  await client.call("logout").catch(() => undefined);
-  go(`/signin?return=${encodeURIComponent("/admin/users")}`);
-}
 
 /**
  * One user, opened from Admin → Users (a sheet on a phone): who they are,
@@ -97,7 +86,7 @@ export function UserSheet({
         {stale && (
           <p className="dlg-hint">
             Deleting an account needs a sign-in from the last 10 minutes.{" "}
-            <Button variant="link" onClick={() => void signInAgain(client, go)}>
+            <Button variant="link" onClick={() => void signInAgain(client, go, "/admin/users")}>
               Sign in again
             </Button>
           </p>

@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncE
 import { agentLabel, artifactCrumbs, artifactMeta, isOwnArtifact, ruleLabel } from "@cadenza/app-state";
 import type { KeyId } from "@cadenza/keys";
 import { ApiError } from "@cadenza/app-transport";
+import { S } from "@cadenza/strings";
 import { ErrorText, Icon } from "@cadenza/ui-web";
 import { requestedAction, type ArtifactAction } from "../../app/actions.ts";
 import { useKeys, type KeyHandlers } from "../../app/keys.tsx";
@@ -87,7 +88,17 @@ export default function ArtifactPage({ id }: { id: string }) {
   const own = !!t && isOwnArtifact(t);
   const accessText = access.access && ruleLabel(access.access, access.level, access.names);
   const menu = artifactMenu(
-    { own, kind: t?.kind, unpublished: t?.unpublished, access: accessText, id, starred: listed?.starred, elsewhere: !!source },
+    {
+      own,
+      kind: t?.kind,
+      unpublished: t?.unpublished,
+      access: accessText,
+      id,
+      starred: listed?.starred,
+      elsewhere: !!source,
+      archivable: !source && listed?.author !== "shared",
+      archived: t?.status === "archived",
+    },
     {
       open: setDialog,
       toggleStar: () => {
@@ -103,6 +114,20 @@ export default function ArtifactPage({ id }: { id: string }) {
         const back = t?.unpublished ? "artifact-unpublish" : "artifact-publish";
         void client.call(op, { params: { id } }).then(
           () => notify.done(t?.unpublished ? "Published again" : "Unpublished", () => client.call(back, { params: { id } })),
+          (e: unknown) => show(e instanceof Error ? e.message : String(e)),
+        );
+      },
+      toggleArchived: () => {
+        const status = (archived: boolean) => ({ params: { id }, body: { status: archived ? "archived" : "active" } });
+        const was = t?.status === "archived";
+        void client.call("thread-status", status(!was)).then(
+          () => {
+            library.changed();
+            notify.done(was ? S.toast.restored : S.toast.archived, async () => {
+              await client.call("thread-status", status(was));
+              library.changed();
+            });
+          },
           (e: unknown) => show(e instanceof Error ? e.message : String(e)),
         );
       },

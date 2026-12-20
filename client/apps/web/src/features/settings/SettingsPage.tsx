@@ -73,7 +73,7 @@ export default function SettingsPage({ params }: RouteProps) {
         <RequestsSection store={store} state={state} say={notice.say} />
         <PeopleSection />
         <DataSection key={imports} say={notice.say} />
-        {me && <AccountData me={me} onImported={imported} />}
+        {me && <AccountData me={me} onImported={imported} onDeleted={logout} />}
         <KeyboardSection />
         {isAdmin(me) && (
           <section className="set-section" aria-labelledby="set-admin">

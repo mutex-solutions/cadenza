@@ -23,7 +23,7 @@ type Query struct {
 	Machine string `json:"machine,omitempty"`
 	// Session keeps one agent session's artifacts.
 	Session string `json:"session,omitempty"`
-	// Also is a comma-separated list of public, readable and approved.
+	// Also is a comma-separated list of public, readable, approved and archived (archived artifacts only).
 	Also string `json:"also,omitempty"`
 	// Archived includes archived artifacts.
 	Archived bool `json:"archived,omitempty"`

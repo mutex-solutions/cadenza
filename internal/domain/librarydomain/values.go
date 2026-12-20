@@ -48,6 +48,7 @@ const (
 	AlsoPublic   = "public"   // has a copy on a share host
 	AlsoReadable = "readable" // agents can read it beyond the level: a grant or a wider rule
 	AlsoApproved = "approved" // you approved it
+	AlsoArchived = "archived" // you archived it; only archived artifacts
 )
 
 // Group keys.

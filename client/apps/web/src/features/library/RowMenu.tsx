@@ -9,12 +9,13 @@ import { useServices } from "../../app/services.tsx";
 import { useStar } from "./useLibrary.ts";
 
 /**
- * A row's ⋯ menu (plan 5.2): Star, Share, Who can read, Copy id, and Rename
- * and Delete for your own artifacts. The artifact screen runs Share, Who can
+ * A row's ⋯ menu (plan 5.2): Star, Share, Who can read, Copy id, Archive (or
+ * Restore) for what isn't shared with you, and Rename and Delete for your own
+ * artifacts. The artifact screen runs Share, Who can
  * read, Rename and Delete; the menu opens it with the action in the address.
  */
 export function RowMenu({ item }: { item: LibraryItem }) {
-  const { toaster } = useServices();
+  const { client, library, toaster } = useServices();
   const star = useStar();
   const own = isOwn(item);
   const base = useContext(PathBase);
@@ -23,6 +24,17 @@ export function RowMenu({ item }: { item: LibraryItem }) {
     void navigator.clipboard?.writeText(item.id).then(
       () => toaster.show(S.toast.copied),
       () => toaster.show(item.id),
+    );
+  };
+  const archived = item.status === "archived";
+  const setArchived = async (on: boolean) => {
+    await client.call("thread-status", { params: { id: item.id }, body: { status: on ? "archived" : "active" } });
+    library.changed();
+  };
+  const archive = () => {
+    setArchived(!archived).then(
+      () => toaster.show(archived ? S.toast.restored : S.toast.archived, () => void setArchived(archived).catch(() => undefined)),
+      (e: unknown) => toaster.show(e instanceof Error ? e.message : String(e)),
     );
   };
   return (
@@ -50,6 +62,11 @@ export function RowMenu({ item }: { item: LibraryItem }) {
             <MenuItem hotkey="i" icon={<Icon name="copy" size={15} />} onSelect={run(copy)}>
               {S.menu.copyId}
             </MenuItem>
+            {item.author !== "shared" && (
+              <MenuItem icon={<Icon name="archive" size={15} />} onSelect={run(archive)}>
+                {archived ? S.menu.restore : S.menu.archive}
+              </MenuItem>
+            )}
             {own && (
               <>
                 <MenuItem hotkey="r" icon={<Icon name="pencil" size={15} />} onSelect={run(() => go("rename"))}>

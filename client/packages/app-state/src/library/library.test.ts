@@ -51,6 +51,11 @@ describe("filters", () => {
     expect(menuFilterCount({ ...NO_FILTERS, who: "yours", machine: "m1", also: ["public"] })).toBe(3);
     expect(toggleAlso({ ...NO_FILTERS, also: ["public"] }, "public").also).toEqual([]);
   });
+
+  it("asks the server for archived artifacts only under Filter → Archived (F-4)", () => {
+    expect(toQuery(toggleAlso(NO_FILTERS, "archived"))).toEqual({ also: "archived" });
+    expect(menuFilterCount(toggleAlso(NO_FILTERS, "archived"))).toBe(1);
+  });
 });
 
 describe("sections", () => {

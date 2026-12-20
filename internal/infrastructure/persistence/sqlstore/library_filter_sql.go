@@ -113,6 +113,8 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 			and(b.readable(owner))
 		case librarydomain.AlsoApproved:
 			and(factApproved)
+		case librarydomain.AlsoArchived:
+			and("t.status = '" + librarydomain.ThreadArchived + "'")
 		}
 	}
 	return w.String()
