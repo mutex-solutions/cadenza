@@ -34,7 +34,7 @@ func tokenServer(t *testing.T) (*httptest.Server, string) {
 // A web app on any origin may call the API with a Bearer token, never with
 // cookies: the answer is readable there (no credentials), the preflight
 // allows the token headers for a while, and a cookie without a token from
-// that origin is refused (S2 multi-source web app).
+// that origin is refused.
 func TestWebAppsCallWithTokensOnly(t *testing.T) {
 	srv, token := tokenServer(t)
 	pre := do(t, http.MethodOptions, srv.URL+"/api/v1/library", "Origin", otherApp, "Access-Control-Request-Method", "GET",
@@ -126,7 +126,7 @@ func TestWebSourcesSetting(t *testing.T) {
 // A site the person has open can't set up a fresh Local server on their
 // computer: a made-up Bearer header doesn't get past the origin check on an
 // endpoint that needs no credentials, and a cross-site request is never the
-// server's own computer (review of #205, P0).
+// server's own computer.
 func TestOtherSitesCantSetUpThroughABearerHeader(t *testing.T) {
 	m := composePublicEnv(t)
 	m["CADENZA_MODE"] = "local"
@@ -173,7 +173,7 @@ func TestOtherSitesCantSetUpThroughABearerHeader(t *testing.T) {
 }
 
 // A signed disk upload from another web app's origin passes like a signed
-// read: the signature is the credential (review of #205).
+// read: the signature is the credential.
 func TestSignedDiskUploadsAreTokenOnly(t *testing.T) {
 	for _, m := range []string{http.MethodGet, http.MethodHead, http.MethodPut} {
 		r := httptest.NewRequest(m, diskblob.PathPrefix+"sha256/ab", nil)

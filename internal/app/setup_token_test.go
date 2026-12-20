@@ -66,7 +66,7 @@ func TestOwnerEmailServerPrintsNoSetupToken(t *testing.T) {
 	}
 }
 
-// Without the setting the token is printed as before.
+// Without the setting the token is printed.
 func TestServerWithoutOwnerEmailPrintsTheSetupToken(t *testing.T) {
 	_, logs := startLog(t, smtpEnv(t, nil))
 	if !strings.Contains(logs, "setup_token="+access.PrefixSetup) {

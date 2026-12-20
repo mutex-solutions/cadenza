@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// handleLinks adds the routes that make links work everywhere (R45, R47):
+// handleLinks adds the routes that make links work everywhere:
 // the old /t/<id> address redirects to /a/<id>, and the well-known files let
 // the phone apps open this server's links directly.
 func (s *Server) handleLinks(mux *http.ServeMux) {
@@ -39,7 +39,6 @@ func (c Config) publicHost() string {
 	return u.Host
 }
 
-// lowerList lowercases every item of a list.
 func lowerList(items []string) []string {
 	for i := range items {
 		items[i] = strings.ToLower(items[i])
