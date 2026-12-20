@@ -15,7 +15,6 @@ const (
 	majorMap   = 5
 )
 
-// cborWriter appends CBOR items to a buffer.
 type cborWriter struct{ b bytes.Buffer }
 
 // head writes an item's major type and its argument.

@@ -167,10 +167,8 @@ func (e *Env) Session(t testing.TB, machineKey, agentSessionID string) (string, 
 	return out.SessionKey, library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
 }
 
-// Upload stores bytes the way the server owner's app does: it asks to
-// upload (once the owner is set up), then puts them in the fake blob store
-// through the grant. It returns their reference. A refused upload shows up
-// when the file is posted, as "not uploaded".
+// Upload stores bytes the way the owner's app does, through an upload grant
+// once the owner is set up. A refused upload shows up later as "not uploaded".
 func (e *Env) Upload(name, contentType string, data []byte) media.FileRef {
 	sum := sha256.Sum256(data)
 	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: contentType, Name: name}
@@ -189,10 +187,9 @@ func (e *Env) Upload(name, contentType string, data []byte) media.FileRef {
 	return ref
 }
 
-// UploadAs stores data the way agent a's CLI does: it asks to upload, then
-// puts the bytes through the grant. Its post then makes a the uploader of a
-// file nobody had posted; an agent may post only such files or files it can
-// read.
+// UploadAs stores data the way agent a's CLI does, through an upload grant.
+// Posting a file nobody has posted makes a its uploader; an agent may post
+// only such files or files it can read.
 func (e *Env) UploadAs(t testing.TB, a library.Actor, name, contentType string, data []byte) media.FileRef {
 	t.Helper()
 	sum := sha256.Sum256(data)
@@ -207,7 +204,6 @@ func (e *Env) UploadAs(t testing.TB, a library.Actor, name, contentType string, 
 	return ref
 }
 
-// hasUpload reports whether out hands out an upload for sha.
 func hasUpload(out files.UploadResponse, sha string) bool {
 	for _, u := range out.Uploads {
 		if u.SHA256 == sha {
