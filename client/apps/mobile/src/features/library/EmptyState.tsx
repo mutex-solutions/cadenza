@@ -2,7 +2,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
 
-/** An empty or offline library (the mock's `.empty`): one bold line and what to do about it. */
+/** An empty or offline library: one bold line and what to do about it. */
 export function EmptyState(props: { title: string; body?: string; tone?: "offline"; testID?: string }) {
   const { colors } = useTheme();
   return (

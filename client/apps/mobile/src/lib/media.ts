@@ -28,7 +28,6 @@ function videoName(m: PickedMedia, index: number, now: number): string {
   return `video-${now}-${index + 1}.${ext}`;
 }
 
-/** The type a picked asset is, from its picker kind or its content type. */
 function isVideo(m: PickedMedia): boolean {
   return m.type === "video" || (m.mimeType ?? "").startsWith("video/");
 }

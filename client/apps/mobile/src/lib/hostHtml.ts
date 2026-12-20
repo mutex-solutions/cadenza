@@ -6,7 +6,7 @@
 
 import { safeJson } from "./bridge";
 
-/** The app's colours the page draws with, so it matches the screen around it (no navy panel, UP-7). */
+/** The app's colours the page draws with, so it matches the screen around it. */
 interface HostColors {
   bg: string;
   surface: string;
@@ -28,7 +28,7 @@ export interface HostOptions {
   /**
    * A secret the bridge adds to every message. Agent pages run in frames
    * inside the host page and can post to the app too; only the host page's
-   * script knows the key, so the app ignores everything else (M12).
+   * script knows the key, so the app ignores everything else.
    */
   key: string;
   /** The reader's type from Settings → Font and Text size; the defaults when not given. */
@@ -47,7 +47,6 @@ const DEFAULT_TYPE: HostType = { scale: 1, sans: "", mono: "" };
 /** A family name safe inside a CSS string: the bundled names are letters, digits and spaces. */
 const family = (name: string) => name.replace(/[^A-Za-z0-9 ]/g, "").trim();
 
-/** px for a size at the reader's scale, to a tenth. */
 const px = (n: number, scale: number) => `${Math.round(n * scale * 10) / 10}px`;
 
 /**
@@ -240,8 +239,8 @@ const COLORS: Record<"light" | "dark", HostColors> = {
 
 /**
  * The page's styles: the app's colours on the viewer's --cz-* variables, the
- * mock's reading type (sans 17/27, at the reader's Text size and in their
- * font, QA selfhost F10) and block labels ("[A] Summary").
+ * reading type (sans 17/27, at the reader's Text size and in their font) and
+ * block labels ("[A] Summary").
  * @internal Exported for its tests.
  */
 export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType = DEFAULT_TYPE): string {
@@ -254,7 +253,6 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
     ".cz-host-post{margin:0;counter-reset:blk}",
     `.cz-host-summary{color:${c.text};margin:22px 0 4px}`,
     ".cz-host-summary p{margin:0 0 10px}",
-    // A canvas's images fit the column, like the mock's `.md img`.
     ".cz-host-summary img{max-width:100%;height:auto;border-radius:10px;display:block}",
     `.cz-host-error{color:${c.muted}}`,
     "#posts .cz-slot{counter-increment:blk;margin:26px 0 0}",
@@ -264,7 +262,6 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
   ].join("\n");
 }
 
-/** The full host page. */
 export function buildHostHtml(o: HostOptions): string {
   const theme = o.theme === "dark" ? "dark" : "light";
   const c = o.colors ?? COLORS[theme];

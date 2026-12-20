@@ -7,11 +7,9 @@ import type { IconName } from "./icons";
 type Kind = "primary" | "secondary" | "plain" | "danger" | "accent";
 
 /**
- * The app's button, with the mock's values (`.btn`): primary is ink (black in
- * light, near-white in dark), secondary a sheet with a strong ring, danger
- * red, accent the pencil (only where an agent waits on the answer). 50 pt
- * tall with 14 pt corners; small is 44 pt with 12 pt corners (cards). A
- * disabled primary turns quiet grey; busy shows a spinner and reads busy.
+ * The app's button: primary is ink (black in light, near-white in dark),
+ * secondary a sheet with a strong ring, danger red, accent the pencil (only
+ * where an agent waits on the answer). small is for cards.
  */
 export function Button(props: {
   title: string;
@@ -22,7 +20,6 @@ export function Button(props: {
   icon?: IconName;
   disabled?: boolean;
   busy?: boolean;
-  /** Fill the row (flex: 1). */
   grow?: boolean;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
@@ -36,7 +33,7 @@ export function Button(props: {
     <Pressable
       testID={props.testID}
       accessibilityRole="button"
-      // Named by its title even while the spinner replaces it; "busy" only while it is (QA F7: an idle Sign in read "busy").
+      // Named by its title even under the spinner; "busy" only while busy, or screen readers say it when idle.
       accessibilityLabel={props.accessibilityLabel ?? props.title}
       accessibilityState={props.busy ? { disabled: off, busy: true } : { disabled: off }}
       disabled={off}

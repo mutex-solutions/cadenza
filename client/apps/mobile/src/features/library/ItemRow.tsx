@@ -26,11 +26,7 @@ export interface RowPlace {
   last: boolean;
 }
 
-/**
- * One artifact in the library (the mock's `.row` inside a `.group`): title,
- * what it is (from its kind), what it needs in the accent with the fermata,
- * and when; a thumbnail on the right. Tap opens it; long-press opens its menu.
- */
+/** One artifact in the library; tap opens it, long-press opens its menu. */
 export const ItemRow = memo(function ItemRow(props: {
   item: LibraryItem;
   showAgent: boolean;
@@ -51,10 +47,9 @@ export const ItemRow = memo(function ItemRow(props: {
   const base = rowStatus(item, { showAgent: props.showAgent });
   const status: typeof base = need ? { ...base, text: need.text, needsYou: true, tone: need.icon === "needs" ? "ask" : "read" } : base;
   const needIcon = need?.icon;
-  // The server's row fields (#234) say what it is ("Before & after · round 2"); an older server doesn't send them.
+  // The server's row fields say what it is ("Before & after · round 2"); an older server doesn't send them.
   const what = row.template || row.files || row.canvas_version !== undefined ? rowWhat(row) : kindText(item);
   const when = shortAgo(item.updated_at, props.now);
-  // Your own rows say who can read them when nothing waits (the mock's `.acc`); a public one shows the globe.
   const access = !status.text && isOwnArtifact(row) ? accessLabel(row) : "";
   const pubBy = row.published_by;
   const flagColor = status.needsYou ? colors.accentInk : status.tone === "done" ? colors.good : colors.muted;
@@ -144,7 +139,7 @@ export const ItemRow = memo(function ItemRow(props: {
   );
 });
 
-/** The dashed line between rows in the Terminal style (`.row::after`). */
+/** The dashed line between rows in the Terminal style. */
 function DashedLine(props: { color: string }) {
   return (
     <View style={styles.dashClip}>

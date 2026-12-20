@@ -5,12 +5,7 @@ import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons";
 
-/**
- * One cell in a group (the mock's `.cell`): an optional icon or mark, a title
- * with a muted line under it, and on the right a switch, a link, a value or
- * a chevron. Pressable when it has onPress. "add" is the accent "+ Pair a
- * machine" cell; "danger" is red ("Delete account").
- */
+/** One cell in a group: a title, a muted line under it, and a control or value on the right; pressable with onPress. */
 export function Cell(props: {
   title: string;
   sub?: ReactNode;

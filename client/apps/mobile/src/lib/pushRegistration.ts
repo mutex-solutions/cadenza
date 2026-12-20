@@ -87,11 +87,8 @@ async function enablePushNotificationsNow(d: PushRegistrationDeps): Promise<Devi
 }
 
 /**
- * Renews a saved registration without prompting: when the relay handle is in
- * its renewal window (or a legacy handle has no recorded lifetime), when the
- * server reported it gone after a 410, when the server no longer has it and
- * it was not removed by the owner, or when a live relay registration predates
- * the saved relay server id (backfilled without minting a new handle).
+ * Renews a saved registration without prompting when the relay handle is due or the server reported it gone; a
+ * phone the owner removed elsewhere is forgotten, not re-added.
  */
 export function ensurePushRegistration(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
   return serialize(d.client, () => ensurePushRegistrationNow(d));
@@ -227,7 +224,7 @@ async function mintRelayHandle(
       body: JSON.stringify(req.body),
     });
   } catch {
-    // The relay can't be reached (not deployed yet, or no network): say so, not the raw fetch error (QA F3).
+    // The relay can't be reached (not deployed yet, or no network): say so, not the raw fetch error.
     throw new Error(S.notifications.comingSoon);
   }
   if (!res.ok) throw new Error(`The push relay refused this phone (${res.status}). Try again later.`);
@@ -243,7 +240,7 @@ async function removeDevice(client: Client, deviceId: string): Promise<void> {
  * Whether this phone can get notifications from a source at all: false when
  * the source sends through the official relay and the relay can't be
  * reached, so Settings says "Coming soon" instead of offering a switch that
- * fails (QA F1, F3). Any other route is the server's to judge.
+ * fails. Any other route is the server's to judge.
  */
 export async function phonePushAvailable(d: Pick<PushRegistrationDeps, "client" | "fetch">): Promise<boolean> {
   let url: string | null;

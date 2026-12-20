@@ -4,11 +4,7 @@ import { FONT_PAIRS, type FontPairId } from "@cadenza/tokens";
 import { FONT_FAMILIES } from "../../lib/monoFont";
 import { MONO, useTheme } from "../../theme";
 
-/**
- * Settings → Font under Terminal (the mock's `.skins.fonts`): each pair as a
- * tile showing "ls ~/art" in its mono and "Sans for reading" in its sans,
- * with the pair's name and note. A new pick restarts the app to apply it.
- */
+/** Settings → Font under Terminal. A new pick restarts the app to apply it. */
 export function FontPicker(props: { value: FontPairId; onChange: (id: FontPairId) => void }) {
   const { colors } = useTheme();
   return (

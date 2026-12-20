@@ -4,10 +4,7 @@ import { rowThumb, thumbLabel, type RowItem } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 
-/**
- * A row's thumbnail (the mock's `.thumb`, 56×44): an upload shows its file
- * type, a post or canvas a few lines of "text". Decoration only.
- */
+/** A row's thumbnail (56×44): an upload's file type, or a few lines of "text". Decoration only. */
 export function Thumb(props: { item: LibraryItem }) {
   const { colors } = useTheme();
   const t = rowThumb(props.item as RowItem);

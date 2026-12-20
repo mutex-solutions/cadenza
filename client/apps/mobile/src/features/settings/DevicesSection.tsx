@@ -15,11 +15,7 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 
-/**
- * Settings → Devices on a Local mode source (R67): the phones and browsers
- * approved so far, and the ones asking to connect, approved or denied by
- * the code they show. Other modes sign in instead, so it shows nothing.
- */
+/** Settings → Devices on a Local mode source: approved phones and browsers, and the ones asking to connect. */
 export function DevicesSection(props: { title: string }) {
   const { colors } = useTheme();
   const { client, trustedDeviceId } = useApp();

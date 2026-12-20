@@ -8,12 +8,7 @@ import { useShape } from "../../ui/shape";
 
 type Heading = Exclude<LibraryRow, { kind: "item" }>;
 
-/**
- * The headings between groups (the mock's `.mach` and `.sess-h`): ★ Starred,
- * a `# Source` band per source, `## Yours`, `## vm0 online · 3 sessions`,
- * and a session (agent badge, agent, repo, short id and time). Decoration
- * (#, dots) is hidden from screen readers.
- */
+/** The headings between groups (★ Starred, sources, machines, sessions); # and dots are hidden from screen readers. */
 export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) => void }) {
   const { colors } = useTheme();
   const shape = useShape();

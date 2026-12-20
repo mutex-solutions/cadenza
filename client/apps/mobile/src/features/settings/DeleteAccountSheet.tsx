@@ -11,8 +11,7 @@ import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 
 /**
- * True when the server refused because the sign-in is older than it allows
- * for deleting an account (it wants one from the last few minutes).
+ * True when the server refused because the sign-in is too old to delete an account (it wants one from the last few minutes).
  * @internal Exported for its tests.
  */
 export function needsFreshSignIn(e: unknown): boolean {
@@ -20,9 +19,8 @@ export function needsFreshSignIn(e: unknown): boolean {
 }
 
 /**
- * The mock's "Delete your account?" sheet. The server wants the account's
- * email typed to confirm and a sign-in from the last 10 minutes; when the
- * sign-in is older, the sheet offers to sign in again.
+ * The "Delete your account?" sheet. The server wants the email typed and a sign-in from the last 10 minutes, so an older
+ * sign-in is offered a fresh one.
  */
 export function DeleteAccountSheet(props: { visible: boolean; onClose: () => void; onExport: () => void }) {
   const { colors } = useTheme();

@@ -209,7 +209,7 @@ describe("LibraryScreen share requests", () => {
       },
     });
     expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
-    // A compact row (UP-15) opens the request in a sheet.
+    // The row opens the request in a sheet.
     await fireEvent.press(screen.getByTestId("share-row-c1"));
     await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
     await waitFor(() => expect(screen.queryByText("Alex Le wants to share a post")).toBeNull());

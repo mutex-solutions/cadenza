@@ -4,7 +4,7 @@ import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons";
 
-/** A 44 pt round tap target with an icon (the mock's `.ibtn`); the label is what screen readers say. */
+/** A 44 pt round tap target with an icon; the label is what screen readers say. */
 export function IconButton(props: { icon: IconName; label: string; onPress: () => void; badge?: number; testID?: string }) {
   const { colors } = useTheme();
   const label = props.badge ? `${props.label}, ${props.badge} need${props.badge === 1 ? "s" : ""} you` : props.label;

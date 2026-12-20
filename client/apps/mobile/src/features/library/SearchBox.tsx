@@ -6,11 +6,7 @@ import { MONO, useTheme } from "../../theme";
 import { useShape } from "../../ui/shape";
 import { Icon } from "../../ui/Icon";
 
-/**
- * The one search box (the mock's `.search-in`) with Group by beside it.
- * Pasting a link offers to open it (R46); the app never reads the clipboard
- * on its own.
- */
+/** The search box with Group by beside it. Pasting a link offers to open it; the app never reads the clipboard itself. */
 export function SearchBox(props: {
   value: string;
   onChange: (q: string) => void;

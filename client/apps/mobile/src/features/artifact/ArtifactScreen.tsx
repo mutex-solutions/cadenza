@@ -21,11 +21,8 @@ import { useArtifactRequests } from "./useArtifactRequests";
 import { useMarkRead } from "./useMarkRead";
 
 /**
- * One artifact (the mock's reading view): where it is, its title, what it is
- * and which round, the round tabs, the cards for what an agent asks (only
- * when it asks, R32), then the chosen round in the locked-down viewer. One
- * scroll view holds all of it, so nothing is pinned over the body (UP-1);
- * the newest round shows first (UP-2). Reply lives in ⋯.
+ * One artifact: its header, round tabs, the agent's request cards, then the chosen round in the locked-down viewer.
+ * One scroll view holds all of it, so nothing is pinned over the body.
  */
 export function ArtifactScreen(props: {
   id: string;
@@ -65,7 +62,7 @@ export function ArtifactScreen(props: {
   const refresh = () => sync.refreshThread(props.id).catch((err: unknown) => setError(errorText(err)));
 
   const t = view?.thread;
-  // Cards belong to the version shown (round 1 #15); others get a one-line pointer.
+  // Cards belong to the version shown; others get a one-line pointer.
   const cards = view ? artifactCards(view, shown?.id) : null;
   const open = cards ? [...cards.reviews, ...cards.questions] : [];
   const elsewhere = cards?.elsewhere ?? [];

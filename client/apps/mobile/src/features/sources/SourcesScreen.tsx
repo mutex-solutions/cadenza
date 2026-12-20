@@ -11,11 +11,7 @@ import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { CardButton } from "../artifact/CardButton";
 import { ScreenBar } from "../settings/ScreenBar";
 
-/**
- * Settings → Sources (R43, R96): your own server, cadenza.mutex.solutions
- * and others; sign in or out of each, rename it (names are per device), or
- * remove it from this phone.
- */
+/** Settings → Sources: sign in or out of each, rename it (names are per device), or remove it from this phone. */
 export function SourcesScreen(props: { onAdd: (url?: string) => void }) {
   const { colors } = useTheme();
   const { sources, nav, toast } = useShell();

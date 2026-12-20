@@ -1,9 +1,6 @@
 /**
- * The app's Text and TextInput: React Native's, with the reader's type
- * applied live (the mock's Text size and the style's fonts). A size from a
- * style sheet is multiplied by the text size scale, and the app's two
- * families (MONO, SANS) become the current look's. Screens import these
- * instead of React Native's, so every style sheet keeps its base values.
+ * React Native's Text and TextInput with the reader's Text size and fonts applied live. Screens import these
+ * instead, so every style sheet keeps its base values.
  */
 import { createContext, useContext, type ComponentProps } from "react";
 import { StyleSheet, Text as RNText, TextInput as RNTextInput, type StyleProp, type TextStyle } from "react-native";

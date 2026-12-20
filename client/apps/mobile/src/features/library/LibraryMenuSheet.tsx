@@ -12,10 +12,7 @@ import { CellGroup } from "../../ui/CellGroup";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 
-/**
- * The library's ⋯ menu (plan §5.5): Settings, Sources, the sidebar on wide
- * screens, and Theme, which opens in place as a sub-page with Back.
- */
+/** The library's ⋯ menu; Theme opens in place as a sub-page with Back. */
 export function LibraryMenuSheet(props: {
   visible: boolean;
   onClose: () => void;
@@ -26,12 +23,12 @@ export function LibraryMenuSheet(props: {
   onLook: (l: Partial<LookPrefs>) => void;
   onSettings: () => void;
   onSources: () => void;
-  /** The sources, as the mock's menu lists them: name, address · mode, signed in or not. */
+  /** The sources: name, address · mode, signed in or not. */
   sources?: { id: string; name: string; sub: string; signedIn: boolean }[];
   onAddSource?: () => void;
   onSignIn?: (id: string) => void;
   onPair?: () => void;
-  /** Shows only what you archived (round 1 #30: archive had no list). */
+  /** Shows only what you archived. */
   onArchived?: () => void;
   sidebar?: { shown: boolean; toggle: () => void };
 }) {
@@ -54,7 +51,6 @@ export function LibraryMenuSheet(props: {
           <SheetItem icon="back" label="Back" onPress={() => setTheme(false)} />
         </CellGroup>
         <CellGroup>
-          {/* The mock's `.cell.appear`: the label, then the segmented control on its own line. */}
           <View style={styles.appear}>
             <View style={styles.appearHead}>
               <Icon name="sun" size={20} color={colors.text2} />

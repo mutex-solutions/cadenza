@@ -6,11 +6,7 @@ import { Text } from "../../ui/Text";
 import { ScreenBar } from "./ScreenBar";
 import { SourceSettings } from "./SourceSettings";
 
-/**
- * One source's own settings (round 1: the phone holds several sources, so
- * each gets its page): what has access to it, sharing, agents' access,
- * notifications and the server, with nothing from other sources mixed in.
- */
+/** One source's own settings, with nothing from other sources mixed in. */
 export function SourceSettingsScreen({ sourceId }: { sourceId: string }) {
   const { colors } = useTheme();
   const { sources, nav } = useShell();

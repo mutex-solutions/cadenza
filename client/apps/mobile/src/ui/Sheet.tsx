@@ -7,17 +7,16 @@ import { Icon } from "./Icon";
 import { useKeyboardHeight } from "./useKeyboardHeight";
 
 /**
- * A bottom sheet: every menu and dialog on phones and tablets (plan §5.2,
- * the mock's `.sheet`). The grabber, the title with ×, then the body. The
- * scrim, × and Android Back close it; screen readers stay inside it.
+ * A bottom sheet: every menu and dialog on phones and tablets. The scrim, ×
+ * and Android Back close it; screen readers stay inside it.
  */
 export function Sheet(props: { visible: boolean; title: string; onClose: () => void; children: ReactNode; testID?: string }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  // Inside a Modal the provider can report no top inset on iOS: fall back to the window's own.
-  // The mock's `.sheet` max-height: calc(100% - safeT - 0.75rem); a tall sheet stops below the status bar.
+  // Inside a Modal the provider can report no top inset on iOS: fall back to the window's own,
+  // so a tall sheet stops below the status bar.
   const top = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0, Platform.OS === "ios" ? 44 : 0);
-  // The sheet rides above the keyboard, so its fields and buttons stay in sight (Pair a machine, Delete account).
+  // A Modal doesn't resize for the keyboard: ride above it so fields and buttons stay in sight.
   const keyboard = useKeyboardHeight();
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose} statusBarTranslucent>
@@ -66,7 +65,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: "flex-end" },
   sheet: {
     maxHeight: "100%",
-    // The mock's `.sheet`: 1.375rem corners.
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     alignSelf: "center",

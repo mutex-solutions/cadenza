@@ -11,8 +11,7 @@ import { CardButton } from "./CardButton";
 import { req as reqStyle } from "./requestCard";
 
 /**
- * Where an agent wants to publish or send this (MP-7): a share host, or a
- * person.
+ * Where an agent wants to publish or send this: a share host, or a person.
  * @internal Exported for its tests.
  */
 export function publishWhere(r: PublishRequest): string {
@@ -20,11 +19,7 @@ export function publishWhere(r: PublishRequest): string {
   return `publish this to ${r.host || "a share host"}`;
 }
 
-/**
- * An agent asks to publish one of your artifacts to a share host, or send it
- * to a person (the mock's `pubReqHTML`, MP-7): who, where, what that means,
- * Don't allow and Allow publishing.
- */
+/** An agent asks to publish one of your artifacts to a share host, or send it to a person. */
 export function PublishCard(props: { req: PublishRequest; session?: Session; onDone: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();

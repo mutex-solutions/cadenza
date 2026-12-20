@@ -1,11 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { useTheme } from "../theme";
 
-/**
- * Cadenza's mark, the fermata (an arc over a dot, the ◠ in the app bar),
- * drawn large on an accent tile for the Welcome. Plain views, so it follows
- * the theme without an image per scheme.
- */
+/** Cadenza's mark, large on an accent tile for the Welcome; plain views, so it follows the theme. */
 export function Fermata() {
   const { colors } = useTheme();
   return (

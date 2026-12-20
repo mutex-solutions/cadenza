@@ -3,8 +3,8 @@ import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
 
 /**
- * A muted, title-case label over a group (the mock's `.lbl`: "Notifications").
- * In a sheet, whose body already spaces its parts, it sits tight on its group.
+ * A muted, title-case label over a group. In a sheet, whose body already
+ * spaces its parts, it sits tight on its group.
  */
 export function SectionLabel(props: { children: string; first?: boolean; inSheet?: boolean }) {
   const { colors } = useTheme();

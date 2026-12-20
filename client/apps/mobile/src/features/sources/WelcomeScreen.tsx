@@ -9,10 +9,8 @@ import { OptionCard } from "../../ui/OptionCard";
 import { TextLink } from "../../ui/TextLink";
 
 /**
- * The first screen (R43): the mark, one line on what Cadenza is, two ways
- * in (your own server, or the hosted one) and a quiet "Do it later". Nothing
- * here touches the network, so the phone asks for local network access only
- * once the person chooses to look for their server.
+ * The first screen: your own server, the hosted one, or Do it later. Nothing here touches the network, so the phone
+ * asks for local network access only once the person looks for their server.
  */
 export function WelcomeScreen(props: {
   onConnect: () => void;

@@ -1,17 +1,13 @@
 import { isFiltering, sourceEmptyText, type FilterNames, type LibraryFilter, type SourceLibrary } from "@cadenza/app-state";
 
-/** What an empty library says: one message, never "can't reach" and "nothing here" together (UP-16). */
+/** What an empty library says: one message, never "can't reach" and "nothing here" together. */
 export interface EmptyMessage {
   title: string;
   body?: string;
   tone?: "offline";
 }
 
-/**
- * The library's empty message: offline when no signed-in source can be
- * reached, the filter's "Nothing …" while filtering, else the mock's
- * "Nothing here yet."
- */
+/** The empty message: offline when no source can be reached, else the filter's "Nothing …" or "Nothing here yet." */
 export function emptyMessage(libs: SourceLibrary[], filter: LibraryFilter, names: FilterNames): EmptyMessage {
   const signedIn = libs.filter((l) => l.signedIn);
   if (signedIn.length > 0 && signedIn.every((l) => !l.reachable)) {

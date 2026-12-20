@@ -10,11 +10,7 @@ export interface ServerInfo {
   visible: VisibleSettings;
 }
 
-/**
- * useServerInfo asks the source in scope its version (capabilities) and who
- * you are (your role). Until the answers arrive, or when they fail, it is
- * null and Settings shows the sections it always did.
- */
+/** useServerInfo asks the source in scope its capabilities and your role; null until it answers, or when that fails. */
 export function useServerInfo(): ServerInfo | null {
   const { client } = useApp();
   const [info, setInfo] = useState<ServerInfo | null>(null);

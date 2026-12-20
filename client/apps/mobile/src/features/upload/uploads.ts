@@ -41,7 +41,7 @@ export interface Published {
   hidden?: boolean;
 }
 
-/** Who can read an upload (the mock's three choices): only you, the agents on one machine, or all your agents. */
+/** Who can read an upload: only you, the agents on one machine, or all your agents. */
 export interface UploadAudience {
   rule: "owner" | "machine" | "agents";
   machine_id?: string;
@@ -58,11 +58,7 @@ export function uploadRetryId(): string {
   return `phone-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/**
- * publishUpload adds stored files as one artifact of yours, published as
- * version 1 (endpoint artifact-upload from the owner-artifacts
- * step), with who can read it in the same call.
- */
+/** publishUpload adds stored files as one artifact of yours, version 1, with who can read it in the same call. */
 export async function publishUpload(
   client: Client,
   files: FileRef[],

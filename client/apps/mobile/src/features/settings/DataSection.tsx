@@ -15,11 +15,7 @@ const KEEP = [
   { value: "30", label: "30 days" },
 ] as const;
 
-/**
- * Settings → Data (the mock's Data): how long archived artifacts stay, and
- * Export everything, which downloads one file through the web app, and
- * Delete account (not for the server's owner, whose account always stays).
- */
+/** Settings → Data: archive retention, Export everything and Delete account (never for the server's owner). */
 export function DataSection(props: { title: string; webUrl: string; role?: string }) {
   const { client } = useApp();
   const [days, setDays] = useState<string | null>(null);

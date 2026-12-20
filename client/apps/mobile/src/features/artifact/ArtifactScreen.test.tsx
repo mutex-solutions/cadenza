@@ -93,7 +93,7 @@ describe("ArtifactScreen", () => {
     const s = setup(aView({ questions: [aQuestion()] }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByTestId("artifact-scroll").props.keyboardShouldPersistTaps).toBe("handled");
-    // The note opens after a choice, as the mock's.
+    // The note opens after a choice.
     await fireEvent.press(screen.getAllByRole("radio")[0]!);
     const note = screen.getByLabelText("Note, optional");
     await fireEvent(note, "focus");

@@ -12,10 +12,7 @@ import { LinkButton } from "../../ui/LinkButton";
 import { PermissionsSheet } from "./PermissionsSheet";
 import { useLoadError } from "./settingsErrors";
 
-/**
- * Settings → Access (the mock's radios): what agents can read without asking,
- * one of four levels. Changing it says so, with Undo.
- */
+/** Settings → Access: what agents can read without asking, one of four levels. */
 export function AccessSection(props: { title: string }) {
   const { client } = useApp();
   const { toast } = useShell();
@@ -44,7 +41,7 @@ export function AccessSection(props: { title: string }) {
       const was = level;
       setLevel((await client.call("access-level", { body: { level: n } })).level);
       if (undoTo === undefined && was !== null) toast(levelChangedMessage(n), () => void pick(was, was));
-      // Narrowing keeps what you allowed by hand: say how many stay readable (the mock's Still readable).
+      // Narrowing keeps what you allowed by hand: say how many stay readable.
       const grants = was !== null && n < was ? await client.call("grants").catch(() => null) : null;
       setKept(was !== null && grants ? narrowingNote(was, n, grantedArtifacts(grants.grants)) : null);
     } catch (e) {

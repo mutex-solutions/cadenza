@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AccessRequest, PublishRequest, Session } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 
-/** Open access and publish requests for one artifact, and the sessions that asked (for their names). */
+/** Open access and publish requests for one artifact, and the sessions that asked. */
 export function useArtifactRequests(id: string, changed: unknown) {
   const { client } = useApp();
   const [requests, setRequests] = useState<AccessRequest[]>([]);

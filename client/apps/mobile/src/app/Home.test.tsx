@@ -14,9 +14,8 @@ import type { OpenLinkSheet } from "../features/links/OpenLinkSheet";
 import type { UploadSheet } from "../features/upload/UploadSheet";
 import { Home } from "./Home";
 
-// Home wires the library, the artifact and the sheets together; each of those
-// has its own tests. Here they are stand-ins that record their latest props
-// (and say when they're shown), so the tests check the wiring.
+// The screens and sheets are stand-ins that record their latest props, so
+// these tests check only Home's wiring.
 interface Stubbed {
   Library: ComponentProps<typeof LibraryScreen>;
   "Library:sidebar": ComponentProps<typeof LibraryScreen>;

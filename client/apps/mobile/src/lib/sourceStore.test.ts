@@ -31,7 +31,6 @@ describe("source store", () => {
     expect(await store.getDevice(id)).toEqual({ deviceId: "dev1" });
     expect(mem.data.has(TOKEN_KEY)).toBe(false);
     expect(mem.data.has(SOURCES_KEY)).toBe(true);
-    // Loading again reads the migrated list.
     expect(await store.load()).toEqual(saved);
   });
 
@@ -48,7 +47,6 @@ describe("source store", () => {
     let saved = await store.load();
     expect(saved.tokens[a.source.id]).toEqual({ kind: "app", access: "acc", refresh: "ref", expiresAt: 99 });
     expect(saved.tokens[b.source.id]).toEqual({ kind: "password", token: "p", deviceId: "dv_1" });
-    // Secure-store keys hold only safe characters, whatever the id.
     for (const k of mem.data.keys()) expect(k).toMatch(/^[A-Za-z0-9._-]+$/);
     await store.signOut(b.source.id);
     saved = await store.load();

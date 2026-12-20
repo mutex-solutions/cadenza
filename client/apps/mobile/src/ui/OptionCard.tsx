@@ -4,11 +4,7 @@ import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons";
 
-/**
- * A large choice (the mock's `.bigopt`): an icon tile, a title and a line
- * under it, and a chevron (or a spinner while it works). Add, the Welcome's
- * options and the servers found on the network use it.
- */
+/** A large choice with an icon tile, for Add, the Welcome's options and the servers found on the network. */
 export function OptionCard(props: {
   title: string;
   hint: string;

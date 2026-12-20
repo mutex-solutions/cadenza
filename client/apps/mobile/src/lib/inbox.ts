@@ -2,7 +2,7 @@ import { timeAgo } from "@cadenza/app-state";
 import type { Device } from "@cadenza/app-transport/api";
 
 /**
- * Whether an open thread should be marked read now (thread-read): once when it
+ * Whether an open thread should be marked read now: once when it
  * opens, and again whenever the server says it changed, but only while the app
  * is on screen.
  */
@@ -30,7 +30,6 @@ export function deviceRows(devices: Device[], thisId: string | null, now: number
   }));
 }
 
-/** How a push provider is named in the devices list. */
 function providerLabel(p: string): string {
   if (p === "webpush") return "Browser";
   if (p === "expo" || p === "fcm" || p === "relay") return "Phone app";

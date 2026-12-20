@@ -41,7 +41,6 @@ describe("release signing plugin", () => {
     }
     expect(out).toContain("GradleException");
     expect(out).toContain("CADENZA_ALLOW_DEBUG_SIGNING");
-    // The debug build type keeps the debug key.
     expect(out).toMatch(/debug \{\n\s+signingConfig signingConfigs\.debug/);
     expect(signing.setReleaseSigning(out)).toBe(out); // running prebuild twice changes nothing
   });

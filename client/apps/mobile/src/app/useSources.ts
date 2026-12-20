@@ -141,7 +141,6 @@ function useLibraryStore(
   }, [list, conns, modes]);
 }
 
-/** Who follows changes on the sources: notify tells each listener a source's event kind. */
 function useChangeListeners() {
   const [listeners] = useState(() => new Set<(id: string, kind: string) => void>());
   return useMemo(
@@ -156,11 +155,10 @@ function useChangeListeners() {
   );
 }
 
-/** Loads the saved sources and their tokens, and forgets a source's token when it signs out. */
 function useSavedSources(store: SourceStore) {
   const [saved, setSaved] = useState<SavedSources | undefined>(undefined);
-  // Tokens change on every refresh (R51); keep them out of React state so a
-  // refresh doesn't rebuild every connection.
+  // Tokens change on every refresh; keep them out of React state so a refresh
+  // doesn't rebuild every connection.
   const tokens = useRef<Record<string, SourceToken>>({});
 
   useEffect(() => {
@@ -186,11 +184,7 @@ function useSavedSources(store: SourceStore) {
   return { saved, setSaved, tokens, signedOut };
 }
 
-/** Follows each signed-in source's changes while the app is on screen, and loads the library. */
-/**
- * Asks each source its mode once (/api/v1/version), so the band and Settings say
- * "Public" on a Public server instead of guessing "Local" (UP-6).
- */
+/** Asks each source its mode once, so a Public server shows as "Public" rather than a guessed "Local". */
 function useSourceModes(conns: Record<string, SourceConn>): Record<string, string> {
   const [modes, setModes] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -210,11 +204,11 @@ function useSourceModes(conns: Record<string, SourceConn>): Record<string, strin
   return modes;
 }
 
-/** The server's mode as people read it: "local" → "Local". */
 function modeLabel(mode: string): string {
   return mode ? mode.charAt(0).toUpperCase() + mode.slice(1) : "Local";
 }
 
+/** Follows each signed-in source's changes while the app is on screen, and loads the library. */
 function useFollowChanges(conns: Record<string, SourceConn>, library: SourcesLibraryStore, filter: LibraryFilter): void {
   useEffect(() => {
     const live = Object.values(conns).filter((c) => c.signedIn);

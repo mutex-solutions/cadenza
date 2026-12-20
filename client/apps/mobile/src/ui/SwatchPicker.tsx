@@ -9,16 +9,13 @@ export interface Swatch<T extends string> {
   colors: readonly string[];
 }
 
-/**
- * The mock's `.skins` grid (Style, Colours): each choice a tile with a strip
- * of its colours over its name; the chosen one ringed in the accent.
- */
+/** A grid of tiles for Style and Colours: each a strip of its colours over its name, the chosen one ringed. */
 export function SwatchPicker<T extends string>(props: {
   label: string;
   options: readonly Swatch<T>[];
   value: T | null;
   onChange: (id: T) => void;
-  /** Smallest tile width: the mock's 6.5rem for styles, 8.25rem for colours. */
+  /** Smallest tile width in pt; 104 when not given. */
   minWidth?: number;
   testID?: string;
 }) {

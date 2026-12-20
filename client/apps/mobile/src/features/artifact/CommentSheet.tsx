@@ -16,11 +16,7 @@ export interface CommentTarget {
   spot: Spot;
 }
 
-/**
- * Comment on a part of the artifact (the mock's `commentSheet`): after you
- * tap a block or a spot, write what you think; it pins there for the agent
- * to read, like the web's pinned comments.
- */
+/** Comment on a part of the artifact: it pins on the block or spot you tapped, for the agent to read. */
 export function CommentSheet(props: { target: CommentTarget | null; agent: string; onClose: () => void; onSent: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();

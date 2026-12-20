@@ -1,6 +1,6 @@
 // Hinge-aware layout for foldables. The native module (modules/cadenza-fold)
 // reports each fold in window pixels; this file turns that into dp and
-// decides where the two panes split. Pure, so it is unit-tested.
+// decides where the two panes split.
 import { layoutFor } from "./layout";
 
 /** A fold as the native module reports it: bounds in window pixels. */
@@ -38,14 +38,11 @@ export interface PaneSplit {
 }
 
 /**
- * splitPanes decides the inbox/thread split for a content area that starts
- * contentLeft dp from the window's left edge and is contentWidth dp wide.
- *
- * A vertical fold that is half-opened (the "book" posture) or that separates
- * the screen puts the split exactly on the hinge, as long as both sides are
- * at least phone-sized. That also gives two panes on a foldable's inner
- * screen that is narrower than the usual two-pane width. Otherwise the
- * width rules from layout.ts apply.
+ * splitPanes decides the list/artifact split for a content area contentLeft dp
+ * from the window's left edge and contentWidth dp wide. A vertical fold that is
+ * half-opened (the "book" posture) or separates the screen puts the split on the
+ * hinge when both sides are at least phone-sized, even below the usual
+ * two-pane width; otherwise the width rules from layout.ts apply.
  * @internal Exported for its tests.
  */
 export function splitPanes(contentLeft: number, contentWidth: number, folds: Fold[]): PaneSplit {
@@ -62,8 +59,8 @@ export function splitPanes(contentLeft: number, contentWidth: number, folds: Fol
 }
 
 /**
- * The sidebar's width on a Fold or tablet, unless a hinge sets it: the
- * mock's `--listW: clamp(20rem, 34%, 25rem)`.
+ * The sidebar's width on a Fold or tablet, unless a hinge sets it: 34% of the
+ * width, from 320 to 400 dp.
  * @internal Exported for its tests.
  */
 export function sidebarWidth(contentWidth: number): number {
@@ -78,11 +75,7 @@ export interface SidebarLayout {
   gap: number;
 }
 
-/**
- * sidebarFor sizes the one sidebar (plan §5.3): hidden by default on big
- * phone screens, shown beside the artifact when there is room. In the book
- * posture it ends exactly at the hinge.
- */
+/** Sizes the sidebar shown beside the artifact when there is room; in the book posture it ends at the hinge. */
 export function sidebarFor(contentLeft: number, contentWidth: number, folds: Fold[]): SidebarLayout {
   const split = splitPanes(contentLeft, contentWidth, folds);
   if (!split.twoPane) return { canShow: false, width: 0, gap: 0 };

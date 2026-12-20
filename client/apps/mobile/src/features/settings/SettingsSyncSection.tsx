@@ -11,11 +11,7 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { Segmented } from "../../ui/Segmented";
 import { Switch } from "../../ui/Switch";
 
-/**
- * Settings → This phone → Settings sync (round 1, like VS Code's): off until
- * turned on; then appearance and the list of sources stay the same on every
- * phone and browser that syncs through the source chosen here.
- */
+/** Settings sync, like VS Code's: off until turned on, then appearance and sources follow the chosen source. */
 export function SettingsSyncSection() {
   const { settingsSync: sync, sources } = useShell();
   const [error, setError] = useState("");

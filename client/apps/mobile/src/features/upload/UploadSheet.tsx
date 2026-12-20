@@ -65,11 +65,8 @@ const extOf = (name: string) => (/\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1] ?? "FIL
 type Choice = "owner" | "machine" | "agents";
 
 /**
- * The upload sheet (the mock's `uploadFiles`): each file with its progress
- * or why it can't be uploaded (a secret's name, over the size limit), a name
- * for several files, where they go when there are several sources, and who
- * can read them. The files start uploading as the sheet opens; Done adds
- * them as one artifact and opens it.
+ * The upload sheet: the files, a name, where they go and who can read them. The files start uploading as the sheet
+ * opens; Done adds them as one artifact and opens it.
  */
 export function UploadSheet(props: { pending: PendingUpload | null; onClose: () => void; onDone: (source: string, id: string) => void }) {
   const { colors } = useTheme();

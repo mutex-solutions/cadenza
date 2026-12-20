@@ -8,7 +8,6 @@ describe("Button", () => {
     const onPress = jest.fn();
     await render(<Button title="Save" kind="primary" onPress={onPress} />);
     const btn = screen.getByRole("button", { name: "Save" });
-    // Idle, it doesn't mention busy at all (QA F7: Sign in read "busy" while idle).
     expect(btn.props.accessibilityState).toEqual({ disabled: false });
     await fireEvent.press(btn);
     expect(onPress).toHaveBeenCalledTimes(1);

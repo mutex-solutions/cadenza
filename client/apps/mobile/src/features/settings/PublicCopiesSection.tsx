@@ -14,12 +14,7 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 import { Switch } from "../../ui/Switch";
 
-/**
- * Settings → Public copies (the mock's section): Keep new public copies in
- * sync, and the share hosts you publish to, each with whether agents may
- * publish there, its copies, and Remove; Connect Cadenza Hosted or another
- * Public source by a code confirmed on it (no key to paste).
- */
+/** Settings → Public copies: the share hosts you publish to, and connecting another by a code confirmed on it. */
 const HOSTED_WEB_URL = "https://cadenza.mutex.solutions";
 
 export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { title: string; hosted?: boolean; pollMs?: number }) {

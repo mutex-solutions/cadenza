@@ -114,7 +114,7 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
       if (typeof v.id !== "string" || !ID.test(v.id)) return null;
       return { type: "marker", id: v.id };
     case "height":
-      // The page's height, so the app can size the viewer inside its own scroll (UP-1).
+      // The page's height, so the app can size the viewer inside its own scroll.
       if (!isInt(v.px) || v.px > 2_000_000) return null;
       return { type: "height", px: v.px };
     case "error":

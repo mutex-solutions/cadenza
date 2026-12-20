@@ -1,7 +1,7 @@
 /**
- * The styles' shapes on the phone (the mock's [data-skin] rules, ported on
- * the web in theme/shapes.css): group corners, Red Pencil's rules, Studio's
- * and Soft's shadows, chip and search corners, and the Terminal "## ".
+ * The styles' shapes on the phone (theme/shapes.css on the web): group
+ * corners, Red Pencil's rules, Studio's and Soft's shadows, chip and search
+ * corners, and the Terminal "## ".
  */
 import { useContext } from "react";
 import { styleById, type StyleId } from "@cadenza/tokens";

@@ -9,7 +9,7 @@ export interface Shared {
   files?: { fileName: string; mimeType: string; path: string; size: number | null }[] | null;
 }
 
-/** What the app does with it (R45, plan §2 Uploads): open a link, or upload files. */
+/** What the app does with it: open a link, or upload files. */
 export type SharedAction = { kind: "link"; text: string } | { kind: "files"; files: PendingFile[] } | { kind: "none" };
 
 /** sharedAction turns something shared into Cadenza into what to do with it. Files win over text. */

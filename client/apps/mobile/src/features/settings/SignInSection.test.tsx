@@ -67,7 +67,7 @@ describe("SignInSection", () => {
       },
     });
     const row = await screen.findByRole("button", { name: /^Security log/ });
-    // Invites are admin-only; a member's log row doesn't promise them (QA F11).
+    // Invites are admin-only; a member's log row doesn't promise them.
     expect(screen.getByRole("button", { name: "Security log, Sign-ins, failures and setting changes." })).toBeTruthy();
     expect(call).not.toHaveBeenCalledWith("security-log");
     await fireEvent.press(row);

@@ -56,7 +56,6 @@ describe("mixed colours (the mock's color-mix)", () => {
 
   it("gives the mock's computed lines and fills in dark", () => {
     const { colors } = colorsFor("dark", null);
-    // getComputedStyle on app-mobile.html: --line rgb(47,47,51), --sheet2 rgb(30,30,33), --sheet3 rgb(43,43,46).
     expect(colors.line).toBe("#2F2F33");
     expect(colors.sheet2).toBe("#1E1E21");
     expect(colors.surface).toBe("#2B2B2E");

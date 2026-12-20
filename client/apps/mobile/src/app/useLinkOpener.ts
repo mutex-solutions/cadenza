@@ -3,12 +3,7 @@ import * as WebBrowser from "expo-web-browser";
 import { routeLink } from "../features/links/route";
 import { useShell } from "./shell";
 
-/**
- * Opening a link (R46): an artifact on a source you're signed in to opens;
- * otherwise "Sign in to <server> to open this" leads to adding that server;
- * public and shared pages open read-only in the browser. message is what the
- * Open a link sheet says when it can't open the link itself.
- */
+/** Opens a pasted or tapped link; message is what the Open a link sheet says when it can't. */
 export function useLinkOpener() {
   const { sources, nav } = useShell();
   const [message, setMessage] = useState("");

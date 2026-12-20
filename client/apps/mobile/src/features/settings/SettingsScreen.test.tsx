@@ -79,7 +79,6 @@ describe("SettingsScreen", () => {
     const { shell, Wrapper } = shellOf([HOME, OTHER], { signedIn: [HOME.id] });
     await render(<SettingsScreen />, { wrapper: Wrapper });
     expect(screen.getByRole("header", { name: "This phone" })).toBeTruthy();
-    // No source's sections on the main page (round 1: which source am I managing?).
     expect(screen.queryByText(/^Notifications/)).toBeNull();
     await fireEvent.press(screen.getByTestId(`source-${HOME.id}`));
     expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "source-settings", source: HOME.id } });
