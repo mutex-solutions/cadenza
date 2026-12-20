@@ -37,6 +37,10 @@ const style = `body{margin:0;font:1rem/1.55 system-ui,sans-serif;color:#1d1d1f;b
 	`button{background:#e9e9ee;color:#09090b}` +
 	`footer a{color:#a0a0a6}}`
 
+// referrerPolicy keeps the Origin header on the pages' own form posts and
+// sends no referrer anywhere else; page.html's meta tag says the same.
+const referrerPolicy = "same-origin"
+
 // Deps are what the pages need.
 type Deps struct {
 	Sharing  *sharing.Service
@@ -124,6 +128,9 @@ func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", p.csp)
 	h.Set("X-Robots-Tag", "noindex, nofollow")
 	h.Set("Cache-Control", "no-store")
+	// The forms here must post with their Origin: no-referrer makes browsers
+	// send "Origin: null". same-origin still sends nothing to other sites.
+	h.Set("Referrer-Policy", referrerPolicy)
 	if strings.HasPrefix(r.URL.Path, "/p/") || strings.HasPrefix(r.URL.Path, "/s/") {
 		if wait := p.views.wait(p.clientIP(r), p.now()); wait > 0 {
 			p.tooMany(w, wait, "Try again in %d s.")

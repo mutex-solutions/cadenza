@@ -594,9 +594,10 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
-      - name: Chromium and its system libraries
+      - name: Chromium, WebKit and their system libraries
         working-directory: client/e2e
-        run: pnpm exec playwright install --with-deps --only-shell chromium
+        # WebKit runs the server-rendered form pages only (public-forms.spec.ts).
+        run: pnpm exec playwright install --with-deps --only-shell chromium webkit
       - name: Test guide cases (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
         working-directory: client/e2e
         env:

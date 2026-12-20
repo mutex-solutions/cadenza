@@ -35,5 +35,9 @@ export default defineConfig({
     // The hosted rehearsal serves HTTPS from Caddy's local CA.
     ignoreHTTPSErrors: mode === "hosted",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
+    // Plain HTML form posts depend on each engine's Origin and referrer rules.
+    ...(docs || mode ? [] : [{ name: "webkit", testMatch: ["public-forms.spec.ts"], use: { ...devices["Desktop Safari"] } }]),
+  ],
 });
