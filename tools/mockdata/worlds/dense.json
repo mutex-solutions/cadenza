@@ -1,0 +1,1273 @@
+{
+ "$schema": "../schema.json",
+ "name": "dense",
+ "description": "Hundreds of artifacts across five machines and ten sessions: every template in every state, open and answered questions, reviews, many rounds, long titles, unicode and RTL, every upload kind. Local mode, no members.",
+ "server": {
+  "mode": "local",
+  "access_level": 1,
+  "retention_days": 30
+ },
+ "owner": {
+  "name": "Long Dinh, a fairly long display name",
+  "handle": "long"
+ },
+ "machines": [
+  {
+   "key": "vm0",
+   "name": "vm0"
+  },
+  {
+   "key": "macbook",
+   "name": "macbook"
+  },
+  {
+   "key": "build1",
+   "name": "build-1"
+  },
+  {
+   "key": "gpu",
+   "name": "gpu-box-eu-west-1-a"
+  },
+  {
+   "key": "pi",
+   "name": "raspberry-pi-garage"
+  }
+ ],
+ "sessions": [
+  {
+   "key": "s1",
+   "machine": "vm0",
+   "agent": "claude-code",
+   "repo": "acme/shop-web"
+  },
+  {
+   "key": "s2",
+   "machine": "vm0",
+   "agent": "gemini",
+   "repo": "acme/shop-web",
+   "dir": "code/shop-web/api"
+  },
+  {
+   "key": "s3",
+   "machine": "macbook",
+   "agent": "codex",
+   "repo": "acme/payments-api"
+  },
+  {
+   "key": "s4",
+   "machine": "macbook",
+   "agent": "claude-code",
+   "repo": "acme/ios-app"
+  },
+  {
+   "key": "s5",
+   "machine": "build1",
+   "agent": "hermes",
+   "repo": "acme/infra"
+  },
+  {
+   "key": "s6",
+   "machine": "build1",
+   "agent": "other",
+   "repo": "acme/data-pipeline-with-a-really-long-repository-name"
+  },
+  {
+   "key": "s7",
+   "machine": "gpu",
+   "agent": "claude-code",
+   "repo": "acme/ml-ranking"
+  },
+  {
+   "key": "s8",
+   "machine": "gpu",
+   "agent": "codex",
+   "repo": "acme/ml-ranking",
+   "dir": "code/ml-ranking-eval"
+  },
+  {
+   "key": "s9",
+   "machine": "pi",
+   "agent": "gemini",
+   "repo": "long/home-automation"
+  },
+  {
+   "key": "s10",
+   "machine": "vm0",
+   "agent": "claude-code",
+   "repo": "mutex-solutions/cadenza",
+   "revoked": true
+  }
+ ],
+ "artifacts": [
+  {
+   "key": "bug-fix-done",
+   "session": "s1",
+   "title": "Bug fix #{n} (done)",
+   "template": "bug-fix",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "bug-fix-approved",
+   "session": "s2",
+   "title": "Bug fix #{n} (approved)",
+   "template": "bug-fix",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "bug-fix-archived",
+   "session": "s3",
+   "title": "Bug fix #{n} (archived)",
+   "template": "bug-fix",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "bug-fix-working",
+   "session": "s4",
+   "title": "Bug fix #{n} (working)",
+   "template": "bug-fix",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "code-change-done",
+   "session": "s5",
+   "title": "Code change #{n} (done)",
+   "template": "code-change",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "code-change-approved",
+   "session": "s6",
+   "title": "Code change #{n} (approved)",
+   "template": "code-change",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "code-change-archived",
+   "session": "s7",
+   "title": "Code change #{n} (archived)",
+   "template": "code-change",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "code-change-working",
+   "session": "s8",
+   "title": "Code change #{n} (working)",
+   "template": "code-change",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "data-report-done",
+   "session": "s9",
+   "title": "Data report #{n} (done)",
+   "template": "data-report",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "data-report-approved",
+   "session": "s10",
+   "title": "Data report #{n} (approved)",
+   "template": "data-report",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "data-report-archived",
+   "session": "s1",
+   "title": "Data report #{n} (archived)",
+   "template": "data-report",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "data-report-working",
+   "session": "s2",
+   "title": "Data report #{n} (working)",
+   "template": "data-report",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "design-review-done",
+   "session": "s3",
+   "title": "Design review #{n} (done)",
+   "template": "design-review",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "design-review-approved",
+   "session": "s4",
+   "title": "Design review #{n} (approved)",
+   "template": "design-review",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "design-review-archived",
+   "session": "s5",
+   "title": "Design review #{n} (archived)",
+   "template": "design-review",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "design-review-working",
+   "session": "s6",
+   "title": "Design review #{n} (working)",
+   "template": "design-review",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "experiment-done",
+   "session": "s7",
+   "title": "Experiment #{n} (done)",
+   "template": "experiment",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "experiment-approved",
+   "session": "s8",
+   "title": "Experiment #{n} (approved)",
+   "template": "experiment",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "experiment-archived",
+   "session": "s9",
+   "title": "Experiment #{n} (archived)",
+   "template": "experiment",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "experiment-working",
+   "session": "s10",
+   "title": "Experiment #{n} (working)",
+   "template": "experiment",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "feature-demo-done",
+   "session": "s1",
+   "title": "Feature demo #{n} (done)",
+   "template": "feature-demo",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "feature-demo-approved",
+   "session": "s2",
+   "title": "Feature demo #{n} (approved)",
+   "template": "feature-demo",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "feature-demo-archived",
+   "session": "s3",
+   "title": "Feature demo #{n} (archived)",
+   "template": "feature-demo",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "feature-demo-working",
+   "session": "s4",
+   "title": "Feature demo #{n} (working)",
+   "template": "feature-demo",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "incident-done",
+   "session": "s5",
+   "title": "Incident #{n} (done)",
+   "template": "incident",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "incident-approved",
+   "session": "s6",
+   "title": "Incident #{n} (approved)",
+   "template": "incident",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "incident-archived",
+   "session": "s7",
+   "title": "Incident #{n} (archived)",
+   "template": "incident",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "incident-working",
+   "session": "s8",
+   "title": "Incident #{n} (working)",
+   "template": "incident",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "options-done",
+   "session": "s9",
+   "title": "Options #{n} (done)",
+   "template": "options",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "options-approved",
+   "session": "s10",
+   "title": "Options #{n} (approved)",
+   "template": "options",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "options-archived",
+   "session": "s1",
+   "title": "Options #{n} (archived)",
+   "template": "options",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "options-working",
+   "session": "s2",
+   "title": "Options #{n} (working)",
+   "template": "options",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "perf-compare-done",
+   "session": "s3",
+   "title": "Perf compare #{n} (done)",
+   "template": "perf-compare",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "perf-compare-approved",
+   "session": "s4",
+   "title": "Perf compare #{n} (approved)",
+   "template": "perf-compare",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "perf-compare-archived",
+   "session": "s5",
+   "title": "Perf compare #{n} (archived)",
+   "template": "perf-compare",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "perf-compare-working",
+   "session": "s6",
+   "title": "Perf compare #{n} (working)",
+   "template": "perf-compare",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "plan-done",
+   "session": "s7",
+   "title": "Plan #{n} (done)",
+   "template": "plan",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "plan-approved",
+   "session": "s8",
+   "title": "Plan #{n} (approved)",
+   "template": "plan",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "plan-archived",
+   "session": "s9",
+   "title": "Plan #{n} (archived)",
+   "template": "plan",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "plan-working",
+   "session": "s10",
+   "title": "Plan #{n} (working)",
+   "template": "plan",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "progress-done",
+   "session": "s1",
+   "title": "Progress #{n} (done)",
+   "template": "progress",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "progress-approved",
+   "session": "s2",
+   "title": "Progress #{n} (approved)",
+   "template": "progress",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "progress-archived",
+   "session": "s3",
+   "title": "Progress #{n} (archived)",
+   "template": "progress",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "progress-working",
+   "session": "s4",
+   "title": "Progress #{n} (working)",
+   "template": "progress",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "release-notes-done",
+   "session": "s5",
+   "title": "Release notes #{n} (done)",
+   "template": "release-notes",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "release-notes-approved",
+   "session": "s6",
+   "title": "Release notes #{n} (approved)",
+   "template": "release-notes",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "release-notes-archived",
+   "session": "s7",
+   "title": "Release notes #{n} (archived)",
+   "template": "release-notes",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "release-notes-working",
+   "session": "s8",
+   "title": "Release notes #{n} (working)",
+   "template": "release-notes",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "research-done",
+   "session": "s9",
+   "title": "Research #{n} (done)",
+   "template": "research",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "research-approved",
+   "session": "s10",
+   "title": "Research #{n} (approved)",
+   "template": "research",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "research-archived",
+   "session": "s1",
+   "title": "Research #{n} (archived)",
+   "template": "research",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "research-working",
+   "session": "s2",
+   "title": "Research #{n} (working)",
+   "template": "research",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "test-report-done",
+   "session": "s3",
+   "title": "Test report #{n} (done)",
+   "template": "test-report",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "test-report-approved",
+   "session": "s4",
+   "title": "Test report #{n} (approved)",
+   "template": "test-report",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "test-report-archived",
+   "session": "s5",
+   "title": "Test report #{n} (archived)",
+   "template": "test-report",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "test-report-working",
+   "session": "s6",
+   "title": "Test report #{n} (working)",
+   "template": "test-report",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "ui-change-done",
+   "session": "s7",
+   "title": "Ui change #{n} (done)",
+   "template": "ui-change",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "done",
+   "read": true
+  },
+  {
+   "key": "ui-change-approved",
+   "session": "s8",
+   "title": "Ui change #{n} (approved)",
+   "template": "ui-change",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "approved"
+  },
+  {
+   "key": "ui-change-archived",
+   "session": "s9",
+   "title": "Ui change #{n} (archived)",
+   "template": "ui-change",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3,
+   "state": "archived"
+  },
+  {
+   "key": "ui-change-working",
+   "session": "s10",
+   "title": "Ui change #{n} (working)",
+   "template": "ui-change",
+   "rounds": [
+    {}
+   ],
+   "repeat": 3
+  },
+  {
+   "key": "q-open",
+   "session": "s1",
+   "title": "Which copy for the empty state, take {n}?",
+   "template": "ui-change",
+   "rounds": [
+    {}
+   ],
+   "repeat": 8,
+   "ask": {
+    "text": "Which empty-state copy reads better?",
+    "choices": [
+     "Nothing here yet",
+     "No artifacts yet",
+     "Your agents haven't posted"
+    ],
+    "waiting": true
+   }
+  },
+  {
+   "key": "q-answered",
+   "session": "s3",
+   "title": "Retry budget question #{n}",
+   "template": "code-change",
+   "rounds": [
+    {}
+   ],
+   "repeat": 6,
+   "ask": {
+    "text": "Is 3 retries enough?",
+    "choices": [
+     "Yes",
+     "Make it 5"
+    ],
+    "answer": {
+     "choice": "Make it 5"
+    }
+   }
+  },
+  {
+   "key": "q-free",
+   "session": "s7",
+   "title": "Ranking feature flags #{n}",
+   "template": "research",
+   "rounds": [
+    {}
+   ],
+   "repeat": 4,
+   "ask": {
+    "text": "Which markets should get the new ranking first?",
+    "answer": {
+     "text": "Start with VN and DE, then everyone after a week."
+    }
+   }
+  },
+  {
+   "key": "rv-open",
+   "session": "s2",
+   "title": "Schema migration step {n}",
+   "template": "plan",
+   "rounds": [
+    {}
+   ],
+   "repeat": 6,
+   "review": {}
+  },
+  {
+   "key": "rv-ok",
+   "session": "s5",
+   "title": "Terraform change #{n}",
+   "template": "code-change",
+   "rounds": [
+    {}
+   ],
+   "repeat": 6,
+   "review": {
+    "text": "Apply this to production?",
+    "verdict": "approve"
+   }
+  },
+  {
+   "key": "rv-changes",
+   "session": "s8",
+   "title": "Eval report #{n}",
+   "template": "data-report",
+   "rounds": [
+    {}
+   ],
+   "repeat": 4,
+   "review": {
+    "text": "Good to publish?",
+    "verdict": "request_changes",
+    "note": "Add the confidence intervals first."
+   }
+  },
+  {
+   "key": "opt",
+   "session": "s3",
+   "title": "Pick a vendor #{n}",
+   "template": "options",
+   "rounds": [
+    {}
+   ],
+   "repeat": 4
+  },
+  {
+   "key": "starred",
+   "session": "s4",
+   "title": "Starred release #{n}",
+   "template": "release-notes",
+   "rounds": [
+    {}
+   ],
+   "repeat": 5,
+   "star": true,
+   "state": "done"
+  },
+  {
+   "key": "rounds",
+   "session": "s1",
+   "title": "Header redesign, five rounds",
+   "template": "ui-change",
+   "rounds": [
+    {
+     "note": "Round 1: tighter spacing please."
+    },
+    {
+     "note": "Round 2: tighter spacing please."
+    },
+    {
+     "note": "Round 3: tighter spacing please."
+    },
+    {
+     "note": "Round 4: tighter spacing please."
+    },
+    {}
+   ]
+  },
+  {
+   "key": "files-pdf",
+   "session": "s6",
+   "title": "Quarterly data dictionary #{n}",
+   "rounds": [
+    {
+     "files": [
+      "data-dictionary-40p.pdf"
+     ]
+    }
+   ],
+   "repeat": 4,
+   "state": "done"
+  },
+  {
+   "key": "files-mixed",
+   "session": "s9",
+   "title": "Garage sensor logs #{n}",
+   "rounds": [
+    {
+     "files": [
+      "sensors.log",
+      "sensors.json",
+      "garage-1920x1080.png",
+      "dashboard.html",
+      "walkthrough.mp4",
+      "raw.zip"
+     ],
+     "summary": "Every kind of file in one post."
+    }
+   ],
+   "repeat": 4
+  },
+  {
+   "key": "long",
+   "session": "s6",
+   "title": "Investigate why the nightly reconciliation job between the payments ledger and the bank settlement files drifts by a few cents on days with daylight-saving changes in two regions",
+   "template": "research",
+   "rounds": [
+    {}
+   ],
+   "state": "done"
+  },
+  {
+   "key": "long2",
+   "session": "s3",
+   "title": "Payments: very very very very very very very very very very very very very very very very very very very very very very very very very very very very very very long title",
+   "template": "bug-fix",
+   "rounds": [
+    {}
+   ]
+  },
+  {
+   "key": "u-vi",
+   "session": "s9",
+   "title": "Cập nhật lịch tưới cây tự động (vườn sau)",
+   "template": "progress",
+   "rounds": [
+    {}
+   ]
+  },
+  {
+   "key": "u-ar",
+   "session": "s9",
+   "title": "تقرير الأداء الأسبوعي للخادم",
+   "template": "data-report",
+   "rounds": [
+    {}
+   ]
+  },
+  {
+   "key": "u-he",
+   "session": "s5",
+   "title": "סיכום תקלה בשרת הקבצים",
+   "template": "incident",
+   "rounds": [
+    {}
+   ]
+  },
+  {
+   "key": "u-ja",
+   "session": "s7",
+   "title": "ランキングモデルの評価結果",
+   "template": "experiment",
+   "rounds": [
+    {}
+   ]
+  },
+  {
+   "key": "u-zh",
+   "session": "s7",
+   "title": "搜索排序 A/B 测试总结",
+   "template": "experiment",
+   "rounds": [
+    {}
+   ]
+  },
+  {
+   "key": "u-emoji",
+   "session": "s4",
+   "title": "🚀 Launch day checklist ✅ (iOS 🍎 + Android 🤖)",
+   "template": "plan",
+   "rounds": [
+    {}
+   ]
+  },
+  {
+   "key": "u-mixed",
+   "session": "s1",
+   "title": "Mixed: English then العربية then English again",
+   "template": "ui-change",
+   "rounds": [
+    {}
+   ]
+  },
+  {
+   "key": "u-zw",
+   "session": "s2",
+   "title": "Zero​width​spaces​and nbsp in a title",
+   "template": "code-change",
+   "rounds": [
+    {}
+   ]
+  },
+  {
+   "key": "bulk",
+   "session": "s5",
+   "title": "Nightly infra report {n}",
+   "template": "progress",
+   "rounds": [
+    {}
+   ],
+   "repeat": 60,
+   "state": "done"
+  },
+  {
+   "key": "bulk-ci",
+   "session": "s6",
+   "title": "CI run {n}: all green",
+   "template": "test-report",
+   "rounds": [
+    {}
+   ],
+   "repeat": 40
+  }
+ ],
+ "uploads": [
+  {
+   "key": "up-pdf",
+   "title": "Employee handbook 2027 (final, really final v7).pdf",
+   "files": [
+    "handbook-120p.pdf"
+   ],
+   "readers": {
+    "rule": "owner"
+   }
+  },
+  {
+   "key": "up-img",
+   "title": "Whiteboard photos",
+   "files": [
+    "whiteboard-1-1600x1200.jpg",
+    "whiteboard-2-1600x1200.jpg",
+    "whiteboard-3-1600x1200.jpg",
+    "whiteboard-4-1600x1200.jpg",
+    "whiteboard-5-1600x1200.jpg",
+    "whiteboard-6-1600x1200.jpg"
+   ],
+   "star": true
+  },
+  {
+   "key": "up-csv",
+   "title": "customers-export-2026-12.csv",
+   "files": [
+    "customers-export.csv"
+   ],
+   "readers": {
+    "rule": "machine",
+    "machine": "build1"
+   }
+  },
+  {
+   "key": "up-vid",
+   "title": "Demo recording",
+   "files": [
+    "demo.mp4"
+   ],
+   "readers": {
+    "rule": "agents"
+   }
+  },
+  {
+   "key": "up-html",
+   "title": "landing-v3.html",
+   "files": [
+    "landing-v3.html"
+   ]
+  },
+  {
+   "key": "up-other",
+   "title": "backup-keys.zip",
+   "files": [
+    "backup-keys.zip"
+   ],
+   "readers": {
+    "rule": "owner",
+    "hidden": true
+   }
+  },
+  {
+   "key": "up-doc",
+   "title": "Contract draft.docx",
+   "files": [
+    "contract-draft.docx"
+   ],
+   "archived": true
+  },
+  {
+   "key": "up-xlsx",
+   "title": "Budget 2027.xlsx",
+   "files": [
+    "budget-2027.xlsx"
+   ],
+   "unpublished": true
+  },
+  {
+   "key": "up-ar",
+   "title": "عقد الإيجار.pdf",
+   "files": [
+    "lease-2p.pdf"
+   ]
+  },
+  {
+   "key": "up-txt",
+   "title": "notes.txt",
+   "files": [
+    "notes.txt",
+    "notes.md"
+   ]
+  }
+ ],
+ "canvases": [
+  {
+   "key": "cv-rules",
+   "title": "Coding rules for every agent",
+   "versions": [
+    "# Rules v1\n\n- Rule 1: keep functions under 50 lines\n- Rule 2: keep functions under 50 lines",
+    "# Rules v2\n\n- Rule 1: keep functions under 50 lines\n- Rule 2: keep functions under 50 lines\n- Rule 3: keep functions under 50 lines\n- Rule 4: keep functions under 50 lines\n- Rule 5: keep functions under 50 lines",
+    "# Rules v3\n\n- Rule 1: keep functions under 50 lines\n- Rule 2: keep functions under 50 lines\n- Rule 3: keep functions under 50 lines\n- Rule 4: keep functions under 50 lines\n- Rule 5: keep functions under 50 lines\n- Rule 6: keep functions under 50 lines\n- Rule 7: keep functions under 50 lines\n- Rule 8: keep functions under 50 lines",
+    "# Rules v4\n\n- Rule 1: keep functions under 50 lines\n- Rule 2: keep functions under 50 lines\n- Rule 3: keep functions under 50 lines\n- Rule 4: keep functions under 50 lines\n- Rule 5: keep functions under 50 lines\n- Rule 6: keep functions under 50 lines\n- Rule 7: keep functions under 50 lines\n- Rule 8: keep functions under 50 lines\n- Rule 9: keep functions under 50 lines\n- Rule 10: keep functions under 50 lines\n- Rule 11: keep functions under 50 lines",
+    "# Rules v5\n\n- Rule 1: keep functions under 50 lines\n- Rule 2: keep functions under 50 lines\n- Rule 3: keep functions under 50 lines\n- Rule 4: keep functions under 50 lines\n- Rule 5: keep functions under 50 lines\n- Rule 6: keep functions under 50 lines\n- Rule 7: keep functions under 50 lines\n- Rule 8: keep functions under 50 lines\n- Rule 9: keep functions under 50 lines\n- Rule 10: keep functions under 50 lines\n- Rule 11: keep functions under 50 lines\n- Rule 12: keep functions under 50 lines\n- Rule 13: keep functions under 50 lines\n- Rule 14: keep functions under 50 lines",
+    "# Rules v6\n\n- Rule 1: keep functions under 50 lines\n- Rule 2: keep functions under 50 lines\n- Rule 3: keep functions under 50 lines\n- Rule 4: keep functions under 50 lines\n- Rule 5: keep functions under 50 lines\n- Rule 6: keep functions under 50 lines\n- Rule 7: keep functions under 50 lines\n- Rule 8: keep functions under 50 lines\n- Rule 9: keep functions under 50 lines\n- Rule 10: keep functions under 50 lines\n- Rule 11: keep functions under 50 lines\n- Rule 12: keep functions under 50 lines\n- Rule 13: keep functions under 50 lines\n- Rule 14: keep functions under 50 lines\n- Rule 15: keep functions under 50 lines\n- Rule 16: keep functions under 50 lines\n- Rule 17: keep functions under 50 lines",
+    "# Rules v7\n\n- Rule 1: keep functions under 50 lines\n- Rule 2: keep functions under 50 lines\n- Rule 3: keep functions under 50 lines\n- Rule 4: keep functions under 50 lines\n- Rule 5: keep functions under 50 lines\n- Rule 6: keep functions under 50 lines\n- Rule 7: keep functions under 50 lines\n- Rule 8: keep functions under 50 lines\n- Rule 9: keep functions under 50 lines\n- Rule 10: keep functions under 50 lines\n- Rule 11: keep functions under 50 lines\n- Rule 12: keep functions under 50 lines\n- Rule 13: keep functions under 50 lines\n- Rule 14: keep functions under 50 lines\n- Rule 15: keep functions under 50 lines\n- Rule 16: keep functions under 50 lines\n- Rule 17: keep functions under 50 lines\n- Rule 18: keep functions under 50 lines\n- Rule 19: keep functions under 50 lines\n- Rule 20: keep functions under 50 lines",
+    "# Rules v8\n\n- Rule 1: keep functions under 50 lines\n- Rule 2: keep functions under 50 lines\n- Rule 3: keep functions under 50 lines\n- Rule 4: keep functions under 50 lines\n- Rule 5: keep functions under 50 lines\n- Rule 6: keep functions under 50 lines\n- Rule 7: keep functions under 50 lines\n- Rule 8: keep functions under 50 lines\n- Rule 9: keep functions under 50 lines\n- Rule 10: keep functions under 50 lines\n- Rule 11: keep functions under 50 lines\n- Rule 12: keep functions under 50 lines\n- Rule 13: keep functions under 50 lines\n- Rule 14: keep functions under 50 lines\n- Rule 15: keep functions under 50 lines\n- Rule 16: keep functions under 50 lines\n- Rule 17: keep functions under 50 lines\n- Rule 18: keep functions under 50 lines\n- Rule 19: keep functions under 50 lines\n- Rule 20: keep functions under 50 lines\n- Rule 21: keep functions under 50 lines\n- Rule 22: keep functions under 50 lines\n- Rule 23: keep functions under 50 lines"
+   ],
+   "readers": {
+    "rule": "agents"
+   },
+   "star": true
+  },
+  {
+   "key": "cv-long",
+   "title": "A canvas with a very long body",
+   "versions": [
+    "# Long\n\n## Section 1\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 2\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 3\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 4\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 5\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 6\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 7\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 8\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 9\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 10\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 11\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 12\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 13\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 14\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 15\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 16\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 17\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 18\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 19\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 20\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 21\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 22\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 23\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 24\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 25\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 26\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 27\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 28\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. \n\n## Section 29\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. "
+   ]
+  },
+  {
+   "key": "cv-rtl",
+   "title": "ملاحظات الاجتماع",
+   "versions": [
+    "## ملاحظات\n\n- النقطة الأولى\n- النقطة الثانية\n\nEnglish line inside RTL text."
+   ]
+  },
+  {
+   "key": "cv-draft",
+   "title": "Unpublished edits waiting",
+   "versions": [
+    "First version."
+   ],
+   "draft": "First version, with edits not published yet."
+  },
+  {
+   "key": "cv-files",
+   "title": "Moodboard",
+   "versions": [
+    "Pictures for the new look."
+   ],
+   "files": [
+    "mood-1-800x800.png",
+    "mood-2-800x800.png",
+    "mood-3-800x800.png",
+    "mood-4-800x800.png",
+    "mood-5-800x800.png",
+    "mood-6-800x800.png",
+    "mood-7-800x800.png",
+    "mood-8-800x800.png"
+   ]
+  }
+ ],
+ "access_requests": [
+  {
+   "session": "s1",
+   "artifact": "up-pdf",
+   "reason": "Need the leave policy for the HR bot."
+  },
+  {
+   "session": "s3",
+   "artifact": "cv-long",
+   "reason": "Background for the spec."
+  },
+  {
+   "session": "s5",
+   "artifact": "long",
+   "reason": "Same drift in infra?"
+  },
+  {
+   "session": "s7",
+   "artifact": "bulk-1",
+   "reason": "Comparing with last night."
+  },
+  {
+   "session": "s9",
+   "artifact": "up-csv",
+   "reason": "Customer counts for the dashboard."
+  },
+  {
+   "session": "s2",
+   "artifact": "q-open-1",
+   "reason": "Want the copy decision."
+  },
+  {
+   "session": "s4",
+   "artifact": "up-img",
+   "reason": "Denied one.",
+   "decision": "deny"
+  }
+ ],
+ "grants": [
+  {
+   "artifact": "up-vid",
+   "session": "s4"
+  },
+  {
+   "artifact": "cv-rules",
+   "machine": "pi"
+  }
+ ],
+ "mutes": [
+  {
+   "machine": "pi"
+  },
+  {
+   "session": "s8"
+  }
+ ],
+ "devices": [
+  {
+   "name": "Pixel 9"
+  },
+  {
+   "name": "iPhone 16"
+  },
+  {
+   "name": "Chrome on vm0"
+  }
+ ],
+ "device_requests": [
+  "Pixel 7 (Chrome)",
+  "Galaxy Tab S9",
+  "Safari on Mai’s MacBook"
+ ],
+ "test_notifications": 5
+}

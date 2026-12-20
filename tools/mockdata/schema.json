@@ -1,0 +1,367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cadenza.dev/schemas/mockdata-world.json",
+  "title": "Cadenza mock world",
+  "description": "Everything a mock Cadenza server holds: its owner and members, paired machines and agent sessions, what the agents posted and what the owner did with it. tools/mockdata seeds a world into a running server through the real API and CLI. Keys (a1, s3, vm0...) are names inside the world; other entries point at them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "description", "server", "owner"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "description": { "type": "string", "description": "What the world is for: which screens and states it fills." },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["local", "public"], "description": "The mode the server ends in. Members need public." },
+        "access_level": { "type": "integer", "minimum": 1, "maximum": 4, "description": "What agents read without asking: 1 own work, 2 same machine (default), 3 all agents, 4 everything." },
+        "retention_days": { "enum": [0, 30, 90], "description": "How long archived artifacts are kept; 0 keeps them." },
+        "notifications": {
+          "type": "object",
+          "description": "Which kinds notify, private titles and quiet hours (spec.NotificationSettings).",
+          "additionalProperties": false,
+          "properties": {
+            "question": { "type": "boolean" },
+            "review": { "type": "boolean" },
+            "request": { "type": "boolean" },
+            "publish": { "type": "boolean" },
+            "private_titles": { "type": "boolean" },
+            "quiet": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "on": { "type": "boolean" },
+                "start": { "type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$" },
+                "end": { "type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$" },
+                "tz": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "handle"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "handle": { "$ref": "#/$defs/handle" }
+      }
+    },
+    "members": {
+      "type": "array",
+      "description": "Other accounts (Public mode). They sign up with an emailed code, which needs the seeder's mail sink (mockdata serve).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "name", "handle", "email"],
+        "properties": {
+          "key": { "$ref": "#/$defs/key" },
+          "name": { "type": "string", "minLength": 1 },
+          "handle": { "$ref": "#/$defs/handle" },
+          "email": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+$" },
+          "role": { "enum": ["member", "admin"] },
+          "suspended": { "type": "boolean" }
+        }
+      }
+    },
+    "invites": {
+      "type": "array",
+      "description": "Invites nobody has used yet (Public mode).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["email"],
+        "properties": {
+          "email": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+$" },
+          "role": { "enum": ["member", "admin"] }
+        }
+      }
+    },
+    "machines": {
+      "type": "array",
+      "description": "Computers paired with the real `cadenza login` flow.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "name"],
+        "properties": {
+          "key": { "$ref": "#/$defs/key" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 64 }
+        }
+      }
+    },
+    "sessions": {
+      "type": "array",
+      "description": "Agent sessions. Each posts from a checkout of its repository on its machine.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "machine", "agent", "repo"],
+        "properties": {
+          "key": { "$ref": "#/$defs/key" },
+          "machine": { "$ref": "#/$defs/key" },
+          "agent": { "enum": ["claude-code", "codex", "gemini", "hermes", "other"] },
+          "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", "description": "owner/name on GitHub" },
+          "dir": { "type": "string", "description": "Folder under the machine's home; default code/<name>." },
+          "revoked": { "type": "boolean", "description": "The owner revoked the session's key after it posted." }
+        }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "description": "Agents' work, posted oldest first, so the last one is at the top of the library.",
+      "items": { "$ref": "#/$defs/artifact" }
+    },
+    "uploads": {
+      "type": "array",
+      "description": "The owner's uploaded files. Each file name picks a generated file by its extension (see files).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "files"],
+        "properties": {
+          "key": { "$ref": "#/$defs/key" },
+          "title": { "type": "string" },
+          "files": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/file" } },
+          "readers": { "$ref": "#/$defs/readers" },
+          "star": { "type": "boolean" },
+          "archived": { "type": "boolean" },
+          "unpublished": { "type": "boolean", "description": "Taken back: agents see nothing of it." }
+        }
+      }
+    },
+    "canvases": {
+      "type": "array",
+      "description": "The owner's Markdown canvases. Each body is a published version; files are attached to every version.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "title", "versions"],
+        "properties": {
+          "key": { "$ref": "#/$defs/key" },
+          "title": { "type": "string", "minLength": 1 },
+          "versions": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "files": { "type": "array", "items": { "$ref": "#/$defs/file" } },
+          "draft": { "type": "string", "description": "Unpublished changes on top of the last version." },
+          "readers": { "$ref": "#/$defs/readers" },
+          "star": { "type": "boolean" }
+        }
+      }
+    },
+    "access_requests": {
+      "type": "array",
+      "description": "An agent asks to read something outside the access level (`cadenza open --reason`).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "artifact", "reason"],
+        "properties": {
+          "session": { "$ref": "#/$defs/key" },
+          "artifact": { "$ref": "#/$defs/key" },
+          "reason": { "type": "string" },
+          "decision": { "enum": ["allow", "allow-session", "deny", "deny-mute-session", "deny-mute-machine"] }
+        }
+      }
+    },
+    "grants": {
+      "type": "array",
+      "description": "Read access given beyond the level, to one session or one machine.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["artifact"],
+        "properties": {
+          "artifact": { "$ref": "#/$defs/key" },
+          "session": { "$ref": "#/$defs/key" },
+          "machine": { "$ref": "#/$defs/key" }
+        },
+        "oneOf": [{ "required": ["session"] }, { "required": ["machine"] }]
+      }
+    },
+    "mutes": {
+      "type": "array",
+      "description": "Sessions or machines whose access requests are refused.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": { "$ref": "#/$defs/key" },
+          "machine": { "$ref": "#/$defs/key" }
+        },
+        "oneOf": [{ "required": ["session"] }, { "required": ["machine"] }]
+      }
+    },
+    "share_hosts": {
+      "type": "array",
+      "description": "Servers copies are published to. self: this same server, with a host key made on it (needs CADENZA_SHARE_HOSTS_LOOPBACK=1 on a loopback address; mockdata serve sets it).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "name", "self"],
+        "properties": {
+          "key": { "$ref": "#/$defs/key" },
+          "name": { "type": "string", "minLength": 1 },
+          "self": { "const": true },
+          "agents_publish": { "type": "boolean" }
+        }
+      }
+    },
+    "copies": {
+      "type": "array",
+      "description": "Frozen copies the owner sent: public on a share host, or to a person (@handle or email).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["artifact"],
+        "properties": {
+          "artifact": { "$ref": "#/$defs/key" },
+          "host": { "$ref": "#/$defs/key" },
+          "to": { "type": "string", "pattern": "^(@[a-z0-9_-]+|[^@\\s]+@[^@\\s]+)$" },
+          "sync": { "type": "boolean" }
+        },
+        "oneOf": [{ "required": ["host"] }, { "required": ["to"] }]
+      }
+    },
+    "agent_shares": {
+      "type": "array",
+      "description": "An agent publishes or sends (`cadenza share`). Anything but its own work on a host that lets agents publish waits for the owner: a publish request.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "artifact"],
+        "properties": {
+          "session": { "$ref": "#/$defs/key" },
+          "artifact": { "$ref": "#/$defs/key" },
+          "host": { "type": "string", "description": "The share host's name." },
+          "to_person": { "type": "string" }
+        },
+        "oneOf": [{ "required": ["host"] }, { "required": ["to_person"] }]
+      }
+    },
+    "received": {
+      "type": "array",
+      "description": "Canvases members send to the owner: Shared with you, or a share request until decided.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "title", "body"],
+        "properties": {
+          "from": { "$ref": "#/$defs/key" },
+          "title": { "type": "string", "minLength": 1 },
+          "body": { "type": "string" },
+          "decision": { "enum": ["once", "always", "decline", "block"] }
+        }
+      }
+    },
+    "reports": {
+      "type": "array",
+      "description": "Someone reports a public copy (the artifact needs a copy on a share host): the admin's Reports.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["artifact", "reason", "name", "email", "details"],
+        "properties": {
+          "artifact": { "$ref": "#/$defs/key" },
+          "reason": { "enum": ["copyright", "malware", "phishing", "illegal", "harassment", "other"] },
+          "name": { "type": "string" },
+          "email": { "type": "string" },
+          "details": { "type": "string" }
+        }
+      }
+    },
+    "devices": {
+      "type": "array",
+      "description": "Devices registered for notifications (web push that can't be delivered: the log shows each try).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": { "name": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "device_requests": {
+      "type": "array",
+      "description": "Phones and browsers asking to connect, waiting for approval (Local mode).",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "test_notifications": { "type": "integer", "minimum": 0, "maximum": 20 }
+  },
+  "$defs": {
+    "key": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+    "handle": { "type": "string", "pattern": "^[a-z0-9_-]{2,32}$" },
+    "file": {
+      "type": "string",
+      "description": "A file the seeder generates, by extension: png/jpg (a gradient image; name-WxH.png sets the size), pdf (name-Np.pdf sets pages), csv, docx, xlsx, zip, html (a small page), mp4 (a 1 s clip), txt, md, json, log.",
+      "pattern": "^[^/\\\\]+\\.(png|jpg|pdf|csv|docx|xlsx|zip|html|mp4|txt|md|json|log)$"
+    },
+    "readers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule"],
+      "properties": {
+        "rule": { "enum": ["follow", "owner", "machine", "agents"] },
+        "machine": { "$ref": "#/$defs/key" },
+        "hidden": { "type": "boolean", "description": "Agents don't see it listed." }
+      },
+      "if": { "properties": { "rule": { "const": "machine" } } },
+      "then": { "required": ["machine"] }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "session", "title", "rounds"],
+      "properties": {
+        "key": { "$ref": "#/$defs/key" },
+        "session": { "$ref": "#/$defs/key" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "{n} is the copy's number when repeat is set; the server allows 200 characters." },
+        "template": {
+          "enum": ["bug-fix", "code-change", "data-report", "design-review", "experiment", "feature-demo", "incident", "options", "perf-compare", "plan", "progress", "release-notes", "research", "test-report", "ui-change"],
+          "description": "A built-in template. Omitted: each round posts its files."
+        },
+        "rounds": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/round" } },
+        "ask": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text"],
+          "properties": {
+            "text": { "type": "string", "minLength": 1 },
+            "choices": { "type": "array", "items": { "type": "string" } },
+            "waiting": { "type": "boolean" },
+            "answer": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": { "choice": { "type": "string" }, "text": { "type": "string" } }
+            }
+          }
+        },
+        "review": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": { "type": "string" },
+            "verdict": { "enum": ["approve", "request_changes"] },
+            "note": { "type": "string" }
+          }
+        },
+        "state": { "enum": ["working", "done", "approved", "archived"] },
+        "star": { "type": "boolean" },
+        "read": { "type": "boolean", "description": "The owner opened it: not unread." },
+        "repeat": { "type": "integer", "minimum": 1, "maximum": 500 },
+        "comments": { "type": "array", "description": "The owner's comments on the latest round.", "items": { "type": "string" } }
+      }
+    },
+    "round": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "data": { "type": "object", "description": "The template's slots. {\"file\": \"x.png\"} is a generated file. Omitted: the template's example." },
+        "summary": { "type": "string", "maxLength": 4000 },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/file" } },
+        "note": { "type": "string", "description": "The owner's note on this round." }
+      }
+    }
+  }
+}

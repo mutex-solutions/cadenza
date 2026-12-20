@@ -21,6 +21,7 @@ the rules every change follows in [CONVENTIONS.md](CONVENTIONS.md), the full gui
 | `internal/cli` | The agent CLI; it reaches the server only over HTTP |
 | `internal/testkit`, `internal/e2e`, `internal/bench`, `internal/devtools` | Test wiring, whole-system tests, benchmarks, repository checks |
 | `client/` | The web app, the Android app and their shared packages |
+| `tools/mockdata` | Mock worlds (`schema.json`, `worlds/`) and the seeder that fills a server for UI work: `go run ./tools/mockdata serve` |
 | `docs/` | The generated reference the docs site fetches, maintainer notes and stubs; the user docs live on the company site (CONTRIBUTING.md "Docs") |
 
 ## Commands

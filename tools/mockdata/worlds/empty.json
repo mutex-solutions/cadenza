@@ -1,0 +1,12 @@
+{
+  "$schema": "../schema.json",
+  "name": "empty",
+  "description": "A fresh server: the owner is set up and nothing else. Every empty state.",
+  "server": {
+    "mode": "local"
+  },
+  "owner": {
+    "name": "Long",
+    "handle": "long"
+  }
+}
