@@ -100,6 +100,11 @@ jobs:
         run: go run ./cmd/cadenza-check size
       - name: Baselines only shrink
         run: go run ./cmd/cadenza-check baselines -against origin/main
+      # shellcheck comes with the ubuntu runner.
+      - name: Installers
+        run: |
+          shellcheck install.sh install-server.sh scripts/test-install-server.sh deploy/compose/up.sh
+          sh scripts/test-install-server.sh
       # Dependencies change only with Go or web code.
       - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
