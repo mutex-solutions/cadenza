@@ -53,7 +53,7 @@ func TestPerformanceBudgets(t *testing.T) {
 			RetryID: fmt.Sprintf("long-%d", i), Attachments: []spec.Attachment{{File: &page}}}, nil)
 		if i%10 == 0 {
 			var q spec.AskOutput
-			agentCall(t, s, key, "POST", "/api/v1/questions", spec.AskInput{ThreadID: long.ThreadID, Text: "Which?", Choices: []string{"a", "b"},
+			agentCall(t, s, key, "POST", "/api/v1/questions", spec.AskInput{Why: "test reason", IfYes: "go on", IfNo: "stop", ThreadID: long.ThreadID, Text: "Which?", Choices: []string{"a", "b"},
 				RetryID: fmt.Sprintf("q-%d", i)}, &q)
 			s.api("POST", "/api/v1/questions/"+q.QuestionID+"/answer", spec.AnswerInput{Choice: "a"}, nil)
 		}

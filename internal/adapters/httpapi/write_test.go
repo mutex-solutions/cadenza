@@ -17,7 +17,7 @@ func writes(g *guarded) map[string]func(t *testing.T) int {
 			return c
 		},
 		"ask --replaces": func(t *testing.T) int {
-			c, _ := g.call(t, "POST", "/api/v1/questions", g.intruder, spec.AskInput{Text: "x", Replaces: g.question, RetryID: "qr"}, nil)
+			c, _ := g.call(t, "POST", "/api/v1/questions", g.intruder, spec.AskInput{Why: "test reason", IfYes: "go on", IfNo: "stop", Text: "x", Replaces: g.question, RetryID: "qr"}, nil)
 			return c
 		},
 		"done": func(t *testing.T) int {

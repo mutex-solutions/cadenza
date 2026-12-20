@@ -44,8 +44,8 @@ func TestListIncludesBuiltinsAndCustom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Templates) != len(template.Builtins()) || len(list.Templates) != 15 {
-		t.Fatalf("want 15 built-ins, got %d", len(list.Templates))
+	if len(list.Templates) != len(template.Builtins()) || len(list.Templates) != 17 {
+		t.Fatalf("want 17 built-ins, got %d", len(list.Templates))
 	}
 	if _, err := s.Make(ctx, "o_1", catalogdomain.SourceAgent, json.RawMessage(custom)); err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestListIncludesBuiltinsAndCustom(t *testing.T) {
 		t.Fatalf("custom template missing from list: %+v", last)
 	}
 	other, _ := s.List(ctx, "o_2")
-	if len(other.Templates) != 15 {
+	if len(other.Templates) != 17 {
 		t.Fatal("custom templates belong to their owner")
 	}
 }

@@ -176,7 +176,7 @@ func TestInboxAcknowledgesNewVersions(t *testing.T) {
 func TestAskReview(t *testing.T) {
 	f := newFakeAPI(t)
 	f.answer("POST /api/v1/questions", spec.AskOutput{QuestionID: "q_1", ThreadID: "t_1"})
-	if r := f.run("", "ask", "Ship it?", "--review"); r.code != 0 || !strings.Contains(r.out.String(), "cadenza wait q_1") {
+	if r := f.run("", "ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship it?", "--review"); r.code != 0 || !strings.Contains(r.out.String(), "cadenza wait q_1") {
 		t.Fatalf("ask: %d %s", r.code, r.out.String())
 	}
 	var in spec.AskInput

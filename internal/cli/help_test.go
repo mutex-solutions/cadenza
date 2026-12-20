@@ -65,7 +65,7 @@ func TestCommandHelpNeverChangesDisk(t *testing.T) {
 
 func TestAskHelpIsPerCommand(t *testing.T) {
 	a, stdout, stderr, _ := newHelpApp(t)
-	if code := a.Run([]string{"ask", "--help"}); code != 0 {
+	if code := a.Run([]string{"ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "--help"}); code != 0 {
 		t.Fatalf("ask --help: exit %d, stderr %s", code, stderr.String())
 	}
 	if stderr.Len() != 0 {
@@ -74,7 +74,7 @@ func TestAskHelpIsPerCommand(t *testing.T) {
 	out := stdout.String()
 	for _, want := range []string{
 		"cadenza ask", "Usage:", "--choice VALUE", "Example:",
-		`ask "Keep the promo field visible?"`, "Exit codes:", "0  done",
+		`ask "Delete tests/legacy.test.js?"`, "Exit codes:", "0  done",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("ask help lacks %q:\n%s", want, out)

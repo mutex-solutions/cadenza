@@ -80,9 +80,15 @@ func TestShowCreatesThreadAndIsIdempotent(t *testing.T) {
 func TestShowContinuesLatestThreadAndHonoursNew(t *testing.T) {
 	f := setup(t)
 	first, _ := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Task A", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})
-	second, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Round 2", RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}})
+	// The same title continues the session's latest artifact (round 1 #15)…
+	second, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "task a", RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}})
 	if err != nil || second.ThreadID != first.ThreadID {
 		t.Fatalf("second post should continue the thread: %+v %v", second, err)
+	}
+	// …and a different one starts a new artifact.
+	other, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Stock report", RetryID: "r2b", Attachments: []library.AttachmentInput{f.uiChange(t)}})
+	if err != nil || other.ThreadID == first.ThreadID {
+		t.Fatalf("unrelated work should be a new artifact: %+v %v", other, err)
 	}
 	third, _ := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Task B", NewThread: true, RetryID: "r3", Attachments: []library.AttachmentInput{f.uiChange(t)}})
 	if third.ThreadID == first.ThreadID {
@@ -337,7 +343,7 @@ func TestVerdictsCommentsAndAgentReply(t *testing.T) {
 	if err := f.Library.AgentReply(ctx, f.a, c.ReplyID, ""); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("empty agent reply accepted")
 	}
-	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Round 2", RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
+	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "x", RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}}); err != nil {
 		t.Fatal(err)
 	}
 	v, _ = f.Library.ThreadView(ctx, f.owner, show.ThreadID)

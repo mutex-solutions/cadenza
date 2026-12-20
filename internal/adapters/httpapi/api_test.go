@@ -321,7 +321,7 @@ func TestShowAskWaitAnswerFlow(t *testing.T) {
 	h.mustCall(t, "POST", "/api/v1/posts", sk, spec.ShowInput{Title: "Checkout redesign", RetryID: "r1",
 		Attachments: []spec.Attachment{{Template: "ui-change", Data: data}}}, &show)
 	var ask spec.AskOutput
-	h.mustCall(t, "POST", "/api/v1/questions", sk, spec.AskInput{PostID: show.PostID, Text: "Keep promo visible?", Choices: []string{"yes", "no"}, Waiting: true, RetryID: "q1"}, &ask)
+	h.mustCall(t, "POST", "/api/v1/questions", sk, spec.AskInput{Why: "test reason", IfYes: "go on", IfNo: "stop", PostID: show.PostID, Text: "Keep promo visible?", Choices: []string{"yes", "no"}, Waiting: true, RetryID: "q1"}, &ask)
 
 	var immediate spec.WaitOutput
 	h.mustCall(t, "GET", "/api/v1/questions/"+ask.QuestionID+"/wait?timeout=0", sk, nil, &immediate)
@@ -392,7 +392,7 @@ func TestWaitTimesOut(t *testing.T) {
 	mk := h.Machine(t, "vm-03")
 	sk, _ := h.Session(t, mk, "s1")
 	var ask spec.AskOutput
-	h.mustCall(t, "POST", "/api/v1/questions", sk, spec.AskInput{Title: "T", Text: "q?", RetryID: "q1"}, &ask)
+	h.mustCall(t, "POST", "/api/v1/questions", sk, spec.AskInput{Why: "test reason", IfYes: "go on", IfNo: "stop", Title: "T", Text: "q?", RetryID: "q1"}, &ask)
 	start := time.Now()
 	var w spec.WaitOutput
 	h.mustCall(t, "GET", "/api/v1/questions/"+ask.QuestionID+"/wait?timeout=1", sk, nil, &w)
@@ -444,7 +444,7 @@ func TestEventsCatchUpAndStream(t *testing.T) {
 		}
 	}
 	waitFor("event: ready")
-	h.mustCall(t, "POST", "/api/v1/questions", sk, spec.AskInput{Title: "T", Text: "q?", RetryID: "q1"}, nil)
+	h.mustCall(t, "POST", "/api/v1/questions", sk, spec.AskInput{Why: "test reason", IfYes: "go on", IfNo: "stop", Title: "T", Text: "q?", RetryID: "q1"}, nil)
 	waitFor("event: change")
 	data := waitFor("data: ")
 	var ev spec.Event
@@ -467,7 +467,7 @@ func TestStreamResumeOpensWithoutNewEvents(t *testing.T) {
 	_, owner := h.Owner(t)
 	mk := h.Machine(t, "vm-03")
 	sk, _ := h.Session(t, mk, "s1")
-	h.mustCall(t, "POST", "/api/v1/questions", sk, spec.AskInput{Title: "T", Text: "q?", RetryID: "q1"}, nil)
+	h.mustCall(t, "POST", "/api/v1/questions", sk, spec.AskInput{Why: "test reason", IfYes: "go on", IfNo: "stop", Title: "T", Text: "q?", RetryID: "q1"}, nil)
 	var list spec.EventList
 	h.mustCall(t, "GET", "/api/v1/events?after=0", owner, nil, &list)
 	if list.Last == 0 {

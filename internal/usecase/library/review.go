@@ -186,3 +186,16 @@ func orTakenBack(err error, id string) error {
 	}
 	return err
 }
+
+// isLatestPost reports whether postID is the artifact's newest version; a
+// question about no post counts as the latest.
+func (s *Service) isLatestPost(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, postID string) (bool, error) {
+	if postID == "" {
+		return true, nil
+	}
+	p, err := r.GetPost(ctx, owner, postID)
+	if err != nil {
+		return false, err
+	}
+	return p.Seq == t.NextSeq-1, nil
+}

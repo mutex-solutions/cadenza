@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -93,7 +94,11 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID)}
 	var asked *Question
 	if pl.question != nil {
-		q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: pl.question.Text, choices: pl.question.Choices,
+		text := pl.question.Text
+		if pl.question.NameVersion {
+			text = ReviewQuestionFor(pl.in.Title, post.Seq)
+		}
+		q, err := s.newQuestion(ctx, r, rec, a, t, questionSpec{postID: post.ID, text: text, choices: pl.question.Choices,
 			waiting: true, review: pl.question.Review, notify: pl.in.Notify, retryID: "post:" + pl.in.RetryID, at: now})
 		if err != nil {
 			return ShowOutput{}, err
@@ -194,7 +199,7 @@ func (c *checked) withReview(asked bool) error {
 		}
 		return nil
 	}
-	c.question = &TemplateQuestion{Text: ReviewQuestion, Review: true}
+	c.question = &TemplateQuestion{Text: ReviewQuestion, Review: true, NameVersion: true}
 	return nil
 }
 
@@ -284,6 +289,10 @@ func previewRef(f media.FileRef) media.FileRef {
 type target struct {
 	id       string
 	forceNew bool
+	// anyLatest continues the session's latest open thread whatever its
+	// title: a question about it asked without context from inside the
+	// server (agents always name the artifact or post a decision).
+	anyLatest bool
 	title    string // for a new thread
 	gate     *gate
 }
@@ -309,11 +318,14 @@ func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target)
 		return t, false, nil
 	case tg.forceNew:
 	default:
+		// New work is a new artifact unless it is the next version of the
+		// session's latest open one: the same title (round 1 #15). Agents
+		// name the artifact with --artifact to revise anything else.
 		t, err := latestOpenForUpdate(ctx, r, a)
-		if err == nil {
+		if err == nil && (tg.anyLatest || sameTitle(t.Title, tg.title)) {
 			return t, false, nil
 		}
-		if !kernel.Is(err, kernel.KindNotFound) {
+		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 			return nil, false, err
 		}
 	}
@@ -432,4 +444,9 @@ func clipRunes(s string, limit int) string {
 		n++
 	}
 	return s
+}
+
+// sameTitle compares titles as people read them: case and outer space ignored.
+func sameTitle(a, b string) bool {
+	return a != "" && strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
 }

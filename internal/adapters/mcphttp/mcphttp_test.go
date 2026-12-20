@@ -93,7 +93,7 @@ func TestCloudAgentFlow(t *testing.T) {
 	if again != out {
 		t.Fatal("an identical show must not duplicate")
 	}
-	out, _ = call(t, cs, "ask", map[string]any{"text": "Ship it?", "choices": []string{"yes", "no"}})
+	out, _ = call(t, cs, "ask", map[string]any{"why": "test reason", "if_yes": "go on", "if_no": "stop", "text": "Ship it?", "choices": []string{"yes", "no"}})
 	if !strings.Contains(out, `"question":"q_`) {
 		t.Fatalf("ask: %s", out)
 	}
@@ -149,7 +149,7 @@ func TestCloudAgentRedactsText(t *testing.T) {
 	if isErr {
 		t.Fatalf("post: %s", out)
 	}
-	out, isErr = call(t, cs, "ask", map[string]any{"text": "Ask " + secret, "choices": []string{"choice " + secret},
+	out, isErr = call(t, cs, "ask", map[string]any{"why": "test reason", "if_yes": "go on", "if_no": "stop", "text": "Ask " + secret, "choices": []string{"choice " + secret},
 		"title": "Ask title " + secret, "notify_title": "notify " + secret})
 	if isErr || !strings.Contains(out, `"question":"q_`) {
 		t.Fatalf("ask: %s", out)
@@ -178,7 +178,7 @@ func TestCloudAgentAskRetryOnlyWhileOpen(t *testing.T) {
 	e, srv, sk := setup(t)
 	cs := connect(t, srv.URL, sk)
 	qid := regexp.MustCompile(`q_[a-z2-7]+`)
-	args := map[string]any{"text": "Ship it?"}
+	args := map[string]any{"why": "test reason", "if_yes": "go on", "if_no": "stop", "text": "Ship it?"}
 	out, _ := call(t, cs, "ask", args)
 	first := qid.FindString(out)
 	if first == "" {
@@ -226,7 +226,7 @@ func TestRefusesNUL(t *testing.T) {
 func TestWaitWakesOnTheAnswer(t *testing.T) {
 	e, srv, sk := setup(t)
 	cs := connect(t, srv.URL, sk)
-	out, _ := call(t, cs, "ask", map[string]any{"text": "Ship it?", "choices": []string{"yes", "no"}})
+	out, _ := call(t, cs, "ask", map[string]any{"why": "test reason", "if_yes": "go on", "if_no": "stop", "text": "Ship it?", "choices": []string{"yes", "no"}})
 	qid := regexp.MustCompile(`q_[a-z2-7]+`).FindString(out)
 	owner, _ := e.Owner(t)
 	done := make(chan string, 1)

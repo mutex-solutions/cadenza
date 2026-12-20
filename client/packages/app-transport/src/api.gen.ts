@@ -213,6 +213,12 @@ export interface AskInput {
   title?: string;
   /** ask your human to approve; they answer approve or request changes */
   review?: boolean;
+  /** why you ask: the reason and facts that matter; required without post_id */
+  why?: string;
+  /** what you do if your human approves or says yes */
+  if_yes?: string;
+  /** what you do if your human asks for changes or says no */
+  if_no?: string;
 }
 
 export interface AskOutput {

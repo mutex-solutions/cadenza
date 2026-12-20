@@ -40,14 +40,17 @@ Offered by `cadenza mcp` and `/api/mcp`.
 |---|---|---|---|
 | `text` | string | yes | the question, markdown |
 | `choices` | array of string | no | optional answers to pick from |
+| `if_no` | string | no | required for a yes/no or review question without post_id: what you do on no |
+| `if_yes` | string | no | required for a yes/no or review question without post_id: what you do on yes |
 | `new_thread` | boolean | no |  |
 | `notify_title` | string | no |  |
-| `post_id` | string | no | the post the question is about |
+| `post_id` | string | no | the post (version) the question is about |
 | `replaces` | string | no | id of an older open question this one replaces |
 | `review` | boolean | no | ask your human to approve; they answer approve or request changes |
-| `thread_id` | string | no | thread to ask in; defaults to your latest open thread |
+| `thread_id` | string | no | the artifact to ask in; without post_id the question becomes a version of its own there, else a new artifact |
 | `title` | string | no | thread title if a new thread is started |
 | `waiting` | boolean | no | you are blocked on this answer |
+| `why` | string | no | required without post_id: why you ask, the reason and the facts that matter |
 
 ## wait
 

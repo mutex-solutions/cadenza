@@ -78,6 +78,8 @@ var GlobalFlags = []Flag{
 	{Name: "session", Value: true},
 	{Name: "agent-name", Value: true},
 	{Name: "server", Value: true},
+	{Name: "json"},
+	{Name: "help"},
 }
 
 func valued(names ...string) []Flag {
@@ -108,14 +110,15 @@ func flags(groups ...[]Flag) []Flag {
 // the guide lists them.
 var Commands = []Command{
 	{Name: "post", Agent: true,
-		Usage:   "post [files…] --title T [--template NAME --data JSON|@file]",
+		Usage:   "post [files…] --title T [--template NAME --data JSON|@file] [--artifact ID]",
 		Example: `post --title "Checkout redesign" --template ui-change --data '{"summary": "…", "after": {"file": "./after.png"}}'`,
-		Flags:   flags(valued("title", "summary", "template", "data", "thread", "notify-title", "retry-id"), switches("new", "review"))},
+		Flags: flags(valued("title", "summary", "template", "data", "artifact", "notify-title", "retry-id"), switches("new", "review"),
+			[]Flag{{Name: "thread", Value: true, RenamedTo: "artifact"}})},
 	{Name: "ask", Agent: true,
-		Usage:   `ask "question" [--choice A]… [--waiting] [--about POST] [--review]`,
-		Example: `ask "Keep the promo field visible?" --choice yes --choice no --waiting --about p_123`,
-		Flags: flags(valued("choice", "about", "thread", "title", "replaces", "notify-title", "retry-id"), switches("waiting", "new", "review"),
-			[]Flag{{Name: "post", Value: true, RenamedTo: "about"}, {Name: "text", Value: true, RenamedTo: "the question as the first argument"}})},
+		Usage:   `ask "question" [--choice A]… [--about POST | --why W --if-yes Y --if-no N [--artifact ID]] [--review]`,
+		Example: `ask "Delete tests/legacy.test.js?" --review --why "It tests code removed in v3 and fails every run" --if-yes "I delete it and rerun the suite" --if-no "I mark it skipped"`,
+		Flags: flags(valued("choice", "about", "artifact", "title", "replaces", "notify-title", "retry-id", "why", "if-yes", "if-no"), switches("waiting", "new", "review"),
+			[]Flag{{Name: "post", Value: true, RenamedTo: "about"}, {Name: "thread", Value: true, RenamedTo: "artifact"}, {Name: "text", Value: true, RenamedTo: "the question as the first argument"}})},
 	{Name: "wait", Agent: true,
 		Usage: "wait <question-id> [--timeout 10m]", Example: "wait q_123 --timeout 30m",
 		Flags: valued("timeout"),

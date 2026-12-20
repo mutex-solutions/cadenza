@@ -34,7 +34,7 @@ func TestPostReviewAsksForTheOwnersOK(t *testing.T) {
 		t.Fatal("a retry returns the same review")
 	}
 	v, _ := f.Library.ThreadView(ctx, f.owner, out.ThreadID)
-	if len(v.Questions) != 1 || !v.Questions[0].Review || v.Questions[0].PostID != out.PostID || !strings.Contains(v.Questions[0].TextHTML, library.ReviewQuestion) {
+	if len(v.Questions) != 1 || !v.Questions[0].Review || v.Questions[0].PostID != out.PostID || !strings.Contains(v.Questions[0].TextHTML, "Approve “Checkout” (version 1)?") {
 		t.Fatalf("the app gets a review card: %+v", v.Questions)
 	}
 	for _, wrong := range []library.AnswerInput{{Choice: "yes"}, {Text: "ok"}} {

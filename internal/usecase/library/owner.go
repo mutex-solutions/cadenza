@@ -107,9 +107,17 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 			return err
 		}
 		if q.Review {
-			// Your OK on a review is the thread's verdict too: Approved shows it.
-			if err := s.setVerdict(ctx, r, rec, t, in.Verdict, now); err != nil {
+			// Your OK on a review is the artifact's verdict too, when it is
+			// on the latest version: an answer covers only the version it
+			// was given on (round 1 #15), so an older one is only recorded.
+			latest, err := s.isLatestPost(ctx, r, owner, t, postID)
+			if err != nil {
 				return err
+			}
+			if latest {
+				if err := s.setVerdict(ctx, r, rec, t, in.Verdict, now); err != nil {
+					return err
+				}
 			}
 		}
 		rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: q.ThreadID, PostID: postID, QuestionID: q.ID,

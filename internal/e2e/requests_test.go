@@ -130,7 +130,7 @@ func TestRequestLimitAndHiddenEndToEnd(t *testing.T) {
 func TestTakeBackEndToEnd(t *testing.T) {
 	s := start(t)
 	s.mustCadenza("login", s.url)
-	q := s.mustCadenza("ask", "Use Postgres?", "--choice", "yes", "--choice", "no", "--title", "Storage")["question"].(string)
+	q := s.mustCadenza("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Use Postgres?", "--choice", "yes", "--choice", "no", "--title", "Storage")["question"].(string)
 	var ans spec.ReplyOutput
 	s.api("POST", "/api/v1/questions/"+q+"/answer", spec.AnswerInput{Choice: "yes"}, &ans)
 	s.api("POST", "/api/v1/replies/"+ans.ReplyID+"/take-back", nil, nil)
@@ -152,7 +152,7 @@ func TestTakeBackEndToEnd(t *testing.T) {
 func TestReviewEndToEnd(t *testing.T) {
 	s := start(t)
 	s.mustCadenza("login", s.url)
-	q := s.mustCadenza("ask", "Ship the new backoff?", "--review", "--title", "Backoff")["question"].(string)
+	q := s.mustCadenza("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship the new backoff?", "--review", "--title", "Backoff")["question"].(string)
 	var threads spec.ThreadList
 	s.api("GET", "/api/v1/threads", nil, &threads)
 	var view spec.ThreadView

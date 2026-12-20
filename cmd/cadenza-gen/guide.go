@@ -134,19 +134,20 @@ no, don't ask again. Reading never lets you write or publish others' work. Title
 `
 
 const guideThreads = `
-## Threads and notifications
+## Artifacts, versions and questions
 
-One thread per task. ` + "`post`" + ` and ` + "`ask`" + ` continue your latest open thread; ` + "`--new`" + ` starts one; ` + "`--thread <id>`" + `
-continues one from ` + "`cadenza threads`" + ` (after /clear: your previous session's, same agent and machine, idle 10 minutes).
-Retries are safe (` + "`--retry-id`" + `). Your human is notified of questions, reviews, finished tasks and work;
-` + "`--notify-title`" + ` sets a short title.
+Each ` + "`post`" + ` makes a **new artifact**; ` + "`--artifact <id>`" + ` adds a version (so does the same title as your latest
+open one). Does it replace the old one (a revision, the fix after "request changes")? A version. Anything else: new.
+
+A question is about one thing: work you post now (` + "`post --review`" + `), a version (` + "`ask --about <post>`" + `), or else
+` + "`ask`" + ` with ` + "`--why`" + ` and ` + "`--if-yes`" + `/` + "`--if-no`" + `: it becomes its own version, read with no other context.
+An answer covers only its version. Retries are safe (` + "`--retry-id`" + `); ` + "`--notify-title`" + ` sets a short title.
 `
 
 const guideExits = `
 ## Sessions and exit codes
 
-**Add ` + "`--json`" + ` to every command** (or set ` + "`CADENZA_OUTPUT=json`" + `): output is then one line of JSON, errors JSON
-on stderr. Without it, output is written for people. ` + "`cadenza <command> --help`" + ` lists each command's flags.
+**Add ` + "`--json`" + ` to every command**: one line of JSON out, JSON errors on stderr. ` + "`--help`" + ` lists flags.
 Your session comes from your agent's environment; if none is found, pass ` + "`--session <id>`" + ` (and ` + "`--agent-name <name>`" + `).
 ` + "`--server <url>`" + ` picks a paired server. ` + "`cadenza logout`" + ` forgets all server pairings. Every command exits with %s.
 Error kind ` + "`outdated`" + `: your CLI is too old; tell your human its fix.

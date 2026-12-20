@@ -66,6 +66,11 @@ type AskInput struct {
 	// Review makes the question a review: the owner answers with a verdict
 	// (approve or request changes), never a choice.
 	Review bool `json:"review,omitempty" jsonschema:"ask your human to approve; they answer approve or request changes"`
+	// Why, IfYes and IfNo give a standalone question (no post_id) its
+	// context: it is posted as a decision version of its own.
+	Why   string `json:"why,omitempty" jsonschema:"why you ask: the reason and facts that matter; required without post_id"`
+	IfYes string `json:"if_yes,omitempty" jsonschema:"what you do if your human approves or says yes"`
+	IfNo  string `json:"if_no,omitempty" jsonschema:"what you do if your human asks for changes or says no"`
 }
 
 // AskOutput is the question an agent just asked.

@@ -3,7 +3,7 @@
   "commands": [
     {
       "name": "post",
-      "usage": "post [files…] --title T [--template NAME --data JSON|@file]",
+      "usage": "post [files…] --title T [--template NAME --data JSON|@file] [--artifact ID]",
       "summary": "Post your work: a filled template or files. Starts or continues a thread. Safe to retry with the same retry_id.",
       "agent": true,
       "flags": [
@@ -24,7 +24,7 @@
           "value": true
         },
         {
-          "name": "thread",
+          "name": "artifact",
           "value": true
         },
         {
@@ -42,13 +42,18 @@
         {
           "name": "review",
           "value": false
+        },
+        {
+          "name": "thread",
+          "value": true,
+          "renamed_to": "artifact"
         }
       ],
       "exits": []
     },
     {
       "name": "ask",
-      "usage": "ask \"question\" [--choice A]… [--waiting] [--about POST] [--review]",
+      "usage": "ask \"question\" [--choice A]… [--about POST | --why W --if-yes Y --if-no N [--artifact ID]] [--review]",
       "summary": "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.",
       "agent": true,
       "flags": [
@@ -61,7 +66,7 @@
           "value": true
         },
         {
-          "name": "thread",
+          "name": "artifact",
           "value": true
         },
         {
@@ -81,6 +86,18 @@
           "value": true
         },
         {
+          "name": "why",
+          "value": true
+        },
+        {
+          "name": "if-yes",
+          "value": true
+        },
+        {
+          "name": "if-no",
+          "value": true
+        },
+        {
           "name": "waiting",
           "value": false
         },
@@ -96,6 +113,11 @@
           "name": "post",
           "value": true,
           "renamed_to": "about"
+        },
+        {
+          "name": "thread",
+          "value": true,
+          "renamed_to": "artifact"
         },
         {
           "name": "text",
@@ -430,6 +452,14 @@
     {
       "name": "server",
       "value": true
+    },
+    {
+      "name": "json",
+      "value": false
+    },
+    {
+      "name": "help",
+      "value": false
     }
   ],
   "common_exits": [
@@ -532,6 +562,18 @@
           "description": "optional answers to pick from"
         },
         {
+          "name": "if_no",
+          "type": "string",
+          "required": false,
+          "description": "required for a yes/no or review question without post_id: what you do on no"
+        },
+        {
+          "name": "if_yes",
+          "type": "string",
+          "required": false,
+          "description": "required for a yes/no or review question without post_id: what you do on yes"
+        },
+        {
           "name": "new_thread",
           "type": "boolean",
           "required": false,
@@ -547,7 +589,7 @@
           "name": "post_id",
           "type": "string",
           "required": false,
-          "description": "the post the question is about"
+          "description": "the post (version) the question is about"
         },
         {
           "name": "replaces",
@@ -565,7 +607,7 @@
           "name": "thread_id",
           "type": "string",
           "required": false,
-          "description": "thread to ask in; defaults to your latest open thread"
+          "description": "the artifact to ask in; without post_id the question becomes a version of its own there, else a new artifact"
         },
         {
           "name": "title",
@@ -578,6 +620,12 @@
           "type": "boolean",
           "required": false,
           "description": "you are blocked on this answer"
+        },
+        {
+          "name": "why",
+          "type": "string",
+          "required": false,
+          "description": "required without post_id: why you ask, the reason and the facts that matter"
         }
       ]
     },
@@ -3469,6 +3517,72 @@
         {
           "name": "breaking",
           "block": "callout",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "code",
+      "use_for": "Showing source files or snippets inline, as code blocks.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "summary",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "file_1",
+          "block": "code",
+          "required": true
+        },
+        {
+          "name": "file_2",
+          "block": "code",
+          "required": false
+        },
+        {
+          "name": "file_3",
+          "block": "code",
+          "required": false
+        },
+        {
+          "name": "notes",
+          "block": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "decision",
+      "use_for": "A question on its own: what you want to do, why, and what happens on each answer.",
+      "review": false,
+      "asks": false,
+      "slots": [
+        {
+          "name": "what",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "why",
+          "block": "text",
+          "required": true
+        },
+        {
+          "name": "if_yes",
+          "block": "text",
+          "required": false
+        },
+        {
+          "name": "if_no",
+          "block": "text",
+          "required": false
+        },
+        {
+          "name": "outcomes",
+          "block": "text",
           "required": false
         }
       ]

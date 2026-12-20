@@ -84,7 +84,7 @@ func TestAttachToAnswerOverHTTP(t *testing.T) {
 		t.Fatalf("level 2 does not cover it: %d", code)
 	}
 	var q spec.AskOutput
-	h.mustCall(t, "POST", "/api/v1/questions", agent, spec.AskInput{ThreadID: made[2], Text: "Colours?", RetryID: "q"}, &q)
+	h.mustCall(t, "POST", "/api/v1/questions", agent, spec.AskInput{Why: "test reason", IfYes: "go on", IfNo: "stop", ThreadID: made[2], Text: "Colours?", RetryID: "q"}, &q)
 	h.mustCall(t, "POST", "/api/v1/questions/"+q.QuestionID+"/answer", owner, spec.AnswerInput{Text: "See the guide",
 		Artifacts: []string{up.ArtifactID}}, nil)
 	if code, _ := h.call(t, "GET", "/api/v1/artifacts/"+up.ArtifactID, agent, nil, nil); code != http.StatusOK {

@@ -195,7 +195,7 @@ func TestServerOverrideUnknownServerGetsNoKeys(t *testing.T) {
 func TestDoubleDashAcceptsTextStartingWithDash(t *testing.T) {
 	f := newFakeAPI(t)
 	f.answer("POST /api/v1/questions", spec.AskOutput{QuestionID: "q_1", ThreadID: "t_1"})
-	r := f.run("", "ask", "--", "-5 is wrong", "--not-a-flag")
+	r := f.run("", "ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "--", "-5 is wrong", "--not-a-flag")
 	if r.code != 0 {
 		t.Fatalf("ask after --: exit %d %s", r.code, r.errOut.String())
 	}

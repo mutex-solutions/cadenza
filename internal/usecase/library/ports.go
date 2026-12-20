@@ -201,6 +201,9 @@ type TemplateQuestion struct {
 	Text    string
 	Choices []string
 	Review  bool
+	// NameVersion asks "Approve “<title>” (version N)?" for the post's own
+	// title and number, so the record says what was approved.
+	NameVersion bool
 }
 
 // Quota is the most artifacts an account may have (package account); 0

@@ -190,7 +190,7 @@ func TestDoneWhenScenario(t *testing.T) {
 	s.file("shots/after.png", screenshot(s.t, 1600, 1000))
 	show := s.mustCadenza("post", "--title", "Checkout redesign", "--template", "ui-change", "--notify-title", "Checkout redesign",
 		"--data", `{"summary":"Promo field below the total","before":{"file":"./shots/before.png"},"after":{"file":"./shots/after.png"},"changes":["Promo field moved"]}`)
-	ask := s.mustCadenza("ask", "Keep the promo field visible?", "--choice", "yes", "--choice", "no", "--waiting", "--about", show["post"].(string))
+	ask := s.mustCadenza("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Keep the promo field visible?", "--choice", "yes", "--choice", "no", "--waiting", "--about", show["post"].(string))
 	qid := ask["question"].(string)
 
 	// The owner sees it in the inbox and opens the thread: both images load by signed link.
@@ -281,7 +281,7 @@ func TestDoneWhenScenario(t *testing.T) {
 	if !strings.HasPrefix(resp["next_step"].(string), "Nothing new") {
 		t.Fatalf("responses %v", resp)
 	}
-	s.mustCadenza("post", "--title", "Round 2: promo field in bold", "--template", "ui-change",
+	s.mustCadenza("post", "--artifact", show["thread"].(string), "--title", "Round 2: promo field in bold", "--template", "ui-change",
 		"--data", `{"summary":"Bold promo field","after":{"file":"./shots/after.png"}}`)
 	s.mustCadenza("done", "--summary", "Checkout redesign finished")
 	s.api("GET", "/api/v1/threads/"+show["thread"].(string), nil, &view)
