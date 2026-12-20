@@ -67,6 +67,42 @@ const BRIDGE = `
   function send(m) { m.k = KEY; if (RN) RN.postMessage(JSON.stringify(m)); }
   var root = document.getElementById("posts");
   var viewers = {};
+
+  // Only what Markdown makes, as the web's safeHtml (#260): the page never trusts a server's HTML.
+  var TAGS = "p br hr h1 h2 h3 h4 h5 h6 em strong del s code pre blockquote ul ol li a img table thead tbody tr th td input span div sup sub".split(" ");
+  var DROP = "script style iframe frame frameset object embed template noscript svg math form textarea select button link meta base title head".split(" ");
+  var ATTRS = { a: ["href", "title"], img: ["src", "alt", "title"], ol: ["start"], th: ["align"], td: ["align"], input: ["type", "checked", "disabled"], code: ["class"] };
+  function safeUrl(url, img) {
+    var u = String(url).trim();
+    var m = /^([a-z][a-z0-9+.-]*):/i.exec(u);
+    if (!m) return u.indexOf("//") !== 0;
+    var scheme = m[1].toLowerCase();
+    if (scheme === "https" || scheme === "http") return true;
+    return img ? scheme === "cadenza-file" || scheme === "blob" || /^data:image\\/(png|gif|jpe?g|webp);/i.test(u) : scheme === "mailto";
+  }
+  function clean(el) {
+    var kids = Array.prototype.slice.call(el.children);
+    kids.forEach(function (child) {
+      var tag = child.tagName.toLowerCase();
+      if (DROP.indexOf(tag) >= 0) { child.remove(); return; }
+      clean(child);
+      if (TAGS.indexOf(tag) < 0) { child.replaceWith.apply(child, Array.prototype.slice.call(child.childNodes)); return; }
+      var keep = ATTRS[tag] || [];
+      Array.prototype.slice.call(child.attributes).forEach(function (a) {
+        var ok = keep.indexOf(a.name) >= 0 &&
+          ((a.name !== "href" && a.name !== "src") || safeUrl(a.value, tag === "img")) &&
+          (a.name !== "class" || /^language-[\\w-]+$/.test(a.value));
+        if (!ok) child.removeAttribute(a.name);
+      });
+      if (tag === "input" && child.getAttribute("type") !== "checkbox") child.remove();
+    });
+  }
+  function safeHtml(html) {
+    var t = document.createElement("template");
+    t.innerHTML = html;
+    clean(t.content);
+    return t.innerHTML;
+  }
   var pending = {};
   var nextId = 1;
   var V = window.CadenzaViewer;
@@ -105,7 +141,7 @@ const BRIDGE = `
         if (post.summary_html) {
           var s = document.createElement("div");
           s.className = "cz-host-summary";
-          s.innerHTML = post.summary_html; // sanitized by the server
+          s.innerHTML = safeHtml(post.summary_html);
           // A canvas image of one of its attached files comes as cadenza-file:<sha256> (#248): fetch its link.
           s.querySelectorAll('img[src^="cadenza-file:"]').forEach(function (img) {
             var sha = img.getAttribute("src").slice(13);
