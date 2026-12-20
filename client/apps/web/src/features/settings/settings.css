@@ -557,3 +557,51 @@ label.set-cell {
   color: var(--pencilText);
   font-weight: 600;
 }
+
+/* Connect a phone: QR code beside the server's addresses (round 1 #19). */
+.set-addresses {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 12px;
+}
+.set-qr {
+  width: 160px;
+  height: 160px;
+  border-radius: 10px;
+  background: #fff;
+  padding: 6px;
+}
+.set-addr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.set-addr {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+.set-addr .mono {
+  overflow-wrap: anywhere;
+}
+.set-addr.on .mono {
+  color: var(--accent);
+  font-weight: 600;
+}
+.set-addr:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+@media (max-width: 560px) {
+  .set-addresses {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+}

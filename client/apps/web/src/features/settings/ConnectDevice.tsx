@@ -3,6 +3,7 @@ import type { PendingDevice } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { Dialog } from "./Dialog.tsx";
+import { ServerAddresses } from "./ServerAddresses.tsx";
 
 /** How often the dialog asks for new devices waiting to connect. */
 const PENDING_POLL_MS = 2000;
@@ -41,7 +42,8 @@ export function ConnectDevice({ onClose, onDone }: { onClose: () => void; onDone
   const busy = approve.busy || deny.busy;
   return (
     <Dialog title="Connect a phone or browser" onClose={onClose}>
-      <p className="set-hint">On the new device, open the Cadenza app or this server's address, then check the code it shows.</p>
+      <ServerAddresses />
+      <p className="set-hint">Then check the code the new device shows, and approve it here.</p>
       {pending.length === 0 && (
         <p className="set-hint" role="status">
           Waiting for the new device…
