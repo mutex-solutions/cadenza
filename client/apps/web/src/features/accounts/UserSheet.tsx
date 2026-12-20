@@ -11,10 +11,22 @@ import {
   roleLabel,
   usageLabel,
 } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { Me } from "@cadenza/app-transport/api";
 import { Button, Confirm, Dialog, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { QuotaDialog } from "./QuotaDialog.tsx";
 import { useServices } from "../../app/services.tsx";
+
+/** The server's 403 when deleting needs a sign-in from the last 10 minutes (as the phone's self-delete matches it). */
+export function needsFreshSignIn(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 403 && /sign-in from the last/i.test(e.message);
+}
+
+/** Sign out here and come back to /admin/users after signing in again. */
+async function signInAgain(client: { call: (name: "logout") => Promise<unknown> }, go: (url: string) => void) {
+  await client.call("logout").catch(() => undefined);
+  go(`/signin?return=${encodeURIComponent("/admin/users")}`);
+}
 
 /**
  * One user, opened from Admin → Users (a sheet on a phone): who they are,
@@ -27,11 +39,14 @@ export function UserSheet({
   user: u,
   onClose,
   onChanged,
+  go = (url) => location.assign(url),
 }: {
   me: Me;
   user: AdminUser;
   onClose: () => void;
   onChanged: (message: string) => void;
+  /** Leaves for the sign-in page; tests pass a spy. */
+  go?: (url: string) => void;
 }) {
   const { client } = useServices();
   const can = accountActions(me, u);
@@ -39,6 +54,7 @@ export function UserSheet({
   const disabled = isDisabled(u);
   const [action, setAction] = useState<"quota" | "delete" | null>(null);
   const [typed, setTyped] = useState("");
+  const [stale, setStale] = useState(false);
   const confirmWord = u.email || u.id;
   const role = useAction(async (next: string) => {
     await client.call("account-role", { params: { id: u.id }, body: { role: next } });
@@ -50,7 +66,12 @@ export function UserSheet({
   });
   const remove = async () => {
     if (typed.trim() !== confirmWord) throw new Error(`Type ${confirmWord} to delete this account.`);
-    await client.call("account-remove", { params: { id: u.id }, body: { confirm: typed.trim() } });
+    try {
+      await client.call("account-remove", { params: { id: u.id }, body: { confirm: typed.trim() } });
+    } catch (e) {
+      setStale(needsFreshSignIn(e));
+      throw e;
+    }
     onChanged(`Deleted ${name} and everything they stored`);
   };
   const busy = role.busy || toggle.busy;
@@ -64,6 +85,7 @@ export function UserSheet({
         onClose={() => {
           setAction(null);
           setTyped("");
+          setStale(false);
         }}
         onConfirm={remove}
       >
@@ -72,6 +94,14 @@ export function UserSheet({
           it.
         </p>
         <TextField label={`Type ${confirmWord} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+        {stale && (
+          <p className="dlg-hint">
+            Deleting an account needs a sign-in from the last 10 minutes.{" "}
+            <Button variant="link" onClick={() => void signInAgain(client, go)}>
+              Sign in again
+            </Button>
+          </p>
+        )}
       </Confirm>
     );
   }
