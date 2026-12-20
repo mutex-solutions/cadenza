@@ -119,6 +119,12 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 	if err != nil {
 		return DeviceOutput{}, err
 	}
+	// The same sign-in registering again is the same phone or browser with a
+	// new token (a relay handle is new each time): it replaces the old one,
+	// so one test doesn't arrive twice (round 1).
+	if active, err = s.replaceSameSignIn(ctx, active, signIn, in.Provider, now); err != nil {
+		return DeviceOutput{}, err
+	}
 	if len(active) >= MaxDevices {
 		return DeviceOutput{}, kernel.Conflict("this account already gets notifications on %d devices", MaxDevices).
 			WithFix("remove a device in Settings → Notifications first")
@@ -126,6 +132,27 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 	d = &notifydomain.Device{ID: kernel.NewID("d"), Owner: owner, Provider: in.Provider, Token: in.Token, Name: name, CreatedAt: now, LastOKAt: now,
 		SignIn: signIn}
 	return DeviceOutput{DeviceID: d.ID}, s.repo.CreateDevice(ctx, d)
+}
+
+// replaceSameSignIn turns off the active devices of one sign-in and
+// provider, and returns the ones still active.
+func (s *Service) replaceSameSignIn(ctx context.Context, active []notifydomain.Device, signIn, provider string, now time.Time) ([]notifydomain.Device, error) {
+	if signIn == "" {
+		return active, nil
+	}
+	kept := active[:0:0]
+	for _, d := range active {
+		if d.SignIn != signIn || d.Provider != provider {
+			kept = append(kept, d)
+			continue
+		}
+		off := now
+		d.DisabledAt = &off
+		if err := s.repo.UpdateDevice(ctx, &d); err != nil {
+			return nil, err
+		}
+	}
+	return kept, nil
 }
 
 // Devices lists active devices, without their tokens.
