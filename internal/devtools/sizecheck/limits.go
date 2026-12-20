@@ -8,7 +8,7 @@ import (
 // Metric names what a Measure counts.
 type Metric string
 
-// The metrics the guidelines limit (§4).
+// The metrics with limits.
 const (
 	FileLines Metric = "file-lines"
 	FuncLines Metric = "func-lines"
@@ -20,7 +20,7 @@ type Limit struct {
 	Soft, Hard int
 }
 
-// Limits are the size limits from the code guidelines, §4.
+// Limits are the size limits for each kind of file and function.
 type Limits struct {
 	SourceFile Limit
 	TestFile   Limit
@@ -29,7 +29,7 @@ type Limits struct {
 	Args       Limit
 }
 
-// DefaultLimits returns the limits in the code guidelines.
+// DefaultLimits returns the repository's size limits.
 func DefaultLimits() Limits {
 	return Limits{
 		SourceFile: Limit{Soft: 300, Hard: 500},

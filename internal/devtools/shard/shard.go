@@ -39,7 +39,6 @@ func ParseWeights(r io.Reader) (Weights, error) {
 	return w, sc.Err()
 }
 
-// weight is a package's weight.
 func (w Weights) weight(pkg string) float64 {
 	if s, ok := w[pkg]; ok {
 		return s

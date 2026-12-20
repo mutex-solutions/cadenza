@@ -7,7 +7,6 @@ import (
 	"testing/fstest"
 )
 
-// lines returns a Go file of n lines.
 func lines(n int) string {
 	return "package p\n" + strings.Repeat("// line\n", n-1)
 }
