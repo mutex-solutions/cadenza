@@ -7,12 +7,14 @@ import { cliBin, scratchDir, serverBin } from "../../src/paths.ts";
 
 // The docs' screenshots (<page>-<what>.webp, for the company site's docs), taken from the
 // seeded Local stack: scripts/docs-screenshots.sh runs this file alone with
-// CADENZA_E2E_DOCS set to the folder to write. Web only, 1280×800, light
-// theme, each cropped to the element the page talks about.
+// CADENZA_E2E_DOCS set to the folder to write, once per theme
+// (CADENZA_E2E_THEME light or dark; dark files end in -dark). Web only,
+// 1280×800, each cropped to the element the page talks about.
 
 const out = process.env.CADENZA_E2E_DOCS ?? "";
+const theme = process.env.CADENZA_E2E_THEME === "dark" ? "dark" : "light";
 
-test.use({ colorScheme: "light", viewport: { width: 1280, height: 800 } });
+test.use({ colorScheme: theme, viewport: { width: 1280, height: 800 } });
 
 /** Saves a WebP of the element (or of the whole window), encoded by the browser: Playwright writes PNG and JPEG only. */
 async function shot(context: BrowserContext, target: Locator | Page, name: string): Promise<void> {
@@ -33,7 +35,7 @@ async function shot(context: BrowserContext, target: Locator | Page, name: strin
       canvas.getContext("2d")!.drawImage(img, 0, 0);
       return canvas.toDataURL("image/webp", 0.9).split(",")[1]!;
     }, png.toString("base64"));
-    await writeFile(join(out, `${name}.webp`), Buffer.from(webp, "base64"));
+    await writeFile(join(out, `${name}${theme === "dark" ? "-dark" : ""}.webp`), Buffer.from(webp, "base64"));
   } finally {
     await blank.close();
   }
@@ -203,12 +205,12 @@ test("the canvas editor", async ({ app, page, context }) => {
   await page.getByRole("button", { name: "Discard draft" }).click();
 });
 
-test("Pair a machine, with a machine waiting on the network", async ({ page, context, cadenza }) => {
+test("Pair a CLI, with a computer waiting on the network", async ({ page, context, cadenza }) => {
   const login = await pendingLogin(cadenza.server.url, "vm-03");
   try {
-    const machines = await settingsSection(page, "Machines");
+    const machines = await settingsSection(page, "Clients");
     await shot(context, machines, "pair-a-machine-machines");
-    await page.getByRole("button", { name: "Pair a machine" }).first().click();
+    await page.getByRole("button", { name: "Pair a CLI" }).first().click();
     const dialog = page.getByRole("dialog");
     // One address adds at most 3 rows every 10 minutes, so a rerun may show an earlier vm-03.
     await expect(dialog.getByRole("listitem").filter({ hasText: "vm-03" }).first()).toBeVisible();
@@ -238,14 +240,8 @@ test("notification settings", async ({ page, context }) => {
   await shot(context, await settingsSection(page, "Notifications"), "notifications-settings");
 });
 
-test("host keys", async ({ page, context, cadenza }) => {
-  const { client } = cadenza.owner;
-  const made = await client.call("host-key-add", { body: { label: "studio" } });
-  try {
-    await shot(context, await settingsSection(page, "Host keys"), "share-host-host-keys");
-  } finally {
-    await client.call("host-key-remove", { params: { id: made.id } });
-  }
+test("connecting a source by code", async ({ page, context }) => {
+  await shot(context, await settingsSection(page, "Sharing"), "share-host-connect");
 });
 
 test("the Company SSO sheet", async ({ page, context }) => {

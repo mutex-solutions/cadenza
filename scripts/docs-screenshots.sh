@@ -30,6 +30,9 @@ state="$shots/local"
 "$root/scripts/modes/local.sh" clean >/dev/null 2>&1 || true
 "$root/scripts/modes/local.sh" up
 cd "$root/client/e2e"
-CADENZA_E2E_MODE=local CADENZA_E2E_STACK="$state" CADENZA_E2E_TMP="$state/e2e" \
-  CADENZA_E2E_DOCS="$images" CADENZA_E2E_PREBUILT=1 pnpm exec playwright test "$@"
+# Light, then dark (files ending in -dark): the docs show both.
+for theme in light dark; do
+  CADENZA_E2E_MODE=local CADENZA_E2E_STACK="$state" CADENZA_E2E_TMP="$state/e2e" CADENZA_E2E_THEME="$theme" \
+    CADENZA_E2E_DOCS="$images" CADENZA_E2E_PREBUILT=1 pnpm exec playwright test "$@"
+done
 echo "Screenshots written to $images. Stop the stack with: CADENZA_MODES_DIR=$shots scripts/modes/local.sh down"
