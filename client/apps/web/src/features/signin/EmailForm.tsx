@@ -91,7 +91,7 @@ export function EmailForm({
               Accept the terms to set up this server.
             </p>
           )}
-          <ErrorText error={send.error} />
+          <ErrorText error={human.formError(send.error)} />
           {human.widget}
           <Button variant={primary ? "pri" : "sec"} block type="submit" busy={send.busy}>
             {human.checking ? CHECKING : "Email me a sign-in code"}

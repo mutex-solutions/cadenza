@@ -32,8 +32,8 @@ describe("sent copies", () => {
     expect(copyStateLabel(sent({ state: "invited" }))).toBe("Invited");
   });
   it("wait for someone who hasn't accepted you yet", () => {
-    expect(copyStateLabel(sent({ state: "pending", to: "bob@acme.dev" }))).toBe("Waiting for bob@acme.dev to accept");
-    expect(copyStateLabel(sent({ state: "pending" }))).toBe("Waiting for them to accept");
+    expect(copyStateLabel(sent({ state: "pending", to: "bob@acme.dev" }))).toBe("Sent to bob@acme.dev as a request");
+    expect(copyStateLabel(sent({ state: "pending" }))).toBe("Sent as a request");
   });
   it("say how far behind they are", () => {
     expect(behindLabel(sent())).toBe("");

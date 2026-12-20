@@ -163,6 +163,19 @@ func New(d Deps) *API {
 	a.mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, a.d.Log, kernel.NotFound("no such API call: %s %s", r.Method, r.URL.Path))
 	})
+	// Under /v1/admin/ a caller who isn't an admin gets the admin calls' one
+	// answer, 403, for any path, so the area answers alike whatever is asked.
+	a.mux.HandleFunc("/v1/admin/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		p, err := a.authenticate(r, spec.AuthOwner)
+		if err == nil {
+			err = checkPersonGuard(spec.GuardAdmin, p)
+		}
+		if err == nil {
+			err = kernel.NotFound("no such API call: %s %s", r.Method, r.URL.Path)
+		}
+		writeErr(w, a.d.Log, err)
+	})
 	return a
 }
 

@@ -82,9 +82,15 @@ export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
   const status = h(ctx.doc, "span", { class: "cz-file-status", attrs: { role: "status" } });
   btn.addEventListener("click", () => {
     status.textContent = "";
+    // In a browser the tab opens now, while the click still counts as the user's, and goes to the file once its
+    // link is ready: a tab opened after waiting for the link is blocked as a pop-up (F-18). An app (the phone)
+    // opens links itself.
+    const tab = ctx.opts.openLink ? null : ctx.doc.defaultView?.open("about:blank", "_blank");
+    if (tab) tab.opener = null;
     ctx.opts.resolveFile(f.sha256).then(
-      (u) => openLink(ctx, u),
+      (u) => (tab ? tab.location.replace(u) : openLink(ctx, u)),
       () => {
+        tab?.close();
         status.textContent = "File unavailable. Try again later.";
       },
     );

@@ -180,6 +180,28 @@ describe("questions", () => {
     await waitFor(() => expect(f.of("POST", "/v1/replies/r_9/take-back")).toHaveLength(1));
   });
 
+  it("keeps the picked choice when it is clicked again, and asks before leaving while the answer is on its way (F-12)", async () => {
+    let release: (v: { body: unknown }) => void = () => undefined;
+    openArtifact(threadView("t1", { questions: [question("q_1")] }), {
+      "POST /v1/questions/q_1/answer": () => new Promise((r) => (release = r)),
+    });
+    const card = await screen.findByRole("region", { name: "Claude Code asks" });
+    const pick = within(card).getByRole("radio", { name: /Retry once/ });
+    fireEvent.click(pick);
+    fireEvent.click(pick);
+    expect(pick.getAttribute("aria-checked")).toBe("true");
+    const leave = () => {
+      const e = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(leave()).toBe(false);
+    fireEvent.click(within(card).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(leave()).toBe(true));
+    await act(async () => release({ body: { reply: "r_1" } }));
+    await waitFor(() => expect(leave()).toBe(false));
+  });
+
   it("stars it from the ⋯ menu, with Undo", async () => {
     const { f } = openArtifact(undefined, { "POST /v1/artifacts/t1/star": ok, "DELETE /v1/artifacts/t1/star": ok });
     await screen.findByRole("heading", { level: 1, name: "Thread t1" });
@@ -361,5 +383,39 @@ describe("single-key shortcuts", () => {
     singleKeysPref.set(true);
     key("a");
     await waitFor(() => expect(f.of("POST", "/v1/questions/q_r/answer")).toHaveLength(1));
+  });
+});
+
+describe("back online (F-10)", () => {
+  it("loads the artifact again by itself when the browser comes back online", async () => {
+    let offline = true;
+    const { f } = openArtifact(threadView("t1"), {
+      "GET /v1/artifacts/t1/access": () => {
+        if (offline) throw new Error("offline");
+        return { body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } };
+      },
+    });
+    expect(await screen.findByText(/Can't reach the Cadenza server/)).toBeTruthy();
+    const before = f.of("GET", "/v1/threads/t1").length;
+    offline = false;
+    act(() => void window.dispatchEvent(new Event("online")));
+    await waitFor(() => expect(screen.queryByText(/Can't reach the Cadenza server/)).toBeNull());
+    expect(f.of("GET", "/v1/threads/t1").length).toBeGreaterThan(before);
+  });
+
+  it("Try again really fetches again, and a first load that failed opens once it works", async () => {
+    let offline = true;
+    const view = threadView("t1");
+    const { f } = openArtifact(view, {
+      "GET /v1/threads/t1": () => {
+        if (offline) throw new Error("offline");
+        return { body: view };
+      },
+    });
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    offline = false;
+    fireEvent.click(retry);
+    expect(await screen.findByRole("heading", { level: 1, name: "Thread t1" })).toBeTruthy();
+    expect(f.of("GET", "/v1/threads/t1").length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -1,6 +1,7 @@
 package library_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -186,8 +187,12 @@ func TestTakeBackAfterPickUpIsRefused(t *testing.T) {
 	if err := f.Library.AckReplies(ctx, f.a, 0, []string{st.Answer.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Library.TakeBack(ctx, f.owner, ans.ReplyID); !kernel.Is(err, kernel.KindConflict) {
+	err = f.Library.TakeBack(ctx, f.owner, ans.ReplyID)
+	if !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("after the agent acknowledged it: %v", err)
+	}
+	if strings.Contains(err.Error(), ans.ReplyID) || !strings.Contains(err.Error(), "already has your reply") {
+		t.Fatalf("the refusal is in plain words, without the reply's id (F-13): %v", err)
 	}
 	v, _ := f.Library.ThreadView(ctx, f.owner, ask.ThreadID)
 	if !v.Replies[0].Delivered {

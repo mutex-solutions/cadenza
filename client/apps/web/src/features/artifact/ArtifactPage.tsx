@@ -67,6 +67,18 @@ export default function ArtifactPage({ id }: { id: string }) {
   }, [loaded]);
 
   const reloadAccess = access.reload;
+  // Try again, or the browser coming back online (F-10): fetch the artifact and who can read it again, and draw the
+  // body anew so its files are asked for again too.
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    refresh();
+    void reloadAccess();
+    setAttempt((n) => n + 1);
+  }, [refresh, reloadAccess]);
+  useEffect(() => {
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [retry]);
   const notify: Notify = useMemo(() => {
     const changed = () => {
       refresh();
@@ -177,7 +189,7 @@ export default function ArtifactPage({ id }: { id: string }) {
             <span>It was deleted, or it isn't shared with you.</span>
           </div>
         ) : (
-          <ErrorText error={error} />
+          <ErrorText error={error} onRetry={retry} />
         )}
         <Link to="/" className="btn cz-gone-back">
           Back to the library
@@ -227,7 +239,7 @@ export default function ArtifactPage({ id }: { id: string }) {
             <Icon name="chev" size={16} />
           </button>
         )}
-        {access.error ? <ErrorText error={access.error} onRetry={() => void access.reload()} /> : null}
+        {access.error ? <ErrorText error={access.error} onRetry={retry} /> : null}
         {t.unpublished && (
           <div className="cz-unpub">
             Unpublished. Agents you allowed see nothing until you publish again.
@@ -239,7 +251,15 @@ export default function ArtifactPage({ id }: { id: string }) {
         <OpenInCadenza origin={source?.url} path={artifactPath(id)} />
         {t.kind !== "canvas" && <RoundTabs posts={view.posts} round={round} onRound={setRound} />}
         <RequestCards view={view} access={access} agent={agent} keys={!dialog} notify={notify} />
-        <ArtifactBody title={t.title} posts={view.posts} replies={view.replies} round={round} onRound={setRound} keys={!dialog} />
+        <ArtifactBody
+          title={t.title}
+          posts={view.posts}
+          replies={view.replies}
+          round={round}
+          onRound={setRound}
+          keys={!dialog}
+          attempt={attempt}
+        />
       </div>
       <ArtifactDialogs
         open={dialog}

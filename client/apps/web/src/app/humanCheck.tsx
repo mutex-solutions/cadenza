@@ -83,6 +83,14 @@ function useAppTheme(): "light" | "dark" {
 /** What the form shows while a send waits for the check. */
 export const CHECKING = "Checking…";
 
+/** A send stopped because the check failed; the check says why itself, with Try again (F-17). */
+class HumanCheckStopped extends Error {}
+
+interface Waiter {
+  resolve: (t: string | undefined) => void;
+  reject: (e: Error) => void;
+}
+
 /**
  * The human check for one form. The widget stays out of sight unless
  * Turnstile needs a click (interaction-only), is as wide as the form's fields
@@ -102,6 +110,8 @@ export function useHumanCheck(action: string): {
   ready: () => Promise<string | undefined>;
   widget: ReactNode;
   reset: () => void;
+  /** The form's own error to show: none when the send stopped for the check, which shows its problem itself. */
+  formError: (e: unknown) => unknown;
 } {
   const { client } = useServices();
   const theme = useAppTheme();
@@ -113,18 +123,29 @@ export function useHumanCheck(action: string): {
   const [checking, setChecking] = useState(false);
   const el = useRef<HTMLDivElement>(null);
   const id = useRef<string>(undefined);
-  const live = useRef({ state: "loading" as HumanCheckState, token: undefined as string | undefined });
-  const waiters = useRef<((t: string | undefined) => void)[]>([]);
+  const live = useRef({ state: "loading" as HumanCheckState, token: undefined as string | undefined, failed: false });
+  const waiters = useRef<Waiter[]>([]);
   const flush = useCallback((t: string | undefined) => {
     const w = waiters.current;
     waiters.current = [];
-    for (const f of w) f(t);
+    for (const f of w) f.resolve(t);
+  }, []);
+  // The check failed: a send waiting for it stops, so its button reads as before again (F-17).
+  const fail = useCallback((why: string) => {
+    live.current.failed = true;
+    setError(why);
+    const w = waiters.current;
+    waiters.current = [];
+    for (const f of w) f.reject(new HumanCheckStopped(why));
   }, []);
   const take = useCallback(
     (t: string | undefined) => {
       live.current.token = t;
       setToken(t);
-      if (t) flush(t);
+      if (t) {
+        live.current.failed = false;
+        flush(t);
+      }
     },
     [flush],
   );
@@ -143,16 +164,18 @@ export function useHumanCheck(action: string): {
         if (!on) return;
         live.current.state = "failed";
         setState("failed");
+        fail("Couldn't reach the server to start the check that you're a person.");
       },
     );
     return () => {
       on = false;
     };
-  }, [client, attempt, flush]);
+  }, [client, attempt, flush, fail]);
   useEffect(() => {
     if (state !== "on" || !el.current) return;
     let on = true;
     const box = el.current;
+    live.current.failed = false;
     setError(undefined);
     loadTurnstile().then(
       (t) => {
@@ -173,26 +196,26 @@ export function useHumanCheck(action: string): {
             "expired-callback": () => take(undefined),
             "timeout-callback": () => {
               take(undefined);
-              setError("The check that you're a person timed out.");
+              fail("The check that you're a person timed out.");
             },
             "error-callback": () => {
               take(undefined);
-              setError("The check that you're a person didn't finish.");
+              fail("The check that you're a person didn't finish.");
               return true; // handled: Turnstile shows no error of its own
             },
           });
         } catch {
-          setError("The check that you're a person didn't start.");
+          fail("The check that you're a person didn't start.");
         }
       },
-      (e: Error) => on && setError(e.message),
+      (e: Error) => on && fail(e.message),
     );
     return () => {
       on = false;
       if (id.current) window.turnstile?.remove(id.current);
       id.current = undefined;
     };
-  }, [state, siteKey, action, attempt, theme, take]);
+  }, [state, siteKey, action, attempt, theme, take, fail]);
   const reset = useCallback(() => {
     take(undefined);
     if (id.current) window.turnstile?.reset(id.current);
@@ -200,15 +223,18 @@ export function useHumanCheck(action: string): {
   const ready = useCallback(async (): Promise<string | undefined> => {
     if (live.current.state === "off") return undefined;
     if (live.current.token) return live.current.token;
+    // A check that already failed gives no token until Try again: stop now instead of waiting for ever.
+    if (live.current.failed) throw new HumanCheckStopped("The check that you're a person didn't pass. Try again.");
     setChecking(true);
     try {
-      return await new Promise<string | undefined>((resolve) => waiters.current.push(resolve));
+      return await new Promise<string | undefined>((resolve, reject) => waiters.current.push({ resolve, reject }));
     } finally {
       setChecking(false);
     }
   }, []);
   const retry = () => {
     take(undefined);
+    live.current.failed = false;
     setError(undefined);
     if (state === "failed") {
       live.current.state = "loading";
@@ -218,7 +244,8 @@ export function useHumanCheck(action: string): {
   };
   const problem = state === "failed" ? "Couldn't reach the server to start the check that you're a person." : error;
   const widget = <HumanCheckBox state={state} box={el} solved={!!token} problem={problem} onRetry={retry} />;
-  return { state, needed: state !== "off", token, checking, ready, widget, reset };
+  const formError = (e: unknown) => (e instanceof HumanCheckStopped ? null : e);
+  return { state, needed: state !== "off", token, checking, ready, widget, reset, formError };
 }
 
 /**
