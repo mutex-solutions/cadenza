@@ -97,6 +97,11 @@ export function onRelayPush(): () => void {
   return () => sub.remove();
 }
 
+/** Sets the app icon's badge; a phone that refuses keeps its old one. */
+export function setAppBadge(n: number): void {
+  void Notifications.setBadgeCountAsync(n).catch(() => undefined);
+}
+
 /** Stops notifications to this phone from one source; a failed removal keeps the registration for a retry. */
 export async function disableNotifications(client: Client, devices: DeviceRegistrations): Promise<void> {
   await disablePushRegistration({ client, devices });

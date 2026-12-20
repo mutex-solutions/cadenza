@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { setAppBadge } from "../native/notifications";
+import { badgeFor } from "./badge";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -49,6 +51,10 @@ export function Home(props: {
   const insets = useSafeAreaInsets();
   const side = sidebarFor(insets.left, width - insets.left - insets.right, useFolds());
   const needsYou = lib.libs.reduce((n, l) => n + (l.counts?.needs_you ?? 0), 0);
+  const badge = badgeFor(lib.libs);
+  useEffect(() => {
+    if (badge !== null) setAppBadge(badge);
+  }, [badge]);
 
   const copyLink = (source: string, id: string) => {
     const s = sources.conns[source]?.source;
