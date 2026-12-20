@@ -46,12 +46,12 @@ describe("reading an artifact", () => {
     const p1 = v.posts[0]!;
     openArtifact({ ...v, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] });
     const tabs = await screen.findByRole("tablist", { name: "Rounds" });
-    expect(within(tabs).getByRole("tab", { name: "Round 2" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(tabs).getByRole("tab", { name: "Version 2" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("viewer with 0 attachment(s)")).toBeTruthy();
     key("[");
-    expect(within(tabs).getByRole("tab", { name: "Round 1" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(tabs).getByRole("tab", { name: "Version 1" }).getAttribute("aria-selected")).toBe("true");
     key("]");
-    expect(within(tabs).getByRole("tab", { name: "Round 2" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(tabs).getByRole("tab", { name: "Version 2" }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("keeps the chosen round's tab in view when many rounds scroll sideways", async () => {
@@ -67,9 +67,9 @@ describe("reading an artifact", () => {
       const posts = Array.from({ length: 12 }, (_, i) => ({ ...p1, id: `p_${i + 1}`, seq: i + 1, attachments: [] }));
       openArtifact({ ...v, posts });
       await screen.findByRole("tablist", { name: "Rounds" });
-      expect(seen.at(-1)).toBe("Round 12");
+      expect(seen.at(-1)).toBe("Version 12");
       key("[");
-      expect(seen.at(-1)).toBe("Round 11");
+      expect(seen.at(-1)).toBe("Version 11");
       expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", inline: "nearest" });
     } finally {
       HTMLElement.prototype.scrollIntoView = had;
@@ -305,12 +305,11 @@ describe("reviews", () => {
     await act(async () => {
       await services.sync.refreshThread("t1");
     });
-    const send = within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement;
-    expect(send.disabled).toBe(true);
-    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
-    fireEvent.click(send);
+    // The review belongs to version 1 (round 1 #15): version 2 shows a pointer to it, never its card.
+    expect(await screen.findByText(/A review waits on version 1/)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Claude Code wants your OK" })).toBeNull();
     expect(f.of("POST", "/api/v1/questions/q_r/answer")).toHaveLength(0);
-    expect(await screen.findByText(/A new round arrived/)).toBeTruthy();
+    void box;
   });
 
   it("disables verdicts and allows dismissing a review for an older round", async () => {
@@ -318,6 +317,7 @@ describe("reviews", () => {
     const p1 = base.posts[0]!;
     const view = { ...base, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] };
     const { f } = openArtifact(view, { "POST /api/v1/questions/q_r/dismiss": ok });
+    fireEvent.click(await screen.findByRole("button", { name: "Show it" }));
     const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
     expect(within(card).getByRole("status").textContent).toContain("A new round arrived");
     expect((within(card).getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);

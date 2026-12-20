@@ -56,27 +56,26 @@ describe("artifactCards", () => {
     expect(c.questions.map((x) => x.id)).toEqual(["b", "a"]);
   });
 
-  it("shows answers the agent hasn't picked up, and picked-up ones only on the latest round", () => {
-    const c = artifactCards(
-      view(
-        [
-          q("old", { status: "answered", post_id: "p1" }),
-          q("oldPending", { status: "answered", post_id: "p1" }),
-          q("new", { status: "answered", post_id: "p2" }),
-          q("gone", { status: "dismissed" }),
-        ],
-        [
-          reply("r1", "old", { delivered: true }),
-          reply("r2", "oldPending", { created_at: 30 }),
-          reply("r3", "new", { delivered: true, created_at: 25 }),
-        ],
-      ),
+  it("shows each answer only on the version it was given on (round 1 #15)", () => {
+    const v = view(
+      [
+        q("old", { status: "answered", post_id: "p1" }),
+        q("oldPending", { status: "answered", post_id: "p1" }),
+        q("new", { status: "answered", post_id: "p2" }),
+        q("gone", { status: "dismissed" }),
+      ],
+      [
+        reply("r1", "old", { delivered: true }),
+        reply("r2", "oldPending", { created_at: 30 }),
+        reply("r3", "new", { delivered: true, created_at: 25 }),
+      ],
     );
-    expect(c.answered.map((a) => [a.question.id, a.canTakeBack])).toEqual([
-      ["oldPending", true],
-      ["new", false],
-    ]);
-    expect(c.reviews).toEqual([]);
+    const latest = artifactCards(v);
+    expect(latest.answered.map((a) => [a.question.id, a.canTakeBack])).toEqual([["new", false]]);
+    expect(latest.reviews).toEqual([]);
+    const first = artifactCards(v, "p1");
+    expect(first.answered.map((a) => a.question.id).sort()).toEqual(["old", "oldPending"]);
+    expect(first.answered.find((a) => a.question.id === "oldPending")?.canTakeBack).toBe(true);
   });
 });
 

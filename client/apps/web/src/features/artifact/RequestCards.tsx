@@ -15,18 +15,24 @@ import type { AccessData } from "./useArtifactAccess.ts";
  */
 export function RequestCards({
   view,
+  postId,
+  onShowPost,
   access,
   agent,
   keys,
   notify,
 }: {
   view: ThreadView;
+  /** The version shown: cards belong to it (round 1 #15). */
+  postId?: string;
+  /** Shows another version, from the "a question waits on version N" line. */
+  onShowPost?: (postId: string) => void;
   access: AccessData;
   agent: string;
   keys: boolean;
   notify: Notify;
 }) {
-  const cards = artifactCards(view);
+  const cards = artifactCards(view, postId);
   const latestPostId = [...view.posts].sort((a, b) => b.seq - a.seq)[0]?.id;
   return (
     <div className="cz-cards" id="requests">
@@ -42,6 +48,22 @@ export function RequestCards({
       {access.requests.map((r, i) => (
         <AccessRequestCard key={r.id} req={r} names={access.names} keys={keys && i === 0} notify={notify} />
       ))}
+      {cards.elsewhere.map((q) => {
+        const p = view.posts.find((x) => x.id === q.post_id);
+        return (
+          <p key={q.id} className="cz-elsewhere">
+            {q.review ? "A review" : "A question"} waits on {p ? `version ${p.seq}` : "another version"}
+            {onShowPost && p ? (
+              <>
+                {" · "}
+                <button type="button" className="link" onClick={() => onShowPost(p.id)}>
+                  Show it
+                </button>
+              </>
+            ) : null}
+          </p>
+        );
+      })}
       <PublishRequestCards artifactId={view.thread.id} notify={notify} />
     </div>
   );

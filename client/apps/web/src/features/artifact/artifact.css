@@ -703,3 +703,10 @@
 .cz-body .cz-choice ul {
   font-size: 0.875rem;
 }
+
+/* A question on another version: a pointer, never a card (round 1 #15). */
+.cz-elsewhere {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}

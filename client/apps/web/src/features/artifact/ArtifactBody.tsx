@@ -73,7 +73,7 @@ export function RoundTabs({ posts, round, onRound }: { posts: PostView[]; round:
     <div className="cz-rounds" role="tablist" aria-label="Rounds" ref={tabs}>
       {posts.map((p, i) => (
         <button key={p.id} type="button" role="tab" aria-selected={i === round} onClick={() => onRound(i)}>
-          Round {p.seq}
+          {p.attachments.length === 1 && p.attachments[0]?.template === "decision" ? "? Question" : `Version ${p.seq}`}
         </button>
       ))}
     </div>

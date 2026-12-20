@@ -16,6 +16,8 @@ export interface ArtifactCards {
   questions: QuestionView[];
   /** Your answers on the latest round, or still waiting to be picked up. */
   answered: AnsweredCard[];
+  /** Open questions on other versions than the one shown: a thin line points to them, never a card. */
+  elsewhere: QuestionView[];
 }
 
 /**
@@ -23,23 +25,32 @@ export interface ArtifactCards {
  * an open review, open questions, then your recent answers, so you can see
  * whether the agent has them and take one back while it hasn't.
  */
-export function artifactCards(view: ThreadView): ArtifactCards {
+export function artifactCards(view: ThreadView, postId?: string): ArtifactCards {
+  const latestPost = [...view.posts].sort((a, b) => b.seq - a.seq)[0]?.id;
+  const shown = postId ?? latestPost;
+  // A question belongs to one version (round 1 #15); one about no version belongs to the latest.
+  const here = (q: QuestionView) => !shown || (q.post_id || latestPost) === shown;
   const open = view.questions.filter((q) => q.status === "open");
-  const reviews = open.filter((q) => q.review).sort((a, b) => b.created_at - a.created_at);
-  const questions = open.filter((q) => !q.review).sort((a, b) => Number(b.waiting) - Number(a.waiting) || a.created_at - b.created_at);
-  return { reviews, questions, answered: answeredCards(view) };
+  const reviews = open.filter((q) => q.review && here(q)).sort((a, b) => b.created_at - a.created_at);
+  const questions = open
+    .filter((q) => !q.review && here(q))
+    .sort((a, b) => Number(b.waiting) - Number(a.waiting) || a.created_at - b.created_at);
+  const elsewhere = open.filter((q) => !here(q));
+  return { reviews, questions, answered: answeredCards(view, shown), elsewhere };
 }
 
-function answeredCards(view: ThreadView): AnsweredCard[] {
+function answeredCards(view: ThreadView, shown?: string): AnsweredCard[] {
   const latestPost = [...view.posts].sort((a, b) => b.seq - a.seq)[0]?.id;
+  const version = shown ?? latestPost;
   const byQuestion = new Map<string, ReplyView>();
   for (const r of view.replies) if (r.question) byQuestion.set(r.question, r);
   const cards: AnsweredCard[] = [];
   for (const q of view.questions) {
     const reply = byQuestion.get(q.id);
     if (q.status !== "answered" || !reply) continue;
-    const recent = !q.post_id || q.post_id === latestPost;
-    if (!reply.delivered || recent) cards.push({ question: q, reply, canTakeBack: !reply.delivered });
+    // An answer shows only on the version it was given on.
+    if ((q.post_id || latestPost) !== version) continue;
+    cards.push({ question: q, reply, canTakeBack: !reply.delivered });
   }
   return cards.sort((a, b) => b.reply.created_at - a.reply.created_at);
 }
