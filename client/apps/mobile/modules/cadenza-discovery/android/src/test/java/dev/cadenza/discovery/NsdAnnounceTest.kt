@@ -14,6 +14,9 @@ class NsdAnnounceTest {
     assertEquals("srv_1", a?.get("server_id"))
     assertEquals("announce", a?.get("type"))
     assertEquals("local", a?.get("mode"))
+    assertEquals("vm2", a?.get("name"))
+    val named = NsdAnnounce.make("vm2-a1b2c3", "192.168.1.2", 80, txt("cadenza" to "1", "id" to "a", "name" to "Studio"))
+    assertEquals("the TXT name is what people see", "Studio", named?.get("name"))
   }
 
   @Test

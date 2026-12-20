@@ -44,7 +44,7 @@ UDP IPv4 multicast, stdlib only, no extra npm dependencies.
 
 ## mDNS (`_cadenza._tcp`)
 
-The server also advertises itself over multicast DNS as `_cadenza._tcp`, with a TXT record `cadenza=1`, `id`,
+The server also advertises itself over multicast DNS as `_cadenza._tcp`, with a TXT record `cadenza=1`, `id`, `name`,
 `mode` and `version`. Android browses it with `NsdManager` (`NsdBrowser.kt`), iOS with `NWBrowser`
 (`BonjourBrowser.swift`; needs `NSBonjourServices`, not the multicast entitlement). A resolved service becomes the same
 announce map as UDP (`NsdAnnounce.kt`, `BonjourAnnounce.swift`), so the TypeScript side dedupes both by `server_id`.

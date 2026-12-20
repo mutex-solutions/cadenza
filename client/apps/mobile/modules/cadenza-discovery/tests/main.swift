@@ -41,6 +41,8 @@ let bonjour = BonjourAnnounce.make(name: "vm2", host: "192.168.100.102%en0", por
                                    txt: ["cadenza": "1", "id": "srv_1", "mode": "local", "version": "0.2.9"])
 check(bonjour?["url"] as? String == "http://192.168.100.102:20123", "a Bonjour service maps to a UDP-style announce, without the interface suffix")
 check(bonjour?["server_id"] as? String == "srv_1", "the TXT id is the server id")
+let named = BonjourAnnounce.make(name: "vm2-a1b2c3", host: "192.168.1.2", port: 80, txt: ["cadenza": "1", "id": "a", "name": "Studio"])
+check(named?["name"] as? String == "Studio", "the TXT name is what people see")
 check(BonjourAnnounce.make(name: "x", host: "192.168.1.2", port: 80, txt: [:]) == nil, "a service without the Cadenza TXT record is ignored")
 check(BonjourAnnounce.make(name: "x", host: "fe80::1", port: 80, txt: ["cadenza": "1", "id": "a"]) == nil, "IPv6 hosts are ignored")
 check(BonjourAnnounce.make(name: "x", host: "192.168.1.2", port: 0, txt: ["cadenza": "1", "id": "a"]) == nil, "a bad port is ignored")

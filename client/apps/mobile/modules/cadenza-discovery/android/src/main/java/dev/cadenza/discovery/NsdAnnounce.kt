@@ -24,7 +24,7 @@ internal object NsdAnnounce {
       "cadenza" to 1,
       "type" to "announce",
       "server_id" to id,
-      "name" to name,
+      "name" to (text("name")?.takeIf { it.isNotEmpty() } ?: name),
       "mode" to text("mode"),
       "url" to "http://$h:$port",
       "version" to text("version"),

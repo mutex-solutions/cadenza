@@ -28,7 +28,21 @@ type Service struct {
 
 // Text is the TXT record: what an app needs before it connects.
 func (s Service) Text() map[string]string {
-	return map[string]string{"cadenza": "1", "id": s.ID, "mode": s.Mode, "version": s.Version}
+	return map[string]string{"cadenza": "1", "id": s.ID, "name": s.Name, "mode": s.Mode, "version": s.Version}
+}
+
+// Instance is the DNS-SD instance name: the server's name and the start of
+// its id, so two servers on one computer don't collide. The apps show the
+// TXT name.
+func (s Service) Instance() string {
+	id := s.ID
+	if len(id) > 6 {
+		id = id[:6]
+	}
+	if id == "" {
+		return s.Name
+	}
+	return s.Name + "-" + id
 }
 
 // Responder runs until ctx ends; tests replace it.
@@ -36,7 +50,7 @@ type Responder func(ctx context.Context, s Service, ifaces []string) error
 
 // Advertise runs the real responder on ifaces (all when empty).
 func Advertise(ctx context.Context, s Service, ifaces []string) error {
-	sv, err := dnssd.NewService(dnssd.Config{Name: s.Name, Type: ServiceType, Domain: "local", Port: s.Port, Text: s.Text(), Ifaces: ifaces})
+	sv, err := dnssd.NewService(dnssd.Config{Name: s.Instance(), Type: ServiceType, Domain: "local", Port: s.Port, Text: s.Text(), Ifaces: ifaces})
 	if err != nil {
 		return err
 	}

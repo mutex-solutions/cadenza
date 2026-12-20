@@ -7,8 +7,14 @@ import (
 
 func TestTextCarriesWhatAnAppNeeds(t *testing.T) {
 	txt := Service{Name: "vm2", Port: 20123, ID: "srv_1", Mode: "local", Version: "0.2.9"}.Text()
-	if txt["cadenza"] != "1" || txt["id"] != "srv_1" || txt["mode"] != "local" || txt["version"] != "0.2.9" {
+	if txt["cadenza"] != "1" || txt["id"] != "srv_1" || txt["name"] != "vm2" || txt["mode"] != "local" || txt["version"] != "0.2.9" {
 		t.Fatalf("txt = %v", txt)
+	}
+	// Two servers on one computer get different instance names.
+	a := Service{Name: "vm2", ID: "a1b2c3d4"}.Instance()
+	b := Service{Name: "vm2", ID: "ffee0011"}.Instance()
+	if a == b || a != "vm2-a1b2c3" {
+		t.Fatalf("instances %q %q", a, b)
 	}
 }
 

@@ -17,7 +17,7 @@ enum BonjourAnnounce {
       "cadenza": 1,
       "type": "announce",
       "server_id": id,
-      "name": name,
+      "name": (txt["name"]?.isEmpty == false ? txt["name"] : nil) ?? name,
       "mode": txt["mode"],
       "url": "http://\(bare):\(port)",
       "version": txt["version"],
