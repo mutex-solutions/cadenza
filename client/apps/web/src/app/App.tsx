@@ -116,7 +116,8 @@ function SignedIn() {
       setSetupByEmail(v.setup_by_email ?? false);
       services.sources.setEnabled(v.web_sources ?? false, v.mode);
       if (v.setup_needed) return setAuth("setup");
-      await client.call("me");
+      const me = await client.call("me");
+      services.sources.setAccount(me.owner_id);
       remember(true);
       // An app opened this sign-in in a browser that is signed in already:
       // ask first, since any link can carry an app's challenge.
@@ -167,9 +168,13 @@ function SignedIn() {
 
   const signedIn = useCallback(() => {
     remember(true);
+    client.call("me").then(
+      (me) => services.sources.setAccount(me.owner_id),
+      () => undefined,
+    );
     if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
     setAuth("in");
-  }, []);
+  }, [client, services]);
 
   const session = useMemo(
     () => ({

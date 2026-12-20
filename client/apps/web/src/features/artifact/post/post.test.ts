@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PostView } from "@cadenza/app-transport/api";
-import { withSafeLinks } from "./Html.tsx";
+import { safeHtml } from "./Html.tsx";
 import { markersFor } from "./PostCard.tsx";
 import { describeSpot } from "./spot.ts";
 
@@ -45,8 +45,37 @@ describe("spots and markers", () => {
     ]);
   });
   it("opens markdown links in a new tab without the opener", () => {
-    expect(withSafeLinks('<p><a href="https://x">x</a></p>')).toBe(
-      '<p><a target="_blank" rel="noopener noreferrer" href="https://x">x</a></p>',
+    expect(safeHtml('<p><a href="https://x">x</a></p>')).toBe('<p><a href="https://x" target="_blank" rel="noopener noreferrer">x</a></p>');
+  });
+
+  it("keeps only what Markdown makes, whatever another server sends (review of #214)", () => {
+    const out = safeHtml(
+      '<p onclick="x()" style="position:fixed">hi <b>bold</b></p><script>alert(1)</script><style>*{}</style>' +
+        '<form action="https://evil"><input type="password" name="p"><button>Sign in</button></form>' +
+        '<a href="javascript:alert(1)">j</a><a href="//evil.example/x">p</a><img src="https://x/i.png" onerror="x()">' +
+        '<img src="cadenza-file:abc"><img src="data:text/html,x"><iframe src="https://evil"></iframe>' +
+        '<code class="language-go">x</code><code class="cz-btn">y</code><ul><li><input type="checkbox" checked disabled> done</li></ul><table><tr><td align="right">1</td></tr></table>',
     );
+    for (const bad of [
+      "onclick",
+      "style",
+      "<script",
+      "alert(1)</",
+      "<form",
+      "password",
+      "<button",
+      "javascript:",
+      "//evil",
+      "onerror",
+      "data:text",
+      "<iframe",
+    ])
+      expect(out).not.toContain(bad);
+    expect(out).toContain("<p>hi bold</p>");
+    expect(out).toContain('<img src="https://x/i.png">');
+    expect(out).toContain('<img src="cadenza-file:abc">');
+    expect(out).toContain('<input type="checkbox" checked="" disabled="">');
+    expect(out).toContain('<td align="right">1</td>');
+    expect(out).toContain('<code class="language-go">x</code><code>y</code>');
   });
 });
