@@ -40,7 +40,7 @@ Releases are built by GoReleaser when a version tag is pushed.
   - `ghcr.io/mutex-solutions/cadenza`, the server (`Dockerfile`);
   - `ghcr.io/mutex-solutions/cadenza-web`, the web app alone for a split deployment (`web.Dockerfile`; its settings
     are in [deploy/hosted](deploy/hosted/README.md)),
-- regenerates `Formula/cadenza.rb` in `mutex-solutions/homebrew-tap` when the tap deploy key secret is set. The
+- regenerates `Formula/cadenza.rb` and `Formula/cadenza-server.rb` in `mutex-solutions/homebrew-tap` when the tap deploy key secret is set. The
   workflow updates the tap for **every** tag, prereleases included; only the `latest` image tag is restricted to
   stable `vX.Y.Z`. (If the tap should follow stable tags only, the workflow needs a condition there.)
 
