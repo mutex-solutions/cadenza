@@ -84,6 +84,14 @@ async function postData(def: Definition): Promise<Record<string, unknown>> {
   return data;
 }
 
+/** Bao accepts what waits for him, always: later ones from you then arrive accepted. */
+async function acceptAll(): Promise<void> {
+  const shared = await bao.client.call("shared", {});
+  for (const it of shared.items.filter((i) => i.state === "request")) {
+    await bao.client.call("shared-decide", { params: { id: it.id }, body: { decision: "always" } });
+  }
+}
+
 /** Posts the template, publishes it to the share host and sends it to Bao, who accepts. */
 async function share(def: Definition): Promise<{ publicLink: string; personLink: string }> {
   const title = `Copy of ${def.name}`;
@@ -100,11 +108,7 @@ async function share(def: Definition): Promise<{ publicLink: string; personLink:
   ]);
   const published = await owner.client.call("copy-publish", { params: { id: out.thread }, body: { host_id: hostId } });
   const sent = await owner.client.call("copy-send", { params: { id: out.thread }, body: { to: "@bao" } });
-  // Bao accepts the first one always; later ones from you then arrive accepted.
-  const shared = await bao.client.call("shared", {});
-  for (const it of shared.items.filter((i) => i.state === "request")) {
-    await bao.client.call("shared-decide", { params: { id: it.id }, body: { decision: "always" } });
-  }
+  await acceptAll();
   if (!published.link || !sent.link) throw new Error(`no links: ${JSON.stringify({ published, sent })}`);
   return { publicLink: new URL(published.link, host.url).href, personLink: new URL(sent.link, server.url).href };
 }
@@ -215,3 +219,32 @@ for (const def of templates) {
     expect(errors.filter((e) => /Content Security Policy|Refused/.test(e))).toEqual([]);
   });
 }
+
+test("an open shared page drops the copy when it is taken back", async ({ browser }) => {
+  const def = templates.find((d) => d.name === "progress")!;
+  const out = await machine.json<{ thread: string }>(session, [
+    "post",
+    "--new",
+    "--title",
+    "Taken back soon",
+    "--template",
+    def.name,
+    "--data",
+    JSON.stringify(await postData(def)),
+  ]);
+  const sent = await owner.client.call("copy-send", { params: { id: out.thread }, body: { to: "@bao" } });
+  await acceptAll();
+  const ctx = await browser.newContext();
+  await ctx.addCookies([{ name: sessionCookie, value: bao.token, url: server.url }]);
+  const page = await ctx.newPage();
+  const streaming = page.waitForResponse((r) => r.url().endsWith("/v1/events/stream"));
+  await page.goto(new URL(sent.link!, server.url).href);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Taken back soon");
+  await expect(page.locator("#cz-view .cz-slot").first()).toBeVisible();
+  // The page follows the reader's changes once its stream answers.
+  expect((await streaming).ok()).toBe(true);
+  await owner.client.call("copy-remove", { params: { id: sent.id } });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This was taken back", { timeout: 10_000 });
+  await expect(page.locator("#cz-view")).toHaveCount(0);
+  await ctx.close();
+});

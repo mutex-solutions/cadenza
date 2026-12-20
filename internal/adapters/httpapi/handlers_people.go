@@ -33,7 +33,7 @@ func (a *API) peopleHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return respond(w)(specmap.Result(specmap.SharedItemToSpec)(sh.Decide(r.Context(), p.Owner, r.PathValue("id"), in.Decision)))
+			return respond(w)(specmap.Result(specmap.SharedItemToSpec)(sh.DecideBecause(r.Context(), p.Owner, r.PathValue("id"), in.Decision, in.Reason)))
 		},
 		"shared-undo": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.SharedItemToSpec)(sh.Undo(r.Context(), p.Owner, r.PathValue("id"))))

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { mai, shared } from "./fixtures.ts";
@@ -23,5 +23,28 @@ describe("RequestRow", () => {
     const { services } = makeServices({});
     renderWith(<RequestRow item={shared({ from: { ...mai, looks_like: "mai.tran" } })} onAnswered={() => {}} />, services);
     expect(screen.getByRole("note").textContent).toContain("@mai.tran");
+  });
+
+  it("asks before Block and report, and sends the reason", async () => {
+    const { services, f } = makeServices({
+      "POST /v1/shared/c1/decide": () => ({ body: shared({ state: "blocked" }) }),
+    });
+    const answered = vi.fn();
+    renderWith(<RequestRow item={shared()} onAnswered={answered} />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
+    const dialog = screen.getByRole("dialog", { name: /^Block and report @/ });
+    expect(f.of("POST", "/v1/shared/c1/decide")).toHaveLength(0);
+    fireEvent.change(within(dialog).getByLabelText(/Why\?/), { target: { value: "  spam  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Block and report" }));
+    await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ id: "c1" }), "block"));
+    expect(f.of("POST", "/v1/shared/c1/decide")[0]?.body).toEqual({ decision: "block", reason: "spam" });
+  });
+  it("blocks nobody on Cancel", () => {
+    const { services, f } = makeServices({});
+    renderWith(<RequestRow item={shared()} onAnswered={() => {}} />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(f.of("POST", "/v1/shared/c1/decide")).toHaveLength(0);
   });
 });

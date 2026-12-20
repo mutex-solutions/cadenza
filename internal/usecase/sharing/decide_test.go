@@ -154,3 +154,18 @@ func TestBlockAndReport(t *testing.T) {
 	_, err = f.Sharing.Decide(ctx, f.chi, "c_missing", sharingdomain.ShareAcceptOnce)
 	wantKind(t, err, kernel.KindNotFound, "a share that isn't theirs")
 }
+
+// The person's reason for Block and report goes to the admins with the
+// report (QA F12).
+func TestBlockAndReportKeepsTheReason(t *testing.T) {
+	f := setup(t)
+	f.send(t, "@chi")
+	items := f.shared(t, f.chi)
+	_, err := f.Sharing.DecideBecause(ctx, f.chi, items[0].ID, sharingdomain.ShareBlock, "  spam, again  ")
+	must(t, err)
+	reports, err := f.Accounts.Reports(ctx)
+	must(t, err)
+	if len(reports.Reports) != 1 || reports.Reports[0].Reason != "Blocked and reported by the person it was sent to: spam, again" {
+		t.Fatalf("reports %+v", reports)
+	}
+}

@@ -9,6 +9,7 @@ import { LazyLibraryMenu as LibraryMenu } from "./LazyLibraryMenu.tsx";
 import { NewPill } from "./NewPill.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
+import { useAllCounts } from "./allCounts.ts";
 import { useLibrary } from "./useLibrary.ts";
 import { LazyAddMenu as AddMenu } from "../artifact/LazyAddMenu.tsx";
 import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelcome } from "../sources/lazy.tsx";
@@ -23,6 +24,7 @@ const ShareRequests = lazy(() => import("../sharing/ShareRequests.tsx").then((m)
  */
 export default function LibraryPage() {
   const state = useLibrary();
+  const counts = useAllCounts(state);
   return (
     <div className="lib-page">
       <header className="lib-top">
@@ -37,7 +39,7 @@ export default function LibraryPage() {
       <main id="main" className="lib-main">
         <h1 className="lt">
           {S.library.title}
-          {state.counts && <span className="lt-n">{state.counts.total}</span>}
+          {counts && <span className="lt-n">{counts.total}</span>}
         </h1>
         <div className="find-row">
           <SearchBox q={state.filters.q} />

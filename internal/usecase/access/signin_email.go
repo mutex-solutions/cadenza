@@ -82,6 +82,11 @@ func (s *Signin) addressee(ctx context.Context, a *emailAttempt) error {
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return err
 	}
+	if s.disabled(acct) {
+		// A disabled account gets no code: the answer looks the same, and
+		// signing in would be refused anyway.
+		return nil
+	}
 	st, err := s.settings(ctx, s.d.Store)
 	if err != nil {
 		return err
@@ -99,6 +104,11 @@ func (s *Signin) addressee(ctx context.Context, a *emailAttempt) error {
 		return s.signUpAddressee(ctx, a)
 	}
 	return nil
+}
+
+// disabled reports whether acct is an account an admin disabled.
+func (s *Signin) disabled(acct *Account) bool {
+	return acct != nil && s.d.Gate != nil && s.d.Gate.Suspended(acct.ID)
 }
 
 // signUpAddressee decides whether a new address on an open server gets a

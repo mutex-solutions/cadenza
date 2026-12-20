@@ -45,6 +45,9 @@ type Settings struct {
 	PushApps bool
 	// StorageKind names where files are kept: disk or S3.
 	StorageKind string
+	// AgentWritesPerMinute limits each agent session's writes: 0 is the
+	// default, below 0 none (the benchmark's throwaway server).
+	AgentWritesPerMinute int
 }
 
 // Services are the use cases the HTTP API calls.

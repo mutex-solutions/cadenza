@@ -47,7 +47,9 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, err)
 		return
 	}
-	p.render(w, http.StatusOK, copyView(c, p.d.Sharing.Readable(c), "/s/"+c.Slug, "Shared with you · read-only"))
+	v := copyView(c, p.d.Sharing.Readable(c), "/s/"+c.Slug, "Shared with you · read-only")
+	v.Live = c.ID
+	p.render(w, http.StatusOK, v)
 }
 
 // request explains a copy that waits for the viewer to accept it: who sent

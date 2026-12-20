@@ -280,8 +280,9 @@ func (r *repo) RemoveStar(ctx context.Context, owner kernel.OwnerID, artifactID 
 	return n > 0, wrap(err, "remove star")
 }
 
-// LibraryRowFacts reads what the rows say about each of ids, one statement
-// per fact for the whole page (see library.RowFacts).
+// LibraryRowFacts reads what the rows say about each of ids in one
+// statement for the whole page (see library.RowFacts): each fact is a
+// branch of a UNION ALL, tagged with its kind and sorted within it.
 func (a libraryStore) LibraryRowFacts(ctx context.Context, owner kernel.OwnerID, ids []string,
 	now time.Time) (map[string]library.RowFacts, error) {
 	out := make(map[string]library.RowFacts, len(ids))
@@ -292,133 +293,131 @@ func (a libraryStore) LibraryRowFacts(ctx context.Context, owner kernel.OwnerID,
 	for _, id := range ids {
 		out[id] = library.RowFacts{Level: int(level)}
 	}
-	edit := func(id string, f func(*library.RowFacts)) {
-		x := out[id]
-		f(&x)
-		out[id] = x
-	}
-	in := sqlstore.Placeholders(dialect, 2, len(ids))
 	args := make([]any, 0, len(ids)+2)
 	args = append(args, string(owner))
 	for _, id := range ids {
 		args = append(args, id)
 	}
-	for _, q := range rowFactQueries(in, len(ids)+2) {
-		qargs := args
-		if q.now {
-			qargs = append(append([]any(nil), args...), ms(now))
-		}
-		if err := a.scanFacts(ctx, q.sql, qargs, q.scan, edit); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
-}
-
-// rowFactQuery is one fact's statement and how a row of it changes the facts.
-type rowFactQuery struct {
-	sql  string
-	now  bool // takes now as its last argument
-	scan func(cols []string, f *library.RowFacts) error
-}
-
-func (a libraryStore) scanFacts(ctx context.Context, query string, args []any,
-	apply func([]string, *library.RowFacts) error, edit func(string, func(*library.RowFacts))) error {
-	rows, err := a.s.p.QueryContext(ctx, query, args...)
+	args = append(args, ms(now))
+	rows, err := a.s.p.QueryContext(ctx, rowFactsSQL(len(ids)), args...)
 	if err != nil {
-		return wrap(err, "read library row facts")
+		return nil, wrap(err, "read library row facts")
 	}
 	defer rows.Close()
-	n := 0
 	for rows.Next() {
-		if n == 0 {
-			cols, _ := rows.Columns()
-			n = len(cols)
+		var kind int
+		var id string
+		var c [4]string
+		var order int64
+		var tie string
+		if err := rows.Scan(&kind, &id, &c[0], &c[1], &c[2], &c[3], &order, &tie); err != nil {
+			return nil, wrap(err, "read library row fact")
 		}
-		vals := make([]string, n)
-		ptrs := make([]any, n)
-		for i := range vals {
-			ptrs[i] = &vals[i]
+		if kind < 0 || kind >= len(rowFactScans) {
+			continue
 		}
-		if err := rows.Scan(ptrs...); err != nil {
-			return wrap(err, "read library row fact")
+		f := out[id]
+		if err := rowFactScans[kind](c, &f); err != nil {
+			return nil, err
 		}
-		var ferr error
-		edit(vals[0], func(f *library.RowFacts) { ferr = apply(vals[1:], f) })
-		if ferr != nil {
-			return ferr
-		}
+		out[id] = f
 	}
-	return wrap(rows.Err(), "read library row facts")
+	return out, wrap(rows.Err(), "read library row facts")
 }
 
-// rowFactQueries are the row facts' statements; in is the IN list of
-// artifact ids after the owner ($1), and nowArg the placeholder number of now.
-func rowFactQueries(in string, nowArg int) []rowFactQuery {
-	now := sqlstore.Placeholders(dialect, nowArg, 1)
-	owner := sqlstore.Placeholders(dialect, 1, 1)
-	return []rowFactQuery{
-		{sql: `SELECT p.thread_id, a.template, a.file FROM posts p JOIN attachments a ON a.post_id = p.id
+// arg is the n-th argument by number ("?n" or "$n"), so one statement can
+// use the owner and the ids in every branch.
+func arg(n int) string {
+	if dialect == sqlstore.Postgres {
+		return "$" + strconv.Itoa(n)
+	}
+	return "?" + strconv.Itoa(n)
+}
+
+// rowFactsSQL is the row facts' statement for n ids: the owner is
+// argument 1, the ids 2 to n+1 and now n+2. Every branch has the columns
+// kind, artifact id, four text values and two sort keys.
+func rowFactsSQL(n int) string {
+	owner, now := arg(1), arg(n+2)
+	list := make([]string, n)
+	for i := range list {
+		list[i] = arg(i + 2)
+	}
+	in := strings.Join(list, ", ")
+	const empty = "CAST('' AS TEXT)"
+	branches := []string{
+		`SELECT 0, p.thread_id, CAST(a.template AS TEXT), CAST(a.file AS TEXT), ` + empty + `, ` + empty + `,
+CAST(a.idx AS BIGINT), ` + empty + ` FROM posts p JOIN attachments a ON a.post_id = p.id
 WHERE p.owner_id = ` + owner + ` AND p.thread_id IN (` + in + `)
-AND p.seq = (SELECT MAX(p2.seq) FROM posts p2 WHERE p2.thread_id = p.thread_id)
-ORDER BY p.thread_id, a.idx`, scan: func(c []string, f *library.RowFacts) error {
-			if f.Template == "" {
-				f.Template = c[0]
-			}
-			ref, err := fromJSON[*media.FileRef](c[1])
-			if err != nil {
-				return kernel.Internal(err, "decode attachment file")
-			}
-			if ref != nil {
-				f.Files = append(f.Files, *ref)
-			}
-			return nil
-		}},
-		{sql: `SELECT aa.artifact_id, aa.rule, COALESCE(m.name, ''), CAST(aa.hidden AS TEXT) FROM artifact_access aa
-LEFT JOIN machines m ON m.id = aa.machine_id
-WHERE aa.owner_id = ` + owner + ` AND aa.artifact_id IN (` + in + `)`, scan: func(c []string, f *library.RowFacts) error {
-			f.Rule, f.RuleMachine, f.Hidden = c[0], c[1], c[2] != "0" && c[2] != "false"
-			return nil
-		}},
-		{sql: `SELECT g.artifact_id, COALESCE(s.agent, ''), COALESCE(m.name, '') FROM grants g
+AND p.seq = (SELECT MAX(p2.seq) FROM posts p2 WHERE p2.thread_id = p.thread_id)`,
+		`SELECT 1, aa.artifact_id, CAST(aa.rule AS TEXT), CAST(COALESCE(m.name, '') AS TEXT), CAST(aa.hidden AS TEXT), ` + empty + `,
+CAST(0 AS BIGINT), ` + empty + ` FROM artifact_access aa LEFT JOIN machines m ON m.id = aa.machine_id
+WHERE aa.owner_id = ` + owner + ` AND aa.artifact_id IN (` + in + `)`,
+		`SELECT 2, g.artifact_id, CAST(COALESCE(s.agent, '') AS TEXT), CAST(COALESCE(m.name, '') AS TEXT), ` + empty + `, ` + empty + `,
+CAST(g.created_at AS BIGINT), CAST(g.id AS TEXT) FROM grants g
 LEFT JOIN agent_sessions s ON g.scope = '` + permissiondomain.ScopeSession + `' AND s.id = g.subject_id
 LEFT JOIN machines m ON g.scope = '` + permissiondomain.ScopeMachine + `' AND m.id = g.subject_id
-WHERE g.owner_id = ` + owner + ` AND g.artifact_id IN (` + in + `) ORDER BY g.created_at, g.id`,
-			scan: func(c []string, f *library.RowFacts) error {
-				f.Grants = append(f.Grants, library.Grantee{Agent: c[0], Machine: c[1]})
-				return nil
-			}},
-		{sql: `SELECT artifact_id, audience, host_id, sent_by, CAST(created_at AS TEXT) FROM sent_copies
-WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND removed_at IS NULL ORDER BY created_at, id`,
-			scan: func(c []string, f *library.RowFacts) error {
-				if c[0] == sharingdomain.AudiencePublic || c[1] != "" {
-					f.Public = true
-				}
-				if c[2] != "" {
-					at, err := strconv.ParseInt(c[3], 10, 64)
-					if err != nil {
-						return kernel.Internal(err, "read copy time")
-					}
-					f.PublishedBy, f.PublishedAt = c[2], tm(at)
-				}
-				return nil
-			}},
-		{now: true, sql: `SELECT ar.artifact_id, COALESCE(s.agent, '') FROM access_requests ar
-LEFT JOIN agent_sessions s ON s.id = ar.session_id
+WHERE g.owner_id = ` + owner + ` AND g.artifact_id IN (` + in + `)`,
+		`SELECT 3, artifact_id, CAST(audience AS TEXT), CAST(host_id AS TEXT), CAST(sent_by AS TEXT), CAST(created_at AS TEXT),
+CAST(created_at AS BIGINT), CAST(id AS TEXT) FROM sent_copies
+WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND removed_at IS NULL`,
+		`SELECT 4, ar.artifact_id, CAST(COALESCE(s.agent, '') AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
+CAST(ar.created_at AS BIGINT), CAST(ar.id AS TEXT) FROM access_requests ar LEFT JOIN agent_sessions s ON s.id = ar.session_id
 WHERE ar.owner_id = ` + owner + ` AND ar.artifact_id IN (` + in + `) AND ar.status = '` + permissiondomain.RequestOpen + `'
-AND ar.expires_at > ` + now + ` ORDER BY ar.created_at, ar.id`, scan: func(c []string, f *library.RowFacts) error {
-			if f.WantsRead == "" {
-				f.WantsRead = c[0]
-			}
-			return nil
-		}},
-		{sql: `SELECT artifact_id, agent FROM publish_requests
-WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND status = '` + sharingdomain.RequestOpen + `'
-ORDER BY created_at, id`, scan: func(c []string, f *library.RowFacts) error {
-			if f.WantsPublish == "" {
-				f.WantsPublish = c[0]
-			}
-			return nil
-		}},
+AND ar.expires_at > ` + now,
+		`SELECT 5, artifact_id, CAST(agent AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
+CAST(created_at AS BIGINT), CAST(id AS TEXT) FROM publish_requests
+WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND status = '` + sharingdomain.RequestOpen + `'`,
 	}
+	return strings.Join(branches, "\nUNION ALL\n") + "\nORDER BY 1, 2, 7, 8"
+}
+
+// rowFactScans apply one row of each fact kind (rowFactsSQL) to the facts.
+var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
+	func(c [4]string, f *library.RowFacts) error { // the latest post's attachments, in order
+		if f.Template == "" {
+			f.Template = c[0]
+		}
+		ref, err := fromJSON[*media.FileRef](c[1])
+		if err != nil {
+			return kernel.Internal(err, "decode attachment file")
+		}
+		if ref != nil {
+			f.Files = append(f.Files, *ref)
+		}
+		return nil
+	},
+	func(c [4]string, f *library.RowFacts) error { // the artifact's access rule
+		f.Rule, f.RuleMachine, f.Hidden = c[0], c[1], c[2] != "0" && c[2] != "false"
+		return nil
+	},
+	func(c [4]string, f *library.RowFacts) error { // grants, oldest first
+		f.Grants = append(f.Grants, library.Grantee{Agent: c[0], Machine: c[1]})
+		return nil
+	},
+	func(c [4]string, f *library.RowFacts) error { // copies, oldest first
+		if c[0] == sharingdomain.AudiencePublic || c[1] != "" {
+			f.Public = true
+		}
+		if c[2] != "" {
+			at, err := strconv.ParseInt(c[3], 10, 64)
+			if err != nil {
+				return kernel.Internal(err, "read copy time")
+			}
+			f.PublishedBy, f.PublishedAt = c[2], tm(at)
+		}
+		return nil
+	},
+	func(c [4]string, f *library.RowFacts) error { // the first open read request
+		if f.WantsRead == "" {
+			f.WantsRead = c[0]
+		}
+		return nil
+	},
+	func(c [4]string, f *library.RowFacts) error { // the first open publish request
+		if f.WantsPublish == "" {
+			f.WantsPublish = c[0]
+		}
+		return nil
+	},
 }

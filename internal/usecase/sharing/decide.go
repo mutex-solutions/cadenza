@@ -13,6 +13,12 @@ import (
 // drops them as a contact, hides everything they sent and tells the admins
 // (R71). Undo lifts a block but never makes the sender a contact again.
 func (s *Service) Decide(ctx context.Context, owner kernel.OwnerID, id, decision string) (SharedItem, error) {
+	return s.DecideBecause(ctx, owner, id, decision, "")
+}
+
+// DecideBecause is Decide with the person's reason, which a Block and
+// report passes on to the admins with the report.
+func (s *Service) DecideBecause(ctx context.Context, owner kernel.OwnerID, id, decision, reason string) (SharedItem, error) {
 	now := s.d.Clock.Now()
 	var row *Shared
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -35,7 +41,7 @@ func (s *Service) Decide(ctx context.Context, owner kernel.OwnerID, id, decision
 		return SharedItem{}, err
 	}
 	if decision == sharingdomain.ShareBlock {
-		if err := s.report(ctx, row); err != nil {
+		if err := s.report(ctx, row, reason); err != nil {
 			return SharedItem{}, err
 		}
 	}

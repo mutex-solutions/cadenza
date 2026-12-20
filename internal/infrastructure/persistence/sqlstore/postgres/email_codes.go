@@ -71,12 +71,12 @@ func (r *repo) ensureGuard(ctx context.Context, email, purpose string) error {
 	return wrap(r.q.EnsureEmailCodeGuard(ctx, db.EnsureEmailCodeGuardParams{Email: email, Purpose: purpose}), "make email code guard")
 }
 
-func (r *repo) CountEmailSent(ctx context.Context, email, purpose string, now, windowStart time.Time) (int, error) {
+func (r *repo) CountEmailSent(ctx context.Context, email, purpose string, now, windowStart time.Time) (int, time.Time, error) {
 	if err := r.ensureGuard(ctx, email, purpose); err != nil {
-		return 0, err
+		return 0, time.Time{}, err
 	}
-	n, err := r.q.CountEmailSent(ctx, db.CountEmailSentParams{Email: email, Purpose: purpose, Now: ms(now), WindowStart: ms(windowStart)})
-	return int(n), wrap(err, "count emails sent")
+	row, err := r.q.CountEmailSent(ctx, db.CountEmailSentParams{Email: email, Purpose: purpose, Now: ms(now), WindowStart: ms(windowStart)})
+	return int(row.Sent), tm(row.SentSince), wrap(err, "count emails sent")
 }
 
 func (r *repo) EmailCodeLockedUntil(ctx context.Context, email, purpose string) (time.Time, error) {

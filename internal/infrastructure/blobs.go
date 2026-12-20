@@ -43,7 +43,7 @@ func NewBlobs(ctx context.Context, s Settings, st sqlstore.Settings, log *slog.L
 	if err != nil {
 		return Blobs{}, fmt.Errorf("local file storage: %w", err)
 	}
-	log.Info("trial mode: files are stored on this server's disk; set CADENZA_S3_BUCKET for real use", "dir", s.BlobDir)
+	log.Info("files are stored on this server's disk; set CADENZA_S3_BUCKET to keep them in object storage instead", "dir", s.BlobDir)
 	return Blobs{Store: d, Check: d, Handler: d.Handler()}, nil
 }
 

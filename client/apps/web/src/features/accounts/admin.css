@@ -88,3 +88,6 @@
   color: var(--muted);
   font: 400 0.75rem/1rem var(--mono);
 }
+.adm-value.adm-bad {
+  color: var(--bad);
+}
