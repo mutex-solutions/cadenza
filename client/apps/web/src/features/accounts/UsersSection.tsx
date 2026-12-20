@@ -3,6 +3,7 @@ import { type AdminUser, accountName, dayLabel, filterUsers, isDisabled, lastAct
 import type { Invite, InviteOutput, Me } from "@cadenza/app-transport/api";
 import { Button, Dialog, ErrorText, Icon, TextField } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { useLatest } from "../../app/useLatest.ts";
 import { initials } from "./initials.ts";
 import { InviteForm } from "./InviteForm.tsx";
 import { InviteReceipt } from "./InviteReceipt.tsx";
@@ -23,21 +24,25 @@ export function UsersSection({ me }: { me: Me }) {
   const [sent, setSent] = useState<InviteOutput | null>(null);
   const [inviting, setInviting] = useState(false);
   const [done, setDone] = useState("");
+  const begin = useLatest();
   const load = useCallback(() => {
+    // Only the newest refresh lands: a slow earlier list never undoes a role change or a disable.
+    const latest = begin();
     setError(null);
     client.call("accounts").then(
-      (r) => setUsers(r.accounts),
+      (r) => latest() && setUsers(r.accounts),
       (e: unknown) => {
+        if (!latest()) return;
         setUsers(null);
         setError(e);
       },
     );
     if (me.mode === "public")
       client.call("invites").then(
-        (r) => setInvites(r.invites),
-        () => setInvites([]),
+        (r) => latest() && setInvites(r.invites),
+        () => latest() && setInvites([]),
       );
-  }, [client, me.mode]);
+  }, [client, me.mode, begin]);
   useEffect(load, [load]);
   const shown = filterUsers(users ?? [], query);
   const pending = filterUsers(
@@ -139,6 +144,7 @@ export function UsersSection({ me }: { me: Me }) {
           }}
         >
           <InviteForm
+            owner={me.role === "owner"}
             onSent={(out) => {
               setSent(out);
               load();

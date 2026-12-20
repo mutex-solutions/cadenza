@@ -3,6 +3,7 @@ import { dayLabel } from "@cadenza/app-state";
 import type { Invite, InviteOutput } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { useLatest } from "../../app/useLatest.ts";
 import { InviteReceipt } from "./InviteReceipt.tsx";
 import { InviteForm } from "./InviteForm.tsx";
 
@@ -11,32 +12,44 @@ import { InviteForm } from "./InviteForm.tsx";
  * accepted, each with Resend (a fresh invite to the same address and role)
  * and Revoke. An accepted invite becomes a row in Users.
  */
-export function InvitesSection() {
+export function InvitesSection({ owner = false }: { owner?: boolean }) {
   const { client } = useServices();
   const [invites, setInvites] = useState<Invite[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [sent, setSent] = useState<{ invite: InviteOutput; resent: boolean } | null>(null);
   const [done, setDone] = useState("");
+  const begin = useLatest();
   const load = useCallback(() => {
+    const latest = begin();
     setError(null);
     client.call("invites").then(
-      (r) => setInvites(r.invites),
+      (r) => latest() && setInvites(r.invites),
       (e: unknown) => {
+        if (!latest()) return;
         setInvites(null);
         setError(e);
       },
     );
-  }, [client]);
+  }, [client, begin]);
   useEffect(load, [load]);
   const update = useAction(async (i: Invite, resend: boolean) => {
     setDone("");
-    // Keep the working link if creating its replacement fails (e.g. the daily limit).
-    if (resend) setSent({ invite: await client.call("invite-create", { body: { email: i.email, role: i.role } }), resent: true });
     try {
+      // Revoke first, then make the new one: a failure leaves no live link rather than two (review of #215), and an
+      // invite already accepted or revoked elsewhere stops here (404) instead of minting a fresh one.
       await client.call("invite-revoke", { params: { id: i.id } });
+      setSent((last) => (last?.invite.id === i.id ? null : last));
       if (!resend) {
-        setSent((last) => (last?.invite.id === i.id ? null : last));
         setDone(`Revoked the invite to ${i.email}`);
+        return;
+      }
+      try {
+        setSent({ invite: await client.call("invite-create", { body: { email: i.email, role: i.role } }), resent: true });
+      } catch (e) {
+        throw new Error(
+          `The old invite to ${i.email} is revoked, but a new one couldn't be made: ${e instanceof Error ? e.message : String(e)}`,
+          { cause: e },
+        );
       }
     } finally {
       load();
@@ -51,6 +64,7 @@ export function InvitesSection() {
         <div className="set-cells">
           <div className="set-form">
             <InviteForm
+              owner={owner}
               onSent={(invite) => {
                 setSent({ invite, resent: false });
                 setDone("");
@@ -83,24 +97,27 @@ export function InvitesSection() {
                     {new Date(i.expires_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
                   </small>
                 </span>
-                <span className="set-actions">
-                  <Button
-                    variant="link"
-                    disabled={update.busy}
-                    onClick={() => void update.run(i, true)}
-                    aria-label={`Resend the invite to ${i.email}`}
-                  >
-                    Resend
-                  </Button>
-                  <Button
-                    variant="link-danger"
-                    disabled={update.busy}
-                    onClick={() => void update.run(i, false)}
-                    aria-label={`Revoke the invite to ${i.email}`}
-                  >
-                    Revoke
-                  </Button>
-                </span>
+                {/* An admin's invite is the owner's to resend or cancel (as an admin's account is). */}
+                {(owner || i.role !== "admin") && (
+                  <span className="set-actions">
+                    <Button
+                      variant="link"
+                      disabled={update.busy}
+                      onClick={() => void update.run(i, true)}
+                      aria-label={`Resend the invite to ${i.email}`}
+                    >
+                      Resend
+                    </Button>
+                    <Button
+                      variant="link-danger"
+                      disabled={update.busy}
+                      onClick={() => void update.run(i, false)}
+                      aria-label={`Revoke the invite to ${i.email}`}
+                    >
+                      Revoke
+                    </Button>
+                  </span>
+                )}
               </li>
             ))}
             {invites.length === 0 && (

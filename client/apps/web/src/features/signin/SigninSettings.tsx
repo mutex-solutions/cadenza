@@ -7,8 +7,9 @@ import { PasskeysPanel } from "./PasskeysPanel.tsx";
 
 /**
  * Everything about your own sign-in on the Settings page: your passkeys and
- * devices, and a pending email address waiting for verification. Passkeys
- * show only when they are a way in on this server (passkeys). The server's
+ * devices, and a pending email address waiting for verification. Adding a
+ * passkey shows only when they are a way in on this server (passkeys); the
+ * ones you have stay manageable either way (review of #215). The server's
  * sign-in methods and company SSO are in /admin.
  */
 export function SigninSettings({ passkeys = true }: { passkeys?: boolean }) {
@@ -20,7 +21,7 @@ export function SigninSettings({ passkeys = true }: { passkeys?: boolean }) {
   return (
     <>
       <AccountEmailPanel me={me} />
-      {passkeys && <PasskeysPanel />}
+      <PasskeysPanel canAdd={passkeys} />
       <DevicesPanel />
     </>
   );

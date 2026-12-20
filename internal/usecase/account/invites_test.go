@@ -166,3 +166,21 @@ func TestReportsShowTheSnapshotToOneAdmin(t *testing.T) {
 	_, err = e.Accounts.FileReport(ctx, account.NewReport{Kind: "page"})
 	wantKind(t, err, kernel.KindInvalid, "an unknown kind")
 }
+
+// Only the owner makes admins: an admin can invite members, not admins, and
+// can't cancel an admin's invite (as changeOther keeps admins' accounts the owner's).
+func TestOnlyTheOwnerInvitesAdmins(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	e.Mail.Off = true
+	admin, _ := e.Member(t, "admin@acme.dev", account.RoleAdmin)
+	_, err := e.Accounts.Invite(ctx, admin, account.InviteInput{Email: "new-admin@acme.dev", Role: account.RoleAdmin})
+	wantKind(t, err, kernel.KindForbidden, "an admin inviting an admin")
+	member, err := e.Accounts.Invite(ctx, admin, account.InviteInput{Email: "member@acme.dev"})
+	must(t, err)
+	owners, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "second-admin@acme.dev", Role: account.RoleAdmin})
+	must(t, err)
+	wantKind(t, e.Accounts.RevokeInvite(ctx, admin, owners.ID), kernel.KindForbidden, "an admin cancelling an admin's invite")
+	must(t, e.Accounts.RevokeInvite(ctx, admin, member.ID))
+	must(t, e.Accounts.RevokeInvite(ctx, owner, owners.ID))
+}

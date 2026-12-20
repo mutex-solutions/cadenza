@@ -61,6 +61,10 @@ describe("server words", () => {
   it("converts MB to bytes and accepts zero to reset both limits", () => {
     expect(accountQuota("10", "1.5")).toEqual({ max_artifacts: 10, max_bytes: 1572864 });
     expect(accountQuota("0", "0")).toEqual({ max_artifacts: 0, max_bytes: 0 });
+    expect(accountQuota("1", "1.2")).toEqual({ max_artifacts: 1, max_bytes: 1258291 });
+    expect(accountQuota("1", "0.1")).toEqual({ max_artifacts: 1, max_bytes: 104858 });
+    expect(accountQuota("1", String(1234567 / (1024 * 1024)))).toEqual({ max_artifacts: 1, max_bytes: 1234567 });
+    expect(accountQuota("1", "-0.1")).toBeNull();
     for (const bad of ["", "-1", "1e20", "abc"]) {
       expect(accountQuota(bad, "1")).toBeNull();
       expect(accountQuota("1", bad)).toBeNull();

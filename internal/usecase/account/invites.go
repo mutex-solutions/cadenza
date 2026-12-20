@@ -34,15 +34,20 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInp
 		return InviteOutput{}, kernel.Invalid("the role is admin or member, not %q", in.Role)
 	}
 	// The inviter may be a password owner set up since Load.
-	if _, err := s.get(ctx, actor); err != nil {
+	inviter, err := s.get(ctx, actor)
+	if err != nil {
 		return InviteOutput{}, err
+	}
+	// Only the owner makes admins, by invite as by role change (changeOther).
+	if role == RoleAdmin && inviter.Role != RoleOwner {
+		return InviteOutput{}, kernel.Forbidden("only the owner can invite an admin").WithFix("invite them as a member")
 	}
 	token := kernel.NewSecret(PrefixInvite)
 	now := s.d.Clock.Now()
 	inv := &Invite{ID: kernel.NewID("iv"), TokenHash: kernel.HashSecret(token), Email: email, Role: role, InvitedBy: actor,
 		CreatedAt: now, ExpiresAt: now.Add(InviteTTL)}
 	var by *Account
-	err := s.d.Store.InTx(ctx, func(r Repo) error {
+	err = s.d.Store.InTx(ctx, func(r Repo) error {
 		if err := r.LockOwner(ctx, actor); err != nil {
 			return err
 		}
@@ -130,6 +135,22 @@ func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 // RevokeInvite cancels an invite; its link stops working.
 func (s *Service) RevokeInvite(ctx context.Context, actor kernel.OwnerID, id string) error {
 	return s.d.Store.InTx(ctx, func(r Repo) error {
+		// An admin's invite is the owner's to cancel, as an admin's account is.
+		me, err := r.GetAccount(ctx, actor)
+		if err != nil {
+			return err
+		}
+		if me.Role != RoleOwner {
+			open, err := r.OpenInvites(ctx, s.d.Clock.Now())
+			if err != nil {
+				return err
+			}
+			for _, inv := range open {
+				if inv.ID == id && inv.Role == RoleAdmin {
+					return kernel.Forbidden("only the owner can cancel an admin's invite")
+				}
+			}
+		}
 		ok, err := r.CloseInvite(ctx, id, "", s.d.Clock.Now())
 		if err != nil {
 			return err
