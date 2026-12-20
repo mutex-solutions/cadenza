@@ -5,9 +5,8 @@ function filesOf(list: FileList | null | undefined): File[] {
 }
 
 /**
- * Drop or paste files anywhere to upload them (plan §5.2). Pasting into a
- * field still pastes text; only pasted files are taken. Returns whether files
- * are being dragged over the window, to show where they'd go.
+ * Drop or paste files anywhere to upload them; pasting into a field still pastes text. Returns whether files are
+ * being dragged over the window.
  */
 export function useFileDrop(onFiles: (files: File[]) => void, on = true): boolean {
   const [over, setOver] = useState(false);

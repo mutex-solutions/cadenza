@@ -8,10 +8,8 @@ const VERIFY_PATH = "/account/verify-email";
 const TOKEN_STORAGE = "cadenza.verifyEmailToken";
 
 /**
- * /account/verify-email#token=…: proves a pending email address while signed
- * in to that account. The token travels in the fragment, so it never reaches
- * a server log; it is used once, and kept in sessionStorage while the person
- * signs in and comes back to this page.
+ * /account/verify-email#token=…: proves a pending email address. The token is in the fragment so it never
+ * reaches a server log; it is used once, and kept in sessionStorage while the person signs in.
  */
 export function VerifyEmailPage({ go = (u) => location.assign(u) }: { go?: (url: string) => void } = {}) {
   const { client } = useServices();

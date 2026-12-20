@@ -43,9 +43,8 @@ export function Notice({ message, onDone }: { message: NoticeMessage | null; onD
 }
 
 /**
- * Outside an open modal dialog everything is inert, the top layer too: while
- * one is open the notice goes inside it, so its Undo can be pressed. Looked
- * up after the change is on screen, and given up when that dialog goes.
+ * Outside an open modal dialog everything is inert, the top layer too: while one is open the notice goes inside it,
+ * so its Undo can be pressed. Looked up after the change is on screen, and given up when that dialog goes.
  */
 function useDialogHost(message: NoticeMessage | null): HTMLDialogElement | null {
   const [host, setHost] = useState<HTMLDialogElement | null>(null);
@@ -62,8 +61,7 @@ function useDialogHost(message: NoticeMessage | null): HTMLDialogElement | null 
 }
 
 /**
- * Puts the notice in the top layer, above a dialog that is open, so its Undo
- * stays reachable and it isn't hidden behind the backdrop. Browsers without
+ * Puts the notice in the top layer, above an open dialog, so it isn't hidden behind the backdrop. Browsers without
  * popovers show it in the page.
  */
 function raise(el: HTMLDivElement | null, show: boolean): void {
@@ -72,7 +70,6 @@ function raise(el: HTMLDivElement | null, show: boolean): void {
   if (show) el.showPopover();
 }
 
-/** The current notice and a function to show a new one. */
 export function useNotice() {
   const [message, setMessage] = useState<NoticeMessage | null>(null);
   const say = useCallback((text: string, undo?: () => void) => setMessage({ text, undo }), []);

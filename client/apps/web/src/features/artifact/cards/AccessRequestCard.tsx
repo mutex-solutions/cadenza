@@ -6,11 +6,7 @@ import { useServices } from "../../../app/services.tsx";
 import { inReadingPane } from "../keys.ts";
 import type { Notify } from "../notify.ts";
 
-/**
- * An agent asks to read this artifact (R11, R12): who, the agent's own
- * unverified reason, and the five answers. Allow (y) covers agents on that
- * machine; Don't allow (n). Allowing has Undo, which removes the permission.
- */
+/** An agent asks to read this artifact, giving its own unverified reason; allowing has Undo. */
 export function AccessRequestCard({ req, names, keys, notify }: { req: AccessRequest; names: Names; keys: boolean; notify: Notify }) {
   const { client } = useServices();
   const session = names.sessions.find((s) => s.id === req.session_id);

@@ -1,12 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Icon } from "@cadenza/ui-web";
 
-/**
- * A dialog centred in the window that scrolls inside itself, drawn like the
- * shared Dialog (a sheet from the bottom on a phone). The native <dialog>
- * keeps Tab inside and closes on Esc; closing tells the parent, which stops
- * rendering it.
- */
+/** A native <dialog> drawn like the shared Dialog; closing tells the parent, which stops rendering it. */
 export function Dialog({ title, onClose, children }: { title: ReactNode; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();

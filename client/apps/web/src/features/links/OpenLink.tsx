@@ -9,7 +9,7 @@ import { useServices } from "../../app/services.tsx";
 export type LinkResult = { path: string } | { href: string } | { message: string } | { pending: string; title?: string };
 
 /**
- * Asks the server what a pasted link points at (R46).
+ * Asks the server what a pasted link points at.
  * @internal Exported for its tests.
  */
 export async function resolveLink(client: Client, raw: string): Promise<LinkResult> {
@@ -23,9 +23,8 @@ export async function resolveLink(client: Client, raw: string): Promise<LinkResu
 }
 
 /**
- * + → Open a link: paste a Cadenza link and the server says what it is. The
- * app never reads the clipboard on its own; the link comes only from what
- * you paste or type here (or ?url=).
+ * + → Open a link: paste a Cadenza link and the server says what it is. The app never reads the clipboard on its
+ * own; the link comes only from what you paste or type (or ?url=).
  */
 export default function OpenLinkPage({
   initial = "",

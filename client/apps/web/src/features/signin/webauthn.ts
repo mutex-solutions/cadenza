@@ -35,8 +35,8 @@ export async function createPasskey(options: unknown): Promise<unknown> {
 }
 
 /**
- * When an app opened this sign-in (?app_challenge=&app_redirect=), hands it a
- * one-time code and goes back to the app; returns false when no app is waiting.
+ * When an app opened this sign-in (?app_challenge=&app_redirect=), hands it a one-time code and goes back to it;
+ * returns false when no app is waiting.
  */
 export async function handOffToApp(client: Client, search: string, go: (url: string) => void): Promise<boolean> {
   const req = appRequest(search);

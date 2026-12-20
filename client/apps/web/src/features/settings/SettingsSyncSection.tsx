@@ -1,8 +1,4 @@
-/**
- * Settings → This browser → Settings sync (round 1, like VS Code's): off
- * until turned on; this browser's appearance then stays the same as every
- * phone and browser that syncs through this server. Sign-ins never sync.
- */
+/** Settings → This browser → Settings sync: off until turned on; sign-ins never sync. */
 import { Button, SwitchRow, useAction } from "@cadenza/ui-web";
 import { timeAgo } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";

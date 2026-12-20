@@ -12,10 +12,7 @@ import { SHARED_PATH } from "../sharing/routes.ts";
 import { useSources } from "../sources/useSources.ts";
 import { ThemeMenu } from "./ThemeMenu.tsx";
 
-/**
- * The library ⋯ menu: Pair a machine, Settings, Admin (for admins), the
- * sidebar, Theme (a sub-page with Back) and Keys. The artifact's own ⋯ is about the artifact.
- */
+/** The library ⋯ menu: Pair a machine, Settings, Admin, the sidebar, Theme and Keys. */
 export function LibraryMenu() {
   const { client, sources, library } = useServices();
   const [theme, setTheme] = useState(false);
@@ -36,7 +33,7 @@ export function LibraryMenu() {
           close();
           f();
         };
-        // The mock's Theme line: "Cadenza · Geist · Light".
+        // "Cadenza · Geist · Light".
         const scheme = SCHEMES.find((x) => x.id === look.scheme);
         const dark = document.documentElement.getAttribute("data-mode") === "dark";
         const themeLine = [

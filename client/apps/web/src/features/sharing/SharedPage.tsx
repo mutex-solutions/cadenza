@@ -1,8 +1,4 @@
-/**
- * Shared with you (R39, R60–R64): accepted copies, and share requests from
- * people you haven't accepted, which never notify. Filter by person; Undo
- * takes back your last answer. Agents' publish requests wait here too.
- */
+/** Shared with you: accepted copies, share requests (which never notify) and agents' publish requests. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";

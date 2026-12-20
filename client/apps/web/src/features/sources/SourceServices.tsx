@@ -5,16 +5,11 @@ import { PathBase } from "../../app/router.tsx";
 import { ServicesProvider, useServices, type Services } from "../../app/services.tsx";
 import type { SourceScope } from "./sourceModel.ts";
 
-/** The address prefix of a source's screens. */
 function sourceBase(id: string): string {
   return `/sources/${encodeURIComponent(id)}`;
 }
 
-/**
- * Gives everything inside it a source's services in place of the home
- * server's: its client and token, library and live updates. Rows, the
- * artifact page and its menus then talk to that source only.
- */
+/** Gives everything inside it a source's services (client, library, live updates) in place of the home server's. */
 export function SourceServices({ scope, children }: { scope: SourceScope; children: ReactNode }) {
   const home = useServices();
   const services = useMemo<Services>(

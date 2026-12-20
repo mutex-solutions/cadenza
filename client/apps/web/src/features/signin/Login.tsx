@@ -8,11 +8,7 @@ import { TermsCheck } from "./TermsCheck.tsx";
 
 type Legal = Output<"version">["legal"];
 
-/**
- * First run with the setup token (set the owner password) or sign in. A
- * server locked to its owner's address sets up without a password instead
- * (OwnerSetup).
- */
+/** First run with the setup token (set the owner password), or sign in. */
 export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal; onDone: () => void }) {
   const { client } = useServices();
   const [password, setPassword] = useState("");

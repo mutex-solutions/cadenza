@@ -9,7 +9,7 @@ const DECISIONS: Record<string, string> = {
   deny: "Not allowed. The agent is told",
 };
 
-/** Access requests waiting for you (R11–R12), and the sessions and machines you muted. */
+/** Access requests waiting for you, and the sessions and machines you muted. */
 export function RequestsSection({ store, state, say }: { store: SettingsStore; state: SettingsState; say: Say }) {
   const decide = useAction(async (id: string, decision: string) => {
     await store.decide(id, decision);

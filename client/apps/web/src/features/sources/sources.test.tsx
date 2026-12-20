@@ -57,7 +57,6 @@ describe("several sources in the library", () => {
     expect(
       f.calls.filter((c) => !c.url.startsWith("https://work.example")).every((c) => !new Headers(c.headers).get("Authorization")),
     ).toBe(true);
-    // choosing a source shows only it
     fireEvent.click(within(nav).getByRole("button", { name: /^Work/ }));
     expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
     services.sources.stop();

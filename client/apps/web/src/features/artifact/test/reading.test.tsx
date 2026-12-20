@@ -161,7 +161,6 @@ describe("questions", () => {
     expect(within(card).getByText("Retry or quarantine?")).toBeTruthy();
     const send = within(card).getByRole("button", { name: "Send" }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
-    // The note opens once a choice is picked (U-24).
     expect(within(card).queryByRole("textbox", { name: "Add a note (optional)" })).toBeNull();
     key("2");
     expect(
@@ -170,7 +169,6 @@ describe("questions", () => {
         .getAttribute("aria-checked"),
     ).toBe("true");
     fireEvent.change(within(card).getByRole("textbox", { name: "Add a note (optional)" }), { target: { value: "until Monday" } });
-    // A reload keeps the half-written answer (S-18).
     expect(Object.values({ ...sessionStorage }).some((v) => String(v).includes("until Monday"))).toBe(true);
     fireEvent.click(send);
     await waitFor(() =>
@@ -305,7 +303,7 @@ describe("reviews", () => {
     await act(async () => {
       await services.sync.refreshThread("t1");
     });
-    // The review belongs to version 1 (round 1 #15): version 2 shows a pointer to it, never its card.
+    // The review belongs to version 1: version 2 shows a pointer to it, never its card.
     expect(await screen.findByText(/A review waits on version 1/)).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Claude Code wants your OK" })).toBeNull();
     expect(f.of("POST", "/api/v1/questions/q_r/answer")).toHaveLength(0);

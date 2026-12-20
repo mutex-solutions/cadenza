@@ -5,14 +5,9 @@ import { useServices } from "../../app/services.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { ServerAddresses } from "./ServerAddresses.tsx";
 
-/** How often the dialog asks for new devices waiting to connect. */
 const PENDING_POLL_MS = 2000;
 
-/**
- * Connect a phone or browser (R67): the new device shows a code; this lists
- * the devices waiting with their codes, or takes a typed code, and approves
- * or denies one.
- */
+/** Connect a phone or browser: approve or deny a waiting device by the code it shows. */
 export function ConnectDevice({ onClose, onDone }: { onClose: () => void; onDone: (message: string) => void }) {
   const { client } = useServices();
   const [pending, setPending] = useState<PendingDevice[]>([]);

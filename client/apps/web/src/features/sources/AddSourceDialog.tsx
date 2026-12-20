@@ -3,10 +3,7 @@ import { Button, Dialog, TextField } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { useSources } from "./useSources.ts";
 
-/**
- * Add a source (the mock's sheet): another Cadenza server's address, then
- * its sign-in in this tab. Servers never see each other.
- */
+/** Add a source: another Cadenza server's address, then its sign-in in this tab. Servers never see each other. */
 export function AddSourceDialog() {
   const { sources, toaster } = useServices();
   const { adding } = useSources();

@@ -8,12 +8,12 @@ import { chooseFilesToUpload } from "./upload/uploadRequests.ts";
 // Opening a .cadenza file is rare: its dialog (and the file reader) load on use.
 const OpenFileDialog = lazy(() => import("./fileshare/OpenFileDialog.tsx").then((m) => ({ default: m.OpenFileDialog })));
 
-/** Phones and tablets: a touch screen is where the browser offers the camera for a file input (MP-6). */
+/** Phones and tablets: a touch screen is where the browser offers the camera for a file input. */
 function hasCamera(): boolean {
   return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 }
 
-/** The + menu (plan §5.2): start a canvas, upload files, open a .cadenza file, or open a link. */
+/** The + menu: start a canvas, upload files, open a .cadenza file, or open a link. */
 export function AddMenu() {
   const [opening, setOpening] = useState(false);
   return (

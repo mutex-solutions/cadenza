@@ -11,11 +11,7 @@ const DONE: Record<string, string> = {
   uphold: "Kept down for good",
 };
 
-/**
- * Admin → Content reports, for admins: takedown notices and abuse reports
- * sent through the public form at /report, and the decision on each. The
- * new-report email links here (/admin/reports; the old /settings/reports redirects).
- */
+/** Admin → Content reports: takedown notices and abuse reports from the public form at /report, and the decision on each. */
 export function ContentReports() {
   const { client } = useServices();
   const [reports, setReports] = useState<Report[] | null>(null);

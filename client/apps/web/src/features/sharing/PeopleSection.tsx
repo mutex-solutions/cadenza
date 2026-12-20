@@ -1,4 +1,4 @@
-/** Settings → People (R63, R74): your handle, who can send to you, always-accept and blocked lists. */
+/** Settings → People: your handle, who can send to you, always-accept and blocked lists. */
 import { useCallback, useEffect, useState } from "react";
 import { personLabel } from "@cadenza/app-state";
 import type { PeopleSettings, Person } from "@cadenza/app-transport/api";

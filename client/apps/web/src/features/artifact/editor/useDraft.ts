@@ -33,10 +33,7 @@ export function forgetUnsavedDrafts(): void {
   unsavedDrafts.clear();
 }
 
-/**
- * Where the editor starts: the draft asked for (a new canvas left as a
- * draft), your draft of this canvas, else the published version, else empty.
- */
+/** Where the editor starts: the draft asked for, your draft of this canvas, the published version, or empty. */
 async function startingPoint(client: Client, artifactId?: string, draftId?: string): Promise<{ draftId?: string; content: DraftContent }> {
   const load = async (id: string) => {
     const d = await client.call("draft", { params: { id } });
@@ -218,7 +215,6 @@ async function discardDraft(
   draftsChanged();
 }
 
-/** Changing, serialized saving, flushing, publishing and discarding a draft. */
 function useDraftSaver(a: SaverArgs) {
   const { client, artifactId, draftId, pending, latest, revision, savedRevision, ready, alive, setStatus, setError, setContent, toaster } =
     a;
@@ -294,12 +290,7 @@ function useDraftSaver(a: SaverArgs) {
   return { change, flush, publish, discard, publishing };
 }
 
-/**
- * A canvas draft (R3): loads where to start, saves on its own a moment after
- * each change (drafts are private), and publishes or discards it. Saves run
- * one at a time in order, track the latest saved change, and flush before
- * the editor unmounts so navigating away never drops work.
- */
+/** A canvas draft, autosaved; saves run one at a time and flush on unmount, so navigating away never drops work. */
 export function useDraft(artifactId?: string, startDraft?: string) {
   const { client, toaster } = useServices();
   const [content, setContent] = useState<DraftContent>({ title: "", body: "", files: [] });

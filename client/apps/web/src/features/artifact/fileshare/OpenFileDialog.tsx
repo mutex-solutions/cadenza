@@ -6,10 +6,7 @@ import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 
-/**
- * + → Open a .cadenza file (R78): it opens read-only. From
- * someone new it first shows who sent what, and opens only if you say so.
- */
+/** + → Open a .cadenza file, read-only; from someone new it shows who sent what and asks first. */
 export function OpenFileDialog({ onClose }: { onClose: () => void }) {
   const { client, upload } = useServices();
   const [file, setFile] = useState<FileRef | null>(null);

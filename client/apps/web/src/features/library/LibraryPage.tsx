@@ -17,11 +17,7 @@ import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelco
 // Share requests are rare: they load after the first screen, not with it.
 const ShareRequests = lazy(() => import("../sharing/ShareRequests.tsx").then((m) => ({ default: m.ShareRequests })));
 
-/**
- * The landing page: the full-page library (plan 5.1). Title with
- * the count, one search box with Group by, one filter line, the result line
- * while filtering, share requests waiting for an answer, then Starred, Yours and each machine's sessions.
- */
+/** The landing page: the full-page library. */
 export default function LibraryPage() {
   const state = useLibrary();
   const counts = useAllCounts(state);

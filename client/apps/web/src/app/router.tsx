@@ -1,6 +1,6 @@
 import { createContext, useContext, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react";
 
-/** The address of an artifact (plan: /a/<id>). Agents, notifications and share links use it. */
+/** The address of an artifact. Agents, notifications and share links use it. */
 export function artifactPath(id: string): string {
   return `/a/${encodeURIComponent(id)}`;
 }

@@ -14,10 +14,7 @@ export interface AccessData {
 
 const EMPTY: AccessData = { level: 2, requests: [], names: { machines: [], sessions: [] } };
 
-/**
- * Loads an artifact's access state and reloads it when the server says
- * anything about access changed (the access.* events).
- */
+/** Loads an artifact's access state and reloads it on the server's access.* events. */
 export function useArtifactAccess(id: string): AccessData & { reload: () => Promise<void> } {
   const { client, onChange } = useServices();
   const [data, setData] = useState<AccessData>(EMPTY);

@@ -1,8 +1,4 @@
-/**
- * One person (the mock's personSheet): what you sent them, each with Remove,
- * and Remove from all; what they sent you; Always accept; Block. Uses the same
- * endpoints as the phone (person, copy-remove, person-take-back).
- */
+/** One person: what you sent them and what they sent you, with Always accept and Block. */
 import { useCallback, useEffect, useState } from "react";
 import { copyWhere } from "@cadenza/app-state";
 import type { Person, PersonPage } from "@cadenza/app-transport/api";

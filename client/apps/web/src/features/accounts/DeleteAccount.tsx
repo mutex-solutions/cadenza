@@ -5,11 +5,8 @@ import { useServices } from "../../app/services.tsx";
 import { needsFreshSignIn, signInAgain } from "./freshSignIn.ts";
 
 /**
- * Settings → Data's "Delete account" (the mock's delAccountSheet, as the
- * phone's DeleteAccountSheet): type your email to confirm. The server wants
- * a sign-in from the last 10 minutes; when it is older, the dialog offers
- * Sign in again and comes back here. AccountData leaves it out for the
- * owner, whose account always stays.
+ * Settings → Data's "Delete account": type your email to confirm. The server wants a sign-in from the last
+ * 10 minutes; when it is older, the dialog offers Sign in again.
  */
 export function DeleteAccount({
   me,

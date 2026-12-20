@@ -2,7 +2,6 @@ import { Icon } from "@cadenza/ui-web";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import "./ui.css";
 
-/** One choice in a dropdown menu. */
 export interface MenuItem {
   label: string;
   /** A second line, e.g. the current setting. */
@@ -13,11 +12,7 @@ export interface MenuItem {
   onSelect: () => void;
 }
 
-/**
- * A button that drops a menu down under itself (plan §5.2: menus drop down,
- * never leaving the screen). Arrows move, a letter picks, Esc closes and
- * puts focus back on the button.
- */
+/** A button that drops a menu down under itself, never leaving the screen. */
 export function Menu({ label, items, text = "⋯" }: { label: string; items: MenuItem[]; text?: string }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);

@@ -1,4 +1,4 @@
-/* The shell: page, frames, sidebar layout, path header, `?` list. Sizes in rem. Terminal style (plan 5.5). */
+/* The shell: page, frames, sidebar layout, path header, `?` list. Sizes in rem. Terminal style. */
 *,
 *::before,
 *::after {
@@ -27,7 +27,7 @@ html {
   /* Anything scrolled into view stops below the sticky bars (Settings' back bar, the library's top). */
   scroll-padding-top: 4rem;
 }
-/* Settings → Text size, as the mock has it: a little denser on a desktop (15px at Default). */
+/* Settings → Text size: a little denser on a desktop (15px at Default). */
 @media (min-width: 64rem) and (pointer: fine) {
   html {
     font-size: 93.75%;
@@ -172,7 +172,6 @@ p {
   }
 }
 
-/* The path header of a screen beside the sidebar. */
 .page-h {
   position: sticky;
   top: 0;
@@ -224,7 +223,6 @@ p {
   padding: 0.5rem 1rem 4rem;
 }
 
-/* The `?` list. */
 .helpbox {
   width: min(44rem, 100%);
 }
@@ -282,7 +280,7 @@ p {
   max-width: 100%;
 }
 
-/* A page of its own: the "‹ Library" bar, as in the mock. */
+/* A page of its own: the "‹ Library" bar. */
 .page-main {
   min-height: 100vh;
 }

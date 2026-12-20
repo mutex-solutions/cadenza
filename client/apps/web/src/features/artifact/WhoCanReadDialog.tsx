@@ -17,10 +17,7 @@ const RULES: { rule: Rule; label: (level: number) => string; sub: string }[] = [
   { rule: "agents", label: () => "All my agents", sub: "Any session on any machine" },
 ];
 
-/**
- * Who can read this (R15–R17, R24a): the rule for this artifact, the
- * permissions given beyond it, and Hidden. Every change saves at once.
- */
+/** Who can read this: the rule, the permissions given beyond it, and Hidden. Every change saves at once. */
 export function WhoCanReadDialog({
   access,
   level,

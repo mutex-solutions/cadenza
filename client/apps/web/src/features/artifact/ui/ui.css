@@ -1,6 +1,5 @@
 /* Building blocks of the artifact feature: menus, dialogs, the message line,
-   buttons, fields and radio lists. Sizes in rem (plan §5.2). They move to
-   @cadenza/ui-web once the shell's tokens land. */
+   buttons, fields and radio lists. Sizes in rem. */
 
 .cz-icon-btn {
   min-width: 2.25rem;
@@ -283,7 +282,7 @@
 .cz-radios > button {
   min-height: 3.125rem;
 }
-/* The picked option keeps the ink colour; a check in the accent marks it (the mock's .radios, U-43). */
+/* The picked option keeps the ink colour; a check in the accent marks it. */
 .cz-radios > button[aria-checked="true"] {
   background: var(--sheet);
   color: var(--ink);

@@ -28,11 +28,7 @@ function OtherSource({ view, compact, currentId }: { view: SourceView; compact: 
   );
 }
 
-/**
- * The library with several sources (the mock's bands): this server's rows
- * under its band, then each other source's under its own, each from its own
- * server. With one source it is just this server's list.
- */
+/** The library with several sources: each source's rows under its own band, each from its own server. */
 export function SourceBands({
   home,
   homeState,

@@ -1,6 +1,4 @@
-// The registry's model: what a source looks like to the screens, what the
-// registry needs from the browser, and the small pure helpers it uses
-// (split from registry.ts).
+// The registry's model: what a source looks like to the screens, what it needs from the browser, and pure helpers.
 import {
   checkServerUrl,
   sourceId,
@@ -15,9 +13,8 @@ import type { Client, SyncEngine } from "@cadenza/app-transport";
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /**
- * A source address this web app talks to: a server root over https (http only
- * on this computer), never this server itself. checkServerUrl's own form has
- * no query, fragment or user.
+ * A source address this web app talks to: a server root over https (http only on this computer), never this
+ * server itself, with no query, fragment or user.
  */
 export function allowedUrl(url: string, home: readonly string[]): boolean {
   const checked = checkServerUrl(url);
@@ -34,7 +31,6 @@ export function allowedUrl(url: string, home: readonly string[]): boolean {
 /** How a source is doing, for its band and its row in the sidebar. */
 export type SourceStatus = "signed-out" | "loading" | "ok" | "offline";
 
-/** One source as the screens see it. */
 export interface SourceView {
   source: Source;
   status: SourceStatus;
@@ -59,12 +55,10 @@ export interface SourcesState {
   homeName: string;
   /** The one source shown, "home" for this server, or null for all. */
   only: string | null;
-  /** The Add a source dialog is open. */
   adding: boolean;
   session: string;
 }
 
-/** One source's live parts. */
 export interface SourceScope {
   source: Source;
   client: Client;
@@ -82,7 +76,6 @@ export interface RegistryDeps {
   homeApi?: string;
   exclusive?: (id: string, run: () => Promise<void>) => Promise<void>;
   assign: (url: string) => void;
-  /** This web app's origin. */
   origin: string;
   now?: () => number;
   pollMs?: number;
@@ -114,7 +107,6 @@ export function sourceFilters(f: LibraryFilters): LibraryFilters {
   return { ...f, machine: "", session: "" };
 }
 
-/** statusOf reads a source's status from its library store. */
 export function statusOf(signedIn: boolean, s: LibraryState): SourceStatus {
   if (!signedIn || s.error?.unauthorized) return "signed-out";
   if (s.error) return "offline";

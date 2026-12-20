@@ -1,8 +1,4 @@
-/**
- * Share (plan §3.10, §5.8, R25–R41): a link on your own server, a frozen
- * public copy on a share host, or a copy sent to a person; then every copy
- * you sent of this artifact, each with Update copy, Keep in sync and Remove.
- */
+/** Share: a link, a frozen public copy on a share host, or a copy sent to a person; then every copy you sent. */
 import { useCallback, useEffect, useState } from "react";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { Dialog, ErrorText } from "@cadenza/ui-web";

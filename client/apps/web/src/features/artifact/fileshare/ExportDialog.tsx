@@ -17,7 +17,6 @@ export function cadenzaFileName(title: string): string {
   return `${slug || "artifact"}.cadenza`;
 }
 
-/** Saves a link's file in the browser. */
 function download(url: string, name: string): void {
   const a = document.createElement("a");
   a.href = url;
@@ -26,10 +25,7 @@ function download(url: string, name: string): void {
   a.click();
 }
 
-/**
- * ⋯ → Export as a file (R77): the latest version as one signed
- * .cadenza file to send any way at all.
- */
+/** ⋯ → Export as a file: the latest version as one signed .cadenza file. */
 export function ExportDialog({
   id,
   title,

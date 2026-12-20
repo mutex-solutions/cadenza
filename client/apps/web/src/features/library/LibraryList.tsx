@@ -19,7 +19,6 @@ export interface LibraryListProps {
   currentId?: string;
 }
 
-/** Loads the next page when the end of the list scrolls into view. */
 function useLoadMore(more: boolean) {
   const { library } = useServices();
   const end = useRef<HTMLDivElement>(null);
@@ -33,7 +32,7 @@ function useLoadMore(more: boolean) {
   return end;
 }
 
-/** The groups you folded by clicking their heading (the mock's ## vm0), kept on this device. */
+/** The groups you folded by clicking their heading, kept on this device. */
 function useFolded(): [Set<string>, (key: string) => void] {
   const raw = foldedPref.use();
   const folded = new Set(raw.split(",").filter(Boolean));
@@ -87,7 +86,6 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
           </span>
         </div>
       );
-    // The mock's empty states: what was asked for, and where such things come from (U-39).
     const hint = f.q.trim()
       ? "Search looks at titles, agents, machines and repos."
       : f.need

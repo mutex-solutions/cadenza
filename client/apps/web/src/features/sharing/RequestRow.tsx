@@ -1,8 +1,4 @@
-/**
- * One share request (R60–R61): who sent it and what kind of thing, never the
- * title until you choose Show title; then Accept this time, Always accept,
- * Decline, or Block and report.
- */
+/** One share request: who sent it and what kind of thing, never the title until you choose Show title. */
 import { useState } from "react";
 import { looksLikeWarning, sharedLine } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";

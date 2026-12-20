@@ -6,11 +6,7 @@ import { useServices } from "../../app/services.tsx";
 import { ConnectDevice } from "./ConnectDevice.tsx";
 import type { Say } from "./Notice.tsx";
 
-/**
- * Settings → Clients (Local mode, R67): the phones and browsers approved
- * on this server, Remove, and Connect a phone or browser. Public mode signs
- * people in instead, so the section is hidden there.
- */
+/** Settings → Clients: the phones and browsers approved on this server (Local mode; Public mode signs people in). */
 export function DevicesSection({ say }: { say: Say }) {
   const { client } = useServices();
   const [devices, setDevices] = useState<TrustedDevice[] | null>(null);

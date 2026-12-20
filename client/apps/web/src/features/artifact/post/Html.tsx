@@ -1,8 +1,6 @@
 /**
- * Markdown a server rendered (summary_html, text_html). The server drops raw
- * HTML, but this app also shows other servers' posts (sources), so it never
- * trusts that: only the tags and attributes Markdown makes are kept, links
- * and images only with safe addresses, and links open in a new tab.
+ * Markdown a server rendered (summary_html, text_html). Other servers' posts show here too, so it is never
+ * trusted: only Markdown's tags and attributes are kept, and links and images only with safe addresses.
  */
 export function Html({ html, className }: { html: string; className?: string }) {
   return <div className={className} dangerouslySetInnerHTML={{ __html: safeHtml(html) }} />;

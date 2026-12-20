@@ -27,7 +27,7 @@ export function fileResolver(client: Client, now: () => number = Date.now): (sha
 
 /**
  * Content types the server stores for other files. A web page goes up as
- * text/html, so it opens sandboxed as the CLI's do (F-6); a CSV or TSV is
+ * text/html, so it opens sandboxed as the CLI's do; a CSV or TSV is
  * stored as a plain file and the viewer shows its first rows.
  * @internal Exported for its tests.
  */

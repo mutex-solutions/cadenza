@@ -9,7 +9,7 @@ export interface RouteProps {
  * One screen the shell can show. Features list theirs in a FeatureRoutes.
  * - "library": the full-page library (the landing page).
  * - "sidebar": the screen sits beside the one sidebar, shown or hidden (the artifact).
- * - "page": a page of its own with a "‹ Library" bar and no sidebar (Settings, as in the mock).
+ * - "page": a page of its own with a "‹ Library" bar and no sidebar (Settings).
  */
 export interface RouteDef {
   name: string;
@@ -28,11 +28,7 @@ export interface Redirect {
   to: string;
 }
 
-/**
- * What one feature adds to the app: its screens and the old addresses that
- * now lead to them. Each feature exports one from `features/<name>/routes.ts`
- * and app/routes.ts lists it.
- */
+/** What one feature adds to the app: its screens and the old addresses that now lead to them. */
 export interface FeatureRoutes {
   routes: readonly RouteDef[];
   redirects?: readonly Redirect[];
@@ -84,7 +80,6 @@ export function matchPattern(pattern: string, path: string): Record<string, stri
   return got.length === want.length ? params : null;
 }
 
-/** The first route whose pattern fits the path. */
 export function matchRoute(routes: readonly RouteDef[], path: string): Match | null {
   for (const route of routes) {
     const params = matchPattern(route.pattern, path);

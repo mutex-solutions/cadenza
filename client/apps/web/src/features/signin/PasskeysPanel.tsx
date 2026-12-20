@@ -7,10 +7,8 @@ import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { usePasskeyAdder } from "./usePasskeyAdder.ts";
 
 /**
- * Your passkeys: add one, remove one, and get new recovery codes. When this
- * server doesn't take new passkeys (canAdd false, e.g. SSO only) the passkeys
- * you have can still be removed and their recovery codes renewed; with none,
- * the panel is hidden.
+ * Your passkeys and recovery codes. When this server takes no new passkeys (e.g. SSO only), existing ones can
+ * still be removed and their codes renewed; with none, the panel is hidden.
  */
 export function PasskeysPanel({ canAdd = true }: { canAdd?: boolean }) {
   const { client } = useServices();

@@ -7,11 +7,7 @@ import { useLatest } from "../../app/useLatest.ts";
 import { InviteReceipt } from "./InviteReceipt.tsx";
 import { InviteForm } from "./InviteForm.tsx";
 
-/**
- * Admin → Invites (Public mode): invite someone, and the invites not yet
- * accepted, each with Resend (a fresh invite to the same address and role)
- * and Revoke. An accepted invite becomes a row in Users.
- */
+/** Admin → Invites (Public mode): invite someone, and the invites not yet accepted, with Resend and Revoke. */
 export function InvitesSection({ owner = false }: { owner?: boolean }) {
   const { client } = useServices();
   const [invites, setInvites] = useState<Invite[] | null>(null);
@@ -35,7 +31,7 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
   const update = useAction(async (i: Invite, resend: boolean) => {
     setDone("");
     try {
-      // Revoke first, then make the new one: a failure leaves no live link rather than two (review of #215), and an
+      // Revoke first, then make the new one: a failure leaves no live link rather than two, and an
       // invite already accepted or revoked elsewhere stops here (404) instead of minting a fresh one.
       await client.call("invite-revoke", { params: { id: i.id } });
       setSent((last) => (last?.invite.id === i.id ? null : last));

@@ -1,7 +1,6 @@
 /**
- * `/connect?code=…`: another server asks to publish public copies to your
- * account here. It names the server and where it asked from, and shows the
- * code to check against the one on that server.
+ * `/connect?code=…`: another server asks to publish public copies to your account here; you check its code
+ * against the one on that server.
  */
 import { useEffect, useState } from "react";
 import type { PendingConnection } from "@cadenza/app-transport/api";

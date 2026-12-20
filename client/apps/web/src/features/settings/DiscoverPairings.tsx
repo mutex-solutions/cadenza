@@ -4,7 +4,6 @@ import { ApiError } from "@cadenza/app-transport";
 import type { PendingPairing } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 
-/** How often the dialog asks for machines waiting on this server. */
 const PENDING_POLL_MS = 2000;
 
 /** The server lists at most this many waiting machines (GET /api/v1/discover/pending). */
@@ -27,10 +26,8 @@ function duplicateLabels(pending: readonly PendingPairing[]): string[] {
 }
 
 /**
- * "Waiting on this network": pairings the server knows started on the local
- * network, refreshed while the dialog is open. Only admins on a Local-mode
- * server see it. Nothing is approved automatically: check the code against
- * the machine's terminal and press Approve; duplicate names are called out.
+ * "Waiting on this network": pairings started on the local network, for admins on a Local-mode server. Nothing is
+ * approved automatically: the code must be checked against the machine's terminal.
  */
 export function DiscoverPairings({
   store,

@@ -28,7 +28,7 @@ export interface LibraryRowProps {
   now: number;
 }
 
-/** Right-clicking a row opens its ⋯ menu instead of the browser's (test guide lib-rowmenu). */
+/** Right-clicking a row opens its ⋯ menu instead of the browser's. */
 function openRowMenu(e: MouseEvent<HTMLLIElement>) {
   const more = e.currentTarget.querySelector<HTMLButtonElement>(".row-more");
   if (!more) return;
@@ -38,7 +38,6 @@ function openRowMenu(e: MouseEvent<HTMLLIElement>) {
 
 const NEED_ICONS = { needs: "needs", key: "key", globe: "globe", users: "people" } as const;
 
-/** The small picture on the right of a row (the mock's .thumb). */
 function Thumb({ t }: { t: RowThumb }) {
   if (t.kind === "image")
     return (
@@ -75,7 +74,7 @@ function Thumb({ t }: { t: RowThumb }) {
   );
 }
 
-/** One artifact: title, what it is, what it needs or who can read it, when, and a thumbnail (plan 5.1, the mock's row). */
+/** One artifact: title, what it is, what it needs or who can read it, when, and a thumbnail. */
 export function LibraryRow({ item, agentInHeading, compact, current, tabbable, now }: LibraryRowProps) {
   const need = rowNeed(item, agentInHeading);
   const access = isOwn(item) ? accessLabel(item) : "";

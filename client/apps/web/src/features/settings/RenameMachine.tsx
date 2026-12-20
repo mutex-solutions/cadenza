@@ -4,7 +4,6 @@ import type { Machine } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import type { Say } from "./Notice.tsx";
 
-/** The machine's name, with Rename. */
 export function RenameMachine({ machine: m, store, say }: { machine: Machine; store: SettingsStore; say: Say }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(m.name);

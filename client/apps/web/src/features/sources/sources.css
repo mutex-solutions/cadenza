@@ -1,4 +1,4 @@
-/* Several sources (MP-2): the bands in the library, the list in the sidebar, Add a source. */
+/* Several sources: the bands in the library, the list in the sidebar, Add a source. */
 
 /* A source's band: "# Work  cadenza.acme.dev · Public · 2 need you". */
 .src-sec + .src-sec {
@@ -184,7 +184,7 @@
   align-self: center;
 }
 
-/* Welcome to Cadenza (the mock's welcomeSheet). */
+/* Welcome to Cadenza. */
 .ob-pitch {
   margin: 0 0 1rem;
   color: var(--text2);

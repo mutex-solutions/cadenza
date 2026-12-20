@@ -1,8 +1,4 @@
-/**
- * Welcome to Cadenza (the mock's welcomeSheet), on a web app that can show
- * other servers: connect your own server, sign in to the hosted one, or do it
- * later. Shown once; Settings → Sources has "Show the welcome again".
- */
+/** Welcome to Cadenza, on a web app that can show other servers; shown once, and again from Settings → Sources. */
 import { HOSTED_LINK_HOST } from "@cadenza/app-state";
 import { Dialog, ErrorText, Icon } from "@cadenza/ui-web";
 import { useState } from "react";

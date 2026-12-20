@@ -14,7 +14,7 @@ export interface FilterMenuProps {
   compact: boolean;
 }
 
-/** Filter ▾ (R91): Who, Where and Also. Choices apply at once and the menu stays open. */
+/** Filter ▾: Who, Where and Also. Choices apply at once and the menu stays open. */
 export function FilterMenu({ state, open, onOpenChange, compact }: FilterMenuProps) {
   const f = state.filters;
   const n = menuFilterCount(f);

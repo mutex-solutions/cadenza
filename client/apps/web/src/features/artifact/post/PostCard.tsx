@@ -25,7 +25,7 @@ export function PostCard({
   threadTitle,
 }: {
   post: PostView;
-  /** The artifact's title above: a post with the same title doesn't repeat it (U-22). */
+  /** The artifact's title above: a post with the same title doesn't repeat it. */
   threadTitle?: string;
   replies: ReplyView[];
   onViewer: (postId: string, v: PostViewer | null) => void;
@@ -33,7 +33,6 @@ export function PostCard({
   const { resolveFile } = useServices();
   const box = useRef<HTMLDivElement>(null);
   const summary = useRef<HTMLDivElement>(null);
-  // Files the text shows in place aren't drawn again below it.
   const inline = inlineNames(post.summary_html ?? "");
   const shown = post.attachments.filter((a) => !(a.file && (inline.has(a.file.name) || inline.has(`cadenza-file:${a.file.sha256}`))));
   const viewer = useRef<PostViewer | null>(null);
@@ -54,7 +53,7 @@ export function PostCard({
       viewer.current = null;
       v.destroy();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- posts are final (plan D5): the attachments never change for an id
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- posts are final: the attachments never change for an id
   }, [post.id]);
 
   useEffect(() => {

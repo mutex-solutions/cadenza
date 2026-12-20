@@ -1,4 +1,4 @@
-/* Reading an artifact, its cards and the canvas editor (plan §5.2, §5.4, §5.7). Sizes in rem. */
+/* Reading an artifact, its cards and the canvas editor. Sizes in rem. */
 
 .cz-art-nav {
   position: sticky;
@@ -50,7 +50,7 @@
   content: "● ";
   color: var(--pencil);
 }
-/* Who can read it, as the mock's row: lock, the words, a chevron. */
+/* Who can read it: lock, the words, a chevron. */
 .cz-access-line {
   display: flex;
   align-items: center;
@@ -115,7 +115,7 @@
   border-radius: 0 0.875rem 0.875rem 0;
   background: var(--pencilSoft);
 }
-/* Answered or approved: the same card, a round check in the accent, and whether the agent has it (U-27). */
+/* Answered or approved: the same card, a round check in the accent, and whether the agent has it. */
 .cz-ask.answered {
   display: flex;
   flex-wrap: wrap;
@@ -434,7 +434,7 @@
   font-family: var(--mono);
   font-size: 0.9375rem;
   line-height: 1.6;
-  /* It grows with the text, as in the mock: no resize grip (U-45). */
+  /* It grows with the text: no resize grip. */
   resize: none;
   field-sizing: content;
 }
@@ -461,14 +461,13 @@
   gap: 2px;
 }
 
-/* Long reading is in the prose face of the font pair; the question and its choices stay in the app's face, as the
-   mock draws them (U-21). */
+/* Long reading is in the prose face of the font pair; the question and its choices stay in the app's face. */
 .cz-body .cz-root,
 .cz-summary,
 .cz-ask-q {
   font-family: var(--prose);
 }
-/* Answering an agent is the one place the accent fills a button (the mock's .btn.pencil). */
+/* Answering an agent is the one place the accent fills a button. */
 .cz-ask .cz-btn.primary:not(:disabled),
 .cz-ask .btn.pri:not(:disabled) {
   background: var(--pencil);
@@ -476,7 +475,7 @@
   color: var(--onPencil);
 }
 
-/* An artifact that isn't there (U-46): the mock's empty pane, then the way back. */
+/* An artifact that isn't there: an empty pane, then the way back. */
 .cz-gone {
   display: grid;
   gap: 0.25rem;
@@ -494,7 +493,7 @@
   margin: 0 auto;
 }
 
-/* Share destinations with icon tiles, the link with Copy on one line, Send beside its field (U-41, U-42). */
+/* Share destinations with icon tiles, the link with Copy on one line, Send beside its field. */
 .cz-dest {
   display: grid;
   gap: 0.75rem;
@@ -567,7 +566,7 @@
   min-width: 0;
 }
 
-/* Choices as the mock's option cards; the number hint only with a keyboard. */
+/* Choices as option cards; the number hint only with a keyboard. */
 .cz-ask .cz-choice {
   border: 0;
   box-shadow: 0 0 0 1px var(--line);
@@ -594,7 +593,7 @@
   opacity: 0.6;
 }
 
-/* Where the artifact is, above the title on a phone (the mock's "vm0 · Claude Code · shop-web"). */
+/* Where the artifact is, above the title on a phone ("vm0 · Claude Code · shop-web"). */
 .cz-where {
   display: none;
   margin: 0.5rem 0 0;
@@ -610,7 +609,7 @@
   }
 }
 
-/* Reading text at the mock's size: 16px, and paragraphs apart (17px on a phone). */
+/* Reading text at 16px, and paragraphs apart (17px on a phone). */
 .cz-body .cz-md {
   font-size: 1rem;
   line-height: 1.65;
@@ -645,7 +644,7 @@
   font-size: 1.125rem;
 }
 
-/* Prose never makes the page scroll sideways: a long unbroken word breaks (F-3). A Markdown table reads as a
+/* Prose never makes the page scroll sideways: a long unbroken word breaks. A Markdown table reads as a
    table, scrolling inside itself when it is wider than the column. */
 .post-summary,
 .cz-md,
@@ -678,8 +677,8 @@
   font-weight: 600;
 }
 
-/* The options template as the mock's option cards (.optcards): stacked, never side by side, so nothing is cut off
-   at 390 (F-5). The ask card's choices are .cz-ask .cz-choice above. */
+/* The options template as option cards: stacked, never side by side, so nothing is cut off
+   at 390px. The ask card's choices are .cz-ask .cz-choice above. */
 .cz-body .cz-choices {
   display: grid;
   gap: 0.625rem;
@@ -704,7 +703,7 @@
   font-size: 0.875rem;
 }
 
-/* A question on another version: a pointer, never a card (round 1 #15). */
+/* A question on another version: a pointer, never a card. */
 .cz-elsewhere {
   margin: 0;
   font-size: 0.875rem;

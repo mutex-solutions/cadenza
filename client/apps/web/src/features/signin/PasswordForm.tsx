@@ -2,12 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
-/**
- * The password, shown only where the server still allows it (a server
- * upgraded from v0.1, or an admin turned it on). Behind a link when the page
- * has other ways in (`folded`). When it needs a passkey too, onSecondFactor
- * asks for one.
- */
+/** The password, shown only where the server still allows it (upgraded from v0.1, or turned on by an admin). */
 export function PasswordForm({ folded, onDone, onSecondFactor }: { folded?: boolean; onDone: () => void; onSecondFactor: () => void }) {
   const { client } = useServices();
   const [open, setOpen] = useState(!folded);

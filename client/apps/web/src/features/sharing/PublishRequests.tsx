@@ -1,7 +1,4 @@
-/**
- * Agents' publish and send requests waiting for your OK (R29, R41): reading
- * never grants publishing, and what you allow goes out under your name.
- */
+/** Agents' publish and send requests: reading never grants publishing, and what you allow goes out under your name. */
 import { useCallback, useEffect, useState } from "react";
 import { publishRequestLine } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";

@@ -1,7 +1,4 @@
-/**
- * Servers that publish here: each connected by code (ConnectPage), with its
- * last use. Disconnecting stops it at once; the copies it made stay.
- */
+/** Servers that publish here, each connected by code; disconnecting stops it at once and its copies stay. */
 import { useCallback, useEffect, useState } from "react";
 import type { HostKey } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";

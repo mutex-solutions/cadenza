@@ -13,9 +13,8 @@ function Count({ n, label }: { n: number; label: string }) {
 }
 
 /**
- * The sources in the sidebar (MP-2): each server with its status and what
- * needs you there. Choosing one shows only it; All shows every source.
- * Shown only when this server lets its web app add others and there is one.
+ * The sources in the sidebar, each with its status and what needs you there. Shown only when this server lets its
+ * web app add others and there is one.
  */
 export function SourceList() {
   const { sources } = useServices();

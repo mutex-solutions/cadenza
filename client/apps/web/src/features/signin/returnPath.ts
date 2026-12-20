@@ -1,5 +1,4 @@
-// Safe same-origin return paths after sign-in, and carrying one across the
-// email-link round trip.
+// Safe same-origin return paths after sign-in, and carrying one across the email-link round trip.
 const STORAGE_KEY = "cadenza.signinReturn";
 const RETURN_TTL = 15 * 60_000;
 

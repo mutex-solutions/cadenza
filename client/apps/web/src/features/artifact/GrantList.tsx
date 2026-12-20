@@ -4,10 +4,7 @@ import type { ArtifactAccess } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
-/**
- * "Also allowed": permissions given beyond the rule, each with Remove, and
- * Give access to a machine's agents or one session (R16, grant-add).
- */
+/** "Also allowed": permissions given beyond the rule, each with Remove, and Give access. */
 export function GrantList({ access, names, onChanged }: { access: ArtifactAccess; names: Names; onChanged: () => void }) {
   const { client } = useServices();
   const [adding, setAdding] = useState(false);

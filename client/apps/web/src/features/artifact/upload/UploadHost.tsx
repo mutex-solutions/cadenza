@@ -5,10 +5,7 @@ import { useFileDrop } from "./useFileDrop.ts";
 // The dialog loads on first use: the host sits in the shell, which must stay small.
 const UploadDialog = lazy(() => import("./UploadDialog.tsx"));
 
-/**
- * Mounted once by the app shell: drop or paste files anywhere, or pick them
- * from the + menu, and the upload dialog opens (plan §5.2, §5.7).
- */
+/** Mounted once by the app shell: dropped, pasted or picked files open the upload dialog. */
 export function UploadHost() {
   const [files, setFiles] = useState<File[] | null>(null);
   const take = useCallback((f: File[]) => setFiles((cur) => cur ?? f), []);

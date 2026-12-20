@@ -6,11 +6,8 @@ import { DiscoverPairings } from "./DiscoverPairings.tsx";
 import type { Say } from "./Notice.tsx";
 
 /**
- * Pair a machine: the code `cadenza login` shows, and a name. Opened from the
- * link that command prints (?pair=KQ7-4XM&name=vm-03), both are filled in and
- * shown for checking against the terminal; Approve is never focused, because
- * anyone can send such a link and one Enter would pair their machine. Machines
- * waiting on this network are listed above the form and still need a click.
+ * Pair a machine: the code `cadenza login` shows, and a name, both filled in from its link (?pair=KQ7-4XM&name=vm-03).
+ * Approve is never focused, because anyone can send such a link and one Enter would pair their machine.
  */
 export function PairDialog({ store, say, onClose }: { store: SettingsStore; say: Say; onClose: () => void }) {
   const [fromLink] = useState(() => pairFromLink(window.location.search));

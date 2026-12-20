@@ -1,9 +1,4 @@
-/**
- * Share requests at the top of the library (R60–R62): who sent each and
- * what kind of thing, with Accept this time, Always accept, Decline, and
- * Block and report. Nothing shows until you accept, requests never notify,
- * and every answer has Undo. Hidden when nothing waits.
- */
+/** Share requests at the top of the library: nothing shows until you accept, and requests never notify. */
 import { useCallback, useEffect, useState } from "react";
 import { shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";

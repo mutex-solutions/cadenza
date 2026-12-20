@@ -11,16 +11,9 @@ interface Picked {
 }
 
 /**
- * Settings → Data: export everything in one file, or bring an export in (R75).
- * An import sets this account's access level and retention settings to the
- * export's (the defaults when the export has none), so it asks first. Afterwards the library and the settings on
- * screen reload (onImported).
- *
- * account is the signed-in account (owner_id). The import is bound to the
- * account that chose the file: it is refused here if this screen's account
- * changed, and the server refuses it if the session now belongs to another
- * account (signed in as someone else in another tab), so one account's export
- * never replaces another's settings.
+ * Settings → Data: export everything in one file, or bring an export in (it replaces the access level and retention).
+ * The import is bound to the account that chose the file, here and on the server, so a switch of account in another
+ * tab never lets one account's export replace another's settings.
  */
 export function DataSection({
   account,

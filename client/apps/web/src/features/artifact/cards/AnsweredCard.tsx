@@ -3,10 +3,7 @@ import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import type { Notify } from "../notify.ts";
 
-/**
- * An answer you sent, and whether the agent has it. Until it does, Change
- * takes it back and the question opens again (reply-take-back).
- */
+/** An answer you sent; until the agent has it, Change takes it back and the question opens again. */
 export function AnsweredCard({ card, agent, notify }: { card: Answered; agent: string; notify: Notify }) {
   const { client } = useServices();
   const takeBack = useAction(async () => {

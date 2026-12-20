@@ -19,12 +19,7 @@ const STATUS: Record<DraftStatus, string> = {
   error: "Not saved —",
 };
 
-/**
- * The canvas editor (R2, R3, plan §5.7): title, Write / Preview, a small
- * toolbar, attached files, an autosaved private draft, and Publish, which
- * makes the next version agents can read. A new canvas left as a draft
- * opens again from its row in Yours (draftId).
- */
+/** The canvas editor: an autosaved private draft, and Publish, which makes the next version agents can read. */
 export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: string }) {
   const base = useContext(PathBase);
   const draft = useDraft(id, draftId);
@@ -35,7 +30,6 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   const ready = draft.status !== "loading" && draft.status !== "load-error";
   const locked = !ready || draft.publishing;
 
-  // A new canvas starts in its title; focus lands somewhere sensible (plan §5.6).
   useLayoutEffect(() => {
     if (!id && ready) titleBox.current?.focus();
   }, [id, ready]);
@@ -55,8 +49,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     const out = await draft.publish();
     navigate(base + artifactPath(out.artifact_id));
   });
-  // Leaving keeps your draft: a change still waiting to be saved is saved
-  // first. If that fails you stay, and the status line says it wasn't saved.
+  // Leaving saves a pending change first; if that fails you stay, and the status line says so.
   const close = async () => {
     if (draft.publishing) return;
     try {
