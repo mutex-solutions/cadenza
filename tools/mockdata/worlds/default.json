@@ -1,0 +1,229 @@
+{
+  "$schema": "../schema.json",
+  "name": "default",
+  "description": "The design mock's content (design/app-web.html): vm0 and macbook, five agent sessions, a1-a9 and six more templates, the owner's uploads and canvas, open and answered questions, reviews, requests, shares and two members (Public mode).",
+  "server": {
+    "mode": "public",
+    "access_level": 2,
+    "retention_days": 90,
+    "notifications": {
+      "question": true,
+      "review": true,
+      "request": true,
+      "publish": false,
+      "private_titles": true,
+      "quiet": { "on": true, "start": "22:00", "end": "07:00", "tz": "Asia/Ho_Chi_Minh" }
+    }
+  },
+  "owner": { "name": "Long", "handle": "long" },
+  "members": [
+    { "key": "mai", "name": "Mai Tran", "handle": "mai", "email": "mai@mutex.solutions", "role": "admin" },
+    { "key": "alex", "name": "Alex Le", "handle": "alex", "email": "alex@mutex.solutions" },
+    { "key": "sam", "name": "Sam Nguyen", "handle": "sam", "email": "sam@acme.dev", "suspended": true }
+  ],
+  "invites": [{ "email": "jo@acme.dev" }, { "email": "ops@mutex.solutions", "role": "admin" }],
+  "machines": [
+    { "key": "vm0", "name": "vm0" },
+    { "key": "macbook", "name": "macbook" }
+  ],
+  "sessions": [
+    { "key": "s1", "machine": "vm0", "agent": "claude-code", "repo": "acme/shop-web" },
+    { "key": "s2", "machine": "vm0", "agent": "gemini", "repo": "acme/shop-web", "dir": "code/shop-web/api" },
+    { "key": "s5", "machine": "vm0", "agent": "claude-code", "repo": "mutex-solutions/cadenza" },
+    { "key": "s3", "machine": "macbook", "agent": "codex", "repo": "acme/payments-api", "dir": "work/payments-api" },
+    { "key": "s4", "machine": "macbook", "agent": "codex", "repo": "acme/payments-api", "dir": "work/payments-api-hotfix" }
+  ],
+  "artifacts": [
+    {
+      "key": "a8", "session": "s5", "title": "Release notes 0.1.7", "template": "release-notes", "state": "approved", "read": true,
+      "rounds": [{ "data": {
+        "version": "0.1.7",
+        "highlights": ["The connection badge no longer sticks on “Connecting”", "Android APK attached to every release"],
+        "changes": ["Faster library search on large servers", "Push notifications respect quiet hours"],
+        "breaking": { "tone": "warning", "text": "**Default port.** The server now listens on 7380. Update `-p 8080:8080` to `-p 7380:7380`." }
+      } }]
+    },
+    {
+      "key": "a7", "session": "s4", "title": "Webhook outage, Dec 9", "template": "incident", "state": "done", "read": true,
+      "rounds": [{ "data": {
+        "what_happened": "Webhooks stopped delivering after the signing key was rotated.",
+        "status": { "tone": "success", "text": "**Resolved.** Webhooks are delivering again; 312 missed events were replayed." },
+        "timeline": { "columns": ["Time", "What happened"], "rows": [["14:02", "Signing key rotated"], ["14:05", "Deliveries start failing"], ["14:41", "Old key restored"], ["15:10", "Backlog replayed"]] },
+        "cause": "The new key was live before the receivers had it.",
+        "follow_ups": [{ "text": "Rotate keys with overlap", "done": true }, { "text": "Alert on delivery failure rate", "done": false }]
+      } }]
+    },
+    {
+      "key": "r1", "session": "s5", "title": "Can MCP tool calls wait longer than 60 seconds?", "template": "research", "state": "done", "read": true,
+      "rounds": [{}]
+    },
+    {
+      "key": "a6", "session": "s2", "title": "Move orders queries to sqlc", "template": "plan",
+      "review": { "verdict": "request_changes", "note": "Keep the two dynamic filters hand-written; don't fight sqlc." },
+      "rounds": [{ "data": {
+        "goal": "Replace hand-written SQL in the orders package with generated, type-checked queries.",
+        "steps": [{ "text": "Add sqlc config and schema", "done": true }, { "text": "Write the 9 orders queries", "done": true }, { "text": "Switch handlers over", "done": false }, { "text": "Delete the old SQL", "done": false }],
+        "risks": ["Two queries use dynamic filters that sqlc cannot express"]
+      } }]
+    },
+    {
+      "key": "a5", "session": "s2", "title": "Refunds by country, Q4", "template": "data-report", "state": "done",
+      "rounds": [{ "data": {
+        "headline": [{ "label": "Refunds", "value": "1,048", "good": "down", "before": "936" }, { "label": "Rate", "value": 2.6, "unit": "%", "before": 2.3, "good": "down" }],
+        "chart": { "mark": "bar", "data": { "values": [{ "country": "DE", "refunds": 412 }, { "country": "VN", "refunds": 288 }, { "country": "BR", "refunds": 251 }, { "country": "JP", "refunds": 97 }] },
+                   "encoding": { "x": { "field": "country", "type": "nominal", "sort": null }, "y": { "field": "refunds", "type": "quantitative" } } },
+        "table": { "columns": ["Country", "Refunds", "Amount (USD)", "Rate"], "rows": [["DE", "412", "18,204", "3.1%"], ["VN", "288", "6,912", "2.4%"], ["BR", "251", "9,880", "4.8%"], ["JP", "97", "4,120", "0.9%"]] },
+        "findings": ["Germany drives the rise: late deliveries from one carrier", "Brazil has the highest rate but small volume", "Japan is flat"],
+        "method": "Refunds issued Oct 1 – Dec 15, by shipping country."
+      } }]
+    },
+    {
+      "key": "f1", "session": "s2", "title": "Orders export, Q4", "state": "done",
+      "rounds": [{ "files": ["orders-q4.csv", "orders-dashboard.html"], "summary": "The raw export and a small dashboard page." }]
+    },
+    {
+      "key": "a4", "session": "s3", "title": "Payment retry backoff", "template": "perf-compare",
+      "review": { "text": "Ship the new backoff to production?", "verdict": "approve" },
+      "rounds": [{ "data": {
+        "numbers": [{ "label": "p95 latency", "value": 120, "before": 342, "unit": "ms", "good": "down" }, { "label": "Retries / min", "value": 14, "before": 52, "good": "down" }, { "label": "Errors", "value": 0, "before": 0, "good": "down" }],
+        "chart": { "mark": "bar", "data": { "values": [{ "day": "Mon", "p95 ms": 342 }, { "day": "Tue", "p95 ms": 338 }, { "day": "Wed", "p95 ms": 121 }, { "day": "Thu", "p95 ms": 118 }, { "day": "Fri", "p95 ms": 124 }] },
+                   "encoding": { "x": { "field": "day", "type": "nominal", "sort": null }, "y": { "field": "p95 ms", "type": "quantitative" } } },
+        "method": "p95 by day, ms.",
+        "verdict": { "tone": "success", "text": "**Ship it.** Exponential backoff with jitter cut p95 by two thirds with no new errors." }
+      } }]
+    },
+    {
+      "key": "b1", "session": "s3", "title": "Emoji names failed to save", "template": "bug-fix", "state": "done", "read": true,
+      "rounds": [{}]
+    },
+    {
+      "key": "a3", "session": "s3", "title": "Pick a job queue", "template": "options", "star": true,
+      "ask": { "text": "Which job queue should payments use?" },
+      "rounds": [{ "data": {
+        "question": "Which job queue should payments use?",
+        "context": "Retries for failed payouts run from a cron job today, so a failure can wait up to an hour. A queue would retry within seconds.",
+        "options": [
+          { "title": "River (Postgres)", "text": "Jobs live in the database we already run.", "pros": ["No new service to run", "Enqueue inside the same transaction"], "cons": ["Ties us to Postgres"] },
+          { "title": "Asynq (Redis)", "text": "Fast and well known.", "pros": ["Good dashboard"], "cons": ["Adds Redis to operations"] },
+          { "title": "Keep cron", "text": "Do nothing for now.", "pros": ["Zero work"], "cons": ["Retries stay slow"] }
+        ],
+        "recommendation": { "tone": "info", "text": "**River.** It needs no new infrastructure and makes enqueue part of the payment transaction." }
+      } }]
+    },
+    {
+      "key": "c1", "session": "s3", "title": "One retry helper for all HTTP calls", "template": "code-change",
+      "ask": { "text": "Backoff now caps at 30 s. Too long for uploads?", "choices": ["Keep 30 s", "Cap uploads at 10 s"], "answer": { "choice": "Cap uploads at 10 s" } },
+      "rounds": [{}]
+    },
+    {
+      "key": "a2", "session": "s1", "title": "Checkout tests", "template": "test-report",
+      "review": { "text": "Two tests fail only on CI. OK to merge with them marked as known flaky?" },
+      "comments": ["Is idempotency_key really flaky? Charging twice sounds like a real bug."],
+      "rounds": [{ "data": {
+        "verdict": { "tone": "danger", "text": "**2 of 214 failed.** Both failures are in checkout, and both time out only on CI." },
+        "counts": [{ "label": "Passed", "value": 208 }, { "label": "Failed", "value": 2, "before": 0, "good": "down" }, { "label": "Time", "value": "3:41" }],
+        "failures": { "columns": ["Test", "Result", "Reason"], "rows": [["retry_after_502", "Failed", "Timed out after 30 s"], ["idempotency_key", "Failed", "Charged twice"], ["backoff_caps_at_60s", "Passed", "—"]] },
+        "output": { "language": "text", "code": "FAIL checkout/retry_test.go:88\n  context deadline exceeded (30s)\nFAIL checkout/idem_test.go:41\n  want 1 charge, got 2" }
+      } }]
+    },
+    {
+      "key": "d1", "session": "s1", "title": "Inbox layout: cards or list", "template": "design-review",
+      "rounds": [{}]
+    },
+    {
+      "key": "p1", "session": "s5", "title": "Postgres migration", "template": "progress",
+      "rounds": [{}]
+    },
+    {
+      "key": "fd1", "session": "s5", "title": "Export any report as CSV", "template": "feature-demo", "state": "done",
+      "rounds": [{}]
+    },
+    {
+      "key": "a1", "session": "s1", "title": "Checkout redesign", "template": "ui-change",
+      "ask": { "text": "Keep the promo field open by default, or tuck it behind a “Have a code?” link?", "choices": ["Open by default", "Behind a link", "Decide from the A/B test"], "waiting": true },
+      "rounds": [
+        { "note": "Say “Promo code”, not “Coupon”.", "data": {
+          "summary": "The promo field now sits under the total, so checkout is one step. The label still says **Coupon**; I kept the old copy for now.",
+          "before": { "file": "checkout-before.png" }, "after": { "file": "checkout-after-coupon.png" }
+        } },
+        { "data": {
+          "summary": "The promo code field now sits under the order total, so checkout is **one step instead of two**.\n\nThis round renames the field, which you asked for on round 1.",
+          "before": { "file": "checkout-before.png" }, "after": { "file": "checkout-after.png" },
+          "metrics": [{ "label": "Steps", "value": 1, "before": 2, "good": "down" }, { "label": "Bundle", "value": 212, "before": 214, "unit": "KB", "good": "down" }],
+          "changes": ["Promo field moved under the total", "Field renamed from “Coupon” to “Promo code”", "Pay button replaces “Continue to step 2”"],
+          "risks": ["On 320 px screens the Pay button wraps to two lines. Dark mode is not checked yet."]
+        } }
+      ]
+    },
+    {
+      "key": "a9", "session": "s1", "title": "Promo field A/B test", "template": "experiment",
+      "review": { "text": "Turn the open promo field on for everyone?" },
+      "rounds": [{ "data": {
+        "hypothesis": "Showing the promo field open by default raises use of codes without slowing checkout.",
+        "setup": "50/50 split on web checkout, Dec 10–17, 18,400 sessions.",
+        "numbers": [{ "label": "Code used", "value": 18, "before": 11, "unit": "%", "good": "up" }, { "label": "Median time", "value": 42, "before": 41, "unit": "s", "good": "down" }],
+        "results": { "mark": "bar", "data": { "values": [{ "variant": "Link", "conversion %": 61 }, { "variant": "Open", "conversion %": 64 }] },
+                     "encoding": { "x": { "field": "variant", "type": "nominal", "sort": null }, "y": { "field": "conversion %", "type": "quantitative" } } },
+        "conclusion": "**Keep it open.** More codes used, no measurable slowdown."
+      } }]
+    },
+    {
+      "key": "old1", "session": "s5", "title": "Release notes 0.1.6", "template": "release-notes", "state": "archived",
+      "rounds": [{ "data": { "version": "0.1.6", "highlights": ["Canvas drafts", "Quiet hours"] } }]
+    }
+  ],
+  "uploads": [
+    { "key": "u4", "title": "launch-plan.docx", "files": ["launch-plan.docx"], "readers": { "rule": "owner" } },
+    { "key": "u3", "title": "brand-guide.pdf", "files": ["brand-guide-14p.pdf"], "readers": { "rule": "agents" } },
+    { "key": "u2", "title": "refunds-q4.csv", "files": ["refunds-q4.csv"], "readers": { "rule": "machine", "machine": "macbook" } },
+    { "key": "u5", "title": "Checkout photos", "files": ["whiteboard-1600x1200.jpg", "receipt-900x1400.png"] },
+    { "key": "u6", "title": "Onboarding screen recording", "files": ["onboarding.mp4"], "readers": { "rule": "owner", "hidden": true } },
+    { "key": "u7", "title": "pricing-prototype.html", "files": ["pricing-prototype.html"], "unpublished": true }
+  ],
+  "canvases": [
+    {
+      "key": "u1", "title": "Checkout copy rules", "readers": { "rule": "machine", "machine": "vm0" },
+      "files": ["promo-after-640x400.png", "copy-deck-3p.pdf"],
+      "versions": [
+        "Words we use in checkout. **Agents: follow these for any UI text.**\n\n## Labels\n- Say **Promo code**, never “Coupon”",
+        "Words we use in checkout. **Agents: follow these for any UI text.**\n\n## Labels\n- Say **Promo code**, never “Coupon” or “Voucher”\n- Buttons say what happens: “Pay $75.00”, not “Continue”\n- Sentence case everywhere",
+        "Words we use in checkout. **Agents: follow these for any UI text.**\n\n## Labels\n- Say **Promo code**, never “Coupon” or “Voucher”\n- Buttons say what happens: “Pay $75.00”, not “Continue”\n- Sentence case everywhere\n\n## Errors\n> Explain what went wrong and how to fix it. No “Oops”.\n\nExample of the promo field done right:\n\n![promo-after-640x400.png](promo-after-640x400.png)\n\nThe full copy deck from the design team:\n\n![copy-deck-3p.pdf](copy-deck-3p.pdf)"
+      ],
+      "draft": "Words we use in checkout. **Agents: follow these for any UI text.**\n\n## Labels\n- Say **Promo code**, never “Coupon” or “Voucher”\n- Buttons say what happens\n\n## Errors\n> Explain what went wrong and how to fix it.\n\n## Numbers (draft)\n- Prices always show the currency"
+    },
+    {
+      "key": "u8", "title": "Q1 priorities", "star": true,
+      "versions": ["## Q1\n\n1. Ship Public mode\n2. Phone app on the Play Store\n3. Share hosts\n\n- [x] Hire a designer\n- [ ] Pick a job queue"]
+    }
+  ],
+  "access_requests": [
+    { "session": "s3", "artifact": "u4", "reason": "I want the launch dates so the retry migration doesn't land in the same week." },
+    { "session": "s2", "artifact": "a4", "reason": "I'm moving the orders queries and want to know which checkout tests already fail." },
+    { "session": "s4", "artifact": "a1", "reason": "Checking whether the hotfix touches checkout.", "decision": "allow" }
+  ],
+  "grants": [{ "artifact": "u3", "machine": "vm0" }],
+  "share_hosts": [{ "key": "mutex", "name": "Mutex", "self": true, "agents_publish": true }],
+  "copies": [
+    { "artifact": "a8", "host": "mutex", "sync": true },
+    { "artifact": "u8", "host": "mutex" },
+    { "artifact": "a5", "to": "@mai" }
+  ],
+  "agent_shares": [
+    { "session": "s5", "artifact": "fd1", "host": "Mutex" },
+    { "session": "s3", "artifact": "a1", "host": "Mutex" },
+    { "session": "s2", "artifact": "a5", "to_person": "@alex" }
+  ],
+  "received": [
+    { "from": "mai", "title": "Onboarding flow v2", "decision": "always",
+      "body": "Sign-up asks for the work email first, then the team name. Invites move to the last step.\n\n- [x] Work email first\n- [x] Team name second\n- [ ] Invites last\n\nQuestions:\n- Do we still need the role picker?\n- Where do invites go on mobile?" },
+    { "from": "alex", "title": "Launch checklist",
+      "body": "Alex runs the checklist; ping in #launch.\n\n- [x] Load test the share host\n- [ ] Privacy policy live\n- [ ] Status page" },
+    { "from": "sam", "title": "Invoice #4471 overdue", "decision": "block",
+      "body": "Your account is overdue. [Pay now](https://example.com/pay) to avoid suspension." }
+  ],
+  "reports": [
+    { "artifact": "u8", "reason": "copyright", "name": "Jordan Price", "email": "legal@example.com", "details": "The priorities list copies our internal roadmap word for word." }
+  ],
+  "devices": [{ "name": "Pixel 9" }, { "name": "Firefox on the work laptop" }],
+  "test_notifications": 2
+}
