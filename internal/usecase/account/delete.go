@@ -57,24 +57,39 @@ func confirmed(a *Account, confirm string) error {
 	return nil
 }
 
-// remove deletes the account's rows, then the file bytes nobody else holds,
-// and forgets it in memory; the admin log keeps who did it, by id only.
+// remove deletes the account's rows and logs it in one transaction that
+// re-checks the account and the actor, then drops the file bytes nobody
+// else holds (best effort: the deletion stands, and the sweeper retries
+// files left behind), and forgets the account in memory. The admin log keeps
+// who did it, by id only.
 func (s *Service) remove(ctx context.Context, actor kernel.OwnerID, a *Account, id kernel.OwnerID, action string) error {
 	if s.d.Archive == nil {
 		return kernel.Unavailable("deleting accounts is not available on this server")
 	}
-	files, err := s.d.Archive.DeleteAccount(ctx, id, a.Email)
+	del := Deletion{Owner: id, Email: a.Email, Role: a.Role, Actor: actor,
+		Log: Action{ID: kernel.NewID("al"), At: s.d.Clock.Now(), Actor: actor, Action: action, Target: string(id)}}
+	if actor != id {
+		// Admins delete members; only the owner deletes an admin.
+		del.ActorRoles = []string{RoleOwner}
+		if a.Role == RoleMember {
+			del.ActorRoles = append(del.ActorRoles, RoleAdmin)
+		}
+	}
+	files, err := s.d.Archive.DeleteAccount(ctx, del)
 	if err != nil {
 		return err
 	}
 	s.mu.Lock()
-	delete(s.suspended, id)
+	// Kept as suspended: a request already past authentication, such as a
+	// pairing approval, can't give the deleted account a working key
+	// (review of #207).
+	s.suspended[id] = true
 	delete(s.quotas, id)
 	s.mu.Unlock()
 	if s.d.Sweeper != nil && len(files) > 0 {
-		if err := s.d.Sweeper.DropUnused(ctx, files); err != nil {
-			return err
-		}
+		// The account is gone either way; bytes a failure leaves are no
+		// one's and the storage sweep reclaims them.
+		_ = s.d.Sweeper.DropUnused(context.WithoutCancel(ctx), files)
 	}
-	return s.d.Store.InTx(ctx, func(r Repo) error { return s.log(ctx, r, actor, action, string(id), "") })
+	return nil
 }

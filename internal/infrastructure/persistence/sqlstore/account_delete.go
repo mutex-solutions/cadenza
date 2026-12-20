@@ -3,9 +3,11 @@ package sqlstore
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // otherParty are the rows that name an account as the other side, not as
@@ -31,9 +33,12 @@ var otherParty = []string{
 // can drop bytes nobody holds any more. Records others keep about it stay
 // anonymous: a copy sent to it keeps no recipient, and the admin log and
 // abuse reports keep only the id.
-func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID, email string) ([]string, error) {
+func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion) ([]string, error) {
 	p := placeholder(d, 1)
-	id := string(owner)
+	id := string(del.Owner)
+	if err := checkDeletion(ctx, tx, p, del); err != nil {
+		return nil, err
+	}
 	files, err := ownerFiles(ctx, tx, p, id)
 	if err != nil {
 		return nil, err
@@ -44,6 +49,9 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.
 		"DELETE FROM session_cursors WHERE session_id IN (SELECT id FROM agent_sessions WHERE owner_id = " + p + ")",
 		"DELETE FROM copy_recipients WHERE copy_id IN (SELECT id FROM copies WHERE owner_id = " + p + ")",
 		"UPDATE sent_copies SET recipient_id = '' WHERE recipient_id = " + p,
+		// Invites it sent stop working; reports it was handling go back to the other admins.
+		"DELETE FROM invites WHERE invited_by = " + p,
+		"UPDATE account_reports SET handled_by = '' WHERE handled_by = " + p + " AND closed_at IS NULL",
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
 			return nil, kernel.Internal(err, "delete account rows")
@@ -69,15 +77,69 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.
 			return nil, kernel.Internal(err, "delete account rows in %s", table)
 		}
 	}
-	if email != "" {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM email_code_guards WHERE email = "+p, email); err != nil { //nolint:gosec // p is a placeholder
-			return nil, kernel.Internal(err, "delete account sign-in limits")
-		}
-	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM accounts WHERE id = "+p, id); err != nil { //nolint:gosec // p is a placeholder
-		return nil, kernel.Internal(err, "delete account")
+	if err := finishDeletion(ctx, tx, d, del); err != nil {
+		return nil, err
 	}
 	return files, nil
+}
+
+// finishDeletion ends the address's sign-ins in progress, deletes the
+// account row (NotFound when a racing deletion got there first) and logs the
+// deletion, all in the deletion's transaction.
+func finishDeletion(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion) error {
+	p := placeholder(d, 1)
+	id := string(del.Owner)
+	if del.Email != "" {
+		// Sign-ins in progress for the address end. Its sign-in limits and
+		// lockouts stay until they run out: deleting an account must not
+		// reset them (review of #207).
+		if _, err := tx.ExecContext(ctx, "DELETE FROM email_codes WHERE email = "+p, del.Email); err != nil { //nolint:gosec // p is a placeholder
+			return kernel.Internal(err, "end the address's sign-ins")
+		}
+	}
+	res, err := tx.ExecContext(ctx, "DELETE FROM accounts WHERE id = "+p, id) //nolint:gosec // p is a placeholder
+	if err != nil {
+		return kernel.Internal(err, "delete account")
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return kernel.NotFound("account %s was deleted already", id)
+	}
+	l := del.Log
+	//nolint:gosec // only placeholders are concatenated
+	q := "INSERT INTO admin_log (id, at, actor, action, target, detail) VALUES (" + placeholder(d, 1) + ", " + placeholder(d, 2) + ", " +
+		placeholder(d, 3) + ", " + placeholder(d, 4) + ", " + placeholder(d, 5) + ", " + placeholder(d, 6) + ")"
+	if _, err := tx.ExecContext(ctx, q, l.ID, l.At.UnixMilli(), string(l.Actor), l.Action, l.Target, l.Detail); err != nil {
+		return kernel.Internal(err, "log the deletion")
+	}
+	return nil
+}
+
+// checkDeletion re-reads the account and the actor inside the deletion's
+// transaction: an account whose address or role changed since it was
+// checked, or an actor who lost the right meanwhile, stops the deletion
+// (review of #207).
+func checkDeletion(ctx context.Context, tx *sql.Tx, p string, del account.Deletion) error {
+	var email, role string
+	err := tx.QueryRowContext(ctx, "SELECT email, role FROM accounts WHERE id = "+p, string(del.Owner)).Scan(&email, &role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return kernel.NotFound("account %s was deleted already", del.Owner)
+	}
+	if err != nil {
+		return kernel.Internal(err, "read the account")
+	}
+	if email != del.Email || role != del.Role {
+		return kernel.Conflict("the account changed while it was being deleted").WithFix("check it and try again")
+	}
+	if del.Actor == del.Owner {
+		return nil
+	}
+	var actorRole string
+	var suspended sql.NullInt64
+	err = tx.QueryRowContext(ctx, "SELECT role, suspended_at FROM accounts WHERE id = "+p, string(del.Actor)).Scan(&actorRole, &suspended)
+	if err != nil || suspended.Valid || !slices.Contains(del.ActorRoles, actorRole) {
+		return kernel.Forbidden("you may no longer delete this account")
+	}
+	return nil
 }
 
 func ownerFiles(ctx context.Context, tx *sql.Tx, p, id string) ([]string, error) {

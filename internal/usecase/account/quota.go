@@ -30,7 +30,9 @@ func (s *Service) Suspend(ctx context.Context, actor, id kernel.OwnerID, in Susp
 		return err
 	}
 	s.setSuspended(id, in.Suspended)
-	if in.Suspended && s.onDisable != nil {
+	if s.onDisable != nil {
+		// On enable too: a sign-in or pairing that raced the disable and
+		// slipped in after its cleanup ends now (review of #212).
 		return s.onDisable(ctx, id)
 	}
 	return nil

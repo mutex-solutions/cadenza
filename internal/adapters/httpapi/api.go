@@ -209,7 +209,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 		// the origin the code was handed to protect it (a web app with
 		// several servers calls it from its own origin).
 		if e.Name != "app-token" {
-			if err := a.checkOrigin(r); err != nil {
+			if err := a.checkOrigin(r, e.Auth); err != nil {
 				writeErr(w, a.d.Log, err)
 				return
 			}

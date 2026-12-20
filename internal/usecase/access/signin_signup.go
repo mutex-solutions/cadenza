@@ -2,6 +2,8 @@ package access
 
 import (
 	"context"
+	"sync"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -31,9 +33,9 @@ func (s *Signin) Signup() string {
 // to repeat. Set it before the server serves.
 func (s *Signin) OnSignUp(f func(ctx context.Context, id kernel.OwnerID) error) { s.onSignUp = f }
 
-// joinable reports whether a new address may sign up now: the server has an
-// owner, or its owner address claims it at its first sign-in. A server
-// still waiting for first-run setup makes no other accounts.
+// joinable reports whether a new address may sign up now: only once the
+// server has its owner. Before the owner (CADENZA_OWNER_EMAIL) claims it,
+// nobody else makes an account (review of #212).
 func (s *Signin) joinable(ctx context.Context) (bool, error) {
 	err := s.noOwnerYet(ctx)
 	switch {
@@ -42,7 +44,36 @@ func (s *Signin) joinable(ctx context.Context) (bool, error) {
 	case err != nil:
 		return false, err
 	}
-	return s.ClaimByEmail(), nil
+	return false, nil
+}
+
+// AppSignupsPerHour caps the accounts the phone app's sign-in may start for
+// new addresses, server-wide: those requests have no Turnstile check (the
+// app can't show one), so a script posing as the app could otherwise make
+// accounts in bulk. Past it, new addresses get the same answer and no email
+// until the hour is over; sign-up in the browser is not affected (review of
+// #212, until App Attest and Play Integrity).
+const AppSignupsPerHour = 30
+
+// appSignups counts sign-up emails the phone app's requests started this hour.
+type appSignups struct {
+	mu    sync.Mutex
+	start time.Time
+	n     int
+}
+
+// allow counts one at now, false once the hour's are used.
+func (a *appSignups) allow(now time.Time) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if now.Sub(a.start) >= time.Hour {
+		a.start, a.n = now, 0
+	}
+	if a.n >= AppSignupsPerHour {
+		return false
+	}
+	a.n++
+	return true
 }
 
 // signUp makes the member account an open sign-up's emailed code proved,

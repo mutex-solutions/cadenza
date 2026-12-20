@@ -77,13 +77,7 @@ func (a *API) accountHandlers() map[string]handler {
 			}
 			return done(w, a.d.Accounts.SetRole(r.Context(), p.Owner, acc(r), in.Role))
 		},
-		"account-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			var in spec.AccountDeleteInput
-			if err := decode(r, &in); err != nil {
-				return err
-			}
-			return done(w, a.d.Accounts.DeleteMember(r.Context(), p.Owner, acc(r), in.Confirm))
-		},
+		"account-remove": a.removeAccount,
 		"account-delete": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AccountDeleteInput
 			if err := decode(r, &in); err != nil {
@@ -230,4 +224,18 @@ func (a *API) importAccount(w http.ResponseWriter, r *http.Request, p *accessdom
 	}
 	out, err := a.d.Accounts.Import(r.Context(), p.Owner, kernel.OwnerID(r.URL.Query().Get("account")), tmp, n)
 	return reply(w, specmap.ImportOutputToSpec(out), err)
+}
+
+// removeAccount deletes another account as an admin. As irreversible as
+// deleting your own, it needs a sign-in from the last 10 minutes too
+// (review of #207).
+func (a *API) removeAccount(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	var in spec.AccountDeleteInput
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	if err := a.d.Signin.RecentSignIn(r.Context(), p); err != nil {
+		return err
+	}
+	return done(w, a.d.Accounts.DeleteMember(r.Context(), p.Owner, kernel.OwnerID(r.PathValue("id")), in.Confirm))
 }

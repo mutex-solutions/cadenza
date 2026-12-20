@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -166,17 +167,33 @@ func (s *Signin) RecentSignIn(ctx context.Context, p *accessdomain.Principal) er
 	if p.DeviceID == "" {
 		return again
 	}
-	d, err := s.d.Store.GetSigninDevice(ctx, p.DeviceID)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return again
+	// An app handed a sign-in by a browser is as fresh as that browser's
+	// sign-in, not as new as the handoff (review of #207): follow the chain
+	// to the sign-in the person made.
+	id := p.DeviceID
+	for hops := 0; hops < 4; hops++ {
+		d, err := s.d.Store.GetSigninDevice(ctx, id)
+		if kernel.Is(err, kernel.KindNotFound) {
+			return again
+		}
+		if err != nil {
+			return err
+		}
+		if d.Account != p.Owner {
+			return again
+		}
+		switch {
+		case d.Parent == "":
+			if s.d.Clock.Now().Sub(d.CreatedAt) > freshSignIn {
+				return again
+			}
+			return nil
+		case strings.HasPrefix(d.Parent, accessdomain.ParentWebSession):
+			return again // handed from a Local-mode device session: no sign-in to date it by
+		}
+		id = d.Parent
 	}
-	if err != nil {
-		return err
-	}
-	if s.d.Clock.Now().Sub(d.CreatedAt) > freshSignIn {
-		return again
-	}
-	return nil
+	return again
 }
 
 // EndAll signs owner out of every browser and phone, for an account an

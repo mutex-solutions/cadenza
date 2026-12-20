@@ -113,11 +113,11 @@ func assemble(p parts) *Server {
 	svc.Signin.OnSignUp(func(ctx context.Context, id kernel.OwnerID) error { return svc.Legal.RecordTerms(ctx, string(id)) })
 	// A disabled account's browsers, phones, machines and agent sessions end
 	// for good; its content stays.
+	// Both run to the end whatever the request does, and an error in one
+	// doesn't skip the other (review of #212).
 	svc.Accounts.OnDisable(func(ctx context.Context, id kernel.OwnerID) error {
-		if err := svc.Signin.EndAll(ctx, id); err != nil {
-			return err
-		}
-		return svc.Access.EndAgents(ctx, id)
+		ctx = context.WithoutCancel(ctx)
+		return errors.Join(svc.Signin.EndAll(ctx, id), svc.Access.EndAgents(ctx, id))
 	})
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", requestBase(api, local, cfg.TrustedProxies))

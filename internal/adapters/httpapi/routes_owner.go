@@ -6,6 +6,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // version reports the server, API and effective server mode.
@@ -25,9 +26,19 @@ func (a *API) version(w http.ResponseWriter, r *http.Request, _ *accessdomain.Pr
 	return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion,
 		SetupNeeded: !has && !a.d.Signin.ClaimByEmail(), SetupByEmail: !has && a.d.Signin.SetupByEmail(),
 		OwnerUnclaimed: !has && a.d.Signin.ClaimByEmail(), Mode: mode, Legal: a.d.LegalLinks, WebSources: a.d.WebSources,
-		Signup: specmap.Signup(a.d.Signin.Signup()), TurnstileSiteKey: a.humanSiteKey(),
+		Signup: a.signupMode(has, methods), TurnstileSiteKey: a.humanSiteKey(),
 		SigninMethods: specmap.SigninMethodNames(methods), ShareHosts: nonNil(a.d.ShareHosts),
 		Push: spec.PushCapability{Web: true, Apps: a.d.PushApps}})
+}
+
+// signupMode is open only when a new address can really sign up: open
+// sign-up is on, the server has its owner, and email sign-in is offered
+// (review of #212).
+func (a *API) signupMode(hasOwner bool, m access.SigninMethods) string {
+	if !hasOwner || !m.EmailLink {
+		return spec.SignupInvite
+	}
+	return specmap.Signup(a.d.Signin.Signup())
 }
 
 // adminStatus is the server's health and settings for its admins: whether

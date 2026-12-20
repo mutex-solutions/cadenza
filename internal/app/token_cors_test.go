@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
 )
 
 const otherApp = "https://web.example.org"
@@ -118,5 +120,68 @@ func TestWebSourcesSetting(t *testing.T) {
 	}
 	if err := json.NewDecoder(res.Body).Decode(&v); err != nil || v.WebSources == nil || *v.WebSources {
 		t.Fatalf("version web_sources: %v %v", v.WebSources, err)
+	}
+}
+
+// A site the person has open can't set up a fresh Local server on their
+// computer: a made-up Bearer header doesn't get past the origin check on an
+// endpoint that needs no credentials, and a cross-site request is never the
+// server's own computer (review of #205, P0).
+func TestOtherSitesCantSetUpThroughABearerHeader(t *testing.T) {
+	m := composePublicEnv(t)
+	m["CADENZA_MODE"] = "local"
+	m["CADENZA_PUBLIC_URL"] = "http://localhost:8080"
+	cfg, err := LoadConfig(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(context.Background(), cfg, "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(func() { srv.Close(); s.Close() })
+	setup := func(headers ...string) int {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/v1/auth/setup", strings.NewReader(`{"password":"a long enough password 123"}`))
+		req.Host = "localhost:8080"
+		req.Header.Set("Content-Type", "application/json")
+		for i := 0; i+1 < len(headers); i += 2 {
+			req.Header.Set(headers[i], headers[i+1])
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.Header.Get("Access-Control-Allow-Credentials") != "" {
+			t.Fatalf("credentials allowed for %v", headers)
+		}
+		return res.StatusCode
+	}
+	for _, h := range [][]string{
+		{"Origin", "https://evil.example", "Authorization", "Bearer x"},
+		{"Origin", "https://evil.example", "Authorization", "Bearer x", "Sec-Fetch-Site", "cross-site"},
+		{"Sec-Fetch-Site", "cross-site", "Authorization", "Bearer x"},
+	} {
+		if st := setup(h...); st != http.StatusForbidden {
+			t.Fatalf("cross-site setup with %v: %d", h, st)
+		}
+	}
+	if st := setup(); st != http.StatusOK {
+		t.Fatalf("setup on the server's own computer: %d", st)
+	}
+}
+
+// A signed disk upload from another web app's origin passes like a signed
+// read: the signature is the credential (review of #205).
+func TestSignedDiskUploadsAreTokenOnly(t *testing.T) {
+	for _, m := range []string{http.MethodGet, http.MethodHead, http.MethodPut} {
+		r := httptest.NewRequest(m, diskblob.PathPrefix+"sha256/ab", nil)
+		if !tokenOnly(r) {
+			t.Fatalf("%s of a signed file is not token-only", m)
+		}
+	}
+	if tokenOnly(httptest.NewRequest(http.MethodDelete, diskblob.PathPrefix+"x", nil)) {
+		t.Fatal("DELETE passed as token-only")
 	}
 }

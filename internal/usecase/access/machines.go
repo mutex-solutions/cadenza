@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -144,26 +145,23 @@ func (s *Service) MachineName(ctx context.Context, owner kernel.OwnerID, id stri
 // for an account an admin disabled: their keys stop for good, and enabling
 // the account again needs new pairings. Content stays.
 func (s *Service) EndAgents(ctx context.Context, owner kernel.OwnerID) error {
-	sessions, err := s.store.ListAgentSessions(ctx, owner)
-	if err != nil {
-		return err
-	}
-	for _, x := range sessions {
-		if err := s.RevokeSession(ctx, owner, x.ID); err != nil && !kernel.Is(err, kernel.KindNotFound) {
-			return err
+	var errs []error
+	keep := func(err error) {
+		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			errs = append(errs, err)
 		}
+	}
+	sessions, err := s.store.ListAgentSessions(ctx, owner)
+	keep(err)
+	for _, x := range sessions {
+		keep(s.RevokeSession(ctx, owner, x.ID))
 	}
 	machines, err := s.store.ListMachines(ctx, owner)
-	if err != nil {
-		return err
-	}
+	keep(err)
 	for _, m := range machines {
-		if m.Removed() {
-			continue
-		}
-		if err := s.RemoveMachine(ctx, owner, m.ID); err != nil && !kernel.Is(err, kernel.KindNotFound) {
-			return err
+		if !m.Removed() {
+			keep(s.RemoveMachine(ctx, owner, m.ID))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }

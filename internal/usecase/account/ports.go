@@ -112,9 +112,25 @@ type Archive interface {
 	ExportRows(ctx context.Context, owner kernel.OwnerID, emit func(table string, r Row) error) error
 	ImportRows(ctx context.Context, owner kernel.OwnerID, tables []Table) error
 	// DeleteAccount removes every row of the account and the account itself,
-	// at once, and returns the hashes of the files it held; email is its
-	// address, whose sign-in limits go too.
-	DeleteAccount(ctx context.Context, owner kernel.OwnerID, email string) ([]string, error)
+	// at once, and returns the hashes of the files it held. In the same
+	// transaction it checks that the account and the actor are still as
+	// del expects (a Conflict when one changed, NotFound when it is gone)
+	// and writes del.Log.
+	DeleteAccount(ctx context.Context, del Deletion) ([]string, error)
+}
+
+// Deletion is one account deletion as the store carries it out.
+type Deletion struct {
+	Owner kernel.OwnerID
+	// Email and Role are the account as it was checked; the deletion is
+	// refused if either changed meanwhile.
+	Email, Role string
+	// Actor deletes it; when it is another account, its role must still be
+	// one of ActorRoles and it must not be suspended.
+	Actor      kernel.OwnerID
+	ActorRoles []string
+	// Log is the admin log entry, written in the deletion's transaction.
+	Log Action
 }
 
 // Blobs reads and writes file bytes for export and import, the one time

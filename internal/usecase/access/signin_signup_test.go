@@ -2,9 +2,11 @@ package access_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -238,5 +240,44 @@ func TestOpenSignupNeedsAPublicServerWithAnOwner(t *testing.T) {
 	must(t, emailLink(unset, browser(), "early@acme.dev"))
 	if len(e.SigninMail.Sent()) != 0 {
 		t.Fatal("a server without an owner sent a sign-up code")
+	}
+}
+
+// While the owner address (CADENZA_OWNER_EMAIL) hasn't claimed the server,
+// nobody else signs up; the owner address still gets its code (review of #212).
+func TestOpenSignupWaitsForTheOwnerClaim(t *testing.T) {
+	e := testkit.New(t)
+	sg := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Mailer: e.SigninMail, BaseURL: e.BaseURL,
+		Invites: e.Accounts, Gate: e.Accounts, OpenSignup: true, OwnerEmail: "owner@acme.dev",
+		Local: func() bool { return false }})
+	must(t, emailLink(sg, browser(), "stranger@acme.dev"))
+	if n := len(e.SigninMail.Sent()); n != 0 {
+		t.Fatalf("a stranger got a sign-up code before the owner claimed the server (%d emails)", n)
+	}
+	must(t, emailLink(sg, browser(), "owner@acme.dev"))
+	if sent := e.SigninMail.Sent(); len(sent) != 1 || sent[0].To != "owner@acme.dev" {
+		t.Fatalf("the owner address: %+v", sent)
+	}
+}
+
+// The phone app's requests carry no Turnstile check, so the accounts they may
+// start for new addresses are capped per hour, server-wide; past it, the
+// same answer and no email (review of #212).
+func TestAppSignupsAreCappedPerHour(t *testing.T) {
+	e := newSignupEnv(t, true)
+	for i := 0; i < access.AppSignupsPerHour+3; i++ {
+		app := access.Client{IP: fmt.Sprintf("198.51.%d.%d", i/250, i%250+1)}
+		if _, err := e.sg.EmailLink(ctx, app, fmt.Sprintf("p%d@acme.dev", i), appKey); err != nil {
+			t.Fatalf("request %d: %v", i, err)
+		}
+	}
+	if n := len(e.SigninMail.Sent()); n != access.AppSignupsPerHour {
+		t.Fatalf("%d sign-up emails from the app, want %d", n, access.AppSignupsPerHour)
+	}
+	e.Clock.Advance(time.Hour)
+	_, err := e.sg.EmailLink(ctx, access.Client{IP: "203.0.113.9"}, "later@acme.dev", appKey)
+	must(t, err)
+	if n := len(e.SigninMail.Sent()); n != access.AppSignupsPerHour+1 {
+		t.Fatalf("after the hour: %d emails", n)
 	}
 }
