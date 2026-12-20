@@ -1,6 +1,6 @@
 /** What a source's band and its row in the sidebar say (the mock's sources). */
 import { timeAgo } from "@cadenza/app-state";
-import type { SourceStatus } from "./registry.ts";
+import type { SourceStatus } from "./sourceModel.ts";
 
 /** What a band or row needs to say how a source is doing. */
 export interface SourceLine {

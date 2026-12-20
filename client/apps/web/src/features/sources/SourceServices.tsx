@@ -3,7 +3,7 @@ import { uploadFiles } from "@cadenza/app-transport";
 import { fileResolver, toUploadItems } from "../../app/files.ts";
 import { PathBase } from "../../app/router.tsx";
 import { ServicesProvider, useServices, type Services } from "../../app/services.tsx";
-import type { SourceScope } from "./registry.ts";
+import type { SourceScope } from "./sourceModel.ts";
 
 /** The address prefix of a source's screens. */
 function sourceBase(id: string): string {

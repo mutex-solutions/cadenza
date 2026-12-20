@@ -1,5 +1,6 @@
 import { exchangeCode, readSignInReturn, sourceApiUrl } from "@cadenza/app-state";
-import type { Pending, SourceRegistry } from "./registry.ts";
+import type { SourceRegistry } from "./registry.ts";
+import type { Pending } from "./sourceModel.ts";
 
 /** How long a sign-in may take before its verifier is no good (the code itself lasts less). */
 const PENDING_TTL = 10 * 60_000;

@@ -7,7 +7,6 @@
  */
 import {
   addSource,
-  checkServerUrl,
   createPkce,
   LibraryStore,
   parseSources,
@@ -20,11 +19,21 @@ import {
   SourceTokens,
   type GroupBy,
   type LibraryFilters,
-  type LibraryState,
   type Source,
   type TokenShelf,
 } from "@cadenza/app-state";
-import { createClient, memoryStorage, SyncEngine, type Client } from "@cadenza/app-transport";
+import { createClient, memoryStorage, SyncEngine } from "@cadenza/app-transport";
+import {
+  allowedUrl,
+  sourceFilters,
+  statusOf,
+  webCrypto,
+  type Pending,
+  type RegistryDeps,
+  type SourceScope,
+  type SourcesState,
+  type SourceView,
+} from "./sourceModel.ts";
 
 /** Where the list of sources is kept on this device. */
 const LIST_KEY = "cadenza.sources";
@@ -35,114 +44,6 @@ export const CALLBACK_PATH = "/sources/callback";
 const HOME_NAME_KEY = "cadenza.source-home";
 /** The home account the list and tokens belong to: another account signing in here starts empty. */
 const ACCOUNT_KEY = "cadenza.source-account";
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-/**
- * A source address this web app talks to: a server root over https (http only
- * on this computer), never this server itself. checkServerUrl's own form has
- * no query, fragment or user.
- */
-function allowedUrl(url: string, home: readonly string[]): boolean {
-  const checked = checkServerUrl(url);
-  const u = new URL(checked.ok ? url : "x:");
-  return (
-    checked.ok &&
-    checked.url === url &&
-    !home.includes(sourceId(url)) &&
-    u.pathname === "/" &&
-    (u.protocol === "https:" || LOOPBACK.has(u.hostname))
-  );
-}
-
-/** How a source is doing, for its band and its row in the sidebar. */
-export type SourceStatus = "signed-out" | "loading" | "ok" | "offline";
-
-/** One source as the screens see it. */
-export interface SourceView {
-  source: Source;
-  status: SourceStatus;
-  /** What needs you there. */
-  needs: number;
-  total: number;
-  matching: number;
-  starred: number;
-  /** When the source last answered (ms), while it can't be reached. */
-  lastOk?: number;
-  /** The server's mode, from its /v1/version: "local", "public". */
-  mode?: string;
-}
-
-/** What the source list, bands and settings show. */
-export interface SourcesState {
-  /** The home server lets its web app add other servers (/v1/version web_sources). */
-  enabled: boolean;
-  sources: SourceView[];
-  /** This server's mode, for its band. */
-  homeMode: string;
-  homeName: string;
-  /** The one source shown, "home" for this server, or null for all. */
-  only: string | null;
-  /** The Add a source dialog is open. */
-  adding: boolean;
-  session: string;
-}
-
-/** One source's live parts. */
-export interface SourceScope {
-  source: Source;
-  client: Client;
-  library: LibraryStore;
-  sync: SyncEngine;
-}
-
-/** What the registry needs from the browser; tests pass fakes. */
-export interface RegistryDeps {
-  shelf: TokenShelf;
-  fetch: typeof fetch;
-  /** A verifier belongs to the tab that started sign-in, unlike refresh tokens. */
-  tab?: TokenShelf;
-  onSignInError?: (message: string) => void;
-  homeApi?: string;
-  exclusive?: (id: string, run: () => Promise<void>) => Promise<void>;
-  assign: (url: string) => void;
-  /** This web app's origin. */
-  origin: string;
-  now?: () => number;
-  pollMs?: number;
-  crypto?: { random(n: number): Uint8Array; sha256(d: Uint8Array): Promise<Uint8Array> };
-  /** Called when something needs you on a source, with the source's name. */
-  onNeedsYou?: (name: string, needs: number) => void;
-}
-
-const webCrypto = {
-  random: (n: number) => globalThis.crypto.getRandomValues(new Uint8Array(n)),
-  sha256: async (d: Uint8Array) => new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", Uint8Array.from(d))),
-};
-
-/** A sign-in on its way, bound to the source's address and the home account that started it (finish.ts redeems it). */
-export interface Pending {
-  id: string;
-  url: string;
-  verifier: string;
-  state: string;
-  account: string;
-  at: number;
-}
-
-/**
- * The filters another source gets: the same search and chips, never a machine or session of this server.
- * @internal Exported for its tests.
- */
-export function sourceFilters(f: LibraryFilters): LibraryFilters {
-  return { ...f, machine: "", session: "" };
-}
-
-/** statusOf reads a source's status from its library store. */
-export function statusOf(signedIn: boolean, s: LibraryState): SourceStatus {
-  if (!signedIn || s.error?.unauthorized) return "signed-out";
-  if (s.error) return "offline";
-  return s.ready ? "ok" : "loading";
-}
 
 /** SourceRegistry keeps the other sources, their tokens and their stores. */
 export class SourceRegistry {
