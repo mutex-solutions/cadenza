@@ -9,7 +9,7 @@ import (
 )
 
 // Settings → People: handle rules, who can send, always-accept and blocked
-// lists, and a look-alike flag on strangers (R63, R74).
+// lists, and a look-alike flag on strangers.
 func TestPeopleSettings(t *testing.T) {
 	f := setup(t)
 	taken := "bao"
@@ -39,7 +39,6 @@ func TestPeopleSettings(t *testing.T) {
 	wantKind(t, f.Sharing.Always(ctx, f.chi, "o_nobody", true), kernel.KindNotFound, "an unknown person")
 }
 
-// A stranger whose handle looks like a contact's is flagged (R74).
 func TestLookAlikeIsFlagged(t *testing.T) {
 	f := setup(t)
 	must(t, f.Sharing.Always(ctx, f.bao, string(f.chi), true))

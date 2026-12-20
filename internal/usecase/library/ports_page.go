@@ -37,7 +37,7 @@ type Grantee struct {
 }
 
 // RowFacts are what a library row says about one artifact beyond its
-// thread (U-31 to U-34, MP-4), as the store reads them.
+// thread, as the store reads them.
 type RowFacts struct {
 	// Template is the template of the latest post's first templated attachment.
 	Template string
@@ -62,7 +62,7 @@ type RowFacts struct {
 	WantsPublish string
 }
 
-// Stars are the owner's marks on artifacts (R83).
+// Stars are the owner's marks on artifacts.
 type Stars interface {
 	// AddStar stars an artifact; false when it was starred already.
 	AddStar(ctx context.Context, owner kernel.OwnerID, artifactID string, at time.Time) (bool, error)

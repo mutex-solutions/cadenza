@@ -123,7 +123,7 @@ var agentCases = map[string]guardCase{
 
 // Every endpoint an agent can call has a guard and a test that the guard
 // holds: from another machine, at the default level, the intruder reaches no
-// content of vm0's thread and can't tell the hidden one exists (R23).
+// content of vm0's thread and can't tell the hidden one exists.
 func TestEveryAgentEndpointIsGuarded(t *testing.T) {
 	g := newGuarded(t)
 	for _, e := range spec.AgentReachable() {
@@ -148,7 +148,7 @@ func TestGuardsLetTheAuthorThrough(t *testing.T) {
 	g.mustCall(t, "GET", "/api/v1/files/"+g.file, g.owner, nil, nil)
 }
 
-// Hidden looks exactly like missing: same status, same words (R9).
+// Hidden looks exactly like missing: same status, same words.
 func TestHiddenLooksMissing(t *testing.T) {
 	g := newGuarded(t)
 	missing := "t_" + strings.Repeat("a", 26)
@@ -212,16 +212,13 @@ func expectListedOnly(t *testing.T, g *guarded) {
 
 func noBody(*guarded) any { return nil }
 
-// postBody continues vm0's thread.
 func postBody(g *guarded) any {
 	return spec.ShowInput{ThreadID: g.thread, Title: "x", RetryID: "rx",
 		Attachments: []spec.Attachment{{Template: "progress", Data: []byte(`{"summary":"x"}`)}}}
 }
 
-// askBody asks in vm0's thread.
 func askBody(g *guarded) any {
 	return spec.AskInput{Why: "test reason", IfYes: "go on", IfNo: "stop", ThreadID: g.thread, Text: "x", RetryID: "qx"}
 }
 
-// ackBody acknowledges the owner's note to vm0's agent.
 func ackBody(g *guarded) any { return spec.AckInput{ReplyIDs: []string{g.note}} }

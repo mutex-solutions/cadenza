@@ -70,7 +70,7 @@ func AskInputFromSpec(v spec.AskInput) library.AskInput {
 		Replaces: v.Replaces, Notify: v.Notify, RetryID: v.RetryID, NewThread: v.NewThread, Title: v.Title, Review: v.Review,
 		Why: v.Why, IfYes: v.IfYes, IfNo: v.IfNo}
 	// Every agent asks through here (HTTP, MCP, CLI): a question on its own
-	// must say why and what happens on each answer (round 1 #15).
+	// must say why and what happens on each answer.
 	in.RequireContext = true
 	return in
 }

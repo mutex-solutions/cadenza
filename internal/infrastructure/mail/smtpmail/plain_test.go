@@ -77,7 +77,7 @@ func mailerTo(t *testing.T, url, addr string) *Mailer {
 }
 
 // Plain smtp:// to a server on another computer that offers no TLS sends
-// nothing and says so for good (S-4): email then counts as not set up, so
+// nothing and says so for good: email then counts as not set up, so
 // the apps and /healthz report it instead of failing quietly. A server on
 // this computer may be reached in plain text.
 func TestPlainSMTPToAnotherComputerFailsLoudly(t *testing.T) {

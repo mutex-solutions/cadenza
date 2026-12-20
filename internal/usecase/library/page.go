@@ -19,7 +19,7 @@ const (
 	MaxWordRunes = 64
 )
 
-// Filter is what the owner narrowed the library to: the filter line (R91)
+// Filter is what the owner narrowed the library to: the filter line
 // and the search box. The zero value is the whole library without archived
 // artifacts.
 type Filter struct {
@@ -70,7 +70,7 @@ type PageRow struct {
 type CountRow struct {
 	MachineID        string
 	MachineName      string
-	PairedAt         int64 // when the machine was paired, for the group order (R86)
+	PairedAt         int64 // when the machine was paired, for the group order
 	Author           string
 	Total            int // artifacts, ignoring the filter
 	NeedsYou         int // of Total

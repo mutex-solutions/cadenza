@@ -20,7 +20,6 @@ func (s *Service) Inbox(ctx context.Context, owner kernel.OwnerID, includeArchiv
 	return toList(rows), nil
 }
 
-// postView is a post as the apps and reading agents see it.
 func postView(p Post) PostView {
 	pv := PostView{ID: p.ID, Seq: p.Seq, Title: p.Title, Summary: p.Summary, SummaryHTML: p.SummaryHTML, CreatedAt: kernel.Millis(p.CreatedAt),
 		Attachments: make([]AttachmentView, 0, len(p.Attachments))}
@@ -109,7 +108,7 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 		if q.Review {
 			// Your OK on a review is the artifact's verdict too, when it is
 			// on the latest version: an answer covers only the version it
-			// was given on (round 1 #15), so an older one is only recorded.
+			// was given on, so an older one is only recorded.
 			latest, err := s.isLatestPost(ctx, r, owner, t, postID)
 			if err != nil {
 				return err

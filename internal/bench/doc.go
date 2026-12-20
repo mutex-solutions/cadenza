@@ -1,5 +1,4 @@
-// Package bench is the home of Cadenza's server benchmarks. The
-// work is split by job:
+// Package bench holds Cadenza's server benchmarks, split by job:
 //
 //   - dataset builds a realistic library through the real services and caches it;
 //   - sqlcount wraps the database driver to count and time queries;

@@ -1,6 +1,6 @@
 -- The owner's uploads and canvases: threads whose author is the
 -- owner, with drafts beside them, and access given by attaching one to a
--- reply (R16). Keep in step with schema/postgres/0007_owner_artifacts.sql.
+-- reply. Keep in step with schema/postgres/0007_owner_artifacts.sql.
 
 -- What the artifact is: an agent's post, or the owner's upload or canvas.
 ALTER TABLE threads ADD COLUMN kind TEXT NOT NULL DEFAULT 'post';

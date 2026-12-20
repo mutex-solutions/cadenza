@@ -1,6 +1,6 @@
 // Package template defines Cadenza templates: a named list of slots, each
 // filled with one block (text, image, table, ...), plus a guide and an
-// example that teach agents how to fill it (plan §4, D7).
+// example that teach agents how to fill it.
 //
 // The same checks run twice. The CLI validates data in Local mode, where
 // files are local paths, uploads those files, swaps the paths for stored

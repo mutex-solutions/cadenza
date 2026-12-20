@@ -1,4 +1,4 @@
--- Deletion and retention (build step 4e). Keep in step with
+-- Deletion and retention. Keep in step with
 -- schema/sqlite/0009_retention.sql.
 
 -- How long the owner keeps archived artifacts; 0 keeps them for good.

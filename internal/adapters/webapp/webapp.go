@@ -69,7 +69,6 @@ func handler(files fs.FS) http.Handler {
 	})
 }
 
-// notBuiltHandler answers every request with a page saying how to build.
 func notBuiltHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

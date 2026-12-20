@@ -65,8 +65,6 @@ func archived(name string) bool {
 	return false
 }
 
-// importTarget is where one import writes: its transaction, dialect, the
-// account the rows join, and the import time.
 type importTarget struct {
 	tx    *sql.Tx
 	d     Dialect

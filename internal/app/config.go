@@ -91,7 +91,7 @@ type Config struct {
 	LogLevel     string // "info" (default), "debug", "warn" or "error"
 
 	// InviteDomains, when set, are the only email domains share invites go
-	// to (R73; servers that allow SSO only set their allowed domains).
+	// to (servers that allow SSO only set their allowed domains).
 	InviteDomains []string
 	Hosted        Hosted // the web app's address, allowed web origins, legal links (hosted.go)
 }

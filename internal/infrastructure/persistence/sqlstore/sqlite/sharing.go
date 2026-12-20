@@ -34,8 +34,6 @@ func flag(b bool) int64 {
 	return 0
 }
 
-// ---- share hosts and host keys
-
 func toHost(h db.ShareHost) sharingdomain.Host {
 	return sharingdomain.Host{ID: h.ID, Owner: kernel.OwnerID(h.OwnerID), Name: h.Name, URL: h.Url, Key: h.HostKey,
 		AgentsMayPublish: h.AgentsMayPublish != 0, Publishes: h.Publishes != 0, CreatedAt: tm(h.CreatedAt)}
@@ -118,8 +116,6 @@ func (r *repo) TouchHostKey(ctx context.Context, id string, at time.Time) error 
 	return wrap(r.q.TouchHostKey(ctx, db.TouchHostKeyParams{LastUsedAt: ms(at), ID: id}), "touch host key")
 }
 
-// ---- copies sent out
-
 func toSent(s db.SentCopy) sharingdomain.Sent {
 	return sharingdomain.Sent{ID: s.ID, Owner: kernel.OwnerID(s.OwnerID), ArtifactID: s.ArtifactID, Title: s.Title, Audience: s.Audience,
 		HostID: s.HostID, RemoteID: s.RemoteID, CopyID: s.CopyID, Link: s.Link, To: s.ToPerson, Recipient: kernel.OwnerID(s.RecipientID),
@@ -183,8 +179,6 @@ func (r *repo) CountPersonCopiesSince(ctx context.Context, owner kernel.OwnerID,
 	n, err := r.q.CountPersonCopiesSince(ctx, db.CountPersonCopiesSinceParams{OwnerID: string(owner), Since: ms(since)})
 	return int(n), wrap(err, "count copies sent to people")
 }
-
-// ---- copies held here and their recipients
 
 func fromCopy(x db.Copy) (sharing.Copy, error) {
 	c := sharing.Copy{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), Slug: x.Slug, Audience: x.Audience, SentBy: x.SentBy, KeyID: x.KeyID,

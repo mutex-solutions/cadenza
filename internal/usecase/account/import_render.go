@@ -59,8 +59,6 @@ func (s *Service) renderImportedAttachment(r Row, defs map[string]map[int]templa
 	r["view"] = string(view)
 }
 
-// importedTemplateDefs parses the export's custom template versions, keyed by
-// name and version.
 func importedTemplateDefs(tables []Table) map[string]map[int]template.Definition {
 	out := map[string]map[int]template.Definition{}
 	for _, t := range tables {

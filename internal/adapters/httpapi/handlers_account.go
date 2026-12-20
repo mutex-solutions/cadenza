@@ -172,7 +172,6 @@ func (a *API) inviteHandlers() map[string]handler {
 	}
 }
 
-// reply writes out, or the error.
 func reply(w http.ResponseWriter, out any, err error) error {
 	if err != nil {
 		return err
@@ -227,8 +226,7 @@ func (a *API) importAccount(w http.ResponseWriter, r *http.Request, p *accessdom
 }
 
 // removeAccount deletes another account as an admin. As irreversible as
-// deleting your own, it needs a sign-in from the last 10 minutes too
-// (review of #207).
+// deleting your own, it needs a sign-in from the last 10 minutes too.
 func (a *API) removeAccount(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	var in spec.AccountDeleteInput
 	if err := decode(r, &in); err != nil {

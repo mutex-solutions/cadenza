@@ -6,12 +6,11 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// localMode reports whether the server is in Local mode now.
 func (s *Signin) localMode() bool { return s.d.Local != nil && s.d.Local() }
 
 // passwordAccount is the owner's account, if the password may be tried from
 // c now: in Local mode only on the server's own computer (other devices are
-// approved instead, T5), and not while this address must wait.
+// approved instead), and not while this address must wait.
 func (s *Signin) passwordAccount(ctx context.Context, c Client, owner kernel.OwnerID) (*Account, error) {
 	if s.localMode() && !c.Loopback {
 		return nil, kernel.Forbidden("in Local mode the password works only on the server's own computer").
@@ -33,7 +32,7 @@ func (s *Signin) passwordAccount(ctx context.Context, c Client, owner kernel.Own
 // person who made the owner is signed in without a password login. Its trust
 // is the setup itself: the caller was on the server's own computer or held
 // the setup token from the server's log, which in Local mode a password
-// login from another device could not give (T5); on a server set up by
+// login from another device could not give; on a server set up by
 // email, the emailed link proved the owner's address, so the session counts
 // as an email sign-in. Call it only right after Setup or SetupOwner made the
 // owner, in the same request.
@@ -57,7 +56,7 @@ func (s *Signin) SetupSession(ctx context.Context, c Client) (Grant, SigninOutpu
 	return g, g.Output(), nil
 }
 
-// PasswordLogin signs the owner in with a password (R48). A server upgraded
+// PasswordLogin signs the owner in with a password. A server upgraded
 // from v0.1 (or set up with the setup token) keeps its password, with no
 // second factor, until a passkey is added; then the password alone no longer
 // signs in: it is off, or, when an admin turned passwords on, it needs the

@@ -1,4 +1,4 @@
-// Package eventlog is the numbered change log (plan D15). Every change to a
+// Package eventlog is the numbered change log. Every change to a
 // thread, post, question, reply or machine is appended in the same database
 // transaction as the change itself, through a Batch. After commit, the Bus
 // delivers changes to live streams, waiting agents and notifications in

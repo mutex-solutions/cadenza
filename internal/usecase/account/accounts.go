@@ -13,9 +13,8 @@ type NewAccount struct {
 	Role  string // ignored for the first account, which is the owner
 }
 
-// Create makes an account (sign-in's hook). The first account on
-// the server is the owner. In Local mode only that one exists (R68); more
-// come through invites in Public mode (AcceptInvite).
+// Create makes an account (sign-in's hook). The first account is the owner;
+// Local mode has only that one.
 func (s *Service) Create(ctx context.Context, in NewAccount) (*Account, error) {
 	// A password owner set up since Load is the first account, not this one.
 	if err := s.adoptOwners(ctx); err != nil {
@@ -85,8 +84,7 @@ func (s *Service) CheckSignIn(ctx context.Context, id kernel.OwnerID) error {
 	return nil
 }
 
-// Accounts lists every account with its role and usage (R66): names and
-// numbers, never content.
+// Accounts lists every account with its role and usage, never content.
 func (s *Service) Accounts(ctx context.Context) (List, error) {
 	all, err := s.d.Store.ListAccounts(ctx)
 	if err != nil {

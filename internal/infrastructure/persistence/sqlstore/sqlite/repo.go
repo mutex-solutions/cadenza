@@ -48,7 +48,6 @@ func (s *Store) Close() error {
 // Ping checks the database is reachable.
 func (s *Store) Ping(ctx context.Context) error { return s.p.Ping(ctx) }
 
-// repo runs queries on the database or inside one transaction.
 type repo struct {
 	q  *db.Queries
 	tx *sql.Tx // set inside InTx, so engine-specific locks run in the transaction
@@ -143,8 +142,6 @@ var (
 	_ eventlogdomain.Reader = (*repo)(nil)
 )
 
-// ---- helpers
-
 func notFound(err error, what string) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return kernel.NotFound("%s not found", what)
@@ -236,8 +233,6 @@ func raw(s string) json.RawMessage {
 	return json.RawMessage(s)
 }
 
-// ---- catalog
-
 func toStored(t db.Template) catalogdomain.Stored {
 	return catalogdomain.Stored{Owner: kernel.OwnerID(t.OwnerID), Name: t.Name, Version: int(t.Version), Source: t.Source,
 		Definition: raw(t.Definition), CreatedAt: tm(t.CreatedAt)}
@@ -277,8 +272,6 @@ func (r *repo) ListLatestTemplates(ctx context.Context, owner kernel.OwnerID) ([
 	}
 	return out, nil
 }
-
-// ---- notify
 
 func toDevice(d db.Device) notifydomain.Device {
 	return notifydomain.Device{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Provider: d.Provider, Token: raw(d.Token), Name: d.Name,
@@ -368,8 +361,6 @@ func (r *repo) LastFailedForDevice(ctx context.Context, owner kernel.OwnerID, de
 	}
 	return tm(v), nil
 }
-
-// ---- settings
 
 // GetSetting returns a stored setting, or a NotFound error.
 func (r *repo) GetSetting(ctx context.Context, key string) (string, error) {

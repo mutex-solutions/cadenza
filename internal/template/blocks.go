@@ -6,7 +6,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// Block is the kind of content a slot holds. The set is fixed (plan D7):
+// Block is the kind of content a slot holds. The set is fixed:
 // every viewer knows how to draw each one.
 type Block string
 

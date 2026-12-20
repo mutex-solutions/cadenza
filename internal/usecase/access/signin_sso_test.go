@@ -209,7 +209,7 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 		"https:///cb",
 		"cadenza://elsewhere",
 		"cadenza://signin/extra",
-		// This server's own origin spelled another way (review of #205).
+		// This server's own origin spelled another way.
 		"https://cadenza.test:443/blob/x",
 		"https://cadenza.test:/blob/x",
 		"https://cadenza.test./blob/x",
@@ -414,7 +414,7 @@ func TestConcurrentRefreshReplayGetsSameTokens(t *testing.T) {
 
 // A sign-in handed to an app is only as fresh as the browser sign-in it came
 // from: an old browser session can't mint a "fresh" app session to pass the
-// step-up before deleting an account (review of #207, P0).
+// step-up before deleting an account.
 func TestHandedOffSignInIsAsOldAsItsBrowser(t *testing.T) {
 	e := newSigninEnv(t)
 	must(t, e.sg.RecentSignIn(ctx, e.owner))

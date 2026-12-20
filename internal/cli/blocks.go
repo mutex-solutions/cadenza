@@ -4,7 +4,7 @@ import "strings"
 
 // Markers around the block older versions of cadenza setup put in an
 // agent's instruction file (CLAUDE.md, AGENTS.md, GEMINI.md). Every
-// supported agent now loads the guide as a skill, so setup only takes these
+// supported agent loads the guide as a skill, so setup only takes these
 // blocks out, leaving the rest of the file as it was.
 const (
 	markStart = "<!-- cadenza:start -->"

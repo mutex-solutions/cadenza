@@ -31,7 +31,7 @@ func openMemory(t *testing.T) *Store {
 	return s
 }
 
-// An account exported from one server imports whole into another (R75).
+// An account exported from one server imports whole into another.
 func TestArchiveRoundTrip(t *testing.T) {
 	storetest.RoundTrip(t, openMemory(t), openMemory(t))
 }
@@ -91,7 +91,6 @@ func TestFileDatabaseReopens(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
-	// Reopening must not re-run migrations or lose data.
 	s, err = Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)

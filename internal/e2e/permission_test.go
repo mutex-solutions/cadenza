@@ -119,7 +119,7 @@ func (s *system) setLevel(level int) {
 	s.api("POST", "/api/v1/access/level", spec.AccessLevelInput{Level: level}, nil)
 }
 
-// Row 1 of the build: what agents can read at each level, Hidden, grants
+// What agents can read at each level, Hidden, grants
 // that outlive the level, and file links, through the real server.
 func TestAccessLevelsEndToEnd(t *testing.T) {
 	s := start(t)

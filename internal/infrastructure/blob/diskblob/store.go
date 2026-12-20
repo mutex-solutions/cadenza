@@ -86,7 +86,7 @@ func New(cfg Config) (*Store, error) {
 }
 
 // staleTemp is how old an unfinished upload's temp file must be before
-// start-up removes it: older than any upload still running (QA S-11).
+// start-up removes it: older than any upload still running.
 const staleTemp = time.Hour
 
 // dropStaleTemp removes the temp files uploads and health checks left when

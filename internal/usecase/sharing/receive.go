@@ -98,7 +98,8 @@ func (s *Service) ReceiveRemove(ctx context.Context, k *sharingdomain.HostKey, i
 	return s.d.Store.UpdateCopy(ctx, c)
 }
 
-// keyCopy is a copy k made; any other is "not found" (threat model T11).
+// keyCopy is a copy k made; any other is "not found", so one key can't
+// touch another's copies.
 func (s *Service) keyCopy(ctx context.Context, k *sharingdomain.HostKey, id string) (*Copy, error) {
 	c, err := s.d.Store.GetCopy(ctx, id)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {

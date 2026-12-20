@@ -22,8 +22,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
-// This file is the step's integration test: two servers and three accounts,
-// over real HTTP, as the real server mounts the API and the public pages.
+// Sharing across two servers and three accounts, over real HTTP, as the real
+// server mounts the API and the public pages.
 
 // world is two servers: Home, private, where an agent works; and Mutex, a
 // share host with three accounts. Ana made the host key Home publishes
@@ -41,16 +41,13 @@ type world struct {
 	file           media.FileRef
 }
 
-// serveFiles points an Env's file links at a real HTTP server, so one
-// server can read a file from the other.
+// serveFiles serves an Env's files over real HTTP so the other server can read them.
 func serveFiles(t *testing.T, e *testkit.Env) {
 	fs := httptest.NewServer(e.Blobs.Handler())
 	t.Cleanup(fs.Close)
 	e.Blobs.URL = fs.URL
 }
 
-// hostHarness is a harness serving the API and the public pages, as the
-// real server mounts them.
 func hostHarness(t *testing.T) *harness {
 	e := testkit.New(t)
 	serveFiles(t, e)
@@ -94,7 +91,6 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-// post publishes a version from Home's agent and returns its thread.
 func (w *world) post(t *testing.T, title, thread string) string {
 	in := spec.ShowInput{Title: title, Summary: "Promo field **stays**", ThreadID: thread, RetryID: kernel.NewID("r"),
 		Attachments: []spec.Attachment{{File: &w.file}}}
@@ -103,7 +99,6 @@ func (w *world) post(t *testing.T, title, thread string) string {
 	return out.ThreadID
 }
 
-// page fetches a public page from the host, with a session cookie if given.
 func (w *world) page(t *testing.T, link, cookie string) (int, string) {
 	req, _ := http.NewRequest("GET", w.host.srv.URL+strings.TrimPrefix(link, w.host.BaseURL), nil)
 	if cookie != "" {
@@ -124,7 +119,6 @@ func (w *world) page(t *testing.T, link, cookie string) (int, string) {
 	return res.StatusCode, string(b)
 }
 
-// fileBytes follows a page's file link to the bytes.
 func fileBytes(t *testing.T, u string) string {
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, u, nil)
 	if err != nil {
@@ -139,8 +133,6 @@ func fileBytes(t *testing.T, u string) string {
 	return string(b)
 }
 
-// publishChecked publishes the thread to the host and checks its page and
-// file are served there.
 func (w *world) publishChecked(t *testing.T) spec.SentCopy {
 	t.Helper()
 	var pub spec.SentCopy
@@ -165,7 +157,7 @@ func (w *world) publishChecked(t *testing.T) spec.SentCopy {
 }
 
 // A public copy is frozen: the original moving on or being hidden never
-// changes it; Update copy moves it on (R26–R28).
+// changes it; Update copy moves it on.
 func TestPublicCopyIsFrozenUntilYouUpdateIt(t *testing.T) {
 	w := newWorld(t)
 	pub := w.publishChecked(t)
@@ -188,7 +180,7 @@ func TestPublicCopyIsFrozenUntilYouUpdateIt(t *testing.T) {
 }
 
 // Keep in sync pushes each new version; Home forgetting the host leaves
-// the copy there (R27, R28).
+// the copy there.
 func TestKeepInSyncAndForgettingTheHost(t *testing.T) {
 	w := newWorld(t)
 	var pub spec.SentCopy
@@ -237,7 +229,6 @@ func TestRemovingACopyTakesThePageDown(t *testing.T) {
 	}
 }
 
-// send sends the thread to a person on Mutex through the host.
 func (w *world) send(t *testing.T, to string) spec.SentCopy {
 	w.host.Clock.Advance(time.Minute) // newest first, in the order sent
 	var out spec.SentCopy
@@ -251,10 +242,10 @@ func (w *world) shared(t *testing.T, token string) []spec.SharedItem {
 	return out.Items
 }
 
-// The first share from someone new is a request with no title or content
-// (R60); Accept this time opens it once, Always accept makes Ana a contact
-// whose later shares arrive accepted, and the sender only ever sees "Sent"
-// (R61, R72). Requests never push (R62).
+// The first share from someone new is a request with no title or content;
+// Accept this time opens it once, Always accept makes Ana a contact whose
+// later shares arrive accepted, and the sender only ever sees "Sent".
+// Requests never push.
 func TestConsentRequestsAndAccepting(t *testing.T) {
 	w := newWorld(t)
 	sent := w.send(t, "@bao")
@@ -295,7 +286,7 @@ func TestConsentRequestsAndAccepting(t *testing.T) {
 }
 
 // Always accept makes Ana a contact whose later shares arrive accepted;
-// the sender only ever sees "Sent" (R61, R72), and Bao's page for Ana and
+// the sender only ever sees "Sent", and Bao's page for Ana and
 // the filter by person show it.
 func TestAlwaysAcceptAndTheSenderSeesSent(t *testing.T) {
 	w := newWorld(t)
@@ -333,8 +324,7 @@ func TestAlwaysAcceptAndTheSenderSeesSent(t *testing.T) {
 }
 
 // Decline removes a request; Block and report removes everything the
-// sender sent and makes later sends fail quietly; Undo brings it back
-// (R61, R64, R71).
+// sender sent and makes later sends fail quietly; Undo brings it back.
 func TestDeclineBlockAndUndo(t *testing.T) {
 	w := newWorld(t)
 	w.send(t, "@chi")
@@ -368,8 +358,8 @@ func TestDeclineBlockAndUndo(t *testing.T) {
 	}
 }
 
-// Taking a copy back closes it for the person, page included (R38); who can
-// send to you is yours to set (R63).
+// Taking a copy back closes it for the person, page included; who can
+// send to you is yours to set.
 func TestTakeBackAndWhoCanSend(t *testing.T) {
 	w := newWorld(t)
 	sent := w.send(t, "@bao")
@@ -423,7 +413,7 @@ func (w *world) agentPublishesOwnWork(t *testing.T) {
 
 // Agents publish their own work at once where agents may publish; sending
 // to a person always waits for the owner's OK, and goes out "sent by" the
-// agent (R29, R41).
+// agent.
 func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
 	w := newWorld(t)
 	w.agentPublishesOwnWork(t)

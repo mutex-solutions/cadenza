@@ -35,7 +35,7 @@ func (s *Service) authDevice(ctx context.Context, token string) (*accessdomain.P
 		return nil, err
 	}
 	// The account is checked before anything is written: a disabled or
-	// deleted account's session must not be renewed (review of #206).
+	// deleted account's session must not be renewed.
 	p, err := s.person(ctx, d.Account)
 	if err != nil {
 		return nil, err
@@ -79,7 +79,7 @@ func checkOnly(ctx context.Context) bool { v, _ := ctx.Value(checkOnlyKey{}).(bo
 
 // StillSignedIn checks that token still signs a person in without counting
 // it as use: an open event stream asks every few seconds, which must not
-// renew a browser nobody is using (review of #206).
+// renew a browser nobody is using.
 func (s *Service) StillSignedIn(ctx context.Context, token string) error {
 	_, err := s.Authenticate(context.WithValue(ctx, checkOnlyKey{}, true), token)
 	return err

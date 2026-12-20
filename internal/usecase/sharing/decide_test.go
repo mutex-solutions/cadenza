@@ -9,8 +9,8 @@ import (
 )
 
 // Always accept makes the sender a contact: their waiting requests and
-// later sends arrive accepted, and an opened copy shows "Opened" to them
-// (R61, R72). Undo stops it.
+// later sends arrive accepted, and an opened copy shows "Opened" to them.
+// Undo stops it.
 func TestAlwaysAcceptAndUndo(t *testing.T) {
 	f := setup(t)
 	f.send(t, "@bao")
@@ -49,7 +49,7 @@ func TestAlwaysAcceptAndUndo(t *testing.T) {
 }
 
 // Accepting once and declining look the same to the sender: the copy stays
-// pending (R72).
+// pending.
 func TestSenderCannotTellAcceptOnceFromDecline(t *testing.T) {
 	f := setup(t)
 	f.send(t, "@bao")
@@ -133,7 +133,7 @@ func assertShareHidden(t *testing.T, f *fixture, owner kernel.OwnerID, id string
 }
 
 // Block and report hides everything the sender sent, tells the admins
-// with a snapshot, and a later send fails quietly (R61, R66, R71).
+// with a snapshot, and a later send fails quietly.
 func TestBlockAndReport(t *testing.T) {
 	f := setup(t)
 	f.send(t, "@chi")
@@ -155,8 +155,6 @@ func TestBlockAndReport(t *testing.T) {
 	wantKind(t, err, kernel.KindNotFound, "a share that isn't theirs")
 }
 
-// The person's reason for Block and report goes to the admins with the
-// report (QA F12).
 func TestBlockAndReportKeepsTheReason(t *testing.T) {
 	f := setup(t)
 	f.send(t, "@chi")

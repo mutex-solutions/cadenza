@@ -1,7 +1,7 @@
 package spec
 
-// Access levels (R6): what agents can read without asking, one setting per
-// source. LevelSameMachine is the default, which is how v0.1 behaves.
+// Access levels: what agents can read without asking, one setting per
+// source. LevelSameMachine is the default.
 const (
 	LevelOwnWork     = 1 // what the session itself made
 	LevelSameMachine = 2 // everything agents made on the session's machine
@@ -9,8 +9,8 @@ const (
 	LevelEverything  = 4 // agents' work and the owner's
 )
 
-// Who can read one artifact (R15, R17). Anything but RuleFollow is an
-// explicit choice that changing the level never touches (R69).
+// Who can read one artifact. Anything but RuleFollow is an
+// explicit choice that changing the level never touches.
 const (
 	RuleFollow    = "follow"  // the level decides
 	RuleOwnerOnly = "owner"   // only the owner: no agent through the level
@@ -28,10 +28,10 @@ const (
 const (
 	OriginRequest = "request" // the owner allowed an access request
 	OriginDirect  = "direct"  // the owner gave access without a request
-	OriginReply   = "reply"   // the owner attached the artifact to a reply (R16)
+	OriginReply   = "reply"   // the owner attached the artifact to a reply
 )
 
-// What the owner answers to an access request (R12).
+// What the owner answers to an access request.
 const (
 	DecisionAllow           = "allow"             // agents on that machine
 	DecisionAllowSession    = "allow-session"     // that session only
@@ -79,7 +79,7 @@ type AccessLevelInput struct {
 }
 
 // AccessLevelOutput is the new level and every explicit grant, which the
-// level never removes: after narrowing, these stay readable (R69).
+// level never removes: after narrowing, these stay readable.
 type AccessLevelOutput struct {
 	Level  int     `json:"level"`
 	Grants []Grant `json:"grants"`
@@ -116,7 +116,7 @@ type Grant struct {
 	CreatedAt int64  `json:"created_at"`
 }
 
-// GrantList is every explicit permission, for the review list (R80).
+// GrantList is every explicit permission, for the review list.
 type GrantList struct {
 	Grants []Grant `json:"grants"`
 }
@@ -133,7 +133,7 @@ type GrantOutput struct {
 	GrantID string `json:"grant"`
 }
 
-// AccessRequest is an agent asking to read an artifact (R11).
+// AccessRequest is an agent asking to read an artifact.
 type AccessRequest struct {
 	ID         string `json:"id"`
 	ArtifactID string `json:"artifact_id"`
@@ -145,7 +145,7 @@ type AccessRequest struct {
 	CreatedAt int64  `json:"created_at"`
 	ExpiresAt int64  `json:"expires_at"`
 	// DeniedAt is when the owner last said no to an agent on that machine
-	// for this artifact (R14), 0 if never.
+	// for this artifact, 0 if never.
 	DeniedAt int64 `json:"denied_at,omitempty"`
 }
 

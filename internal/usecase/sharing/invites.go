@@ -10,7 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
-// invite makes an invite for someone without an account (R40, R73) and
+// invite makes an invite for someone without an account and
 // returns the email to send after commit. An address that stopped all
 // invites gets none; the sender sees "Sent", as for anyone who declines.
 func (s *Service) invite(ctx context.Context, r Repo, c *Copy, to target) (*account.Mail, error) {
@@ -60,8 +60,8 @@ func (s *Service) sendMail(ctx context.Context, m *account.Mail) {
 	}
 }
 
-// ClaimInvite collects what an invite brought, as a share request (R40,
-// R60): following the link is not consent to see its content.
+// ClaimInvite collects what an invite brought, as a share request:
+// following the link is not consent to see its content.
 func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token string) (SharedList, error) {
 	now := s.d.Clock.Now()
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -95,7 +95,7 @@ func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token s
 	return s.Shared(ctx, owner, "")
 }
 
-// StopInvites is the "stop all invites to this address" link (R73).
+// StopInvites is the "stop all invites to this address" link.
 func (s *Service) StopInvites(ctx context.Context, token string) error {
 	inv, err := s.d.Store.ShareInviteByHash(ctx, kernel.HashSecret(token))
 	if kernel.Is(err, kernel.KindNotFound) {

@@ -9,9 +9,9 @@ import (
 
 // Lifetimes and limits.
 const (
-	InviteTTL            = 14 * 24 * time.Hour // R40
-	DefaultInvitesPerDay = 20                  // per inviter (T17)
-	MaxSnapshot          = 256 << 10           // bytes of a report's snapshot
+	InviteTTL            = 14 * 24 * time.Hour
+	DefaultInvitesPerDay = 20        // per inviter
+	MaxSnapshot          = 256 << 10 // bytes of a report's snapshot
 	maxName              = 80
 	maxEmail             = 254
 	maxReason            = 1000
@@ -110,7 +110,7 @@ func NormalizeEmail(s string) string {
 	return s
 }
 
-// validRole reports whether r is a role an admin can give.
+// validRole reports whether r is a role an admin can give (never owner).
 func validRole(r string) bool { return r == RoleAdmin || r == RoleMember }
 
 func clip(s string, n int) string {

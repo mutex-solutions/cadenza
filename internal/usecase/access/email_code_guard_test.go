@@ -224,7 +224,7 @@ func TestEmailCodeWorkIsTheSameForUnknownAddresses(t *testing.T) {
 }
 
 // A disabled account gets no sign-in code: the answer is the one an
-// unknown address gets, and no email goes out (QA F9).
+// unknown address gets, and no email goes out.
 func TestDisabledAccountGetsNoCode(t *testing.T) {
 	e := testkit.New(t)
 	ownerID, _ := e.Public(t)
@@ -248,7 +248,7 @@ func TestDisabledAccountGetsNoCode(t *testing.T) {
 }
 
 // Over the address's allowance, the wait is what is left of its window,
-// not the whole window (QA F14).
+// not the whole window.
 func TestEmailAllowanceSaysTheTimeLeft(t *testing.T) {
 	e := codeEnv(t)
 	for range 3 {

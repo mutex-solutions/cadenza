@@ -47,7 +47,7 @@ func (f *rowsFixture) items(t *testing.T) map[string]library.Item {
 
 // Library rows say what each artifact is (template, files, canvas
 // version), show an image upload small, and say who can read it and which
-// agent asks for what (U-31 to U-34, MP-4).
+// agent asks for what.
 func TestLibraryRowExtras(t *testing.T) {
 	f := newRowsFixture(t)
 	items := f.items(t)

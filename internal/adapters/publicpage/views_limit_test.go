@@ -10,7 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 )
 
-// /p/ and /s/ are limited per address (S-8): past the limit, 429 with
+// /p/ and /s/ are limited per address: past the limit, 429 with
 // Retry-After and a page saying when, and other addresses are unaffected.
 func TestViewsAreRateLimited(t *testing.T) {
 	e := testkit.New(t)

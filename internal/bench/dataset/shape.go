@@ -4,7 +4,7 @@ import "github.com/mutex-solutions/cadenza/internal/media"
 
 // GeneratorVersion changes whenever the generator makes a different library,
 // which invalidates the cache.
-const GeneratorVersion = 3 // 3: posts record their files and their uploaders
+const GeneratorVersion = 3
 
 // Password is the owner password of every generated library. Benchmark data
 // only; it never protects anything real.
@@ -91,7 +91,6 @@ type NoteRef struct {
 	Session int    `json:"session"`
 }
 
-// Sample sizes kept in the manifest.
 const (
 	sampleThreads = 2000
 	sampleFiles   = 500

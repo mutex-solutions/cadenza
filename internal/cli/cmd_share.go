@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// cmdHosts lists the share hosts (R29).
+// cmdHosts lists the share hosts.
 func cmdHosts(ctx context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("hosts", args)
 	if err != nil {
@@ -25,7 +25,7 @@ func cmdHosts(ctx context.Context, a *App, args []string) error {
 	return a.print(out)
 }
 
-// cmdShare publishes a copy, or asks the owner to (R29, R41). Exit codes:
+// cmdShare publishes a copy, or asks the owner to. Exit codes:
 // 0 published, 2 waiting for the owner's OK, 3 not found or not allowed.
 func cmdShare(ctx context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("share", args)

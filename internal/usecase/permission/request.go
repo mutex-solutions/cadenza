@@ -8,8 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Request limits (R10, R70, threat T4): a compromised machine can't flood
-// the owner.
+// Request limits, so a compromised machine can't flood the owner.
 const (
 	RequestTTL        = 24 * time.Hour
 	MaxOpenPerSession = 5
@@ -18,15 +17,15 @@ const (
 )
 
 // Request is an agent session asking to read an artifact it can't read yet
-// (R8). There is at most one open request per session and artifact; asking
-// again merges into it.
+// There is at most one open request per session and artifact; asking again
+// merges into it.
 type Request struct {
 	ID         string
 	Owner      kernel.OwnerID
 	ArtifactID string
 	SessionID  string
 	MachineID  string
-	Reason     string // the agent's own, unverified words (R11)
+	Reason     string // the agent's own, unverified words
 	Status     string // spec.RequestOpen, RequestAllowed, RequestDenied or RequestExpired
 	CreatedAt  time.Time
 	ExpiresAt  time.Time
@@ -84,7 +83,7 @@ type Outcome struct {
 	Mute  *Mute
 }
 
-// Decide answers the request (R12). Only an open request can be answered.
+// Decide answers the request. Only an open request can be answered.
 func (r *Request) Decide(decision string, now time.Time) (Outcome, error) {
 	if st := r.StatusAt(now); st != permissiondomain.RequestOpen {
 		return Outcome{}, kernel.Conflict("the request is %s", st).WithFix("only open requests can be answered")
@@ -120,7 +119,7 @@ func (r *Request) Decide(decision string, now time.Time) (Outcome, error) {
 }
 
 // CheckLimits refuses a new request when the session or its machine already
-// has as many open requests as allowed (R70).
+// has as many open requests as allowed.
 func CheckLimits(openForSession, openForMachine int) error {
 	if openForSession >= MaxOpenPerSession {
 		return kernel.Forbidden("this session already has %d access requests waiting (the limit is %d)", openForSession, MaxOpenPerSession).
@@ -147,7 +146,7 @@ func (r *Request) Wire(now time.Time, deniedAt time.Time) AccessRequest {
 	return out
 }
 
-// Mute stops access requests from a session or a whole machine (R12).
+// Mute stops access requests from a session or a whole machine.
 type Mute struct {
 	ID        string
 	Owner     kernel.OwnerID

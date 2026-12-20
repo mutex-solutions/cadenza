@@ -25,9 +25,8 @@ type Announcer struct {
 	modeNow func() string
 }
 
-// FollowMode makes announcements say the mode now returns, from the next
-// announce, instead of the start-up mode: switching between Local and
-// Public in Settings needs no restart. Call it before Run.
+// FollowMode makes announcements use the mode now returns, so a mode change
+// needs no restart. Call it before Run.
 func (a *Announcer) FollowMode(now func() string) { a.modeNow = now }
 
 // mode is the mode to announce: the current one when it is valid.

@@ -8,8 +8,7 @@ import (
 )
 
 // A copy is frozen: it falls behind the original until Update copy, Keep in
-// sync moves it on by itself, and removing it never touches the original
-// (R27, R28).
+// sync moves it on by itself, and removing it never touches the original.
 func TestCopyUpdateSyncRemove(t *testing.T) {
 	f := setup(t)
 	sent := f.send(t, "@bao")
@@ -72,7 +71,7 @@ func hasEvent(t *testing.T, f *fixture, who kernel.OwnerID, kind string) bool {
 }
 
 // Taking a copy back tells the person who had it in Shared with you; an
-// update does not (QA F11: the open /s/ page follows this event).
+// update does not (the open /s/ page follows this event).
 func TestTakingBackTellsTheRecipient(t *testing.T) {
 	f := setup(t)
 	sent := f.send(t, "@bao")

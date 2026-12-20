@@ -1,4 +1,4 @@
--- Uploads handed to an owner (security round 1). A file whose bytes are
+-- Uploads handed to an owner. A file whose bytes are
 -- already stored for another account becomes this owner's only after this
 -- owner was handed an upload of it and the store checked the bytes: knowing
 -- a hash claims nothing. Keep in step with schema/sqlite/0015_upload_grants.sql.

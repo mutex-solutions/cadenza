@@ -2,10 +2,10 @@ package spec
 
 import "github.com/mutex-solutions/cadenza/internal/media"
 
-// Sharing without a server (R77–R78): an artifact saved as one
+// Sharing without a server: an artifact saved as one
 // signed .cadenza file, and opened read-only from one.
 
-// ExportFileNote is said on every export (R77).
+// ExportFileNote is said on every export.
 const ExportFileNote = "Whoever receives it can open it in Cadenza, and can pass it on like any file."
 
 // ExportFileInput names the sender the file shows. Empty keeps the name
@@ -23,7 +23,7 @@ type ExportFileOutput struct {
 }
 
 // OpenFileInput is a .cadenza file the owner uploaded, to open. Accept
-// accepts a sender seen for the first time (R60): without it, a file from
+// accepts a sender seen for the first time: without it, a file from
 // someone new only shows who sent what.
 type OpenFileInput struct {
 	File   media.FileRef `json:"file"`

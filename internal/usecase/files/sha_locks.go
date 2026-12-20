@@ -19,14 +19,12 @@ type shaLocks struct {
 	stripes [shaStripeCount]sync.Mutex
 }
 
-// stripe is the index of sha's mutex.
 func (l *shaLocks) stripe(sha string) int {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(sha))
 	return int(h.Sum32() % uint32(shaStripeCount))
 }
 
-// lock locks sha's stripe and returns its unlock.
 func (l *shaLocks) lock(sha string) func() {
 	m := &l.stripes[l.stripe(sha)]
 	m.Lock()

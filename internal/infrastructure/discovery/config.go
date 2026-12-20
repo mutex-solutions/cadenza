@@ -9,9 +9,7 @@ import (
 
 // Ticker delivers periodic ticks; tests inject their own.
 type Ticker interface {
-	// Chan returns the channel ticks arrive on.
 	Chan() <-chan time.Time
-	// Stop releases the ticker.
 	Stop()
 }
 
@@ -27,26 +25,23 @@ type Config struct {
 	// Name is the display name shown to people nearby, usually the host name.
 	Name string
 	// Mode is "local" or "public".
-	Mode string
-	// Version is the server release.
+	Mode    string
 	Version string
-	// Addr is the server's listen address, e.g. ":8080" (CADENZA_ADDR). Its
-	// port and the local interfaces become the announced LAN URLs.
+	// Addr is the listen address (CADENZA_ADDR); its port and the local
+	// interfaces become the announced LAN URLs.
 	Addr string
 	// Log receives at most one warning; nil uses the default logger.
 	Log *slog.Logger
 	// AllowLoopback lets a loopback-only listen address announce, for tests.
 	AllowLoopback bool
-	// Open opens the packet transport. Production passes transport.Listen;
-	// tests inject a fake or an error.
+	// Open opens the packet transport: transport.Listen in production.
 	Open func(context.Context) (Transport, error)
 	// Now returns the current time; nil uses time.Now.
 	Now func() time.Time
 	// NewTicker creates the announce ticker; nil uses time.NewTicker.
 	NewTicker func(time.Duration) Ticker
-	// Advertise also announces the server over mDNS (_cadenza._tcp) on the
-	// given interfaces until ctx ends; nil skips it. Production passes
-	// mdns.Advertise.
+	// Advertise also announces the server over mDNS until ctx ends; nil
+	// skips it.
 	Advertise func(ctx context.Context, s MDNSService) error
 }
 

@@ -15,7 +15,7 @@ func TestSortByDeps(t *testing.T) {
 	}
 }
 
-// A snapshot's tables must be exactly the schema's (review of #42, M3).
+// A snapshot's tables must be exactly the schema's.
 func TestSameTables(t *testing.T) {
 	schema := []string{"events", "threads"}
 	if err := sameTables([]string{"threads", "events"}, schema); err != nil {

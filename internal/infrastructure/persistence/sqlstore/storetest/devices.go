@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
-// testDevices: trusted devices and their requests (Local mode, R67).
+// testDevices: trusted devices and their requests (Local mode).
 func testDevices(t *testing.T, s Store) {
 	a := s.Access()
 	d := &access.TrustedDevice{ID: "dv_1", Owner: owner, Name: "Pixel", CreatedAt: t0, LastSeenAt: t0}

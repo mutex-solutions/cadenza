@@ -29,8 +29,7 @@ var humanChecked = map[string]string{
 // leave them out, the app sends neither. This keeps the web app's own
 // visitors, and pages in their browsers, on the human-checked path. A
 // script outside any browser can still pass as the app: that is the
-// accepted risk of exempting the app, which its stricter limits bound
-// (App Attest and Play Integrity are the planned follow-up).
+// accepted risk of exempting the app, which its stricter limits bound.
 func (a *API) appOnly(r *http.Request) error {
 	if r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Mode") != "" {
 		return kernel.Forbidden("this way to sign in is for the Cadenza app").WithFix("use the sign-in page in the browser")
@@ -47,7 +46,6 @@ func (a *API) humanSiteKey() string {
 	return a.d.Human.SiteKey()
 }
 
-// checkHuman checks a guarded call's token, when the check is on.
 func (a *API) checkHuman(r *http.Request, endpoint, token string) error {
 	if a.humanSiteKey() == "" {
 		return nil

@@ -28,7 +28,6 @@ func requestView(r *sharingdomain.PublishRequest, host string) PublishRequestVie
 		Dest: r.Dest, HostID: r.HostID, Host: host, To: r.To, Sync: r.Sync, Status: r.Status, CreatedAt: kernel.Millis(r.CreatedAt)}
 }
 
-// hostKeyView is a host key without its secret.
 func hostKeyView(k sharingdomain.HostKey) HostKeyView {
 	v := HostKeyView{ID: k.ID, Label: k.Label, CreatedAt: kernel.Millis(k.CreatedAt)}
 	if !k.LastUsedAt.IsZero() {
@@ -38,10 +37,9 @@ func hostKeyView(k sharingdomain.HostKey) HostKeyView {
 }
 
 // personView is a profile as others see it on server, flagged when it
-// looks like one of the viewer's contacts (R74).
-//
-// Someone with neither a handle nor a name, such as a sender from before
-// handles (v0.2.5), is "Someone on <server>": never their email address.
+// looks like one of the viewer's contacts. Someone with neither a handle nor
+// a name (a sender from before handles) is "Someone on <server>": never
+// their email address.
 func personView(p sharingdomain.Profile, server string, contacts []sharingdomain.Profile) Person {
 	name := p.Name
 	if name == "" && p.Handle == "" {

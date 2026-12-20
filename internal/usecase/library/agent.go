@@ -184,7 +184,7 @@ type checked struct {
 	review   bool
 }
 
-// withReview adds the review question a post asks for (R32): with --review,
+// withReview adds the review question a post asks for: with --review,
 // or by its template's default. A post that already asks a question can't
 // ask for review too; a template's default then gives way.
 func (c *checked) withReview(asked bool) error {
@@ -257,7 +257,6 @@ func (c *checked) addFile(f media.FileRef) {
 	}
 }
 
-// hashes are the files' SHA-256s.
 func hashes(refs []media.FileRef) []string {
 	out := make([]string, 0, len(refs))
 	for _, r := range refs {
@@ -296,7 +295,7 @@ type target struct {
 	gate      *gate
 }
 
-// resolveThread picks the thread for a post or question (plan gap G-5):
+// resolveThread picks the thread for a post or question:
 // an explicit thread id the agent may continue, a forced new thread, or the
 // session's latest open thread, else a new one.
 func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target) (*Thread, bool, error) {
@@ -317,9 +316,9 @@ func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target)
 		return t, false, nil
 	case tg.forceNew:
 	default:
-		// New work is a new artifact: nothing is guessed from titles (round 1
-		// decision 1). Agents name the artifact with --artifact to add a
-		// version; only the server's own context-free questions continue.
+		// New work is a new artifact: nothing is guessed from titles. Agents
+		// name the artifact with --artifact to add a version; only the
+		// server's own context-free questions continue.
 		if tg.anyLatest {
 			t, err := latestOpenForUpdate(ctx, r, a)
 			if err == nil {

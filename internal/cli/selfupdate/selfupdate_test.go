@@ -230,7 +230,7 @@ func TestSource(t *testing.T) {
 }
 
 // A version that is not a strict release number never reaches a URL
-// (GitHub resolves ../ in release paths; review of #42, H1).
+// (GitHub resolves ../ in release paths).
 func TestSourceRefusesVersionsThatAreNotReleases(t *testing.T) {
 	hits := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -253,7 +253,7 @@ func TestSourceRefusesVersionsThatAreNotReleases(t *testing.T) {
 	}
 }
 
-// Downloads follow redirects only over HTTPS to GitHub (review of #42, M1).
+// Downloads follow redirects only over HTTPS to GitHub.
 func TestDownloadRedirects(t *testing.T) {
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("evil")) }))
 	defer other.Close()

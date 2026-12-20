@@ -75,7 +75,7 @@ func newRequestPageOver(t *testing.T, secure bool) *requestPage {
 
 // A copy waiting for its person to accept says so on its /s/ page: who
 // sent it and what kind of thing, never the title, with a link to answer
-// in the app (R60). To anyone else it is still missing.
+// in the app. To anyone else it is still missing.
 func TestPersonPageOfAShareRequest(t *testing.T) {
 	rp := newRequestPage(t)
 	code, body := rp.open(rp.baoToken)

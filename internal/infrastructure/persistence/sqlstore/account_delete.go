@@ -26,13 +26,10 @@ var otherParty = []string{
 }
 
 // DeleteAccountRows removes everything account owner keeps in the database,
-// in tx: every row of every table with an owner_id (ArchiveTables and
-// NotArchived name them all; a test keeps the lists complete), the rows that
-// hang off them, rows that name it as the other party, and the account
-// itself. It returns the hashes of the files the account held, so the caller
-// can drop bytes nobody holds any more. Records others keep about it stay
-// anonymous: a copy sent to it keeps no recipient, and the admin log and
-// abuse reports keep only the id.
+// in tx, and returns the hashes of the files it held so the caller can drop
+// bytes nobody holds any more. Records others keep about it stay anonymous:
+// a copy sent to it keeps no recipient, and the admin log and abuse reports
+// keep only the id.
 func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion) ([]string, error) {
 	p := placeholder(d, 1)
 	id := string(del.Owner)
@@ -92,7 +89,7 @@ func finishDeletion(ctx context.Context, tx *sql.Tx, d Dialect, del account.Dele
 	if del.Email != "" {
 		// Sign-ins in progress for the address end. Its sign-in limits and
 		// lockouts stay until they run out: deleting an account must not
-		// reset them (review of #207).
+		// reset them.
 		if _, err := tx.ExecContext(ctx, "DELETE FROM email_codes WHERE email = "+p, del.Email); err != nil { //nolint:gosec // p is a placeholder
 			return kernel.Internal(err, "end the address's sign-ins")
 		}
@@ -116,8 +113,7 @@ func finishDeletion(ctx context.Context, tx *sql.Tx, d Dialect, del account.Dele
 
 // checkDeletion re-reads the account and the actor inside the deletion's
 // transaction: an account whose address or role changed since it was
-// checked, or an actor who lost the right meanwhile, stops the deletion
-// (review of #207).
+// checked, or an actor who lost the right meanwhile, stops the deletion.
 func checkDeletion(ctx context.Context, tx *sql.Tx, p string, del account.Deletion) error {
 	var email, role string
 	err := tx.QueryRowContext(ctx, "SELECT email, role FROM accounts WHERE id = "+p, string(del.Owner)).Scan(&email, &role)

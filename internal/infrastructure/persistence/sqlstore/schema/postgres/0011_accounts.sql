@@ -1,4 +1,4 @@
--- Modes and accounts (R34-R36, R65-R68, R75). Keep in step with
+-- Modes and accounts. Keep in step with
 -- schema/sqlite/0011_accounts.sql.
 
 -- Each account is its own workspace: its id is the owner_id on everything it
@@ -13,7 +13,7 @@ CREATE TABLE accounts (
   suspended_at BIGINT
 );
 CREATE UNIQUE INDEX accounts_email ON accounts (email) WHERE email <> '';
--- There is one owner (R65).
+-- There is one owner.
 CREATE UNIQUE INDEX accounts_one_owner ON accounts (role) WHERE role = 'owner';
 
 -- The v0.1 owner is the first account.
@@ -53,7 +53,7 @@ CREATE TABLE quotas (
 );
 
 -- Reports of copies and people. The snapshot is the reported copy as it was,
--- the one piece of anyone's content admins see (R66).
+-- the one piece of anyone's content admins see.
 CREATE TABLE account_reports (
   id          TEXT PRIMARY KEY,
   kind        TEXT NOT NULL,

@@ -21,7 +21,6 @@ import (
 // maxListed is how many artifacts an agent's list shows, newest change first.
 const maxListed = 200
 
-// viewer is the actor as the permission check sees it.
 func (a Actor) viewer() permissiondomain.Viewer {
 	return permissiondomain.Viewer{Owner: a.Owner, MachineID: a.MachineID, SessionID: a.SessionID}
 }
@@ -239,7 +238,7 @@ func getThreadForUpdate(ctx context.Context, r Repo, a Actor, id string) (*Threa
 const maxListPages = 10
 
 // Artifacts lists what the agent may see exists: the newest maxListed listed
-// artifacts, marked read or ask, never content (R24). Hidden ones are left
+// artifacts, marked read or ask, never content. Hidden ones are left
 // out without taking a place: it reads more pages until the list is full.
 func (s *Service) Artifacts(ctx context.Context, a Actor) (ArtifactList, error) {
 	p, err := s.policy(ctx, a, "")
@@ -327,7 +326,7 @@ func (s *Service) AccessRequestState(ctx context.Context, a Actor, id string) (p
 
 // published is what an agent reads of t's posts: every round of an
 // agent's work, and only the latest version of the owner's upload or
-// canvas (R3). Earlier versions stay, for the owner.
+// canvas. Earlier versions stay, for the owner.
 func published(t Thread, posts []Post) []Post {
 	if !t.OwnerMade() || len(posts) == 0 {
 		return posts
@@ -335,7 +334,7 @@ func published(t Thread, posts []Post) []Post {
 	return posts[len(posts)-1:]
 }
 
-// RequestAccess is the agent asking the owner to read an artifact (R8).
+// RequestAccess is the agent asking the owner to read an artifact.
 // A missing artifact goes through the same check as a hidden one, so both
 // cost the same and answer the same.
 func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string) (permission.OpenRequestOutput, error) {
@@ -351,7 +350,7 @@ func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string)
 }
 
 // AgentFileURL signs a download link for an agent, only for a file of a
-// thread it can read (R23). Anything else is "not found", as for a file
+// thread it can read. Anything else is "not found", as for a file
 // that isn't stored.
 func (s *Service) AgentFileURL(ctx context.Context, a Actor, sha256 string) (files.FileURL, error) {
 	p, err := s.policy(ctx, a, "")

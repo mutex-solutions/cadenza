@@ -43,7 +43,6 @@ func reuseControl(_, _ string, c syscall.RawConn) error {
 	return sockErr
 }
 
-// udpTransport is the real IPv4 multicast socket.
 type udpTransport struct {
 	conn    *net.UDPConn
 	mu      sync.Mutex
@@ -138,7 +137,6 @@ func (t *udpTransport) Interfaces() []netip.Prefix {
 	return slices.Clone(t.ifaces)
 }
 
-// SendMulticast sends data to the group through iface.
 func (t *udpTransport) SendMulticast(data []byte, iface netip.Addr) error {
 	ip := iface.Unmap()
 	if !ip.Is4() {
@@ -155,7 +153,6 @@ func (t *udpTransport) SendMulticast(data []byte, iface netip.Addr) error {
 	return nil
 }
 
-// SendUnicast sends data to one address.
 func (t *udpTransport) SendUnicast(data []byte, to netip.AddrPort) error {
 	if _, err := t.conn.WriteToUDPAddrPort(data, to); err != nil {
 		return fmt.Errorf("discovery: send to %s: %w", to, err)
@@ -163,7 +160,6 @@ func (t *udpTransport) SendUnicast(data []byte, to netip.AddrPort) error {
 	return nil
 }
 
-// Receive waits for one datagram.
 func (t *udpTransport) Receive() (discovery.Packet, error) {
 	buf := make([]byte, discovery.MaxDatagram+1)
 	n, from, err := t.conn.ReadFromUDPAddrPort(buf)
@@ -175,5 +171,4 @@ func (t *udpTransport) Receive() (discovery.Packet, error) {
 	return discovery.Packet{Data: data, From: from}, nil
 }
 
-// Close closes the socket.
 func (t *udpTransport) Close() error { return t.conn.Close() }

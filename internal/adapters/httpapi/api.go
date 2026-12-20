@@ -34,7 +34,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
-// Limits.
 const (
 	maxBody     = 1 << 20 // JSON bodies; file bytes never come here
 	maxWait     = 30 * time.Second
@@ -46,77 +45,54 @@ type Deps struct {
 	// ServerName is how this server names itself to sources it connects to.
 	ServerName string
 	// Addresses lists where clients reach this server (Local mode); nil when unknown.
-	Addresses func() []spec.ServerAddress
-	Access    *access.Service
-	// Signin is signing in: passkeys, email links, SSO, devices, the log.
-	Signin *access.Signin
-	// Accounts is the mode, accounts, invites, quotas and reports.
-	Accounts *account.Service
-	Library  *library.Service
-	// Permission is who can read what: the owner's side of it.
-	Permission *permission.Service
-	Files      *files.Service
-	Catalog    *catalog.Service
-	Notify     *notify.Service
-	// FileShare exports and opens .cadenza files.
-	FileShare *fileshare.Service
-	// Links answers what a pasted link points at.
-	Links *links.Service
-	// Sharing is share hosts, copies, people and consent.
-	Sharing *sharing.Service
-	Events  eventlogdomain.Reader
-	Bus     *eventlog.Bus
-	Clock   kernel.Clock
-	Log     *slog.Logger
-	Version string
-	// MinCLIVersion is the oldest CLI this server accepts; older CLIs are told to upgrade.
+	Addresses     func() []spec.ServerAddress
+	Access        *access.Service
+	Signin        *access.Signin
+	Accounts      *account.Service
+	Library       *library.Service
+	Permission    *permission.Service
+	Files         *files.Service
+	Catalog       *catalog.Service
+	Notify        *notify.Service
+	FileShare     *fileshare.Service
+	Links         *links.Service
+	Sharing       *sharing.Service
+	Events        eventlogdomain.Reader
+	Bus           *eventlog.Bus
+	Clock         kernel.Clock
+	Log           *slog.Logger
+	Version       string
 	MinCLIVersion string
-	// MinAppVersion is the oldest phone app this server serves; the app
-	// compares it with its own version and asks to be updated.
 	MinAppVersion string
-	// TrustedProxies are the proxies in front of the server whose
-	// X-Forwarded-For is believed (CADENZA_TRUSTED_PROXIES); none by default.
+	// TrustedProxies are the proxies whose X-Forwarded-For is believed; none by default.
 	TrustedProxies []netip.Prefix
-	// WebSources lets this server's own web app add other servers as sources
-	// (Version.WebSources).
-	WebSources bool
-	// HostedOff hides Cadenza Hosted from this server's apps (Version.HostedOff).
-	HostedOff bool
-	// Human checks the web app's public forms (Cloudflare Turnstile); nil
-	// or a check with no site key is off.
-	Human HumanCheck
-	// SecureCookies sets the Secure flag (true when served over HTTPS).
+	WebSources     bool
+	HostedOff      bool
+	// Human checks the web app's public forms; nil or a check with no site key is off.
+	Human         HumanCheck
 	SecureCookies bool
-	// Mode is the server mode (spec.ModeLocal or spec.ModePublic), told to the apps.
-	Mode string
-	// Legal runs reports, takedowns and the terms people accept.
-	Legal *legal.Service
-	// LegalLinks are the terms, privacy, support and status addresses /api/v1/version shows.
-	LegalLinks spec.Legal
+	Mode          string // spec.ModeLocal or spec.ModePublic
+	Legal         *legal.Service
+	LegalLinks    spec.Legal
 	// WebOrigins are other origins (scheme://host[:port]) the web app is
 	// served from; a browser change from one of them passes the origin check.
 	WebOrigins []string
-	// ShareHosts are the hosts this server's links use (Version.ShareHosts).
 	ShareHosts []string
-	// PushApps is set when the server can notify the phone apps.
-	PushApps bool
-	// StorageKind names where files are kept, for admin-status: disk or S3.
+	PushApps   bool
+	// StorageKind is "disk" or "S3", for admin-status.
 	StorageKind string
 	// AgentWritesPerMinute is how many writes one agent session may make a
 	// minute: 0 means agentWritesPerMinute, below 0 no limit (benchmarks).
 	AgentWritesPerMinute int
 }
 
-// Checks are the server's health checks admin-status shows: each returns
-// nil while its part works.
+// Checks are the health checks admin-status shows; each returns nil while its part works.
 type Checks interface {
 	Storage(ctx context.Context) error
-	// Mail is the setting that stops every email, when email is set up.
 	Mail() error
 }
 
-// SetChecks gives admin-status the server's health checks. Call it before
-// serving.
+// SetChecks gives admin-status the server's health checks. Call it before serving.
 func (a *API) SetChecks(c Checks) { a.checks = c }
 
 // API is the HTTP handler for /v1.
@@ -133,7 +109,6 @@ type API struct {
 	stopStream context.CancelFunc
 }
 
-// handler is one endpoint's implementation.
 type handler func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error
 
 // New returns the HTTP API with every route from the spec registered.
@@ -213,7 +188,6 @@ func (a *API) StreamContext(parent context.Context) (context.Context, func()) {
 	}
 }
 
-// wrap applies authentication, rate limits and error handling.
 func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -261,12 +235,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 	})
 }
 
-// attemptsPerMinute limits calls that need no login, per client address.
-// Polling a pairing needs the pairing's random secret, so guessing is not a
-// concern; it only has to allow `cadenza login` checking every 2 s while the
-// owner approves, with room for several machines behind one address.
-// publicLimit counts a call that needs no credentials against its address's
-// minute, for every change (sign-in, pairing, reports).
+// publicLimit counts an unauthenticated POST against its client address's minute.
 func (a *API) publicLimit(e spec.Endpoint, r *http.Request) error {
 	if e.Auth != spec.AuthNone || r.Method != http.MethodPost {
 		return nil
@@ -290,10 +259,13 @@ func (a *API) agentLimit(e spec.Endpoint, r *http.Request, p *accessdomain.Princ
 	return a.limiter.check("agent-writes#"+p.SessionID, limit)
 }
 
-// agentWritesPerMinute is how many posts, questions and other writes one
-// agent session may make a minute: far more than any agent at work needs.
+// agentWritesPerMinute is far more than any agent at work needs.
 const agentWritesPerMinute = 600
 
+// attemptsPerMinute limits calls that need no login, per client address.
+// Polling a pairing needs its random secret, so guessing is no concern; the
+// limit only has to allow `cadenza login` polling every 2 s, with several
+// machines behind one address.
 func attemptsPerMinute(endpoint string) int {
 	switch endpoint {
 	case "pair-poll", "trusted-device-poll", "connection-poll":
@@ -380,7 +352,6 @@ func decode(r *http.Request, v any) error {
 	return nil
 }
 
-// errNUL refuses text with a NUL character in it.
 func errNUL() error {
 	return kernel.Invalid("the request contains a NUL character").WithFix("remove the NUL characters (\\u0000) from the text")
 }
@@ -426,8 +397,7 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 	if !errors.As(err, &ke) {
 		ke = kernel.Internal(err, "unexpected error")
 	}
-	// The request id was set on the response before the handler ran
-	// (internal/adapters/observe); it lets someone match the error to the logs.
+	// observe set the request id on the response before the handler ran.
 	id := w.Header().Get(spec.HeaderRequestID)
 	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID}}
 	if ke.RetryAfter > 0 {
@@ -446,7 +416,6 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 	}
 }
 
-// actor turns a session principal into a library actor.
 func actor(p *accessdomain.Principal) library.Actor {
 	return library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
 }

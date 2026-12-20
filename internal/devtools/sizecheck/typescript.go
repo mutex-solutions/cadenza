@@ -69,7 +69,6 @@ func newTSText(c []byte) *tsText {
 	return t
 }
 
-// line returns the 1-based line of an offset.
 func (t *tsText) line(off int) int {
 	return sort.Search(len(t.lines), func(i int) bool { return t.lines[i] > off })
 }

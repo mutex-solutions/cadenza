@@ -33,7 +33,7 @@ type Deps struct {
 	SignIns SignIns
 }
 
-// Service sends notifications only when the owner is needed (plan D14).
+// Service sends notifications only when the owner is needed.
 type Service struct {
 	repo     notifydomain.Repo
 	senders  map[string]Sender
@@ -121,7 +121,7 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 	}
 	// The same sign-in registering again is the same phone or browser with a
 	// new token (a relay handle is new each time): it replaces the old one,
-	// so one test doesn't arrive twice (round 1).
+	// so one test doesn't arrive twice.
 	if active, err = s.replaceSameSignIn(ctx, active, signIn, in.Provider, now); err != nil {
 		return DeviceOutput{}, err
 	}
@@ -257,7 +257,6 @@ type oneSend struct {
 	delivered bool
 }
 
-// sendOne sends msg to one device and logs it.
 func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Message) (oneSend, error) {
 	sender, ok := s.senders[d.Provider]
 	if !ok {

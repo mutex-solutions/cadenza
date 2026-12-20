@@ -12,8 +12,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
-// R5, #45: deleting hides the artifact everywhere at once and takes its
-// stars, grants, rule, open requests and draft with it.
+// Deleting hides the artifact everywhere at once and takes its stars,
+// grants, rule, open requests and draft with it.
 func TestDeleteHidesEverywhere(t *testing.T) {
 	f := setup(t)
 	c := f.canvas(t, "Secret plan", "plan")
@@ -84,7 +84,7 @@ func assertDeleted(t *testing.T, f *fixture, id, kept, draft string) {
 }
 
 // Who can read the owner's artifacts: nothing below level 4 unless a rule or
-// a grant opens them (R6, R15).
+// a grant opens them.
 func TestWhoCanReadOwnerArtifacts(t *testing.T) {
 	f := setup(t)
 	up := f.upload(t, "Mockups", "m")
@@ -116,7 +116,7 @@ func TestWhoCanReadOwnerArtifacts(t *testing.T) {
 	}
 }
 
-// R16: attaching one of your artifacts to a reply gives the agents on that
+// Attaching one of your artifacts to a reply gives the agents on that
 // agent's machine access to it, and tells the agent which.
 func TestAttachToReplyGrantsTheMachine(t *testing.T) {
 	f := setup(t)

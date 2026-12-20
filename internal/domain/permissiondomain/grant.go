@@ -8,8 +8,8 @@ import (
 
 // Grant is an explicit permission for one session, or every session on one
 // machine, to read one artifact: the owner's yes to a request, or access
-// given directly. Grants stay until the owner removes them; the level never
-// does (R69).
+// given directly. Grants stay until the owner removes them; changing the
+// level never does.
 type Grant struct {
 	ID         string
 	Owner      kernel.OwnerID

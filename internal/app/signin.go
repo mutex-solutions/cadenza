@@ -7,7 +7,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
-// cleanStepsEvery is how often expired sign-in steps are deleted.
 const cleanStepsEvery = time.Hour
 
 // cleanSteps deletes expired sign-in steps every hour until ctx ends.

@@ -10,11 +10,10 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// testLibraryHostile sends the library what a hostile or careless client
-// might, through the service as the HTTP API does. Text no engine can hold
-// (invalid UTF-8, NUL, over-long ids) is refused as invalid, never a server
-// error; odd but valid text (quotes, wildcards, search syntax) is searched
-// for literally and finds nothing it should not.
+// testLibraryHostile sends hostile input through the service: text no engine
+// can hold (invalid UTF-8, NUL, over-long ids) is refused as invalid, never a
+// server error; odd but valid text (quotes, wildcards, search syntax) is
+// searched for literally.
 func testLibraryHostile(t *testing.T, s Store) {
 	fx := buildLibraryFixture(t, s)
 	svc := library.NewService(library.Deps{Store: s.Library(), Publisher: eventlog.NewBus(0), Clock: kernel.NewFakeClock(t0)})
@@ -64,10 +63,9 @@ var hostileWords = []string{
 	strings.Repeat("checkout ", 20*1024/len("checkout ")),
 }
 
-// testLibraryHostileWords checks the store treats any word as text to
-// search for: no error, and every row found holds the word's letters and
-// digits (a word with none finds nothing), even with NUL or invalid UTF-8,
-// which no engine can hold.
+// testLibraryHostileWords checks the store treats any word as plain text:
+// no error, and every row found holds the word's letters and digits (a word
+// with none finds nothing), even with NUL or invalid UTF-8.
 func testLibraryHostileWords(t *testing.T, s Store) {
 	fx := buildLibraryFixture(t, s)
 	check := func(w string) {

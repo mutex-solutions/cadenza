@@ -201,7 +201,7 @@ func (s *seeder) devices(ctx context.Context) error {
 		}
 	}
 	for range s.world.TestNotifications {
-		// The mock devices can't receive anything, so the server answers 503
+		// These devices can't receive anything, so the server answers 503
 		// "no device received it" and logs each try: that is the point.
 		err := s.owner.do(ctx, request{"POST", "/notifications/test", nil}, nil)
 		if err != nil && !strings.Contains(err.Error(), ": 503 ") {

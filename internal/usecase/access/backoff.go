@@ -4,7 +4,7 @@ import (
 	"time"
 )
 
-// Sign-in failures slow down, never lock out (R54, T5): the first few are
+// Sign-in failures slow down, never lock out: the first few are
 // free, then each one doubles the wait before the next try from the same
 // address, up to maxBackoff. A success from that address starts afresh.
 const (
@@ -83,7 +83,6 @@ func (a *attempts) waitingAfter(key string, backoff func(int) time.Duration) tim
 	return max(f.last.Add(backoff(f.n)).Sub(a.clock.Now()), 0)
 }
 
-// clear forgets key's failures after a success.
 func (a *attempts) clear(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

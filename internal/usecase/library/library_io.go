@@ -1,7 +1,7 @@
 package library
 
 // Query is the query string of GET /api/v1/library: one page of the
-// owner's library, narrowed by the filter line (R91) and the search box.
+// owner's library, narrowed by the filter line and the search box.
 // Every field is optional; together they must all hold.
 type Query struct {
 	// Cursor is the previous page's next; empty for the first page.
@@ -54,14 +54,14 @@ type Item struct {
 	NeedsYou  bool   `json:"needs_you,omitempty"`
 	// SharedURL opens an accepted copy shared with you.
 	SharedURL string `json:"shared_url,omitempty"`
-	// Groups are this item's group keys for each Group by choice (R87).
+	// Groups are this item's group keys for each Group by choice.
 	// Starred items also sit in Starred at the top, whatever the choice.
 	Groups GroupKeys `json:"groups"`
 	RowExtras
 }
 
-// RowExtras are what a row says about the artifact itself (U-31 to U-34,
-// MP-4); each is left out when there is nothing to say.
+// RowExtras are what a row says about the artifact itself; each is left out
+// when there is nothing to say.
 type RowExtras struct {
 	Template      string        `json:"template,omitempty"`
 	Files         *RowFiles     `json:"files,omitempty"`
@@ -118,7 +118,7 @@ type Counts struct {
 	// NeedsYou and Starred count the whole library, for the chips.
 	NeedsYou int `json:"needs_you"`
 	Starred  int `json:"starred"`
-	// Machines are the Group by Machine groups in their fixed order (R86):
+	// Machines are the Group by Machine groups in their fixed order:
 	// yours, each machine in the order it was paired, shared with you.
 	Machines []GroupCount `json:"machines"`
 	// Authors are the Group by Author groups: yours, agents, shared.

@@ -104,7 +104,7 @@ func TestWaitDoesNotSkipAdoption(t *testing.T) {
 	}
 }
 
-// Fable's probe: the owner hides vm0's thread (or sets it to Only you) and
+// The owner hides vm0's thread (or sets it to Only you) and
 // revokes its session; a new session of the same agent on vm0 can't take
 // it over, and doesn't see it listed. The owner has to lift the setting.
 func TestAdoptionNeedsThePolicy(t *testing.T) {

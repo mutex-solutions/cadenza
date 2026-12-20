@@ -8,7 +8,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/pkg/weborigin"
 )
 
-// maxForm bounds the invite forms' bodies.
 const maxForm = 4 << 10
 
 // inviteCSRFCookie holds the token the invite forms' hidden field echoes.
@@ -97,8 +96,6 @@ func (p *Pages) csrfCookieName() string {
 	return inviteCSRFCookie
 }
 
-// validFormToken reports whether the form's hidden token matches the
-// browser's cookie.
 func (p *Pages) validFormToken(r *http.Request) bool {
 	c, err := r.Cookie(p.csrfCookieName())
 	if err != nil || c.Value == "" {

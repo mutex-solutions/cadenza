@@ -16,7 +16,7 @@ const drainLimit = MaxWait + 15*time.Second
 
 // Stdio is the stdio transport for `cadenza mcp`. When the client closes
 // stdin right after its last request, the server still answers every
-// request it read before it stops (QA S-17): the end of input is held back
+// request it read before it stops: the end of input is held back
 // until each request id read has had its response written, or drainLimit
 // passes.
 func Stdio(in io.ReadCloser, out io.WriteCloser) mcp.Transport {

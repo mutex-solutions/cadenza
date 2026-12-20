@@ -153,7 +153,6 @@ func wantNotFound(t *testing.T, err error) {
 	}
 }
 
-// seed creates a machine and an agent session and returns their ids.
 func seed(t *testing.T, s Store) (machineID, sessionID string) {
 	t.Helper()
 	m := &accessdomain.Machine{ID: kernel.NewID("m"), Owner: owner, Name: "vm-03", KeyHash: kernel.NewID("k"), CreatedAt: t0, LastSeenAt: t0}

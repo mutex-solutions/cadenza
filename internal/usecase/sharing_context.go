@@ -63,7 +63,6 @@ func SharingMailer(m account.Mailer) sharing.Mailer {
 // holds.
 func LinkCopies(sh *sharing.Service) links.Copies { return linkCopies{sh} }
 
-// linkCopies is links.Copies over the sharing service.
 type linkCopies struct{ s *sharing.Service }
 
 // PublicCopy is the public copy at /p/<slug>.

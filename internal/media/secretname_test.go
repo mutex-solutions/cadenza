@@ -7,7 +7,6 @@ func TestSecretFileName(t *testing.T) {
 		// The plain names.
 		".env": true, ".env.production": true, "deploy/.ENV": true, "id_ed25519": true, "server.pem": true,
 		"signing.KEY": true, "credentials.json": true, ".npmrc": true,
-		// The wider list (Fable's review of #49).
 		".envrc": true, "prod.env": true, "staging.ENV": true, "id_rsa_work": true, "id_rsa.old": true,
 		"server.pem.bak": true, "key.pem.bak": true, "tls.key.orig": true, "kubeconfig": true,
 		// Look-alikes and padding.

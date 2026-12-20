@@ -15,7 +15,7 @@ const (
 
 // Guard is how an endpoint decides what the caller may reach, beyond who may
 // call it (Auth). Every endpoint declares one, and a test fails if an
-// endpoint an agent can call has none or no test of it (R23).
+// endpoint an agent can call has none or no test of it.
 type Guard string
 
 // The guards. An agent reaches artifact content only through GuardArtifact,
@@ -48,7 +48,7 @@ const (
 	// GuardAdmin: a person whose account is an admin or the owner. It reaches
 	// the server's settings (mode, sign-in, devices waiting in Local mode),
 	// accounts, invites, quotas and reports, never anyone's content beyond a
-	// report's snapshot (R66).
+	// report's snapshot.
 	GuardAdmin Guard = "admin"
 	// GuardSources: the share hosts' names and addresses, which hold no
 	// artifact content.

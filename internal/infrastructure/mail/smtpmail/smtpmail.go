@@ -24,8 +24,7 @@ type Config struct {
 	From string
 	// Timeout bounds one send; zero means 20 seconds.
 	Timeout time.Duration
-	// Dial reaches the server; nil means a plain TCP dial (tests pass a
-	// fake server).
+	// Dial reaches the server; nil means a plain TCP dial.
 	Dial func(ctx context.Context, addr string) (net.Conn, error)
 }
 
@@ -39,10 +38,9 @@ type Mailer struct {
 	tlsConfig   *tls.Config
 	dialFn      func(ctx context.Context, addr string) (net.Conn, error)
 
-	// problem is a setting that stops every send (a mail server on another
-	// computer that offers no TLS), once a send found it: until the server
-	// restarts with a fixed setting, email counts as not set up, so the
-	// apps and /healthz say so instead of failing quietly.
+	// problem is a setting that stops every send (a remote server with no
+	// TLS), once a send found it; it sticks until restart so the apps and
+	// /healthz report email as not set up instead of failing quietly.
 	mu      sync.Mutex
 	problem error
 }

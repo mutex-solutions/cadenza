@@ -11,7 +11,7 @@ import (
 )
 
 // Publish sends a frozen copy of the chosen version (or the latest) to a
-// share host and returns its public link (R26). Nothing else leaves this
+// share host and returns its public link. Nothing else leaves this
 // server.
 func (s *Service) Publish(ctx context.Context, owner kernel.OwnerID, artifactID string, in PublishInput) (SentCopy, error) {
 	h, err := s.host(ctx, s.d.Store, owner, in.HostID)
@@ -29,7 +29,7 @@ func (s *Service) Publish(ctx context.Context, owner kernel.OwnerID, artifactID 
 }
 
 // checkSyncVersion refuses Keep in sync on an older version: a sync would
-// immediately replace the chosen version with the latest (R28).
+// immediately replace the chosen version with the latest.
 func (s *Service) checkSyncVersion(ctx context.Context, owner kernel.OwnerID, artifactID string, version int, sync bool) error {
 	if !sync || version == 0 {
 		return nil
@@ -62,7 +62,6 @@ type outgoing struct {
 	ownWork bool
 }
 
-// original is the version a copy of snap is made from.
 func original(owner kernel.OwnerID, artifactID string, snap library.Snapshot) sharingdomain.Original {
 	return sharingdomain.Original{Owner: owner, ArtifactID: artifactID, Title: snap.Title, Version: snap.Version}
 }
@@ -107,7 +106,6 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 	return sentView(sent, h.Name, latest, sharingdomain.Seen{}), nil
 }
 
-// incoming is the copy as a host receives it, with its origin (R92).
 func (s *Service) incoming(audience, to, sentBy, artifactID string, snap library.Snapshot) IncomingCopy {
 	c := contentOf(snap)
 	return IncomingCopy{Audience: audience, To: to, SentBy: sentBy, Content: c,

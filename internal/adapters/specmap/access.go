@@ -262,8 +262,7 @@ func Signup(mode string) string {
 	return spec.SignupInvite
 }
 
-// SigninMethodNames lists the ways a sign-in page offers, for
-// Version.SigninMethods: passkey, email, password and sso.
+// SigninMethodNames lists the sign-in methods offered: passkey, email, password and sso.
 func SigninMethodNames(m access.SigninMethods) []string {
 	out := []string{}
 	for _, x := range []struct {

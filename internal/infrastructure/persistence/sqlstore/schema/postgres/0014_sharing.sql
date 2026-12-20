@@ -27,7 +27,7 @@ CREATE TABLE host_keys (
 );
 CREATE INDEX host_keys_owner ON host_keys (owner_id, created_at);
 
--- What this server keeps of a copy it sent out: a reference (R27).
+-- What this server keeps of a copy it sent out: a reference.
 CREATE TABLE sent_copies (
   id           TEXT PRIMARY KEY,
   owner_id     TEXT NOT NULL,
@@ -67,7 +67,7 @@ CREATE TABLE copies (
 );
 CREATE INDEX copies_owner ON copies (owner_id, audience, created_at);
 
--- Who a copy was sent to and where it stands for them (R60–R61, R71).
+-- Who a copy was sent to and where it stands for them.
 CREATE TABLE copy_recipients (
   copy_id    TEXT NOT NULL,
   person_id  TEXT NOT NULL,
@@ -80,7 +80,7 @@ CREATE TABLE copy_recipients (
 );
 CREATE INDEX copy_recipients_person ON copy_recipients (person_id, created_at);
 
--- How an account appears to people here, and who may send to it (R63, R74).
+-- How an account appears to people here, and who may send to it.
 CREATE TABLE share_profiles (
   owner_id     TEXT PRIMARY KEY,
   handle       TEXT NOT NULL,
@@ -118,7 +118,7 @@ CREATE TABLE share_invites (
 CREATE INDEX share_invites_sender ON share_invites (sender_id, created_at);
 CREATE INDEX share_invites_copy ON share_invites (copy_id);
 
--- An agent asking to publish or send (R29, R41).
+-- An agent asking to publish or send.
 CREATE TABLE publish_requests (
   id          TEXT PRIMARY KEY,
   owner_id    TEXT NOT NULL,

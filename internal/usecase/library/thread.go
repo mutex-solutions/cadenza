@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Thread is one task. Its status follows plan §9:
+// Thread is one task. Its status:
 //
 //	active ──(owner requests changes)──► changes_requested ──(agent posts)──► active
 //	active ──(agent: done)──► ready ──(owner approves)──► approved

@@ -97,7 +97,7 @@ func (s *Store) claim(ctx context.Context) (func() error, error) {
 	return conn.Close, nil
 }
 
-// listTables lists the schema's tables without schema_migrations.
+// listTables skips schema_migrations.
 func listTables(ctx context.Context, conn *pgx.Conn) ([]string, error) {
 	rows, err := conn.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename <> $1`, migrationsTable)
 	if err != nil {

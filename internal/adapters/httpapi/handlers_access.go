@@ -89,7 +89,7 @@ func (a *API) accessHandlers() map[string]handler {
 }
 
 // fileURL signs a download link: for the owner any stored file, for an
-// agent only a file of an artifact it can read (R23).
+// agent only a file of an artifact it can read.
 func (a *API) fileURL(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	sha := r.PathValue("sha256")
 	if p.Role == accessdomain.RoleSession {

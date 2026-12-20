@@ -15,9 +15,9 @@ func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (AccessSet
 	return AccessSettings{Level: int(l)}, err
 }
 
-// SetLevel changes the access level at once (R6). Grants and per-artifact
-// rules stay (R69); the answer lists every grant so the app can show what
-// stays readable beyond a narrower level.
+// SetLevel changes the access level at once. Grants and per-artifact rules
+// stay; the answer lists every grant so the app can show what stays readable
+// beyond a narrower level.
 func (s *Service) SetLevel(ctx context.Context, owner kernel.OwnerID, n int) (AccessLevelOutput, error) {
 	l, err := permissiondomain.ParseLevel(n)
 	if err != nil {
@@ -37,7 +37,7 @@ func (s *Service) SetLevel(ctx context.Context, owner kernel.OwnerID, n int) (Ac
 	return AccessLevelOutput{Level: int(l), Grants: grants.Grants}, err
 }
 
-// ArtifactAccess is who can read one artifact (R15).
+// ArtifactAccess is who can read one artifact.
 func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string) (ArtifactAccess, error) {
 	if _, err := s.artifacts.Artifact(ctx, owner, artifactID); err != nil {
 		return ArtifactAccess{}, err
@@ -54,7 +54,7 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 		Grants: wireGrants(grants)}, nil
 }
 
-// SetArtifactAccess sets one artifact's rule and Hidden flag (R15, R17, R24a).
+// SetArtifactAccess sets one artifact's rule and Hidden flag.
 func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string, in ArtifactAccessInput) error {
 	rule, err := permissiondomain.NewRule(in.Rule, in.MachineID)
 	if err != nil {
@@ -88,7 +88,7 @@ func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, a
 	})
 }
 
-// Grants is every explicit permission, for the review list (R80).
+// Grants is every explicit permission, for the review list.
 func (s *Service) Grants(ctx context.Context, owner kernel.OwnerID) (GrantList, error) {
 	gs, err := s.store.ListGrants(ctx, owner, "")
 	return GrantList{Grants: wireGrants(gs)}, err
@@ -120,7 +120,7 @@ func (s *Service) AddGrant(ctx context.Context, owner kernel.OwnerID, in GrantIn
 }
 
 // RemoveGrant takes a permission away; the agent's next read is checked
-// against the level again, and file links it holds run out within minutes (R20).
+// against the level again, and file links it holds run out within minutes.
 func (s *Service) RemoveGrant(ctx context.Context, owner kernel.OwnerID, id string) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -149,7 +149,7 @@ func (s *Service) Requests(ctx context.Context, owner kernel.OwnerID) (AccessReq
 	return out, nil
 }
 
-// DecideRequest answers an access request (R12): allowing makes a grant,
+// DecideRequest answers an access request: allowing makes a grant,
 // which stays until the owner removes it; denying may mute the session or
 // the machine.
 func (s *Service) DecideRequest(ctx context.Context, owner kernel.OwnerID, id, decision string) error {

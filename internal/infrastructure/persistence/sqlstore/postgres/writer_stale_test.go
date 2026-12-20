@@ -81,7 +81,7 @@ func TestOpenWaitingStartsOnceTheHolderEnds(t *testing.T) {
 	}
 }
 
-// The incident: the lock connection vanished on the server's side while
+// The lock connection vanished on the server's side while
 // Postgres kept its session. Renewing ends exactly that session and takes the
 // lock again, instead of stopping the server.
 func TestClaimWriterEndsItsOwnVanishedSession(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 )
 
 // Recipient is one person a copy was sent to, and where it stands for
-// them (R60–R61, R71).
+// them.
 type Recipient struct {
 	CopyID string
 	Person kernel.OwnerID
@@ -38,7 +38,7 @@ func (r *Recipient) Visible() bool {
 	return r.State == ShareRequest || r.State == ShareAccepted
 }
 
-// Decide answers a share request (R61). Blocking also blocks the sender,
+// Decide answers a share request. Blocking also blocks the sender,
 // which the service records.
 func (r *Recipient) Decide(decision string, now time.Time) error {
 	if r.State != ShareRequest {
@@ -78,7 +78,7 @@ func (r *Recipient) AcceptRequest(now time.Time) {
 }
 
 // Hide makes the share disappear for the person, as blocking its sender
-// does (R71); Undo brings it back.
+// does; Undo brings it back.
 func (r *Recipient) Hide(now time.Time) {
 	if r.Visible() {
 		r.Prev, r.State, r.UpdatedAt = r.State, ShareBlocked, now

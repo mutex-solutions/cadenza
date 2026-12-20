@@ -17,7 +17,7 @@ const PostCooldown = 2 * time.Minute
 // Handle decides whether an event needs the owner and, if so, notifies once:
 // an event handled before (delivered twice, or replayed) notifies nothing.
 // A request's notification opens the artifact with the request and never
-// approves it (R13); a repeat request merges into the first and a muted
+// approves it; a repeat request merges into the first and a muted
 // agent's is refused, so neither makes an event.
 func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	if !notifies(e.Kind) {
@@ -39,7 +39,7 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	if n.kind == notifydomain.KindRequest && e.RefID != "" {
 		msg.Data = map[string]string{"request": e.RefID}
 	}
-	// A new sign-in may be someone else: it is never held back (T6).
+	// A new sign-in may be someone else: it is never held back.
 	if set.QuietAt(s.clock.Now()) && n.kind != notifydomain.KindDevice {
 		return s.hold(ctx, e.Owner, msg)
 	}
@@ -47,7 +47,6 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	return err
 }
 
-// notifies reports whether events of this kind can notify at all.
 func notifies(kind string) bool {
 	switch kind {
 	case eventlogdomain.EventQuestionAsked, eventlogdomain.EventPostAdded, eventlogdomain.EventThreadReady,

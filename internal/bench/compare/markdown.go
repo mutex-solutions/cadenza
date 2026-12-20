@@ -11,7 +11,6 @@ import (
 // adding a new one on every push.
 const Marker = "<!-- cadenza-bench -->"
 
-// p99Guards says exactly what can fail on the p99 of an action.
 var p99Guards = fmt.Sprintf("What guards p99: its budget, checked on every run (⛔ fails, here too), and the nightly full tier, "+
 	"which fails and opens an issue when an action's p99 is above every one of the last %d nights and at least "+
 	"%.0f%% and %.0f ms above their median.", TailNights, 100*TailThreshold.Relative, TailThreshold.AbsoluteMs)
@@ -40,7 +39,6 @@ func (r Report) Markdown() string {
 	return b.String()
 }
 
-// notes lists regressions of quantiles that do not fail the build.
 func (r Report) notes(b *strings.Builder) {
 	for _, n := range r.Notes {
 		fmt.Fprintf(b, "ℹ️ %s; p99 is reported, not gated, in the quick tier.\n\n", n)
@@ -59,7 +57,6 @@ func (r Report) knownIssues(b *strings.Builder) {
 	}
 }
 
-// skipped lists actions this run did not measure, with the reason.
 func (r Report) skipped(b *strings.Builder) {
 	for _, e := range r.Head.Engines {
 		for _, a := range e.Actions {

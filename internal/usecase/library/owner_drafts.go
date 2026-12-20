@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Drafts are private to the owner (R3): only these owner calls read them,
+// Drafts are private to the owner: only these owner calls read them,
 // and no agent call reaches the drafts table. Their files are recorded for
 // the owner but belong to no artifact until published, so no agent gets a
 // link to them.

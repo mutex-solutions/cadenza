@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Secret scanning (plan §11): the CLI hides secret-looking text in what it
+// Secret scanning: the CLI hides secret-looking text in what it
 // shows and the MCP tools do the same. The rule list is small on purpose; it
 // catches the common mistakes, not every possible secret.
 
@@ -27,7 +27,6 @@ type secretRule struct {
 	group int
 }
 
-// secretRules is the full list. Each rule is tested in redact_test.go.
 var secretRules = []secretRule{
 	{"private-key", regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)`), 0},
 	{"aws-access-key", regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`), 0},

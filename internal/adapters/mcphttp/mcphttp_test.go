@@ -209,7 +209,7 @@ func TestCloudAgentAskRetryOnlyWhileOpen(t *testing.T) {
 	}
 }
 
-// Text with a NUL character is refused before any tool runs (S-3).
+// Text with a NUL character is refused before any tool runs.
 func TestRefusesNUL(t *testing.T) {
 	_, srv, sk := setup(t)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ask","arguments":{"text":"a\u0000b"}}}`
@@ -228,7 +228,7 @@ func TestRefusesNUL(t *testing.T) {
 }
 
 // A wait returns as soon as the question is answered, not at its next
-// one-second check (QA S-16).
+// one-second check.
 func TestWaitWakesOnTheAnswer(t *testing.T) {
 	e, srv, sk := setup(t)
 	cs := connect(t, srv.URL, sk)

@@ -23,7 +23,7 @@ type Device struct {
 	SignIn string
 }
 
-// Entry is one logged send (plan C7: every send is logged), or one
+// Entry is one logged send (every send is logged), or one
 // notification quiet hours held back (no device).
 type Entry struct {
 	ID        string

@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// openFile opens a store on a new database file and returns its path.
 func openFile(t *testing.T) (*Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "cadenza.db")

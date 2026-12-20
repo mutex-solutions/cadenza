@@ -14,7 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
-// The plan check (plan.html "Plan check before coding"): Claude Code runs
+// The plan check: Claude Code runs
 // `cadenza plan-check` as a PreToolUse hook on ExitPlanMode. It posts the
 // plan for review and holds the agent until the owner approves or asks for
 // changes. Exit 0 lets the agent go on (with "allow" when approved); exit 2
@@ -22,7 +22,6 @@ import (
 // unreachable it fails like any command (exit 5), which Claude Code treats
 // as a non-blocking error: Cadenza never decides for the agent.
 
-// Plan-check defaults.
 const (
 	planCheckWait   = 30 * time.Minute
 	planTitleLength = 80

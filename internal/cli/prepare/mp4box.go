@@ -130,7 +130,6 @@ func (n *node) path(types ...string) *node {
 	return n
 }
 
-// walk calls fn for n and every box below it.
 func (n *node) walk(fn func(*node)) {
 	fn(n)
 	for _, k := range n.kids {
@@ -150,7 +149,6 @@ func (n *node) size() int64 {
 	return s
 }
 
-// encode appends the encoded box to b.
 func (n *node) encode(b []byte) []byte {
 	b = binary.BigEndian.AppendUint32(b, uint32(n.size())) //nolint:gosec // moov is capped at maxMoovBytes (256 MiB), so every box in it fits 32 bits
 	b = append(b, n.typ...)

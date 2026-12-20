@@ -8,7 +8,7 @@ import (
 )
 
 // Profile is how one account appears to people on this server: its handle,
-// name and email, and who may send to it (R63, R74).
+// name and email, and who may send to it.
 type Profile struct {
 	Owner      kernel.OwnerID
 	Handle     string

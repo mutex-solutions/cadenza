@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// Copies lists the copies of one artifact you sent (R30).
+// Copies lists the copies of one artifact you sent.
 func (s *Service) Copies(ctx context.Context, owner kernel.OwnerID, artifactID string) (SentCopyList, error) {
 	sent, err := s.d.Store.ListSent(ctx, owner, artifactID)
 	if err != nil {
@@ -26,7 +26,7 @@ func (s *Service) Copies(ctx context.Context, owner kernel.OwnerID, artifactID s
 	return out, nil
 }
 
-// UpdateCopy moves a copy to the original's latest version (Update copy, R28).
+// UpdateCopy moves a copy to the original's latest version (Update copy).
 func (s *Service) UpdateCopy(ctx context.Context, owner kernel.OwnerID, id string) (SentCopy, error) {
 	sent, err := s.sent(ctx, owner, id)
 	if err != nil {
@@ -38,7 +38,6 @@ func (s *Service) UpdateCopy(ctx context.Context, owner kernel.OwnerID, id strin
 	return s.sentWire(ctx, sent, "")
 }
 
-// update pushes the original's latest version to the copy.
 func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent) error {
 	if sent.Removed() {
 		return kernel.Conflict("this copy was removed").WithFix("publish or send a new copy")
@@ -80,7 +79,6 @@ func (s *Service) updateRemote(ctx context.Context, sent *sharingdomain.Sent, sn
 	return err
 }
 
-// replaceHeld updates a copy held here for a person.
 func (s *Service) replaceHeld(ctx context.Context, r Repo, sent *sharingdomain.Sent, snap library.Snapshot, now time.Time) error {
 	c, err := r.GetCopy(ctx, sent.CopyID)
 	if err != nil {
@@ -120,7 +118,7 @@ func (s *Service) SetSync(ctx context.Context, owner kernel.OwnerID, id string, 
 }
 
 // RemoveCopy removes a public copy from its host or takes a copy back from
-// a person (R27, R38). The original never changes.
+// a person. The original never changes.
 func (s *Service) RemoveCopy(ctx context.Context, owner kernel.OwnerID, id string) error {
 	sent, err := s.sent(ctx, owner, id)
 	if err != nil {
@@ -162,7 +160,7 @@ func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent) error {
 }
 
 // tellTakenBack lets a person on this server know a copy they had in
-// Shared with you was taken back (the mock's "Mai Tran took back …"); a
+// Shared with you was taken back ("Mai Tran took back …"); a
 // pending request just disappears, as it was never theirs to see.
 func (s *Service) tellTakenBack(ctx context.Context, r Repo, rec *recorder, sent *sharingdomain.Sent, now time.Time) error {
 	if sent.Recipient == "" || sent.CopyID == "" {
@@ -204,7 +202,7 @@ func (s *Service) sent(ctx context.Context, owner kernel.OwnerID, id string) (*s
 }
 
 // latestVersion is the artifact's latest published version, or fallback
-// when the original is gone: the copy stays (R27).
+// when the original is gone: the copy stays.
 func (s *Service) latestVersion(ctx context.Context, owner kernel.OwnerID, artifactID string, fallback int) (int, error) {
 	latest, err := s.d.Artifacts.LatestVersion(ctx, owner, artifactID)
 	if kernel.Is(err, kernel.KindNotFound) {

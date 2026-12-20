@@ -13,7 +13,7 @@ import (
 // shape: another host than the API's.
 const webOrigin = "https://app.example.com"
 
-// The hosted shape serves the web app from its own host (#74): its changes
+// The hosted shape serves the web app from its own host: its changes
 // pass the origin check, while every other origin is still refused.
 func TestTheWebAppOriginMayMakeChanges(t *testing.T) {
 	b := newBrowser(t)

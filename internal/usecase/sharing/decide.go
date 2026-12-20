@@ -8,10 +8,10 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Decide answers a share request (R61). Always accept makes the sender a
+// Decide answers a share request. Always accept makes the sender a
 // contact and accepts their other requests; Block and report blocks them,
-// drops them as a contact, hides everything they sent and tells the admins
-// (R71). Undo lifts a block but never makes the sender a contact again.
+// drops them as a contact, hides everything they sent and tells the admins.
+// Undo lifts a block but never makes the sender a contact again.
 func (s *Service) Decide(ctx context.Context, owner kernel.OwnerID, id, decision string) (SharedItem, error) {
 	return s.DecideBecause(ctx, owner, id, decision, "")
 }
@@ -48,7 +48,6 @@ func (s *Service) DecideBecause(ctx context.Context, owner kernel.OwnerID, id, d
 	return s.item(ctx, row, nil)
 }
 
-// follow does what an answer means for the sender's other shares.
 func (s *Service) follow(ctx context.Context, r Repo, row *Shared, decision string, now time.Time) error {
 	owner, sender := row.Recipient.Person, row.Copy.Owner
 	switch decision {
@@ -92,7 +91,7 @@ func (s *Service) eachFrom(ctx context.Context, r Repo, owner, sender kernel.Own
 	return nil
 }
 
-// Undo takes back the last answer to a share (R61): a block is lifted and
+// Undo takes back the last answer to a share: a block is lifted and
 // what it hid comes back; always accept stops.
 func (s *Service) Undo(ctx context.Context, owner kernel.OwnerID, id string) (SharedItem, error) {
 	now := s.d.Clock.Now()

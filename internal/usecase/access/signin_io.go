@@ -164,7 +164,7 @@ type SigninSettings struct {
 	OwnerPasswordOnly bool `json:"owner_password_only,omitempty"`
 }
 
-// SSOSettingsView configure company SSO. ClientSecret is write-only: it is never
+// SSOSettingsView configures company SSO. ClientSecret is write-only: it is never
 // returned; an empty one on save keeps the stored secret.
 type SSOSettingsView struct {
 	On           bool     `json:"on"`
@@ -179,7 +179,7 @@ type SSOSettingsView struct {
 }
 
 // AppCodeInput asks for a one-time code for the app that opened this
-// sign-in (R51): Challenge is base64url(SHA-256(the app's verifier)).
+// sign-in: Challenge is base64url(SHA-256(the app's verifier)).
 type AppCodeInput struct {
 	Challenge string `json:"challenge"`
 	Redirect  string `json:"redirect"`

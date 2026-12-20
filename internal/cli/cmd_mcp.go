@@ -31,7 +31,7 @@ func cmdMCP(ctx context.Context, a *App, args []string) error {
 }
 
 // remoteMCP is what a client needs to reach the server's /mcp as this
-// agent session (QA D-5): there was no way to get the key but the cache.
+// agent session.
 type remoteMCP struct {
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers"`

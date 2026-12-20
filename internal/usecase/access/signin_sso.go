@@ -27,7 +27,7 @@ type ssoStep struct {
 func (s *Signin) RedirectURI() string { return s.d.BaseURL + SSOCallbackPath }
 
 // SSOStart begins a company SSO sign-in in the browser that asked: a fresh
-// state, nonce and PKCE verifier, kept on the server (R49). current is the
+// state, nonce and PKCE verifier, kept on the server. current is the
 // account already signed in in this browser, if any.
 func (s *Signin) SSOStart(ctx context.Context, c Client, current kernel.OwnerID, in SSOStartInput) (SSOStartOutput, error) {
 	st, err := s.settings(ctx, s.d.Store)
@@ -94,7 +94,7 @@ func checkClaims(c *SSOClaims, issuer, nonce string) error {
 }
 
 // ssoAccount finds the account for the provider's user by issuer and
-// subject, never by email alone (R49). A first sign-in links to the account
+// subject, never by email alone. A first sign-in links to the account
 // signed in in this browser, or makes a new account if the person may join
 // and nobody has their email yet. Roles follow the groups each time.
 func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, link kernel.OwnerID) (*Account, error) {
@@ -156,7 +156,7 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 }
 
 // errMayNotJoin is the answer to someone the provider vouched for but the
-// server's domain or group rules leave out, at every sign-in (T7).
+// server's domain or group rules leave out, at every sign-in.
 func errMayNotJoin() error {
 	return kernel.Forbidden("your company account may not join this server").WithFix("ask your admin to allow your email domain or group")
 }

@@ -58,9 +58,9 @@ func errZipHash(sha string) error {
 	return kernel.Invalid("file %s in the export does not match its hash", sha)
 }
 
-// putFiles stores each file's bytes; every entry is checked against its
-// hash while it is written, whatever the storage backend checks. It returns
-// the hashes it newly wrote, so a failed import can remove them.
+// putFiles stores each file's bytes, checked against its hash whatever the
+// backend checks. It returns the hashes it newly wrote, so a failed import
+// can remove them.
 func (s *Service) putFiles(ctx context.Context, blobs map[string]*zip.File) ([]string, error) {
 	var written []string
 	for sha, f := range blobs {

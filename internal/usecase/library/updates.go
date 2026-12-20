@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// New versions of what an agent read (R19): the agent acknowledges the
+// New versions of what an agent read: the agent acknowledges the
 // version it opened (responses-ack with versions, which `cadenza open` sends
 // once its files are saved, so reading stays a read); `cadenza inbox` reports
 // newer versions of those it can still read, once each (acknowledging them

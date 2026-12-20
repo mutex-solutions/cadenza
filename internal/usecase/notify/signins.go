@@ -14,7 +14,7 @@ type SignIns interface {
 
 // stillSignedIn reports whether d may still get notifications; a device
 // whose sign-in ended (signed out, removed) is turned off, so nothing about
-// the account reaches it after sign-out (M9).
+// the account reaches it after sign-out.
 func (s *Service) stillSignedIn(ctx context.Context, d *notifydomain.Device) (bool, error) {
 	if s.signIns == nil || d.SignIn == "" {
 		return true, nil

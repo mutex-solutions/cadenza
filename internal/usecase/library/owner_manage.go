@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Renaming, unpublishing and deleting the owner's own artifacts (R5). Each
+// Renaming, unpublishing and deleting the owner's own artifacts. Each
 // is one transaction with its event.
 
 // Rename gives one of the owner's artifacts a new title. Search finds it by
@@ -56,7 +56,7 @@ func (s *Service) ownerChange(ctx context.Context, owner kernel.OwnerID, id, kin
 	})
 }
 
-// Delete deletes an artifact, the owner's or an agent's (R5): its row goes,
+// Delete deletes an artifact, the owner's or an agent's: its row goes,
 // so it is gone from every read at once, and its grants, rule, open
 // requests, stars and draft go in the same transaction, so nothing opens it
 // again. Its posts and files stay until the sweep removes them after

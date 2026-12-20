@@ -12,7 +12,7 @@ import (
 )
 
 // A first send is a request with no title; the sender sees it pending
-// until the person always accepts from them (R60, R72).
+// until the person always accepts from them.
 func TestSendIsARequestAndSenderSeesPending(t *testing.T) {
 	f := setup(t)
 	sent := f.send(t, "@bao")
@@ -86,7 +86,6 @@ func TestPendingEmailDoesNotReceiveShares(t *testing.T) {
 	}
 }
 
-// Sends to people are limited per hour (R73).
 func TestSendsPerHour(t *testing.T) {
 	f := setup(t)
 	for range sharingdomain.SendsPerHour {
@@ -98,7 +97,6 @@ func TestSendsPerHour(t *testing.T) {
 	f.send(t, "@bao")
 }
 
-// Taking back everything sent to one person removes it for them (R79).
 func TestTakeBackFrom(t *testing.T) {
 	f := setup(t)
 	f.send(t, "@bao")
@@ -115,7 +113,7 @@ func TestTakeBackFrom(t *testing.T) {
 }
 
 // Someone with no handle can't send to a person: the request would not say
-// who it is from (R60, R74). Nothing is sent and no invite goes out.
+// who it is from. Nothing is sent and no invite goes out.
 func TestSendNeedsTheSendersHandle(t *testing.T) {
 	f := setup(t)
 	must(t, f.Store.Sharing().SaveProfile(ctx, sharingdomain.DefaultProfile(f.ana)))

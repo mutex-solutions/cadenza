@@ -30,7 +30,6 @@ func Run(ctx context.Context, o Options) (result.Run, error) {
 	return r, nil
 }
 
-// session is a started server with its world and baseline.
 type session struct {
 	env  *Env
 	w    *World

@@ -9,7 +9,7 @@ import (
 )
 
 // Another context's invite can stop invites to its address, and the list
-// it adds to is the one account invites check (R73).
+// it adds to is the one account invites check.
 func TestStopInvitesToAnAddress(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Public(t)

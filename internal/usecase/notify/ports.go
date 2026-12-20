@@ -30,9 +30,8 @@ type Result struct {
 	ProviderID string
 }
 
-// Sender delivers to one provider. Implementations: push/webpush (also
-// UnifiedPush), push/relaypush, push/expopush, push/fcm. Token is the
-// provider-specific device token as registered (DeviceInput.Token).
+// Sender delivers to one provider. Token is the provider-specific device
+// token as registered (DeviceInput.Token).
 type Sender interface {
 	Provider() string // "webpush", "unifiedpush", "relay", "expo", "fcm"
 	Send(ctx context.Context, token json.RawMessage, msg Message) (Result, error)

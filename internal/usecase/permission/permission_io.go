@@ -6,7 +6,7 @@ type AccessSettings struct {
 }
 
 // AccessLevelOutput is the new level and every explicit grant, which the
-// level never removes: after narrowing, these stay readable (R69).
+// level never removes: after narrowing, these stay readable.
 type AccessLevelOutput struct {
 	Level  int         `json:"level"`
 	Grants []GrantView `json:"grants"`
@@ -43,7 +43,7 @@ type GrantView struct {
 	CreatedAt int64  `json:"created_at"`
 }
 
-// GrantList is every explicit permission, for the review list (R80).
+// GrantList is every explicit permission, for the review list.
 type GrantList struct {
 	Grants []GrantView `json:"grants"`
 }
@@ -60,7 +60,7 @@ type GrantOutput struct {
 	GrantID string `json:"grant"`
 }
 
-// AccessRequest is an agent asking to read an artifact (R11).
+// AccessRequest is an agent asking to read an artifact.
 type AccessRequest struct {
 	ID         string `json:"id"`
 	ArtifactID string `json:"artifact_id"`
@@ -72,7 +72,7 @@ type AccessRequest struct {
 	CreatedAt int64  `json:"created_at"`
 	ExpiresAt int64  `json:"expires_at"`
 	// DeniedAt is when the owner last said no to an agent on that machine
-	// for this artifact (R14), 0 if never.
+	// for this artifact, 0 if never.
 	DeniedAt int64 `json:"denied_at,omitempty"`
 }
 

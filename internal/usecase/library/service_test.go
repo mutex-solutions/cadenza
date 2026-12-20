@@ -80,7 +80,7 @@ func TestShowCreatesThreadAndIsIdempotent(t *testing.T) {
 func TestShowContinuesLatestThreadAndHonoursNew(t *testing.T) {
 	f := setup(t)
 	first, _ := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Task A", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})
-	// Nothing is guessed from titles (round 1 decision 1): even the same
+	// Nothing is guessed from titles: even the same
 	// title is a new artifact; naming the artifact adds a version.
 	second, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "task a", RetryID: "r2", Attachments: []library.AttachmentInput{f.uiChange(t)}})
 	if err != nil || second.ThreadID == first.ThreadID {

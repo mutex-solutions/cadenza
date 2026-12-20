@@ -10,8 +10,7 @@ import (
 
 // Every path id and query value is checked in one place: text a database
 // can't hold (invalid UTF-8, NUL) or an over-long id is invalid, for every
-// endpoint, before any store sees it (Postgres answered such ids with a
-// server error).
+// endpoint, before any store sees it.
 func TestParamsAreCheckedEverywhere(t *testing.T) {
 	h, owner, _, made := libraryHarness(t)
 	long := strings.Repeat("t", kernel.MaxIDBytes+1)
@@ -38,8 +37,7 @@ func TestParamsAreCheckedEverywhere(t *testing.T) {
 	}
 }
 
-// A NUL character anywhere in a JSON body is invalid (S-3: Postgres answered
-// a NUL in a title, note or question with a server error).
+// A NUL character anywhere in a JSON body is invalid: Postgres cannot store it.
 func TestBodiesWithNULAreInvalid(t *testing.T) {
 	h, owner, _, _ := libraryHarness(t)
 	for _, c := range []struct{ method, path, body string }{

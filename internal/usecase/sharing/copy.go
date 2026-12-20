@@ -13,7 +13,7 @@ import (
 
 // Copy is a frozen version held on this server: a public copy another
 // server (or this one) published, or a copy sent to a person here. Its
-// original is elsewhere and never changes or deletes it (R27).
+// original is elsewhere and never changes or deletes it.
 type Copy struct {
 	ID       string
 	Owner    kernel.OwnerID // the account that sent or published it here
@@ -21,7 +21,7 @@ type Copy struct {
 	Audience string
 	Content  CopyContent
 	Origin   CopyOrigin
-	// SentBy is the agent that sent it with its owner's OK (R41).
+	// SentBy is the agent that sent it with its owner's OK.
 	SentBy string
 	// KeyID is the host key that made it, which alone may change it.
 	KeyID     string
@@ -77,7 +77,6 @@ func (c *Copy) Remove(now time.Time) {
 // Removed reports whether the copy was removed or taken back.
 func (c *Copy) Removed() bool { return c.RemovedAt != nil }
 
-// contentOf is what a copy of snap holds.
 func contentOf(snap library.Snapshot) CopyContent {
 	return CopyContent{Title: snap.Title, Kind: snap.Kind, Author: snap.Author, Version: snap.Version, Summary: snap.Summary, Post: snap.Post}
 }

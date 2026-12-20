@@ -8,7 +8,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/bench/stats"
 )
 
-// Leak detection settings.
 const (
 	soakWarmup = 0.25 // share of the first samples left out (caches filling)
 	leakMinR2  = 0.5  // growth must be steady, not one jump, to count as a leak

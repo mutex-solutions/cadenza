@@ -56,7 +56,6 @@ func MigrateTo(ctx context.Context, db *sql.DB, engine string, last int64) error
 	return nil
 }
 
-// migration is one schema file.
 type migration struct {
 	version int64
 	name    string
@@ -93,7 +92,6 @@ func migrations(fsys fs.FS, engine string) ([]migration, error) {
 	return out, nil
 }
 
-// apply runs one migration unless it already ran.
 func apply(ctx context.Context, db *sql.DB, engine string, m migration) error {
 	var n int
 	if err := db.QueryRowContext(ctx, rebind(engine, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`), m.version).Scan(&n); err != nil {

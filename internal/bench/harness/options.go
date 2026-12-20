@@ -77,7 +77,6 @@ func (o Options) logf(format string, args ...any) {
 	}
 }
 
-// selected returns the actions this run measures.
 func (o Options) selected() []Action {
 	all := Actions()
 	if len(o.Only) == 0 {

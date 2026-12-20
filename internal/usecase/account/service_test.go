@@ -59,7 +59,7 @@ func TestModeSwitches(t *testing.T) {
 	}
 }
 
-// CADENZA_MODE wins and the setting can't change it (R35).
+// CADENZA_MODE wins and the setting can't change it.
 func TestModeLockedByEnvironment(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
@@ -127,7 +127,7 @@ func TestSetModeRefusesLocalWithPublicAddress(t *testing.T) {
 	}
 }
 
-// Local is one person's space (R68): no second account, no invites, and a
+// Local is one person's space: no second account, no invites, and a
 // server with others can't go back to Local.
 func TestLocalIsOnePersonsSpace(t *testing.T) {
 	e := testkit.New(t)

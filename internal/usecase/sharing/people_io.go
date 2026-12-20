@@ -1,6 +1,6 @@
 package sharing
 
-// Person is an account as others see it (R74).
+// Person is an account as others see it.
 type Person struct {
 	ID        string `json:"id"`
 	Handle    string `json:"handle"`
@@ -40,7 +40,7 @@ type ShareTitle struct {
 	Title string `json:"title"`
 }
 
-// PeopleSettings is Settings → People (R63).
+// PeopleSettings is Settings → People.
 type PeopleSettings struct {
 	Handle     string   `json:"handle"`
 	Name       string   `json:"name"`
@@ -58,7 +58,7 @@ type PeopleInput struct {
 	WhoCanSend *string `json:"who_can_send,omitempty"`
 }
 
-// PersonPage is everything with one person (R79).
+// PersonPage is everything with one person.
 type PersonPage struct {
 	Person   Person       `json:"person"`
 	Sent     []SentCopy   `json:"sent"`

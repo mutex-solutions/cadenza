@@ -106,7 +106,6 @@ func (s *Signin) addressee(ctx context.Context, a *emailAttempt) error {
 	return nil
 }
 
-// disabled reports whether acct is an account an admin disabled.
 func (s *Signin) disabled(acct *Account) bool {
 	return acct != nil && s.d.Gate != nil && s.d.Gate.Suspended(acct.ID)
 }

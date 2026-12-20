@@ -16,7 +16,6 @@ import (
 // MaxSenderName bounds the name a file shows as its sender.
 const MaxSenderName = 80
 
-// defaultSender is the sender name before the owner gives one.
 const defaultSender = "Cadenza user"
 
 // Deps are the service's ports and its signing key.
@@ -57,8 +56,6 @@ func (s *Service) tempFile(pattern string) (*os.File, error) {
 	return f, nil
 }
 
-// senderName is the name to sign with: the one given (and kept), or the
-// one kept from last time.
 func (s *Service) senderName(ctx context.Context, owner kernel.OwnerID, given string) (string, error) {
 	key := "file_sender_name:" + string(owner)
 	if given = strings.TrimSpace(given); given != "" {

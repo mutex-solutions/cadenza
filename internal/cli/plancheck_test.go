@@ -89,7 +89,7 @@ func TestPlanSteps(t *testing.T) {
 	}
 }
 
-// F-7: a plan headed "# Plan: …" is titled once, and its steps show once,
+// A plan headed "# Plan: …" is titled once, and its steps show once,
 // as the checklist, not again in the goal.
 func TestPlanSaysEverythingOnce(t *testing.T) {
 	plan := "# Plan: add CSV export\n\n1. Add an export endpoint.\n2. Add a button in Settings.\n\nRisks: large accounts."

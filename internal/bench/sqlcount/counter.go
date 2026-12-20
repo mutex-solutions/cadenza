@@ -69,7 +69,6 @@ func (c *Counter) ResetSlow() {
 	c.mu.Unlock()
 }
 
-// observe records one finished statement.
 func (c *Counter) observe(query string, took time.Duration) {
 	c.statements.Add(1)
 	if took < c.slowOver {

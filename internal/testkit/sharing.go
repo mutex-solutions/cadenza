@@ -12,8 +12,7 @@ import (
 )
 
 // wireSharing builds the sharing service. Share hosts are reached over real
-// HTTP, so a test points a host at another Env served by httptest. Invite
-// emails go to e.Mail with the account context's.
+// HTTP, so a test points a host at another Env served by httptest.
 func (e *Env) wireSharing() {
 	hc := hostclient.New(nil, "test")
 	e.Sharing = sharing.NewService(sharing.Deps{Store: e.Store.Sharing(), Artifacts: e.Library, Files: e.Files,
@@ -21,9 +20,8 @@ func (e *Env) wireSharing() {
 		Publisher: e.Bus, BaseURL: e.BaseURL, Invites: sharingdomain.InviteRules{}, AllowLoopback: true})
 }
 
-// Person makes another account on this server (Public mode) with a handle
-// and the email handle@example.com, and returns its id and a web session
-// token.
+// Person makes another account (Public mode) with a handle and the email
+// handle@example.com, and returns its id and a web session token.
 func (e *Env) Person(t testing.TB, handle string) (kernel.OwnerID, string) {
 	t.Helper()
 	if !e.Accounts.Public() {

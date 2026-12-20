@@ -74,8 +74,6 @@ func (m *memberships) joinAny(iface netInterface) bool {
 	return false
 }
 
-// multicastInterfaces lists every up, multicast-capable interface with its
-// IPv4 addresses.
 func multicastInterfaces() ([]netInterface, error) {
 	ifaces, err := net.Interfaces()
 	if err != nil {

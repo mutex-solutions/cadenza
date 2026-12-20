@@ -19,7 +19,7 @@ import (
 )
 
 // A phone asks to connect to a Local server, the server console approves
-// its code, and the phone's poll signs it in (R67).
+// its code, and the phone's poll signs it in.
 func TestDeviceApprovedFromTheConsole(t *testing.T) {
 	cfg, err := app.LoadConfig(func(k string) string {
 		return map[string]string{"CADENZA_DATA_DIR": t.TempDir()}[k]

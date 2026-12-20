@@ -48,7 +48,7 @@ func (s *syncBuffer) String() string { s.mu.Lock(); defer s.mu.Unlock(); return 
 
 var pairingCode = regexp.MustCompile(`Pairing code: (\S+)`)
 
-// pair runs `cadenza login` and, while it waits, approves its pairing code
+// pairMachine runs `cadenza login` and, while it waits, approves its pairing code
 // as the owner, as a person typing the code into the app would.
 func pairMachine(ctx context.Context, owner *api, server, root, name string) (*machine, error) {
 	m := &machine{name: name, home: filepath.Join(root, "machines", name), server: server}

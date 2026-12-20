@@ -27,7 +27,7 @@ type PostView struct {
 }
 
 // AttachmentView is a stored attachment. For templates, Data is the filled
-// data with markdown slots already rendered to sanitized HTML.
+// data with markdown slots already rendered to sanitised HTML.
 type AttachmentView struct {
 	Index    int             `json:"index"`
 	Template string          `json:"template,omitempty"`
@@ -69,7 +69,7 @@ type AnswerInput struct {
 	PostID string          `json:"post_id,omitempty"`
 	Files  []media.FileRef `json:"files,omitempty"`
 	// Artifacts are your uploads and canvases to attach: agents on the
-	// asking agent's machine get access to each (R16).
+	// asking agent's machine get access to each.
 	Artifacts []string `json:"artifacts,omitempty"`
 }
 

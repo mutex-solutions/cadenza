@@ -168,7 +168,6 @@ func init() {
 	}
 }
 
-// background returns the call the background mix makes.
 func (a Action) background(w *World, i int) Call {
 	if a.Background != nil {
 		return a.Background(w, i)
@@ -176,7 +175,6 @@ func (a Action) background(w *World, i int) Call {
 	return a.Call(w, i)
 }
 
-// samples returns how many calls to time, given the run's default n.
 func (a Action) samples(n int) int {
 	if a.MaxSamples > 0 {
 		return min(n, a.MaxSamples)

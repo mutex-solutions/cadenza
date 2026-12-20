@@ -14,7 +14,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// Limits of the stream watcher.
 const (
 	streamWait = 5 * time.Second  // how long a change may take to arrive
 	streamKeep = 30 * time.Second // how long unclaimed arrivals are kept

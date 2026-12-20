@@ -15,8 +15,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// ---- library: threads
-
 func toThread(t db.Thread) *library.Thread {
 	return &library.Thread{ID: t.ID, Owner: kernel.OwnerID(t.OwnerID), SessionID: t.SessionID, MachineID: t.MachineID,
 		Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished, Title: t.Title, Status: t.Status, NextSeq: int(t.NextSeq),
@@ -145,8 +143,6 @@ func (r *repo) ListThreads(ctx context.Context, owner kernel.OwnerID, machineID 
 	return out, nil
 }
 
-// ---- library: posts
-
 func toPost(p db.Post) library.Post {
 	return library.Post{ID: p.ID, Owner: kernel.OwnerID(p.OwnerID), ThreadID: p.ThreadID, Seq: int(p.Seq), Title: p.Title,
 		Summary: p.Summary, SummaryHTML: p.SummaryHtml, SessionID: p.SessionID, RetryID: p.RetryID, CreatedAt: tm(p.CreatedAt)}
@@ -238,8 +234,6 @@ func (r *repo) ListPosts(ctx context.Context, owner kernel.OwnerID, threadID str
 	}
 	return out, nil
 }
-
-// ---- library: replies
 
 func toReply(x db.Reply) (*library.Reply, error) {
 	spot, err := fromJSON[*library.Spot](x.Spot)
