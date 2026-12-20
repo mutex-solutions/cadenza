@@ -20,7 +20,16 @@ func agentActions() []Action {
 			in.NewThread = true
 			return Call{Method: "POST", Path: "/api/v1/posts", Token: a.key, Body: in}
 		}),
-		agentAction("ask", "ask", 0.3, func(w *World, a agent, thread string, _ int) Call {
+		// ask is a question about a version the agent posted (ask --about),
+		// the usual kind; ask-decision is one on its own, which also posts a
+		// decision version, so it is measured apart.
+		{Name: "ask", Endpoint: "ask", Rate: 0.3, Call: func(w *World, i int) Call {
+			return Call{Method: "POST", Path: "/api/v1/questions", Token: w.probe.key, Body: w.askAbout(w.fixtureFor(i), i)}
+		}, Background: func(w *World, i int) Call {
+			a := w.agentFor(i)
+			return Call{Method: "POST", Path: "/api/v1/questions", Token: a.key, Body: w.askInput(a.threads[(i/len(w.agents))%len(a.threads)])}
+		}},
+		agentAction("ask-decision", "ask", 0.05, func(w *World, a agent, thread string, _ int) Call {
 			return Call{Method: "POST", Path: "/api/v1/questions", Token: a.key, Body: w.askInput(thread)}
 		}),
 		agentAction("inbox", "inbox", 4, func(_ *World, a agent, _ string, _ int) Call {
@@ -76,12 +85,18 @@ func (w *World) askInput(threadID string) spec.AskInput {
 		RetryID: fmt.Sprintf("%s-q%d", w.run, w.seq.Add(1))}
 }
 
+// askAbout is a question about one of the fixture's versions.
+func (w *World) askAbout(f fixture, i int) spec.AskInput {
+	return spec.AskInput{ThreadID: f.id, PostID: f.posts[i%len(f.posts)], Text: "Which **option**?", Choices: []string{"a", "b"},
+		RetryID: fmt.Sprintf("%s-q%d", w.run, w.seq.Add(1))}
+}
+
 // openQuestions has the probe agent ask n questions on the fixtures.
 func openQuestions(ctx context.Context, w *World, n int) error {
 	w.queue = w.queue[:0]
 	for i := range n {
 		var out spec.AskOutput
-		in := w.askInput(w.fixtureFor(i).id)
+		in := w.askAbout(w.fixtureFor(i), i)
 		if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/api/v1/questions", Token: w.probe.key, Body: in}, &out); err != nil {
 			return err
 		}

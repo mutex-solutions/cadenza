@@ -70,6 +70,7 @@ var Actions = map[string]Latency{
 	"post":                ms(2, 5, 25),
 	"post-new":            ms(2, 5, 25),
 	"ask":                 ms(2, 5, 25),
+	"ask-decision":        ms(3, 8, 25), // a question on its own also posts a decision version
 	"answer":              ms(2, 5, 25),
 	"dismiss":             ms(2, 5, 25),
 	"done":                ms(2, 5, 25),
