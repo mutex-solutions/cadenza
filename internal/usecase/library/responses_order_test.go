@@ -10,7 +10,7 @@ import (
 // Replies are numbered by their events, and an agent acknowledges up to the
 // highest number it was given. While a lower number may still commit,
 // Responses must not hand out the higher one: acknowledging it would mark the
-// lower reply delivered unseen (issue #27).
+// lower reply delivered unseen.
 func TestResponsesWaitForEarlierNumbersToSettle(t *testing.T) {
 	f := setup(t)
 	ask, err := f.Library.Ask(ctx, f.a, library.AskInput{Title: "T", Text: "Ship it?", RetryID: "q1"})

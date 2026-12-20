@@ -8,7 +8,7 @@ import (
 )
 
 // OwnerSubject names the server's owner (the first account) in terms
-// acceptance; accounts added in v0.2.2 use their own ids.
+// acceptance; other accounts use their own ids.
 const OwnerSubject = "owner"
 
 // TermsVersion is the version of the terms people must accept; empty when

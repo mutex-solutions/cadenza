@@ -7,10 +7,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// DeleteSelf deletes the caller's own account and everything it keeps,
-// once confirm is its email address (or its id when it has none). The owner
-// can't: a server always has its owner. The caller checks the sign-in is
-// fresh first.
+// DeleteSelf deletes the caller's account and everything it keeps once
+// confirm is its email (or id). The owner can't. The caller checks the
+// sign-in is fresh first.
 func (s *Service) DeleteSelf(ctx context.Context, id kernel.OwnerID, confirm string) error {
 	a, err := s.get(ctx, id)
 	if err != nil {
@@ -26,9 +25,8 @@ func (s *Service) DeleteSelf(ctx context.Context, id kernel.OwnerID, confirm str
 	return s.remove(ctx, id, a, id, "delete-self")
 }
 
-// DeleteMember deletes another account and everything it keeps, as an
-// admin: admins delete members, only the owner deletes admins, and nobody
-// deletes the owner or themselves here.
+// DeleteMember deletes another account and everything it keeps, under the
+// changeOther role rules.
 func (s *Service) DeleteMember(ctx context.Context, actor, id kernel.OwnerID, confirm string) error {
 	var target *Account
 	err := s.changeOther(ctx, actor, id, func(_ Repo, _ *Account, t *Account) error {
@@ -44,8 +42,6 @@ func (s *Service) DeleteMember(ctx context.Context, actor, id kernel.OwnerID, co
 	return s.remove(ctx, actor, target, id, "delete")
 }
 
-// confirmed checks the typed confirmation: the account's email, or its id
-// when it has none.
 func confirmed(a *Account, confirm string) error {
 	want := a.Email
 	if want == "" {
@@ -57,11 +53,9 @@ func confirmed(a *Account, confirm string) error {
 	return nil
 }
 
-// remove deletes the account's rows and logs it in one transaction that
-// re-checks the account and the actor, then drops the file bytes nobody
-// else holds (best effort: the deletion stands, and the sweeper retries
-// files left behind), and forgets the account in memory. The admin log keeps
-// who did it, by id only.
+// remove deletes the rows and logs it in one transaction that re-checks the
+// account and the actor, then drops file bytes nobody else holds (best
+// effort; the sweeper retries). The admin log keeps the actor by id only.
 func (s *Service) remove(ctx context.Context, actor kernel.OwnerID, a *Account, id kernel.OwnerID, action string) error {
 	if s.d.Archive == nil {
 		return kernel.Unavailable("deleting accounts is not available on this server")
@@ -69,7 +63,6 @@ func (s *Service) remove(ctx context.Context, actor kernel.OwnerID, a *Account, 
 	del := Deletion{Owner: id, Email: a.Email, Role: a.Role, Actor: actor,
 		Log: Action{ID: kernel.NewID("al"), At: s.d.Clock.Now(), Actor: actor, Action: action, Target: string(id)}}
 	if actor != id {
-		// Admins delete members; only the owner deletes an admin.
 		del.ActorRoles = []string{RoleOwner}
 		if a.Role == RoleMember {
 			del.ActorRoles = append(del.ActorRoles, RoleAdmin)
@@ -81,8 +74,7 @@ func (s *Service) remove(ctx context.Context, actor kernel.OwnerID, a *Account, 
 	}
 	s.mu.Lock()
 	// Kept as suspended: a request already past authentication, such as a
-	// pairing approval, can't give the deleted account a working key
-	// (review of #207).
+	// pairing approval, can't give the deleted account a working key.
 	s.suspended[id] = true
 	delete(s.quotas, id)
 	s.mu.Unlock()

@@ -10,11 +10,10 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
-// slugOf is the last part of a copy's link.
 func slugOf(link string) string { return link[strings.LastIndex(link, "/")+1:] }
 
 // /s/ opens only for the person once accepted, and for its sender; files
-// are signed only for the copy's own (R38).
+// are signed only for the copy's own.
 func TestPersonCopyAndItsFiles(t *testing.T) {
 	f := setup(t)
 	sent := f.send(t, "@bao")

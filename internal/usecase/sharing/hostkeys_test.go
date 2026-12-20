@@ -12,7 +12,7 @@ import (
 )
 
 // A host key is shown once, found by its secret alone, and stops working
-// when removed (T11).
+// when removed.
 func TestHostKeys(t *testing.T) {
 	f := setup(t)
 	out, err := f.Sharing.AddHostKey(ctx, f.ana, "Home")

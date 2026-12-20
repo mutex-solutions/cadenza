@@ -175,7 +175,6 @@ func TestSessionKeys(t *testing.T) {
 	if c.SessionID != a.SessionID {
 		t.Fatal("expired session must be revived, not replaced")
 	}
-	// Revoking.
 	if err := e.Access.RevokeSession(ctx, owner, c.SessionID); err != nil {
 		t.Fatal(err)
 	}

@@ -73,7 +73,7 @@ type Reply struct {
 	Files      []media.FileRef
 	Extra      json.RawMessage
 	// Artifacts are the owner's artifacts attached to the reply; the
-	// agents on the thread's machine were given access to each (R16).
+	// agents on the thread's machine were given access to each.
 	Artifacts []string
 	// Seq orders delivery; it is the number of the reply.added event.
 	Seq          int64

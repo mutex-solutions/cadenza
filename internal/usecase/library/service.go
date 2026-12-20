@@ -77,7 +77,7 @@ func (s *Service) sharedURL(ctx context.Context, slug string) string {
 	return s.publicURL + "/s/" + slug
 }
 
-// threadURL is the artifact's canonical address (R47).
+// threadURL is the artifact's canonical address.
 func (s *Service) threadURL(id string) string { return s.baseURL + "/a/" + id }
 
 // tx runs fn in a transaction and hands the events it recorded to the bus

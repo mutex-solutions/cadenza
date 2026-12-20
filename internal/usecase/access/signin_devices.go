@@ -13,7 +13,7 @@ import (
 // securityLogLength is how many entries the security log shows.
 const securityLogLength = 200
 
-// Devices lists where the account is signed in, marking the caller's device (R53).
+// Devices lists where the account is signed in, marking the caller's device.
 func (s *Signin) Devices(ctx context.Context, p *accessdomain.Principal) (SigninDeviceList, error) {
 	now := s.d.Clock.Now()
 	ds, err := s.d.Store.ListSigninDevices(ctx, p.Owner, now)
@@ -81,7 +81,7 @@ func (s *Signin) Signout(ctx context.Context, token string) error {
 	return s.EndDevice(ctx, &accessdomain.Principal{Owner: d.Account, DeviceID: d.ID}, d.ID)
 }
 
-// SecurityLog is the account's security log, newest first (R54).
+// SecurityLog is the account's security log, newest first.
 func (s *Signin) SecurityLog(ctx context.Context, account kernel.OwnerID) (SecurityLog, error) {
 	es, err := s.d.Store.SecurityLog(ctx, account, securityLogLength)
 	out := SecurityLog{Entries: make([]SecurityEntryView, 0, len(es))}
@@ -168,7 +168,7 @@ func (s *Signin) RecentSignIn(ctx context.Context, p *accessdomain.Principal) er
 		return again
 	}
 	// An app handed a sign-in by a browser is as fresh as that browser's
-	// sign-in, not as new as the handoff (review of #207): follow the chain
+	// sign-in, not as new as the handoff: follow the chain
 	// to the sign-in the person made.
 	id := p.DeviceID
 	for hops := 0; hops < 4; hops++ {

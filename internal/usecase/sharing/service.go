@@ -21,12 +21,11 @@ import (
 type Service struct {
 	d   Deps
 	log *slog.Logger
-	// publishClaims keeps one allow's side effect running per request in this
+	// claims keeps one allow's side effect running per request in this
 	// process; a publishing row without an active claim is a crashed attempt
 	// that a retry resumes.
-	claimsMu sync.Mutex
-	claims   map[string]bool
-	// connState holds connection codes in flight (connections.go).
+	claimsMu  sync.Mutex
+	claims    map[string]bool
 	connOnce  sync.Once
 	connState *connections
 }
@@ -76,7 +75,7 @@ func NewService(d Deps) *Service {
 	return &Service{d: d, log: log, claims: map[string]bool{}}
 }
 
-// server is this server's host name, shown with every handle (R74).
+// server is this server's host name, shown with every handle.
 func (s *Service) server() string {
 	if u, err := url.Parse(s.d.BaseURL); err == nil && u.Host != "" {
 		return u.Host
@@ -98,7 +97,6 @@ func (s *Service) link(ctx context.Context, c *Copy) string {
 	return s.d.BaseURL + prefix + c.Slug
 }
 
-// tx runs fn in a transaction and hands its events to the bus after commit.
 func (s *Service) tx(ctx context.Context, fn func(r Repo, rec *recorder) error) error {
 	rec := &recorder{batch: s.d.Publisher.Batch()}
 	return eventlog.InTx(ctx, rec.batch, s.d.Store.InTx, func(r Repo) error {

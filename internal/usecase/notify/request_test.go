@@ -12,7 +12,7 @@ import (
 
 // An access request notifies once, as the requester, without the
 // artifact's title or the agent's reason; it opens the artifact and never
-// approves (R13). A repeat merges and a muted agent is refused: neither
+// approves. A repeat merges and a muted agent is refused: neither
 // notifies again.
 func TestAccessRequestNotifiesOnce(t *testing.T) {
 	e, owner, a := setup(t)

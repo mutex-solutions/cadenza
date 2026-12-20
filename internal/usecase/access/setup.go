@@ -54,8 +54,7 @@ func (s *Service) createOwner(ctx context.Context, hash, email string) error {
 }
 
 // newOwner makes the first account: the owner, with its password hash ("" for
-// none), and its account
-// with the owner role (package account reads it). The singleton owner id is
+// none), and its account with the owner role (package account reads it). The singleton owner id is
 // the primary key, so a concurrent insert fails with a Conflict and rolls
 // back this transaction, account included.
 func (s *Service) newOwner(ctx context.Context, r Repo, hash, email string) error {

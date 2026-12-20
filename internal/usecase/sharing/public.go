@@ -21,7 +21,7 @@ func (s *Service) PublicCopy(ctx context.Context, slug string) (*Copy, error) {
 }
 
 // PersonCopy is the copy at /s/<slug> for a signed-in viewer: its
-// recipient, once accepted, or its sender (R38: the server checks who opens it).
+// recipient, once accepted, or its sender: the server checks who opens it.
 func (s *Service) PersonCopy(ctx context.Context, viewer kernel.OwnerID, slug string) (*Copy, error) {
 	c, err := s.bySlug(ctx, slug)
 	if err != nil {
@@ -42,7 +42,7 @@ func (s *Service) PersonCopy(ctx context.Context, viewer kernel.OwnerID, slug st
 
 // PersonRequest is the share request at /s/<slug> while it waits for
 // viewer to answer: who sent it and what kind of thing it is, never its
-// title or content (R60). Anything else is "not found".
+// title or content. Anything else is "not found".
 func (s *Service) PersonRequest(ctx context.Context, viewer kernel.OwnerID, slug string) (SharedItem, error) {
 	c, err := s.bySlug(ctx, slug)
 	if err != nil {

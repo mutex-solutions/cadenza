@@ -7,7 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 )
 
-// Groups returns the row's group keys for each Group by choice (R87).
+// Groups returns the row's group keys for each Group by choice.
 func (r PageRow) Groups() GroupKeys {
 	switch r.Author {
 	case permissiondomain.AuthorOwner:
@@ -25,7 +25,7 @@ func (r PageRow) Item() Item {
 }
 
 // FoldCounts adds up the store's counts per machine and author into the
-// page header. Groups keep their fixed order (R86): Group by Machine is
+// page header. Groups keep their fixed order: Group by Machine is
 // yours, then machines in the order they were paired, then shared with you;
 // Group by Author is yours, agents, shared. A group with no artifacts is
 // left out, one with artifacts but no matches stays (its heading can say so).

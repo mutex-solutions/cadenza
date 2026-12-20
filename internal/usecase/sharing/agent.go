@@ -14,7 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// AgentShare is `cadenza share` (R29, R41). Reading never grants
+// AgentShare is `cadenza share`. Reading never grants
 // publishing: an agent publishes its own work at once to a host that lets
 // agents publish; anything else, and every send to a person, waits for the
 // owner's OK as a publish request.
@@ -93,7 +93,7 @@ func (s *Service) PublishRequests(ctx context.Context, owner kernel.OwnerID) (Pu
 }
 
 // DecidePublish answers an agent's publish or send request. Allowed, it
-// goes out under the owner's name, "sent by" the agent (R41). An allow
+// goes out under the owner's name, "sent by" the agent. An allow
 // claims the request before the copy goes out, so only one answer can run;
 // a failed copy returns it to open, and a retry after a crash finds the
 // copy already recorded by its stable id instead of sending a second one.
@@ -202,7 +202,6 @@ func (s *Service) recordedOutput(ctx context.Context, req *sharingdomain.Publish
 	return AgentShareOutput{Status: w.State}, true, nil
 }
 
-// recordDecision stores a denied request's answer and appends its event.
 func (s *Service) recordDecision(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest) error {
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.UpdatePublishRequest(ctx, req); err != nil {
@@ -212,7 +211,6 @@ func (s *Service) recordDecision(ctx context.Context, owner kernel.OwnerID, req 
 	})
 }
 
-// finishAllowed completes a claimed allow and appends its event.
 func (s *Service) finishAllowed(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest) error {
 	req.Status = sharingdomain.RequestAllowed
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -223,7 +221,6 @@ func (s *Service) finishAllowed(ctx context.Context, owner kernel.OwnerID, req *
 	})
 }
 
-// carryOut publishes or sends what the owner allowed.
 func (s *Service) carryOut(ctx context.Context, req *sharingdomain.PublishRequest) (AgentShareOutput, error) {
 	snap, err := s.d.Artifacts.Snapshot(ctx, req.Owner, req.ArtifactID, 0)
 	if err != nil {

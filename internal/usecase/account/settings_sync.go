@@ -8,12 +8,11 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Settings sync (round 1 decisions, like VS Code's): a phone or browser that
-// turned sync on keeps its appearance, notification choices and list of
-// sources in one small document per category on the source it syncs
-// through. Each key carries when it changed and which client changed it;
-// the server keeps the newer value of each key, so two clients never
-// conflict. Credentials are never part of it: the apps don't send them.
+// Settings sync, like VS Code's: a client that turned sync on keeps its
+// appearance, notification choices and sources in one small document per
+// category. Each key carries when and by which client it changed; the server
+// keeps the newer value per key, so clients never conflict. Credentials are
+// never synced.
 
 // SyncCategories are what may sync.
 var SyncCategories = map[string]bool{"appearance": true, "notifications": true, "sources": true}

@@ -1,6 +1,6 @@
 package sharing
 
-// ShareHost is a share host with the copies sent there (R30, R96).
+// ShareHost is a share host with the copies sent there.
 type ShareHost struct {
 	ID               string     `json:"id"`
 	Name             string     `json:"name"`

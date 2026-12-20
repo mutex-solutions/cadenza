@@ -12,11 +12,11 @@ import (
 const MaxReplyArtifacts = 10
 
 // Attaching one of the owner's artifacts to a reply gives the agents on the
-// thread's machine access to it (R16): a grant with origin reply, which the
-// app shows as "shared with <agent> on <machine>" and the owner can remove.
-// The machine, not the session, as with Allow: sessions restart often, and
-// R16 names the machine. The grant is made in the reply's transaction, so
-// the agent never gets a reply naming an artifact it cannot open.
+// thread's machine access to it: a grant with origin reply, which the app
+// shows as "shared with <agent> on <machine>" and the owner can remove. The
+// machine, not the session, as with Allow: sessions restart often. The grant
+// is made in the reply's transaction, so the agent never gets a reply naming
+// an artifact it cannot open.
 
 // attachedIDs checks the artifacts a reply attaches, before any
 // transaction: at most MaxReplyArtifacts, each named once.

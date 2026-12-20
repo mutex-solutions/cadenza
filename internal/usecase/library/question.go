@@ -7,7 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Question is an agent asking the owner. Lifecycle (plan §9):
+// Question is an agent asking the owner. Lifecycle:
 //
 //	open ──(owner answers)──► answered
 //	open ──(agent asks a newer one or posts a new round)──► replaced
@@ -26,7 +26,7 @@ type Question struct {
 	Status      string
 	ReplacedBy  string
 	RetryID     string
-	// Review asks for the owner's OK (R32): it is answered with a verdict,
+	// Review asks for the owner's OK: it is answered with a verdict,
 	// never a choice.
 	Review    bool
 	CreatedAt time.Time

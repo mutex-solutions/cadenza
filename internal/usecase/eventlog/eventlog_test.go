@@ -75,8 +75,8 @@ func TestBusDeliversInOrderToAllSubscribers(t *testing.T) {
 	}
 }
 
-// The bug in issue #27: the transaction numbered 2 commits before the one
-// numbered 1. Delivering 2 first would move a stream's cursor past 1.
+// The transaction numbered 2 commits before the one numbered 1. Delivering 2
+// first would move a stream's cursor past 1.
 func TestBusHoldsLaterNumberUntilEarlierCommits(t *testing.T) {
 	b := NewBus(0)
 	s := b.Subscribe(10)

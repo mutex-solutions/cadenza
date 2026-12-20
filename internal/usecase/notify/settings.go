@@ -27,7 +27,6 @@ func (s *Service) SaveSettings(ctx context.Context, owner kernel.OwnerID, in not
 	return set.Preferences, s.repo.SaveNotifySettings(ctx, owner, raw, s.clock.Now())
 }
 
-// settings reads the owner's stored settings over the defaults.
 func (s *Service) settings(ctx context.Context, owner kernel.OwnerID) (notifydomain.Settings, error) {
 	p := notifydomain.DefaultPreferences()
 	raw, err := s.repo.GetNotifySettings(ctx, owner)

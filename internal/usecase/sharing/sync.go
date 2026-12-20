@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Keep in sync (R28): the server pushes each new version of an artifact to
+// Keep in sync: the server pushes each new version of an artifact to
 // its copies that follow it, without the app.
 
 // SyncEvery is how often the sync worker looks for copies behind their original.

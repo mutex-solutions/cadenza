@@ -244,7 +244,7 @@ func TestOpenSignupNeedsAPublicServerWithAnOwner(t *testing.T) {
 }
 
 // While the owner address (CADENZA_OWNER_EMAIL) hasn't claimed the server,
-// nobody else signs up; the owner address still gets its code (review of #212).
+// nobody else signs up; the owner address still gets its code.
 func TestOpenSignupWaitsForTheOwnerClaim(t *testing.T) {
 	e := testkit.New(t)
 	sg := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Mailer: e.SigninMail, BaseURL: e.BaseURL,
@@ -262,7 +262,7 @@ func TestOpenSignupWaitsForTheOwnerClaim(t *testing.T) {
 
 // The phone app's requests carry no Turnstile check, so the accounts they may
 // start for new addresses are capped per hour, server-wide; past it, the
-// same answer and no email (review of #212).
+// same answer and no email.
 func TestAppSignupsAreCappedPerHour(t *testing.T) {
 	e := newSignupEnv(t, true)
 	for i := 0; i < access.AppSignupsPerHour+3; i++ {

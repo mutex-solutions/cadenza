@@ -27,9 +27,8 @@ const (
 	bodyReady    = "Finished: ready for your review."
 	bodyRequest  = "Wants to read or publish an artifact. Open the request to answer."
 	bodyPublish  = "Published a copy of its work."
-	// bodyPrivate is the body with private titles on.
-	bodyPrivate = "Open Cadenza to see it."
-	// bodyOpenRequest never offers to approve: the app does that (R13).
+	bodyPrivate  = "Open Cadenza to see it."
+	// bodyOpenRequest never offers to approve: the app does that.
 	bodyOpenRequest = "Open the request to answer."
 )
 
@@ -56,7 +55,6 @@ func questionNote(info library.EventInfo) note {
 // artifact, so its notification opens that screen.
 const SharedPath = "/shared"
 
-// message shapes the note by the private-titles setting.
 func (n note) message(private bool) Message {
 	if n.kind == notifydomain.KindShared {
 		return Message{Kind: n.kind, Title: sharedTitle(n.info, private), Body: bodyPrivate, URL: SharedPath}
@@ -82,7 +80,7 @@ func (n note) message(private bool) Message {
 }
 
 // sharedTitle is "Mai shared something with you", with the title only when
-// private titles are off (R39).
+// private titles are off.
 func sharedTitle(info library.EventInfo, private bool) string {
 	if private || info.Title == "" {
 		return cut(info.Agent + " shared something with you")
@@ -90,7 +88,7 @@ func sharedTitle(info library.EventInfo, private bool) string {
 	return cut(info.Agent + " shared “" + info.Title + "” with you")
 }
 
-// ArtifactPath is an artifact's address in the apps (R95): /a/<id>.
+// ArtifactPath is an artifact's address in the apps: /a/<id>.
 func ArtifactPath(id string) string { return "/a/" + id }
 
 // Title is "<agent> · <machine> — <title>", e.g.

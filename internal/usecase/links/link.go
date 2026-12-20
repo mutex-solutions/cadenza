@@ -21,13 +21,10 @@ type Link struct {
 // address before v0.2 and still means an artifact.
 var prefixes = map[string]string{"a": linksdomain.LinkArtifact, "t": linksdomain.LinkArtifact, "p": linksdomain.LinkPublic, "s": linksdomain.LinkShared}
 
-// paths maps a kind back to its canonical path segment.
 var paths = map[string]string{linksdomain.LinkArtifact: "a", linksdomain.LinkPublic: "p", linksdomain.LinkShared: "s"}
 
-// idPattern is what ids and slugs look like.
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
-// errNotALink is what anything else gets, in the mock's words.
 func errNotALink() error {
 	return kernel.Invalid("that isn't a Cadenza link").WithFix("paste a link like https://cadenza.example.com/a/<id>")
 }

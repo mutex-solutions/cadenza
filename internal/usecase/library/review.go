@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Reviews and taking answers back (R32). A review is a question
+// Reviews and taking answers back. A review is a question
 // answered with a verdict. The owner can take back a reply until the agent
 // picks it up: acknowledges it (responses-ack, which `cadenza wait` and
 // `cadenza inbox` send once files are saved). Both sides change the reply
@@ -173,7 +173,7 @@ func (s *Service) saveStatus(ctx context.Context, r Repo, rec *recorder, t *Thre
 }
 
 // pickedUp is the error for taking back a reply the agent already has. It is
-// said to the person who sent it, so it names no internal id (F-13).
+// said to the person who sent it, so it names no internal id.
 func pickedUp() error {
 	return kernel.Conflict("the agent already has your reply, so it can't be taken back").WithFix("send a new reply instead")
 }

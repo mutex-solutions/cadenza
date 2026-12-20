@@ -23,7 +23,7 @@ func incoming(audience, to string, file media.FileRef) sharing.IncomingCopy {
 }
 
 // Copies other servers send are stored for their key's owner; the summary
-// is rendered here; only the key that made a copy changes it (T11).
+// is rendered here; only the key that made a copy changes it.
 func TestReceiveWithAHostKey(t *testing.T) {
 	f := setup(t)
 	out, err := f.Sharing.AddHostKey(ctx, f.ana, "Home")

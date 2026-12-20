@@ -19,8 +19,7 @@ type EmailCode struct {
 	Email       string
 	// Account is the account the address belongs to; empty when there is
 	// none (an unknown address, first-run setup, an invite).
-	Account kernel.OwnerID
-	// CodeHash is the stored form of the code.
+	Account  kernel.OwnerID
 	CodeHash string
 	// BindingHash is the client that asked: a browser's sign-in cookie or
 	// the phone app's own key (bindingHash, appBindingHash).

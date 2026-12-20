@@ -19,7 +19,7 @@ func ownerRetryKey(owner kernel.OwnerID, retryID string) string {
 }
 
 // Upload adds files the owner uploaded as one artifact, published at once
-// as version 1 (R1). Repeating a call with the same retry id returns the
+// as version 1. Repeating a call with the same retry id returns the
 // first result, also when both arrive at once; once that artifact is
 // deleted, a repeat is "not found".
 func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArtifactInput) (PublishOutput, error) {
@@ -125,7 +125,7 @@ type uploadAudience struct {
 }
 
 // applyUploadAudience stores the audience an upload was created with in the
-// upload's transaction (R15, R17, R24a), so the artifact is never readable
+// upload's transaction, so the artifact is never readable
 // by more than the owner chose. An omitted audience changes nothing.
 func (s *Service) applyUploadAudience(ctx context.Context, r Repo, rec *recorder, t *Thread, aud uploadAudience) error {
 	set := permissiondomain.Setting{ArtifactID: t.ID, Rule: aud.rule, Hidden: aud.hidden, UpdatedAt: aud.at}
@@ -148,7 +148,7 @@ func (s *Service) applyUploadAudience(ctx context.Context, r Repo, rec *recorder
 	return err
 }
 
-// PublishDraft publishes a canvas draft as the canvas's next version (R3):
+// PublishDraft publishes a canvas draft as the canvas's next version:
 // a new canvas for a draft of none. The draft goes; agents that can read the
 // canvas see the new version.
 func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, id string) (PublishOutput, error) {

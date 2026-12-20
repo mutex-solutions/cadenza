@@ -10,7 +10,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
-// tokenIn is the invite secret in an invite email's link.
 func tokenIn(t *testing.T, text string) string {
 	t.Helper()
 	_, rest, ok := strings.Cut(text, "/invites/"+sharingdomain.PrefixInvite)
@@ -21,7 +20,7 @@ func tokenIn(t *testing.T, text string) string {
 }
 
 // Someone without an account gets an invite that never carries the title;
-// signing up and collecting it makes a share request (R40, R60).
+// signing up and collecting it makes a share request.
 func TestInviteAndClaim(t *testing.T) {
 	f := setup(t)
 	sent := f.send(t, "new@acme.dev")
@@ -56,7 +55,7 @@ func TestSendToAnAccountsEmail(t *testing.T) {
 }
 
 // "Stop all invites" closes open ones and adds the address to the list
-// account invites use too (R73).
+// account invites use too.
 func TestStopInvites(t *testing.T) {
 	f := setup(t)
 	f.send(t, "stop@acme.dev")
@@ -74,7 +73,7 @@ func TestStopInvites(t *testing.T) {
 	wantKind(t, f.Sharing.StopInvites(ctx, "cz_in_bogus"), kernel.KindNotFound, "a made-up link")
 }
 
-// Invites per day and allowed domains are the server's rules (R73).
+// Invites per day and allowed domains are the server's rules.
 func TestInviteRules(t *testing.T) {
 	f := setup(t)
 	for i := range sharingdomain.InvitesPerDay {

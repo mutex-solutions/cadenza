@@ -17,8 +17,7 @@ type Config struct {
 	// addresses. It applies when neither ModeEnv nor a stored setting
 	// chooses the mode.
 	DefaultMode string
-	// PublicURL is the server's address, for invite links.
-	PublicURL string
+	PublicURL   string
 	// PublicAddress names the public URL or listen address setting when the
 	// server is reachable publicly, or "" when both are private.
 	PublicAddress string
@@ -179,7 +178,6 @@ func (s *Service) Me(ctx context.Context, id kernel.OwnerID) (Me, error) {
 	return Me{OwnerID: string(a.ID), Role: a.Role, Email: a.Email, PendingEmail: a.PendingEmail, Name: a.Name, Mode: s.Mode()}, nil
 }
 
-// log records what an admin did.
 func (s *Service) log(ctx context.Context, r Repo, actor kernel.OwnerID, action, target, detail string) error {
 	return r.AddAction(ctx, &Action{ID: kernel.NewID("al"), At: s.d.Clock.Now(), Actor: actor, Action: action,
 		Target: target, Detail: detail})
@@ -207,7 +205,6 @@ func (s *Service) AdminLog(ctx context.Context) (AdminLog, error) {
 	return out, nil
 }
 
-// labels maps every account id to its label.
 func (s *Service) labels(ctx context.Context) (map[kernel.OwnerID]string, error) {
 	all, err := s.d.Store.ListAccounts(ctx)
 	if err != nil {

@@ -183,7 +183,7 @@ func TestDeviceSessionExpires(t *testing.T) {
 }
 
 // A phone that backs out and asks again replaces its earlier request, and an
-// approval the phone never collects leaves no device behind (round 1 #29).
+// approval the phone never collects leaves no device behind.
 func TestDeviceRetryReplacesEarlierRequest(t *testing.T) {
 	e, owner, _ := localEnv(t)
 	first, err := e.Access.RequestDevice(ctx, "SM-F971B (Cadenza app)")

@@ -10,7 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Recovery codes (R55): ten, each 50 random bits written as two groups of
+// Recovery codes: ten, each 50 random bits written as two groups of
 // five letters and digits, each working once.
 const (
 	recoveryCodes     = 10
@@ -100,7 +100,7 @@ func (s *Signin) RecoverySignin(ctx context.Context, c Client, code string) (Gra
 
 // recoveryAllowed refuses a recovery code where the server signs in with
 // SSO only (everyone but the owner), and takes away an admin role the
-// provider's groups gave: only an SSO sign-in can confirm it again (T7).
+// provider's groups gave: only an SSO sign-in can confirm it again.
 func (s *Signin) recoveryAllowed(ctx context.Context, acct *Account) error {
 	st, err := s.settings(ctx, s.d.Store)
 	if err != nil {

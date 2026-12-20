@@ -83,8 +83,8 @@ type Mail struct {
 	Text    string
 }
 
-// Mailer sends email (adapter/smtpmail). Enabled is false when the server has
-// no way to send; invites then show their link to copy.
+// Mailer sends email. Enabled is false when the server has no way to send;
+// invites then show their link to copy.
 type Mailer interface {
 	Enabled() bool
 	Send(ctx context.Context, m Mail) error
@@ -105,9 +105,9 @@ type Renderer interface {
 	Render(markdown string) string
 }
 
-// Archive reads and writes everything one account owns, table by table
-// (infrastructure/persistence/sqlstore). Export calls emit for each row; Import adds the tables
-// to an account in one transaction and refuses rows whose ids are taken.
+// Archive reads and writes everything one account owns, table by table.
+// Import adds the tables in one transaction and refuses rows whose ids are
+// taken.
 type Archive interface {
 	ExportRows(ctx context.Context, owner kernel.OwnerID, emit func(table string, r Row) error) error
 	ImportRows(ctx context.Context, owner kernel.OwnerID, tables []Table) error
@@ -146,7 +146,6 @@ type Blobs interface {
 // BlobSweeper serializes import's blob writes and cleanup with uploads and
 // other imports, and removes bytes no owner holds any more.
 type BlobSweeper interface {
-	// LockFiles locks every hash until the returned unlock is called.
 	LockFiles(sha256s []string) func()
 	// DropUnused deletes the bytes of each file no owner keeps a record of.
 	DropUnused(ctx context.Context, sha256s []string) error

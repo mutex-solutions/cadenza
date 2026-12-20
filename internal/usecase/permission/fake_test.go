@@ -284,7 +284,6 @@ func (m *memStore) AppendEvent(_ context.Context, e *eventlogdomain.Event) error
 	return nil
 }
 
-// kinds lists the kinds of the events appended so far.
 func (m *memStore) kinds() []string {
 	var out []string
 	for _, e := range m.events {
@@ -293,7 +292,6 @@ func (m *memStore) kinds() []string {
 	return out
 }
 
-// fakeArtifacts knows a fixed set of artifacts.
 type fakeArtifacts map[string]permissiondomain.Artifact
 
 func (f fakeArtifacts) Artifact(_ context.Context, _ kernel.OwnerID, id string) (permissiondomain.Artifact, error) {

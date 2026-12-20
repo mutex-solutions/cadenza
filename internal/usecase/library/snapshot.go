@@ -70,7 +70,7 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 		return Snapshot{}, err
 	}
 	// A decision version is a question, not the artifact's content: sharing
-	// skips it (round 1 #15).
+	// skips it.
 	posts := all[:0:0]
 	for _, p := range all {
 		if !isDecision(p) {

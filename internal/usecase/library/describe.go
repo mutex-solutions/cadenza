@@ -8,7 +8,7 @@ import (
 )
 
 // EventInfo is what a notification about an event needs: who and where, and
-// the short title the agent chose. Never the work itself (plan §11).
+// the short title the agent chose. Never the work itself.
 type EventInfo struct {
 	ThreadID     string
 	ThreadStatus string

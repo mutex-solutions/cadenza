@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// Draft is a canvas the owner is writing (R2, R3): saved as they type,
+// Draft is a canvas the owner is writing: saved as they type,
 // private to them, never read by an agent call and never copied. Publishing
 // turns it into the canvas's next version and removes it.
 type Draft struct {
@@ -55,7 +55,7 @@ func (c DraftContent) check() error {
 	return checkFiles(c.Files)
 }
 
-// Update replaces what the draft holds.
+// Update replaces the draft's content.
 func (d *Draft) Update(c DraftContent, now time.Time) error {
 	if err := c.check(); err != nil {
 		return err
@@ -87,7 +87,7 @@ func (d *Draft) Wire() DraftView {
 }
 
 // checkFiles checks the files of an upload or a canvas: at most
-// MaxAttachments, each one well formed, none a secrets file by its name (R1).
+// MaxAttachments, each one well formed, none a secrets file by its name.
 func checkFiles(files []media.FileRef) error {
 	if len(files) > MaxAttachments {
 		return kernel.Invalid("at most %d files per artifact, got %d", MaxAttachments, len(files))

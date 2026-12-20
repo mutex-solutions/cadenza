@@ -11,7 +11,7 @@ import (
 
 // accountKey is the key owner signs files with, derived from the server's
 // key. Each account has its own, so a file another account on this server
-// exported never passes as the owner's own (M8).
+// exported never passes as the owner's own.
 func (s *Service) accountKey(owner kernel.OwnerID) ed25519.PrivateKey {
 	mac := hmac.New(sha256.New, s.d.Key.Seed())
 	mac.Write([]byte("cadenza file signing key:" + string(owner)))

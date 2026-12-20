@@ -17,7 +17,7 @@ import (
 )
 
 // Import limits: an export is untrusted input, and its rows are decoded in
-// memory, where a short line can become many map entries (H9).
+// memory, where a short line can become many map entries.
 const (
 	maxRowBytes   = 8 << 20   // one JSON line
 	maxTableBytes = 128 << 20 // all rows together, uncompressed
@@ -25,19 +25,17 @@ const (
 	maxFields     = 4_000_000 // values in all rows, nested ones included
 )
 
-// budget is what is left of the import limits while rows are read.
 type budget struct {
 	bytes  int64
 	rows   int
 	fields int
 }
 
-// Import adds an export to the account (R75): its files first, then its rows
-// in one transaction. Rows keep their ids, so the same export can't be
-// imported twice into one server; machines and sessions come as names only.
-// expected, when set, is the account the caller meant to import into; an
-// import whose session now belongs to another account is refused, since it
-// replaces that account's settings.
+// Import adds an export to the account: its files first, then its rows in
+// one transaction. Rows keep their ids, so an export imports once per
+// server. expected, when set, is the account the caller meant: an import
+// whose session now belongs to another account is refused, since it replaces
+// that account's settings.
 func (s *Service) Import(ctx context.Context, owner, expected kernel.OwnerID, ra io.ReaderAt, size int64) (ImportOutput, error) {
 	if expected != "" && expected != owner {
 		return ImportOutput{}, kernel.Conflict("this import was meant for another account than the one signed in now").
@@ -128,9 +126,9 @@ func readManifest(zr *zip.Reader) (Manifest, error) {
 	return m, nil
 }
 
-// readTables reads every tables/<name>.jsonl, in the order they are stored.
-// A table name may appear only once: two files tables would let a second
-// one name a file whose bytes and quota were never checked.
+// readTables reads every tables/<name>.jsonl. A name may appear only once:
+// a second files table could name a file whose bytes and quota were never
+// checked.
 func readTables(zr *zip.Reader) ([]Table, error) {
 	var out []Table
 	seen := map[string]bool{}
@@ -266,8 +264,6 @@ func pruneRows(rows []Row, drop func(Row) bool) []Row {
 	return kept
 }
 
-// pruneAttachments removes an attachment that was only a missing file, and
-// strips missing file references from template data and views.
 func pruneAttachments(rows []Row, missing map[string]bool) []Row {
 	kept := rows[:0]
 	for _, r := range rows {
@@ -292,8 +288,6 @@ func pruneAttachments(rows []Row, missing map[string]bool) []Row {
 	return kept
 }
 
-// pruneFileLists filters a JSON list of file references (drafts and
-// replies), leaving it empty when none remain.
 func pruneFileLists(rows []Row, missing map[string]bool) []Row {
 	for _, r := range rows {
 		s, ok := r["files"].(string)
@@ -309,9 +303,8 @@ func pruneFileLists(rows []Row, missing map[string]bool) []Row {
 	return rows
 }
 
-// pruneJSONText strips file references to missing files from a JSON value.
-// It returns the encoded value and whether the whole value was one missing
-// file reference.
+// pruneJSONText also reports whether the whole value was one missing file
+// reference.
 func pruneJSONText(s string, missing map[string]bool, wholeRef bool) (string, bool) {
 	if s == "" {
 		return s, false

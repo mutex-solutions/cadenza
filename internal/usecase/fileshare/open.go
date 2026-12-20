@@ -12,7 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// Open opens a .cadenza file the owner uploaded (R78). The signature is
+// Open opens a .cadenza file the owner uploaded. The signature is
 // checked before anything else; a file from someone not accepted before
 // only shows who sent what, until the owner accepts them. Opened, it is a
 // new read-only artifact marked with where it came from.
@@ -94,8 +94,6 @@ func (s *Service) known(ctx context.Context, owner kernel.OwnerID, key string) (
 	return err == nil, err
 }
 
-// add stores the file's files the server does not have yet, adds the
-// artifact and records its origin.
 func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File) (string, error) {
 	if err := s.charge(ctx, owner, f); err != nil {
 		return "", err
@@ -106,7 +104,6 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 			return "", err
 		}
 	}
-	// The files become the owner's, so they count against the owner's storage.
 	if err := s.d.Files.Adopt(ctx, owner, ownedFiles(f)); err != nil {
 		return "", err
 	}
@@ -123,7 +120,7 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 }
 
 // charge refuses a file whose contents would take the owner over their
-// storage limit, before any of it is written (T14).
+// storage limit, before any of it is written.
 func (s *Service) charge(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File) error {
 	if s.d.Quota == nil {
 		return nil

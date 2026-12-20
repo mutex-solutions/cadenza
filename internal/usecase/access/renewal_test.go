@@ -71,7 +71,7 @@ func TestMachineKeyEndsAfter90DaysUnused(t *testing.T) {
 }
 
 // An open event stream checks the session every few seconds; those checks
-// alone must not keep an unattended browser signed in (review of #206).
+// alone must not keep an unattended browser signed in.
 func TestStreamChecksDontRenewTheSession(t *testing.T) {
 	e := testkit.New(t)
 	_, tok := e.Owner(t)

@@ -6,7 +6,7 @@ import (
 
 // wrongCodesPerAccount is how many pairing or device codes that match
 // nothing an account may type per attempt window. A person mistypes a few;
-// guessing a pending code at this pace takes years (M1).
+// guessing a pending code at this pace takes years.
 const wrongCodesPerAccount = 10
 
 // guessKey counts one account's wrong codes.

@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Attempt limits per account (R54). Limits per address are the HTTP layer's;
+// Attempt limits per account. Limits per address are the HTTP layer's;
 // failed sign-ins back off instead (backoff.go).
 const (
 	emailsPerWindow = 3 // sign-in or verification emails to one address or account per window

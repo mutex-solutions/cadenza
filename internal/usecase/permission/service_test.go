@@ -47,7 +47,7 @@ func TestRequestReadableNeedsNone(t *testing.T) {
 }
 
 // An artifact deleted after the caller looked it up takes no request,
-// grant or rule: its delete already removed those (Fable's review of #49).
+// grant or rule: its delete already removed those.
 func TestNothingOutlivesADelete(t *testing.T) {
 	f := newFixture()
 	f.store.deleted = map[string]bool{canvas.ID: true}
@@ -65,7 +65,7 @@ func TestNothingOutlivesADelete(t *testing.T) {
 	}
 }
 
-// Hidden is "not found", exactly as for a missing artifact (R9).
+// Hidden is "not found", exactly as for a missing artifact.
 func TestRequestHiddenIsNotFound(t *testing.T) {
 	f := newFixture()
 	if err := f.svc.SetArtifactAccess(ctx, owner, canvas.ID, ArtifactAccessInput{Rule: permissiondomain.RuleFollow, Hidden: true}); err != nil {
@@ -85,7 +85,7 @@ func TestRequestHiddenIsNotFound(t *testing.T) {
 	}
 }
 
-// One open request per session and artifact: a repeat merges (R10).
+// One open request per session and artifact: a repeat merges.
 func TestRequestMergesAndExpires(t *testing.T) {
 	f := newFixture()
 	first, err := f.svc.Request(ctx, s3, canvas, "to match the style")
@@ -109,7 +109,7 @@ func TestRequestMergesAndExpires(t *testing.T) {
 	}
 }
 
-// At most 5 open requests per session and 20 per machine (R70).
+// At most 5 open requests per session and 20 per machine.
 func TestRequestLimits(t *testing.T) {
 	f := newFixture()
 	for i := range MaxOpenPerSession {
@@ -244,7 +244,7 @@ func TestDecideMuteSession(t *testing.T) {
 	}
 }
 
-// Changing the level keeps grants and reports them (R69).
+// Changing the level keeps grants and reports them.
 func TestSetLevelKeepsGrants(t *testing.T) {
 	f := newFixture()
 	g, err := f.svc.AddGrant(ctx, owner, GrantInput{ArtifactID: post.ID, Scope: permissiondomain.ScopeMachine, SubjectID: s3.MachineID})

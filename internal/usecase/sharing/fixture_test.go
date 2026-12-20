@@ -47,7 +47,6 @@ func (f *fixture) publish(t *testing.T, thread string) string {
 	return out.ThreadID
 }
 
-// send sends the artifact to a person on this server.
 func (f *fixture) send(t *testing.T, to string) sharing.SentCopy {
 	t.Helper()
 	out, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: to})

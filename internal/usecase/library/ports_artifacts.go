@@ -35,7 +35,7 @@ type Removal interface {
 	RemoveArtifact(ctx context.Context, t *Thread, at time.Time) error
 	// WasDeleted reports whether the artifact was deleted.
 	WasDeleted(ctx context.Context, owner kernel.OwnerID, artifactID string) (bool, error)
-	// RemoveStars deletes every owner's star on the artifact (#45).
+	// RemoveStars deletes every owner's star on the artifact.
 	RemoveStars(ctx context.Context, artifactID string) error
 	// EndArtifactAccess removes what the permission context holds for the
 	// artifact: its grants, its rule and Hidden flag, and its open access
@@ -58,7 +58,7 @@ type ArtifactSettings interface {
 }
 
 // ReplyGrants store the access an owner gives by attaching their artifact to
-// a reply (R16), in the reply's transaction.
+// a reply, in the reply's transaction.
 type ReplyGrants interface {
 	// SubjectLive takes the request lock of the machine (or the session's
 	// machine) and reports whether it is still there, as the permission

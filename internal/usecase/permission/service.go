@@ -46,10 +46,10 @@ func policyFrom(ctx context.Context, r Repo, v permissiondomain.Viewer, artifact
 	return permissiondomain.NewPolicy(v, level, settings, grants), nil
 }
 
-// Request is agent session v asking to read a (R8). Readable needs no
-// request; unseen is "not found", worded as for a missing artifact. A repeat
-// merges into the open request (R10). Muted sessions and machines, and
-// sessions or machines at their limit, are refused (R12, R70).
+// Request is agent session v asking to read a. Readable needs no request;
+// unseen is "not found", worded as for a missing artifact. A repeat merges
+// into the open request. Muted sessions and machines, and sessions or
+// machines at their limit, are refused.
 func (s *Service) Request(ctx context.Context, v permissiondomain.Viewer, a permissiondomain.Artifact, reason string) (OpenRequestOutput, error) {
 	p, err := s.Policy(ctx, v, a.ID)
 	if err != nil {
@@ -139,7 +139,6 @@ func (s *Service) requestIn(ctx context.Context, r Repo, rec *recorder, req *Req
 	return OpenRequestOutput{Status: permissiondomain.OpenWaiting, RequestID: req.ID}, err
 }
 
-// orErr returns err if it is set, else fallback.
 func orErr(err, fallback error) error {
 	if err != nil {
 		return err

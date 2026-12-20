@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Local mode device approval (R67): a new phone or browser asks to
+// Local mode device approval: a new phone or browser asks to
 // connect and shows a code; a device the owner already trusts, or the
 // server console, approves it once. The device then holds a long web
 // session tied to it, so removing the device signs it out.
@@ -94,7 +94,6 @@ func (s *Service) EnableLocalMode(consoleKey string) {
 // switching between Public and Local takes effect without a restart.
 func (s *Service) UseLocalMode(local func() bool) { s.liveLocal = local }
 
-// isLocal reports whether device approval is on now.
 func (s *Service) isLocal() bool {
 	if s.liveLocal != nil {
 		return s.liveLocal()

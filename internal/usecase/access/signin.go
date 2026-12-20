@@ -14,7 +14,7 @@ import (
 )
 
 // signinFailuresPerAccount is how many wrong passwords across addresses an
-// account may get before password sign-in backs off (R54, T5). Known-good
+// account may get before password sign-in backs off. Known-good
 // addresses and passkeys are not blocked by it. An attacker can keep the
 // account-wide backoff running with about six guesses an hour, but passkeys,
 // email links, recovery codes and known-good addresses still work. Known-good
@@ -45,7 +45,7 @@ type SigninDeps struct {
 	Invites Invites
 	// Local reports whether the server is in Local mode: other devices
 	// connect by approval, so the password signs in only on the server's own
-	// computer (T5). Nil means Public.
+	// computer. Nil means Public.
 	Local func() bool
 	// OwnerEmail, when set, is the only address first-run setup may make
 	// the owner, after an emailed link proves it (CADENZA_OWNER_EMAIL);
@@ -112,7 +112,6 @@ func (g Grant) Output() SigninOutput {
 	return SigninOutput{Token: g.Token, Expires: kernel.Millis(g.Device.ExpiresAt), NeedsPasskey: g.NeedsPasskey}
 }
 
-// mailReady reports whether email can be sent.
 func (s *Signin) mailReady() bool { return s.d.Mailer != nil && s.d.Mailer.Configured() }
 
 // settings reads the server's sign-in settings, or the defaults.
@@ -132,7 +131,7 @@ func (s *Signin) settings(ctx context.Context, r Repo) (Settings, error) {
 }
 
 // Methods is what the sign-in page offers to c. A server upgraded from v0.1
-// shows the password while its owner has no passkey (R48); in Local mode
+// shows the password while its owner has no passkey; in Local mode
 // the password is offered only on the server's own computer, matching
 // PasswordLogin.
 func (s *Signin) Methods(ctx context.Context, c Client) (SigninMethods, error) {
@@ -204,7 +203,7 @@ func (s *Signin) Open(ctx context.Context, c Client, id kernel.OwnerID, method s
 }
 
 // open signs an account in on a new browser device: the browser's old
-// session ends (a fresh session id after signing in, R52), the sign-in is
+// session ends (a fresh session id after signing in), the sign-in is
 // logged and announced.
 func (s *Signin) open(ctx context.Context, c Client, acct *Account, method string) (Grant, error) {
 	if s.d.Gate != nil && s.d.Gate.Suspended(acct.ID) {
@@ -265,7 +264,6 @@ func (s *Signin) endOld(ctx context.Context, r Repo, token string, now time.Time
 	return err
 }
 
-// withoutPasskey reports whether the account has no passkey yet.
 func (s *Signin) withoutPasskey(ctx context.Context, account kernel.OwnerID) (bool, error) {
 	pks, err := s.d.Store.ListPasskeys(ctx, account)
 	return len(pks) == 0, err
@@ -277,7 +275,6 @@ func (s *Signin) inTx(ctx context.Context, fn func(Repo, *eventlog.Batch) error)
 	return eventlog.InTx(ctx, batch, s.d.Store.InTx, func(r Repo) error { return fn(r, batch) })
 }
 
-// log writes one line of the account's security log.
 func (s *Signin) log(ctx context.Context, r Repo, account kernel.OwnerID, kind string, d *accessdomain.Device, detail string) error {
 	e := &SecurityEntry{ID: kernel.NewID("sl"), Account: account, At: s.d.Clock.Now(), Kind: kind, Detail: detail}
 	if d != nil {
@@ -337,7 +334,7 @@ func (s *Signin) account(ctx context.Context, id kernel.OwnerID) (*Account, erro
 }
 
 // dropProviderRole takes away an admin role the provider's admin group gave:
-// only an SSO sign-in can confirm it again (T7). A role the server's own
+// only an SSO sign-in can confirm it again. A role the server's own
 // admin gave stays.
 func (s *Signin) dropProviderRole(ctx context.Context, acct *Account) error {
 	if acct.Role != AccountAdmin || !acct.RoleFromSSO {

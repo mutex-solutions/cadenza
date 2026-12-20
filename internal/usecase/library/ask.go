@@ -15,7 +15,7 @@ import (
 // may walk through, so a retry can never loop forever.
 const maxAskRetryChain = 64
 
-// Ask creates a question and returns at once (plan D12). An automatic retry
+// Ask creates a question and returns at once. An automatic retry
 // id (cli-/auto-) replays the earlier question only while it is still open,
 // then advances to a new one; an explicit retry id always replays the first
 // question so a lost response can be retried safely even after an answer.
@@ -32,7 +32,7 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 	}
 	in.RetryID = retryID
 	// A standalone question becomes a version of its own: a decision post
-	// carrying what, why and what happens on each answer (round 1 #15). It
+	// carrying what, why and what happens on each answer. It
 	// goes to the artifact the agent names, else a new one.
 	if in.PostID == "" && in.Replaces == "" && (in.Why != "" || in.RequireContext) {
 		posted, err := s.postDecision(ctx, a, in)
@@ -110,7 +110,6 @@ func nextRetryID(base, prevID string) string {
 	return "ask:" + kernel.HashSecret(base + "\x00" + prevID)[:32]
 }
 
-// askIn asks the question inside the transaction.
 func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *gate, in AskInput) (AskOutput, error) {
 	now := s.clock.Now()
 	threadID, replaced, err := s.askTarget(ctx, r, a, g, in)

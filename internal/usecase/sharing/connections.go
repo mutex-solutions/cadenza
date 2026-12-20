@@ -10,9 +10,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Connecting a server to a Public source by code (round 1 decisions: no pasted
-// keys). Server A asks; Public source B shows the same code to its signed-in
-// owner, who confirms; B mints a key for A's copies and hands it to A once.
+// Connecting a server to a Public source by code, with no pasted keys.
+// Server A asks; Public source B shows the same code to its signed-in owner,
+// who confirms; B mints a key for A's copies and hands it to A once.
 // Requests live ten minutes in memory on each side: nobody types or sees a key.
 
 // ConnectionTTL is how long a connection code can be confirmed.
@@ -49,7 +49,6 @@ type connStart struct {
 	status, hostID    string
 }
 
-// connections holds both sides' short-lived state.
 type connections struct {
 	mu       sync.Mutex
 	requests map[string]*connRequest // by id, on B
@@ -283,7 +282,7 @@ func (st *connStart) view() StartConnectionOutput {
 	return StartConnectionOutput{ID: st.id, Code: st.code, ConfirmURL: st.confirmURL, Expires: st.expires, Status: st.status, HostID: st.hostID}
 }
 
-// prune drops requests and starts past their time; called with mu held.
+// prune is called with mu held.
 func (c *connections) prune(now time.Time) {
 	for id, r := range c.requests {
 		if now.After(r.created.Add(2 * ConnectionTTL)) {

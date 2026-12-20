@@ -26,16 +26,16 @@ type SigninRepo interface {
 	GetSigninDevice(ctx context.Context, id string) (*accessdomain.Device, error)
 	GetSigninDeviceByToken(ctx context.Context, tokenHash string) (*accessdomain.Device, error)
 	TouchSigninDevice(ctx context.Context, id string, at time.Time) error
-	// RenewDevice gives a live device a new token; false if it was signed out.
+	// RenewSigninDevice gives a live device a new token; false if it was signed out.
 	RenewSigninDevice(ctx context.Context, r DeviceRenewal) (bool, error)
-	// EndDevice signs a device out; false if it already was.
+	// EndSigninDevice signs a device out; false if it already was.
 	EndSigninDevice(ctx context.Context, account kernel.OwnerID, id string, at time.Time) (bool, error)
 	// ClearSigninDeviceParent detaches a device from the sign-in it was
 	// handed from, so signing that sign-in out no longer ends this one.
 	ClearSigninDeviceParent(ctx context.Context, account kernel.OwnerID, id string) error
-	// EndOtherDevices signs out every device of the account but keep.
+	// EndOtherSigninDevices signs out every device of the account but keep.
 	EndOtherSigninDevices(ctx context.Context, account kernel.OwnerID, keep string, at time.Time) (int, error)
-	// ListDevices lists the account's devices that are signed in at now.
+	// ListSigninDevices lists the account's devices that are signed in at now.
 	ListSigninDevices(ctx context.Context, account kernel.OwnerID, now time.Time) ([]accessdomain.Device, error)
 
 	CreateRefreshToken(ctx context.Context, t *RefreshToken) error
@@ -122,7 +122,7 @@ type Step struct {
 	ExpiresAt   time.Time
 }
 
-// SecurityEntry is one line of an account's security log (R54).
+// SecurityEntry is one line of an account's security log.
 type SecurityEntry struct {
 	ID      string
 	Account kernel.OwnerID

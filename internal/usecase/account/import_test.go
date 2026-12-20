@@ -63,7 +63,6 @@ func importInto(t *testing.T, e *testkit.Env, owner kernel.OwnerID, file []byte)
 	return err
 }
 
-// zipEntry returns one entry's bytes from a ZIP.
 func zipEntry(t *testing.T, in []byte, name string) []byte {
 	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(in), int64(len(in)))

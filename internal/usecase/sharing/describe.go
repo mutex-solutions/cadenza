@@ -7,7 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// DescribeShared is what a copy.shared notification says (R39): who sent
+// DescribeShared is what a copy.shared notification says: who sent
 // the copy and its title. The recipient sees it only once accepted, which
 // is when the event is appended. A copy is not an artifact, so ThreadID is
 // left empty; the notification opens Shared with you.

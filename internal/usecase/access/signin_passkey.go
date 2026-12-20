@@ -89,7 +89,6 @@ func (s *Signin) passkeyOwner(ctx context.Context, ip string, handle, credID []b
 	return u, acct, err
 }
 
-// passkeyUser is an account with its passkeys, as WebAuthn sees it.
 func (s *Signin) passkeyUser(ctx context.Context, acct *Account) (PasskeyUser, error) {
 	pks, err := s.d.Store.ListPasskeys(ctx, acct.ID)
 	name := acct.Email
@@ -103,7 +102,7 @@ func (s *Signin) passkeyUser(ctx context.Context, acct *Account) (PasskeyUser, e
 }
 
 // allowed checks the server lets this account sign in this way, and drops an
-// admin role the provider gave: only an SSO sign-in can confirm it again (T7).
+// admin role the provider gave: only an SSO sign-in can confirm it again.
 func (s *Signin) allowed(ctx context.Context, acct *Account, method string) error {
 	st, err := s.settings(ctx, s.d.Store)
 	if err != nil {
@@ -137,7 +136,7 @@ func (s *Signin) AddPasskeyStart(ctx context.Context, p *accessdomain.Principal,
 }
 
 // AddPasskeyFinish stores the new passkey. The first one comes with
-// recovery codes (R55).
+// recovery codes.
 func (s *Signin) AddPasskeyFinish(ctx context.Context, p *accessdomain.Principal, in CeremonyInput) (PasskeyAdded, error) {
 	if s.d.Passkeys == nil {
 		return PasskeyAdded{}, errNoPasskeys()

@@ -121,7 +121,7 @@ func TestDeleteMemberRules(t *testing.T) {
 
 // The deletion re-checks the actor inside its transaction: an admin demoted
 // since can't finish it. A deletion is logged with it, and the invites the
-// deleted admin sent stop working (review of #207).
+// deleted admin sent stop working.
 func TestDeletionRechecksTheActorAndClosesItsInvites(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Public(t)

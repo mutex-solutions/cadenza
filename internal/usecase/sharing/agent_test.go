@@ -9,7 +9,7 @@ import (
 )
 
 // Every send to a person waits for the owner's OK and goes out "sent by"
-// the agent; a denied one never goes out (R41).
+// the agent; a denied one never goes out.
 func TestAgentSendsWaitForTheOwner(t *testing.T) {
 	f := setup(t)
 	_, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{})
@@ -67,7 +67,7 @@ func TestAllowedPublishFailureLeavesTheRequestOpen(t *testing.T) {
 	}
 }
 
-// One session may have only so many requests waiting (R70).
+// One session may have only so many requests waiting.
 func TestAgentRequestsPerSession(t *testing.T) {
 	f := setup(t)
 	for range sharingdomain.MaxOpenPerSession {
