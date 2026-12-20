@@ -26,8 +26,8 @@ function saved(storage: KV) {
 
 function routes() {
   return {
-    "GET /v1/events": () => ({ body: { events: [], last: 1 } }),
-    "GET /v1/threads": () => ({ body: { threads: [] } }),
+    "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+    "GET /api/v1/threads": () => ({ body: { threads: [] } }),
   };
 }
 
@@ -36,7 +36,7 @@ describe("SyncEngine cache eviction", () => {
     const storage = memoryStorage({ "sync:v1": structuredClone(SAVED) });
     const f = fakeFetch({
       ...routes(),
-      "GET /v1/threads/dead": () => ({ status: 404, body: { error: { kind: "not_found", message: "No such artifact" } } }),
+      "GET /api/v1/threads/dead": () => ({ status: 404, body: { error: { kind: "not_found", message: "No such artifact" } } }),
     });
     const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null });
     await sync.start();
@@ -57,7 +57,7 @@ describe("SyncEngine cache eviction", () => {
     const storage = memoryStorage({ "sync:v1": structuredClone(SAVED) });
     const f = fakeFetch(routes());
     const failing = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).includes("/v1/threads/dead")) throw new TypeError("offline");
+      if (String(input).includes("/api/v1/threads/dead")) throw new TypeError("offline");
       return f.fetch(input, init);
     }) as typeof fetch;
     const sync = new SyncEngine({ client: createClient({ fetch: failing }), storage, eventSource: null });
@@ -73,7 +73,7 @@ describe("SyncEngine cache eviction", () => {
     const storage = memoryStorage({ "sync:v1": structuredClone(SAVED) });
     const f = fakeFetch({
       ...routes(),
-      "GET /v1/threads/dead": () => ({ status: 404, body: { error: { kind: "not_found", message: "No such artifact" } } }),
+      "GET /api/v1/threads/dead": () => ({ status: 404, body: { error: { kind: "not_found", message: "No such artifact" } } }),
     });
     const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null });
     await sync.start();

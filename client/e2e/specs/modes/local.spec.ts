@@ -5,7 +5,7 @@ import { expect, test } from "../../src/fixtures.ts";
 
 test("a new browser connects once the owner approves its code", async ({ page, cadenza, browser }) => {
   const api = cadenza.server.url;
-  const asked = await fetch(`${api}/v1/trusted-devices/requests`, {
+  const asked = await fetch(`${api}/api/v1/trusted-devices/requests`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ name: "Pixel 6a (e2e)" }),
@@ -20,7 +20,7 @@ test("a new browser connects once the owner approves its code", async ({ page, c
   await row.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText("Pixel 6a (e2e) is connected")).toBeVisible();
 
-  const polled = await fetch(`${api}/v1/trusted-devices/requests/${req.request_id}/poll`, {
+  const polled = await fetch(`${api}/api/v1/trusted-devices/requests/${req.request_id}/poll`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ secret: req.secret }),

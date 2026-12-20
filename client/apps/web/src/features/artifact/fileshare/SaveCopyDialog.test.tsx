@@ -8,8 +8,8 @@ afterEach(() => vi.unstubAllGlobals());
 describe("Save a copy", () => {
   it("exports from the source, uploads here, and opens the frozen copy", async () => {
     const { services, f } = makeServices({
-      "POST /v1/artifacts/t_1/export": () => ({ body: { url: "https://work.example/f/x", file: { name: "plan.cadenza" } } }),
-      "POST /v1/artifact-files/open": () => ({ body: { status: "opened", artifact_id: "t_9" } }),
+      "POST /api/v1/artifacts/t_1/export": () => ({ body: { url: "https://work.example/f/x", file: { name: "plan.cadenza" } } }),
+      "POST /api/v1/artifact-files/open": () => ({ body: { status: "opened", artifact_id: "t_9" } }),
     });
     const upload = vi.spyOn(services, "upload").mockResolvedValue([{ sha256: "abc", name: "plan.cadenza", size: 2, type: "" } as never]);
     vi.stubGlobal(
@@ -21,7 +21,7 @@ describe("Save a copy", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(close).toHaveBeenCalled());
     expect(upload).toHaveBeenCalledTimes(1);
-    expect(f.of("POST", "/v1/artifact-files/open")[0]?.body).toMatchObject({ accept: true });
+    expect(f.of("POST", "/api/v1/artifact-files/open")[0]?.body).toMatchObject({ accept: true });
     expect(location.pathname).toBe("/a/t_9");
   });
 });

@@ -85,7 +85,7 @@ type Deps struct {
 	Mode string
 	// Legal runs reports, takedowns and the terms people accept.
 	Legal *legal.Service
-	// LegalLinks are the terms, privacy, support and status addresses /v1/version shows.
+	// LegalLinks are the terms, privacy, support and status addresses /api/v1/version shows.
 	LegalLinks spec.Legal
 	// WebOrigins are other origins (scheme://host[:port]) the web app is
 	// served from; a browser change from one of them passes the origin check.
@@ -119,7 +119,7 @@ type API struct {
 	checks  Checks
 	mux     *http.ServeMux
 	limiter *limiter
-	streams atomic.Int64  // open /v1/stream connections
+	streams atomic.Int64  // open /api/v1/stream connections
 	recheck time.Duration // how often an open stream checks its sign-in again
 	// streamBase is cancelled by StopStreams so shutdown ends open streams
 	// without cancelling ordinary in-flight requests.
@@ -163,12 +163,12 @@ func New(d Deps) *API {
 		}
 		a.mux.Handle(e.Method+" "+e.Path, a.wrap(e, h))
 	}
-	a.mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
+	a.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, a.d.Log, kernel.NotFound("no such API call: %s %s", r.Method, r.URL.Path))
 	})
-	// Under /v1/admin/ a caller who isn't an admin gets the admin calls' one
+	// Under /api/v1/admin/ a caller who isn't an admin gets the admin calls' one
 	// answer, 403, for any path, so the area answers alike whatever is asked.
-	a.mux.HandleFunc("/v1/admin/", func(w http.ResponseWriter, r *http.Request) {
+	a.mux.HandleFunc("/api/v1/admin/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		p, err := a.authenticate(r, spec.AuthOwner)
 		if err == nil {

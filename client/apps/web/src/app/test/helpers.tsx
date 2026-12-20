@@ -58,7 +58,7 @@ export const fakeConverter: ImageConverter = {
 };
 
 export function makeServices(routes: Routes, extra: Partial<Parameters<typeof createServices>[0]> = {}) {
-  const f = fakeFetch({ "GET /v1/events": () => ({ body: { events: [], last: 1 } }), ...routes });
+  const f = fakeFetch({ "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }), ...routes });
   const services = createServices({
     fetch: f.fetch,
     storage: memoryStorage(),

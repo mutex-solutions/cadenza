@@ -74,7 +74,7 @@ func (w *world) app(stdout io.Writer) *App {
 	if err := os.MkdirAll(cwd, 0o700); err != nil {
 		w.t.Fatal(err)
 	}
-	return &App{Stdin: strings.NewReader(""), Stdout: stdout, Stderr: w.stderr, Getenv: func(k string) string { return w.env[k] },
+	return &App{JSON: true, Stdin: strings.NewReader(""), Stdout: stdout, Stderr: w.stderr, Getenv: func(k string) string { return w.env[k] },
 		HTTP: http.DefaultClient, ConfigDir: filepath.Join(w.dir, "config"), Cwd: cwd, Home: filepath.Join(w.dir, "home"),
 		Version: "0.1.0", Hostname: "vm-03", Sleep: w.approveOnSleep}
 }
@@ -522,7 +522,7 @@ func TestMCPRemotePrintsTheKey(t *testing.T) {
 	m := w.mustRun("mcp", "--remote")
 	headers, _ := m["headers"].(map[string]any)
 	auth, _ := headers["Authorization"].(string)
-	if m["url"] != w.srv.URL+"/mcp" || !strings.HasPrefix(auth, "Bearer ") {
+	if m["url"] != w.srv.URL+"/api/mcp" || !strings.HasPrefix(auth, "Bearer ") {
 		t.Fatalf("mcp --remote: %v", m)
 	}
 	if p, err := w.Access.Authenticate(context.Background(), strings.TrimPrefix(auth, "Bearer ")); err != nil || p.SessionID == "" {

@@ -28,8 +28,8 @@ const (
 // The paths of the host's incoming-* calls (spec.SharingEndpoints); the
 // two-server tests in internal/e2e hold them to the contract.
 const (
-	pathUploads = "/v1/incoming/uploads"
-	pathCopies  = "/v1/incoming/copies"
+	pathUploads = "/api/v1/incoming/uploads"
+	pathCopies  = "/api/v1/incoming/copies"
 )
 
 // uploadRequest asks the host which files it needs (the contract's

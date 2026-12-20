@@ -9,7 +9,7 @@ describe("DataSection", () => {
     const { services } = makeServices({});
     renderWith(<DataSection account="o_1" upload={vi.fn()} />, services);
     const link = screen.getByRole("link", { name: "Export everything" });
-    expect(link.getAttribute("href")).toBe("/v1/account/export");
+    expect(link.getAttribute("href")).toBe("/api/v1/account/export");
     expect(link.hasAttribute("download")).toBe(true);
   });
 
@@ -77,7 +77,7 @@ describe("DataSection", () => {
 
   it("names the account that chose the file, so the server refuses a session another tab switched", async () => {
     const { services, f } = makeServices({
-      "POST /v1/account/import": () => ({
+      "POST /api/v1/account/import": () => ({
         status: 409,
         body: { error: { kind: "conflict", message: "this import was meant for another account than the one signed in now" } },
       }),
@@ -87,7 +87,7 @@ describe("DataSection", () => {
     fireEvent.change(screen.getByLabelText("Import an export"), { target: { files: [new File(["x"], "a.zip")] } });
     fireEvent.click(screen.getByRole("button", { name: "Import" }));
     expect((await screen.findByRole("alert")).textContent).toContain("meant for another account");
-    const sent = f.of("POST", "/v1/account/import");
+    const sent = f.of("POST", "/api/v1/account/import");
     expect(sent).toHaveLength(1);
     expect(new URL(sent[0]!.url, "http://x").searchParams.get("account")).toBe("o_1");
     expect(onImported).not.toHaveBeenCalled();

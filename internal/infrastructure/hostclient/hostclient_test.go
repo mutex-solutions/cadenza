@@ -32,7 +32,7 @@ type host struct {
 func newHost(t *testing.T) *host {
 	h := &host{got: map[string]string{}}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/incoming/uploads", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/v1/incoming/uploads", func(w http.ResponseWriter, r *http.Request) {
 		h.record(r)
 		_ = json.NewEncoder(w).Encode(files.UploadResponse{Uploads: []files.Upload{{SHA256: "ab", URL: h.URL + "/put", Method: "PUT"}}})
 	})
@@ -41,7 +41,7 @@ func newHost(t *testing.T) *host {
 		h.put = string(b)
 	})
 	mux.HandleFunc("GET /src", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("bytes")) })
-	mux.HandleFunc("/v1/incoming/copies/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/incoming/copies/", func(w http.ResponseWriter, r *http.Request) {
 		h.record(r)
 		if h.failing != 0 {
 			w.WriteHeader(h.failing)
@@ -58,7 +58,7 @@ func newHost(t *testing.T) *host {
 		}
 		_ = json.NewEncoder(w).Encode(sharing.IncomingCopyOutput{ID: "c_1", Link: "https://h.test/p/x", State: "public"})
 	})
-	mux.HandleFunc("POST /v1/incoming/copies", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/v1/incoming/copies", func(w http.ResponseWriter, r *http.Request) {
 		h.record(r)
 		_ = json.NewEncoder(w).Encode(sharing.IncomingCopyOutput{ID: "c_1", Link: "https://h.test/p/x", State: "public"})
 	})
@@ -82,11 +82,11 @@ func TestCallsTheHost(t *testing.T) {
 	if err := c.Upload(ctx, conn, []sharing.FileSource{{Ref: media.FileRef{SHA256: "ab"}, URL: h.URL + "/src"}}); err != nil {
 		t.Fatal(err)
 	}
-	if h.put != "bytes" || !strings.Contains(h.got["POST /v1/incoming/uploads"], `"sha256":"ab"`) {
-		t.Fatalf("upload: put %q, asked %q", h.put, h.got["POST /v1/incoming/uploads"])
+	if h.put != "bytes" || !strings.Contains(h.got["POST /api/v1/incoming/uploads"], `"sha256":"ab"`) {
+		t.Fatalf("upload: put %q, asked %q", h.put, h.got["POST /api/v1/incoming/uploads"])
 	}
 	out, err := c.Create(ctx, conn, sharing.IncomingCopy{Audience: "public", Content: sharing.CopyContent{Title: "T", Version: 1}})
-	if err != nil || out.ID != "c_1" || h.auth != "Bearer cz_hk_k" || !strings.Contains(h.got["POST /v1/incoming/copies"], `"title":"T"`) {
+	if err != nil || out.ID != "c_1" || h.auth != "Bearer cz_hk_k" || !strings.Contains(h.got["POST /api/v1/incoming/copies"], `"title":"T"`) {
 		t.Fatalf("create %+v %v %q", out, err, h.auth)
 	}
 	if _, err := c.Update(ctx, conn, "c_1", sharing.IncomingCopy{}); err != nil {
@@ -95,7 +95,7 @@ func TestCallsTheHost(t *testing.T) {
 	if err := c.Remove(ctx, conn, "c_1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := h.got["DELETE /v1/incoming/copies/c_1"]; !ok {
+	if _, ok := h.got["DELETE /api/v1/incoming/copies/c_1"]; !ok {
 		t.Fatalf("remove went to %v", h.got)
 	}
 }

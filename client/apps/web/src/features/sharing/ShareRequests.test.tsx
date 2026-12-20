@@ -8,14 +8,14 @@ describe("ShareRequests", () => {
   it("shows only requests, answers one, and undoes it from the message", async () => {
     let waiting = true;
     const { services, f } = makeServices({
-      "GET /v1/shared": () => ({
+      "GET /api/v1/shared": () => ({
         body: { items: [...(waiting ? [shared()] : []), shared({ id: "c2", state: "accepted", title: "Plan", version: 1 })] },
       }),
-      "POST /v1/shared/c1/decide": () => {
+      "POST /api/v1/shared/c1/decide": () => {
         waiting = false;
         return { body: shared({ state: "declined" }) };
       },
-      "POST /v1/shared/c1/undo": () => {
+      "POST /api/v1/shared/c1/undo": () => {
         waiting = true;
         return { body: shared() };
       },
@@ -29,23 +29,23 @@ describe("ShareRequests", () => {
     const toast = services.toaster.getState();
     expect(toast?.text).toBe("Declined. Mai isn't told");
     toast?.undo?.();
-    await waitFor(() => expect(f.of("POST", "/v1/shared/c1/undo")).toHaveLength(1));
+    await waitFor(() => expect(f.of("POST", "/api/v1/shared/c1/undo")).toHaveLength(1));
     expect(await screen.findByText(/Mai wants to share a post/)).toBeTruthy();
   });
 
   it("shows nothing when no request waits", async () => {
     const { services, f } = makeServices({
-      "GET /v1/shared": () => ({ body: { items: [shared({ state: "accepted", title: "Plan", version: 1 })] } }),
+      "GET /api/v1/shared": () => ({ body: { items: [shared({ state: "accepted", title: "Plan", version: 1 })] } }),
     });
     const view = renderWith(<ShareRequests />, services);
-    await waitFor(() => expect(f.of("GET", "/v1/shared")).toHaveLength(1));
+    await waitFor(() => expect(f.of("GET", "/api/v1/shared")).toHaveLength(1));
     expect(view.container.textContent).toBe("");
   });
 
   it("says when the requests didn't load, and retries", async () => {
     let fail = true;
     const { services } = makeServices({
-      "GET /v1/shared": () =>
+      "GET /api/v1/shared": () =>
         fail ? { status: 500, body: { error: { kind: "internal", message: "shared down" } } } : { body: { items: [shared()] } },
     });
     renderWith(<ShareRequests />, services);

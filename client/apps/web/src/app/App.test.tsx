@@ -16,12 +16,12 @@ vi.mock("@cadenza/viewer", () => ({
 
 const version = (setup_needed = false) => ({ body: { server: "1.0.0", api: 1, min_cli_version: "1.0.0", setup_needed } });
 const unauthorized = { status: 401, body: { error: { kind: "unauthorized", message: "no credentials", fix: "log in" } } };
-const passwordOnly = { "GET /v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }) };
+const passwordOnly = { "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }) };
 const signedIn = {
   ...passwordOnly,
-  "GET /v1/version": () => version(),
-  "GET /v1/me": () => ({ body: { owner_id: "o" } }),
-  "GET /v1/threads": () => ({ body: { threads: [] } }),
+  "GET /api/v1/version": () => version(),
+  "GET /api/v1/me": () => ({ body: { owner_id: "o" } }),
+  "GET /api/v1/threads": () => ({ body: { threads: [] } }),
 };
 
 /** An artifact from Claude Code waiting for a review. */
@@ -74,17 +74,17 @@ describe("handing the sign-in to an app", () => {
     history.replaceState(null, "", "/signin?app_challenge=ch&app_redirect=cadenza%3A%2F%2Fsignin");
     const { services, f } = makeServices({
       ...signedIn,
-      "GET /v1/library": () => libPage([]),
-      "POST /v1/auth/app/code": () => ({ body: { url: "cadenza://signin?code=c" } }),
+      "GET /api/v1/library": () => libPage([]),
+      "POST /api/v1/auth/app/code": () => ({ body: { url: "cadenza://signin?code=c" } }),
     });
     renderWith(<App />, services);
     const heading = await screen.findByRole("heading", { name: "Sign in the app?" });
     expect(heading.closest("main.auth")).toBeTruthy();
     expect(screen.getAllByText(location.host).length).toBeGreaterThan(0);
-    expect(f.of("POST", "/v1/auth/app/code")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/auth/app/code")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(location.pathname).toBe("/"));
-    expect(f.of("POST", "/v1/auth/app/code")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/auth/app/code")).toHaveLength(0);
   });
 });
 
@@ -92,20 +92,20 @@ describe("email verification link", () => {
   it("opens the verification page without signing in", async () => {
     history.replaceState(null, "", "/account/verify-email#token=tok1");
     expect(location.pathname).toBe("/account/verify-email");
-    const { services, f } = makeServices({ "POST /v1/auth/email/verify": () => ({ body: {} }) });
+    const { services, f } = makeServices({ "POST /api/v1/auth/email/verify": () => ({ body: {} }) });
     renderWith(<App />, services);
     expect(await screen.findByRole("heading", { name: "Email verified" })).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/email/verify")[0]!.body).toEqual({ token: "tok1" });
+    expect(f.of("POST", "/api/v1/auth/email/verify")[0]!.body).toEqual({ token: "tok1" });
   });
 });
 
 describe("first run and login", () => {
   it("asks for a new password on first run and saves it", async () => {
     const { services, f } = makeServices({
-      "GET /v1/version": () => version(true),
-      "POST /v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
-      "GET /v1/threads": () => ({ body: { threads: [] } }),
-      "GET /v1/library": () => libPage([]),
+      "GET /api/v1/version": () => version(true),
+      "POST /api/v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/library": () => libPage([]),
     });
     renderWith(<App />, services);
     expect(await screen.findByRole("heading", { name: "Set your password" })).toBeTruthy();
@@ -113,20 +113,20 @@ describe("first run and login", () => {
     fireEvent.change(screen.getByLabelText("Type it again"), { target: { value: "different" } });
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));
     expect(await screen.findByText("The two passwords are different.")).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/setup")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/auth/setup")).toHaveLength(0);
 
     fireEvent.change(screen.getByLabelText("Type it again"), { target: { value: "hunter22" } });
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));
     expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
-    const call = f.of("POST", "/v1/auth/setup")[0]!;
+    const call = f.of("POST", "/api/v1/auth/setup")[0]!;
     expect(call.body).toEqual({ password: "hunter22" });
   });
 
   it("keeps a wrong setup code in the form, then finishes with the right one", async () => {
     const { services, f } = makeServices({
-      "GET /v1/version": () => ({ body: { ...version(true).body, setup_by_email: true } }),
-      "POST /v1/auth/setup/email": () => ({ body: { attempt: "att1", expires: 1, resend_in: 30 } }),
-      "POST /v1/auth/setup": (c) =>
+      "GET /api/v1/version": () => ({ body: { ...version(true).body, setup_by_email: true } }),
+      "POST /api/v1/auth/setup/email": () => ({ body: { attempt: "att1", expires: 1, resend_in: 30 } }),
+      "POST /api/v1/auth/setup": (c) =>
         (c.body as { email_code: string }).email_code === "123456"
           ? { body: { token: "t", expires: 1 } }
           : {
@@ -146,18 +146,18 @@ describe("first run and login", () => {
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Finish setup" }));
     expect(await screen.findByRole("heading", { name: "Add a passkey" })).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/setup")).toHaveLength(2);
+    expect(f.of("POST", "/api/v1/auth/setup")).toHaveLength(2);
   });
 
   it("on a server locked to its owner's address, sets up by emailed code with the terms, without a password", async () => {
     const legal = { terms_url: "https://example.com/terms", terms_version: "2026-12" };
     const { services, f } = makeServices({
-      "GET /v1/version": () => ({ body: { ...version(true).body, setup_by_email: true, legal } }),
-      "POST /v1/auth/setup/email": () => ({ body: { attempt: "att1", expires: 1, resend_in: 30 } }),
-      "POST /v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
-      "GET /v1/me": () => ({ body: { owner_id: "o", needs_passkey: true } }),
-      "GET /v1/threads": () => ({ body: { threads: [] } }),
-      "GET /v1/library": () => libPage([]),
+      "GET /api/v1/version": () => ({ body: { ...version(true).body, setup_by_email: true, legal } }),
+      "POST /api/v1/auth/setup/email": () => ({ body: { attempt: "att1", expires: 1, resend_in: 30 } }),
+      "POST /api/v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /api/v1/me": () => ({ body: { owner_id: "o", needs_passkey: true } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/library": () => libPage([]),
     });
     renderWith(<App />, services);
     expect(await screen.findByRole("heading", { name: "Set up this server" })).toBeTruthy();
@@ -171,12 +171,12 @@ describe("first run and login", () => {
     const finish = screen.getByRole("button", { name: "Finish setup" }) as HTMLButtonElement;
     fireEvent.click(finish);
     expect(await screen.findByText("Accept the terms to finish setting up.")).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/setup")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/auth/setup")).toHaveLength(0);
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(finish);
     expect(await screen.findByRole("heading", { name: "Add a passkey" })).toBeTruthy();
     expect(screen.getByText("You're set up. You'll sign in with a code emailed to owner@example.com.")).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/setup")[0]!.body).toEqual({ attempt: "att1", email_code: "123456", accept_terms: "2026-12" });
+    expect(f.of("POST", "/api/v1/auth/setup")[0]!.body).toEqual({ attempt: "att1", email_code: "123456", accept_terms: "2026-12" });
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
   });
@@ -184,11 +184,11 @@ describe("first run and login", () => {
   it("finishes setup from the emailed link without a password, offers a passkey, and clears the link from the address", async () => {
     history.replaceState(null, "", "/setup/email#token=tok1&email=owner%40example.com");
     const { services, f } = makeServices({
-      "GET /v1/version": () => ({ body: { ...version(true).body, setup_by_email: true } }),
-      "POST /v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
-      "GET /v1/me": () => ({ body: { owner_id: "o", needs_passkey: true } }),
-      "GET /v1/threads": () => ({ body: { threads: [] } }),
-      "GET /v1/library": () => libPage([]),
+      "GET /api/v1/version": () => ({ body: { ...version(true).body, setup_by_email: true } }),
+      "POST /api/v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /api/v1/me": () => ({ body: { owner_id: "o", needs_passkey: true } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/library": () => libPage([]),
     });
     renderWith(<App />, services);
     expect(await screen.findByRole("heading", { name: "Finish setting up" })).toBeTruthy();
@@ -203,7 +203,7 @@ describe("first run and login", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Finish setup" }));
     expect(await screen.findByRole("heading", { name: "Add a passkey" })).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/setup")[0]!.body).toEqual({ email_token: "tok1" });
+    expect(f.of("POST", "/api/v1/auth/setup")[0]!.body).toEqual({ email_token: "tok1" });
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
   });
@@ -211,8 +211,8 @@ describe("first run and login", () => {
   it("keeps a refused setup link on the setup page, with the server's error", async () => {
     history.replaceState(null, "", "/setup/email#token=tok1&email=owner%40example.com");
     const { services } = makeServices({
-      "GET /v1/version": () => ({ body: { ...version(true).body, setup_by_email: true } }),
-      "POST /v1/auth/setup": () => ({
+      "GET /api/v1/version": () => ({ body: { ...version(true).body, setup_by_email: true } }),
+      "POST /api/v1/auth/setup": () => ({
         status: 401,
         body: { error: { kind: "unauthorized", message: "this link was asked for in another browser", fix: "open it there" } },
       }),
@@ -228,35 +228,35 @@ describe("first run and login", () => {
     history.replaceState(null, "", "/setup/email#token=tok1");
     const legal = { terms_url: "https://example.com/terms", terms_version: "2026-12" };
     const { services, f } = makeServices({
-      "GET /v1/version": () => ({ body: { ...version(true).body, setup_by_email: true, legal } }),
-      "POST /v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /api/v1/version": () => ({ body: { ...version(true).body, setup_by_email: true, legal } }),
+      "POST /api/v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
     });
     renderWith(<App />, services);
     expect(await screen.findByText(/a code emailed to your email address/)).toBeTruthy();
     const finish = screen.getByRole("button", { name: "Finish setup" }) as HTMLButtonElement;
     fireEvent.click(finish);
     expect(await screen.findByText("Accept the terms to finish setting up.")).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/setup")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/auth/setup")).toHaveLength(0);
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(finish);
     expect(await screen.findByRole("heading", { name: "Add a passkey" })).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/setup")[0]!.body).toEqual({ email_token: "tok1", accept_terms: "2026-12" });
+    expect(f.of("POST", "/api/v1/auth/setup")[0]!.body).toEqual({ email_token: "tok1", accept_terms: "2026-12" });
   });
 
   it("logs in, shows the server's error with its fix, then the library", async () => {
     let in_ = false;
     const { services, f } = makeServices({
-      "GET /v1/version": () => version(),
-      "GET /v1/me": () => (in_ ? { body: { owner_id: "o" } } : unauthorized),
+      "GET /api/v1/version": () => version(),
+      "GET /api/v1/me": () => (in_ ? { body: { owner_id: "o" } } : unauthorized),
       ...passwordOnly,
-      "POST /v1/auth/login": (c) => {
+      "POST /api/v1/auth/login": (c) => {
         in_ = (c.body as { password: string }).password === "right";
         return in_
           ? { body: { token: "t", expires: 1 } }
           : { status: 401, body: { error: { kind: "unauthorized", message: "Wrong password.", fix: "Check caps lock." } } };
       },
-      "GET /v1/threads": () => ({ body: { threads: [] } }),
-      "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign" })]),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout redesign" })]),
     });
     renderWith(<App />, services);
     fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "wrong" } });
@@ -267,7 +267,7 @@ describe("first run and login", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "right" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
     expect(await screen.findByText("Checkout redesign")).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/login")).toHaveLength(2);
+    expect(f.of("POST", "/api/v1/auth/login")).toHaveLength(2);
   });
 
   it("goes back to login and clears the offline copy when the session expires", async () => {
@@ -278,7 +278,7 @@ describe("first run and login", () => {
     const { services } = makeServices(
       {
         ...signedIn,
-        "GET /v1/library": () => (expired ? unauthorized : libPage([])),
+        "GET /api/v1/library": () => (expired ? unauthorized : libPage([])),
       },
       { storage },
     );
@@ -300,8 +300,8 @@ describe("first run and login", () => {
 
   it("draws the sign-in page on the shared sign-in layout", async () => {
     const { services } = makeServices({
-      "GET /v1/version": () => version(),
-      "GET /v1/me": () => unauthorized,
+      "GET /api/v1/version": () => version(),
+      "GET /api/v1/me": () => unauthorized,
       ...passwordOnly,
     });
     renderWith(<App />, services);
@@ -313,14 +313,14 @@ describe("first run and login", () => {
 describe("shell", () => {
   const routes = {
     ...signedIn,
-    "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }), libItem("t2")]),
-    "GET /v1/threads/t1": () => ({ body: { thread: thread("t1", { title: "Checkout redesign" }), posts: [], questions: [], replies: [] } }),
-    "POST /v1/threads/t1/read": () => ({ body: {} }),
-    "GET /v1/artifacts/t1/access": () => ({ body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } }),
-    "GET /v1/access": () => ({ body: { level: 2 } }),
-    "GET /v1/access-requests": () => ({ body: { requests: [] } }),
-    "GET /v1/machines": () => ({ body: { machines: [] } }),
-    "GET /v1/sessions": () => ({ body: { sessions: [] } }),
+    "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }), libItem("t2")]),
+    "GET /api/v1/threads/t1": () => ({ body: { thread: thread("t1", { title: "Checkout redesign" }), posts: [], questions: [], replies: [] } }),
+    "POST /api/v1/threads/t1/read": () => ({ body: {} }),
+    "GET /api/v1/artifacts/t1/access": () => ({ body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } }),
+    "GET /api/v1/access": () => ({ body: { level: 2 } }),
+    "GET /api/v1/access-requests": () => ({ body: { requests: [] } }),
+    "GET /api/v1/machines": () => ({ body: { machines: [] } }),
+    "GET /api/v1/sessions": () => ({ body: { sessions: [] } }),
   };
 
   it("lands on the full-page library and counts what needs you in the tab title", async () => {
@@ -366,7 +366,7 @@ describe("shell", () => {
 
   it("shows a not-found page for unknown paths", async () => {
     history.replaceState(null, "", "/nope");
-    const { services } = makeServices({ ...signedIn, "GET /v1/library": () => libPage([]) });
+    const { services } = makeServices({ ...signedIn, "GET /api/v1/library": () => libPage([]) });
     renderWith(<App />, services);
     expect(await screen.findByText("There's no page at /nope.")).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "Go to the library" }));
@@ -377,14 +377,14 @@ describe("shell", () => {
     history.replaceState(null, "", "/settings");
     const { services, f } = makeServices({
       ...signedIn,
-      "GET /v1/library": () => libPage([]),
-      "GET /v1/notifications": () => ({ body: { items: [] } }),
-      "POST /v1/auth/logout": () => ({ body: {} }),
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/notifications": () => ({ body: { items: [] } }),
+      "POST /api/v1/auth/logout": () => ({ body: {} }),
     });
     renderWith(<App />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/logout")).toHaveLength(1);
+    expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(1);
     expect(services.library.getState()).toMatchObject({ items: [], ready: false, loading: false });
     expect(services.library.getState().counts).toBeUndefined();
   });
@@ -393,23 +393,23 @@ describe("shell", () => {
     history.replaceState(null, "", "/settings");
     let phase: "a" | "b" = "a";
     const { services, f } = makeServices({
-      "GET /v1/version": () => version(),
-      "GET /v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }),
-      "GET /v1/me": () => ({ body: { owner_id: phase } }),
-      "GET /v1/library": () => libPage(phase === "a" ? [libItem("t1", { title: "Alice work" })] : [libItem("t2", { title: "Bob work" })]),
-      "GET /v1/threads": () => ({ body: { threads: [] } }),
-      "GET /v1/notifications": () => ({ body: { items: [] } }),
-      "POST /v1/auth/logout": () => {
+      "GET /api/v1/version": () => version(),
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }),
+      "GET /api/v1/me": () => ({ body: { owner_id: phase } }),
+      "GET /api/v1/library": () => libPage(phase === "a" ? [libItem("t1", { title: "Alice work" })] : [libItem("t2", { title: "Bob work" })]),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/notifications": () => ({ body: { items: [] } }),
+      "POST /api/v1/auth/logout": () => {
         phase = "b";
         return { body: {} };
       },
-      "POST /v1/auth/login": () => ({ body: { token: "t", expires: 1 } }),
+      "POST /api/v1/auth/login": () => ({ body: { token: "t", expires: 1 } }),
     });
     renderWith(<App />, services);
     // Settings is a page of its own: open the library from its back bar, before and after.
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     expect(await screen.findByText("Alice work")).toBeTruthy();
-    const before = f.of("GET", "/v1/library").length;
+    const before = f.of("GET", "/api/v1/library").length;
     history.pushState(null, "", "/settings");
     dispatchEvent(new PopStateEvent("popstate"));
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
@@ -419,23 +419,23 @@ describe("shell", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     expect(await screen.findByText("Bob work")).toBeTruthy();
     expect(screen.queryByText("Alice work")).toBeNull();
-    expect(f.of("GET", "/v1/library").length).toBeGreaterThan(before);
+    expect(f.of("GET", "/api/v1/library").length).toBeGreaterThan(before);
   });
 
   it("keeps artifact shortcuts in the reading pane while a sidebar row is focused", async () => {
     const { services, f } = makeServices({
       ...routes,
-      "GET /v1/library": () =>
+      "GET /api/v1/library": () =>
         libPage([
           libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }),
           libItem("t2", { title: "Other artifact" }),
         ]),
-      "GET /v1/threads/t1": () => ({ body: reviewView() }),
-      "GET /v1/machines": () => ({ body: { machines: [{ id: "m1", name: "vm0", created_at: 0, last_seen_at: 0, sessions: 1 }] } }),
-      "GET /v1/sessions": () => ({
+      "GET /api/v1/threads/t1": () => ({ body: reviewView() }),
+      "GET /api/v1/machines": () => ({ body: { machines: [{ id: "m1", name: "vm0", created_at: 0, last_seen_at: 0, sessions: 1 }] } }),
+      "GET /api/v1/sessions": () => ({
         body: { sessions: [{ id: "s1", machine_id: "m1", machine: "vm0", agent: "codex", repo: "x", created_at: 0, last_used_at: 0 }] },
       }),
-      "GET /v1/access-requests": () => ({
+      "GET /api/v1/access-requests": () => ({
         body: {
           requests: [
             {
@@ -451,10 +451,10 @@ describe("shell", () => {
           ],
         },
       }),
-      "POST /v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }),
-      "POST /v1/access-requests/ar_1/decide": () => ({ body: {} }),
-      "POST /v1/artifacts/t2/star": () => ({ body: {} }),
-      "POST /v1/artifacts/t1/star": () => ({ body: {} }),
+      "POST /api/v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }),
+      "POST /api/v1/access-requests/ar_1/decide": () => ({ body: {} }),
+      "POST /api/v1/artifacts/t2/star": () => ({ body: {} }),
+      "POST /api/v1/artifacts/t1/star": () => ({ body: {} }),
     });
     renderWith(<App />, services);
     fireEvent.click(await screen.findByRole("link", { name: /^Checkout redesign/ }));
@@ -465,19 +465,19 @@ describe("shell", () => {
     act(() => void fireEvent.keyDown(document.body, { key: "a" }));
     act(() => void fireEvent.keyDown(document.body, { key: "y" }));
     act(() => void fireEvent.keyDown(document.body, { key: "*" }));
-    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t2/star")).toHaveLength(1));
-    expect(f.of("POST", "/v1/artifacts/t1/star")).toHaveLength(0);
-    expect(f.of("POST", "/v1/questions/q_r/answer")).toHaveLength(0);
-    expect(f.of("POST", "/v1/access-requests/ar_1/decide")).toHaveLength(0);
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t2/star")).toHaveLength(1));
+    expect(f.of("POST", "/api/v1/artifacts/t1/star")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/questions/q_r/answer")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/access-requests/ar_1/decide")).toHaveLength(0);
   });
 
   it("uses one shared undo handler for Ctrl+Z on an artifact", async () => {
     const { services, f } = makeServices({
       ...routes,
-      "GET /v1/library": () => libPage([libItem("t1", { title: "Checkout redesign" })]),
-      "GET /v1/threads/t1": () => ({ body: reviewView() }),
-      "POST /v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }),
-      "POST /v1/replies/r_1/take-back": () => ({ body: {} }),
+      "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout redesign" })]),
+      "GET /api/v1/threads/t1": () => ({ body: reviewView() }),
+      "POST /api/v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }),
+      "POST /api/v1/replies/r_1/take-back": () => ({ body: {} }),
     });
     renderWith(<App />, services);
     fireEvent.click(await screen.findByRole("link", { name: /^Checkout redesign/ }));
@@ -485,7 +485,7 @@ describe("shell", () => {
     act(() => void fireEvent.keyDown(document.body, { key: "a" }));
     await screen.findByText("Approved. Sent to Claude Code");
     act(() => void fireEvent.keyDown(document.body, { key: "z", ctrlKey: true }));
-    await waitFor(() => expect(f.of("POST", "/v1/replies/r_1/take-back")).toHaveLength(1));
+    await waitFor(() => expect(f.of("POST", "/api/v1/replies/r_1/take-back")).toHaveLength(1));
   });
 
   it("clears private caches on logout even when the API is on another origin and logout fails", async () => {
@@ -493,9 +493,9 @@ describe("shell", () => {
     const { services } = makeServices(
       {
         ...signedIn,
-        "GET /v1/library": () => libPage([]),
-        "GET /v1/notifications": () => ({ body: { items: [] } }),
-        "POST /v1/auth/logout": () => ({ status: 500, body: { error: { kind: "internal", message: "down" } } }),
+        "GET /api/v1/library": () => libPage([]),
+        "GET /api/v1/notifications": () => ({ body: { items: [] } }),
+        "POST /api/v1/auth/logout": () => ({ status: 500, body: { error: { kind: "internal", message: "down" } } }),
       },
       { baseUrl: "https://api.example" },
     );
@@ -513,14 +513,14 @@ describe("shell", () => {
     let account: "a" | "b" = "a";
     const { services, f } = makeServices({
       ...signedIn,
-      "GET /v1/me": () => ({ body: { owner_id: account } }),
-      "GET /v1/auth/methods": () => ({ body: { passkey: true, email_link: false, password: false } }),
-      "GET /v1/library": () =>
+      "GET /api/v1/me": () => ({ body: { owner_id: account } }),
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: true, email_link: false, password: false } }),
+      "GET /api/v1/library": () =>
         libPage([libItem(account === "a" ? "tA" : "tB", { title: account === "a" ? "Alpha account" : "Beta account" })]),
-      "GET /v1/notifications": () => ({ body: { items: [] } }),
-      "POST /v1/auth/logout": () => ({ body: {} }),
-      "POST /v1/auth/passkey/start": () => ({ body: { ceremony_id: "c1", options: { challenge: "x" } } }),
-      "POST /v1/auth/passkey/finish": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /api/v1/notifications": () => ({ body: { items: [] } }),
+      "POST /api/v1/auth/logout": () => ({ body: {} }),
+      "POST /api/v1/auth/passkey/start": () => ({ body: { ceremony_id: "c1", options: { challenge: "x" } } }),
+      "POST /api/v1/auth/passkey/finish": () => ({ body: { token: "t", expires: 1 } }),
     });
     renderWith(<App />, services);
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
@@ -534,7 +534,7 @@ describe("shell", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     expect(await screen.findByRole("link", { name: /^Beta account/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /^Alpha account/ })).toBeNull();
-    expect(f.of("GET", "/v1/library").length).toBeGreaterThanOrEqual(2);
+    expect(f.of("GET", "/api/v1/library").length).toBeGreaterThanOrEqual(2);
   });
 
   it("resets account state on a 401 so the next passkey sign-in loads its own library", async () => {
@@ -543,14 +543,14 @@ describe("shell", () => {
     let expired = false;
     const { services, f } = makeServices({
       ...signedIn,
-      "GET /v1/me": () => ({ body: { owner_id: account } }),
-      "GET /v1/auth/methods": () => ({ body: { passkey: true, email_link: false, password: false } }),
-      "GET /v1/library": () =>
+      "GET /api/v1/me": () => ({ body: { owner_id: account } }),
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: true, email_link: false, password: false } }),
+      "GET /api/v1/library": () =>
         expired
           ? unauthorized
           : libPage([libItem(account === "a" ? "tA" : "tB", { title: account === "a" ? "Alpha account" : "Beta account" })]),
-      "POST /v1/auth/passkey/start": () => ({ body: { ceremony_id: "c1", options: { challenge: "x" } } }),
-      "POST /v1/auth/passkey/finish": () => ({ body: { token: "t", expires: 1 } }),
+      "POST /api/v1/auth/passkey/start": () => ({ body: { ceremony_id: "c1", options: { challenge: "x" } } }),
+      "POST /api/v1/auth/passkey/finish": () => ({ body: { token: "t", expires: 1 } }),
     });
     renderWith(<App />, services);
     expect(await screen.findByRole("link", { name: /^Alpha account/ })).toBeTruthy();
@@ -562,14 +562,14 @@ describe("shell", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Continue with a passkey" }));
     expect(await screen.findByRole("link", { name: /^Beta account/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /^Alpha account/ })).toBeNull();
-    expect(f.of("GET", "/v1/library").length).toBeGreaterThanOrEqual(2);
+    expect(f.of("GET", "/api/v1/library").length).toBeGreaterThanOrEqual(2);
   });
 
   it("opens the key list with ? and Settings with ,", async () => {
     const { services } = makeServices({
       ...signedIn,
-      "GET /v1/library": () => libPage([]),
-      "GET /v1/notifications": () => ({ body: { items: [] } }),
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/notifications": () => ({ body: { items: [] } }),
     });
     renderWith(<App />, services);
     await screen.findByRole("heading", { level: 1, name: /Library/ });

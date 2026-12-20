@@ -21,7 +21,7 @@ import (
 func claimVersion(t *testing.T, h *harness, unclaimed bool) {
 	t.Helper()
 	var v spec.Version
-	if code, _ := h.call(t, "GET", "/v1/version", "", nil, &v); code != http.StatusOK || v.SetupNeeded || v.SetupByEmail || v.OwnerUnclaimed != unclaimed {
+	if code, _ := h.call(t, "GET", "/api/v1/version", "", nil, &v); code != http.StatusOK || v.SetupNeeded || v.SetupByEmail || v.OwnerUnclaimed != unclaimed {
 		t.Fatalf("version: %d %+v", code, v)
 	}
 }
@@ -30,13 +30,13 @@ func claimVersion(t *testing.T, h *harness, unclaimed bool) {
 // the code that arrived, returning the status and body of the sign-in.
 func emailCode(t *testing.T, h *harness, browser *http.Client, email, terms string) (int, string) {
 	t.Helper()
-	code, body := post(t, browser, h.srv.URL+"/v1/auth/email", spec.EmailLinkInput{Email: email, AcceptTerms: terms})
+	code, body := post(t, browser, h.srv.URL+"/api/v1/auth/email", spec.EmailLinkInput{Email: email, AcceptTerms: terms})
 	wantCode(t, "asking for a code for "+email, http.StatusOK, code, body)
 	var s spec.EmailCodeSent
 	if err := json.Unmarshal([]byte(body), &s); err != nil {
 		t.Fatal(err)
 	}
-	return post(t, browser, h.srv.URL+"/v1/auth/email/code", spec.EmailCodeInput{Attempt: s.Attempt, Code: lastCode(t, h.SigninMail)})
+	return post(t, browser, h.srv.URL+"/api/v1/auth/email/code", spec.EmailCodeInput{Attempt: s.Attempt, Code: lastCode(t, h.SigninMail)})
 }
 
 // A Public server with CADENZA_OWNER_EMAIL needs no setup: it works from the
@@ -46,12 +46,12 @@ func emailCode(t *testing.T, h *harness, browser *http.Client, email, terms stri
 func TestOwnerAddressClaimsTheServerAtItsFirstSignIn(t *testing.T) {
 	h, browser := ownerAddressHarness(t, nil, nil)
 	claimVersion(t, h, true)
-	postWant(t, "the setup token", http.StatusForbidden, browser, h.srv.URL+"/v1/auth/setup", spec.SetupInput{SetupToken: h.Access.NewSetupToken(), Password: "correct horse battery"})
-	code, _ := h.call(t, "POST", "/v1/auth/setup", "", spec.SetupInput{Password: "correct horse battery"}, nil)
+	postWant(t, "the setup token", http.StatusForbidden, browser, h.srv.URL+"/api/v1/auth/setup", spec.SetupInput{SetupToken: h.Access.NewSetupToken(), Password: "correct horse battery"})
+	code, _ := h.call(t, "POST", "/api/v1/auth/setup", "", spec.SetupInput{Password: "correct horse battery"}, nil)
 	wantCode(t, "setup from the server's own computer", http.StatusForbidden, code, "")
-	postWant(t, "a setup email", http.StatusForbidden, browser, h.srv.URL+"/v1/auth/setup/email", spec.SetupEmailInput{Email: setupOwner})
+	postWant(t, "a setup email", http.StatusForbidden, browser, h.srv.URL+"/api/v1/auth/setup/email", spec.SetupEmailInput{Email: setupOwner})
 
-	code, body := post(t, browser, h.srv.URL+"/v1/auth/email", spec.EmailLinkInput{Email: "intruder@example.org"})
+	code, body := post(t, browser, h.srv.URL+"/api/v1/auth/email", spec.EmailLinkInput{Email: "intruder@example.org"})
 	wantCode(t, "another address", http.StatusOK, code, body)
 	if len(h.SigninMail.Sent()) != 0 {
 		t.Fatal("another address got an email")
@@ -64,7 +64,7 @@ func TestOwnerAddressClaimsTheServerAtItsFirstSignIn(t *testing.T) {
 		t.Fatalf("first sign-in: %s", body)
 	}
 	var me spec.Me
-	if code, _ := h.call(t, "GET", "/v1/me", out.Token, nil, &me); code != http.StatusOK || me.Email != setupOwner || me.Role != "owner" {
+	if code, _ := h.call(t, "GET", "/api/v1/me", out.Token, nil, &me); code != http.StatusOK || me.Email != setupOwner || me.Role != "owner" {
 		t.Fatalf("me: %d %+v", code, me)
 	}
 	claimVersion(t, h, false)
@@ -77,7 +77,7 @@ func TestOwnerAddressClaimsTheServerAtItsFirstSignIn(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &out); err != nil {
 		t.Fatal(err)
 	}
-	if code, _ := h.call(t, "GET", "/v1/me", out.Token, nil, &me); code != http.StatusOK || me.Role != "owner" {
+	if code, _ := h.call(t, "GET", "/api/v1/me", out.Token, nil, &me); code != http.StatusOK || me.Role != "owner" {
 		t.Fatalf("me after a later sign-in: %d %+v", code, me)
 	}
 }
@@ -99,11 +99,11 @@ func TestOwnerClaimNeedsTheTerms(t *testing.T) {
 	})
 	for _, email := range []string{"intruder@example.org", setupOwner} {
 		for _, accepted := range []string{"", "2026-01"} {
-			code, body := post(t, browser, h.srv.URL+"/v1/auth/email", spec.EmailLinkInput{Email: email, AcceptTerms: accepted})
+			code, body := post(t, browser, h.srv.URL+"/api/v1/auth/email", spec.EmailLinkInput{Email: email, AcceptTerms: accepted})
 			wantCode(t, email+" accepting "+accepted, http.StatusBadRequest, code, body)
 		}
 	}
-	code, body := post(t, browser, h.srv.URL+"/v1/auth/email", spec.EmailLinkInput{Email: setupOwner, AppKey: testAppKey})
+	code, body := post(t, browser, h.srv.URL+"/api/v1/auth/email", spec.EmailLinkInput{Email: setupOwner, AppKey: testAppKey})
 	if code != http.StatusBadRequest || !strings.Contains(body, "browser") {
 		t.Fatalf("the phone: %d %s", code, body)
 	}

@@ -179,7 +179,7 @@ function useSavedSources(store: SourceStore) {
 
 /** Follows each signed-in source's changes while the app is on screen, and loads the library. */
 /**
- * Asks each source its mode once (/v1/version), so the band and Settings say
+ * Asks each source its mode once (/api/v1/version), so the band and Settings say
  * "Public" on a Public server instead of guessing "Local" (UP-6).
  */
 function useSourceModes(conns: Record<string, SourceConn>): Record<string, string> {

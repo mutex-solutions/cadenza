@@ -1,6 +1,6 @@
 package library
 
-// Query is the query string of GET /v1/library: one page of the
+// Query is the query string of GET /api/v1/library: one page of the
 // owner's library, narrowed by the filter line (R91) and the search box.
 // Every field is optional; together they must all hold.
 type Query struct {

@@ -70,7 +70,8 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 		return Snapshot{}, err
 	}
 	if len(posts) == 0 {
-		return Snapshot{}, kernel.Conflict("artifact %s has no published version yet", row.ID).WithFix("publish it first")
+		return Snapshot{}, kernel.Conflict("there's nothing to share yet: this artifact only holds a question").
+			WithFix("share it once the agent shows its work in it")
 	}
 	latest := posts[0]
 	for _, p := range posts {

@@ -41,7 +41,7 @@ func tokenOnly(r *http.Request) bool {
 		return true
 	}
 	switch r.URL.Path {
-	case "/v1/auth/app/token", "/v1/version":
+	case "/api/v1/auth/app/token", "/api/v1/version":
 		return true
 	}
 	// Signed files: their URL's signature is the credential, for reading and
@@ -123,7 +123,7 @@ func (c *crossOrigin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // apiPath reports whether a path is the API or files served from disk: the
 // parts a web app on another origin calls.
 func apiPath(p string) bool {
-	return strings.HasPrefix(p, "/v1/") || strings.HasPrefix(p, diskblob.PathPrefix)
+	return strings.HasPrefix(p, "/api/v1/") || strings.HasPrefix(p, diskblob.PathPrefix)
 }
 
 // takedowns answers 451 for content a report took down, and for everything

@@ -106,7 +106,7 @@ describe("service worker", () => {
 
   it("never touches API calls or file downloads", () => {
     const { handlers } = load();
-    for (const path of ["/v1/threads", "/blob/abc"]) {
+    for (const path of ["/api/v1/threads", "/blob/abc"]) {
       const e = event({ request: { method: "GET", url: `https://cz.test${path}`, mode: "cors" } });
       handlers.fetch(e);
       expect(e.responded).toBeUndefined();

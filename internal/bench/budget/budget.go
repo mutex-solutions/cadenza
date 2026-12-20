@@ -49,7 +49,7 @@ var Actions = map[string]Latency{
 	// Admins' numbers: counts and sums over every artifact and file.
 	"usage":    ms(5, 10, 20),
 	"accounts": ms(10, 20, 40),
-	// POST /v1/uploads signs the upload and records the grant: about 1.2 ms
+	// POST /api/v1/uploads signs the upload and records the grant: about 1.2 ms
 	// since the upload proof (v0.2), so 1 ms left no room for CI noise.
 	"upload":        ms(2, 4, 10),
 	"responses-ack": ms(1, 3, 8),

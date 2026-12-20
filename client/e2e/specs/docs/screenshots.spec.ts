@@ -149,7 +149,7 @@ test("a post from a custom template", async ({ app, context }) => {
     review: true,
     example: {
       summary: "Orders now page with a cursor instead of an offset, so long lists stay fast.",
-      endpoints: { columns: ["Method", "Path", "Change"], rows: [["GET", "/v1/orders", "`offset` replaced by `cursor`"]] },
+      endpoints: { columns: ["Method", "Path", "Change"], rows: [["GET", "/api/v1/orders", "`offset` replaced by `cursor`"]] },
       breaking: { tone: "warning", text: "Clients that send `offset` get a 400 after 1 March." },
       migration: [
         { text: "Read `next_cursor` from each response", done: false },
@@ -219,7 +219,7 @@ test("Pair a machine, with a machine waiting on the network", async ({ page, con
 });
 
 test("a phone asking to connect", async ({ page, context, cadenza }) => {
-  const asked = await fetch(`${cadenza.server.url}/v1/trusted-devices/requests`, {
+  const asked = await fetch(`${cadenza.server.url}/api/v1/trusted-devices/requests`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ name: "Pixel 8" }),

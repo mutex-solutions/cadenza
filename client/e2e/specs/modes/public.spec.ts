@@ -13,7 +13,7 @@ function whoAmI(page: Page, api: string): Promise<string> {
   return page.evaluate(async (url) => {
     const res = await fetch(url, { credentials: "include" });
     return res.ok ? ((await res.json()) as { email: string }).email : `HTTP ${res.status}`;
-  }, `${api}/v1/me`);
+  }, `${api}/api/v1/me`);
 }
 
 async function freshPage(browser: Browser): Promise<[BrowserContext, Page]> {

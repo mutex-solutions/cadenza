@@ -88,11 +88,13 @@ Retries are safe (`--retry-id`). Your human is notified of questions, reviews, f
 
 ## Sessions and exit codes
 
+**Add `--json` to every command** (or set `CADENZA_OUTPUT=json`): output is then one line of JSON, errors JSON
+on stderr. Without it, output is written for people. `cadenza <command> --help` lists each command's flags.
 Your session comes from your agent's environment; if none is found, pass `--session <id>` (and `--agent-name <name>`).
 `--server <url>` picks a paired server. `cadenza logout` forgets all server pairings. Every command exits with 0 done, 1 error (stderr says the cause and the fix), 5 Cadenza unreachable (decide yourself what to do; Cadenza never decides for you).
 Error kind `outdated`: your CLI is too old; tell your human its fix.
 
 ## MCP tools
 
-Prefer MCP? `cadenza mcp` serves the same commands as tools: `post`, `ask`, `wait`, `inbox`, `reply`, `done`, `threads`, `list`, `open`, `hosts`, `share`, `templates`, `add-template`. The server's /mcp adds `upload` for agents
+Prefer MCP? `cadenza mcp` serves the same commands as tools: `post`, `ask`, `wait`, `inbox`, `reply`, `done`, `threads`, `list`, `open`, `hosts`, `share`, `templates`, `add-template`. The server's /api/mcp adds `upload` for agents
 with nothing installed: it returns signed links to put files at, then post the refs.

@@ -26,16 +26,16 @@ func TestAccessRequestWaitReturnsOnTheAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	var req spec.OpenRequestOutput
-	h.mustCall(t, "POST", "/v1/artifacts/"+show.ThreadID+"/request", askerKey, spec.OpenRequestInput{Reason: "style"}, &req)
+	h.mustCall(t, "POST", "/api/v1/artifacts/"+show.ThreadID+"/request", askerKey, spec.OpenRequestInput{Reason: "style"}, &req)
 	var now spec.OpenRequestOutput
-	h.mustCall(t, "GET", "/v1/access-requests/"+req.RequestID+"/wait?timeout=0", askerKey, nil, &now)
+	h.mustCall(t, "GET", "/api/v1/access-requests/"+req.RequestID+"/wait?timeout=0", askerKey, nil, &now)
 	if now.Status != spec.OpenWaiting {
 		t.Fatalf("timeout=0 answers at once: %+v", now)
 	}
 	got := make(chan spec.OpenRequestOutput, 1)
 	go func() {
 		var w spec.OpenRequestOutput
-		h.mustCall(t, "GET", "/v1/access-requests/"+req.RequestID+"/wait?timeout=10", askerKey, nil, &w)
+		h.mustCall(t, "GET", "/api/v1/access-requests/"+req.RequestID+"/wait?timeout=10", askerKey, nil, &w)
 		got <- w
 	}()
 	time.Sleep(100 * time.Millisecond) // let the wait start
@@ -50,7 +50,7 @@ func TestAccessRequestWaitReturnsOnTheAnswer(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the wait did not return on the answer")
 	}
-	if code, _ := h.call(t, "POST", "/v1/replies/r_missing/take-back", ownerToken, nil, nil); code != http.StatusNotFound {
+	if code, _ := h.call(t, "POST", "/api/v1/replies/r_missing/take-back", ownerToken, nil, nil); code != http.StatusNotFound {
 		t.Fatalf("taking back a missing reply: %d", code)
 	}
 }

@@ -52,11 +52,11 @@ func signupHarness(t *testing.T, terms bool, human *fakeHuman) (*harness, *testk
 func TestVersionSaysTheSignupMode(t *testing.T) {
 	h, _, _, _ := signupHarness(t, false, nil)
 	var v spec.Version
-	if code, _ := h.call(t, "GET", "/v1/version", "", nil, &v); code != http.StatusOK || v.Signup != spec.SignupOpen {
+	if code, _ := h.call(t, "GET", "/api/v1/version", "", nil, &v); code != http.StatusOK || v.Signup != spec.SignupOpen {
 		t.Fatalf("open server's version: %d %+v", code, v)
 	}
 	plain := harnessFor(t, testkit.New(t), nil)
-	if code, _ := plain.call(t, "GET", "/v1/version", "", nil, &v); code != http.StatusOK || v.Signup != spec.SignupInvite {
+	if code, _ := plain.call(t, "GET", "/api/v1/version", "", nil, &v); code != http.StatusOK || v.Signup != spec.SignupInvite {
 		t.Fatalf("default version: %d %+v", code, v)
 	}
 }
@@ -67,7 +67,7 @@ func TestVersionSaysTheSignupMode(t *testing.T) {
 func TestOpenSignupNeedsTheTerms(t *testing.T) {
 	h, e, svc, browser := signupHarness(t, true, nil)
 	e.Member(t, "mai@acme.dev", account.RoleMember)
-	email := h.srv.URL + "/v1/auth/email"
+	email := h.srv.URL + "/api/v1/auth/email"
 	for _, addr := range []string{"mai@acme.dev", "new@acme.dev"} {
 		for _, accepted := range []string{"", "2026-01"} {
 			postWant(t, addr+" accepting "+accepted, http.StatusBadRequest, browser, email, spec.EmailLinkInput{Email: addr, AcceptTerms: accepted})
@@ -84,7 +84,7 @@ func TestOpenSignupNeedsTheTerms(t *testing.T) {
 		t.Fatalf("sign-up: %s", body)
 	}
 	var me spec.Me
-	if code, _ := h.call(t, "GET", "/v1/me", out.Token, nil, &me); code != http.StatusOK || me.Email != "new@acme.dev" || me.Role != spec.RoleMember {
+	if code, _ := h.call(t, "GET", "/api/v1/me", out.Token, nil, &me); code != http.StatusOK || me.Email != "new@acme.dev" || me.Role != spec.RoleMember {
 		t.Fatalf("me: %d %+v", code, me)
 	}
 	a, err := e.Accounts.ByEmail(ctx, "new@acme.dev")
@@ -104,7 +104,7 @@ func TestOpenSignupKeepsTheChecksAndLimits(t *testing.T) {
 	statuses := func(addr string) []int {
 		h, e, _, browser := signupHarness(t, false, &fakeHuman{})
 		e.Member(t, "mai@acme.dev", account.RoleMember)
-		email := h.srv.URL + "/v1/auth/email"
+		email := h.srv.URL + "/api/v1/auth/email"
 		postWant(t, addr+" without the check", http.StatusForbidden, browser, email, spec.EmailLinkInput{Email: addr})
 		var out []int
 		for range 8 {

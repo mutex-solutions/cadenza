@@ -16,7 +16,7 @@ const device = (i: number, current = false) => ({
 describe("Signed-in devices", () => {
   it("shows this device first and folds a long list behind Show N more", async () => {
     const devices = [...Array.from({ length: 9 }, (_, i) => device(i + 1)), device(0, true)];
-    const { services } = makeServices({ "GET /v1/auth/devices": () => ({ body: { devices } }) });
+    const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
     renderWith(<DevicesPanel />, services);
     const more = await screen.findByRole("button", { name: "Show 4 more" });
     const list = screen.getByRole("list", { name: "Signed-in devices" });

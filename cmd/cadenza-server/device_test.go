@@ -38,13 +38,13 @@ func TestDeviceApprovedFromTheConsole(t *testing.T) {
 
 	phone := api{base: srv.URL}
 	var v spec.Version
-	phone.call(t, "GET", "/v1/version", nil, &v)
+	phone.call(t, "GET", "/api/v1/version", nil, &v)
 	if v.Mode != spec.ModeLocal {
 		t.Fatalf("mode %q", v.Mode)
 	}
-	phone.call(t, "POST", "/v1/auth/setup", spec.SetupInput{Password: "correct horse battery"}, nil)
+	phone.call(t, "POST", "/api/v1/auth/setup", spec.SetupInput{Password: "correct horse battery"}, nil)
 	var req spec.DeviceRequestOutput
-	phone.call(t, "POST", "/v1/trusted-devices/requests", spec.DeviceRequestInput{Name: "Pixel 9"}, &req)
+	phone.call(t, "POST", "/api/v1/trusted-devices/requests", spec.DeviceRequestInput{Name: "Pixel 9"}, &req)
 
 	if err := runDevice(cfg, []string{"approve"}, io.Discard); err == nil || !strings.Contains(err.Error(), "usage") {
 		t.Fatalf("approve without a code: %v", err)
@@ -56,13 +56,13 @@ func TestDeviceApprovedFromTheConsole(t *testing.T) {
 		t.Fatal(err)
 	}
 	var poll spec.DevicePollOutput
-	res := phone.call(t, "POST", "/v1/trusted-devices/requests/"+req.RequestID+"/poll", spec.DevicePollInput{Secret: req.Secret}, &poll)
+	res := phone.call(t, "POST", "/api/v1/trusted-devices/requests/"+req.RequestID+"/poll", spec.DevicePollInput{Secret: req.Secret}, &poll)
 	session := sessionCookie(res.Cookies())
 	if poll.Status != spec.DeviceApproved || session == nil || session.Value != poll.Token {
 		t.Fatalf("poll: %+v cookies %v", poll, res.Cookies())
 	}
 	phone.cookie = session
-	phone.call(t, "GET", "/v1/me", nil, nil)
+	phone.call(t, "GET", "/api/v1/me", nil, nil)
 	if err := runDevice(cfg, []string{"deny", req.Code}, io.Discard); err == nil {
 		t.Fatal("denying an approved code must fail")
 	}

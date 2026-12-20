@@ -71,7 +71,7 @@ export async function publishUpload(
   retryId: string,
   fetchFn: typeof fetch = globalThis.fetch,
 ): Promise<Published> {
-  const res = await fetchFn(`${client.baseUrl}/v1/artifacts/uploads`, {
+  const res = await fetchFn(`${client.baseUrl}/api/v1/artifacts/uploads`, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json", ...client.authHeaders() },
     body: JSON.stringify({

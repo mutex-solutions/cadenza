@@ -1,5 +1,5 @@
 /**
- * What a server can do, read from /v1/version (v0.2.7): open sign-up,
+ * What a server can do, read from /api/v1/version (v0.2.7): open sign-up,
  * sign-in methods, push, share hosts and Add a source on its web app. An
  * older server leaves the fields out; each reads as the v0.2.6 behaviour.
  */
@@ -37,7 +37,7 @@ function shareHostsOf(v: unknown): boolean | null {
   return Array.isArray(v) ? true : bool(v);
 }
 
-/** capabilitiesOf reads /v1/version's answer, whatever its age. */
+/** capabilitiesOf reads /api/v1/version's answer, whatever its age. */
 export function capabilitiesOf(version: unknown): Capabilities {
   const v = (typeof version === "object" && version !== null ? version : {}) as Record<string, unknown>;
   const legal = (typeof v.legal === "object" && v.legal !== null ? v.legal : {}) as Record<string, unknown>;

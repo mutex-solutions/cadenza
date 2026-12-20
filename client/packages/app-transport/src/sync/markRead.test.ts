@@ -11,9 +11,9 @@ installSyncTestClock();
 describe("markRead", () => {
   it("clears unread at once and tells the server", async () => {
     const f = fakeFetch({
-      "GET /v1/threads": () => ({ body: { threads: [thread("t1", 1, { unread: true })] } }),
-      "GET /v1/threads/t1": () => ({ body: { ...threadView("t1", 1), thread: thread("t1", 1, { unread: true }) } }),
-      "POST /v1/threads/t1/read": () => ({ body: {} }),
+      "GET /api/v1/threads": () => ({ body: { threads: [thread("t1", 1, { unread: true })] } }),
+      "GET /api/v1/threads/t1": () => ({ body: { ...threadView("t1", 1), thread: thread("t1", 1, { unread: true }) } }),
+      "POST /api/v1/threads/t1/read": () => ({ body: {} }),
     });
     const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: null });
     await sync.refreshInbox();
@@ -22,7 +22,7 @@ describe("markRead", () => {
     expect(sync.getState().inbox[0]!.unread).toBe(false);
     expect(sync.getState().threads.t1!.thread.unread).toBe(false);
     await p;
-    const call = f.calls.find((c) => c.url === "/v1/threads/t1/read")!;
+    const call = f.calls.find((c) => c.url === "/api/v1/threads/t1/read")!;
     expect(call.method).toBe("POST");
     expect(call.body).toBeUndefined();
   });

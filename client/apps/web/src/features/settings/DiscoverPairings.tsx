@@ -7,7 +7,7 @@ import { useServices } from "../../app/services.tsx";
 /** How often the dialog asks for machines waiting on this server. */
 const PENDING_POLL_MS = 2000;
 
-/** The server lists at most this many waiting machines (GET /v1/discover/pending). */
+/** The server lists at most this many waiting machines (GET /api/v1/discover/pending). */
 const PENDING_LIST_MAX = 50;
 
 function pairingLabel(p: PendingPairing): string {

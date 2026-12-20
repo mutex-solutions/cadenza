@@ -46,7 +46,7 @@ export function watchPage(doc: Document, open: (url: string) => Stream): Stream 
   const box = doc.getElementById("cz-view");
   const copy = box?.dataset.copy;
   if (!box || !copy) return null;
-  const stream = open("/v1/events/stream");
+  const stream = open("/api/v1/events/stream");
   stream.addEventListener("change", (e) => {
     let ev: { kind?: string; ref?: string };
     try {

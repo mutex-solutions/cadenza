@@ -4,7 +4,7 @@ import type { Version } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { useMe } from "../accounts/AccountSettings.tsx";
 
-/** Which personal Settings sections apply here, from /v1/version and your role (the shared visibleSettings rule). */
+/** Which personal Settings sections apply here, from /api/v1/version and your role (the shared visibleSettings rule). */
 interface WebSettingsShow {
   signin: boolean;
   passkeys: boolean;

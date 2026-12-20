@@ -19,8 +19,8 @@ afterEach(() => {
 describe("sign-in page", () => {
   it("offers Connect this browser in Local mode, next to the passkey", async () => {
     const { services } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: { passkey: true, email_link: false, password: false } }),
-      "GET /v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "local" } }),
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: true, email_link: false, password: false } }),
+      "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "local" } }),
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
     expect(await screen.findByRole("button", { name: "Connect this browser" })).toBeTruthy();
@@ -28,23 +28,23 @@ describe("sign-in page", () => {
 
   it("connects a browser on the network with a code when the server has no sign-in methods (S-12)", async () => {
     const { services, f } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: false } }),
-      "GET /v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "local" } }),
-      "POST /v1/trusted-devices/requests": () => ({ body: { request_id: "d1", code: "482 193", secret: "s", expires: 0 } }),
-      "POST /v1/trusted-devices/requests/d1/poll": () => ({ body: { status: "approved", token: "t", device_id: "dev1" } }),
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: false } }),
+      "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "local" } }),
+      "POST /api/v1/trusted-devices/requests": () => ({ body: { request_id: "d1", code: "482 193", secret: "s", expires: 0 } }),
+      "POST /api/v1/trusted-devices/requests/d1/poll": () => ({ body: { status: "approved", token: "t", device_id: "dev1" } }),
     });
     const done = vi.fn();
     renderWith(<SigninPage onDone={done} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Connect this browser" }));
     await waitFor(() => expect(done).toHaveBeenCalled());
-    expect(f.of("POST", "/v1/trusted-devices/requests")[0]?.body).toMatchObject({ name: expect.any(String) });
+    expect(f.of("POST", "/api/v1/trusted-devices/requests")[0]?.body).toMatchObject({ name: expect.any(String) });
   });
 
   it("says Sign in or create an account when sign-up is open, and asks everyone for the terms", async () => {
     const legal = { terms_url: "https://example.com/terms", terms_version: "2026-12" };
     const { services } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: methods }),
-      "GET /v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, signup: "open", legal } }),
+      "GET /api/v1/auth/methods": () => ({ body: methods }),
+      "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, signup: "open", legal } }),
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
     expect(await screen.findByRole("heading", { name: "Sign in or create an account" })).toBeTruthy();
@@ -52,7 +52,7 @@ describe("sign-in page", () => {
   });
 
   it("offers passkey first, then SSO, then the email link", async () => {
-    const { services } = makeServices({ "GET /v1/auth/methods": () => ({ body: methods }) });
+    const { services } = makeServices({ "GET /api/v1/auth/methods": () => ({ body: methods }) });
     renderWith(<SigninPage onDone={() => {}} />, services);
     const buttons = await screen.findAllByRole("button");
     expect(buttons.map((b) => b.textContent)).toEqual([
@@ -68,30 +68,30 @@ describe("sign-in page", () => {
     const pk = stubPasskeys({ id: "cred-1" });
     const onDone = vi.fn();
     const { services, f } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: methods }),
-      "POST /v1/auth/passkey/start": () => ({ body: { ceremony_id: "c1", options: { challenge: "abc" } } }),
-      "POST /v1/auth/passkey/finish": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /api/v1/auth/methods": () => ({ body: methods }),
+      "POST /api/v1/auth/passkey/start": () => ({ body: { ceremony_id: "c1", options: { challenge: "abc" } } }),
+      "POST /api/v1/auth/passkey/finish": () => ({ body: { token: "t", expires: 1 } }),
     });
     renderWith(<SigninPage onDone={onDone} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Continue with a passkey" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(pk.parsed).toEqual([{ challenge: "abc" }]);
-    expect(f.of("POST", "/v1/auth/passkey/finish")[0]!.body).toEqual({ ceremony_id: "c1", response: { id: "cred-1" } });
+    expect(f.of("POST", "/api/v1/auth/passkey/finish")[0]!.body).toEqual({ ceremony_id: "c1", response: { id: "cred-1" } });
   });
 
   it("checks the address, then asks for the emailed code and signs in with it", async () => {
     const onDone = vi.fn();
     const { services, f } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: methods }),
-      "POST /v1/auth/email": () => ({ body: sent }),
-      "POST /v1/auth/email/code": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /api/v1/auth/methods": () => ({ body: methods }),
+      "POST /api/v1/auth/email": () => ({ body: sent }),
+      "POST /api/v1/auth/email/code": () => ({ body: { token: "t", expires: 1 } }),
     });
     renderWith(<SigninPage onDone={onDone} />, services);
     const box = await screen.findByLabelText("Email");
     fireEvent.change(box, { target: { value: "nope" } });
     fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
     expect(await screen.findByText("Enter an email like you@acme.dev")).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/email")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/auth/email")).toHaveLength(0);
     fireEvent.change(box, { target: { value: "you@acme.dev" } });
     fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
     expect(await screen.findByText("Enter the code we sent to you@acme.dev.")).toBeTruthy();
@@ -103,12 +103,12 @@ describe("sign-in page", () => {
     expect(signIn.disabled).toBe(false);
     fireEvent.click(signIn);
     expect(await screen.findByText("Enter the 6-digit code from the email.")).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/email/code")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/auth/email/code")).toHaveLength(0);
     fireEvent.change(code, { target: { value: "123 456" } });
     expect(code.value).toBe("123456");
     fireEvent.click(signIn);
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(f.of("POST", "/v1/auth/email/code")[0]!.body).toEqual({ attempt: "att1", code: "123456" });
+    expect(f.of("POST", "/api/v1/auth/email/code")[0]!.body).toEqual({ attempt: "att1", code: "123456" });
   });
 
   it("asks for the terms before emailing a code while the owner is unclaimed, and sends the version accepted", async () => {
@@ -117,9 +117,9 @@ describe("sign-in page", () => {
       body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, owner_unclaimed, legal },
     });
     const { services, f } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: methods }),
-      "GET /v1/version": version(true),
-      "POST /v1/auth/email": () => ({ body: sent }),
+      "GET /api/v1/auth/methods": () => ({ body: methods }),
+      "GET /api/v1/version": version(true),
+      "POST /api/v1/auth/email": () => ({ body: sent }),
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
     const terms = (await screen.findByRole("checkbox", { name: /terms of service/ })) as HTMLInputElement;
@@ -127,16 +127,16 @@ describe("sign-in page", () => {
     const send = screen.getByRole("button", { name: "Email me a sign-in code" }) as HTMLButtonElement;
     fireEvent.click(send);
     expect(await screen.findByText("Accept the terms to set up this server.")).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/email")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/auth/email")).toHaveLength(0);
     fireEvent.click(terms);
     fireEvent.click(send);
     await screen.findByLabelText("Code");
-    expect(f.of("POST", "/v1/auth/email")[0]!.body).toEqual({ email: "owner@example.com", accept_terms: "2026-12" });
+    expect(f.of("POST", "/api/v1/auth/email")[0]!.body).toEqual({ email: "owner@example.com", accept_terms: "2026-12" });
 
     // Once the server has an owner, there is nothing to accept.
-    const owned = makeServices({ "GET /v1/auth/methods": () => ({ body: methods }), "GET /v1/version": version(false) });
+    const owned = makeServices({ "GET /api/v1/auth/methods": () => ({ body: methods }), "GET /api/v1/version": version(false) });
     renderWith(<SigninPage onDone={() => {}} />, owned.services);
-    await waitFor(() => expect(owned.f.of("GET", "/v1/version").length).toBeGreaterThan(0));
+    await waitFor(() => expect(owned.f.of("GET", "/api/v1/version").length).toBeGreaterThan(0));
     expect(screen.queryAllByRole("checkbox", { name: /terms of service/ })).toHaveLength(0);
   });
 
@@ -154,9 +154,9 @@ describe("sign-in page", () => {
       remove: vi.fn(),
     });
     const { services, f } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: methods }),
-      "GET /v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "k" } }),
-      "POST /v1/auth/email": () => ({ body: sent }),
+      "GET /api/v1/auth/methods": () => ({ body: methods }),
+      "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "k" } }),
+      "POST /api/v1/auth/email": () => ({ body: sent }),
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
@@ -167,10 +167,10 @@ describe("sign-in page", () => {
     expect(opts.theme).toBe("light");
     fireEvent.click(ask);
     expect(await screen.findByRole("button", { name: "Checking…" })).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/email")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/auth/email")).toHaveLength(0);
     act(() => pass("tok-1"));
     expect(await screen.findByText("Enter the code we sent to you@acme.dev.")).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/email")[0]!.body).toEqual({ email: "you@acme.dev", turnstile: "tok-1" });
+    expect(f.of("POST", "/api/v1/auth/email")[0]!.body).toEqual({ email: "you@acme.dev", turnstile: "tok-1" });
     expect(reset).toHaveBeenCalledWith("w1");
   });
 
@@ -185,9 +185,9 @@ describe("sign-in page", () => {
       remove: vi.fn(),
     });
     const { services, f } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: methods }),
-      "GET /v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "k" } }),
-      "POST /v1/auth/email": () => ({ body: sent }),
+      "GET /api/v1/auth/methods": () => ({ body: methods }),
+      "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "k" } }),
+      "POST /api/v1/auth/email": () => ({ body: sent }),
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
@@ -204,7 +204,7 @@ describe("sign-in page", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     act(() => void (o.callback as (t: string) => void)("tok-9"));
     fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
-    await waitFor(() => expect(f.of("POST", "/v1/auth/email")[0]?.body).toEqual({ email: "you@acme.dev", turnstile: "tok-9" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/auth/email")[0]?.body).toEqual({ email: "you@acme.dev", turnstile: "tok-9" }));
   });
 
   it("waits for a fresh check before Resend, but not before the code", async () => {
@@ -218,9 +218,9 @@ describe("sign-in page", () => {
       remove: vi.fn(),
     });
     const { services, f } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: methods }),
-      "GET /v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "k" } }),
-      "POST /v1/auth/email": () => ({ body: { ...sent, resend_in: 0 } }),
+      "GET /api/v1/auth/methods": () => ({ body: methods }),
+      "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "k" } }),
+      "POST /api/v1/auth/email": () => ({ body: { ...sent, resend_in: 0 } }),
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
@@ -233,10 +233,10 @@ describe("sign-in page", () => {
     expect((screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(resend);
     expect(await screen.findByRole("button", { name: "Checking…" })).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/email")).toHaveLength(1);
+    expect(f.of("POST", "/api/v1/auth/email")).toHaveLength(1);
     act(() => pass("tok-2"));
-    await waitFor(() => expect(f.of("POST", "/v1/auth/email")).toHaveLength(2));
-    expect(f.of("POST", "/v1/auth/email")[1]!.body).toEqual({ email: "you@acme.dev", turnstile: "tok-2" });
+    await waitFor(() => expect(f.of("POST", "/api/v1/auth/email")).toHaveLength(2));
+    expect(f.of("POST", "/api/v1/auth/email")[1]!.body).toEqual({ email: "you@acme.dev", turnstile: "tok-2" });
   });
 
   it("offers Resend after its countdown, and another address", async () => {
@@ -244,8 +244,8 @@ describe("sign-in page", () => {
     try {
       let n = 0;
       const { services, f } = makeServices({
-        "GET /v1/auth/methods": () => ({ body: methods }),
-        "POST /v1/auth/email": () => ({ body: { ...sent, attempt: `att${++n}`, resend_in: 2 } }),
+        "GET /api/v1/auth/methods": () => ({ body: methods }),
+        "POST /api/v1/auth/email": () => ({ body: { ...sent, attempt: `att${++n}`, resend_in: 2 } }),
       });
       renderWith(<SigninPage onDone={() => {}} />, services);
       fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
@@ -255,7 +255,7 @@ describe("sign-in page", () => {
       await act(() => vi.advanceTimersByTimeAsync(2000));
       fireEvent.click(await screen.findByRole("button", { name: "Resend" }));
       expect(await screen.findByText("Resend in 2s")).toBeTruthy();
-      expect(f.of("POST", "/v1/auth/email")).toHaveLength(2);
+      expect(f.of("POST", "/api/v1/auth/email")).toHaveLength(2);
       fireEvent.click(screen.getByRole("button", { name: "Use a different email" }));
       expect(screen.getByLabelText("Email")).toBeTruthy();
     } finally {
@@ -265,7 +265,7 @@ describe("sign-in page", () => {
 
   it("says nothing about emailed codes when the server can't email, and says where to sign in when nothing else is offered", async () => {
     const { services } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: false } }),
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: false } }),
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
     expect(await screen.findByRole("button", { name: "Connect this browser" })).toBeTruthy();
@@ -276,13 +276,13 @@ describe("sign-in page", () => {
   it("goes to the provider for SSO, and SSO only hides the rest", async () => {
     const go = vi.fn();
     const { services, f } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: { ...methods, sso_only: true } }),
-      "POST /v1/auth/sso/start": () => ({ body: { url: "https://id.acme.dev/auth?x" } }),
+      "GET /api/v1/auth/methods": () => ({ body: { ...methods, sso_only: true } }),
+      "POST /api/v1/auth/sso/start": () => ({ body: { url: "https://id.acme.dev/auth?x" } }),
     });
     renderWith(<SigninPage onDone={() => {}} go={go} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Continue with Acme SSO" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("https://id.acme.dev/auth?x"));
-    expect(f.of("POST", "/v1/auth/sso/start")[0]!.body).toEqual({ return: "/signin" });
+    expect(f.of("POST", "/api/v1/auth/sso/start")[0]!.body).toEqual({ return: "/signin" });
     expect(screen.queryByRole("button", { name: "Continue with a passkey" })).toBeNull();
     expect(screen.queryByLabelText("Email")).toBeNull();
   });
@@ -291,13 +291,13 @@ describe("sign-in page", () => {
     history.replaceState(null, "", "/signin?app_challenge=ch&app_redirect=cadenza%3A%2F%2Fsignin");
     const go = vi.fn();
     const { services, f } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: { ...methods, sso_only: true } }),
-      "POST /v1/auth/sso/start": () => ({ body: { url: "https://id.acme.dev/auth?x" } }),
+      "GET /api/v1/auth/methods": () => ({ body: { ...methods, sso_only: true } }),
+      "POST /api/v1/auth/sso/start": () => ({ body: { url: "https://id.acme.dev/auth?x" } }),
     });
     renderWith(<SigninPage onDone={() => {}} go={go} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Continue with Acme SSO" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("https://id.acme.dev/auth?x"));
-    expect(f.of("POST", "/v1/auth/sso/start")[0]!.body).toEqual({
+    expect(f.of("POST", "/api/v1/auth/sso/start")[0]!.body).toEqual({
       return: "/signin?app_challenge=ch&app_redirect=cadenza%3A%2F%2Fsignin",
     });
   });
@@ -307,9 +307,9 @@ describe("sign-in page", () => {
     const go = vi.fn();
     const onDone = vi.fn();
     const { services, f } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: { ...methods, password: true } }),
-      "POST /v1/auth/login": () => ({ body: { token: "t" } }),
-      "POST /v1/auth/sso/start": () => ({ body: { url: "https://id.acme.dev/auth?x" } }),
+      "GET /api/v1/auth/methods": () => ({ body: { ...methods, password: true } }),
+      "POST /api/v1/auth/login": () => ({ body: { token: "t" } }),
+      "POST /api/v1/auth/sso/start": () => ({ body: { url: "https://id.acme.dev/auth?x" } }),
     });
     const { unmount } = renderWith(<SigninPage onDone={onDone} go={go} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Sign in with a password" }));
@@ -322,7 +322,7 @@ describe("sign-in page", () => {
     renderWith(<SigninPage onDone={onDone} go={go} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Continue with Acme SSO" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("https://id.acme.dev/auth?x"));
-    expect(f.of("POST", "/v1/auth/sso/start")[0]!.body).toEqual({ return: "/account/verify-email" });
+    expect(f.of("POST", "/api/v1/auth/sso/start")[0]!.body).toEqual({ return: "/account/verify-email" });
   });
 
   it.each([
@@ -339,8 +339,8 @@ describe("sign-in page", () => {
     const go = vi.fn();
     const onDone = vi.fn();
     const { services } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: { ...methods, password: true } }),
-      "POST /v1/auth/login": () => ({ body: { token: "t" } }),
+      "GET /api/v1/auth/methods": () => ({ body: { ...methods, password: true } }),
+      "POST /api/v1/auth/login": () => ({ body: { token: "t" } }),
     });
     const { unmount } = renderWith(<SigninPage onDone={onDone} go={go} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Sign in with a password" }));
@@ -353,7 +353,7 @@ describe("sign-in page", () => {
 
   it("shows the reason an SSO sign-in failed", async () => {
     history.replaceState(null, "", "/signin?error=the+sign-in+answer+was+not+for+this+attempt");
-    const { services } = makeServices({ "GET /v1/auth/methods": () => ({ body: methods }) });
+    const { services } = makeServices({ "GET /api/v1/auth/methods": () => ({ body: methods }) });
     renderWith(<SigninPage onDone={() => {}} />, services);
     expect(await screen.findByText("the sign-in answer was not for this attempt")).toBeTruthy();
   });
@@ -363,9 +363,9 @@ describe("sign-in page", () => {
     const go = vi.fn();
     const onDone = vi.fn();
     const { services, f } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: { ...methods, password: true } }),
-      "POST /v1/auth/login": () => ({ body: { token: "t" } }),
-      "POST /v1/auth/app/code": () => ({ body: { url: "cadenza://signin?code=k" } }),
+      "GET /api/v1/auth/methods": () => ({ body: { ...methods, password: true } }),
+      "POST /api/v1/auth/login": () => ({ body: { token: "t" } }),
+      "POST /api/v1/auth/app/code": () => ({ body: { url: "cadenza://signin?code=k" } }),
     });
     renderWith(<SigninPage onDone={onDone} go={go} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Sign in with a password" }));
@@ -373,18 +373,18 @@ describe("sign-in page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
     expect(await screen.findByRole("heading", { name: "Sign in the app?" })).toBeTruthy();
     expect(screen.getByText(location.host)).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/app/code")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/auth/app/code")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Sign in the app" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("cadenza://signin?code=k"));
-    expect(f.of("POST", "/v1/auth/app/code")[0]!.body).toEqual({ challenge: "ch", redirect: "cadenza://signin" });
+    expect(f.of("POST", "/api/v1/auth/app/code")[0]!.body).toEqual({ challenge: "ch", redirect: "cadenza://signin" });
     expect(onDone).not.toHaveBeenCalled();
   });
 
   it("signs in with a recovery code", async () => {
     const onDone = vi.fn();
     const { services } = makeServices({
-      "GET /v1/auth/methods": () => ({ body: methods }),
-      "POST /v1/auth/recovery": () => ({ body: { token: "t", needs_passkey: true } }),
+      "GET /api/v1/auth/methods": () => ({ body: methods }),
+      "POST /api/v1/auth/recovery": () => ({ body: { token: "t", needs_passkey: true } }),
     });
     renderWith(<SigninPage onDone={onDone} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Use a recovery code" }));
@@ -398,17 +398,17 @@ describe("email link page", () => {
   it("uses the token from the fragment once and drops it from the address", async () => {
     history.replaceState(null, "", "/signin/email#token=tok1");
     const onDone = vi.fn();
-    const { services, f } = makeServices({ "POST /v1/auth/email/finish": () => ({ body: { token: "t" } }) });
+    const { services, f } = makeServices({ "POST /api/v1/auth/email/finish": () => ({ body: { token: "t" } }) });
     renderWith(<EmailLinkPage onDone={onDone} />, services);
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-    expect(f.of("POST", "/v1/auth/email/finish")[0]!.body).toEqual({ token: "tok1" });
+    expect(f.of("POST", "/api/v1/auth/email/finish")[0]!.body).toEqual({ token: "tok1" });
     expect(location.hash).toBe("");
   });
 
   it("explains a link that doesn't work", async () => {
     history.replaceState(null, "", "/signin/email#token=old");
     const { services } = makeServices({
-      "POST /v1/auth/email/finish": () => ({
+      "POST /api/v1/auth/email/finish": () => ({
         status: 401,
         body: { error: { kind: "unauthorized", message: "this sign-in was started in another browser" } },
       }),
@@ -421,8 +421,8 @@ describe("email link page", () => {
   it("carries a return path from the email request through the emailed link", async () => {
     history.replaceState(null, "", "/signin?return=%2Faccount%2Fverify-email");
     const first = makeServices({
-      "GET /v1/auth/methods": () => ({ body: methods }),
-      "POST /v1/auth/email": () => ({ body: sent }),
+      "GET /api/v1/auth/methods": () => ({ body: methods }),
+      "POST /api/v1/auth/email": () => ({ body: sent }),
     });
     const { unmount } = renderWith(<SigninPage onDone={() => {}} />, first.services);
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
@@ -433,7 +433,7 @@ describe("email link page", () => {
     history.replaceState(null, "", "/signin/email#token=tok1");
     const go = vi.fn();
     const onDone = vi.fn();
-    const second = makeServices({ "POST /v1/auth/email/finish": () => ({ body: { token: "t" } }) });
+    const second = makeServices({ "POST /api/v1/auth/email/finish": () => ({ body: { token: "t" } }) });
     renderWith(<EmailLinkPage onDone={onDone} go={go} />, second.services);
     await waitFor(() => expect(go).toHaveBeenCalledWith("/account/verify-email"));
     expect(onDone).not.toHaveBeenCalled();
@@ -442,7 +442,7 @@ describe("email link page", () => {
   it("offers to request a new link when an invite link opens in another browser", async () => {
     history.replaceState(null, "", "/signin/email#token=old&invite=cz_in_abc");
     const { services } = makeServices({
-      "POST /v1/auth/email/finish": () => ({
+      "POST /api/v1/auth/email/finish": () => ({
         status: 401,
         body: { error: { kind: "unauthorized", message: "this sign-in was started in another browser" } },
       }),
@@ -457,10 +457,10 @@ describe("email link page", () => {
 describe("email verification page", () => {
   it("uses the token from the fragment once and drops it from the address", async () => {
     history.replaceState(null, "", "/account/verify-email#token=tok1");
-    const { services, f } = makeServices({ "POST /v1/auth/email/verify": () => ({ body: {} }) });
+    const { services, f } = makeServices({ "POST /api/v1/auth/email/verify": () => ({ body: {} }) });
     renderWith(<VerifyEmailPage />, services);
     expect(await screen.findByRole("heading", { name: "Email verified" })).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/email/verify")[0]!.body).toEqual({ token: "tok1" });
+    expect(f.of("POST", "/api/v1/auth/email/verify")[0]!.body).toEqual({ token: "tok1" });
     expect(location.hash).toBe("");
     expect(screen.getByRole("link", { name: "Open Cadenza" })).toBeTruthy();
   });
@@ -468,7 +468,7 @@ describe("email verification page", () => {
   it("explains a verification link that doesn't work", async () => {
     history.replaceState(null, "", "/account/verify-email#token=old");
     const { services } = makeServices({
-      "POST /v1/auth/email/verify": () => ({
+      "POST /api/v1/auth/email/verify": () => ({
         status: 401,
         body: { error: { kind: "unauthorized", message: "this verification link expired" } },
       }),
@@ -481,11 +481,11 @@ describe("email verification page", () => {
   it("asks a signed-out browser to sign in to the account being verified, keeping the token and return path", async () => {
     history.replaceState(null, "", "/account/verify-email#token=tok1");
     const { services } = makeServices({
-      "POST /v1/auth/email/verify": () => ({
+      "POST /api/v1/auth/email/verify": () => ({
         status: 401,
         body: { error: { kind: "unauthorized", message: "no credentials", fix: "sign in" } },
       }),
-      "GET /v1/me": () => ({
+      "GET /api/v1/me": () => ({
         status: 401,
         body: { error: { kind: "unauthorized", message: "whatever the server says" } },
       }),
@@ -501,10 +501,10 @@ describe("email verification page", () => {
   it("uses a token kept in sessionStorage after returning from sign-in, once", async () => {
     sessionStorage.setItem("cadenza.verifyEmailToken", "tok9");
     history.replaceState(null, "", "/account/verify-email");
-    const { services, f } = makeServices({ "POST /v1/auth/email/verify": () => ({ body: {} }) });
+    const { services, f } = makeServices({ "POST /api/v1/auth/email/verify": () => ({ body: {} }) });
     renderWith(<VerifyEmailPage />, services);
     expect(await screen.findByRole("heading", { name: "Email verified" })).toBeTruthy();
-    expect(f.of("POST", "/v1/auth/email/verify")[0]!.body).toEqual({ token: "tok9" });
+    expect(f.of("POST", "/api/v1/auth/email/verify")[0]!.body).toEqual({ token: "tok9" });
     expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBeNull();
   });
 
@@ -512,11 +512,11 @@ describe("email verification page", () => {
     history.replaceState(null, "", "/account/verify-email#token=tok1");
     const go = vi.fn();
     const { services, f } = makeServices({
-      "POST /v1/auth/email/verify": () => ({
+      "POST /api/v1/auth/email/verify": () => ({
         status: 403,
         body: { error: { kind: "forbidden", message: "this verification link is for another account" } },
       }),
-      "POST /v1/auth/logout": () => ({ body: {} }),
+      "POST /api/v1/auth/logout": () => ({ body: {} }),
     });
     renderWith(<VerifyEmailPage go={go} />, services);
     expect(await screen.findByText("This verification link is for another account.")).toBeTruthy();
@@ -524,7 +524,7 @@ describe("email verification page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign out and continue" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("/signin?return=%2Faccount%2Fverify-email"));
     expect(sessionStorage.getItem("cadenza.verifyEmailToken")).toBe("tok1");
-    expect(f.of("POST", "/v1/auth/logout")).toHaveLength(1);
+    expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(1);
   });
 });
 

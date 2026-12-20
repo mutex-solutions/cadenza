@@ -67,7 +67,7 @@ var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "s
 type Endpoint struct {
 	Name    string // stable id, e.g. "post"; also the MCP tool name for agent calls
 	Method  string
-	Path    string // Go 1.22 ServeMux pattern without the method, e.g. "/v1/questions/{id}/wait"
+	Path    string // Go 1.22 ServeMux pattern without the method, e.g. "/api/v1/questions/{id}/wait"
 	Auth    Auth
 	Guard   Guard
 	Summary string // one line, shown in help, MCP and cadenza.md
@@ -103,7 +103,7 @@ type ErrorBody struct {
 	RetryAfter int `json:"retry_after,omitempty"`
 }
 
-// Version is returned by GET /v1/version.
+// Version is returned by GET /api/v1/version.
 type Version struct {
 	Server        string `json:"server"`
 	API           int    `json:"api"`

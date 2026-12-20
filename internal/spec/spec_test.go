@@ -25,8 +25,8 @@ func TestEndpointsAreWellFormed(t *testing.T) {
 		if !methods[e.Method] {
 			t.Errorf("%s: bad method %q", e.Name, e.Method)
 		}
-		if !strings.HasPrefix(e.Path, "/v1/") {
-			t.Errorf("%s: path %q must start with /v1/", e.Name, e.Path)
+		if !strings.HasPrefix(e.Path, "/api/v1/") {
+			t.Errorf("%s: path %q must start with /api/v1/", e.Name, e.Path)
 		}
 		route := e.Method + " " + e.Path
 		if routes[route] {
@@ -166,7 +166,7 @@ func TestWireTypesRoundTrip(t *testing.T) {
 }
 
 func TestLookup(t *testing.T) {
-	if e, ok := Lookup("post"); !ok || e.Path != "/v1/posts" {
+	if e, ok := Lookup("post"); !ok || e.Path != "/api/v1/posts" {
 		t.Fatal("Lookup(post) failed")
 	}
 	if _, ok := Lookup("nope"); ok {

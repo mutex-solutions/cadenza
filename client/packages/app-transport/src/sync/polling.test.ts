@@ -18,18 +18,18 @@ describe("SyncEngine polling", () => {
       { events: [ev(502, "thread.created", "t2")], last: 502 },
     ];
     const f = fakeFetch({
-      "GET /v1/threads": () => ({ body: { threads: [thread("t1", 1)] } }),
-      "GET /v1/events": () => ({ body: responses.shift() ?? { events: [], last: 502 } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [thread("t1", 1)] } }),
+      "GET /api/v1/events": () => ({ body: responses.shift() ?? { events: [], last: 502 } }),
     });
     const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: null, pollMs: 1000 });
     await sync.start();
     await flush(10);
-    const eventCalls = () => f.calls.filter((c) => c.url.startsWith("/v1/events")).map((c) => c.url);
-    expect(eventCalls()).toEqual(["/v1/events?after=0", "/v1/events?after=500"]);
+    const eventCalls = () => f.calls.filter((c) => c.url.startsWith("/api/v1/events")).map((c) => c.url);
+    expect(eventCalls()).toEqual(["/api/v1/events?after=0", "/api/v1/events?after=500"]);
     expect(sync.getState().cursor).toBe(501);
     expect(sync.getState().connection).toBe("polling");
     await flush(1000);
-    expect(eventCalls().at(-1)).toBe("/v1/events?after=501");
+    expect(eventCalls().at(-1)).toBe("/api/v1/events?after=501");
     expect(sync.getState().cursor).toBe(502);
     sync.stop();
   });
@@ -41,8 +41,8 @@ describe("SyncEngine polling", () => {
     ];
     const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor: 3 } });
     const f = fakeFetch({
-      "GET /v1/threads": () => ({ body: { threads: [] } }),
-      "GET /v1/events": () => ({ body: responses.shift() ?? { events: [], last: 900 } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/events": () => ({ body: responses.shift() ?? { events: [], last: 900 } }),
     });
     const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null, pollMs: 1000 });
     await sync.start();
@@ -56,8 +56,8 @@ describe("SyncEngine polling", () => {
   it("keeps the saved copy and backs off while offline", async () => {
     let down = true;
     const f = fakeFetch({
-      "GET /v1/threads": () => ({ body: { threads: [] } }),
-      "GET /v1/events": () => ({ body: { events: [], last: 1 } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
     });
     const fetchFn = (async (i: RequestInfo | URL, init?: RequestInit) => {
       if (down) throw new TypeError("offline");
@@ -80,8 +80,8 @@ describe("SyncEngine polling", () => {
 
   it("waits the default 5 s between polls when pollMs is passed as undefined", async () => {
     const f = fakeFetch({
-      "GET /v1/threads": () => ({ body: { threads: [] } }),
-      "GET /v1/events": () => ({ body: { events: [], last: 3 } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/events": () => ({ body: { events: [], last: 3 } }),
     });
     const sync = new SyncEngine({
       client: createClient({ fetch: f.fetch }),
@@ -91,7 +91,7 @@ describe("SyncEngine polling", () => {
     });
     await sync.start();
     await flush(10);
-    const polls = () => f.calls.filter((c) => c.url.startsWith("/v1/events")).length;
+    const polls = () => f.calls.filter((c) => c.url.startsWith("/api/v1/events")).length;
     expect(polls()).toBe(1);
     await flush(4900);
     expect(polls()).toBe(1);
@@ -123,7 +123,7 @@ describe("SyncEngine polling", () => {
   });
 
   it("stops polling when not logged in", async () => {
-    const f = fakeFetch({ "GET /v1/events": () => ({ status: 401, body: { error: { kind: "unauthorized", message: "log in" } } }) });
+    const f = fakeFetch({ "GET /api/v1/events": () => ({ status: 401, body: { error: { kind: "unauthorized", message: "log in" } } }) });
     const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: null, pollMs: 1000 });
     await sync.start();
     await flush(10);

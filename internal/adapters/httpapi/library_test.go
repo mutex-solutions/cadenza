@@ -18,7 +18,7 @@ func libraryHarness(t *testing.T) (h *harness, owner, agent string, made []strin
 	h.upload(t, agent, page, []byte("page"))
 	for _, title := range []string{"Fix checkout", "Login page", "Billing export"} {
 		var out spec.ShowOutput
-		h.mustCall(t, "POST", "/v1/posts", agent, spec.ShowInput{Title: title, NewThread: true, RetryID: title,
+		h.mustCall(t, "POST", "/api/v1/posts", agent, spec.ShowInput{Title: title, NewThread: true, RetryID: title,
 			Attachments: []spec.Attachment{{File: &page}}}, &out)
 		made = append(made, out.ThreadID)
 	}
@@ -29,11 +29,11 @@ func libraryHarness(t *testing.T) (h *harness, owner, agent string, made []strin
 func TestLibraryPagesOverHTTP(t *testing.T) {
 	h, owner, _, _ := libraryHarness(t)
 	var first, rest spec.LibraryPage
-	h.mustCall(t, "GET", "/v1/library?limit=2", owner, nil, &first)
+	h.mustCall(t, "GET", "/api/v1/library?limit=2", owner, nil, &first)
 	if len(first.Items) != 2 || first.Next == "" || first.Counts == nil || first.Counts.Total != 3 {
 		t.Fatalf("first page %+v", first)
 	}
-	h.mustCall(t, "GET", "/v1/library?limit=2&cursor="+first.Next, owner, nil, &rest)
+	h.mustCall(t, "GET", "/api/v1/library?limit=2&cursor="+first.Next, owner, nil, &rest)
 	if len(rest.Items) != 1 || rest.Next != "" || rest.Counts != nil {
 		t.Fatalf("second page %+v", rest)
 	}
@@ -42,14 +42,14 @@ func TestLibraryPagesOverHTTP(t *testing.T) {
 // The query string reaches the service, and stars round-trip.
 func TestLibraryFiltersAndStarsOverHTTP(t *testing.T) {
 	h, owner, _, made := libraryHarness(t)
-	h.mustCall(t, "POST", "/v1/artifacts/"+made[0]+"/star", owner, nil, nil)
+	h.mustCall(t, "POST", "/api/v1/artifacts/"+made[0]+"/star", owner, nil, nil)
 	var starred spec.LibraryPage
-	h.mustCall(t, "GET", "/v1/library?star=1&q=checkout&who=agents&archived=true", owner, nil, &starred)
+	h.mustCall(t, "GET", "/api/v1/library?star=1&q=checkout&who=agents&archived=true", owner, nil, &starred)
 	if len(starred.Items) != 1 || starred.Items[0].ID != made[0] || !starred.Items[0].Starred || starred.Counts.Matching != 1 {
 		t.Fatalf("starred search %+v", starred)
 	}
-	h.mustCall(t, "DELETE", "/v1/artifacts/"+made[0]+"/star", owner, nil, nil)
-	h.mustCall(t, "GET", "/v1/library?star=true", owner, nil, &starred)
+	h.mustCall(t, "DELETE", "/api/v1/artifacts/"+made[0]+"/star", owner, nil, nil)
+	h.mustCall(t, "GET", "/api/v1/library?star=true", owner, nil, &starred)
 	if len(starred.Items) != 0 {
 		t.Fatalf("still starred %+v", starred.Items)
 	}
@@ -60,14 +60,14 @@ func TestLibraryFiltersAndStarsOverHTTP(t *testing.T) {
 func TestLibraryRefusalsOverHTTP(t *testing.T) {
 	h, owner, agent, made := libraryHarness(t)
 	for _, q := range []string{"limit=x", "need=maybe", "who=mine", "also=secret", "cursor=%25%25"} {
-		if code, e := h.call(t, "GET", "/v1/library?"+q, owner, nil, nil); code != http.StatusBadRequest || e.Kind != "invalid" {
+		if code, e := h.call(t, "GET", "/api/v1/library?"+q, owner, nil, nil); code != http.StatusBadRequest || e.Kind != "invalid" {
 			t.Errorf("%s: %d %+v", q, code, e)
 		}
 	}
-	if code, _ := h.call(t, "POST", "/v1/artifacts/t_missing/star", owner, nil, nil); code != http.StatusNotFound {
+	if code, _ := h.call(t, "POST", "/api/v1/artifacts/t_missing/star", owner, nil, nil); code != http.StatusNotFound {
 		t.Errorf("starring a missing artifact: %d", code)
 	}
-	for _, c := range [][2]string{{"GET", "/v1/library"}, {"POST", "/v1/artifacts/" + made[0] + "/star"}} {
+	for _, c := range [][2]string{{"GET", "/api/v1/library"}, {"POST", "/api/v1/artifacts/" + made[0] + "/star"}} {
 		if code, _ := h.call(t, c[0], c[1], agent, nil, nil); code != http.StatusForbidden && code != http.StatusUnauthorized {
 			t.Errorf("an agent calling %s %s got %d", c[0], c[1], code)
 		}
@@ -78,9 +78,9 @@ func TestLibraryRefusalsOverHTTP(t *testing.T) {
 // change nothing.
 func TestLibraryAnonymousOverHTTP(t *testing.T) {
 	h, owner, _, made := libraryHarness(t)
-	calls := [][2]string{{"GET", "/v1/library"}, {"GET", "/v1/library?q=checkout&star=1"},
-		{"POST", "/v1/artifacts/" + made[0] + "/star"}, {"DELETE", "/v1/artifacts/" + made[0] + "/star"},
-		{"POST", "/v1/artifacts/t_missing/star"}}
+	calls := [][2]string{{"GET", "/api/v1/library"}, {"GET", "/api/v1/library?q=checkout&star=1"},
+		{"POST", "/api/v1/artifacts/" + made[0] + "/star"}, {"DELETE", "/api/v1/artifacts/" + made[0] + "/star"},
+		{"POST", "/api/v1/artifacts/t_missing/star"}}
 	for _, token := range []string{"", "not-a-token", owner + "x"} {
 		for _, c := range calls {
 			if code, e := h.call(t, c[0], c[1], token, nil, nil); code != http.StatusUnauthorized || e.Kind != "unauthorized" {
@@ -89,7 +89,7 @@ func TestLibraryAnonymousOverHTTP(t *testing.T) {
 		}
 	}
 	var page spec.LibraryPage
-	h.mustCall(t, "GET", "/v1/library?star=1", owner, nil, &page)
+	h.mustCall(t, "GET", "/api/v1/library?star=1", owner, nil, &page)
 	if len(page.Items) != 0 || page.Counts.Starred != 0 {
 		t.Fatalf("an anonymous star stuck: %+v", page)
 	}
@@ -101,28 +101,28 @@ func TestLibraryNeedsYouAndReadableFromPermissions(t *testing.T) {
 	h, owner, _, made := libraryHarness(t)
 	other, _ := h.Session(t, h.Machine(t, "vm-04"), "s2")
 	var req spec.OpenRequestOutput
-	h.mustCall(t, "POST", "/v1/artifacts/"+made[0]+"/request", other, spec.OpenRequestInput{Reason: "to compare"}, &req)
+	h.mustCall(t, "POST", "/api/v1/artifacts/"+made[0]+"/request", other, spec.OpenRequestInput{Reason: "to compare"}, &req)
 	if req.RequestID == "" {
 		t.Fatalf("request %+v", req)
 	}
 	var need spec.LibraryPage
-	h.mustCall(t, "GET", "/v1/library?need=1", owner, nil, &need)
+	h.mustCall(t, "GET", "/api/v1/library?need=1", owner, nil, &need)
 	if len(need.Items) != 1 || need.Items[0].ID != made[0] || !need.Items[0].NeedsYou || need.Counts.NeedsYou != 1 {
 		t.Fatalf("needs you %+v", need)
 	}
 	var readable spec.LibraryPage
-	h.mustCall(t, "GET", "/v1/library?also=readable", owner, nil, &readable)
+	h.mustCall(t, "GET", "/api/v1/library?also=readable", owner, nil, &readable)
 	if len(readable.Items) != 0 {
 		t.Fatalf("readable before a grant %+v", readable.Items)
 	}
 	if code := decide(t, h, owner, req.RequestID, spec.DecisionAllowSession); code >= 300 {
 		t.Fatalf("allow: %d", code)
 	}
-	h.mustCall(t, "GET", "/v1/library?need=1", owner, nil, &need)
+	h.mustCall(t, "GET", "/api/v1/library?need=1", owner, nil, &need)
 	if len(need.Items) != 0 || need.Counts.NeedsYou != 0 {
 		t.Fatalf("still needs you %+v", need)
 	}
-	h.mustCall(t, "GET", "/v1/library?also=readable", owner, nil, &readable)
+	h.mustCall(t, "GET", "/api/v1/library?also=readable", owner, nil, &readable)
 	if len(readable.Items) != 1 || readable.Items[0].ID != made[0] {
 		t.Fatalf("readable %+v", readable.Items)
 	}

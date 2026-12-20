@@ -16,8 +16,8 @@ func TestBrowserCantUseTheAppsCodePath(t *testing.T) {
 	h, _, human := humanHarness(t)
 	for _, header := range []string{"Origin", "Sec-Fetch-Mode"} {
 		for path, body := range map[string]any{
-			"/v1/auth/email":     spec.EmailLinkInput{Email: codeOwner, AppKey: testAppKey},
-			"/v1/auth/app/token": spec.AppTokenInput{Grant: spec.GrantEmailCode, Attempt: "a", Code: "123456", AppKey: testAppKey},
+			"/api/v1/auth/email":     spec.EmailLinkInput{Email: codeOwner, AppKey: testAppKey},
+			"/api/v1/auth/app/token": spec.AppTokenInput{Grant: spec.GrantEmailCode, Attempt: "a", Code: "123456", AppKey: testAppKey},
 		} {
 			raw, _ := json.Marshal(body)
 			req, _ := http.NewRequest("POST", h.srv.URL+path, bytes.NewReader(raw))

@@ -43,10 +43,10 @@ func (s *system) call(token, method, path string, in, out any) int {
 func (s *system) pair(name string) string {
 	s.t.Helper()
 	var start spec.PairStartOutput
-	s.api("POST", "/v1/pair", spec.PairStartInput{Hostname: name}, &start)
-	s.api("POST", "/v1/pair/approve", spec.PairApproveInput{Code: start.Code, Name: name}, nil)
+	s.api("POST", "/api/v1/pair", spec.PairStartInput{Hostname: name}, &start)
+	s.api("POST", "/api/v1/pair/approve", spec.PairApproveInput{Code: start.Code, Name: name}, nil)
 	var poll spec.PairPollOutput
-	s.api("POST", "/v1/pair/"+start.PairID+"/poll", spec.PairPollInput{Secret: start.Secret}, &poll)
+	s.api("POST", "/api/v1/pair/"+start.PairID+"/poll", spec.PairPollInput{Secret: start.Secret}, &poll)
 	return poll.MachineKey
 }
 
@@ -60,7 +60,7 @@ func (s *system) session(machineKey, external string) string {
 func (s *system) sessionWithID(machineKey, external string) (key, id string) {
 	s.t.Helper()
 	var out spec.SessionKeyOutput
-	if code := s.call(machineKey, "POST", "/v1/sessions", spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: external}, &out); code != 200 {
+	if code := s.call(machineKey, "POST", "/api/v1/sessions", spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: external}, &out); code != 200 {
 		s.t.Fatalf("session key: %d", code)
 	}
 	return out.SessionKey, out.SessionID
@@ -72,7 +72,7 @@ func (s *system) postFile(key, title string, data []byte) (thread, sha string) {
 	ref := s.uploadAs(key, "page.html", data)
 	var out spec.ShowOutput
 	in := spec.ShowInput{Title: title, NewThread: true, RetryID: title, Attachments: []spec.Attachment{{File: &ref}}}
-	if code := s.call(key, "POST", "/v1/posts", in, &out); code != http.StatusCreated {
+	if code := s.call(key, "POST", "/api/v1/posts", in, &out); code != http.StatusCreated {
 		s.t.Fatalf("post: %d", code)
 	}
 	return out.ThreadID, ref.SHA256
@@ -84,7 +84,7 @@ func (s *system) uploadAs(key, name string, data []byte) media.FileRef {
 	sum := sha256.Sum256(data)
 	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: media.TypeHTML, Name: name}
 	var up spec.UploadResponse
-	s.call(key, "POST", "/v1/uploads", spec.UploadRequest{Files: []media.FileRef{ref}}, &up)
+	s.call(key, "POST", "/api/v1/uploads", spec.UploadRequest{Files: []media.FileRef{ref}}, &up)
 	for _, u := range up.Uploads {
 		req, _ := http.NewRequest(u.Method, u.URL, bytes.NewReader(data))
 		for k, v := range u.Headers {
@@ -103,7 +103,7 @@ func (s *system) uploadAs(key, name string, data []byte) media.FileRef {
 // a refusal is the expected one.
 func (s *system) canRead(key, id string) bool {
 	s.t.Helper()
-	switch code := s.call(key, "GET", "/v1/artifacts/"+id, nil, nil); code {
+	switch code := s.call(key, "GET", "/api/v1/artifacts/"+id, nil, nil); code {
 	case http.StatusOK:
 		return true
 	case http.StatusForbidden, http.StatusNotFound:
@@ -116,7 +116,7 @@ func (s *system) canRead(key, id string) bool {
 
 func (s *system) setLevel(level int) {
 	s.t.Helper()
-	s.api("POST", "/v1/access/level", spec.AccessLevelInput{Level: level}, nil)
+	s.api("POST", "/api/v1/access/level", spec.AccessLevelInput{Level: level}, nil)
 }
 
 // Row 1 of the build: what agents can read at each level, Hidden, grants
@@ -131,7 +131,7 @@ func TestAccessLevelsEndToEnd(t *testing.T) {
 	if !s.canRead(a2, thread) || s.canRead(b, thread) {
 		t.Fatal("level 2: the same machine reads, another machine doesn't")
 	}
-	if s.call(b, "GET", "/v1/files/"+file, nil, nil) != http.StatusNotFound || s.call(a2, "GET", "/v1/files/"+file, nil, nil) != 200 {
+	if s.call(b, "GET", "/api/v1/files/"+file, nil, nil) != http.StatusNotFound || s.call(a2, "GET", "/api/v1/files/"+file, nil, nil) != 200 {
 		t.Fatal("level 2: file links only for those who can read the thread")
 	}
 
@@ -140,20 +140,20 @@ func TestAccessLevelsEndToEnd(t *testing.T) {
 	if !s.canRead(a1, thread) || s.canRead(a2, thread) {
 		t.Fatal("level 1: another session on the same machine must not read it")
 	}
-	if s.call(a2, "GET", "/v1/files/"+file, nil, nil) != http.StatusNotFound {
+	if s.call(a2, "GET", "/api/v1/files/"+file, nil, nil) != http.StatusNotFound {
 		t.Fatal("level 1: no file link outside the level")
 	}
 
 	// A grant survives narrowing and widening the level.
 	var g spec.GrantOutput
-	s.api("POST", "/v1/grants", spec.GrantInput{ArtifactID: thread, Scope: spec.ScopeMachine, SubjectID: machineOf(t, s, "macbook")}, &g)
+	s.api("POST", "/api/v1/grants", spec.GrantInput{ArtifactID: thread, Scope: spec.ScopeMachine, SubjectID: machineOf(t, s, "macbook")}, &g)
 	for _, l := range []int{spec.LevelOwnWork, spec.LevelAllAgents, spec.LevelSameMachine, spec.LevelOwnWork} {
 		s.setLevel(l)
 		if !s.canRead(b, thread) {
 			t.Fatalf("level %d: the grant must keep working", l)
 		}
 	}
-	s.api("DELETE", "/v1/grants/"+g.GrantID, nil, nil)
+	s.api("DELETE", "/api/v1/grants/"+g.GrantID, nil, nil)
 	if s.canRead(b, thread) {
 		t.Fatal("a removed grant stops reads at once")
 	}
@@ -166,24 +166,24 @@ func TestHiddenEndToEnd(t *testing.T) {
 	a1 := s.session(vm0, "vm0-a")
 	a2, a2ID := s.sessionWithID(vm0, "vm0-b")
 	thread, file := s.postFile(a1, "Secret", []byte("<p>secret"))
-	s.api("POST", "/v1/artifacts/"+thread+"/access", spec.ArtifactAccessInput{Rule: spec.RuleFollow, Hidden: true}, nil)
+	s.api("POST", "/api/v1/artifacts/"+thread+"/access", spec.ArtifactAccessInput{Rule: spec.RuleFollow, Hidden: true}, nil)
 	for l := spec.LevelOwnWork; l <= spec.LevelEverything; l++ {
 		s.setLevel(l)
-		if s.call(a2, "GET", "/v1/artifacts/"+thread, nil, nil) != http.StatusNotFound ||
-			s.call(a2, "GET", "/v1/files/"+file, nil, nil) != http.StatusNotFound ||
-			s.call(a2, "POST", "/v1/artifacts/"+thread+"/request", spec.OpenRequestInput{}, nil) != http.StatusNotFound {
+		if s.call(a2, "GET", "/api/v1/artifacts/"+thread, nil, nil) != http.StatusNotFound ||
+			s.call(a2, "GET", "/api/v1/files/"+file, nil, nil) != http.StatusNotFound ||
+			s.call(a2, "POST", "/api/v1/artifacts/"+thread+"/request", spec.OpenRequestInput{}, nil) != http.StatusNotFound {
 			t.Fatalf("level %d: a hidden artifact must look missing", l)
 		}
 		var list spec.ArtifactList
-		s.call(a2, "GET", "/v1/artifacts", nil, &list)
+		s.call(a2, "GET", "/api/v1/artifacts", nil, &list)
 		for _, e := range list.Artifacts {
 			if e.ID == thread {
 				t.Fatalf("level %d: hidden artifacts are never listed", l)
 			}
 		}
 	}
-	s.api("POST", "/v1/grants", spec.GrantInput{ArtifactID: thread, Scope: spec.ScopeSession, SubjectID: a2ID}, nil)
-	if !s.canRead(a2, thread) || s.call(a2, "GET", "/v1/files/"+file, nil, nil) != 200 {
+	s.api("POST", "/api/v1/grants", spec.GrantInput{ArtifactID: thread, Scope: spec.ScopeSession, SubjectID: a2ID}, nil)
+	if !s.canRead(a2, thread) || s.call(a2, "GET", "/api/v1/files/"+file, nil, nil) != 200 {
 		t.Fatal("a grant opens a hidden artifact")
 	}
 }
@@ -208,7 +208,7 @@ func TestOwnerCanvasEndToEnd(t *testing.T) {
 func machineOf(t *testing.T, s *system, name string) string {
 	t.Helper()
 	var ms spec.MachineList
-	s.api("GET", "/v1/machines", nil, &ms)
+	s.api("GET", "/api/v1/machines", nil, &ms)
 	for _, m := range ms.Machines {
 		if m.Name == name {
 			return m.ID

@@ -53,7 +53,7 @@ var EnvVars = []EnvVar{
 			"`local` refuses to start with a public address."},
 	{Name: "CADENZA_WEB_SOURCES", Shown: "`on` in Local mode, `off` in Public mode", Mode: InAnyMode, Group: GroupServer,
 		About: "`on` or `off`. Whether this server's own web app offers Add a source, to show other Cadenza servers next to this one " +
-			"(`web_sources` in `/v1/version`). Other apps, and other servers' web apps, can add this server either way."},
+			"(`web_sources` in `/api/v1/version`). Other apps, and other servers' web apps, can add this server either way."},
 	{Name: "CADENZA_DISCOVERY", Shown: "`on` in Local mode, `off` in Public mode", Mode: InAnyMode, Group: GroupServer,
 		About: "`on` or `off`. Answers the apps' probes on the local network and announces the server's name, mode, private LAN address, " +
 			"id and version on UDP multicast `239.255.77.77:53320`. Never content, secrets or pairing codes. Follows the mode the server started in."},
@@ -135,7 +135,7 @@ var EnvVars = []EnvVar{
 		About: "`invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that " +
 			"asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms " +
 			"then when the server has them. The answer to asking for a code is the same whether or not the address has an account. " +
-			"Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/v1/version`. " +
+			"Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/api/v1/version`. " +
 			"Requires `CADENZA_SMTP_URL`. Local mode ignores it."},
 	{Name: "CADENZA_INVITES_PER_DAY", Default: "0", Shown: "`0`: 20", Mode: InPublicMode, Group: GroupAccounts,
 		About: "How many account invites each admin may send a day."},

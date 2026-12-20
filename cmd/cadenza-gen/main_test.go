@@ -19,7 +19,7 @@ func TestTypeScriptCoversTheSpec(t *testing.T) {
 		"thread_id?: string;",
 		"data?: unknown;",
 		"headers: Record<string, string>;",
-		`"post": { method: "POST", path: "/v1/posts", auth: "session"`,
+		`"post": { method: "POST", path: "/api/v1/posts", auth: "session"`,
 		`"post": { input: ShowInput; output: ShowOutput };`,
 		`"logout": { input: void; output: void };`,
 		`"library": LibraryQuery;`,

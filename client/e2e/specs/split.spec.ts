@@ -144,11 +144,11 @@ test("adds a passkey for the web app's host, then signs out", async () => {
 test("signs in with the passkey; a new artifact arrives over the event stream", async () => {
   let polls = 0;
   page.on("request", (r) => {
-    if (new URL(r.url()).pathname === "/v1/events") polls++;
+    if (new URL(r.url()).pathname === "/api/v1/events") polls++;
   });
   const streamed = page.waitForResponse(
     (r) =>
-      r.url().startsWith(`${stack.api}/v1/events/stream`) &&
+      r.url().startsWith(`${stack.api}/api/v1/events/stream`) &&
       r.status() === 200 &&
       (r.headers()["content-type"] ?? "").startsWith("text/event-stream"),
   );
@@ -199,7 +199,7 @@ test("uploads a file and downloads it from the API host", async () => {
 
 test("signs out; the API no longer knows the browser", async () => {
   await signOut();
-  const me = await page.evaluate(async (url) => (await fetch(`${url}/v1/me`, { credentials: "include" })).status, stack.api);
+  const me = await page.evaluate(async (url) => (await fetch(`${url}/api/v1/me`, { credentials: "include" })).status, stack.api);
   expect(me).toBe(401);
 });
 
@@ -225,8 +225,8 @@ test("the API answers no other origin of the same site", async ({ page: other })
         () => 0,
       );
     return [
-      await status(fetch(`${url}/v1/version`, { credentials: "include" })),
-      await status(fetch(`${url}/v1/auth/logout`, { method: "POST", credentials: "include" })),
+      await status(fetch(`${url}/api/v1/version`, { credentials: "include" })),
+      await status(fetch(`${url}/api/v1/auth/logout`, { method: "POST", credentials: "include" })),
     ];
   }, stack.api);
   expect(statuses).toEqual([0, 0]); // the browser blocks both: no CORS headers for that origin

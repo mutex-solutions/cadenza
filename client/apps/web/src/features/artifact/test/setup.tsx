@@ -48,13 +48,13 @@ export function openArtifact(
 ) {
   let current = view;
   const made = makeServices({
-    "GET /v1/threads/t1": () => ({ body: current }),
-    "POST /v1/threads/t1/read": () => ({ body: {} }),
-    "GET /v1/artifacts/t1/access": () => ({ body: opts.access ?? access() }),
-    "GET /v1/access": () => ({ body: { level: 2 } }),
-    "GET /v1/access-requests": () => ({ body: { requests: opts.requests ?? [] } }),
-    "GET /v1/machines": () => ({ body: machines }),
-    "GET /v1/sessions": () => ({ body: sessions }),
+    "GET /api/v1/threads/t1": () => ({ body: current }),
+    "POST /api/v1/threads/t1/read": () => ({ body: {} }),
+    "GET /api/v1/artifacts/t1/access": () => ({ body: opts.access ?? access() }),
+    "GET /api/v1/access": () => ({ body: { level: 2 } }),
+    "GET /api/v1/access-requests": () => ({ body: { requests: opts.requests ?? [] } }),
+    "GET /api/v1/machines": () => ({ body: machines }),
+    "GET /api/v1/sessions": () => ({ body: sessions }),
     ...routes,
   });
   renderWith(

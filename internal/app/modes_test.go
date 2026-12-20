@@ -73,7 +73,7 @@ func TestPublicURLDeployModeIsConsistent(t *testing.T) {
 func checkPublicVersion(t *testing.T, srv *httptest.Server) {
 	t.Helper()
 	var v spec.Version
-	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/v1/version", public: true})
+	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/api/v1/version", public: true})
 	if code != http.StatusOK || json.Unmarshal(body, &v) != nil || v.Mode != spec.ModePublic {
 		t.Fatalf("public version: %d %s (%+v)", code, body, v)
 	}
@@ -82,7 +82,7 @@ func checkPublicVersion(t *testing.T, srv *httptest.Server) {
 func setupPublicOwner(t *testing.T, srv *httptest.Server) string {
 	t.Helper()
 	setupBody := []byte(`{"password":"correct horse battery"}`)
-	code, body := modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/auth/setup", body: setupBody})
+	code, body := modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/auth/setup", body: setupBody})
 	var login spec.LoginOutput
 	if code >= 300 || json.Unmarshal(body, &login) != nil || login.Token == "" {
 		t.Fatalf("setup: %d %s", code, body)
@@ -93,7 +93,7 @@ func setupPublicOwner(t *testing.T, srv *httptest.Server) string {
 func checkPublicMe(t *testing.T, srv *httptest.Server, token string) {
 	t.Helper()
 	var me spec.Me
-	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/v1/me", bearer: token, public: true})
+	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/api/v1/me", bearer: token, public: true})
 	if code != http.StatusOK || json.Unmarshal(body, &me) != nil || me.Mode != spec.ModePublic {
 		t.Fatalf("me: %d %s (mode %q)", code, body, me.Mode)
 	}
@@ -102,7 +102,7 @@ func checkPublicMe(t *testing.T, srv *httptest.Server, token string) {
 func checkPublicServerMode(t *testing.T, srv *httptest.Server, token string) {
 	t.Helper()
 	var mode spec.ServerMode
-	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/v1/server/mode", bearer: token, public: true})
+	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/api/v1/server/mode", bearer: token, public: true})
 	if code != http.StatusOK || json.Unmarshal(body, &mode) != nil || mode.Mode != spec.ModePublic || mode.Locked {
 		t.Fatalf("server mode: %d %s (%+v)", code, body, mode)
 	}
@@ -136,12 +136,12 @@ func TestUpgradedPrivateURLHonoursStoredPublicMode(t *testing.T) {
 
 	checkPublicVersion(t, srv)
 	var methods spec.SigninMethods
-	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/v1/auth/methods", public: true})
+	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/api/v1/auth/methods", public: true})
 	if code != http.StatusOK || json.Unmarshal(body, &methods) != nil || !methods.Password {
 		t.Fatalf("methods from a remote browser: %d %s (%+v)", code, body, methods)
 	}
 	loginBody := []byte(`{"password":"correct horse battery"}`)
-	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/auth/login", body: loginBody, public: true})
+	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/auth/login", body: loginBody, public: true})
 	var login spec.LoginOutput
 	if code != http.StatusOK || json.Unmarshal(body, &login) != nil || login.Token == "" {
 		t.Fatalf("password login from a remote browser: %d %s", code, body)
@@ -214,7 +214,7 @@ func TestRuntimeModeSwitchBothDirections(t *testing.T) {
 	if code, body := remoteLogin(t, srv); code != http.StatusOK {
 		t.Fatalf("Public remote login after switching back: %d %s", code, body)
 	}
-	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/trusted-devices/requests",
+	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/trusted-devices/requests",
 		body: []byte(`{"name":"tablet"}`), lan: true})
 	if code != http.StatusForbidden {
 		t.Fatalf("device request in Public mode must be refused: %d %s", code, body)
@@ -224,7 +224,7 @@ func TestRuntimeModeSwitchBothDirections(t *testing.T) {
 func expectMethodsPassword(t *testing.T, srv *httptest.Server, want bool) {
 	t.Helper()
 	var m spec.SigninMethods
-	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/v1/auth/methods", lan: true})
+	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/api/v1/auth/methods", lan: true})
 	if code != http.StatusOK || json.Unmarshal(body, &m) != nil || m.Password != want {
 		t.Fatalf("methods password = %v, want %v (%d %s)", m.Password, want, code, body)
 	}
@@ -233,14 +233,14 @@ func expectMethodsPassword(t *testing.T, srv *httptest.Server, want bool) {
 func remoteLogin(t *testing.T, srv *httptest.Server) (int, []byte) {
 	t.Helper()
 	body := []byte(`{"password":"correct horse battery"}`)
-	return modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/auth/login", body: body, lan: true})
+	return modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/auth/login", body: body, lan: true})
 }
 
 func setServerMode(t *testing.T, srv *httptest.Server, token, mode string) {
 	t.Helper()
 	body, _ := json.Marshal(spec.ServerModeInput{Mode: mode})
 	var out spec.ServerMode
-	code, raw := modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/server/mode", bearer: token, body: body})
+	code, raw := modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/server/mode", bearer: token, body: body})
 	if code != http.StatusOK || json.Unmarshal(raw, &out) != nil || out.Mode != mode {
 		t.Fatalf("set mode %s: %d %s", mode, code, raw)
 	}
@@ -249,7 +249,7 @@ func setServerMode(t *testing.T, srv *httptest.Server, token, mode string) {
 func expectMode(t *testing.T, srv *httptest.Server, want string) {
 	t.Helper()
 	var v spec.Version
-	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/v1/version", lan: true})
+	code, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/api/v1/version", lan: true})
 	if code != http.StatusOK || json.Unmarshal(body, &v) != nil || v.Mode != want {
 		t.Fatalf("version mode = %q, want %q (%d %s)", v.Mode, want, code, body)
 	}
@@ -267,19 +267,19 @@ func readConsoleKey(t *testing.T, dataDir string) string {
 // deviceSignIn asks from a LAN device and has the server console approve it.
 func deviceSignIn(t *testing.T, srv *httptest.Server, consoleKey string) {
 	t.Helper()
-	code, body := modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/trusted-devices/requests",
+	code, body := modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/trusted-devices/requests",
 		body: []byte(`{"name":"LAN browser"}`), lan: true})
 	var req spec.DeviceRequestOutput
 	if code != http.StatusCreated || json.Unmarshal(body, &req) != nil || req.Code == "" {
 		t.Fatalf("device request in Local mode: %d %s", code, body)
 	}
 	approve, _ := json.Marshal(spec.DeviceCodeInput{Code: req.Code})
-	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/trusted-devices/approve", bearer: consoleKey, body: approve})
+	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/trusted-devices/approve", bearer: consoleKey, body: approve})
 	if code != http.StatusOK {
 		t.Fatalf("console approve: %d %s", code, body)
 	}
 	poll, _ := json.Marshal(map[string]string{"secret": req.Secret})
-	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/v1/trusted-devices/requests/" + req.RequestID + "/poll",
+	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/trusted-devices/requests/" + req.RequestID + "/poll",
 		body: poll, lan: true})
 	var out spec.DevicePollOutput
 	if code != http.StatusOK || json.Unmarshal(body, &out) != nil || out.Status != spec.DeviceApproved || out.Token == "" {

@@ -37,19 +37,19 @@ func tokenServer(t *testing.T) (*httptest.Server, string) {
 // that origin is refused (S2 multi-source web app).
 func TestWebAppsCallWithTokensOnly(t *testing.T) {
 	srv, token := tokenServer(t)
-	pre := do(t, http.MethodOptions, srv.URL+"/v1/library", "Origin", otherApp, "Access-Control-Request-Method", "GET",
+	pre := do(t, http.MethodOptions, srv.URL+"/api/v1/library", "Origin", otherApp, "Access-Control-Request-Method", "GET",
 		"Access-Control-Request-Headers", "authorization")
 	if pre.StatusCode != http.StatusNoContent || pre.Header.Get("Access-Control-Allow-Origin") != otherApp ||
 		pre.Header.Get("Access-Control-Allow-Credentials") != "" || pre.Header.Get("Access-Control-Max-Age") != corsMaxAge ||
 		!strings.Contains(pre.Header.Get("Access-Control-Allow-Headers"), "Authorization") {
 		t.Fatalf("preflight: %d %v", pre.StatusCode, pre.Header)
 	}
-	lib := do(t, http.MethodGet, srv.URL+"/v1/library", "Origin", otherApp, "Authorization", "Bearer "+token)
+	lib := do(t, http.MethodGet, srv.URL+"/api/v1/library", "Origin", otherApp, "Authorization", "Bearer "+token)
 	if lib.StatusCode != http.StatusOK || lib.Header.Get("Access-Control-Allow-Origin") != otherApp ||
 		lib.Header.Get("Access-Control-Allow-Credentials") != "" || !strings.Contains(lib.Header.Get("Access-Control-Expose-Headers"), "Retry-After") {
 		t.Fatalf("a token read: %d %v", lib.StatusCode, lib.Header)
 	}
-	star := do(t, http.MethodPost, srv.URL+"/v1/threads/t_none/read", "Origin", otherApp, "Authorization", "Bearer "+token,
+	star := do(t, http.MethodPost, srv.URL+"/api/v1/threads/t_none/read", "Origin", otherApp, "Authorization", "Bearer "+token,
 		"Content-Type", "application/json", "Sec-Fetch-Site", "cross-site")
 	if star.StatusCode == http.StatusForbidden || star.Header.Get("Access-Control-Allow-Origin") != otherApp {
 		t.Fatalf("a token write: %d %v", star.StatusCode, star.Header)
@@ -61,18 +61,18 @@ func TestWebAppsCallWithTokensOnly(t *testing.T) {
 func TestWebAppsNeverUseCookies(t *testing.T) {
 	srv, token := tokenServer(t)
 	for _, name := range []string{"cadenza_session", "__Host-cadenza_session"} {
-		cookie := do(t, http.MethodPost, srv.URL+"/v1/threads/t_none/read", "Origin", otherApp, "Cookie", name+"="+token,
+		cookie := do(t, http.MethodPost, srv.URL+"/api/v1/threads/t_none/read", "Origin", otherApp, "Cookie", name+"="+token,
 			"Content-Type", "application/json", "Sec-Fetch-Site", "cross-site")
 		if cookie.StatusCode != http.StatusForbidden || cookie.Header.Get("Access-Control-Allow-Origin") != "" {
 			t.Fatalf("a cookie write from another site: %d %v", cookie.StatusCode, cookie.Header)
 		}
-		read := do(t, http.MethodGet, srv.URL+"/v1/library", "Origin", otherApp, "Cookie", name+"="+token)
+		read := do(t, http.MethodGet, srv.URL+"/api/v1/library", "Origin", otherApp, "Cookie", name+"="+token)
 		if read.Header.Get("Access-Control-Allow-Origin") != "" {
 			t.Fatalf("a cookie read from another site is readable: %v", read.Header)
 		}
 	}
 	// Redeeming or renewing an app's sign-in needs no credentials.
-	if res := do(t, http.MethodPost, srv.URL+"/v1/auth/app/token", "Origin", otherApp, "Content-Type", "application/json",
+	if res := do(t, http.MethodPost, srv.URL+"/api/v1/auth/app/token", "Origin", otherApp, "Content-Type", "application/json",
 		"Sec-Fetch-Site", "cross-site"); res.StatusCode == http.StatusForbidden || res.Header.Get("Access-Control-Allow-Origin") != otherApp {
 		t.Fatalf("app token: %d %v", res.StatusCode, res.Header)
 	}
@@ -82,7 +82,7 @@ func TestWebAppsNeverUseCookies(t *testing.T) {
 func TestTokensBelongToTheirServer(t *testing.T) {
 	_, token := tokenServer(t)
 	other, _ := tokenServer(t)
-	if res := do(t, http.MethodGet, other.URL+"/v1/library", "Origin", otherApp, "Authorization", "Bearer "+token); res.StatusCode != http.StatusUnauthorized {
+	if res := do(t, http.MethodGet, other.URL+"/api/v1/library", "Origin", otherApp, "Authorization", "Bearer "+token); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("server A's token on server B: %d", res.StatusCode)
 	}
 }
@@ -110,7 +110,7 @@ func TestWebSourcesSetting(t *testing.T) {
 		t.Error("a bad value was accepted")
 	}
 	srv, _ := tokenServer(t)
-	res, err := http.Get(srv.URL + "/v1/version")
+	res, err := http.Get(srv.URL + "/api/v1/version")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestOtherSitesCantSetUpThroughABearerHeader(t *testing.T) {
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(func() { srv.Close(); s.Close() })
 	setup := func(headers ...string) int {
-		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/v1/auth/setup", strings.NewReader(`{"password":"a long enough password 123"}`))
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/auth/setup", strings.NewReader(`{"password":"a long enough password 123"}`))
 		req.Host = "localhost:8080"
 		req.Header.Set("Content-Type", "application/json")
 		for i := 0; i+1 < len(headers); i += 2 {

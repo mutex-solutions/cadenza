@@ -80,13 +80,13 @@ func TestEventsResetLastIsAtMostReleased(t *testing.T) {
 	}
 	m.commit(t, 22) // committed, but held behind 21
 	var list spec.EventList
-	m.mustCall(t, "GET", "/v1/events?after=3", m.tok, nil, &list)
+	m.mustCall(t, "GET", "/api/v1/events?after=3", m.tok, nil, &list)
 	if !list.Reset || list.Last != 20 {
 		t.Fatalf("reset while 21 is open: %+v, want Last = released (20), not latest (22)", list)
 	}
 	m.log.commit(m.ev(21))
 	open.Commit()
-	m.mustCall(t, "GET", "/v1/events?after=3", m.tok, nil, &list)
+	m.mustCall(t, "GET", "/api/v1/events?after=3", m.tok, nil, &list)
 	if !list.Reset || list.Last != 22 {
 		t.Fatalf("reset once settled: %+v, want Last = latest (22)", list)
 	}
@@ -97,7 +97,7 @@ func TestEventsResetLastIsAtMostReleased(t *testing.T) {
 func TestEventsResetLastIsOwnersLatestWhenLower(t *testing.T) {
 	m := newMemEnv(t, 10, 20, 50)
 	var list spec.EventList
-	m.mustCall(t, "GET", "/v1/events?after=3", m.tok, nil, &list)
+	m.mustCall(t, "GET", "/api/v1/events?after=3", m.tok, nil, &list)
 	if !list.Reset || list.Last != 20 {
 		t.Fatalf("reset %+v, want Last = latest (20)", list)
 	}

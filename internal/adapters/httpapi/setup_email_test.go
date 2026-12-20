@@ -86,12 +86,12 @@ func setupToken(t *testing.T, m *testkit.Mail) string {
 func TestSetupByEmailEndToEnd(t *testing.T) {
 	h, browser := ownerEmailHarness(t)
 	setupVersion(t, h, true)
-	setup := h.srv.URL + "/v1/auth/setup"
+	setup := h.srv.URL + "/api/v1/auth/setup"
 	const pw = "correct horse battery"
 	postWant(t, "the setup token", http.StatusForbidden, browser, setup, spec.SetupInput{SetupToken: h.Access.NewSetupToken()})
-	code, _ := h.call(t, "POST", "/v1/auth/setup", "", spec.SetupInput{}, nil)
+	code, _ := h.call(t, "POST", "/api/v1/auth/setup", "", spec.SetupInput{}, nil)
 	wantCode(t, "the server's own computer", http.StatusForbidden, code, "")
-	code, body := post(t, browser, h.srv.URL+"/v1/auth/setup/email", spec.SetupEmailInput{Email: "intruder@example.org"})
+	code, body := post(t, browser, h.srv.URL+"/api/v1/auth/setup/email", spec.SetupEmailInput{Email: "intruder@example.org"})
 	wantCode(t, "another address", http.StatusOK, code, body)
 	if strings.Contains(body, setupOwner) || len(h.SigninMail.Sent()) != 0 {
 		t.Fatalf("another address learned something or got an email: %s", body)
@@ -111,7 +111,7 @@ func TestSetupByEmailEndToEnd(t *testing.T) {
 		t.Fatalf("setup answer: %s", body)
 	}
 	var me spec.Me
-	if code, _ := h.call(t, "GET", "/v1/me", out.Token, nil, &me); code != http.StatusOK || me.Email != setupOwner || me.Role != "owner" {
+	if code, _ := h.call(t, "GET", "/api/v1/me", out.Token, nil, &me); code != http.StatusOK || me.Email != setupOwner || me.Role != "owner" {
 		t.Fatalf("me: %d %+v", code, me)
 	}
 	if code, _ := post(t, browser, setup, spec.SetupInput{EmailToken: token}); code == http.StatusOK {
@@ -128,22 +128,22 @@ func TestSetupByEmailEndToEnd(t *testing.T) {
 func passwordlessAfterSetup(t *testing.T, h *harness, browser *http.Client, token string, passwordRefused int) {
 	t.Helper()
 	var m spec.SigninMethods
-	if code, _ := h.call(t, "GET", "/v1/auth/methods", "", nil, &m); code != http.StatusOK || m.Password || !m.EmailLink {
+	if code, _ := h.call(t, "GET", "/api/v1/auth/methods", "", nil, &m); code != http.StatusOK || m.Password || !m.EmailLink {
 		t.Fatalf("methods: %d %+v", code, m)
 	}
-	postWant(t, "a password login", passwordRefused, browser, h.srv.URL+"/v1/auth/login", spec.LoginInput{Password: ""})
-	postWant(t, "a password login", passwordRefused, browser, h.srv.URL+"/v1/auth/login", spec.LoginInput{Password: "correct horse battery"})
+	postWant(t, "a password login", passwordRefused, browser, h.srv.URL+"/api/v1/auth/login", spec.LoginInput{Password: ""})
+	postWant(t, "a password login", passwordRefused, browser, h.srv.URL+"/api/v1/auth/login", spec.LoginInput{Password: "correct horse battery"})
 	var st spec.SigninSettings
-	if code, _ := h.call(t, "GET", "/v1/auth/settings", token, nil, &st); code != http.StatusOK || st.OwnerPassword || st.Password || !st.EmailLink || !st.Passkey {
+	if code, _ := h.call(t, "GET", "/api/v1/auth/settings", token, nil, &st); code != http.StatusOK || st.OwnerPassword || st.Password || !st.EmailLink || !st.Passkey {
 		t.Fatalf("settings: %d %+v", code, st)
 	}
-	postWant(t, "an email link", http.StatusOK, browser, h.srv.URL+"/v1/auth/email", spec.EmailLinkInput{Email: setupOwner})
+	postWant(t, "an email link", http.StatusOK, browser, h.srv.URL+"/api/v1/auth/email", spec.EmailLinkInput{Email: setupOwner})
 	sent := h.SigninMail.Sent()
 	_, tok, ok := strings.Cut(sent[len(sent)-1].Text, access.EmailLinkPath+"#token=")
 	if !ok {
 		t.Fatalf("no sign-in link in %q", sent[len(sent)-1].Text)
 	}
-	postWant(t, "finishing the email link", http.StatusOK, browser, h.srv.URL+"/v1/auth/email/finish", spec.EmailLinkFinishInput{Token: strings.Fields(tok)[0]})
+	postWant(t, "finishing the email link", http.StatusOK, browser, h.srv.URL+"/api/v1/auth/email/finish", spec.EmailLinkFinishInput{Token: strings.Fields(tok)[0]})
 }
 
 // setupVersion checks that version says setup by email is (or no longer is)
@@ -151,7 +151,7 @@ func passwordlessAfterSetup(t *testing.T, h *harness, browser *http.Client, toke
 func setupVersion(t *testing.T, h *harness, needed bool) {
 	t.Helper()
 	var v spec.Version
-	if code, _ := h.call(t, "GET", "/v1/version", "", nil, &v); code != http.StatusOK || v.SetupNeeded != needed || v.SetupByEmail != needed {
+	if code, _ := h.call(t, "GET", "/api/v1/version", "", nil, &v); code != http.StatusOK || v.SetupNeeded != needed || v.SetupByEmail != needed {
 		t.Fatalf("version: %d %+v", code, v)
 	}
 }
@@ -159,7 +159,7 @@ func setupVersion(t *testing.T, h *harness, needed bool) {
 // askLink asks for the setup link for email and returns its token.
 func askLink(t *testing.T, h *harness, browser *http.Client, email string) string {
 	t.Helper()
-	postWant(t, "asking for the link", http.StatusOK, browser, h.srv.URL+"/v1/auth/setup/email", spec.SetupEmailInput{Email: email})
+	postWant(t, "asking for the link", http.StatusOK, browser, h.srv.URL+"/api/v1/auth/setup/email", spec.SetupEmailInput{Email: email})
 	return setupToken(t, h.SigninMail)
 }
 
@@ -182,15 +182,15 @@ func wantCode(t *testing.T, what string, want, code int, body string) {
 func TestSetupWithoutOwnerEmailKeepsTheToken(t *testing.T) {
 	h := newHarness(t)
 	var v spec.Version
-	if code, _ := h.call(t, "GET", "/v1/version", "", nil, &v); code != http.StatusOK || !v.SetupNeeded || v.SetupByEmail {
+	if code, _ := h.call(t, "GET", "/api/v1/version", "", nil, &v); code != http.StatusOK || !v.SetupNeeded || v.SetupByEmail {
 		t.Fatalf("version: %d %+v", code, v)
 	}
 	jar, _ := cookiejar.New(nil)
 	browser := &http.Client{Jar: jar}
-	if code, _ := post(t, browser, h.srv.URL+"/v1/auth/setup/email", spec.SetupEmailInput{Email: setupOwner}); code != http.StatusForbidden {
+	if code, _ := post(t, browser, h.srv.URL+"/api/v1/auth/setup/email", spec.SetupEmailInput{Email: setupOwner}); code != http.StatusForbidden {
 		t.Fatalf("setup-email on a token server: %d", code)
 	}
-	if code, _ := post(t, browser, h.srv.URL+"/v1/auth/setup", spec.SetupInput{Password: "correct horse battery", SetupToken: h.Access.NewSetupToken()}); code != http.StatusOK {
+	if code, _ := post(t, browser, h.srv.URL+"/api/v1/auth/setup", spec.SetupInput{Password: "correct horse battery", SetupToken: h.Access.NewSetupToken()}); code != http.StatusOK {
 		t.Fatalf("setup with the token: %d", code)
 	}
 }

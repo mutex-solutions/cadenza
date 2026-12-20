@@ -41,7 +41,7 @@ func TestFromRequest(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			r := httptest.NewRequest("GET", "/v1/files/x", nil)
+			r := httptest.NewRequest("GET", "/api/v1/files/x", nil)
 			r.Host, r.RemoteAddr = c.host, c.remote
 			if c.tls {
 				r.TLS = &tls.ConnectionState{}

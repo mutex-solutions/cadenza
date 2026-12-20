@@ -7,7 +7,7 @@ import { settingsRoutes } from "./fixtures.ts";
 describe("Settings → Data", () => {
   it("shows the retention setting and changes it", async () => {
     const { services, f } = makeServices(
-      settingsRoutes({ "POST /v1/retention": (c) => ({ body: { ...(c.body as object), grace_days: 7 } }) }),
+      settingsRoutes({ "POST /api/v1/retention": (c) => ({ body: { ...(c.body as object), grace_days: 7 } }) }),
     );
     renderWith(<SettingsPage params={{}} />, services);
     const data = await screen.findByRole("radiogroup", { name: "Keep archived artifacts" });
@@ -17,6 +17,6 @@ describe("Settings → Data", () => {
     fireEvent.click(within(data).getByRole("radio", { name: "30 days" }));
     expect(await screen.findByText("Archived artifacts are deleted after 30 days")).toBeTruthy();
     expect(within(data).getByRole("radio", { name: "30 days" }).getAttribute("aria-checked")).toBe("true");
-    expect(f.calls.find((c) => c.url.endsWith("/v1/retention") && c.method === "POST")?.body).toEqual({ archived_days: 30 });
+    expect(f.calls.find((c) => c.url.endsWith("/api/v1/retention") && c.method === "POST")?.body).toEqual({ archived_days: 30 });
   });
 });

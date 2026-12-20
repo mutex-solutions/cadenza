@@ -28,17 +28,17 @@ function servers(opts: { down?: Set<string>; needs?: Record<string, number> } = 
     const host = url.hostname.split(".")[0] ?? "";
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
     switch (url.pathname) {
-      case "/v1/auth/app/token":
+      case "/api/v1/auth/app/token":
         n++;
         return json({ access_token: `${host}-access-${n}`, refresh_token: `${host}-refresh-${n}`, expires: 9e12 });
-      case "/v1/library":
+      case "/api/v1/library":
         if (auth !== `Bearer ${host}-access-${n}` && !auth?.startsWith(`Bearer ${host}-`)) {
           return json({ error: { kind: "unauthorized", message: "Sign in" } }, 401);
         }
         return json({ items: [], counts: { total: 3, needs_you: opts.needs?.[host] ?? 0, starred: 0, machines: [] } });
-      case "/v1/version":
+      case "/api/v1/version":
         return json({ mode: "public", web_sources: false });
-      case "/v1/events":
+      case "/api/v1/events":
         return json({ events: [], last: 0 });
       default:
         return json({});
@@ -95,7 +95,7 @@ describe("SourceRegistry: sign-ins belong to one home account (review of #214)",
     r.add(A);
     const back = await started(r, opened, "a.example");
     await expect(finishSignIn(r, back, "x", "o_2")).rejects.toThrow(/someone else/);
-    expect(net.sent.some((c) => c.url.endsWith("/v1/auth/app/token"))).toBe(false);
+    expect(net.sent.some((c) => c.url.endsWith("/api/v1/auth/app/token"))).toBe(false);
     expect(s.data.has("cadenza.source-token.a.example")).toBe(false);
     expect(s.data.has("cadenza.sources")).toBe(false);
     expect(r.getState().sources).toEqual([]);
@@ -110,7 +110,7 @@ describe("SourceRegistry: sign-ins belong to one home account (review of #214)",
     await expect(finishSignIn(r, back, "x", "o_1")).rejects.toThrow();
     r.setEnabled(true);
     await expect(finishSignIn(r, back, "x", "o_1")).rejects.toThrow(/expired/);
-    expect(net.sent.some((c) => c.url.endsWith("/v1/auth/app/token"))).toBe(false);
+    expect(net.sent.some((c) => c.url.endsWith("/api/v1/auth/app/token"))).toBe(false);
   });
 
   it("drops a sign-in older than ten minutes", async () => {
@@ -156,7 +156,7 @@ describe("SourceRegistry: sign-ins belong to one home account (review of #214)",
     await r.scope("a.example")?.library.reload();
     r.resetSession();
     expect([...data.keys()].filter((k) => k.startsWith("cadenza.source-token."))).toEqual([]);
-    const out = net.sent.find((c) => c.url === `${A}/v1/auth/logout`);
+    const out = net.sent.find((c) => c.url === `${A}/api/v1/auth/logout`);
     expect(out?.auth?.startsWith("Bearer a-access-")).toBe(true);
     // The same account keeps its list; another one starts empty.
     r.setAccount("o_1");
@@ -195,7 +195,7 @@ describe("SourceRegistry: a search goes only to the sources shown (review of #21
     r.start();
     r.setOnly("a.example");
     r.follow({ ...NO_FILTERS, q: "secret" }, "machine");
-    const searched = (origin: string) => net.sent.some((c) => c.url.startsWith(`${origin}/v1/library`) && c.url.includes("secret"));
+    const searched = (origin: string) => net.sent.some((c) => c.url.startsWith(`${origin}/api/v1/library`) && c.url.includes("secret"));
     await vi.waitFor(() => expect(searched(A)).toBe(true));
     expect(searched(B)).toBe(false);
     r.setOnly(null);
@@ -223,7 +223,7 @@ describe("SourceRegistry", () => {
     const u = new URL(opened[0] ?? "");
     expect(u.origin + u.pathname).toBe(`${A}/signin`);
     expect(u.searchParams.get("app_redirect")?.startsWith(HOME + CALLBACK_PATH + "?state=")).toBe(true);
-    const redeem = net.sent.find((c) => c.url === `${A}/v1/auth/app/token`);
+    const redeem = net.sent.find((c) => c.url === `${A}/api/v1/auth/app/token`);
     expect(redeem?.body).toMatchObject({ grant: "authorization_code", code: "code-a.example", device_name: "Cadenza web" });
     expect((redeem?.body as { verifier: string }).verifier).toHaveLength(43);
     expect(redeem?.redirect).toBe("error");

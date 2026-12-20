@@ -89,7 +89,7 @@ func cookieNamed(res *http.Response, name string) *http.Cookie {
 
 func TestSessionCookieFlags(t *testing.T) {
 	b := newBrowser(t)
-	res := b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil)
+	res := b.do(t, "POST", "/api/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil)
 	if res.StatusCode != 200 {
 		t.Fatalf("login: %d", res.StatusCode)
 	}
@@ -107,14 +107,14 @@ func TestSessionCookieFlags(t *testing.T) {
 // name is not accepted even with a valid token.
 func TestUnprefixedSessionCookieIsRefused(t *testing.T) {
 	b := newBrowser(t)
-	if res := b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
+	if res := b.do(t, "POST", "/api/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
 		t.Fatalf("login: %d", res.StatusCode)
 	}
 	tok := b.cookie("__Host-cadenza_session")
 	if tok == nil {
 		t.Fatal("no __Host- session cookie")
 	}
-	req, _ := http.NewRequest("GET", b.srv.URL+"/v1/me", nil)
+	req, _ := http.NewRequest("GET", b.srv.URL+"/api/v1/me", nil)
 	req.AddCookie(&http.Cookie{Name: httpapi.CookieName, Value: tok.Value, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Path: "/"})
 	res, err := (&http.Client{Transport: b.client.Transport}).Do(req)
 	if err != nil {
@@ -124,7 +124,7 @@ func TestUnprefixedSessionCookieIsRefused(t *testing.T) {
 	if res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("an unprefixed session cookie was accepted: %d", res.StatusCode)
 	}
-	req, _ = http.NewRequest("GET", b.srv.URL+"/v1/me", nil)
+	req, _ = http.NewRequest("GET", b.srv.URL+"/api/v1/me", nil)
 	req.AddCookie(tok)
 	res, err = (&http.Client{Transport: b.client.Transport}).Do(req)
 	if err != nil {
@@ -138,34 +138,34 @@ func TestUnprefixedSessionCookieIsRefused(t *testing.T) {
 
 func TestChangesWithTheCookieNeedTheCSRFValue(t *testing.T) {
 	b := newBrowser(t)
-	b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil)
-	if res := b.do(t, "GET", "/v1/auth/devices", nil, nil); res.StatusCode != 200 {
+	b.do(t, "POST", "/api/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil)
+	if res := b.do(t, "GET", "/api/v1/auth/devices", nil, nil); res.StatusCode != 200 {
 		raw, _ := io.ReadAll(res.Body)
 		t.Fatalf("reading needs no CSRF value: %d %s", res.StatusCode, raw)
 	}
-	if res := b.do(t, "POST", "/v1/auth/recovery-codes", nil, nil); res.StatusCode != http.StatusForbidden {
+	if res := b.do(t, "POST", "/api/v1/auth/recovery-codes", nil, nil); res.StatusCode != http.StatusForbidden {
 		t.Fatalf("a change without the CSRF value must be refused: %d", res.StatusCode)
 	}
-	if res := b.do(t, "POST", "/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: "guess"}); res.StatusCode != http.StatusForbidden {
+	if res := b.do(t, "POST", "/api/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: "guess"}); res.StatusCode != http.StatusForbidden {
 		t.Fatalf("a wrong CSRF value must be refused: %d", res.StatusCode)
 	}
 	csrf := b.cookie("__Host-cadenza_csrf").Value
-	res := b.do(t, "POST", "/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: csrf, "Sec-Fetch-Site": "cross-site"})
+	res := b.do(t, "POST", "/api/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: csrf, "Sec-Fetch-Site": "cross-site"})
 	if res.StatusCode != http.StatusForbidden {
 		t.Fatalf("a cross-site request must be refused: %d", res.StatusCode)
 	}
-	res = b.do(t, "POST", "/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: csrf, "Origin": "https://evil.example.com"})
+	res = b.do(t, "POST", "/api/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: csrf, "Origin": "https://evil.example.com"})
 	if res.StatusCode != http.StatusForbidden {
 		t.Fatalf("another origin must be refused: %d", res.StatusCode)
 	}
-	if res := b.do(t, "POST", "/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: csrf}); res.StatusCode != 200 {
+	if res := b.do(t, "POST", "/api/v1/auth/recovery-codes", nil, map[string]string{httpapi.HeaderCSRF: csrf}); res.StatusCode != 200 {
 		t.Fatalf("with the CSRF value the change goes through: %d", res.StatusCode)
 	}
 }
 
 func TestLoginFromAnotherSiteIsRefused(t *testing.T) {
 	b := newBrowser(t)
-	res := b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, map[string]string{"Sec-Fetch-Site": "cross-site"})
+	res := b.do(t, "POST", "/api/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, map[string]string{"Sec-Fetch-Site": "cross-site"})
 	if res.StatusCode != http.StatusForbidden {
 		t.Fatalf("login CSRF: %d", res.StatusCode)
 	}
@@ -173,7 +173,7 @@ func TestLoginFromAnotherSiteIsRefused(t *testing.T) {
 
 func TestEmailLinkIsBoundToTheBrowser(t *testing.T) {
 	b := newBrowser(t)
-	if res := b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
+	if res := b.do(t, "POST", "/api/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
 		t.Fatalf("login: %d", res.StatusCode)
 	}
 	csrf := map[string]string{httpapi.HeaderCSRF: b.cookie("__Host-cadenza_csrf").Value}
@@ -187,11 +187,11 @@ func TestEmailLinkIsBoundToTheBrowser(t *testing.T) {
 	}
 	_, tok, _ := strings.Cut(sent[0].Text, "#token=")
 	tok = strings.Fields(tok)[0]
-	if res := b.do(t, "POST", "/v1/auth/email/verify", spec.EmailVerifyInput{Token: tok}, csrf); res.StatusCode != 200 {
+	if res := b.do(t, "POST", "/api/v1/auth/email/verify", spec.EmailVerifyInput{Token: tok}, csrf); res.StatusCode != 200 {
 		t.Fatalf("verify email: %d", res.StatusCode)
 	}
-	known := b.do(t, "POST", "/v1/auth/email", spec.EmailLinkInput{Email: "me@example.com"}, nil)
-	unknown := b.do(t, "POST", "/v1/auth/email", spec.EmailLinkInput{Email: "nobody@example.com"}, nil)
+	known := b.do(t, "POST", "/api/v1/auth/email", spec.EmailLinkInput{Email: "me@example.com"}, nil)
+	unknown := b.do(t, "POST", "/api/v1/auth/email", spec.EmailLinkInput{Email: "nobody@example.com"}, nil)
 	if unknown.StatusCode != 200 || known.StatusCode != 200 {
 		t.Fatalf("the same answer either way: %d %d", unknown.StatusCode, known.StatusCode)
 	}
@@ -221,29 +221,29 @@ func TestEmailVerificationNeedsASession(t *testing.T) {
 	}
 	_, tok, _ := strings.Cut(b.SigninMail.Sent()[0].Text, "#token=")
 	tok = strings.Fields(tok)[0]
-	if res := b.do(t, "POST", "/v1/auth/email/verify", spec.EmailVerifyInput{Token: tok}, nil); res.StatusCode != http.StatusUnauthorized {
+	if res := b.do(t, "POST", "/api/v1/auth/email/verify", spec.EmailVerifyInput{Token: tok}, nil); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("a signed-out verification: %d", res.StatusCode)
 	}
-	if res := b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
+	if res := b.do(t, "POST", "/api/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
 		t.Fatalf("login: %d", res.StatusCode)
 	}
 	csrf := map[string]string{httpapi.HeaderCSRF: b.cookie("__Host-cadenza_csrf").Value}
-	if res := b.do(t, "POST", "/v1/auth/email/verify", spec.EmailVerifyInput{Token: tok}, csrf); res.StatusCode != 200 {
+	if res := b.do(t, "POST", "/api/v1/auth/email/verify", spec.EmailVerifyInput{Token: tok}, csrf); res.StatusCode != 200 {
 		t.Fatalf("verification after signing in: %d", res.StatusCode)
 	}
 }
 
 func TestEmailVerificationShowsPendingOverHTTP(t *testing.T) {
 	b := newBrowser(t)
-	if res := b.do(t, "POST", "/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
+	if res := b.do(t, "POST", "/api/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
 		t.Fatalf("login: %d", res.StatusCode)
 	}
 	csrf := b.cookie("__Host-cadenza_csrf").Value
 	headers := map[string]string{httpapi.HeaderCSRF: csrf}
-	if res := b.do(t, "POST", "/v1/auth/email-address", spec.EmailAddressInput{Email: "new@example.com"}, headers); res.StatusCode != 200 {
+	if res := b.do(t, "POST", "/api/v1/auth/email-address", spec.EmailAddressInput{Email: "new@example.com"}, headers); res.StatusCode != 200 {
 		t.Fatalf("email-address: %d", res.StatusCode)
 	}
-	res := b.do(t, "GET", "/v1/me", nil, nil)
+	res := b.do(t, "GET", "/api/v1/me", nil, nil)
 	var me spec.Me
 	if err := json.NewDecoder(res.Body).Decode(&me); err != nil {
 		t.Fatal(err)
@@ -251,7 +251,7 @@ func TestEmailVerificationShowsPendingOverHTTP(t *testing.T) {
 	if me.Email != "" || me.PendingEmail != "new@example.com" {
 		t.Fatalf("me with pending email = %+v", me)
 	}
-	if res := b.do(t, "POST", "/v1/auth/email/verify/resend", nil, headers); res.StatusCode != 200 {
+	if res := b.do(t, "POST", "/api/v1/auth/email/verify/resend", nil, headers); res.StatusCode != 200 {
 		t.Fatalf("resend: %d", res.StatusCode)
 	}
 	if sent := b.SigninMail.Sent(); len(sent) != 2 || sent[1].To != "new@example.com" {
@@ -263,7 +263,7 @@ func TestEmailVerificationShowsPendingOverHTTP(t *testing.T) {
 func (b *browserHarness) anotherBrowserFinish(t *testing.T, tok string) *http.Response {
 	t.Helper()
 	raw, _ := json.Marshal(spec.EmailLinkFinishInput{Token: tok})
-	req, _ := http.NewRequest("POST", b.srv.URL+"/v1/auth/email/finish", bytes.NewReader(raw))
+	req, _ := http.NewRequest("POST", b.srv.URL+"/api/v1/auth/email/finish", bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
 	res, err := (&http.Client{Transport: b.client.Transport}).Do(req)
 	if err != nil {
@@ -291,7 +291,7 @@ func TestSigninAttemptsAreLimitedPerAddress(t *testing.T) {
 	b := newBrowser(t)
 	var last int
 	for range 11 {
-		last = b.do(t, "POST", "/v1/auth/recovery", spec.RecoveryInput{Code: "aaaaa-aaaaa"}, nil).StatusCode
+		last = b.do(t, "POST", "/api/v1/auth/recovery", spec.RecoveryInput{Code: "aaaaa-aaaaa"}, nil).StatusCode
 	}
 	if last != http.StatusTooManyRequests {
 		t.Fatalf("the 11th attempt in a minute is slowed down: %d", last)

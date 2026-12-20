@@ -15,7 +15,7 @@ import (
 // private links, and nobody else learns whether they exist (R46).
 func TestLinkResolveIsRateLimited(t *testing.T) {
 	h := newHarness(t)
-	link := "/v1/links/resolve?url=" + url.QueryEscape("https://cadenza.test/a/t_x")
+	link := "/api/v1/links/resolve?url=" + url.QueryEscape("https://cadenza.test/a/t_x")
 	for range 120 {
 		h.mustCall(t, "GET", link, "", nil, nil)
 	}
@@ -36,7 +36,7 @@ func TestLinkResolve(t *testing.T) {
 	resolve := func(link, token string) spec.LinkResolution {
 		t.Helper()
 		var out spec.LinkResolution
-		h.mustCall(t, "GET", "/v1/links/resolve?url="+url.QueryEscape(link), token, nil, &out)
+		h.mustCall(t, "GET", "/api/v1/links/resolve?url="+url.QueryEscape(link), token, nil, &out)
 		return out
 	}
 	mine, missing := "https://cadenza.test/a/"+show.ThreadID, "https://cadenza.test/a/t_missing"
@@ -59,7 +59,7 @@ func TestLinkResolve(t *testing.T) {
 			t.Errorf("%s: %+v, want %s %q", c.name, r, c.state, c.title)
 		}
 	}
-	if code, e := h.call(t, "GET", "/v1/links/resolve?url=hello", "", nil, nil); code != 400 || e.Kind != "invalid" {
+	if code, e := h.call(t, "GET", "/api/v1/links/resolve?url=hello", "", nil, nil); code != 400 || e.Kind != "invalid" {
 		t.Errorf("not a link: %d %+v", code, e)
 	}
 }
@@ -84,14 +84,14 @@ func TestLinkResolvePendingShare(t *testing.T) {
 		t.Fatal(err)
 	}
 	var r spec.LinkResolution
-	h.mustCall(t, "GET", "/v1/links/resolve?url="+url.QueryEscape(sent.Link), baoTok, nil, &r)
+	h.mustCall(t, "GET", "/api/v1/links/resolve?url="+url.QueryEscape(sent.Link), baoTok, nil, &r)
 	var shared spec.SharedList
-	h.mustCall(t, "GET", "/v1/shared", baoTok, nil, &shared)
+	h.mustCall(t, "GET", "/api/v1/shared", baoTok, nil, &shared)
 	if r.State != spec.LinkPending || r.Title != "" || len(shared.Items) != 1 || r.ShareID != shared.Items[0].ID {
 		t.Fatalf("bao: %+v (shared %+v)", r, shared.Items)
 	}
 	r = spec.LinkResolution{}
-	h.mustCall(t, "GET", "/v1/links/resolve?url="+url.QueryEscape(sent.Link), chiTok, nil, &r)
+	h.mustCall(t, "GET", "/api/v1/links/resolve?url="+url.QueryEscape(sent.Link), chiTok, nil, &r)
 	if r.State != spec.LinkNotFound || r.ShareID != "" {
 		t.Fatalf("chi: %+v", r)
 	}

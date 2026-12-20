@@ -56,12 +56,12 @@ func TestVideoTemplatesPostTheirExamples(t *testing.T) {
 		}
 		out := s.mustCadenza("post", "--new", "--title", name+" example", "--template", name, "--data", string(d.Example))
 		var view spec.ThreadView
-		s.api("GET", "/v1/threads/"+out["thread"].(string), nil, &view)
+		s.api("GET", "/api/v1/threads/"+out["thread"].(string), nil, &view)
 		var u spec.FileURL
 		if !bytes.Contains(view.Posts[0].Attachments[0].Data, []byte(clipSHA)) {
 			t.Fatalf("%s: the clip was not sent as is: %s", name, view.Posts[0].Attachments[0].Data)
 		}
-		s.api("GET", "/v1/files/"+clipSHA, nil, &u)
+		s.api("GET", "/api/v1/files/"+clipSHA, nil, &u)
 		res, err := http.Get(u.URL)
 		if err != nil {
 			t.Fatal(err)

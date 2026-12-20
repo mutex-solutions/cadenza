@@ -42,7 +42,7 @@ func TestImportExtendsTheReadDeadline(t *testing.T) {
 
 // An oversized declared import is refused before any body is spooled.
 func TestImportRefusesOversizedContentLength(t *testing.T) {
-	req := httptest.NewRequest("POST", "/v1/account/import", nil)
+	req := httptest.NewRequest("POST", "/api/v1/account/import", nil)
 	req.ContentLength = maxImport + 1
 	w := httptest.NewRecorder()
 	var a API

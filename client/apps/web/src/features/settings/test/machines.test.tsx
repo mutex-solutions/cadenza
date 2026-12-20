@@ -17,8 +17,8 @@ describe("Settings → Machines", () => {
     let machines = [machine("m_1", "vm-01")];
     const { services, f } = makeServices(
       settingsRoutes({
-        "GET /v1/machines": () => ({ body: { machines } }),
-        "POST /v1/pair/approve": (c) => {
+        "GET /api/v1/machines": () => ({ body: { machines } }),
+        "POST /api/v1/pair/approve": (c) => {
           machines = [...machines, machine("m_2", (c.body as { name: string }).name)];
           return { body: { machine_id: "m_2", name: "vm-03" } };
         },
@@ -34,7 +34,7 @@ describe("Settings → Machines", () => {
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: " vm-03 " } });
     fireEvent.click(approve);
     expect(await screen.findByText(/vm-03 is paired/)).toBeTruthy();
-    expect(f.of("POST", "/v1/pair/approve")[0]!.body).toEqual({ code: "KQ7-4XM", name: "vm-03" });
+    expect(f.of("POST", "/api/v1/pair/approve")[0]!.body).toEqual({ code: "KQ7-4XM", name: "vm-03" });
     expect(await screen.findByText("vm-03")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -42,7 +42,7 @@ describe("Settings → Machines", () => {
   it("opens Pair a machine filled in from the link cadenza login prints, then clears the link", async () => {
     history.replaceState(null, "", "/machines?pair=9a9-qfp&name=dev-laptop");
     const { services, f } = makeServices(
-      settingsRoutes({ "POST /v1/pair/approve": () => ({ body: { machine_id: "m_2", name: "dev-laptop" } }) }),
+      settingsRoutes({ "POST /api/v1/pair/approve": () => ({ body: { machine_id: "m_2", name: "dev-laptop" } }) }),
     );
     renderWith(<SettingsPage params={{ "*": "machines" }} />, services);
     const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
@@ -53,7 +53,7 @@ describe("Settings → Machines", () => {
     expect(document.activeElement).not.toBe(within(dialog).getByRole("button", { name: "Approve" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
     expect(await screen.findByText(/dev-laptop is paired/)).toBeTruthy();
-    expect(f.of("POST", "/v1/pair/approve")[0]!.body).toEqual({ code: "9A9-QFP", name: "dev-laptop" });
+    expect(f.of("POST", "/api/v1/pair/approve")[0]!.body).toEqual({ code: "9A9-QFP", name: "dev-laptop" });
     expect(window.location.search).toBe("");
   });
 
@@ -61,9 +61,9 @@ describe("Settings → Machines", () => {
     const waiting = { id: "pr_1", code: "KQ7-4XM", name: "Build box", hostname: "build-01.lan", expires_at: 9e12 };
     const { services, f } = makeServices(
       settingsRoutes({
-        "GET /v1/me": meAs(),
-        "GET /v1/discover/pending": () => ({ body: { pending: [waiting] } }),
-        "POST /v1/pair/approve": () => ({ body: { machine_id: "m_2", name: "Build box" } }),
+        "GET /api/v1/me": meAs(),
+        "GET /api/v1/discover/pending": () => ({ body: { pending: [waiting] } }),
+        "POST /api/v1/pair/approve": () => ({ body: { machine_id: "m_2", name: "Build box" } }),
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
@@ -77,7 +77,7 @@ describe("Settings → Machines", () => {
     expect(document.activeElement).toBe(within(dialog).getByLabelText("Code"));
     fireEvent.click(within(list).getByRole("button", { name: "Approve Build box" }));
     expect(await screen.findByText(/Build box is paired/)).toBeTruthy();
-    expect(f.of("POST", "/v1/pair/approve")[0]!.body).toEqual({ code: "KQ7-4XM", name: "Build box" });
+    expect(f.of("POST", "/api/v1/pair/approve")[0]!.body).toEqual({ code: "KQ7-4XM", name: "Build box" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -86,8 +86,8 @@ describe("Settings → Machines", () => {
     let pending: unknown[] = [];
     const { services, f } = makeServices(
       settingsRoutes({
-        "GET /v1/me": meAs(),
-        "GET /v1/discover/pending": () => ({ body: { pending } }),
+        "GET /api/v1/me": meAs(),
+        "GET /api/v1/discover/pending": () => ({ body: { pending } }),
       }),
     );
     const view = renderWith(<SettingsPage params={{}} />, services);
@@ -99,13 +99,13 @@ describe("Settings → Machines", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
-      expect(f.of("GET", "/v1/discover/pending")).toHaveLength(1);
+      expect(f.of("GET", "/api/v1/discover/pending")).toHaveLength(1);
       pending = [{ id: "pr_2", code: "AAA-BBB", name: "vm-04", hostname: "vm-04", expires_at: 9e12 }];
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2000);
       });
       expect(screen.getByText("AAA-BBB")).toBeTruthy();
-      expect(f.of("GET", "/v1/discover/pending").length).toBeGreaterThanOrEqual(2);
+      expect(f.of("GET", "/api/v1/discover/pending").length).toBeGreaterThanOrEqual(2);
     } finally {
       view.unmount();
       vi.clearAllTimers();
@@ -118,8 +118,8 @@ describe("Settings → Machines", () => {
     const second = { id: "pr_2", code: "CCC-DDD", name: "dinh-laptop", hostname: "dinh-laptop", expires_at: 9e12 };
     const { services } = makeServices(
       settingsRoutes({
-        "GET /v1/me": meAs(),
-        "GET /v1/discover/pending": () => ({ body: { pending: [first, second] } }),
+        "GET /api/v1/me": meAs(),
+        "GET /api/v1/discover/pending": () => ({ body: { pending: [first, second] } }),
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
@@ -140,8 +140,8 @@ describe("Settings → Machines", () => {
     }));
     const { services } = makeServices(
       settingsRoutes({
-        "GET /v1/me": meAs(),
-        "GET /v1/discover/pending": () => ({ body: { pending } }),
+        "GET /api/v1/me": meAs(),
+        "GET /api/v1/discover/pending": () => ({ body: { pending } }),
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
@@ -155,40 +155,40 @@ describe("Settings → Machines", () => {
     const waiting = { id: "pr_1", code: "KQ7-4XM", name: "vm-03", hostname: "vm-03", expires_at: 9e12 };
     const { services, f } = makeServices(
       settingsRoutes({
-        "GET /v1/me": meAs("owner", "public"),
-        "GET /v1/discover/pending": () => ({ body: { pending: [waiting] } }),
+        "GET /api/v1/me": meAs("owner", "public"),
+        "GET /api/v1/discover/pending": () => ({ body: { pending: [waiting] } }),
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Pair a machine" }));
     const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
-    await waitFor(() => expect(f.of("GET", "/v1/me").length).toBeGreaterThanOrEqual(1));
+    await waitFor(() => expect(f.of("GET", "/api/v1/me").length).toBeGreaterThanOrEqual(1));
     expect(within(dialog).queryByRole("heading", { name: "Waiting on this network" })).toBeNull();
-    expect(f.of("GET", "/v1/discover/pending")).toHaveLength(0);
+    expect(f.of("GET", "/api/v1/discover/pending")).toHaveLength(0);
   });
 
   it("hides the waiting list for members without polling", async () => {
     const waiting = { id: "pr_1", code: "KQ7-4XM", name: "vm-03", hostname: "vm-03", expires_at: 9e12 };
     const { services, f } = makeServices(
       settingsRoutes({
-        "GET /v1/me": meAs("member", "local"),
-        "GET /v1/discover/pending": () => ({ body: { pending: [waiting] } }),
+        "GET /api/v1/me": meAs("member", "local"),
+        "GET /api/v1/discover/pending": () => ({ body: { pending: [waiting] } }),
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Pair a machine" }));
     const dialog = await screen.findByRole("dialog", { name: "Pair a machine" });
-    await waitFor(() => expect(f.of("GET", "/v1/me").length).toBeGreaterThanOrEqual(1));
+    await waitFor(() => expect(f.of("GET", "/api/v1/me").length).toBeGreaterThanOrEqual(1));
     expect(within(dialog).queryByRole("heading", { name: "Waiting on this network" })).toBeNull();
-    expect(f.of("GET", "/v1/discover/pending")).toHaveLength(0);
+    expect(f.of("GET", "/api/v1/discover/pending")).toHaveLength(0);
   });
 
   it("stops polling when discover-pending is forbidden", async () => {
     vi.useFakeTimers();
     const { services, f } = makeServices(
       settingsRoutes({
-        "GET /v1/me": meAs(),
-        "GET /v1/discover/pending": () => ({
+        "GET /api/v1/me": meAs(),
+        "GET /api/v1/discover/pending": () => ({
           status: 403,
           body: { error: { kind: "forbidden", message: "only admins can do this", fix: "" } },
         }),
@@ -206,11 +206,11 @@ describe("Settings → Machines", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
-      expect(f.of("GET", "/v1/discover/pending")).toHaveLength(1);
+      expect(f.of("GET", "/api/v1/discover/pending")).toHaveLength(1);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(4000);
       });
-      expect(f.of("GET", "/v1/discover/pending")).toHaveLength(1);
+      expect(f.of("GET", "/api/v1/discover/pending")).toHaveLength(1);
       expect(screen.queryByRole("heading", { name: "Waiting on this network" })).toBeNull();
     } finally {
       view.unmount();
@@ -222,7 +222,7 @@ describe("Settings → Machines", () => {
   it("shows the server's error for a wrong code", async () => {
     const { services } = makeServices(
       settingsRoutes({
-        "POST /v1/pair/approve": () => ({
+        "POST /api/v1/pair/approve": () => ({
           status: 404,
           body: { error: { kind: "not_found", message: "No pairing with that code.", fix: "Run cadenza login again for a new code." } },
         }),
@@ -242,19 +242,19 @@ describe("Settings → Machines", () => {
     let mutes: unknown[] = [];
     const { services, f } = makeServices(
       settingsRoutes({
-        "GET /v1/machines": () => ({ body: { machines: [machine("m_1", "vm-01")] } }),
-        "GET /v1/sessions": () => ({ body: { sessions } }),
-        "GET /v1/mutes": () => ({ body: { mutes } }),
-        "DELETE /v1/sessions/s_1": () => {
+        "GET /api/v1/machines": () => ({ body: { machines: [machine("m_1", "vm-01")] } }),
+        "GET /api/v1/sessions": () => ({ body: { sessions } }),
+        "GET /api/v1/mutes": () => ({ body: { mutes } }),
+        "DELETE /api/v1/sessions/s_1": () => {
           sessions = [];
           return {};
         },
-        "POST /v1/machines/m_1/rename": () => ({}),
-        "POST /v1/mutes": () => {
+        "POST /api/v1/machines/m_1/rename": () => ({}),
+        "POST /api/v1/mutes": () => {
           mutes = [{ id: "mu_1", scope: "machine", subject_id: "m_1", created_at: 1 }];
           return { body: mutes[0] };
         },
-        "DELETE /v1/machines/m_1": () => ({}),
+        "DELETE /api/v1/machines/m_1": () => ({}),
       }),
     );
     renderWith(<SettingsPage params={{}} />, services);
@@ -262,26 +262,26 @@ describe("Settings → Machines", () => {
     const dialog = screen.getByRole("dialog", { name: "vm-01" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke Claude Code in shop" }));
     const confirm = screen.getByRole("dialog", { name: "Revoke Claude Code in shop?" });
-    expect(f.of("DELETE", "/v1/sessions/s_1")).toHaveLength(0);
+    expect(f.of("DELETE", "/api/v1/sessions/s_1")).toHaveLength(0);
     fireEvent.click(within(confirm).getByRole("button", { name: "Revoke" }));
-    await waitFor(() => expect(f.of("DELETE", "/v1/sessions/s_1")).toHaveLength(1));
+    await waitFor(() => expect(f.of("DELETE", "/api/v1/sessions/s_1")).toHaveLength(1));
     expect(await within(dialog).findByText("No live sessions.")).toBeTruthy();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
     fireEvent.change(within(dialog).getByLabelText("New name for vm-01"), { target: { value: "build-box" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(f.of("POST", "/v1/machines/m_1/rename")[0]?.body).toEqual({ name: "build-box" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/machines/m_1/rename")[0]?.body).toEqual({ name: "build-box" }));
 
     const mute = within(dialog).getByRole("switch", { name: "Mute requests from vm-01" });
     expect(mute.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(mute);
     await waitFor(() => expect(mute.getAttribute("aria-checked")).toBe("true"));
-    expect(f.of("POST", "/v1/mutes")[0]!.body).toEqual({ scope: "machine", subject_id: "m_1" });
+    expect(f.of("POST", "/api/v1/mutes")[0]!.body).toEqual({ scope: "machine", subject_id: "m_1" });
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove vm-01" }));
-    expect(f.of("DELETE", "/v1/machines/m_1")).toHaveLength(0);
+    expect(f.of("DELETE", "/api/v1/machines/m_1")).toHaveLength(0);
     fireEvent.click(within(screen.getByRole("group", { name: "Remove vm-01" })).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(f.of("DELETE", "/v1/machines/m_1")).toHaveLength(1));
+    await waitFor(() => expect(f.of("DELETE", "/api/v1/machines/m_1")).toHaveLength(1));
     expect(await screen.findByText(/Removed vm-01/)).toBeTruthy();
   });
 
@@ -292,6 +292,6 @@ describe("Settings → Machines", () => {
     await act(async () => {
       (services.sync as unknown as { o: { onEvent: (e: unknown) => void } }).o.onEvent({ seq: 1, kind: "machine.changed", at: 1 });
     });
-    await waitFor(() => expect(f.of("GET", "/v1/machines").length).toBe(2));
+    await waitFor(() => expect(f.of("GET", "/api/v1/machines").length).toBe(2));
   });
 });

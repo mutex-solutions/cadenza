@@ -13,45 +13,45 @@ import (
 func agentActions() []Action {
 	return []Action{
 		agentAction("post", "post", 4, func(w *World, a agent, thread string, _ int) Call {
-			return Call{Method: "POST", Path: "/v1/posts", Token: a.key, Body: w.postInput("Next round", thread)}
+			return Call{Method: "POST", Path: "/api/v1/posts", Token: a.key, Body: w.postInput("Next round", thread)}
 		}),
 		agentAction("post-new", "post", 0.3, func(w *World, a agent, _ string, i int) Call {
 			in := w.postInput(fmt.Sprintf("New task %d", i), "")
 			in.NewThread = true
-			return Call{Method: "POST", Path: "/v1/posts", Token: a.key, Body: in}
+			return Call{Method: "POST", Path: "/api/v1/posts", Token: a.key, Body: in}
 		}),
 		agentAction("ask", "ask", 0.3, func(w *World, a agent, thread string, _ int) Call {
-			return Call{Method: "POST", Path: "/v1/questions", Token: a.key, Body: w.askInput(thread)}
+			return Call{Method: "POST", Path: "/api/v1/questions", Token: a.key, Body: w.askInput(thread)}
 		}),
 		agentAction("inbox", "inbox", 4, func(_ *World, a agent, _ string, _ int) Call {
-			return Call{Method: "GET", Path: "/v1/responses", Token: a.key}
+			return Call{Method: "GET", Path: "/api/v1/responses", Token: a.key}
 		}),
 		agentAction("responses-ack", "responses-ack", 0.5, func(_ *World, a agent, _ string, _ int) Call {
-			return Call{Method: "POST", Path: "/v1/responses/ack", Token: a.key, Body: spec.AckInput{}}
+			return Call{Method: "POST", Path: "/api/v1/responses/ack", Token: a.key, Body: spec.AckInput{}}
 		}),
 		agentAction("agent-threads", "threads", 0.7, func(_ *World, a agent, _ string, _ int) Call {
-			return Call{Method: "GET", Path: "/v1/threads", Token: a.key}
+			return Call{Method: "GET", Path: "/api/v1/threads", Token: a.key}
 		}),
 		{Name: "done", Endpoint: "done", Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/threads/" + w.fixtureFor(i).id + "/done", Token: w.probe.key, Body: spec.DoneInput{}}
+			return Call{Method: "POST", Path: "/api/v1/threads/" + w.fixtureFor(i).id + "/done", Token: w.probe.key, Body: spec.DoneInput{}}
 		}},
 		{Name: "answer", Endpoint: "answer", Setup: openQuestions, Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/questions/" + w.queue[i] + "/answer", Token: w.owner,
+			return Call{Method: "POST", Path: "/api/v1/questions/" + w.queue[i] + "/answer", Token: w.owner,
 				Body: spec.AnswerInput{Choice: "b", Text: "go ahead"}}
 		}},
 		{Name: "dismiss", Endpoint: "dismiss", Setup: openQuestions, Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/questions/" + w.queue[i] + "/dismiss", Token: w.owner}
+			return Call{Method: "POST", Path: "/api/v1/questions/" + w.queue[i] + "/dismiss", Token: w.owner}
 		}},
 		{Name: "wait", Endpoint: "wait", Setup: answeredQuestions, Call: func(w *World, i int) Call {
-			return Call{Method: "GET", Path: "/v1/questions/" + w.queue[i] + "/wait?timeout=0", Token: w.probe.key}
+			return Call{Method: "GET", Path: "/api/v1/questions/" + w.queue[i] + "/wait?timeout=0", Token: w.probe.key}
 		}},
 		{Name: "add-reply", Endpoint: "add-reply", Rate: 0.2, Call: func(w *World, i int) Call {
 			f := w.fixtureFor(i)
-			return Call{Method: "POST", Path: "/v1/replies", Token: w.owner,
+			return Call{Method: "POST", Path: "/api/v1/replies", Token: w.owner,
 				Body: spec.ReplyInput{PostID: f.posts[i%len(f.posts)], Kind: spec.ReplyNote, Text: "Looks good; one nit."}}
 		}},
 		{Name: "reply", Endpoint: "reply", Setup: ownerNotes, Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/v1/replies/" + w.queue[i] + "/agent-reply", Token: w.probe.key,
+			return Call{Method: "POST", Path: "/api/v1/replies/" + w.queue[i] + "/agent-reply", Token: w.probe.key,
 				Body: spec.AgentReplyInput{Text: "Fixed in the next round."}}
 		}},
 	}
@@ -81,7 +81,7 @@ func openQuestions(ctx context.Context, w *World, n int) error {
 	for i := range n {
 		var out spec.AskOutput
 		in := w.askInput(w.fixtureFor(i).id)
-		if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/v1/questions", Token: w.probe.key, Body: in}, &out); err != nil {
+		if _, err := w.c.Do(ctx, Call{Method: "POST", Path: "/api/v1/questions", Token: w.probe.key, Body: in}, &out); err != nil {
 			return err
 		}
 		w.queue = append(w.queue, out.QuestionID)
@@ -95,7 +95,7 @@ func answeredQuestions(ctx context.Context, w *World, n int) error {
 		return err
 	}
 	for _, id := range w.queue {
-		call := Call{Method: "POST", Path: "/v1/questions/" + id + "/answer", Token: w.owner, Body: spec.AnswerInput{Choice: "a"}}
+		call := Call{Method: "POST", Path: "/api/v1/questions/" + id + "/answer", Token: w.owner, Body: spec.AnswerInput{Choice: "a"}}
 		if _, err := w.c.Do(ctx, call, nil); err != nil {
 			return err
 		}
@@ -109,7 +109,7 @@ func ownerNotes(ctx context.Context, w *World, n int) error {
 	for i := range n {
 		f := w.fixtureFor(i)
 		var out spec.ReplyOutput
-		call := Call{Method: "POST", Path: "/v1/replies", Token: w.owner,
+		call := Call{Method: "POST", Path: "/api/v1/replies", Token: w.owner,
 			Body: spec.ReplyInput{PostID: f.posts[i%len(f.posts)], Kind: spec.ReplyNote, Text: "Please check the spacing."}}
 		if _, err := w.c.Do(ctx, call, &out); err != nil {
 			return err

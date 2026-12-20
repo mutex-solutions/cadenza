@@ -34,61 +34,61 @@ describe("your own artifacts", () => {
   });
 
   it("renames with Undo", async () => {
-    const { f } = openArtifact(ownView("upload"), { "POST /v1/artifacts/t1/rename": ok });
+    const { f } = openArtifact(ownView("upload"), { "POST /api/v1/artifacts/t1/rename": ok });
     await screen.findByRole("heading", { level: 1 });
     key("r");
     const dialog = screen.getByRole("dialog", { name: "Rename" });
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "Copy rules v2" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/rename")[0]?.body).toEqual({ title: "Copy rules v2" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/rename")[0]?.body).toEqual({ title: "Copy rules v2" }));
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/rename")[1]?.body).toEqual({ title: "Copy rules" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/rename")[1]?.body).toEqual({ title: "Copy rules" }));
   });
 
   it("unpublishes with Undo, and says so while unpublished", async () => {
-    const { f } = openArtifact(ownView("canvas"), { "POST /v1/artifacts/t1/unpublish": ok, "POST /v1/artifacts/t1/publish": ok });
+    const { f } = openArtifact(ownView("canvas"), { "POST /api/v1/artifacts/t1/unpublish": ok, "POST /api/v1/artifacts/t1/publish": ok });
     await screen.findByRole("heading", { level: 1 });
     key("u");
-    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/unpublish")).toHaveLength(1));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/unpublish")).toHaveLength(1));
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/publish")).toHaveLength(1));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")).toHaveLength(1));
   });
 
   it("offers Publish again on an unpublished one", async () => {
-    const { f } = openArtifact(ownView("canvas", { unpublished: true }), { "POST /v1/artifacts/t1/publish": ok });
+    const { f } = openArtifact(ownView("canvas", { unpublished: true }), { "POST /api/v1/artifacts/t1/publish": ok });
     expect(await screen.findByText(/Unpublished. Agents you allowed see nothing/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Publish again" }));
-    await waitFor(() => expect(f.of("POST", "/v1/artifacts/t1/publish")).toHaveLength(1));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")).toHaveLength(1));
   });
 
   it("archives from the menu with Undo, and restores an archived one (F-4)", async () => {
-    const { f } = openArtifact(threadView("t1"), { "POST /v1/threads/t1/status": ok });
+    const { f } = openArtifact(threadView("t1"), { "POST /api/v1/threads/t1/status": ok });
     await screen.findByRole("heading", { level: 1 });
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /^Archive/ }));
-    await waitFor(() => expect(f.of("POST", "/v1/threads/t1/status")[0]?.body).toEqual({ status: "archived" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/threads/t1/status")[0]?.body).toEqual({ status: "archived" }));
     expect(await screen.findByText("Archived")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(f.of("POST", "/v1/threads/t1/status")[1]?.body).toEqual({ status: "active" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/threads/t1/status")[1]?.body).toEqual({ status: "active" }));
   });
 
   it("offers Restore on an archived artifact", async () => {
-    const { f } = openArtifact(threadView("t1", { thread: thread("t1", { status: "archived" }) }), { "POST /v1/threads/t1/status": ok });
+    const { f } = openArtifact(threadView("t1", { thread: thread("t1", { status: "archived" }) }), { "POST /api/v1/threads/t1/status": ok });
     await screen.findByRole("heading", { level: 1 });
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /^Restore/ }));
-    await waitFor(() => expect(f.of("POST", "/v1/threads/t1/status")[0]?.body).toEqual({ status: "active" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/threads/t1/status")[0]?.body).toEqual({ status: "active" }));
   });
 
   it("deletes after asking, then goes to the library", async () => {
     navigate("/a/t1");
-    const { f } = openArtifact(ownView("upload"), { "DELETE /v1/artifacts/t1": ok });
+    const { f } = openArtifact(ownView("upload"), { "DELETE /api/v1/artifacts/t1": ok });
     await screen.findByRole("heading", { level: 1 });
     key("d");
     const dialog = screen.getByRole("dialog", { name: "Delete “Copy rules”?" });
     expect(document.activeElement?.textContent).toBe("Keep it");
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(f.of("DELETE", "/v1/artifacts/t1")).toHaveLength(1));
+    await waitFor(() => expect(f.of("DELETE", "/api/v1/artifacts/t1")).toHaveLength(1));
     await waitFor(() => expect(location.pathname).toBe("/"));
   });
 });

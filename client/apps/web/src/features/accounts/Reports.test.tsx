@@ -19,11 +19,11 @@ describe("Reports", () => {
   it("opens a report's snapshot and suspends the owner", async () => {
     let reports = [summary];
     const { services, f } = makeServices({
-      "GET /v1/admin/reports": () => ({ body: { reports } }),
-      "GET /v1/admin/reports/rp_1": () => ({
+      "GET /api/v1/admin/reports": () => ({ body: { reports } }),
+      "GET /api/v1/admin/reports/rp_1": () => ({
         body: { ...summary, handled_by: "Long", snapshot: "Connect your wallet to claim 500 tokens" },
       }),
-      "POST /v1/admin/reports/rp_1/resolve": () => {
+      "POST /api/v1/admin/reports/rp_1/resolve": () => {
         reports = [];
         return { body: {} };
       },
@@ -35,19 +35,19 @@ describe("Reports", () => {
     expect(screen.getByText(/You see only this snapshot, not their other content/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Suspend Alex" }));
     const confirm = screen.getByRole("dialog", { name: "Suspend Alex?" });
-    expect(f.of("POST", "/v1/admin/reports/rp_1/resolve")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/admin/reports/rp_1/resolve")).toHaveLength(0);
     fireEvent.click(within(confirm).getByRole("button", { name: "Suspend Alex" }));
     expect(await screen.findByText("Account suspended")).toBeTruthy();
-    expect(f.of("POST", "/v1/admin/reports/rp_1/resolve")[0]?.body).toEqual({ action: "suspended" });
+    expect(f.of("POST", "/api/v1/admin/reports/rp_1/resolve")[0]?.body).toEqual({ action: "suspended" });
     expect(await screen.findByText("None open")).toBeTruthy();
   });
 
   it("asks before removing the page, and keeps the error if it fails", async () => {
     let calls = 0;
     const { services, f } = makeServices({
-      "GET /v1/admin/reports": () => ({ body: { reports: [summary] } }),
-      "GET /v1/admin/reports/rp_1": () => ({ body: { ...summary, snapshot: "snap" } }),
-      "POST /v1/admin/reports/rp_1/resolve": () => {
+      "GET /api/v1/admin/reports": () => ({ body: { reports: [summary] } }),
+      "GET /api/v1/admin/reports/rp_1": () => ({ body: { ...summary, snapshot: "snap" } }),
+      "POST /api/v1/admin/reports/rp_1/resolve": () => {
         calls += 1;
         return calls === 1 ? { status: 500, body: { error: { kind: "internal", message: "still open" } } } : { body: {} };
       },
@@ -58,7 +58,7 @@ describe("Reports", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove the page" }));
     const confirm = screen.getByRole("dialog", { name: "Remove the page?" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
-    expect(f.of("POST", "/v1/admin/reports/rp_1/resolve")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/admin/reports/rp_1/resolve")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Remove the page" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Remove the page?" })).getByRole("button", { name: "Remove the page" }));
     expect(await screen.findByText("Still open.")).toBeTruthy();
@@ -69,7 +69,7 @@ describe("Reports", () => {
   it("shows a retryable error instead of None open when reports fail to load", async () => {
     let fail = true;
     const { services } = makeServices({
-      "GET /v1/admin/reports": () =>
+      "GET /api/v1/admin/reports": () =>
         fail ? { status: 500, body: { error: { kind: "internal", message: "reports down" } } } : { body: { reports: [] } },
     });
     renderWith(<Reports />, services);
@@ -82,8 +82,8 @@ describe("Reports", () => {
 
   it("says when another admin handles the report", async () => {
     const { services } = makeServices({
-      "GET /v1/admin/reports": () => ({ body: { reports: [summary] } }),
-      "GET /v1/admin/reports/rp_1": () => ({
+      "GET /api/v1/admin/reports": () => ({ body: { reports: [summary] } }),
+      "GET /api/v1/admin/reports/rp_1": () => ({
         status: 403,
         body: { error: { kind: "forbidden", message: "another admin is handling this report" } },
       }),

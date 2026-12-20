@@ -13,7 +13,7 @@ function setup(initial: SourceToken | null, now = 1_000_000) {
   const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, auth: (init?.headers as Record<string, string> | undefined)?.Authorization });
-    if (url.endsWith("/v1/auth/app/token")) return json({ access_token: "acc2", refresh_token: "ref2", expires: now + 900_000 });
+    if (url.endsWith("/api/v1/auth/app/token")) return json({ access_token: "acc2", refresh_token: "ref2", expires: now + 900_000 });
     return json({ ok: true });
   });
   const save = vi.fn(async (t: SourceToken) => {
@@ -64,7 +64,7 @@ describe("sourceAuth", () => {
       const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         calls++;
-        if (url.endsWith("/v1/auth/app/token")) {
+        if (url.endsWith("/api/v1/auth/app/token")) {
           if (calls === 1) {
             if (fail instanceof Response) return fail;
             throw fail;
@@ -107,7 +107,7 @@ describe("sourceAuth", () => {
     const current: SourceToken = { kind: "app", access: "acc1", refresh: "ref1", expiresAt: 1_000_030 };
     let onUnauthorized = 0;
     const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input).endsWith("/v1/auth/app/token")) {
+      if (String(input).endsWith("/api/v1/auth/app/token")) {
         return json({ error: { kind: "unauthorized", message: "this sign-in ended", fix: "sign in again" } }, 401);
       }
       return json({ ok: true });

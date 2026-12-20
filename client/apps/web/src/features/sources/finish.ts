@@ -20,7 +20,7 @@ function parsePending(raw: unknown, now: number): Pending | null {
 
 /**
  * finishSignIn redeems the code a source's sign-in came back with; it runs on
- * the callback page, signed in to this server as account (a fresh /v1/me).
+ * the callback page, signed in to this server as account (a fresh /api/v1/me).
  * The sign-in counts only for the home account that started it, while web
  * sources are on, and is used up before the code is redeemed (review of #214).
  * Returns the source's id, or throws why it failed. Lazy with the callback page.

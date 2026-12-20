@@ -14,17 +14,17 @@ describe("PersonDialog (the mock's person sheet)", () => {
       blocked: false,
     };
     const { services, f } = makeServices({
-      "GET /v1/people/o_mai": () => ({ body: page }),
-      "DELETE /v1/copies/c1": () => ({ body: {} }),
-      "DELETE /v1/people/o_mai/copies": () => ({ body: {} }),
+      "GET /api/v1/people/o_mai": () => ({ body: page }),
+      "DELETE /api/v1/copies/c1": () => ({ body: {} }),
+      "DELETE /api/v1/people/o_mai/copies": () => ({ body: {} }),
     });
     const changed = vi.fn();
     renderWith(<PersonDialog person={mai} onClose={() => {}} onChanged={changed} />, services);
     expect(await screen.findByText("You sent Mai")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Take back Plan" }));
-    await waitFor(() => expect(f.of("DELETE", "/v1/copies/c1")).toHaveLength(1));
+    await waitFor(() => expect(f.of("DELETE", "/api/v1/copies/c1")).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: "Remove from all 2" }));
-    await waitFor(() => expect(f.of("DELETE", "/v1/people/o_mai/copies")).toHaveLength(1));
+    await waitFor(() => expect(f.of("DELETE", "/api/v1/people/o_mai/copies")).toHaveLength(1));
     expect(changed).toHaveBeenCalled();
   });
 });

@@ -17,18 +17,18 @@ func TestAgentWritesAreRateLimited(t *testing.T) {
 	loop, _ := h.Session(t, mk, "s-loop")
 	other, _ := h.Session(t, mk, "s-other")
 	for i := range 600 {
-		if code, _ := h.call(t, "POST", "/v1/posts", loop, spec.ShowInput{}, nil); code == http.StatusTooManyRequests {
+		if code, _ := h.call(t, "POST", "/api/v1/posts", loop, spec.ShowInput{}, nil); code == http.StatusTooManyRequests {
 			t.Fatalf("limited after %d writes", i)
 		}
 	}
-	code, e := h.call(t, "POST", "/v1/posts", loop, spec.ShowInput{}, nil)
+	code, e := h.call(t, "POST", "/api/v1/posts", loop, spec.ShowInput{}, nil)
 	if code != http.StatusTooManyRequests || e.Kind != "rate_limited" || e.RetryAfter == 0 {
 		t.Fatalf("write 601: %d %+v", code, e)
 	}
-	if code, _ := h.call(t, "POST", "/v1/posts", other, spec.ShowInput{}, nil); code == http.StatusTooManyRequests {
+	if code, _ := h.call(t, "POST", "/api/v1/posts", other, spec.ShowInput{}, nil); code == http.StatusTooManyRequests {
 		t.Fatal("another session was limited")
 	}
-	if code, _ := h.call(t, "GET", "/v1/threads", loop, nil, nil); code == http.StatusTooManyRequests {
+	if code, _ := h.call(t, "GET", "/api/v1/threads", loop, nil, nil); code == http.StatusTooManyRequests {
 		t.Fatal("reads were limited")
 	}
 }
@@ -40,16 +40,16 @@ func TestAgentWriteLimitIsConfigurable(t *testing.T) {
 	low.Owner(t)
 	s, _ := low.Session(t, low.Machine(t, "vm-1"), "s-1")
 	for range 3 {
-		low.call(t, "POST", "/v1/posts", s, spec.ShowInput{}, nil)
+		low.call(t, "POST", "/api/v1/posts", s, spec.ShowInput{}, nil)
 	}
-	if code, _ := low.call(t, "POST", "/v1/posts", s, spec.ShowInput{}, nil); code != http.StatusTooManyRequests {
+	if code, _ := low.call(t, "POST", "/api/v1/posts", s, spec.ShowInput{}, nil); code != http.StatusTooManyRequests {
 		t.Fatalf("write 4 of 3: %d", code)
 	}
 	off := newHarnessWith(t, func(d *httpapi.Deps) { d.AgentWritesPerMinute = -1 })
 	off.Owner(t)
 	s, _ = off.Session(t, off.Machine(t, "vm-1"), "s-1")
 	for i := range 700 {
-		if code, _ := off.call(t, "POST", "/v1/posts", s, spec.ShowInput{}, nil); code == http.StatusTooManyRequests {
+		if code, _ := off.call(t, "POST", "/api/v1/posts", s, spec.ShowInput{}, nil); code == http.StatusTooManyRequests {
 			t.Fatalf("limited after %d writes with the limit off", i)
 		}
 	}

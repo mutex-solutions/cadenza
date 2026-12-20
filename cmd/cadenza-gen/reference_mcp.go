@@ -21,14 +21,14 @@ func MCPReference() string {
 	}
 	local := mcptools.ToolNames(false)
 	var b strings.Builder
-	b.WriteString("The tools `cadenza mcp` (on your machine) and the server's `/mcp` endpoint offer. " +
-		"They are the [CLI](cli.md)'s agent commands as MCP tools. `/mcp` also offers `upload`, for agents with " +
+	b.WriteString("The tools `cadenza mcp` (on your machine) and the server's `/api/mcp` endpoint offer. " +
+		"They are the [CLI](cli.md)'s agent commands as MCP tools. `/api/mcp` also offers `upload`, for agents with " +
 		"no CLI and no local files. See [Use Cadenza over MCP](" + siteURL + "agents/mcp/).\n\n")
 	b.WriteString("Every tool returns JSON text. A failed call returns the error text with `isError` set.\n")
 	for _, t := range tools {
-		where := "`cadenza mcp` and `/mcp`"
+		where := "`cadenza mcp` and `/api/mcp`"
 		if !slices.Contains(local, t.Name) {
-			where = "`/mcp` only"
+			where = "`/api/mcp` only"
 		}
 		b.WriteString("\n## " + t.Name + "\n\n" + t.Description + "\n\nOffered by " + where + ".\n")
 		if rows := argumentRows(t.InputSchema); len(rows) > 0 {

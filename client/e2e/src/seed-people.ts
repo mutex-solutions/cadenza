@@ -83,7 +83,7 @@ export async function signUpPerson(
   handle: string,
   who: { name: string; email: string },
 ): Promise<{ client: Client; token: string }> {
-  const asked = await fetch(`${url}/v1/auth/email`, {
+  const asked = await fetch(`${url}/api/v1/auth/email`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ email: who.email }),
@@ -94,7 +94,7 @@ export async function signUpPerson(
     .getSetCookie()
     .map((c) => c.split(";")[0])
     .join("; ");
-  const signedIn = await fetch(`${url}/v1/auth/email/code`, {
+  const signedIn = await fetch(`${url}/api/v1/auth/email/code`, {
     method: "POST",
     headers: { "content-type": "application/json", cookie },
     body: JSON.stringify({ attempt, code: await sink.codeFor(who.email) }),

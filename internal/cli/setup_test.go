@@ -46,7 +46,7 @@ func (m *machine) run(version string, args ...string) (string, string, int) {
 func (m *machine) runEnv(env map[string]string, version string, args ...string) (string, string, int) {
 	m.t.Helper()
 	var out, errOut bytes.Buffer
-	a := &App{Stdout: &out, Stderr: &errOut, Getenv: func(k string) string { return env[k] }, ConfigDir: m.path("config"),
+	a := &App{JSON: true, Stdout: &out, Stderr: &errOut, Getenv: func(k string) string { return env[k] }, ConfigDir: m.path("config"),
 		Cwd: m.path(m.cwd), Home: m.path("home"), Version: version}
 	code := a.Run(args)
 	return out.String(), errOut.String(), code

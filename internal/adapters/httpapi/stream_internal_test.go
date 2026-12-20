@@ -87,7 +87,7 @@ func streamAPI(t *testing.T) (*API, *accessdomain.Principal, string, int64) {
 // end on its own because of the failure.
 func runStream(t *testing.T, a *API, p *accessdomain.Principal, token string, after int64, w http.ResponseWriter) {
 	t.Helper()
-	r := httptest.NewRequest("GET", "/v1/events/stream?after="+strconv.FormatInt(after, 10), nil)
+	r := httptest.NewRequest("GET", "/api/v1/events/stream?after="+strconv.FormatInt(after, 10), nil)
 	r.Header.Set("Authorization", "Bearer "+token)
 	done := make(chan error, 1)
 	go func() { done <- a.stream(w, r, p) }()

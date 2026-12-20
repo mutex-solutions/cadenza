@@ -12,8 +12,8 @@ describe("SyncEngine saved copy", () => {
   it("clear() drops the saved copy", async () => {
     const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [thread("x")], threads: {}, order: [], cursor: 1 } });
     const f = fakeFetch({
-      "GET /v1/events": () => ({ body: { events: [], last: 1 } }),
-      "GET /v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
     });
     const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null });
     await sync.start();
@@ -26,11 +26,11 @@ describe("SyncEngine saved copy", () => {
     let release: (() => void) | undefined;
     const gate = new Promise<void>((r) => (release = r));
     const f = fakeFetch({
-      "GET /v1/threads": async () => {
+      "GET /api/v1/threads": async () => {
         await gate;
         return { body: { threads: [thread("old-account")] } };
       },
-      "GET /v1/threads/a": async () => {
+      "GET /api/v1/threads/a": async () => {
         await gate;
         return { body: threadView("a") };
       },
@@ -60,11 +60,11 @@ describe("SyncEngine saved copy", () => {
     };
     let polls = 0;
     const f = fakeFetch({
-      "GET /v1/events": () => {
+      "GET /api/v1/events": () => {
         polls += 1;
         return { body: { events: [], last: 1 } };
       },
-      "GET /v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
     });
     const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null });
     const starting = sync.start();
@@ -79,11 +79,11 @@ describe("SyncEngine saved copy", () => {
 
   it("keeps only the most recent threads in the copy", async () => {
     const f = fakeFetch({
-      "GET /v1/events": () => ({ body: { events: [], last: 1 } }),
-      "GET /v1/threads": () => ({ body: { threads: [] } }),
-      "GET /v1/threads/a": () => ({ body: threadView("a") }),
-      "GET /v1/threads/b": () => ({ body: threadView("b") }),
-      "GET /v1/threads/c": () => ({ body: threadView("c") }),
+      "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/threads/a": () => ({ body: threadView("a") }),
+      "GET /api/v1/threads/b": () => ({ body: threadView("b") }),
+      "GET /api/v1/threads/c": () => ({ body: threadView("c") }),
     });
     const sync = new SyncEngine({
       client: createClient({ fetch: f.fetch }),

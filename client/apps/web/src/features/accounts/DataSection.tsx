@@ -58,7 +58,7 @@ export function DataSection({
         <li>
           <a
             className="set-cell"
-            href={`${client.baseUrl}/v1/account/export`}
+            href={`${client.baseUrl}/api/v1/account/export`}
             download
             aria-label="Export everything"
             aria-describedby="data-export-h"

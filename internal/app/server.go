@@ -120,8 +120,8 @@ func assemble(p parts) *Server {
 		return errors.Join(svc.Signin.EndAll(ctx, id), svc.Access.EndAgents(ctx, id))
 	})
 	mux := http.NewServeMux()
-	mux.Handle("/v1/", requestBase(api, local, cfg.TrustedProxies))
-	mux.Handle("/mcp", requestBase(p.MCP, local, cfg.TrustedProxies))
+	mux.Handle("/api/v1/", requestBase(api, local, cfg.TrustedProxies))
+	mux.Handle("/api/mcp", requestBase(p.MCP, local, cfg.TrustedProxies))
 	mux.HandleFunc("GET "+access.SSOCallbackPath, api.SSOCallback)
 	if blobs.Handler != nil {
 		mux.Handle(diskblob.PathPrefix, blobs.Handler)

@@ -30,7 +30,7 @@ func TestAcceptableID(t *testing.T) {
 func served(t *testing.T, m *Requests, req *http.Request) (*httptest.ResponseRecorder, string) {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/threads/{id}", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("hello")) })
+	mux.HandleFunc("GET /api/v1/threads/{id}", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("hello")) })
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) })
 	var logs bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -41,7 +41,7 @@ func served(t *testing.T, m *Requests, req *http.Request) (*httptest.ResponseRec
 
 func TestHandlerLogsTheRouteNotTheRequest(t *testing.T) {
 	m := NewRequests()
-	req := httptest.NewRequest(http.MethodGet, "/v1/threads/t_secret123?token=hunter2", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/threads/t_secret123?token=hunter2", nil)
 	req.Header.Set("Authorization", "Bearer sk-live-abc")
 	req.Header.Set("Cookie", "cadenza_session=cookie-value")
 	req.Header.Set(spec.HeaderRequestID, "proxy-id-1")
@@ -49,7 +49,7 @@ func TestHandlerLogsTheRouteNotTheRequest(t *testing.T) {
 	if rec.Header().Get(spec.HeaderRequestID) != "proxy-id-1" {
 		t.Fatalf("a proxy's id must be kept: %v", rec.Header())
 	}
-	for _, want := range []string{"request_id=proxy-id-1", "method=GET", `route="GET /v1/threads/{id}"`, "status=200", "bytes=5", "duration_ms="} {
+	for _, want := range []string{"request_id=proxy-id-1", "method=GET", `route="GET /api/v1/threads/{id}"`, "status=200", "bytes=5", "duration_ms="} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("log lacks %s: %s", want, logs)
 		}
@@ -128,9 +128,9 @@ func TestRecorderFlushes(t *testing.T) {
 func BenchmarkHandler(b *testing.B) {
 	m := NewRequests()
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/threads/{id}", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("hello")) })
+	mux.HandleFunc("GET /api/v1/threads/{id}", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("hello")) })
 	h := Handler(mux, slog.New(slog.DiscardHandler), m)
-	req := httptest.NewRequest(http.MethodGet, "/v1/threads/t_1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/threads/t_1", nil)
 	b.ReportAllocs()
 	for b.Loop() {
 		h.ServeHTTP(httptest.NewRecorder(), req)

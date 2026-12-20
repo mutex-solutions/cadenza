@@ -10,13 +10,13 @@ const member = { ...owner, owner_id: "o_9", role: "member" };
 function open(me: object, version: object, over: Routes = {}) {
   const { services, f } = makeServices(
     settingsRoutes({
-      "GET /v1/me": () => ({ body: me }),
-      "GET /v1/version": () => ({
+      "GET /api/v1/me": () => ({ body: me }),
+      "GET /api/v1/version": () => ({
         body: { server: "1.2.3", api: 1, min_cli_version: "1", min_app_version: "1", setup_needed: false, ...version },
       }),
-      "GET /v1/trusted-devices": () => ({ body: { devices: [] } }),
-      "GET /v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
-      "GET /v1/auth/devices": () => ({ body: { devices: [] } }),
+      "GET /api/v1/trusted-devices": () => ({ body: { devices: [] } }),
+      "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
+      "GET /api/v1/auth/devices": () => ({ body: { devices: [] } }),
       ...over,
     }),
   );
@@ -66,19 +66,19 @@ describe("Settings shows only what applies", () => {
       owner,
       { mode: "public", push: false, signin_methods: ["sso"] },
       {
-        "GET /v1/auth/passkeys": () => ({ body: { passkeys: [{ id: "pk1", name: "Laptop", synced: true, created_at: Date.now() }] } }),
+        "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [{ id: "pk1", name: "Laptop", synced: true, created_at: Date.now() }] } }),
       },
     );
     expect(await screen.findByRole("button", { name: "Remove Laptop" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /New recovery codes/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Add a passkey/ })).toBeNull();
-    expect(f.of("GET", "/v1/auth/passkeys")).toHaveLength(1);
+    expect(f.of("GET", "/api/v1/auth/passkeys")).toHaveLength(1);
   });
 
   it("loads your passkeys from the real endpoint when they're on", async () => {
     const f = open(member, { mode: "public", push: false, signin_methods: ["passkey"] });
     expect(await screen.findByRole("button", { name: /Add a passkey/ })).toBeTruthy();
-    expect(f.of("GET", "/v1/auth/passkeys")).toHaveLength(1);
+    expect(f.of("GET", "/api/v1/auth/passkeys")).toHaveLength(1);
   });
 
   it("shows notifications when push is set up", async () => {

@@ -66,7 +66,7 @@ describe("readSignInReturn", () => {
 describe("tokens", () => {
   const ok = { body: { access_token: "a2", refresh_token: "r2", expires: 601_000 } };
   it("exchanges a code with the verifier", async () => {
-    const f = fakeFetch({ "POST /v1/auth/app/token": () => ok });
+    const f = fakeFetch({ "POST /api/v1/auth/app/token": () => ok });
     expect(await exchangeCode(f.fetch, "https://home.lan", "c1", "v1", "Pixel 9 (Cadenza app)")).toEqual({
       access: "a2",
       refresh: "r2",
@@ -75,13 +75,13 @@ describe("tokens", () => {
     expect(f.calls[0]?.body).toEqual({ grant: "authorization_code", code: "c1", verifier: "v1", device_name: "Pixel 9 (Cadenza app)" });
   });
   it("refreshes", async () => {
-    const f = fakeFetch({ "POST /v1/auth/app/token": () => ok });
+    const f = fakeFetch({ "POST /api/v1/auth/app/token": () => ok });
     await refreshTokens(f.fetch, "https://home.lan", "r1");
     expect(f.calls[0]?.body).toEqual({ grant: "refresh_token", refresh_token: "r1" });
   });
   it("throws the server's error", async () => {
     const f = fakeFetch({
-      "POST /v1/auth/app/token": () => ({ status: 401, body: { error: { kind: "unauthorized", message: "Signed out" } } }),
+      "POST /api/v1/auth/app/token": () => ({ status: 401, body: { error: { kind: "unauthorized", message: "Signed out" } } }),
     });
     const err = await refreshTokens(f.fetch, "https://home.lan", "old").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);

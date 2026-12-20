@@ -29,7 +29,7 @@ describe(".cadenza files", () => {
   it("⋯ → Export as a file saves a signed file", async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     const { f } = openArtifact(ownView("upload"), {
-      "POST /v1/artifacts/t1/export": () => ({
+      "POST /api/v1/artifacts/t1/export": () => ({
         status: 201,
         body: {
           file: { sha256: "a".repeat(64), size: 9, type: "application/octet-stream", name: "copy-rules.cadenza" },
@@ -48,7 +48,7 @@ describe(".cadenza files", () => {
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Your name, as the file shows it" }), { target: { value: "Alex" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save file" }));
     expect(await screen.findByText("Saved copy-rules.cadenza")).toBeTruthy();
-    expect(f.of("POST", "/v1/artifacts/t1/export")[0]?.body).toEqual({ sender_name: "Alex" });
+    expect(f.of("POST", "/api/v1/artifacts/t1/export")[0]?.body).toEqual({ sender_name: "Alex" });
     expect(click).toHaveBeenCalled();
   });
 
@@ -62,8 +62,8 @@ describe(".cadenza files", () => {
   it("+ → Open a .cadenza file shows someone new first, then opens it", async () => {
     let calls = 0;
     const { services, f } = makeServices({
-      "POST /v1/uploads": noNewFiles,
-      "POST /v1/artifact-files/open": () => ({ body: ++calls === 1 ? preview : { ...preview, status: "opened", artifact_id: "t_7" } }),
+      "POST /api/v1/uploads": noNewFiles,
+      "POST /api/v1/artifact-files/open": () => ({ body: ++calls === 1 ? preview : { ...preview, status: "opened", artifact_id: "t_7" } }),
     });
     renderWith(<AddMenu />, services);
     fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
@@ -75,7 +75,7 @@ describe(".cadenza files", () => {
     expect(within(dialog).getByText("Mai Tran")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Open it" }));
     await waitFor(() => expect(location.pathname).toBe("/a/t_7"));
-    const bodies = f.of("POST", "/v1/artifact-files/open").map((c) => (c.body as { accept: boolean }).accept);
+    const bodies = f.of("POST", "/api/v1/artifact-files/open").map((c) => (c.body as { accept: boolean }).accept);
     expect(bodies).toEqual([false, true]);
   });
 });

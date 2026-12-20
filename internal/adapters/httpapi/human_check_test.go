@@ -56,14 +56,14 @@ func must(t *testing.T, err error) {
 func TestHumanCheckGuardsThePublicForms(t *testing.T) {
 	h, browser, human := humanHarness(t)
 	var v spec.Version
-	if code, _ := h.call(t, "GET", "/v1/version", "", nil, &v); code != http.StatusOK || v.TurnstileSiteKey != "site-key" {
+	if code, _ := h.call(t, "GET", "/api/v1/version", "", nil, &v); code != http.StatusOK || v.TurnstileSiteKey != "site-key" {
 		t.Fatalf("version: %d %+v", code, v)
 	}
-	email := h.srv.URL + "/v1/auth/email"
+	email := h.srv.URL + "/api/v1/auth/email"
 	postWant(t, "a code request without the check", http.StatusForbidden, browser, email, spec.EmailLinkInput{Email: codeOwner})
 	postWant(t, "a code request with it", http.StatusOK, browser, email, spec.EmailLinkInput{Email: codeOwner, Turnstile: "person"})
 	postWant(t, "the app's code request", http.StatusOK, browser, email, spec.EmailLinkInput{Email: codeOwner, AppKey: testAppKey})
-	report := h.srv.URL + "/v1/reports"
+	report := h.srv.URL + "/api/v1/reports"
 	postWant(t, "a report without the check", http.StatusForbidden, browser, report, spec.ReportInput{URL: h.srv.URL + "/p/x"})
 	if len(human.actions) != 3 || human.actions[0] != "email" || human.actions[2] != "report" {
 		t.Fatalf("checked %v", human.actions)
@@ -81,11 +81,11 @@ func TestHumanCheckOffChecksNothing(t *testing.T) {
 			e := testkit.New(t)
 			h := harnessFor(t, e, set)
 			var v spec.Version
-			if code, _ := h.call(t, "GET", "/v1/version", "", nil, &v); code != http.StatusOK || v.TurnstileSiteKey != "" {
+			if code, _ := h.call(t, "GET", "/api/v1/version", "", nil, &v); code != http.StatusOK || v.TurnstileSiteKey != "" {
 				t.Fatalf("version: %d %+v", code, v)
 			}
 			jar, _ := cookiejar.New(nil)
-			code, body := post(t, &http.Client{Jar: jar}, h.srv.URL+"/v1/auth/email", spec.EmailLinkInput{Email: codeOwner})
+			code, body := post(t, &http.Client{Jar: jar}, h.srv.URL+"/api/v1/auth/email", spec.EmailLinkInput{Email: codeOwner})
 			if code == http.StatusForbidden {
 				t.Fatalf("a code request was refused with the check off: %s", body)
 			}
@@ -102,7 +102,7 @@ func TestHumanCheckGuardsSetup(t *testing.T) {
 	h := harnessFor(t, e, func(d *httpapi.Deps) { d.Signin, d.Human, d.Accounts = sg, human, nil })
 	jar, _ := cookiejar.New(nil)
 	browser := &http.Client{Jar: jar}
-	url := h.srv.URL + "/v1/auth/setup/email"
+	url := h.srv.URL + "/api/v1/auth/setup/email"
 	postWant(t, "setup without the check", http.StatusForbidden, browser, url, spec.SetupEmailInput{Email: setupOwner})
 	postWant(t, "setup with it", http.StatusOK, browser, url, spec.SetupEmailInput{Email: setupOwner, Turnstile: "person"})
 	if len(human.actions) != 2 || human.actions[1] != "setup" {

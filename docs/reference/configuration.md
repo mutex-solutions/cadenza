@@ -18,7 +18,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_PUBLIC_URL` | `http://localhost:8080` | Both | The address phones, browsers and agents use to reach the server. Links and cookies depend on it; `https://` turns on secure cookies. |
 | `CADENZA_ADDR` | `:8080` | Both | The address and port the server listens on. |
 | `CADENZA_MODE` | stored setting, else from the addresses | Both | `local` or `public`. When set it wins and locks **Settings → Server mode**. Unset, the mode stored in Settings applies; without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. `local` refuses to start with a public address. |
-| `CADENZA_WEB_SOURCES` | `on` in Local mode, `off` in Public mode | Both | `on` or `off`. Whether this server's own web app offers Add a source, to show other Cadenza servers next to this one (`web_sources` in `/v1/version`). Other apps, and other servers' web apps, can add this server either way. |
+| `CADENZA_WEB_SOURCES` | `on` in Local mode, `off` in Public mode | Both | `on` or `off`. Whether this server's own web app offers Add a source, to show other Cadenza servers next to this one (`web_sources` in `/api/v1/version`). Other apps, and other servers' web apps, can add this server either way. |
 | `CADENZA_DISCOVERY` | `on` in Local mode, `off` in Public mode | Both | `on` or `off`. Answers the apps' probes on the local network and announces the server's name, mode, private LAN address, id and version on UDP multicast `239.255.77.77:53320`. Never content, secrets or pairing codes. Follows the mode the server started in. |
 
 ## Database and files
@@ -58,7 +58,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_TURNSTILE_SECRET` | empty: no Turnstile | Public | Optional. The Turnstile widget's secret key; required with `CADENZA_TURNSTILE_SITE_KEY`. Cloudflare's test keys (secret `1x0000000000000000000000000000000AA`) work for staging: their answers carry no hostname or action, so only success is checked, and the server logs a warning that the check proves nothing. |
 | `CADENZA_QUOTA_ARTIFACTS` | `0`: no limit | Public | The default number of artifacts per account. Admins can change it for one account. |
 | `CADENZA_QUOTA_MB` | `0`: no limit | Public | The default stored megabytes per account, counting each file once. Admins can change it for one account. |
-| `CADENZA_SIGNUP` | `invite` | Public | `invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms then when the server has them. The answer to asking for a code is the same whether or not the address has an account. Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/v1/version`. Requires `CADENZA_SMTP_URL`. Local mode ignores it. |
+| `CADENZA_SIGNUP` | `invite` | Public | `invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms then when the server has them. The answer to asking for a code is the same whether or not the address has an account. Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/api/v1/version`. Requires `CADENZA_SMTP_URL`. Local mode ignores it. |
 | `CADENZA_INVITES_PER_DAY` | `0`: 20 | Public | How many account invites each admin may send a day. |
 | `CADENZA_INVITE_DOMAINS` | empty: any domain | Both | Comma-separated email domains that share invites may go to (**Send to a person**, `cadenza share --to-person`). Account invites are not limited by it. |
 
@@ -111,4 +111,5 @@ The `cadenza` CLI reads these on the machines where agents work.
 | `CADENZA_AGENT` | The agent's name, shown in the apps. `--agent-name` wins over it. |
 | `CADENZA_SERVER` | Which paired server to use. `--server` wins over it; without either, the CLI uses the last server you logged in to. |
 | `CADENZA_CONFIG_DIR` | Where the CLI keeps its pairings and keys. Defaults to `$XDG_CONFIG_HOME/cadenza`, else `~/.config/cadenza`. |
+| `CADENZA_OUTPUT` | `json` makes every command print JSON, as `--json` does. Agents and scripts use it; people leave it unset for readable output. |
 | `CADENZA_NO_GUIDE_REFRESH` | `1` keeps a command from refreshing the installed agent guides. `cadenza upgrade` sets it while it checks a new binary. |

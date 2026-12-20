@@ -43,7 +43,7 @@ func printRemoteMCP(ctx context.Context, a *App, f *flags) error {
 	if err != nil {
 		return err
 	}
-	out := remoteMCP{URL: strings.TrimRight(c.server, "/") + "/mcp", Headers: map[string]string{"Authorization": "Bearer " + c.sessionKey}}
+	out := remoteMCP{URL: strings.TrimRight(c.server, "/") + "/api/mcp", Headers: map[string]string{"Authorization": "Bearer " + c.sessionKey}}
 	enc := json.NewEncoder(a.Stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(out)

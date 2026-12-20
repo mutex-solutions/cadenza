@@ -64,22 +64,22 @@ func TestMemberIsRefusedEveryAdminCall(t *testing.T) {
 	}
 }
 
-// TestAdminAreaAnswersMembersAlike: a path under /v1/admin/ that is no call
+// TestAdminAreaAnswersMembersAlike: a path under /api/v1/admin/ that is no call
 // answers a member 403 like the real ones (F-11), and an admin 404.
 func TestAdminAreaAnswersMembersAlike(t *testing.T) {
 	h := newHarness(t)
 	_, ownerToken := h.Public(t)
 	_, member := h.Member(t, "m@example.com", spec.RoleMember)
-	for _, path := range []string{"/v1/admin/users", "/v1/admin/log", "/v1/admin/nothing/here"} {
+	for _, path := range []string{"/api/v1/admin/users", "/api/v1/admin/log", "/api/v1/admin/nothing/here"} {
 		if code, got := h.call(t, "GET", path, member, nil, nil); code != http.StatusForbidden {
 			t.Errorf("member GET %s: %d %+v, want 403", path, code, got)
 		}
 	}
-	if code, _ := h.call(t, "GET", "/v1/admin/users", ownerToken, nil, nil); code != http.StatusNotFound {
-		t.Errorf("owner GET /v1/admin/users: %d, want 404", code)
+	if code, _ := h.call(t, "GET", "/api/v1/admin/users", ownerToken, nil, nil); code != http.StatusNotFound {
+		t.Errorf("owner GET /api/v1/admin/users: %d, want 404", code)
 	}
-	if code, _ := h.call(t, "GET", "/v1/admin/users", "", nil, nil); code != http.StatusUnauthorized {
-		t.Errorf("signed out GET /v1/admin/users: %d, want 401", code)
+	if code, _ := h.call(t, "GET", "/api/v1/admin/users", "", nil, nil); code != http.StatusUnauthorized {
+		t.Errorf("signed out GET /api/v1/admin/users: %d, want 401", code)
 	}
 }
 
@@ -91,11 +91,11 @@ func TestMemberCannotRepointSSO(t *testing.T) {
 	_, member := h.Member(t, "m@example.com", spec.RoleMember)
 	in := spec.SigninSettings{Passkey: true, SSO: &spec.SSOSettings{On: true, Name: "Evil", Issuer: "https://evil.example",
 		ClientID: "c", ClientSecret: "s"}}
-	if code, _ := h.call(t, "POST", "/v1/auth/settings", member, in, nil); code != http.StatusForbidden {
+	if code, _ := h.call(t, "POST", "/api/v1/auth/settings", member, in, nil); code != http.StatusForbidden {
 		t.Fatalf("member set SSO: %d, want 403", code)
 	}
 	var now spec.SigninSettings
-	h.mustCall(t, "GET", "/v1/auth/settings", ownerToken, nil, &now)
+	h.mustCall(t, "GET", "/api/v1/auth/settings", ownerToken, nil, &now)
 	if now.SSO != nil && now.SSO.Issuer == "https://evil.example" {
 		t.Fatal("the member's SSO issuer was saved")
 	}
@@ -108,7 +108,7 @@ func TestAdminReachesAdminCalls(t *testing.T) {
 	_, ownerToken := h.Public(t)
 	_, admin := h.Member(t, "a@example.com", spec.RoleAdmin)
 	for _, tok := range []string{ownerToken, admin} {
-		h.mustCall(t, "GET", "/v1/auth/settings", tok, nil, nil)
-		h.mustCall(t, "GET", "/v1/reports", tok, nil, nil)
+		h.mustCall(t, "GET", "/api/v1/auth/settings", tok, nil, nil)
+		h.mustCall(t, "GET", "/api/v1/reports", tok, nil, nil)
 	}
 }

@@ -59,7 +59,7 @@ func (m *metrics) families() []observe.Family {
 		g("cadenza_bus_lag_events", "Events committed but not yet delivered to subscribers.", float64(bus.Lag)),
 		observe.Family{Name: "cadenza_bus_lagged_subscriptions_total", Type: "counter",
 			Help: "Subscriptions dropped for falling behind.", Samples: []observe.Sample{{Value: float64(bus.Lagged)}}},
-		g("cadenza_sse_streams", "Open live streams (/v1/stream).", float64(m.streams())),
+		g("cadenza_sse_streams", "Open live streams (/api/v1/stream).", float64(m.streams())),
 		g("go_goroutines", "Goroutines that currently exist.", float64(runtime.NumGoroutine())),
 		observe.Family{Name: "cadenza_build_info", Type: "gauge", Help: "The running build; always 1.",
 			Samples: []observe.Sample{{Labels: []string{"version", m.version, "go_version", runtime.Version()}, Value: 1}}},

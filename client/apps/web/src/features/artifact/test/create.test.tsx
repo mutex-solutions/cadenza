@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 function host(routes: Routes = {}) {
-  const made = makeServices({ "GET /v1/machines": () => ({ body: machines }), "POST /v1/uploads": noNewFiles, ...routes });
+  const made = makeServices({ "GET /api/v1/machines": () => ({ body: machines }), "POST /api/v1/uploads": noNewFiles, ...routes });
   renderWith(<UploadHost />, made.services);
   return made;
 }
@@ -27,7 +27,7 @@ function host(routes: Routes = {}) {
 describe("uploads", () => {
   it("leaves out secrets, creates the upload with who can read it, and opens it", async () => {
     const { f } = host({
-      "POST /v1/artifacts/uploads": () => ({ body: { artifact_id: "t_9", post_id: "p", version: 1 } }),
+      "POST /api/v1/artifacts/uploads": () => ({ body: { artifact_id: "t_9", post_id: "p", version: 1 } }),
     });
     act(() =>
       requestUpload([
@@ -47,7 +47,7 @@ describe("uploads", () => {
     expect(screen.getByRole("dialog", { name: "Uploaded 2 of 3 files" })).toBe(dialog);
     fireEvent.click(done);
     await waitFor(() => expect(location.pathname).toBe("/a/t_9"));
-    const body = f.of("POST", "/v1/artifacts/uploads")[0]?.body as {
+    const body = f.of("POST", "/api/v1/artifacts/uploads")[0]?.body as {
       title: string;
       files: { name: string }[];
       retry_id: string;
@@ -61,12 +61,12 @@ describe("uploads", () => {
     expect(body.rule).toBe("machine");
     expect(body.machine_id).toBe("m_1");
     expect(body.hidden).toBe(false);
-    expect(f.of("POST", "/v1/artifacts/t_9/access")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/artifacts/t_9/access")).toHaveLength(0);
   });
 
   it("creates the upload as Only you in the upload call", async () => {
     const { f } = host({
-      "POST /v1/artifacts/uploads": () => ({ body: { artifact_id: "t_10", post_id: "p", version: 1 } }),
+      "POST /api/v1/artifacts/uploads": () => ({ body: { artifact_id: "t_10", post_id: "p", version: 1 } }),
     });
     act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
     const dialog = await screen.findByRole("dialog", { name: /^Upload(ing|ed) 1 file$/ });
@@ -75,21 +75,21 @@ describe("uploads", () => {
     await waitFor(() => expect(done.disabled).toBe(false));
     fireEvent.click(done);
     await waitFor(() => expect(location.pathname).toBe("/a/t_10"));
-    const body = f.of("POST", "/v1/artifacts/uploads")[0]?.body as { rule: string; hidden: boolean };
+    const body = f.of("POST", "/api/v1/artifacts/uploads")[0]?.body as { rule: string; hidden: boolean };
     expect(body.rule).toBe("owner");
     expect(body.hidden).toBe(false);
-    expect(f.of("POST", "/v1/artifacts/t_10/access")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/artifacts/t_10/access")).toHaveLength(0);
   });
 
   it("applies the chosen audience and opens the upload when a retry conflicts", async () => {
     let attempts = 0;
     const { f } = host({
-      "POST /v1/artifacts/uploads": () => {
+      "POST /api/v1/artifacts/uploads": () => {
         attempts++;
         if (attempts === 1) throw new Error("connection lost");
         return { status: 409, body: { error: { kind: "conflict", message: "already made with another audience", artifact_id: "t_7" } } };
       },
-      "POST /v1/artifacts/t_7/access": ok,
+      "POST /api/v1/artifacts/t_7/access": ok,
     });
     act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
     const dialog = await screen.findByRole("dialog", { name: /^Upload(ing|ed) 1 file$/ });
@@ -100,10 +100,10 @@ describe("uploads", () => {
     fireEvent.click(within(dialog).getByRole("radio", { name: "All my agents" }));
     fireEvent.click(done);
     await waitFor(() => expect(location.pathname).toBe("/a/t_7"));
-    const posts = f.of("POST", "/v1/artifacts/uploads");
+    const posts = f.of("POST", "/api/v1/artifacts/uploads");
     expect(posts).toHaveLength(2);
     expect((posts[1]?.body as { retry_id: string }).retry_id).toBe((posts[0]?.body as { retry_id: string }).retry_id);
-    expect(f.of("POST", "/v1/artifacts/t_7/access")[0]?.body).toEqual({ rule: "agents", hidden: false });
+    expect(f.of("POST", "/api/v1/artifacts/t_7/access")[0]?.body).toEqual({ rule: "agents", hidden: false });
   });
 
   it("takes pasted files", async () => {
@@ -123,7 +123,7 @@ describe("uploads", () => {
     const closers = within(dialog).getAllByRole("button", { name: "Close" });
     fireEvent.click(closers[closers.length - 1]!);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(f.of("POST", "/v1/uploads")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/uploads")).toHaveLength(0);
   });
 });
 
@@ -141,8 +141,8 @@ describe("the canvas editor", () => {
   it("starts empty, saves a private draft as you type, and publishes it", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { services, f } = makeServices({
-      "POST /v1/drafts": () => ({ body: { id: "d_1", updated_at: 1 } }),
-      "POST /v1/drafts/d_1/publish": () => ({ body: { artifact_id: "t_5", post_id: "p", version: 1 } }),
+      "POST /api/v1/drafts": () => ({ body: { id: "d_1", updated_at: 1 } }),
+      "POST /api/v1/drafts/d_1/publish": () => ({ body: { artifact_id: "t_5", post_id: "p", version: 1 } }),
     });
     renderWith(<CanvasEditor />, services);
     const publish = screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement;
@@ -155,13 +155,13 @@ describe("the canvas editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Bold" }));
     expect(body.value).toBe("make it **bold**");
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(f.of("POST", "/v1/drafts")[0]?.body).toEqual({ title: "", body: "make it **bold**", files: [] });
+    expect(f.of("POST", "/api/v1/drafts")[0]?.body).toEqual({ title: "", body: "make it **bold**", files: [] });
     expect(screen.getByText(/Draft saved/)).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
     expect(screen.getByText("bold").tagName).toBe("STRONG");
     fireEvent.click(publish);
     await waitFor(() => expect(location.pathname).toBe("/a/t_5"));
-    expect(f.of("POST", "/v1/drafts")[1]?.body).toEqual({ id: "d_1", title: "Untitled canvas", body: "make it **bold**", files: [] });
+    expect(f.of("POST", "/api/v1/drafts")[1]?.body).toEqual({ id: "d_1", title: "Untitled canvas", body: "make it **bold**", files: [] });
   });
 
   it("edits a published canvas from its Markdown, and discards the draft", async () => {
@@ -169,27 +169,27 @@ describe("the canvas editor", () => {
     view.posts[0] = { ...view.posts[0]!, summary: "# Rules", attachments: [] };
     navigate("/a/t1/edit");
     const { services, f } = makeServices({
-      "GET /v1/drafts": () => ({ body: { drafts: [] } }),
-      "GET /v1/threads/t1": () => ({ body: view }),
-      "POST /v1/drafts": () => ({ body: { id: "d_2", updated_at: 1 } }),
-      "DELETE /v1/drafts/d_2": ok,
+      "GET /api/v1/drafts": () => ({ body: { drafts: [] } }),
+      "GET /api/v1/threads/t1": () => ({ body: view }),
+      "POST /api/v1/drafts": () => ({ body: { id: "d_2", updated_at: 1 } }),
+      "DELETE /api/v1/drafts/d_2": ok,
     });
     const toast = vi.spyOn(services.toaster, "show");
     renderWith(<CanvasEditor id="t1" />, services);
     expect(await screen.findByDisplayValue("# Rules")).toBeTruthy();
     expect((screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe("Copy rules");
     fireEvent.click(screen.getByRole("button", { name: "Heading" }));
-    await waitFor(() => expect(f.of("POST", "/v1/drafts")[0]?.body).toMatchObject({ artifact_id: "t1", body: "## # Rules" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/drafts")[0]?.body).toMatchObject({ artifact_id: "t1", body: "## # Rules" }));
     fireEvent.click(await screen.findByRole("button", { name: "Discard draft" }));
-    await waitFor(() => expect(f.of("DELETE", "/v1/drafts/d_2")).toHaveLength(1));
+    await waitFor(() => expect(f.of("DELETE", "/api/v1/drafts/d_2")).toHaveLength(1));
     await waitFor(() => expect(location.pathname).toBe("/a/t1"));
     expect(toast).toHaveBeenCalledWith("Draft discarded");
   });
 
   it("picks up your saved draft of a canvas", async () => {
     const { services } = makeServices({
-      "GET /v1/drafts": () => ({ body: { drafts: [{ id: "d_3", artifact_id: "t1", title: "Rules", updated_at: 1 }] } }),
-      "GET /v1/drafts/d_3": () => ({
+      "GET /api/v1/drafts": () => ({ body: { drafts: [{ id: "d_3", artifact_id: "t1", title: "Rules", updated_at: 1 }] } }),
+      "GET /api/v1/drafts/d_3": () => ({
         body: { id: "d_3", artifact_id: "t1", title: "Rules", body: "draft text", files: [], created_at: 0, updated_at: 1 },
       }),
     });
@@ -199,18 +199,18 @@ describe("the canvas editor", () => {
   });
 
   it("saves what you just typed when you leave with Cancel", async () => {
-    const { services, f } = makeServices({ "POST /v1/drafts": () => ({ body: { id: "d_5", updated_at: 1 } }) });
+    const { services, f } = makeServices({ "POST /api/v1/drafts": () => ({ body: { id: "d_5", updated_at: 1 } }) });
     renderWith(<CanvasEditor />, services);
     await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
     fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Quick note" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(location.pathname).toBe("/"));
-    expect(f.of("POST", "/v1/drafts")[0]?.body).toMatchObject({ title: "Quick note" });
+    expect(f.of("POST", "/api/v1/drafts")[0]?.body).toMatchObject({ title: "Quick note" });
   });
 
   it("goes back to a new canvas you left as a draft", async () => {
     const { services } = makeServices({
-      "GET /v1/drafts/d_4": () => ({
+      "GET /api/v1/drafts/d_4": () => ({
         body: { id: "d_4", title: "Launch notes", body: "first lines", files: [], created_at: 0, updated_at: 1 },
       }),
     });
@@ -220,12 +220,12 @@ describe("the canvas editor", () => {
   });
 
   it("flushes a pending change when the editor unmounts for navigation", async () => {
-    const { services, f } = makeServices({ "POST /v1/drafts": () => ({ body: { id: "d_6", updated_at: 1 } }) });
+    const { services, f } = makeServices({ "POST /api/v1/drafts": () => ({ body: { id: "d_6", updated_at: 1 } }) });
     const view = renderWith(<CanvasEditor />, services);
     await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
     fireEvent.change(screen.getByRole("textbox", { name: "Body" }), { target: { value: "do not lose me" } });
     view.unmount();
-    await waitFor(() => expect(f.of("POST", "/v1/drafts")[0]?.body).toMatchObject({ body: "do not lose me" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/drafts")[0]?.body).toMatchObject({ body: "do not lose me" }));
   });
 
   it("serializes saves and saves the newest change after the one in flight", async () => {
@@ -234,7 +234,7 @@ describe("the canvas editor", () => {
     const gate = new Promise<void>((r) => (release = r));
     let calls = 0;
     const { services, f } = makeServices({
-      "POST /v1/drafts": async () => {
+      "POST /api/v1/drafts": async () => {
         calls += 1;
         if (calls === 1) await gate;
         return { body: { id: "d_7", updated_at: 1 } };
@@ -244,19 +244,19 @@ describe("the canvas editor", () => {
     await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
     fireEvent.change(screen.getByRole("textbox", { name: "Body" }), { target: { value: "first" } });
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(f.of("POST", "/v1/drafts")).toHaveLength(1);
-    expect(f.of("POST", "/v1/drafts")[0]?.body).not.toHaveProperty("id");
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(1);
+    expect(f.of("POST", "/api/v1/drafts")[0]?.body).not.toHaveProperty("id");
     expect(screen.getByText("Saving…")).toBeTruthy();
     // A second change while the create is still in flight waits for its id instead of creating another draft.
     fireEvent.change(screen.getByRole("textbox", { name: "Body" }), { target: { value: "second" } });
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(f.of("POST", "/v1/drafts")).toHaveLength(1);
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(1);
     await act(async () => {
       release();
       await Promise.resolve();
     });
-    await waitFor(() => expect(f.of("POST", "/v1/drafts")).toHaveLength(2));
-    expect(f.of("POST", "/v1/drafts")[1]?.body).toMatchObject({ id: "d_7", body: "second" });
+    await waitFor(() => expect(f.of("POST", "/api/v1/drafts")).toHaveLength(2));
+    expect(f.of("POST", "/api/v1/drafts")[1]?.body).toMatchObject({ id: "d_7", body: "second" });
     await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
   });
 
@@ -264,7 +264,7 @@ describe("the canvas editor", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let n = 0;
     const { services, f } = makeServices({
-      "POST /v1/drafts": () => {
+      "POST /api/v1/drafts": () => {
         n += 1;
         return n === 1
           ? { status: 500, body: { error: { kind: "internal", message: "disk full" } } }
@@ -278,8 +278,8 @@ describe("the canvas editor", () => {
     expect(await screen.findByText("Disk full.")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("Not saved — retry");
     fireEvent.click(screen.getByRole("button", { name: "retry" }));
-    await waitFor(() => expect(f.of("POST", "/v1/drafts")).toHaveLength(2));
-    expect(f.of("POST", "/v1/drafts")[1]?.body).toMatchObject({ body: "keep me" });
+    await waitFor(() => expect(f.of("POST", "/api/v1/drafts")).toHaveLength(2));
+    expect(f.of("POST", "/api/v1/drafts")[1]?.body).toMatchObject({ body: "keep me" });
     await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
   });
 
@@ -287,7 +287,7 @@ describe("the canvas editor", () => {
     navigate("/new");
     let n = 0;
     const { services, f } = makeServices({
-      "POST /v1/drafts": () => {
+      "POST /api/v1/drafts": () => {
         n += 1;
         return n === 1
           ? { status: 500, body: { error: { kind: "internal", message: "offline" } } }
@@ -302,13 +302,13 @@ describe("the canvas editor", () => {
     expect(location.pathname).toBe("/new");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(location.pathname).toBe("/"));
-    expect(f.of("POST", "/v1/drafts")).toHaveLength(2);
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(2);
   });
 
   it("keeps a failed save from navigation for retry when the editor reopens", async () => {
     let n = 0;
     const { services, f } = makeServices({
-      "POST /v1/drafts": () => {
+      "POST /api/v1/drafts": () => {
         n += 1;
         return n === 1
           ? { status: 500, body: { error: { kind: "internal", message: "offline" } } }
@@ -319,7 +319,7 @@ describe("the canvas editor", () => {
     await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
     fireEvent.change(screen.getByRole("textbox", { name: "Body" }), { target: { value: "text to recover" } });
     first.unmount();
-    await waitFor(() => expect(f.of("POST", "/v1/drafts")).toHaveLength(1));
+    await waitFor(() => expect(f.of("POST", "/api/v1/drafts")).toHaveLength(1));
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -330,8 +330,8 @@ describe("the canvas editor", () => {
     expect(await screen.findByDisplayValue("text to recover")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("Not saved — retry");
     fireEvent.click(screen.getByRole("button", { name: "retry" }));
-    await waitFor(() => expect(f.of("POST", "/v1/drafts")).toHaveLength(2));
-    expect(f.of("POST", "/v1/drafts")[1]?.body).toMatchObject({ body: "text to recover" });
+    await waitFor(() => expect(f.of("POST", "/api/v1/drafts")).toHaveLength(2));
+    expect(f.of("POST", "/api/v1/drafts")[1]?.body).toMatchObject({ body: "text to recover" });
     await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
     services.toaster.dismiss();
   });
@@ -339,7 +339,7 @@ describe("the canvas editor", () => {
   it("disables editing until a failed initial load succeeds and retries the load", async () => {
     let fail = true;
     const { services, f } = makeServices({
-      "GET /v1/drafts/d_12": () =>
+      "GET /api/v1/drafts/d_12": () =>
         fail
           ? { status: 500, body: { error: { kind: "internal", message: "load failed" } } }
           : { body: { id: "d_12", title: "Saved title", body: "Saved body", files: [], created_at: 0, updated_at: 1 } },
@@ -352,14 +352,14 @@ describe("the canvas editor", () => {
     expect(title.disabled).toBe(true);
     expect(body.disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(f.of("POST", "/v1/drafts")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(0);
 
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByDisplayValue("Saved title")).toBeTruthy();
     expect((screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement).disabled).toBe(false);
     expect((screen.getByRole("textbox", { name: "Body" }) as HTMLTextAreaElement).disabled).toBe(false);
-    expect(f.of("POST", "/v1/drafts")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(0);
   });
 
   it("locks editing while publishing so a later change cannot race the publish", async () => {
@@ -369,18 +369,18 @@ describe("the canvas editor", () => {
     const gate = new Promise<void>((r) => (release = r));
     let n = 0;
     const { services, f } = makeServices({
-      "POST /v1/drafts": async () => {
+      "POST /api/v1/drafts": async () => {
         n += 1;
         if (n === 1) await gate;
         return { body: { id: "d_11", updated_at: 1 } };
       },
-      "POST /v1/drafts/d_11/publish": () => ({ body: { artifact_id: "t_5", post_id: "p", version: 1 } }),
+      "POST /api/v1/drafts/d_11/publish": () => ({ body: { artifact_id: "t_5", post_id: "p", version: 1 } }),
     });
     renderWith(<CanvasEditor />, services);
     await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
     fireEvent.change(screen.getByRole("textbox", { name: "Body" }), { target: { value: "published text" } });
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(f.of("POST", "/v1/drafts")).toHaveLength(1));
+    await waitFor(() => expect(f.of("POST", "/api/v1/drafts")).toHaveLength(1));
     const title = screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement;
     const body = screen.getByRole("textbox", { name: "Body" }) as HTMLTextAreaElement;
     expect(title.disabled).toBe(true);
@@ -392,9 +392,9 @@ describe("the canvas editor", () => {
       await Promise.resolve();
     });
     await waitFor(() => expect(location.pathname).toBe("/a/t_5"));
-    expect(f.of("POST", "/v1/drafts")).toHaveLength(1);
-    expect(f.of("POST", "/v1/drafts")[0]?.body).toMatchObject({ body: "published text" });
-    expect(f.of("POST", "/v1/drafts/d_11/publish")).toHaveLength(1);
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(1);
+    expect(f.of("POST", "/api/v1/drafts")[0]?.body).toMatchObject({ body: "published text" });
+    expect(f.of("POST", "/api/v1/drafts/d_11/publish")).toHaveLength(1);
   });
 
   it("tells the library to refetch drafts after a draft is saved", async () => {
@@ -402,7 +402,7 @@ describe("the canvas editor", () => {
     function DraftVersion() {
       return <span data-testid="draft-version">{useDraftsVersion()}</span>;
     }
-    const { services } = makeServices({ "POST /v1/drafts": () => ({ body: { id: "d_13", updated_at: 1 } }) });
+    const { services } = makeServices({ "POST /api/v1/drafts": () => ({ body: { id: "d_13", updated_at: 1 } }) });
     renderWith(
       <>
         <CanvasEditor />

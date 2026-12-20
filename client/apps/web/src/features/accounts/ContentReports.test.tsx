@@ -20,8 +20,8 @@ describe("ContentReports", () => {
   it("lists reports to decide and takes one down after asking", async () => {
     let reports = [report(), report({ id: "rp_2", status: "rejected" })];
     const { services, f } = makeServices({
-      "GET /v1/reports": () => ({ body: { reports } }),
-      "POST /v1/reports/rp_1/decide": () => {
+      "GET /api/v1/reports": () => ({ body: { reports } }),
+      "POST /api/v1/reports/rp_1/decide": () => {
         reports = [report({ status: "disabled" }), reports[1]!];
         return { body: reports[0] };
       },
@@ -34,10 +34,10 @@ describe("ContentReports", () => {
     expect(screen.getByText("asks for bank passwords")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Take down" }));
     const confirm = screen.getByRole("dialog", { name: "Take it down?" });
-    expect(f.of("POST", "/v1/reports/rp_1/decide")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/reports/rp_1/decide")).toHaveLength(0);
     fireEvent.click(within(confirm).getByRole("button", { name: "Take down" }));
     expect(await screen.findByText("Taken down")).toBeTruthy();
-    expect(f.of("POST", "/v1/reports/rp_1/decide")[0]?.body).toEqual({ action: "disable" });
+    expect(f.of("POST", "/api/v1/reports/rp_1/decide")[0]?.body).toEqual({ action: "disable" });
     expect(await screen.findByRole("button", { name: "Restore" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Keep down for good" })).toBeTruthy();
   });
@@ -45,8 +45,8 @@ describe("ContentReports", () => {
   it("rejects a report without asking, and keeps the server's error", async () => {
     let calls = 0;
     const { services, f } = makeServices({
-      "GET /v1/reports": () => ({ body: { reports: [report()] } }),
-      "POST /v1/reports/rp_1/decide": () => {
+      "GET /api/v1/reports": () => ({ body: { reports: [report()] } }),
+      "POST /api/v1/reports/rp_1/decide": () => {
         calls += 1;
         return calls === 1 ? { status: 409, body: { error: { kind: "conflict", message: "decided meanwhile" } } } : { body: report() };
       },
@@ -56,7 +56,7 @@ describe("ContentReports", () => {
     expect(await screen.findByText("Decided meanwhile.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Nothing to take down" }));
     expect(await screen.findByText("Report rejected")).toBeTruthy();
-    expect(f.of("POST", "/v1/reports/rp_1/decide")[1]?.body).toEqual({ action: "reject" });
+    expect(f.of("POST", "/api/v1/reports/rp_1/decide")[1]?.body).toEqual({ action: "reject" });
   });
 
   it("shows a counter-notice and asks before keeping the content down", async () => {
@@ -73,8 +73,8 @@ describe("ContentReports", () => {
       },
     });
     const { services, f } = makeServices({
-      "GET /v1/reports": () => ({ body: { reports: [countered] } }),
-      "POST /v1/reports/rp_1/decide": () => ({ body: { ...countered, status: "upheld" } }),
+      "GET /api/v1/reports": () => ({ body: { reports: [countered] } }),
+      "POST /api/v1/reports/rp_1/decide": () => ({ body: { ...countered, status: "upheld" } }),
     });
     renderWith(<ContentReports />, services);
     expect(await screen.findByText(/Counter-notice from Bo/)).toBeTruthy();
@@ -84,13 +84,13 @@ describe("ContentReports", () => {
       within(screen.getByRole("dialog", { name: "Keep it down for good?" })).getByRole("button", { name: "Keep down for good" }),
     );
     expect(await screen.findByText("Kept down for good")).toBeTruthy();
-    expect(f.of("POST", "/v1/reports/rp_1/decide")[0]?.body).toEqual({ action: "uphold" });
+    expect(f.of("POST", "/api/v1/reports/rp_1/decide")[0]?.body).toEqual({ action: "uphold" });
   });
 
   it("shows a retryable error when reports fail to load", async () => {
     let fail = true;
     const { services } = makeServices({
-      "GET /v1/reports": () =>
+      "GET /api/v1/reports": () =>
         fail ? { status: 500, body: { error: { kind: "internal", message: "reports down" } } } : { body: { reports: [] } },
     });
     renderWith(<ContentReports />, services);

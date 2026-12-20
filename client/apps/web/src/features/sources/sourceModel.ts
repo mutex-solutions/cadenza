@@ -45,13 +45,13 @@ export interface SourceView {
   starred: number;
   /** When the source last answered (ms), while it can't be reached. */
   lastOk?: number;
-  /** The server's mode, from its /v1/version: "local", "public". */
+  /** The server's mode, from its /api/v1/version: "local", "public". */
   mode?: string;
 }
 
 /** What the source list, bands and settings show. */
 export interface SourcesState {
-  /** The home server lets its web app add other servers (/v1/version web_sources). */
+  /** The home server lets its web app add other servers (/api/v1/version web_sources). */
   enabled: boolean;
   sources: SourceView[];
   /** This server's mode, for its band. */

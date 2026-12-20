@@ -17,17 +17,17 @@ const req = (x: object) => ({
 describe("publish and send request cards (MP-7)", () => {
   it("asks about sending this artifact to a person, and allows it", async () => {
     const { services, f } = makeServices({
-      "GET /v1/publish-requests": () => ({
+      "GET /api/v1/publish-requests": () => ({
         body: { requests: [req({ dest: "person", to: "mai@acme.dev" }), req({ id: "pr2", artifact_id: "t_2", dest: "host" })] },
       }),
-      "POST /v1/publish-requests/pr1/decide": () => ({ body: {} }),
+      "POST /api/v1/publish-requests/pr1/decide": () => ({ body: {} }),
     });
     const notify = { done: vi.fn(), changed: vi.fn() };
     renderWith(<PublishRequestCards artifactId="t_1" notify={notify} />, services);
     expect(await screen.findByText("Claude Code wants to send it")).toBeTruthy();
     expect(screen.queryByText(/wants to publish/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Allow sending" }));
-    await waitFor(() => expect(f.of("POST", "/v1/publish-requests/pr1/decide")[0]?.body).toEqual({ decision: "allow" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/publish-requests/pr1/decide")[0]?.body).toEqual({ decision: "allow" }));
     expect(notify.done).toHaveBeenCalledWith("Allowed. Sent to mai@acme.dev as from you, sent by Claude Code");
   });
 });

@@ -13,7 +13,7 @@ describe("newestChange", () => {
       "0": { events: full(1), last: 500 },
       "500": { events: [ev(501, "x")], last: 501 },
     };
-    const f = fakeFetch({ "GET /v1/events": (c) => ({ body: pages[new URL(c.url, "http://x").searchParams.get("after")!] }) });
+    const f = fakeFetch({ "GET /api/v1/events": (c) => ({ body: pages[new URL(c.url, "http://x").searchParams.get("after")!] }) });
     expect(await newestChange(createClient({ fetch: f.fetch }))).toBe(501);
     expect(f.calls).toHaveLength(2);
   });
@@ -23,7 +23,7 @@ describe("readChanges", () => {
   it("hands over each page after the moving cursor", async () => {
     let cursor = 10;
     const f = fakeFetch({
-      "GET /v1/events": (c) => {
+      "GET /api/v1/events": (c) => {
         const after = Number(new URL(c.url, "http://x").searchParams.get("after"));
         return { body: after === 10 ? { events: full(11), last: 510 } : { events: [ev(511, "x")], last: 511 } };
       },
@@ -42,7 +42,7 @@ describe("readChanges", () => {
   });
 
   it("reports a reset without handing anything over", async () => {
-    const f = fakeFetch({ "GET /v1/events": () => ({ body: { events: [], last: 0, reset: true } }) });
+    const f = fakeFetch({ "GET /api/v1/events": () => ({ body: { events: [], last: 0, reset: true } }) });
     const pages: unknown[] = [];
     expect(
       await readChanges(

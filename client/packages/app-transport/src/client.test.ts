@@ -4,20 +4,20 @@ import { fakeFetch } from "./test/fakes.ts";
 
 describe("fillPath", () => {
   it("fills and encodes params", () => {
-    expect(fillPath("/v1/threads/{id}", { id: "t 1/2" })).toBe("/v1/threads/t%201%2F2");
+    expect(fillPath("/api/v1/threads/{id}", { id: "t 1/2" })).toBe("/api/v1/threads/t%201%2F2");
   });
   it("throws on a missing param", () => {
-    expect(() => fillPath("/v1/threads/{id}", {})).toThrow(/missing path parameter "id"/);
+    expect(() => fillPath("/api/v1/threads/{id}", {})).toThrow(/missing path parameter "id"/);
   });
 });
 
 describe("createClient", () => {
   it("GETs with cookies (web mode) and parses JSON", async () => {
-    const f = fakeFetch({ "GET /v1/threads": () => ({ body: { threads: [] } }) });
+    const f = fakeFetch({ "GET /api/v1/threads": () => ({ body: { threads: [] } }) });
     const c = createClient({ fetch: f.fetch });
     const out = await c.call("threads", { query: { archived: 1 } });
     expect(out).toEqual({ threads: [] });
-    expect(f.calls[0]!.url).toBe("/v1/threads?archived=1");
+    expect(f.calls[0]!.url).toBe("/api/v1/threads?archived=1");
     expect(f.calls[0]!.credentials).toBe("same-origin");
     expect(f.calls[0]!.headers.Authorization).toBeUndefined();
   });
@@ -30,7 +30,7 @@ describe("createClient", () => {
     expect(f.calls[0]!.credentials).toBe("include");
   });
 
-  it("learns the CSRF value from /v1/me when the API's cookie is out of reach (split mode)", async () => {
+  it("learns the CSRF value from /api/v1/me when the API's cookie is out of reach (split mode)", async () => {
     const f = fakeFetch({
       "GET https://api.example.com/v1/me": () => ({ body: { owner_id: "o_1", csrf: "c5rf" } }),
       "POST https://api.example.com/v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }),
@@ -42,10 +42,10 @@ describe("createClient", () => {
     expect(f.calls[1]!.headers["X-Cadenza-CSRF"]).toBe("c5rf");
     await c.call("logout");
     await c.call("answer", { params: { id: "q_1" }, body: { choice: "yes" } });
-    expect(f.calls.filter((x) => x.url.endsWith("/v1/me"))).toHaveLength(2);
+    expect(f.calls.filter((x) => x.url.endsWith("/api/v1/me"))).toHaveLength(2);
   });
 
-  it("sends the CSRF value with signed-in changes under /v1/auth/ too, and not with sign-in calls (split mode)", async () => {
+  it("sends the CSRF value with signed-in changes under /api/v1/auth/ too, and not with sign-in calls (split mode)", async () => {
     const f = fakeFetch({
       "GET https://api.example.com/v1/me": () => ({ body: { owner_id: "o_1", csrf: "c5rf" } }),
       "POST https://api.example.com/v1/auth/passkeys/start": () => ({ body: { ceremony_id: "c", options: {} } }),
@@ -58,26 +58,26 @@ describe("createClient", () => {
     await c.call("app-code", { body: { challenge: "x", redirect: "cadenza://signin" } });
     await c.call("logout");
     const sent = (path: string) => f.calls.filter((x) => x.url.endsWith(path)).map((x) => x.headers["X-Cadenza-CSRF"]);
-    expect(sent("/v1/auth/passkeys/start")).toEqual(["c5rf"]);
-    expect(sent("/v1/auth/app/code")).toEqual(["c5rf"]);
-    expect(sent("/v1/auth/logout")).toEqual(["c5rf"]);
-    expect(f.calls.filter((x) => x.url.endsWith("/v1/me"))).toHaveLength(1);
+    expect(sent("/api/v1/auth/passkeys/start")).toEqual(["c5rf"]);
+    expect(sent("/api/v1/auth/app/code")).toEqual(["c5rf"]);
+    expect(sent("/api/v1/auth/logout")).toEqual(["c5rf"]);
+    expect(f.calls.filter((x) => x.url.endsWith("/api/v1/me"))).toHaveLength(1);
     // Signed out: a sign-in call needs no value, and learns none first.
     await c.call("login", { body: { password: "x" } });
-    expect(sent("/v1/auth/login")).toEqual([undefined]);
-    expect(f.calls.filter((x) => x.url.endsWith("/v1/me"))).toHaveLength(1);
+    expect(sent("/api/v1/auth/login")).toEqual([undefined]);
+    expect(f.calls.filter((x) => x.url.endsWith("/api/v1/me"))).toHaveLength(1);
   });
 
   it("sends a typed query string, leaving out unset fields", async () => {
-    const f = fakeFetch({ "GET /v1/library": () => ({ body: { items: [], as_of: 0 } }) });
+    const f = fakeFetch({ "GET /api/v1/library": () => ({ body: { items: [], as_of: 0 } }) });
     const c = createClient({ fetch: f.fetch });
     const out = await c.call("library", { query: { need: true, machine: "m_1", q: "fix checkout", cursor: undefined } });
     expect(out).toEqual({ items: [], as_of: 0 });
-    expect(f.calls[0]!.url).toBe("/v1/library?need=true&machine=m_1&q=fix+checkout");
+    expect(f.calls[0]!.url).toBe("/api/v1/library?need=true&machine=m_1&q=fix+checkout");
   });
 
   it("sends a Bearer token and JSON body (Android mode)", async () => {
-    const f = fakeFetch({ "POST /v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }) });
+    const f = fakeFetch({ "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }) });
     const c = createClient({ baseUrl: "https://cz.example.com/", token: () => "tok", fetch: f.fetch });
     const out = await c.call("answer", { params: { id: "q_1" }, body: { choice: "yes" } });
     expect(out).toEqual({ reply: "r_1" });
@@ -91,7 +91,7 @@ describe("createClient", () => {
   });
 
   it("sends DELETE without a body", async () => {
-    const f = fakeFetch({ "DELETE /v1/machines/m_1": () => ({ body: {} }) });
+    const f = fakeFetch({ "DELETE /api/v1/machines/m_1": () => ({ body: {} }) });
     const c = createClient({ fetch: f.fetch });
     await c.call("machine-remove", { params: { id: "m_1" } });
     expect(f.calls[0]!.method).toBe("DELETE");
@@ -100,7 +100,7 @@ describe("createClient", () => {
 
   it("turns error bodies into ApiError with kind, message and fix", async () => {
     const f = fakeFetch({
-      "POST /v1/auth/login": () => ({
+      "POST /api/v1/auth/login": () => ({
         status: 401,
         body: { error: { kind: "unauthorized", message: "wrong password", fix: "try again" } },
       }),

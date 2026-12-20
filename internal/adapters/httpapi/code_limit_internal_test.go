@@ -13,7 +13,7 @@ import (
 func TestCodeLimitCountsFailedTriesOnly(t *testing.T) {
 	clk := kernel.NewFakeClock(time.Unix(1000, 0))
 	a := &API{limiter: newLimiter(clk)}
-	req := httptest.NewRequest("POST", "/v1/pair/approve", nil)
+	req := httptest.NewRequest("POST", "/api/v1/pair/approve", nil)
 	req.RemoteAddr = "192.0.2.1:4000"
 	for i := 0; i < codesPerMinute*2; i++ {
 		if err := a.limitCodes(req); err != nil {
@@ -40,9 +40,9 @@ func TestCodeLimitCountsFailedTriesOnly(t *testing.T) {
 func TestCodeLimitSharesAnIPv6Slash64(t *testing.T) {
 	clk := kernel.NewFakeClock(time.Unix(1000, 0))
 	a := &API{limiter: newLimiter(clk)}
-	first := httptest.NewRequest("POST", "/v1/pair/approve", nil)
+	first := httptest.NewRequest("POST", "/api/v1/pair/approve", nil)
 	first.RemoteAddr = "[2001:db8:1:2::1]:4000"
-	second := httptest.NewRequest("POST", "/v1/pair/approve", nil)
+	second := httptest.NewRequest("POST", "/api/v1/pair/approve", nil)
 	second.RemoteAddr = "[2001:db8:1:2:ffff::9]:4000"
 	for i := 0; i < codesPerMinute; i++ {
 		a.codeFailed(first)

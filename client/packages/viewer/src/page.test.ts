@@ -82,7 +82,7 @@ describe("watchPage", () => {
       s.url = url;
       return s;
     });
-    expect(s.url).toBe("/v1/events/stream");
+    expect(s.url).toBe("/api/v1/events/stream");
     s.push({ kind: "copy.taken_back", ref: "c_other" });
     s.push({ kind: "copy.shared", ref: "c_1" });
     expect(document.body.textContent).toContain("secret plan");

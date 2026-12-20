@@ -156,15 +156,15 @@ func TestFaultDelaysOnlyItsEndpointAndLeaks(t *testing.T) {
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil))
 		return time.Since(began)
 	}
-	if took("/v1/threads/t_1") < delay {
+	if took("/api/v1/threads/t_1") < delay {
 		t.Fatal("thread-view was not delayed")
 	}
-	if took("/v1/threads") >= delay/2 {
+	if took("/api/v1/threads") >= delay/2 {
 		t.Fatal("the library was delayed too")
 	}
 	before := heapMB()
 	for range 20 {
-		took("/v1/me")
+		took("/api/v1/me")
 	}
 	grew := heapMB() - before
 	runtime.KeepAlive(h)
