@@ -1,3 +1,4 @@
+import { SettingsSyncSection } from "./SettingsSyncSection";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { TEXT_SIZES, type TextSize } from "@cadenza/tokens";
 import { Text } from "../../ui/Text";
@@ -75,6 +76,7 @@ export function SettingsScreen() {
         />
         <SectionLabel>Appearance</SectionLabel>
         <Segmented<Appearance> label="Appearance" options={APPEARANCES} value={appearance} onChange={setAppearance} testID="appearance" />
+        <SettingsSyncSection />
 
         <View style={styles.srcHead}>
           <SectionLabel>Sources</SectionLabel>

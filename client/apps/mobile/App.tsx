@@ -20,6 +20,7 @@ import { navReducer, sourceForNotification } from "./src/lib/nav";
 import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
 import { createSourceStore } from "./src/lib/sourceStore";
 import { useAppearance, useLook } from "./src/native/appearance";
+import { useSettingsSync } from "./src/app/useSettingsSync";
 import { installMarker } from "./src/native/installMarker";
 import { secureStore } from "./src/native/secureStore";
 import { TEXT_SIZES } from "@cadenza/tokens";
@@ -68,6 +69,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settingsSync = useSettingsSync({ ...props, sources });
   const showToast = useCallback((text: string, undo?: () => void) => {
     if (timer.current) clearTimeout(timer.current);
     setToast({ text, undo });
@@ -83,8 +85,9 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       look: props.look,
       setLook: props.setLook,
       toast: showToast,
+      settingsSync,
     }),
-    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast],
+    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast, settingsSync],
   );
 
   useEffect(() => {
