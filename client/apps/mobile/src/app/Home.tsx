@@ -2,7 +2,7 @@ import { useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { webUrl } from "@cadenza/app-state";
+import { EMPTY_FILTER, webUrl } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useFolds } from "../../modules/cadenza-fold";
 import { AccessSheet } from "../features/artifact/AccessSheet";
@@ -148,6 +148,7 @@ export function Home(props: {
         onAddSource={() => nav({ type: "push", screen: { name: "add-source" } })}
         onSignIn={(id) => nav({ type: "push", screen: { name: "add-source", url: sources.conns[id]?.source.url, trusted: true } })}
         onPair={canvasSource ? () => setPairing(true) : undefined}
+        onArchived={() => void sources.library.setFilter({ ...EMPTY_FILTER, also: ["archived"] })}
       />
       {canvasSource ? (
         <SourceScope sourceId={canvasSource}>
