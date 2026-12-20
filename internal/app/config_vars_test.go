@@ -72,7 +72,7 @@ func TestEnvVarsAreDocumented(t *testing.T) {
 			t.Errorf("%s: group %q", v.Name, v.Group)
 		}
 	}
-	if envDefault("CADENZA_ADDR") != ":8080" || envDefault("CADENZA_NOT_A_SETTING") != "" {
+	if envDefault("CADENZA_S3_REGION") != "us-east-1" || envDefault("CADENZA_NOT_A_SETTING") != "" {
 		t.Error("envDefault")
 	}
 }

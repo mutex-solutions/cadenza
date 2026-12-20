@@ -2519,17 +2519,19 @@
     "server": [
       {
         "name": "CADENZA_PUBLIC_URL",
-        "default": "http://localhost:8080",
+        "default": "",
+        "shown_default": "`http://localhost:\u003cport\u003e`",
         "mode": "Both",
         "group": "Server and mode",
         "description": "The address phones, browsers and agents use to reach the server. Links and cookies depend on it; `https://` turns on secure cookies."
       },
       {
         "name": "CADENZA_ADDR",
-        "default": ":8080",
+        "default": "",
+        "shown_default": "a free port, picked once and saved",
         "mode": "Both",
         "group": "Server and mode",
-        "description": "The address and port the server listens on."
+        "description": "The address and port the server listens on, e.g. `:8080`. Unset, the first start picks a free port between 20000 and 32767 and saves it in the data folder (`server.json`), and later starts reuse it; if it's taken, the server picks a new one and logs it."
       },
       {
         "name": "CADENZA_MODE",

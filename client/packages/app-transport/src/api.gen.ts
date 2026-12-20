@@ -1195,6 +1195,11 @@ export interface SentCopyList {
   copies: SentCopy[];
 }
 
+export interface ServerAddress {
+  kind: string;
+  url: string;
+}
+
 export interface ServerMode {
   mode: string;
   locked: boolean;
@@ -1512,6 +1517,7 @@ export interface Version {
   web_sources: boolean;
   turnstile_site_key?: string;
   mode: string;
+  addresses?: ServerAddress[];
   legal: Legal;
   signin_methods: string[];
   share_hosts: string[];

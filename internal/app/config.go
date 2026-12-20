@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/netip"
 	"net/url"
 	"path/filepath"
@@ -23,7 +24,9 @@ const (
 
 // Config is read from CADENZA_* environment variables (EnvVars; docs/reference/configuration.md).
 type Config struct {
-	Addr      string // listen address, e.g. ":8080"
+	Addr      string // listen address, e.g. ":24411"; empty until ResolveListen when CADENZA_ADDR is unset
+	autoAddr  bool   // CADENZA_ADDR unset: the port comes from the data folder
+	autoURL   bool   // CADENZA_PUBLIC_URL unset: http://localhost and the picked port
 	PublicURL string // how phones and agents reach this server, e.g. https://cadenza.example.com
 	Database  string // "sqlite:<path>" or "postgres://…"
 	DataDir   string // local files: the SQLite database and trial-mode blobs
@@ -167,6 +170,15 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	sourcesSet, sourcesOn, err := parseOnOff("CADENZA_WEB_SOURCES", getenv("CADENZA_WEB_SOURCES"))
 	if err != nil {
 		return c, err
+	}
+	c.autoAddr = c.Addr == ""
+	if c.PublicURL == "" {
+		c.PublicURL, c.autoURL = "http://localhost", true
+		if !c.autoAddr {
+			if _, port, err := net.SplitHostPort(c.Addr); err == nil {
+				c.PublicURL = "http://localhost:" + port
+			}
+		}
 	}
 	c.Hosted = loadHosted(get, c.PublicURL)
 	if err := c.validate(); err != nil {

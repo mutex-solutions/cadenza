@@ -43,6 +43,8 @@ const (
 
 // Deps are the services the API serves.
 type Deps struct {
+	// Addresses lists where clients reach this server (Local mode); nil when unknown.
+	Addresses func() []spec.ServerAddress
 	Access *access.Service
 	// Signin is signing in: passkeys, email links, SSO, devices, the log.
 	Signin *access.Signin

@@ -28,6 +28,8 @@ type Settings struct {
 	Version       string
 	MinCLIVersion string
 	MinAppVersion string
+	// Addresses lists where clients reach this server (Local mode).
+	Addresses     func() []spec.ServerAddress
 	SecureCookies bool
 	Mode          string // spec.ModeLocal or spec.ModePublic, told to the apps
 	LegalLinks    spec.Legal

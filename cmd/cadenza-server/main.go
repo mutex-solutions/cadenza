@@ -74,6 +74,9 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	if cmd != "serve" {
+		cfg.SavedListen()
+	}
 	switch cmd {
 	case "owner":
 		return resetPassword(cfg, args[1:])
@@ -88,6 +91,13 @@ func run(args []string) error {
 	case "open":
 		return runOpen(cfg, args[1:])
 	}
+	note, err := cfg.ResolveListen()
+	if err != nil {
+		return err
+	}
+	if note != "" {
+		fmt.Fprintln(os.Stderr, "cadenza-server: "+note)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	s, err := app.New(ctx, cfg, Version, cfg.Logger(os.Stderr))
@@ -95,6 +105,7 @@ func run(args []string) error {
 		return err
 	}
 	defer s.Close()
+	s.ShowBanner(os.Stdout)
 	return s.Run(ctx)
 }
 

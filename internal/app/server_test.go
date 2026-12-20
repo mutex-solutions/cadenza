@@ -24,7 +24,7 @@ func TestLoadConfigDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Addr != ":8080" || c.PublicURL != "http://localhost:8080" || c.Database != "sqlite:./data/cadenza.db" || !c.Trial() || c.Secure() {
+	if c.Addr != "" || !c.AutoListen() || c.PublicURL != "http://localhost" || c.Database != "sqlite:./data/cadenza.db" || !c.Trial() || c.Secure() {
 		t.Fatalf("defaults %+v", c)
 	}
 	if c.ExpoEnabled {

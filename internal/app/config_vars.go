@@ -43,10 +43,11 @@ const (
 // lists them. A test fails when the code reads a CADENZA_* variable that is
 // not here.
 var EnvVars = []EnvVar{
-	{Name: "CADENZA_PUBLIC_URL", Default: "http://localhost:8080", Mode: InAnyMode, Group: GroupServer,
+	{Name: "CADENZA_PUBLIC_URL", Shown: "`http://localhost:<port>`", Mode: InAnyMode, Group: GroupServer,
 		About: "The address phones, browsers and agents use to reach the server. Links and cookies depend on it; `https://` turns on secure cookies."},
-	{Name: "CADENZA_ADDR", Default: ":8080", Mode: InAnyMode, Group: GroupServer,
-		About: "The address and port the server listens on."},
+	{Name: "CADENZA_ADDR", Shown: "a free port, picked once and saved", Mode: InAnyMode, Group: GroupServer,
+		About: "The address and port the server listens on, e.g. `:8080`. Unset, the first start picks a free port between 20000 and 32767 " +
+			"and saves it in the data folder (`server.json`), and later starts reuse it; if it's taken, the server picks a new one and logs it."},
 	{Name: "CADENZA_MODE", Shown: "stored setting, else from the addresses", Mode: InAnyMode, Group: GroupServer,
 		About: "`local` or `public`. When set it wins and locks **Settings → Server mode**. Unset, the mode stored in Settings applies; " +
 			"without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. " +

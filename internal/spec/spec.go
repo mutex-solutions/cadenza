@@ -103,6 +103,13 @@ type ErrorBody struct {
 	RetryAfter int `json:"retry_after,omitempty"`
 }
 
+// ServerAddress is one address a client can reach the server at. Kind is
+// lan, vpn, public or this_computer.
+type ServerAddress struct {
+	Kind string `json:"kind"`
+	URL  string `json:"url"`
+}
+
 // Version is returned by GET /api/v1/version.
 type Version struct {
 	Server        string `json:"server"`
@@ -141,6 +148,10 @@ type Version struct {
 	// Mode is local or public (ModeLocal, ModePublic). In Local mode a new
 	// phone or browser asks to connect with a device request.
 	Mode string `json:"mode"`
+	// Addresses are where phones and browsers on your networks reach this
+	// server: its LAN, VPN (Tailscale) and configured addresses. Local mode
+	// only; a Public server shares just its public URL.
+	Addresses []ServerAddress `json:"addresses,omitempty"`
 	// Legal links to the server's terms, privacy policy, support and status
 	// page, when it has them.
 	Legal Legal `json:"legal"`
