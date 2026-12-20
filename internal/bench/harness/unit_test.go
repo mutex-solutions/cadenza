@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/bench/budget"
+	"github.com/mutex-solutions/cadenza/internal/bench/dataset"
 	"github.com/mutex-solutions/cadenza/internal/bench/result"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -177,5 +178,15 @@ func TestExpectedLoad(t *testing.T) {
 	rps := ExpectedRPS(mix(Actions()))
 	if rps < 10 || rps > 50 {
 		t.Fatalf("expected load %.1f rps; the model is twenty agents and an owner on two devices", rps)
+	}
+}
+
+// The machine library-search looks for exists in the small library of the
+// query-growth check as in the large one, so both searches find rows.
+func TestLibrarySearchFindsItsMachineInEveryLibrary(t *testing.T) {
+	for _, s := range []dataset.Shape{dataset.Standard(), dataset.Standard().Scaled(growthArtifacts), dataset.Standard().Scaled(1), smallShape()} {
+		if searchedMachine >= s.Machines {
+			t.Errorf("a library of %d artifacts has %d machines: no %s to search for", s.Artifacts, s.Machines, dataset.MachineName(searchedMachine))
+		}
 	}
 }
