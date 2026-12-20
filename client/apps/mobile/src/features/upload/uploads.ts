@@ -17,6 +17,8 @@ export interface PendingFile {
   name: string;
   type: string;
   size?: number;
+  /** A photo: re-encoded as WebP before it goes up, which drops its EXIF and location and shows it as an image. */
+  photo?: boolean;
 }
 
 /** The line under a file in the upload sheet, e.g. "PDF · 2.4 MB". */

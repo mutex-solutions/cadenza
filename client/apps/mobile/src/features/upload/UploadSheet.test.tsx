@@ -113,6 +113,29 @@ describe("UploadSheet", () => {
     expect(screen.getByText("Who can read them")).toBeTruthy();
   });
 
+  it("titles a camera photo by its time, not its file name (QA F9)", async () => {
+    const { shell, client } = shellWith(ONE);
+    upload.mockResolvedValue(REFS);
+    publish.mockResolvedValue({ artifact_id: "new1", rule: "owner", hidden: false });
+    const photo = { data: new Blob(["x"]), name: "photo-1797739725131-1.webp", type: "image/webp" };
+    const p = props();
+    await renderInApp(<UploadSheet pending={{ files: [], photos: [photo], title: "Photo, 20 Dec 14:05" }} {...p} />, { shell });
+    await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalled());
+    expect(publish).toHaveBeenCalledWith(client("a"), REFS, "Photo, 20 Dec 14:05", expect.anything(), expect.any(String));
+  });
+
+  it("checks a photo's size after it shrinks to WebP, not before", async () => {
+    const { shell } = shellWith(ONE);
+    read.mockResolvedValue([]);
+    upload.mockResolvedValue(REFS);
+    const pending = { files: [{ uri: "file:///p", name: "pano.png", type: "image/png", size: 60 * 1024 * 1024, photo: true }] };
+    await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
+    await waitFor(() => expect(read).toHaveBeenCalledWith([pending.files[0]!]));
+    expect(screen.queryByText(/Over 25 MB/)).toBeNull();
+  });
+
   it("offers only Close when nothing can be uploaded", async () => {
     const { shell } = shellWith(ONE);
     const p = props();

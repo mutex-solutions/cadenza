@@ -82,7 +82,7 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
   let current = 0;
   const setCurrent = (i: number) => {
     current = Math.max(0, Math.min(sections.length - 1, i));
-    counter.textContent = `${current + 1} / ${sections.length}`;
+    counter.textContent = sections.length ? `${current + 1} / ${sections.length}` : "";
     prev.disabled = current === 0;
     next.disabled = current >= sections.length - 1;
   };

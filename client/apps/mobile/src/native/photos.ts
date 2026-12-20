@@ -1,10 +1,11 @@
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import type { UploadItem } from "@cadenza/app-transport";
-import { splitMedia, type MediaUpload } from "../lib/media";
+import { cameraUploadTitle, splitMedia, type MediaUpload } from "../lib/media";
 import { preparePhoto, type PhotoDeps, type PickedPhoto } from "../lib/photo";
 
-const deps: PhotoDeps = {
+/** Re-encodes and reads images on the phone. ImageManipulator writes a new file with no EXIF or location. */
+export const photoDeps: PhotoDeps = {
   async toWebP(uri, width, height, quality) {
     const ref = await ImageManipulator.manipulate(uri).resize({ width, height }).renderAsync();
     const out = await ref.saveAsync({ format: SaveFormat.WEBP, compress: quality });
@@ -13,6 +14,10 @@ const deps: PhotoDeps = {
   async readBlob(uri) {
     const res = await fetch(uri);
     return res.blob();
+  },
+  async measure(uri) {
+    const ref = await ImageManipulator.manipulate(uri).renderAsync();
+    return { width: ref.width, height: ref.height };
   },
 };
 
@@ -36,7 +41,7 @@ export async function pickPhotos(source: "library" | "camera"): Promise<UploadIt
   }
   if (res.canceled) return [];
   const picked: PickedPhoto[] = res.assets.map((a) => ({ uri: a.uri, width: a.width, height: a.height, fileName: a.fileName ?? null }));
-  return Promise.all(picked.map((p, i) => preparePhoto(p, i, deps)));
+  return Promise.all(picked.map((p, i) => preparePhoto(p, i, photoDeps)));
 }
 
 /**
@@ -62,5 +67,6 @@ export async function pickMedia(source: "library" | "camera"): Promise<MediaUplo
     res = await ImagePicker.launchImageLibraryAsync(opts);
   }
   if (res.canceled) return { files: [], photos: [] };
-  return splitMedia(res.assets, deps);
+  const out = await splitMedia(res.assets, photoDeps);
+  return source === "camera" ? { ...out, title: cameraUploadTitle(out, new Date()) } : out;
 }

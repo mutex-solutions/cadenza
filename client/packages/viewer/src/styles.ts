@@ -14,7 +14,7 @@ const CSS = `
 .cz-root :focus-visible{outline:2px solid var(--_accent);outline-offset:2px}
 @container (max-width:719px){.cz-nav{display:flex}.cz-track{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;scrollbar-width:none;overscroll-behavior-x:contain}.cz-track::-webkit-scrollbar{display:none}.cz-attachment{flex:0 0 100%;scroll-snap-align:start}}
 @supports not (container-type:inline-size){@media (max-width:719px){.cz-nav{display:flex}.cz-track{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px}.cz-attachment{flex:0 0 100%;scroll-snap-align:start}}}
-.cz-post[data-count="1"] .cz-nav{display:none}
+.cz-post[data-count="0"] .cz-nav,.cz-post[data-count="1"] .cz-nav{display:none}
 .cz-slot{margin:0 0 28px;position:relative}
 .cz-slot>h3{font-size:15px;font-weight:600;color:var(--_text);margin:0 0 10px;display:flex;align-items:center;gap:8px}.cz-attachment{counter-reset:cz-slot}.cz-slot{counter-increment:cz-slot}.cz-slot>h3::before{content:"[" counter(cz-slot,upper-alpha) "]";display:inline-block;min-width:24px;font:600 12px/1 var(--_mono);color:var(--_muted)}
 .cz-md>:first-child{margin-top:0}.cz-md>:last-child{margin-bottom:0}
@@ -61,6 +61,7 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-table th,.cz-table td{padding:9px 12px;border-bottom:1px solid var(--_line);text-align:left;vertical-align:top}
 .cz-table th{background:var(--_surface);font-weight:500;font-size:12px;color:var(--_muted)}
 .cz-table tr:last-child td{border-bottom:0}
+.cz-text-file pre{margin:0 0 8px;padding:12px;max-height:480px;overflow:auto;border:1px solid var(--_line);border-radius:var(--_r);background:var(--_surface);font:13px/1.55 var(--_mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .cz-table .cz-num{text-align:right;font-variant-numeric:tabular-nums}
 .cz-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));border:1px solid var(--_line);border-radius:var(--_r);background:var(--_surface);overflow:hidden}
 .cz-metric{padding:14px 12px 14px 14px;box-shadow:-1px 0 0 var(--_line),0 -1px 0 var(--_line);display:flex;flex-direction:column;gap:2px;min-width:0}
