@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
+import { useOfflineRetry } from "./useOfflineRetry";
 import {
   addSource,
   EMPTY_FILTER,
@@ -65,6 +66,7 @@ export function useSources(store: SourceStore): Sources {
   const library = useLibraryStore(list, conns, modes, libraryRef, filterRef);
 
   useFollowChanges(conns, library, filterRef.current);
+  useOfflineRetry(library);
   useNotificationRenewal(conns, store);
 
   const persist = useCallback(

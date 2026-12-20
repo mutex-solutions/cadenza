@@ -125,7 +125,7 @@ export function SignInSection(props: { title: string }) {
         ) : null}
       </CellGroup>
       <CellGroup style={{ marginTop: 12 }}>
-        <Cell title="Security log" sub="Sign-ins, failures, invites and setting changes." chevron onPress={openLog} testID="security-log" />
+        <Cell title="Security log" sub="Sign-ins, failures and setting changes." chevron onPress={openLog} testID="security-log" />
       </CellGroup>
       {error ? <Note tone="error">{error}</Note> : null}
       <Sheet visible={log !== null} title="Security log" onClose={() => setLog(null)} testID="security-log-sheet">

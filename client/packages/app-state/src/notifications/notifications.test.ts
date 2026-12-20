@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PushConfig } from "@cadenza/app-transport/api";
 import { DEFAULT_NOTIFICATION_SETTINGS as D, KIND_SWITCHES, quietLine, settingsToast, withQuietHours } from "./preferences.ts";
-import { relayDeviceToken, relayHandleRequest, relayNotification } from "./relay.ts";
+import { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl } from "./relay.ts";
 
 describe("notification settings", () => {
   it("default to every kind with private titles on and quiet hours off", () => {
@@ -27,6 +27,12 @@ describe("notification settings", () => {
 
 describe("the push relay", () => {
   const cfg: PushConfig = { providers: ["relay", "webpush"], relay_url: "https://push.mutex.solutions/", relay_server: "s".repeat(43) };
+
+  it("checks only the official relay, and only when the server uses it", () => {
+    expect(relayProbeUrl(cfg)).toBe("https://push.mutex.solutions/");
+    expect(relayProbeUrl({ ...cfg, relay_url: "https://relay.evil.test" })).toBeNull();
+    expect(relayProbeUrl({ providers: ["fcm"] } as PushConfig)).toBeNull();
+  });
 
   it("sends the native token only to the official relay, whatever the server names", () => {
     expect(relayHandleRequest({ ...cfg, relay_url: "https://relay.evil.test" }, "ios", "native-1")).toBeNull();

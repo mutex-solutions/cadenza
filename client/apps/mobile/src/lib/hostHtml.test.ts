@@ -76,4 +76,11 @@ describe("hostStyles", () => {
     expect(html).not.toContain('document.createElement("h2")');
     expect(html).toContain('type: "height"');
   });
+  it("reads in the chosen font and at the chosen Text size (selfhost QA F10)", () => {
+    const css = hostStyles(c, "dark", { scale: 1.125, sans: "IBM Plex Sans", mono: "IBM Plex Mono" });
+    expect(css).toContain('font:19.1px/30.4px "IBM Plex Sans",system-ui');
+    expect(css).toContain('--cz-mono:"IBM Plex Mono",ui-monospace');
+    expect(css).toContain(".cz-md{font-size:19.1px;line-height:30.4px}");
+    expect(hostStyles(c, "dark", { scale: 0.875, sans: 'x";}body{', mono: "" })).toContain('font:14.9px/23.6px "xbody",system-ui');
+  });
 });

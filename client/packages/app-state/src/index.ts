@@ -55,6 +55,7 @@ export {
   relayDeviceToken,
   relayHandleRequest,
   relayNotification,
+  relayProbeUrl,
 } from "./notifications/relay.ts";
 export type { PhoneOS } from "./notifications/relay.ts";
 export type { SettingsState } from "./settings/store.ts";

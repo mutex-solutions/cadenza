@@ -29,7 +29,7 @@ export function OptionCard(props: {
       testID={props.testID}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: !!off, busy: !!props.busy }}
+      accessibilityState={props.busy ? { disabled: true, busy: true } : { disabled: !!off }}
       disabled={off}
       onPress={props.onPress}
       style={({ pressed }) => [

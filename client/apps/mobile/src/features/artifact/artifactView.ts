@@ -53,3 +53,12 @@ export function markersOf(replies: ReplyView[]): Record<string, HostMarker[]> {
   }
   return out;
 }
+
+/**
+ * Where to scroll the round tabs so the chosen one shows, centred when it
+ * can be: in landscape round 10 can sit past the edge (QA F14).
+ */
+export function tabScrollX(item: { x: number; width: number }, viewport: number, content: number): number {
+  const centred = item.x + item.width / 2 - viewport / 2;
+  return Math.max(0, Math.min(centred, Math.max(0, content - viewport)));
+}

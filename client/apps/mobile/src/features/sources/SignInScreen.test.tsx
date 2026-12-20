@@ -216,6 +216,10 @@ describe("SignInScreen: Connect your server", () => {
     await act(async () => answer({ mode: "public" }));
     expect(await screen.findByTestId("signin-browser")).toBeTruthy();
     expect(mockFake.current.call.mock.calls.filter(([n]) => n === "version")).toHaveLength(1);
+    // It's a 6-digit code, not a link (QA F10), and the idle button doesn't read busy (selfhost QA F7).
+    expect(screen.getByText(/an emailed code/)).toBeTruthy();
+    expect(screen.queryByText(/email link/)).toBeNull();
+    expect(screen.getByTestId("signin-browser").props.accessibilityState).toEqual({ disabled: false });
   });
 });
 

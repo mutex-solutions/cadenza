@@ -36,8 +36,9 @@ export function Button(props: {
     <Pressable
       testID={props.testID}
       accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel}
-      accessibilityState={{ disabled: off, busy: !!props.busy }}
+      // Named by its title even while the spinner replaces it; "busy" only while it is (QA F7: an idle Sign in read "busy").
+      accessibilityLabel={props.accessibilityLabel ?? props.title}
+      accessibilityState={props.busy ? { disabled: off, busy: true } : { disabled: off }}
       disabled={off}
       onPress={props.onPress}
       style={({ pressed }) => [

@@ -73,7 +73,7 @@ export const S = {
     askAgain: "Ask again",
     signInTo: (host: string) => `Sign in to ${host}`,
     browserNote: (host: string) =>
-      `Opens ${host} in your browser to sign in with a passkey, an email link or your company's sign-in, then comes back here.`,
+      `Opens ${host} in your browser to sign in with a passkey, an emailed code or your company's sign-in, then comes back here.`,
     usePassword: "Use a password instead",
     useEmailCode: "Sign in with an email code",
     emailTitle: "Sign in with an email code",
@@ -101,6 +101,9 @@ export const S = {
     remove: "Remove",
     keepIt: "Keep it",
     removeQuestion: (name: string) => `Remove ${name} from this phone?`,
+    signOutQuestion: (name: string) => `Sign out of ${name}?`,
+    signOutNote: (name: string) => `${name} stays in your sources. Sign in again to see it.`,
+    staySignedIn: "Stay signed in",
     removeNote: (name: string, host?: string) =>
       host && host !== name ? `${name} is ${host}. Nothing on it changes.` : `Nothing on ${name} changes.`,
     removed: "Removed from this phone",
@@ -137,6 +140,7 @@ export const S = {
   },
   notifications: {
     pushUnavailableIos: "This server can't send to iPhones yet. Ask its owner to turn on the push relay.",
+    comingSoon: "Coming soon: notifications on this phone aren't available yet.",
     pushUnavailableAndroid: "This server can't send to phones yet. Ask its owner to turn on the push relay or Firebase.",
   },
   menu: {

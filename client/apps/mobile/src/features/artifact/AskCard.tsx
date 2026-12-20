@@ -147,8 +147,7 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
             <>
               <Button
                 testID="ask-changes"
-                title="Change…"
-                accessibilityLabel={S.artifact.askForChanges}
+                title={S.artifact.askForChanges}
                 size="small"
                 grow
                 disabled={stale}

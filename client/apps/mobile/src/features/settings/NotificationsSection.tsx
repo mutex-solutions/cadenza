@@ -5,7 +5,8 @@ import { timeAgo } from "@cadenza/app-state";
 import type { Device, NotificationEntry } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 import { deviceRows } from "../../lib/inbox";
-import { disableNotifications, enableNotifications } from "../../native/notifications";
+import { S } from "@cadenza/strings";
+import { disableNotifications, enableNotifications, pushAvailable } from "../../native/notifications";
 import { MONO, useTheme } from "../../theme";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
@@ -31,6 +32,16 @@ export function NotificationsSection(props: { title: string }) {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const ownError = useLoadError("notifications", loadError);
+  // Null while checking; false while the push relay can't be reached (it isn't deployed yet).
+  const [available, setAvailable] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void pushAvailable(client).then((ok) => live && setAvailable(ok));
+    return () => {
+      live = false;
+    };
+  }, [client]);
 
   const load = useCallback(async () => {
     // The server's list is the truth; the saved registration only says which device is this phone.
@@ -74,33 +85,39 @@ export function NotificationsSection(props: { title: string }) {
     <View>
       <SectionLabel>{props.title}</SectionLabel>
       <CellGroup>
-        <Cell
-          title="This phone"
-          sub={on ? "Gets a notification when an agent needs you." : "Notifications are off on this phone."}
-          right={
-            <Switch
-              testID="notify-phone"
-              label="Notifications on this phone"
-              value={on}
-              disabled={busy}
-              onChange={(next) =>
-                void (next
-                  ? run(() => enableNotifications(client, ids), "Notifications are on.")
-                  : run(() => disableNotifications(client, ids), "Notifications are off."))
-              }
-            />
-          }
-        />
-        <Cell
-          testID="notify-test"
-          icon="info"
-          title="Send a test"
-          sub="Checks the whole way to this phone."
-          disabled={busy}
-          onPress={() =>
-            void run(async () => void (await client.call("notification-test")), "Test sent. It should arrive in a few seconds.")
-          }
-        />
+        {available === false && !on ? (
+          <Cell testID="notify-soon" title="This phone" sub={S.notifications.comingSoon} />
+        ) : (
+          <Cell
+            title="This phone"
+            sub={on ? "Gets a notification when an agent needs you." : "Notifications are off on this phone."}
+            right={
+              <Switch
+                testID="notify-phone"
+                label="Notifications on this phone"
+                value={on}
+                disabled={busy}
+                onChange={(next) =>
+                  void (next
+                    ? run(() => enableNotifications(client, ids), "Notifications are on.")
+                    : run(() => disableNotifications(client, ids), "Notifications are off."))
+                }
+              />
+            }
+          />
+        )}
+        {available === false && !on ? null : (
+          <Cell
+            testID="notify-test"
+            icon="info"
+            title="Send a test"
+            sub="Checks the whole way to this phone."
+            disabled={busy}
+            onPress={() =>
+              void run(async () => void (await client.call("notification-test")), "Test sent. It should arrive in a few seconds.")
+            }
+          />
+        )}
         <Cell
           icon="sort"
           title="Delivery log"

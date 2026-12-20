@@ -15,6 +15,8 @@ export function Segmented<T extends string>(props: {
   label: string;
   size?: "default" | "round";
   testID?: string;
+  /** Where each segment sits in the track, for a scrolling parent to bring the chosen one into view. */
+  onItemLayout?: (value: T, x: number, width: number) => void;
 }) {
   const { colors } = useTheme();
   const round = props.size === "round";
@@ -33,6 +35,9 @@ export function Segmented<T extends string>(props: {
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             onPress={() => props.onChange(o.value)}
+            onLayout={
+              props.onItemLayout ? (e) => props.onItemLayout?.(o.value, e.nativeEvent.layout.x, e.nativeEvent.layout.width) : undefined
+            }
             style={[round ? styles.roundItem : styles.item, on && [styles.on, { backgroundColor: colors.segment }]]}
           >
             <Text numberOfLines={1} style={[round ? styles.roundText : styles.text, { color: on ? colors.text : colors.text2 }]}>
