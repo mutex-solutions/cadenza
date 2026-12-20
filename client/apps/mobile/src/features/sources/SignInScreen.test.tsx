@@ -72,7 +72,7 @@ describe("SignInScreen: Welcome", () => {
     expect(screen.getByRole("header", { name: "Welcome to Cadenza" })).toBeTruthy();
     expect(screen.getByText("Read what your agents make, and answer when they ask.")).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Connect your server, Find it on this network/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Sign in to cadenza\.mutex\.solutions, Hosted by us/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Sign in to Cadenza Hosted, cadenza\.mutex\.solutions/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Do it later" })).toBeTruthy();
     expect(discovery).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Do it later" }));

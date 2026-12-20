@@ -9,7 +9,7 @@ describe("WelcomeScreen", () => {
     expect(screen.getByRole("image", { name: "Cadenza" })).toBeTruthy();
     expect(screen.getByText("Read what your agents make, and answer when they ask.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: /^Connect your server/ }));
-    await fireEvent.press(screen.getByRole("button", { name: /^Sign in to cadenza\.mutex\.solutions/ }));
+    await fireEvent.press(screen.getByRole("button", { name: /^Sign in to Cadenza Hosted/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Do it later" }));
     expect(on.onConnect).toHaveBeenCalledTimes(1);
     expect(on.onHosted).toHaveBeenCalledTimes(1);
