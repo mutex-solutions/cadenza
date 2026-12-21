@@ -20,7 +20,7 @@ func toThread(t db.Thread) *library.Thread {
 	return &library.Thread{ID: t.ID, Owner: kernel.OwnerID(t.OwnerID), SessionID: t.SessionID, MachineID: t.MachineID,
 		Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished, Title: t.Title, Status: t.Status, NextSeq: int(t.NextSeq),
 		OpenQuestions: int(t.OpenQuestions), CreatedAt: tm(t.CreatedAt), UpdatedAt: tm(t.UpdatedAt), ReadAt: tm(t.ReadAt),
-		Summary: t.Summary, ClientID: t.ClientID}
+		Summary: t.Summary, ClientID: t.ClientID, ClientName: t.ClientName}
 }
 
 func toRow(r db.GetThreadRowRow) library.ThreadRow {
@@ -52,7 +52,7 @@ func (r *repo) CreateThread(ctx context.Context, t *library.Thread) error {
 	return wrap(r.q.CreateThread(ctx, db.CreateThreadParams{ID: t.ID, OwnerID: string(t.Owner), SessionID: t.SessionID,
 		MachineID: t.MachineID, Title: t.Title, Status: t.Status, NextSeq: int64(t.NextSeq), CreatedAt: ms(t.CreatedAt),
 		UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished, Summary: t.Summary,
-		ClientID: t.ClientID}), "create thread")
+		ClientID: t.ClientID, ClientName: t.ClientName}), "create thread")
 }
 
 func (r *repo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {

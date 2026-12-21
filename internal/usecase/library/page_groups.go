@@ -50,7 +50,7 @@ func FoldCounts(rows []CountRow) Counts {
 		c.Matching += r.Matching
 		c.NeedsYou += r.NeedsYou
 		c.Starred += r.Starred
-		row := PageRow{ThreadRow: ThreadRow{Thread: Thread{MachineID: r.MachineID, Author: r.Author}}, ClientName: r.ClientName}
+		row := PageRow{ThreadRow: ThreadRow{Thread: Thread{MachineID: r.MachineID, Author: r.Author, ClientName: r.ClientName}}}
 		g := row.Groups()
 		m := group(clients, g.Client)
 		switch {

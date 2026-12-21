@@ -27,15 +27,15 @@ func TestItemsKeepTheirClient(t *testing.T) {
 		if err := Migrate(ctx, d, engine); err != nil {
 			t.Fatal(err)
 		}
-		exec(`INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, client_id)
-		 VALUES ('t_new', 'o', '', '', 'a', 'open', 1, 0, 0, 'sd_1')`)
-		exec(`INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id)
-		 VALUES ('d_new', 'o', '', 'a', '', '[]', 0, 0, 'sd_1')`)
+		exec(`INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, client_id, client_name)
+		 VALUES ('t_new', 'o', '', '', 'a', 'open', 1, 0, 0, 'sd_1', 'Pixel 9')`)
+		exec(`INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name)
+		 VALUES ('d_new', 'o', '', 'a', '', '[]', 0, 0, 'sd_1', 'Pixel 9')`)
 		for q, want := range map[string]string{
-			`SELECT client_id FROM threads WHERE id = 't_old'`: "",
-			`SELECT client_id FROM threads WHERE id = 't_new'`: "sd_1",
-			`SELECT client_id FROM drafts WHERE id = 'd_old'`:  "",
-			`SELECT client_id FROM drafts WHERE id = 'd_new'`:  "sd_1",
+			`SELECT client_id || '/' || client_name FROM threads WHERE id = 't_old'`: "/",
+			`SELECT client_id || '/' || client_name FROM threads WHERE id = 't_new'`: "sd_1/Pixel 9",
+			`SELECT client_id || '/' || client_name FROM drafts WHERE id = 'd_old'`:  "/",
+			`SELECT client_id || '/' || client_name FROM drafts WHERE id = 'd_new'`:  "sd_1/Pixel 9",
 		} {
 			var got string
 			if err := d.QueryRowContext(ctx, q).Scan(&got); err != nil || got != want {

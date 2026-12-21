@@ -58,8 +58,6 @@ type PageQuery struct {
 // PageRow is one artifact as a library page lists it.
 type PageRow struct {
 	ThreadRow
-	// ClientName is the name of the thread's client, while the store knows it.
-	ClientName string
 	// QuestionPosts are how many of the artifact's posts are only a question.
 	QuestionPosts int
 	Repo          string

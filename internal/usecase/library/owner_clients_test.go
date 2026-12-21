@@ -4,32 +4,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// signedIn signs a phone or browser in to the owner's account.
-func (f *fixture) signedIn(t *testing.T, id, name string) {
-	t.Helper()
-	now := f.Clock.Now()
-	if err := f.Store.Access().CreateSigninDevice(ctx, &accessdomain.Device{ID: id, Account: f.owner, Kind: accessdomain.DeviceApp, Name: name,
-		Method: "passkey", TokenHash: "tok_" + id, TokenExpiresAt: now.Add(time.Hour), CreatedAt: now, LastUsedAt: now,
-		ExpiresAt: now.Add(time.Hour)}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // An upload is grouped under the phone or browser it came from, by the name
-// Settings shows; one with no client stays under Yours.
+// it had then; one with no client stays under Yours.
 func TestUploadsKeepTheirClient(t *testing.T) {
 	f := setup(t)
-	f.signedIn(t, "sd_pixel", "Pixel 9")
 	plain := f.upload(t, "Mockups", "m")
 	ref := f.Upload("photo.webp", media.TypeWebP, []byte("photo"))
 	f.Clock.Advance(time.Second)
-	up, err := f.Library.Upload(ctx, f.owner, library.UploadArtifactInput{Title: "Whiteboard", Files: []media.FileRef{ref}, ClientID: "sd_pixel"})
+	up, err := f.Library.Upload(ctx, f.owner, library.UploadArtifactInput{Title: "Whiteboard", Files: []media.FileRef{ref}, ClientID: "sd_pixel",
+		ClientName: "Pixel 9"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,13 +45,12 @@ func TestUploadsKeepTheirClient(t *testing.T) {
 // it later, and a new canvas takes its draft's client.
 func TestDraftsKeepTheirClient(t *testing.T) {
 	f := setup(t)
-	f.signedIn(t, "sd_pixel", "Pixel 9")
-	f.signedIn(t, "sd_chrome", "Chrome on macOS")
-	d, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{Title: "Copy rules", Body: "One", ClientID: "sd_pixel"})
+	d, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{Title: "Copy rules", Body: "One", ClientID: "sd_pixel", ClientName: "Pixel 9"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ID: d.ID, Title: "Copy rules", Body: "Two", ClientID: "sd_chrome"}); err != nil {
+	later := library.DraftInput{ID: d.ID, Title: "Copy rules", Body: "Two", ClientID: "sd_chrome", ClientName: "Chrome on macOS"}
+	if _, err := f.Library.SaveDraft(ctx, f.owner, later); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{Title: "No client"}); err != nil {

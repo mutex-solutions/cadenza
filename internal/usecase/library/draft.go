@@ -17,8 +17,8 @@ type Draft struct {
 	// ArtifactID is the published canvas the draft changes; "" for a canvas
 	// not published yet.
 	ArtifactID string
-	// ClientID is the phone or browser the draft was started on ("" when it
-	// isn't known); ClientName its name, which only ListDrafts reads.
+	// ClientID and ClientName are the phone or browser the draft was started
+	// on and the name it had then; "" when it isn't known.
 	ClientID   string
 	ClientName string
 	Title      string

@@ -180,6 +180,7 @@ type Draft struct {
 	UpdatedAt  int64
 	Revision   int64
 	ClientID   string
+	ClientName string
 }
 
 type EmailCode struct {
@@ -653,6 +654,7 @@ type Thread struct {
 	Summary       string
 	QuestionPosts int64
 	ClientID      string
+	ClientName    string
 }
 
 type TrustedDevice struct {

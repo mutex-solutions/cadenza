@@ -168,6 +168,9 @@ type Principal struct {
 	// and WebDevice the approved device it belongs to.
 	WebSession string
 	WebDevice  string
+	// ClientName is the name of the owner's device: the signed-in one, or
+	// the one approved in Local mode.
+	ClientName string
 	// CookieUntil is set when this request renewed a browser's session: the
 	// session cookie is set again to last until then. Zero otherwise.
 	CookieUntil time.Time
@@ -187,13 +190,16 @@ func (p *Principal) SignIn() string {
 }
 
 // Client is the phone or browser the owner's request came from, as Settings
-// lists it: the signed-in device, or the device approved in Local mode. ""
-// for the console and non-owner keys.
-func (p *Principal) Client() string {
-	if p.DeviceID != "" {
-		return p.DeviceID
+// lists it: the signed-in device, or the device approved in Local mode. Both
+// are "" for the console and non-owner keys.
+func (p *Principal) Client() (id, name string) {
+	if id = p.DeviceID; id == "" {
+		id = p.WebDevice
 	}
-	return p.WebDevice
+	if id == "" {
+		return "", ""
+	}
+	return id, p.ClientName
 }
 
 // Person reports whether the caller is a signed-in person, whatever their role.

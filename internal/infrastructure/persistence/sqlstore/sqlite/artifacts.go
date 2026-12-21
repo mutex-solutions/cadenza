@@ -21,12 +21,14 @@ func toDraft(x db.Draft) (*library.Draft, error) {
 		return nil, kernel.Internal(err, "decode draft files")
 	}
 	return &library.Draft{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), ArtifactID: x.ArtifactID, Title: x.Title, Body: x.Body,
-		Files: files, CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), Revision: x.Revision, ClientID: x.ClientID}, nil
+		Files: files, CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), Revision: x.Revision, ClientID: x.ClientID,
+		ClientName: x.ClientName}, nil
 }
 
 func (r *repo) CreateDraft(ctx context.Context, d *library.Draft) error {
 	err := r.q.CreateDraft(ctx, db.CreateDraftParams{ID: d.ID, OwnerID: string(d.Owner), ArtifactID: d.ArtifactID, Title: d.Title,
-		Body: d.Body, Files: toJSON(d.Files), CreatedAt: ms(d.CreatedAt), UpdatedAt: ms(d.UpdatedAt), ClientID: d.ClientID})
+		Body: d.Body, Files: toJSON(d.Files), CreatedAt: ms(d.CreatedAt), UpdatedAt: ms(d.UpdatedAt), ClientID: d.ClientID,
+		ClientName: d.ClientName})
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("%s already has a draft", d.ArtifactID).WithFix("save into that draft")
 	}

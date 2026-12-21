@@ -146,8 +146,9 @@ func (s *Service) authWeb(ctx context.Context, token string) (*accessdomain.Prin
 	if err := s.checkGate(ws.Owner); err != nil {
 		return nil, err
 	}
+	name := ""
 	if ws.DeviceID != "" {
-		if err := s.checkDevice(ctx, ws.DeviceID); err != nil {
+		if name, err = s.checkDevice(ctx, ws.DeviceID); err != nil {
 			return nil, err
 		}
 	}
@@ -155,7 +156,7 @@ func (s *Service) authWeb(ctx context.Context, token string) (*accessdomain.Prin
 	if err != nil {
 		return nil, err
 	}
-	p.WebSession, p.WebDevice = ws.TokenHash, ws.DeviceID
+	p.WebSession, p.WebDevice, p.ClientName = ws.TokenHash, ws.DeviceID, name
 	return p, nil
 }
 

@@ -18,7 +18,7 @@ func (a *API) artifactHandlers() map[string]handler {
 				return err
 			}
 			up := specmap.UploadArtifactInputFromSpec(in)
-			up.ClientID = p.Client()
+			up.ClientID, up.ClientName = p.Client()
 			return created(w)(specmap.Result(specmap.PublishOutputToSpec)(a.d.Library.Upload(r.Context(), p.Owner, up)))
 		},
 		"drafts": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
@@ -33,7 +33,7 @@ func (a *API) artifactHandlers() map[string]handler {
 				return err
 			}
 			draft := specmap.DraftInputFromSpec(in)
-			draft.ClientID = p.Client()
+			draft.ClientID, draft.ClientName = p.Client()
 			return respond(w)(specmap.Result(specmap.DraftOutputToSpec)(a.d.Library.SaveDraft(r.Context(), p.Owner, draft)))
 		},
 		"draft-discard": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {

@@ -37,7 +37,7 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 			return err
 		}
 		if created {
-			d.ClientID = in.ClientID
+			d.ClientID, d.ClientName = in.ClientID, in.ClientName
 			if err := r.CreateDraft(ctx, d); err != nil {
 				return err
 			}

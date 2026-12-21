@@ -5,10 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
-	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -21,11 +18,11 @@ func clientTests() map[string]func(*testing.T, Store) {
 }
 
 // clientCanvas stores one of the owner's canvases added from a client.
-func clientCanvas(t *testing.T, s Store, of kernel.OwnerID, title, clientID string, at time.Time) *library.Thread {
+func clientCanvas(t *testing.T, s Store, title, clientID, clientName string, at time.Time) *library.Thread {
 	t.Helper()
-	c, err := library.NewOwnerArtifact(of, librarydomain.KindCanvas, title, at)
+	c, err := library.NewOwnerArtifact(owner, librarydomain.KindCanvas, title, at)
 	must(t, err)
-	c.ClientID = clientID
+	c.ClientID, c.ClientName = clientID, clientName
 	_, err = c.PublishVersion(title, at)
 	must(t, err)
 	must(t, s.Library().CreateThread(ctx, c))
@@ -33,38 +30,25 @@ func clientCanvas(t *testing.T, s Store, of kernel.OwnerID, title, clientID stri
 }
 
 // testItemClients: the owner's artifacts and drafts keep the phone or
-// browser they came from, and the library and the drafts list name it: a
-// signed-in device or one approved in Local mode, never another owner's.
+// browser they came from and its name, and the library counts them by that
+// name: no device has to be there still.
 func testItemClients(t *testing.T, s Store) {
-	a, r := s.Access(), s.Library()
-	signedIn := func(id string, of kernel.OwnerID, name string) {
-		must(t, a.CreateSigninDevice(ctx, &accessdomain.Device{ID: id, Account: of, Kind: accessdomain.DeviceBrowser, Name: name,
-			Method: "passkey", TokenHash: "tok_" + id, TokenExpiresAt: t0.Add(time.Hour), CreatedAt: t0, LastUsedAt: t0,
-			ExpiresAt: t0.Add(time.Hour)}))
-	}
-	signedIn("sd_chrome", owner, "Chrome on macOS")
-	// The same phone signed in again is a second device with the same name.
-	signedIn("sd_pixel_1", owner, "Pixel 9")
-	signedIn("sd_pixel_2", owner, "Pixel 9")
-	signedIn("sd_theirs", "o_2", "Their laptop")
-	must(t, a.CreateTrustedDevice(ctx, &access.TrustedDevice{ID: "dv_ipad", Owner: owner, Name: "iPad", Kind: "phone", CreatedAt: t0, LastSeenAt: t0}))
-
-	want := map[string]string{}
+	r := s.Library()
+	want := map[string][2]string{}
 	for i, c := range []struct{ title, client, name string }{
 		{"From Chrome", "sd_chrome", "Chrome on macOS"},
+		// The same phone signed in again is a second device with the same name.
 		{"From the phone", "sd_pixel_1", "Pixel 9"},
 		{"From the phone again", "sd_pixel_2", "Pixel 9"},
 		{"From the iPad", "dv_ipad", "iPad"},
 		{"From nowhere", "", ""},
-		{"From a forgotten client", "sd_gone", ""},
-		{"From another owner's client", "sd_theirs", ""},
 	} {
-		th := clientCanvas(t, s, owner, c.title, c.client, t0.Add(time.Duration(i)*time.Minute))
-		want[th.ID] = c.name
+		th := clientCanvas(t, s, c.title, c.client, c.name, t0.Add(time.Duration(i)*time.Minute))
+		want[th.ID] = [2]string{c.client, c.name}
 		got, err := r.GetThread(ctx, owner, th.ID)
 		must(t, err)
-		if got.ClientID != c.client {
-			t.Fatalf("%s: client %q, want %q", c.title, got.ClientID, c.client)
+		if got.ClientID != c.client || got.ClientName != c.name {
+			t.Fatalf("%s: client %q %q, want %q %q", c.title, got.ClientID, got.ClientName, c.client, c.name)
 		}
 	}
 	rows, err := r.LibraryPage(ctx, owner, library.PageQuery{Limit: 20})
@@ -73,14 +57,14 @@ func testItemClients(t *testing.T, s Store) {
 		t.Fatalf("%d rows, want %d", len(rows), len(want))
 	}
 	for _, row := range rows {
-		if row.ClientName != want[row.ID] {
-			t.Fatalf("%s: client name %q, want %q", row.Title, row.ClientName, want[row.ID])
+		if got := [2]string{row.ClientID, row.ClientName}; got != want[row.ID] {
+			t.Fatalf("%s: client %q, want %q", row.Title, got, want[row.ID])
 		}
 	}
 	counts, err := r.LibraryCounts(ctx, owner, library.Filter{})
 	must(t, err)
 	if got, want := library.FoldCounts(counts).Clients, []library.GroupCount{
-		{Key: librarydomain.GroupYours, Total: 3, Matching: 3},
+		{Key: librarydomain.GroupYours, Total: 1, Matching: 1},
 		{Key: "c:Chrome on macOS", Name: "Chrome on macOS", Total: 1, Matching: 1},
 		{Key: "c:Pixel 9", Name: "Pixel 9", Total: 2, Matching: 2},
 		{Key: "c:iPad", Name: "iPad", Total: 1, Matching: 1},
@@ -93,27 +77,27 @@ func testItemClients(t *testing.T, s Store) {
 func testDraftClients(t *testing.T, s Store) {
 	t.Helper()
 	r := s.Library()
-	names := map[string]string{}
-	for i, c := range []struct{ client, name string }{{"sd_chrome", "Chrome on macOS"}, {"dv_ipad", "iPad"}, {"", ""}, {"sd_theirs", ""}} {
+	want := map[string][2]string{}
+	for i, c := range [][2]string{{"sd_chrome", "Chrome on macOS"}, {"dv_ipad", "iPad"}, {"", ""}} {
 		d, err := library.NewDraft(owner, "", library.DraftContent{Title: "Draft"}, t0.Add(time.Duration(i)*time.Minute))
 		must(t, err)
-		d.ClientID = c.client
+		d.ClientID, d.ClientName = c[0], c[1]
 		must(t, r.CreateDraft(ctx, d))
-		names[d.ID] = c.name
+		want[d.ID] = c
 		got, err := r.GetDraft(ctx, owner, d.ID)
 		must(t, err)
-		if got.ClientID != c.client {
-			t.Fatalf("draft client %q, want %q", got.ClientID, c.client)
+		if got.ClientID != c[0] || got.ClientName != c[1] {
+			t.Fatalf("draft client %q %q, want %q", got.ClientID, got.ClientName, c)
 		}
 	}
 	list, err := r.ListDrafts(ctx, owner)
 	must(t, err)
-	if len(list) != len(names) {
-		t.Fatalf("%d drafts, want %d", len(list), len(names))
+	if len(list) != len(want) {
+		t.Fatalf("%d drafts, want %d", len(list), len(want))
 	}
 	for _, d := range list {
-		if d.ClientName != names[d.ID] {
-			t.Fatalf("draft %s: client name %q, want %q", d.ID, d.ClientName, names[d.ID])
+		if got := [2]string{d.ClientID, d.ClientName}; got != want[d.ID] {
+			t.Fatalf("draft %s: client %q, want %q", d.ID, got, want[d.ID])
 		}
 	}
 }
