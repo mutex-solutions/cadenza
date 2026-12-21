@@ -128,11 +128,15 @@ export default function SettingsPage({ params }: RouteProps) {
       {narrow && shown ? <BackBar to="/settings" label={S.menu.settings} title={shown.label} /> : <BackBar title={S.menu.settings} />}
       <div className={`set-page${narrow ? "" : " wide"}`}>
         {(!narrow || !shown) && (
-          <div className="set-side">
-            <h1>Settings</h1>
-            {chip}
-            <SettingsNav groups={groups} current={shown?.key ?? null} others={others} />
-          </div>
+          <>
+            <div className="set-head">
+              <h1>Settings</h1>
+              {chip}
+            </div>
+            <div className="set-side">
+              <SettingsNav groups={groups} current={shown?.key ?? null} others={others} />
+            </div>
+          </>
         )}
         {shown && (
           <div className="set set-pane">

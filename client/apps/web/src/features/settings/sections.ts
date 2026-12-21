@@ -1,7 +1,7 @@
 /** Settings' sections and their groups: what the rail lists, which /settings/<key> opens which, and old links. */
 
 export type SectionKey =
-  "appearance" | "keyboard" | "sync" | "sources" | "clients" | "access" | "sharing" | "people" | "notifications" | "server" | "account";
+  "appearance" | "keyboard" | "sync" | "web-sources" | "clients" | "access" | "sharing" | "people" | "notifications" | "server" | "account";
 
 export interface SettingsSection {
   key: SectionKey;

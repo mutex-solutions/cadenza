@@ -668,7 +668,19 @@ label.set-cell {
   padding: 0.125rem 0.25rem 1rem;
   margin: -0.125rem -0.25rem 0;
 }
-.set-page.wide .set-chev {
+.set-page.wide .set-head {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-bottom: -1.5rem;
+}
+.set-page.wide .set-head .set-chip {
+  margin: 0;
+}
+.set-page.wide .set-chev,
+.set-page.wide .set-rail small {
   display: none;
 }
 .set-page.wide .set-pane {
@@ -677,7 +689,7 @@ label.set-cell {
 .set-page.wide .set-title {
   font-size: 1.75rem;
   line-height: 2.25rem;
-  margin-top: 0.625rem;
+  margin-top: 0.5rem;
 }
 .set-chip {
   display: inline-block;
