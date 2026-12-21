@@ -15,15 +15,19 @@ import (
 const securityLogLength = 200
 
 // Devices lists where the account is signed in, marking the caller's device
-// and naming the device that approved one by code.
+// and naming the device that approved one by code: "this device" for the
+// caller's, and "another device" for one with no name of its own.
 func (s *Signin) Devices(ctx context.Context, p *accessdomain.Principal) (SigninDeviceList, error) {
 	now := s.d.Clock.Now()
 	ds, err := s.d.Store.ListSigninDevices(ctx, p.Owner, now)
 	out := SigninDeviceList{Devices: make([]SigninDevice, 0, len(ds))}
 	names := make(map[string]string, len(ds))
 	for _, d := range ds {
-		names[d.ID] = d.Name
+		if d.Name != accessdomain.UnnamedDevice {
+			names[d.ID] = d.Name
+		}
 	}
+	names[p.DeviceID] = "this device"
 	for _, d := range ds {
 		if !d.SignedIn(now) {
 			continue

@@ -257,11 +257,12 @@ describe("files", () => {
     expect(other.querySelector(".cz-file-status")!.textContent).toMatch(/unavailable/);
   });
 
-  it("downloads the signed file without opening a blank tab", async () => {
+  it("says Download and downloads the signed file, with no blank tab, where files don't open in the app", async () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     try {
       const pdf = renderAttachment({ index: 0, file: ref("spec.pdf", "application/pdf") }, options({ openLink: undefined }));
+      expect(pdf.querySelector("button")!.textContent).toBe("Download");
       pdf.querySelector("button")!.click();
       await flush();
       expect(open).not.toHaveBeenCalled();

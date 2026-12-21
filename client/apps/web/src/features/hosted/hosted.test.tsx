@@ -150,14 +150,35 @@ describe("report pages", () => {
   });
 
   it.each([
-    ["/report", "Send report"],
-    ["/report/counter", "Send counter-notice"],
-  ])("explains missing fields on %s before posting", async (path, label) => {
+    ["/report", "Send report", "These are required: Address of the content, What is wrong, Details, Your name and Your email."],
+    [
+      "/report/counter",
+      "Send counter-notice",
+      "These are required: Report number, Why the takedown is a mistake, Your name, Your email, Your postal address and Signature." +
+        "Confirm all required statements.",
+    ],
+  ])("names every missing field on %s before posting", async (path, label, problems) => {
     history.replaceState(null, "", path);
     const { services, f } = makeServices({});
     renderWith(<App />, services);
     fireEvent.click(await screen.findByRole("button", { name: label }));
-    expect(screen.getByRole("alert").textContent).toMatch(/required/i);
+    expect(screen.getByRole("alert").textContent).toBe(problems);
+    expect(f.calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("names the one field left, a mistyped address and email, and puts focus on the first", async () => {
+    history.replaceState(null, "", "/report");
+    const { services, f } = makeServices({});
+    renderWith(<App />, services);
+    const send = await screen.findByRole("button", { name: "Send report" });
+    fireEvent.change(screen.getByLabelText("Address of the content"), { target: { value: "not an address" } });
+    fireEvent.change(screen.getByLabelText("What is wrong"), { target: { value: "other" } });
+    fireEvent.change(screen.getByLabelText("Details"), { target: { value: "It is spam" } });
+    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "mai" } });
+    fireEvent.click(send);
+    const said = [...screen.getByRole("alert").querySelectorAll("p")].map((p) => p.textContent);
+    expect(said).toEqual(["Your name is required.", "Enter a full address, including https://.", "Enter a valid email address."]);
+    expect(document.activeElement).toBe(screen.getByLabelText("Address of the content"));
     expect(f.calls.some((c) => c.method === "POST")).toBe(false);
   });
 

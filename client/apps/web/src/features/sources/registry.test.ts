@@ -205,6 +205,23 @@ describe("SourceRegistry: a search goes only to the sources shown", () => {
 });
 
 describe("SourceRegistry", () => {
+  it("calls this server Home, and Cadenza Hosted on the hosted service, until it is renamed", () => {
+    expect(registry().r.getState().homeName).toBe("Home");
+    const hosted = (s = shelf()) =>
+      new SourceRegistry({ shelf: s, fetch: servers().fetch, assign: () => {}, origin: "https://cadenza.mutex.solutions", crypto });
+    const r = hosted();
+    expect(r.getState().homeName).toBe("Cadenza Hosted");
+    r.setAccount("o_1");
+    expect(r.getState().homeName).toBe("Cadenza Hosted");
+    const kept = shelf();
+    expect(hosted(kept).rename("home", "Studio")).toBeUndefined();
+    expect(hosted(kept).getState().homeName).toBe("Studio");
+    // Another account signing in starts from the default name again.
+    const next = hosted(kept);
+    next.setAccount("o_1");
+    next.setAccount("o_2");
+    expect(next.getState().homeName).toBe("Cadenza Hosted");
+  });
   it("adds a server, refuses itself and duplicates, and keeps nothing when web sources are off", () => {
     const { r } = registry();
     expect(r.add(A)).toEqual({ ok: false, error: "This server doesn't let its web app add other servers." });

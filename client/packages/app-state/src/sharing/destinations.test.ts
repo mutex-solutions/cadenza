@@ -116,6 +116,15 @@ describe("shareRows", () => {
     expect(set[1]).toMatchObject({ kind: "create", hostId: "h9", title: "Public link on Cadenza Hosted" });
     expect(set.filter((r) => r.kind === "create")).toHaveLength(1);
   });
+  it("knows Hosted by its host on any port, so it never offers to connect itself", () => {
+    const here = { name: "Home", url: "https://cadenza.mutex.solutions:8443", mode: "public" };
+    expect(titles(here)).toEqual([
+      "private: Link on Cadenza Hosted · cadenza.mutex.solutions:8443",
+      "create: Public link on Cadenza Hosted · cadenza.mutex.solutions:8443",
+      "connect: Connect another source",
+    ]);
+    expect(sendVia(here, [])).toEqual([{ value: "", label: "Cadenza Hosted" }]);
+  });
   it("names a Public source by its own name for links on itself", () => {
     const here = { name: "Acme", url: "https://cadenza.acme.com", mode: "public" };
     expect(titles(here, [host({ id: "h3", name: "This server", url: "https://cadenza.acme.com/" })])).toEqual([
