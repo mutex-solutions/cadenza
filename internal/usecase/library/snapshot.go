@@ -148,13 +148,19 @@ func questionPosts(posts []Post, qs []Question) map[string]bool {
 	}
 	out := make(map[string]bool)
 	for _, p := range posts {
-		if len(p.Attachments) != 1 {
-			continue
-		}
-		name := p.Attachments[0].Template
-		if name == DecisionTemplate || name != "" && generated[key{p.SessionID, p.ID, "post:" + p.RetryID}] {
+		if questionPost(p.Attachments, generated[key{p.SessionID, p.ID, "post:" + p.RetryID}]) {
 			out[p.ID] = true
 		}
 	}
 	return out
+}
+
+// questionPost says whether a post with these attachments is only a
+// question: a decision, or a single block whose template asked one (asked).
+func questionPost(atts []Attachment, asked bool) bool {
+	if len(atts) != 1 {
+		return false
+	}
+	name := atts[0].Template
+	return name == DecisionTemplate || name != "" && asked
 }

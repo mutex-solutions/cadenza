@@ -31,6 +31,7 @@ func soak(ctx context.Context, w *World, actions []Action, rate float64, o Optio
 		sent, took = l.run(ctx, rate, o.SoakDuration)
 		finished <- took
 	}()
+	watch := watchStalls()
 	var samples []result.HeapSample
 	t := time.NewTicker(o.SoakInterval)
 	defer t.Stop()
@@ -44,7 +45,8 @@ func soak(ctx context.Context, w *World, actions []Action, rate float64, o Optio
 		}
 	}
 	_, all := l.summary()
-	out := &result.Soak{Seconds: took.Seconds(), RPS: rate, Requests: sent, Samples: samples, Latency: all}
+	out := &result.Soak{Seconds: took.Seconds(), RPS: rate, Requests: sent, Samples: samples, Latency: all,
+		Stalls: watch.done(l, all.Max)}
 	out.Fit, out.Leak, out.Degraded = detectLeak(samples, o.LeakBytesPerRequest)
 	out.BytesPerRequest = out.Fit.Slope
 	if len(samples) > 0 {

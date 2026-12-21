@@ -82,9 +82,9 @@ ORDER BY t.updated_at DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: CreatePost :exec
-INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at)
+INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(seq), sqlc.arg(title), sqlc.arg(summary),
-  sqlc.arg(summary_html), sqlc.arg(session_id), sqlc.arg(retry_id), sqlc.arg(created_at));
+  sqlc.arg(summary_html), sqlc.arg(session_id), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.arg(question));
 
 -- name: CreateAttachment :exec
 INSERT INTO attachments (post_id, idx, template, version, data, view, file)

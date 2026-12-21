@@ -24,7 +24,7 @@ const (
 func rowExtras(r PageRow, f RowFacts) RowExtras {
 	x := RowExtras{Template: f.Template, Public: f.Public, WantsRead: f.WantsRead, WantsPublish: f.WantsPublish}
 	if f.Template != "" {
-		only := r.Posts > 0 && r.Posts == f.QuestionPosts
+		only := r.Posts > 0 && r.Posts == r.QuestionPosts
 		x.QuestionOnly = &only
 	}
 	switch r.Kind {

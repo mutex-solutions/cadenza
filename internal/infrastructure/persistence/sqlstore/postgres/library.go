@@ -145,7 +145,7 @@ func (r *repo) ListThreads(ctx context.Context, owner kernel.OwnerID, machineID 
 
 func toPost(p db.Post) library.Post {
 	return library.Post{ID: p.ID, Owner: kernel.OwnerID(p.OwnerID), ThreadID: p.ThreadID, Seq: int(p.Seq), Title: p.Title,
-		Summary: p.Summary, SummaryHTML: p.SummaryHtml, SessionID: p.SessionID, RetryID: p.RetryID, CreatedAt: tm(p.CreatedAt)}
+		Summary: p.Summary, SummaryHTML: p.SummaryHtml, SessionID: p.SessionID, RetryID: p.RetryID, CreatedAt: tm(p.CreatedAt), Question: p.Question}
 }
 
 func toAttachment(a db.Attachment) (library.Attachment, error) {
@@ -159,7 +159,7 @@ func toAttachment(a db.Attachment) (library.Attachment, error) {
 func (r *repo) CreatePost(ctx context.Context, p *library.Post) error {
 	if err := r.q.CreatePost(ctx, db.CreatePostParams{ID: p.ID, OwnerID: string(p.Owner), ThreadID: p.ThreadID, Seq: int64(p.Seq),
 		Title: p.Title, Summary: p.Summary, SummaryHtml: p.SummaryHTML, SessionID: p.SessionID, RetryID: p.RetryID,
-		CreatedAt: ms(p.CreatedAt)}); err != nil {
+		CreatedAt: ms(p.CreatedAt), Question: p.Question}); err != nil {
 		if sqlstore.IsUniqueViolation(err) {
 			return kernel.Conflict("a post with retry id %s exists", p.RetryID).WithFix("retry: the first post is returned")
 		}

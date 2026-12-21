@@ -52,7 +52,7 @@ type Options struct {
 // SQLite with the standard library, in well under a minute.
 func QuickOptions() Options {
 	return Options{Tier: TierQuick, Engines: []Engine{{Name: "sqlite"}}, Shape: dataset.Standard(), GrowthArtifacts: growthArtifacts,
-		Samples: 200, ProfileCalls: 20, LeakBytesPerRequest: 512, MinSamplesP99: 100, P99Limit: func(string) (time.Duration, bool) { return 0, false }}
+		Samples: 200, ProfileCalls: 20, LeakBytesPerRequest: 512, MinSamplesP99: 100, P99Limit: func(string, string) (time.Duration, bool) { return 0, false }}
 }
 
 // FullOptions adds the load test and the soak, with more samples.

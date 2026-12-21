@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -127,6 +128,50 @@ func TestMixFollowsRates(t *testing.T) {
 	}
 	if m := mix([]Action{{Name: "x", Rate: 1}, {Name: "y"}, {Name: "z", Rate: 1, Measure: answerToWait}}); len(m) != 0 {
 		t.Fatalf("mix took actions without calls: %v", m)
+	}
+}
+
+// A request is never due before the generator can send it; otherwise every
+// latency carries the wait for its turn, a whole interval at low rates.
+func TestRequestsAreSentWhenTheyAreDue(t *testing.T) {
+	for _, rate := range []float64{0.7, 50, 75, 300, 1000, 12345} {
+		for _, k := range []int{0, 1, 2, 99, 100000} {
+			at := dueAt(k, rate)
+			if dueBy(at-time.Microsecond, rate) > k {
+				t.Errorf("rate %v: request %d is sent before it is due (%v)", rate, k, at)
+			}
+			if dueBy(at+time.Microsecond, rate) <= k {
+				t.Errorf("rate %v: request %d is not sent once it is due (%v)", rate, k, at)
+			}
+		}
+	}
+}
+
+func TestParsePressure(t *testing.T) {
+	text := "some avg10=0.00 avg60=0.00 avg300=0.65 total=3098052\nfull avg10=0.00 avg60=0.00 avg300=0.54 total=1422537\n"
+	if got := parsePressure(text); got != 3098052*time.Microsecond {
+		t.Fatalf("pressure %v", got)
+	}
+	if got := parsePressure("nothing here"); got != 0 {
+		t.Fatalf("no pressure line gave %v", got)
+	}
+}
+
+func TestLongestNewPause(t *testing.T) {
+	edges := []float64{0, 0.001, 0.01, 0.1, math.Inf(1)}
+	cases := []struct {
+		before, after []uint64
+		want          float64
+	}{
+		{[]uint64{5, 1, 0, 0}, []uint64{9, 1, 0, 0}, 0.001}, // only short pauses were added
+		{[]uint64{5, 1, 0, 0}, []uint64{9, 1, 1, 0}, 0.1},
+		{[]uint64{5, 1, 0, 0}, []uint64{5, 1, 0, 1}, 0.1}, // no upper edge: the lower one
+		{[]uint64{5, 1, 0, 0}, []uint64{5, 1, 0, 0}, 0},
+	}
+	for i, c := range cases {
+		if got := longestNew(edges, c.before, c.after); got != c.want {
+			t.Errorf("case %d: %v, want %v", i, got, c.want)
+		}
 	}
 }
 

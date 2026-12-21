@@ -58,9 +58,11 @@ type PageQuery struct {
 // PageRow is one artifact as a library page lists it.
 type PageRow struct {
 	ThreadRow
-	Repo     string
-	Starred  bool
-	NeedsYou bool
+	// QuestionPosts are how many of the artifact's posts are only a question.
+	QuestionPosts int
+	Repo          string
+	Starred       bool
+	NeedsYou      bool
 	// SharedSlug is the slug of an accepted copy; the service builds its link.
 	SharedSlug string
 }

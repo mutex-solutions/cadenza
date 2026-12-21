@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -54,6 +55,10 @@ type checkpointer struct {
 	stopOnce   sync.Once
 	stopSignal chan struct{}
 	stopped    chan struct{}
+
+	// syncFile writes the database file to disk; nil leaves that to SQLite.
+	syncFile func() error
+	synced   int64 // pages of the log that were copied at the last sync
 
 	mu  sync.Mutex
 	err error
@@ -149,6 +154,9 @@ func (c *checkpointer) pass(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := c.syncCopied(st); err != nil {
+		return err
+	}
 	if st.logPages <= c.restartAt {
 		c.missed = 0
 		return nil
@@ -166,6 +174,23 @@ func (c *checkpointer) pass(ctx context.Context) error {
 		return fmt.Errorf("the sqlite write-ahead log has %d pages and could not restart %d times in a row: "+
 			"reads that run for a long time keep it in use", st.logPages, c.missed)
 	}
+	return nil
+}
+
+// syncCopied writes the pages a pass copied to disk. SQLite syncs the
+// database file only when a checkpoint reaches the end of the log, and while
+// commits keep arriving a passive one never does: the copied pages then wait
+// in memory for the restart, which would write a whole log's worth to disk
+// with every request held. Synced here, with nobody waiting, the restart has
+// only the last moment's pages left.
+func (c *checkpointer) syncCopied(st walState) error {
+	if c.syncFile == nil || st.copiedPages == c.synced {
+		return nil
+	}
+	if err := c.syncFile(); err != nil {
+		return fmt.Errorf("sync sqlite database: %w", err)
+	}
+	c.synced = st.copiedPages
 	return nil
 }
 
@@ -211,4 +236,19 @@ func (c *checkpointer) checkpoint(ctx context.Context, mode string) (walState, e
 	}
 	c.stats.logPages.Store(st.logPages)
 	return st, nil
+}
+
+// openDatabaseFile opens the file behind d for syncing; nil when d has none.
+// The handle must stay open until every connection to the file has closed:
+// closing any handle of a file gives up the locks SQLite holds on it.
+func openDatabaseFile(ctx context.Context, d *sql.DB) (*os.File, error) {
+	var seq int
+	var name, file string
+	if err := d.QueryRowContext(ctx, "PRAGMA database_list").Scan(&seq, &name, &file); err != nil {
+		return nil, fmt.Errorf("find the database file: %w", err)
+	}
+	if file == "" {
+		return nil, nil
+	}
+	return os.OpenFile(file, os.O_RDWR, 0)
 }

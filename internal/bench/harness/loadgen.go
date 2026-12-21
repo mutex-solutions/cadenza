@@ -31,6 +31,9 @@ type openLoop struct {
 	times   map[string][]time.Duration
 	errors  int
 	dropped int
+	// gap is the longest the generator itself went without running: a
+	// stall that long is the machine's, not the server's.
+	gap time.Duration
 }
 
 func newOpenLoop(w *World, mix []Action) *openLoop {
@@ -66,13 +69,16 @@ func (l *openLoop) run(ctx context.Context, rate float64, d time.Duration) (int,
 	t := time.NewTicker(tick)
 	defer t.Stop()
 	sent := 0
+	last := time.Duration(0)
 	for {
 		elapsed := time.Since(began)
+		l.gap = max(l.gap, elapsed-last)
+		last = elapsed
 		if elapsed >= d || ctx.Err() != nil {
 			break
 		}
-		for due := int(elapsed.Seconds() * rate); sent < due; sent++ {
-			at := began.Add(time.Duration(float64(sent) / rate * float64(time.Second)))
+		for due := dueBy(elapsed, rate); sent < due; sent++ {
+			at := began.Add(dueAt(sent, rate))
 			select {
 			case sem <- struct{}{}:
 				wg.Add(1)
@@ -90,6 +96,15 @@ func (l *openLoop) run(ctx context.Context, rate float64, d time.Duration) (int,
 	wg.Wait()
 	return sent, elapsed
 }
+
+// dueAt is when the k-th request is due, counted from the start: the first
+// one a whole interval in, so no request is due before it can be sent.
+func dueAt(k int, rate float64) time.Duration {
+	return time.Duration(float64(k+1) / rate * float64(time.Second))
+}
+
+// dueBy is how many requests are due once elapsed has passed.
+func dueBy(elapsed time.Duration, rate float64) int { return int(elapsed.Seconds() * rate) }
 
 func (l *openLoop) send(ctx context.Context, wg *sync.WaitGroup, sem chan struct{}, k int, due time.Time) {
 	defer wg.Done()

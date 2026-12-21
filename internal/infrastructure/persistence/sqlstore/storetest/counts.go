@@ -23,7 +23,14 @@ func testThreadCounts(t *testing.T, s Store) {
 	must(t, r.CreateThread(ctx, quiet))
 	for i := 1; i <= 3; i++ {
 		must(t, r.CreatePost(ctx, &library.Post{ID: fmt.Sprintf("p_%d", i), Owner: owner, ThreadID: busy.ID, Seq: i,
-			SessionID: sID, RetryID: fmt.Sprintf("r%d", i), CreatedAt: t0}))
+			SessionID: sID, RetryID: fmt.Sprintf("r%d", i), CreatedAt: t0, Question: i > 1}))
+	}
+	wantQuestionPosts(t, r, busy.ID, 2)
+	if p, err := r.GetPost(ctx, owner, "p_1"); err != nil || p.Question {
+		t.Fatalf("p_1 is not a question: %+v %v", p, err)
+	}
+	if p, err := r.GetPost(ctx, owner, "p_2"); err != nil || !p.Question {
+		t.Fatalf("p_2 is a question: %+v %v", p, err)
 	}
 	question := func(id string) *library.Question {
 		return &library.Question{ID: id, Owner: owner, ThreadID: busy.ID, SessionID: sID, Text: id, Status: librarydomain.QuestionOpen,
@@ -42,7 +49,7 @@ func testThreadCounts(t *testing.T, s Store) {
 
 	err := r.InTx(ctx, func(tx library.Repo) error {
 		must(t, tx.CreatePost(ctx, &library.Post{ID: "p_9", Owner: owner, ThreadID: busy.ID, Seq: 9, SessionID: sID,
-			RetryID: "r9", CreatedAt: t0}))
+			RetryID: "r9", CreatedAt: t0, Question: true}))
 		must(t, q2.ReplaceWith("q_3", t0))
 		must(t, tx.UpdateQuestion(ctx, q2))
 		return kernel.Conflict("roll back")
@@ -51,6 +58,7 @@ func testThreadCounts(t *testing.T, s Store) {
 		t.Fatalf("InTx must return fn's error, got %v", err)
 	}
 	wantCounts(t, r, busy.ID, 3, 1)
+	wantQuestionPosts(t, r, busy.ID, 2)
 
 	// Committed: q_2 replaced by a new open q_3, then q_3 dismissed.
 	q3 := question("q_3")
@@ -65,6 +73,23 @@ func testThreadCounts(t *testing.T, s Store) {
 	must(t, q3.Dismiss(t0))
 	must(t, r.UpdateQuestion(ctx, q3))
 	wantCounts(t, r, busy.ID, 3, 0)
+}
+
+// wantQuestionPosts checks how many of a thread's posts its library row
+// counts as questions.
+func wantQuestionPosts(t *testing.T, r library.Store, threadID string, want int) {
+	t.Helper()
+	rows, err := r.LibraryPage(ctx, owner, library.PageQuery{Limit: 10})
+	must(t, err)
+	for _, x := range rows {
+		if x.ID == threadID {
+			if x.QuestionPosts != want {
+				t.Fatalf("thread %s counts %d question posts, want %d", threadID, x.QuestionPosts, want)
+			}
+			return
+		}
+	}
+	t.Fatalf("thread %s is not in the library", threadID)
 }
 
 // wantCounts checks a thread's counts in its row and in every list.

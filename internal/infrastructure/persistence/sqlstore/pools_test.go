@@ -244,6 +244,33 @@ func TestBackgroundFailsPingAndStopsOnClose(t *testing.T) {
 	}
 }
 
+// closesAfter records whether the pool was already closed when it closed.
+type closesAfter struct {
+	pool      *sql.DB
+	poolAlive *bool
+}
+
+func (c closesAfter) Close() error {
+	*c.poolAlive = c.pool.Ping() == nil
+	return errors.New("held close")
+}
+
+func TestHeldClosesAfterThePools(t *testing.T) {
+	d, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := SerialWriter(d, d, 1)
+	alive := true
+	p.Hold(closesAfter{pool: d, poolAlive: &alive})
+	if err := p.Close(); err == nil || err.Error() != "held close" {
+		t.Fatalf("close: got %v, want the held closer's error", err)
+	}
+	if alive {
+		t.Fatal("the held closer closed before the pools")
+	}
+}
+
 func TestRoutesStatements(t *testing.T) {
 	w, r := memDB(t), memDB(t)
 	for _, d := range []*sql.DB{w, r} {

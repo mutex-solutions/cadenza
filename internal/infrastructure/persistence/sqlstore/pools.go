@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"strings"
 	"sync"
 )
@@ -29,6 +30,8 @@ type Pools struct {
 	readSlots chan struct{}
 	// bg is background upkeep (SQLite's checkpointer), or nil.
 	bg Background
+	// held closes after both pools, or is nil.
+	held io.Closer
 }
 
 // Background is upkeep that runs beside the pools: it stops before they
@@ -50,6 +53,9 @@ func SerialWriter(write, read *sql.DB, readers int) *Pools {
 
 // Run attaches background upkeep, already started, to the pools.
 func (p *Pools) Run(bg Background) { p.bg = bg }
+
+// Hold keeps c open until both pools have closed, then closes it.
+func (p *Pools) Hold(c io.Closer) { p.held = c }
 
 // Upkeep is the background upkeep Run attached, or nil.
 func (p *Pools) Upkeep() Background { return p.bg }
@@ -196,12 +202,18 @@ func (p *Pools) Close() error {
 	if p.bg != nil {
 		p.bg.Stop()
 	}
+	var err error
 	if p.Read == p.Write {
-		return p.Write.Close()
+		err = p.Write.Close()
+	} else {
+		// Close the readers first: the last connection to close checkpoints the
+		// write-ahead log into the database file, and that is the writer's job.
+		err = errors.Join(p.Read.Close(), p.Write.Close())
 	}
-	// Close the readers first: the last connection to close checkpoints the
-	// write-ahead log into the database file, and that is the writer's job.
-	return errors.Join(p.Read.Close(), p.Write.Close())
+	if p.held != nil {
+		err = errors.Join(err, p.held.Close())
+	}
+	return err
 }
 
 // isRead reports whether query is a plain SELECT, after any leading
