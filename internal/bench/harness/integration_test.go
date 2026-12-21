@@ -100,12 +100,19 @@ func TestComparisonCatchesAnInjectedSlowAction(t *testing.T) {
 	}
 	// Base and head runs alternate, so a change in the shared CI runner's
 	// load lands on both sides; running all of one side first made the
-	// untouched action look slower too. 150 ms is well above that noise.
+	// untouched action look slower too. The pairs swap order (ABBA), as the
+	// benchmark workflow does, so neither side always runs after the other.
+	// 150 ms is well above that noise.
 	slow := Fault{SlowEndpoint: "thread-view", Delay: 150 * time.Millisecond}
 	var base, head []result.Run
-	for range 4 {
-		base = append(base, run(Fault{}))
-		head = append(head, run(slow))
+	for i := range 4 {
+		if i%2 == 0 {
+			base = append(base, run(Fault{}))
+			head = append(head, run(slow))
+		} else {
+			head = append(head, run(slow))
+			base = append(base, run(Fault{}))
+		}
 	}
 	rep := compare.Judge(compare.Inputs{Base: base, Head: head})
 	var regressed []string
