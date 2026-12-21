@@ -12,6 +12,14 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
+// clientTests are the cases for the client an item came from that Run adds
+// to storeTests.
+func clientTests() map[string]func(*testing.T, Store) {
+	return map[string]func(*testing.T, Store){
+		"ItemClients": testItemClients,
+	}
+}
+
 // clientCanvas stores one of the owner's canvases added from a client.
 func clientCanvas(t *testing.T, s Store, of kernel.OwnerID, title, clientID string, at time.Time) *library.Thread {
 	t.Helper()

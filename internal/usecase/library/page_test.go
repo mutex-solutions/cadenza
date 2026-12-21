@@ -110,8 +110,16 @@ func TestRowGroupsAndItem(t *testing.T) {
 	if g := yours.Groups(); g != (GroupKeys{Client: librarydomain.GroupYours, Author: librarydomain.GroupYours}) {
 		t.Fatalf("owner groups %+v", g)
 	}
-	// An upload is grouped by its client's name, so a phone that signed in
-	// twice is one group; a client the store no longer names leaves it yours.
+	it := agent.Item()
+	if it.ID != "t_1" || it.Machine != "vm0" || it.MachineID != "m_1" || it.SessionID != "s_1" || it.Repo != "acme/shop" ||
+		!it.Starred || !it.NeedsYou || it.Author != permissiondomain.AuthorAgent || it.Groups.Client != "m:m_1" || it.ClientName != "" {
+		t.Fatalf("item %+v", it)
+	}
+}
+
+// An upload is grouped by its client's name, so a phone that signed in twice
+// is one group; a client the store no longer names leaves it yours.
+func TestRowClient(t *testing.T) {
 	phone := PageRow{ThreadRow: ThreadRow{Thread: Thread{Author: permissiondomain.AuthorOwner, ClientID: "sd_1"}}, ClientName: "Pixel 9"}
 	if g := phone.Groups(); g != (GroupKeys{Client: "c:Pixel 9", Author: librarydomain.GroupYours}) {
 		t.Fatalf("phone groups %+v", g)
@@ -122,11 +130,6 @@ func TestRowGroupsAndItem(t *testing.T) {
 	unknown := PageRow{ThreadRow: ThreadRow{Thread: Thread{Author: permissiondomain.AuthorOwner, ClientID: "sd_gone"}}}
 	if it := unknown.Item(); it.Groups.Client != librarydomain.GroupYours || it.ClientID != "" || it.ClientName != "" {
 		t.Fatalf("unknown client item %+v", it)
-	}
-	it := agent.Item()
-	if it.ID != "t_1" || it.Machine != "vm0" || it.MachineID != "m_1" || it.SessionID != "s_1" || it.Repo != "acme/shop" ||
-		!it.Starred || !it.NeedsYou || it.Author != permissiondomain.AuthorAgent || it.Groups.Client != "m:m_1" || it.ClientName != "" {
-		t.Fatalf("item %+v", it)
 	}
 }
 

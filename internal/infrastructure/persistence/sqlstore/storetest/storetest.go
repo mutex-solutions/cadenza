@@ -49,6 +49,9 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 	for name, fn := range archiveTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
+	for name, fn := range clientTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
 }
 
 func storeTests() map[string]func(*testing.T, Store) {
@@ -102,7 +105,6 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"SearchFollowsTitle":     testSearchFollowsTitle,
 		"OwnerArtifacts":         testOwnerArtifacts,
 		"Drafts":                 testDrafts,
-		"ItemClients":            testItemClients,
 		"DeletedArtifacts":       testDeletedArtifacts,
 		"ReplyArtifacts":         testReplyArtifacts,
 		"DeleteReplyGrants":      testDeleteReplyGrants,
