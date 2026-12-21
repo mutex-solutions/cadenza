@@ -23,6 +23,11 @@ describe("settings sync", () => {
     });
   });
 
+  it("stamps a change later than the value it replaces, whatever the clock says", () => {
+    expect(stampChanges({ theme: "dark" }, { theme: "light" }, { theme: 10 }, 10)).toEqual({ theme: 11 });
+    expect(stampChanges({ theme: "dark" }, { theme: "light" }, { theme: 50 }, 10)).toEqual({ theme: 51 });
+  });
+
   it("applies only values newer than this client's", async () => {
     const call = vi.fn().mockResolvedValue({ settings: { theme: { v: "light", t: 20 }, font: { v: "mono", t: 5 } } });
     const out = await syncCategory(

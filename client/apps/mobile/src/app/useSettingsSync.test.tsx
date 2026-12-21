@@ -118,6 +118,8 @@ describe("useSettingsSync", () => {
   });
 
   it("sends a removed source as a removal, and removes one another device removed", async () => {
+    // One instant for the whole test: a removal made in the same millisecond as joining still wins.
+    const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now());
     const server = fakeServer();
     const { ref, sources, Probe } = setup(server, [home, acme]);
     const view = await render(<Probe list={[home, acme]} />);
@@ -132,6 +134,7 @@ describe("useSettingsSync", () => {
     await act(() => ref.current!.syncNow());
     expect(sources.remove).toHaveBeenCalledWith("home:7380");
     await view.unmount();
+    clock.mockRestore();
   });
 
   it("applies a notification choice changed on another device to the source it syncs through", async () => {
