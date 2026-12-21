@@ -89,7 +89,8 @@ func (a *API) signinHandlers() map[string]handler {
 }
 
 // signinAccountHandlers serve the signed-in person's passkeys, devices and log,
-// and the server's sign-in settings.
+// and the server's sign-in settings. Changing how the account signs in or is
+// recovered needs a recent sign-in (Signin.SecurityChange).
 func (a *API) signinAccountHandlers() map[string]handler {
 	sg := func() *access.Signin { return a.d.Signin }
 	return map[string]handler{
@@ -102,6 +103,9 @@ func (a *API) signinAccountHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
+			if err := sg().SecurityChange(r.Context(), p); err != nil {
+				return err
+			}
 			return respond(w)(specmap.Result(specmap.CeremonyOutputToSpec)(sg().AddPasskeyStart(r.Context(), p, in.Name)))
 		},
 		"passkey-add-finish": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
@@ -109,17 +113,29 @@ func (a *API) signinAccountHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
+			if err := sg().SecurityChange(r.Context(), p); err != nil {
+				return err
+			}
 			return respond(w)(specmap.Result(specmap.PasskeyAddedToSpec)(sg().AddPasskeyFinish(r.Context(), p, specmap.CeremonyInputFromSpec(in))))
 		},
 		"passkey-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			if err := sg().SecurityChange(r.Context(), p); err != nil {
+				return err
+			}
 			return done(w, sg().RemovePasskey(r.Context(), p.Owner, r.PathValue("id")))
 		},
 		"recovery-codes-new": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			if err := sg().SecurityChange(r.Context(), p); err != nil {
+				return err
+			}
 			return respond(w)(specmap.Result(specmap.RecoveryCodesToSpec)(sg().NewRecoveryCodes(r.Context(), p.Owner)))
 		},
 		"email-address": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.EmailAddressInput
 			if err := decode(r, &in); err != nil {
+				return err
+			}
+			if err := sg().SecurityChange(r.Context(), p); err != nil {
 				return err
 			}
 			return done(w, sg().SetEmail(r.Context(), p.Owner, in.Email))

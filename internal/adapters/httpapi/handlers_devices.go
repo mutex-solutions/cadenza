@@ -70,13 +70,11 @@ func (a *API) deviceCode(call func(http.ResponseWriter, *http.Request, *accessdo
 		if err := decode(r, &in); err != nil {
 			return err
 		}
-		if err := a.limitCodes(r); err != nil {
+		if err := a.takeCode(r); err != nil {
 			return err
 		}
 		err := call(w, r, p, in.Code)
-		if err != nil {
-			a.codeFailed(r)
-		}
+		a.codeTried(r, wrongCode(err))
 		return err
 	}
 }

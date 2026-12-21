@@ -149,6 +149,9 @@ type SigninDevice struct {
 	CreatedAt  int64  `json:"created_at"`
 	LastUsedAt int64  `json:"last_used_at"`
 	Current    bool   `json:"current,omitempty"`
+	// ApprovedBy names the device that approved this one by its code; ""
+	// for a device someone signed in on.
+	ApprovedBy string `json:"approved_by,omitempty"`
 }
 
 // SigninDeviceList is every signed-in device of the account.

@@ -43,12 +43,12 @@ func (a *API) pairingRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			if err := a.limitCodes(r); err != nil {
+			if err := a.takeCode(r); err != nil {
 				return err
 			}
 			out, err := a.d.Access.PairApprove(r.Context(), p.Owner, in.Code, in.Name)
+			a.codeTried(r, wrongCode(err))
 			if err != nil {
-				a.codeFailed(r)
 				return err
 			}
 			return ok(w, specmap.PairApproveOutputToSpec(out))

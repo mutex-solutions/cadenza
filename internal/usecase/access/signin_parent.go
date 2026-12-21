@@ -28,6 +28,11 @@ func appParent(ctx context.Context, r parentReader, p *accessdomain.Principal) (
 		if d.Kind == accessdomain.DeviceApp {
 			return nil, "", kernel.Forbidden("an app can't sign another app in").WithFix("sign in to the app from a browser")
 		}
+		if d.ApprovedBy != "" {
+			// Its sign-in ends with the approver's; an app handed it would not.
+			return nil, "", kernel.Forbidden("a browser approved by code can't sign an app in").
+				WithFix("sign in to this browser with a passkey or an emailed code, or connect the app with its own code")
+		}
 		return d, d.ID, nil
 	case p.WebSession != "":
 		return nil, accessdomain.ParentWebSession + p.WebSession, nil

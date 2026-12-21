@@ -129,15 +129,15 @@ A signed-in person: the web and phone apps.
 | `email-verify` | `POST /api/v1/auth/email/verify` | owner-only | Verify a pending email address with the single-use token from its email, while signed in to that account. | `EmailVerifyInput` |  |
 | `app-code` | `POST /api/v1/auth/app/code` | owner-only | Hand this sign-in to the app that opened it: a one-time code for its own verifier. | `AppCodeInput` | `AppCodeOutput` |
 | `passkeys` | `GET /api/v1/auth/passkeys` | owner-only | Your passkeys. |  | `PasskeyList` |
-| `passkey-add-start` | `POST /api/v1/auth/passkeys/start` | owner-only | Start adding a passkey. | `PasskeyStartInput` | `CeremonyOutput` |
+| `passkey-add-start` | `POST /api/v1/auth/passkeys/start` | owner-only | Start adding a passkey, after a fresh sign-in. | `PasskeyStartInput` | `CeremonyOutput` |
 | `passkey-add-finish` | `POST /api/v1/auth/passkeys/finish` | owner-only | Finish adding a passkey; the first one comes with recovery codes. | `CeremonyInput` | `PasskeyAdded` |
-| `passkey-remove` | `DELETE /api/v1/auth/passkeys/{id}` | owner-only | Remove a passkey. |  |  |
-| `recovery-codes-new` | `POST /api/v1/auth/recovery-codes` | owner-only | New recovery codes; the old ones stop working. |  | `RecoveryCodes` |
-| `email-address` | `POST /api/v1/auth/email-address` | owner-only | Set the email address sign-in links and shares go to; the new address works once verified. | `EmailAddressInput` |  |
+| `passkey-remove` | `DELETE /api/v1/auth/passkeys/{id}` | owner-only | Remove a passkey, after a fresh sign-in. |  |  |
+| `recovery-codes-new` | `POST /api/v1/auth/recovery-codes` | owner-only | New recovery codes, after a fresh sign-in; the old ones stop working. |  | `RecoveryCodes` |
+| `email-address` | `POST /api/v1/auth/email-address` | owner-only | Set the email address sign-in links and shares go to, after a fresh sign-in; the new address works once verified. | `EmailAddressInput` |  |
 | `email-verify-resend` | `POST /api/v1/auth/email/verify/resend` | owner-only | Send a new verification email to the pending address. |  |  |
 | `signin-devices` | `GET /api/v1/auth/devices` | owner-only | Browsers and phones where you are signed in. |  | `SigninDeviceList` |
 | `signin-device-end` | `DELETE /api/v1/auth/devices/{id}` | owner-only | Sign out one device. |  |  |
-| `signin-devices-end-others` | `POST /api/v1/auth/devices/end-others` | owner-only | Sign out everywhere else. |  |  |
+| `signin-devices-end-others` | `POST /api/v1/auth/devices/end-others` | owner-only | Sign out everywhere else; not from a device approved by code. |  |  |
 | `security-log` | `GET /api/v1/auth/log` | owner-only | Sign-ins, failures, setting changes and detected token reuse, newest first. |  | `SecurityLog` |
 | `signin-settings` | `GET /api/v1/auth/settings` | admin | This server's sign-in methods and company SSO. |  | `SigninSettings` |
 | `signin-settings-set` | `POST /api/v1/auth/settings` | admin | Change the sign-in methods and company SSO. | `SigninSettings` | `SigninSettings` |

@@ -40,6 +40,7 @@ func testDevices(t *testing.T, s Store) {
 		t.Fatalf("removed device listed: %+v", list)
 	}
 	testDeviceRequests(t, a)
+	testDeviceCodes(t, a)
 }
 
 func testDeviceRequests(t *testing.T, a access.Store) {
@@ -100,5 +101,33 @@ func testDeviceRequests(t *testing.T, a access.Store) {
 	wantNotFound(t, err)
 	if got := status("dr_4"); got != access.DeviceRequestPending {
 		t.Fatalf("a request not yet expired was deleted: %q", got)
+	}
+}
+
+// testDeviceCodes runs after testDeviceRequests: a code names one live
+// request, and is free again once that request is answered.
+func testDeviceCodes(t *testing.T, a access.Store) {
+	taken := func(code string) bool {
+		t.Helper()
+		got, err := a.DeviceRequestCodeTaken(ctx, code)
+		must(t, err)
+		return got
+	}
+	if !taken("DDD-DDD") || taken("CCC-CCC") || taken("ZZZ-ZZZ") {
+		t.Fatal("DDD-DDD is waiting; CCC-CCC was collected and ZZZ-ZZZ never used")
+	}
+	req := func(id, code string) *access.DeviceRequest {
+		return &access.DeviceRequest{ID: id, Code: code, SecretHash: "sh", Name: "Phone", Status: access.DeviceRequestPending,
+			Kind: access.DeviceKindPhone, CreatedAt: t0, ExpiresAt: t0.Add(10 * time.Minute)}
+	}
+	if err := a.CreateDeviceRequest(ctx, req("dr_6", "DDD-DDD")); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("a second request with a live code: %v", err)
+	}
+	must(t, a.CreateDeviceRequest(ctx, req("dr_7", "CCC-CCC")))
+	if n, err := a.CountWaitingDeviceRequests(ctx, t0); err != nil || n != 2 {
+		t.Fatalf("waiting = %d, %v; want dr_4 and dr_7", n, err)
+	}
+	if n, _ := a.CountWaitingDeviceRequests(ctx, t0.Add(10*time.Minute)); n != 0 {
+		t.Fatalf("expired requests counted as waiting: %d", n)
 	}
 }

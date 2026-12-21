@@ -1,6 +1,7 @@
 package access
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"time"
@@ -13,17 +14,26 @@ import (
 // securityLogLength is how many entries the security log shows.
 const securityLogLength = 200
 
-// Devices lists where the account is signed in, marking the caller's device.
+// Devices lists where the account is signed in, marking the caller's device
+// and naming the device that approved one by code.
 func (s *Signin) Devices(ctx context.Context, p *accessdomain.Principal) (SigninDeviceList, error) {
 	now := s.d.Clock.Now()
 	ds, err := s.d.Store.ListSigninDevices(ctx, p.Owner, now)
 	out := SigninDeviceList{Devices: make([]SigninDevice, 0, len(ds))}
+	names := make(map[string]string, len(ds))
+	for _, d := range ds {
+		names[d.ID] = d.Name
+	}
 	for _, d := range ds {
 		if !d.SignedIn(now) {
 			continue
 		}
-		out.Devices = append(out.Devices, SigninDevice{ID: d.ID, Name: d.Name, Kind: d.Kind, Where: d.Where, Method: d.Method,
-			CreatedAt: kernel.Millis(d.CreatedAt), LastUsedAt: kernel.Millis(d.LastUsedAt), Current: d.ID == p.DeviceID})
+		v := SigninDevice{ID: d.ID, Name: d.Name, Kind: d.Kind, Where: d.Where, Method: d.Method,
+			CreatedAt: kernel.Millis(d.CreatedAt), LastUsedAt: kernel.Millis(d.LastUsedAt), Current: d.ID == p.DeviceID}
+		if d.ApprovedBy != "" {
+			v.ApprovedBy = cmp.Or(names[d.ApprovedBy], "another device")
+		}
+		out.Devices = append(out.Devices, v)
 	}
 	return out, err
 }
@@ -50,10 +60,21 @@ func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id st
 	})
 }
 
-// EndOtherDevices signs out everywhere but the caller's device. An app
+// EndOtherDevices signs out everywhere but the caller's device, unless the
+// caller's device was approved by code. An app
 // device handed off from a browser is detached from that parent first, so
 // signing the browser out does not end the app that asked.
 func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal) error {
+	// Otherwise someone handed a device by mistake could sign the account's
+	// owner out of every device they could notice it from.
+	byCode, err := s.byCode(ctx, p)
+	if err != nil {
+		return err
+	}
+	if byCode {
+		return kernel.Forbidden("a device approved by code can't sign out your other devices").
+			WithFix("sign in on this device with a passkey or an emailed code, or do it from another device")
+	}
 	return s.d.Store.InTx(ctx, func(r Repo) error {
 		if p.DeviceID != "" {
 			if err := r.ClearSigninDeviceParent(ctx, p.Owner, p.DeviceID); err != nil {

@@ -52,6 +52,9 @@ type DevicePollOutput struct {
 	Token        string `json:"token,omitempty"`
 	RefreshToken string `json:"refresh_token,omitempty"`
 	Expires      int64  `json:"expires,omitempty"`
+	// Account is the account the device signed in to (Public mode), for it
+	// to show, so a person sees at once if they joined someone else's.
+	Account string `json:"account,omitempty"`
 }
 
 // DeviceCodeInput names a pending request by the code its device shows.

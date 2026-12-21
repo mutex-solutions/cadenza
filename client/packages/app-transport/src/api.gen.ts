@@ -393,6 +393,7 @@ export interface DevicePollOutput {
   token?: string;
   refresh_token?: string;
   expires?: number;
+  account?: string;
 }
 
 export interface DeviceRequestInput {
@@ -1428,6 +1429,7 @@ export interface SigninDevice {
   created_at: number;
   last_used_at: number;
   current?: boolean;
+  approved_by?: string;
 }
 
 export interface SigninDeviceList {
@@ -1727,15 +1729,15 @@ export const endpoints = {
   "app-token": { method: "POST", path: "/api/v1/auth/app/token", auth: "none", summary: "An app exchanges its one-time code, or renews; a refresh token works once, and reuse signs the device out." },
   "app-code": { method: "POST", path: "/api/v1/auth/app/code", auth: "owner", summary: "Hand this sign-in to the app that opened it: a one-time code for its own verifier." },
   "passkeys": { method: "GET", path: "/api/v1/auth/passkeys", auth: "owner", summary: "Your passkeys." },
-  "passkey-add-start": { method: "POST", path: "/api/v1/auth/passkeys/start", auth: "owner", summary: "Start adding a passkey." },
+  "passkey-add-start": { method: "POST", path: "/api/v1/auth/passkeys/start", auth: "owner", summary: "Start adding a passkey, after a fresh sign-in." },
   "passkey-add-finish": { method: "POST", path: "/api/v1/auth/passkeys/finish", auth: "owner", summary: "Finish adding a passkey; the first one comes with recovery codes." },
-  "passkey-remove": { method: "DELETE", path: "/api/v1/auth/passkeys/{id}", auth: "owner", summary: "Remove a passkey." },
-  "recovery-codes-new": { method: "POST", path: "/api/v1/auth/recovery-codes", auth: "owner", summary: "New recovery codes; the old ones stop working." },
-  "email-address": { method: "POST", path: "/api/v1/auth/email-address", auth: "owner", summary: "Set the email address sign-in links and shares go to; the new address works once verified." },
+  "passkey-remove": { method: "DELETE", path: "/api/v1/auth/passkeys/{id}", auth: "owner", summary: "Remove a passkey, after a fresh sign-in." },
+  "recovery-codes-new": { method: "POST", path: "/api/v1/auth/recovery-codes", auth: "owner", summary: "New recovery codes, after a fresh sign-in; the old ones stop working." },
+  "email-address": { method: "POST", path: "/api/v1/auth/email-address", auth: "owner", summary: "Set the email address sign-in links and shares go to, after a fresh sign-in; the new address works once verified." },
   "email-verify-resend": { method: "POST", path: "/api/v1/auth/email/verify/resend", auth: "owner", summary: "Send a new verification email to the pending address." },
   "signin-devices": { method: "GET", path: "/api/v1/auth/devices", auth: "owner", summary: "Browsers and phones where you are signed in." },
   "signin-device-end": { method: "DELETE", path: "/api/v1/auth/devices/{id}", auth: "owner", summary: "Sign out one device." },
-  "signin-devices-end-others": { method: "POST", path: "/api/v1/auth/devices/end-others", auth: "owner", summary: "Sign out everywhere else." },
+  "signin-devices-end-others": { method: "POST", path: "/api/v1/auth/devices/end-others", auth: "owner", summary: "Sign out everywhere else; not from a device approved by code." },
   "security-log": { method: "GET", path: "/api/v1/auth/log", auth: "owner", summary: "Sign-ins, failures, setting changes and detected token reuse, newest first." },
   "signin-settings": { method: "GET", path: "/api/v1/auth/settings", auth: "owner", summary: "This server's sign-in methods and company SSO." },
   "signin-settings-set": { method: "POST", path: "/api/v1/auth/settings", auth: "owner", summary: "Change the sign-in methods and company SSO." },

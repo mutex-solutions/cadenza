@@ -93,7 +93,13 @@ type DeviceRepo interface {
 	// web sessions; a NotFound error if there is no such device.
 	RemoveTrustedDevice(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
 
+	// CreateDeviceRequest stores d; a Conflict error if another live request
+	// (pending or approved) has its code.
 	CreateDeviceRequest(ctx context.Context, d *DeviceRequest) error
+	// DeviceRequestCodeTaken reports whether a live request has code.
+	DeviceRequestCodeTaken(ctx context.Context, code string) (bool, error)
+	// CountWaitingDeviceRequests counts the pending requests not expired at now.
+	CountWaitingDeviceRequests(ctx context.Context, now time.Time) (int, error)
 	GetDeviceRequest(ctx context.Context, id string) (*DeviceRequest, error)
 	GetPendingDeviceRequestByCode(ctx context.Context, code string) (*DeviceRequest, error)
 	ListPendingDeviceRequests(ctx context.Context, now time.Time) ([]DeviceRequest, error)

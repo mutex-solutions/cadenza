@@ -24,19 +24,6 @@ type window struct {
 
 func newLimiter(c kernel.Clock) *limiter { return &limiter{clock: c, counts: map[string]window{}} }
 
-// under reports whether key has room for one more this window, without
-// counting a try. Pair with allow when the try fails.
-func (l *limiter) under(key string, limit int) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := l.clock.Now()
-	w := l.counts[key]
-	if now.Sub(w.start) >= limitWindow {
-		return true
-	}
-	return w.n < limit
-}
-
 func (l *limiter) allow(key string, limit int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -66,9 +53,15 @@ func (l *limiter) check(key string, limit int) error {
 	return kernel.RateLimited(l.left(key))
 }
 
-// refuse is the answer for key once it is over its limit: the time left in
-// its window.
-func (l *limiter) refuse(key string) error { return kernel.RateLimited(l.left(key)) }
+// refund gives back one try counted for key in its current window.
+func (l *limiter) refund(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if w, ok := l.counts[key]; ok && w.n > 0 && l.clock.Now().Sub(w.start) < limitWindow {
+		w.n--
+		l.counts[key] = w
+	}
+}
 
 // left is how long until key's window starts afresh.
 func (l *limiter) left(key string) time.Duration {

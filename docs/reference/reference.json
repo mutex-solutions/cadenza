@@ -1931,7 +1931,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Start adding a passkey.",
+      "summary": "Start adding a passkey, after a fresh sign-in.",
       "input": "PasskeyStartInput",
       "output": "CeremonyOutput"
     },
@@ -1953,7 +1953,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Remove a passkey."
+      "summary": "Remove a passkey, after a fresh sign-in."
     },
     {
       "name": "recovery-codes-new",
@@ -1962,7 +1962,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "New recovery codes; the old ones stop working.",
+      "summary": "New recovery codes, after a fresh sign-in; the old ones stop working.",
       "output": "RecoveryCodes"
     },
     {
@@ -1972,7 +1972,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Set the email address sign-in links and shares go to; the new address works once verified.",
+      "summary": "Set the email address sign-in links and shares go to, after a fresh sign-in; the new address works once verified.",
       "input": "EmailAddressInput"
     },
     {
@@ -2010,7 +2010,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Sign out everywhere else."
+      "summary": "Sign out everywhere else; not from a device approved by code."
     },
     {
       "name": "security-log",

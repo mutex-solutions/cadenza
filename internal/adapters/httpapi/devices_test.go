@@ -161,3 +161,42 @@ func TestWrongDeviceCodesAreLimited(t *testing.T) {
 		t.Fatalf("the real code right after the guesses: %d", status)
 	}
 }
+
+// A browser approved by code gets the account, but not a say in how it signs
+// in or is recovered, and can't sign the person out of their other devices.
+func TestApprovedByCodeCantChangeSecurity(t *testing.T) {
+	h := newHarness(t)
+	h.Public(t)
+	_, anaTok := h.Member(t, "ana@example.com", "member")
+	req := h.askDevice(t, "Firefox", browserInstall, "browser")
+	h.mustCall(t, "POST", "/api/v1/trusted-devices/approve", anaTok, spec.DeviceCodeInput{Code: req.Code}, nil)
+	poll, _ := h.pollDevice(t, req)
+	if poll.Account != "ana@example.com" {
+		t.Fatalf("the new browser is told it joined %q", poll.Account)
+	}
+	for _, r := range []struct {
+		method, path string
+		in           any
+	}{
+		{"POST", "/api/v1/auth/passkeys/start", spec.PasskeyStartInput{Name: "Mine"}},
+		{"POST", "/api/v1/auth/passkeys/finish", spec.CeremonyInput{CeremonyID: "x"}},
+		{"DELETE", "/api/v1/auth/passkeys/pk_1", nil},
+		{"POST", "/api/v1/auth/recovery-codes", nil},
+		{"POST", "/api/v1/auth/email-address", spec.EmailAddressInput{Email: "mallory@example.com"}},
+		{"POST", "/api/v1/auth/devices/end-others", nil},
+	} {
+		if code, e := h.call(t, r.method, r.path, poll.Token, r.in, nil); code != http.StatusForbidden {
+			t.Errorf("%s %s from a browser approved by code: %d %+v", r.method, r.path, code, e)
+		}
+	}
+	var list spec.SigninDeviceList
+	h.mustCall(t, "GET", "/api/v1/auth/devices", anaTok, nil, &list)
+	if len(list.Devices) != 2 {
+		t.Fatalf("ana's clients: %+v", list.Devices)
+	}
+	for _, d := range list.Devices {
+		if (d.Name == "Firefox") != (d.ApprovedBy != "") {
+			t.Fatalf("%s approved by %q", d.Name, d.ApprovedBy)
+		}
+	}
+}

@@ -32,6 +32,13 @@ SELECT * FROM device_requests WHERE id = sqlc.arg(id);
 -- name: GetPendingDeviceRequestByCode :one
 SELECT * FROM device_requests WHERE code = sqlc.arg(code) AND status = 'pending' ORDER BY created_at DESC LIMIT 1;
 
+-- name: DeviceRequestCodeTaken :one
+-- A code is live while its request can still be approved or collected.
+SELECT COUNT(*) FROM device_requests WHERE code = sqlc.arg(code) AND status IN ('pending', 'approved');
+
+-- name: CountWaitingDeviceRequests :one
+SELECT COUNT(*) FROM device_requests WHERE status = 'pending' AND expires_at > sqlc.arg(now);
+
 -- name: ListPendingDeviceRequests :many
 SELECT * FROM device_requests WHERE status = 'pending' AND expires_at > sqlc.arg(now) ORDER BY created_at, id;
 

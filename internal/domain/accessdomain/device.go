@@ -73,10 +73,11 @@ func Until(sso bool, created, wanted time.Time) time.Time {
 // Renewal is the later end a browser's session moves to when it is used at
 // now, and whether it moves at all. A session renews once more than half of
 // WebSessionTTL has passed, to WebSessionTTL from now, never past
-// WebSessionMaxAge from sign-in. SSO sign-ins (they end when idle), apps and
+// WebSessionMaxAge from sign-in. SSO sign-ins (they end when idle), apps,
+// devices approved by code (they end with the sign-in that approved them) and
 // ended devices don't.
 func (d *Device) Renewal(now time.Time) (time.Time, bool) {
-	if d.Kind != DeviceBrowser || d.Idle > 0 || !d.SignedIn(now) || d.ExpiresAt.Sub(now) > WebSessionTTL/2 {
+	if d.Kind != DeviceBrowser || d.Idle > 0 || d.ApprovedBy != "" || !d.SignedIn(now) || d.ExpiresAt.Sub(now) > WebSessionTTL/2 {
 		return time.Time{}, false
 	}
 	until := now.Add(WebSessionTTL)
@@ -90,7 +91,7 @@ func (d *Device) Renewal(now time.Time) (time.Time, bool) {
 // for a session that renews, so the cookie never runs out before the session
 // (the server still checks the session's own end on every request).
 func (d *Device) CookieUntil() time.Time {
-	if d.Kind != DeviceBrowser || d.Idle > 0 {
+	if d.Kind != DeviceBrowser || d.Idle > 0 || d.ApprovedBy != "" {
 		return d.ExpiresAt
 	}
 	return d.CreatedAt.Add(WebSessionMaxAge)

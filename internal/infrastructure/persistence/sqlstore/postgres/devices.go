@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -64,10 +65,24 @@ func toDeviceRequest(d db.DeviceRequest) *access.DeviceRequest {
 }
 
 func (r *repo) CreateDeviceRequest(ctx context.Context, d *access.DeviceRequest) error {
-	return wrap(r.q.CreateDeviceRequest(ctx, db.CreateDeviceRequestParams{ID: d.ID, Code: d.Code, SecretHash: d.SecretHash,
+	err := r.q.CreateDeviceRequest(ctx, db.CreateDeviceRequestParams{ID: d.ID, Code: d.Code, SecretHash: d.SecretHash,
 		Name: d.Name, Status: d.Status, OwnerID: string(d.Owner), DeviceID: d.DeviceID,
 		CreatedAt: ms(d.CreatedAt), ExpiresAt: ms(d.ExpiresAt), InstallHash: d.InstallHash, Kind: d.Kind, Location: d.Where,
-		ApprovedBy: d.ApprovedBy}), "create device request")
+		ApprovedBy: d.ApprovedBy})
+	if sqlstore.IsUniqueViolation(err) {
+		return kernel.Conflict("another device is waiting with code %s", d.Code).WithFix("ask to connect again")
+	}
+	return wrap(err, "create device request")
+}
+
+func (r *repo) DeviceRequestCodeTaken(ctx context.Context, code string) (bool, error) {
+	n, err := r.q.DeviceRequestCodeTaken(ctx, code)
+	return n > 0, wrap(err, "check device code")
+}
+
+func (r *repo) CountWaitingDeviceRequests(ctx context.Context, now time.Time) (int, error) {
+	n, err := r.q.CountWaitingDeviceRequests(ctx, ms(now))
+	return int(n), wrap(err, "count waiting devices")
 }
 
 func (r *repo) GetDeviceRequest(ctx context.Context, id string) (*access.DeviceRequest, error) {

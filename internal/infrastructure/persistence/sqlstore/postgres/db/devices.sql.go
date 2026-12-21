@@ -22,6 +22,17 @@ func (q *Queries) CancelDeviceRequestsFrom(ctx context.Context, installHash stri
 	return err
 }
 
+const countWaitingDeviceRequests = `-- name: CountWaitingDeviceRequests :one
+SELECT COUNT(*) FROM device_requests WHERE status = 'pending' AND expires_at > $1
+`
+
+func (q *Queries) CountWaitingDeviceRequests(ctx context.Context, now int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countWaitingDeviceRequests, now)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createDeviceRequest = `-- name: CreateDeviceRequest :exec
 INSERT INTO device_requests (id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at,
   install_hash, kind, location, approved_by)
@@ -107,6 +118,18 @@ DELETE FROM web_sessions WHERE device_id = $1
 func (q *Queries) DeleteDeviceSessions(ctx context.Context, deviceID string) error {
 	_, err := q.db.ExecContext(ctx, deleteDeviceSessions, deviceID)
 	return err
+}
+
+const deviceRequestCodeTaken = `-- name: DeviceRequestCodeTaken :one
+SELECT COUNT(*) FROM device_requests WHERE code = $1 AND status IN ('pending', 'approved')
+`
+
+// A code is live while its request can still be approved or collected.
+func (q *Queries) DeviceRequestCodeTaken(ctx context.Context, code string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, deviceRequestCodeTaken, code)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const getDeviceRequest = `-- name: GetDeviceRequest :one

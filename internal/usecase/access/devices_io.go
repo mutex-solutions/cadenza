@@ -1,6 +1,10 @@
 package access
 
-import "time"
+import (
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
 
 // DeviceAsk is a new phone or browser asking to connect.
 type DeviceAsk struct {
@@ -19,6 +23,18 @@ type DevicePoll struct {
 	Out         DevicePollOutput
 	Cookie      string
 	CookieUntil time.Time
+	// signin is the sign-in made by code in Public mode, for the email
+	// telling the account about it.
+	signin *CodeApproval
+}
+
+// CodeApproval is a device signed in to an account by code: its name, the
+// address it asked from and the device that approved it.
+type CodeApproval struct {
+	Account kernel.OwnerID
+	Device  string
+	Where   string
+	By      string
 }
 
 // DeviceRequestOutput is the code the new device shows, and the secret it
@@ -48,6 +64,9 @@ type DevicePollOutput struct {
 	Token        string `json:"token,omitempty"`
 	RefreshToken string `json:"refresh_token,omitempty"`
 	Expires      int64  `json:"expires,omitempty"`
+	// Account is the account the device signed in to (Public mode), for
+	// it to show: a person can see they joined someone else's by mistake.
+	Account string `json:"account,omitempty"`
 }
 
 // PendingDevice is a device waiting for approval.

@@ -12,7 +12,9 @@ import (
 )
 
 // RequestDevice is a new phone or browser asking to connect. The code is
-// shown on it; the secret stays with it and proves it asked.
+// shown on it; the secret stays with it and proves it asked. A code names one
+// live request: a new code is drawn while it is taken, and the store's unique
+// index settles two requests drawing the same one at once.
 func (s *Service) RequestDevice(ctx context.Context, in DeviceAsk) (DeviceRequestOutput, error) {
 	install, err := installHash(in.InstallID)
 	if err != nil {
@@ -20,24 +22,62 @@ func (s *Service) RequestDevice(ctx context.Context, in DeviceAsk) (DeviceReques
 	}
 	secret := kernel.NewSecret("")
 	now := s.clock.Now()
-	d := &DeviceRequest{ID: kernel.NewID("dr"), Code: accessdomain.NewPairingCode(), SecretHash: kernel.HashSecret(secret),
+	d := &DeviceRequest{ID: kernel.NewID("dr"), SecretHash: kernel.HashSecret(secret),
 		Name: deviceName(in.Name), Status: DeviceRequestPending, InstallHash: install, Kind: deviceKind(in.Kind),
 		Where: clip(in.Where, 64), CreatedAt: now, ExpiresAt: now.Add(DeviceRequestTTL)}
-	err = s.requestTx(ctx, d.ID, func(r Repo) error {
-		if err := r.DeleteDeviceRequestsBefore(ctx, now.Add(-DeviceRequestTTL)); err != nil {
-			return err
+	for range codeTries {
+		err = s.requestTx(ctx, d.ID, func(r Repo) error { return s.storeRequest(ctx, r, d, now) })
+		if !kernel.Is(err, kernel.KindConflict) {
+			break
 		}
-		if install != "" {
-			if err := r.CancelDeviceRequestsFrom(ctx, install); err != nil {
-				return err
-			}
-		}
-		return r.CreateDeviceRequest(ctx, d)
-	})
+	}
 	if err != nil {
 		return DeviceRequestOutput{}, err
 	}
 	return DeviceRequestOutput{RequestID: d.ID, Code: d.Code, Secret: secret, Expires: kernel.Millis(d.ExpiresAt)}, nil
+}
+
+// codeTries is how many codes a request draws before giving up; with a few
+// thousand live codes among 27^6, a second draw is already rare.
+const codeTries = 5
+
+// maxWaitingDevices caps the requests waiting at once across the server, so
+// a flood can't fill the table or crowd the code space.
+const maxWaitingDevices = 5000
+
+// storeRequest stores d with a code no live request has, replacing the
+// requests its install still has open.
+func (s *Service) storeRequest(ctx context.Context, r Repo, d *DeviceRequest, now time.Time) error {
+	if err := r.DeleteDeviceRequestsBefore(ctx, now.Add(-DeviceRequestTTL)); err != nil {
+		return err
+	}
+	if d.InstallHash != "" {
+		if err := r.CancelDeviceRequestsFrom(ctx, d.InstallHash); err != nil {
+			return err
+		}
+	}
+	waiting, err := r.CountWaitingDeviceRequests(ctx, now)
+	if err != nil {
+		return err
+	}
+	if waiting >= maxWaitingDevices {
+		return kernel.RateLimited(time.Minute)
+	}
+	n := accessdomain.ShortCode
+	if !s.isLocal() {
+		n = accessdomain.LongCode
+	}
+	for range codeTries {
+		d.Code = accessdomain.NewCode(n)
+		taken, err := r.DeviceRequestCodeTaken(ctx, d.Code)
+		if err != nil {
+			return err
+		}
+		if !taken {
+			return r.CreateDeviceRequest(ctx, d)
+		}
+	}
+	return kernel.Unavailable("too many devices are waiting to connect").WithFix("try again in a minute")
 }
 
 // CancelDevice is the new device backing out: its request can no longer be
@@ -84,12 +124,12 @@ func (s *Service) LookupDevice(ctx context.Context, p *accessdomain.Principal, c
 	if err := s.mayApprove(p); err != nil {
 		return PendingDevice{}, err
 	}
-	if err := s.checkGuesses(p.Owner); err != nil {
+	if err := s.takeGuess(p.Owner); err != nil {
 		return PendingDevice{}, err
 	}
 	d, err := s.pendingByCode(ctx, s.store, accessdomain.NormalizeCode(code))
-	if err != nil {
-		return PendingDevice{}, s.wrongCode(p.Owner, err)
+	if err = s.guessed(p.Owner, err); err != nil {
+		return PendingDevice{}, err
 	}
 	return pendingDevice(d), nil
 }
@@ -127,11 +167,11 @@ func (s *Service) decideDevice(ctx context.Context, p *accessdomain.Principal, c
 	if err := s.mayApprove(p); err != nil {
 		return err
 	}
-	if err := s.checkGuesses(p.Owner); err != nil {
+	if err := s.takeGuess(p.Owner); err != nil {
 		return err
 	}
 	code = accessdomain.NormalizeCode(code)
-	return s.wrongCode(p.Owner, s.requestTx(ctx, code, func(r Repo) error {
+	return s.guessed(p.Owner, s.requestTx(ctx, code, func(r Repo) error {
 		d, err := s.pendingByCode(ctx, r, code)
 		if err != nil {
 			return err
@@ -188,6 +228,10 @@ func (s *Service) PollDevice(ctx context.Context, id, secret string) (DevicePoll
 	})
 	if err != nil {
 		return DevicePoll{}, err
+	}
+	if out.signin != nil && s.notices != nil {
+		// Best effort: the device is signed in whether or not the email goes.
+		_ = s.notices.ApprovedByCode(ctx, *out.signin)
 	}
 	return out, nil
 }
@@ -255,9 +299,9 @@ func (s *Service) claimTrusted(ctx context.Context, r Repo, d *DeviceRequest, no
 
 // claimSignin signs d in to the account that approved it (Public mode): a
 // browser gets a session, a phone its access and refresh tokens. The device
-// that approved must still be signed in, and the new sign-in lasts no longer
-// than SSO lets that one: someone removed at the provider can't keep access
-// by approving a device first.
+// that approved must still be signed in. The new one is its own client, but
+// it ends no later than that sign-in would and never renews past it, so
+// approving a device can't stretch a sign-in, a stolen one included.
 func (s *Service) claimSignin(ctx context.Context, r Repo, b *eventlog.Batch, d *DeviceRequest, now time.Time) (DevicePoll, error) {
 	by, err := r.GetSigninDevice(ctx, d.ApprovedBy)
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -273,26 +317,25 @@ func (s *Service) claimSignin(ctx context.Context, r Repo, b *eventlog.Batch, d 
 	if err != nil || by.Account != d.Owner || !by.SignedIn(now) || s.checkGate(d.Owner) != nil {
 		return refuseClaim(ctx, r, d)
 	}
-	sso := by.Method == MethodSSO
+	acct, err := r.Account(ctx, d.Owner)
+	if err != nil {
+		return DevicePoll{}, err
+	}
 	dev := &accessdomain.Device{ID: d.DeviceID, Account: d.Owner, Kind: accessdomain.DeviceBrowser, Name: d.Name, Where: d.Where,
 		Method: by.Method, CreatedAt: now, LastUsedAt: now, ApprovedBy: by.ID}
 	wanted := now.Add(accessdomain.WebSessionTTL)
 	if d.Kind == DeviceKindPhone {
 		dev.Kind, wanted = accessdomain.DeviceApp, now.Add(accessdomain.AppRefreshTTL)
 	}
-	dev.ExpiresAt = accessdomain.Until(sso, now, wanted)
-	if sso {
-		dev.Idle = accessdomain.SSOIdle
-		if by.ExpiresAt.Before(dev.ExpiresAt) {
-			dev.ExpiresAt = by.ExpiresAt
-		}
-	}
-	out := DevicePoll{Out: DevicePollOutput{Status: DeviceApproved, DeviceID: dev.ID}}
+	dev.ExpiresAt = earliest(accessdomain.Until(by.Method == MethodSSO, now, wanted), by.ExpiresAt)
+	dev.Idle = by.Idle
+	out := DevicePoll{Out: DevicePollOutput{Status: DeviceApproved, DeviceID: dev.ID, Account: accountLabel(acct)},
+		signin: &CodeApproval{Account: d.Owner, Device: dev.Name, Where: dev.Where, By: by.Name}}
 	refresh := ""
 	if dev.Kind == accessdomain.DeviceApp {
 		out.Out.Token, refresh = kernel.NewSecret(accessdomain.PrefixAppAccess), kernel.NewSecret(accessdomain.PrefixRefresh)
 		out.Out.RefreshToken = refresh
-		dev.TokenExpiresAt = now.Add(accessdomain.AppAccessTTL)
+		dev.TokenExpiresAt = earliest(now.Add(accessdomain.AppAccessTTL), dev.ExpiresAt)
 	} else {
 		out.Out.Token = kernel.NewSecret(accessdomain.PrefixWebSession)
 		dev.TokenExpiresAt = dev.ExpiresAt
@@ -308,6 +351,21 @@ func (s *Service) claimSignin(ctx context.Context, r Repo, b *eventlog.Batch, d 
 		return DevicePoll{}, err
 	}
 	return out, nil
+}
+
+func earliest(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}
+
+// accountLabel is how a new device names the account it joined.
+func accountLabel(a *Account) string {
+	if a.Email != "" {
+		return a.Email
+	}
+	return a.Name
 }
 
 // addApproved stores a device approved by code from by, logs the sign-in on
