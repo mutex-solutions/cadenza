@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isAdmin } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon } from "@cadenza/ui-web";
 import type { RouteProps } from "../../app/registry.ts";
-import { Link } from "../../app/router.tsx";
+import { Link, navigate } from "../../app/router.tsx";
 import { useSession } from "../../app/session.tsx";
 import { BackBar } from "../../app/shell/BackBar.tsx";
+import { useNarrow } from "../../app/useNarrow.ts";
 import { AccountData, useMe } from "../accounts/AccountSettings.tsx";
 import { PeopleSection, SourcesSection } from "../sharing/index.ts";
 import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
 import { SourcesSettings } from "../sources/SourcesSettings.tsx";
+import { useSources } from "../sources/useSources.ts";
 import { SigninSettings } from "../signin/index.ts";
 import { AboutSection } from "./AboutSection.tsx";
 import { AccessSection } from "./AccessSection.tsx";
@@ -20,6 +22,8 @@ import { MachinesSection } from "./MachinesSection.tsx";
 import { Notice, useNotice } from "./Notice.tsx";
 import { NotificationsSection } from "./NotificationsSection.tsx";
 import { RequestsSection } from "./RequestsSection.tsx";
+import { chipLine, pickSection, settingsGroups, sourceName, type SectionKey } from "./sections.ts";
+import { SettingsNav } from "./SettingsNav.tsx";
 import { StyleSection } from "./StyleSection.tsx";
 import { TextSizeSection } from "./TextSizeSection.tsx";
 import { useServerCaps } from "./useServerCaps.ts";
@@ -27,15 +31,18 @@ import { useSettings } from "./useSettings.ts";
 import "./settings.css";
 
 /**
- * Settings, one page leaving out what doesn't apply to this person, server and mode (visibleSettings). The rest of
- * the path (/settings/machines) scrolls to a section; ?pair=CODE opens Pair a CLI with the code filled in.
+ * Settings: a rail of sections beside the open one; on a phone the rail is a list and each section a page of its
+ * own with Back. /settings/<section> opens a section (old section ids still work); ?pair=CODE opens Pair a CLI with
+ * the code filled in.
  */
 export default function SettingsPage({ params }: RouteProps) {
-  const section = params["*"] || undefined;
+  const key = (params["*"] || "").split("/")[0];
   const { logout } = useSession();
   const { store, state } = useSettings();
   const { me } = useMe();
   const { version, show } = useServerCaps();
+  const st = useSources();
+  const narrow = useNarrow();
   const notice = useNotice();
   const [pairing, setPairing] = useState(() => new URLSearchParams(window.location.search).has("pair"));
   // An import replaces the access level and retention: reload them, and
@@ -45,75 +52,150 @@ export default function SettingsPage({ params }: RouteProps) {
     void store.load();
     setImports((n) => n + 1);
   };
-  const ready = !!show;
+  const mode = version?.mode ?? "";
+  const name = sourceName(st.homeName, location.hostname);
+  const groups = settingsGroups({ name, mode, notifications: !!show?.notifications, sources: st.enabled });
+  const picked = pickSection(groups, key || (pairing ? "clients" : ""));
+  const shown = picked ?? (narrow ? null : (groups[0]?.sections[0] ?? null));
+  const others = st.enabled ? st.sources.map(({ source }) => ({ id: source.id, name: source.name, url: source.url })) : [];
+  const canonical = picked && key && key !== picked.key ? picked.key : null;
+  // An old link lands on the section's own address.
   useEffect(() => {
-    if (section && ready) document.getElementById(`set-${section}`)?.scrollIntoView?.({ block: "start" });
-  }, [section, ready]);
+    if (canonical) navigate(`/settings/${canonical}${location.search}`, { replace: true });
+  }, [canonical]);
+  const top = shown?.key;
+  useEffect(() => {
+    if (top) window.scrollTo?.(0, 0);
+  }, [top]);
+
+  const body = (k: SectionKey) => {
+    switch (k) {
+      case "appearance":
+        return (
+          <>
+            <StyleSection />
+            <TextSizeSection />
+          </>
+        );
+      case "keyboard":
+        return <KeyboardSection />;
+      case "sync":
+        return <SettingsSyncSection say={notice.say} />;
+      case "web-sources":
+        return <SourcesSettings />;
+      case "clients":
+        return (
+          <section className="set-section set-group" aria-label="Clients">
+            <p className="set-note set-before">What has access to {name}: phones, browsers and CLIs.</p>
+            {show?.trustedDevices && <DevicesSection say={notice.say} />}
+            <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
+          </section>
+        );
+      case "access":
+        return (
+          <>
+            <AccessSection store={store} state={state} say={notice.say} />
+            <RequestsSection store={store} state={state} say={notice.say} />
+          </>
+        );
+      case "sharing":
+        return <SourcesSection hosted={!version?.hosted_off} />;
+      case "people":
+        return <PeopleSection />;
+      case "notifications":
+        return <NotificationsSection say={notice.say} />;
+      case "server":
+      case "account":
+        return (
+          <>
+            {show?.signin && <SigninSettings passkeys={show.passkeys} />}
+            {me && <AccountData me={me} onImported={imported} onDeleted={logout} />}
+            <DataSection key={imports} say={notice.say} />
+            {isAdmin(me) && <AdminLink />}
+            <AboutSection version={version} onLogout={logout} />
+          </>
+        );
+    }
+  };
+
+  const chip = (
+    <p className="set-chip mono" title="The source these settings belong to">
+      {chipLine(name, location.host, mode)}
+    </p>
+  );
   return (
     <>
-      <BackBar title={S.menu.settings} />
-      <div className="set">
-        <h1>Settings</h1>
-        <ErrorText error={state.error} />
-        {!state.loaded && <p className="set-hint loading">Loading…</p>}
-        <ScopeHeading title="This browser" hint="Kept in this browser; Settings sync can share it with your other devices." />
-        <StyleSection />
-        <TextSizeSection />
-        <SettingsSyncSection say={notice.say} />
-        <KeyboardSection />
-        <SourcesSettings />
-        <ScopeHeading
-          title={`This server · ${location.host}`}
-          hint="Everything below belongs to this server, for every device that uses it."
-        />
-        <SourcesSection hosted={!version?.hosted_off} />
-        {show?.signin && <SigninSettings passkeys={show.passkeys} />}
-        <section className="set-section set-group" aria-labelledby="set-clients">
-          <h2 id="set-clients" className="set-lbl">
-            Clients
-          </h2>
-          <p className="set-note set-before">What has access to this server: phones, browsers and CLIs.</p>
-          {show?.trustedDevices && <DevicesSection say={notice.say} />}
-          <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
-        </section>
-        {show?.notifications && <NotificationsSection say={notice.say} />}
-        <AccessSection store={store} state={state} say={notice.say} />
-        <RequestsSection store={store} state={state} say={notice.say} />
-        <PeopleSection />
-        <DataSection key={imports} say={notice.say} />
-        {me && <AccountData me={me} onImported={imported} onDeleted={logout} />}
-        {isAdmin(me) && (
-          <section className="set-section" aria-labelledby="set-admin">
-            <h2 id="set-admin" className="set-lbl">
-              Admin
-            </h2>
-            <div className="set-cells">
-              <Link to="/admin" className="set-cell">
-                <span className="set-tx">
-                  <span className="set-ink">Server admin</span>
-                  <small>Manage users, reports and server settings.</small>
-                </span>
-                <span className="set-chev" aria-hidden="true">
-                  <Icon name="chev" size={18} />
-                </span>
-              </Link>
+      {narrow && shown ? <BackBar to="/settings" label={S.menu.settings} title={shown.label} /> : <BackBar title={S.menu.settings} />}
+      <div className={`set-page${narrow ? "" : " wide"}`}>
+        {(!narrow || !shown) && (
+          <>
+            <div className="set-head">
+              <h1>Settings</h1>
+              {chip}
             </div>
-          </section>
+            <div className="set-side">
+              <SettingsNav groups={groups} current={shown?.key ?? null} others={others} />
+            </div>
+          </>
         )}
-        <AboutSection version={version} onLogout={logout} />
+        {shown && (
+          <div className="set set-pane">
+            {narrow && chip}
+            <PaneTitle title={shown.label} />
+            <ErrorText error={state.error} />
+            {!state.loaded && <p className="set-hint loading">Loading…</p>}
+            <div key={shown.key} className="set-pane-body">
+              {body(shown.key)}
+            </div>
+          </div>
+        )}
         <Notice message={notice.message} onDone={notice.clear} />
       </div>
     </>
   );
 }
 
-function ScopeHeading({ title, hint }: { title: string; hint: string }) {
+/** The open section's title; a section's own first label that says the same thing is hidden under it. */
+function PaneTitle({ title }: { title: string }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const body = ref.current?.parentElement?.querySelector(".set-pane-body");
+    if (!body) return;
+    const mark = () => {
+      const first = body.querySelector(".set-lbl");
+      body.querySelectorAll(".set-same").forEach((h) => h !== first && h.classList.remove("set-same"));
+      first?.classList.toggle("set-same", first.textContent?.trim() === title);
+    };
+    mark();
+    if (typeof MutationObserver !== "function") return;
+    const mo = new MutationObserver(mark);
+    mo.observe(body, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [title]);
   return (
-    <div className="set-scope">
-      <p className="set-scope-title" role="heading" aria-level={2}>
-        {title}
-      </p>
-      <p className="set-scope-hint">{hint}</p>
-    </div>
+    <h1 ref={ref} className="set-title">
+      {title}
+    </h1>
+  );
+}
+
+function AdminLink() {
+  return (
+    <section className="set-section" aria-labelledby="set-admin">
+      <h2 id="set-admin" className="set-lbl">
+        Admin
+      </h2>
+      <div className="set-cells">
+        <Link to="/admin" className="set-cell">
+          <span className="set-tx">
+            <span className="set-ink">Server admin</span>
+            <small>Manage users, reports and server settings.</small>
+          </span>
+          <span className="set-chev" aria-hidden="true">
+            <Icon name="chev" size={18} />
+          </span>
+        </Link>
+      </div>
+    </section>
   );
 }

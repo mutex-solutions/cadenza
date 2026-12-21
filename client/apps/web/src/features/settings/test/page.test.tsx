@@ -34,7 +34,7 @@ describe("Settings page", () => {
     const { services } = makeServices(settingsRoutes());
     renderWith(
       <SessionProvider value={{ logout: onLogout }}>
-        <SettingsPage params={{}} />
+        <SettingsPage params={{ "*": "server" }} />
       </SessionProvider>,
       services,
     );
@@ -71,7 +71,7 @@ describe("Settings page", () => {
         "POST /api/v1/notifications/test": () => ({}),
       }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
     expect(await screen.findByText("Android app · nothing delivered yet")).toBeTruthy();
     const sw = screen.getByRole("switch", { name: "Browser notifications" });
     fireEvent.click(sw);
@@ -100,7 +100,7 @@ describe("Settings page", () => {
         },
       }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Remove Pixel 6a" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/devices/d_9")).toHaveLength(1));
     expect(await screen.findByText("Pixel 6a no longer gets notifications")).toBeTruthy();

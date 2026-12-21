@@ -82,7 +82,7 @@ test("passkey: add one in Settings, then sign in with it on a fresh browser", as
   const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options });
   const before = await cadenza.owner.client.call("passkeys");
 
-  await page.goto("/settings");
+  await page.goto("/settings/account");
   await page.getByRole("button", { name: "Add a passkey" }).last().click();
   const saved = page.getByRole("button", { name: "I saved them" });
   await expect.poll(async () => (await cadenza.owner.client.call("passkeys")).passkeys.length).toBe(before.passkeys.length + 1);

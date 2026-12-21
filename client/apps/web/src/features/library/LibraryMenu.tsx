@@ -46,7 +46,7 @@ export function LibraryMenu() {
         if (theme) return <ThemeMenu onBack={() => setTheme(false)} />;
         return (
           <>
-            <MenuItem hotkey="p" icon={<Icon name="plus" size={15} />} onSelect={run(() => navigate("/settings/machines"))}>
+            <MenuItem hotkey="p" icon={<Icon name="plus" size={15} />} onSelect={run(() => navigate("/settings/clients"))}>
               {S.menu.pair}
             </MenuItem>
             <MenuItem hotkey="h" icon={<Icon name="people" size={15} />} onSelect={run(() => navigate(SHARED_PATH))}>

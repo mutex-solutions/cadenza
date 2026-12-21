@@ -24,7 +24,7 @@ describe("Settings → Machines", () => {
         },
       }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
     const dialog = screen.getByRole("dialog", { name: "Pair a CLI" });
     const approve = within(dialog).getByRole("button", { name: "Approve" }) as HTMLButtonElement;
@@ -78,7 +78,7 @@ describe("Settings → Machines", () => {
         "POST /api/v1/pair/approve": () => ({ body: { machine_id: "m_2", name: "Build box" } }),
       }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
     const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     expect(await within(dialog).findByRole("heading", { name: "Waiting on this network" })).toBeTruthy();
@@ -102,7 +102,7 @@ describe("Settings → Machines", () => {
         "GET /api/v1/discover/pending": () => ({ body: { pending } }),
       }),
     );
-    const view = renderWith(<SettingsPage params={{}} />, services);
+    const view = renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     try {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
@@ -134,7 +134,7 @@ describe("Settings → Machines", () => {
         "GET /api/v1/discover/pending": () => ({ body: { pending: [first, second] } }),
       }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
     const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     const alert = await within(dialog).findByRole("alert");
@@ -156,7 +156,7 @@ describe("Settings → Machines", () => {
         "GET /api/v1/discover/pending": () => ({ body: { pending } }),
       }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
     const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     const note = await within(dialog).findByRole("note");
@@ -171,7 +171,7 @@ describe("Settings → Machines", () => {
         "GET /api/v1/discover/pending": () => ({ body: { pending: [waiting] } }),
       }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
     const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     await waitFor(() => expect(f.of("GET", "/api/v1/me").length).toBeGreaterThanOrEqual(1));
@@ -187,7 +187,7 @@ describe("Settings → Machines", () => {
         "GET /api/v1/discover/pending": () => ({ body: { pending: [waiting] } }),
       }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
     const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     await waitFor(() => expect(f.of("GET", "/api/v1/me").length).toBeGreaterThanOrEqual(1));
@@ -206,7 +206,7 @@ describe("Settings → Machines", () => {
         }),
       }),
     );
-    const view = renderWith(<SettingsPage params={{}} />, services);
+    const view = renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     try {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
@@ -240,7 +240,7 @@ describe("Settings → Machines", () => {
         }),
       }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     expect(await screen.findByText("None paired yet.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Pair a CLI" }));
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "AAA-BBB" } });
@@ -269,7 +269,7 @@ describe("Settings → Machines", () => {
         "DELETE /api/v1/machines/m_1": () => ({}),
       }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: /vm-01 1 session/ }));
     const dialog = screen.getByRole("dialog", { name: "vm-01" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke Claude Code in shop" }));
@@ -299,7 +299,7 @@ describe("Settings → Machines", () => {
 
   it("loads again when a machine changes on the server", async () => {
     const { services, f } = makeServices(settingsRoutes());
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     await screen.findByText("None paired yet.");
     await act(async () => {
       (services.sync as unknown as { o: { onEvent: (e: unknown) => void } }).o.onEvent({ seq: 1, kind: "machine.changed", at: 1 });

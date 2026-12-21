@@ -22,7 +22,7 @@ describe("Settings → Access", () => {
         },
       }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
     const same = (await screen.findByRole("radio", { name: /2\. Same machine/ })) as HTMLInputElement;
     await waitFor(() => expect(same.checked).toBe(true));
     fireEvent.click(screen.getByRole("radio", { name: /1\. Own work/ }));
@@ -51,9 +51,8 @@ describe("Settings → Access", () => {
         "POST /api/v1/grants": () => ({ body: { grant: "g3" } }),
       }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
-    await screen.findByText("vm-01");
-    fireEvent.click(screen.getByRole("button", { name: "Review all permissions" }));
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Review all permissions" }));
     const dialog = screen.getByRole("dialog", { name: "All permissions" });
     await within(dialog).findByText("Agents on vm-01");
     expect(within(dialog).getByText("Codex in /srv/api")).toBeTruthy();
@@ -73,7 +72,7 @@ describe("Settings → Access", () => {
 
   it("says when nothing is readable beyond the level", async () => {
     const { services } = makeServices(settingsRoutes());
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Review all permissions" }));
     expect(screen.getByText("Nothing beyond the level.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -113,7 +112,7 @@ describe("Settings → Requests", () => {
         },
       }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
     expect(await screen.findByText("Claude Code in shop wants to read “Checkout plan”")).toBeTruthy();
     expect(screen.getByText(/Reason \(the agent's words\): “to compare”/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "This session only" }));

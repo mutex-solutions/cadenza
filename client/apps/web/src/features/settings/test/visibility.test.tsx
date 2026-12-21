@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeServices, renderWith, type Routes } from "../../../app/test/helpers.tsx";
 import SettingsPage from "../SettingsPage.tsx";
@@ -7,7 +7,7 @@ import { settingsRoutes } from "./fixtures.ts";
 const owner = { owner_id: "o_1", role: "owner", email: "long@acme.dev", name: "Long", mode: "public" };
 const member = { ...owner, owner_id: "o_9", role: "member" };
 
-function open(me: object, version: object, over: Routes = {}) {
+function open(me: object, version: object, over: Routes = {}, section = "server") {
   const { services, f } = makeServices(
     settingsRoutes({
       "GET /api/v1/me": () => ({ body: me }),
@@ -20,17 +20,30 @@ function open(me: object, version: object, over: Routes = {}) {
       ...over,
     }),
   );
-  renderWith(<SettingsPage params={{}} />, services);
+  renderWith(<SettingsPage params={{ "*": section }} />, services);
   return f;
 }
 
 const heading = (name: string) => screen.queryByRole("heading", { name });
+const railLink = (name: string) =>
+  within(screen.getByRole("navigation", { name: "Settings sections" })).queryByRole("link", { name: new RegExp(`^${name}`) });
 
 describe("Settings shows only what applies", () => {
-  it("separates what belongs to this browser from what belongs to this server", async () => {
+  it("separates what belongs to this browser from what belongs to this source", async () => {
     open(owner, { mode: "local" });
     expect(await screen.findByRole("heading", { name: "This browser" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: /^This server · / })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
+    expect(await screen.findByText("Home · localhost:3000 · Local mode")).toBeTruthy();
+    expect(railLink("Server")).toBeTruthy();
+    expect(railLink("People")).toBeNull();
+  });
+
+  it("in Public mode lists People and names the last section Account", async () => {
+    open(member, { mode: "public", push: false });
+    expect(await screen.findByText("Home · localhost:3000 · Public mode")).toBeTruthy();
+    expect(railLink("People")).toBeTruthy();
+    expect(railLink("Account")).toBeTruthy();
+    expect(railLink("Server")).toBeNull();
   });
 
   it("never shows the server's own settings, and links admins to /admin", async () => {
@@ -54,7 +67,7 @@ describe("Settings shows only what applies", () => {
   });
 
   it("on a Local server: device approval, no sign-in sections", async () => {
-    open({ ...owner, mode: "local" }, { mode: "local", push: true });
+    open({ ...owner, mode: "local" }, { mode: "local", push: true }, {}, "clients");
     expect(await screen.findByRole("heading", { name: "Phones and browsers" })).toBeTruthy();
     expect(heading("Your passkeys")).toBeNull();
     expect(heading("Clients: phones and browsers signed in")).toBeNull();
@@ -64,7 +77,7 @@ describe("Settings shows only what applies", () => {
     open(member, { mode: "public", push: false, signin_methods: ["email"] });
     expect(await screen.findByRole("heading", { name: "Clients: phones and browsers signed in" })).toBeTruthy();
     expect(heading("Your passkeys")).toBeNull();
-    expect(heading("Notifications")).toBeNull();
+    expect(railLink("Notifications")).toBeNull();
   });
 
   it("with passkeys off, keeps the passkeys you have removable and their recovery codes renewable", async () => {
@@ -88,7 +101,8 @@ describe("Settings shows only what applies", () => {
   });
 
   it("shows notifications when push is set up", async () => {
-    open(member, { mode: "public", push: { web: true, apps: false } });
-    expect(await screen.findByRole("heading", { name: "Notifications" })).toBeTruthy();
+    open(member, { mode: "public", push: { web: true, apps: false } }, {}, "notifications");
+    expect(await screen.findByRole("heading", { name: "Notifications", level: 1 })).toBeTruthy();
+    expect(railLink("Notifications")?.getAttribute("aria-current")).toBe("page");
   });
 });

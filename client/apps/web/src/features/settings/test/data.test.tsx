@@ -9,7 +9,7 @@ describe("Settings → Data", () => {
     const { services, f } = makeServices(
       settingsRoutes({ "POST /api/v1/retention": (c) => ({ body: { ...(c.body as object), grace_days: 7 } }) }),
     );
-    renderWith(<SettingsPage params={{}} />, services);
+    renderWith(<SettingsPage params={{ "*": "server" }} />, services);
     const data = await screen.findByRole("radiogroup", { name: "Keep archived artifacts" });
     const forever = within(data).getByRole("radio", { name: "Keep archived forever" });
     await screen.findByText(/removed for good after 7 days/);

@@ -134,7 +134,7 @@ guideCase("set-keys", "Single-key shortcuts off", ["settings", "keyboard", "libr
 });
 
 guideCase("set-about", "About", ["settings", "library"], async ({ app, page }) => {
-  await app.settings();
+  await app.settings("server");
   await expect(app.heading("About")).toBeVisible();
   await expect(page.getByText("Mutex Solutions").first()).toBeVisible();
   await expect(page.getByText(/Apache 2\.0/)).toBeVisible();
