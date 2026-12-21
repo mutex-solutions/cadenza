@@ -23,7 +23,26 @@ func collect(t *testing.T, e *signinEnv, req access.DeviceRequestOutput) access.
 	return poll
 }
 
-func TestBrowserApprovesAPhoneByCode(t *testing.T) {
+// letPhoneIn is the owner's browser approving a phone that asked; it returns
+// the request, the phone's id among the account's clients and what it collected.
+func letPhoneIn(t *testing.T, e *signinEnv) (access.DeviceRequestOutput, string, access.DevicePollOutput) {
+	t.Helper()
+	req, err := e.Access.RequestDevice(ctx, install("Fold", installA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev, err := e.Access.ApproveDevice(ctx, e.owner, req.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	poll := collect(t, e, req)
+	if poll.Out.Status != access.DeviceApproved || poll.Out.DeviceID != dev.ID || poll.Cookie != "" {
+		t.Fatalf("phone's sign-in: status %q device %q cookie %t", poll.Out.Status, poll.Out.DeviceID, poll.Cookie != "")
+	}
+	return req, dev.ID, poll.Out
+}
+
+func TestCodeIsLookedUpNotListed(t *testing.T) {
 	e := newSigninEnv(t)
 	req, err := e.Access.RequestDevice(ctx, install("Fold", installA))
 	if err != nil {
@@ -39,18 +58,16 @@ func TestBrowserApprovesAPhoneByCode(t *testing.T) {
 	if poll := collect(t, e, req); poll.Out.Status != access.DevicePending {
 		t.Fatalf("looking a code up approves nothing: %+v", poll)
 	}
-	dev, err := e.Access.ApproveDevice(ctx, e.owner, req.Code)
-	if err != nil {
-		t.Fatal(err)
-	}
+}
+
+func TestBrowserApprovesAPhoneByCode(t *testing.T) {
+	e := newSigninEnv(t)
+	req, id, out := letPhoneIn(t, e)
 	if _, err := e.Access.ApproveDevice(ctx, e.owner, req.Code); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("a code works once: %v", err)
 	}
-	poll := collect(t, e, req)
-	out := poll.Out
-	if out.Status != access.DeviceApproved || out.DeviceID != dev.ID || poll.Cookie != "" ||
-		!strings.HasPrefix(out.Token, accessdomain.PrefixAppAccess) || !strings.HasPrefix(out.RefreshToken, accessdomain.PrefixRefresh) {
-		t.Fatalf("phone's sign-in: status %q device %q cookie %t", out.Status, out.DeviceID, poll.Cookie != "")
+	if !strings.HasPrefix(out.Token, accessdomain.PrefixAppAccess) || !strings.HasPrefix(out.RefreshToken, accessdomain.PrefixRefresh) {
+		t.Fatal("the phone gets an app sign-in: an access and a refresh token")
 	}
 	if want := kernel.Millis(e.Clock.Now().Add(accessdomain.AppAccessTTL)); out.Expires != want {
 		t.Fatalf("access token expires %d, want %d", out.Expires, want)
@@ -59,7 +76,7 @@ func TestBrowserApprovesAPhoneByCode(t *testing.T) {
 		t.Fatalf("second collect: %v", err)
 	}
 	phone := e.auth(t, out.Token)
-	if phone.Owner != e.owner.Owner || phone.DeviceID != dev.ID || phone.Role != accessdomain.RoleOwner {
+	if phone.Owner != e.owner.Owner || phone.DeviceID != id || phone.Role != accessdomain.RoleOwner {
 		t.Fatalf("phone signs in as %+v", phone)
 	}
 	next, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: out.RefreshToken})
@@ -67,11 +84,15 @@ func TestBrowserApprovesAPhoneByCode(t *testing.T) {
 		t.Fatalf("refresh: %v", err)
 	}
 	e.auth(t, next.AccessToken)
+}
 
+func TestApprovedPhoneIsListedAndLogged(t *testing.T) {
+	e := newSigninEnv(t)
+	_, id, _ := letPhoneIn(t, e)
 	list, _ := e.sg.Devices(ctx, e.owner)
 	var row *access.SigninDevice
 	for i := range list.Devices {
-		if list.Devices[i].ID == dev.ID {
+		if list.Devices[i].ID == id {
 			row = &list.Devices[i]
 		}
 	}
@@ -86,6 +107,12 @@ func TestBrowserApprovesAPhoneByCode(t *testing.T) {
 	if !logged {
 		t.Fatalf("security log: %+v", log.Entries)
 	}
+}
+
+func TestApprovedPhoneIsItsOwnClient(t *testing.T) {
+	e := newSigninEnv(t)
+	_, id, out := letPhoneIn(t, e)
+	phone := e.auth(t, out.Token)
 
 	// The person's own sign-in is fresh; the phone they let in never is.
 	if err := e.sg.RecentSignIn(ctx, e.owner); err != nil {
@@ -96,9 +123,9 @@ func TestBrowserApprovesAPhoneByCode(t *testing.T) {
 	// Signing the approving browser out leaves the phone signed in: it is
 	// its own client, ended from the Clients list.
 	must(t, e.sg.EndDevice(ctx, phone, e.owner.DeviceID))
-	e.auth(t, next.AccessToken)
-	must(t, e.sg.EndDevice(ctx, e.auth(t, ownerToken(t, e)), dev.ID))
-	if _, err := e.Access.Authenticate(ctx, next.AccessToken); !kernel.Is(err, kernel.KindUnauthorized) {
+	e.auth(t, out.Token)
+	must(t, e.sg.EndDevice(ctx, e.auth(t, ownerToken(t, e)), id))
+	if _, err := e.Access.Authenticate(ctx, out.Token); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatalf("phone after it was signed out: %v", err)
 	}
 }

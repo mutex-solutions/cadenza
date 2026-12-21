@@ -214,9 +214,14 @@ func TestRuntimeModeSwitchBothDirections(t *testing.T) {
 	if code, body := remoteLogin(t, srv); code != http.StatusOK {
 		t.Fatalf("Public remote login after switching back: %d %s", code, body)
 	}
-	// In Public mode a device asks the same way; a signed-in person approves
-	// it into their own account, and the console key no longer works.
-	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/trusted-devices/requests",
+	publicDeviceSignIn(t, srv, login.Token, readConsoleKey(t, dir))
+}
+
+// In Public mode a device asks the same way; a signed-in person approves it
+// into their own account, and the console key no longer works.
+func publicDeviceSignIn(t *testing.T, srv *httptest.Server, token, consoleKey string) {
+	t.Helper()
+	code, body := modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/trusted-devices/requests",
 		body: []byte(`{"name":"tablet","kind":"phone","install_id":"install-0123456789abcdef"}`), lan: true})
 	var req spec.DeviceRequestOutput
 	if code != http.StatusCreated || json.Unmarshal(body, &req) != nil || req.Code == "" {
@@ -224,15 +229,15 @@ func TestRuntimeModeSwitchBothDirections(t *testing.T) {
 	}
 	approve, _ := json.Marshal(spec.DeviceCodeInput{Code: req.Code})
 	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/trusted-devices/approve",
-		bearer: readConsoleKey(t, dir), body: approve})
+		bearer: consoleKey, body: approve})
 	if code != http.StatusUnauthorized {
 		t.Fatalf("console approval in Public mode: %d %s", code, body)
 	}
-	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/trusted-devices/approve", bearer: login.Token, body: approve})
+	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/trusted-devices/approve", bearer: token, body: approve})
 	if code != http.StatusOK {
 		t.Fatalf("approval by a signed-in browser: %d %s", code, body)
 	}
-	poll, _ := json.Marshal(spec.DevicePollInput{Secret: req.Secret})
+	poll, _ := json.Marshal(map[string]string{"secret": req.Secret})
 	code, body = modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/trusted-devices/requests/" + req.RequestID + "/poll",
 		body: poll, lan: true})
 	var out spec.DevicePollOutput

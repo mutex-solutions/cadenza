@@ -47,16 +47,22 @@ func testShareHosts(t *testing.T, s Store) {
 	if err != nil || found.ID != k.ID || !found.LastUsedAt.Equal(at.Add(time.Hour)) {
 		t.Fatalf("key by hash: %+v %v", found, err)
 	}
-	must(t, st.RenameHostKey(ctx, "o1", k.ID, "Office"))
-	if keys, err := st.ListHostKeys(ctx, "o1"); err != nil || len(keys) != 1 || keys[0].Label != "Office" {
-		t.Fatalf("renamed key: %+v %v", keys, err)
-	}
-	if err := st.RenameHostKey(ctx, "o2", k.ID, "Theirs"); !kernel.Is(err, kernel.KindNotFound) {
-		t.Fatalf("renaming another owner's key: %v", err)
-	}
+	renameHostKey(t, st, k.ID)
 	must(t, st.DeleteHostKey(ctx, "o1", k.ID))
 	if _, err := st.HostKeyByHash(ctx, kernel.HashSecret(secret)); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("a removed key: %v", err)
+	}
+}
+
+// A key's owner names it; another owner can't.
+func renameHostKey(t *testing.T, st sharing.Store, id string) {
+	t.Helper()
+	must(t, st.RenameHostKey(ctx, "o1", id, "Office"))
+	if keys, err := st.ListHostKeys(ctx, "o1"); err != nil || len(keys) != 1 || keys[0].Label != "Office" {
+		t.Fatalf("renamed key: %+v %v", keys, err)
+	}
+	if err := st.RenameHostKey(ctx, "o2", id, "Theirs"); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("renaming another owner's key: %v", err)
 	}
 }
 

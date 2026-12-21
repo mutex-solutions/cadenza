@@ -34,7 +34,7 @@ func (h *harness) askDevice(t *testing.T, name, install, kind string) spec.Devic
 // answer and the session cookie the server set, if any.
 func (h *harness) pollDevice(t *testing.T, req spec.DeviceRequestOutput) (spec.DevicePollOutput, *http.Cookie) {
 	t.Helper()
-	raw, _ := json.Marshal(spec.DevicePollInput{Secret: req.Secret})
+	raw, _ := json.Marshal(map[string]string{"secret": req.Secret})
 	res, err := http.Post(h.srv.URL+"/api/v1/trusted-devices/requests/"+req.RequestID+"/poll", "application/json", bytes.NewReader(raw))
 	if err != nil {
 		t.Fatal(err)
@@ -55,20 +55,7 @@ func TestMemberApprovesTheirPhoneByCode(t *testing.T) {
 	_, owner := h.Public(t)
 	ana, anaTok := h.Member(t, "ana@example.com", "member")
 	req := h.askDevice(t, "Fold", phoneInstall, "phone")
-
-	var list spec.PendingDeviceList
-	h.mustCall(t, "GET", "/api/v1/trusted-devices/requests", owner, nil, &list)
-	if len(list.Requests) != 0 {
-		t.Fatalf("an admin is shown no list of other people's devices: %+v", list)
-	}
-	if code, _ := h.call(t, "POST", "/api/v1/trusted-devices/lookup", "", spec.DeviceCodeInput{Code: req.Code}, nil); code != http.StatusUnauthorized {
-		t.Fatalf("lookup without a sign-in: %d", code)
-	}
-	var seen spec.PendingDevice
-	h.mustCall(t, "POST", "/api/v1/trusted-devices/lookup", anaTok, spec.DeviceCodeInput{Code: strings.ToLower(req.Code)}, &seen)
-	if seen.Name != "Fold" || seen.Kind != "phone" || seen.Code != req.Code || seen.Where == "" || seen.Expires != req.Expires {
-		t.Fatalf("lookup: %+v", seen)
-	}
+	h.lookUpDevice(t, req, owner, anaTok)
 	if poll, _ := h.pollDevice(t, req); poll.Status != spec.DevicePending || poll.Token != "" {
 		t.Fatalf("before approval: %+v", poll)
 	}
@@ -89,6 +76,25 @@ func TestMemberApprovesTheirPhoneByCode(t *testing.T) {
 	}
 	if code, _ := h.call(t, "POST", "/api/v1/trusted-devices/requests/"+req.RequestID+"/poll", "", spec.DevicePollInput{Secret: req.Secret}, nil); code != http.StatusConflict {
 		t.Fatalf("the sign-in is handed over once: %d", code)
+	}
+}
+
+// lookUpDevice checks who finds a waiting device: nobody from a list, nobody
+// without a sign-in, and a member by the code, in either case.
+func (h *harness) lookUpDevice(t *testing.T, req spec.DeviceRequestOutput, admin, member string) {
+	t.Helper()
+	var list spec.PendingDeviceList
+	h.mustCall(t, "GET", "/api/v1/trusted-devices/requests", admin, nil, &list)
+	if len(list.Requests) != 0 {
+		t.Fatalf("an admin is shown no list of other people's devices: %+v", list)
+	}
+	if code, _ := h.call(t, "POST", "/api/v1/trusted-devices/lookup", "", spec.DeviceCodeInput{Code: req.Code}, nil); code != http.StatusUnauthorized {
+		t.Fatalf("lookup without a sign-in: %d", code)
+	}
+	var seen spec.PendingDevice
+	h.mustCall(t, "POST", "/api/v1/trusted-devices/lookup", member, spec.DeviceCodeInput{Code: strings.ToLower(req.Code)}, &seen)
+	if seen.Name != "Fold" || seen.Kind != "phone" || seen.Code != req.Code || seen.Where == "" || seen.Expires != req.Expires {
+		t.Fatalf("lookup: %+v", seen)
 	}
 }
 
