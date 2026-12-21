@@ -367,19 +367,12 @@ AND ar.expires_at > ` + now,
 		`SELECT 5, artifact_id, CAST(agent AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
 CAST(created_at AS BIGINT), CAST(id AS TEXT) FROM publish_requests
 WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND status = '` + sharingdomain.RequestOpen + `'`,
-		// Question posts, one row each: a decision post, or a post its own
-		// question made. The second is read from the questions, far fewer
-		// than the posts, instead of looking a question up for every post.
 		`SELECT 6, p.thread_id, ` + empty + `, ` + empty + `, ` + empty + `, ` + empty + `,
 CAST(0 AS BIGINT), ` + empty + ` FROM posts p JOIN attachments a ON a.post_id = p.id AND a.idx = 0
-WHERE p.owner_id = ` + owner + ` AND p.thread_id IN (` + in + `) AND a.template = 'decision'
-AND NOT EXISTS (SELECT 1 FROM attachments b WHERE b.post_id = p.id AND b.idx > 0)`,
-		`SELECT 6, p.thread_id, ` + empty + `, ` + empty + `, ` + empty + `, ` + empty + `,
-CAST(0 AS BIGINT), ` + empty + ` FROM questions q JOIN posts p ON p.id = q.post_id
-JOIN attachments a ON a.post_id = p.id AND a.idx = 0
-WHERE q.thread_id IN (` + in + `) AND NOT q.review AND p.owner_id = ` + owner + ` AND p.session_id = q.session_id
-AND q.retry_id = 'post:' || p.retry_id AND a.template <> '' AND a.template <> 'decision'
-AND NOT EXISTS (SELECT 1 FROM attachments b WHERE b.post_id = p.id AND b.idx > 0)`,
+WHERE p.owner_id = ` + owner + ` AND p.thread_id IN (` + in + `) AND a.template <> ''
+AND NOT EXISTS (SELECT 1 FROM attachments b WHERE b.post_id = p.id AND b.idx > 0)
+AND (a.template = 'decision' OR EXISTS (SELECT 1 FROM questions q WHERE q.session_id = p.session_id
+AND q.retry_id = 'post:' || p.retry_id AND q.post_id = p.id AND NOT q.review))`,
 	}
 	return strings.Join(branches, "\nUNION ALL\n") + "\nORDER BY 1, 2, 7, 8"
 }
@@ -432,5 +425,5 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 		}
 		return nil
 	},
-	func(_ [4]string, f *library.RowFacts) error { f.QuestionPosts++; return nil }, // question posts
+	func(_ [4]string, f *library.RowFacts) error { f.QuestionPosts++; return nil },
 }
