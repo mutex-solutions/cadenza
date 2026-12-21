@@ -69,8 +69,8 @@ func TestIsLoopbackListen(t *testing.T) {
 		"127.0.0.1:8080": true, "localhost:8080": true, "[::1]:8080": true,
 		":8080": false, "0.0.0.0:8080": false, "192.168.1.5:8080": false, "bad": false,
 	} {
-		if got := isLoopbackListen(addr); got != want {
-			t.Errorf("isLoopbackListen(%q) = %v, want %v", addr, got, want)
+		if got := IsLoopbackListen(addr); got != want {
+			t.Errorf("IsLoopbackListen(%q) = %v, want %v", addr, got, want)
 		}
 	}
 }

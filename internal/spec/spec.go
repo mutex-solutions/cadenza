@@ -104,7 +104,7 @@ type ErrorBody struct {
 }
 
 // ServerAddress is one address a client can reach the server at. Kind is
-// lan, vpn, public or this_computer.
+// lan, mdns (the computer's .local name), vpn, public or this_computer.
 type ServerAddress struct {
 	Kind string `json:"kind"`
 	URL  string `json:"url"`
@@ -155,6 +155,9 @@ type Version struct {
 	// server: its LAN, VPN (Tailscale) and configured addresses. Local mode
 	// only; a Public server shares just its public URL.
 	Addresses []ServerAddress `json:"addresses,omitempty"`
+	// Discovery says whether phones on the same Wi-Fi find this server on
+	// their own. Local mode only, like Addresses.
+	Discovery *Discovery `json:"discovery,omitempty"`
 	// Legal links to the server's terms, privacy policy, support and status
 	// page, when it has them.
 	Legal Legal `json:"legal"`
@@ -166,6 +169,13 @@ type Version struct {
 	ShareHosts []string `json:"share_hosts"`
 	// Push says which notifications the server can send.
 	Push PushCapability `json:"push"`
+}
+
+// Discovery is whether the server announces itself on the local network.
+type Discovery struct {
+	On bool `json:"on"`
+	// Reason explains why discovery is off, for display beside the addresses.
+	Reason string `json:"reason,omitempty"`
 }
 
 // PushCapability is which notifications a server can send.

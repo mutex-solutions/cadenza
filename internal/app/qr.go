@@ -41,7 +41,8 @@ func qrSVG(text string) ([]byte, error) {
 // refuses any other address, so the server isn't a QR service for strangers.
 func (s *Server) serveQR(w http.ResponseWriter, r *http.Request) {
 	want := r.URL.Query().Get("url")
-	for _, a := range s.cfg.Addresses() {
+	addrs, _ := s.cfg.Addresses()
+	for _, a := range addrs {
 		if a.URL == want {
 			svg, err := qrSVG(AddSourceLink(want))
 			if err != nil {
@@ -66,9 +67,13 @@ func printQR(w io.Writer, text string) {
 	}
 	n, q := code.Size, 2
 	black := func(x, y int) bool { return x >= 0 && y >= 0 && x < n && y < n && code.Black(x, y) }
+	start, end := "  ", ""
+	if terminal(w) {
+		start, end = "  \x1b[30;47m", "\x1b[0m"
+	}
 	for y := -q; y < n+q; y += 2 {
 		var b strings.Builder
-		b.WriteString("  \x1b[30;47m")
+		b.WriteString(start)
 		for x := -q; x < n+q; x++ {
 			top, bot := black(x, y), black(x, y+1)
 			switch {
@@ -82,7 +87,7 @@ func printQR(w io.Writer, text string) {
 				b.WriteString(" ")
 			}
 		}
-		b.WriteString("\x1b[0m")
+		b.WriteString(end)
 		fmt.Fprintln(w, b.String())
 	}
 }
@@ -90,11 +95,12 @@ func printQR(w io.Writer, text string) {
 // startupBanner tells the person who started the server where to open it, and
 // shows a QR code the phone's camera opens in the Cadenza app.
 func startupBanner(w io.Writer, c Config, setupToken string) {
-	addrs := c.Addresses()
+	addrs, discovery := c.Addresses()
 	if len(addrs) == 0 {
 		return
 	}
-	labels := map[string]string{"public": "public", "lan": "on this network", "vpn": "on your VPN", "this_computer": "on this computer"}
+	labels := map[string]string{"public": "public", "lan": "on this network", "mdns": "on this network, by name",
+		"vpn": "on your VPN", "this_computer": "on this computer"}
 	fmt.Fprintln(w, "\nCadenza is running. Open it at:")
 	phone := ""
 	for _, a := range addrs {
@@ -102,6 +108,11 @@ func startupBanner(w io.Writer, c Config, setupToken string) {
 		if phone == "" && (a.Kind == "lan" || a.Kind == "public") {
 			phone = a.URL
 		}
+	}
+	if discovery.On {
+		fmt.Fprintln(w, "\nLAN discovery is on. Phones on the same Wi-Fi (same subnet) can find this server.")
+	} else {
+		fmt.Fprintln(w, "\nLAN discovery is off.", discovery.Reason)
 	}
 	if setupToken != "" {
 		fmt.Fprintf(w, "\nFirst time: set your password. On this computer open the localhost address;\nfrom another computer, paste this setup token when asked:\n  %s\n", setupToken)

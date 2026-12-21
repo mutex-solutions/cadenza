@@ -50,7 +50,7 @@ type target struct {
 // and returns; with no private interface yet it keeps running and retries on
 // each tick.
 func (a *Announcer) Run(ctx context.Context) {
-	if !a.cfg.AllowLoopback && isLoopbackListen(a.cfg.Addr) {
+	if !a.cfg.AllowLoopback && IsLoopbackListen(a.cfg.Addr) {
 		return
 	}
 	a.advertise(ctx)

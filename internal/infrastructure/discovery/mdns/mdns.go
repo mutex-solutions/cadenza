@@ -50,7 +50,8 @@ type Responder func(ctx context.Context, s Service, ifaces []string) error
 
 // Advertise runs the real responder on ifaces (all when empty).
 func Advertise(ctx context.Context, s Service, ifaces []string) error {
-	sv, err := dnssd.NewService(dnssd.Config{Name: s.Instance(), Type: ServiceType, Domain: "local", Port: s.Port, Text: s.Text(), Ifaces: ifaces})
+	sv, err := dnssd.NewService(dnssd.Config{Name: s.Instance(), Type: ServiceType, Domain: "local", Host: HostName(s.Name),
+		Port: s.Port, Text: s.Text(), Ifaces: ifaces})
 	if err != nil {
 		return err
 	}
@@ -95,6 +96,26 @@ func isVirtual(name string) bool {
 		}
 	}
 	return false
+}
+
+// HostName is the name the responder answers for, without ".local": the
+// first label of the computer's name in lower case, with only letters,
+// digits and hyphens. Empty when nothing usable is left; dnssd then picks.
+func HostName(computer string) string {
+	label, _, _ := strings.Cut(strings.TrimSpace(computer), ".")
+	var b strings.Builder
+	for _, r := range strings.ToLower(label) {
+		if b.Len() == 63 { // DNS label limit
+			break
+		}
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == '-' || r == ' ' || r == '_':
+			b.WriteByte('-')
+		}
+	}
+	return strings.Trim(b.String(), "-")
 }
 
 func hasPrivateV4(addrs []net.Addr) bool {

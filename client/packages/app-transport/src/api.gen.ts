@@ -405,6 +405,11 @@ export interface DeviceRequestOutput {
   expires: number;
 }
 
+export interface Discovery {
+  on: boolean;
+  reason?: string;
+}
+
 export interface DoneInput {
   /** one sentence on what was finished */
   summary?: string;
@@ -1585,6 +1590,7 @@ export interface Version {
   turnstile_site_key?: string;
   mode: string;
   addresses?: ServerAddress[];
+  discovery?: Discovery;
   legal: Legal;
   signin_methods: string[];
   share_hosts: string[];
