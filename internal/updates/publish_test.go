@@ -262,3 +262,23 @@ func TestCheckCertificate(t *testing.T) {
 		t.Fatal("a certificate was taken as a key")
 	}
 }
+
+// A key pasted into a password manager loses its line breaks; it still loads.
+func TestParseSignerAcceptsAKeyOnOneLine(t *testing.T) {
+	k := newTestKey(t)
+	for _, in := range []string{
+		strings.ReplaceAll(string(k.keyPEM), "\n", ""),
+		strings.ReplaceAll(strings.TrimSpace(string(k.keyPEM)), "\n", " "),
+	} {
+		s, err := ParseSigner([]byte(in))
+		if err != nil {
+			t.Fatalf("one-line key: %v", err)
+		}
+		if err := s.CheckCertificate(k.certPEM); err != nil {
+			t.Fatalf("one-line key against its certificate: %v", err)
+		}
+	}
+	if _, err := ParseSigner([]byte("-----BEGIN PRIVATE KEY-----bm90IGEga2V5-----END PRIVATE KEY-----")); err == nil {
+		t.Fatal("garbage on one line was taken as a key")
+	}
+}
