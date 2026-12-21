@@ -196,3 +196,41 @@ func TestLibraryRejectsBadQueries(t *testing.T) {
 		}
 	}
 }
+
+// A row is question-only when every post of its artifact is a decision or
+// a post its own question made; one other post, even an earlier one, ends it.
+func TestLibraryRowIsQuestionOnlyWhenEveryPostIsAQuestion(t *testing.T) {
+	f := setup(t)
+	decision := library.AttachmentInput{Template: library.DecisionTemplate, Data: []byte(`{"what":"Ship it?","why":"Tests pass."}`)}
+	options := library.AttachmentInput{Template: "options",
+		Data: []byte(`{"question":"Which layout?","options":[{"title":"One","text":"a"},{"title":"Two","text":"b"}]}`)}
+	show := func(threadID, title string, a library.AttachmentInput) string {
+		t.Helper()
+		f.Clock.Advance(time.Second)
+		out, err := f.Library.Show(ctx, f.a, library.ShowInput{ThreadID: threadID, NewThread: threadID == "", Title: title,
+			RetryID: kernel.NewID("r"), Attachments: []library.AttachmentInput{a}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.ThreadID
+	}
+	onlyDecision := show("", "decision", decision)
+	both := show("", "both", options)
+	show(both, "both", decision)
+	mixed := f.post(t, "mixed")
+	show(mixed, "mixed", decision)
+	want := map[string]bool{onlyDecision: true, both: true, mixed: false}
+	for _, it := range f.page(t, library.Query{}).Items {
+		w, ok := want[it.ID]
+		if !ok {
+			continue
+		}
+		if it.QuestionOnly == nil || *it.QuestionOnly != w {
+			t.Errorf("%s: question only %v, want %v", it.Title, it.QuestionOnly, w)
+		}
+		delete(want, it.ID)
+	}
+	if len(want) != 0 {
+		t.Fatalf("rows missing: %v", want)
+	}
+}
