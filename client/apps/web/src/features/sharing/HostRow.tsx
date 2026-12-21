@@ -1,7 +1,8 @@
 /** One share host in Settings → Sources: rename it, its two switches, and Remove. */
 import { useState } from "react";
+import { removeHostAsk } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
-import { ErrorText, SwitchRow, useAction } from "@cadenza/ui-web";
+import { Confirm, ErrorText, SwitchRow, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 export function HostRow({ host, onChanged }: { host: ShareHost; onChanged: () => void }) {
@@ -11,10 +12,8 @@ export function HostRow({ host, onChanged }: { host: ShareHost; onChanged: () =>
     await client.call("share-host-set", { params: { id: host.id }, body });
     onChanged();
   });
-  const remove = useAction(async () => {
-    await client.call("share-host-remove", { params: { id: host.id } });
-    onChanged();
-  });
+  const [asking, setAsking] = useState(false);
+  const ask = removeHostAsk(host.name || host.url, host.copies.length);
   return (
     <li className="set-host">
       <div className="set-cell">
@@ -30,7 +29,7 @@ export function HostRow({ host, onChanged }: { host: ShareHost; onChanged: () =>
             {host.url} · {host.copies.length} {host.copies.length === 1 ? "copy" : "copies"}
           </small>
         </span>
-        <button type="button" className="set-link bad" disabled={remove.busy} onClick={() => void remove.run()}>
+        <button type="button" className="set-link bad" onClick={() => setAsking(true)}>
           Remove
         </button>
       </div>
@@ -49,7 +48,21 @@ export function HostRow({ host, onChanged }: { host: ShareHost; onChanged: () =>
         disabled={set.busy}
         onToggle={() => void set.run({ agents_may_publish: !host.agents_may_publish })}
       />
-      <ErrorText error={set.error ?? remove.error} />
+      <ErrorText error={set.error} />
+      {asking && (
+        <Confirm
+          title={ask.title}
+          confirmLabel="Remove"
+          danger
+          onConfirm={async () => {
+            await client.call("share-host-remove", { params: { id: host.id } });
+            onChanged();
+          }}
+          onClose={() => setAsking(false)}
+        >
+          {ask.message}
+        </Confirm>
+      )}
     </li>
   );
 }

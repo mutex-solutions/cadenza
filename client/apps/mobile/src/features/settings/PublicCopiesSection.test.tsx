@@ -38,6 +38,12 @@ describe("PublicCopiesSection", () => {
     await fireEvent.press(await screen.findByRole("switch", { name: "Agents may publish to Mutex share" }));
     await waitFor(() => expect(call).toHaveBeenCalledWith("share-host-set", { params: { id: "h1" }, body: { agents_may_publish: true } }));
     await fireEvent.press(screen.getByRole("button", { name: "Remove Mutex share" }));
+    expect(await screen.findByText("Remove Mutex share?")).toBeTruthy();
+    expect(call).not.toHaveBeenCalledWith("share-host-remove", expect.anything());
+    await fireEvent.press(screen.getByTestId("confirm-cancel"));
+    expect(call).not.toHaveBeenCalledWith("share-host-remove", expect.anything());
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Mutex share" }));
+    await fireEvent.press(await screen.findByTestId("confirm-action"));
     await waitFor(() => expect(call).toHaveBeenCalledWith("share-host-remove", { params: { id: "h1" } }));
     await fireEvent.press(screen.getByTestId("add-share-host"));
     await fireEvent.changeText(screen.getByTestId("host-url"), "https://cz.work.test");

@@ -33,7 +33,7 @@ export function ReplyForm(props: ReplyFormProps) {
   return (
     <View style={[styles.card, { borderColor: colors.line }]}>
       <Text style={{ color: colors.text, fontWeight: "600" }}>
-        About round {props.post.seq}: {props.post.title || "Untitled"}
+        About version {props.post.seq}: {props.post.title || "Untitled"}
       </Text>
       {props.stale ? <Message kind="error">{S.artifact.staleNote}</Message> : null}
       <TextInput

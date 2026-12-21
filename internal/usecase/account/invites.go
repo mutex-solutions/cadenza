@@ -90,6 +90,15 @@ func (s *Service) checkInvite(ctx context.Context, r Repo, actor kernel.OwnerID,
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return nil, err
 	}
+	open, err := r.OpenInvites(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	for i := range open {
+		if open[i].Email == email {
+			return nil, kernel.Conflict("%s is already invited", email).WithFix("resend that invite, or revoke it and invite again")
+		}
+	}
 	return r.GetAccount(ctx, actor)
 }
 

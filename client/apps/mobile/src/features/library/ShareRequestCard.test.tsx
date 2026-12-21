@@ -38,6 +38,9 @@ describe("ShareRequestCard", () => {
   it("answers with each choice", async () => {
     const a = actions();
     await render(<ShareRequestCard item={item} actions={a} />);
+    const action = screen.getByRole("button", { name: "Accept this time" });
+    expect(action).toHaveStyle({ flexGrow: 1 });
+    expect(action.parent).toHaveStyle({ flexWrap: "wrap" });
     const choices: [name: string, decision: string][] = [
       ["Decline", "decline"],
       ["Accept this time", "once"],

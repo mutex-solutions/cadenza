@@ -118,10 +118,22 @@ describe("SignInScreen: Connect your server", () => {
     expect(screen.getByRole("header", { name: "Connect your server" })).toBeTruthy();
     expect(screen.getByText("Cadenza looks for servers on your Wi-Fi. Your phone may ask for permission.")).toBeTruthy();
     expect(discovery).toHaveBeenLastCalledWith(true);
+    expect(screen.getByPlaceholderText("192.168.1.20:24817")).toBeTruthy();
     expect(screen.getByText("Looking for servers on your network…")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("header", { name: "Welcome to Cadenza" })).toBeTruthy();
     expect(discovery).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the chosen server visible while checking it with discovery paused", async () => {
+    discovery.mockImplementation((active) => ({ servers: active ? [HOME, WORK] : [], failed: false }));
+    mockFake.current = fakeClient({ version: () => new Promise(() => undefined) });
+    await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
+    await fireEvent.press(screen.getByTestId("discovered-home"));
+    expect(discovery).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByText(/No server found/)).toBeNull();
+    expect(screen.getByTestId("discovered-home").props.accessibilityState.busy).toBe(true);
+    expect(screen.getByTestId("discovered-work")).toBeDisabled();
   });
 
   it("lists servers found on the network, and a tap connects to one", async () => {

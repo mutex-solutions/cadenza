@@ -1767,6 +1767,15 @@
       "input": "DecideInput"
     },
     {
+      "name": "access-request-undo",
+      "method": "POST",
+      "path": "/api/v1/access-requests/{id}/undo",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Undo your answer to an access request: its permission goes and it waits again."
+    },
+    {
       "name": "mutes",
       "method": "GET",
       "path": "/api/v1/mutes",

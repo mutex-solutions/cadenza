@@ -6,12 +6,10 @@ import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
-import { CellGroup } from "../../ui/CellGroup";
 import { Note } from "../../ui/Note";
-import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
-import { SheetItem } from "../../ui/SheetItem";
 import { cadenzaFileName } from "./ExportSheet";
+import { SourcePicker } from "../sources/SourcePicker";
 
 /**
  * ⋯ → Save a copy: a frozen copy you own, here or on another signed-in source. It goes through a .cadenza file, as on
@@ -57,16 +55,7 @@ export function SaveCopySheet(props: { from: { source: string; id: string; title
   return (
     <Sheet visible={props.from !== null} title="Save a copy" onClose={props.onClose} testID="save-copy-sheet">
       <Text style={[styles.hint, { color: colors.text2 }]}>A frozen copy you own. It won&apos;t follow changes to the original.</Text>
-      {targets.length > 1 ? (
-        <>
-          <SectionLabel inSheet>To</SectionLabel>
-          <CellGroup>
-            {targets.map((s) => (
-              <SheetItem key={s.id} kind="radio" label={s.name} checked={to === s.id} onPress={() => setTo(s.id)} />
-            ))}
-          </CellGroup>
-        </>
-      ) : null}
+      <SourcePicker label="To" sources={targets} value={to} onChange={setTo} />
       {error ? <Note tone="error">{error}</Note> : null}
       <Button title="Save" kind="primary" busy={busy} disabled={!to} onPress={() => void save()} testID="save-copy" />
     </Sheet>

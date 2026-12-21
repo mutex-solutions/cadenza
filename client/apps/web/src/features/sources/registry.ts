@@ -19,6 +19,7 @@ import {
   type TokenShelf,
 } from "@cadenza/app-state";
 import { createClient, memoryStorage, SyncEngine } from "@cadenza/app-transport";
+import { reachSource } from "./reachSource.ts";
 import {
   allowedUrl,
   sourceFilters,
@@ -265,8 +266,7 @@ export class SourceRegistry {
     this.publish();
   }
 
-  /** add puts a server in the list; the caller signs in next. */
-  add(url: string): { ok: true; source: Source } | { ok: false; error: string } {
+  private validate(url: string): ReturnType<typeof addSource> {
     if (!this.enabled) return { ok: false, error: "This server doesn't let its web app add other servers." };
     const r = addSource(this.list, url, this.now());
     if (!r.ok) return r;
@@ -277,6 +277,20 @@ export class SourceRegistry {
     const u = new URL(address);
     if (u.pathname !== "/") return { ok: false, error: "Enter the server address without a path." };
     if (!allowedUrl(address, this.homeIds())) return { ok: false, error: "Use an https:// address for this server." };
+    return r;
+  }
+
+  /** check asks the address whether it is a Cadenza server before anything is added or the tab leaves; an error, or nothing. */
+  async check(url: string): Promise<string | undefined> {
+    const r = this.validate(url);
+    return r.ok ? reachSource(this.d.fetch, r.source.url) : r.error;
+  }
+
+  /** add puts a server in the list; the caller signs in next. */
+  add(url: string): { ok: true; source: Source } | { ok: false; error: string } {
+    const r = this.validate(url);
+    if (!r.ok) return r;
+    const { id } = r.source;
     if (this.nameTaken(id, r.source.name)) r.source.name = id;
     // A newly added server starts signed out, whatever an older entry left behind.
     this.tokens.clear(id);

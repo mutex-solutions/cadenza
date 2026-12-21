@@ -72,6 +72,9 @@ func TestIncomingCopyRoundTrips(t *testing.T) {
 
 // Lists keep their element fields and stay lists when empty.
 func TestSharingListsMap(t *testing.T) {
+	if !ShareHostToSpec(sharing.ShareHost{Here: true}).Here {
+		t.Fatal("lost the source's own share host")
+	}
 	hosts := ShareHostListToSpec(sharing.ShareHostList{Hosts: []sharing.ShareHost{{ID: "h", Copies: []sharing.SentCopy{}}}})
 	if b, _ := json.Marshal(hosts); string(b) != `{"hosts":[{"id":"h","name":"","url":"","agents_may_publish":false,"publishes":false,"copies":[],"created_at":0}]}` {
 		t.Fatalf("hosts %s", b)

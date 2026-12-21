@@ -37,7 +37,7 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
     !s.own && { label: "Comment", hint: "c", onSelect: () => a.open("comment") },
     s.own && s.kind === "canvas" && { label: "Edit", hint: "e", onSelect: a.edit },
     s.nothingToShare
-      ? { label: "Nothing to share yet", disabled: true, onSelect: () => {} }
+      ? { label: S.menu.nothingToShare, disabled: true, onSelect: () => {} }
       : { label: "Share", hint: "s", onSelect: () => a.open("share") },
     { label: "Who can read this", sub: s.access, hint: "w", onSelect: () => a.open("who") },
     {

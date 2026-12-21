@@ -39,7 +39,7 @@ type Artifacts struct{ Store Repo }
 func (x Artifacts) Artifact(ctx context.Context, owner kernel.OwnerID, id string) (permissiondomain.Artifact, error) {
 	t, err := x.Store.GetThread(ctx, owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return permissiondomain.Artifact{}, kernel.NotFound("thread %s not found", id)
+		return permissiondomain.Artifact{}, kernel.NotFound("artifact %s not found", id)
 	}
 	if err != nil {
 		return permissiondomain.Artifact{}, err

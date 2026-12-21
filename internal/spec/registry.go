@@ -236,6 +236,8 @@ var Endpoints = append([]Endpoint{
 	{Name: "access-request-decide", Method: "POST", Path: "/api/v1/access-requests/{id}/decide", Auth: AuthOwner,
 		Guard: GuardOwnerOnly, Summary: "Allow or deny an access request, optionally muting the session or machine.",
 		Input: DecideInput{}},
+	{Name: "access-request-undo", Method: "POST", Path: "/api/v1/access-requests/{id}/undo", Auth: AuthOwner,
+		Guard: GuardOwnerOnly, Summary: "Undo your answer to an access request: its permission goes and it waits again."},
 	{Name: "mutes", Method: "GET", Path: "/api/v1/mutes", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Sessions and machines whose access requests are refused.", Output: MuteList{}},
 	{Name: "mute-add", Method: "POST", Path: "/api/v1/mutes", Auth: AuthOwner, Guard: GuardOwnerOnly,

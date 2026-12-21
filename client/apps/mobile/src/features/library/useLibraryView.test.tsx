@@ -5,6 +5,7 @@ import { useLibraryView } from "./useLibraryView";
 
 const stateWith = (q: string): SourcesLibraryState => ({
   libs: [],
+  allLibs: [],
   loading: false,
   refreshing: false,
   error: null,

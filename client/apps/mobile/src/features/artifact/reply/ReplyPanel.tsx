@@ -1,5 +1,6 @@
-/** The reply sheet over an artifact: open questions and a note form on one fixed round. */
+/** The reply sheet over an artifact: open questions and a note form on one fixed version. */
 import { useEffect, useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../../ui/Text";
 import { S } from "@cadenza/strings";
@@ -20,6 +21,7 @@ interface Props {
 
 export function ReplyPanel(props: Props) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { view } = props;
   const open = view.questions.filter((q) => q.status === "open");
   const lastPost = view.posts[view.posts.length - 1];
@@ -38,7 +40,17 @@ export function ReplyPanel(props: Props) {
   const stale = !!target && !!lastPost && target.id !== lastPost.id;
   return (
     <Modal visible={props.visible} animationType="slide" onRequestClose={props.onClose} supportedOrientations={["portrait", "landscape"]}>
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View
+        testID="reply-safe-area"
+        style={{
+          flex: 1,
+          backgroundColor: colors.bg,
+          paddingTop: insets.top,
+          paddingBottom: insets.bottom,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        }}
+      >
         {/* On tablets and unfolded foldables the panel is a centred column, not stretched across. */}
         <View
           style={{

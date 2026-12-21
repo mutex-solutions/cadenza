@@ -86,10 +86,41 @@ func TestPendingEmailDoesNotReceiveShares(t *testing.T) {
 	}
 }
 
+// A person holds one copy of an artifact, by handle or email alike: a second
+// send is refused, and once it is taken back it can go again.
+func TestOnePersonOneCopy(t *testing.T) {
+	f := setup(t)
+	first := f.send(t, "@bao")
+	for _, to := range []string{"@bao", "@BAO", "bao@example.com"} {
+		_, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: to})
+		wantKind(t, err, kernel.KindConflict, "a second copy for "+to)
+	}
+	f.send(t, "new@acme.dev")
+	_, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "New@Acme.dev"})
+	wantKind(t, err, kernel.KindConflict, "a second invite to the same address")
+	f.sendOf(t, f.publish(t, ""), "@bao")
+	must(t, f.Sharing.RemoveCopy(ctx, f.ana, first.ID))
+	f.send(t, "@bao")
+}
+
+// A suspended member gets nothing, and the sender is told plainly.
+func TestSendToSuspendedMemberIsRefused(t *testing.T) {
+	f := setup(t)
+	must(t, f.Accounts.Suspend(ctx, f.ana, f.bao, account.SuspendInput{Suspended: true, Reason: "spam"}))
+	_, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@bao"})
+	wantKind(t, err, kernel.KindForbidden, "a send to a suspended member")
+	if !strings.Contains(err.Error(), "@bao can't receive copies") {
+		t.Fatalf("error %v", err)
+	}
+	must(t, f.Accounts.Suspend(ctx, f.ana, f.bao, account.SuspendInput{}))
+	f.send(t, "@bao")
+}
+
 func TestSendsPerHour(t *testing.T) {
 	f := setup(t)
+	// A person holds one copy of an artifact; taking it back lets it go again, and still counts.
 	for range sharingdomain.SendsPerHour {
-		f.send(t, "@bao")
+		must(t, f.Sharing.RemoveCopy(ctx, f.ana, f.send(t, "@bao").ID))
 	}
 	_, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@bao"})
 	wantKind(t, err, kernel.KindForbidden, "one over the hourly limit")
@@ -100,7 +131,7 @@ func TestSendsPerHour(t *testing.T) {
 func TestTakeBackFrom(t *testing.T) {
 	f := setup(t)
 	f.send(t, "@bao")
-	f.send(t, "bao@example.com")
+	f.sendOf(t, f.publish(t, ""), "bao@example.com")
 	must(t, f.Sharing.TakeBackFrom(ctx, f.ana, string(f.bao)))
 	if left := f.shared(t, f.bao); len(left) != 0 {
 		t.Fatalf("left %+v", left)
@@ -147,7 +178,7 @@ func TestAskFirstAgainKeepsDeliveredCopies(t *testing.T) {
 	if len(list.Copies) != 1 || list.Copies[0].State != sharingdomain.CopySent {
 		t.Fatalf("after Ask first: %+v", list.Copies)
 	}
-	if again := f.send(t, "@bao"); again.State != sharingdomain.CopyPending {
+	if again := f.sendOf(t, f.publish(t, ""), "@bao"); again.State != sharingdomain.CopyPending {
 		t.Fatalf("a new send after Ask first: %+v", again)
 	}
 }

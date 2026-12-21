@@ -162,6 +162,48 @@ describe("SyncEngine response generations", () => {
     sync.stop();
   });
 
+  it("keeps a thread opened just before a restart when nothing else shows it", async () => {
+    let resolveOpen!: (res: { body: unknown }) => void;
+    const f = baseRoutes(
+      () =>
+        new Promise<{ body: unknown }>((resolve) => {
+          resolveOpen = resolve;
+        }),
+    );
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: null });
+    await sync.start();
+    await flush(10);
+    const opened = sync.openThread("t1");
+    await flush(0);
+    // The app goes to the back and comes forward again, as it does for a link opened from another app.
+    sync.stop();
+    await sync.start();
+    resolveOpen({ body: threadView("t1", 7) });
+    await opened;
+    expect(sync.getState().threads.t1!.thread.updated_at).toBe(7);
+    sync.stop();
+  });
+
+  it("drops a thread that was loading when you signed out", async () => {
+    let resolveOpen!: (res: { body: unknown }) => void;
+    const f = baseRoutes(
+      () =>
+        new Promise<{ body: unknown }>((resolve) => {
+          resolveOpen = resolve;
+        }),
+    );
+    const storage = memoryStorage();
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null });
+    await sync.start();
+    await flush(10);
+    const opened = sync.openThread("t1");
+    await flush(0);
+    await sync.clear();
+    resolveOpen({ body: threadView("t1", 7) });
+    await opened;
+    expect(sync.getState().threads.t1).toBeUndefined();
+  });
+
   it("does not count a discarded thread refresh as a completed reload", async () => {
     let inboxCalls = 0;
     const resolvers: ((res: { body: unknown }) => void)[] = [];

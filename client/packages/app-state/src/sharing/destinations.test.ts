@@ -51,6 +51,26 @@ const titles = (here: ShareSource, hosts: ShareHost[] = [], copies: SentCopy[] =
   });
 
 describe("shareRows", () => {
+  it("never offers a Local source itself as a place for a public link", () => {
+    const self = host({ id: "h9", name: "Home", url: home.url });
+    expect(titles(home, [self])).not.toContain("create: Public link on Home · 192.168.100.102:7380");
+  });
+
+  it("recognises this Public source behind a gateway without offering a second link", () => {
+    const source = { name: "Public QA", mode: "public", url: "http://10.0.2.2:7380" };
+    const local = host({ here: true, url: "http://127.0.0.1:7380" });
+    const link = copy({ link: `${local.url}/p/abc` });
+    const rows = shareRows(source, [local], [link]);
+    expect(rows.filter((r) => r.kind === "create" || r.kind === "link")).toMatchObject([
+      { kind: "link", name: "Public QA", address: "127.0.0.1:7380", copy: link },
+    ]);
+    expect(sendVia(source, [local, acme])).toEqual([
+      { value: "", label: "Public QA" },
+      { value: "h2", label: "Acme" },
+    ]);
+    expect(personCopy(link, source, [local]).status).toContain("via Public QA");
+  });
+
   it("starts with the private link on this source, named with its address", () => {
     const [first] = shareRows(home, [], []);
     expect(first).toEqual({

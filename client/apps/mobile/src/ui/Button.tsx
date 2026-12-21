@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
   base: { borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center" },
   big: { minHeight: 50, paddingHorizontal: 18, borderRadius: 14, gap: 8 },
   small: { minHeight: 44, paddingHorizontal: 16, borderRadius: 12, gap: 6 },
-  grow: { flex: 1 },
+  grow: { flexGrow: 1, flexShrink: 1 },
   center: { textAlign: "center", flexShrink: 1 },
   text: { fontFamily: MONO, fontSize: 16, fontWeight: "600" },
   smallText: { fontFamily: MONO, fontSize: 15, fontWeight: "600" },

@@ -13,6 +13,11 @@ import { S } from "@cadenza/strings";
  */
 export type PushRoute = "relay" | "fcm" | "expo";
 
+/** Expo cannot initialise messaging in Android builds without google-services.json. */
+export function missingPushSetup(error: unknown): boolean {
+  return error instanceof Error && /Unable to get Firebase Messaging instance|Default FirebaseApp is not initialized/i.test(error.message);
+}
+
 /** The route to register, from the providers the server offers (push-config), or null with the reason. */
 export function choosePushRoute(
   providers: readonly string[],

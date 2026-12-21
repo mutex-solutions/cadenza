@@ -70,7 +70,7 @@ describe("Settings → Phones and browsers", () => {
     expect(code.className).toContain("set-req-code");
     expect(within(section).getByText(/wants to connect\./).className).toBe("set-wrap");
     fireEvent.click(within(section).getByRole("button", { name: "Approve Pixel 9 (Chrome)" }));
-    expect(await screen.findByText("Pixel 9 (Chrome) is connected")).toBeTruthy();
+    expect(await screen.findByText("Pixel 9 (Chrome) is approved")).toBeTruthy();
     expect(f.calls.find((c) => c.url.endsWith("/api/v1/trusted-devices/approve"))?.body).toEqual({ code: "KQ7-4XM" });
     await waitFor(() => expect(within(section).queryByText("KQ7-4XM")).toBeNull());
   });
@@ -94,7 +94,7 @@ describe("Settings → Phones and browsers", () => {
     const dialog = await screen.findByRole("dialog", { name: "Connect a phone or browser" });
     expect(await within(dialog).findByText("KQ7-4XM")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve Pixel 9 (Chrome)" }));
-    expect(await screen.findByText("Pixel 9 (Chrome) is connected")).toBeTruthy();
+    expect(await screen.findByText("Pixel 9 (Chrome) is approved")).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "Connect a phone or browser" })).toBeNull();
   });
 

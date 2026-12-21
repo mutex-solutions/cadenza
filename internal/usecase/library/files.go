@@ -43,25 +43,36 @@ func (u *fileUse) usable(ctx context.Context, sha256 string) (bool, error) {
 // holds the file now. A thread holds every file its posts used, except the
 // owner's artifacts: agents read only their latest version, so only that
 // version's files count (a file dropped from a canvas is not linkable).
+// The threads are read a page at a time until one decides: a file the owner
+// uploaded to many artifacts must not hide the one thread the agent can read.
 func (s *Service) fileReadable(ctx context.Context, p *permissiondomain.Policy, owner kernel.OwnerID, sha256 string) (bool, error) {
-	threads, err := s.store.FileThreads(ctx, owner, sha256)
-	if err != nil {
-		return false, err
+	after := ""
+	for {
+		threads, err := s.store.FileThreads(ctx, owner, sha256, after, fileThreadsPage)
+		if err != nil || len(threads) == 0 {
+			return false, err
+		}
+		for i := range threads {
+			if p.Decide(threads[i].Artifact()) != permissiondomain.Read {
+				continue
+			}
+			if !threads[i].OwnerMade() {
+				return true, nil
+			}
+			ok, err := s.inLatestVersion(ctx, owner, threads[i].ID, sha256)
+			if err != nil || ok {
+				return ok, err
+			}
+		}
+		if len(threads) < fileThreadsPage {
+			return false, nil
+		}
+		after = threads[len(threads)-1].ID
 	}
-	for i := range threads {
-		if p.Decide(threads[i].Artifact()) != permissiondomain.Read {
-			continue
-		}
-		if !threads[i].OwnerMade() {
-			return true, nil
-		}
-		ok, err := s.inLatestVersion(ctx, owner, threads[i].ID, sha256)
-		if err != nil || ok {
-			return ok, err
-		}
-	}
-	return false, nil
 }
+
+// fileThreadsPage is how many of a file's threads the file check reads at once.
+const fileThreadsPage = 100
 
 // inLatestVersion reports whether the artifact's latest post holds the file
 // or its preview.

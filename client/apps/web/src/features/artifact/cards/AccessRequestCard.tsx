@@ -15,14 +15,13 @@ export function AccessRequestCard({ req, names, keys, notify }: { req: AccessReq
 
   const decide = useAction(async (decision: Decision) => {
     await client.call("access-request-decide", { params: { id: req.id }, body: { decision } });
-    const undo = decision.startsWith("allow") ? () => removeGrantFor(req) : undefined;
+    const undo = decision.startsWith("allow") ? () => reopen(req) : undefined;
     notify.done(decisionMessage(decision, req, names), undo);
   });
 
-  const removeGrantFor = async (r: AccessRequest) => {
-    const access = await client.call("artifact-access", { params: { id: r.artifact_id } });
-    const grant = access.grants.find((g) => g.request_id === r.id);
-    if (grant) await client.call("grant-remove", { params: { id: grant.id } });
+  // Undo takes the permission back and the request waits here again.
+  const reopen = async (r: AccessRequest) => {
+    await client.call("access-request-undo", { params: { id: r.id } });
     notify.changed();
   };
 

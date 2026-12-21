@@ -5,7 +5,18 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import { RecentStore } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
-import { aQuestion, aSession, aThread, aView, anAccessRequest, fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
+import {
+  aQuestion,
+  aReply,
+  aSession,
+  aThread,
+  aView,
+  anAccessRequest,
+  fakeClient,
+  fakeShell,
+  fakeSync,
+  renderInApp,
+} from "../../test/artifact";
 import { ArtifactScreen } from "./ArtifactScreen";
 import { screenReaderProblems } from "../../test/a11y";
 
@@ -23,6 +34,7 @@ function setup(
     "access-requests": () => ({ requests }),
     sessions: () => ({ sessions: [aSession({ id: "s1" })] }),
     answer: () => ({ reply: "r9" }),
+    "reply-take-back": () => ({}),
   });
   const sync = fakeSync(view ? { t1: view } : {}, unavailable);
   return { client, sync, shell: fakeShell() };
@@ -57,6 +69,28 @@ describe("ArtifactScreen", () => {
     expect(screen.getByText("No such artifact.")).toBeTruthy();
     expect(screen.queryByText("Loading…")).toBeNull();
   });
+  it("keeps your answer on the version, with what was asked, when, pickup and Take back", async () => {
+    const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
+    const reply = aReply({ id: "r1", question: "q1", choice: "Blue", text: "", delivered: false });
+    const s = setup(aView({ questions: [q], replies: [reply] }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.getByTestId("answered-card")).toBeTruthy();
+    expect(screen.getByText("Which colour?")).toBeTruthy();
+    expect(screen.getByText("You answered Blue")).toBeTruthy();
+    expect(screen.getByText("just now · Not picked up yet")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Take back your answer" }));
+    expect(s.client.call).toHaveBeenCalledWith("reply-take-back", { params: { id: "r1" } });
+    expect(s.shell.toast).toHaveBeenCalledWith("Taken back. Nothing was sent");
+  });
+  it("says the agent has your answer and offers no Take back once it does", async () => {
+    const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
+    const reply = aReply({ id: "r1", question: "q1", verdict: "approve", text: "", delivered: true });
+    const s = setup(aView({ questions: [q], replies: [reply] }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.getByText("You approved")).toBeTruthy();
+    expect(screen.getByText("just now · Claude Code has it")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Take back your answer" })).toBeNull();
+  });
   it("shows where it is, its title as a header and its status", async () => {
     const s = setup(aView(), []);
     await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, s);
@@ -80,6 +114,12 @@ describe("ArtifactScreen", () => {
     const s = setup(aView({ thread: aThread({ status: "ready", summary: "Shipped the redesign" }) }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByText(/Finished: Shipped the redesign/)).toBeTruthy();
+  });
+  it("allows a long filename to break at a separator without changing its spoken name", async () => {
+    const title = "pricing-prototype.html";
+    const s = setup(aView({ thread: aThread({ title }) }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.getByRole("header", { name: title })).toHaveTextContent("pricing-\u200bprototype.html");
   });
   it("names an untitled artifact", async () => {
     const s = setup(aView({ thread: aThread({ title: "" }) }), []);

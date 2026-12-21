@@ -43,10 +43,11 @@ describe("uploads", () => {
     expect(within(dialog).getByText("Who can read them")).toBeTruthy();
     fireEvent.click(await within(dialog).findByRole("radio", { name: "Agents on vm0" }));
     const done = within(dialog).getByRole("button", { name: "Done" }) as HTMLButtonElement;
-    await waitFor(() => expect(done.disabled).toBe(false));
-    expect(screen.getByRole("dialog", { name: "Uploaded 2 of 3 files" })).toBe(dialog);
+    expect(screen.getByRole("dialog", { name: "Upload 2 of 3 files" })).toBe(dialog);
+    expect(f.of("POST", "/api/v1/uploads")).toHaveLength(0);
     fireEvent.click(done);
     await waitFor(() => expect(location.pathname).toBe("/a/t_9"));
+    expect(f.of("POST", "/api/v1/uploads")).toHaveLength(1);
     const body = f.of("POST", "/api/v1/artifacts/uploads")[0]?.body as {
       title: string;
       files: { name: string }[];
@@ -69,7 +70,7 @@ describe("uploads", () => {
       "POST /api/v1/artifacts/uploads": () => ({ body: { artifact_id: "t_10", post_id: "p", version: 1 } }),
     });
     act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
-    const dialog = await screen.findByRole("dialog", { name: /^Upload(ing|ed) 1 file$/ });
+    const dialog = await screen.findByRole("dialog", { name: /^Upload(ing)? 1 file$/ });
     expect(within(dialog).getByRole("radio", { name: "Only you, for now" }).getAttribute("aria-checked")).toBe("true");
     const done = within(dialog).getByRole("button", { name: "Done" }) as HTMLButtonElement;
     await waitFor(() => expect(done.disabled).toBe(false));
@@ -92,7 +93,7 @@ describe("uploads", () => {
       "POST /api/v1/artifacts/t_7/access": ok,
     });
     act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
-    const dialog = await screen.findByRole("dialog", { name: /^Upload(ing|ed) 1 file$/ });
+    const dialog = await screen.findByRole("dialog", { name: /^Upload(ing)? 1 file$/ });
     const done = within(dialog).getByRole("button", { name: "Done" }) as HTMLButtonElement;
     await waitFor(() => expect(done.disabled).toBe(false));
     fireEvent.click(done);
@@ -106,12 +107,44 @@ describe("uploads", () => {
     expect(f.of("POST", "/api/v1/artifacts/t_7/access")[0]?.body).toEqual({ rule: "agents", hidden: false });
   });
 
+  it("sends nothing until Done, so closing the dialog uploads nothing", async () => {
+    const { f } = host();
+    act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
+    const dialog = await screen.findByRole("dialog", { name: "Upload 1 file" });
+    await within(dialog).findByRole("radio", { name: "Agents on vm0" });
+    expect(within(dialog).getByText("1 B")).toBeTruthy();
+    const closers = within(dialog).getAllByRole("button", { name: "Close" });
+    fireEvent.click(closers[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(f.of("POST", "/api/v1/uploads")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/artifacts/uploads")).toHaveLength(0);
+  });
+
+  it("does not send the files again when only creating the upload failed", async () => {
+    let attempts = 0;
+    const { f } = host({
+      "POST /api/v1/artifacts/uploads": () => {
+        attempts++;
+        if (attempts === 1) throw new Error("connection lost");
+        return { body: { artifact_id: "t_11", post_id: "p", version: 1 } };
+      },
+    });
+    act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
+    const dialog = await screen.findByRole("dialog", { name: "Upload 1 file" });
+    const done = within(dialog).getByRole("button", { name: "Done" }) as HTMLButtonElement;
+    fireEvent.click(done);
+    expect(await within(dialog).findByText(/Can't reach the Cadenza server/)).toBeTruthy();
+    fireEvent.click(done);
+    await waitFor(() => expect(location.pathname).toBe("/a/t_11"));
+    expect(f.of("POST", "/api/v1/uploads")).toHaveLength(1);
+  });
+
   it("takes pasted files", async () => {
     host();
     const paste = new Event("paste") as ClipboardEvent;
     Object.defineProperty(paste, "clipboardData", { value: { files: [new File(["x"], "shot.txt", { type: "text/plain" })] } });
     act(() => void window.dispatchEvent(paste));
-    expect(await screen.findByRole("dialog", { name: /^Upload(ing|ed) 1 file$/ })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: /^Upload(ing)? 1 file$/ })).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
@@ -129,9 +162,9 @@ describe("uploads", () => {
 
 describe("the upload dialog's title", () => {
   it("says how the upload went", () => {
-    expect(uploadDialogTitle(2, 2, false, false)).toBe("Uploading 2 files");
-    expect(uploadDialogTitle(1, 1, true, false)).toBe("Uploaded 1 file");
-    expect(uploadDialogTitle(3, 2, true, false)).toBe("Uploaded 2 of 3 files");
+    expect(uploadDialogTitle(2, 2, false, false)).toBe("Upload 2 files");
+    expect(uploadDialogTitle(2, 2, true, false)).toBe("Uploading 2 files");
+    expect(uploadDialogTitle(3, 2, false, false)).toBe("Upload 2 of 3 files");
     expect(uploadDialogTitle(1, 1, false, true)).toBe("Upload failed");
     expect(uploadDialogTitle(2, 0, false, false)).toBe("Can't upload these files");
   });

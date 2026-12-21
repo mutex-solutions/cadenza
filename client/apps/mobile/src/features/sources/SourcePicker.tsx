@@ -1,0 +1,31 @@
+import { sourceHint } from "@cadenza/app-state";
+import { CellGroup } from "../../ui/CellGroup";
+import { SectionLabel } from "../../ui/SectionLabel";
+import { SheetItem } from "../../ui/SheetItem";
+
+/** Where something goes, in a sheet: one radio per signed-in source, with its address when two share a name. Hidden for one. */
+export function SourcePicker(props: {
+  label: string;
+  sources: readonly { id: string; name: string }[];
+  value: string | undefined;
+  onChange: (id: string) => void;
+}) {
+  if (props.sources.length < 2) return null;
+  return (
+    <>
+      <SectionLabel inSheet>{props.label}</SectionLabel>
+      <CellGroup>
+        {props.sources.map((s) => (
+          <SheetItem
+            key={s.id}
+            kind="radio"
+            label={s.name}
+            hint={sourceHint(props.sources, s)}
+            checked={props.value === s.id}
+            onPress={() => props.onChange(s.id)}
+          />
+        ))}
+      </CellGroup>
+    </>
+  );
+}

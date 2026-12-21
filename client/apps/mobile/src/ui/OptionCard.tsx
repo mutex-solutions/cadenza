@@ -59,7 +59,7 @@ const styles = StyleSheet.create({
   card: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 64, borderWidth: 1, borderRadius: 16, padding: 14 },
   tile: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   text: { flex: 1 },
-  top: { flexDirection: "row", alignItems: "center", gap: 8 },
+  top: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   title: { fontFamily: MONO, fontSize: 16, lineHeight: 24, fontWeight: "600", flexShrink: 1 },
   badge: { fontFamily: MONO, fontSize: 11, borderWidth: 1, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1 },
   hint: { fontFamily: MONO, fontSize: 13.5, lineHeight: 19, marginTop: 2 },

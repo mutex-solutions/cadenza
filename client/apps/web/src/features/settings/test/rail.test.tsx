@@ -55,4 +55,25 @@ describe("Settings rail", () => {
     expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
     expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
   });
+
+  it("in Local mode leaves out the servers that publish here: a Local server holds no public copies", async () => {
+    const keys = { "GET /api/v1/host-keys": () => ({ body: { keys: [{ id: "hk1", label: "vm2", created_at: 0 }] } }) };
+    const hosts = { "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }) };
+    const version = (mode: string) => ({
+      "GET /api/v1/version": () => ({
+        body: { server: "1.2.3", api: 1, min_cli_version: "1", min_app_version: "1", setup_needed: false, mode },
+      }),
+    });
+    const pub = makeServices(settingsRoutes({ ...keys, ...hosts, ...version("public") }));
+    const view = renderWith(<SettingsPage params={{ "*": "sharing" }} />, pub.services);
+    expect(await screen.findByRole("heading", { name: "Servers that publish here" })).toBeTruthy();
+    view.unmount();
+
+    const local = makeServices(settingsRoutes({ ...keys, ...hosts, ...version("local") }));
+    renderWith(<SettingsPage params={{ "*": "sharing" }} />, local.services);
+    expect(await screen.findByRole("heading", { name: "Sharing", level: 1 })).toBeTruthy();
+    await waitFor(() => expect(local.f.of("GET", "/api/v1/version")).not.toHaveLength(0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByRole("heading", { name: "Servers that publish here" })).toBeNull();
+  });
 });

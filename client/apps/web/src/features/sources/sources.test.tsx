@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import LibraryPage from "../library/LibraryPage.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { SourcesSettings } from "./SourcesSettings.tsx";
+import { AddSourceDialog } from "./AddSourceDialog.tsx";
 import { welcomePref } from "../../app/prefs.ts";
 
 const routes = {
@@ -115,6 +116,28 @@ describe("several sources in the library", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     await waitFor(() => expect(JSON.parse(localStorage.getItem("cadenza.sources") ?? "[]")).toEqual([]));
     expect(JSON.parse(localStorage.getItem("cadenza.sources") ?? "[]")).toEqual([]);
+  });
+});
+
+describe("Add a source", () => {
+  it("says plainly when the address isn't a Cadenza server, and stays on this page", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET https://hello/api/v1/version": () => {
+        throw new TypeError("Failed to fetch");
+      },
+    });
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.setAdding(true);
+    });
+    renderWith(<AddSourceDialog />, services);
+    const dialog = screen.getByRole("dialog", { name: "Add a source" });
+    fireEvent.change(within(dialog).getByLabelText("Address"), { target: { value: "hello" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add and sign in" }));
+    expect(await within(dialog).findByText("Can't reach hello. Check the address and that the server is running.")).toBeTruthy();
+    expect(services.sources.getState().sources.map((v) => v.source.id)).not.toContain("hello");
+    expect(location.pathname).toBe("/");
   });
 });
 

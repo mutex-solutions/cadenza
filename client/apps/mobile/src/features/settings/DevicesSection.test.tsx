@@ -61,7 +61,7 @@ describe("DevicesSection", () => {
     expect(screen.getByText("Pixel 9 (Chrome) wants to connect and shows code 482 193.")).toBeTruthy();
     expect(screen.getByText("Browser · asked just now · from 192.168.1.9")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("device-approve-r1"));
-    expect(await screen.findByText("Pixel 9 (Chrome) is connected")).toBeTruthy();
+    expect(await screen.findByText("Pixel 9 (Chrome) is approved")).toBeTruthy();
     expect(call).toHaveBeenCalledWith("trusted-device-approve", { body: { code: "482 193" } });
     expect(screenReaderProblems()).toEqual([]);
   });

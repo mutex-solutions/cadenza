@@ -113,6 +113,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
     toast(text, () => recent.restore(before));
   };
   const showingRecent = opened.showing;
+  const requests = view.query.trim() || showingRecent ? [] : shares.requests;
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
   const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
@@ -184,20 +185,20 @@ export function LibraryScreen(props: LibraryScreenProps) {
               </Text>
             ) : null}
             {props.sidebar || showingRecent ? null : <DraftRows now={view.now} />}
-            {shares.requests.length && !showingRecent ? (
+            {requests.length ? (
               <View style={styles.shareHead} accessible accessibilityRole="header" accessibilityLabel={S.sharing.requests}>
                 <Icon name="users" size={16} color={colors.accent} />
                 <Text style={[styles.shareTitle, { color: colors.text }]}>{S.sharing.requests}</Text>
               </View>
             ) : null}
-            {shares.error ? <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text> : null}
-            {(showingRecent ? [] : shares.requests).map((r, i) => (
+            {!view.query.trim() && shares.error ? <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text> : null}
+            {requests.map((r, i) => (
               <ShareRequestRow
                 key={`${r.sourceId}/${r.item.id}`}
                 item={r.item}
                 sourceName={state.libs.length > 1 ? r.sourceName : undefined}
                 first={i === 0}
-                last={i === shares.requests.length - 1}
+                last={i === requests.length - 1}
                 onOpen={() => setShareOpen(r)}
               />
             ))}
@@ -235,7 +236,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
       <FilterSheet
         visible={sheet === "filter"}
         filter={state.filter}
-        libs={state.libs}
+        libs={state.allLibs}
         onChange={changeFilter}
         onClose={() => setSheet(null)}
       />

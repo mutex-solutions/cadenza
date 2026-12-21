@@ -1,17 +1,17 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
-import { host } from "./fixtures.ts";
+import { host, sent } from "./fixtures.ts";
 import { HostRow } from "./HostRow.tsx";
 
 describe("HostRow", () => {
-  it("renames, switches and removes a host", async () => {
+  it("renames, switches and removes a host after asking", async () => {
     const { services, f } = makeServices({
       "POST /api/v1/share-hosts/h1": () => ({ body: host() }),
       "DELETE /api/v1/share-hosts/h1": () => ({ body: {} }),
     });
     const changed = vi.fn();
-    renderWith(<HostRow host={host()} onChanged={changed} />, services);
+    renderWith(<HostRow host={host({ copies: [sent(), sent({ id: "sc2" }), sent({ id: "sc3" })] })} onChanged={changed} />, services);
     const name = screen.getByLabelText("Name of https://mutex.test");
     fireEvent.change(name, { target: { value: "Team" } });
     fireEvent.blur(name);
@@ -19,6 +19,15 @@ describe("HostRow", () => {
     fireEvent.click(screen.getByRole("switch", { name: /^Agents may publish to / }));
     await waitFor(() => expect(f.of("POST", "/api/v1/share-hosts/h1")[1]?.body).toEqual({ agents_may_publish: false }));
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    let ask = screen.getByRole("dialog", { name: "Remove Mutex?" });
+    expect(ask.textContent).toContain("The 3 copies already on Mutex stay until you remove them there.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(f.of("DELETE", "/api/v1/share-hosts/h1")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    ask = screen.getByRole("dialog", { name: "Remove Mutex?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/share-hosts/h1")).toHaveLength(1));
+    await waitFor(() => expect(changed).toHaveBeenCalled());
   });
 });

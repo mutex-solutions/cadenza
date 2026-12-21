@@ -22,6 +22,9 @@ func (s *Service) HostKeys(ctx context.Context, owner kernel.OwnerID) (HostKeyLi
 
 // AddHostKey makes a key for another server; the secret is shown once.
 func (s *Service) AddHostKey(ctx context.Context, owner kernel.OwnerID, label string) (HostKeyOutput, error) {
+	if err := s.requirePublic(); err != nil {
+		return HostKeyOutput{}, err
+	}
 	k, secret, err := sharingdomain.NewHostKey(owner, label, s.d.Clock.Now())
 	if err != nil {
 		return HostKeyOutput{}, err

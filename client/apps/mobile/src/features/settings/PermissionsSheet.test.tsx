@@ -17,6 +17,7 @@ describe("PermissionsSheet", () => {
       "access-requests": { requests: [] },
       library: { items: [{ id: "t1", title: "Plan" }], as_of: 0 },
       "grant-remove": undefined,
+      "grant-add": { grant },
     });
     const { Wrapper, shell } = shellOf([]);
     await render(
@@ -29,7 +30,12 @@ describe("PermissionsSheet", () => {
     const remove = await screen.findByRole("button", { name: /^Remove / });
     await fireEvent.press(remove);
     await waitFor(() => expect(call).toHaveBeenCalledWith("grant-remove", { params: { id: "g1" } }));
-    expect(shell.toast).toHaveBeenCalled();
     expect(screenReaderProblems()).toEqual([]);
+    // Undo is in the sheet, not in a toast hidden behind it.
+    expect(await screen.findByText("Removed. “Plan” follows the level again")).toBeTruthy();
+    expect(shell.toast).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Undo removing Plan" }));
+    await waitFor(() => expect(screen.queryByTestId("permission-removed")).toBeNull());
+    expect(call).toHaveBeenCalledWith("grant-add", { body: { artifact_id: "t1", scope: "machine", subject_id: "m1" } });
   });
 });

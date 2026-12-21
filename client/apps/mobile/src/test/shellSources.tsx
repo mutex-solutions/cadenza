@@ -41,7 +41,7 @@ export function shellOf(
   list: Source[],
   opts: { signedIn?: string[]; client?: Client; libs?: Partial<SourceLibrary>[]; hostedOffBy?: Source; over?: Partial<Shell> } = {},
 ) {
-  const libState = { ...EMPTY_LIBRARY, libs: opts.libs ?? [] };
+  const libState = { ...EMPTY_LIBRARY, libs: opts.libs ?? [], allLibs: opts.libs ?? [] };
   const conns = Object.fromEntries(
     list.map((s) => [s.id, { source: s, signedIn: (opts.signedIn ?? []).includes(s.id), client: opts.client, sync: {}, files: {} }]),
   );

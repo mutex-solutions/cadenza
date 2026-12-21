@@ -28,7 +28,7 @@ var Actions = map[string]Latency{
 	"machines":       ms(3, 5, 15),
 	"agent-threads":  ms(6, 10, 20),
 	"events":         ms(5, 10, 20),
-	"inbox":          ms(8, 15, 30),
+	"inbox":          ms(10, 15, 30), // each reply loads its question: 3–4.5 ms, twice that on slow runners
 	// Opening one thing.
 	"thread-view": ms(3, 6, 15),
 	"file-url":    ms(1, 3, 8),
@@ -50,8 +50,8 @@ var Actions = map[string]Latency{
 	"usage":    ms(5, 10, 20),
 	"accounts": ms(10, 20, 40),
 	// POST /api/v1/uploads signs the upload and records the grant: about 1.2 ms,
-	// so 1 ms leaves no room for CI noise.
-	"upload":        ms(2, 4, 10),
+	// 2.2 ms on the slowest runners (where every action takes about twice as long).
+	"upload":        ms(3, 4, 10),
 	"responses-ack": ms(1, 3, 8),
 	// Who can read what. An agent's reads pay for the permission check (one
 	// query for the whole list), so these stay as cheap as the reads above.

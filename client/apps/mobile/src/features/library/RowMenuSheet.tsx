@@ -2,6 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import { S } from "@cadenza/strings";
 import { isOwnArtifact, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
@@ -35,8 +36,12 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
     <Sheet visible={x !== null} title={x?.title || "Untitled"} onClose={props.onClose} testID="row-menu">
       {x ? (
         <CellGroup>
-          {!shared && props.actions.share && !rowHoldsOnlyAQuestion(x) ? (
-            <SheetItem icon="share" testID="row-share" label="Share" onPress={run(() => props.actions.share?.(x))} />
+          {!shared && props.actions.share ? (
+            rowHoldsOnlyAQuestion(x) ? (
+              <Cell title={S.menu.nothingToShare} />
+            ) : (
+              <SheetItem icon="share" testID="row-share" label="Share" onPress={run(() => props.actions.share?.(x))} />
+            )
           ) : null}
           {!shared ? <SheetItem icon="lock" label="Who can read this" onPress={run(() => props.actions.access(x))} /> : null}
           {!shared ? (
@@ -48,7 +53,13 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
             />
           ) : null}
           {!shared ? (
-            <SheetItem icon="globe" testID="row-copy-link" label={S.menu.copyLink} onPress={run(() => props.actions.copyLink(x))} />
+            <SheetItem
+              icon="globe"
+              testID="row-copy-link"
+              label={S.menu.copyLink}
+              hint={S.menu.copyLinkHint}
+              onPress={run(() => props.actions.copyLink(x))}
+            />
           ) : null}
           <SheetItem
             icon="copy"

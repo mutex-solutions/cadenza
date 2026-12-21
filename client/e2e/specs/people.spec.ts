@@ -24,6 +24,22 @@ guideCase("pl-notify", "Someone shares with you", ["library", "people"], async (
   await expect(app.crumbs).toContainText("Pricing page draft");
 });
 
+peopleTest("share request actions fit their labels on a phone", async ({ app, page }) => {
+  await app.gotoLibrary();
+  const accept = page.getByRole("button", { name: "Accept this time" });
+  await expect(accept).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [360, 411]) {
+    await page.setViewportSize({ width, height: 800 });
+    const lines = await accept.evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      return range.getClientRects().length;
+    });
+    expect(lines, `at ${width}`).toBe(1);
+  }
+});
+
 guideCase(
   "pl-consent",
   "Share request from someone new",

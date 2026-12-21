@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -42,6 +43,16 @@ func TestConnectBySourceCodeOverHTTP(t *testing.T) {
 	// A code works once.
 	if code, _ := w.host.call(t, "POST", "/api/v1/connections/approve", w.ana, spec.ConnectionCodeInput{Code: start.Code}, nil); code != 404 {
 		t.Fatalf("second approve: %d", code)
+	}
+}
+
+// A server can't connect to itself, by any of its addresses: no code is
+// shown, and nothing is left waiting.
+func TestConnectToItselfIsRefused(t *testing.T) {
+	w := newWorld(t)
+	code, body := w.host.call(t, "POST", "/api/v1/connections", w.ana, spec.ConnectionStartInput{URL: w.host.srv.URL}, nil)
+	if code != 400 || !strings.Contains(body.Message, "that's this server") {
+		t.Fatalf("connect to itself: %d %+v", code, body)
 	}
 }
 

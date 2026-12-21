@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import type { PostView, ReplyView } from "@cadenza/app-transport/api";
+import { versionTabs } from "@cadenza/app-state";
+import type { PostView, QuestionView, ReplyView } from "@cadenza/app-transport/api";
 import { useKeys } from "../../app/keys.tsx";
 import { inReadingPane } from "./keys.ts";
 import { PostCard } from "./post/PostCard.tsx";
@@ -56,7 +57,17 @@ export function ArtifactBody({
 }
 
 /** The version tabs, latest first; with many versions the strip scrolls and keeps the chosen one in view. */
-export function RoundTabs({ posts, round, onRound }: { posts: PostView[]; round: number; onRound: (i: number) => void }) {
+export function RoundTabs({
+  posts,
+  questions,
+  round,
+  onRound,
+}: {
+  posts: PostView[];
+  questions?: QuestionView[];
+  round: number;
+  onRound: (i: number) => void;
+}) {
   const tabs = useRef<HTMLDivElement>(null);
   useEffect(() => {
     tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -64,9 +75,9 @@ export function RoundTabs({ posts, round, onRound }: { posts: PostView[]; round:
   if (posts.length < 2) return null;
   return (
     <div className="cz-rounds" role="tablist" aria-label="Versions" ref={tabs}>
-      {posts.map((p, i) => (
-        <button key={p.id} type="button" role="tab" aria-selected={i === round} onClick={() => onRound(i)}>
-          {p.attachments.length === 1 && p.attachments[0]?.template === "decision" ? "? Question" : `Version ${p.seq}`}
+      {versionTabs(posts, questions).map((t, i) => (
+        <button key={t.id} type="button" role="tab" aria-selected={i === round} onClick={() => onRound(i)}>
+          {t.label}
         </button>
       ))}
     </div>

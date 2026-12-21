@@ -38,7 +38,7 @@ export function FilterSheet(props: {
             key={o.value}
             kind="radio"
             label={o.label}
-            hint={o.disabled ? "Signed out" : undefined}
+            hint={o.disabled ? (o.hint ? `${o.hint}, signed out` : "Signed out") : o.hint}
             disabled={o.disabled}
             checked={current === o.value}
             onPress={() => props.onChange(pick(f, "where", o.value))}

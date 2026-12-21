@@ -144,6 +144,7 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
         else void links.open(t);
       },
       onFiles: (files) => setUpload({ files }),
+      onShareProblem: (message) => toast(message),
       onNotification: (t) => {
         if (t.settings) {
           nav({ type: "reset", screen: { name: "settings" } });

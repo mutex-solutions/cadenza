@@ -65,7 +65,7 @@ func TestStopInvites(t *testing.T) {
 		t.Fatalf("stopped %v %v", stopped, err)
 	}
 	before := len(f.Mail.Sent)
-	if s := f.send(t, "stop@acme.dev"); s.State != sharingdomain.CopySent || len(f.Mail.Sent) != before {
+	if s := f.sendOf(t, f.publish(t, ""), "stop@acme.dev"); s.State != sharingdomain.CopySent || len(f.Mail.Sent) != before {
 		t.Fatalf("a stopped address got another invite: %+v", s)
 	}
 	_, err := f.Sharing.ClaimInvite(ctx, f.bao, token)

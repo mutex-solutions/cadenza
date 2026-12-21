@@ -63,7 +63,17 @@ func TestPublishHereMakesAPublicLinkOnThisServer(t *testing.T) {
 	f := setup(t)
 	h, err := f.Sharing.PublishHere(ctx, f.ana)
 	must(t, err)
-	if !h.Here || h.Name != "cadenza.test" {
+	if !h.Here {
+		t.Fatal("PublishHere did not identify this source")
+	}
+	list, err := f.Sharing.Hosts(ctx, f.ana)
+	must(t, err)
+	for _, host := range list.Hosts {
+		if host.Here != (host.ID == h.ID) {
+			t.Fatalf("wrong source for host %q: here = %t", host.Name, host.Here)
+		}
+	}
+	if h.Name != "cadenza.test" {
 		t.Fatalf("host %q, want it named after this server's address", h.Name)
 	}
 	c, err := f.Sharing.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID})

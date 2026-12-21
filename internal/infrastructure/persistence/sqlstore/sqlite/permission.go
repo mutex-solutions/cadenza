@@ -300,6 +300,20 @@ func (r *repo) UpdateRequest(ctx context.Context, x *permission.Request) error {
 	return nil
 }
 
+func (r *repo) ReopenRequest(ctx context.Context, x *permission.Request, was string) error {
+	n, err := r.q.ReopenAccessRequest(ctx, db.ReopenAccessRequestParams{OwnerID: string(x.Owner), ID: x.ID, Status: was})
+	if sqlstore.IsUniqueViolation(err) {
+		return kernel.Conflict("this session asked again since").WithFix("answer its newer request")
+	}
+	if err != nil {
+		return wrap(err, "reopen access request")
+	}
+	if n == 0 {
+		return kernel.Conflict("the request changed meanwhile").WithFix("reload the requests")
+	}
+	return nil
+}
+
 func (r *repo) OpenRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string) (*permission.Request, error) {
 	x, err := r.q.OpenAccessRequest(ctx, db.OpenAccessRequestParams{OwnerID: string(owner), SessionID: sessionID, ArtifactID: artifactID})
 	if err := notFound(err, "access request"); err != nil {
@@ -457,9 +471,9 @@ func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machi
 	return out, nil
 }
 
-// FileThreads is part of the library's store: the threads a file belongs to.
-func (r *repo) FileThreads(ctx context.Context, owner kernel.OwnerID, sha256 string) ([]library.Thread, error) {
-	xs, err := r.q.ThreadsWithFile(ctx, db.ThreadsWithFileParams{OwnerID: string(owner), Sha256: sha256})
+// FileThreads is part of the library's store: a page of the threads a file belongs to.
+func (r *repo) FileThreads(ctx context.Context, owner kernel.OwnerID, sha256, after string, limit int) ([]library.Thread, error) {
+	xs, err := r.q.ThreadsWithFile(ctx, db.ThreadsWithFileParams{OwnerID: string(owner), Sha256: sha256, After: after, RowLimit: int64(limit)})
 	if err != nil {
 		return nil, wrap(err, "find a file's threads")
 	}

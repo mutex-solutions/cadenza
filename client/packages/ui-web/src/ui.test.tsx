@@ -55,6 +55,26 @@ describe("Menu", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("on a phone, puts the sheet on <body> so a blurred sticky header can't pin it off screen", () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(max-width: 40rem)", addEventListener() {}, removeEventListener() {} }));
+    try {
+      render(
+        <header style={{ backdropFilter: "blur(8px)" }} data-testid="head">
+          <Demo onPick={() => {}} />
+        </header>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "More" }));
+      const menu = screen.getByRole("menu");
+      expect(screen.getByTestId("head").contains(menu)).toBe(false);
+      expect(menu.parentElement).toBe(document.body);
+      expect(document.activeElement).toBe(within(menu).getAllByRole("menuitem")[0]);
+      fireEvent.keyDown(menu, { key: "Escape" });
+      expect(screen.queryByRole("menu")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("closes on a click outside", () => {
     render(<Demo onPick={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "More" }));

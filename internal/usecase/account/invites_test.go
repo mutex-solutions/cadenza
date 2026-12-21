@@ -105,6 +105,25 @@ func TestInviteExpiresAndRevokes(t *testing.T) {
 
 // Each inviter sends a limited number a day, and an address that stopped
 // invites gets none again.
+// An address with an invite waiting gets no second one: Resend it instead.
+// Once it is revoked or runs out, it can be invited again.
+func TestInviteOncePerAddress(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	first, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "x@example.com"})
+	must(t, err)
+	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: " X@Example.com"})
+	wantKind(t, err, kernel.KindConflict, "a second invite to a pending address")
+	list, err := e.Accounts.Invites(ctx)
+	must(t, err)
+	if len(list.Invites) != 1 {
+		t.Fatalf("invites = %+v", list.Invites)
+	}
+	must(t, e.Accounts.RevokeInvite(ctx, owner, first.ID))
+	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "x@example.com"})
+	must(t, err)
+}
+
 func TestInviteLimitsAndStop(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Public(t)

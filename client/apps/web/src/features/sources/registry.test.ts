@@ -37,7 +37,8 @@ function servers(opts: { down?: Set<string>; needs?: Record<string, number> } = 
         }
         return json({ items: [], counts: { total: 3, needs_you: opts.needs?.[host] ?? 0, starred: 0, machines: [] } });
       case "/api/v1/version":
-        return json({ mode: "public", web_sources: false });
+        if (host === "web") return new Response("<html>a website</html>", { status: 200 });
+        return json({ api: 1, mode: "public", web_sources: false });
       case "/api/v1/events":
         return json({ events: [], last: 0 });
       default:
@@ -212,6 +213,16 @@ describe("SourceRegistry", () => {
     expect(r.add(A)).toEqual({ ok: false, error: "That source is already in your list." });
     expect(r.add(HOME)).toEqual({ ok: false, error: "That's this server." });
     expect(r.getState().sources.map((v) => [v.source.id, v.status])).toEqual([["a.example", "signed-out"]]);
+  });
+
+  it("asks an address whether it is a Cadenza server before adding it, so a typo never leaves the tab", async () => {
+    const { r } = registry(servers({ down: new Set(["https://hello"]) }));
+    r.setEnabled(true);
+    expect(await r.check("hello")).toBe("Can't reach hello. Check the address and that the server is running.");
+    expect(await r.check("web.example")).toBe("web.example isn't a Cadenza server.");
+    expect(await r.check(HOME)).toBe("That's this server.");
+    expect(await r.check(A)).toBeUndefined();
+    expect(r.getState().sources).toEqual([]);
   });
 
   it("signs in with PKCE through this app's callback page and keeps only the refresh token", async () => {

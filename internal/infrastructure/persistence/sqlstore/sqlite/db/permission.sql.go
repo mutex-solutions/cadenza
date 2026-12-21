@@ -957,6 +957,26 @@ func (q *Queries) PolicyRows(ctx context.Context, arg PolicyRowsParams) ([]Polic
 	return items, nil
 }
 
+const reopenAccessRequest = `-- name: ReopenAccessRequest :execrows
+UPDATE access_requests SET status = 'open', decided_at = NULL
+WHERE owner_id = ?1 AND id = ?2 AND status = ?3
+`
+
+type ReopenAccessRequestParams struct {
+	OwnerID string
+	ID      string
+	Status  string
+}
+
+// Undo puts an answered request back as it was, if nothing changed it since.
+func (q *Queries) ReopenAccessRequest(ctx context.Context, arg ReopenAccessRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, reopenAccessRequest, arg.OwnerID, arg.ID, arg.Status)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const replyGrantsFor = `-- name: ReplyGrantsFor :many
 SELECT g.id, g.owner_id, g.artifact_id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at, g.reply_id
 FROM reply_grants rg
@@ -1126,14 +1146,16 @@ func (q *Queries) SetLevel(ctx context.Context, arg SetLevelParams) error {
 const threadsWithFile = `-- name: ThreadsWithFile :many
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.author, t.unpublished
 FROM artifact_files f JOIN threads t ON t.id = f.thread_id AND t.owner_id = f.owner_id
-WHERE f.owner_id = ?1 AND f.sha256 = ?2
+WHERE f.owner_id = ?1 AND f.sha256 = ?2 AND f.thread_id > ?3
 ORDER BY f.thread_id
-LIMIT 100
+LIMIT CAST(?4 AS BIGINT)
 `
 
 type ThreadsWithFileParams struct {
-	OwnerID string
-	Sha256  string
+	OwnerID  string
+	Sha256   string
+	After    string
+	RowLimit int64
 }
 
 type ThreadsWithFileRow struct {
@@ -1145,9 +1167,15 @@ type ThreadsWithFileRow struct {
 	Unpublished bool
 }
 
-// The threads a stored file belongs to, as the permission check needs them.
+// The threads a stored file belongs to, as the permission check needs them:
+// a page of them after a thread id (” for the first page).
 func (q *Queries) ThreadsWithFile(ctx context.Context, arg ThreadsWithFileParams) ([]ThreadsWithFileRow, error) {
-	rows, err := q.db.QueryContext(ctx, threadsWithFile, arg.OwnerID, arg.Sha256)
+	rows, err := q.db.QueryContext(ctx, threadsWithFile,
+		arg.OwnerID,
+		arg.Sha256,
+		arg.After,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -123,6 +123,7 @@ A signed-in person: the web and phone apps.
 | `grant-remove` | `DELETE /api/v1/grants/{id}` | owner-only | Remove a permission; the artifact follows the level again for that agent. |  |  |
 | `access-requests` | `GET /api/v1/access-requests` | owner-only | Access requests waiting for an answer. |  | `AccessRequestList` |
 | `access-request-decide` | `POST /api/v1/access-requests/{id}/decide` | owner-only | Allow or deny an access request, optionally muting the session or machine. | `DecideInput` |  |
+| `access-request-undo` | `POST /api/v1/access-requests/{id}/undo` | owner-only | Undo your answer to an access request: its permission goes and it waits again. |  |  |
 | `mutes` | `GET /api/v1/mutes` | owner-only | Sessions and machines whose access requests are refused. |  | `MuteList` |
 | `mute-add` | `POST /api/v1/mutes` | owner-only | Refuse access requests from a session or a machine. Muting it twice is the same as once. | `MuteInput` | `Mute` |
 | `mute-remove` | `DELETE /api/v1/mutes/{id}` | owner-only | Take requests from a muted session or machine again. |  |  |

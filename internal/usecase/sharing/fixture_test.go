@@ -49,7 +49,13 @@ func (f *fixture) publish(t *testing.T, thread string) string {
 
 func (f *fixture) send(t *testing.T, to string) sharing.SentCopy {
 	t.Helper()
-	out, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: to})
+	return f.sendOf(t, f.artifact, to)
+}
+
+// sendOf sends one of Ana's artifacts: a person holds one copy of each.
+func (f *fixture) sendOf(t *testing.T, artifact, to string) sharing.SentCopy {
+	t.Helper()
+	out, err := f.Sharing.Send(ctx, f.ana, artifact, sharing.SendInput{To: to})
 	must(t, err)
 	return out
 }

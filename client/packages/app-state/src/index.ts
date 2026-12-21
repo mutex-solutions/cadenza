@@ -20,12 +20,13 @@ export type { Decision, Names, Rule } from "./artifact/access.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
 export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";
+export { versionTabs } from "./artifact/versions.ts";
 export type { Crumb } from "./artifact/heading.ts";
 export { prefixLine, wrapSelection } from "./artifact/markdown-edit.ts";
 export { markdownBlocks } from "./artifact/markdown-preview.ts";
 export type { MdBlock, Span } from "./artifact/markdown-preview.ts";
 export type { Edit } from "./artifact/markdown-edit.ts";
-export { uploadProblem, uploadTitle } from "./artifact/uploads.ts";
+export { cadenzaFile, uploadProblem, uploadTitle } from "./artifact/uploads.ts";
 export { ACCESS_LEVELS, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
 export {
   CLI_INSTALL,
@@ -103,6 +104,7 @@ export {
   renameSource,
   serializeSources,
   sourceForUrl,
+  sourceHint,
   sourceId,
 } from "./sources/sources.ts";
 export type { Source } from "./sources/sources.ts";
@@ -168,7 +170,7 @@ export {
 } from "./sharing/destinations.ts";
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
-export { copyWhere, looksLikeWarning, personLabel, publishRequestLine, sharedLine } from "./sharing/wording.ts";
+export { copyWhere, looksLikeWarning, personLabel, publishRequestLine, removeHostAsk, sharedLine } from "./sharing/wording.ts";
 export { shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
 export {
   SYNC_OFF,

@@ -76,14 +76,14 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
       {error ? <Text style={[reqStyle.small, { color: colors.danger }]}>{error}</Text> : null}
       {mute ? (
         <View style={reqStyle.actions}>
-          <CardButton label="Mute this session" onPress={() => decide("deny-mute-session")} busy={busy} />
-          <CardButton label={`Mute ${machine}`} onPress={() => decide("deny-mute-machine")} busy={busy} />
+          <CardButton grow label="Mute this session" onPress={() => decide("deny-mute-session")} busy={busy} />
+          <CardButton grow label={`Mute ${machine}`} onPress={() => decide("deny-mute-machine")} busy={busy} />
         </View>
       ) : (
         <>
           <View style={reqStyle.actions}>
-            <CardButton testID="deny" label="Don't allow" onPress={() => decide("deny")} disabled={busy} />
-            <CardButton testID="allow" label={`Allow on ${machine}`} primary onPress={() => decide("allow")} busy={busy} />
+            <CardButton grow testID="deny" label="Don't allow" onPress={() => decide("deny")} disabled={busy} />
+            <CardButton grow testID="allow" label={`Allow on ${machine}`} primary onPress={() => decide("allow")} busy={busy} />
           </View>
           <View style={styles.more}>
             {link("Only this session", () => void decide("allow-session"))}
@@ -98,7 +98,7 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
 const styles = StyleSheet.create({
   head: { fontFamily: MONO, fontSize: 13, fontWeight: "700" },
   why: { borderLeftWidth: 2, paddingLeft: 10, gap: 4 },
-  more: { flexDirection: "row", gap: 16, justifyContent: "center" },
+  more: { flexDirection: "row", flexWrap: "wrap", columnGap: 16, justifyContent: "center" },
   link: { minHeight: 44, justifyContent: "center" },
   linkText: { fontFamily: MONO, fontSize: 13 },
 });

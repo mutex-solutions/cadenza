@@ -128,7 +128,7 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
   const publishing = hosts.filter((h) => h.publishes);
   // On a Public source, links can live on the source itself: first, before any connected one.
   const hereHost = publishing.find((h) => sameServer(h, here.url));
-  if (here.mode === "public") add(hereHost?.id ?? "", hereName, hereAddress);
+  if (here.mode === "public") add(hereHost?.id ?? "", hereName, hereHost ? addressOf(hereHost.url) : hereAddress);
   for (const h of publishing) {
     if (sameServer(h, here.url)) continue;
     add(h.id, hostName(h, here), addressOf(h.url));
@@ -139,7 +139,7 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
     const h = hosts.find((x) => x.id === c.host_id);
     if (here.mode === "local" && h && sameServer(h, here.url)) continue;
     const url = h?.url ?? c.link ?? "";
-    rows.push(linkRow(c, hostName({ name: h?.name ?? c.host ?? "", url }, here) || "another source", addressOf(url)));
+    rows.push(linkRow(c, hostName(h ?? { name: c.host ?? "", url }, here) || "another source", addressOf(url)));
   }
   const none = rows.length === 1;
   const lead = "Make public links";

@@ -36,7 +36,8 @@ describe("strings", () => {
 
   it("keeps one vocabulary for signing in, sharing links and asking for changes", () => {
     expect(S.account.signIn).toBe("Sign in");
-    expect(S.menu.copyLink).toBe("Copy link (only you can open it)");
+    expect(S.menu.copyLink).toBe("Copy link");
+    expect(S.menu.copyLinkHint).toBe("Only you can open it");
     expect(S.artifact.askForChanges).toBe("Ask for changes");
     expect(S.artifact.askedForChanges).toBe("Asked for changes");
     expect(S.notifications.pushUnavailableIos).not.toMatch(/docs\//);

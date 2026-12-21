@@ -1,9 +1,11 @@
-import type { SourceLibrary, Where } from "@cadenza/app-state";
+import { sourceHint, type SourceLibrary, type Where } from "@cadenza/app-state";
 
 /** One choice under Where in the Filter sheet. */
 export interface WhereOption {
   value: string;
   label: string;
+  /** The address, when two sources share a name. */
+  hint?: string;
   /** A signed-out source can't be picked. */
   disabled?: boolean;
 }
@@ -18,8 +20,10 @@ export function whereValue(w: Where | null): string {
 export function whereOptions(libs: SourceLibrary[]): WhereOption[] {
   const out: WhereOption[] = [{ value: "all", label: "All" }];
   const many = libs.length > 1;
+  const all = libs.map((l) => l.source);
   for (const lib of libs) {
-    if (many) out.push({ value: `src:${lib.source.id}`, label: lib.source.name, disabled: !lib.signedIn });
+    const hint = sourceHint(all, lib.source);
+    if (many) out.push({ value: `src:${lib.source.id}`, label: lib.source.name, ...(hint ? { hint } : {}), disabled: !lib.signedIn });
     if (!lib.signedIn) continue;
     for (const m of lib.machines) out.push({ value: `m:${lib.source.id}:${m.id}`, label: m.name });
   }

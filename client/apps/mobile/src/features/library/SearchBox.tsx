@@ -38,7 +38,7 @@ export function SearchBox(props: {
             testID="search"
             value={props.value}
             onChangeText={props.onChange}
-            placeholder={S.library.search}
+            placeholder={S.library.searchHint}
             placeholderTextColor={colors.muted}
             accessibilityLabel={S.library.search}
             autoCapitalize="none"

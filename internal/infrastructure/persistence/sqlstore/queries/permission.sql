@@ -123,6 +123,11 @@ SELECT * FROM access_requests WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.
 UPDATE access_requests SET status = sqlc.arg(status), decided_at = sqlc.narg(decided_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 
+-- name: ReopenAccessRequest :execrows
+-- Undo puts an answered request back as it was, if nothing changed it since.
+UPDATE access_requests SET status = 'open', decided_at = NULL
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = sqlc.arg(status);
+
 -- name: OpenAccessRequest :one
 SELECT * FROM access_requests
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'open';
@@ -167,12 +172,13 @@ INSERT INTO artifact_files (owner_id, sha256, thread_id) VALUES (sqlc.arg(owner_
 ON CONFLICT (owner_id, sha256, thread_id) DO NOTHING;
 
 -- name: ThreadsWithFile :many
--- The threads a stored file belongs to, as the permission check needs them.
+-- The threads a stored file belongs to, as the permission check needs them:
+-- a page of them after a thread id ('' for the first page).
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.author, t.unpublished
 FROM artifact_files f JOIN threads t ON t.id = f.thread_id AND t.owner_id = f.owner_id
-WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256)
+WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256) AND f.thread_id > sqlc.arg(after)
 ORDER BY f.thread_id
-LIMIT 100;
+LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: SessionGrants :many
 SELECT id, artifact_id FROM grants

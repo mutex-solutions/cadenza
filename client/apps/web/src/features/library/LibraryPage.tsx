@@ -49,9 +49,11 @@ export default function LibraryPage() {
           <RecentList compact={false} q={state.filters.q} />
         ) : (
           <>
-            <Suspense fallback={null}>
-              <ShareRequests />
-            </Suspense>
+            {!state.filters.q.trim() && (
+              <Suspense fallback={null}>
+                <ShareRequests />
+              </Suspense>
+            )}
             <ResultLine state={state} />
             <NewPill items={state.items} />
             <LazyWelcome empty={state.ready && (state.counts?.total ?? state.items.length) === 0} />

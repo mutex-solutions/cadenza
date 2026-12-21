@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { DeviceRegistration, DeviceRegistrations } from "../../lib/pushRegistration";
-import { disableNotifications, pushAvailable } from "../../native/notifications";
+import { disableNotifications, enableNotifications, pushAvailable } from "../../native/notifications";
 import { fakeClient } from "../../test/source";
 import { InSourceWithDevices, memDeviceIds } from "../../test/shellSources";
 import { NotificationsSection } from "./NotificationsSection";
@@ -27,6 +27,26 @@ const answers = (devices: unknown[]) => ({
 });
 
 describe("NotificationsSection", () => {
+  it("shows an unavailable build instead of Firebase setup instructions, keeping the log", async () => {
+    const { client } = fakeClient(answers([]));
+    jest
+      .mocked(enableNotifications)
+      .mockRejectedValueOnce(
+        new Error("Unable to get Firebase Messaging instance. Did you configure `googleServicesFile` path in app config?"),
+      );
+    await render(
+      <InSourceWithDevices client={client} devices={memDeviceIds()}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    await fireEvent.press(await screen.findByRole("switch"));
+    expect(screen.getByText("Notifications are unavailable in this build.")).toBeTruthy();
+    expect(screen.queryByText(/Firebase/)).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByTestId("notify-test")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Delivery log/ })).toBeTruthy();
+  });
+
   it("says it's off, and turns it on", async () => {
     // The server lists the phone once it has registered.
     const server: unknown[] = [];

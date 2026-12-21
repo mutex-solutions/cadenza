@@ -67,7 +67,7 @@ describe("FoundOnNetwork", () => {
 
     expect(screen.getByRole("header", { name: "Found on this network" })).toBeTruthy();
     expect(screen.queryByText("Looking for servers on your network…")).toBeNull();
-    expect(screen.getByText("Home server")).toBeTruthy();
+    expect(screen.getByText("Home server").parent).toHaveStyle({ flexWrap: "wrap" });
     expect(screen.getByText("Local")).toBeTruthy();
     expect(screen.getByText(WORK.url)).toBeTruthy();
     expect(screen.getByText("Public")).toBeTruthy();

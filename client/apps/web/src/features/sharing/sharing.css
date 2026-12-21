@@ -70,7 +70,7 @@
 }
 @media (max-width: 40rem) {
   .share-acts > .btn {
-    flex: 1 1 8rem;
+    flex: 1 1 auto;
   }
   .share-block {
     margin-left: 0;

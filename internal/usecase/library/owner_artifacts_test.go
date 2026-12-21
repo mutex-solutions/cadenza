@@ -2,6 +2,7 @@ package library_test
 
 import (
 	"fmt"
+	"sort"
 	"testing"
 	"time"
 
@@ -259,6 +260,33 @@ func TestDroppedFilesCloseWithTheVersion(t *testing.T) {
 }
 
 // Drafts are capped per owner, and the list holds every one of them.
+// The file check reads all of a file's threads, not a first page: the owner
+// uploading one file to many artifacts must not hide the one an agent reads.
+func TestFileInManyArtifactsStaysLinkable(t *testing.T) {
+	f := setup(t)
+	f.setLevel(t, permissiondomain.LevelEverything)
+	var ids []string
+	for i := range 101 {
+		ids = append(ids, f.upload(t, fmt.Sprintf("Mockups %d", i), "same file").ArtifactID)
+	}
+	sort.Strings(ids)
+	for _, id := range ids[:len(ids)-1] {
+		if err := f.Library.SetPublished(ctx, f.owner, id, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sha := f.Upload("mockup.pdf", media.TypePDF, []byte("same file")).SHA256
+	if _, err := f.Library.AgentFileURL(ctx, f.a, sha); err != nil {
+		t.Fatalf("the one published artifact, past the first 100, still links its file: %v", err)
+	}
+	if err := f.Library.SetPublished(ctx, f.owner, ids[len(ids)-1], false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Library.AgentFileURL(ctx, f.a, sha); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("with every artifact taken back, the file is not found: %v", err)
+	}
+}
+
 func TestDraftCap(t *testing.T) {
 	f := setup(t)
 	c := f.canvas(t, "Plan", "Ship")
