@@ -25,9 +25,9 @@ async function prompt(ask: () => Promise<unknown>, refused: string, taken = refu
   } catch (e) {
     // The browser's own text for these is a sentence of specification with a link in it.
     const name = (e as { name?: string } | null)?.name;
-    if (name === "NotAllowedError" || name === "AbortError") throw new Error(refused);
-    if (name === "InvalidStateError") throw new Error(taken);
-    if (name === "SecurityError") throw new Error("Passkeys don't work at this address. Sign in another way.");
+    if (name === "NotAllowedError" || name === "AbortError") throw new Error(refused, { cause: e });
+    if (name === "InvalidStateError") throw new Error(taken, { cause: e });
+    if (name === "SecurityError") throw new Error("Passkeys don't work at this address. Sign in another way.", { cause: e });
     throw e;
   }
 }
