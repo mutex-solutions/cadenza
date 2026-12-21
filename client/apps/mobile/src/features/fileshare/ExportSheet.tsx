@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Share, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import type { ExportFileOutput } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
+import { shareFileFromUrl } from "../../native/shareFile";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
@@ -41,7 +42,7 @@ export function ExportSheet(props: { id: string | null; title: string; onClose: 
     try {
       const made = out ?? (await client.call("artifact-export", { params: { id: props.id }, body: {} }));
       setOut(made);
-      await Share.share({ url: made.url, title: cadenzaFileName(props.title), message: made.url });
+      await shareFileFromUrl(made.url, cadenzaFileName(props.title));
     } catch (e) {
       setError(errorText(e));
     } finally {
