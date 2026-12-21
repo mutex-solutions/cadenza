@@ -25,14 +25,22 @@ const (
 // P99Limit returns an action's p99 budget on engine, false when it has none.
 type P99Limit func(engine, action string) (time.Duration, bool)
 
+// judge is how a step's latency is judged: every action with at least
+// minSamples answers must have its p99 within its limit.
+type judge struct {
+	limit      func(action string) (time.Duration, bool)
+	minSamples int
+}
+
 // loadTest finds the highest sustained rate, then holds twice that rate and
 // checks the server recovers at half of it.
 func loadTest(ctx context.Context, w *World, engine string, actions []Action, o Options) *result.Load {
 	m := mix(actions)
 	out := &result.Load{ExpectedRPS: ExpectedRPS(m)}
+	j := judge{minSamples: o.MinSamplesP99, limit: func(action string) (time.Duration, bool) { return o.P99Limit(engine, action) }}
 	step := func(rate float64, d time.Duration) result.Step {
 		time.Sleep(o.StepPause)
-		s := holdRate(ctx, w, engine, m, rate, d, o)
+		s := holdRate(ctx, w, m, rate, d, j)
 		o.logf("  load %.0f rps: achieved %.0f, p99 %.1f ms, errors %d, dropped %d, worst %s (%.2f× budget)%s",
 			rate, s.AchievedRPS, s.P99Ms, s.Errors, s.Dropped, s.Worst, s.WorstRatio, stallNote(s.Stalls))
 		return s
@@ -80,7 +88,7 @@ func graceful(s result.Step, sustained float64) bool {
 }
 
 // holdRate offers rate requests per second for d and judges the step.
-func holdRate(ctx context.Context, w *World, engine string, m []Action, rate float64, d time.Duration, o Options) result.Step {
+func holdRate(ctx context.Context, w *World, m []Action, rate float64, d time.Duration, j judge) result.Step {
 	l := newOpenLoop(w, m)
 	watch := watchStalls()
 	sent, elapsed := l.run(ctx, rate, d)
@@ -89,8 +97,8 @@ func holdRate(ctx context.Context, w *World, engine string, m []Action, rate flo
 	s := result.Step{OfferedRPS: rate, AchievedRPS: float64(done-errs-dropped) / elapsed.Seconds(), Requests: sent,
 		Errors: errs, Dropped: dropped, P99Ms: all.P99, Stalls: watch.done(l, all.Max)}
 	for name, sm := range per {
-		budget, ok := o.P99Limit(engine, name)
-		if !ok || sm.N < o.MinSamplesP99 {
+		budget, ok := j.limit(name)
+		if !ok || sm.N < j.minSamples {
 			continue
 		}
 		if ratio := sm.P99 / (float64(budget) / float64(time.Millisecond)); ratio > s.WorstRatio {
