@@ -15,13 +15,22 @@ lacks() { if grep -qF -- "$2" "$1"; then fail "$1 has: $2"; fi; }
 arch=$(uname -m)
 case "$arch" in x86_64|amd64) arch=amd64 ;; *) arch=arm64 ;; esac
 
-# The fake release: an archive holding a stand-in binary, and its checksum.
+# The fake release: archives holding stand-in binaries, and their checksums.
+# The stand-in cadenza CLI records how it was run and fails login when
+# FAKE_LOGIN=fail.
 rel="$t/release"
 mkdir -p "$rel/pkg" "$t/fakebin"
 printf '#!/bin/sh\necho cadenza-server test\n' >"$rel/pkg/cadenza-server"
-chmod +x "$rel/pkg/cadenza-server"
+cat >"$rel/pkg/cadenza" <<EOF
+#!/bin/sh
+echo "\$*" >>"$t/cadenza.log"
+[ "\$1" = login ] && [ "\${FAKE_LOGIN:-}" = fail ] && exit 1
+exit 0
+EOF
+chmod +x "$rel/pkg/cadenza-server" "$rel/pkg/cadenza"
 tar -czf "$rel/cadenza-server_linux_$arch.tar.gz" -C "$rel/pkg" cadenza-server
-(cd "$rel" && sha256sum "cadenza-server_linux_$arch.tar.gz" >checksums.txt)
+tar -czf "$rel/cadenza_linux_$arch.tar.gz" -C "$rel/pkg" cadenza
+(cd "$rel" && sha256sum "cadenza-server_linux_$arch.tar.gz" "cadenza_linux_$arch.tar.gz" >checksums.txt)
 
 # A systemctl that records what it was asked.
 cat >"$t/fakebin/systemctl" <<EOF
@@ -35,7 +44,7 @@ mkdir -p "$home"
 run() {
   env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" \
     CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$rel" CADENZA_INSTALL_DIR="$t/bin" \
-    ${S3_KEYS:+CADENZA_S3_ACCESS_KEY=ak CADENZA_S3_SECRET_KEY=s3-secret-42} \
+    ${S3_KEYS:+CADENZA_S3_ACCESS_KEY=ak CADENZA_S3_SECRET_KEY=s3-secret-42} ${FAKE_LOGIN:+FAKE_LOGIN=$FAKE_LOGIN} \
     sh "$root/install-server.sh" "$@" </dev/null >"$t/out" 2>&1
 }
 envf="$home/.config/cadenza-server/env"
@@ -78,16 +87,37 @@ has "$t/out" "checksum mismatch"
 cp "$t/sums" "$rel/checksums.txt"
 
 # 6. The systemd user service reads the env file; the address is shown.
-mkdir -p "$home/.local/share/cadenza-server"
-echo '{"port": 24411}' >"$home/.local/share/cadenza-server/server.json"
-run --yes --service --db sqlite --storage disk || { cat "$t/out"; fail "service install"; }
+data="$home/.local/share/cadenza-server"
+mkdir -p "$data"
+echo '{"port": 24411}' >"$data/server.json"
+echo 'cz_ck_test' >"$data/console.key"
+run --yes --service --no-cli --db sqlite --storage disk || { cat "$t/out"; fail "service install"; }
 unit="$home/.config/systemd/user/cadenza-server.service"
 has "$unit" "EnvironmentFile=$envf"
 has "$unit" "ExecStart=\"$t/bin/cadenza-server\" serve"
 has "$t/systemctl.log" "--user restart cadenza-server.service"
 has "$t/out" "http://localhost:24411"
+[ ! -e "$t/bin/cadenza" ] || fail "--no-cli installed the CLI"
+[ ! -e "$t/cadenza.log" ] || fail "--no-cli ran the CLI"
 
-# 7. Uninstall keeps settings and data; --purge deletes them.
+# 7. With --yes the CLI is installed, paired with the console key over
+# localhost, and cadenza setup runs.
+run --yes --service || { cat "$t/out"; fail "install with the CLI"; }
+[ -x "$t/bin/cadenza" ] || fail "the CLI was not installed"
+has "$t/cadenza.log" "login http://localhost:24411 --console-key $data/console.key"
+has "$t/cadenza.log" "setup"
+has "$t/out" "Paired: agents on this computer can use this server now."
+lacks "$t/out" "cz_ck_test"
+
+# 8. A failed pairing doesn't fail the install: it says how to pair later,
+# and setup doesn't run. A CLI already installed is used, not downloaded.
+rm -f "$t/cadenza.log"
+FAKE_LOGIN=fail run --yes --service || { cat "$t/out"; fail "install with a failing login"; }
+has "$t/out" "cadenza login http://localhost:24411 --console-key \"$data/console.key\""
+lacks "$t/cadenza.log" "setup"
+lacks "$t/out" "Downloading cadenza v9.9.9"
+
+# 9. Uninstall keeps settings and data; --purge deletes them.
 run --uninstall || fail "uninstall"
 [ ! -e "$t/bin/cadenza-server" ] || fail "binary not removed"
 [ ! -e "$unit" ] || fail "unit not removed"
