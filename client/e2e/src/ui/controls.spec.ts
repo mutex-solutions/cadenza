@@ -87,3 +87,18 @@ test("invalid form entries produce feedback without failed network requests", as
   }
   expect(errors).toEqual([]);
 });
+
+// Text that inherits its colour must not lag behind a new mode: it would sit dark on dark for a moment, or for good.
+test("with reduced motion, a new colour mode reaches inherited text at once", async ({ page, world }) => {
+  const { url, token } = world;
+  await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+  await page.goto(`${url}/admin/signin`);
+  await page.locator("h1.adm-title").waitFor();
+  const [light, dark] = await page.locator("h1.adm-title").evaluate((title) => {
+    const before = getComputedStyle(title).color;
+    document.documentElement.setAttribute("data-mode", "dark");
+    return [before, getComputedStyle(title).color];
+  });
+  expect(dark).not.toBe(light);
+});

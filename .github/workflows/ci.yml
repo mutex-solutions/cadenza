@@ -459,7 +459,9 @@ jobs:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       # Layers come from the Actions cache (the web and module stages are
-      # reused when their inputs are unchanged); only main writes it.
+      # reused when their inputs are unchanged); only main writes it. A
+      # failed write never fails the job: two pushes to main writing the same
+      # cache at once lose a layer ("error writing layer blob: not_found").
       - name: Build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
@@ -467,7 +469,7 @@ jobs:
           load: true
           tags: cadenza:ci
           cache-from: type=gha,scope=server-image
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=server-image' || '' }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=server-image,ignore-error=true' || '' }}
       - name: Start with an empty volume and check it answers
         run: |
           docker run -d --name cadenza -p 8080:8080 -v cadenza-data:/data cadenza:ci
@@ -502,7 +504,7 @@ jobs:
           load: true
           tags: cadenza-web:ci
           cache-from: type=gha,scope=web-image
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=web-image' || '' }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=web-image,ignore-error=true' || '' }}
       - name: Start it and check what it serves
         run: sh scripts/check-web-image.sh cadenza-web:ci
 
