@@ -14,6 +14,7 @@ import { AccessCard } from "./AccessCard";
 import { PublishCard } from "./PublishCard";
 import { ArtifactBar } from "./ArtifactBar";
 import { CommentSheet, type CommentTarget } from "./CommentSheet";
+import { AnsweredCard } from "./AnsweredCard";
 import { AskCard } from "./AskCard";
 import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
 import { RoundTabs } from "./RoundTabs";
@@ -139,6 +140,9 @@ export function ArtifactScreen(props: {
             {error || req.error ? <Text style={[styles.note, { color: colors.danger }]}>{error || req.error}</Text> : null}
             {open.map((q) => (
               <AskCard key={q.id} q={q} agent={t.agent} latestPostId={latest?.id} onDone={() => void refresh()} />
+            ))}
+            {cards?.answered.map((c) => (
+              <AnsweredCard key={c.reply.id} card={c} agent={t.agent} onDone={() => void refresh()} />
             ))}
             {elsewhere.map((q) => {
               const p = all.find((x) => x.id === q.post_id);
