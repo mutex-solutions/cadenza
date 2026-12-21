@@ -75,7 +75,8 @@ export function ConnectBrowser({ onDone }: { onDone: () => void }) {
           Waiting for approval…
         </p>
         <p className="msg">
-          Or on the server: <span className="mono">cadenza-server device approve {req.code}</span>
+          Or on the server's computer, as the account that runs it: <span className="mono">cadenza-server device approve {req.code}</span>{" "}
+          (Docker: run it inside the container).
         </p>
         <Button
           block
@@ -90,7 +91,7 @@ export function ConnectBrowser({ onDone }: { onDone: () => void }) {
     );
   return (
     <>
-      <p className="msg">This server signs in only the computer it runs on. Connect this browser with a code instead.</p>
+      <p className="msg">Connect this browser with a code, approved on a device that's already signed in.</p>
       <Button variant="pri" block icon={<Icon name="link" size={18} />} busy={start.busy} onClick={() => void start.run()}>
         Connect this browser
       </Button>

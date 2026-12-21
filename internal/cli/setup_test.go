@@ -295,7 +295,8 @@ func TestHelpColumnsLineUp(t *testing.T) {
 	m := newMachine(t)
 	out, _, _ := m.run("1.2.3", "help")
 	col := -1
-	for _, line := range strings.Split(out, "\n") {
+	_, usage, _ := strings.Cut(out, "\nUsage:\n")
+	for _, line := range strings.Split(usage, "\n") {
 		if !strings.HasPrefix(line, "  cadenza ") {
 			continue
 		}

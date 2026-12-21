@@ -39,6 +39,31 @@ describe("Settings → Machines", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("opened by hand, shows the install line and the login command for this server, each with Copy", async () => {
+    const { services } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/version": () => ({
+          body: {
+            server: "1",
+            api: 1,
+            min_cli_version: "1",
+            setup_needed: false,
+            mode: "local",
+            addresses: [{ kind: "lan", url: "http://192.168.1.20:24817" }],
+          },
+        }),
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Pair a CLI" }));
+    const dialog = screen.getByRole("dialog", { name: "Pair a CLI" });
+    expect(within(dialog).getByText(/install\.sh \| sh$/)).toBeTruthy();
+    expect(within(dialog).getByText(`cadenza login ${location.origin}`)).toBeTruthy();
+    expect(await within(dialog).findByText("cadenza login http://192.168.1.20:24817")).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Copy cadenza login http://192.168.1.20:24817" })).toBeTruthy();
+    expect(within(dialog).getByText("Enter the code and the computer name the CLI shows.")).toBeTruthy();
+  });
+
   it("opens Pair a CLI filled in from the link cadenza login prints, then clears the link", async () => {
     history.replaceState(null, "", "/settings/clients?pair=9a9-qfp&name=dev-laptop");
     const { services, f } = makeServices(
@@ -65,7 +90,7 @@ describe("Settings → Machines", () => {
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     expect((within(dialog).getByLabelText("Code") as HTMLInputElement).value).toBe("");
-    expect(within(dialog).getByText(/On your computer, run/)).toBeTruthy();
+    expect(within(dialog).getByText(/Enter the code and the computer name the CLI shows/)).toBeTruthy();
     history.replaceState(null, "", "/");
   });
 

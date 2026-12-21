@@ -16,7 +16,8 @@ describe("ConnectSourceForm", () => {
     renderWith(<ConnectSourceForm onConnected={connected} pollMs={5} />, services);
     fireEvent.click(screen.getByRole("button", { name: /Connect Cadenza Hosted/ }));
     expect(await screen.findByText("KQ7-4XM")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open the source to confirm" }).getAttribute("href")).toBe(pending.confirm_url);
+    expect(screen.getByText(/on Cadenza Hosted, signed in/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open Cadenza Hosted to confirm" }).getAttribute("href")).toBe(pending.confirm_url);
     expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: "https://cadenza.mutex.solutions" });
     await waitFor(() => expect(connected).toHaveBeenCalled());
     expect(screen.getByText(/Connected/)).toBeTruthy();
@@ -31,6 +32,43 @@ describe("ConnectSourceForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Get a code" }));
     expect(await screen.findByText("KQ7-4XM")).toBeTruthy();
     expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: "https://share.acme.test" });
+  });
+
+  it("checks again after a failed check, so a confirmed code still connects", async () => {
+    let polls = 0;
+    const { services } = makeServices({
+      "POST /api/v1/connections": () => ({ body: pending }),
+      "GET /api/v1/connections/cs_1": () =>
+        ++polls === 1
+          ? { status: 503, body: { error: { kind: "unavailable", message: "Busy" } } }
+          : { body: { ...pending, status: "connected" } },
+    });
+    const connected = vi.fn();
+    renderWith(<ConnectSourceForm onConnected={connected} pollMs={5} />, services);
+    fireEvent.click(screen.getByRole("button", { name: /Connect Cadenza Hosted/ }));
+    await waitFor(() => expect(connected).toHaveBeenCalled());
+    expect(polls).toBe(2);
+  });
+
+  it("offers Check again while a check fails", async () => {
+    const { services, f } = makeServices({
+      "POST /api/v1/connections": () => ({ body: pending }),
+      "GET /api/v1/connections/cs_1": () => ({ status: 503, body: { error: { kind: "unavailable", message: "Busy" } } }),
+    });
+    renderWith(<ConnectSourceForm onConnected={() => {}} pollMs={5} />, services);
+    fireEvent.click(screen.getByRole("button", { name: /Connect Cadenza Hosted/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(f.of("GET", "/api/v1/connections/cs_1").length).toBeGreaterThan(1));
+  });
+
+  it("starts connecting Cadenza Hosted at once when the Welcome sent you here", async () => {
+    history.replaceState(null, "", "/settings/sharing?connect=hosted");
+    const { services, f } = makeServices({ "POST /api/v1/connections": () => ({ body: pending }) });
+    renderWith(<ConnectSourceForm onConnected={() => {}} pollMs={60_000} />, services);
+    expect(await screen.findByText("KQ7-4XM")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/connections")).toHaveLength(1);
+    expect(location.search).toBe("");
+    history.replaceState(null, "", "/");
   });
 
   it("says when the code expired", async () => {

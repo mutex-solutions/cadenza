@@ -48,7 +48,7 @@ func TestDiscoveryInBannerAndAddresses(t *testing.T) {
 		}
 		addrs, d := c.Addresses()
 		var banner bytes.Buffer
-		startupBanner(&banner, c, "")
+		PrintAddresses(&banner, c, "", true)
 		text := banner.String()
 		if strings.Contains(text, "\x1b") || d.On != (tc.reason == "") || !strings.Contains(d.Reason, tc.reason) {
 			t.Fatalf("%+v: discovery = %+v, banner: %q", tc, d, text)

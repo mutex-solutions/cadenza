@@ -37,7 +37,7 @@ describe("ConnectDest", () => {
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("connection-start", { body: { url: "https://cadenza.mutex.solutions" } }),
     );
-    expect(await screen.findByText("Connected. Public copies can now go there.")).toBeTruthy();
+    expect(await screen.findByText("Connected. Public links from this source can now go to Cadenza Hosted.")).toBeTruthy();
     expect(s.onConnected).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByText("Done"));
     expect(screen.getByRole("button", { name: NAME })).toBeTruthy();
@@ -71,10 +71,27 @@ describe("ConnectDest", () => {
     const s = setup(HOSTED, "denied");
     await renderInApp(s.ui, s);
     await fireEvent.press(screen.getByRole("button", { name: NAME }));
-    expect(await screen.findByText("The source refused the connection.")).toBeTruthy();
+    expect(await screen.findByText("Cadenza Hosted refused the connection.")).toBeTruthy();
     expect(s.onConnected).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByText("Try again"));
     expect(screen.getByRole("button", { name: NAME })).toBeTruthy();
+  });
+
+  it("checks again after a failed check, and the code still connects", async () => {
+    let calls = 0;
+    const client = fakeClient({
+      "connection-start": () => PENDING,
+      "connection-status": () => {
+        calls++;
+        if (calls === 1) throw new Error("Cadenza is unreachable");
+        return { ...PENDING, status: "connected" };
+      },
+    });
+    const onConnected = jest.fn();
+    await renderInApp(<ConnectDest row={HOSTED} onConnected={onConnected} pollMs={5} />, { client });
+    await fireEvent.press(screen.getByRole("button", { name: NAME }));
+    await waitFor(() => expect(onConnected).toHaveBeenCalledTimes(1));
+    expect(calls).toBe(2);
   });
 
   it("says why when it can't start", async () => {

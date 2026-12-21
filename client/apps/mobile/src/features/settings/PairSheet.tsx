@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { StyleSheet } from "react-native";
-import { codeComplete, normalizeCode } from "@cadenza/app-state";
+import { StyleSheet, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
+import { CLI_INSTALL, codeComplete, loginCommands, normalizeCode } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -13,7 +14,7 @@ import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 import { Text } from "../../ui/Text";
 
-/** Pair a machine: run `cadenza login` on it and enter the code it shows. */
+/** Pair a CLI: the install line and `cadenza login` with this source's address, then the code it shows. */
 export function PairSheet(props: { visible: boolean; onClose: () => void; onPaired?: () => void; chooseSource?: boolean }) {
   const { colors } = useTheme();
   const app = useApp();
@@ -21,6 +22,9 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
   const targets = props.chooseSource ? (sources.list ?? []).filter((s) => sources.conns[s.id]?.signedIn) : [];
   const [to, setTo] = useState(app.sourceId);
   const client = (targets.length > 1 && sources.conns[to]?.client) || app.client;
+  const url = (targets.length > 1 && targets.find((s) => s.id === to)?.url) || app.serverUrl;
+  const login = loginCommands(url)[0]?.command ?? "cadenza login <address>";
+  const copy = (text: string) => void Clipboard.setStringAsync(text).then(() => toast("Copied"));
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -50,9 +54,20 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
 
   return (
     <Sheet visible={props.visible} title="Pair a CLI" onClose={props.onClose} testID="pair-sheet">
-      <Text style={[styles.hint, { color: colors.text2 }]}>
-        On the machine, run <Text style={styles.mono}>cadenza login</Text>. Enter the code it shows.
-      </Text>
+      <Text style={[styles.hint, { color: colors.text2 }]}>On the computer where your agents work, install the CLI if needed:</Text>
+      <View style={styles.line}>
+        <Text style={[styles.mono, styles.cmd, { color: colors.text }]} selectable>
+          {CLI_INSTALL.unix}
+        </Text>
+        <Button title="Copy" onPress={() => copy(CLI_INSTALL.unix)} testID="pair-copy-install" />
+      </View>
+      <Text style={[styles.hint, { color: colors.text2 }]}>Then run this and enter the code it shows:</Text>
+      <View style={styles.line}>
+        <Text style={[styles.mono, styles.cmd, { color: colors.text }]} selectable testID="pair-login">
+          {login}
+        </Text>
+        <Button title="Copy" onPress={() => copy(login)} testID="pair-copy-login" />
+      </View>
       {targets.length > 1 ? (
         <>
           <SectionLabel inSheet>Pair with</SectionLabel>
@@ -89,4 +104,6 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
 const styles = StyleSheet.create({
   hint: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
   mono: { fontFamily: MONO, fontWeight: "600" },
+  line: { flexDirection: "row", alignItems: "center", gap: 8 },
+  cmd: { flex: 1, fontSize: 13 },
 });

@@ -3,6 +3,7 @@ import { codeComplete, pairFromLink, type SettingsStore } from "@cadenza/app-sta
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { Dialog } from "./Dialog.tsx";
 import { DiscoverPairings } from "./DiscoverPairings.tsx";
+import { LoginSteps } from "./LoginSteps.tsx";
 import type { Say } from "./Notice.tsx";
 
 /**
@@ -25,6 +26,7 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
   };
   return (
     <Dialog title="Pair a CLI" onClose={onClose}>
+      {!fromLink.code && <LoginSteps />}
       <DiscoverPairings store={store} busy={pair.busy} onApprove={(c, n) => void pair.run(c, n)} />
       <form onSubmit={submit} className="set-form">
         <p className="set-hint">
@@ -34,9 +36,7 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
               and its terminal shows this code.
             </>
           ) : (
-            <>
-              On your computer, run <code className="mono">cadenza login</code>. Enter the code it shows.
-            </>
+            <>Enter the code and the computer name the CLI shows.</>
           )}
         </p>
         <label htmlFor="pair-code">Code</label>

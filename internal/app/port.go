@@ -55,6 +55,23 @@ func (c *Config) ResolveListen() (note string, err error) {
 	return note, nil
 }
 
+// FirstListen picks and saves the port of a server that never started, so
+// `cadenza-server address` can show the addresses it will have. It keeps a
+// saved port even when taken: that is the running server.
+func (c *Config) FirstListen() error {
+	if !c.autoAddr {
+		return nil
+	}
+	if port, err := readListen(c.DataDir); err == nil && port != 0 {
+		return nil
+	}
+	port, err := pickPort()
+	if err != nil {
+		return err
+	}
+	return writeListen(c.DataDir, port)
+}
+
 // SavedListen sets the address the running server uses, read from the data
 // folder, for the server's own commands (device, open). It never picks one.
 func (c *Config) SavedListen() {

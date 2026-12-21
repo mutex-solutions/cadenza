@@ -53,7 +53,7 @@
     },
     {
       "name": "ask",
-      "usage": "ask \"question\" [--choice A]… [--about POST | --why W --if-yes Y --if-no N [--artifact ID]] [--review]",
+      "usage": "ask \"question\" (--about POST | --why W --if-yes Y --if-no N [--artifact ID]) [--choice A]… [--review]",
       "summary": "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.",
       "agent": true,
       "flags": [
@@ -310,8 +310,8 @@
     },
     {
       "name": "login",
-      "usage": "login \u003cserver-url\u003e [--no-browser] [--console-key FILE [--no-wait]]",
-      "summary": "Pair this computer's CLI with a Cadenza server (once per computer). On the server's own computer, --console-key with the server's console.key pairs it without an approval step (Local mode, localhost only); it waits for first-run setup unless --no-wait.",
+      "usage": "login \u003caddress\u003e [--name NAME] [--no-browser] [--console-key FILE [--no-wait]]",
+      "summary": "Pair this CLI with Cadenza Hosted or your own server (once per computer for each). The address is cadenza.mutex.solutions for Cadenza Hosted, or the one your server prints when it starts. On the server's own computer, --console-key with the server's console.key pairs it without an approval step (Local mode, localhost only); it waits for first-run setup unless --no-wait.",
       "agent": false,
       "flags": [
         {

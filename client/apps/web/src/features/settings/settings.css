@@ -347,6 +347,20 @@ button.set-cell {
   }
 }
 
+/* Pair a CLI by hand: the install and login lines, which never widen the dialog. */
+.set-login-steps {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.875rem 1rem 0;
+}
+.set-login-steps .set-hint {
+  margin: 0.25rem 0 0;
+}
+.set-login-steps .set-code-line {
+  flex: 1 1 0;
+  width: 0;
+}
+
 /* Settings' own native dialogs, drawn like the shared Dialog. */
 .set-dialog {
   max-width: calc(100vw - 2rem);

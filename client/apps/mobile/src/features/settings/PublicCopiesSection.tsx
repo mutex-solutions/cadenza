@@ -53,7 +53,7 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
     toast("Connected. Share now offers it");
     load();
   }, [toast, load]);
-  const { conn, start, busy: starting, error: connectError, reset } = useConnect(onConnected, pollMs);
+  const { conn, hosted: toHosted, start, busy: starting, error: connectError, failed, checkAgain, reset } = useConnect(onConnected, pollMs);
   return (
     <View>
       <SectionLabel>{title}</SectionLabel>
@@ -122,7 +122,7 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
         <ConnectAddress busy={starting} error={connectError} onStart={(to) => void start(to).then((ok) => ok && setAdding(false))} />
       </Sheet>
       <Sheet visible={!!conn} title="Confirm on the source" onClose={reset} testID="connect-sheet">
-        {conn ? <ConnectSteps conn={conn} /> : null}
+        {conn ? <ConnectSteps conn={conn} hosted={toHosted} failed={failed} onCheck={checkAgain} /> : null}
         {conn && connectError ? <Note tone="error">{connectError}</Note> : null}
       </Sheet>
     </View>

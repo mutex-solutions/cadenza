@@ -2,7 +2,7 @@
  * Settings → Sharing: connect this server to a Public source by code. The source's owner confirms the same code
  * there, and this server then publishes copies to that account.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ErrorText, Icon } from "@cadenza/ui-web";
 import { ConnectAddressForm } from "./ConnectAddressForm.tsx";
 import { ConnectionSteps } from "./ConnectionSteps.tsx";
@@ -18,8 +18,17 @@ export function ConnectSourceForm({
   hosted?: boolean;
   pollMs?: number;
 }) {
-  const { conn, start, pollError, reset } = useConnection(onConnected, pollMs);
+  const { conn, hosted: toHosted, start, pollError, checkAgain, reset } = useConnection(onConnected, pollMs);
   const [typing, setTyping] = useState(false);
+  // The Welcome's "Connect Cadenza Hosted" lands here with ?connect=hosted: start at once, so it is one action.
+  const { run } = start;
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (!hosted || q.get("connect") !== "hosted") return;
+    q.delete("connect");
+    history.replaceState(null, "", location.pathname + (q.size ? `?${q}` : ""));
+    void run(HOSTED_WEB_URL);
+  }, [hosted, run]);
   const startOver = () => {
     reset();
     setTyping(false);
@@ -28,7 +37,7 @@ export function ConnectSourceForm({
   if (conn) {
     return (
       <li className="set-cell set-connect" aria-live="polite">
-        <ConnectionSteps conn={conn} error={pollError} onReset={startOver} />
+        <ConnectionSteps conn={conn} hosted={toHosted} error={pollError} onCheck={checkAgain} onReset={startOver} />
       </li>
     );
   }
@@ -52,7 +61,7 @@ export function ConnectSourceForm({
             <Icon name="plus" size={18} />
             <span className="set-tx">
               Connect Cadenza Hosted
-              <span className="set-sub mono">cadenza.mutex.solutions</span>
+              <span className="set-sub">Publish public links from this server through cadenza.mutex.solutions</span>
             </span>
           </button>
         </li>

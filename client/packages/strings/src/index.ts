@@ -76,7 +76,7 @@ export const S = {
     retryHint: "Search this Wi-Fi for Cadenza servers once more.",
     address: "Type the address",
     orAddress: "Or type the address",
-    addressPlaceholder: "192.168.1.20:7380 or cadenza.example.com",
+    addressPlaceholder: "192.168.1.20:24817 or cadenza.example.com",
     continue: "Continue",
     cancel: "Cancel",
     approveTitle: "Approve this phone",
@@ -86,6 +86,8 @@ export const S = {
     signInTo: (host: string) => `Sign in to ${host}`,
     browserNote: (host: string) =>
       `Opens ${host} in your browser to sign in with a passkey, an emailed code or your company's sign-in, then comes back here.`,
+    emailFirstNote: (host: string) => `${host} emails you a 6-digit code to type here. Have a passkey? Continue in the browser instead.`,
+    continueInBrowser: "Continue in the browser",
     usePassword: "Use a password instead",
     useEmailCode: "Sign in with an email code",
     emailTitle: "Sign in with an email code",

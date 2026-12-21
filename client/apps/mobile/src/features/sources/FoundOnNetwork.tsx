@@ -6,7 +6,10 @@ import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { MONO, useTheme } from "../../theme";
 import { OptionCard } from "../../ui/OptionCard";
 
-/** Stop promising a scan when no native error arrives (e.g. iOS without multicast entitlement). */
+/**
+ * Stop promising a scan when no native error arrives (e.g. iOS without multicast entitlement). The hint and Look
+ * again show from the start: a person should not wait this long to learn where the address is.
+ */
 const SCANNING_NOTICE_MS = 25_000;
 
 function modeLabel(mode: DiscoveredServer["mode"]): string {
@@ -21,7 +24,7 @@ export function FoundOnNetwork(props: {
   onChoose: (server: DiscoveredServer) => void;
   /** Discovery couldn't start (no Wi-Fi, no permission). */
   failed?: boolean;
-  /** Look again; shown once a scan finds nothing. */
+  /** Look again; shown while nothing is found. */
   onRetry?: () => void;
 }) {
   const { colors } = useTheme();
@@ -37,27 +40,23 @@ export function FoundOnNetwork(props: {
   }, [props.scanning, props.servers.length]);
 
   if (props.servers.length === 0) {
-    if (props.scanning && !noticeExpired) {
-      return (
-        <Text accessibilityLiveRegion="polite" style={[styles.label, { color: colors.muted }]}>
-          {S.onboarding.looking}
-        </Text>
-      );
-    }
-    if (!props.onRetry) return null;
+    const looking = props.scanning && !noticeExpired;
+    if (!looking && !props.onRetry) return null;
     return (
       <View style={styles.wrap}>
         <Text accessibilityLiveRegion="polite" style={[styles.label, { color: colors.muted }]}>
-          {props.failed ? S.onboarding.discoveryOff : S.onboarding.noneFound}
+          {looking ? S.onboarding.looking : props.failed ? S.onboarding.discoveryOff : S.onboarding.noneFound}
         </Text>
         <Text style={[styles.hint, { color: colors.muted }]}>{S.onboarding.whereAddress}</Text>
-        <OptionCard
-          testID="discovery-retry"
-          title={S.onboarding.retry}
-          hint={S.onboarding.retryHint}
-          icon="search"
-          onPress={props.onRetry}
-        />
+        {props.onRetry ? (
+          <OptionCard
+            testID="discovery-retry"
+            title={S.onboarding.retry}
+            hint={S.onboarding.retryHint}
+            icon="search"
+            onPress={props.onRetry}
+          />
+        ) : null}
       </View>
     );
   }

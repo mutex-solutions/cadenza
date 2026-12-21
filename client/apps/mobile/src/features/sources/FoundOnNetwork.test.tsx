@@ -32,6 +32,15 @@ describe("FoundOnNetwork", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("shows where to find the address and Look again from the start, not after the scan gives up", async () => {
+    const retry = jest.fn();
+    await render(<FoundOnNetwork servers={[]} scanning onChoose={() => undefined} onRetry={retry} />);
+    expect(screen.getByText("Looking for servers on your network…")).toBeTruthy();
+    expect(screen.getByText(/Use the same Wi-Fi \(same subnet\) as the server/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("discovery-retry"));
+    expect(retry).toHaveBeenCalled();
+  });
+
   it("stops promising a scan after 25 seconds with nothing found", async () => {
     jest.useFakeTimers();
     await render(<FoundOnNetwork servers={[]} scanning onChoose={() => undefined} />);

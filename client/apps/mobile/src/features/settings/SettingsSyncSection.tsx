@@ -11,6 +11,7 @@ import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
+import { SheetItem } from "../../ui/SheetItem";
 import { Switch } from "../../ui/Switch";
 import { Text } from "../../ui/Text";
 import { useTheme } from "../../theme";
@@ -23,7 +24,9 @@ const WHAT: { category: SyncCategory; title: string; sub: string }[] = [
 
 /**
  * Settings sync, like VS Code's: off until turned on, then the chosen settings follow the source picked to sync
- * through. The first time, when that source already holds other settings, it asks whose to keep.
+ * through. With more than one source signed in, turning it on first asks which one and what syncs; the first time,
+ * when that source already holds other settings, it asks whose to keep. It only ever talks to the source picked: when
+ * that one is signed out, sync pauses and nothing is sent or deleted elsewhere.
  */
 export function SettingsSyncSection() {
   const { settingsSync: sync, sources } = useShell();
@@ -32,10 +35,13 @@ export function SettingsSyncSection() {
   const [confirming, setConfirming] = useState(false);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [choosing, setChoosing] = useState<{ url: string; categories: SyncCategory[] } | null>(null);
   if (!sync) return null;
   const { choice } = sync;
   const signedIn = Object.values(sources.conns).filter((c) => c.signedIn);
-  const through = signedIn.find((c) => c.source.url === choice.through) ?? signedIn[0];
+  // Never another source in place of the one picked: a signed-out pick pauses sync.
+  const through = choice.on ? signedIn.find((c) => c.source.url === choice.through) : signedIn[0];
+  const pausedName = choice.on && !through ? ((sources.list ?? []).find((x) => x.url === choice.through)?.name ?? choice.through) : "";
   const run = async (f: () => Promise<void>) => {
     setError("");
     setBusy(true);
@@ -52,8 +58,10 @@ export function SettingsSyncSection() {
       if (await sync.turnOn(url, categories)) setAsking(true);
     });
   const turn = (on: boolean) => {
-    if (on && through) void start(through.source.url);
-    else sync.setChoice({ ...choice, on: false });
+    if (!on) return sync.setChoice({ ...choice, on: false });
+    // More than one source: ask which one, and what syncs, before anything is sent.
+    if (signedIn.length > 1) return setChoosing({ url: "", categories: choice.categories });
+    if (signedIn[0]) void start(signedIn[0].source.url);
   };
   const pick = (url: string) => {
     // Another source holds other settings: ask again whose to keep.
@@ -70,7 +78,10 @@ export function SettingsSyncSection() {
     });
   const stopEverywhere = () =>
     run(async () => {
-      await through?.client.call("synced-settings-clear");
+      // Checked again now: the source picked, or nothing.
+      const target = Object.values(sources.conns).find((c) => c.signedIn && c.source.url === choice.through);
+      if (!target) throw new Error(`Sign in to ${pausedName || "the source"} again to delete its synced settings.`);
+      await target.client.call("synced-settings-clear");
       sync.setChoice({ ...choice, on: false, joined: false });
       setConfirming(false);
     });
@@ -123,6 +134,7 @@ export function SettingsSyncSection() {
           testID="sync-through"
         />
       ) : null}
+      {pausedName ? <Note tone="error">{`Sync paused: sign in to ${pausedName} again. Nothing syncs through another source.`}</Note> : null}
       <Note>
         {choice.on && through ? `Syncs through ${through.source.name}` : ""}
         {choice.on && through && choice.joined && sync.last
@@ -133,9 +145,60 @@ export function SettingsSyncSection() {
         Never synced: sign-ins, approvals and keys. A source that arrives by sync asks you to sign in. Any source you are signed in to can
         hold your settings, Cadenza Hosted included.
       </Note>
-      {choice.on ? (
+      {choice.on && through ? (
         <Button title="Stop here and delete synced settings" onPress={() => setConfirming(true)} testID="sync-stop-everywhere" />
       ) : null}
+      {pausedName ? (
+        <Button title="Stop syncing on this phone" onPress={() => sync.setChoice({ ...choice, on: false })} testID="sync-stop-here" />
+      ) : null}
+      <Sheet visible={!!choosing} title="Turn on settings sync" onClose={() => setChoosing(null)} testID="sync-choose">
+        <SectionLabel inSheet>Sync through</SectionLabel>
+        <CellGroup>
+          {signedIn.map((c) => (
+            <SheetItem
+              key={c.source.url}
+              kind="radio"
+              label={c.source.name}
+              checked={choosing?.url === c.source.url}
+              onPress={() => setChoosing((x) => x && { ...x, url: c.source.url })}
+            />
+          ))}
+        </CellGroup>
+        <SectionLabel inSheet>What syncs</SectionLabel>
+        <CellGroup>
+          {WHAT.map((w) => (
+            <Cell
+              key={w.category}
+              title={w.title}
+              sub={w.sub}
+              right={
+                <Switch
+                  value={!!choosing?.categories.includes(w.category)}
+                  onChange={(on) =>
+                    setChoosing(
+                      (x) => x && { ...x, categories: on ? [...x.categories, w.category] : x.categories.filter((y) => y !== w.category) },
+                    )
+                  }
+                  label={w.title}
+                  testID={`choose-${w.category}`}
+                />
+              }
+            />
+          ))}
+        </CellGroup>
+        <Button
+          title="Turn on"
+          kind="primary"
+          disabled={!choosing?.url || !choosing.categories.length}
+          busy={busy}
+          onPress={() => {
+            const c = choosing;
+            setChoosing(null);
+            if (c?.url) void start(c.url, c.categories);
+          }}
+          testID="sync-choose-on"
+        />
+      </Sheet>
       {error && !confirming ? <Note tone="error">{error}</Note> : null}
       <Sheet
         visible={asking}
@@ -163,8 +226,8 @@ export function SettingsSyncSection() {
       </Sheet>
       <ConfirmSheet
         visible={confirming}
-        title="Stop syncing and delete synced settings?"
-        message="This phone stops syncing and the synced copy is deleted. Other phones and browsers keep their settings and save them again the next time they sync."
+        title={`Stop syncing and delete synced settings on ${through?.source.name ?? "the source"}?`}
+        message={`This phone stops syncing and the synced copy on ${through?.source.name ?? "the source"} (${choice.through}) is deleted. Other phones and browsers keep their settings and save them again the next time they sync.`}
         confirmLabel="Stop and delete"
         cancelLabel="Keep syncing"
         danger

@@ -105,8 +105,9 @@ main() {
     [ -n "$port" ] && pair_cli
   else
     printf '\n  Start it with:\n    set -a; . "%s"; set +a; %s\n' "$env_file" "$install_dir/$BINARY"
+    print_address 0 || true
   fi
-  printf '\n  The server prints its address and a QR code for your phone when it starts.\n'
+  printf '\n  Show the addresses, setup token and QR code again any time:\n    set -a; . "%s"; set +a; %s address\n' "$env_file" "$install_dir/$BINARY"
   if [ "$cli_paired" = 1 ]; then
     printf '  Agents on other computers: install the CLI there (install.sh), then cadenza login <address>\n'
   else
@@ -404,7 +405,8 @@ PLIST
 }
 
 # show_address waits a little for the port the server saves on first start,
-# and sets port and dir for pair_cli.
+# then prints what the server prints when it starts. It sets port and dir
+# for pair_cli.
 show_address() {
   dir=$(sed -n "s/^CADENZA_DATA_DIR='\(.*\)'$/\1/p" "$env_file")
   [ -n "$dir" ] || return 0
@@ -412,7 +414,10 @@ show_address() {
   while [ $i -lt 20 ]; do
     if [ -f "$dir/server.json" ]; then
       port=$(sed -n 's/.*"port":[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$dir/server.json")
-      [ -n "$port" ] && { info "Listening on port $port: open http://localhost:$port"; return 0; }
+      if [ -n "$port" ]; then
+        print_address 15 || info "Listening on port $port: open http://localhost:$port"
+        return 0
+      fi
     fi
     i=$((i + 1))
     sleep 0.5 2>/dev/null || sleep 1
@@ -467,6 +472,14 @@ pair_cli() {
     [Nn]*) info "Skipped. Run cadenza setup when you want it." ;;
     *) "$cli" setup || info "cadenza setup did not finish; run it again later." ;;
   esac
+}
+
+# print_address runs `cadenza-server address` with the server's settings,
+# waiting up to $1 seconds for it to answer: its addresses on this network
+# and by name, the setup token while it has no owner, and the phone's QR code.
+print_address() {
+  # shellcheck disable=SC1090 # the settings file this script wrote
+  (set -a; . "$env_file"; set +a; "$install_dir/$BINARY" address --wait "$1")
 }
 
 do_uninstall() {

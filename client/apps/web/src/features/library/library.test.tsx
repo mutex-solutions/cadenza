@@ -204,4 +204,16 @@ describe("empty states (U-39)", () => {
     expect(screen.getByText("cadenza post")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Pair a CLI" }).getAttribute("href")).toBe("/settings/clients?pair");
   });
+
+  it("with a CLI paired, says what to try next instead of asking to pair one", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/machines": () => ({ body: { machines: [{ id: "m_1", name: "vm-03", last_seen_at: Date.now() }] } }),
+    });
+    renderWith(<LibraryPage />, services);
+    expect(await screen.findByText("Your CLI is paired.")).toBeTruthy();
+    expect(screen.getByText(/Ask me in Cadenza whether to use the dark theme/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Pair a CLI" })).toBeNull();
+  });
 });

@@ -57,6 +57,9 @@ export const singleKeysPref = makePref<boolean>("cadenza.keys.single", true, boo
 /** This browser's id among Settings → Clients' approved devices, kept when it was approved (Local mode). */
 export const trustedDevicePref = makePref<string>("cadenza.trusted-device", "", () => true);
 
+/** This browser has signed in with, or added, a passkey: its sign-in page leads with the passkey. */
+export const passkeyUsedPref = makePref<boolean>("cadenza.passkey-used", false, bool);
+
 /** The welcome was seen (or put off); Settings → Sources can show it again. */
 export const welcomePref = makePref<"new" | "done" | "again">("cadenza.welcome", "new", (r) => ["new", "done", "again"].includes(r));
 

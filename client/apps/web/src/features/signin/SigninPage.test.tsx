@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { trustedDevicePref } from "../../app/prefs.ts";
+import { passkeyUsedPref, trustedDevicePref } from "../../app/prefs.ts";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { EmailLinkPage } from "./EmailLinkPage.tsx";
 import { SigninPage } from "./SigninPage.tsx";
@@ -18,13 +18,59 @@ afterEach(() => {
 });
 
 describe("sign-in page", () => {
-  it("offers Connect this browser in Local mode, next to the passkey", async () => {
+  it("leads with Connect this browser on a Local server opened from another computer", async () => {
+    stubPasskeys();
     const { services } = makeServices({
       "GET /api/v1/auth/methods": () => ({ body: { passkey: true, email_link: false, password: false } }),
       "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "local" } }),
     });
-    renderWith(<SigninPage onDone={() => {}} />, services);
-    expect(await screen.findByRole("button", { name: "Connect this browser" })).toBeTruthy();
+    renderWith(<SigninPage onDone={() => {}} here={false} />, services);
+    await screen.findByRole("button", { name: "Connect this browser" });
+    const names = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(names.indexOf("Connect this browser")).toBeLessThan(names.indexOf("Continue with a passkey"));
+    expect(screen.queryByText(/Ask your admin/)).toBeNull();
+  });
+
+  it("on the server's own computer offers the passkey and password, not a code", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: true, email_link: false, password: true } }),
+      "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "local" } }),
+    });
+    renderWith(<SigninPage onDone={() => {}} here />, services);
+    expect(await screen.findByRole("button", { name: "Continue with a passkey" })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Connect this browser" })).toBeNull());
+  });
+
+  it("leads with the emailed code on a Public server until this browser has used a passkey", async () => {
+    const routes = {
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: true, email_link: true, password: false } }),
+      "GET /api/v1/version": () => ({
+        body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "public", signup: "open" },
+      }),
+    };
+    const first = renderWith(<SigninPage onDone={() => {}} here={false} />, makeServices(routes).services);
+    await screen.findByRole("button", { name: "Email me a sign-in code" });
+    let names = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(names.indexOf("Email me a sign-in code")).toBeLessThan(names.indexOf("Continue with a passkey"));
+    expect(screen.getByText(/Check your spam folder/)).toBeTruthy();
+    first.unmount();
+
+    passkeyUsedPref.set(true);
+    renderWith(<SigninPage onDone={() => {}} here={false} />, makeServices(routes).services);
+    await screen.findByRole("button", { name: "Email me a sign-in code" });
+    names = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(names.indexOf("Continue with a passkey")).toBeLessThan(names.indexOf("Email me a sign-in code"));
+    passkeyUsedPref.set(false);
+  });
+
+  it("says a CLI waits when the pair link opened the sign-in page", async () => {
+    history.replaceState(null, "", "/machines?pair=KQ7-4XM&name=vm-03");
+    const { services } = makeServices({
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: false } }),
+      "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "local" } }),
+    });
+    renderWith(<SigninPage onDone={() => {}} here={false} />, services);
+    expect(await screen.findByText(/A CLI is waiting for your approval. Connect this browser first/)).toBeTruthy();
   });
 
   it("connects a browser on the network with a code when the server has no sign-in methods (S-12)", async () => {

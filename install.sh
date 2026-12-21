@@ -94,7 +94,9 @@ case ":$PATH:" in
   *) printf '\n  Add %s to your PATH:\n    export PATH="%s:$PATH"\n' "$install_dir" "$install_dir" ;;
 esac
 
-printf '\n  Next: run "cadenza login <server-url>" to pair this machine.\n'
+printf '\n  Next: pair this CLI.\n'
+printf '    cadenza login cadenza.mutex.solutions    with Cadenza Hosted\n'
+printf '    cadenza login <address>                  with your own server (it prints its address when it starts)\n'
 printf '  Guide: https://github.com/mutex-solutions/cadenza#readme\n'
 }
 

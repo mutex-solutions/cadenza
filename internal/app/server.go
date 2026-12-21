@@ -260,8 +260,9 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	go func() { errc <- serve(srv) }()
 	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.accounts.Mode())
+	s.saveSetupToken()
 	if s.banner != nil {
-		startupBanner(s.banner, s.cfg, s.setupToken)
+		PrintAddresses(s.banner, s.cfg, s.setupToken, true)
 	}
 	if turnstile.TestSecret(s.cfg.Accounts.TurnstileSecret) {
 		s.log.Warn("Turnstile uses Cloudflare's test keys: the human check proves nothing; use real keys in production")

@@ -34,6 +34,15 @@ describe("PairSheet", () => {
     expect(home.call).not.toHaveBeenCalledWith("pair-approve", expect.anything());
   });
 
+  it("shows the login command with the picked source's address", async () => {
+    const { home, shell } = twoSources();
+    await renderInApp(<PairSheet visible chooseSource onClose={jest.fn()} />, { shell, client: home });
+    expect(screen.getByTestId("pair-login")).toHaveTextContent("cadenza login cadenza.mutex.solutions");
+    await fireEvent.press(screen.getByRole("radio", { name: "192.168.100.102" }));
+    expect(screen.getByTestId("pair-login")).toHaveTextContent("cadenza login http://192.168.100.102:18495");
+    expect(screen.getByText(/install\.sh \| sh/)).toBeTruthy();
+  });
+
   it("from one source's Settings, pairs with that source and asks nothing", async () => {
     const { home, shell } = twoSources();
     await renderInApp(<PairSheet visible onClose={jest.fn()} />, { shell, client: home });

@@ -63,6 +63,16 @@
 .lib-empty b {
   color: var(--ink);
 }
+.lib-try {
+  max-width: 34rem;
+  margin: 0.5rem auto 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  text-align: left;
+  user-select: all;
+}
 
 .find-row {
   display: flex;

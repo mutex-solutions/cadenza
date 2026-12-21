@@ -73,3 +73,41 @@ export function muteFor(scope: "machine" | "session", id: string, mutes: readonl
 export function muteLine(muted: boolean): string {
   return muted ? "Its agents can't ask you for anything." : "Its agents can ask (5 open per session, 20 per machine).";
 }
+
+/** The one-line CLI installers, for the computer where agents work. */
+export const CLI_INSTALL = {
+  unix: "curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh",
+  windows: "irm https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.ps1 | iex",
+};
+
+/** One way to run `cadenza login` for this source: the command and where it works. */
+interface LoginCommand {
+  command: string;
+  where: string;
+}
+
+function isLoopbackHost(host: string): boolean {
+  return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+}
+
+/**
+ * The `cadenza login` lines for the source at url, with its address filled in: https is left out (the CLI adds it).
+ * A source opened at localhost works only for a CLI on the same computer, so its addresses on the network come too.
+ */
+export function loginCommands(url: string, addresses: { kind: string; url: string }[] = []): LoginCommand[] {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return [];
+  }
+  const short = (s: string) => s.replace(/^https:\/\//, "").replace(/\/+$/, "");
+  if (!isLoopbackHost(u.hostname)) return [{ command: `cadenza login ${short(u.origin)}`, where: "" }];
+  const out: LoginCommand[] = [{ command: `cadenza login ${u.origin}`, where: "On this computer" }];
+  for (const a of addresses) {
+    if (a.kind === "lan" || a.kind === "mdns" || a.kind === "vpn" || a.kind === "public") {
+      out.push({ command: `cadenza login ${short(a.url)}`, where: a.kind === "vpn" ? "On your VPN" : "On another computer" });
+    }
+  }
+  return out;
+}

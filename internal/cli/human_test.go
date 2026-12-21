@@ -58,7 +58,7 @@ func TestHumanCallsAThreadAnArtifact(t *testing.T) {
 func TestHumanCallsAMachineAComputer(t *testing.T) {
 	var b strings.Builder
 	_ = human(&b, map[string]any{"cli": "0.3.0", "machine": "vm2"})
-	if !strings.Contains(b.String(), "Computer:") || strings.Contains(b.String(), "Machine") {
+	if !strings.Contains(b.String(), "This computer:") || strings.Contains(b.String(), "Machine") {
 		t.Fatalf("output:\n%s", b.String())
 	}
 }
