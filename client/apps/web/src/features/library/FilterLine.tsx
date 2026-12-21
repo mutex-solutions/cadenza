@@ -5,13 +5,16 @@ import { Icon } from "@cadenza/ui-web";
 import { useKeys } from "../../app/keys.tsx";
 import { useServices } from "../../app/services.tsx";
 import { FilterMenu } from "./FilterMenu.tsx";
+import { useRecent } from "./useRecent.ts";
 
 /**
- * The filter line: Needs you · ★ · Filter ▾. Chips count over the whole library;
- * a chip with nothing behind it stays hidden unless it is on.
+ * The filter line: Needs you · ★ · Recent · Filter ▾. Chips count over the whole library;
+ * a chip with nothing behind it stays hidden unless it is on. Recent shows Recently viewed in place of
+ * the library; any other chip goes back to the library.
  */
 export function FilterLine({ state, compact }: { state: LibraryState; compact: boolean }) {
-  const { library } = useServices();
+  const { library, recent } = useServices();
+  const opened = useRecent();
   const [open, setOpen] = useState(false);
   const f = state.filters;
   const need = state.counts?.needs_you ?? 0;
@@ -26,7 +29,10 @@ export function FilterLine({ state, compact }: { state: LibraryState; compact: b
           className="chip need"
           aria-pressed={f.need}
           aria-label={`${S.library.needsYou}, ${need}`}
-          onClick={() => library.setFilters((x) => ({ ...x, need: !x.need }))}
+          onClick={() => {
+            recent.show(false);
+            library.setFilters((x) => ({ ...x, need: !x.need }));
+          }}
         >
           <Icon name="needs" size={14} />
           {!compact && <span>{S.library.needsYou}</span>}
@@ -39,10 +45,26 @@ export function FilterLine({ state, compact }: { state: LibraryState; compact: b
           className="chip"
           aria-pressed={f.star}
           aria-label={`${S.library.starred}, ${starred}`}
-          onClick={() => library.setFilters((x) => ({ ...x, star: !x.star }))}
+          onClick={() => {
+            recent.show(false);
+            library.setFilters((x) => ({ ...x, star: !x.star }));
+          }}
         >
           <Icon name="star" size={14} filled={f.star} />
           <span className="n">{starred}</span>
+        </button>
+      )}
+      {(opened.entries.length > 0 || opened.showing) && (
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={opened.showing}
+          aria-label={`${S.library.recent}, ${opened.entries.length}`}
+          onClick={() => recent.show(!opened.showing)}
+        >
+          <Icon name="clock" size={14} />
+          {!compact && <span>{S.library.recentChip}</span>}
+          <span className="n">{opened.entries.length}</span>
         </button>
       )}
       <FilterMenu state={state} open={open} onOpenChange={setOpen} compact={compact} />

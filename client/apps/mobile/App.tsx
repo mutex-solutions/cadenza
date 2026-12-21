@@ -9,6 +9,7 @@ import { useIncoming } from "./src/app/useIncoming";
 import { addSourceUrl } from "./src/app/addSourceLink";
 import { useInstallCheck } from "./src/app/useInstallCheck";
 import { useLinkOpener } from "./src/app/useLinkOpener";
+import { phoneRecent } from "./src/app/recent";
 import { useSources } from "./src/app/useSources";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { CanvasScreen } from "./src/features/canvas/CanvasScreen";
@@ -69,6 +70,8 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsSync = useSettingsSync({ ...props, sources });
+  // Made after the install check, which may wipe the store it reads.
+  const [recent] = useState(() => phoneRecent(secureStore));
   const showToast = useCallback((text: string, undo?: () => void) => {
     if (timer.current) clearTimeout(timer.current);
     setToast({ text, undo });
@@ -85,8 +88,9 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       setLook: props.setLook,
       toast: showToast,
       settingsSync,
+      recent,
     }),
-    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast, settingsSync],
+    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast, settingsSync, recent],
   );
 
   useEffect(() => {

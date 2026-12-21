@@ -1,0 +1,112 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { RecentStore, type RecentEntry, type SourcesLibraryState } from "@cadenza/app-state";
+import { fakeLibrary, libItem, shellWith, sourceLib } from "../../test/library";
+import { screenReaderProblems } from "../../test/a11y";
+import { LibraryScreen } from "./LibraryScreen";
+
+const NOW = Date.now();
+const art: RecentEntry = {
+  url: "https://home.example/a/a1",
+  kind: "artifact",
+  title: "Checkout",
+  where: "home",
+  source: "home",
+  id: "a1",
+  openedAt: NOW - 3_600_000,
+};
+const pub: RecentEntry = {
+  url: "https://cadenza.mutex.solutions/p/rel",
+  kind: "public",
+  title: "",
+  where: "cadenza.mutex.solutions",
+  openedAt: NOW - 60_000,
+};
+const shared = libItem("sh1", {
+  title: "Pricing notes",
+  author: "shared",
+  shared_url: "https://home.example/s/abcdefgh",
+  updated_at: NOW,
+  groups: { machine: "shared", author: "shared" },
+});
+
+async function setup(entries: RecentEntry[], state: Partial<SourcesLibraryState> = {}) {
+  const recent = new RecentStore({ shelf: { read: async () => JSON.stringify(entries), write: async () => undefined }, now: () => NOW });
+  await recent.load();
+  const library = fakeLibrary({
+    libs: [sourceLib("home", [libItem("a1", { title: "Checkout", unread: true }), libItem("a2"), shared])],
+    ...state,
+  });
+  const { Wrapper, toast } = shellWith(library, undefined, {}, recent);
+  const props = { onOpen: jest.fn(), onOpenLink: jest.fn(), onSignIn: jest.fn(), menu: { copyLink: jest.fn(), access: jest.fn() } };
+  await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
+  return { recent, library, props, toast };
+}
+
+describe("new marks", () => {
+  it("dots rows changed since you opened them, and copies shared with you not opened on this phone", async () => {
+    await setup([]);
+    expect(screen.getByTestId("row-a1").props.accessibilityLabel).toMatch(/changed since you opened it$/);
+    expect(screen.getByTestId("row-a2").props.accessibilityLabel).not.toMatch(/changed/);
+    expect(screen.getByTestId("row-sh1").props.accessibilityLabel).toMatch(/changed since you opened it$/);
+    expect(screen.getAllByTestId("new-dot")).toHaveLength(2);
+  });
+  it("keeps a shared copy opened from its row, with its title, so its dot goes", async () => {
+    const { recent, props } = await setup([]);
+    await fireEvent.press(screen.getByTestId("row-sh1"));
+    expect(props.onOpenLink).toHaveBeenCalledWith("https://home.example/s/abcdefgh");
+    expect(recent.getState().entries[0]).toMatchObject({ url: "https://home.example/s/abcdefgh", kind: "shared", title: "Pricing notes" });
+    expect(screen.getAllByTestId("new-dot")).toHaveLength(1);
+  });
+});
+
+describe("Recently viewed", () => {
+  it("has no chip until something was opened", async () => {
+    await setup([]);
+    expect(screen.queryByTestId("chip-recent")).toBeNull();
+  });
+  it("shows what this phone opened, newest first, in place of the library", async () => {
+    await setup([art, pub]);
+    await fireEvent.press(screen.getByRole("button", { name: "Recently viewed, 2" }));
+    expect(screen.getByRole("header", { name: "Recently viewed" })).toBeTruthy();
+    expect(screen.getByTestId("recent-0").props.accessibilityLabel).toBe(
+      "Public link on cadenza.mutex.solutions, Public link · cadenza.mutex.solutions, opened 1m ago",
+    );
+    expect(screen.getByTestId("recent-1").props.accessibilityLabel).toBe(
+      "Checkout, Artifact · home, opened 1h ago, changed since you opened it",
+    );
+    expect(screen.queryByTestId("row-a2")).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
+  });
+  it("opens an artifact in its source and a link in the browser", async () => {
+    const { recent, props } = await setup([art, pub]);
+    await act(async () => recent.show(true));
+    await fireEvent.press(screen.getByTestId("recent-1"));
+    expect(props.onOpen).toHaveBeenCalledWith("home", "a1");
+    await fireEvent.press(screen.getByTestId("recent-0"));
+    expect(props.onOpenLink).toHaveBeenCalledWith(pub.url);
+  });
+  it("removes one or all, each with Undo", async () => {
+    const { recent, toast } = await setup([art, pub]);
+    await act(async () => recent.show(true));
+    await fireEvent.press(screen.getByRole("button", { name: "Remove Checkout from Recently viewed" }));
+    expect(recent.getState().entries.map((e) => e.url)).toEqual([pub.url]);
+    const [text, undo] = toast.mock.calls[0] as [string, () => void];
+    expect(text).toBe("Removed from Recently viewed");
+    await act(async () => undo());
+    expect(recent.getState().entries).toHaveLength(2);
+    await fireEvent.press(screen.getByRole("button", { name: "Clear all" }));
+    expect(screen.getByText("Nothing opened yet.")).toBeTruthy();
+    expect(toast).toHaveBeenLastCalledWith("Cleared Recently viewed", expect.any(Function));
+  });
+  it("searches what you opened, and any other chip goes back to the library", async () => {
+    const { recent, library } = await setup([art, pub]);
+    await act(async () => recent.show(true));
+    await fireEvent.changeText(screen.getByLabelText("Find an artifact"), "zzz");
+    expect(screen.getByText("Nothing you opened matches “zzz”.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /^Filter/ }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Yours" }));
+    expect(library.setFilter).toHaveBeenCalled();
+    expect(recent.getState().showing).toBe(false);
+  });
+});

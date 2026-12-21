@@ -137,6 +137,12 @@ export class LibraryStore {
     }
   }
 
+  /** Opening an artifact read it: its row loses the new mark now, without waiting for the next reload. */
+  markSeen(id: string): void {
+    if (!this.state.items.some((i) => i.id === id && i.unread)) return;
+    this.set({ items: this.state.items.map((i) => (i.id === id && i.unread ? { ...i, unread: false } : i)) });
+  }
+
   /** Stops pending work and clears the signed-in account's data, e.g. on sign-out. */
   stop(): void {
     clearTimeout(this.timer);

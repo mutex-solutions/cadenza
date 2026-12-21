@@ -4,7 +4,7 @@ import { useServices, useSync } from "../../app/services.tsx";
 
 /** One artifact from the sync store, saved copy first; opening it, or a change while on screen, marks it read. */
 export function useArtifactView(id: string): { view?: ThreadView; error: unknown; refresh: () => void } {
-  const { sync } = useServices();
+  const { sync, library } = useServices();
   const view: ThreadView | undefined = useSync().threads[id];
   const [error, setError] = useState<unknown>(null);
 
@@ -21,15 +21,19 @@ export function useArtifactView(id: string): { view?: ThreadView; error: unknown
     if (unread || markedOnce.current !== id) {
       markedOnce.current = id;
       void sync.markRead(id);
+      library.markSeen(id);
     }
-  }, [id, loaded, unread, sync]);
+  }, [id, loaded, unread, sync, library]);
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === "visible" && sync.getState().threads[id]?.thread.unread) void sync.markRead(id);
+      if (document.visibilityState === "visible" && sync.getState().threads[id]?.thread.unread) {
+        void sync.markRead(id);
+        library.markSeen(id);
+      }
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [id, sync]);
+  }, [id, sync, library]);
 
   // Asks the server again; a load that failed (offline) is tried as if opened anew.
   const refresh = useCallback(() => {

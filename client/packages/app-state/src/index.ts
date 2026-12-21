@@ -176,3 +176,22 @@ export {
   syncNotifications,
 } from "./sync/settingsSync.ts";
 export type { JoinMode, Stamps, SyncCategory, SyncChoice, SyncedSource, Values } from "./sync/settingsSync.ts";
+export {
+  RECENT_KEY,
+  artifactOpened,
+  linkOpened,
+  openedWhat,
+  parseRecent,
+  recentItem,
+  recentLabel,
+  recentLine,
+  recentMatching,
+  recentTitle,
+  recentWhen,
+  rememberOpened,
+  rowIsNew,
+  serializeRecent,
+} from "./recent/recent.ts";
+export type { RecentEntry } from "./recent/recent.ts";
+export { RecentStore } from "./recent/store.ts";
+export type { RecentState } from "./recent/store.ts";

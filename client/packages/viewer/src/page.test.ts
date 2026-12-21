@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPost } from "./core.ts";
-import { bootPage, watchPage } from "./page.ts";
+import { RECENT_KEY, parseRecent } from "@cadenza/app-state";
+import { bootPage, rememberPage, watchPage } from "./page.ts";
 
 function page(post: unknown): void {
   document.body.innerHTML =
@@ -97,5 +98,34 @@ describe("watchPage", () => {
     const open = vi.fn();
     expect(watchPage(document, open)).toBeNull();
     expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe("rememberPage", () => {
+  const store = () => {
+    const m = new Map<string, string>();
+    return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  };
+  it("keeps a public or shared page in Recently viewed, newest first", () => {
+    document.body.innerHTML = "<main><header><h1> Release notes </h1></header></main>";
+    const s = store();
+    rememberPage(document, "https://c.example.com/s/xyz", s, 1);
+    rememberPage(document, "https://c.example.com/p/abc?x=1", s, 2);
+    expect(parseRecent(s.m.get(RECENT_KEY) ?? null)).toEqual([
+      { url: "https://c.example.com/p/abc", kind: "public", title: "Release notes", where: "c.example.com", openedAt: 2 },
+      { url: "https://c.example.com/s/xyz", kind: "shared", title: "Release notes", where: "c.example.com", openedAt: 1 },
+    ]);
+  });
+  it("keeps nothing for other pages or when storage refuses", () => {
+    const s = store();
+    rememberPage(document, "https://c.example.com/invites/abc", s);
+    expect(s.m.size).toBe(0);
+    const full = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("full");
+      },
+    };
+    expect(() => rememberPage(document, "https://c.example.com/p/abc", full)).not.toThrow();
   });
 });

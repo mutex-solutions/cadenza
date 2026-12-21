@@ -24,7 +24,7 @@ describe("resolveLink", () => {
   });
   it("sends public copies to their page", async () => {
     const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("read_only", "public") });
-    expect(await resolveLink(services.client, "c.example.com/p/t_1")).toEqual({ href: "https://c.example.com/a/t_1" });
+    expect(await resolveLink(services.client, "c.example.com/p/t_1")).toEqual({ href: "https://c.example.com/a/t_1", title: "Checkout" });
   });
 });
 
@@ -60,6 +60,14 @@ describe("Open a link", () => {
     renderWith(<OpenLinkPage initial="c.example.com/p/t_1" go={go} />, services);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("https://c.example.com/a/t_1"));
+  });
+  it("keeps a public link it opens in Recently viewed, with its title", async () => {
+    const go = vi.fn();
+    const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("read_only", "public") });
+    renderWith(<OpenLinkPage initial="c.example.com/p/t_1" go={go} />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    await waitFor(() => expect(go).toHaveBeenCalled());
+    expect(services.recent.getState().entries[0]).toMatchObject({ url: "https://c.example.com/p/t_1", kind: "public", title: "Checkout" });
   });
 });
 

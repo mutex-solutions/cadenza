@@ -14,7 +14,10 @@ import { Chip } from "../../ui/Chip";
 import { FermataIcon, Icon } from "../../ui/Icon";
 import { MONO, useTheme } from "../../theme";
 
-/** The filter line (Needs you · ★ · Filter ▾, never wrapping) and, while filtering, what is shown with Clear. */
+/**
+ * The filter line (Needs you · ★ · Recent · Filter ▾, never wrapping) and, while filtering, what is shown with Clear.
+ * Recent shows Recently viewed in place of the library; it hides while nothing was opened.
+ */
 export function FilterLine(props: {
   filter: LibraryFilter;
   needsYou: number;
@@ -24,6 +27,7 @@ export function FilterLine(props: {
   names: FilterNames;
   onChange: (f: LibraryFilter) => void;
   onOpenFilter: () => void;
+  recent?: { count: number; showing: boolean; onToggle: () => void };
 }) {
   const { colors } = useTheme();
   const f = props.filter;
@@ -50,6 +54,17 @@ export function FilterLine(props: {
             pressed={f.star}
             accessibilityLabel={`Starred, ${props.starred}`}
             onPress={() => props.onChange({ ...f, star: !f.star })}
+          />
+        ) : null}
+        {props.recent && (props.recent.count || props.recent.showing) ? (
+          <Chip
+            testID="chip-recent"
+            icon={(c) => <Icon name="clock" size={16} color={c} />}
+            label={S.library.recentChip}
+            count={props.recent.count}
+            pressed={props.recent.showing}
+            accessibilityLabel={`${S.library.recent}, ${props.recent.count}`}
+            onPress={props.recent.onToggle}
           />
         ) : null}
         <Chip

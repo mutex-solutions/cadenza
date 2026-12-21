@@ -1,6 +1,13 @@
 import { jest } from "@jest/globals";
 import type { ReactNode } from "react";
-import { EMPTY_FILTER, type LibraryFilter, type Source, type SourceLibrary, type SourcesLibraryState } from "@cadenza/app-state";
+import {
+  EMPTY_FILTER,
+  type LibraryFilter,
+  type RecentStore,
+  type Source,
+  type SourceLibrary,
+  type SourcesLibraryState,
+} from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { ShellContext, type Shell } from "../app/shell";
 import { SafeArea } from "./safeArea";
@@ -36,15 +43,21 @@ export function fakeLibrary(initial: Partial<SourcesLibraryState> = {}) {
     refresh: jest.fn(async () => undefined),
     loadMore: jest.fn(async (_id: string) => undefined),
     star: jest.fn(async (_id: string, _artifact: string, _on: boolean) => undefined),
+    markSeen: jest.fn((_id: string, _artifact: string) => undefined),
   };
 }
 
 /**
  * A render wrapper giving screens a shell with this library, and recording
  * toasts. The configured sources are the library's unless given; conns are
- * the sources' connections, by id.
+ * the sources' connections, by id; recent is Recently viewed, if the test needs it.
  */
-export function shellWith(library: ReturnType<typeof fakeLibrary>, list?: Source[], conns: Record<string, unknown> = {}) {
+export function shellWith(
+  library: ReturnType<typeof fakeLibrary>,
+  list?: Source[],
+  conns: Record<string, unknown> = {},
+  recent?: RecentStore,
+) {
   const toast = jest.fn();
   const sources = list ?? library.getState().libs.map((l) => l.source);
   const listeners = new Set<(id: string, kind: string) => void>();
@@ -52,7 +65,7 @@ export function shellWith(library: ReturnType<typeof fakeLibrary>, list?: Source
     listeners.add(f);
     return () => void listeners.delete(f);
   };
-  const shell = { sources: { library, list: sources, conns, onChange }, toast } as unknown as Shell;
+  const shell = { sources: { library, list: sources, conns, onChange }, toast, recent } as unknown as Shell;
   /** Delivers a change event on a source, as its change feed would. */
   const change = (id: string, kind: string) => listeners.forEach((f) => f(id, kind));
   function Wrapper(props: { children: ReactNode }) {

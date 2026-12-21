@@ -652,3 +652,47 @@
 .compact .lsec:first-child {
   margin-top: 0.5rem;
 }
+
+/* The new mark: changed since you last opened it. */
+.new-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.4375rem;
+  border-radius: 50%;
+  background: var(--pencil);
+  vertical-align: 0.0625rem;
+}
+
+/* Recently viewed: a kind icon, the text, and × to remove it. */
+.recent-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.recent .row {
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  padding-right: 2.75rem;
+}
+.recent .rk {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  margin-top: 0.125rem;
+  color: var(--muted);
+}
+.recent .row-x {
+  position: absolute;
+  top: 50%;
+  right: 0.375rem;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.recent .row-x:hover {
+  color: var(--ink);
+}
+.compact.recent .row {
+  grid-template-columns: 1rem minmax(0, 1fr);
+  gap: 0.5rem;
+}

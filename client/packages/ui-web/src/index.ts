@@ -10,6 +10,7 @@ export { Confirm } from "./Confirm.tsx";
 export { Dialog } from "./Dialog.tsx";
 export { ErrorText } from "./ErrorText.tsx";
 export { Icon, Logo } from "./Icon.tsx";
+export type { IconName } from "./Icon.tsx";
 export { Menu, MenuItem } from "./Menu.tsx";
 export { Segmented } from "./Segmented.tsx";
 export { Select } from "./Select.tsx";

@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import type { ReactElement } from "react";
 import { AppState } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import { RecentStore } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { aQuestion, aSession, aThread, aView, anAccessRequest, fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
@@ -117,9 +118,26 @@ describe("ArtifactScreen", () => {
       const s = setup(aView({ thread: aThread({ unread: true }) }), []);
       await show(<ArtifactScreen id="t1" bar={bar} />, s);
       expect(s.sync.markRead).toHaveBeenCalledWith("t1");
+      expect(s.shell.sources.library.markSeen).toHaveBeenCalledWith("src1", "t1");
     } finally {
       Object.defineProperty(AppState, "currentState", before);
     }
+  });
+  it("puts it in Recently viewed with its source", async () => {
+    const recent = new RecentStore({ shelf: { read: async () => null, write: async () => undefined } });
+    await recent.load();
+    const s = { ...setup(aView(), []), shell: fakeShell({ recent }) };
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(recent.getState().entries).toEqual([
+      expect.objectContaining({
+        url: "https://cadenza.test/a/t1",
+        kind: "artifact",
+        title: aView().thread.title,
+        where: "cadenza.test",
+        source: "src1",
+        id: "t1",
+      }),
+    ]);
   });
   it("⋯ has Reply and no dead comment-on-a-block control, and Reply opens the panel", async () => {
     const s = setup(aView(), []);

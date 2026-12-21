@@ -1,0 +1,97 @@
+import { useSyncExternalStore, type MouseEvent } from "react";
+import {
+  recentItem,
+  recentLabel,
+  recentLine,
+  recentMatching,
+  recentTitle,
+  recentWhen,
+  rowIsNew,
+  type RecentEntry,
+} from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
+import { Icon, type IconName } from "@cadenza/ui-web";
+import { artifactPath, navigate } from "../../app/router.tsx";
+import { useServices } from "../../app/services.tsx";
+import { useRecent } from "./useRecent.ts";
+
+const KIND_ICON: Record<RecentEntry["kind"], IconName> = { artifact: "lines", public: "globe", shared: "people" };
+
+/** Where an entry opens: an artifact here or on another source, or the link itself. */
+function hrefOf(e: RecentEntry): string {
+  if (e.kind !== "artifact" || !e.id) return e.url;
+  return e.source ? `/sources/${encodeURIComponent(e.source)}${artifactPath(e.id)}` : artifactPath(e.id);
+}
+
+/** Recently viewed: what this browser opened, newest first; each can be removed, or all at once, with Undo. */
+export function RecentList({ compact, q }: { compact: boolean; q: string }) {
+  const { recent, homeLibrary, toaster } = useServices();
+  const { entries } = useRecent();
+  const items = useSyncExternalStore(homeLibrary.subscribe, homeLibrary.getState).items;
+  const shown = recentMatching(entries, q);
+  const now = Date.now();
+  const undoable = (text: string, change: () => void) => {
+    const before = recent.getState().entries;
+    change();
+    toaster.show(text, () => recent.restore(before));
+  };
+  const open = (e: RecentEntry, ev: MouseEvent<HTMLAnchorElement>) => {
+    if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    if (e.kind === "artifact") {
+      ev.preventDefault();
+      navigate(hrefOf(e));
+    } else recent.opened(e);
+  };
+  return (
+    <section className={`lib-list recent${compact ? " compact" : ""}`} aria-label={S.library.recent}>
+      <div className="recent-h">
+        <h2 className="mach">{S.library.recent}</h2>
+        {entries.length > 0 && (
+          <button type="button" className="linkbtn" onClick={() => undoable(S.library.recentCleared, () => recent.clear())}>
+            {S.library.recentClearAll}
+          </button>
+        )}
+      </div>
+      {shown.length === 0 ? (
+        <div className="lib-empty">
+          <b>{q.trim() ? S.library.recentNoMatch(q.trim()) : S.library.recentEmpty}.</b>
+          {!q.trim() && <span>{S.library.recentEmptyHint}</span>}
+        </div>
+      ) : (
+        <ul className="group">
+          {shown.map((e) => {
+            const item = e.source ? undefined : recentItem(e, items);
+            const fresh = !!item && rowIsNew(item, entries);
+            return (
+              <li key={e.url} className="lrow">
+                <a href={hrefOf(e)} className="row" aria-label={recentLabel(e, now, fresh)} onClick={(ev) => open(e, ev)}>
+                  <span className="rk" aria-hidden="true">
+                    <Icon name={KIND_ICON[e.kind]} size={16} />
+                  </span>
+                  <span className="rtx">
+                    <span className="ttl">
+                      {fresh && <i className="new-dot" title={S.library.changed} />}
+                      {recentTitle(e)}
+                    </span>
+                    {!compact && <span className="what">{recentLine(e)}</span>}
+                    <span className="meta" aria-hidden="true">
+                      <span className="when">{recentWhen(e, now)}</span>
+                    </span>
+                  </span>
+                </a>
+                <button
+                  type="button"
+                  className="ibtn row-x"
+                  aria-label={S.library.recentRemove(recentTitle(e))}
+                  onClick={() => undoable(S.library.recentRemoved, () => recent.remove(e.url))}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

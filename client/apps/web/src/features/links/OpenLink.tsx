@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { NOT_A_LINK, linkOutcome, parseLink } from "@cadenza/app-state";
+import { NOT_A_LINK, linkOpened, linkOutcome, parseLink } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import { Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { artifactPath, navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 
 /** Where a link leads: an artifact path in this app, another page, or why it can't open. */
-export type LinkResult = { path: string } | { href: string } | { message: string } | { pending: string; title?: string };
+export type LinkResult = { path: string } | { href: string; title?: string } | { message: string } | { pending: string; title?: string };
 
 /**
  * Asks the server what a pasted link points at.
@@ -15,9 +15,10 @@ export type LinkResult = { path: string } | { href: string } | { message: string
 export async function resolveLink(client: Client, raw: string): Promise<LinkResult> {
   const link = parseLink(raw);
   if (!link) return { message: NOT_A_LINK };
-  const out = linkOutcome(await client.call("link-resolve", { query: { url: link.url } }));
+  const res = await client.call("link-resolve", { query: { url: link.url } });
+  const out = linkOutcome(res);
   if ("open" in out) return { path: artifactPath(out.open) };
-  if ("visit" in out) return { href: out.visit };
+  if ("visit" in out) return res.title ? { href: out.visit, title: res.title } : { href: out.visit };
   if ("pending" in out) return out;
   return { message: out.message };
 }
@@ -33,7 +34,7 @@ export default function OpenLinkPage({
   initial?: string;
   go?: (href: string) => void;
 }) {
-  const { client } = useServices();
+  const { client, recent } = useServices();
   const [value, setValue] = useState(initial);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<{ id: string; title?: string } | null>(null);
@@ -47,8 +48,12 @@ export default function OpenLinkPage({
     setMessage("");
     const r = await resolveLink(client, raw);
     if ("path" in r) navigate(r.path);
-    else if ("href" in r) go(r.href);
-    else if ("pending" in r) setPending({ id: r.pending, title: r.title });
+    else if ("href" in r) {
+      // A public or shared copy opens outside the app: Recently viewed keeps it.
+      const opened = linkOpened(raw, r.title);
+      if (opened) recent.opened(opened);
+      go(r.href);
+    } else if ("pending" in r) setPending({ id: r.pending, title: r.title });
     else setMessage(r.message);
   });
   const submit = (e: FormEvent) => {

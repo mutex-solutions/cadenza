@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import type { ComponentProps } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
+import * as WebBrowser from "expo-web-browser";
+import { RecentStore } from "@cadenza/app-state";
+import type { Client } from "@cadenza/app-transport";
 import { pickFiles } from "../native/files";
 import { pickMedia } from "../native/photos";
 import { aSource, shellOf } from "../test/shellSources";
@@ -37,6 +40,7 @@ function last<K extends keyof Stubbed>(name: K): Stubbed[K] {
 }
 const mockLayout = { canShow: false, width: 0, gap: 0 };
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
+jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({})) }));
 jest.mock("../native/files", () => ({ pickFiles: jest.fn() }));
 jest.mock("../native/photos", () => ({ pickMedia: jest.fn() }));
 jest.mock("../lib/fold", () => ({ sidebarFor: () => mockLayout }));
@@ -137,6 +141,20 @@ describe("Home", () => {
     await act(() => last("Link").onOpen("http://cz.local/a/t_42"));
     expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "cz.local", id: "t_42" });
     expect(screen.queryByText("Link")).toBeNull();
+  });
+
+  it("opens a public link in the browser and keeps it in Recently viewed, named by its source", async () => {
+    const recent = new RecentStore({ shelf: { read: async () => null, write: async () => undefined } });
+    await recent.load();
+    const call = jest.fn(async (_name: string, _opts?: unknown) => ({ title: "Release notes" }));
+    const s = shellOf([HOME], { signedIn: [HOME.id], client: { call } as unknown as Client, over: { recent } });
+    await render(<Home open={null} upload={null} setUpload={jest.fn()} />, { wrapper: s.Wrapper });
+    await act(() => last("Library").onOpenLink("http://cz.local/p/release"));
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith("http://cz.local/p/release");
+    expect(call).toHaveBeenCalledWith("link-resolve", { query: { url: "http://cz.local/p/release" } });
+    expect(recent.getState().entries).toEqual([
+      expect.objectContaining({ url: "http://cz.local/p/release", kind: "public", title: "Release notes", where: "cz.local" }),
+    ]);
   });
 
   it("copies an artifact's private web link instead of sending it to the share sheet, and opens its access sheet", async () => {

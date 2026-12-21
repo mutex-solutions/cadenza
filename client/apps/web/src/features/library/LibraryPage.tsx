@@ -7,10 +7,12 @@ import { GroupByMenu } from "./GroupByMenu.tsx";
 import { LibraryList } from "./LibraryList.tsx";
 import { LazyLibraryMenu as LibraryMenu } from "./LazyLibraryMenu.tsx";
 import { NewPill } from "./NewPill.tsx";
+import { RecentList } from "./RecentList.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useAllCounts } from "./allCounts.ts";
 import { useLibrary } from "./useLibrary.ts";
+import { useRecent } from "./useRecent.ts";
 import { LazyAddMenu as AddMenu } from "../artifact/LazyAddMenu.tsx";
 import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelcome } from "../sources/lazy.tsx";
 
@@ -21,6 +23,7 @@ const ShareRequests = lazy(() => import("../sharing/ShareRequests.tsx").then((m)
 export default function LibraryPage() {
   const state = useLibrary();
   const counts = useAllCounts(state);
+  const recent = useRecent();
   return (
     <div className="lib-page">
       <header className="lib-top">
@@ -42,14 +45,20 @@ export default function LibraryPage() {
           <GroupByMenu groupBy={state.groupBy} compact={false} />
         </div>
         <FilterLine state={state} compact={false} />
-        <Suspense fallback={null}>
-          <ShareRequests />
-        </Suspense>
-        <ResultLine state={state} />
-        <NewPill items={state.items} />
-        <LazyWelcome empty={state.ready && (state.counts?.total ?? state.items.length) === 0} />
-        <SourceList />
-        <SourceBands compact={false} homeState={state} home={<LibraryList state={state} compact={false} />} />
+        {recent.showing ? (
+          <RecentList compact={false} q={state.filters.q} />
+        ) : (
+          <>
+            <Suspense fallback={null}>
+              <ShareRequests />
+            </Suspense>
+            <ResultLine state={state} />
+            <NewPill items={state.items} />
+            <LazyWelcome empty={state.ready && (state.counts?.total ?? state.items.length) === 0} />
+            <SourceList />
+            <SourceBands compact={false} homeState={state} home={<LibraryList state={state} compact={false} />} />
+          </>
+        )}
       </main>
     </div>
   );
