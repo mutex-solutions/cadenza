@@ -200,8 +200,11 @@
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
+.cz-send.two {
+  flex-wrap: wrap;
+}
 .cz-send.two > * {
-  flex: 1;
+  flex: 1 1 auto;
 }
 .cz-rq {
   margin: 0.75rem 0;

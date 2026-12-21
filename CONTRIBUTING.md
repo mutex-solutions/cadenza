@@ -177,7 +177,8 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
 - **Only what changed.** The first job (`cadenza-check changes`, rules in
   [internal/devtools/changes](internal/devtools/changes/changes.go)) maps the changed files to areas: `go`
   (lint, race tests, Postgres, S3, the e2e budgets, cross-compiles, govulncheck, the image), `web` (lint,
-  types, tests, build, the image), `android` (the release APK), `e2e` (the phone's Maestro flow),
+  types, tests, build, the image), `ui` ([seeded screenshots](tools/mockdata/README.md#ui-checks) and layout checks),
+  `android` (the release APK), `e2e` (the phone's Maestro flow),
   `macos` and `docs` (link and drift checks of `docs/` and the README).
   Other prose (Markdown other than the generated agent guide and test data), licence files, GitHub's
   templates and the workflows that are not part of CI run only the size and baseline checks. **A file no

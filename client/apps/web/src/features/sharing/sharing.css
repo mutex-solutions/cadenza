@@ -128,6 +128,11 @@
 }
 
 /* Share: where the copy lives, said plainly. */
+.cz-copies {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
 .cz-where {
   margin: 0;
   color: var(--muted);
