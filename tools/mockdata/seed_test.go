@@ -121,8 +121,8 @@ func TestSettingsAndAccountRequests(t *testing.T) {
 }
 
 func TestCopyRequest(t *testing.T) {
-	s := &seeder{hosts: map[string]string{"mutex": "h_1"}, result: Result{Artifacts: map[string]string{"a8": "t_8"}}}
-	r, err := s.copyRequest(Copy{Artifact: "a8", Host: "mutex", Sync: true})
+	s := &seeder{hosts: map[string]string{"home": "h_1"}, result: Result{Artifacts: map[string]string{"a8": "t_8"}}}
+	r, err := s.copyRequest(Copy{Artifact: "a8", Host: "home", Sync: true})
 	if err != nil || r.Path != "/artifacts/t_8/copies" || r.Body != (spec.PublishInput{HostID: "h_1", Sync: true}) {
 		t.Errorf("publish copy: %+v %v", r, err)
 	}

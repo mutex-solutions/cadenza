@@ -165,11 +165,11 @@ their server ids.
 | Settings → Notification log | default, dense | two devices (three in dense), test notifications, each tried and failed (the devices are fake) |
 | Settings → Devices / phones waiting to connect | dense | three device requests (Local mode) |
 | Settings → People (handle, who can send) | default | owner `@long`; Mai always accepted, Sam blocked |
-| Settings → Share hosts, public copies, host keys | default | host Mutex (this server), copies of a8 (kept in sync), u8, fd1 (published by the agent) |
+| Settings → Share hosts, public copies, host keys | default | host Home (this server), copies of a8 (kept in sync), u8, fd1 (published by the agent) |
 | Settings → Data (retention, export) | default | archived kept 90 days; dense 30 |
 | Shared with you, share requests | default | "Onboarding flow v2" from Mai (accepted), "Launch checklist" from Alex (waiting) |
 | Shares sent to people | default | a5 sent to @mai |
-| Publish requests (agents) | default | a1 to Mutex (s3, not its own), a5 to @alex |
+| Publish requests (agents) | default | a1 to Home (s3, not its own), a5 to @alex |
 | Admin: accounts, roles, suspension, invites, admin log | default | Mai (admin), Alex, Sam (suspended); invites to jo@acme.dev and ops@mutex.solutions |
 | Admin: reports | default | a copyright report on u8's public copy; Sam's blocked share |
 | Sources (several servers) | any two | run `serve` twice and add one to the other |
