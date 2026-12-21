@@ -158,5 +158,18 @@ export {
   sharedLine,
 } from "./sharing/wording.ts";
 export { shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
-export { SYNC_OFF, parseSyncChoice, stampChanges, syncCategory } from "./sync/settingsSync.ts";
-export type { Stamps, SyncChoice, Values } from "./sync/settingsSync.ts";
+export {
+  SYNC_OFF,
+  differsFrom,
+  fetchSynced,
+  isRemoved,
+  joinStamps,
+  knowSources,
+  notificationValues,
+  parseSyncChoice,
+  sourceEntries,
+  stampChanges,
+  syncCategory,
+  syncNotifications,
+} from "./sync/settingsSync.ts";
+export type { JoinMode, Stamps, SyncCategory, SyncChoice, SyncedSource, Values } from "./sync/settingsSync.ts";

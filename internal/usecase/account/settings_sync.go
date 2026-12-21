@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -12,7 +13,9 @@ import (
 // appearance, notification choices and sources in one small document per
 // category. Each key carries when and by which client it changed; the server
 // keeps the newer value per key, so clients never conflict. Credentials are
-// never synced.
+// never synced. A removed source is a key whose value says so (a tombstone),
+// so the removal reaches every client instead of coming back from one that
+// still lists it.
 
 // SyncCategories are what may sync.
 var SyncCategories = map[string]bool{"appearance": true, "notifications": true, "sources": true}
@@ -30,6 +33,11 @@ type SyncedDoc map[string]SyncedValue
 
 // maxSyncedBytes bounds one category's document.
 const maxSyncedBytes = 64 << 10
+
+// maxSkew is how far ahead of the server a client's clock may stamp a
+// setting; later stamps are pulled back to now, so one broken clock cannot win
+// every merge for good.
+const maxSkew = 24 * time.Hour
 
 func syncKey(owner kernel.OwnerID, category string) string {
 	return fmt.Sprintf("sync:%s:%s", owner, category)
@@ -75,9 +83,14 @@ func (s *Service) MergeSynced(ctx context.Context, owner kernel.OwnerID, categor
 	if err != nil {
 		return nil, err
 	}
+	now := s.d.Clock.Now()
+	latest := now.Add(maxSkew).UnixMilli()
 	for k, v := range in {
 		if k == "" || len(k) > 80 {
 			return nil, kernel.Invalid("a synced setting's name must be 1-80 characters")
+		}
+		if v.T > latest {
+			v.T = now.UnixMilli()
 		}
 		if old, ok := doc[k]; !ok || v.T > old.T {
 			doc[k] = v

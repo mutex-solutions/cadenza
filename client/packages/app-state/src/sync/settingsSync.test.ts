@@ -1,6 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
-import { parseSyncChoice, stampChanges, syncCategory } from "./settingsSync.ts";
+import {
+  differsFrom,
+  isRemoved,
+  joinStamps,
+  knowSources,
+  notificationValues,
+  parseSyncChoice,
+  sourceEntries,
+  stampChanges,
+  syncCategory,
+  syncNotifications,
+  withNotifications,
+} from "./settingsSync.ts";
+import { DEFAULT_NOTIFICATION_SETTINGS } from "../notifications/preferences.ts";
 
 describe("settings sync", () => {
   it("stamps only the keys that changed", () => {
@@ -41,6 +54,85 @@ describe("settings sync", () => {
       on: true,
       through: "https://h",
       categories: ["appearance"],
+      joined: true,
     });
+    expect(parseSyncChoice(JSON.stringify({ on: true, through: "", joined: false })).joined).toBe(false);
+  });
+
+  it("asks the first time only when the source holds a different value for a setting here", () => {
+    expect(differsFrom({ theme: "dark" }, {})).toBe(false);
+    expect(differsFrom({ theme: "dark" }, { theme: { v: "dark", t: 4 } })).toBe(false);
+    expect(differsFrom({ theme: "dark" }, { font: { v: "mono", t: 4 } })).toBe(false);
+    expect(differsFrom({ theme: "dark" }, { theme: { v: "light", t: 4 } })).toBe(true);
+  });
+
+  it("joins by letting the source win or by making this device's settings the newest", () => {
+    const remote = { theme: { v: "light", t: 4 } };
+    expect(joinStamps("theirs", { theme: "dark", font: "geist" }, remote, { theme: 9, font: 2 }, 50)).toEqual({ theme: 0, font: 2 });
+    expect(joinStamps("mine", { theme: "dark", font: "geist" }, remote, { theme: 9 }, 50)).toEqual({ theme: 50, font: 50 });
+  });
+
+  it("lists sources one key each, and a stamped source no longer listed as removed", () => {
+    const list = [{ id: "home:7380", url: "http://home:7380", name: "Home" }];
+    const stamps = knowSources(list, { "acme.example": 12 });
+    expect(stamps).toEqual({ "acme.example": 12, "home:7380": 0 });
+    const v = sourceEntries(list, stamps);
+    expect(v).toEqual({ "home:7380": { url: "http://home:7380", name: "Home" }, "acme.example": { removed: true } });
+    expect(isRemoved(v["acme.example"])).toBe(true);
+    expect(isRemoved(v["home:7380"])).toBe(false);
+    // Removing Home here changes its value, so stamping marks the removal as the newest.
+    expect(stampChanges(v, sourceEntries([], stamps), stamps, 99)["home:7380"]).toBe(99);
+  });
+
+  it("never sends a sign-in with a source", () => {
+    const v = sourceEntries([{ id: "h", url: "https://h", name: "H", token: "secret" } as never], {});
+    expect(JSON.stringify(v)).not.toContain("secret");
+  });
+
+  it("syncs each notification choice as its own key and applies only well-formed values", () => {
+    const s = DEFAULT_NOTIFICATION_SETTINGS;
+    expect(Object.keys(notificationValues(s)).sort()).toEqual(["private_titles", "publish", "question", "quiet", "request", "review"]);
+    const next = withNotifications(s, { question: !s.question, review: "yes", quiet: { on: true, start: "22:00", end: "07:00" } });
+    expect(next.question).toBe(!s.question);
+    expect(next.review).toBe(s.review);
+    expect(next.quiet).toEqual({ on: true, start: "22:00", end: "07:00", tz: s.quiet.tz });
+    expect(withNotifications(s, { quiet: { on: "x" } }).quiet).toEqual(s.quiet);
+  });
+});
+
+describe("notification sync", () => {
+  const prefs = {
+    question: true,
+    review: true,
+    request: true,
+    publish: true,
+    private_titles: true,
+    quiet: { on: false, start: "22:00", end: "07:00", tz: "UTC" },
+  };
+
+  it("stamps a choice changed since the last sync and saves what's newer on the sync source", async () => {
+    const call = vi.fn(async (name: string, opts?: { body?: unknown }) => {
+      if (name === "notification-settings") return { ...prefs, publish: false };
+      if (name === "synced-settings-merge") return { settings: { review: { v: false, t: 50 } } };
+      return opts?.body;
+    });
+    const out = await syncNotifications(
+      { call } as unknown as Client,
+      { stamps: { review: 10 }, seen: { ...notificationValues(prefs) } },
+      "phone",
+      40,
+    );
+    const sent = (call.mock.calls[1]?.[1] as { body: { settings: Record<string, { t: number }> } }).body.settings;
+    expect(sent.publish?.t).toBe(40);
+    expect(sent.question?.t).toBe(0);
+    expect(call).toHaveBeenCalledWith("notification-settings-set", { body: { ...prefs, publish: false, review: false } });
+    expect(out.seen).toMatchObject({ publish: false, review: false });
+    expect(out.stamps.review).toBe(50);
+  });
+
+  it("saves nothing when the sync source has nothing newer", async () => {
+    const call = vi.fn(async (name: string) => (name === "notification-settings" ? prefs : { settings: {} }));
+    await syncNotifications({ call } as unknown as Client, { stamps: {} }, "browser", 1);
+    expect(call).not.toHaveBeenCalledWith("notification-settings-set", expect.anything());
   });
 });

@@ -5,39 +5,75 @@ import { SYNC_OFF } from "@cadenza/app-state";
 import { SafeArea } from "../../test/safeArea";
 import { SettingsSyncSection } from "./SettingsSyncSection";
 
-function shellWith(on: boolean, call = jest.fn<(...a: unknown[]) => Promise<unknown>>().mockResolvedValue(undefined)) {
+const HOME = "http://192.168.1.5:20123";
+const HOSTED = "https://cadenza.mutex.solutions";
+
+function shellWith(on: boolean, opts: { asks?: boolean; hosted?: boolean } = {}) {
+  const call = jest.fn<(...a: unknown[]) => Promise<unknown>>().mockResolvedValue(undefined);
   const setChoice = jest.fn();
-  const conn = { source: { id: "home", name: "Home", url: "http://192.168.1.5:20123", addedAt: 0 }, signedIn: true, client: { call } };
+  const turnOn = jest.fn(async (_through: string, _categories: string[]) => opts.asks === true);
+  const join = jest.fn(async (_mode: string) => undefined);
+  const home = { source: { id: "home", name: "Home", url: HOME, addedAt: 0 }, signedIn: true, client: { call } };
+  const hosted = { source: { id: "hosted", name: "Cadenza Hosted", url: HOSTED, addedAt: 0 }, signedIn: true, client: { call } };
+  const conns = opts.hosted ? { home, hosted } : { home };
   const shell = {
-    sources: { conns: { home: conn }, list: [conn.source] },
-    settingsSync: { choice: { ...SYNC_OFF, on, through: "" }, last: 0, setChoice, syncNow: jest.fn() },
+    sources: { conns, list: Object.values(conns).map((c) => c.source) },
+    settingsSync: {
+      choice: { ...SYNC_OFF, on, through: on ? HOME : "", joined: on },
+      last: 0,
+      setChoice,
+      syncNow: jest.fn(),
+      turnOn,
+      join,
+    },
   } as unknown as Shell;
-  return { shell, setChoice, call };
+  return { shell, setChoice, call, turnOn, join };
 }
 
+const show = (shell: Shell) =>
+  render(
+    <ShellContext.Provider value={shell}>
+      <SafeArea>
+        <SettingsSyncSection />
+      </SafeArea>
+    </ShellContext.Provider>,
+  );
+
 describe("SettingsSyncSection", () => {
-  it("turns sync on through the signed-in source", async () => {
-    const { shell, setChoice } = shellWith(false);
-    await render(
-      <ShellContext.Provider value={shell}>
-        <SafeArea>
-          <SettingsSyncSection />
-        </SafeArea>
-      </ShellContext.Provider>,
-    );
+  it("turns sync on through the signed-in source with every category", async () => {
+    const { shell, turnOn } = shellWith(false);
+    await show(shell);
     await fireEvent(screen.getByTestId("settings-sync"), "onChange", true);
-    expect(setChoice).toHaveBeenCalledWith(expect.objectContaining({ on: true, through: "http://192.168.1.5:20123" }));
+    expect(turnOn).toHaveBeenCalledWith(HOME, ["appearance", "notifications", "sources"]);
+    expect(screen.queryByText("Which settings should this phone use?")).toBeNull();
+  });
+
+  it("asks whose settings to use the first time, and joins with the answer", async () => {
+    const { shell, join } = shellWith(false, { asks: true });
+    await show(shell);
+    await fireEvent(screen.getByTestId("settings-sync"), "onChange", true);
+    expect(await screen.findByText("Which settings should this phone use?")).toBeTruthy();
+    expect(screen.getByText(/Sources are always combined/)).toBeTruthy();
+    await fireEvent.press(screen.getByText("Use the settings from your other devices"));
+    await waitFor(() => expect(join).toHaveBeenCalledWith("theirs"));
+  });
+
+  it("names the source it syncs through, lists what syncs, and can switch to Cadenza Hosted", async () => {
+    const { shell, setChoice, turnOn } = shellWith(true, { hosted: true });
+    await show(shell);
+    expect(screen.getByText(/Syncs through Home/)).toBeTruthy();
+    expect(screen.getByText("Appearance")).toBeTruthy();
+    expect(screen.getByText("Notifications")).toBeTruthy();
+    expect(screen.getByText("List of sources")).toBeTruthy();
+    await fireEvent(screen.getByTestId("sync-notifications"), "onChange", false);
+    expect(setChoice).toHaveBeenCalledWith(expect.objectContaining({ categories: ["appearance", "sources"] }));
+    await fireEvent.press(screen.getByText("Cadenza Hosted"));
+    await waitFor(() => expect(turnOn).toHaveBeenCalledWith(HOSTED, ["appearance", "notifications", "sources"]));
   });
 
   it("stops everywhere by deleting what was synced", async () => {
     const { shell, setChoice, call } = shellWith(true);
-    await render(
-      <ShellContext.Provider value={shell}>
-        <SafeArea>
-          <SettingsSyncSection />
-        </SafeArea>
-      </ShellContext.Provider>,
-    );
+    await show(shell);
     await fireEvent.press(screen.getByTestId("sync-stop-everywhere"));
     expect(call).not.toHaveBeenCalledWith("synced-settings-clear");
     await fireEvent.press(screen.getByText("Stop and delete"));

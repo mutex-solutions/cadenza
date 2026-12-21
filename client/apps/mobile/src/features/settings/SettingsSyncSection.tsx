@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { View } from "react-native";
-import { timeAgo } from "@cadenza/app-state";
+import { StyleSheet, View } from "react-native";
+import { timeAgo, type JoinMode, type SyncCategory } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { Button } from "../../ui/Button";
@@ -10,69 +10,157 @@ import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Segmented } from "../../ui/Segmented";
+import { Sheet } from "../../ui/Sheet";
 import { Switch } from "../../ui/Switch";
+import { Text } from "../../ui/Text";
+import { useTheme } from "../../theme";
 
-/** Settings sync, like VS Code's: off until turned on, then appearance and sources follow the chosen source. */
+const WHAT: { category: SyncCategory; title: string; sub: string }[] = [
+  { category: "appearance", title: "Appearance", sub: "Theme, style, colours, font and text size." },
+  { category: "notifications", title: "Notifications", sub: "Which kinds notify you, private titles and quiet hours." },
+  { category: "sources", title: "List of sources", sub: "Addresses and names. Each phone signs in to each source itself." },
+];
+
+/**
+ * Settings sync, like VS Code's: off until turned on, then the chosen settings follow the source picked to sync
+ * through. The first time, when that source already holds other settings, it asks whose to keep.
+ */
 export function SettingsSyncSection() {
   const { settingsSync: sync, sources } = useShell();
+  const { colors } = useTheme();
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
   if (!sync) return null;
   const { choice } = sync;
   const signedIn = Object.values(sources.conns).filter((c) => c.signedIn);
   const through = signedIn.find((c) => c.source.url === choice.through) ?? signedIn[0];
-  const turn = (on: boolean) => {
+  const run = async (f: () => Promise<void>) => {
     setError("");
-    sync.setChoice({ ...choice, on, through: choice.through || through?.source.url || "" });
-  };
-  const stopEverywhere = async () => {
-    setError("");
+    setBusy(true);
     try {
-      await through?.client.call("synced-settings-clear");
-      sync.setChoice({ ...choice, on: false });
-      setConfirming(false);
+      await f();
     } catch (e) {
       setError(errorText(e));
+    } finally {
+      setBusy(false);
     }
   };
+  const start = (url: string, categories = choice.categories) =>
+    run(async () => {
+      if (await sync.turnOn(url, categories)) setAsking(true);
+    });
+  const turn = (on: boolean) => {
+    if (on && through) void start(through.source.url);
+    else sync.setChoice({ ...choice, on: false });
+  };
+  const pick = (url: string) => {
+    // Another source holds other settings: ask again whose to keep.
+    if (url !== choice.through) void start(url);
+  };
+  const toggle = (c: SyncCategory) => {
+    if (choice.categories.includes(c)) sync.setChoice({ ...choice, categories: choice.categories.filter((x) => x !== c) });
+    else void start(choice.through, [...choice.categories, c]);
+  };
+  const answer = (mode: JoinMode) =>
+    run(async () => {
+      await sync.join(mode);
+      setAsking(false);
+    });
+  const stopEverywhere = () =>
+    run(async () => {
+      await through?.client.call("synced-settings-clear");
+      sync.setChoice({ ...choice, on: false, joined: false });
+      setConfirming(false);
+    });
   return (
     <View>
       <SectionLabel>Settings sync</SectionLabel>
       <CellGroup>
         <Cell
           title="Sync this phone's settings"
-          sub="Appearance and your list of sources stay the same on every phone and browser that syncs."
+          sub={
+            signedIn.length === 0
+              ? "Sign in to a source first: settings sync through a source you are signed in to."
+              : "Your other phones and browsers that sync through the same source get the same settings."
+          }
           right={
             <Switch
               value={choice.on}
               onChange={turn}
-              disabled={signedIn.length === 0}
+              disabled={signedIn.length === 0 || busy}
               label="Sync this phone's settings"
               testID="settings-sync"
             />
           }
         />
+        {choice.on
+          ? WHAT.map((w) => (
+              <Cell
+                key={w.category}
+                title={w.title}
+                sub={w.sub}
+                right={
+                  <Switch
+                    value={choice.categories.includes(w.category)}
+                    onChange={() => toggle(w.category)}
+                    disabled={busy}
+                    label={w.title}
+                    testID={`sync-${w.category}`}
+                  />
+                }
+              />
+            ))
+          : null}
       </CellGroup>
       {choice.on && signedIn.length > 1 ? (
         <Segmented<string>
           label="Sync through"
           options={signedIn.map((c) => ({ value: c.source.url, label: c.source.name }))}
           value={through?.source.url ?? ""}
-          onChange={(url) => sync.setChoice({ ...choice, through: url })}
+          onChange={pick}
           testID="sync-through"
         />
       ) : null}
       <Note>
-        {choice.on && sync.last
-          ? `Synced through ${through?.source.name ?? "a source"} ${timeAgo(sync.last) === "now" ? "just now" : `${timeAgo(sync.last)} ago`}. `
-          : ""}
-        Never synced: sign-ins, approvals and keys. A source that arrives by sync asks you to sign in. Notification choices are kept on each
-        source, so every client signed in there already shares them.
+        {choice.on && through ? `Syncs through ${through.source.name}` : ""}
+        {choice.on && through && choice.joined && sync.last
+          ? `, ${timeAgo(sync.last) === "now" ? "just now" : `${timeAgo(sync.last)} ago`}. `
+          : choice.on && through
+            ? ". "
+            : ""}
+        Never synced: sign-ins, approvals and keys. A source that arrives by sync asks you to sign in. Any source you are signed in to can
+        hold your settings, Cadenza Hosted included.
       </Note>
       {choice.on ? (
         <Button title="Stop here and delete synced settings" onPress={() => setConfirming(true)} testID="sync-stop-everywhere" />
       ) : null}
-      {error ? <Note tone="error">{error}</Note> : null}
+      {error && !confirming ? <Note tone="error">{error}</Note> : null}
+      <Sheet
+        visible={asking}
+        title="Which settings should this phone use?"
+        onClose={() => {
+          setAsking(false);
+          sync.setChoice({ ...choice, on: false, joined: false });
+        }}
+        testID="sync-join"
+      >
+        <Text style={[styles.message, { color: colors.text2 }]}>
+          {through?.source.name ?? "The source"} already has settings from your other devices, and they differ from this phone's. Sources
+          are always combined: nothing is removed from either list.
+        </Text>
+        <View style={styles.actions}>
+          <Button
+            title="Use the settings from your other devices"
+            kind="primary"
+            busy={busy}
+            onPress={() => void answer("theirs")}
+            testID="sync-join-theirs"
+          />
+          <Button title="Use this device's settings" disabled={busy} onPress={() => void answer("mine")} testID="sync-join-mine" />
+        </View>
+      </Sheet>
       <ConfirmSheet
         visible={confirming}
         title="Stop syncing and delete synced settings?"
@@ -80,6 +168,7 @@ export function SettingsSyncSection() {
         confirmLabel="Stop and delete"
         cancelLabel="Keep syncing"
         danger
+        busy={busy}
         error={error}
         onConfirm={() => void stopEverywhere()}
         onCancel={() => setConfirming(false)}
@@ -87,3 +176,8 @@ export function SettingsSyncSection() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  message: { fontSize: 15, lineHeight: 21, marginBottom: 16 },
+  actions: { gap: 10 },
+});

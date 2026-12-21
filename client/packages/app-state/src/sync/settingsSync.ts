@@ -1,4 +1,5 @@
 import type { Client } from "@cadenza/app-transport";
+import type { NotificationSettings } from "@cadenza/app-transport/api";
 
 /**
  * Settings sync through one chosen source: the newest value of each key wins.
@@ -7,11 +8,23 @@ import type { Client } from "@cadenza/app-transport";
 
 export type SyncCategory = "appearance" | "notifications" | "sources";
 
+const CATEGORIES: SyncCategory[] = ["appearance", "notifications", "sources"];
+
 /** When each local setting last changed (ms), by key. */
 export type Stamps = Record<string, number>;
 
 /** Plain settings by key; values are JSON. */
 export type Values = Record<string, unknown>;
+
+/** One stored setting on the sync source. */
+interface SyncedValue {
+  v: unknown;
+  t: number;
+  by?: string;
+}
+
+/** One category as the sync source holds it, by key. */
+export type SyncedDoc = Record<string, SyncedValue>;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -42,7 +55,7 @@ export async function syncCategory(client: Client, category: SyncCategory, local
 }
 
 /** Picks, from the source's merged settings, what to apply here. */
-function mergeAnswer(merged: Record<string, { v: unknown; t: number }>, local: Values, stamps: Stamps): SyncResult {
+function mergeAnswer(merged: SyncedDoc, local: Values, stamps: Stamps): SyncResult {
   const apply: Values = {};
   const out = { ...stamps };
   for (const [k, m] of Object.entries(merged)) {
@@ -52,25 +65,127 @@ function mergeAnswer(merged: Record<string, { v: unknown; t: number }>, local: V
   return { apply, stamps: out };
 }
 
+/** Reads what the source already holds for one category. */
+export async function fetchSynced(client: Client, category: SyncCategory): Promise<SyncedDoc> {
+  return (await client.call("synced-settings", { params: { category } })).settings;
+}
+
+/** The first-time answer: keep what the other devices synced, or replace it with this device's settings. */
+export type JoinMode = "theirs" | "mine";
+
+/** True when the source already holds a value for one of these settings and it differs from this device's. */
+export function differsFrom(local: Values, remote: SyncedDoc): boolean {
+  return Object.entries(remote).some(([k, m]) => k in local && !same(m.v, local[k]));
+}
+
+/**
+ * The stamps to sync with the first time: "theirs" lets every value the source holds win; "mine" makes every
+ * value here the newest. Sources are always combined: pass "mine" for them, so nothing listed here is removed.
+ */
+export function joinStamps(mode: JoinMode, local: Values, remote: SyncedDoc, stamps: Stamps, now: number): Stamps {
+  const out = { ...stamps };
+  for (const k of Object.keys(local)) {
+    if (mode === "mine") out[k] = now;
+    else if (k in remote) out[k] = 0;
+  }
+  return out;
+}
+
+/** A source as it syncs: its address and name, or a removal. Sign-ins never go in. */
+export type SyncedSource = { url: string; name: string } | { removed: true };
+
+export const isRemoved = (v: unknown): v is { removed: true } =>
+  typeof v === "object" && v !== null && (v as { removed?: unknown }).removed === true;
+
+/**
+ * The source list as synced values, one key per source id. A key this client has stamped but no longer lists is a
+ * removal, so it reaches the other devices instead of coming back from them.
+ */
+export function sourceEntries(list: { id: string; url: string; name: string }[], stamps: Stamps): Values {
+  const out: Values = {};
+  for (const k of Object.keys(stamps)) out[k] = { removed: true } satisfies SyncedSource;
+  for (const s of list) out[s.id] = { url: s.url, name: s.name } satisfies SyncedSource;
+  return out;
+}
+
+/** Stamps every listed source this client has never stamped with 0, so removing it later becomes a removal. */
+export function knowSources(list: { id: string }[], stamps: Stamps): Stamps {
+  const out = { ...stamps };
+  for (const s of list) out[s.id] ??= 0;
+  return out;
+}
+
+/** Notification choices as synced values: each kind, private titles and quiet hours are their own keys. */
+export function notificationValues(s: NotificationSettings): Values {
+  return {
+    question: s.question,
+    review: s.review,
+    request: s.request,
+    publish: s.publish,
+    private_titles: s.private_titles,
+    quiet: s.quiet,
+  };
+}
+
+/**
+ * Applies synced notification values over current settings; anything malformed is skipped.
+ * @internal Exported for its tests.
+ */
+export function withNotifications(s: NotificationSettings, apply: Values): NotificationSettings {
+  const out = { ...s };
+  for (const k of ["question", "review", "request", "publish", "private_titles"] as const) {
+    if (typeof apply[k] === "boolean") out[k] = apply[k];
+  }
+  const q = apply.quiet as NotificationSettings["quiet"] | undefined;
+  if (q && typeof q === "object" && typeof q.on === "boolean" && typeof q.start === "string" && typeof q.end === "string") {
+    out.quiet = { on: q.on, start: q.start, end: q.end, tz: typeof q.tz === "string" ? q.tz : s.quiet.tz };
+  }
+  return out;
+}
+
+/** What a client keeps between notification syncs: its stamps, and the choices the last sync saw. */
+interface NotifySyncState {
+  stamps: Stamps;
+  seen?: Values;
+}
+
+/**
+ * Syncs the notification choices kept on the server the client talks to. They change in Settings → Notifications,
+ * not here, so whatever differs from what the last sync saw is stamped as changed now.
+ */
+export async function syncNotifications(client: Client, state: NotifySyncState, by: string, now: number): Promise<NotifySyncState> {
+  const current = await client.call("notification-settings");
+  const values = notificationValues(current);
+  const own = state.seen ? stampChanges(state.seen, values, state.stamps, now) : state.stamps;
+  const out = await syncCategory(client, "notifications", values, own, by);
+  const saved = Object.keys(out.apply).length
+    ? await client.call("notification-settings-set", { body: withNotifications(current, out.apply) })
+    : current;
+  return { stamps: out.stamps, seen: notificationValues(saved) };
+}
+
 /** The choices a client keeps about sync itself; they never sync. */
 export interface SyncChoice {
   on: boolean;
   /** The source synced through (its address); the web app's own server when empty. */
   through: string;
   categories: SyncCategory[];
+  /** False until the first-time question (theirs or mine) is answered for this source; nothing syncs before. */
+  joined: boolean;
 }
 
-export const SYNC_OFF: SyncChoice = { on: false, through: "", categories: ["appearance", "notifications", "sources"] };
+export const SYNC_OFF: SyncChoice = { on: false, through: "", categories: CATEGORIES, joined: false };
 
 /** Reads a stored choice, falling back to off. */
 export function parseSyncChoice(raw: string | null): SyncChoice {
   if (!raw) return SYNC_OFF;
   try {
     const v = JSON.parse(raw) as Partial<SyncChoice>;
-    const cats = Array.isArray(v.categories)
-      ? v.categories.filter((c): c is SyncCategory => ["appearance", "notifications", "sources"].includes(c))
-      : SYNC_OFF.categories;
-    return { on: v.on === true, through: typeof v.through === "string" ? v.through : "", categories: cats };
+    const cats = Array.isArray(v.categories) ? v.categories.filter((c): c is SyncCategory => CATEGORIES.includes(c)) : SYNC_OFF.categories;
+    const on = v.on === true;
+    // A choice saved before the first-time question existed had already synced.
+    const joined = typeof v.joined === "boolean" ? v.joined : on;
+    return { on, through: typeof v.through === "string" ? v.through : "", categories: cats, joined };
   } catch {
     return SYNC_OFF;
   }

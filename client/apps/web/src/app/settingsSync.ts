@@ -1,10 +1,23 @@
 /**
- * Settings sync for this browser: when on, its appearance is kept on its server, the newest value of each setting
- * winning. Sign-ins never sync; the choice and the stamps stay on this browser.
+ * Settings sync for this browser: when on, its appearance and notification choices are kept on its server, the
+ * newest value of each setting winning. Sign-ins never sync; the choice and the stamps stay on this browser.
  */
 import { useSyncExternalStore } from "react";
 import type { Client } from "@cadenza/app-transport";
-import { parseSyncChoice, stampChanges, syncCategory, type Stamps, type SyncChoice, type Values } from "@cadenza/app-state";
+import {
+  differsFrom,
+  fetchSynced,
+  joinStamps,
+  notificationValues,
+  parseSyncChoice,
+  stampChanges,
+  syncCategory,
+  syncNotifications,
+  type JoinMode,
+  type Stamps,
+  type SyncChoice,
+  type Values,
+} from "@cadenza/app-state";
 import type { Look } from "@cadenza/tokens";
 import { currentLook, onLookChange, setLook } from "../theme/look.ts";
 import { applyTextSize, textSizePref } from "./prefs.ts";
@@ -12,6 +25,10 @@ import { applyTextSize, textSizePref } from "./prefs.ts";
 const CHOICE = "cadenza.settings-sync";
 const STAMPS = "cadenza.settings-sync.appearance";
 const LAST = "cadenza.settings-sync.last";
+const NOTIFY_STAMPS = "cadenza.settings-sync.notifications";
+// Notification choices live on the server and change in Settings → Notifications; what the last sync saw tells
+// which of them changed since.
+const NOTIFY_SEEN = "cadenza.settings-sync.notifications.seen";
 
 function load(key: string): string | null {
   try {
@@ -49,13 +66,14 @@ function applyAppearance(v: Values) {
   }
 }
 
-function stamps(): Stamps {
+function loadJSON<T>(key: string): T | null {
   try {
-    return JSON.parse(load(STAMPS) ?? "{}") as Stamps;
+    return JSON.parse(load(key) ?? "null") as T | null;
   } catch {
-    return {};
+    return null;
   }
 }
+const stamps = (key = STAMPS): Stamps => loadJSON<Stamps>(key) ?? {};
 
 let before = appearanceValues();
 let applying = false;
@@ -67,9 +85,19 @@ function track() {
   before = after;
 }
 
-/** syncNow sends this browser's appearance and applies what's newer on the server. */
-export async function syncNow(client: Client): Promise<void> {
-  if (!choice.on || !choice.categories.includes("appearance")) return;
+const wants = (c: "appearance" | "notifications") => choice.categories.includes(c);
+
+/** syncNow sends this browser's chosen settings and applies what's newer on the server. */
+async function syncNow(client: Client): Promise<void> {
+  if (!choice.on || !choice.joined) return;
+  if (wants("appearance")) await syncAppearance(client);
+  if (wants("notifications")) await notifications(client);
+  last = Date.now();
+  save(LAST, String(last));
+  changed();
+}
+
+async function syncAppearance(client: Client) {
   const out = await syncCategory(client, "appearance", appearanceValues(), stamps(), "browser");
   applying = true;
   try {
@@ -79,9 +107,49 @@ export async function syncNow(client: Client): Promise<void> {
   }
   before = appearanceValues();
   save(STAMPS, JSON.stringify(out.stamps));
-  last = Date.now();
-  save(LAST, String(last));
-  changed();
+}
+
+async function notifications(client: Client) {
+  const out = await syncNotifications(
+    client,
+    { stamps: stamps(NOTIFY_STAMPS), seen: loadJSON<Values>(NOTIFY_SEEN) ?? undefined },
+    "browser",
+    Date.now(),
+  );
+  save(NOTIFY_SEEN, JSON.stringify(out.seen));
+  save(NOTIFY_STAMPS, JSON.stringify(out.stamps));
+}
+
+/**
+ * turnOn turns sync on. When the server already holds settings that differ from this browser's it answers true,
+ * and nothing syncs until join gets the answer; otherwise it joins at once.
+ */
+export async function turnOn(client: Client): Promise<boolean> {
+  setSyncChoice({ ...choice, on: true, joined: false });
+  for (const [category, local] of await localValues(client)) {
+    if (differsFrom(local, await fetchSynced(client, category))) return true;
+  }
+  await join(client, "theirs");
+  return false;
+}
+
+/** join answers the first-time question: use the settings from the other devices, or this browser's. */
+export async function join(client: Client, mode: JoinMode): Promise<void> {
+  const now = Date.now();
+  for (const [category, local] of await localValues(client)) {
+    const key = category === "appearance" ? STAMPS : NOTIFY_STAMPS;
+    save(key, JSON.stringify(joinStamps(mode, local, await fetchSynced(client, category), stamps(key), now)));
+    if (category === "notifications") save(NOTIFY_SEEN, JSON.stringify(local));
+  }
+  setSyncChoice({ ...choice, on: true, joined: true });
+  await syncNow(client);
+}
+
+async function localValues(client: Client): Promise<["appearance" | "notifications", Values][]> {
+  const out: ["appearance" | "notifications", Values][] = [];
+  if (wants("appearance")) out.push(["appearance", appearanceValues()]);
+  if (wants("notifications")) out.push(["notifications", notificationValues(await client.call("notification-settings"))]);
+  return out;
 }
 
 /** startSettingsSync follows changes and syncs on start, after a change and when the tab comes back. */
