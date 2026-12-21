@@ -1,6 +1,7 @@
 /** Where a share link can live, named the way people say it: this source, Cadenza Hosted, or another connected source. */
-import type { LibraryItem, PostView, SentCopy, ShareHost } from "@cadenza/app-transport/api";
+import type { PostView, SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { HOSTED_LINK_HOST, isHostedAddress as isHosted, sourceId } from "../sources/sources.ts";
+import { isQuestion } from "./questions.ts";
 import { behindLabel, copyStateLabel } from "./wording.ts";
 
 const HOSTED_NAME = "Cadenza Hosted";
@@ -193,21 +194,6 @@ export function personCopy(c: SentCopy, here: ShareSource, hosts: readonly Share
 /** The copies sent to people that still stand. */
 export function personCopies(copies: readonly SentCopy[]): SentCopy[] {
   return copies.filter((c) => c.audience !== "public" && c.state !== "removed");
-}
-
-function isQuestion(p: Pick<PostView, "question_only" | "attachments">): boolean {
-  const template = p.attachments?.[0]?.template;
-  return p.question_only ?? (p.attachments?.length === 1 && (template === "decision" || template === "options"));
-}
-
-/** An artifact whose every version is a question: there is nothing to share yet, so its menu has no Share. */
-export function holdsOnlyQuestions(posts: readonly Pick<PostView, "question_only" | "attachments">[]): boolean {
-  return posts.length > 0 && posts.every(isQuestion);
-}
-
-/** Older sources only identify the latest template, so fall back only for a single version. */
-export function rowHoldsOnlyAQuestion(item: Pick<LibraryItem, "template" | "posts" | "question_only">): boolean {
-  return item.question_only ?? ((item.template === "decision" || item.template === "options") && item.posts === 1);
 }
 
 /**

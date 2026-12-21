@@ -94,10 +94,7 @@ async function dropFile(name: string): Promise<void> {
   }, name);
   await page.dispatchEvent("body", "dragenter", { dataTransfer: dt });
   await page.dispatchEvent("body", "drop", { dataTransfer: dt });
-  await page
-    .getByRole("dialog", { name: /Upload(ing|ed) 1 file/ })
-    .getByRole("button", { name: "Done" })
-    .click();
+  await page.getByRole("dialog", { name: "Upload 1 file" }).getByRole("button", { name: "Done" }).click();
   await page
     .getByRole("link", { name: new RegExp(name.replace(".", "\\.")) })
     .first()

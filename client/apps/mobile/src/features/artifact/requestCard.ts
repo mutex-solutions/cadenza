@@ -17,5 +17,5 @@ export const req = StyleSheet.create({
   head: { fontFamily: MONO, fontSize: 13, fontWeight: "600" },
   body: { fontFamily: MONO, fontSize: 15, lineHeight: 21 },
   small: { fontFamily: MONO, fontSize: 12 },
-  actions: { flexDirection: "row", gap: 10, marginTop: 4 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 4 },
 });

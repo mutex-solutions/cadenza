@@ -159,17 +159,9 @@ export {
   securityEntryText,
   signinButtons,
 } from "./signin/wording.ts";
-export {
-  holdsOnlyQuestions,
-  newCopySync,
-  personCopies,
-  personCopy,
-  rowHoldsOnlyAQuestion,
-  sendVia,
-  shareRows,
-  shareVersions,
-} from "./sharing/destinations.ts";
+export { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersions } from "./sharing/destinations.ts";
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
+export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
 export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
 export { copyWhere, looksLikeWarning, personLabel, publishRequestLine, removeHostAsk, sharedLine } from "./sharing/wording.ts";
 export { shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
