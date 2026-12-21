@@ -124,3 +124,24 @@ func TestLocalMethodsOfferAPasskeyOnlyWhenTheOwnerHasOne(t *testing.T) {
 		t.Fatalf("with a passkey: %+v, %v", m, err)
 	}
 }
+
+// A Local server has only its owner: the sign-in page offers an emailed code
+// only when the owner has an address it can go to.
+func TestLocalMethodsOfferEmailOnlyWhenTheOwnerHasAnAddress(t *testing.T) {
+	e := testkit.New(t)
+	must(t, e.Access.Setup(ctx, "correct horse battery"))
+	deps := access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail, BaseURL: e.BaseURL}
+	if m, err := access.NewSignin(deps).Methods(ctx, browser()); err != nil || !m.EmailLink || !m.EmailCode {
+		t.Fatalf("Public mode: %+v, %v", m, err)
+	}
+	deps.Local = localMode
+	if m, err := access.NewSignin(deps).Methods(ctx, browser()); err != nil || m.EmailLink || m.EmailCode {
+		t.Fatalf("an owner with a password and no address: %+v, %v", m, err)
+	}
+
+	e, sg := ownerSetupEnv(t)
+	must(t, e.Access.SetupOwner(ctx, ownerAddr))
+	if m, err := sg.Methods(ctx, browser()); err != nil || !m.EmailLink || !m.EmailCode {
+		t.Fatalf("an owner set up by email: %+v, %v", m, err)
+	}
+}

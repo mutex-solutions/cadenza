@@ -202,6 +202,48 @@ describe("sign-in page", () => {
     expect(f.of("POST", "/api/v1/auth/passkey/finish")[0]!.body).toEqual({ ceremony_id: "c1", response: { id: "cred-1" } });
   });
 
+  it("says in plain words that no passkey was used, not the browser's own text", async () => {
+    const { get } = stubPasskeys();
+    get.mockRejectedValueOnce(
+      Object.assign(new Error("The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/"), {
+        name: "NotAllowedError",
+      }),
+    );
+    const { services } = makeServices({
+      "GET /api/v1/auth/methods": () => ({ body: methods }),
+      "POST /api/v1/auth/passkey/start": () => ({ body: { ceremony_id: "c1", options: {} } }),
+    });
+    renderWith(<SigninPage onDone={() => {}} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Continue with a passkey" }));
+    expect(await screen.findByText(/No passkey was used\. .* Try again, or sign in another way\./)).toBeTruthy();
+    expect(screen.queryByText(/w3\.org/)).toBeNull();
+    // The status line sits by the button and is empty when there is nothing to say.
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("offers a server nobody has signed in to only what can work: no passkey, recovery code, device code or admin", async () => {
+    stubPasskeys();
+    const version = (owner_unclaimed: boolean) => () => ({
+      body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "public", owner_unclaimed },
+    });
+    const all = { passkey: true, email_link: true, password: false };
+    const { services } = makeServices({ "GET /api/v1/auth/methods": () => ({ body: all }), "GET /api/v1/version": version(true) });
+    const first = renderWith(<SigninPage onDone={() => {}} />, services);
+    await screen.findByRole("button", { name: "Email me a sign-in code" });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Continue with a passkey" })).toBeNull());
+    expect(screen.queryByRole("button", { name: "Use a recovery code" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use a code from a signed-in device" })).toBeNull();
+    expect(screen.queryByText(/Ask your admin/)).toBeNull();
+    first.unmount();
+
+    const owned = makeServices({ "GET /api/v1/auth/methods": () => ({ body: all }), "GET /api/v1/version": version(false) });
+    renderWith(<SigninPage onDone={() => {}} />, owned.services);
+    expect(await screen.findByRole("button", { name: "Continue with a passkey" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Use a recovery code" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Use a code from a signed-in device" })).toBeTruthy();
+    expect(screen.getByText(/Ask your admin/)).toBeTruthy();
+  });
+
   it("checks the address, then asks for the emailed code and signs in with it", async () => {
     const onDone = vi.fn();
     const { services, f } = makeServices({

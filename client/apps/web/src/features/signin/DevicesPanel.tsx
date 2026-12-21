@@ -53,7 +53,7 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
         <span className="set-ink">{d.current ? "This browser" : d.name}</span>
         <small>
           {d.current && `${d.name} · `}
-          {deviceSubtitle(d)}
+          {deviceSubtitle(d, Date.now(), sorted)}
         </small>
       </span>
       {!d.current && (

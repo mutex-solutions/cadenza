@@ -83,6 +83,7 @@ describe("Settings → Phones and browsers", () => {
     const code = await within(section).findByText("KQ7-4XM");
     expect(code.className).toContain("set-req-code");
     expect(within(section).getByText(/wants to connect\./).className).toBe("set-wrap");
+    expect(within(section).getByText("Only approve a device you have in your hand. It gets the same access you have.")).toBeTruthy();
     fireEvent.click(within(section).getByRole("button", { name: "Approve Pixel 9 (Chrome)" }));
     expect(await screen.findByText("Pixel 9 (Chrome) is approved")).toBeTruthy();
     expect(f.calls.find((c) => c.url.endsWith("/api/v1/trusted-devices/approve"))?.body).toEqual({ code: "KQ7-4XM" });
@@ -121,12 +122,13 @@ describe("Settings → Phones and browsers", () => {
     expect(within(section).queryByText(/No devices yet/)).toBeNull();
   });
 
-  it("adds no second This browser row for a browser approved before it remembered its id", async () => {
+  it("keeps This browser, signed in with the password, once another device is approved", async () => {
     const { services } = makeServices(localRoutes());
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     const section = await screen.findByRole("region", { name: "Clients" });
     expect(await within(section).findByText(/^Galaxy Z Fold 8/)).toBeTruthy();
-    expect(within(section).queryByText("Signed in now")).toBeNull();
+    expect(within(section).getByText("This browser")).toBeTruthy();
+    expect(within(section).getByText("Signed in now")).toBeTruthy();
   });
 
   it("names its own approved row This browser", async () => {

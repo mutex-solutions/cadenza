@@ -98,6 +98,7 @@ export {
   HOSTED_LINK_HOST,
   HOSTED_URL,
   addSource,
+  isHostedAddress,
   orderSources,
   parseSources,
   removeSource,

@@ -60,7 +60,8 @@ export function DevicesSection({ say }: { say: Say }) {
       </ul>
       <h3 className="set-lbl">Browsers</h3>
       <ul className="set-cells" aria-label="Browsers">
-        {devices !== null && (mine ? !listed : devices.length === 0) && (
+        {/* A browser signed in with the password is on no list: it still shows, whatever else is approved. */}
+        {devices !== null && !listed && (
           <li className="set-cell">
             <span className="set-tx">
               <span className="set-ink">This browser</span>

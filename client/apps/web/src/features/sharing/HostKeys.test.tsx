@@ -35,12 +35,14 @@ describe("HostKeys", () => {
     const name = (await screen.findByLabelText("Name of A Cadenza server")) as HTMLInputElement;
     fireEvent.change(name, { target: { value: "  Office server " } });
     fireEvent.blur(name);
-    await waitFor(() => expect(f.of("POST", "/api/v1/host-keys/hk1")[0]?.body).toEqual({ label: "  Office server " }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/host-keys/hk1")[0]?.body).toEqual({ label: "Office server" }));
     await waitFor(() => expect(name.value).toBe("Office server"));
+    expect(await screen.findByText("Name saved")).toBeTruthy();
     // Emptying a name puts the old one back instead of saving nothing.
     fireEvent.change(name, { target: { value: " " } });
     fireEvent.blur(name);
     expect(f.of("POST", "/api/v1/host-keys/hk1")).toHaveLength(1);
+    expect(screen.getByRole("alert").textContent).toMatch(/^Enter a name\. It is still called /);
     expect((screen.getByLabelText("Name of this source") as HTMLInputElement).placeholder).toBe("Name this source");
   });
 

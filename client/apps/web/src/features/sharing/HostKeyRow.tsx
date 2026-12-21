@@ -1,32 +1,25 @@
 /** One source that publishes here: its name, which you can change, and Disconnect after asking. */
 import { useState } from "react";
 import type { HostKey } from "@cadenza/app-transport/api";
-import { Confirm, ErrorText, useAction } from "@cadenza/ui-web";
+import { Confirm } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { NameField } from "./NameField.tsx";
 
 export function HostKeyRow({ hostKey: k, onChanged }: { hostKey: HostKey; onChanged: () => void }) {
   const { client } = useServices();
-  const [name, setName] = useState(k.label);
   const [asking, setAsking] = useState(false);
-  const rename = useAction(async () => {
-    const saved = await client.call("host-key-set", { params: { id: k.id }, body: { label: name } });
-    setName(saved.label);
-    onChanged();
-  });
   return (
     <li className="set-cell">
       <span className="set-tx">
-        <input
-          className="field set-name"
-          aria-label={`Name of ${k.label || "this source"}`}
+        <NameField
+          value={k.label}
+          label={`Name of ${k.label || "this source"}`}
           placeholder="Name this source"
-          maxLength={80}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-          onBlur={() => (name.trim() && name.trim() !== k.label ? void rename.run() : setName(k.label))}
+          save={async (label) => {
+            await client.call("host-key-set", { params: { id: k.id }, body: { label } });
+            onChanged();
+          }}
         />
-        <ErrorText error={rename.error} />
       </span>
       <button type="button" className="set-link bad" aria-label={`Disconnect ${k.label || "this source"}`} onClick={() => setAsking(true)}>
         Disconnect

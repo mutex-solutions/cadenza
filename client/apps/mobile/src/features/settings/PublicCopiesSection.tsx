@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import { removeHostAsk } from "@cadenza/app-state";
+import { isHostedAddress, removeHostAsk } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -75,6 +75,8 @@ export function PublicCopiesSection({
     load();
   }, [toast, load]);
   const { conn, hosted: toHosted, start, busy: starting, error: connectError, failed, checkAgain, reset } = useConnect(onConnected, pollMs);
+  // Cadenza Hosted never offers to connect to itself.
+  const onHosted = isHostedAddress(useApp().serverUrl);
   return (
     <View>
       <SectionLabel>{title}</SectionLabel>
@@ -128,7 +130,7 @@ export function PublicCopiesSection({
             />
           </View>
         ))}
-        {hosted ? (
+        {hosted && !onHosted ? (
           <Cell
             icon="plus"
             tone="add"

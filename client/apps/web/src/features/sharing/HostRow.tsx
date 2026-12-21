@@ -4,6 +4,7 @@ import { removeHostAsk } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { Confirm, ErrorText, SwitchRow, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { NameField } from "./NameField.tsx";
 
 export function HostRow({
   host,
@@ -15,7 +16,6 @@ export function HostRow({
   onChanged: () => void;
 }) {
   const { client } = useServices();
-  const [name, setName] = useState(host.name);
   const set = useAction(async (body: { name?: string; agents_may_publish?: boolean; publishes?: boolean }) => {
     await client.call("share-host-set", { params: { id: host.id }, body });
     onChanged();
@@ -26,16 +26,18 @@ export function HostRow({
     <li className="set-host">
       <div className="set-cell">
         <span className="set-tx">
-          <input
-            className="field set-name"
-            aria-label={`Name of ${host.url}`}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => name.trim() && name !== host.name && void set.run({ name })}
-          />
-          <small className="mono">
-            {host.url} · {host.copies.length} {host.copies.length === 1 ? "copy" : "copies"}
-          </small>
+          <NameField
+            value={host.name}
+            label={`Name of ${host.url}`}
+            save={async (name) => {
+              await client.call("share-host-set", { params: { id: host.id }, body: { name } });
+              onChanged();
+            }}
+          >
+            <small className="mono">
+              {host.url} · {host.copies.length} {host.copies.length === 1 ? "copy" : "copies"}
+            </small>
+          </NameField>
         </span>
         <button type="button" className="set-link bad" onClick={() => setAsking(true)}>
           Remove

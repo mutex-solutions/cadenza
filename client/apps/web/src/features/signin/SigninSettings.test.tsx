@@ -41,6 +41,8 @@ describe("Settings → Sign-in", () => {
     fireEvent.click(screen.getByRole("button", { name: /Company SSO/ }));
     const sheet = screen.getByRole("dialog", { name: "Company SSO" });
     expect(within(sheet).getByText(settings.redirect_uri)).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    expect(await within(sheet).findByText("The issuer URL is required")).toBeTruthy();
     fireEvent.change(within(sheet).getByLabelText("Issuer URL"), { target: { value: "http://id.acme.dev" } });
     fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
     expect(await within(sheet).findByText("The issuer must be an https address")).toBeTruthy();

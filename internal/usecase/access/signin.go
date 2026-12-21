@@ -163,7 +163,30 @@ func (s *Signin) Methods(ctx context.Context, c Client) (SigninMethods, error) {
 	if s.localMode() && !c.Loopback {
 		m.Password = false
 	}
+	if m.EmailLink && s.localMode() {
+		has, err := s.ownerHasEmail(ctx)
+		if err != nil {
+			return m, err
+		}
+		m.EmailLink, m.EmailCode = has, has
+	}
 	return m, nil
+}
+
+// ownerHasEmail reports whether an emailed code can sign the owner in. A
+// Local server has nobody else, so without it the email form is a dead end.
+func (s *Signin) ownerHasEmail(ctx context.Context) (bool, error) {
+	o, err := s.d.Store.GetOwner(ctx)
+	if err == nil {
+		var a *Account
+		if a, err = s.d.Store.Account(ctx, o.ID); err == nil {
+			return a.Email != "", nil
+		}
+	}
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	return false, err
 }
 
 // passwordUsable reports whether a password can sign anyone in, so the page
