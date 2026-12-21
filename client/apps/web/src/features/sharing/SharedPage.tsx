@@ -1,7 +1,7 @@
 /** Shared with you: accepted copies, share requests (which never notify) and agents' publish requests. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SharedItem } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { PageHeader } from "../../app/shell/PageHeader.tsx";
 import { PublishRequests } from "./PublishRequests.tsx";
@@ -59,15 +59,15 @@ export default function SharedPage() {
         {last && (
           <p className="set-box" role="status">
             Answered.{" "}
-            <button type="button" className="cz-btn" onClick={() => void undo.run(last.id)}>
+            <Button variant="link" busy={undo.busy} onClick={() => void undo.run(last.id)}>
               Undo
-            </button>
+            </Button>
           </p>
         )}
         {from && (
-          <button type="button" className="cz-btn" onClick={() => setFrom("")}>
+          <Button small onClick={() => setFrom("")}>
             Everyone
-          </button>
+          </Button>
         )}
         <PublishRequests />
         {requests.length > 0 && (

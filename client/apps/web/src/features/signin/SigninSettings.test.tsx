@@ -174,6 +174,21 @@ describe("passkeys", () => {
     expect(screen.queryByRole("dialog", { name: "Company SSO" })).toBeNull();
   });
 
+  it("puts Cancel, Test sign-in and Save in the company SSO dialog's button row", async () => {
+    const { services } = makeServices({ "GET /api/v1/auth/settings": () => ({ body: settings }) });
+    renderWith(<SigninMethodsPanel />, services);
+    fireEvent.click(await screen.findByRole("button", { name: /Company SSO/ }));
+    const dialog = screen.getByRole("dialog", { name: "Company SSO" });
+    const row = dialog.querySelector(".dlg-actions")!;
+    expect([...row.querySelectorAll("button")].map((b) => [b.textContent, b.className])).toEqual([
+      ["Cancel", "btn"],
+      ["Test sign-in", "btn"],
+      ["Save", "btn pri"],
+    ]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Company SSO" })).toBeNull();
+  });
+
   it("shows a retryable error instead of an empty signed-in devices list", async () => {
     let fail = true;
     const { services } = makeServices({
