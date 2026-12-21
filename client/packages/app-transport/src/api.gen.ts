@@ -391,11 +391,14 @@ export interface DevicePollOutput {
   status: string;
   device_id?: string;
   token?: string;
+  refresh_token?: string;
   expires?: number;
+  account?: string;
 }
 
 export interface DeviceRequestInput {
   name: string;
+  install_id?: string;
   kind?: string;
 }
 
@@ -926,8 +929,9 @@ export interface PendingConnection {
 export interface PendingDevice {
   id: string;
   name: string;
-  kind: string;
   code: string;
+  kind: string;
+  where?: string;
   created_at: number;
   expires: number;
 }
@@ -1428,6 +1432,7 @@ export interface SigninDevice {
   created_at: number;
   last_used_at: number;
   current?: boolean;
+  approved_by?: string;
 }
 
 export interface SigninDeviceList {
@@ -1642,10 +1647,12 @@ export const endpoints = {
   "pair-approve": { method: "POST", path: "/api/v1/pair/approve", auth: "owner", summary: "Approve a pairing code and name the machine." },
   "discover-pending": { method: "GET", path: "/api/v1/discover/pending", auth: "owner", summary: "Machines waiting for pairing approval on this server." },
   "session-key": { method: "POST", path: "/api/v1/sessions", auth: "machine", summary: "Get a key for one agent session." },
-  "trusted-device-request": { method: "POST", path: "/api/v1/trusted-devices/requests", auth: "none", summary: "Ask to connect a new phone or browser (Local mode); returns a code to approve on a trusted device." },
+  "trusted-device-request": { method: "POST", path: "/api/v1/trusted-devices/requests", auth: "none", summary: "Ask to connect a new phone or browser; returns a code to approve on a device that is signed in." },
   "trusted-device-poll": { method: "POST", path: "/api/v1/trusted-devices/requests/{id}/poll", auth: "none", summary: "Check whether the device was approved; returns its sign-in once." },
-  "trusted-device-requests": { method: "GET", path: "/api/v1/trusted-devices/requests", auth: "owner", summary: "Devices waiting for approval." },
-  "trusted-device-approve": { method: "POST", path: "/api/v1/trusted-devices/approve", auth: "owner", summary: "Approve the device showing this code." },
+  "trusted-device-cancel": { method: "POST", path: "/api/v1/trusted-devices/requests/{id}/cancel", auth: "none", summary: "The new device backs out: its code can no longer be approved." },
+  "trusted-device-requests": { method: "GET", path: "/api/v1/trusted-devices/requests", auth: "owner", summary: "Devices waiting for approval (Local mode; empty in Public mode, where a device is found by its code)." },
+  "trusted-device-lookup": { method: "POST", path: "/api/v1/trusted-devices/lookup", auth: "owner", summary: "The device waiting with this code, to check before approving it." },
+  "trusted-device-approve": { method: "POST", path: "/api/v1/trusted-devices/approve", auth: "owner", summary: "Approve the device showing this code: the owner in Local mode; in Public mode anyone signed in, for their own account." },
   "trusted-device-deny": { method: "POST", path: "/api/v1/trusted-devices/deny", auth: "owner", summary: "Deny the device showing this code." },
   "trusted-devices": { method: "GET", path: "/api/v1/trusted-devices", auth: "owner", summary: "Approved phones and browsers." },
   "trusted-device-remove": { method: "DELETE", path: "/api/v1/trusted-devices/{id}", auth: "owner", summary: "Remove an approved device; it is signed out." },
@@ -1727,15 +1734,15 @@ export const endpoints = {
   "app-token": { method: "POST", path: "/api/v1/auth/app/token", auth: "none", summary: "An app exchanges its one-time code, or renews; a refresh token works once, and reuse signs the device out." },
   "app-code": { method: "POST", path: "/api/v1/auth/app/code", auth: "owner", summary: "Hand this sign-in to the app that opened it: a one-time code for its own verifier." },
   "passkeys": { method: "GET", path: "/api/v1/auth/passkeys", auth: "owner", summary: "Your passkeys." },
-  "passkey-add-start": { method: "POST", path: "/api/v1/auth/passkeys/start", auth: "owner", summary: "Start adding a passkey." },
+  "passkey-add-start": { method: "POST", path: "/api/v1/auth/passkeys/start", auth: "owner", summary: "Start adding a passkey, after a fresh sign-in." },
   "passkey-add-finish": { method: "POST", path: "/api/v1/auth/passkeys/finish", auth: "owner", summary: "Finish adding a passkey; the first one comes with recovery codes." },
-  "passkey-remove": { method: "DELETE", path: "/api/v1/auth/passkeys/{id}", auth: "owner", summary: "Remove a passkey." },
-  "recovery-codes-new": { method: "POST", path: "/api/v1/auth/recovery-codes", auth: "owner", summary: "New recovery codes; the old ones stop working." },
-  "email-address": { method: "POST", path: "/api/v1/auth/email-address", auth: "owner", summary: "Set the email address sign-in links and shares go to; the new address works once verified." },
+  "passkey-remove": { method: "DELETE", path: "/api/v1/auth/passkeys/{id}", auth: "owner", summary: "Remove a passkey, after a fresh sign-in." },
+  "recovery-codes-new": { method: "POST", path: "/api/v1/auth/recovery-codes", auth: "owner", summary: "New recovery codes, after a fresh sign-in; the old ones stop working." },
+  "email-address": { method: "POST", path: "/api/v1/auth/email-address", auth: "owner", summary: "Set the email address sign-in links and shares go to, after a fresh sign-in; the new address works once verified." },
   "email-verify-resend": { method: "POST", path: "/api/v1/auth/email/verify/resend", auth: "owner", summary: "Send a new verification email to the pending address." },
   "signin-devices": { method: "GET", path: "/api/v1/auth/devices", auth: "owner", summary: "Browsers and phones where you are signed in." },
   "signin-device-end": { method: "DELETE", path: "/api/v1/auth/devices/{id}", auth: "owner", summary: "Sign out one device." },
-  "signin-devices-end-others": { method: "POST", path: "/api/v1/auth/devices/end-others", auth: "owner", summary: "Sign out everywhere else." },
+  "signin-devices-end-others": { method: "POST", path: "/api/v1/auth/devices/end-others", auth: "owner", summary: "Sign out everywhere else; not from a device approved by code." },
   "security-log": { method: "GET", path: "/api/v1/auth/log", auth: "owner", summary: "Sign-ins, failures, setting changes and detected token reuse, newest first." },
   "signin-settings": { method: "GET", path: "/api/v1/auth/settings", auth: "owner", summary: "This server's sign-in methods and company SSO." },
   "signin-settings-set": { method: "POST", path: "/api/v1/auth/settings", auth: "owner", summary: "Change the sign-in methods and company SSO." },
@@ -1782,6 +1789,7 @@ export const endpoints = {
   "copy-remove": { method: "DELETE", path: "/api/v1/copies/{id}", auth: "owner", summary: "Remove a public copy from its host, or take a copy back from a person. They may have seen it already." },
   "host-keys": { method: "GET", path: "/api/v1/host-keys", auth: "owner", summary: "Keys other servers use to publish copies to your account here." },
   "host-key-add": { method: "POST", path: "/api/v1/host-keys", auth: "owner", summary: "Make a host key for another server; it is shown once." },
+  "host-key-set": { method: "POST", path: "/api/v1/host-keys/{id}", auth: "owner", summary: "Rename a server that publishes here. Its key keeps working." },
   "host-key-remove": { method: "DELETE", path: "/api/v1/host-keys/{id}", auth: "owner", summary: "Stop a host key. Copies it made stay." },
   "incoming-upload": { method: "POST", path: "/api/v1/incoming/uploads", auth: "host-key", summary: "Another server asks which of a copy's files are new and gets signed upload links." },
   "incoming-copy": { method: "POST", path: "/api/v1/incoming/copies", auth: "host-key", summary: "Another server publishes a copy here, or sends one to a person here." },
@@ -1834,7 +1842,9 @@ export interface EndpointTypes {
   "session-key": { input: SessionKeyInput; output: SessionKeyOutput };
   "trusted-device-request": { input: DeviceRequestInput; output: DeviceRequestOutput };
   "trusted-device-poll": { input: DevicePollInput; output: DevicePollOutput };
+  "trusted-device-cancel": { input: DevicePollInput; output: void };
   "trusted-device-requests": { input: void; output: PendingDeviceList };
+  "trusted-device-lookup": { input: DeviceCodeInput; output: PendingDevice };
   "trusted-device-approve": { input: DeviceCodeInput; output: TrustedDevice };
   "trusted-device-deny": { input: DeviceCodeInput; output: void };
   "trusted-devices": { input: void; output: TrustedDeviceList };
@@ -1972,6 +1982,7 @@ export interface EndpointTypes {
   "copy-remove": { input: void; output: void };
   "host-keys": { input: void; output: HostKeyList };
   "host-key-add": { input: HostKeyInput; output: HostKeyOutput };
+  "host-key-set": { input: HostKeyInput; output: HostKey };
   "host-key-remove": { input: void; output: void };
   "incoming-upload": { input: UploadRequest; output: UploadResponse };
   "incoming-copy": { input: IncomingCopy; output: IncomingCopyOutput };

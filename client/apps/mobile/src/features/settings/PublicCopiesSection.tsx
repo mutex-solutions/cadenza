@@ -5,9 +5,11 @@ import type { ShareHost } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { useSyncNewCopies } from "../../native/syncNewCopies";
+import { Button } from "../../ui/Button";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
+import { Field } from "../../ui/Field";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
@@ -17,13 +19,15 @@ import { ConnectAddress } from "../sharing/ConnectAddress";
 import { ConnectSteps } from "../sharing/ConnectSteps";
 import { HOSTED_WEB_URL, useConnect } from "../sharing/useConnect";
 
-/** Settings → Sharing: the sources you publish copies to, and connecting another by a code confirmed on it. */
+/** Settings → Sharing: the sources you publish copies to (each can be renamed), and connecting another by a code confirmed on it. */
 export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { title: string; hosted?: boolean; pollMs?: number }) {
   const { client, sourceId } = useApp();
   const { toast } = useShell();
   const [sync, setSync] = useSyncNewCopies(sourceId);
   const [hosts, setHosts] = useState<ShareHost[]>([]);
   const [adding, setAdding] = useState(false);
+  const [renaming, setRenaming] = useState<ShareHost>();
+  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<ShareHost | null>(null);
@@ -85,6 +89,17 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
               }
             />
             <Cell
+              title="Rename"
+              chevron
+              disabled={busy}
+              accessibilityLabel={`Rename ${h.name}`}
+              onPress={() => {
+                setError("");
+                setName(h.name);
+                setRenaming(h);
+              }}
+            />
+            <Cell
               title="Agents may publish here"
               sub="Agents can publish what they made. Publishing yours always needs your OK first."
               right={
@@ -112,7 +127,24 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
         ) : null}
         <Cell icon="plus" tone="add" title="Connect another source" onPress={() => setAdding(true)} testID="add-share-host" />
       </CellGroup>
-      {(error || connectError) && !adding && !conn ? <Note tone="error">{error || connectError}</Note> : null}
+      {(error || connectError) && !adding && !conn && !renaming ? <Note tone="error">{error || connectError}</Note> : null}
+      <Sheet visible={!!renaming} title="Rename" onClose={() => setRenaming(undefined)} testID="rename-host-sheet">
+        <Field label="Name" value={name} onChangeText={setName} autoCorrect={false} maxLength={80} testID="host-name" />
+        {error ? <Note tone="error">{error}</Note> : null}
+        <Button
+          title="Save"
+          kind="primary"
+          busy={busy}
+          disabled={!name.trim() || name.trim() === renaming?.name}
+          onPress={() =>
+            renaming &&
+            void act(() => client.call("share-host-set", { params: { id: renaming.id }, body: { name: name.trim() } }), "Renamed").then(
+              (ok) => ok && setRenaming(undefined),
+            )
+          }
+          testID="host-name-save"
+        />
+      </Sheet>
       <ConfirmSheet
         visible={removing !== null}
         title={ask?.title ?? ""}

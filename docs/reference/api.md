@@ -62,9 +62,10 @@ A signed-in person: the web and phone apps.
 |---|---|---|---|---|---|
 | `pair-approve` | `POST /api/v1/pair/approve` | owner-only | Approve a pairing code and name the machine. | `PairApproveInput` | `PairApproveOutput` |
 | `discover-pending` | `GET /api/v1/discover/pending` | admin | Machines waiting for pairing approval on this server. |  | `PendingPairingList` |
-| `trusted-device-requests` | `GET /api/v1/trusted-devices/requests` | admin | Devices waiting for approval. |  | `PendingDeviceList` |
-| `trusted-device-approve` | `POST /api/v1/trusted-devices/approve` | admin | Approve the device showing this code. | `DeviceCodeInput` | `TrustedDevice` |
-| `trusted-device-deny` | `POST /api/v1/trusted-devices/deny` | admin | Deny the device showing this code. | `DeviceCodeInput` |  |
+| `trusted-device-requests` | `GET /api/v1/trusted-devices/requests` | admin | Devices waiting for approval (Local mode; empty in Public mode, where a device is found by its code). |  | `PendingDeviceList` |
+| `trusted-device-lookup` | `POST /api/v1/trusted-devices/lookup` | owner-only | The device waiting with this code, to check before approving it. | `DeviceCodeInput` | `PendingDevice` |
+| `trusted-device-approve` | `POST /api/v1/trusted-devices/approve` | owner-only | Approve the device showing this code: the owner in Local mode; in Public mode anyone signed in, for their own account. | `DeviceCodeInput` | `TrustedDevice` |
+| `trusted-device-deny` | `POST /api/v1/trusted-devices/deny` | owner-only | Deny the device showing this code. | `DeviceCodeInput` |  |
 | `trusted-devices` | `GET /api/v1/trusted-devices` | owner-only | Approved phones and browsers. |  | `TrustedDeviceList` |
 | `trusted-device-remove` | `DELETE /api/v1/trusted-devices/{id}` | owner-only | Remove an approved device; it is signed out. |  |  |
 | `logout` | `POST /api/v1/auth/logout` | owner-only | Log out. |  |  |
@@ -129,15 +130,15 @@ A signed-in person: the web and phone apps.
 | `email-verify` | `POST /api/v1/auth/email/verify` | owner-only | Verify a pending email address with the single-use token from its email, while signed in to that account. | `EmailVerifyInput` |  |
 | `app-code` | `POST /api/v1/auth/app/code` | owner-only | Hand this sign-in to the app that opened it: a one-time code for its own verifier. | `AppCodeInput` | `AppCodeOutput` |
 | `passkeys` | `GET /api/v1/auth/passkeys` | owner-only | Your passkeys. |  | `PasskeyList` |
-| `passkey-add-start` | `POST /api/v1/auth/passkeys/start` | owner-only | Start adding a passkey. | `PasskeyStartInput` | `CeremonyOutput` |
+| `passkey-add-start` | `POST /api/v1/auth/passkeys/start` | owner-only | Start adding a passkey, after a fresh sign-in. | `PasskeyStartInput` | `CeremonyOutput` |
 | `passkey-add-finish` | `POST /api/v1/auth/passkeys/finish` | owner-only | Finish adding a passkey; the first one comes with recovery codes. | `CeremonyInput` | `PasskeyAdded` |
-| `passkey-remove` | `DELETE /api/v1/auth/passkeys/{id}` | owner-only | Remove a passkey. |  |  |
-| `recovery-codes-new` | `POST /api/v1/auth/recovery-codes` | owner-only | New recovery codes; the old ones stop working. |  | `RecoveryCodes` |
-| `email-address` | `POST /api/v1/auth/email-address` | owner-only | Set the email address sign-in links and shares go to; the new address works once verified. | `EmailAddressInput` |  |
+| `passkey-remove` | `DELETE /api/v1/auth/passkeys/{id}` | owner-only | Remove a passkey, after a fresh sign-in. |  |  |
+| `recovery-codes-new` | `POST /api/v1/auth/recovery-codes` | owner-only | New recovery codes, after a fresh sign-in; the old ones stop working. |  | `RecoveryCodes` |
+| `email-address` | `POST /api/v1/auth/email-address` | owner-only | Set the email address sign-in links and shares go to, after a fresh sign-in; the new address works once verified. | `EmailAddressInput` |  |
 | `email-verify-resend` | `POST /api/v1/auth/email/verify/resend` | owner-only | Send a new verification email to the pending address. |  |  |
 | `signin-devices` | `GET /api/v1/auth/devices` | owner-only | Browsers and phones where you are signed in. |  | `SigninDeviceList` |
 | `signin-device-end` | `DELETE /api/v1/auth/devices/{id}` | owner-only | Sign out one device. |  |  |
-| `signin-devices-end-others` | `POST /api/v1/auth/devices/end-others` | owner-only | Sign out everywhere else. |  |  |
+| `signin-devices-end-others` | `POST /api/v1/auth/devices/end-others` | owner-only | Sign out everywhere else; not from a device approved by code. |  |  |
 | `security-log` | `GET /api/v1/auth/log` | owner-only | Sign-ins, failures, setting changes and detected token reuse, newest first. |  | `SecurityLog` |
 | `signin-settings` | `GET /api/v1/auth/settings` | admin | This server's sign-in methods and company SSO. |  | `SigninSettings` |
 | `signin-settings-set` | `POST /api/v1/auth/settings` | admin | Change the sign-in methods and company SSO. | `SigninSettings` | `SigninSettings` |
@@ -178,6 +179,7 @@ A signed-in person: the web and phone apps.
 | `copy-remove` | `DELETE /api/v1/copies/{id}` | owner-only | Remove a public copy from its host, or take a copy back from a person. They may have seen it already. |  |  |
 | `host-keys` | `GET /api/v1/host-keys` | owner-only | Keys other servers use to publish copies to your account here. |  | `HostKeyList` |
 | `host-key-add` | `POST /api/v1/host-keys` | owner-only | Make a host key for another server; it is shown once. | `HostKeyInput` | `HostKeyOutput` |
+| `host-key-set` | `POST /api/v1/host-keys/{id}` | owner-only | Rename a server that publishes here. Its key keeps working. | `HostKeyInput` | `HostKey` |
 | `host-key-remove` | `DELETE /api/v1/host-keys/{id}` | owner-only | Stop a host key. Copies it made stay. |  |  |
 | `shared` | `GET /api/v1/shared` | owner-only | Shared with you, and share requests from people you haven't accepted. | `SharedQuery` (query) | `SharedList` |
 | `shared-copy` | `GET /api/v1/shared/{id}` | owner-only | An accepted copy with its content. |  | `SharedCopy` |
@@ -216,8 +218,9 @@ No credentials.
 |---|---|---|---|---|---|
 | `pair-start` | `POST /api/v1/pair` | public | Start pairing a machine; returns a code to type into the app. | `PairStartInput` | `PairStartOutput` |
 | `pair-poll` | `POST /api/v1/pair/{id}/poll` | public | Check whether the owner approved the pairing; returns the machine key once. | `PairPollInput` | `PairPollOutput` |
-| `trusted-device-request` | `POST /api/v1/trusted-devices/requests` | public | Ask to connect a new phone or browser (Local mode); returns a code to approve on a trusted device. | `DeviceRequestInput` | `DeviceRequestOutput` |
+| `trusted-device-request` | `POST /api/v1/trusted-devices/requests` | public | Ask to connect a new phone or browser; returns a code to approve on a device that is signed in. | `DeviceRequestInput` | `DeviceRequestOutput` |
 | `trusted-device-poll` | `POST /api/v1/trusted-devices/requests/{id}/poll` | public | Check whether the device was approved; returns its sign-in once. | `DevicePollInput` | `DevicePollOutput` |
+| `trusted-device-cancel` | `POST /api/v1/trusted-devices/requests/{id}/cancel` | public | The new device backs out: its code can no longer be approved. | `DevicePollInput` |  |
 | `version` | `GET /api/v1/version` | public | Server and API version. |  | `Version` |
 | `setup` | `POST /api/v1/auth/setup` | public | Make the owner on first run: a password and the setup token, or the emailed code or link (Version.SetupByEmail). Refused while Version.OwnerUnclaimed. | `SetupInput` | `LoginOutput` |
 | `setup-email` | `POST /api/v1/auth/setup/email` | public | On a server set up by email (Version.SetupByEmail), email the owner's address a setup code and link, valid 10 minutes, for this browser. | `SetupEmailInput` | `EmailCodeSent` |

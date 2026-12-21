@@ -26,15 +26,22 @@ type HostKey struct {
 
 // NewHostKey makes a key and returns it with the secret, shown once.
 func NewHostKey(owner kernel.OwnerID, label string, now time.Time) (*HostKey, string, error) {
-	label = strings.TrimSpace(label)
-	if label == "" {
-		label = "Another server"
-	}
-	if err := kernel.CheckText("label", label, 80); err != nil {
+	label, err := HostKeyLabel(label)
+	if err != nil {
 		return nil, "", err
 	}
 	secret := kernel.NewSecret(PrefixHostKey)
 	return &HostKey{ID: kernel.NewID("hk"), Owner: owner, Label: label, KeyHash: kernel.HashSecret(secret), CreatedAt: now}, secret, nil
+}
+
+// HostKeyLabel checks the name a key's server is listed under; an empty one
+// is "Another server".
+func HostKeyLabel(label string) (string, error) {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		label = "Another server"
+	}
+	return label, kernel.CheckText("label", label, 80)
 }
 
 // TouchDue reports whether the key's last use is old enough to write again.

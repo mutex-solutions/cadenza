@@ -141,6 +141,9 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err != nil {
 		return SentCopy{}, err
 	}
+	if err := s.checkHosted(h.URL); err != nil {
+		return SentCopy{}, err
+	}
 	to := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(m.in.To)), "@")
 	if err := s.notSentYet(ctx, m, func(x *sharingdomain.Sent) bool {
 		return strings.TrimPrefix(strings.ToLower(strings.TrimSpace(x.To)), "@") == to

@@ -1,6 +1,7 @@
 package sharing_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -30,6 +31,38 @@ func TestHostKeys(t *testing.T) {
 	must(t, f.Sharing.RemoveHostKey(ctx, f.ana, out.ID))
 	_, err = f.Sharing.AuthenticateHostKey(ctx, out.Key)
 	wantKind(t, err, kernel.KindUnauthorized, "a removed key")
+}
+
+// A server that publishes here is renamed by the account it publishes to;
+// its key keeps working.
+func TestRenameHostKey(t *testing.T) {
+	f := setup(t)
+	out, err := f.Sharing.AddHostKey(ctx, f.ana, "192.168.1.10:8080")
+	must(t, err)
+	k, err := f.Sharing.RenameHostKey(ctx, f.ana, out.ID, "  Home server ")
+	must(t, err)
+	if k.ID != out.ID || k.Label != "Home server" {
+		t.Fatalf("renamed %+v", k)
+	}
+	if _, err := f.Sharing.AuthenticateHostKey(ctx, out.Key); err != nil {
+		t.Fatalf("the key after a rename: %v", err)
+	}
+	k, err = f.Sharing.RenameHostKey(ctx, f.ana, out.ID, "")
+	must(t, err)
+	if k.Label != "Another server" {
+		t.Fatalf("an empty name: %+v", k)
+	}
+	_, err = f.Sharing.RenameHostKey(ctx, f.ana, out.ID, strings.Repeat("x", 81))
+	wantKind(t, err, kernel.KindInvalid, "a name that is too long")
+	_, err = f.Sharing.RenameHostKey(ctx, f.bao, out.ID, "Mine")
+	wantKind(t, err, kernel.KindNotFound, "another account's key")
+	_, err = f.Sharing.RenameHostKey(ctx, f.ana, "hk_missing", "x")
+	wantKind(t, err, kernel.KindNotFound, "a missing key")
+	list, err := f.Sharing.HostKeys(ctx, f.ana)
+	must(t, err)
+	if len(list.Keys) != 1 || list.Keys[0].Label != "Another server" {
+		t.Fatalf("keys %+v", list)
+	}
 }
 
 // Suspending an account stops its host keys and takes its public pages

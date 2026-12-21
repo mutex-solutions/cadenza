@@ -112,6 +112,17 @@ func (r *repo) DeleteHostKey(ctx context.Context, owner kernel.OwnerID, id strin
 	return wrap(r.q.DeleteHostKey(ctx, db.DeleteHostKeyParams{OwnerID: string(owner), ID: id}), "remove host key")
 }
 
+func (r *repo) RenameHostKey(ctx context.Context, owner kernel.OwnerID, id, label string) error {
+	n, err := r.q.RenameHostKey(ctx, db.RenameHostKeyParams{Label: label, OwnerID: string(owner), ID: id})
+	if err != nil {
+		return wrap(err, "rename host key")
+	}
+	if n == 0 {
+		return kernel.NotFound("host key %s not found", id)
+	}
+	return nil
+}
+
 func (r *repo) TouchHostKey(ctx context.Context, id string, at time.Time) error {
 	return wrap(r.q.TouchHostKey(ctx, db.TouchHostKeyParams{LastUsedAt: ms(at), ID: id}), "touch host key")
 }

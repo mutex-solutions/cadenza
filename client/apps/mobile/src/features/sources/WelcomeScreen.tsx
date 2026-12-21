@@ -10,7 +10,8 @@ import { TextLink } from "../../ui/TextLink";
 
 /**
  * The first screen: your own server, the hosted one, or Do it later. Nothing here touches the network, so the phone
- * asks for local network access only once the person looks for their server.
+ * asks for local network access only once the person looks for their server. A phone whose server turned Cadenza
+ * Hosted off isn't offered it.
  */
 export function WelcomeScreen(props: {
   onConnect: () => void;
@@ -19,6 +20,8 @@ export function WelcomeScreen(props: {
   /** The hosted option is checking its server. */
   busy?: boolean;
   error?: string;
+  /** The source whose server has Cadenza Hosted turned off: the hosted option is left out, and this says why. */
+  hostedOffBy?: string;
 }) {
   const { colors } = useTheme();
   return (
@@ -39,14 +42,18 @@ export function WelcomeScreen(props: {
           disabled={props.busy}
           onPress={props.onConnect}
         />
-        <OptionCard
-          testID="welcome-hosted"
-          icon="globe"
-          title={S.onboarding.hosted}
-          hint={S.onboarding.hostedHint}
-          busy={props.busy}
-          onPress={props.onHosted}
-        />
+        {props.hostedOffBy ? (
+          <Message>{S.onboarding.hostedOff(props.hostedOffBy)}</Message>
+        ) : (
+          <OptionCard
+            testID="welcome-hosted"
+            icon="globe"
+            title={S.onboarding.hosted}
+            hint={S.onboarding.hostedHint}
+            busy={props.busy}
+            onPress={props.onHosted}
+          />
+        )}
         {props.error ? <Message kind="error">{props.error}</Message> : null}
       </View>
       <TextLink testID="welcome-later" label={S.onboarding.later} onPress={props.onLater} />

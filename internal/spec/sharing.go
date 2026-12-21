@@ -200,7 +200,7 @@ type HostKeyList struct {
 	Keys []HostKey `json:"keys"`
 }
 
-// HostKeyInput names a new host key, e.g. after the server that will use it.
+// HostKeyInput names a host key, e.g. after the server that uses it.
 type HostKeyInput struct {
 	Label string `json:"label"`
 }

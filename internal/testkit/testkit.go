@@ -80,6 +80,7 @@ func New(t testing.TB) *Env {
 	e.Signin = access.NewSignin(access.SigninDeps{Store: st.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail, BaseURL: e.BaseURL,
 		Gate: e.Accounts, Invites: e.Accounts})
 	e.Access.UseGate(e.Accounts)
+	e.Access.UseNotices(e.Signin)
 	e.Files = files.NewService(st.Files(), e.Blobs, e.Clock)
 	e.Files.UseDropper(dropper)
 	e.Files.UseQuota(e.Accounts)

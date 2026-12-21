@@ -36,6 +36,9 @@ func HostKeyListToSpec(v sharing.HostKeyList) spec.HostKeyList {
 	return spec.HostKeyList{Keys: mapSlice(v.Keys, func(k sharing.HostKeyView) spec.HostKey { return spec.HostKey(k) })}
 }
 
+// HostKeyToSpec converts the use case's HostKeyView to the contract's.
+func HostKeyToSpec(v sharing.HostKeyView) spec.HostKey { return spec.HostKey(v) }
+
 // HostKeyOutputToSpec converts the use case's HostKeyOutput to the contract's.
 func HostKeyOutputToSpec(v sharing.HostKeyOutput) spec.HostKeyOutput {
 	return spec.HostKeyOutput(v)

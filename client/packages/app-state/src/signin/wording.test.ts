@@ -61,6 +61,7 @@ describe("devices", () => {
     };
     expect(deviceSubtitle(d, now)).toBe("Hanoi · 2 h ago");
     expect(deviceSubtitle({ ...d, kind: "app", where: "", last_used_at: now }, now)).toBe("Cadenza app · now");
+    expect(deviceSubtitle({ ...d, approved_by: "Firefox on Linux" }, now)).toBe("approved by code on Firefox on Linux · Hanoi · 2 h ago");
   });
 });
 

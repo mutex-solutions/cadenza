@@ -20,6 +20,7 @@ jest.mock("@cadenza/app-transport", () => ({
 jest.mock("../../native/browserSignIn", () => ({ signInInBrowser: jest.fn() }));
 jest.mock("../../native/deviceName", () => ({ deviceName: () => "Pixel 9 (Cadenza app)" }));
 jest.mock("../../native/appKey", () => ({ newAppKey: () => "k".repeat(64) }));
+jest.mock("../../native/installId", () => ({ installIdFor: async () => "this-install" }));
 jest.mock("../../native/discovery", () => ({ useDiscovery: jest.fn(() => ({ servers: [], failed: false })) }));
 
 const browser = jest.mocked(signInInBrowser);
@@ -91,6 +92,13 @@ describe("SignInScreen: Welcome", () => {
     expect(discovery).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("header", { name: "Welcome to Cadenza" })).toBeTruthy();
+  });
+
+  it("doesn't offer Cadenza Hosted when a source's server has it turned off, and says why", async () => {
+    await render(<SignInScreen welcome hostedOffBy="Work" onDone={noop} />);
+    expect(screen.queryByTestId("welcome-hosted")).toBeNull();
+    expect(screen.getByText("Work has Cadenza Hosted turned off, so it isn't offered here.")).toBeTruthy();
+    expect(screen.getByTestId("welcome-connect")).toBeTruthy();
   });
 
   it("says when the hosted server can't be reached, on the Welcome", async () => {
@@ -246,7 +254,7 @@ describe("SignInScreen: the next step", () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledWith("http://192.168.1.5:8080", { kind: "password", token: "tok", deviceId: "d9" }));
     expect(browser).not.toHaveBeenCalled();
     expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-request", {
-      body: { name: "Pixel 9 (Cadenza app)", kind: "phone" },
+      body: { name: "Pixel 9 (Cadenza app)", install_id: "this-install", kind: "phone" },
     });
   });
 
@@ -262,6 +270,37 @@ describe("SignInScreen: the next step", () => {
     expect(screen.queryByRole("button", { name: "Use a password instead" })).toBeNull();
     await fireEvent.press(screen.getByTestId("device-cancel"));
     expect(screen.getByRole("header", { name: "Connect your server" })).toBeTruthy();
+  });
+
+  it("on a Public server signs in with a code from a signed-in device, and Back returns to the ways in", async () => {
+    mockFake.current = fakeClient({
+      ...PUBLIC,
+      "trusted-device-request": { request_id: "r1", code: "KQ7-4XM", secret: "s", expires: Date.now() + 600_000 },
+      "trusted-device-poll": { status: "pending" },
+      "trusted-device-cancel": undefined,
+    });
+    const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
+    await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
+    await connectWith("cadenza.example.com");
+    await fireEvent.press(await screen.findByTestId("use-device-code"));
+    expect(await screen.findByRole("header", { name: "Sign in with a code" })).toBeTruthy();
+    expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("device-cancel"));
+    expect(await screen.findByTestId("signin-browser")).toBeTruthy();
+    await waitFor(() =>
+      expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-cancel", { params: { id: "r1" }, body: { secret: "s" } }),
+    );
+
+    mockFake.current = fakeClient({
+      ...PUBLIC,
+      "trusted-device-request": { request_id: "r2", code: "AAA-111", secret: "s2", expires: Date.now() + 600_000 },
+      "trusted-device-poll": { status: "approved", token: "acc", device_id: "d9", refresh_token: "ref", expires: 99 },
+    });
+    await fireEvent.press(screen.getByTestId("use-device-code"));
+    await waitFor(() =>
+      expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", { kind: "app", access: "acc", refresh: "ref", expiresAt: 99 }),
+    );
+    expect(browser).not.toHaveBeenCalled();
   });
 
   it("on a Public server continues in the browser and hands over the source", async () => {

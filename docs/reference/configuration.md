@@ -75,7 +75,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 
 | Variable | Default | Mode | What it does |
 |---|---|---|---|
-| `CADENZA_HOSTED` | on | Both | `off` removes Cadenza Hosted (cadenza.mutex.solutions) from this server's web app and from phones connected to it: no Connect button, no suggestion, no mention. Connecting other Public sources still works. |
+| `CADENZA_HOSTED` | on | Both | `off` keeps this server away from Cadenza Hosted (cadenza.mutex.solutions). The server refuses to connect, publish, send or sync there, and its web app and the phones connected to it don't offer it. Copies already there can still be removed. Connecting other Public sources still works. |
 | `CADENZA_WEB_URL` | `CADENZA_PUBLIC_URL` | Both | Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. The links in sign-in emails open here; serve the phone apps' `/.well-known/` files from this host too. |
 | `CADENZA_CORS_ORIGINS` |  | Both | More web origins allowed to call the API from a browser, comma-separated, such as preview deploys. |
 | `CADENZA_TERMS_URL` |  | Public | Your terms of service. Set it with `CADENZA_TERMS_VERSION`; the owner accepts that version when setting the server up. |
@@ -97,7 +97,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 
 | Variable | Default | Mode | What it does |
 |---|---|---|---|
-| `CADENZA_HOSTED` | on | Both | `off` removes Cadenza Hosted (cadenza.mutex.solutions) from this server's web app and from phones connected to it: no Connect button, no suggestion, no mention. Connecting other Public sources still works. |
+| `CADENZA_HOSTED` | on | Both | `off` keeps this server away from Cadenza Hosted (cadenza.mutex.solutions). The server refuses to connect, publish, send or sync there, and its web app and the phones connected to it don't offer it. Copies already there can still be removed. Connecting other Public sources still works. |
 | `CADENZA_WEB_URL` | `CADENZA_PUBLIC_URL` | Both | Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. The links in sign-in emails open here; serve the phone apps' `/.well-known/` files from this host too. |
 | `CADENZA_CORS_ORIGINS` |  | Both | More web origins allowed to call the API from a browser, comma-separated, such as preview deploys. |
 | `CADENZA_TERMS_URL` |  | Public | Your terms of service. Set it with `CADENZA_TERMS_VERSION`; the owner accepts that version when setting the server up. |

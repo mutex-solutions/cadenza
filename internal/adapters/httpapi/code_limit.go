@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/netip"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/ipkey"
 )
 
@@ -13,19 +14,25 @@ import (
 // account's wrong codes too.
 const codesPerMinute = 20
 
-// limitCodes refuses an address that typed too many wrong codes this minute.
-// Only failed tries are counted (codeFailed): a busy owner or a benchmark
-// approving real codes never uses up the allowance.
-func (a *API) limitCodes(r *http.Request) error {
-	key := codeLimitKey(r, a.d.TrustedProxies)
-	if a.limiter.under(key, codesPerMinute) {
-		return nil
-	}
-	return a.limiter.refuse(key)
+// takeCode counts a pairing, device or connection code typed from r's
+// address before it is checked, refusing an address over codesPerMinute.
+// Counting first means requests sent at once can't all pass the check;
+// codeTried gives the count back for a code that matched, so a busy owner or
+// a benchmark approving real codes never uses up the allowance.
+func (a *API) takeCode(r *http.Request) error {
+	return a.limiter.check(codeLimitKey(r, a.d.TrustedProxies), codesPerMinute)
 }
 
-func (a *API) codeFailed(r *http.Request) {
-	a.limiter.allow(codeLimitKey(r, a.d.TrustedProxies), codesPerMinute)
+// codeTried settles a code counted by takeCode: a wrong one stays counted.
+func (a *API) codeTried(r *http.Request, wrong bool) {
+	if !wrong {
+		a.limiter.refund(codeLimitKey(r, a.d.TrustedProxies))
+	}
+}
+
+// wrongCode reports whether err says a code matched no live request.
+func wrongCode(err error) bool {
+	return kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindConflict)
 }
 
 // Emailed codes per client address and minute: every code typed counts,

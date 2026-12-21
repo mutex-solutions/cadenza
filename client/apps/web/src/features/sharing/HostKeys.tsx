@@ -1,8 +1,9 @@
-/** Servers that publish here, each connected by code; disconnecting stops it at once and its copies stay. */
+/** Servers that publish here, each connected by code and named by you; disconnecting stops it at once and its copies stay. */
 import { useCallback, useEffect, useState } from "react";
 import type { HostKey } from "@cadenza/app-transport/api";
-import { Confirm, ErrorText } from "@cadenza/ui-web";
+import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { HostKeyRow } from "./HostKeyRow.tsx";
 
 export function HostKeys() {
   const { client } = useServices();
@@ -16,39 +17,21 @@ export function HostKeys() {
     );
   }, [client]);
   useEffect(load, [load]);
-  const [asking, setAsking] = useState<HostKey | null>(null);
   if (keys.length === 0 && !loadError) return null;
   return (
     <section className="set-section" aria-labelledby="set-host-keys">
       <h2 id="set-host-keys" className="set-lbl">
         Servers that publish here
       </h2>
-      <p className="set-note set-before">These servers were connected by code and publish public copies to your account here.</p>
+      <p className="set-note set-before">
+        These servers were connected by code and publish public copies to your account here. Name each so you know which is which.
+      </p>
       <ul className="set-cells">
         {keys.map((k) => (
-          <li key={k.id} className="set-cell">
-            <span className="set-tx">{k.label || "A Cadenza server"}</span>
-            <button type="button" className="set-link bad" onClick={() => setAsking(k)}>
-              Disconnect
-            </button>
-          </li>
+          <HostKeyRow key={k.id} hostKey={k} onChanged={load} />
         ))}
       </ul>
       <ErrorText error={loadError} onRetry={load} />
-      {asking && (
-        <Confirm
-          title={`Disconnect ${asking.label || "this server"}?`}
-          confirmLabel="Disconnect"
-          danger
-          onConfirm={async () => {
-            await client.call("host-key-remove", { params: { id: asking.id } });
-            load();
-          }}
-          onClose={() => setAsking(null)}
-        >
-          It can't publish here any more. The copies it already made stay.
-        </Confirm>
-      )}
     </section>
   );
 }

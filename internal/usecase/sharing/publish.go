@@ -72,6 +72,9 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 		return SentCopy{}, kernel.Forbidden("this server doesn't publish to %s", h.Name).
 			WithFix("turn on \"publishes copies here\" in Settings → Sources → %s", h.Name)
 	}
+	if err := s.checkHosted(h.URL); err != nil {
+		return SentCopy{}, err
+	}
 	latest, err := s.latestVersion(ctx, owner, artifactID, snap.Version)
 	if err != nil {
 		return SentCopy{}, err

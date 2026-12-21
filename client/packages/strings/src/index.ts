@@ -64,6 +64,7 @@ export const S = {
     connectHint: "Find it on this network, or type its address.",
     hosted: "Sign in to Cadenza Hosted",
     hostedHint: "Run by us at cadenza.mutex.solutions. No server to install.",
+    hostedOff: (name: string) => `${name} has Cadenza Hosted turned off, so it isn't offered here.`,
     later: "Do it later",
     showAgain: "Show the welcome again",
     lanNote: "Cadenza looks for servers on your Wi-Fi. Your phone may ask for permission.",
@@ -84,6 +85,13 @@ export const S = {
     approveHow: (name: string) => `On your computer, open Cadenza → Settings → Clients and approve ${name}. Check it shows this code.`,
     waiting: "Waiting for approval…",
     askAgain: "Ask again",
+    signedInAs: (account: string) => `You're signed in as ${account}.`,
+    signedInCheck: "Check it's your account before you go on.",
+    notYou: "Not you? Sign out",
+    useDeviceCode: "Use a code from a signed-in device",
+    codeTitle: "Sign in with a code",
+    codeHow:
+      "On a phone or browser that's signed in to your account, open Cadenza → Settings → Clients, choose Approve a phone or browser and type this code.",
     signInTo: (host: string) => `Sign in to ${host}`,
     browserNote: (host: string) =>
       `Opens ${host} in your browser to sign in with a passkey, an emailed code or your company's sign-in, then comes back here.`,
@@ -152,6 +160,8 @@ export const S = {
     thisPhone: "This phone",
     removeDeviceQuestion: (name: string) => `Remove ${name}?`,
     removeDeviceNote: "It is signed out and must be approved again.",
+    approveWarning: "Only approve a device you have in your hand. It gets the same access you have.",
+    callsItself: (name: string) => `It calls itself “${name}”.`,
   },
   notifications: {
     pushUnavailableIos: "This server can't send to iPhones yet. Ask its owner to turn on the push relay.",

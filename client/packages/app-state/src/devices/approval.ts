@@ -1,4 +1,4 @@
-// Local mode device approval: a new device shows a code and waits until a trusted one approves or denies it.
+// Connecting a phone or browser with a code: the new device shows a code and waits until a signed-in one approves or denies it.
 import type { DeviceRequestOutput, PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import { timeAgo } from "../format.ts";
@@ -21,10 +21,23 @@ export class DeviceRefusedError extends Error {
   }
 }
 
-/** The sign-in an approved device receives, once. */
+/** The sign-in an approved device receives, once. A phone on a Public mode server also gets a refresh token. */
 export interface DeviceSignIn {
   token: string;
   deviceId: string;
+  refreshToken?: string;
+  /** When the token runs out (ms), for a token that is renewed. */
+  expiresAt?: number;
+  /** The account it signed in to, on a Public mode server: shown so the person can check it is theirs. */
+  account?: string;
+}
+
+/** What the new device says about itself when it asks. */
+interface DeviceAsk {
+  name: string;
+  /** This install's id (newInstallId), kept on the device: asking again replaces its earlier request. */
+  installId?: string;
+  kind?: "phone" | "browser";
 }
 
 /** Options for waitForApproval; the defaults wait in real time. */
@@ -43,9 +56,29 @@ export function refusalText(reason: DeviceRefusal): string {
   return "Stopped waiting for approval.";
 }
 
-/** Asks the server to connect this device, named as the owner will see it; kind puts it under Phones or Browsers. */
-export function requestApproval(client: Client, name: string, kind: ClientKind): Promise<DeviceRequestOutput> {
-  return client.call("trusted-device-request", { body: { name: name.trim() || "New device", kind } });
+/** An id for this install, made once and kept: 32 hex characters from the given random bytes. */
+export function newInstallId(random: (bytes: number) => Uint8Array): string {
+  return Array.from(random(16), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Asks the server to connect this device, named as the owner will see it. */
+export function requestApproval(client: Client, ask: DeviceAsk): Promise<DeviceRequestOutput> {
+  const body = { name: ask.name.trim() || "New device" };
+  return client.call("trusted-device-request", {
+    body: { ...body, ...(ask.installId ? { install_id: ask.installId } : {}), ...(ask.kind ? { kind: ask.kind } : {}) },
+  });
+}
+
+/**
+ * Tells the server this device backed out, so its code can't be approved any more. Best effort: a request the
+ * server never hears about still runs out by itself.
+ */
+export async function cancelApproval(client: Client, req: Pick<DeviceRequestOutput, "request_id" | "secret">): Promise<void> {
+  try {
+    await client.call("trusted-device-cancel", { params: { id: req.request_id }, body: { secret: req.secret } });
+  } catch {
+    // Offline or already settled: nothing more to do.
+  }
 }
 
 /** The groups a source's phones and browsers are listed in, under Clients. */
@@ -89,7 +122,10 @@ export async function waitForApproval(client: Client, req: DeviceRequestOutput, 
     }
     // A poll in flight when the person cancelled must not sign in after all.
     if (o.cancelled?.()) throw new DeviceRefusedError("cancelled");
-    if (out.status === "approved" && out.token) return { token: out.token, deviceId: out.device_id ?? "" };
+    if (out.status === "approved" && out.token) {
+      const signIn: DeviceSignIn = { token: out.token, deviceId: out.device_id ?? "", ...(out.account ? { account: out.account } : {}) };
+      return out.refresh_token ? { ...signIn, refreshToken: out.refresh_token, expiresAt: out.expires ?? 0 } : signIn;
+    }
     if (out.status === "denied" || out.status === "expired") throw new DeviceRefusedError(out.status);
     await sleep(o.intervalMs ?? DEVICE_POLL_MS);
   }
@@ -98,6 +134,21 @@ export async function waitForApproval(client: Client, req: DeviceRequestOutput, 
 /** How a waiting device reads on a trusted one. */
 export function pendingLine(p: Pick<PendingDevice, "name" | "code">): string {
   return `${p.name} wants to connect and shows code ${p.code}.`;
+}
+
+/** What to check before approving: what kind of device asked, when, and from which address. */
+export function pendingDetail(p: Pick<PendingDevice, "kind" | "where" | "created_at">, now: number = Date.now()): string {
+  const asked = `${p.kind === "phone" ? "Phone" : "Browser"} · asked ${ago(p.created_at, now)}`;
+  return p.where ? `${asked} · from ${p.where}` : asked;
+}
+
+/**
+ * What the person approving can trust, because the server saw it rather than the new device saying so: what kind of
+ * device asked, how long ago and from which address.
+ */
+export function approveFacts(p: Pick<PendingDevice, "kind" | "where" | "created_at">, now: number = Date.now()): string {
+  const asked = `This server saw a ${p.kind === "phone" ? "phone" : "browser"} ask ${ago(p.created_at, now)}`;
+  return p.where ? `${asked}, from ${p.where}.` : `${asked}.`;
 }
 
 function ago(ms: number, now: number): string {

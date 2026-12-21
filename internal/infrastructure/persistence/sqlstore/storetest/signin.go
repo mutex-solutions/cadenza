@@ -93,12 +93,8 @@ func testSigninDevices(t *testing.T, a access.Store) {
 		ExpiresAt: t0.Add(time.Hour), Idle: 12 * time.Hour}
 	must(t, a.CreateSigninDevice(ctx, d))
 	must(t, a.CreateSigninDevice(ctx, &accessdomain.Device{ID: "d_2", Account: owner, Kind: accessdomain.DeviceApp, Name: "Pixel", Method: "email",
-		TokenHash: "dt2", TokenExpiresAt: t0, CreatedAt: t0, LastUsedAt: t0, ExpiresAt: t0.Add(time.Hour)}))
-	got, err := a.GetSigninDeviceByToken(ctx, "dt1")
-	must(t, err)
-	if got.Idle != 12*time.Hour || got.Where != "203.0.113.7" || !got.ExpiresAt.Equal(d.ExpiresAt) {
-		t.Fatalf("device = %+v", got)
-	}
+		TokenHash: "dt2", TokenExpiresAt: t0, CreatedAt: t0, LastUsedAt: t0, ExpiresAt: t0.Add(time.Hour), ApprovedBy: "d_1"}))
+	readSigninDevices(t, a, d)
 	must(t, a.TouchSigninDevice(ctx, "d_1", t0.Add(time.Minute)))
 	ok, err := a.RenewSigninDevice(ctx, access.DeviceRenewal{ID: "d_2", TokenHash: "dt2b", TokenExpiresAt: t0.Add(time.Minute),
 		ExpiresAt: t0.Add(2 * time.Hour), At: t0.Add(time.Minute)})
@@ -127,6 +123,19 @@ func testSigninDevices(t *testing.T, a access.Store) {
 	}
 	if ds, _ := a.ListSigninDevices(ctx, owner, t0); len(ds) != 0 {
 		t.Fatalf("ended devices are not listed: %+v", ds)
+	}
+}
+
+// readSigninDevices reads back d_1 as stored and d_2 as approved by it.
+func readSigninDevices(t *testing.T, a access.Store, d *accessdomain.Device) {
+	t.Helper()
+	if app, err := a.GetSigninDevice(ctx, "d_2"); err != nil || app.ApprovedBy != d.ID {
+		t.Fatalf("approved device = %+v %v", app, err)
+	}
+	got, err := a.GetSigninDeviceByToken(ctx, d.TokenHash)
+	must(t, err)
+	if got.Idle != d.Idle || got.Where != d.Where || !got.ExpiresAt.Equal(d.ExpiresAt) || got.ApprovedBy != "" {
+		t.Fatalf("device = %+v", got)
 	}
 }
 

@@ -6,7 +6,8 @@ import { StepScreen } from "./StepScreen";
 
 /**
  * A Public mode server's next step. A server that emails codes leads with the code, which works for a new person too
- * and never leaves the app; the browser stays for passkeys and company sign-in.
+ * and never leaves the app; the browser stays for passkeys and company sign-in, and a signed-in device can approve
+ * this phone by code.
  */
 export function BrowserStep(props: {
   host: string;
@@ -21,6 +22,8 @@ export function BrowserStep(props: {
   onPassword?: () => void;
   /** Set when the server emails sign-in codes. */
   onEmail?: () => void;
+  /** Sign in with a code a device already signed in to the account approves. */
+  onCode?: () => void;
 }) {
   const emailFirst = !!props.onEmail;
   return (
@@ -39,6 +42,7 @@ export function BrowserStep(props: {
         busy={props.busy}
         onPress={props.onContinue}
       />
+      {props.onCode ? <TextLink testID="use-device-code" label={S.onboarding.useDeviceCode} onPress={props.onCode} /> : null}
       {props.onPassword ? <TextLink testID="use-password" label={S.onboarding.usePassword} onPress={props.onPassword} /> : null}
     </StepScreen>
   );

@@ -28,12 +28,18 @@ type SigninPorts struct {
 	SSO      access.SSO
 	Mailer   account.Mailer
 	Accounts *account.Service
+	// Access emails an account through signing in when a device joins it by code.
+	Access *access.Service
 }
 
 // NewSignin builds signing in: passkeys, the email link, SSO and devices.
 func NewSignin(s Settings, p SigninPorts) *access.Signin {
 	local := func() bool { return p.Accounts != nil && !p.Accounts.Public() }
-	return access.NewSignin(access.SigninDeps{Store: p.Store, Clock: p.Clock, Pub: p.Bus, Mailer: signinMail{m: p.Mailer},
+	sg := access.NewSignin(access.SigninDeps{Store: p.Store, Clock: p.Clock, Pub: p.Bus, Mailer: signinMail{m: p.Mailer},
 		Gate: p.Accounts, Invites: p.Accounts, SSO: p.SSO, Passkeys: p.Passkeys, BaseURL: s.PublicURL, WebURL: s.WebURL,
 		AllowHTTPIssuer: s.SSOAllowHTTP, Local: local, OwnerEmail: s.OwnerEmail, OpenSignup: s.OpenSignup})
+	if p.Access != nil {
+		p.Access.UseNotices(sg)
+	}
+	return sg
 }
