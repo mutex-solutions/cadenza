@@ -44,7 +44,9 @@ const (
 // not here.
 var EnvVars = []EnvVar{
 	{Name: "CADENZA_PUBLIC_URL", Shown: "`http://localhost:<port>`", Mode: InAnyMode, Group: GroupServer,
-		About: "The address phones, browsers and agents use to reach the server. Links and cookies depend on it; `https://` turns on secure cookies."},
+		About: "The address phones, browsers and agents use to reach the server. Links and cookies depend on it; `https://` turns on secure cookies. " +
+			"A server in a container can't see the computer's address, so set it there: `http://<this computer's address>:<published port>`. " +
+			"The start-up log and the QR code then show it."},
 	{Name: "CADENZA_ADDR", Shown: "a free port, picked once and saved", Mode: InAnyMode, Group: GroupServer,
 		About: "The address and port the server listens on, e.g. `:8080`. Unset, the first start picks a free port between 20000 and 32767 " +
 			"and saves it in the data folder (`server.json`), and later starts reuse it; if it's taken, the server picks a new one and logs it."},
@@ -55,9 +57,10 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_WEB_SOURCES", Shown: "`on` in Local mode, `off` in Public mode", Mode: InAnyMode, Group: GroupServer,
 		About: "`on` or `off`. Whether this server's own web app offers Add a source, to show other Cadenza servers next to this one " +
 			"(`web_sources` in `/api/v1/version`). Other apps, and other servers' web apps, can add this server either way."},
-	{Name: "CADENZA_DISCOVERY", Shown: "`on` in Local mode, `off` in Public mode", Mode: InAnyMode, Group: GroupServer,
+	{Name: "CADENZA_DISCOVERY", Shown: "`on` in Local mode, `off` in Public mode and in a container", Mode: InAnyMode, Group: GroupServer,
 		About: "`on` or `off`. Answers the apps' probes on the local network and announces the server's name, mode, private LAN address, " +
-			"id and version on UDP multicast `239.255.77.77:53320`. Never content, secrets or pairing codes. Follows the mode the server started in."},
+			"id and version on UDP multicast `239.255.77.77:53320`. Never content, secrets or pairing codes. Follows the mode the server started in. " +
+			"Off in a container, whose own addresses phones can't reach; `on` there says the container shares the host's network (`--network host`)."},
 
 	{Name: "CADENZA_DATA_DIR", Default: "./data", Mode: InAnyMode, Group: GroupStorage,
 		About: "Local files: the SQLite database, the console key and, without S3, uploaded files."},

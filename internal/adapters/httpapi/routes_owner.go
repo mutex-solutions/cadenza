@@ -5,6 +5,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
@@ -23,13 +24,22 @@ func (a *API) version(w http.ResponseWriter, r *http.Request, _ *accessdomain.Pr
 	if err != nil {
 		return err
 	}
-	addresses, discovery := a.addresses(mode)
+	addresses, discovery := a.addresses(mode, linkbase.From(r.Context()))
 	return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion,
 		SetupNeeded: !has && !a.d.Signin.ClaimByEmail(), SetupByEmail: !has && a.d.Signin.SetupByEmail(),
-		OwnerUnclaimed: !has && a.d.Signin.ClaimByEmail(), Mode: mode, Legal: a.d.LegalLinks, WebSources: a.d.WebSources, HostedOff: a.d.HostedOff,
+		SetupTokenNeeded: !has && a.setupTokenNeeded(r), OwnerUnclaimed: !has && a.d.Signin.ClaimByEmail(), Mode: mode, Legal: a.d.LegalLinks, WebSources: a.d.WebSources, HostedOff: a.d.HostedOff,
 		Signup: a.signupMode(has, methods), TurnstileSiteKey: a.humanSiteKey(),
 		SigninMethods: specmap.SigninMethodNames(methods), ShareHosts: nonNil(a.d.ShareHosts),
 		Push: spec.PushCapability{Web: true, Apps: a.d.PushApps}, Addresses: addresses, Discovery: discovery})
+}
+
+// setupTokenNeeded reports whether setup from this client needs the setup
+// token, by the same test setup itself applies.
+func (a *API) setupTokenNeeded(r *http.Request) bool {
+	if a.d.Signin.ClaimByEmail() || a.d.Signin.SetupByEmail() {
+		return false
+	}
+	return a.d.Access.CheckSetup("", loopback(r) && !a.crossSite(r)) != nil
 }
 
 // signupMode is open only when a new address can really sign up: open
@@ -164,9 +174,9 @@ func (a *API) ownerRoutes() map[string]handler {
 
 // addresses are shown in Local mode only: a Public server doesn't tell the
 // internet about its private networks.
-func (a *API) addresses(mode string) ([]spec.ServerAddress, *spec.Discovery) {
+func (a *API) addresses(mode, used string) ([]spec.ServerAddress, *spec.Discovery) {
 	if mode != spec.ModeLocal || a.d.Addresses == nil {
 		return nil, nil
 	}
-	return a.d.Addresses()
+	return a.d.Addresses(used)
 }

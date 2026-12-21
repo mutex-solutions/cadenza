@@ -99,7 +99,10 @@ When `CADENZA_DISCOVERY` is unset, its default comes from the mode the server **
 The announced `mode` is that start-up mode too, as is `mode` in `GET /api/v1/version`. Switching mode in
 **Settings → Server mode** changes the discovery default and the announced mode only after a restart; the
 waiting list in the pair dialog follows the switch at once. Set `CADENZA_DISCOVERY=on` to opt in explicitly in
-Public mode, or `CADENZA_DISCOVERY=off` to disable discovery in any mode. See
+Public mode, or `CADENZA_DISCOVERY=off` to disable discovery in any mode. In a container the default is `off`
+too: its own addresses (Docker's bridge network) are no use to a phone, so the server neither announces nor
+lists them, and shows `CADENZA_PUBLIC_URL` instead. `CADENZA_DISCOVERY=on` there says the container shares the
+host's network. See
 [Configuration](../reference/configuration.md).
 
 ## Docker

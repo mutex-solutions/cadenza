@@ -65,7 +65,7 @@ describe("publishUpload", () => {
     expect(uploadAudienceApplied({ artifact_id: "a", rule: "machine", machine_id: "m1" }, vm0)).toBe(true);
     expect(uploadAudienceApplied({ artifact_id: "a", rule: "machine", machine_id: "m2" }, vm0)).toBe(false);
   });
-  it("sends the machine for Agents on one machine", async () => {
+  it("sends the machine for Agents on one CLI", async () => {
     const fetchFn = vi.fn(async () => new Response(JSON.stringify({ artifact_id: "a1" }), { status: 200 }));
     const client = createClient({ baseUrl: "https://cz.example.com", token: () => "tok" });
     await publishUpload(client, [], "x", { rule: "machine", machine_id: "m1", hidden: false }, "r", fetchFn as typeof fetch);

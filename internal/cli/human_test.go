@@ -46,6 +46,32 @@ func TestHumanErrors(t *testing.T) {
 	}
 }
 
+// An error that starts with a name keeps the name as it is; any other starts
+// with a capital letter.
+func TestHumanErrorsKeepNamesAsGiven(t *testing.T) {
+	for _, c := range []struct {
+		msg  string
+		args []string
+		want string
+	}{
+		{"sound.m4a is not an MP4 file", []string{"./sound.m4a", "--title", "Sound"}, "error: sound.m4a is not an MP4 file.\n"},
+		{"local.html loads local files (style.css) that will not exist in the viewer", nil, "error: local.html loads local files (style.css) that will not exist in the viewer.\n"},
+		{"work is a folder, not a file", []string{"work"}, "error: work is a folder, not a file.\n"},
+		{"notes is a mermaid source, which needs a template", []string{"docs/notes"}, "error: notes is a mermaid source, which needs a template.\n"},
+		{"my notes is a folder, not a file", []string{"my notes"}, "error: my notes is a folder, not a file.\n"},
+		{"t_abc is not readable at your access level", nil, "error: t_abc is not readable at your access level.\n"},
+		{"file huge.csv is 31.2 MB, over the 25 MB limit for files", []string{"huge.csv"}, "error: File huge.csv is 31.2 MB, over the 25 MB limit for files.\n"},
+		{"this computer isn't paired.", []string{"work"}, "error: This computer isn't paired.\n"},
+	} {
+		var errOut bytes.Buffer
+		a := &App{Stderr: &errOut, args: c.args}
+		a.fail(kernel.Invalid("%s", c.msg))
+		if errOut.String() != c.want {
+			t.Errorf("%q with %v: %q", c.msg, c.args, errOut.String())
+		}
+	}
+}
+
 func TestHumanCallsAThreadAnArtifact(t *testing.T) {
 	var b strings.Builder
 	_ = human(&b, map[string]any{"thread": "t_1", "post": "p_1"})

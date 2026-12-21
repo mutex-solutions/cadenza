@@ -17,6 +17,10 @@ type Draft struct {
 	// ArtifactID is the published canvas the draft changes; "" for a canvas
 	// not published yet.
 	ArtifactID string
+	// ClientID and ClientName are the phone or browser the draft was started
+	// on and the name it had then; "" when it isn't known.
+	ClientID   string
+	ClientName string
 	Title      string
 	Body       string // Markdown; attached files are written ![name](file:<sha256>)
 	Files      []media.FileRef

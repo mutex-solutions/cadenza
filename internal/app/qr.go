@@ -3,10 +3,12 @@ package app
 import (
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
 	"rsc.io/qr"
 )
 
@@ -37,11 +39,12 @@ func qrSVG(text string) ([]byte, error) {
 }
 
 // serveQR answers GET /api/v1/server/qr.svg?url=…: the add-source link for one
-// of this server's own addresses as a QR code, for Settings to show. It
-// refuses any other address, so the server isn't a QR service for strangers.
+// of this server's own addresses, or the private one the request came to, as
+// a QR code for Settings to show. It refuses any other address, so the
+// server isn't a QR service for strangers.
 func (s *Server) serveQR(w http.ResponseWriter, r *http.Request) {
 	want := r.URL.Query().Get("url")
-	addrs, _ := s.cfg.Addresses()
+	addrs, _ := s.cfg.Addresses(linkbase.FromRequest(r, s.cfg.TrustedProxies))
 	for _, a := range addrs {
 		if a.URL == want {
 			svg, err := qrSVG(AddSourceLink(want))
@@ -97,8 +100,8 @@ func printQR(w io.Writer, text string) {
 // the QR code for the phone. `cadenza-server address` prints it again, also
 // for a server not started yet (running false).
 func PrintAddresses(w io.Writer, c Config, setupToken string, running bool) {
-	addrs, discovery := c.Addresses()
-	if len(addrs) == 0 {
+	addrs, discovery := c.Addresses("")
+	if discovery == nil {
 		return
 	}
 	labels := map[string]string{"public": "public", "lan": "on this network", "mdns": "on this network, by name",
@@ -111,21 +114,28 @@ func PrintAddresses(w io.Writer, c Config, setupToken string, running bool) {
 	phone := ""
 	for _, a := range addrs {
 		fmt.Fprintf(w, "  %-42s %s\n", a.URL, labels[a.Kind])
-		if phone == "" && (a.Kind == "lan" || a.Kind == "public") {
+		if phone == "" && (a.Kind == "lan" || a.Kind == "public" || a.Kind == "vpn") {
 			phone = a.URL
 		}
+	}
+	if len(addrs) == 0 {
+		fmt.Fprintf(w, "  %-42s %s\n  %-42s %s\n", "http://localhost:<port>", labels["this_computer"],
+			"http://<this computer's address>:<port>", labels["lan"])
+		fmt.Fprintln(w, "<port> is the port you published for the container, as in -p <port>:"+c.listenPort()+".")
 	}
 	if discovery.On {
 		fmt.Fprintln(w, "\nLAN discovery is on. Phones on the same Wi-Fi (same subnet) can find this server.")
 	} else {
 		fmt.Fprintln(w, "\nLAN discovery is off.", discovery.Reason)
 	}
-	if !running {
-		fmt.Fprintln(w, "\nNew server? Set your password: on this computer open the localhost address; from another\ncomputer you need the setup token. Once the server runs, cadenza-server address shows it.")
-	}
-	if setupToken != "" {
-		fmt.Fprintf(w, "\nFirst time: set your password. On this computer open the localhost address;\nfrom another computer, paste this setup token when asked:\n  %s\n", setupToken)
-	}
+	printSetup(w, c, setupToken, running)
+	printPairing(w, c, phone)
+	fmt.Fprintln(w)
+}
+
+// printPairing shows the line that pairs a CLI and the QR code for a phone,
+// or, for a container that doesn't know the computer's address, how to tell it.
+func printPairing(w io.Writer, c Config, phone string) {
 	if phone != "" {
 		fmt.Fprintf(w, "\nPair a CLI on another computer (CLI installer: install.sh):\n  cadenza login %s\n", phone)
 	}
@@ -133,5 +143,40 @@ func PrintAddresses(w io.Writer, c Config, setupToken string, running bool) {
 		fmt.Fprintf(w, "\nOn your phone, scan this to add %s in the Cadenza app:\n", phone)
 		printQR(w, AddSourceLink(phone))
 	}
-	fmt.Fprintln(w)
+	if phone != "" || c.ownInterfaces() {
+		return
+	}
+	port := "<port>"
+	if u, err := url.Parse(c.thisComputer(c.listenPort())); err == nil && u.Port() != "" {
+		port = u.Port()
+	}
+	fmt.Fprintf(w, "\nTo see the line that pairs a CLI and the QR code for a phone here, start the container with:\n"+
+		"  -e CADENZA_PUBLIC_URL=http://<this computer's address>:%s\n"+
+		"With Docker Compose, set CADENZA_PUBLIC_URL in .env instead.\n", port)
+}
+
+// printSetup says how a new server gets its password. Without the setup
+// token that works only from the server's own computer, which a browser in
+// front of a container's published port never is.
+func printSetup(w io.Writer, c Config, setupToken string, running bool) {
+	here := c.ownInterfaces()
+	switch {
+	case !running && here:
+		fmt.Fprintln(w, "\nNew server? Set your password: on this computer open the localhost address; from another\ncomputer you need the setup token. Once the server runs, cadenza-server address shows it.")
+	case !running:
+		fmt.Fprintln(w, "\nNew server? Set your password with the setup token. Once the server runs, cadenza-server address shows it.")
+	}
+	switch {
+	case setupToken == "":
+	case here:
+		fmt.Fprintf(w, "\nFirst time: set your password. On this computer open the localhost address;\nfrom another computer, paste this setup token when asked:\n  %s\n", setupToken)
+	default:
+		fmt.Fprintf(w, "\nFirst time: set your password. Paste this setup token when asked:\n  %s\n", setupToken)
+	}
+}
+
+// listenPort is the port the server listens on.
+func (c Config) listenPort() string {
+	_, port, _ := net.SplitHostPort(c.Addr)
+	return port
 }

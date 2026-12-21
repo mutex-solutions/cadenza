@@ -173,11 +173,11 @@
     }
   ],
   "uploads": [
-    { "key": "u4", "title": "launch-plan.docx", "files": ["launch-plan.docx"], "readers": { "rule": "owner" } },
+    { "key": "u4", "title": "launch-plan.docx", "files": ["launch-plan.docx"], "client": "Chrome on macOS", "readers": { "rule": "owner" } },
     { "key": "u3", "title": "brand-guide.pdf", "files": ["brand-guide-14p.pdf"], "readers": { "rule": "agents" } },
     { "key": "u2", "title": "refunds-q4.csv", "files": ["refunds-q4.csv"], "readers": { "rule": "machine", "machine": "macbook" } },
-    { "key": "u5", "title": "Checkout photos", "files": ["whiteboard-1600x1200.jpg", "receipt-900x1400.png"] },
-    { "key": "u6", "title": "Onboarding screen recording", "files": ["onboarding.mp4"], "readers": { "rule": "owner", "hidden": true } },
+    { "key": "u5", "title": "Checkout photos", "files": ["whiteboard-1600x1200.jpg", "receipt-900x1400.png"], "client": "Pixel 9 (Cadenza app)" },
+    { "key": "u6", "title": "Onboarding screen recording", "files": ["onboarding.mp4"], "client": "Pixel 9 (Cadenza app)", "readers": { "rule": "owner", "hidden": true } },
     { "key": "u7", "title": "pricing-prototype.html", "files": ["pricing-prototype.html"], "unpublished": true }
   ],
   "canvases": [
@@ -192,7 +192,7 @@
       "draft": "Words we use in checkout. **Agents: follow these for any UI text.**\n\n## Labels\n- Say **Promo code**, never “Coupon” or “Voucher”\n- Buttons say what happens\n\n## Errors\n> Explain what went wrong and how to fix it.\n\n## Numbers (draft)\n- Prices always show the currency"
     },
     {
-      "key": "u8", "title": "Q1 priorities", "star": true,
+      "key": "u8", "title": "Q1 priorities", "star": true, "client": "Chrome on macOS",
       "versions": ["## Q1\n\n1. Ship Public mode\n2. Phone app on the Play Store\n3. Share hosts\n\n- [x] Hire a designer\n- [ ] Pick a job queue"]
     }
   ],

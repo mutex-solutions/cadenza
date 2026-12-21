@@ -46,7 +46,7 @@ func (s *Service) authDevice(ctx context.Context, token string) (*accessdomain.P
 			return nil, err
 		}
 	}
-	p.DeviceID, p.Method = d.ID, d.Method
+	p.DeviceID, p.Method, p.ClientName = d.ID, d.Method, d.Name
 	if renewed {
 		p.CookieUntil = d.CookieUntil()
 	}

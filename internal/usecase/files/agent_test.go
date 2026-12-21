@@ -60,6 +60,64 @@ func TestFirstPosterIsTheUploader(t *testing.T) {
 	}
 }
 
+// A session that uploads bytes the owner already has becomes one of the
+// file's uploaders: it holds the file. Asking for the upload alone, or
+// putting other bytes, makes it nothing.
+func TestReuploadMakesTheSessionAnUploader(t *testing.T) {
+	for name, anyHash := range map[string]bool{"a store that checks hashes": false, "a store that takes any bytes": true} {
+		t.Run(name, func(t *testing.T) {
+			s, _, blobs := newSvc()
+			blobs.anyHash = anyHash
+			ctx := context.Background()
+			want := []byte("the same chart")
+			r := media.FileRef{SHA256: hashOf(want), Size: int64(len(want)), Type: media.TypeWebP, Name: "chart.webp"}
+			refs := []media.FileRef{r}
+			ask := func(session string) UploadResponse {
+				t.Helper()
+				out, err := s.PrepareAgentUpload(ctx, "o_1", session, refs)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return out
+			}
+			reuploaded := func(session string, want bool, why string) {
+				t.Helper()
+				if ok, err := s.Reuploaded(ctx, "o_1", session, r); ok != want || err != nil {
+					t.Fatalf("%s: %v, %v", why, ok, err)
+				}
+			}
+			ask("s_first")
+			blobs.putBytes(r.SHA256, want)
+			if err := s.ConfirmAgent(ctx, "o_1", "s_first", refs); err != nil {
+				t.Fatal(err)
+			}
+
+			reuploaded("s_later", false, "no upload was asked for")
+			if out := ask("s_later"); len(out.Uploads) != 1 {
+				t.Fatalf("another session's file must look new: %+v", out)
+			}
+			reuploaded("s_later", false, "asking for an upload is not uploading")
+			if anyHash {
+				blobs.putBytes(r.SHA256, []byte("other bytes..."))
+				reuploaded("s_later", false, "other bytes")
+				ask("s_later")
+			}
+			blobs.putBytes(r.SHA256, want)
+			reuploaded("s_later", true, "the same bytes, uploaded again")
+			if use, _ := s.FileUse(ctx, "o_1", r.SHA256, "s_later"); !use.Mine {
+				t.Fatalf("the session is an uploader now: %+v", use)
+			}
+			if out := ask("s_later"); len(out.Existing) != 1 {
+				t.Fatalf("its next post needs no upload: %+v", out)
+			}
+			if len(blobs.staged) != 0 {
+				t.Fatal("the spare key was left behind")
+			}
+			reuploaded("s_third", false, "an upload counts once")
+		})
+	}
+}
+
 // On a store that takes any bytes under a hash (S3 with CADENZA_S3_CHECKSUM=
 // none), asking for an upload of a stored file gets the same answer as for a
 // new file, whoever asks, so it says nothing about what is stored; but the

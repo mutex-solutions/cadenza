@@ -98,6 +98,7 @@ function SignedIn() {
   const [error, setError] = useState<unknown>(null);
   const [legal, setLegal] = useState<Output<"version">["legal"]>();
   const [setupByEmail, setSetupByEmail] = useState(false);
+  const [setupTokenNeeded, setSetupTokenNeeded] = useState(false);
 
   const resetSession = useCallback(async () => {
     remember(false);
@@ -114,6 +115,7 @@ function SignedIn() {
       const v = await client.call("version");
       setLegal(v.legal);
       setSetupByEmail(v.setup_by_email ?? false);
+      setSetupTokenNeeded(v.setup_token_needed ?? false);
       services.sources.setEnabled(v.web_sources ?? false, v.mode, v.hosted_off ?? false);
       if (v.setup_needed) return setAuth("setup");
       const me = await client.call("me");
@@ -209,7 +211,15 @@ function SignedIn() {
     case "checking":
       return <p className="muted lib-msg">{S.app.loading}</p>;
     case "setup":
-      return <Lazy>{setupByEmail ? <OwnerSetup legal={legal} onDone={signedIn} /> : <Login setup legal={legal} onDone={signedIn} />}</Lazy>;
+      return (
+        <Lazy>
+          {setupByEmail ? (
+            <OwnerSetup legal={legal} onDone={signedIn} />
+          ) : (
+            <Login setup tokenNeeded={setupTokenNeeded} legal={legal} onDone={signedIn} />
+          )}
+        </Lazy>
+      );
     case "app":
       return (
         <Lazy>

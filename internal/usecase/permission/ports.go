@@ -62,6 +62,14 @@ type Repo interface {
 	// OpenRequest is the session's request for the artifact with status open
 	// (it may have expired since).
 	OpenRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string) (*Request, error)
+	// SetRequestReason stores the reason of r, an open request.
+	SetRequestReason(ctx context.Context, r *Request) error
+	// DeniedRequest is the session's latest request for the artifact that
+	// the owner said no to.
+	DeniedRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string) (*Request, error)
+	// ForgetDenials closes the denied requests for the artifact, or for every
+	// artifact when artifactID is "", so their sessions may ask again.
+	ForgetDenials(ctx context.Context, owner kernel.OwnerID, artifactID string) error
 	// CountOpenRequests counts the open, unexpired requests of a session and
 	// of a machine.
 	CountOpenRequests(ctx context.Context, owner kernel.OwnerID, sessionID, machineID string, now time.Time) (session, machine int, err error)

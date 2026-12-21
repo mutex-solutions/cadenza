@@ -12,7 +12,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
-	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -321,6 +320,23 @@ func (r *repo) OpenRequest(ctx context.Context, owner kernel.OwnerID, sessionID,
 	return toRequest(x), nil
 }
 
+func (r *repo) DeniedRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string) (*permission.Request, error) {
+	x, err := r.q.DeniedAccessRequest(ctx, db.DeniedAccessRequestParams{OwnerID: string(owner), SessionID: sessionID, ArtifactID: artifactID})
+	if err := notFound(err, "access request"); err != nil {
+		return nil, err
+	}
+	return toRequest(x), nil
+}
+
+func (r *repo) ForgetDenials(ctx context.Context, owner kernel.OwnerID, artifactID string) error {
+	return wrap(r.q.ForgetDeniedRequests(ctx, db.ForgetDeniedRequestsParams{OwnerID: string(owner), ArtifactID: artifactID}), "forget denied requests")
+}
+
+func (r *repo) SetRequestReason(ctx context.Context, x *permission.Request) error {
+	return wrap(r.q.SetAccessRequestReason(ctx, db.SetAccessRequestReasonParams{Reason: x.Reason, OwnerID: string(x.Owner), ID: x.ID}),
+		"set the request's reason")
+}
+
 func (r *repo) CountOpenRequests(ctx context.Context, owner kernel.OwnerID, sessionID, machineID string, now time.Time) (int, int, error) {
 	c, err := r.q.CountOpenAccessRequests(ctx, db.CountOpenAccessRequestsParams{OwnerID: string(owner), SessionID: sessionID,
 		MachineID: machineID, Now: ms(now)})
@@ -466,20 +482,6 @@ func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machi
 	}
 	for _, rule := range rules {
 		out = append(out, access.EndedAccess{Kind: eventlogdomain.EventAccessChanged, ArtifactID: rule, RefID: rule})
-	}
-	return out, nil
-}
-
-// FileThreads is part of the library's store: a page of the threads a file belongs to.
-func (r *repo) FileThreads(ctx context.Context, owner kernel.OwnerID, sha256, after string, limit int) ([]library.Thread, error) {
-	xs, err := r.q.ThreadsWithFile(ctx, db.ThreadsWithFileParams{OwnerID: string(owner), Sha256: sha256, After: after, RowLimit: int64(limit)})
-	if err != nil {
-		return nil, wrap(err, "find a file's threads")
-	}
-	out := make([]library.Thread, 0, len(xs))
-	for _, x := range xs {
-		out = append(out, library.Thread{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), SessionID: x.SessionID, MachineID: x.MachineID,
-			Author: x.Author, Unpublished: x.Unpublished})
 	}
 	return out, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -92,12 +93,17 @@ func TestRequestMergesAndExpires(t *testing.T) {
 	if err != nil || first.Status != permissiondomain.OpenWaiting || first.RequestID == "" {
 		t.Fatalf("first: %+v, %v", first, err)
 	}
-	again, err := f.svc.Request(ctx, s3, canvas, "again")
-	if err != nil || again.RequestID != first.RequestID || len(f.store.requests) != 1 {
-		t.Fatalf("a repeat must merge: %+v, %v (%d requests)", again, err, len(f.store.requests))
+	for _, reason := range []string{"to match the style", ""} {
+		again, err := f.svc.Request(ctx, s3, canvas, reason)
+		if err != nil || again.RequestID != first.RequestID || len(f.store.requests) != 1 {
+			t.Fatalf("a repeat must merge: %+v, %v (%d requests)", again, err, len(f.store.requests))
+		}
 	}
 	if got := f.store.kinds(); !reflect.DeepEqual(got, []string{eventlogdomain.EventAccessRequested}) {
 		t.Fatalf("events %v", got)
+	}
+	if got := f.store.requests[first.RequestID].Reason; got != "to match the style" {
+		t.Fatalf("a repeat without a reason keeps the reason: %q", got)
 	}
 	f.clock.Advance(RequestTTL)
 	later, err := f.svc.Request(ctx, s3, canvas, "")
@@ -183,6 +189,108 @@ func TestDecideAllow(t *testing.T) {
 	}
 }
 
+// A repeat that gives a reason puts it on the open request, so the owner's
+// card shows why the agent asks.
+func TestARepeatsReasonReachesTheCard(t *testing.T) {
+	f := newFixture()
+	first, _ := f.svc.Request(ctx, s3, canvas, "")
+	again, err := f.svc.Request(ctx, s3, canvas, "need the findings")
+	if err != nil || again.RequestID != first.RequestID || again.Status != permissiondomain.OpenWaiting {
+		t.Fatalf("a repeat must merge: %+v, %v", again, err)
+	}
+	reqs, _ := f.svc.Requests(ctx, owner)
+	if len(reqs.Requests) != 1 || reqs.Requests[0].Reason != "need the findings" {
+		t.Fatalf("the card must show the reason: %+v", reqs.Requests)
+	}
+	want := []string{eventlogdomain.EventAccessRequested, eventlogdomain.EventAccessChanged}
+	if got := f.store.kinds(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("the owner's apps must hear of the reason, without a second notification: %v", got)
+	}
+	if _, err := f.svc.Request(ctx, s3, canvas, strings.Repeat("x", MaxReason+1)); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("a reason over the limit: %v", err)
+	}
+}
+
+// The owner's no stands for that session and artifact: asking again makes no
+// new request and is told no.
+func TestANoStands(t *testing.T) {
+	f := newFixture()
+	asked := deniedRequest(t, f, canvas)
+	for _, reason := range []string{"", "please", "a new reason"} {
+		again, err := f.svc.Request(ctx, s3, canvas, reason)
+		if err != nil || again.Status != permissiondomain.OpenDenied || again.RequestID != asked {
+			t.Fatalf("asking again after a no: %+v, %v", again, err)
+		}
+	}
+	if reqs, _ := f.svc.Requests(ctx, owner); len(reqs.Requests) != 0 || len(f.store.requests) != 1 {
+		t.Fatalf("asking again must not reach the owner: %+v", reqs.Requests)
+	}
+	if out, err := f.svc.Request(ctx, s2, canvas, ""); err != nil || out.Status != permissiondomain.OpenWaiting {
+		t.Fatalf("the no is for that session only: %+v, %v", out, err)
+	}
+}
+
+// Once the owner changes access the agent may ask again: a new level forgets
+// every no, an artifact's access only the ones for that artifact.
+func TestANoIsForgottenWhenAccessChanges(t *testing.T) {
+	elsewhere := permissiondomain.Artifact{ID: "t_00", Owner: owner, Author: permissiondomain.AuthorOwner}
+	for name, c := range map[string]struct {
+		change       func(f fixture) error
+		otherForgets bool
+	}{
+		"the level": {func(f fixture) error {
+			_, err := f.svc.SetLevel(ctx, owner, permissiondomain.LevelAllAgents)
+			return err
+		}, true},
+		"the artifact's access": {func(f fixture) error {
+			return f.svc.SetArtifactAccess(ctx, owner, canvas.ID, ArtifactAccessInput{Rule: permissiondomain.RuleFollow})
+		}, false},
+	} {
+		f := newFixture()
+		asked, other := deniedRequest(t, f, canvas), deniedRequest(t, f, elsewhere)
+		if err := c.change(f); err != nil {
+			t.Fatal(err)
+		}
+		again, err := f.svc.Request(ctx, s3, canvas, "")
+		if err != nil || again.Status != permissiondomain.OpenWaiting || again.RequestID == asked {
+			t.Fatalf("%s: once it changed the agent may ask again: %+v, %v", name, again, err)
+		}
+		st, err := f.svc.RequestState(ctx, s3, other)
+		if err != nil || (st.Status == permissiondomain.OpenDenied) == c.otherForgets {
+			t.Fatalf("%s: the no for another artifact: %+v, %v", name, st, err)
+		}
+	}
+}
+
+// deniedRequest is s3's request to read a, answered with a no.
+func deniedRequest(t *testing.T, f fixture, a permissiondomain.Artifact) string {
+	t.Helper()
+	out, err := f.svc.Request(ctx, s3, a, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.DecideRequest(ctx, owner, out.RequestID, permissiondomain.DecisionDeny); err != nil {
+		t.Fatal(err)
+	}
+	return out.RequestID
+}
+
+// Undoing a no opens the request again: asking merges into it.
+func TestAnUndoneNoIsForgotten(t *testing.T) {
+	f := newFixture()
+	asked, _ := f.svc.Request(ctx, s3, canvas, "")
+	if err := f.svc.DecideRequest(ctx, owner, asked.RequestID, permissiondomain.DecisionDeny); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.UndoDecision(ctx, owner, asked.RequestID); err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.svc.Request(ctx, s3, canvas, "")
+	if err != nil || again.Status != permissiondomain.OpenWaiting || again.RequestID != asked.RequestID {
+		t.Fatalf("after Undo the request waits again: %+v, %v", again, err)
+	}
+}
+
 // Deny and mute: no more requests from the session, or from the machine.
 func TestDecideDenyAndMute(t *testing.T) {
 	f := newFixture()
@@ -190,9 +298,10 @@ func TestDecideDenyAndMute(t *testing.T) {
 	if err := f.svc.DecideRequest(ctx, owner, out.RequestID, permissiondomain.DecisionDeny); err != nil {
 		t.Fatal(err)
 	}
-	again, err := f.svc.Request(ctx, s3, canvas, "please")
+	// Another session on that machine may ask; its card shows the earlier no.
+	again, err := f.svc.Request(ctx, permissiondomain.Viewer{Owner: owner, MachineID: s3.MachineID, SessionID: "s_3b"}, canvas, "please")
 	if err != nil || again.Status != permissiondomain.OpenWaiting {
-		t.Fatalf("after a plain no the agent may ask again: %+v, %v", again, err)
+		t.Fatalf("after a plain no another session may ask: %+v, %v", again, err)
 	}
 	reqs, _ := f.svc.Requests(ctx, owner)
 	if len(reqs.Requests) != 1 || reqs.Requests[0].DeniedAt != kernel.Millis(t0) {

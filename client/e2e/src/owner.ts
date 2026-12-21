@@ -12,12 +12,22 @@ export interface Owner {
   readonly token: string;
 }
 
+// Signs in as a browser does, so the owner's uploads group under its name ("Chrome on macOS").
+const asBrowser: typeof fetch = (input, init) => {
+  const headers = new Headers(init?.headers);
+  headers.set(
+    "User-Agent",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+  );
+  return fetch(input, { ...init, headers });
+};
+
 /**
  * Signs the owner in: sets the password on a new server (first run), or logs
  * in. Uses the same typed client as the web app (@cadenza/app-transport).
  */
 export async function signInOwner(url: string): Promise<Owner> {
-  const anon = createClient({ baseUrl: url });
+  const anon = createClient({ baseUrl: url, fetch: asBrowser });
   const version = await anon.call("version");
   const body = { password: ownerPassword };
   const { token } = version.setup_needed ? await anon.call("setup", { body }) : await anon.call("login", { body });

@@ -12,7 +12,7 @@ const shared = libItem("sh1", {
   author: "shared",
   shared_url: "https://c.example.com/s/abcdefgh",
   updated_at: 5_000,
-  groups: { machine: "shared", author: "shared" },
+  groups: { client: "shared", author: "shared" },
 });
 const routes = {
   "GET /api/v1/library": () =>

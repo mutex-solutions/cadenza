@@ -10,8 +10,8 @@ Four stacks, one per mix of database and file storage. Each runs the server imag
 | `sqlite-rustfs.yml` | SQLite | RustFS (S3-compatible) | many or large files you want in object storage, with one small database file |
 | `postgres-rustfs.yml` | Postgres 18 | RustFS (S3-compatible) | a team server; the setup closest to a cloud deployment |
 
-Not sure? Start with `sqlite`. To move later, start the new stack in another folder (it gets its own `.env` and
-volumes; set `COMPOSE_PROJECT_NAME` in its `.env` first so the two don't share volumes), then move each account:
+Not sure? Start with `sqlite`. To move later, start the new stack in another folder (it gets its own `.env`,
+project name and volumes, so the two share nothing), then move each account:
 in the web app, **Settings → Data → Export everything** on the old server downloads a `.zip`, and **Import an
 export** adds it to an empty account on the new one. This works across SQLite and Postgres and across disk and
 RustFS. Some things are not in an export (contacts, blocks, your handle, share hosts and invites, notification
@@ -40,22 +40,32 @@ this one in a clone:
 
 On its first run `up.sh` writes `.env` in this folder (mode 600) and runs `docker compose up -d --wait`:
 
+- `COMPOSE_PROJECT_NAME`: `cadenza-<stack>-<six random characters>`, this folder's own name for its containers
+  and volumes;
 - `CADENZA_PORT`: a free host port between 20000 and 32767 (and `CADENZA_S3_PORT` for RustFS);
 - `CADENZA_PUBLIC_URL`: `http://<this machine's LAN address>:<port>`, so phones on your network can open it;
 - `CADENZA_VERSION`: the latest release's image tag (`install-docker.sh` sets it to the release it downloaded);
 - `POSTGRES_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`: random values.
 
-Later runs keep `.env` and start the same stack, so ports and secrets never change under your data. `.env` also
-sets `COMPOSE_FILE`, so plain `docker compose logs -f cadenza`, `docker compose ps` and `docker compose down` work
-from this folder.
+Later runs keep `.env` and start the same stack, so the name, ports and secrets never change under your data.
+`.env` also sets `COMPOSE_FILE`, so plain `docker compose logs -f cadenza`, `docker compose ps` and
+`docker compose down` work from this folder.
+
+Each folder is its own server. Docker Compose keeps containers and volumes by project name, and two folders with
+the same name are one stack: starting the second replaces the first, and `docker compose down -v` in either
+deletes the data of both. `up.sh` gives every folder a different name, so a second copy in another folder runs
+next to the first. Don't copy `.env` to another folder, and keep `COMPOSE_PROJECT_NAME` as it is once the stack
+has data: Compose looks for the volumes under that name.
 
 Without `up.sh`: `docker compose -f sqlite.yml up -d` works as is (port 24680). The other stacks stop with a
-message until you set their secrets in `.env`.
+message until you set their secrets in `.env`. Compose then names the project after the folder, so two folders
+both called `cadenza` are one stack: set `COMPOSE_PROJECT_NAME` in each folder's `.env` to tell them apart.
 
 ## Variables
 
 | Variable | Default | Used by |
 |---|---|---|
+| `COMPOSE_PROJECT_NAME` | the folder's name | Docker Compose: names the containers and volumes; `up.sh` sets one of this folder's own |
 | `CADENZA_VERSION` | `latest` | all; pin a release such as `v0.3.0` |
 | `CADENZA_IMAGE` | `ghcr.io/mutex-solutions/cadenza` | all; a locally built image for testing |
 | `CADENZA_PORT` | `24680` | all: the host port for the web app and API |
@@ -84,11 +94,27 @@ For access from outside your network, put a TLS reverse proxy (Caddy, nginx, Tra
 
 ## Phones and discovery
 
-In a container on Docker's bridge network, LAN discovery (UDP and mDNS) doesn't reach your Wi-Fi, so phones won't
-find the server by themselves. Connect them with the QR code instead: open the web app, Settings → Clients →
-Connect a phone or browser, and scan it with the Cadenza app (or type `CADENZA_PUBLIC_URL`). On Linux,
-`network_mode: host` makes discovery work. The first start prints a setup token and the address in the logs:
-`docker compose logs cadenza`.
+A container has addresses of its own (`172.17.…` on Docker's bridge network) that nothing outside Docker can open,
+so the server never shows them: the start-up log, the QR code and **Connect a phone or browser** show
+`CADENZA_PUBLIC_URL`, which `up.sh` sets to this machine's LAN address. LAN discovery is off in a container, so
+phones won't find the server by themselves. Connect them with the QR code instead: open the web app, Settings →
+Clients → Connect a phone or browser, and scan it with the Cadenza app (or type `CADENZA_PUBLIC_URL`).
+
+With plain `docker run`, give the container this computer's address and the port you publish:
+
+```sh
+docker run -d --name cadenza --restart unless-stopped -p 24680:8080 -v cadenza:/data \
+  -e CADENZA_PUBLIC_URL=http://<this computer's address>:24680 ghcr.io/mutex-solutions/cadenza:latest
+```
+
+Without `CADENZA_PUBLIC_URL` the server still works at `http://localhost:24680`, but the log can't show the
+address for phones or a QR code. Open the web app at this computer's address instead of `localhost` and
+**Connect a phone or browser** shows the QR code for it.
+
+On Linux, `network_mode: host` with `CADENZA_DISCOVERY=on` makes discovery work: the container then shares this
+machine's addresses. The first start prints a setup token in the logs (`docker compose logs cadenza`); the page
+that sets your password asks for it, because a browser reaches a container through Docker, not from the
+server's own computer.
 
 ## Upgrade, stop, remove
 
@@ -104,4 +130,12 @@ docker compose down -v       # stop and delete every volume: all data is gone
 ```
 
 Postgres 18 keeps its data under `/var/lib/postgresql` and will not start on a volume Postgres 17 wrote; move with a
-backup and restore. `deploy/docker-compose.yml` is the older SeaweedFS example, kept for existing installs.
+backup and restore.
+
+## The one-file example
+
+`deploy/docker-compose.yml` is another way in: one file with the server, Postgres and SeaweedFS (S3-compatible),
+for a server behind your own HTTPS proxy. Copy that file alone, change every value marked `CHANGE`, and run
+`docker compose up -d`. The S3 access and secret keys are set once, at the top of the file; Cadenza and SeaweedFS
+both read them from there, so there is no second file and no second place to change. It is not in
+`cadenza-compose.tar.gz`: take it from the repository.

@@ -102,7 +102,7 @@ func DraftToSpec(v library.DraftView) spec.Draft {
 
 // DraftInputFromSpec converts the contract's DraftInput to the use case's.
 func DraftInputFromSpec(v spec.DraftInput) library.DraftInput {
-	return library.DraftInput(v)
+	return library.DraftInput{ID: v.ID, ArtifactID: v.ArtifactID, Title: v.Title, Body: v.Body, Files: v.Files}
 }
 
 // DraftListToSpec converts the use case's DraftList to the contract's.
@@ -134,7 +134,7 @@ func LibraryCountsToSpec(v library.Counts) spec.LibraryCounts {
 		Matching: v.Matching,
 		NeedsYou: v.NeedsYou,
 		Starred:  v.Starred,
-		Machines: mapSlice(v.Machines, LibraryGroupCountToSpec),
+		Clients:  mapSlice(v.Clients, LibraryGroupCountToSpec),
 		Authors:  mapSlice(v.Authors, LibraryGroupCountToSpec),
 	}
 }
@@ -155,6 +155,8 @@ func LibraryItemToSpec(v library.Item) spec.LibraryItem {
 		ThreadSummary: ThreadSummaryToSpec(v.ThreadSummary),
 		MachineID:     v.MachineID,
 		SessionID:     v.SessionID,
+		ClientID:      v.ClientID,
+		ClientName:    v.ClientName,
 		Repo:          v.Repo,
 		Author:        v.Author,
 		Starred:       v.Starred,

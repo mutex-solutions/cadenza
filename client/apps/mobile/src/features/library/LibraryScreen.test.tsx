@@ -28,7 +28,7 @@ beforeEach(async () => {
 });
 
 const items = [libItem("a1", { title: "Checkout", open_questions: 1 }), yourItem("y1", { title: "Sketch" })];
-const counts = { total: 9, matching: 2, needs_you: 1, starred: 0, machines: [], authors: [] };
+const counts = { total: 9, matching: 2, needs_you: 1, starred: 0, clients: [], authors: [] };
 
 async function setup(
   state: Partial<SourcesLibraryState> = { libs: [sourceLib("home", items, { counts })] },
@@ -57,6 +57,18 @@ describe("LibraryScreen", () => {
     expect(screen.getByRole("button", { name: /^Checkout, Asks a question/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Needs you, 1" })).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
+  });
+  it("heads your uploads with the phone or browser they came from", async () => {
+    const upload = yourItem("u1", {
+      title: "Receipt",
+      client_id: "d_1",
+      client_name: "Pixel 9",
+      groups: { client: "c:Pixel 9", author: "yours" },
+    });
+    await setup({ libs: [sourceLib("home", [...items, upload], { counts })] });
+    expect(screen.getByRole("header", { name: "Pixel 9, what you added there" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Yours, canvases and uploads you added" })).toBeTruthy();
+    expect(screen.getByTestId("row-u1")).toBeTruthy();
   });
   it("opens a row in its source", async () => {
     const { props } = await setup();
@@ -134,7 +146,7 @@ describe("LibraryScreen", () => {
   });
   it("regroups from Group by", async () => {
     await setup();
-    await fireEvent.press(screen.getByRole("button", { name: "Group by: Computer" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Group by: Client" }));
     await fireEvent.press(screen.getByRole("radio", { name: /^None/ }));
     expect(screen.getByRole("button", { name: "Group by: None" })).toBeTruthy();
     expect(screen.queryByRole("header", { name: /^vm0/ })).toBeNull();
@@ -170,7 +182,7 @@ describe("LibraryScreen", () => {
       title: "Onboarding flow",
       author: "shared",
       shared_url: "https://home.example/s/slug-1",
-      groups: { machine: "shared", author: "shared" },
+      groups: { client: "shared", author: "shared" },
     });
     const { props } = await setup({ libs: [sourceLib("home", [shared], { counts })] });
     await fireEvent.press(screen.getByTestId("row-c_s1"));
@@ -200,7 +212,7 @@ describe("LibraryScreen", () => {
     const { Wrapper } = shellWith(library);
     const props = { onOpen: jest.fn(), onOpenLink: jest.fn(), onSignIn: jest.fn(), menu: { copyLink: jest.fn(), access: jest.fn() } };
     const first = await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
-    await fireEvent.press(screen.getByRole("button", { name: "Group by: Computer" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Group by: Client" }));
     await fireEvent.press(screen.getByRole("radio", { name: /^None/ }));
     await waitFor(() => expect(secureStore.setItemAsync).toHaveBeenCalledWith("cadenza.library.groupBy", "none"));
     await first.unmount();

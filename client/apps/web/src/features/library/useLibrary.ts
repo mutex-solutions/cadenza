@@ -14,17 +14,18 @@ export function useLibrary(): LibraryState {
   return state;
 }
 
-/** The headings and rows to show, and the rows in on-screen order (for keys). */
-export function useSections(state: LibraryState): { sections: Section[]; rows: LibraryItem[] } {
+/** The headings and rows to show, and the rows in on-screen order (for keys); `also` names groups that show with no rows. */
+export function useSections(state: LibraryState, also = ""): { sections: Section[]; rows: LibraryItem[] } {
   return useMemo(() => {
-    const sections = buildSections(state.items, state.groupBy, state.counts, state.filters.q.trim() !== "");
+    const keys = also ? also.split("\n") : [];
+    const sections = buildSections(state.items, state.groupBy, state.counts, state.filters.q.trim() !== "", keys);
     return { sections, rows: rowOrder(sections) };
-  }, [state.items, state.groupBy, state.counts, state.filters.q]);
+  }, [state.items, state.groupBy, state.counts, state.filters.q, also]);
 }
 
-/** A machine's name for filter tags, from the counts the server sent. */
+/** A CLI's name for filter tags, from the counts the server sent. */
 export function useMachineName(state: LibraryState): (id: string) => string {
-  return useCallback((id: string) => state.counts?.machines.find((m) => m.key === `m:${id}`)?.name ?? id, [state.counts]);
+  return useCallback((id: string) => state.counts?.clients.find((m) => m.key === `m:${id}`)?.name ?? id, [state.counts]);
 }
 
 /** Stars or unstars with a message and Undo; says so when the server refuses. */

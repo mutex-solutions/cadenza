@@ -14,10 +14,21 @@ import (
 // setting reaches it through infrastructure.Settings.
 func parseDiscovery(v string) (set, on bool, err error) { return parseOnOff("CADENZA_DISCOVERY", v) }
 
+// Why LAN discovery is off in a container: with an address phones can use,
+// and without one.
+const (
+	containerReason          = "The server runs in a container, where phones can't find it by themselves: add it with the QR code or by typing its address."
+	containerNoAddressReason = "The server runs in a container, where phones can't find it by themselves. " +
+		"On your phone, type this computer's network address and the container's published port under Add a source. " +
+		"For a QR code, set CADENZA_PUBLIC_URL to that address, or open the web app at it instead of localhost."
+)
+
 func (c Config) discoveryStatus(hasLAN bool, port string) *spec.Discovery {
 	switch {
 	case !c.Discovery && c.discoverySet:
 		return &spec.Discovery{Reason: "CADENZA_DISCOVERY is set to off."}
+	case !c.Discovery && c.container && c.Local():
+		return &spec.Discovery{Reason: containerReason}
 	case !c.Discovery:
 		return &spec.Discovery{Reason: "The server started in Public mode. Set CADENZA_DISCOVERY=on to turn it on."}
 	case discovery.IsLoopbackListen(c.Addr):

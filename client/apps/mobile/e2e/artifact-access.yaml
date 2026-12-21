@@ -21,7 +21,7 @@ appId: dev.cadenza.app
 - tapOn:
     id: "allow"
 - extendedWaitUntil:
-    visible: "Allowed on the machine"
+    visible: "Allowed on the CLI"
     timeout: 10000
 - assertNotVisible:
     id: "access-card"

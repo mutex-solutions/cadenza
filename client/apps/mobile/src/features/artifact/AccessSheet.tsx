@@ -17,7 +17,7 @@ import { MONO, useTheme } from "../../theme";
 const RULES = [
   { rule: "follow", label: "Follow the level", hint: "Settings → Access decides" },
   { rule: "owner", label: "Only you", hint: "No agent reads it through the level" },
-  { rule: "agents", label: "All your agents", hint: "Every agent on every machine" },
+  { rule: "agents", label: "All your agents", hint: "Every agent on every CLI" },
 ] as const;
 
 /** Who can read this artifact, and the permissions given beyond its rule. */
@@ -84,7 +84,7 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
     }
   }
   const nameOf = (g: { scope: string; subject_id: string }) => {
-    if (g.scope === "machine") return `Agents on ${machines.find((m) => m.id === g.subject_id)?.name ?? "a machine"}`;
+    if (g.scope === "machine") return `Agents on ${machines.find((m) => m.id === g.subject_id)?.name ?? "a CLI"}`;
     const x = sessions.find((s) => s.id === g.subject_id);
     return x ? sessionLabel(x) : "A session";
   };
@@ -147,7 +147,7 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
                   key={g.id}
                   icon={g.scope === "machine" ? "server" : "key"}
                   title={nameOf(g)}
-                  sub={g.scope === "machine" ? "Any session on that machine" : "This session"}
+                  sub={g.scope === "machine" ? "Any session on that CLI" : "This session"}
                   right={
                     <LinkButton
                       label="Remove"
@@ -175,7 +175,7 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
                   />
                 ))
               ) : (
-                <Cell title="Every machine and session can already read it" />
+                <Cell title="Every CLI and session can already read it" />
               )}
             </CellGroup>
           ) : null}

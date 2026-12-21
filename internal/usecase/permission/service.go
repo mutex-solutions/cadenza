@@ -48,8 +48,9 @@ func policyFrom(ctx context.Context, r Repo, v permissiondomain.Viewer, artifact
 
 // Request is agent session v asking to read a. Readable needs no request;
 // unseen is "not found", worded as for a missing artifact. A repeat merges
-// into the open request. Muted sessions and machines, and sessions or
-// machines at their limit, are refused.
+// into the open request, and after a no it is told no again until the owner
+// changes access. Muted sessions and machines, and sessions or machines at
+// their limit, are refused.
 func (s *Service) Request(ctx context.Context, v permissiondomain.Viewer, a permissiondomain.Artifact, reason string) (OpenRequestOutput, error) {
 	p, err := s.Policy(ctx, v, a.ID)
 	if err != nil {
@@ -113,16 +114,8 @@ func (s *Service) requestIn(ctx context.Context, r Repo, rec *recorder, req *Req
 	if err := checkArtifact(ctx, r, req.Owner, req.ArtifactID); err != nil {
 		return OpenRequestOutput{}, err
 	}
-	prev, err := r.OpenRequest(ctx, req.Owner, req.SessionID, req.ArtifactID)
-	switch {
-	case err == nil && !prev.Expire(now):
-		return OpenRequestOutput{Status: permissiondomain.OpenWaiting, RequestID: prev.ID}, nil
-	case err == nil:
-		if err := r.UpdateRequest(ctx, prev); err != nil {
-			return OpenRequestOutput{}, err
-		}
-	case !kernel.Is(err, kernel.KindNotFound):
-		return OpenRequestOutput{}, err
+	if out, err := s.standing(ctx, r, rec, req); err != nil || out != nil {
+		return orZero(out), err
 	}
 	forSession, forMachine, err := r.CountOpenRequests(ctx, req.Owner, req.SessionID, req.MachineID, now)
 	if err != nil {
@@ -137,6 +130,53 @@ func (s *Service) requestIn(ctx context.Context, r Repo, rec *recorder, req *Req
 	err = rec.add(ctx, eventlogdomain.Event{Owner: req.Owner, Kind: eventlogdomain.EventAccessRequested, ThreadID: req.ArtifactID, RefID: req.ID,
 		SessionID: req.SessionID, At: now})
 	return OpenRequestOutput{Status: permissiondomain.OpenWaiting, RequestID: req.ID}, err
+}
+
+// standing is the answer req already has, or nil when it is a new request:
+// the session's open request for the artifact, which it merges into, or the
+// owner's no, which stands until the owner changes access.
+func (s *Service) standing(ctx context.Context, r Repo, rec *recorder, req *Request) (*OpenRequestOutput, error) {
+	prev, err := r.OpenRequest(ctx, req.Owner, req.SessionID, req.ArtifactID)
+	switch {
+	case err == nil && !prev.Expire(req.CreatedAt):
+		out, err := s.merge(ctx, r, rec, prev, req)
+		return &out, err
+	case err == nil:
+		if err := r.UpdateRequest(ctx, prev); err != nil {
+			return nil, err
+		}
+	case !kernel.Is(err, kernel.KindNotFound):
+		return nil, err
+	}
+	denied, err := r.DeniedRequest(ctx, req.Owner, req.SessionID, req.ArtifactID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &OpenRequestOutput{Status: permissiondomain.OpenDenied, RequestID: denied.ID}, nil
+}
+
+// merge answers a repeat with the open request it merges into. A reason the
+// repeat gives replaces the stored one, so the owner's card shows it.
+func (s *Service) merge(ctx context.Context, r Repo, rec *recorder, open, repeat *Request) (OpenRequestOutput, error) {
+	out := OpenRequestOutput{Status: permissiondomain.OpenWaiting, RequestID: open.ID}
+	if repeat.Reason == "" || repeat.Reason == open.Reason {
+		return out, nil
+	}
+	open.Reason = repeat.Reason
+	if err := r.SetRequestReason(ctx, open); err != nil {
+		return OpenRequestOutput{}, err
+	}
+	return out, rec.add(ctx, s.event(open.Owner, eventlogdomain.EventAccessChanged, open.ArtifactID, open.ID, repeat.CreatedAt))
+}
+
+func orZero(out *OpenRequestOutput) OpenRequestOutput {
+	if out == nil {
+		return OpenRequestOutput{}
+	}
+	return *out
 }
 
 func orErr(err, fallback error) error {

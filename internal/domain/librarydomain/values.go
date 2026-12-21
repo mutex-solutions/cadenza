@@ -58,4 +58,7 @@ const (
 	GroupShared = "shared"
 	// GroupMachinePrefix starts a machine's group key, before its id.
 	GroupMachinePrefix = "m:"
+	// GroupClientPrefix starts a phone's or browser's group key, before its
+	// name: signing in again keeps the name, so its work stays in one group.
+	GroupClientPrefix = "c:"
 )

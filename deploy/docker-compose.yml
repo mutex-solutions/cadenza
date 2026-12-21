@@ -1,8 +1,13 @@
-# A complete self-hosted Cadenza: the server, Postgres and S3-compatible
-# storage (SeaweedFS). Copy this file, set the values marked CHANGE, then:
+# A complete self-hosted Cadenza in one file: the server, Postgres and
+# S3-compatible storage (SeaweedFS). Copy this file alone, set the values
+# marked CHANGE, then:
 #   docker compose up -d
 # Put a TLS reverse proxy (Caddy, nginx, Traefik) in front of ports 8080 and
 # 8333 so phones and agents reach them over HTTPS.
+
+# The S3 keys, set once here: Cadenza and SeaweedFS both read them below.
+x-s3-access-key: &s3-access-key cadenza                        # CHANGE
+x-s3-secret-key: &s3-secret-key change-me-to-a-long-secret     # CHANGE
 
 services:
   cadenza:
@@ -15,11 +20,13 @@ services:
       CADENZA_S3_ENDPOINT: http://seaweedfs:8333
       CADENZA_S3_PUBLIC_ENDPOINT: https://files.cadenza.example.com   # CHANGE: how phones reach storage
       CADENZA_S3_BUCKET: cadenza
-      CADENZA_S3_ACCESS_KEY: cadenza                           # CHANGE
-      CADENZA_S3_SECRET_KEY: change-me-to-a-long-secret        # CHANGE
+      CADENZA_S3_ACCESS_KEY: *s3-access-key
+      CADENZA_S3_SECRET_KEY: *s3-secret-key
       CADENZA_VAPID_SUBJECT: mailto:you@example.com            # CHANGE
     volumes: ["cadenza-data:/data"]
-    depends_on: [postgres, seaweedfs]
+    depends_on:
+      postgres: {condition: service_healthy}
+      seaweedfs: {condition: service_healthy}
 
   # Postgres 18 keeps its data under /var/lib/postgresql (17 used .../data)
   # and refuses to start on a volume 17 wrote. To move from postgres:17, take
@@ -32,15 +39,28 @@ services:
       POSTGRES_PASSWORD: cadenza
       POSTGRES_DB: cadenza
     volumes: ["postgres-data:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "cadenza", "-d", "cadenza"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
+  # SeaweedFS takes its one S3 identity from these two variables, so there is
+  # no second file to keep next to this one.
   seaweedfs:
     image: chrislusf/seaweedfs:4.48
     restart: unless-stopped
-    command: server -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data
+    command: server -s3 -dir=/data
     ports: ["8333:8333"]
-    volumes:
-      - seaweedfs-data:/data
-      - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+    environment:
+      AWS_ACCESS_KEY_ID: *s3-access-key
+      AWS_SECRET_ACCESS_KEY: *s3-secret-key
+    volumes: ["seaweedfs-data:/data"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
 volumes:
   cadenza-data:

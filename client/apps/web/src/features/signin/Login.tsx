@@ -5,12 +5,19 @@ import { AuthPage, Button, ErrorText, TextField, useAction } from "@cadenza/ui-w
 import { useServices } from "../../app/services.tsx";
 import { LegalLinks } from "../hosted/LegalLinks.tsx";
 import { TermsCheck } from "./TermsCheck.tsx";
-import { onServerComputer } from "./where.ts";
 
 type Legal = Output<"version">["legal"];
 
+interface LoginProps {
+  setup: boolean;
+  /** Whether the server asks this browser for its setup token: it says so itself, since a server in a container sees no browser as its own computer's. */
+  tokenNeeded?: boolean;
+  legal?: Legal;
+  onDone: () => void;
+}
+
 /** First run with the setup token (set the owner password), or sign in. */
-export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal; onDone: () => void }) {
+export function Login({ setup, tokenNeeded = false, legal, onDone }: LoginProps) {
   const { client } = useServices();
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -35,9 +42,11 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
         : "Enter your password."
       : setup && password !== again
         ? "The two passwords are different."
-        : terms && !accepted
-          ? "Accept the terms to go on."
-          : undefined;
+        : setup && tokenNeeded && !token.trim()
+          ? "Enter the setup token."
+          : terms && !accepted
+            ? "Accept the terms to go on."
+            : undefined;
     setProblem(why);
     if (!why) void action.run();
   };
@@ -82,9 +91,9 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
             value={token}
             onChange={(e) => setToken(e.target.value)}
             hint={
-              onServerComputer()
-                ? "Not needed here: this page is open on the server's own computer."
-                : "Needed from another computer. On the server, run cadenza-server address to show it (it starts cz_setup_); it is also in the server's log."
+              tokenNeeded
+                ? "Needed here. It starts cz_setup_ and is in the server's log (with Docker: docker logs and the container's name). On the server, cadenza-server address shows it too."
+                : "Not needed here: this page is open on the server's own computer."
             }
           />
         )}

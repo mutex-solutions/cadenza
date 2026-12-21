@@ -13,8 +13,8 @@ const RULES: { rule: Rule; label: (level: number) => string; sub: string }[] = [
     sub: "Default. Changes when you change Settings → Access",
   },
   { rule: "owner", label: () => "Only you", sub: "No agent reads it unless you allow it below" },
-  { rule: "machine", label: () => "Agents on one machine", sub: "Every session on the machine you pick" },
-  { rule: "agents", label: () => "All my agents", sub: "Any session on any machine" },
+  { rule: "machine", label: () => "Agents on one CLI", sub: "Every session on the CLI you pick" },
+  { rule: "agents", label: () => "All my agents", sub: "Any session on any CLI" },
 ];
 
 /** Who can read this: the rule, the permissions given beyond it, and Hidden. Every change saves at once. */
@@ -95,7 +95,7 @@ export function WhoCanReadDialog({
       </div>
       <ErrorText error={set.error} />
       <p className="cz-hint">
-        Access covers future versions too. Removing it stops new reads right away; copies an agent already downloaded stay on its machine.
+        Access covers future versions too. Removing it stops new reads right away; copies an agent already downloaded stay on its computer.
       </p>
     </Dialog>
   );

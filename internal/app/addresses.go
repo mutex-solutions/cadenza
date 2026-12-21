@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/discovery/mdns"
@@ -14,23 +15,33 @@ import (
 // through: container and VM bridges.
 var virtualIfaces = []string{"docker", "br-", "veth", "virbr", "cni", "flannel", "cali", "lxc", "vmnet", "utun"}
 
+// tailnet is Tailscale's address range.
+var tailnet = netip.MustParsePrefix("100.64.0.0/10")
+
 // Addresses returns the server's addresses and discovery status together so
 // both reflect the same network interfaces, even after a network change.
-func (c Config) Addresses() ([]spec.ServerAddress, *spec.Discovery) {
+// used is the address the asking client reached the server at, or "": a
+// private one is listed too, since a server behind a container's published
+// port learns its real address no other way.
+func (c Config) Addresses(used string) ([]spec.ServerAddress, *spec.Discovery) {
 	host, port, err := net.SplitHostPort(c.Addr)
 	if err != nil || port == "" {
 		return nil, nil
 	}
-	return c.addressesFor(listenIPs(host), port, discoveryName())
+	return c.addressesFor(listenIPs(host), port, discoveryName(), used)
 }
 
-func (c Config) addressesFor(ips []netip.Addr, port, computer string) ([]spec.ServerAddress, *spec.Discovery) {
+func (c Config) addressesFor(ips []netip.Addr, port, computer, used string) ([]spec.ServerAddress, *spec.Discovery) {
 	var out, vpn []spec.ServerAddress
 	if u, err := url.Parse(c.PublicURL); err == nil && u.Hostname() != "" && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" {
-		out = append(out, spec.ServerAddress{Kind: "public", URL: strings.TrimRight(c.PublicURL, "/")})
+		out = append(out, spec.ServerAddress{Kind: publicKind(u.Hostname()), URL: strings.TrimRight(c.PublicURL, "/")})
 	}
 	hasLAN := false
-	for _, ip := range ips {
+	listed := ips
+	if !c.ownInterfaces() {
+		listed = nil
+	}
+	for _, ip := range listed {
 		address := "http://" + net.JoinHostPort(ip.String(), port)
 		if ip.IsPrivate() {
 			hasLAN = true
@@ -44,8 +55,77 @@ func (c Config) addressesFor(ips []netip.Addr, port, computer string) ([]spec.Se
 		out = append(out, spec.ServerAddress{Kind: "mdns", URL: "http://" + net.JoinHostPort(name+".local", port)})
 	}
 	out = append(out, vpn...)
-	out = append(out, spec.ServerAddress{Kind: "this_computer", URL: "http://localhost:" + port})
+	if a, ok := c.usedAddress(used, ips); ok {
+		out = append(out, a)
+	}
+	if here := c.thisComputer(port); here != "" {
+		out = append(out, spec.ServerAddress{Kind: "this_computer", URL: here})
+	}
+	if d.Reason == containerReason && !slices.ContainsFunc(out, func(a spec.ServerAddress) bool { return a.Kind != "this_computer" }) {
+		d.Reason = containerNoAddressReason
+	}
 	return dedupe(out), d
+}
+
+// ownInterfaces reports whether phones and browsers reach the server on its
+// own network interfaces. In a container they don't: those are the
+// container's, behind a published port, unless CADENZA_DISCOVERY=on says
+// the container shares the host's network.
+func (c Config) ownInterfaces() bool { return !c.container || (c.discoverySet && c.Discovery) }
+
+// publicKind labels CADENZA_PUBLIC_URL: an address on a home network or VPN
+// is not "public".
+func publicKind(host string) string {
+	ip, err := netip.ParseAddr(host)
+	switch {
+	case err == nil && ip.Unmap().IsPrivate():
+		return "lan"
+	case err == nil && tailnet.Contains(ip.Unmap()):
+		return "vpn"
+	}
+	return "public"
+}
+
+// usedAddress lists the address a client reached the server at when it is a
+// private one other clients can use too: not localhost, and not a
+// container's own address, which only its host reaches.
+func (c Config) usedAddress(used string, ips []netip.Addr) (spec.ServerAddress, bool) {
+	u, err := url.Parse(used)
+	host := ""
+	if err == nil {
+		host = strings.ToLower(u.Hostname())
+	}
+	if host == "" || (u.Scheme != "http" && u.Scheme != "https") || !privateHost(host) {
+		return spec.ServerAddress{}, false
+	}
+	a := spec.ServerAddress{Kind: "lan", URL: u.Scheme + "://" + u.Host}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		a.Kind = publicKind(host)
+		return a, a.Kind != "public" && (c.ownInterfaces() || !slices.Contains(ips, ip.Unmap()))
+	}
+	switch {
+	case host == "localhost" || strings.HasSuffix(host, ".localhost"):
+		return spec.ServerAddress{}, false
+	case strings.HasSuffix(host, ".ts.net"):
+		a.Kind = "vpn"
+	case strings.HasSuffix(host, ".local"):
+		a.Kind = "mdns"
+	}
+	return a, true
+}
+
+// thisComputer is the address a browser on the server's own computer opens.
+// For a container that is the published port, which only an http
+// CADENZA_PUBLIC_URL with a port tells.
+func (c Config) thisComputer(port string) string {
+	if c.ownInterfaces() {
+		return "http://localhost:" + port
+	}
+	u, err := url.Parse(c.PublicURL)
+	if err != nil || c.autoURL || u.Scheme != "http" || u.Port() == "" {
+		return ""
+	}
+	return "http://localhost:" + u.Port()
 }
 
 // listenIPs are the private IPv4 addresses the server answers on.
@@ -54,7 +134,7 @@ func listenIPs(host string) []netip.Addr {
 		return nil
 	}
 	if ip, err := netip.ParseAddr(host); err == nil && !ip.IsUnspecified() {
-		if ip.Is4() && (ip.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip)) {
+		if ip.Is4() && (ip.IsPrivate() || tailnet.Contains(ip)) {
 			return []netip.Addr{ip}
 		}
 		return nil
@@ -100,7 +180,7 @@ func ifaceIPs(ifc net.Interface) []netip.Addr {
 		if err != nil {
 			continue
 		}
-		if ip := p.Addr().Unmap(); ip.Is4() && (ip.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip)) {
+		if ip := p.Addr().Unmap(); ip.Is4() && (ip.IsPrivate() || tailnet.Contains(ip)) {
 			out = append(out, ip)
 		}
 	}

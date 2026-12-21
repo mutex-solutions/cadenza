@@ -2,6 +2,7 @@ package mcptools
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ type fakeOpener struct {
 	readable   map[string]bool
 	requestErr error
 	decision   string // what RequestState answers; "" keeps it waiting
+	toldNo     bool   // the owner said no before: asking answers denied at once
 	waited     time.Duration
 	asked      []string
 }
@@ -41,6 +43,9 @@ func (f *fakeOpener) Request(_ context.Context, id, reason string) (spec.OpenReq
 	f.asked = append(f.asked, id+": "+reason)
 	if f.requestErr != nil {
 		return spec.OpenRequestOutput{}, f.requestErr
+	}
+	if f.toldNo {
+		return spec.OpenRequestOutput{Status: spec.OpenDenied, RequestID: "ar_1"}, nil
 	}
 	return spec.OpenRequestOutput{Status: spec.OpenWaiting, RequestID: "ar_1"}, nil
 }
@@ -107,6 +112,20 @@ func TestOpenWaitsForTheAnswer(t *testing.T) {
 	o.decision = spec.OpenDenied
 	if _, err := Open(context.Background(), o, other, "", time.Minute); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("a no is not allowed: %v", err)
+	}
+}
+
+// Asking again after a no gets the no at once, and says asking is no use.
+func TestOpenAfterANoIsToldNoAgain(t *testing.T) {
+	o := newOpener()
+	o.toldNo = true
+	_, err := Open(context.Background(), o, other, "please", time.Minute)
+	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "said no to reading "+other) {
+		t.Fatalf("a no stands: %v", err)
+	}
+	var e *kernel.Error
+	if !errors.As(err, &e) || !strings.Contains(e.Fix, "asking again gets the same answer") || o.waited != 0 {
+		t.Fatalf("the fix says not to ask again, with no wait: %+v (waited %v)", e, o.waited)
 	}
 }
 

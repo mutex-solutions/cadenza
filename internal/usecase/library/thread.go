@@ -18,8 +18,13 @@ type Thread struct {
 	Owner     kernel.OwnerID
 	SessionID string // the agent session that receives replies
 	MachineID string
-	Author    string // spec.AuthorAgent, or spec.AuthorOwner for the owner's uploads and canvases
-	Kind      string // spec.KindPost for an agent's, spec.KindUpload or spec.KindCanvas for the owner's
+	// ClientID and ClientName are the phone or browser the owner added it
+	// from and the name it had then; "" for an agent's work and when it
+	// isn't known.
+	ClientID   string
+	ClientName string
+	Author     string // spec.AuthorAgent, or spec.AuthorOwner for the owner's uploads and canvases
+	Kind       string // spec.KindPost for an agent's, spec.KindUpload or spec.KindCanvas for the owner's
 	// Unpublished: the owner took it back; agents see nothing of it.
 	Unpublished bool
 	Title       string

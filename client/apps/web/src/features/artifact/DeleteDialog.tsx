@@ -7,7 +7,7 @@ export function DeleteDialog({ title, onClose, onDelete }: { title: string; onCl
   return (
     <Dialog title={`Delete “${title}”?`} onClose={onClose}>
       <p className="cz-hint">
-        It's removed for you and access is removed for every agent. Copies agents already downloaded stay on their machines.
+        It's removed for you and access is removed for every agent. Copies agents already downloaded stay on their computers.
       </p>
       <ErrorText error={del.error} />
       <div className="cz-send two">

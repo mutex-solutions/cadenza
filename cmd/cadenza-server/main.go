@@ -78,7 +78,7 @@ func run(args []string) error {
 		fmt.Print(help)
 		return nil
 	}
-	cfg, err := app.LoadConfig(os.Getenv)
+	cfg, err := loadConfig()
 	if err != nil {
 		return err
 	}
@@ -108,6 +108,18 @@ func run(args []string) error {
 	defer s.Close()
 	s.ShowBanner(os.Stdout)
 	return s.Run(ctx)
+}
+
+// loadConfig reads the environment and notes whether this is a container.
+func loadConfig() (app.Config, error) {
+	cfg, err := app.LoadConfig(os.Getenv)
+	if err != nil {
+		return cfg, err
+	}
+	if exe, _ := os.Executable(); inContainer(exe) {
+		cfg.InContainer()
+	}
+	return cfg, nil
 }
 
 func runTool(cfg app.Config, cmd string, args []string) error {

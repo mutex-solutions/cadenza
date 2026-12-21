@@ -7,7 +7,7 @@ import { Icon } from "../../ui/Icon";
 
 type Heading = Exclude<LibraryRow, { kind: "item" }>;
 
-/** The headings between groups (★ Starred, sources, machines, sessions); the dots are hidden from screen readers. */
+/** The headings between groups (★ Starred, sources, clients, sessions); the dots are hidden from screen readers. */
 export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) => void }) {
   const { colors } = useTheme();
   const r = props.row;
