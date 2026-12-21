@@ -14,17 +14,20 @@ type Who = "owner" | "machine" | "agents";
 const fileCount = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
 /**
- * The dialog's title says how it went: uploading, uploaded, or why not.
+ * The dialog's title says where it is: ready to upload, uploading, or why not.
  * @internal Exported for its tests.
  */
-export function uploadDialogTitle(picked: number, ok: number, done: boolean, failed: boolean): string {
+export function uploadDialogTitle(picked: number, ok: number, sending: boolean, failed: boolean): string {
   if (ok === 0) return picked === 1 ? "Can't upload this file" : "Can't upload these files";
   if (failed) return "Upload failed";
-  if (!done) return `Uploading ${fileCount(ok)}`;
-  return ok < picked ? `Uploaded ${ok} of ${fileCount(picked)}` : `Uploaded ${fileCount(ok)}`;
+  if (sending) return `Uploading ${fileCount(ok)}`;
+  return ok < picked ? `Upload ${ok} of ${fileCount(picked)}` : `Upload ${fileCount(ok)}`;
 }
 
-/** Your upload: secrets and files over the limit are left out with the reason; several files become one upload. */
+/**
+ * Your upload: secrets and files over the limit are left out with the reason; several files become one upload.
+ * Nothing is sent until Done, so closing the dialog uploads nothing.
+ */
 export default function UploadDialog({ files, onClose }: { files: File[]; onClose: () => void }) {
   const { client, upload } = useServices();
   const checked = useMemo(() => files.map((f) => ({ file: f, problem: uploadProblem(f) })), [files]);
@@ -32,27 +35,35 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
   const [title, setTitle] = useState(uploadTitle(ok.map((f) => f.name)));
   const [who, setWho] = useState<Who>("owner");
   const [machines, setMachines] = useState<Machine[]>([]);
+  // Kept after the files went up, so a Done that failed afterwards does not send them again.
   const [refs, setRefs] = useState<FileRef[] | null>(null);
+  const [sending, setSending] = useState(false);
   const retryId = useMemo(() => `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, []);
 
-  const send = useAction(async () => setRefs(await upload(ok)));
   useEffect(() => {
-    if (ok.length) void send.run();
     void client.call("machines").then(
       (m) => setMachines(m.machines),
       () => undefined,
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- uploads once, for the files the dialog opened with
-  }, []);
+  }, [client]);
 
   const done = useAction(async () => {
-    if (!refs) return;
+    let sent = refs;
+    if (!sent) {
+      setSending(true);
+      try {
+        sent = await upload(ok);
+      } finally {
+        setSending(false);
+      }
+      setRefs(sent);
+    }
     // The audience goes with the upload, so the artifact is never readable by more than this from the moment it exists.
     const machine_id = who === "machine" ? machines[0]?.id : undefined;
     const audience = { rule: who, machine_id, hidden: false };
     try {
       const out = await client.call("artifact-upload", {
-        body: { title: title.trim() || undefined, files: refs, retry_id: retryId, ...audience },
+        body: { title: title.trim() || undefined, files: sent, retry_id: retryId, ...audience },
       });
       onClose();
       navigate(artifactPath(out.artifact_id));
@@ -69,12 +80,12 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
   });
 
   return (
-    <Dialog title={uploadDialogTitle(files.length, ok.length, !!refs, !!send.error)} onClose={onClose}>
+    <Dialog title={uploadDialogTitle(files.length, ok.length, sending, !!done.error && !refs)} onClose={onClose}>
       <ul className="cz-uplist">
         {checked.map(({ file, problem }) => (
           <li key={file.name + file.size} className={problem ? "bad" : refs ? "ok" : ""}>
             <b>{file.name}</b>
-            <small>{problem ?? (refs ? `${fileSize(file.size)} · uploaded` : `${fileSize(file.size)} · uploading…`)}</small>
+            <small>{problem ?? `${fileSize(file.size)}${refs ? " · uploaded" : sending ? " · uploading…" : ""}`}</small>
           </li>
         ))}
       </ul>
@@ -97,11 +108,11 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
       ) : (
         <p className="cz-hint">Nothing here can be uploaded.</p>
       )}
-      <ErrorText error={send.error ?? done.error} />
+      <ErrorText error={done.error} />
       <button
         type="button"
         className="cz-btn primary wide"
-        disabled={ok.length > 0 && (!refs || done.busy)}
+        disabled={ok.length > 0 && done.busy}
         onClick={() => (ok.length ? void done.run() : onClose())}
       >
         {ok.length ? "Done" : "Close"}

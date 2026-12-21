@@ -65,8 +65,8 @@ const extOf = (name: string) => (/\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1] ?? "FIL
 type Choice = "owner" | "machine" | "agents";
 
 /**
- * The upload sheet: the files, a name, where they go and who can read them. The files start uploading as the sheet
- * opens; Done adds them as one artifact and opens it.
+ * The upload sheet: the files, a name, where they go and who can read them. Nothing leaves the phone until Done:
+ * then the files go to the chosen source only, become one artifact and open.
  */
 export function UploadSheet(props: { pending: PendingUpload | null; onClose: () => void; onDone: (source: string, id: string) => void }) {
   const { colors } = useTheme();
@@ -74,13 +74,13 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   const targets = (sources.list ?? []).filter((s) => sources.conns[s.id]?.signedIn);
   const [to, setTo] = useState<string | undefined>(targets[0]?.id);
   const [rows, setRows] = useState<Row[]>(() => rowsOf(props.pending));
-  const [refs, setRefs] = useState<FileRef[] | null>(null);
+  // Refs of files already sent, per source: a Done that failed after the files went up does not send them again.
+  const sent = useRef(new Map<string, FileRef[]>());
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState("");
   const [choice, setChoice] = useState<Choice>("owner");
   const [machine, setMachine] = useState<Machine | null>(null);
-  const [attempt, setAttempt] = useState(0);
   const retryId = useRef(uploadRetryId());
   const conn = to ? sources.conns[to] : undefined;
   const client = conn?.client;
@@ -92,38 +92,9 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     setTitle(props.pending?.title ?? uploadTitle(r.filter((x) => !x.problem).map((x) => x.file)));
     setChoice("owner");
     setError("");
+    sent.current = new Map();
     retryId.current = uploadRetryId();
   }, [props.pending]);
-
-  // The files go up as soon as the sheet opens, and again for another source or Try again.
-  useEffect(() => {
-    let live = true;
-    const todo = rowsOf(props.pending);
-    setRefs(null);
-    if (!client || !todo.some((r) => !r.problem)) return;
-    setError("");
-    const mark = (i: number, state: Row["state"]) => live && setRows((rs) => rs.map((x, j) => (j === i ? { ...x, state } : x)));
-    void (async () => {
-      const out: FileRef[] = [];
-      for (const [i, r] of todo.entries()) {
-        if (r.problem) continue;
-        mark(i, "uploading");
-        try {
-          const items = r.photo ? [r.photo] : await readFiles([r.file]);
-          out.push(...(await uploadFiles(client, items)));
-        } catch (err) {
-          mark(i, "waiting");
-          if (live) setError(errorText(err));
-          return;
-        }
-        mark(i, "done");
-      }
-      if (live) setRefs(out);
-    })();
-    return () => {
-      live = false;
-    };
-  }, [props.pending, client, attempt]);
 
   // "Agents on <machine>": the first machine paired with the source.
   useEffect(() => {
@@ -138,8 +109,31 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     };
   }, [client]);
 
+  // The files leave the phone only here, after Done, and only to the source chosen in To.
+  async function send(c: NonNullable<typeof client>, id: string): Promise<FileRef[]> {
+    const have = sent.current.get(id);
+    if (have) return have;
+    const mark = (i: number, state: Row["state"]) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, state } : x)));
+    setRows((rs) => rs.map((x) => ({ ...x, state: "waiting" })));
+    const out: FileRef[] = [];
+    for (const [i, r] of rows.entries()) {
+      if (r.problem) continue;
+      mark(i, "uploading");
+      try {
+        const items = r.photo ? [r.photo] : await readFiles([r.file]);
+        out.push(...(await uploadFiles(c, items)));
+      } catch (err) {
+        mark(i, "waiting");
+        throw err;
+      }
+      mark(i, "done");
+    }
+    sent.current.set(id, out);
+    return out;
+  }
+
   async function done() {
-    if (!conn || !refs) return;
+    if (!conn || !to) return;
     const audience: UploadAudience =
       choice === "machine" && machine
         ? { rule: "machine", machine_id: machine.id, hidden: false }
@@ -147,6 +141,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     setBusy(true);
     setError("");
     try {
+      const refs = await send(conn.client, to);
       const fallback = props.pending?.title ?? uploadTitle(ok.map((r) => r.file));
       const out = await publishUpload(conn.client, refs, ok.length > 1 ? title.trim() || fallback : fallback, audience, retryId.current);
       if (!uploadAudienceApplied(out, audience)) {
@@ -170,7 +165,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   return (
     <Sheet
       visible={props.pending !== null}
-      title={`Uploading ${n} ${n === 1 ? "file" : "files"}`}
+      title={`${busy ? "Uploading" : "Upload"} ${n} ${n === 1 ? "file" : "files"}`}
       onClose={props.onClose}
       testID="upload-sheet"
     >
@@ -192,7 +187,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
                 {r.file.name}
               </Text>
               <Text style={[styles.small, { color: r.problem ? colors.danger : colors.muted }]}>{r.problem ?? fileLine(r.file)}</Text>
-              {!r.problem && r.state !== "done" ? (
+              {!r.problem && busy && r.state !== "done" ? (
                 <View style={[styles.bar, { backgroundColor: colors.surface }]}>
                   <View
                     testID={r.state === "uploading" ? "upload-progress" : undefined}
@@ -252,9 +247,8 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
         </Note>
       ) : null}
       {!to ? <Note tone="error">Sign in to a source first (⋯ → Sources).</Note> : null}
-      {error && !refs ? <Button title="Try again" onPress={() => setAttempt((a) => a + 1)} testID="upload-retry" /> : null}
       {ok.length ? (
-        <Button testID="upload-done" title="Done" kind="primary" busy={busy} disabled={!to || !refs} onPress={() => void done()} />
+        <Button testID="upload-done" title="Done" kind="primary" busy={busy} disabled={!to} onPress={() => void done()} />
       ) : (
         <Button testID="upload-done" title="Close" kind="primary" onPress={props.onClose} />
       )}
