@@ -3,6 +3,45 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.0
+
+Pre-release for early testers: a new Share, one Clients list, keyboard control, settings sync you choose, and
+servers that update themselves. Built from the first round of real-use feedback.
+
+### Added
+
+- **Share asks where the link should live** and shows one card per link: the private link on your source, or a public
+  link on Cadenza Hosted or another public source you connect from the dialog. It opens on the place you used last.
+- **Keyboard control everywhere** on the web: vim-style keys to move, scroll, jump between sections, open, star,
+  comment, answer, switch versions, share and search. `?` lists them all.
+- **Recently viewed**, seen marks, and "Open in Cadenza" on public pages.
+- **Approve a new phone or browser by code** on Public servers, and rename a connected server.
+- **Settings sync**: choose the source your settings sync through (including Cadenza Hosted), and set up sync and public
+  links when you add a source.
+- **Updating**: `cadenza-server upgrade`; the installers update an existing install in place; `./up.sh update` for the
+  Compose stacks; Compose stacks ship as a release file, so Docker needs no clone. `cadenza upgrade` from 0.2.8–0.2.11
+  works again.
+- `install-server.sh` installs the CLI and pairs it with the server on the same computer, and takes `--port`.
+- Settings has a rail of sections; LAN discovery shows in Settings and the logs read more easily.
+
+### Changed
+
+- One **Clients** list with Phones, Browsers and CLIs; plainer names everywhere ("artifact", "source", "Cadenza Hosted";
+  `cadenza artifacts` replaces `cadenza threads`, which still runs). Version tabs have titles.
+- Onboarding ends with the addresses, leads with the sign-in that works and gives the exact pair command.
+- Uploads start only after Done, to the chosen source. RustFS Compose stacks set their CORS rule themselves.
+- Accessibility: every seeded screen passes axe at phone and desktop widths, light and dark.
+
+### Fixed
+
+- Every P0, P1 and P2 from the web and phone QA passes (narrow phone layouts, sharing, attachment previews, library
+  controls, settings), a star lost after a comment, tabs opened before a deploy, and HTML fragment links in the viewer.
+
+### Security
+
+- Account imports are bounded, test notifications limited, OTA manifests tied to their platform, CLI downloads capped,
+  `security.txt` served; turning Cadenza Hosted off is enforced on the server.
+
 ## v0.2.11
 
 Cadenza Hosted on one address, and phone apps that update themselves.
