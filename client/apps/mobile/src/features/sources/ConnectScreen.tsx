@@ -32,6 +32,7 @@ export function ConnectScreen(props: {
   const [address, setAddress] = useState(props.initialUrl ?? "");
   // What was pressed, so only that shows the spinner: "typed" or a found server's url.
   const [via, setVia] = useState("");
+  const [found, setFound] = useState<DiscoveredServer[]>([]);
   const [appActive, setAppActive] = useState(() => isAppActive(AppState.currentState));
   // Retry restarts discovery: the hook stops while paused and starts again when it resumes.
   const [paused, setPaused] = useState(false);
@@ -50,21 +51,23 @@ export function ConnectScreen(props: {
   const submit = (value: string, from: string) => {
     if (props.checking) return; // a second Return or tap while checking
     setVia(from);
+    setFound(servers);
     props.onSubmit(value);
   };
+  const visible = props.checking ? found : servers;
   return (
     <StepScreen title={S.onboarding.connect} onBack={props.onBack} note={props.note}>
       <FoundOnNetwork
-        servers={servers}
+        servers={visible}
         scanning={props.discover && appActive && !props.checking && !failed}
-        busyUrl={props.checking && via !== "typed" ? via : undefined}
+        busyUrl={props.checking ? via : undefined}
         onChoose={(server: DiscoveredServer) => submit(server.url, server.url)}
         failed={props.discover && failed}
-        onRetry={props.discover ? () => setPaused(true) : undefined}
+        onRetry={props.discover && !props.checking ? () => setPaused(true) : undefined}
       />
       <Field
         testID="server-url"
-        label={servers.length > 0 ? S.onboarding.orAddress : S.onboarding.address}
+        label={visible.length > 0 ? S.onboarding.orAddress : S.onboarding.address}
         value={address}
         onChangeText={setAddress}
         placeholder={S.onboarding.addressPlaceholder}

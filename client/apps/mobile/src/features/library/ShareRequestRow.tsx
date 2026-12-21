@@ -10,6 +10,7 @@ export function ShareRequestRow(props: { item: SharedItem; sourceName?: string; 
   const { colors } = useTheme();
   const { item } = props;
   const line = sharedLine(item);
+  const sender = [`@${item.from.handle} on ${item.from.server}`, props.sourceName].filter(Boolean).join(" · ");
   return (
     <View
       style={[
@@ -23,16 +24,14 @@ export function ShareRequestRow(props: { item: SharedItem; sourceName?: string; 
       <Pressable
         testID={`share-row-${item.id}`}
         accessibilityRole="button"
-        accessibilityLabel={`${line}, @${item.from.handle} on ${item.from.server}, wants to share with you`}
+        accessibilityLabel={`${line}, ${sender}, wants to share with you`}
         onPress={props.onOpen}
         style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.sheet2 : "transparent" }]}
       >
         <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
           {line}
         </Text>
-        <Text numberOfLines={1} style={[styles.kind, { color: colors.muted }]}>
-          {[`@${item.from.handle} on ${item.from.server}`, props.sourceName].filter(Boolean).join(" · ")}
-        </Text>
+        <Text style={[styles.kind, { color: colors.muted }]}>{sender}</Text>
         <View style={styles.meta}>
           <Icon name="users" size={15} color={colors.accentInk} />
           <Text style={[styles.flag, { color: colors.accentInk }]}>Wants to share with you</Text>

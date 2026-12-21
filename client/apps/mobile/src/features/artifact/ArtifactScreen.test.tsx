@@ -81,6 +81,12 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByText(/Finished: Shipped the redesign/)).toBeTruthy();
   });
+  it("allows a long filename to break at a separator without changing its spoken name", async () => {
+    const title = "pricing-prototype.html";
+    const s = setup(aView({ thread: aThread({ title }) }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.getByRole("header", { name: title })).toHaveTextContent("pricing-\u200bprototype.html");
+  });
   it("names an untitled artifact", async () => {
     const s = setup(aView({ thread: aThread({ title: "" }) }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);

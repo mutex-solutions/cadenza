@@ -4,7 +4,7 @@ import { decisionMessage, expiresIn, grantLabel, openRequestsFor, ruleLabel, typ
 import { answerSummary, artifactCards } from "./cards.ts";
 import { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./heading.ts";
 import { prefixLine, wrapSelection } from "./markdown-edit.ts";
-import { looksSecret, uploadProblem, uploadTitle } from "./uploads.ts";
+import { cadenzaFile, looksSecret, uploadProblem, uploadTitle } from "./uploads.ts";
 
 const q = (id: string, extra: Partial<QuestionView> = {}): QuestionView => ({
   id,
@@ -187,6 +187,13 @@ describe("heading", () => {
 });
 
 describe("uploads", () => {
+  it("distinguishes a cancelled picker from an invalid selection and finds the first .cadenza file", () => {
+    expect(cadenzaFile([])).toBeUndefined();
+    const text = { name: "a.cadenza.txt" };
+    const valid = { name: "plan.CADENZA" };
+    expect(() => cadenzaFile([text])).toThrow("Choose a .cadenza file.");
+    expect(cadenzaFile([text, valid])).toBe(valid);
+  });
   it("refuses secret files like the CLI does", () => {
     for (const n of [".env", ".env.local", "id_rsa", "server.pem", "dir/prod.key", "credentials.json"]) expect(looksSecret(n)).toBe(true);
     for (const n of [".env.example", "notes.md", "photo.png", "keys.txt"]) expect(looksSecret(n)).toBe(false);

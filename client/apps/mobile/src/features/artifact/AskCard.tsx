@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   error: { fontFamily: MONO, fontSize: 13 },
-  actions: { flexDirection: "row", gap: 10, paddingTop: 2 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, paddingTop: 2 },
   sendRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 2 },
   later: { flex: 1 },
   laterText: { fontFamily: MONO, fontSize: 13 },

@@ -47,7 +47,9 @@ export function RowMenu({ item }: { item: LibraryItem }) {
                 <MenuItem hotkey="*" icon={<Icon name="star" size={15} />} onSelect={run(() => star(item))}>
                   {item.starred ? S.menu.unstar : S.menu.star}
                 </MenuItem>
-                {!rowHoldsOnlyAQuestion(item) && (
+                {rowHoldsOnlyAQuestion(item) ? (
+                  <p className="lbl">{S.menu.nothingToShare}</p>
+                ) : (
                   <MenuItem hotkey="s" icon={<Icon name="send" size={15} />} onSelect={run(() => go("share"))}>
                     {S.menu.share}
                   </MenuItem>

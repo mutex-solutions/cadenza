@@ -4,6 +4,7 @@ import { Text } from "../../ui/Text";
 import { timeAgo } from "@cadenza/app-state";
 import type { Device, NotificationEntry } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
+import { missingPushSetup } from "../../lib/push";
 import { deviceRows } from "../../lib/inbox";
 import { S } from "@cadenza/strings";
 import { disableNotifications, enableNotifications, pushAvailable } from "../../native/notifications";
@@ -23,6 +24,7 @@ export function NotificationsSection(props: { title: string }) {
   const [devices, setDevices] = useState<Device[]>([]);
   const [log, setLog] = useState<NotificationEntry[]>([]);
   const [showLog, setShowLog] = useState(false);
+  const [unsupported, setUnsupported] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
@@ -72,7 +74,8 @@ export function NotificationsSection(props: { title: string }) {
       setInfo(done);
       await load();
     } catch (err) {
-      setError(errorText(err));
+      if (missingPushSetup(err)) setUnsupported(true);
+      else setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -83,7 +86,9 @@ export function NotificationsSection(props: { title: string }) {
     <View>
       <SectionLabel>{props.title}</SectionLabel>
       <CellGroup>
-        {available === false && !on ? (
+        {unsupported ? (
+          <Cell title="This phone" sub="Notifications are unavailable in this build." />
+        ) : available === false && !on ? (
           <Cell testID="notify-soon" title="This phone" sub={S.notifications.comingSoon} />
         ) : (
           <Cell
@@ -104,7 +109,7 @@ export function NotificationsSection(props: { title: string }) {
             }
           />
         )}
-        {available === false && !on ? null : (
+        {unsupported || (available === false && !on) ? null : (
           <Cell
             testID="notify-test"
             icon="info"

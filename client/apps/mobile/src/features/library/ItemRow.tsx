@@ -108,9 +108,7 @@ export const ItemRow = memo(function ItemRow(props: {
               {item.title || "Untitled"}
             </Text>
           </View>
-          <Text numberOfLines={1} style={[styles.kind, { color: colors.muted }]}>
-            {[what, props.sourceName].filter(Boolean).join(" · ")}
-          </Text>
+          <Text style={[styles.kind, { color: colors.muted }]}>{[what, props.sourceName].filter(Boolean).join(" · ")}</Text>
           <View style={styles.meta}>
             {status.text ? (
               <View style={styles.flag}>

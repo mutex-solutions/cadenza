@@ -70,7 +70,10 @@ describe(".cadenza files", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Open a .cadenza file/ }));
     const dialog = await screen.findByRole("dialog", { name: "Open a .cadenza file" });
     const input = dialog.querySelector("input[type=file]") as HTMLInputElement;
-    fireEvent.change(input, { target: { files: [new File(["PK"], "notes.cadenza")] } });
+    fireEvent.change(input, { target: { files: [new File(["text"], "notes.txt")] } });
+    expect(await within(dialog).findByText("Choose a .cadenza file.")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/uploads")).toHaveLength(0);
+    fireEvent.change(input, { target: { files: [new File(["PK"], "notes.CADENZA")] } });
     expect(await within(dialog).findByText(/is new to you/)).toBeTruthy();
     expect(within(dialog).getByText("Mai Tran")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Open it" }));

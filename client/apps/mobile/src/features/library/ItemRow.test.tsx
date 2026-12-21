@@ -33,7 +33,7 @@ describe("ItemRow", () => {
     const { ui } = setup(item, { sourceName: "home", selected: true });
     await render(ui);
     expect(screen.getByText("Untitled")).toBeTruthy();
-    expect(screen.getByText("3 versions · home")).toBeTruthy();
+    expect(screen.getByText("3 versions · home").props.numberOfLines).toBeUndefined();
     expect(screen.getByText("Claude Code asks a question")).toHaveStyle({ color: "#4C30DB" });
     expect(screen.getByText("now")).toBeTruthy();
     expect(screen.getByTestId("row-a2").props.accessibilityState).toEqual({ selected: true });

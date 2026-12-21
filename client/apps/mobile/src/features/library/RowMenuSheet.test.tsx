@@ -35,7 +35,7 @@ describe("RowMenuSheet", () => {
     expect(screen.getByRole("header", { name: "Untitled" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("menuitem", { name: "Unstar, Remove from Starred" }));
     expect(a.star).toHaveBeenCalledWith(item, false);
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link (only you can open it)" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link, Only you can open it" }));
     expect(a.copyLink).toHaveBeenCalledWith(item);
     await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read this" }));
     expect(a.access).toHaveBeenCalledWith(item);
@@ -58,6 +58,7 @@ describe("RowMenuSheet", () => {
     const question = libItem("a2", { title: "Retry or quarantine?", template: "decision", posts: 1 });
     await view.rerender(<RowMenuSheet item={question} actions={a} onClose={() => undefined} />);
     expect(screen.queryByTestId("row-share")).toBeNull();
+    expect(screen.getByText("Nothing to share yet")).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
   });
   it("copies the open command and says so", async () => {

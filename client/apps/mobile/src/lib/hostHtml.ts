@@ -261,6 +261,7 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
     ".cz-host-summary p{margin:0 0 10px}",
     ".cz-host-summary img{max-width:100%;height:auto;border-radius:10px;display:block}",
     `.cz-host-error{color:${c.muted}}`,
+    "#posts .cz-pickbar{display:none}",
     "#posts .cz-slot{counter-increment:blk;margin:26px 0 0}",
     `#posts .cz-slot>h3{font:600 15px/24px ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
     `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";font:600 12px/24px ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,

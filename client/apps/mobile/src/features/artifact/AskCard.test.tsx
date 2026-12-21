@@ -70,6 +70,9 @@ describe("AskCard", () => {
     expect(screen.getByText(/Codex wants your OK/)).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByTestId("ask-note")).toBeNull();
+    const action = screen.getByRole("button", { name: "Ask for changes" });
+    expect(action).toHaveStyle({ flexGrow: 1 });
+    expect(action.parent).toHaveStyle({ flexWrap: "wrap" });
     expect(screen.getByRole("button", { name: "Ask for changes" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
     expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { verdict: "approve" } });

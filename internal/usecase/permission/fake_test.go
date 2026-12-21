@@ -312,7 +312,7 @@ type fakeArtifacts map[string]permissiondomain.Artifact
 func (f fakeArtifacts) Artifact(_ context.Context, _ kernel.OwnerID, id string) (permissiondomain.Artifact, error) {
 	a, ok := f[id]
 	if !ok {
-		return permissiondomain.Artifact{}, kernel.NotFound("thread %s not found", id)
+		return permissiondomain.Artifact{}, kernel.NotFound("artifact %s not found", id)
 	}
 	return a, nil
 }

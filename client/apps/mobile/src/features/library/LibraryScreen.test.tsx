@@ -158,7 +158,7 @@ describe("LibraryScreen", () => {
   it("Copy link and Who can read go to the screen around it", async () => {
     const { props } = await setup();
     await fireEvent(screen.getByTestId("row-y1"), "longPress");
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link (only you can open it)" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link, Only you can open it" }));
     expect(props.menu.copyLink).toHaveBeenCalledWith("home", "y1");
     await fireEvent(screen.getByTestId("row-y1"), "longPress");
     await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read this" }));
@@ -197,6 +197,16 @@ describe("LibraryScreen share requests", () => {
     return { ...fake, toast, change, library };
   }
 
+  it("keeps requests out of artifact search and restores them on clear", async () => {
+    await withRequests({ shared: () => ({ items: [request] }) });
+    await screen.findByTestId("share-row-c1");
+    const search = screen.getByTestId("search");
+    await fireEvent.changeText(search, "missing");
+    expect(screen.queryByTestId("share-row-c1")).toBeNull();
+    await fireEvent.changeText(search, "");
+    expect(screen.getByTestId("share-row-c1")).toBeTruthy();
+  });
+
   it("shows a request above the artifacts, declines it, and undoes from the message", async () => {
     let waiting = true;
     const { call, toast } = await withRequests({
@@ -211,6 +221,7 @@ describe("LibraryScreen share requests", () => {
       },
     });
     expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+    expect(screen.getByText("@alex on c.test").props.numberOfLines).toBeUndefined();
     // The row opens the request in a sheet.
     await fireEvent.press(screen.getByTestId("share-row-c1"));
     await fireEvent.press(screen.getByRole("button", { name: "Decline" }));

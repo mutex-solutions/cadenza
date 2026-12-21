@@ -39,7 +39,7 @@ export function SearchBox({ q, loading }: { q: string; loading: boolean }) {
         ref={input}
         type="search"
         value={q}
-        placeholder={S.library.search}
+        placeholder={S.library.searchHint}
         aria-label={S.library.search}
         autoComplete="off"
         spellCheck={false}

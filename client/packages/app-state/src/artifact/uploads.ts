@@ -45,6 +45,13 @@ function maxUploadBytes(type: string): number {
   return 25 * MB;
 }
 
+/** A cancelled picker is quiet. A nonempty selection must include a Cadenza file. */
+export function cadenzaFile<T extends { name: string }>(files: readonly T[]): T | undefined {
+  const file = files.find((f) => /\.cadenza$/i.test(f.name));
+  if (files.length && !file) throw new Error("Choose a .cadenza file.");
+  return file;
+}
+
 /** Why a file can't be uploaded, in plain words, or null when it can. */
 export function uploadProblem(file: { name: string; size: number; type: string }): string | null {
   if (looksSecret(file.name)) return `Looks like a secret (${file.name}). Not uploaded.`;

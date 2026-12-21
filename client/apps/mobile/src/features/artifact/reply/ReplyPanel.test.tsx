@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { useState } from "react";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Pressable } from "react-native";
 import { Text } from "../../../ui/Text";
 import { fireEvent, screen } from "@testing-library/react-native";
@@ -33,6 +34,14 @@ describe("ReplyPanel", () => {
   it("is hidden until visible", async () => {
     await renderInApp(<ReplyPanel view={aView()} visible={false} onClose={jest.fn()} onSent={jest.fn()} />, {});
     expect(screen.queryByRole("header", { name: "Reply" })).toBeNull();
+  });
+  it("keeps the whole reply panel clear of the status bar and navigation area", async () => {
+    const s = setup(aView());
+    await renderInApp(
+      <SafeAreaInsetsContext.Provider value={{ top: 38, bottom: 20, left: 0, right: 0 }}>{s.ui}</SafeAreaInsetsContext.Provider>,
+      s,
+    );
+    expect(screen.getByTestId("reply-safe-area")).toHaveStyle({ paddingTop: 38, paddingBottom: 20 });
   });
   it("Close closes it", async () => {
     const s = setup(aView());
@@ -93,7 +102,7 @@ describe("ReplyPanel", () => {
     });
     const s = setup(first);
     await renderInApp(<Harness first={first} next={next} />, { client: s.client });
-    expect(screen.getByText("About round 1: First draft")).toBeTruthy();
+    expect(screen.getByText("About version 1: First draft")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("arrive"));
     expect(screen.getByText(/A new version arrived/)).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Your note"), "For round 1");
