@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import LibraryPage from "../library/LibraryPage.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { SourcesSettings } from "./SourcesSettings.tsx";
@@ -22,6 +22,7 @@ function withWork() {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   history.replaceState(null, "", "/");
 });
 
@@ -134,10 +135,69 @@ describe("Add a source", () => {
     renderWith(<AddSourceDialog />, services);
     const dialog = screen.getByRole("dialog", { name: "Add a source" });
     fireEvent.change(within(dialog).getByLabelText("Address"), { target: { value: "hello" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add and sign in" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
     expect(await within(dialog).findByText("Can't reach hello. Check the address and that the server is running.")).toBeTruthy();
     expect(services.sources.getState().sources.map((v) => v.source.id)).not.toContain("hello");
     expect(location.pathname).toBe("/");
+  });
+
+  /** Opens the dialog and checks an address; the source there answers with its mode. */
+  async function found(mode: string, homeMode = "local") {
+    const { services } = makeServices({ ...routes, "GET https://work.example/api/v1/version": () => ({ body: { api: 1, mode } }) });
+    act(() => {
+      services.sources.setEnabled(true, homeMode);
+      services.sources.setAccount("o_1");
+      services.sources.setAdding(true);
+    });
+    const signIn = vi.spyOn(services.sources, "signIn").mockResolvedValue();
+    renderWith(<AddSourceDialog />, services);
+    const dialog = screen.getByRole("dialog", { name: "Add a source" });
+    fireEvent.change(within(dialog).getByLabelText("Address"), { target: { value: "work.example" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
+    await within(dialog).findByText(/work\.example is a .* source\. You sign in there next\./);
+    return { services, signIn, dialog };
+  }
+  const also = () => JSON.parse(sessionStorage.getItem("cadenza.source-also") ?? "null") as unknown;
+
+  it("offers, in the same step, to sync settings through a Public source and publish public links there", async () => {
+    const { services, signIn, dialog } = await found("public");
+    expect(dialog.textContent).toContain("work.example is a Public source.");
+    const sync = within(dialog).getByRole("switch", { name: "Settings sync" });
+    const links = within(dialog).getByRole("switch", { name: "Public links" });
+    expect([sync, links].map((sw) => sw.getAttribute("aria-checked"))).toEqual(["false", "false"]);
+    expect(dialog.textContent).toMatch(/Sign-ins never sync\./);
+    fireEvent.click(sync);
+    fireEvent.click(links);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add and sign in" }));
+    expect(services.sources.getState().sources.map((v) => v.source.id)).toEqual(["work.example"]);
+    expect(signIn).toHaveBeenCalledWith("work.example");
+    expect(also()).toEqual({ id: "work.example", sync: true, publish: true });
+  });
+
+  it("offers settings sync only, for a source that isn't Public, and keeps nothing when neither is chosen", async () => {
+    sessionStorage.setItem("cadenza.source-also", JSON.stringify({ id: "old.example", sync: true, publish: true }));
+    const { signIn, dialog } = await found("local");
+    expect(within(dialog).getByRole("switch", { name: "Settings sync" })).toBeTruthy();
+    expect(within(dialog).queryByRole("switch", { name: "Public links" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add and sign in" }));
+    expect(signIn).toHaveBeenCalledWith("work.example");
+    expect(also()).toBeNull();
+  });
+
+  it("offers no public links elsewhere when this server is Public and holds them itself", async () => {
+    const { dialog } = await found("public", "public");
+    expect(within(dialog).getByRole("switch", { name: "Settings sync" })).toBeTruthy();
+    expect(within(dialog).queryByRole("switch", { name: "Public links" })).toBeNull();
+  });
+
+  it("goes back to change the address without adding anything", async () => {
+    const { services, signIn, dialog } = await found("public");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change the address" }));
+    expect(within(screen.getByRole("dialog", { name: "Add a source" })).getByLabelText<HTMLInputElement>("Address").value).toBe(
+      "work.example",
+    );
+    expect(services.sources.getState().sources).toHaveLength(0);
+    expect(signIn).not.toHaveBeenCalled();
   });
 });
 

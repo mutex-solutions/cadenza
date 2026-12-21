@@ -19,7 +19,7 @@ import {
   type TokenShelf,
 } from "@cadenza/app-state";
 import { createClient, memoryStorage, SyncEngine } from "@cadenza/app-transport";
-import { reachSource } from "./reachSource.ts";
+import { reachSource, type Reached } from "./reachSource.ts";
 import {
   allowedUrl,
   sourceFilters,
@@ -280,10 +280,10 @@ export class SourceRegistry {
     return r;
   }
 
-  /** check asks the address whether it is a Cadenza server before anything is added or the tab leaves; an error, or nothing. */
-  async check(url: string): Promise<string | undefined> {
+  /** check asks the address whether it is a Cadenza server before anything is added or the tab leaves: an error, or its mode. */
+  async check(url: string): Promise<Reached> {
     const r = this.validate(url);
-    return r.ok ? reachSource(this.d.fetch, r.source.url) : r.error;
+    return r.ok ? reachSource(this.d.fetch, r.source.url) : { error: r.error };
   }
 
   /** add puts a server in the list; the caller signs in next. */

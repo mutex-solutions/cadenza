@@ -41,6 +41,8 @@ const PENDING_LOCAL = {
 const HOME: DiscoveredServer = { serverId: "home", name: "Home server", mode: "local", url: "http://192.168.1.5:7380", version: "0.2.4" };
 const WORK: DiscoveredServer = { serverId: "work", name: "Work", mode: "public", url: "https://work.local", version: "0.2.4" };
 
+const NOTHING = { sync: false, publish: false };
+
 const noop = async () => undefined;
 
 async function connectWith(address: string) {
@@ -248,10 +250,12 @@ describe("SignInScreen: Connect your server", () => {
 describe("SignInScreen: the next step", () => {
   it("on a Local server shows Approve this phone, then hands over the source once approved", async () => {
     mockFake.current = fakeClient({ ...PENDING_LOCAL, "trusted-device-poll": { status: "approved", token: "tok", device_id: "d9" } });
-    const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
+    const onDone = jest.fn(async (_u: string, _t: unknown, _also: unknown) => undefined);
     await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
     await connectWith("http://192.168.1.5:8080");
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith("http://192.168.1.5:8080", { kind: "password", token: "tok", deviceId: "d9" }));
+    await waitFor(() =>
+      expect(onDone).toHaveBeenCalledWith("http://192.168.1.5:8080", { kind: "password", token: "tok", deviceId: "d9" }, NOTHING),
+    );
     expect(browser).not.toHaveBeenCalled();
     expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-request", {
       body: { name: "Pixel 9 (Cadenza app)", install_id: "this-install", kind: "phone" },
@@ -279,7 +283,7 @@ describe("SignInScreen: the next step", () => {
       "trusted-device-poll": { status: "pending" },
       "trusted-device-cancel": undefined,
     });
-    const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
+    const onDone = jest.fn(async (_u: string, _t: unknown, _also: unknown) => undefined);
     await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
     await connectWith("cadenza.example.com");
     await fireEvent.press(await screen.findByTestId("use-device-code"));
@@ -298,7 +302,11 @@ describe("SignInScreen: the next step", () => {
     });
     await fireEvent.press(screen.getByTestId("use-device-code"));
     await waitFor(() =>
-      expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", { kind: "app", access: "acc", refresh: "ref", expiresAt: 99 }),
+      expect(onDone).toHaveBeenCalledWith(
+        "https://cadenza.example.com",
+        { kind: "app", access: "acc", refresh: "ref", expiresAt: 99 },
+        NOTHING,
+      ),
     );
     expect(browser).not.toHaveBeenCalled();
   });
@@ -306,13 +314,13 @@ describe("SignInScreen: the next step", () => {
   it("on a Public server continues in the browser and hands over the source", async () => {
     mockFake.current = fakeClient(PUBLIC);
     browser.mockResolvedValue(APP_TOKEN);
-    const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
+    const onDone = jest.fn(async (_u: string, _t: unknown, _also: unknown) => undefined);
     await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
     await connectWith("cadenza.example.com/");
     expect(await screen.findByText(/cadenza\.example\.com emails you a 6-digit code/)).toBeTruthy();
     expect(browser).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("signin-browser"));
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", APP_TOKEN));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", APP_TOKEN, NOTHING));
     expect(browser).toHaveBeenCalledWith("https://cadenza.example.com");
   });
 
@@ -352,7 +360,7 @@ describe("SignInScreen: the next step", () => {
 
   it("signs in with a password, and shows a wrong one and a server with none yet", async () => {
     mockFake.current = fakeClient({ ...PUBLIC_PASSWORD, login: { token: "sess" } });
-    const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
+    const onDone = jest.fn(async (_u: string, _t: unknown, _also: unknown) => undefined);
     await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
     await connectWith("cadenza.example.com");
     await fireEvent.press(await screen.findByRole("button", { name: "Use a password instead" }));
@@ -370,7 +378,7 @@ describe("SignInScreen: the next step", () => {
 
     mockFake.current = fakeClient({ ...PUBLIC_PASSWORD, login: { token: "sess" } });
     await fireEvent.press(screen.getByTestId("login"));
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", { kind: "password", token: "sess" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", { kind: "password", token: "sess" }, NOTHING));
     expect(mockFake.current.call).toHaveBeenCalledWith("login", { body: { password: "hunter2", device_name: "Pixel 9 (Cadenza app)" } });
     expect(browser).not.toHaveBeenCalled();
   });
@@ -503,7 +511,7 @@ describe("SignInScreen: an emailed code", () => {
 
   async function toCode(answers: Record<string, unknown>) {
     mockFake.current = fakeClient({ ...PUBLIC, "email-link": SENT, ...answers });
-    const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
+    const onDone = jest.fn(async (_u: string, _t: unknown, _also: unknown) => undefined);
     await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
     await connectWith("cadenza.example.com");
     await fireEvent.press(await screen.findByRole("button", { name: "Sign in with an email code" }));
@@ -526,7 +534,11 @@ describe("SignInScreen: an emailed code", () => {
     expect(screen.getByLabelText("Code").props.textContentType).toBe("oneTimeCode");
     await fireEvent.press(screen.getByTestId("code-signin"));
     await waitFor(() =>
-      expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", { kind: "app", access: "acc", refresh: "ref", expiresAt: 123 }),
+      expect(onDone).toHaveBeenCalledWith(
+        "https://cadenza.example.com",
+        { kind: "app", access: "acc", refresh: "ref", expiresAt: 123 },
+        NOTHING,
+      ),
     );
     expect(mockFake.current.call).toHaveBeenCalledWith("app-token", {
       body: { grant: "email_code", attempt: "att1", code: "123456", device_name: "Pixel 9 (Cadenza app)", app_key: "k".repeat(64) },
@@ -618,5 +630,65 @@ describe("SignInScreen: open sign-up", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Sign in with an email code" }));
     expect(screen.getByRole("header", { name: "Sign in with an email code" })).toBeTruthy();
     expect(screen.queryByTestId("terms-line")).toBeNull();
+  });
+});
+
+describe("SignInScreen: what else to use the source for", () => {
+  it("offers settings sync and public links on a Public source, off until chosen, and hands the choice over", async () => {
+    mockFake.current = fakeClient(PUBLIC);
+    browser.mockResolvedValue(APP_TOKEN);
+    const onDone = jest.fn(async (_u: string, _t: unknown, _also: unknown) => undefined);
+    await render(<SignInScreen publishers={["Home"]} onDone={onDone} onCancel={() => undefined} />);
+    await connectWith("cadenza.example.com");
+    expect(await screen.findByRole("header", { name: "Also use it for" })).toBeTruthy();
+    expect(screen.getByText(/Keep this phone's settings on cadenza\.example\.com.*Sign-ins never sync\./)).toBeTruthy();
+    expect(screen.getByText("Home publishes your public links on cadenza.example.com, where people open them.")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Settings sync" }).props.accessibilityState.checked).toBe(false);
+    expect(screen.getByRole("switch", { name: "Public links" }).props.accessibilityState.checked).toBe(false);
+    expect(screenReaderProblems()).toEqual([]);
+    await fireEvent.press(screen.getByTestId("also-sync"));
+    await fireEvent.press(screen.getByTestId("also-publish"));
+    await fireEvent.press(screen.getByTestId("signin-browser"));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", APP_TOKEN, { sync: true, publish: true }));
+  });
+
+  it("keeps the choice through the emailed code", async () => {
+    mockFake.current = fakeClient({
+      ...PUBLIC,
+      "email-link": { attempt: "att1", expires: Date.now() + 600_000, resend_in: 30 },
+      "app-token": { access_token: "acc", refresh_token: "ref", expires: 123 },
+    });
+    const onDone = jest.fn(async (_u: string, _t: unknown, _also: unknown) => undefined);
+    await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
+    await connectWith("cadenza.example.com");
+    await fireEvent.press(await screen.findByTestId("also-sync"));
+    await fireEvent.press(screen.getByTestId("use-email"));
+    await fireEvent.changeText(screen.getByLabelText("Email"), "you@acme.dev");
+    await fireEvent.press(screen.getByTestId("send-code"));
+    await fireEvent.changeText(await screen.findByLabelText("Code"), "123456");
+    await fireEvent.press(screen.getByTestId("code-signin"));
+    await waitFor(() =>
+      expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", expect.anything(), { sync: true, publish: false }),
+    );
+  });
+
+  it("offers public links only when a Local source can publish them", async () => {
+    mockFake.current = fakeClient(PUBLIC);
+    await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
+    await connectWith("cadenza.example.com");
+    expect(await screen.findByRole("switch", { name: "Settings sync" })).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: "Public links" })).toBeNull();
+  });
+
+  it("offers a Local source for settings sync only, and starts over for another address", async () => {
+    mockFake.current = fakeClient(PENDING_LOCAL);
+    await render(<SignInScreen publishers={["Home"]} onDone={noop} onCancel={() => undefined} />);
+    await connectWith("http://192.168.1.5:8080");
+    await fireEvent.press(await screen.findByTestId("also-sync"));
+    expect(screen.getByRole("switch", { name: "Settings sync" }).props.accessibilityState.checked).toBe(true);
+    expect(screen.queryByRole("switch", { name: "Public links" })).toBeNull();
+    await fireEvent.press(screen.getByTestId("device-cancel"));
+    await connectWith("http://192.168.1.5:8080");
+    expect((await screen.findByRole("switch", { name: "Settings sync" })).props.accessibilityState.checked).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { DeviceRefusedError, cancelApproval, requestApproval, waitForApproval, type DeviceSignIn } from "@cadenza/app-state";
@@ -30,6 +30,8 @@ export function DeviceWait(props: {
   warning?: string;
   /** Set when the server also takes its owner password. */
   onPassword?: () => void;
+  /** Shown under the code: what else to use the source for. */
+  extra?: ReactNode;
 }) {
   const { colors } = useTheme();
   const { url, name } = props;
@@ -162,6 +164,7 @@ export function DeviceWait(props: {
         </View>
       )}
       {props.warning ? <Message>{props.warning}</Message> : null}
+      {props.extra}
       <CardButton label={S.onboarding.cancel} onPress={props.onCancel} testID="device-cancel" />
       {props.onPassword ? <TextLink testID="use-password" label={S.onboarding.usePassword} onPress={props.onPassword} /> : null}
     </StepScreen>

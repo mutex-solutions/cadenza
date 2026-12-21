@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { S } from "@cadenza/strings";
 import { Message } from "../../ui/Message";
 import { TextLink } from "../../ui/TextLink";
@@ -24,6 +25,8 @@ export function BrowserStep(props: {
   onEmail?: () => void;
   /** Sign in with a code a device already signed in to the account approves. */
   onCode?: () => void;
+  /** Shown above the ways to sign in: what else to use the source for. */
+  extra?: ReactNode;
 }) {
   const emailFirst = !!props.onEmail;
   return (
@@ -34,6 +37,7 @@ export function BrowserStep(props: {
     >
       {props.warning ? <Message>{props.warning}</Message> : null}
       {props.error ? <Message kind="error">{props.error}</Message> : null}
+      {props.extra}
       {props.onEmail ? <CardButton testID="use-email" label={S.onboarding.useEmailCode} primary onPress={props.onEmail} /> : null}
       <CardButton
         testID="signin-browser"

@@ -130,6 +130,16 @@ describe("notification sync", () => {
     expect(out.stamps.review).toBe(50);
   });
 
+  it("keeps the choices on the client's own server and the synced copy on the source synced through", async () => {
+    const home = vi.fn(async (name: string, opts?: { body?: unknown }) => (name === "notification-settings" ? prefs : opts?.body));
+    const through = vi.fn(async () => ({ settings: { review: { v: false, t: 50 } } }));
+    await syncNotifications({ call: home } as unknown as Client, { stamps: {} }, "browser", 1, { call: through } as unknown as Client);
+    expect(through).toHaveBeenCalledTimes(1);
+    expect(through).toHaveBeenCalledWith("synced-settings-merge", expect.objectContaining({ params: { category: "notifications" } }));
+    expect(home).toHaveBeenCalledWith("notification-settings-set", { body: { ...prefs, review: false } });
+    expect(home).not.toHaveBeenCalledWith("synced-settings-merge", expect.anything());
+  });
+
   it("saves nothing when the sync source has nothing newer", async () => {
     const call = vi.fn(async (name: string) => (name === "notification-settings" ? prefs : { settings: {} }));
     await syncNotifications({ call } as unknown as Client, { stamps: {} }, "browser", 1);

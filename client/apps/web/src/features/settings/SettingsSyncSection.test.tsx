@@ -1,14 +1,15 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { applyTextSize, textSizePref } from "../../app/prefs.ts";
 import { setSyncChoice } from "../../app/settingsSync.ts";
-import { SYNC_OFF } from "@cadenza/app-state";
+import { HOSTED_URL, SYNC_OFF, sourceId } from "@cadenza/app-state";
 import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
 
 afterEach(() => {
   setSyncChoice(SYNC_OFF);
   localStorage.clear();
+  sessionStorage.clear();
   textSizePref.set("m");
   applyTextSize("m");
 });
@@ -38,6 +39,8 @@ function server(held: { appearance?: Doc; notifications?: Doc } = {}, merged: { 
       return { body: prefs };
     },
     "DELETE /api/v1/settings-sync": () => ({ body: {} }),
+    // another source's sign-in, renewed
+    "POST /api/v1/auth/app/token": () => ({ body: { access_token: "acc", refresh_token: "ref2", expires: 9e12 } }),
   });
 }
 
@@ -59,11 +62,13 @@ describe("SettingsSyncSection", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("says which source it syncs through and that the phone can sync through Cadenza Hosted", () => {
+  it("says plainly where the settings are kept, and offers no choice of source when this server is the only one", () => {
     const { services } = server();
     renderWith(<SettingsSyncSection say={() => {}} />, services);
-    expect(document.body.textContent).toContain(`Syncs through ${location.host}`);
-    expect(document.body.textContent).toMatch(/can sync through any source it is signed in to, Cadenza Hosted included/);
+    expect(document.body.textContent).toContain(`Your settings are kept on ${location.host} and nowhere else.`);
+    expect(document.body.textContent).toMatch(/Never synced: sign-ins, approvals and keys/);
+    expect(screen.queryByLabelText("Sync through")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sync through Cadenza Hosted" })).toBeNull();
   });
 
   it("applies a synced text size and a synced notification choice at once", async () => {
@@ -150,5 +155,114 @@ describe("SettingsSyncSection", () => {
     await waitFor(() => expect(say).toHaveBeenCalledWith("Settings sync is off in this browser, and the synced settings are deleted"));
     expect(screen.getByRole("switch", { name: "Sync this browser's settings" }).getAttribute("aria-checked")).toBe("false");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+const WORK = "https://work.example";
+
+/** This browser with one other source, Work; signed in to it unless told otherwise. */
+function withWork(signedIn = true, hostedOff = false) {
+  localStorage.setItem("cadenza.sources", JSON.stringify([{ id: "work.example", name: "Work", url: WORK, addedAt: 1 }]));
+  if (signedIn) localStorage.setItem("cadenza.source-token.work.example", "ref1");
+  const made = server();
+  made.f.calls.length = 0;
+  act(() => {
+    made.services.sources.setEnabled(true, "local", hostedOff);
+    made.services.sources.setAccount("o_1");
+    made.services.sources.start();
+  });
+  return made;
+}
+
+describe("SettingsSyncSection: the source to sync through", () => {
+  const work = (made: ReturnType<typeof server>, method: string, path: string) => made.f.of(method, WORK + path);
+
+  it("syncs through another source this browser is signed in to, keeping notification choices on this server", async () => {
+    const made = withWork();
+    renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    const pick = screen.getByLabelText<HTMLSelectElement>("Sync through");
+    expect([...pick.options].map((o) => o.textContent)).toEqual([`Home (${location.host})`, "Work (work.example)"]);
+    fireEvent.change(pick, { target: { value: WORK } });
+    expect(document.body.textContent).toContain("Your settings are kept on Work (work.example) and nowhere else.");
+    turnOn();
+    await waitFor(() => expect(work(made, "POST", "/api/v1/settings-sync/notifications")).toHaveLength(1));
+    expect(work(made, "POST", "/api/v1/settings-sync/appearance")).toHaveLength(1);
+    expect(made.f.of("POST", "/api/v1/settings-sync/appearance")).toHaveLength(0);
+    expect(made.f.of("POST", "/api/v1/settings-sync/notifications")).toHaveLength(0);
+    expect(made.f.of("GET", "/api/v1/notifications/settings").length).toBeGreaterThan(0);
+    expect(work(made, "GET", "/api/v1/notifications/settings")).toHaveLength(0);
+    // only plain settings went there, under that source's own sign-in
+    const sent = work(made, "POST", "/api/v1/settings-sync/appearance")[0];
+    expect(Object.keys((sent?.body as { settings: object }).settings).sort()).toEqual([
+      "appearance",
+      "font",
+      "scheme",
+      "style",
+      "textSize",
+    ]);
+    expect(JSON.stringify(sent?.body)).not.toMatch(/ref1|ref2|acc/);
+    made.services.sources.stop();
+  });
+
+  it("changing the source while on syncs through the new one, and stopping deletes what that source keeps", async () => {
+    const made = withWork();
+    renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    turnOn();
+    await waitFor(() => expect(made.f.of("POST", "/api/v1/settings-sync/notifications")).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText("Sync through"), { target: { value: WORK } });
+    await waitFor(() => expect(work(made, "POST", "/api/v1/settings-sync/notifications")).toHaveLength(1));
+    expect(await screen.findByText(/Synced through Work \(work\.example\) just now/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stop here and delete synced settings" }));
+    const confirm = screen.getByRole("dialog", { name: "Stop settings sync?" });
+    expect(confirm.textContent).toContain("the settings kept on Work (work.example) are deleted");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Stop and delete" }));
+    await waitFor(() => expect(work(made, "DELETE", "/api/v1/settings-sync")).toHaveLength(1));
+    expect(made.f.of("DELETE", "/api/v1/settings-sync")).toHaveLength(0);
+    made.services.sources.stop();
+  });
+
+  it("finishes a choice made while adding the source", async () => {
+    setSyncChoice({ ...SYNC_OFF, on: true, through: WORK });
+    const made = withWork();
+    renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    await waitFor(() => expect(work(made, "POST", "/api/v1/settings-sync/appearance")).toHaveLength(1));
+    expect(screen.getByRole("switch", { name: "Sync this browser's settings" }).getAttribute("aria-checked")).toBe("true");
+    made.services.sources.stop();
+  });
+
+  it("pauses, and says how to go on, while this browser is signed out of the source", () => {
+    setSyncChoice({ ...SYNC_OFF, on: true, joined: true, through: WORK });
+    const made = withWork(false);
+    renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    expect(screen.getByRole("status").textContent).toBe(
+      "Sync is paused: this browser isn't signed in to Work (work.example). Sign in under Settings → Sources, or choose another source.",
+    );
+    expect(screen.getByLabelText<HTMLSelectElement>("Sync through").selectedOptions[0]?.textContent).toBe(
+      "Work (work.example), signed out",
+    );
+    expect(screen.queryByRole("button", { name: "Stop here and delete synced settings" })).toBeNull();
+    expect(made.f.calls.filter((c) => c.url.includes("settings-sync"))).toHaveLength(0);
+    made.services.sources.stop();
+  });
+
+  it("offers Cadenza Hosted in one press: adds it, signs in there, and syncs through it after", () => {
+    const made = withWork();
+    const signIn = vi.spyOn(made.services.sources, "signIn").mockResolvedValue();
+    renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    fireEvent.click(screen.getByRole("button", { name: "Sync through Cadenza Hosted" }));
+    const id = sourceId(HOSTED_URL);
+    expect(made.services.sources.getState().sources.map((v) => v.source.id)).toContain(id);
+    expect(signIn).toHaveBeenCalledWith(id);
+    expect(JSON.parse(sessionStorage.getItem("cadenza.source-also") ?? "null")).toEqual({ id, sync: true, publish: false });
+    expect(screen.queryByRole("button", { name: "Sync through Cadenza Hosted" })).toBeNull();
+    made.services.sources.stop();
+  });
+
+  it("never offers Cadenza Hosted when the server turned it off", () => {
+    const made = withWork(true, true);
+    renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    expect(screen.getByLabelText("Sync through")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Hosted|cadenza\.mutex\.solutions/);
+    made.services.sources.stop();
   });
 });
