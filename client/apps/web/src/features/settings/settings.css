@@ -194,6 +194,13 @@ button.set-cell {
 .set-cells > li > .set-form {
   padding-top: 0.75rem;
 }
+/* A form's lead-in line starts where its fields do, and follows the steps above at their own pace. */
+.set-form > .set-hint {
+  margin: 0;
+}
+.set-login-steps + .set-form {
+  padding-top: 0.625rem;
+}
 .set-wide-btn {
   width: 100%;
   margin-bottom: 0.625rem;
