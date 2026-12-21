@@ -46,20 +46,9 @@ Releases are built by GoReleaser when a version tag is pushed.
 
 Images are published only for release tags, never for pushes to `main`.
 
-The hosted service then updates in two independent halves ([docs/maintainers/deploying-hosted.md](docs/maintainers/deploying-hosted.md),
-including rollback):
-
-- **Frontend → Cloudflare Pages.** After the Release workflow succeeds for a stable `vX.Y.Z` tag,
-  `.github/workflows/deploy-pages.yml` builds the tag's web app and deploys it to the Pages project `cadenza`
-  (`https://cadenza.mutex.solutions`). Prereleases are not deployed. Without the `hosted` environment.s Cloudflare
-  token and account id the deploy is skipped with a notice and the release is unaffected. Deploy any tag by hand with
-  `gh workflow run deploy-pages.yml -f tag=<tag>`.
-- **Backend → GHCR → Argo CD.** The infrastructure repository's Argo CD Image Updater follows the server image's
-  semver tags and rolls the API out.
-
-The frontend usually goes live a few minutes before the API (or after, if the rollout is quick), so for a short
-while each runs against the other's previous release. That is safe because the API stays compatible within 0.x
-(the deprecation policy below): a release's web app must keep working with the previous release's API.
+The hosted server then updates through Argo CD: the infrastructure repository's Image Updater follows the image's
+semver tags and rolls it out ([docs/maintainers/deploying-hosted.md](docs/maintainers/deploying-hosted.md),
+including rollback).
 
 `install.sh`, `install.ps1` and `brew install mutex-solutions/tap/cadenza` read from that release.
 

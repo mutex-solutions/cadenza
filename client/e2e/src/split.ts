@@ -12,8 +12,7 @@ import { freePort, waitHealthy } from "./server.ts";
  * under the same parent (http://api.cadenza.localhost:<port> and
  * http://app.cadenza.localhost:<port>; Chromium resolves *.localhost to this
  * computer), and a mail server that keeps what the API sends. Cross origin,
- * same site, host-only cookies: like cadenza.mutex.solutions and
- * cadenza-api.mutex.solutions, without TLS.
+ * same site, host-only cookies, without TLS.
  */
 export interface SplitStack {
   /** The API's address as browsers use it (CADENZA_PUBLIC_URL). */
