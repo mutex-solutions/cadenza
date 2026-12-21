@@ -32,7 +32,7 @@ export function SignedInDevices() {
     <Cell
       key={d.id}
       title={d.current ? S.settings.thisPhone : d.name || "A device"}
-      sub={deviceSubtitle(d)}
+      sub={deviceSubtitle(d, Date.now(), devices)}
       right={
         d.current ? (
           <Text style={[styles.mono, { color: colors.muted }]}>this one</Text>

@@ -2,6 +2,7 @@ package access_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -196,15 +197,46 @@ func TestClientsListSaysWhoApprovedByCode(t *testing.T) {
 	_, id, _ := letPhoneIn(t, e)
 	list, err := e.sg.Devices(ctx, e.owner)
 	must(t, err)
+	approvedBy := func(list access.SigninDeviceList, want string) {
+		t.Helper()
+		for _, d := range list.Devices {
+			w := ""
+			if d.ID == id {
+				w = want
+			}
+			if d.ApprovedBy != w {
+				t.Fatalf("%s approved by %q, want %q", d.Name, d.ApprovedBy, w)
+			}
+		}
+	}
+	// The approver reads its own list: a name would not say it is this one.
+	approvedBy(list, "this device")
+
 	by, err := e.Store.Access().GetSigninDevice(ctx, e.owner.DeviceID)
 	must(t, err)
-	for _, d := range list.Devices {
-		want := ""
-		if d.ID == id {
-			want = by.Name
-		}
-		if d.ApprovedBy != want {
-			t.Fatalf("%s approved by %q, want %q", d.Name, d.ApprovedBy, want)
-		}
+	other := *e.owner
+	other.DeviceID = id
+	list, err = e.sg.Devices(ctx, &other)
+	must(t, err)
+	approvedBy(list, by.Name)
+}
+
+// A browser that sent no User-Agent is only "Browser": naming it as the
+// approver would name nothing.
+func TestClientsListDoesNotNameAnUnnamedApprover(t *testing.T) {
+	e := newSigninEnv(t)
+	e.addPasskey(t)
+	g, err := e.passkeyLogin(t, access.Client{IP: "198.51.100.9"})
+	must(t, err)
+	req, err := e.Access.RequestDevice(ctx, install("Fold", installA))
+	must(t, err)
+	dev, err := e.Access.ApproveDevice(ctx, e.auth(t, g.Token), req.Code)
+	must(t, err)
+	collect(t, e, req)
+	list, err := e.sg.Devices(ctx, e.owner)
+	must(t, err)
+	i := slices.IndexFunc(list.Devices, func(d access.SigninDevice) bool { return d.ID == dev.ID })
+	if i < 0 || list.Devices[i].ApprovedBy != "another device" {
+		t.Fatalf("the approved device: %+v", list.Devices)
 	}
 }

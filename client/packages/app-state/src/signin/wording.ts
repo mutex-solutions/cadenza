@@ -63,13 +63,23 @@ export function securityEntryDetail(e: SecurityEntry): string {
   return [e.device, e.where].filter(Boolean).join(" · ");
 }
 
-/** The line under a signed-in device: where and when it was last used. */
-export function deviceSubtitle(d: SigninDevice, now: number = Date.now()): string {
+function ago(at: number, now: number): string {
+  const when = timeAgo(at, now);
+  // Past a week it is a date, which reads on its own.
+  return when === "now" || /^\d{4}-/.test(when) ? when : `${when} ago`;
+}
+
+/**
+ * The line under a signed-in device: where and when it was last used. Given the whole list, devices with one name
+ * also say when each signed in, so they can be told apart.
+ */
+export function deviceSubtitle(d: SigninDevice, now: number = Date.now(), all: readonly SigninDevice[] = []): string {
   const app = d.kind === "app" ? "Cadenza app" : "";
-  const when = timeAgo(d.last_used_at, now);
   // Approved by code rather than signed in on: an extra one stands out.
   const byCode = d.approved_by ? `approved by code on ${d.approved_by}` : "";
-  return [app, byCode, d.where, when === "now" ? "now" : `${when} ago`].filter(Boolean).join(" · ");
+  const twin = all.some((o) => o.id !== d.id && o.name === d.name);
+  const used = twin ? [`signed in ${ago(d.created_at, now)}`, `last used ${ago(d.last_used_at, now)}`] : [ago(d.last_used_at, now)];
+  return [app, byCode, d.where, ...used].filter(Boolean).join(" · ");
 }
 
 /** Whether text looks like an email address worth sending a link to. */
