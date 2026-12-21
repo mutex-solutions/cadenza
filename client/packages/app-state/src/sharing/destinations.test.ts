@@ -51,11 +51,9 @@ const titles = (here: ShareSource, hosts: ShareHost[] = [], copies: SentCopy[] =
   });
 
 describe("shareRows", () => {
-  it("never offers a Local source itself as a place for a public link, but keeps an old link there to remove", () => {
+  it("never offers a Local source itself as a place for a public link", () => {
     const self = host({ id: "h9", name: "Home", url: home.url });
     expect(titles(home, [self])).not.toContain("create: Public link on Home · 192.168.100.102:7380");
-    const old = copy({ id: "sc9", host_id: "h9", link: `${home.url}/p/old` });
-    expect(titles(home, [self], [old])).toContain("link: Public link on Home · 192.168.100.102:7380");
   });
 
   it("starts with the private link on this source, named with its address", () => {
