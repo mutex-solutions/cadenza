@@ -23,7 +23,7 @@ describe("Settings → Access", () => {
       }),
     );
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
-    const same = (await screen.findByRole("radio", { name: /2\. Same machine/ })) as HTMLInputElement;
+    const same = (await screen.findByRole("radio", { name: /2\. Same computer/ })) as HTMLInputElement;
     await waitFor(() => expect(same.checked).toBe(true));
     fireEvent.click(screen.getByRole("radio", { name: /1\. Own work/ }));
     expect(await screen.findByText("1 artifact is still readable through permissions you gave.")).toBeTruthy();

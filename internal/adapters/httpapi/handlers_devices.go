@@ -18,7 +18,7 @@ func (a *API) deviceHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Access.RequestDevice(r.Context(), in.Name)
+			out, err := a.d.Access.RequestDevice(r.Context(), in.Name, in.Kind)
 			if err != nil {
 				return err
 			}

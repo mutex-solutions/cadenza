@@ -53,3 +53,12 @@ func TestHumanCallsAThreadAnArtifact(t *testing.T) {
 		t.Fatalf("output:\n%s", b.String())
 	}
 }
+
+// cadenza status names the computer a CLI runs on; --json keeps the "machine" key.
+func TestHumanCallsAMachineAComputer(t *testing.T) {
+	var b strings.Builder
+	_ = human(&b, map[string]any{"cli": "0.3.0", "machine": "vm2"})
+	if !strings.Contains(b.String(), "Computer:") || strings.Contains(b.String(), "Machine") {
+		t.Fatalf("output:\n%s", b.String())
+	}
+}

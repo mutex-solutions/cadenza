@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { deviceSubtitle, securityEntryDetail, securityEntryText, timeAgo } from "@cadenza/app-state";
-import type { PasskeyView, SecurityEntry, SigninDevice } from "@cadenza/app-transport/api";
-import { useShell } from "../../app/shell";
+import { securityEntryDetail, securityEntryText, timeAgo } from "@cadenza/app-state";
+import type { PasskeyView, SecurityEntry } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Cell } from "../../ui/Cell";
@@ -12,56 +11,23 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
-import { useLoadError } from "./settingsErrors";
+import { useSectionData } from "./useSectionData";
 
-/** Settings → Sign-in: your passkeys, signed-in devices and security log. Server-wide methods are in the web admin. */
+/** Settings → Sign-in: your passkeys and security log; signed-in phones and browsers are under Clients. Server-wide methods are in the web admin. */
 export function SignInSection(props: { title: string }) {
   const { colors } = useTheme();
   const { client } = useApp();
-  const { toast } = useShell();
-  const [keys, setKeys] = useState<PasskeyView[]>([]);
-  const [devices, setDevices] = useState<SigninDevice[] | null>(null);
   const [log, setLog] = useState<SecurityEntry[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [loadError, setLoadError] = useState("");
-  const [error, setError] = useState("");
-  const ownError = useLoadError("signin", loadError);
+  const fetchKeys = useCallback(async () => (await client.call("passkeys")).passkeys, [client]);
+  const { data: keys, ownError, busy, error, setError, act } = useSectionData<PasskeyView[]>("signin", fetchKeys);
 
-  const load = useCallback(async () => {
-    try {
-      const [k, d] = await Promise.all([client.call("passkeys"), client.call("signin-devices")]);
-      setKeys(k.passkeys);
-      setDevices(d.devices);
-      setLoadError("");
-    } catch (e) {
-      setLoadError(errorText(e));
-    }
-  }, [client]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function act(f: () => Promise<unknown>, done: string) {
-    setBusy(true);
-    setError("");
-    try {
-      await f();
-      toast(done);
-      await load();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
   const openLog = () =>
     void client.call("security-log").then(
       (r) => setLog(r.entries),
       (e: unknown) => setError(errorText(e)),
     );
 
-  if (!devices) return ownError ? <Note tone="error">{ownError}</Note> : null;
-  const others = devices.filter((d) => !d.current);
+  if (!keys) return ownError ? <Note tone="error">{ownError}</Note> : null;
   return (
     <View>
       <SectionLabel>{props.title}</SectionLabel>
@@ -87,37 +53,6 @@ export function SignInSection(props: { title: string }) {
         ) : (
           <Cell icon="key" title="Passkeys" sub="None yet. The safest way in: add one from the web app on this phone." />
         )}
-      </CellGroup>
-      <SectionLabel>Signed-in devices</SectionLabel>
-      <CellGroup testID="signin-devices">
-        {devices.map((d) => (
-          <Cell
-            key={d.id}
-            title={d.name || "A device"}
-            sub={deviceSubtitle(d)}
-            right={
-              d.current ? (
-                <Text style={[styles.mono, { color: colors.muted }]}>this one</Text>
-              ) : (
-                <LinkButton
-                  label="Sign out"
-                  danger
-                  disabled={busy}
-                  accessibilityLabel={`Sign out ${d.name}`}
-                  onPress={() => void act(() => client.call("signin-device-end", { params: { id: d.id } }), `${d.name} is signed out`)}
-                />
-              )
-            }
-          />
-        ))}
-        {others.length ? (
-          <Cell
-            tone="danger"
-            title="Sign out everywhere else"
-            disabled={busy}
-            onPress={() => void act(() => client.call("signin-devices-end-others"), "Signed out everywhere else")}
-          />
-        ) : null}
       </CellGroup>
       <CellGroup style={{ marginTop: 12 }}>
         <Cell title="Security log" sub="Sign-ins, failures and setting changes." chevron onPress={openLog} testID="security-log" />

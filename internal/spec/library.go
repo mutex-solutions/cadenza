@@ -110,7 +110,7 @@ type LibraryRowFiles struct {
 // LibraryRowAccess is who can read one of your artifacts. Mode is only_you
 // (hidden, Only you, or your own work below Everything), all (All agents,
 // or the level reaches it), machine (agents on Machine: a machine rule, or
-// the Same machine level), creator (the Own work level: only the agent that
+// the Same computer level), creator (the Own work level: only the agent that
 // made it). Grants counts explicit grants; FirstGrant names the
 // oldest one (a machine or an agent).
 type LibraryRowAccess struct {

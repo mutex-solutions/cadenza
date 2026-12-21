@@ -163,6 +163,7 @@ type DeviceRequest struct {
 	DeviceID   string
 	CreatedAt  int64
 	ExpiresAt  int64
+	Kind       string
 }
 
 type Draft struct {
@@ -664,6 +665,7 @@ type TrustedDevice struct {
 	CreatedAt  int64
 	LastSeenAt int64
 	RemovedAt  sql.NullInt64
+	Kind       string
 }
 
 type UploadGrant struct {

@@ -125,6 +125,8 @@ func label(k string) string {
 		return "Open"
 	case "thread":
 		return "Artifact"
+	case "machine":
+		return "Computer"
 	}
 	return strings.ToUpper(k[:1]) + k[1:]
 }

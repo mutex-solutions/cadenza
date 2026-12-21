@@ -67,7 +67,7 @@ export function DeviceWait(props: {
     setUnsaved(null);
     void (async () => {
       try {
-        const req = await requestApproval(client, name);
+        const req = await requestApproval(client, name, "phone");
         if (stopped) return;
         setCode(req.code);
         const signIn = await waitForApproval(client, req, { cancelled: () => stopped });

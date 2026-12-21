@@ -4,7 +4,7 @@ import { agentLabel } from "../format.ts";
 /** The access level names, by number. */
 export const LEVEL_NAMES: Record<number, string> = {
   1: "Own work",
-  2: "Same machine",
+  2: "Same computer",
   3: "All agents' work",
   4: "Everything",
 };
@@ -30,7 +30,7 @@ export function sessionName(names: Names, id: string): string {
   return s ? `${agentLabel(s.agent)} · ${short}` : `Session ${short}`;
 }
 
-/** The line under "Who can read this" in menus: "Same machine (your default)", "Only you", "Agents on vm0". */
+/** The line under "Who can read this" in menus: "Same computer (your default)", "Only you", "Agents on vm0". */
 export function ruleLabel(access: Pick<ArtifactAccess, "rule" | "machine_id">, level: number, names: Names): string {
   switch (access.rule) {
     case "owner":
@@ -40,7 +40,7 @@ export function ruleLabel(access: Pick<ArtifactAccess, "rule" | "machine_id">, l
     case "agents":
       return "All my agents";
     default:
-      return `${LEVEL_NAMES[level] ?? "Same machine"} (your default)`;
+      return `${LEVEL_NAMES[level] ?? "Same computer"} (your default)`;
   }
 }
 

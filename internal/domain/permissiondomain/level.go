@@ -7,7 +7,7 @@ import (
 // Level is what agents can read without asking, one setting per source.
 type Level int
 
-// DefaultLevel is same machine: an agent there can already read the
+// DefaultLevel is same computer: an agent there can already read the
 // machine's files, and it is how v0.1 behaves, so nothing changes on upgrade.
 const DefaultLevel Level = LevelSameMachine
 
@@ -16,7 +16,7 @@ func ParseLevel(n int) (Level, error) {
 	l := Level(n)
 	if l < LevelOwnWork || l > LevelEverything {
 		return 0, kernel.Invalid("access level %d does not exist", n).
-			WithFix("use 1 (own work), 2 (same machine), 3 (all agents' work) or 4 (everything)")
+			WithFix("use 1 (own work), 2 (same computer), 3 (all agents' work) or 4 (everything)")
 	}
 	return l, nil
 }

@@ -12,13 +12,13 @@ import (
 )
 
 func toTrustedDevice(d db.TrustedDevice) access.TrustedDevice {
-	return access.TrustedDevice{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Name: d.Name, CreatedAt: tm(d.CreatedAt),
-		LastSeenAt: tm(d.LastSeenAt), RemovedAt: nullTime(d.RemovedAt)}
+	return access.TrustedDevice{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Name: d.Name, Kind: d.Kind,
+		CreatedAt: tm(d.CreatedAt), LastSeenAt: tm(d.LastSeenAt), RemovedAt: nullTime(d.RemovedAt)}
 }
 
 func (r *repo) CreateTrustedDevice(ctx context.Context, d *access.TrustedDevice) error {
 	return wrap(r.q.CreateTrustedDevice(ctx, db.CreateTrustedDeviceParams{ID: d.ID, OwnerID: string(d.Owner), Name: d.Name,
-		CreatedAt: ms(d.CreatedAt), LastSeenAt: ms(d.LastSeenAt)}), "create device")
+		Kind: d.Kind, CreatedAt: ms(d.CreatedAt), LastSeenAt: ms(d.LastSeenAt)}), "create device")
 }
 
 func (r *repo) GetTrustedDevice(ctx context.Context, id string) (*access.TrustedDevice, error) {
@@ -58,13 +58,13 @@ func (r *repo) RemoveTrustedDevice(ctx context.Context, owner kernel.OwnerID, id
 }
 
 func toDeviceRequest(d db.DeviceRequest) *access.DeviceRequest {
-	return &access.DeviceRequest{ID: d.ID, Code: d.Code, SecretHash: d.SecretHash, Name: d.Name, Status: d.Status,
-		Owner: kernel.OwnerID(d.OwnerID), DeviceID: d.DeviceID, CreatedAt: tm(d.CreatedAt), ExpiresAt: tm(d.ExpiresAt)}
+	return &access.DeviceRequest{ID: d.ID, Code: d.Code, SecretHash: d.SecretHash, Name: d.Name, Kind: d.Kind,
+		Status: d.Status, Owner: kernel.OwnerID(d.OwnerID), DeviceID: d.DeviceID, CreatedAt: tm(d.CreatedAt), ExpiresAt: tm(d.ExpiresAt)}
 }
 
 func (r *repo) CreateDeviceRequest(ctx context.Context, d *access.DeviceRequest) error {
 	return wrap(r.q.CreateDeviceRequest(ctx, db.CreateDeviceRequestParams{ID: d.ID, Code: d.Code, SecretHash: d.SecretHash,
-		Name: d.Name, Status: d.Status, OwnerID: string(d.Owner), DeviceID: d.DeviceID,
+		Name: d.Name, Kind: d.Kind, Status: d.Status, OwnerID: string(d.Owner), DeviceID: d.DeviceID,
 		CreatedAt: ms(d.CreatedAt), ExpiresAt: ms(d.ExpiresAt)}), "create device request")
 }
 

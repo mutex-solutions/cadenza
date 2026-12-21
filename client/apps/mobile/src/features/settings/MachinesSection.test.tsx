@@ -33,7 +33,7 @@ describe("MachinesSection", () => {
     await render(
       <Wrapper>
         <InSource client={client}>
-          <MachinesSection title="CLIs" />
+          <MachinesSection source="Home" />
         </InSource>
       </Wrapper>,
     );
@@ -67,7 +67,7 @@ describe("MachinesSection", () => {
     await render(
       <Wrapper>
         <InSource client={client}>
-          <MachinesSection title="CLIs" />
+          <MachinesSection source="Home" />
         </InSource>
       </Wrapper>,
     );
@@ -75,5 +75,19 @@ describe("MachinesSection", () => {
     await fireEvent.press(revoke);
     expect(call).toHaveBeenCalledWith("session-revoke", { params: { id: "s1" } });
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith(expect.stringContaining("can't read anything now")));
+  });
+
+  it("says how to pair the first CLI", async () => {
+    const { client } = fakeClient({ machines: { machines: [] } });
+    const { Wrapper } = shellOf([]);
+    await render(
+      <Wrapper>
+        <InSource client={client}>
+          <MachinesSection source="Home" />
+        </InSource>
+      </Wrapper>,
+    );
+    expect(await screen.findByText(/^No CLI is paired with Home\. Run cadenza login/)).toBeTruthy();
+    expect(screen.getByRole("header", { name: "CLIs" })).toBeTruthy();
   });
 });

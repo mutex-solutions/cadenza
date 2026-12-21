@@ -113,6 +113,7 @@ export { APP_REDIRECT, createPkce, exchangeCode, needsRefresh, readSignInReturn,
 export { CODE_LENGTH, codeDigits, codeSentTo, resendLabel } from "./signin/emailCode.ts";
 export type { Tokens } from "./signin/appSignIn.ts";
 export {
+  byClientKind,
   DEVICE_POLL_MS,
   DeviceRefusedError,
   pendingLine,

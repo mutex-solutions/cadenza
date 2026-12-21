@@ -22,7 +22,7 @@ func localEnv(t *testing.T) (*testkit.Env, kernel.OwnerID, string) {
 // its sign-in exactly once; it is listed, and removing it signs it out.
 func TestDeviceApprovalFlow(t *testing.T) {
 	e, owner, _ := localEnv(t)
-	req, err := e.Access.RequestDevice(ctx, "  Pixel 9 (Chrome) ")
+	req, err := e.Access.RequestDevice(ctx, "  Pixel 9 (Chrome) ", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,6 +45,36 @@ func TestDeviceApprovalFlow(t *testing.T) {
 		t.Fatalf("device sign-in: %+v %v", p, err)
 	}
 	removeSignsOut(t, e, owner, dev.ID, token)
+}
+
+// The kind a device says it is (phone or browser) reaches the waiting list,
+// the approval and the device list; anything else is unknown.
+func TestDeviceKind(t *testing.T) {
+	e, owner, _ := localEnv(t)
+	req, err := e.Access.RequestDevice(ctx, "Galaxy Z Fold", access.DeviceKindPhone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Access.RequestDevice(ctx, "Odd", "toaster"); err != nil {
+		t.Fatal(err)
+	}
+	pending, _ := e.Access.PendingDevices(ctx)
+	kinds := map[string]string{}
+	for _, p := range pending.Requests {
+		kinds[p.Name] = p.Kind
+	}
+	if kinds["Galaxy Z Fold"] != access.DeviceKindPhone || kinds["Odd"] != "" {
+		t.Fatalf("pending kinds: %+v", kinds)
+	}
+	dev, err := e.Access.ApproveDevice(ctx, owner, req.Code)
+	if err != nil || dev.Kind != access.DeviceKindPhone {
+		t.Fatalf("approve: %+v %v", dev, err)
+	}
+	claimOnce(t, e, req, dev.ID)
+	list, _ := e.Access.Devices(ctx, owner)
+	if len(list.Devices) != 1 || list.Devices[0].Kind != access.DeviceKindPhone {
+		t.Fatalf("devices: %+v", list)
+	}
 }
 
 // removeSignsOut lists the device, removes it and checks it is signed out.
@@ -83,7 +113,7 @@ func claimOnce(t *testing.T, e *testkit.Env, req access.DeviceRequestOutput, dev
 
 func TestDeviceDeniedAndExpired(t *testing.T) {
 	e, owner, _ := localEnv(t)
-	denied, _ := e.Access.RequestDevice(ctx, "")
+	denied, _ := e.Access.RequestDevice(ctx, "", "")
 	if err := e.Access.DenyDevice(ctx, "", denied.Code); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +123,7 @@ func TestDeviceDeniedAndExpired(t *testing.T) {
 	if _, err := e.Access.ApproveDevice(ctx, owner, denied.Code); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("approving a denied code: %v", err)
 	}
-	late, _ := e.Access.RequestDevice(ctx, "late")
+	late, _ := e.Access.RequestDevice(ctx, "late", "")
 	e.Clock.Advance(access.DeviceRequestTTL)
 	if _, err := e.Access.ApproveDevice(ctx, owner, late.Code); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("approving an expired code: %v", err)
@@ -126,7 +156,7 @@ func TestConsoleKey(t *testing.T) {
 func TestDeviceApprovalOnlyInLocalMode(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
-	if _, err := e.Access.RequestDevice(ctx, "x"); !kernel.Is(err, kernel.KindForbidden) {
+	if _, err := e.Access.RequestDevice(ctx, "x", ""); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("request: %v", err)
 	}
 	if _, err := e.Access.ApproveDevice(ctx, owner, "AAA-AAA"); !kernel.Is(err, kernel.KindForbidden) {
@@ -145,21 +175,21 @@ func TestDeviceApprovalFollowsLiveMode(t *testing.T) {
 	e.Access.EnableLocalMode(key)
 	local := false
 	e.Access.UseLocalMode(func() bool { return local })
-	if _, err := e.Access.RequestDevice(ctx, "x"); !kernel.Is(err, kernel.KindForbidden) {
+	if _, err := e.Access.RequestDevice(ctx, "x", ""); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("Public mode request: %v", err)
 	}
 	if _, err := e.Access.Authenticate(ctx, key); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatalf("Public mode console key: %v", err)
 	}
 	local = true
-	if _, err := e.Access.RequestDevice(ctx, "x"); err != nil {
+	if _, err := e.Access.RequestDevice(ctx, "x", ""); err != nil {
 		t.Fatalf("Local mode request: %v", err)
 	}
 	if p, err := e.Access.Authenticate(ctx, key); err != nil || p.Owner != owner {
 		t.Fatalf("Local mode console key: %+v %v", p, err)
 	}
 	local = false
-	if _, err := e.Access.RequestDevice(ctx, "x"); !kernel.Is(err, kernel.KindForbidden) {
+	if _, err := e.Access.RequestDevice(ctx, "x", ""); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("back to Public mode: %v", err)
 	}
 }
@@ -167,7 +197,7 @@ func TestDeviceApprovalFollowsLiveMode(t *testing.T) {
 // An approved device stays signed in for DeviceSessionTTL, then asks again.
 func TestDeviceSessionExpires(t *testing.T) {
 	e, owner, _ := localEnv(t)
-	req, _ := e.Access.RequestDevice(ctx, "tablet")
+	req, _ := e.Access.RequestDevice(ctx, "tablet", "")
 	if _, err := e.Access.ApproveDevice(ctx, owner, req.Code); err != nil {
 		t.Fatal(err)
 	}
@@ -186,11 +216,11 @@ func TestDeviceSessionExpires(t *testing.T) {
 // approval the phone never collects leaves no device behind.
 func TestDeviceRetryReplacesEarlierRequest(t *testing.T) {
 	e, owner, _ := localEnv(t)
-	first, err := e.Access.RequestDevice(ctx, "SM-F971B (Cadenza app)")
+	first, err := e.Access.RequestDevice(ctx, "SM-F971B (Cadenza app)", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := e.Access.RequestDevice(ctx, "SM-F971B (Cadenza app)")
+	second, err := e.Access.RequestDevice(ctx, "SM-F971B (Cadenza app)", "")
 	if err != nil {
 		t.Fatal(err)
 	}

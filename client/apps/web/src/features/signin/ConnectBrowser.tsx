@@ -48,7 +48,7 @@ export function ConnectBrowser({ onDone }: { onDone: () => void }) {
   const start = useAction(async () => {
     setRefused("");
     cancelled.current = false;
-    const r = await requestApproval(client, browserName());
+    const r = await requestApproval(client, browserName(), "browser");
     setReq(r);
     try {
       const signedIn = await waitForApproval(client, r, { cancelled: () => cancelled.current });

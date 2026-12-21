@@ -47,7 +47,7 @@ describe("levels", () => {
   it("names each level and falls back to the default", () => {
     expect(levelTitle(1)).toBe("Own work");
     expect(levelTitle(4)).toBe("Everything");
-    expect(levelTitle(9)).toBe("Same machine");
+    expect(levelTitle(9)).toBe("Same computer");
   });
 
   it("notes what stays readable only when narrowing", () => {

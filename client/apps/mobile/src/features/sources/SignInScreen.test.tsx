@@ -233,7 +233,9 @@ describe("SignInScreen: the next step", () => {
     await connectWith("http://192.168.1.5:8080");
     await waitFor(() => expect(onDone).toHaveBeenCalledWith("http://192.168.1.5:8080", { kind: "password", token: "tok", deviceId: "d9" }));
     expect(browser).not.toHaveBeenCalled();
-    expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-request", { body: { name: "Pixel 9 (Cadenza app)" } });
+    expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-request", {
+      body: { name: "Pixel 9 (Cadenza app)", kind: "phone" },
+    });
   });
 
   it("Approve this phone says where to approve, shows the code large, and Cancel goes back", async () => {

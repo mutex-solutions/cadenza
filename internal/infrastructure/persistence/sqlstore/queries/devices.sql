@@ -1,6 +1,6 @@
 -- name: CreateTrustedDevice :exec
-INSERT INTO trusted_devices (id, owner_id, name, created_at, last_seen_at, removed_at)
-VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(name), sqlc.arg(created_at), sqlc.arg(last_seen_at), NULL);
+INSERT INTO trusted_devices (id, owner_id, name, kind, created_at, last_seen_at, removed_at)
+VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(name), sqlc.arg(kind), sqlc.arg(created_at), sqlc.arg(last_seen_at), NULL);
 
 -- name: GetTrustedDevice :one
 SELECT * FROM trusted_devices WHERE id = sqlc.arg(id);
@@ -20,8 +20,8 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL
 DELETE FROM web_sessions WHERE device_id = sqlc.arg(device_id);
 
 -- name: CreateDeviceRequest :exec
-INSERT INTO device_requests (id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at)
-VALUES (sqlc.arg(id), sqlc.arg(code), sqlc.arg(secret_hash), sqlc.arg(name), sqlc.arg(status), sqlc.arg(owner_id),
+INSERT INTO device_requests (id, code, secret_hash, name, kind, status, owner_id, device_id, created_at, expires_at)
+VALUES (sqlc.arg(id), sqlc.arg(code), sqlc.arg(secret_hash), sqlc.arg(name), sqlc.arg(kind), sqlc.arg(status), sqlc.arg(owner_id),
   sqlc.arg(device_id), sqlc.arg(created_at), sqlc.arg(expires_at));
 
 -- name: GetDeviceRequest :one

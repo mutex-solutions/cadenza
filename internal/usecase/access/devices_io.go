@@ -30,6 +30,7 @@ type DevicePollOutput struct {
 type PendingDevice struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
+	Kind      string `json:"kind"`
 	Code      string `json:"code"`
 	CreatedAt int64  `json:"created_at"`
 	Expires   int64  `json:"expires"`
@@ -40,10 +41,11 @@ type PendingDeviceList struct {
 	Requests []PendingDevice `json:"requests"`
 }
 
-// TrustedDeviceView is an approved phone or browser (Signed-in devices).
+// TrustedDeviceView is an approved phone or browser (a client).
 type TrustedDeviceView struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
+	Kind       string `json:"kind"`
 	CreatedAt  int64  `json:"created_at"`
 	LastSeenAt int64  `json:"last_seen_at"`
 }

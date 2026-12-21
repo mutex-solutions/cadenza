@@ -11,9 +11,9 @@ import (
 )
 
 const createDeviceRequest = `-- name: CreateDeviceRequest :exec
-INSERT INTO device_requests (id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9)
+INSERT INTO device_requests (id, code, secret_hash, name, kind, status, owner_id, device_id, created_at, expires_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7,
+  ?8, ?9, ?10)
 `
 
 type CreateDeviceRequestParams struct {
@@ -21,6 +21,7 @@ type CreateDeviceRequestParams struct {
 	Code       string
 	SecretHash string
 	Name       string
+	Kind       string
 	Status     string
 	OwnerID    string
 	DeviceID   string
@@ -34,6 +35,7 @@ func (q *Queries) CreateDeviceRequest(ctx context.Context, arg CreateDeviceReque
 		arg.Code,
 		arg.SecretHash,
 		arg.Name,
+		arg.Kind,
 		arg.Status,
 		arg.OwnerID,
 		arg.DeviceID,
@@ -44,14 +46,15 @@ func (q *Queries) CreateDeviceRequest(ctx context.Context, arg CreateDeviceReque
 }
 
 const createTrustedDevice = `-- name: CreateTrustedDevice :exec
-INSERT INTO trusted_devices (id, owner_id, name, created_at, last_seen_at, removed_at)
-VALUES (?1, ?2, ?3, ?4, ?5, NULL)
+INSERT INTO trusted_devices (id, owner_id, name, kind, created_at, last_seen_at, removed_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL)
 `
 
 type CreateTrustedDeviceParams struct {
 	ID         string
 	OwnerID    string
 	Name       string
+	Kind       string
 	CreatedAt  int64
 	LastSeenAt int64
 }
@@ -61,6 +64,7 @@ func (q *Queries) CreateTrustedDevice(ctx context.Context, arg CreateTrustedDevi
 		arg.ID,
 		arg.OwnerID,
 		arg.Name,
+		arg.Kind,
 		arg.CreatedAt,
 		arg.LastSeenAt,
 	)
@@ -77,7 +81,7 @@ func (q *Queries) DeleteDeviceSessions(ctx context.Context, deviceID string) err
 }
 
 const getDeviceRequest = `-- name: GetDeviceRequest :one
-SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at FROM device_requests WHERE id = ?1
+SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind FROM device_requests WHERE id = ?1
 `
 
 func (q *Queries) GetDeviceRequest(ctx context.Context, id string) (DeviceRequest, error) {
@@ -93,12 +97,13 @@ func (q *Queries) GetDeviceRequest(ctx context.Context, id string) (DeviceReques
 		&i.DeviceID,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.Kind,
 	)
 	return i, err
 }
 
 const getPendingDeviceRequestByCode = `-- name: GetPendingDeviceRequestByCode :one
-SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at FROM device_requests WHERE code = ?1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1
+SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind FROM device_requests WHERE code = ?1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1
 `
 
 func (q *Queries) GetPendingDeviceRequestByCode(ctx context.Context, code string) (DeviceRequest, error) {
@@ -114,12 +119,13 @@ func (q *Queries) GetPendingDeviceRequestByCode(ctx context.Context, code string
 		&i.DeviceID,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.Kind,
 	)
 	return i, err
 }
 
 const getTrustedDevice = `-- name: GetTrustedDevice :one
-SELECT id, owner_id, name, created_at, last_seen_at, removed_at FROM trusted_devices WHERE id = ?1
+SELECT id, owner_id, name, created_at, last_seen_at, removed_at, kind FROM trusted_devices WHERE id = ?1
 `
 
 func (q *Queries) GetTrustedDevice(ctx context.Context, id string) (TrustedDevice, error) {
@@ -132,12 +138,13 @@ func (q *Queries) GetTrustedDevice(ctx context.Context, id string) (TrustedDevic
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.RemovedAt,
+		&i.Kind,
 	)
 	return i, err
 }
 
 const listPendingDeviceRequests = `-- name: ListPendingDeviceRequests :many
-SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at FROM device_requests WHERE status = 'pending' AND expires_at > ?1 ORDER BY created_at, id
+SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind FROM device_requests WHERE status = 'pending' AND expires_at > ?1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListPendingDeviceRequests(ctx context.Context, now int64) ([]DeviceRequest, error) {
@@ -159,6 +166,7 @@ func (q *Queries) ListPendingDeviceRequests(ctx context.Context, now int64) ([]D
 			&i.DeviceID,
 			&i.CreatedAt,
 			&i.ExpiresAt,
+			&i.Kind,
 		); err != nil {
 			return nil, err
 		}
@@ -174,7 +182,7 @@ func (q *Queries) ListPendingDeviceRequests(ctx context.Context, now int64) ([]D
 }
 
 const listTrustedDevices = `-- name: ListTrustedDevices :many
-SELECT id, owner_id, name, created_at, last_seen_at, removed_at FROM trusted_devices WHERE owner_id = ?1 AND removed_at IS NULL ORDER BY created_at, id
+SELECT id, owner_id, name, created_at, last_seen_at, removed_at, kind FROM trusted_devices WHERE owner_id = ?1 AND removed_at IS NULL ORDER BY created_at, id
 `
 
 func (q *Queries) ListTrustedDevices(ctx context.Context, ownerID string) ([]TrustedDevice, error) {
@@ -193,6 +201,7 @@ func (q *Queries) ListTrustedDevices(ctx context.Context, ownerID string) ([]Tru
 			&i.CreatedAt,
 			&i.LastSeenAt,
 			&i.RemovedAt,
+			&i.Kind,
 		); err != nil {
 			return nil, err
 		}

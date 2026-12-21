@@ -24,12 +24,13 @@ jest.mock("./MutedRequestsSection", () => {
 });
 jest.mock("./DevicesSection", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { DevicesSection: (p: { title: string }) => <Text>{p.title}</Text> };
+  return { DevicesSection: () => <Text>Approved phones and browsers</Text> };
 });
+jest.mock("./SignedInDevices", () => ({ SignedInDevices: () => null }));
 
 jest.mock("./ServerSection", () => ({ ServerSection: () => null }));
 jest.mock("./AccountEmailSection", () => ({ AccountEmailSection: () => null }));
-jest.mock("./MachinesSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("MachinesSection"));
+jest.mock("./MachinesSection", () => ({ MachinesSection: () => null }));
 jest.mock("./AccessSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("AccessSection"));
 jest.mock("./DataSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("DataSection"));
 jest.mock("./SignInSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("SignInSection"));
@@ -93,7 +94,8 @@ describe("SettingsScreen", () => {
     await render(<SourceSettingsScreen sourceId={WORK.id} />, { wrapper: Wrapper });
     expect(screen.getByRole("header", { name: "Work" })).toBeTruthy();
     expect(screen.getByText("Notifications for cadenza.work.example")).toBeTruthy();
-    expect(screen.getByText("Clients: phones and browsers")).toBeTruthy();
+    expect(screen.getByText("Clients")).toBeTruthy();
+    expect(screen.getByText("Approved phones and browsers")).toBeTruthy();
     expect(screen.queryByText(/for cz\.local/)).toBeNull();
   });
 });
