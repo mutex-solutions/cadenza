@@ -45,6 +45,7 @@ type Config struct {
 	// unless set to on.
 	Discovery    bool
 	discoverySet bool // CADENZA_DISCOVERY was set, so it doesn't follow the mode
+	container    bool // the server runs in a container (InContainer)
 	// WebSources lets this server's own web app add other servers as sources
 	// (CADENZA_WEB_SOURCES); on by default in Local mode, off in Public mode.
 	// Other apps can always add this server.
@@ -222,6 +223,18 @@ func (c Config) validate() error {
 		return err
 	}
 	return c.validateOps()
+}
+
+// InContainer tells the config the server runs in a container (Docker,
+// Podman). Its network interfaces are then the container's own, which no
+// phone or browser reaches: they are not shown as addresses, and LAN
+// discovery stays off unless CADENZA_DISCOVERY=on says the container shares
+// the host's network.
+func (c *Config) InContainer() {
+	c.container = true
+	if !c.discoverySet {
+		c.Discovery = false
+	}
 }
 
 // Secure reports whether the public URL is HTTPS (cookies get the Secure flag).

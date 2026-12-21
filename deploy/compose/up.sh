@@ -5,16 +5,21 @@
 #   (default: the stack this folder already runs, else sqlite)
 #   ./up.sh update   move to the latest release, pull it and restart
 #
-# The first run writes .env next to this script: a free host port (and one for
-# RustFS), this machine's LAN address for the links phones open, the latest
-# release's image tag, and random passwords and keys. Later runs keep .env, so
-# the secrets and ports never change under your data; edit it to change them.
+# The first run writes .env next to this script: a project name of its own
+# (cadenza-<stack>-<random>, so two folders never share containers or volumes),
+# a free host port (and one for RustFS), this machine's LAN address for the
+# links phones open, the latest release's image tag, and random passwords and
+# keys. Later runs keep .env, so the name, secrets and ports never change
+# under your data; edit it to change them.
 # Then it runs `docker compose up -d --wait` with the chosen stack.
 # .env pins the release, so `docker compose pull` alone keeps it; `update`
 # moves the pin.
 set -eu
 
 main() {
+  case "${1:-}" in
+    -h|--help) sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
+  esac
   cd "$(dirname "$0")"
   touch .env
   chmod 600 .env
@@ -24,12 +29,13 @@ main() {
   case "$stack" in
     sqlite|postgres|sqlite-rustfs|postgres-rustfs) ;;
     update|--update) update; return 0 ;;
-    -h|--help) sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
     *) echo "error: unknown stack \"$stack\" (sqlite, postgres, sqlite-rustfs, postgres-rustfs)" >&2; exit 1 ;;
   esac
   command -v docker >/dev/null 2>&1 || { echo "error: Docker is not installed" >&2; exit 1; }
 
-  set_default COMPOSE_PROJECT_NAME cadenza
+  # Compose names containers and volumes after the project: a name of this
+  # folder's own keeps `down -v` here away from another folder's data.
+  set_default COMPOSE_PROJECT_NAME "cadenza-$stack-$(secret | cut -c1-6)"
   set_default COMPOSE_FILE "$stack.yml"
   current=$(get COMPOSE_FILE)
   if [ "$current" != "$stack.yml" ]; then

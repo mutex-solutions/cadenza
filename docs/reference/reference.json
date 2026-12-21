@@ -2739,7 +2739,7 @@
         "shown_default": "`http://localhost:\u003cport\u003e`",
         "mode": "Both",
         "group": "Server and mode",
-        "description": "The address phones, browsers and agents use to reach the server. Links and cookies depend on it; `https://` turns on secure cookies."
+        "description": "The address phones, browsers and agents use to reach the server. Links and cookies depend on it; `https://` turns on secure cookies. A server in a container can't see the computer's address, so set it there: `http://\u003cthis computer's address\u003e:\u003cpublished port\u003e`. The start-up log and the QR code then show it."
       },
       {
         "name": "CADENZA_ADDR",
@@ -2768,10 +2768,10 @@
       {
         "name": "CADENZA_DISCOVERY",
         "default": "",
-        "shown_default": "`on` in Local mode, `off` in Public mode",
+        "shown_default": "`on` in Local mode, `off` in Public mode and in a container",
         "mode": "Both",
         "group": "Server and mode",
-        "description": "`on` or `off`. Answers the apps' probes on the local network and announces the server's name, mode, private LAN address, id and version on UDP multicast `239.255.77.77:53320`. Never content, secrets or pairing codes. Follows the mode the server started in."
+        "description": "`on` or `off`. Answers the apps' probes on the local network and announces the server's name, mode, private LAN address, id and version on UDP multicast `239.255.77.77:53320`. Never content, secrets or pairing codes. Follows the mode the server started in. Off in a container, whose own addresses phones can't reach; `on` there says the container shares the host's network (`--network host`)."
       },
       {
         "name": "CADENZA_DATA_DIR",

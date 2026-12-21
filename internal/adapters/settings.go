@@ -30,8 +30,9 @@ type Settings struct {
 	MinAppVersion string
 	// ServerName is how this server names itself to sources it connects to.
 	ServerName string
-	// Addresses reports reachable addresses and LAN discovery in Local mode.
-	Addresses     func() ([]spec.ServerAddress, *spec.Discovery)
+	// Addresses reports reachable addresses and LAN discovery in Local mode;
+	// used is the address the asking client reached the server at.
+	Addresses     func(used string) ([]spec.ServerAddress, *spec.Discovery)
 	SecureCookies bool
 	Mode          string // spec.ModeLocal or spec.ModePublic, told to the apps
 	LegalLinks    spec.Legal

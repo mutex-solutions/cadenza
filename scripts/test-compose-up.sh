@@ -1,7 +1,8 @@
 #!/bin/sh
 # Tests deploy/compose/up.sh with stand-in docker and curl: no network, no
-# containers. Checks the first run's .env, that later runs keep the pinned
-# release, and that `up.sh update` moves the pin and recreates the stack.
+# containers. Checks the first run's .env, that each folder gets a project
+# name of its own, that later runs keep the name and the pinned release, and
+# that `up.sh update` moves the pin and recreates the stack.
 #   sh scripts/test-compose-up.sh
 set -eu
 
@@ -30,6 +31,11 @@ cp "$root"/deploy/compose/* "$t/stack/"
 up() { PATH="$t/bin:$PATH" sh "$t/stack/up.sh" "$@" >"$t/out" 2>&1; }
 env="$t/stack/.env"
 
+# --help prints the usage and writes nothing.
+up --help || fail "--help failed: $(cat "$t/out")"
+has "$t/out" "./up.sh update"
+[ ! -e "$env" ] || fail "--help wrote .env"
+
 # First run: a pinned release, ports, secrets, the stack.
 echo v0.3.0 >"$t/latest"
 up sqlite-rustfs || fail "first run failed: $(cat "$t/out")"
@@ -38,11 +44,26 @@ has "$env" "COMPOSE_FILE=sqlite-rustfs.yml"
 has "$env" "S3_SECRET_KEY="
 has "$t/docker.log" "compose up -d --wait"
 [ "$(stat -c %a "$env")" = 600 ] || fail ".env is not mode 600"
+project=$(grep '^COMPOSE_PROJECT_NAME=' "$env")
+echo "$project" | grep -Eq '^COMPOSE_PROJECT_NAME=cadenza-sqlite-rustfs-[0-9a-f]{6}$' \
+  || fail "the project name is not cadenza-<stack>-<random>: $project"
 
-# A later run keeps the pin even when a newer release is out.
+# A second folder gets another project name, so the two stacks share no
+# containers or volumes and `down -v` in one leaves the other's data.
+mkdir "$t/other"
+cp "$root"/deploy/compose/* "$t/other/"
+PATH="$t/bin:$PATH" sh "$t/other/up.sh" sqlite-rustfs >"$t/out" 2>&1 || fail "second folder failed: $(cat "$t/out")"
+other=$(grep '^COMPOSE_PROJECT_NAME=' "$t/other/.env")
+echo "$other" | grep -Eq '^COMPOSE_PROJECT_NAME=cadenza-sqlite-rustfs-[0-9a-f]{6}$' \
+  || fail "the second folder's project name is not cadenza-<stack>-<random>: $other"
+[ "$other" != "$project" ] || fail "two folders share the project name $project"
+
+# A later run keeps the project name, and the pin even when a newer release is out.
 echo v0.3.1 >"$t/latest"
 : >"$t/docker.log"
 up || fail "second run failed: $(cat "$t/out")"
+has "$env" "$project"
+[ "$(grep -c '^COMPOSE_PROJECT_NAME=' "$env")" = 1 ] || fail "a later run added a project name"
 has "$env" "CADENZA_VERSION=v0.3.0"
 lacks "$env" "v0.3.1"
 lacks "$t/docker.log" "compose pull"
@@ -54,6 +75,7 @@ up update || fail "update failed: $(cat "$t/out")"
 has "$env" "CADENZA_VERSION=v0.3.1"
 lacks "$env" "v0.3.0"
 has "$env" "$secret"
+has "$env" "$project"
 [ "$(grep -c '^CADENZA_VERSION=' "$env")" = 1 ] || fail "update duplicated CADENZA_VERSION"
 [ "$(stat -c %a "$env")" = 600 ] || fail "update changed .env's mode"
 [ "$(cat "$t/docker.log")" = "compose pull

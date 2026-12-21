@@ -46,6 +46,9 @@ type App struct {
 	// JSON prints results and errors as JSON for agents (--json or
 	// CADENZA_OUTPUT=json); otherwise they are written for a person.
 	JSON bool
+	// args are the command's arguments: an error that starts with one keeps
+	// it as it was typed.
+	args []string
 }
 
 // NewApp returns an App wired to the real process environment.
@@ -139,6 +142,7 @@ func (a *App) Run(args []string) int {
 	if cmd.Name != "setup" && a.Getenv(noGuideRefreshEnv) != "1" {
 		a.refreshGuides()
 	}
+	a.args = args[1:]
 	err := cmd.run(ctx, a, args[1:])
 	if err == nil {
 		return 0
@@ -211,7 +215,7 @@ func (a *App) fail(err error) int {
 		b, _ := json.Marshal(out)
 		fmt.Fprintln(a.Stderr, string(b))
 	} else {
-		fmt.Fprintf(a.Stderr, "error: %s\n", sentence(out["error"]))
+		fmt.Fprintf(a.Stderr, "error: %s\n", errorSentence(out["error"], a.args))
 		if out["fix"] != "" {
 			fmt.Fprintf(a.Stderr, "  fix: %s\n", out["fix"])
 		}

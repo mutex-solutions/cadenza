@@ -44,8 +44,9 @@ const (
 type Deps struct {
 	// ServerName is how this server names itself to sources it connects to.
 	ServerName string
-	// Addresses reports reachable addresses and LAN discovery in Local mode.
-	Addresses     func() ([]spec.ServerAddress, *spec.Discovery)
+	// Addresses reports reachable addresses and LAN discovery in Local mode;
+	// used is the address the asking client reached the server at.
+	Addresses     func(used string) ([]spec.ServerAddress, *spec.Discovery)
 	Access        *access.Service
 	Signin        *access.Signin
 	Accounts      *account.Service

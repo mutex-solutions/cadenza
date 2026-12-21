@@ -330,10 +330,18 @@ test("n says no and a says yes to an agent that wants to read it", async ({ app,
   await expect(card).toHaveCount(0);
   await expect(focused(page)).toHaveCount(1);
 
-  await app.agent("s3").run(["open", id, "--reason", "I still need the dates"]);
+  // The no stands: the same agent asking again is told no and no card comes back.
+  const again = await app.agent("s3").run(["open", id, "--reason", "I still need the dates"]);
+  expect(again.code).toBe(3);
+  await page.reload();
+  await expect(title(page)).toHaveText("Keyboard read request");
+  await expect(card).toHaveCount(0);
+
+  await app.agent("s4").run(["open", id, "--reason", "I need the dates too"]);
   await page.reload();
   // The row in the sidebar says "wants to read" too: wait for the card's own button.
   await expect(card.getByRole("button", { name: /^Allow on/ })).toBeVisible();
+  await expect(card).toContainText("I need the dates too");
   await press(page, "a");
   await expect(app.toast(/can read it/)).toBeVisible();
   await expect(card).toHaveCount(0);

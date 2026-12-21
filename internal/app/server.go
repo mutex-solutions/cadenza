@@ -259,7 +259,7 @@ func (s *Server) Run(ctx context.Context) error {
 		serve = func(srv *http.Server) error { return srv.ListenAndServe() }
 	}
 	go func() { errc <- serve(srv) }()
-	s.log.Info("cadenza server listening", "addr", s.cfg.Addr, "public_url", s.cfg.PublicURL, "mode", s.accounts.Mode())
+	s.log.Info("cadenza server listening", s.listening()...)
 	s.saveSetupToken()
 	if s.banner != nil {
 		PrintAddresses(s.banner, s.cfg, s.setupToken, true)
@@ -356,3 +356,13 @@ func (s *Server) ResetPassword(ctx context.Context, password string) error {
 
 // Close gives up the claim on the database and releases storage.
 func (s *Server) Close() error { return s.db.Close() }
+
+// listening is what the start-up log line says. The address a container
+// made up for itself (localhost at its own port) is left out: nobody opens it.
+func (s *Server) listening() []any {
+	attrs := []any{"addr", s.cfg.Addr}
+	if !s.cfg.autoURL || s.cfg.ownInterfaces() {
+		attrs = append(attrs, "public_url", s.cfg.PublicURL)
+	}
+	return append(attrs, "mode", s.accounts.Mode())
+}

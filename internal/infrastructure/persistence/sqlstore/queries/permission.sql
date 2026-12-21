@@ -132,6 +132,24 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = sqlc.arg(
 SELECT * FROM access_requests
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'open';
 
+-- name: DeniedAccessRequest :one
+-- The session's latest request for the artifact that the owner said no to.
+SELECT * FROM access_requests
+WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'denied'
+ORDER BY decided_at DESC, id
+LIMIT 1;
+
+-- name: ForgetDeniedRequests :exec
+-- A no stands until the owner changes access, for one artifact or (with an
+-- empty artifact_id) for all: the sessions told no may then ask again.
+UPDATE access_requests SET status = 'expired'
+WHERE owner_id = sqlc.arg(owner_id) AND status = 'denied'
+  AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR artifact_id = sqlc.arg(artifact_id));
+
+-- name: SetAccessRequestReason :exec
+UPDATE access_requests SET reason = sqlc.arg(reason)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
+
 -- name: CountOpenAccessRequests :one
 SELECT
   CAST(COALESCE(SUM(CASE WHEN session_id = sqlc.arg(session_id) THEN 1 ELSE 0 END), 0) AS BIGINT) AS for_session,

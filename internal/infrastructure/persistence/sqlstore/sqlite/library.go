@@ -370,3 +370,17 @@ func (r *repo) GetCursor(ctx context.Context, sessionID string) (int64, error) {
 func (r *repo) SetCursor(ctx context.Context, sessionID string, seq int64) error {
 	return wrap(r.q.SetCursor(ctx, db.SetCursorParams{SessionID: sessionID, AckedSeq: seq}), "set cursor")
 }
+
+// FileThreads is a page of the threads a file belongs to.
+func (r *repo) FileThreads(ctx context.Context, owner kernel.OwnerID, sha256, after string, limit int) ([]library.Thread, error) {
+	xs, err := r.q.ThreadsWithFile(ctx, db.ThreadsWithFileParams{OwnerID: string(owner), Sha256: sha256, After: after, RowLimit: int64(limit)})
+	if err != nil {
+		return nil, wrap(err, "find a file's threads")
+	}
+	out := make([]library.Thread, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, library.Thread{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), SessionID: x.SessionID, MachineID: x.MachineID,
+			Author: x.Author, Unpublished: x.Unpublished})
+	}
+	return out, nil
+}

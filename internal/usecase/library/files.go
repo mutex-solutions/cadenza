@@ -10,9 +10,9 @@ import (
 )
 
 // fileUse decides which files an agent may post: new ones, those its session
-// posted first, and those of a thread it can read now. Knowing a file's
-// hash is not enough: otherwise an agent could post a hidden artifact's file
-// into its own thread and download it from there.
+// posted first or uploaded again, and those of a thread it can read now.
+// Knowing a file's hash is not enough: otherwise an agent could post a hidden
+// artifact's file into its own thread and download it from there.
 type fileUse struct {
 	s      *Service
 	a      Actor
@@ -22,12 +22,17 @@ type fileUse struct {
 func (s *Service) fileUse(a Actor) *fileUse { return &fileUse{s: s, a: a} }
 
 // usable reports whether the agent may use the file: one nobody posted yet
-// (this post makes it the session's), one its session posted first, or one
-// of a thread it can read.
-func (u *fileUse) usable(ctx context.Context, sha256 string) (bool, error) {
+// (this post makes it the session's), one its session posted first, one
+// whose bytes it has just uploaded again (it holds them, whatever it may
+// read), or one of a thread it can read.
+func (u *fileUse) usable(ctx context.Context, ref media.FileRef) (bool, error) {
+	sha256 := ref.SHA256
 	use, err := u.s.files.FileUse(ctx, u.a.Owner, sha256, u.a.SessionID)
 	if err != nil || !use.Stored || use.Mine {
 		return err == nil, err
+	}
+	if ok, err := u.s.files.Reuploaded(ctx, u.a.Owner, u.a.SessionID, ref); err != nil || ok {
+		return ok, err
 	}
 	if u.policy == nil {
 		p, err := u.s.policy(ctx, u.a, "")
@@ -98,7 +103,7 @@ func (u *fileUse) checkUse(ctx context.Context, refs []media.FileRef) error {
 			continue
 		}
 		seen[ref.SHA256] = true
-		ok, err := u.usable(ctx, ref.SHA256)
+		ok, err := u.usable(ctx, ref)
 		if err != nil {
 			return err
 		}

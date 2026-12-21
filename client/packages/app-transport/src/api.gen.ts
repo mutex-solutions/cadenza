@@ -1599,6 +1599,7 @@ export interface Version {
   min_app_version: string;
   setup_needed: boolean;
   setup_by_email?: boolean;
+  setup_token_needed?: boolean;
   owner_unclaimed?: boolean;
   signup: string;
   web_sources: boolean;

@@ -60,8 +60,13 @@ func (s *Server) announceSetup(svc *access.Service, sg *access.Signin) {
 		return
 	}
 	s.setupToken = svc.NewSetupToken()
-	s.log.Warn("this server is not set up yet: open it on this computer, or enter this setup token when asked",
-		"setup_token", s.setupToken)
+	// A browser in front of a container's published port is never on the
+	// server's own computer, so there the token is the only way.
+	msg := "this server is not set up yet: open it on this computer, or enter this setup token when asked"
+	if !s.cfg.ownInterfaces() {
+		msg = "this server is not set up yet: enter this setup token when asked"
+	}
+	s.log.Warn(msg, "setup_token", s.setupToken)
 }
 
 // saveSetupToken writes the serving server's token for `cadenza-server

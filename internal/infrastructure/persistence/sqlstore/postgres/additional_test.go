@@ -30,6 +30,9 @@ func (storedFiles) PrepareAgentUpload(context.Context, kernel.OwnerID, string, [
 func (storedFiles) FileUse(context.Context, kernel.OwnerID, string, string) (files.Use, error) {
 	return files.Use{Stored: true, Mine: true}, nil
 }
+func (storedFiles) Reuploaded(context.Context, kernel.OwnerID, string, media.FileRef) (bool, error) {
+	return false, nil
+}
 func (storedFiles) ConfirmAgent(context.Context, kernel.OwnerID, string, []media.FileRef) error {
 	return nil
 }

@@ -1,5 +1,5 @@
-import { screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { Login } from "./Login.tsx";
 import { onServerComputer } from "./where.ts";
@@ -18,8 +18,26 @@ describe("first-run setup page", () => {
     const { services } = makeServices({});
     renderWith(<Login setup onDone={() => {}} />, services);
     expect(screen.getByText("At least 10 characters.")).toBeTruthy();
-    // Tests run at localhost: the server's own computer.
     expect(screen.getByText(/Not needed here/)).toBeTruthy();
+  });
+
+  it("asks for the setup token when the server says it needs it, whatever the page's address", async () => {
+    // Tests run at localhost, as a browser in front of a container's published port does.
+    const setup = vi.fn(() => ({ body: { token: "t", expires_at: "" } }));
+    const { services } = makeServices({ "POST /api/v1/auth/setup": setup });
+    const done = vi.fn();
+    renderWith(<Login setup tokenNeeded onDone={done} />, services);
+    expect(screen.getByText(/Needed here/)).toBeTruthy();
+    expect(screen.queryByText(/Not needed here/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse battery" } });
+    fireEvent.change(screen.getByLabelText("Type it again"), { target: { value: "correct horse battery" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+    expect(screen.getByRole("alert").textContent).toBe("Enter the setup token.");
+    expect(setup).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Setup token"), { target: { value: " cz_setup_abc " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect(setup).toHaveBeenCalledTimes(1);
   });
 
   it("knows the server's own computer by its loopback address", () => {

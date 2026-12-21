@@ -289,6 +289,27 @@ func TestDoneSummaryIsRedacted(t *testing.T) {
 	}
 }
 
+// A file named as an image that is not one is refused, and the person reads
+// the name as they gave it.
+func TestPostRefusesANonImageNamedAsOne(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	w.writeFile("fake.png", []byte("not an image\n"))
+	w.stderr.Reset()
+	var out bytes.Buffer
+	a := w.app(&out)
+	a.JSON = false
+	if code := a.Run([]string{"post", "./fake.png", "--title", "Fake image"}); code != spec.ExitError {
+		t.Fatalf("exit %d: %s %s", code, out.String(), w.stderr.String())
+	}
+	if got := w.stderr.String(); !strings.HasPrefix(got, "error: fake.png is not a readable image") || !strings.Contains(got, "fix: export the image again as PNG or WebP") {
+		t.Fatalf("stderr: %q", got)
+	}
+	if page, err := w.Library.Library(context.Background(), w.owner, library.Query{}); err != nil || len(page.Items) != 0 {
+		t.Fatalf("nothing must be posted: %+v %v", page.Items, err)
+	}
+}
+
 func TestShowPlainFilesAndTextSummary(t *testing.T) {
 	w := newWorld(t)
 	w.login()

@@ -125,6 +125,11 @@ type Version struct {
 	// the operator configured may do it: setup-email sends that address a
 	// link, and setup takes the link's EmailToken instead of a setup token.
 	SetupByEmail bool `json:"setup_by_email,omitempty"`
+	// SetupTokenNeeded is true while setup from the asking client needs the
+	// server's setup token: every client but a browser on the server's own
+	// computer. A server in a container sees no such browser, since requests
+	// through its published port come from the container network.
+	SetupTokenNeeded bool `json:"setup_token_needed,omitempty"`
 	// OwnerUnclaimed is true while the server has no owner and its owner
 	// address (CADENZA_OWNER_EMAIL, Public mode) becomes the owner the first
 	// time it signs in with an emailed code or link; SetupNeeded is false and

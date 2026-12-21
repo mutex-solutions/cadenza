@@ -16,9 +16,10 @@ const (
 	MaxReason         = 500 // characters
 )
 
-// Request is an agent session asking to read an artifact it can't read yet
+// Request is an agent session asking to read an artifact it can't read yet.
 // There is at most one open request per session and artifact; asking again
-// merges into it.
+// merges into it. A denied one answers every later ask until the owner
+// changes access.
 type Request struct {
 	ID         string
 	Owner      kernel.OwnerID

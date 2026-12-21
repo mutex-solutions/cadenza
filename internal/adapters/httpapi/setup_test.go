@@ -2,10 +2,12 @@ package httpapi_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
@@ -38,6 +40,41 @@ func TestSetupFromBehindAProxyNeedsTheToken(t *testing.T) {
 	}
 	if code, _ := setupFromElsewhere(t, h, h.Access.NewSetupToken()); code != http.StatusOK {
 		t.Fatalf("with the token from the log, setup works: %d", code)
+	}
+}
+
+// The version call tells a browser whether its setup needs the token, by the
+// test setup applies: the page's hint and the answer to saving agree.
+func TestVersionSaysWhenSetupNeedsTheToken(t *testing.T) {
+	h := newHarness(t)
+	version := func(forwardedFor string) spec.Version {
+		t.Helper()
+		req, _ := http.NewRequest("GET", h.srv.URL+"/api/v1/version", nil)
+		if forwardedFor != "" {
+			req.Header.Set("X-Forwarded-For", forwardedFor)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var v spec.Version
+		if err := json.NewDecoder(res.Body).Decode(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if v := version(""); !v.SetupNeeded || v.SetupTokenNeeded {
+		t.Fatalf("on the server's own computer: %+v", v)
+	}
+	if v := version("192.168.1.20"); !v.SetupNeeded || !v.SetupTokenNeeded {
+		t.Fatalf("from elsewhere: %+v", v)
+	}
+	if code, _ := setupFromElsewhere(t, h, h.Access.NewSetupToken()); code != http.StatusOK {
+		t.Fatalf("setup: %d", code)
+	}
+	if v := version("192.168.1.20"); v.SetupNeeded || v.SetupTokenNeeded {
+		t.Fatalf("after setup: %+v", v)
 	}
 }
 

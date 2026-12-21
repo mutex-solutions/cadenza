@@ -219,6 +219,37 @@ func (m *memStore) OpenRequest(_ context.Context, _ kernel.OwnerID, sessionID, a
 	return nil, kernel.NotFound("request not found")
 }
 
+func (m *memStore) SetRequestReason(_ context.Context, r *Request) error {
+	if cur, ok := m.requests[r.ID]; ok && cur.Status == permissiondomain.RequestOpen {
+		cur.Reason = r.Reason
+	}
+	return nil
+}
+
+func (m *memStore) DeniedRequest(_ context.Context, _ kernel.OwnerID, sessionID, artifactID string) (*Request, error) {
+	var last *Request
+	for _, r := range m.requests {
+		if r.SessionID == sessionID && r.ArtifactID == artifactID && r.Status == permissiondomain.RequestDenied &&
+			(last == nil || r.DecidedAt.After(*last.DecidedAt)) {
+			last = r
+		}
+	}
+	if last == nil {
+		return nil, kernel.NotFound("request not found")
+	}
+	c := *last
+	return &c, nil
+}
+
+func (m *memStore) ForgetDenials(_ context.Context, _ kernel.OwnerID, artifactID string) error {
+	for _, r := range m.requests {
+		if r.Status == permissiondomain.RequestDenied && (artifactID == "" || r.ArtifactID == artifactID) {
+			r.Status = permissiondomain.RequestExpired
+		}
+	}
+	return nil
+}
+
 func (m *memStore) CountOpenRequests(_ context.Context, _ kernel.OwnerID, sessionID, machineID string, now time.Time) (int, int, error) {
 	var s, mm int
 	for _, r := range m.requests {
