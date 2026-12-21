@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"os"
+	"slices"
 	"testing"
 )
 
@@ -26,5 +27,8 @@ func TestCommittedAppCertificate(t *testing.T) {
 	}
 	if _, ok := cert.PublicKey.(*rsa.PublicKey); !ok {
 		t.Fatalf("the certificate's key is %T, not RSA (codeSigningMetadata alg %s)", cert.PublicKey, Algorithm)
+	}
+	if cert.KeyUsage&x509.KeyUsageDigitalSignature == 0 || !slices.Contains(cert.ExtKeyUsage, x509.ExtKeyUsageCodeSigning) {
+		t.Fatal("the certificate lacks Digital Signature or Code Signing usage, so the app would reject every update")
 	}
 }
