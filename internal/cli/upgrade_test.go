@@ -257,3 +257,21 @@ func TestRunVersionReadsJSONAndPlainText(t *testing.T) {
 		}
 	}
 }
+
+// Releases 0.2.8 to 0.2.11 check the new binary by running `version` with
+// only the no-refresh variable set and reading JSON; a person still gets text.
+func TestVersionAnswersTheOldUpgradeProbeInJSON(t *testing.T) {
+	for env, want := range map[string]string{noGuideRefreshEnv: `{"cadenza":"0.3.0"}` + "\n", "": "cadenza 0.3.0\n"} {
+		var out bytes.Buffer
+		a := &App{Stdout: &out, Stderr: io.Discard, Version: "0.3.0", ConfigDir: t.TempDir(),
+			Getenv: func(k string) string {
+				if k == env {
+					return "1"
+				}
+				return ""
+			}}
+		if code := a.Run([]string{"version"}); code != 0 || out.String() != want {
+			t.Errorf("env %q: exit %d, printed %q, want %q", env, code, out.String(), want)
+		}
+	}
+}
