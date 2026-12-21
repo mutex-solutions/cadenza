@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryItem } from "@cadenza/app-transport/api";
-import { stepRow } from "./useShellKeys.ts";
+import { stepRow } from "./shellKeys.ts";
 
 const row = (id: string, author = "agent") => ({ id, author }) as LibraryItem;
 const rows = [row("t_1"), row("c_1", "shared"), row("c_2", "shared"), row("t_2"), row("c_3", "shared")];

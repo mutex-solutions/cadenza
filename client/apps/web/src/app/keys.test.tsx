@@ -1,10 +1,13 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Dialog } from "@cadenza/ui-web";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { KeyProvider, useKeys } from "./keys.tsx";
+import { forgetKeys, KeyProvider, loadKeys, useKeys, useLateKeys } from "./keys.tsx";
 import { singleKeysPref } from "./prefs.ts";
 
-afterEach(() => singleKeysPref.set(true));
+afterEach(async () => {
+  singleKeysPref.set(true);
+  await loadKeys();
+});
 
 function Demo({ onApprove }: { onApprove: () => void }) {
   useKeys({ approve: onApprove });
@@ -86,5 +89,73 @@ describe("the app key registry", () => {
     press({ key: "Escape" });
     expect(back).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs a key pressed before the key list has loaded as soon as it has, in the order pressed", async () => {
+    forgetKeys();
+    const ran: string[] = [];
+    function Both() {
+      useKeys({ approve: () => void ran.push("approve"), deny: () => void ran.push("deny") });
+      return null;
+    }
+    const shown = render(
+      <KeyProvider>
+        <Both />
+      </KeyProvider>,
+    );
+    press({ key: "n" });
+    press({});
+    expect(ran).toEqual([]);
+    await waitFor(() => expect(ran).toEqual(["deny", "approve"]));
+    press({});
+    expect(ran).toEqual(["deny", "approve", "approve"]);
+    shown.unmount();
+  });
+
+  it("gives keys that need what loads later their handlers once it has loaded", async () => {
+    forgetKeys();
+    const made = vi.fn();
+    const approve = vi.fn();
+    function Late({ n }: { n: number }) {
+      useLateKeys((late) => {
+        made(typeof late.shellKeys);
+        return { approve: () => approve(n) };
+      });
+      return null;
+    }
+    const shown = render(
+      <KeyProvider>
+        <Late n={1} />
+      </KeyProvider>,
+    );
+    expect(made).not.toHaveBeenCalled();
+    press({});
+    await waitFor(() => expect(approve).toHaveBeenCalledWith(1));
+    expect(made).toHaveBeenCalledWith("function");
+    shown.rerender(
+      <KeyProvider>
+        <Late n={2} />
+      </KeyProvider>,
+    );
+    press({});
+    expect(approve).toHaveBeenLastCalledWith(2);
+    shown.unmount();
+    press({});
+    expect(approve).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs nothing for a screen that went away before the key list loaded", async () => {
+    forgetKeys();
+    const approve = vi.fn();
+    const shown = render(
+      <KeyProvider>
+        <Demo onApprove={approve} />
+      </KeyProvider>,
+    );
+    press({});
+    shown.unmount();
+    await loadKeys();
+    await Promise.resolve();
+    expect(approve).not.toHaveBeenCalled();
   });
 });

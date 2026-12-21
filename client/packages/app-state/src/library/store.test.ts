@@ -88,6 +88,22 @@ describe("LibraryStore", () => {
     expect(store.getState().ready).toBe(true);
   });
 
+  it("keeps a star given while the list was being fetched: the answer from before it is dropped", async () => {
+    let starred = false;
+    const { store, queries } = setup(() => ({ items: [{ ...item("a"), starred }], counts, as_of: 1 }));
+    await store.reload();
+    const before = store.reload();
+    const star = store.setStar("a", true);
+    starred = true;
+    await before;
+    expect(store.getState().items[0]!.starred).toBe(true);
+    await star;
+    await vi.runAllTimersAsync();
+    expect(store.getState().items[0]!.starred).toBe(true);
+    expect(store.getState().loading).toBe(false);
+    expect(queries()).toHaveLength(3);
+  });
+
   it("stars at once and puts it back when the server refuses", async () => {
     const { store, f } = setup(() => ({ items: [item("a")], counts, as_of: 1 }));
     await store.reload();

@@ -234,7 +234,11 @@ describe("keys that need single-key shortcuts", () => {
     const h1 = await title();
     for (const k of ["h", "v", "y", "J", "s", "S", "r", "."]) key(k);
     await act(async () => undefined);
-    expect(within(tabs).getByRole("tab", { name: /^Version 2\b/ }).getAttribute("aria-selected")).toBe("true");
+    expect(
+      within(tabs)
+        .getByRole("tab", { name: /^Version 2\b/ })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
     expect(active()).toBe(h1);
     expect(writeText).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -242,6 +246,10 @@ describe("keys that need single-key shortcuts", () => {
     const tab = within(tabs).getByRole("tab", { name: /^Version 2\b/ });
     act(() => tab.focus());
     fireEvent.keyDown(tab, { key: "ArrowLeft" });
-    expect(within(tabs).getByRole("tab", { name: /^Version 1\b/ }).getAttribute("aria-selected")).toBe("true");
+    expect(
+      within(tabs)
+        .getByRole("tab", { name: /^Version 1\b/ })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
   });
 });

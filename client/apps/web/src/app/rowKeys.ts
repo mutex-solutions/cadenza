@@ -1,55 +1,7 @@
-/** Moving focus with the keys: lists that take j and k, and where focus lands after a jump. */
+/** Moving focus with the keys: the lists that take j and k. */
 import type { RefObject } from "react";
+import { inKeyList } from "./keyList.ts";
 import { useKeys, type KeyHandlers } from "./keys.tsx";
-
-/** A list the keys move in carries this attribute; with focus inside one, j and k belong to it. */
-const KEY_LIST_ATTR = "data-keylist";
-
-export function inKeyList(el: Element | null = document.activeElement): boolean {
-  return !!el?.closest(`[${KEY_LIST_ATTR}]`);
-}
-
-const LAND_FOR = 2500;
-
-/**
- * Puts focus on the first of the selectors that is on the page, waiting for the screen a jump leads to. A better
- * match that shows up later takes over; it stops as soon as the reader presses a key, clicks or moves focus.
- */
-export function land(...selectors: string[]): void {
-  const from = document.activeElement;
-  let got: HTMLElement | null = null;
-  let rank = selectors.length;
-  const stop = () => {
-    seen.disconnect();
-    clearTimeout(first);
-    clearTimeout(timer);
-    document.removeEventListener("keydown", stop, true);
-    document.removeEventListener("pointerdown", stop, true);
-  };
-  const attempt = () => {
-    const at = document.activeElement;
-    if (at && at !== document.body && at !== from && at !== got) return stop();
-    if (got && (!got.isConnected || at !== got)) [got, rank] = [null, selectors.length];
-    for (let i = 0; i < rank; i++) {
-      // The screen being left can still be in the page, hidden, while the next one loads: focus doesn't take there.
-      const el = [...document.querySelectorAll<HTMLElement>(selectors[i] as string)].find((e) => {
-        e.focus();
-        return document.activeElement === e;
-      });
-      if (!el) continue;
-      [got, rank] = [el, i];
-      break;
-    }
-    if (rank === 0) stop();
-  };
-  const seen = new MutationObserver(attempt);
-  seen.observe(document.body, { childList: true, subtree: true, attributes: true });
-  // After the screen has taken in the change that led here, so a list about to reload doesn't count.
-  const first = setTimeout(attempt, 0);
-  const timer = setTimeout(stop, LAND_FOR);
-  document.addEventListener("keydown", stop, true);
-  document.addEventListener("pointerdown", stop, true);
-}
 
 function clamp(i: number, n: number): number {
   return Math.max(0, Math.min(n - 1, i));

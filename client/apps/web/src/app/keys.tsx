@@ -1,10 +1,28 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createMatcher, type KeyId } from "@cadenza/keys";
+import type { KeyId } from "@cadenza/keys";
+import type { KeyHandlers } from "./keyHandlers.ts";
 import { singleKeysPref } from "./prefs.ts";
 
-/** Runs an action; return false to let the next match (or the browser) have the key. */
-type KeyHandler = (e: KeyboardEvent) => boolean | void;
-export type KeyHandlers = Partial<Record<KeyId, KeyHandler>>;
+type Late = typeof import("./lateKeys.ts");
+let late: Late | undefined;
+
+/**
+ * Loads the key list and what runs with it. They come right after the first screen: showing it needs neither.
+ *
+ * @internal Exported for the tests.
+ */
+export function loadKeys(): Promise<void> {
+  return import("./lateKeys.ts").then((m) => {
+    late = m;
+  });
+}
+
+/** @internal For its tests: as before the key list has loaded. */
+export function forgetKeys(): void {
+  late = undefined;
+}
+
+export type { KeyHandlers };
 
 /** Runs actions by name, for the command bar. */
 export interface KeyRunner {
@@ -15,7 +33,7 @@ export interface KeyRunner {
 }
 
 interface Registry extends KeyRunner {
-  add(h: { current: KeyHandlers }, base: boolean): () => void;
+  add(h: { readonly current: KeyHandlers }, base: boolean): () => void;
 }
 
 const Ctx = createContext<Registry | null>(null);
@@ -42,7 +60,7 @@ function modalOpen(): boolean {
 
 function makeRegistry(): Registry & { dispatch(ids: readonly KeyId[], e: KeyboardEvent): boolean } {
   // Newest first; the app's own keys (base) come after every screen's.
-  let stack: { h: { current: KeyHandlers }; base: boolean }[] = [];
+  let stack: { h: { readonly current: KeyHandlers }; base: boolean }[] = [];
   const dispatch = (ids: readonly KeyId[], e: KeyboardEvent): boolean => {
     for (const id of ids) {
       for (const { h } of stack) {
@@ -74,8 +92,31 @@ export function KeyProvider({ children }: { children: ReactNode }) {
   const [registry] = useState(makeRegistry);
 
   useEffect(() => {
-    const matcher = createMatcher();
+    let matcher = late?.createMatcher();
+    // A key pressed before the key list has loaded runs as soon as it has.
+    let early: KeyboardEvent[] = [];
+    let loading = false;
+    const load = () => {
+      loading = true;
+      const loaded = () => {
+        matcher = late?.createMatcher();
+        early.forEach(onKey);
+      };
+      // When it could not load, the next key asks again.
+      const done = () => {
+        early = [];
+        loading = false;
+      };
+      void loadKeys()
+        .then(loaded, () => undefined)
+        .then(done);
+    };
     const onKey = (e: KeyboardEvent) => {
+      if (!matcher) {
+        early.push(e);
+        if (!loading) load();
+        return;
+      }
       if (e.defaultPrevented || e.isComposing || insidePopup(e.target) || modalOpen()) {
         matcher.reset();
         return;
@@ -83,6 +124,7 @@ export function KeyProvider({ children }: { children: ReactNode }) {
       const { ids, taken } = matcher.press(e, { singleKeys: singleKeysPref.get(), typing: typingIn(e.target) }, e.timeStamp);
       if (taken || registry.dispatch(ids, e)) e.preventDefault();
     };
+    if (!matcher) load();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [registry]);
@@ -97,6 +139,26 @@ export function useKeys(handlers: KeyHandlers, base = false): void {
   ref.current = handlers;
   // Layout effect: the handler is ready as soon as the screen is on the page.
   useLayoutEffect(() => reg?.add(ref, base), [reg, base]);
+}
+
+const NONE: KeyHandlers = {};
+
+/**
+ * Handles keys with what loads after the first screen: `make` gives the handlers when a key comes, and until that
+ * has loaded there are none.
+ */
+export function useLateKeys(make: (late: Late) => KeyHandlers, base = false): void {
+  const reg = useContext(Ctx);
+  const ref = useRef(make);
+  ref.current = make;
+  useLayoutEffect(() => {
+    const h = {
+      get current() {
+        return late ? ref.current(late) : NONE;
+      },
+    };
+    return reg?.add(h, base);
+  }, [reg, base]);
 }
 
 const NO_KEYS: KeyRunner = { run: () => false, has: () => false };
