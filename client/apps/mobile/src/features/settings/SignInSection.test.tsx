@@ -1,16 +1,14 @@
 import { describe, expect, it } from "@jest/globals";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { SignInSection } from "./SignInSection";
 import { screenReaderProblems } from "../../test/a11y";
 
 const NOW = Date.now();
-const phone = { id: "d1", name: "Pixel", kind: "app", current: true, last_used_at: NOW };
-const other = { id: "d2", name: "Firefox", kind: "browser", last_used_at: NOW };
 
 async function show(answers: Record<string, unknown>) {
-  const { client, call } = fakeClient({ passkeys: { passkeys: [] }, "signin-devices": { devices: [phone] }, ...answers });
+  const { client, call } = fakeClient({ passkeys: { passkeys: [] }, ...answers });
   const { Wrapper, shell } = shellOf([]);
   await render(
     <Wrapper>
@@ -23,40 +21,25 @@ async function show(answers: Record<string, unknown>) {
 }
 
 describe("SignInSection", () => {
-  it("lists passkeys and lets you sign out another device, not this one", async () => {
-    const { call, toast } = await show({
+  it("lists passkeys, and leaves signed-in devices to Clients", async () => {
+    const { call } = await show({
       passkeys: {
         passkeys: [
           { id: "k1", name: "Personal key", synced: true, created_at: NOW },
           { id: "k2", name: "USB key", synced: false, created_at: NOW },
         ],
       },
-      "signin-devices": { devices: [phone, other] },
-      "signin-device-end": undefined,
     });
     expect(await screen.findByText("Personal key")).toBeTruthy();
     expect(screen.getByText("USB key")).toBeTruthy();
-    expect(screen.getByText("Pixel")).toBeTruthy();
-    expect(screen.getByText("this one")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Sign out Pixel" })).toBeNull();
-    expect(screen.getByText("Firefox")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Sign out Firefox" }));
-    expect(call).toHaveBeenCalledWith("signin-device-end", { params: { id: "d2" } });
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Firefox is signed out"));
+    expect(screen.queryByText("Signed-in devices")).toBeNull();
+    expect(call).not.toHaveBeenCalledWith("signin-devices");
     expect(screenReaderProblems()).toEqual([]);
   });
 
-  it("offers to sign out everywhere else when another device is signed in", async () => {
-    const { call } = await show({ "signin-devices": { devices: [phone, other] }, "signin-devices-end-others": undefined });
-    await fireEvent.press(await screen.findByRole("button", { name: "Sign out everywhere else" }));
-    expect(call).toHaveBeenCalledWith("signin-devices-end-others");
-  });
-
-  it("shows the empty passkeys row and no sign-out action when only this device is signed in", async () => {
+  it("shows the empty passkeys row", async () => {
     await show({});
     expect(await screen.findByText(/^None yet\. The safest way in/)).toBeTruthy();
-    expect(screen.getByText("this one")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Sign out/ })).toBeNull();
   });
 
   it("opens the security log with the entries and their device details", async () => {

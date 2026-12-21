@@ -39,6 +39,7 @@ type TrustedDevice struct {
 	ID         string
 	Owner      kernel.OwnerID
 	Name       string
+	Kind       string // DeviceKindPhone, DeviceKindBrowser, or "" for older rows
 	CreatedAt  time.Time
 	LastSeenAt time.Time
 	RemovedAt  *time.Time
@@ -53,6 +54,7 @@ type DeviceRequest struct {
 	Code       string
 	SecretHash string
 	Name       string
+	Kind       string
 	Status     string
 	Owner      kernel.OwnerID // set on approval
 	DeviceID   string         // set on approval
@@ -140,6 +142,20 @@ func (s *Service) requireLocal() error {
 		return kernel.Forbidden("device approval is for servers in Local mode").WithFix("log in with the owner password")
 	}
 	return nil
+}
+
+// Kinds of Local mode device, as the device says when it asks.
+const (
+	DeviceKindPhone   = "phone"
+	DeviceKindBrowser = "browser"
+)
+
+// deviceKind keeps a known kind; anything else is unknown ("").
+func deviceKind(kind string) string {
+	if kind == DeviceKindPhone || kind == DeviceKindBrowser {
+		return kind
+	}
+	return ""
 }
 
 func deviceName(name string) string {

@@ -132,7 +132,7 @@ describe("reading an artifact", () => {
 
   it("always says who can read your own, the level included", async () => {
     openArtifact(ownView("upload"), {}, { access: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } });
-    expect(await screen.findByRole("button", { name: "Readable by Same machine (your default)" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Readable by Same computer (your default)" })).toBeTruthy();
   });
 
   it("shows a retryable error when access fails to load", async () => {

@@ -35,8 +35,8 @@ describe("Cell and CellGroup", () => {
     expect(signIn).toHaveBeenCalledTimes(1);
   });
   it("reads a radio cell's state", async () => {
-    await render(<Cell title="Same machine" role="radio" checked onPress={() => undefined} />);
-    expect(screen.getByRole("radio", { name: "Same machine" }).props.accessibilityState).toEqual({ checked: true, disabled: false });
+    await render(<Cell title="Same computer" role="radio" checked onPress={() => undefined} />);
+    expect(screen.getByRole("radio", { name: "Same computer" }).props.accessibilityState).toEqual({ checked: true, disabled: false });
   });
   it("draws the add and danger tones", async () => {
     await render(

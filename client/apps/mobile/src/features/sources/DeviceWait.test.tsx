@@ -29,7 +29,9 @@ describe("DeviceWait", () => {
     await render(<DeviceWait url="http://cz.local" name="Pixel 9 (Cadenza app)" onApproved={onApproved} onCancel={() => undefined} />);
     expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
     await waitFor(() => expect(onApproved).toHaveBeenCalledWith({ token: "tok", deviceId: "d9" }));
-    expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-request", { body: { name: "Pixel 9 (Cadenza app)" } });
+    expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-request", {
+      body: { name: "Pixel 9 (Cadenza app)", kind: "phone" },
+    });
     expect(screenReaderProblems()).toEqual([]);
   });
 

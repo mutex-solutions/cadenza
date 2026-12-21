@@ -96,7 +96,7 @@ describe("the ⋯ menu and Who can read this", () => {
     const dialog = await screen.findByRole("dialog", { name: "Who can read this" });
     expect(
       within(dialog)
-        .getByRole("radio", { name: /Follow the level: Same machine/ })
+        .getByRole("radio", { name: /Follow the level: Same computer/ })
         .getAttribute("aria-checked"),
     ).toBe("true");
     fireEvent.click(within(dialog).getByRole("radio", { name: /Only you/ }));

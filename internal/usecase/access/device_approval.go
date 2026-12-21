@@ -10,16 +10,17 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
-// RequestDevice is a new phone or browser asking to connect. The code is
-// shown on it; the secret stays with it and proves it asked.
-func (s *Service) RequestDevice(ctx context.Context, name string) (DeviceRequestOutput, error) {
+// RequestDevice is a new phone or browser asking to connect; kind says
+// which (DeviceKindPhone or DeviceKindBrowser). The code is shown on it;
+// the secret stays with it and proves it asked.
+func (s *Service) RequestDevice(ctx context.Context, name, kind string) (DeviceRequestOutput, error) {
 	if err := s.requireLocal(); err != nil {
 		return DeviceRequestOutput{}, err
 	}
 	secret := kernel.NewSecret("")
 	now := s.clock.Now()
 	d := &DeviceRequest{ID: kernel.NewID("dr"), Code: accessdomain.NewPairingCode(), SecretHash: kernel.HashSecret(secret),
-		Name: deviceName(name), Status: DeviceRequestPending, CreatedAt: now, ExpiresAt: now.Add(DeviceRequestTTL)}
+		Name: deviceName(name), Kind: deviceKind(kind), Status: DeviceRequestPending, CreatedAt: now, ExpiresAt: now.Add(DeviceRequestTTL)}
 	err := s.deviceTx(ctx, d.ID, func(r Repo) error {
 		if err := supersedePending(ctx, r, d.Name, now); err != nil {
 			return err
@@ -43,7 +44,7 @@ func (s *Service) PendingDevices(ctx context.Context) (PendingDeviceList, error)
 		return out, err
 	}
 	for _, d := range rows {
-		out.Requests = append(out.Requests, PendingDevice{ID: d.ID, Name: d.Name, Code: d.Code,
+		out.Requests = append(out.Requests, PendingDevice{ID: d.ID, Name: d.Name, Kind: d.Kind, Code: d.Code,
 			CreatedAt: kernel.Millis(d.CreatedAt), Expires: kernel.Millis(d.ExpiresAt)})
 	}
 	return out, nil
@@ -59,7 +60,7 @@ func (s *Service) ApproveDevice(ctx context.Context, owner kernel.OwnerID, code 
 		// leaves no extra device behind.
 		now := s.clock.Now()
 		d.Status, d.Owner, d.DeviceID = DeviceRequestApproved, owner, kernel.NewID("dv")
-		out = TrustedDeviceView{ID: d.DeviceID, Name: d.Name, CreatedAt: kernel.Millis(now), LastSeenAt: kernel.Millis(now)}
+		out = TrustedDeviceView{ID: d.DeviceID, Name: d.Name, Kind: d.Kind, CreatedAt: kernel.Millis(now), LastSeenAt: kernel.Millis(now)}
 		return nil
 	})
 	return out, err
@@ -140,7 +141,7 @@ func (s *Service) claimDevice(ctx context.Context, r Repo, d *DeviceRequest) (De
 	if d.Expired(now) {
 		return DevicePollOutput{Status: DeviceExpired}, "", nil
 	}
-	dev := &TrustedDevice{ID: d.DeviceID, Owner: d.Owner, Name: d.Name, CreatedAt: now, LastSeenAt: now}
+	dev := &TrustedDevice{ID: d.DeviceID, Owner: d.Owner, Name: d.Name, Kind: d.Kind, CreatedAt: now, LastSeenAt: now}
 	if err := r.CreateTrustedDevice(ctx, dev); err != nil {
 		return DevicePollOutput{}, "", err
 	}
@@ -165,7 +166,7 @@ func (s *Service) Devices(ctx context.Context, owner kernel.OwnerID) (TrustedDev
 	}
 	out := TrustedDeviceList{Devices: []TrustedDeviceView{}}
 	for _, d := range rows {
-		out.Devices = append(out.Devices, TrustedDeviceView{ID: d.ID, Name: d.Name, CreatedAt: kernel.Millis(d.CreatedAt),
+		out.Devices = append(out.Devices, TrustedDeviceView{ID: d.ID, Name: d.Name, Kind: d.Kind, CreatedAt: kernel.Millis(d.CreatedAt),
 			LastSeenAt: kernel.Millis(d.LastSeenAt)})
 	}
 	return out, nil

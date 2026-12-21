@@ -40,11 +40,11 @@ describe("Settings → Machines", () => {
   });
 
   it("opens Pair a CLI filled in from the link cadenza login prints, then clears the link", async () => {
-    history.replaceState(null, "", "/machines?pair=9a9-qfp&name=dev-laptop");
+    history.replaceState(null, "", "/settings/clients?pair=9a9-qfp&name=dev-laptop");
     const { services, f } = makeServices(
       settingsRoutes({ "POST /api/v1/pair/approve": () => ({ body: { machine_id: "m_2", name: "dev-laptop" } }) }),
     );
-    renderWith(<SettingsPage params={{ "*": "machines" }} />, services);
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
     expect((within(dialog).getByLabelText("Code") as HTMLInputElement).value).toBe("9A9-QFP");
     expect(within(dialog).getByText(/ran/)).toBeTruthy();

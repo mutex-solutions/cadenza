@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, type Client } from "@cadenza/app-transport";
-import { DeviceRefusedError, pendingLine, requestApproval, trustedLine, waitForApproval } from "./approval.ts";
+import { byClientKind, clientKind, DeviceRefusedError, pendingLine, requestApproval, trustedLine, waitForApproval } from "./approval.ts";
 
 const REQ = { request_id: "r1", code: "KQ7-4XM", secret: "s3cret", expires: 10_000 };
 
@@ -10,14 +10,35 @@ function fakeClient(answers: object[]): { client: Client; call: ReturnType<typeo
 }
 
 describe("requestApproval", () => {
-  it("sends the device name, or a default when blank", async () => {
+  it("sends the device name, or a default when blank, and its kind", async () => {
     const { client, call } = fakeClient([REQ, REQ]);
-    expect(await requestApproval(client, " Pixel 9 ")).toBe(REQ);
-    await requestApproval(client, " ");
+    expect(await requestApproval(client, " Pixel 9 ", "phone")).toBe(REQ);
+    await requestApproval(client, " ", "browser");
     expect(call.mock.calls).toEqual([
-      ["trusted-device-request", { body: { name: "Pixel 9" } }],
-      ["trusted-device-request", { body: { name: "New device" } }],
+      ["trusted-device-request", { body: { name: "Pixel 9", kind: "phone" } }],
+      ["trusted-device-request", { body: { name: "New device", kind: "browser" } }],
     ]);
+  });
+});
+
+describe("clientKind", () => {
+  it.each([
+    [{ kind: "phone", name: "x" }, "phone"],
+    [{ kind: "app", name: "x" }, "phone"],
+    [{ kind: "browser", name: "Pixel 9 (Cadenza app)" }, "browser"],
+    [{ kind: "", name: "SM-F971B (Cadenza app)" }, "phone"],
+    [{ kind: "", name: "Chrome on Linux" }, "browser"],
+    [{ name: "Firefox" }, "browser"],
+  ])("puts %j under %s", (d, want) => {
+    expect(clientKind(d)).toBe(want);
+  });
+  it("splits a list in order", () => {
+    const list = [
+      { kind: "browser", name: "a" },
+      { kind: "phone", name: "b" },
+      { kind: "browser", name: "c" },
+    ];
+    expect(byClientKind(list)).toEqual({ phone: [list[1]], browser: [list[0], list[2]] });
   });
 });
 

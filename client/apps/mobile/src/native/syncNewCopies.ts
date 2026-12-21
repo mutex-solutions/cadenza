@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { STORE_KEYS } from "../lib/storeKeys";
 import { secureStore } from "./secureStore";
 
-/** Settings → Public copies → Keep new public copies in sync, kept on this phone (off by default, as on the web). */
+/** Settings → Sharing → Keep new public copies in sync, kept on this phone (off by default, as on the web). */
 export function useSyncNewCopies(): [boolean, (on: boolean) => void] {
   const [on, setOn] = useState(false);
   useEffect(() => {

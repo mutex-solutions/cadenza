@@ -8,7 +8,7 @@ export interface AccessLevel {
 /** The four access levels, in order. */
 export const ACCESS_LEVELS: readonly AccessLevel[] = [
   { n: 1, title: "Own work", help: "Only what that session made, and its thread after /clear." },
-  { n: 2, title: "Same machine", help: "Everything agents made on that machine. They can already read its files." },
+  { n: 2, title: "Same computer", help: "Everything agents made on that computer. They can already read its files." },
   { n: 3, title: "All agents' work", help: "Anything any agent made, on any machine. Yours stay private." },
   { n: 4, title: "Everything", help: "Agents' work and yours: uploads and canvases too." },
 ];
@@ -16,7 +16,7 @@ export const ACCESS_LEVELS: readonly AccessLevel[] = [
 /** The level a fresh server starts at (how v0.1 behaves). */
 export const DEFAULT_LEVEL = 2;
 
-/** The title of a level, e.g. "Same machine"; unknown numbers fall back to the default's. */
+/** The title of a level, e.g. "Same computer"; unknown numbers fall back to the default's. */
 export function levelTitle(n: number): string {
   return (ACCESS_LEVELS.find((l) => l.n === n) ?? ACCESS_LEVELS[DEFAULT_LEVEL - 1])?.title ?? "";
 }

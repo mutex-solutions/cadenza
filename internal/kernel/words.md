@@ -16,7 +16,9 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 | **account** | A person who can sign in to a Public or Hosted server, with their own workspace. Local mode has no accounts. | — |
 | **role** | On Public and Hosted servers: **owner** (the first account), **admin** or **member**. | — |
 | **owner** | The person whose workspace it is; on a server, also the first account's role. | — |
-| **machine** | A computer an agent runs on (vm0, macbook), paired to one server. It belongs to the account that approved its pairing code. | — |
+| **client** | Anything with access to one source: a **phone**, a **browser** or a **CLI**. Settings lists a source's clients grouped by those three kinds. | `machine`, `device` |
+| **Cadenza Hosted** | The hosted service at cadenza.mutex.solutions. Never "Mutex" or "This server" on screen. | — |
+| **machine** | Code-only: a computer an agent runs on (vm0, macbook), paired to one server. Screens say **CLI** for the client and **computer** for where it runs. It belongs to the account that approved its pairing code. | — |
 | **session** | One run of one agent on a machine (Claude Code on vm0, session 3f2a). A new session starts after `/clear`. Not a sign-in session: that is a **device** sign-in. | — |
 | **device** | A browser or phone where a person is signed in. | — |
 
@@ -42,7 +44,7 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 
 | Word | Meaning | Older word in the code |
 |---|---|---|
-| **level** | What agents can read without asking, one setting per source: 1 own work, 2 same machine (the default), 3 all agents' work, 4 everything. Called "access level" on screen. | — |
+| **level** | What agents can read without asking, one setting per source: 1 own work, 2 same computer (the default), 3 all agents' work, 4 everything. Called "access level" on screen. | — |
 | **grant** | An explicit permission: your yes to a request, or access you gave directly. Stored on the server; changing the level never removes one. Called "access" in the app, never "token". | — |
 | **request** | An agent asking to read an artifact it can't read yet (`cadenza open … --reason`). Called "access request" on screen. | — |
 

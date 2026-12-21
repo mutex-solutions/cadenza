@@ -396,6 +396,7 @@ export interface DevicePollOutput {
 
 export interface DeviceRequestInput {
   name: string;
+  kind?: string;
 }
 
 export interface DeviceRequestOutput {
@@ -924,6 +925,7 @@ export interface PendingConnection {
 export interface PendingDevice {
   id: string;
   name: string;
+  kind: string;
   code: string;
   created_at: number;
   expires: number;
@@ -1534,6 +1536,7 @@ export interface ThreadView {
 export interface TrustedDevice {
   id: string;
   name: string;
+  kind: string;
   created_at: number;
   last_seen_at: number;
 }

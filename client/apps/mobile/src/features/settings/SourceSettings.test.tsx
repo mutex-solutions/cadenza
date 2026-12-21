@@ -18,11 +18,18 @@ jest.mock("./MutedRequestsSection", () => {
 });
 jest.mock("./DevicesSection", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { DevicesSection: (p: { title: string }) => <Text>{p.title}</Text> };
+  return { DevicesSection: () => <Text>Approved phones and browsers</Text> };
+});
+jest.mock("./SignedInDevices", () => {
+  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
+  return { SignedInDevices: () => <Text>Signed-in phones and browsers</Text> };
+});
+jest.mock("./MachinesSection", () => {
+  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
+  return { MachinesSection: (p: { source: string }) => <Text>CLIs of {p.source}</Text> };
 });
 jest.mock("./AccountEmailSection", () => ({ AccountEmailSection: () => null }));
 
-jest.mock("./MachinesSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("MachinesSection"));
 jest.mock("./AccessSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("AccessSection"));
 jest.mock("./DataSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("DataSection"));
 jest.mock("./SignInSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("SignInSection"));
@@ -67,7 +74,11 @@ describe("SourceSettings", () => {
     await show({ version: PUBLIC, me: { role: "member" } });
     await screen.findByText("0.2.7");
     expect(screen.queryByText("Notifications")).toBeNull();
-    expect(screen.queryByText("Clients: phones and browsers")).toBeNull();
+    expect(screen.queryByText("Approved phones and browsers")).toBeNull();
+    expect(screen.getByText("Clients")).toBeTruthy();
+    expect(screen.getByText("Signed-in phones and browsers")).toBeTruthy();
+    expect(screen.getByText("CLIs of Work")).toBeTruthy();
+    expect(screen.getByText("Sharing")).toBeTruthy();
     expect(screen.queryByTestId("server-admin")).toBeNull();
     expect(screen.getByText("Muted requests")).toBeTruthy();
   });
@@ -82,14 +93,16 @@ describe("SourceSettings", () => {
     await show({ version: { mode: "local", server: "0.2.6", legal: {} }, me: { role: "owner" } });
     await screen.findByText("0.2.6");
     expect(screen.getByText("Notifications")).toBeTruthy();
-    expect(screen.getByText("Clients: phones and browsers")).toBeTruthy();
+    expect(screen.getByText("Approved phones and browsers")).toBeTruthy();
+    expect(screen.queryByText("Signed-in phones and browsers")).toBeNull();
     expect(screen.queryByTestId("server-admin")).toBeNull();
   });
 
   it("shows the sections as before when the server doesn't answer", async () => {
     await show({ version: new Error("offline"), me: new Error("offline") });
     expect(screen.getByText("Notifications")).toBeTruthy();
-    expect(screen.getByText("Clients: phones and browsers")).toBeTruthy();
+    expect(screen.getByText("Clients")).toBeTruthy();
+    expect(screen.getByText("Approved phones and browsers")).toBeTruthy();
     expect(screen.queryByTestId("server-admin")).toBeNull();
   });
 });

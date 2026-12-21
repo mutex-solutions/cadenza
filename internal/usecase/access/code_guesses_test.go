@@ -39,7 +39,7 @@ func TestDeviceCodeGuessesAreLimitedPerAccount(t *testing.T) {
 		_, err := e.Access.ApproveDevice(ctx, "o_owner", "ZZZ-ZZZ")
 		wantKind(t, err, kernel.KindNotFound)
 	}
-	req, err := e.Access.RequestDevice(ctx, "Tablet")
+	req, err := e.Access.RequestDevice(ctx, "Tablet", "")
 	if err != nil {
 		t.Fatal(err)
 	}

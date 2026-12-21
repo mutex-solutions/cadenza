@@ -206,7 +206,7 @@ func TestLocalLogoutAndDeviceRemovalEndApps(t *testing.T) {
 	e := newSigninEnv(t)
 	e.Access.EnableLocalMode(access.NewConsoleKey())
 	approve := func() (string, string) {
-		req, err := e.Access.RequestDevice(ctx, "Tablet")
+		req, err := e.Access.RequestDevice(ctx, "Tablet", "")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -34,11 +34,11 @@ function sourceUrl(url: string): string {
 }
 
 /**
- * The name a new source gets: "Mutex" for the hosted service, else the host's first word ("cadenza.home.lan" → "Home").
+ * The name a new source gets: "Cadenza Hosted" for the hosted service, else the host's first word ("cadenza.home.lan" → "Home").
  * @internal Exported for its tests.
  */
 export function defaultName(url: string): string {
-  if (sourceId(url) === HOSTED_LINK_HOST) return "Mutex";
+  if (sourceId(url) === HOSTED_LINK_HOST) return "Cadenza Hosted";
   const host = sourceId(url).replace(/:\d+$/, "");
   if (/^[\d.]+$/.test(host) || host.startsWith("[")) return host;
   const word = host.replace(/^cadenza\./, "").split(".")[0] ?? host;
@@ -104,6 +104,10 @@ export function parseSources(text: string | null): Source[] {
   } catch {
     return [];
   }
-  // A hosted source saved under its API address is shown and matched by its web address.
-  return Array.isArray(v) ? v.filter(isSource).map((s) => (s.id === HOSTED_LINK_HOST ? { ...s, url: HOSTED_URL } : s)) : [];
+  return Array.isArray(v) ? v.filter(isSource).map((s) => (s.id === HOSTED_LINK_HOST ? hostedSource(s) : s)) : [];
+}
+
+/** A hosted source saved under its API address, or with the old default name "Mutex", reads as it is added today. */
+function hostedSource(s: Source): Source {
+  return { ...s, url: HOSTED_URL, name: s.name === "Mutex" ? defaultName(HOSTED_URL) : s.name };
 }

@@ -15,7 +15,7 @@ import { ConnectAddress } from "../sharing/ConnectAddress";
 import { ConnectSteps } from "../sharing/ConnectSteps";
 import { HOSTED_WEB_URL, useConnect } from "../sharing/useConnect";
 
-/** Settings → Public copies: the share hosts you publish to, and connecting another by a code confirmed on it. */
+/** Settings → Sharing: the sources you publish copies to, and connecting another by a code confirmed on it. */
 export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { title: string; hosted?: boolean; pollMs?: number }) {
   const { client } = useApp();
   const { toast } = useShell();
@@ -68,7 +68,7 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
         A public copy is frozen and lives on the host you publish it to, so your server stays private. Deleting something here never deletes
         its copy there.
       </Note>
-      <SectionLabel>Where public copies go</SectionLabel>
+      <SectionLabel sub>Publishes to</SectionLabel>
       <CellGroup testID="share-hosts">
         {hosts.map((h) => (
           <View key={h.id}>

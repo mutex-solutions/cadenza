@@ -43,9 +43,28 @@ export function refusalText(reason: DeviceRefusal): string {
   return "Stopped waiting for approval.";
 }
 
-/** Asks the server to connect this device, named as the owner will see it. */
-export function requestApproval(client: Client, name: string): Promise<DeviceRequestOutput> {
-  return client.call("trusted-device-request", { body: { name: name.trim() || "New device" } });
+/** Asks the server to connect this device, named as the owner will see it; kind puts it under Phones or Browsers. */
+export function requestApproval(client: Client, name: string, kind: ClientKind): Promise<DeviceRequestOutput> {
+  return client.call("trusted-device-request", { body: { name: name.trim() || "New device", kind } });
+}
+
+/** The groups a source's phones and browsers are listed in, under Clients. */
+export type ClientKind = "phone" | "browser";
+
+/**
+ * Which group a phone or browser goes in: the kind it stated ("app" on a Public source is the phone app), else a
+ * guess from its name for devices approved before kinds.
+ * @internal Exported for its tests.
+ */
+export function clientKind(d: { kind?: string; name: string }): ClientKind {
+  if (d.kind === "phone" || d.kind === "app") return "phone";
+  if (d.kind === "browser") return "browser";
+  return /\(Cadenza app\)$/.test(d.name) ? "phone" : "browser";
+}
+
+/** Splits phones from browsers, keeping their order. */
+export function byClientKind<T extends { kind?: string; name: string }>(list: readonly T[]): Record<ClientKind, T[]> {
+  return { phone: list.filter((d) => clientKind(d) === "phone"), browser: list.filter((d) => clientKind(d) === "browser") };
 }
 
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

@@ -1,0 +1,68 @@
+import { useCallback } from "react";
+import { StyleSheet, View } from "react-native";
+import { byClientKind, deviceSubtitle } from "@cadenza/app-state";
+import type { SigninDevice } from "@cadenza/app-transport/api";
+import { useApp } from "../../context";
+import { MONO, useTheme } from "../../theme";
+import { Cell } from "../../ui/Cell";
+import { CellGroup } from "../../ui/CellGroup";
+import { LinkButton } from "../../ui/LinkButton";
+import { Note } from "../../ui/Note";
+import { SectionLabel } from "../../ui/SectionLabel";
+import { Text } from "../../ui/Text";
+import { useSectionData } from "./useSectionData";
+
+/** Settings → Clients on a Public source: the phones and browsers signed in to your account, grouped, with sign-out. */
+export function SignedInDevices() {
+  const { colors } = useTheme();
+  const { client } = useApp();
+  const fetchDevices = useCallback(async () => (await client.call("signin-devices")).devices, [client]);
+  const { data: devices, ownError, busy, error, act } = useSectionData<SigninDevice[]>("signin-devices", fetchDevices);
+
+  if (!devices) return ownError ? <Note tone="error">{ownError}</Note> : null;
+  const row = (d: SigninDevice) => (
+    <Cell
+      key={d.id}
+      title={d.name || "A device"}
+      sub={deviceSubtitle(d)}
+      right={
+        d.current ? (
+          <Text style={[styles.mono, { color: colors.muted }]}>this one</Text>
+        ) : (
+          <LinkButton
+            label="Sign out"
+            danger
+            disabled={busy}
+            accessibilityLabel={`Sign out ${d.name}`}
+            onPress={() => void act(() => client.call("signin-device-end", { params: { id: d.id } }), `${d.name} is signed out`)}
+          />
+        )
+      }
+    />
+  );
+  const groups = byClientKind(devices);
+  return (
+    <View>
+      <SectionLabel sub>Phones</SectionLabel>
+      <CellGroup testID="clients-phones">{groups.phone.length ? groups.phone.map(row) : <Cell title="No phone yet" />}</CellGroup>
+      <SectionLabel sub>Browsers</SectionLabel>
+      <CellGroup testID="clients-browsers">{groups.browser.length ? groups.browser.map(row) : <Cell title="No browser yet" />}</CellGroup>
+      {devices.some((d) => !d.current) ? (
+        <CellGroup style={styles.gap}>
+          <Cell
+            tone="danger"
+            title="Sign out everywhere else"
+            disabled={busy}
+            onPress={() => void act(() => client.call("signin-devices-end-others"), "Signed out everywhere else")}
+          />
+        </CellGroup>
+      ) : null}
+      {error ? <Note tone="error">{error}</Note> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  mono: { fontFamily: MONO, fontSize: 12 },
+  gap: { marginTop: 12 },
+});
