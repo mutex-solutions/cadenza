@@ -71,17 +71,61 @@ const save = (k: Kept) => secureStore.setItemAsync(STORE_KEYS.settingsSyncStamps
 export function useSettingsSync(d: Deps): SettingsSync {
   const [choice, setChoiceState] = useState<SyncChoice>(SYNC_OFF);
   const [last, setLast] = useState(0);
-  const kept = useRef<Kept>({});
-  const before = useRef<{ appearance: Values; list: Source[] } | null>(null);
   const deps = useRef(d);
   deps.current = d;
   const applying = useRef(false);
+  const { kept, key } = useKeptStamps(d, applying);
 
   useEffect(() => {
     void secureStore.getItemAsync(STORE_KEYS.settingsSync).then(
       (v) => setChoiceState(parseSyncChoice(v)),
       () => undefined,
     );
+  }, []);
+
+  const conn = useCallback(
+    (through: string) => Object.values(deps.current.sources.conns).find((c) => c.source.url === through && c.signedIn),
+    [],
+  );
+
+  const syncNow = useCallback(async () => {
+    const c = conn(choice.through);
+    if (!choice.on || !choice.joined || !c) return;
+    applying.current = true;
+    try {
+      kept.current = await syncRound(c, choice.categories, deps.current, kept.current);
+      await save(kept.current);
+      setLast(Date.now());
+    } finally {
+      applying.current = false;
+    }
+  }, [choice, conn, kept]);
+
+  // Sync when turned on, after a change here (a moment later), and when the app comes back.
+  useEffect(() => {
+    if (!choice.on || !choice.joined) return;
+    const t = setTimeout(() => void syncNow().catch(() => undefined), 1500);
+    return () => clearTimeout(t);
+  }, [choice.on, choice.joined, key, syncNow]);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => s === "active" && void syncNow().catch(() => undefined));
+    return () => sub.remove();
+  }, [syncNow]);
+
+  const setChoice = useCallback((c: SyncChoice) => {
+    setChoiceState(c);
+    void secureStore.setItemAsync(STORE_KEYS.settingsSync, JSON.stringify(c)).catch(() => undefined);
+  }, []);
+  const { turnOn, join } = useFirstTime({ choice, setChoice, conn, kept, deps });
+
+  return useMemo(() => ({ choice, last, setChoice, syncNow, turnOn, join }), [choice, last, setChoice, syncNow, turnOn, join]);
+}
+
+/** Loads the stamps kept on this phone and stamps what changes here, so the newest choice wins wherever it was made. */
+function useKeptStamps(d: Deps, applying: { current: boolean }) {
+  const kept = useRef<Kept>({});
+  const before = useRef<{ appearance: Values; list: Source[] } | null>(null);
+  useEffect(() => {
     void secureStore.getItemAsync(STORE_KEYS.settingsSyncStamps).then(
       (v) => {
         try {
@@ -99,7 +143,6 @@ export function useSettingsSync(d: Deps): SettingsSync {
   const list = d.sources.list;
   const appearance = appearanceValues(d.appearance, d.look);
   const key = JSON.stringify({ appearance, list });
-  // Stamp what changed here, so the newest choice wins wherever it was made.
   useEffect(() => {
     if (list === undefined) return;
     const was = before.current;
@@ -119,44 +162,21 @@ export function useSettingsSync(d: Deps): SettingsSync {
     void save(kept.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- key is the content of appearance and list
   }, [key, list]);
+  return { kept, key };
+}
 
-  const conn = useCallback(
-    (through: string) => Object.values(deps.current.sources.conns).find((c) => c.source.url === through && c.signedIn),
-    [],
-  );
-
-  const syncNow = useCallback(async () => {
-    const c = conn(choice.through);
-    if (!choice.on || !choice.joined || !c) return;
-    applying.current = true;
-    try {
-      kept.current = await syncRound(c, choice.categories, deps.current, kept.current);
-      await save(kept.current);
-      setLast(Date.now());
-    } finally {
-      applying.current = false;
-    }
-  }, [choice, conn]);
-
-  // Sync when turned on, after a change here (a moment later), and when the app comes back.
-  useEffect(() => {
-    if (!choice.on || !choice.joined) return;
-    const t = setTimeout(() => void syncNow().catch(() => undefined), 1500);
-    return () => clearTimeout(t);
-  }, [choice.on, choice.joined, key, syncNow]);
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (s) => s === "active" && void syncNow().catch(() => undefined));
-    return () => sub.remove();
-  }, [syncNow]);
-
-  const setChoice = useCallback((c: SyncChoice) => {
-    setChoiceState(c);
-    void secureStore.setItemAsync(STORE_KEYS.settingsSync, JSON.stringify(c)).catch(() => undefined);
-  }, []);
-
+/** The first turn-on: asks whose settings to use when the source's differ, and joins with the answer. */
+function useFirstTime(p: {
+  choice: SyncChoice;
+  setChoice(c: SyncChoice): void;
+  conn(through: string): SourceConn | undefined;
+  kept: { current: Kept };
+  deps: { current: Deps };
+}) {
+  const { conn, setChoice, kept, deps } = p;
   // The latest choice, for a join that follows a turn-on before React re-renders.
-  const latest = useRef(choice);
-  latest.current = choice;
+  const latest = useRef(p.choice);
+  latest.current = p.choice;
   const join = useCallback(
     async (mode: JoinMode) => {
       const ch = latest.current;
@@ -175,7 +195,7 @@ export function useSettingsSync(d: Deps): SettingsSync {
       latest.current = { ...ch, on: true, joined: true };
       setChoice(latest.current);
     },
-    [conn, setChoice],
+    [conn, setChoice, kept, deps],
   );
 
   const turnOn = useCallback(
@@ -190,10 +210,9 @@ export function useSettingsSync(d: Deps): SettingsSync {
       await join("theirs");
       return false;
     },
-    [conn, join, setChoice],
+    [conn, join, setChoice, kept, deps],
   );
-
-  return useMemo(() => ({ choice, last, setChoice, syncNow, turnOn, join }), [choice, last, setChoice, syncNow, turnOn, join]);
+  return { turnOn, join };
 }
 
 /** This phone's values for each chosen category. */
