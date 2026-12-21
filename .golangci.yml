@@ -213,6 +213,22 @@ linters:
           allow:
             - $gostd
             - github.com/mutex-solutions/cadenza/internal/adapters/webapp
+        updates:
+          # The phone app's update service (cmd/cadenza-updates) stands
+          # apart from the Cadenza server: no server layer, only the standard
+          # library and, for its bucket, the S3 SDK.
+          list-mode: strict
+          files: ["**/internal/updates/**", "**/cmd/cadenza-updates/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/mutex-solutions/cadenza/internal/updates
+            - github.com/aws/aws-sdk-go-v2
+        no-updates-in-server:
+          # Nothing else links the update service.
+          files: ["$all", "!**/internal/updates/**", "!**/cmd/cadenza-updates/**"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/updates
+              desc: only cmd/cadenza-updates uses the update service
         bench:
           # The benchmarks (internal/bench, cmd/cadenza-bench) build the data
           # set through the contexts and run the server in process. They never

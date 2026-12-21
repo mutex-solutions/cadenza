@@ -464,6 +464,8 @@ jobs:
           for i in $(seq 1 30); do curl -sf localhost:8080/healthz && break; sleep 1; done
           curl -sf localhost:8080/api/v1/version | grep -q '"setup_needed":true'
           curl -sf localhost:8080/ | grep -q '<title>Cadenza'
+      - name: The update service is in the image
+        run: docker run --rm --entrypoint /cadenza-updates cadenza:ci version
       - name: Server logs
         if: failure()
         run: docker logs cadenza
