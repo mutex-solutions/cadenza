@@ -147,6 +147,14 @@ A build run by hand takes its version from `expo.version` in `client/apps/mobile
 next release (for example 0.2.9 while v0.2.8 is out) when work for it starts: TestFlight hides a build whose
 version is below one testers already have.
 
+## Phone app updates (OTA)
+
+A fix to the phone app's JavaScript can reach store builds without a store release: run
+`.github/workflows/ota.yml` by hand from `main` (its secrets are in the `updates` environment, which only `main`
+may use), exporting `main` or a tag whose `app.json` version equals those builds' version. Native changes still need a store build. How it works, rolling back and what
+needs a store build: [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md). The update service
+(`/cadenza-updates`) ships in the server image.
+
 ## Homebrew tap
 
 The workflow pushes the formula with a write deploy key on `mutex-solutions/homebrew-tap`, stored as the secret
