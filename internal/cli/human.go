@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -221,8 +222,36 @@ func sentence(s string) string {
 	if s == "" {
 		return s
 	}
-	s = strings.ToUpper(s[:1]) + s[1:]
-	if !strings.HasSuffix(s, ".") {
+	return stop(strings.ToUpper(s[:1]) + s[1:])
+}
+
+// errorSentence is sentence for an error message. One that starts with a
+// name, such as a file the command was given, keeps it as it is: on most
+// disks Sound.m4a is another file than sound.m4a.
+func errorSentence(msg string, args []string) string {
+	msg = strings.TrimSpace(msg)
+	if startsWithName(msg, args) {
+		return stop(msg)
+	}
+	return sentence(msg)
+}
+
+// startsWithName reports whether msg starts with one of the arguments (or
+// the last part of its path), or with a word that is not a plain one.
+func startsWithName(msg string, args []string) bool {
+	for _, a := range args {
+		for _, name := range []string{a, filepath.Base(a)} {
+			if name != "" && strings.HasPrefix(msg, name+" ") {
+				return true
+			}
+		}
+	}
+	first, _, _ := strings.Cut(msg, " ")
+	return strings.ContainsFunc(first, func(r rune) bool { return r < 'a' || r > 'z' })
+}
+
+func stop(s string) string {
+	if s != "" && !strings.HasSuffix(s, ".") {
 		s += "."
 	}
 	return s
