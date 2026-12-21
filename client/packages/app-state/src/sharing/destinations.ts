@@ -125,12 +125,7 @@ function markStart(rows: ShareRow[], lastUsed?: string): ShareRow[] {
  * live (the link itself once it exists), then the sources you could connect. lastUsed is the place used last on
  * this device (a row's dest).
  */
-export function shareRows(
-  here: ShareSource,
-  hosts: readonly ShareHost[],
-  copies: readonly SentCopy[],
-  lastUsed?: string,
-): ShareRow[] {
+export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies: readonly SentCopy[], lastUsed?: string): ShareRow[] {
   const hereName = serverName(here.name, here.url);
   const hereAddress = addressOf(here.url);
   const rows: ShareRow[] = [

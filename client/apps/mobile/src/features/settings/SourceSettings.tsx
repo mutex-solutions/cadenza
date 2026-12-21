@@ -30,12 +30,14 @@ export function SourceSettings(props: { name: string; many: boolean; hasClient: 
         local={show?.devices !== false}
         signedIn={show?.signIn !== false && info?.caps.mode === "public"}
       />
-      {show?.publicCopies !== false ? <PublicCopiesSection
+      {show?.publicCopies !== false ? (
+        <PublicCopiesSection
           title={named("Sharing")}
           source={props.name}
           publicMode={info?.caps.mode === "public"}
           hosted={!info?.caps.hostedOff}
-        /> : null}
+        />
+      ) : null}
       {show?.notifications !== false ? <NotificationsSection title={named("Notifications")} /> : null}
       {show?.notifications !== false ? <NotificationPrefs /> : null}
       <AccessSection title={named("Access")} />

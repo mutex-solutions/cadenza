@@ -41,7 +41,10 @@ export function ShareDest(props: {
     </>
   );
   return (
-    <View testID={props.testID} style={[styles.dest, { backgroundColor: colors.sheet2, borderColor: props.last ? colors.accent : colors.line }]}>
+    <View
+      testID={props.testID}
+      style={[styles.dest, { backgroundColor: colors.sheet2, borderColor: props.last ? colors.accent : colors.line }]}
+    >
       {props.onPress ? (
         <Pressable
           testID={props.testID ? `${props.testID}-open` : undefined}

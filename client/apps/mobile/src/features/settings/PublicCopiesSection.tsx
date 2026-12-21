@@ -86,8 +86,8 @@ export function PublicCopiesSection({
         />
       </CellGroup>
       <Note>
-        A public copy is frozen and lives on the source you publish it to{publicMode ? "" : `, so ${source} stays private`}. Deleting something
-        here never deletes its copy there.
+        A public copy is frozen and lives on the source you publish it to{publicMode ? "" : `, so ${source} stays private`}. Deleting
+        something here never deletes its copy there.
       </Note>
       <SectionLabel sub>{`${source} publishes to`}</SectionLabel>
       <CellGroup testID="share-hosts">

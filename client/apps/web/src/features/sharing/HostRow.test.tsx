@@ -11,7 +11,10 @@ describe("HostRow", () => {
       "DELETE /api/v1/share-hosts/h1": () => ({ body: {} }),
     });
     const changed = vi.fn();
-    renderWith(<HostRow host={host({ copies: [sent(), sent({ id: "sc2" }), sent({ id: "sc3" })] })} here="Home" onChanged={changed} />, services);
+    renderWith(
+      <HostRow host={host({ copies: [sent(), sent({ id: "sc2" }), sent({ id: "sc3" })] })} here="Home" onChanged={changed} />,
+      services,
+    );
     const name = screen.getByLabelText("Name of https://mutex.test");
     fireEvent.change(name, { target: { value: "Team" } });
     fireEvent.blur(name);

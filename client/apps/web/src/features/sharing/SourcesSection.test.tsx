@@ -22,7 +22,7 @@ describe("SourcesSection", () => {
     expect(screen.getByRole("button", { name: /Connect Cadenza Hosted/ })).toBeTruthy();
   });
 
-  it("names the source that publishes, never \"This server\"", async () => {
+  it('names the source that publishes, never "This server"', async () => {
     const { services } = makeServices({
       "GET /api/v1/share-hosts": () => ({ body: { hosts: [host()] } }),
       "GET /api/v1/host-keys": () => ({ body: { keys: [] } }),

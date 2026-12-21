@@ -136,8 +136,7 @@ describe("shareRows", () => {
       line: "A copy lives on Cadenza Hosted (cadenza.mutex.solutions). Anyone with the link can read it.",
       status: "version 2 · 1 version behind",
       where: "on Cadenza Hosted",
-      removeAsk:
-        "Remove the copy from Cadenza Hosted? The link stops working. People who already opened it may have kept what they saw.",
+      removeAsk: "Remove the copy from Cadenza Hosted? The link stops working. People who already opened it may have kept what they saw.",
     });
   });
   it("says a link is up to date, kept up to date and who sent it", () => {
@@ -146,7 +145,9 @@ describe("shareRows", () => {
   });
   it("starts on the first place a public link can be made until one was used on this device", () => {
     const starts = (last?: string) =>
-      shareRows(home, [host(), acme], [], last).map((r) => (r.kind === "connect" ? "" : `${r.start ? "start" : ""}${r.last ? " last" : ""}`));
+      shareRows(home, [host(), acme], [], last).map((r) =>
+        r.kind === "connect" ? "" : `${r.start ? "start" : ""}${r.last ? " last" : ""}`,
+      );
     expect(starts()).toEqual(["", "start", "", ""]);
     expect(starts("cadenza.acme.com")).toEqual(["", "", "start last", ""]);
     expect(starts("private")).toEqual(["start last", "", "", ""]);

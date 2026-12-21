@@ -52,7 +52,13 @@ describe("sharedAction", () => {
           type: "application/octet-stream",
           size: undefined,
         },
-        { uri: "file:///data/user/0/dev.cadenza.app/cache/IMG_1.jpg?x=1", name: "IMG_1.jpg", type: "image/jpeg", size: undefined, photo: true },
+        {
+          uri: "file:///data/user/0/dev.cadenza.app/cache/IMG_1.jpg?x=1",
+          name: "IMG_1.jpg",
+          type: "image/jpeg",
+          size: undefined,
+          photo: true,
+        },
         { uri: "file:///cache/plan.pdf", name: "plan.pdf", type: "application/pdf", size: 9 },
       ],
     });

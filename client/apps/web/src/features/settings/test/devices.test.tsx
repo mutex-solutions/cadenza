@@ -22,7 +22,15 @@ function localRoutes(over: Routes = {}): Routes {
 
 describe("Settings → Phones and browsers", () => {
   it("in Public mode lists who is signed in and approves a new one by its code, with no list of trusted devices", async () => {
-    const signedIn = { id: "d1", name: "Chrome on macOS", kind: "browser", method: "passkey", current: true, created_at: 1, last_used_at: 1 };
+    const signedIn = {
+      id: "d1",
+      name: "Chrome on macOS",
+      kind: "browser",
+      method: "passkey",
+      current: true,
+      created_at: 1,
+      last_used_at: 1,
+    };
     const { services, f } = makeServices(
       settingsRoutes({ "GET /api/v1/version": version("public"), "GET /api/v1/auth/devices": () => ({ body: { devices: [signedIn] } }) }),
     );

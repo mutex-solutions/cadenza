@@ -70,7 +70,8 @@ export function DataSection({
             <span className="set-tx">
               <span className="set-ink">Import an export</span>
               <small id="data-import-h">
-                Brings in an export from this or another Cadenza server, best into an empty account. CLIs, phones and browsers connect again.
+                Brings in an export from this or another Cadenza server, best into an empty account. CLIs, phones and browsers connect
+                again.
               </small>
             </span>
             <span className="set-chev" aria-hidden="true">

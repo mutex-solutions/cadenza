@@ -5,7 +5,15 @@ import type { ShareHost } from "@cadenza/app-transport/api";
 import { Confirm, ErrorText, SwitchRow, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
-export function HostRow({ host, here, onChanged }: { host: ShareHost; /** This source, by its name. */ here: string; onChanged: () => void }) {
+export function HostRow({
+  host,
+  here,
+  onChanged,
+}: {
+  host: ShareHost;
+  /** This source, by its name. */ here: string;
+  onChanged: () => void;
+}) {
   const { client } = useServices();
   const [name, setName] = useState(host.name);
   const set = useAction(async (body: { name?: string; agents_may_publish?: boolean; publishes?: boolean }) => {

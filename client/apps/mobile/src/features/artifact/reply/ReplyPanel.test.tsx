@@ -84,7 +84,9 @@ describe("ReplyPanel", () => {
   it("names the work version the note is about, not counting a decision before it", async () => {
     const post = { seq: 1, summary_html: "", attachments: [], created_at: 1 };
     const decision = { ...post, id: "d1", seq: 2, title: "Purple sign?", question_only: true };
-    const s = setup(aView({ posts: [{ ...post, id: "p1", title: "First draft" }, decision, { ...post, id: "p3", seq: 3, title: "Second draft" }] }));
+    const s = setup(
+      aView({ posts: [{ ...post, id: "p1", title: "First draft" }, decision, { ...post, id: "p3", seq: 3, title: "Second draft" }] }),
+    );
     await renderInApp(s.ui, s);
     expect(screen.getByText("About version 2: Second draft")).toBeTruthy();
   });

@@ -71,7 +71,9 @@ export function ReplyPanel(props: Props) {
             {open.map((q) => (
               <QuestionCard key={q.id} q={q} agent={view.thread.agent} latestPostId={lastPost?.id} colors={colors} onSent={props.onSent} />
             ))}
-            {target ? <ReplyForm post={target} version={workVersion(view.posts, target.id)} stale={stale} onSent={props.onSent} colors={colors} /> : null}
+            {target ? (
+              <ReplyForm post={target} version={workVersion(view.posts, target.id)} stale={stale} onSent={props.onSent} colors={colors} />
+            ) : null}
             {view.replies.length ? <Text style={[styles.section, { color: colors.muted }]}>Your replies</Text> : null}
             {view.replies.map((r) => (
               <SentReply key={r.id} reply={r} colors={colors} />
