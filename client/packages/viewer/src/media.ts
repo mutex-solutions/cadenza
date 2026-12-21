@@ -1,7 +1,7 @@
 import { fileSize } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, whenVisible } from "./dom.ts";
-import { sandboxSrcdoc } from "./sandbox.ts";
+import { connectPageLinks, sandboxSrcdoc } from "./sandbox.ts";
 import { tableFile } from "./table-file.ts";
 import { textFile } from "./text-file.ts";
 import type { Ctx } from "./types.ts";
@@ -135,11 +135,13 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
   const fetchText =
     ctx.opts.fetchText ?? ((u: string) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))));
   whenVisible(ctx, wrap, () => {
+    const frame = ctx.doc.createElement("iframe");
+    // Register cleanup before the fetch: the reader may leave while it is in flight.
+    connectPageLinks(ctx, frame);
     ctx.opts
       .resolveFile(f.sha256)
       .then(fetchText)
       .then((html) => {
-        const frame = ctx.doc.createElement("iframe");
         // Attributes are set before the frame is in the page or has content.
         frame.setAttribute("sandbox", "allow-scripts");
         frame.setAttribute("referrerpolicy", "no-referrer");
