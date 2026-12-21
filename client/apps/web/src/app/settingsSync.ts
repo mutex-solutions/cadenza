@@ -1,6 +1,7 @@
 /**
- * Settings sync for this browser: when on, its appearance and notification choices are kept on its server, the
- * newest value of each setting winning. Sign-ins never sync; the choice and the stamps stay on this browser.
+ * Settings sync for this browser: when on, its appearance and notification choices are kept on the source it syncs
+ * through (its own server, or another source it is signed in to), the newest value of each setting winning.
+ * Sign-ins never sync; the choice and the stamps stay on this browser.
  */
 import { useSyncExternalStore } from "react";
 import type { Client } from "@cadenza/app-transport";
@@ -87,11 +88,25 @@ function track() {
 
 const wants = (c: "appearance" | "notifications") => choice.categories.includes(c);
 
-/** syncNow sends this browser's chosen settings and applies what's newer on the server. */
-async function syncNow(client: Client): Promise<void> {
-  if (!choice.on || !choice.joined) return;
-  if (wants("appearance")) await syncAppearance(client);
-  if (wants("notifications")) await notifications(client);
+/** The other sources this browser is signed in to, as sync needs them. */
+export interface SyncSources {
+  subscribe(f: () => void): () => void;
+  getState(): { sources: { source: { id: string; url: string } }[] };
+  scope(id: string): { client: Client } | undefined;
+}
+
+/** The client of the source synced through: this server's own, or none while this browser isn't signed in to it. */
+export function syncClient(home: Client, sources: SyncSources, through = choice.through): Client | null {
+  if (!through) return home;
+  const v = sources.getState().sources.find((s) => s.source.url === through);
+  return (v && sources.scope(v.source.id)?.client) ?? null;
+}
+
+/** syncNow sends this browser's chosen settings and applies what's newer on the source synced through. */
+async function syncNow(home: Client, via: Client | null): Promise<void> {
+  if (!choice.on || !choice.joined || !via) return;
+  if (wants("appearance")) await syncAppearance(via);
+  if (wants("notifications")) await notifications(home, via);
   last = Date.now();
   save(LAST, String(last));
   changed();
@@ -109,40 +124,47 @@ async function syncAppearance(client: Client) {
   save(STAMPS, JSON.stringify(out.stamps));
 }
 
-async function notifications(client: Client) {
+// Notification choices stay on this browser's own server; only their synced copy is on the other source.
+async function notifications(home: Client, via: Client) {
   const out = await syncNotifications(
-    client,
+    home,
     { stamps: stamps(NOTIFY_STAMPS), seen: loadJSON<Values>(NOTIFY_SEEN) ?? undefined },
     "browser",
     Date.now(),
+    via,
   );
   save(NOTIFY_SEEN, JSON.stringify(out.seen));
   save(NOTIFY_STAMPS, JSON.stringify(out.stamps));
 }
 
 /**
- * turnOn turns sync on. When the server already holds settings that differ from this browser's it answers true,
- * and nothing syncs until join gets the answer; otherwise it joins at once.
+ * turnOn turns sync on through via. When that source already holds settings that differ from this browser's it
+ * answers true, and nothing syncs until join gets the answer; otherwise it joins at once.
  */
-export async function turnOn(client: Client): Promise<boolean> {
+export async function turnOn(home: Client, via: Client): Promise<boolean> {
   setSyncChoice({ ...choice, on: true, joined: false });
-  for (const [category, local] of await localValues(client)) {
-    if (differsFrom(local, await fetchSynced(client, category))) return true;
+  for (const [category, local] of await localValues(home)) {
+    if (differsFrom(local, await fetchSynced(via, category))) return true;
   }
-  await join(client, "theirs");
+  await join(home, via, "theirs");
   return false;
 }
 
 /** join answers the first-time question: use the settings from the other devices, or this browser's. */
-export async function join(client: Client, mode: JoinMode): Promise<void> {
+export async function join(home: Client, via: Client, mode: JoinMode): Promise<void> {
   const now = Date.now();
-  for (const [category, local] of await localValues(client)) {
+  for (const [category, local] of await localValues(home)) {
     const key = category === "appearance" ? STAMPS : NOTIFY_STAMPS;
-    save(key, JSON.stringify(joinStamps(mode, local, await fetchSynced(client, category), stamps(key), now)));
+    save(key, JSON.stringify(joinStamps(mode, local, await fetchSynced(via, category), stamps(key), now)));
     if (category === "notifications") save(NOTIFY_SEEN, JSON.stringify(local));
   }
   setSyncChoice({ ...choice, on: true, joined: true });
-  await syncNow(client);
+  await syncNow(home, via);
+}
+
+/** syncThrough chooses the source to sync through (its address, "" for this server); it asks again whose settings to keep. */
+export function syncThrough(through: string, on = choice.on) {
+  setSyncChoice({ ...choice, on, through, joined: false });
 }
 
 async function localValues(client: Client): Promise<["appearance" | "notifications", Values][]> {
@@ -152,13 +174,23 @@ async function localValues(client: Client): Promise<["appearance" | "notificatio
   return out;
 }
 
-/** startSettingsSync follows changes and syncs on start, after a change and when the tab comes back. */
-export function startSettingsSync(client: Client): () => void {
+/**
+ * startSettingsSync follows changes and syncs on start, after a change, when the tab comes back and when the source
+ * synced through is signed in again.
+ */
+export function startSettingsSync(client: Client, sources: SyncSources): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const now = () => syncNow(client, syncClient(client, sources)).catch(() => undefined);
   const soon = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => void syncNow(client).catch(() => undefined), 1500);
+    timer = setTimeout(() => void now(), 1500);
   };
+  let reachable = !!syncClient(client, sources);
+  const offSources = sources.subscribe(() => {
+    const was = reachable;
+    reachable = !!syncClient(client, sources);
+    if (reachable && !was) soon();
+  });
   const offLook = onLookChange(() => {
     track();
     soon();
@@ -167,11 +199,12 @@ export function startSettingsSync(client: Client): () => void {
     track();
     soon();
   });
-  const onFocus = () => void syncNow(client).catch(() => undefined);
+  const onFocus = () => void now();
   window.addEventListener("focus", onFocus);
-  void syncNow(client).catch(() => undefined);
+  void now();
   return () => {
     clearTimeout(timer);
+    offSources();
     offLook();
     offSize();
     window.removeEventListener("focus", onFocus);

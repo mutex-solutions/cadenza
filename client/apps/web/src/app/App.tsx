@@ -150,13 +150,13 @@ function SignedIn() {
     let stop: (() => void) | undefined;
     let live = true;
     void import("./settingsSync.ts").then((m) => {
-      if (live) stop = m.startSettingsSync(client);
+      if (live) stop = m.startSettingsSync(client, services.sources);
     });
     return () => {
       live = false;
       stop?.();
     };
-  }, [auth, client]);
+  }, [auth, client, services]);
 
   useEffect(() => {
     if (auth !== "in") return;

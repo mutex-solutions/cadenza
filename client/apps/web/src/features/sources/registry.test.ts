@@ -235,10 +235,10 @@ describe("SourceRegistry", () => {
   it("asks an address whether it is a Cadenza server before adding it, so a typo never leaves the tab", async () => {
     const { r } = registry(servers({ down: new Set(["https://hello"]) }));
     r.setEnabled(true);
-    expect(await r.check("hello")).toBe("Can't reach hello. Check the address and that the server is running.");
-    expect(await r.check("web.example")).toBe("web.example isn't a Cadenza server.");
-    expect(await r.check(HOME)).toBe("That's this server.");
-    expect(await r.check(A)).toBeUndefined();
+    expect(await r.check("hello")).toEqual({ error: "Can't reach hello. Check the address and that the server is running." });
+    expect(await r.check("web.example")).toEqual({ error: "web.example isn't a Cadenza server." });
+    expect(await r.check(HOME)).toEqual({ error: "That's this server." });
+    expect(await r.check(A)).toEqual({ mode: "public" });
     expect(r.getState().sources).toEqual([]);
   });
 
