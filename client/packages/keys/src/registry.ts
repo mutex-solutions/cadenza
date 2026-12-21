@@ -1,5 +1,5 @@
 import { isVimKey, matches, parseSequence, type Combo, type KeyEventLike } from "./combo.ts";
-import { KEY_LIST, type KeyId } from "./list.ts";
+import { KEYS, type KeyId } from "./list.ts";
 
 /** One way to run an action: one combo, or a few pressed one after the other. */
 export interface KeyBinding {
@@ -7,7 +7,9 @@ export interface KeyBinding {
   keys: Combo[];
 }
 
-const BINDINGS: readonly KeyBinding[] = KEY_LIST.flatMap((k) => k.combos.map((c) => ({ id: k.id, keys: parseSequence(c) })));
+const BINDINGS: readonly KeyBinding[] = (Object.keys(KEYS) as KeyId[]).flatMap((id) =>
+  KEYS[id].map((c) => ({ id, keys: parseSequence(c) })),
+);
 
 interface MatchOptions {
   /** Settings → Keyboard: single-key (vim) shortcuts on (the default) or off. */

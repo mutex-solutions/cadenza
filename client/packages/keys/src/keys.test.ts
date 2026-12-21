@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { isCharacterKey, isVimKey, matches, parseCombo, parseSequence, showKeys, type KeyEventLike } from "./combo.ts";
-import { commands, helpRows, KEY_LIST, type KeyEntry } from "./list.ts";
+import { KEYS } from "./list.ts";
 import { actionsFor, createMatcher, SEQUENCE_WAIT } from "./registry.ts";
+import { commands, helpOf, helpRows, WORDS, type KeyWords } from "./sheet.ts";
 
 const ev = (key: string, mods: Partial<Omit<KeyEventLike, "key">> = {}): KeyEventLike => ({
   key,
@@ -227,9 +228,10 @@ describe("sequences", () => {
   });
 
   it("no key is both an action and the start of a sequence", () => {
-    const starts = new Set(KEY_LIST.flatMap((k) => k.combos.filter((c) => c.includes(" then ")).map((c) => c.split(" then ")[0])));
+    const all: string[] = Object.values(KEYS).flat();
+    const starts = new Set(all.filter((c) => c.includes(" then ")).map((c) => c.split(" then ")[0]));
     expect([...starts].sort()).toEqual(["[", "]", "g"]);
-    for (const k of KEY_LIST) for (const c of k.combos) expect(starts.has(c)).toBe(false);
+    for (const c of all) expect(starts.has(c)).toBe(false);
   });
 });
 
@@ -266,16 +268,25 @@ describe("the ? list", () => {
   });
 
   it("lists every key that runs something, read from its combos", () => {
-    const entries: readonly KeyEntry[] = KEY_LIST;
+    const words: Record<string, KeyWords> = WORDS;
     const shown = new Set(rows.flatMap((g) => g.rows.flatMap((r) => r.keys)));
-    for (const k of entries) {
-      expect(k.help, k.id).toBeDefined();
-      const help = "group" in k.help! ? [k.help!] : k.help!;
+    for (const [id, combos] of Object.entries(KEYS)) {
+      const help = helpOf(words[id]!);
+      expect(help.length, id).toBeGreaterThan(0);
       for (const h of help) {
-        // Only a row that explains a key the browser handles, and 1–9, write their keys out.
-        if (h.keys) expect(k.combos.length === 0 || k.id === "pick", k.id).toBe(true);
-        else for (const c of k.combos) expect(shown.has(showKeys(c)), `${k.id}: ${c}`).toBe(true);
+        // Only 1–9 writes its keys out.
+        if (h.keys) expect(id).toBe("pick");
+        else for (const c of combos) expect(shown.has(showKeys(c)), `${id}: ${c}`).toBe(true);
       }
+    }
+  });
+
+  it("an entry that is no action only explains keys something else handles, and is no command", () => {
+    const explains = Object.entries<KeyWords>(WORDS).filter(([id]) => !(id in KEYS));
+    expect(explains.map(([id]) => id)).toEqual(["areas", "scroll-page", "send", "menu-move", "menu-letter", "dialog-tab"]);
+    for (const [id, w] of explains) {
+      expect(w.command, id).toBeUndefined();
+      for (const h of helpOf(w)) expect(h.keys?.length, id).toBeGreaterThan(0);
     }
   });
 
@@ -302,9 +313,9 @@ describe("the ? list", () => {
     }
   });
 
-  it("has unique ids", () => {
-    const ids = KEY_LIST.map((k) => k.id);
-    expect(new Set(ids).size).toBe(ids.length);
+  it("keeps the order of the key list, so the first key shown is the first that runs", () => {
+    const order = Object.keys(WORDS).filter((id) => id in KEYS);
+    expect(order).toEqual(Object.keys(KEYS));
   });
 });
 
@@ -314,6 +325,7 @@ describe("the command bar", () => {
     expect(all.find((c) => c.id === "go-inbox")).toEqual({ id: "go-inbox", label: "Go to Needs you", keys: ["g i"] });
     expect(all.find((c) => c.id === "share")).toEqual({ id: "share", label: "Share", keys: ["shift S"] });
     expect(new Set(all.map((c) => c.label)).size).toBe(all.length);
+    for (const c of all) expect(c.id in KEYS, c.id).toBe(true);
     // Moving and scrolling are keys, not commands.
     expect(all.some((c) => c.id === "list-next" || c.id === "scroll-down")).toBe(false);
   });

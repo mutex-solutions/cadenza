@@ -12,11 +12,11 @@ import { matchRoute, redirectFor } from "../registry.ts";
 import { Link, navigate, usePath } from "../router.tsx";
 import { REDIRECTS, ROUTES } from "../routes.ts";
 import { useServices, useSync } from "../services.tsx";
-import { KeysHelp } from "./KeysHelp.tsx";
 import { useShellKeys } from "./useShellKeys.ts";
 
-// The command bar loads when someone first opens it, not with the first screen.
+// The command bar and the `?` list load when someone first opens them, not with the first screen.
 const CommandBar = lazy(() => import("./CommandBar.tsx").then((m) => ({ default: m.CommandBar })));
+const KeysHelp = lazy(() => import("./KeysHelp.tsx").then((m) => ({ default: m.KeysHelp })));
 
 const EDITORS = new Set(["edit", "new-canvas", "new-canvas-draft", "source-edit", "source-draft"]);
 
@@ -138,12 +138,10 @@ export function Shell() {
       <UploadHost />
       <AddSourceDialog />
       <ToastView toaster={toaster} />
-      {help && <KeysHelp />}
-      {commandBar && (
-        <Suspense fallback={null}>
-          <CommandBar />
-        </Suspense>
-      )}
+      <Suspense fallback={null}>
+        {help && <KeysHelp />}
+        {commandBar && <CommandBar />}
+      </Suspense>
     </>
   );
 }

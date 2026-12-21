@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import type { App } from "../src/app.ts";
 import { expect, test } from "../src/fixtures.ts";
 import { expectNothingOpened, expectRing, focused, path, press, scrolled } from "../src/keyboard.ts";
 
@@ -91,6 +92,43 @@ test("g a lands on Admin's sections; j k move, o opens one and backspace goes ba
   await expect(focused(page)).toHaveAttribute("href", "/admin/signin");
 });
 
+/** With the switch off: ctrl K finds, the arrows and enter open, and no letter does anything on the artifact. */
+async function findAndReadWithoutLetters(app: App, page: Page): Promise<void> {
+  await press(page, "Control+k");
+  await expect(app.search).toBeFocused();
+  await page.keyboard.type("Webhook outage");
+  await expect(firstRow(page)).toHaveAttribute("data-row", app.id("a7"));
+  await press(page, "ArrowDown");
+  await expect(firstRow(page)).toBeFocused();
+  await press(page, "Enter");
+  await expect.poll(() => path(page)).toBe(`/a/${app.id("a7")}`);
+  const title = page.getByRole("heading", { level: 1 }).first();
+  await expect(title).toBeFocused();
+  for (const k of ["j", "Shift+J", "s", "y", "c", "v", ".", "Shift+S", "Shift+G"]) await press(page, k);
+  await expectNothingOpened(page);
+  expect(await scrolled(page)).toBe(0);
+  await expect(title).toBeFocused();
+  // The browser's own keys still scroll.
+  await press(page, "PageDown");
+  await expect.poll(() => scrolled(page)).toBeGreaterThan(0);
+  await press(page, "Backspace");
+  await expect.poll(() => pathname(page)).toBe("/");
+  await expect(focused(page)).toHaveAttribute("data-row", app.id("a7"));
+}
+
+/** With the switch off: the list of keys opens from the command bar and shows only what still works. */
+async function keysListShowsWhatStillWorks(app: App, page: Page): Promise<void> {
+  await press(page, "Control+;");
+  await expect(page.getByRole("option").first()).toHaveText("Show the keys");
+  await press(page, "Enter");
+  const keys = app.dialog("Keys");
+  await expect(keys).toContainText("Single-key shortcuts are off");
+  await expect(keys.getByRole("heading", { level: 3, name: "Go to" })).toHaveCount(0);
+  await expect(keys.getByText("Star or unstar")).toHaveCount(0);
+  await press(page, "Escape");
+  await expect(keys).toBeHidden();
+}
+
 test("with single-key shortcuts off, letters do nothing; ctrl keys, the arrows, enter, backspace and esc still work", async ({
   app,
   page,
@@ -132,38 +170,8 @@ test("with single-key shortcuts off, letters do nothing; ctrl keys, the arrows, 
   await press(page, "Home");
   await expect(firstRow(page)).toBeFocused();
 
-  // ctrl K finds; the arrows and enter open.
-  await press(page, "Control+k");
-  await expect(app.search).toBeFocused();
-  await page.keyboard.type("Webhook outage");
-  await expect(firstRow(page)).toHaveAttribute("data-row", app.id("a7"));
-  await press(page, "ArrowDown");
-  await expect(firstRow(page)).toBeFocused();
-  await press(page, "Enter");
-  await expect.poll(() => path(page)).toBe(`/a/${app.id("a7")}`);
-  const title = page.getByRole("heading", { level: 1 }).first();
-  await expect(title).toBeFocused();
-  for (const k of ["j", "Shift+J", "s", "y", "c", "v", ".", "Shift+S", "Shift+G"]) await press(page, k);
-  await expectNothingOpened(page);
-  expect(await scrolled(page)).toBe(0);
-  await expect(title).toBeFocused();
-  // The browser's own keys still scroll.
-  await press(page, "PageDown");
-  await expect.poll(() => scrolled(page)).toBeGreaterThan(0);
-  await press(page, "Backspace");
-  await expect.poll(() => pathname(page)).toBe("/");
-  await expect(focused(page)).toHaveAttribute("data-row", app.id("a7"));
-
-  // The list of keys opens from the command bar and shows only what still works.
-  await press(page, "Control+;");
-  await expect(page.getByRole("option").first()).toHaveText("Show the keys");
-  await press(page, "Enter");
-  const keys = app.dialog("Keys");
-  await expect(keys).toContainText("Single-key shortcuts are off");
-  await expect(keys.getByRole("heading", { level: 3, name: "Go to" })).toHaveCount(0);
-  await expect(keys.getByText("Star or unstar")).toHaveCount(0);
-  await press(page, "Escape");
-  await expect(keys).toBeHidden();
+  await findAndReadWithoutLetters(app, page);
+  await keysListShowsWhatStillWorks(app, page);
 
   // On again, by keyboard.
   await press(page, "Control+;");

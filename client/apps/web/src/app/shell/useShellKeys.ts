@@ -4,7 +4,7 @@ import { S } from "@cadenza/strings";
 import { useStar } from "../../features/library/useLibrary.ts";
 import { SHARED_PATH } from "../../features/sharing/routes.ts";
 import { setCommandBar, setKeysHelp } from "../help.ts";
-import { useKeys } from "../keys.tsx";
+import { useKeys, type KeyHandlers } from "../keys.tsx";
 import { sidebarPref } from "../prefs.ts";
 import { artifactPath, canGoBack, navigate } from "../router.tsx";
 import { inKeyList, land } from "../rowKeys.ts";
@@ -56,6 +56,52 @@ export function stepRow(rows: readonly LibraryItem[], currentId: string | undefi
   return undefined;
 }
 
+// Back on the screen before, focus goes to the link that led here: the artifact's row, the section's cell.
+function cameFrom(): string {
+  return `#main [data-keylist] a[href="${CSS.escape(location.pathname)}"]`;
+}
+
+function go(to: string, ...then: string[]): void {
+  navigate(to);
+  land(...then);
+}
+
+/** One step out of this screen: what its back link does, or the library from an artifact. */
+function leave(reading: boolean): boolean | void {
+  const was = cameFrom();
+  const bar = document.querySelector<HTMLElement>(".back-bar a.back");
+  if (bar) bar.click();
+  else if (reading) navigate("/");
+  else return false;
+  land(was, ROW, SECTIONS);
+}
+
+/** o and enter open the link that has focus in a list. */
+function openFocused(e: KeyboardEvent): boolean | void {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLAnchorElement) || !inKeyList(el)) return false;
+  // What was opened takes focus, so the next keys are for it.
+  if (!el.target) land(TITLE);
+  if (e.key === "Enter") return false;
+  el.click();
+}
+
+function search(reading: boolean): void {
+  if (reading && !sidebarPref.get()) {
+    sidebarPref.set(true);
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".sidebar input[type=search]")?.focus());
+  } else go("/", ".lib-main input[type=search]");
+}
+
+const SCROLL: KeyHandlers = {
+  "scroll-down": scroller(() => LINE),
+  "scroll-up": scroller(() => -LINE),
+  "scroll-half-down": scroller(() => window.innerHeight / 2),
+  "scroll-half-up": scroller(() => -window.innerHeight / 2),
+  "scroll-top": () => window.scrollTo?.({ top: 0, behavior: "instant" }),
+  "scroll-bottom": () => window.scrollTo?.({ top: document.documentElement.scrollHeight, behavior: "instant" }),
+};
+
 /**
  * The app's own keys, after every screen had its turn: go to (g then a letter), back (u, backspace, esc), open
  * (o, enter), scroll (j k, ctrl D U, gg G), search, the command bar, the `?` list, undo and the sidebar.
@@ -63,7 +109,6 @@ export function stepRow(rows: readonly LibraryItem[], currentId: string | undefi
 export function useShellKeys({ reading, editing, rows, currentId }: ShellScreen): void {
   const { toaster, library, recent, client } = useServices();
   const star = useStar();
-  const at = rows.findIndex((r) => r.id === currentId);
   const step = (d: 1 | -1) => {
     const next = stepRow(rows, currentId, d);
     if (!reading || !next) return false;
@@ -75,41 +120,22 @@ export function useShellKeys({ reading, editing, rows, currentId }: ShellScreen)
     if (!showRecent && library.getState().filters.need !== need) library.setFilters((x) => ({ ...x, need }));
     land(...then);
   };
-  const go = (to: string, ...then: string[]) => {
-    navigate(to);
-    land(...then);
-  };
-  // Back on the screen before, focus goes to the link that led here: the artifact's row, the section's cell.
-  const from = () => `#main [data-keylist] a[href="${CSS.escape(location.pathname)}"]`;
-  const leave = () => {
-    const was = from();
-    const bar = document.querySelector<HTMLElement>(".back-bar a.back");
-    if (bar) bar.click();
-    else if (reading) navigate("/");
-    else return false;
-    land(was, ROW, SECTIONS);
-  };
 
   useKeys(
     {
       help: () => setKeysHelp(true),
       commands: () => setCommandBar(true),
       undo: () => toaster.undo(),
-      search: () => {
-        if (reading && !sidebarPref.get()) {
-          sidebarPref.set(true);
-          requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".sidebar input[type=search]")?.focus());
-        } else go("/", ".lib-main input[type=search]");
-      },
+      search: () => search(reading),
       back: (e) => {
         if (editing) return false;
         if (typing(e.target)) return e.target.blur();
-        return leave();
+        return leave(reading);
       },
       "go-back": () => {
         if (editing) return false;
-        if (!canGoBack()) return leave();
-        const was = from();
+        if (!canGoBack()) return leave(reading);
+        const was = cameFrom();
         history.back();
         land(was, ROW, SECTION, TITLE);
       },
@@ -130,16 +156,9 @@ export function useShellKeys({ reading, editing, rows, currentId }: ShellScreen)
       "artifact-next": () => step(1),
       "artifact-prev": () => step(-1),
 
-      open: (e) => {
-        const el = document.activeElement;
-        if (!(el instanceof HTMLAnchorElement) || !inKeyList(el)) return false;
-        // What was opened takes focus, so the next keys are for it.
-        if (!el.target) land(TITLE);
-        if (e.key === "Enter") return false;
-        el.click();
-      },
+      open: openFocused,
       star: () => {
-        const cur = rows[at];
+        const cur = rows.find((r) => r.id === currentId);
         if (!reading || !cur || inKeyList() || document.activeElement?.closest(".sidebar")) return false;
         star(cur);
       },
@@ -149,13 +168,7 @@ export function useShellKeys({ reading, editing, rows, currentId }: ShellScreen)
         sidebarPref.set(true);
         requestAnimationFrame(focusSidebar);
       },
-
-      "scroll-down": scroller(() => LINE),
-      "scroll-up": scroller(() => -LINE),
-      "scroll-half-down": scroller(() => window.innerHeight / 2),
-      "scroll-half-up": scroller(() => -window.innerHeight / 2),
-      "scroll-top": () => window.scrollTo?.({ top: 0, behavior: "instant" }),
-      "scroll-bottom": () => window.scrollTo?.({ top: document.documentElement.scrollHeight, behavior: "instant" }),
+      ...SCROLL,
     },
     true,
   );
