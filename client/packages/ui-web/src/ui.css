@@ -902,14 +902,17 @@ html:has(main.auth):not([data-text-size]) {
   color: var(--text2);
 }
 
-/* Reduced motion: nothing slides, fades or eases (test guide kb-motion). */
+/*
+ * Reduced motion: nothing slides, fades or eases (test guide kb-motion). Transitions are off, not just short:
+ * a short one applies to every property, so a new colour mode reached inherited text one level per frame.
+ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }
