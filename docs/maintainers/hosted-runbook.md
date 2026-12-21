@@ -9,8 +9,8 @@ Useful at any time:
 ```sh
 kubectl -n <ns> get pods
 kubectl -n <ns> logs deploy/<api> --since=30m | grep -v '"level":"DEBUG"'
-curl -fsS https://cadenza-api.mutex.solutions/healthz
-curl -fsS -H "Authorization: Bearer $(cat /etc/prometheus/cadenza-metrics-token)" https://cadenza-api.mutex.solutions/metrics
+curl -fsS https://cadenza.mutex.solutions/healthz
+curl -fsS -H "Authorization: Bearer $(cat /etc/prometheus/cadenza-metrics-token)" https://cadenza.mutex.solutions/metrics
 ```
 
 Every error answer carries a `request_id`; search the log for it.
@@ -21,10 +21,10 @@ Every error answer carries a `request_id`; search the log for it.
 
 Prometheus can't scrape the API or `/healthz` doesn't answer.
 
-1. `curl -v https://cadenza-api.mutex.solutions/healthz` from outside. DNS, TLS, the ingress or the pod?
+1. `curl -v https://cadenza.mutex.solutions/healthz` from outside. DNS, the tunnel or the pod?
 2. `kubectl -n <ns> get pods`. If the API pod is restarting, read `kubectl -n <ns> logs deploy/<api> --previous --tail=100`.
 3. "another Cadenza server is using this database": see [Writer lock held](#writer-lock-held).
-4. Ingress or certificate errors: the ingress controller's and the certificate manager's logs.
+4. Tunnel errors (Cloudflare 502/530): the `cloudflared` pods' logs.
 5. Post on the status page if it lasts more than 5 minutes.
 
 #### Writer lock held
@@ -65,9 +65,8 @@ while two servers are meant to be running.
 
 ### WebAppDown
 
-The web app doesn't answer. It is served by Cloudflare Pages (project `cadenza`): check the Cloudflare status
-page and the project's deployments in the dashboard. If the last deploy broke it, roll back to the previous
-deployment in the dashboard, or run **Deploy web app to Pages** with the previous tag (see [Rollback](#rollback)).
+The web app doesn't answer. The server serves it, so follow [CadenzaDown](#cadenzadown); if only the app is broken
+after a deploy, roll back (see [Rollback](#rollback)).
 
 ### HealthzFailing
 
@@ -124,7 +123,7 @@ Notices come in through the form at `https://cadenza.mutex.solutions/report` (or
 enter those through the same form). The policy is the takedown draft (kept with the other legal drafts, outside this repository).
 
 ```sh
-API=https://cadenza-api.mutex.solutions
+API=https://cadenza.mutex.solutions
 # Signed in as the owner (the web app's cookie), or with the owner's token:
 curl -fsS -H "Authorization: Bearer $OWNER_TOKEN" $API/api/v1/reports
 curl -fsS -H "Authorization: Bearer $OWNER_TOKEN" -H 'Content-Type: application/json' \
@@ -144,16 +143,15 @@ a counter-notice and the waiting period), `close` (done, nothing more to do).
 
 ## Deploy
 
-A stable release tag publishes the API image, which Argo CD Image Updater picks up and Argo CD rolls out, and
-deploys the web app to Cloudflare Pages ([deploying hosted](deploying-hosted.md)). The API is one replica with the `Recreate` strategy: the
+A stable release tag publishes the image, which Argo CD Image Updater picks up and Argo CD rolls out
+([deploying hosted](deploying-hosted.md)). The server is one replica with the `Recreate` strategy: the
 old server stops before the new one starts. Never start a new server next to the old one: only one server may use
-the database (advisory lock), so the new one would refuse to start. The web app and the API update
-independently; each release keeps them compatible one release apart.
+the database (advisory lock), so the new one would refuse to start.
 
 ## Rollback
 
 Pin the API image to the previous release tag in the infrastructure repository and let Argo CD sync (pause Image
-Updater for it until a fix is released), and run **Deploy web app to Pages** with the previous tag.
+Updater for it until a fix is released).
 
 **Do not assume migrations only add.** Migration 0020 moves account email addresses out of `email` into
 `pending_email`, so a previous release that reads `email` would see accounts without addresses. Before rolling

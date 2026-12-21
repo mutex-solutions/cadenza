@@ -11,7 +11,6 @@ import {
   renameSource,
   serializeSources,
   signInUrl,
-  sourceApiUrl,
   sourceId,
   SourceTokens,
   type GroupBy,
@@ -186,7 +185,7 @@ export class SourceRegistry {
       const token = this.tokens.token(id);
       if (!token) continue;
       void this.d
-        .fetch(`${sourceApiUrl(sc.source.url)}/api/v1/auth/logout`, {
+        .fetch(`${sc.source.url}/api/v1/auth/logout`, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
           keepalive: true,
@@ -384,7 +383,7 @@ export class SourceRegistry {
 
   private connect(s: Source): void {
     if (!this.enabled || !this.started || this.scopes.has(s.id)) return;
-    const api = sourceApiUrl(s.url);
+    const api = s.url;
     const client = createClient({
       baseUrl: api,
       token: () => this.tokens.token(s.id),

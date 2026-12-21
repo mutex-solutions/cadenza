@@ -7,38 +7,29 @@ Hosted is Public mode run by us, with the same open-source code as every self-ho
 Only credentials, keys and customer data are private. This folder is how we run it; a
 self-hoster who wants the same shape can copy it.
 
-## The shape (split)
+## The shape
 
 | Part | Runs as | Address |
 |---|---|---|
-| Web app | Cloudflare Pages project `cadenza` (static files) | `https://cadenza.mutex.solutions` |
-| API, `/api/mcp`, `/p/`, `/s/`, `/healthz`, `/metrics` | `ghcr.io/mutex-solutions/cadenza:<tag>` | `https://cadenza-api.mutex.solutions` |
+| Web app, API, `/api/mcp`, `/p/`, `/s/`, `/healthz`, `/metrics` | `ghcr.io/mutex-solutions/cadenza:<tag>` | `https://cadenza.mutex.solutions` |
 | Database | Postgres (managed, with point-in-time recovery) | private network / TLS |
 | Files | Cloudflare R2 (S3-compatible) | signed links, straight to apps and agents |
 
-- Both hostnames share the parent `mutex.solutions`, so browsers treat them as the same site: the sign-in
-  cookie stays HttpOnly, Secure and SameSite, and the API accepts browser calls only from the web origin
-  (`CADENZA_WEB_URL`, plus any `CADENZA_CORS_ORIGINS`).
-- The web app is the same build everywhere; only `/config.js` names the API. On Pages it is written at deploy
-  time by `cadenza-web pages`, the same program and settings as the `cadenza-web` image, which self-hosters can
-  run instead (below); nothing about the API is baked into the app's code.
-- The CLI, phone apps and agents use the API address (`CADENZA_PUBLIC_URL`).
-- Passkeys belong to the web app's host: their relying party ID is `cadenza.mutex.solutions` (the host of
-  `CADENZA_WEB_URL`), the address people see, and the one the phone apps' `webcredentials:` names. So
-  `CADENZA_WEB_URL` must not change after launch (every passkey would stop working), and the web host must serve
-  the `.well-known` files (Pages and the web image both do, from the phone app settings below).
+- One origin, the same shape as a self-hosted server: the server serves the web app it embeds and the API under
+  `/api`. `CADENZA_PUBLIC_URL` and `CADENZA_WEB_URL` are both `https://cadenza.mutex.solutions`.
+- Cloudflare Tunnel (`cloudflared` in the cluster) carries the traffic; TLS ends at Cloudflare's edge.
+- Passkeys belong to that host: their relying party ID is `cadenza.mutex.solutions`, and the phone apps'
+  `webcredentials:` names it. `CADENZA_WEB_URL` must not change after launch (every passkey would stop working).
 
-## Images, Pages, and where deployment lives
+## Images and where deployment lives
 
 The release workflow (`.github/workflows/release.yml`) builds and pushes two images **on release tags only**
 (`v*`), never on pushes to `main`: `ghcr.io/mutex-solutions/cadenza` (the API) and
-`ghcr.io/mutex-solutions/cadenza-web` (the web app alone, for self-hosters who split the two). Each gets the
+`ghcr.io/mutex-solutions/cadenza-web` (the web app alone, for self-hosters who split the two; hosted doesn't use it). Each gets the
 release tag (`v0.2.5`); stable `vX.Y.Z` tags also move `latest`, prereleases do not. Both are `linux/amd64` for now.
 
-The hosted **web app** is deployed to Cloudflare Pages by this repository (`.github/workflows/deploy-pages.yml`,
-[below](#the-web-app-on-cloudflare-pages)). The hosted **API** runs on a Kubernetes cluster deployed by Argo CD
-from a **separate infrastructure repository**; this repository holds no Kubernetes manifests and no deploy scripts
-for it. Argo CD Image Updater follows the API image's semver release tags. What those manifests must respect:
+The hosted server runs on a Kubernetes cluster deployed by Argo CD from a **separate infrastructure repository**; this repository holds no Kubernetes manifests and no deploy scripts
+for it. Argo CD Image Updater follows the image's semver release tags. What those manifests must respect:
 
 - **One API replica, never overlapping.** Live updates are put in order inside the server process, so only one
   server may use the database. The server holds a Postgres advisory lock while it runs; a second one refuses to
@@ -53,59 +44,13 @@ for it. Argo CD Image Updater follows the API image's semver release tags. What 
   ([runbook](../../docs/maintainers/hosted-runbook.md#writer-lock-held)).
 - **Live updates are long-lived responses** (server-sent events): the ingress in front of the API must not buffer
   them and must allow idle connections of several minutes.
-- **The web image** (a self-hosted split; hosted uses Pages) listens on `:8080`, runs as user 65532 with no
+- **The web image** (a self-hosted split only) listens on `:8080`, runs as user 65532 with no
   capabilities, writes nothing (a read-only root file system works), and answers `/healthz` for probes. Any number
   of replicas.
-- **Keep versions compatible one release apart.** The web app and the API update independently; the web app at
-  release N must work against the API at N-1 and N+1 for the minutes between the two rollouts.
 
-To try the whole shape on one machine first, with the same two images, use [deploy/local-hosted](../local-hosted/README.md).
+To try a split shape (web app and API on two hosts) on one machine, use [deploy/local-hosted](../local-hosted/README.md).
 
-### The web app on Cloudflare Pages
-
-After the Release workflow succeeds for a **stable** `vX.Y.Z` tag, `.github/workflows/deploy-pages.yml` builds that
-tag's web app, writes the Pages directory with `cadenza-web pages <build> <out>` (the settings below), checks it
-and serves it once locally with `wrangler pages dev` (`scripts/check-pages.sh`), then runs
-`wrangler pages deploy` to the project `cadenza`, branch `main` (the production branch, so the custom domain
-`cadenza.mutex.solutions` serves it). Prereleases are not deployed on their own: their API image is not rolled
-out, so their web app could call an API that lacks what it needs. Any release tag can be deployed by hand: Actions
-→ **Deploy web app to Pages** → Run workflow, with the tag (`gh workflow run deploy-pages.yml -f tag=v0.2.4`);
-that is also the rollback.
-
-The directory has exactly what the `cadenza-web` image serves, written by the same code: `/config.js` with the
-API's address; `_headers` with the same Content-Security-Policy and security headers, hashed assets cached for a
-year and everything else (`index.html`, `/config.js`, `sw.js`) revalidated, Pages' default
-`Access-Control-Allow-Origin: *` removed; `_redirects` sending `/p/`, `/s/`, `/invites/` and `/invite/` to the API
-host with `302`; the `.well-known` files as `application/json`; `/healthz`. There is no top-level `404.html`, so
-Pages falls back to `index.html` for app routes; a missing file under `/assets/` is a `404`. CI
-(`Web app for Pages builds and serves`) checks the same on every web or server change.
-
-It runs in the GitHub environment **`hosted`** of this repository, which the infrastructure repository creates.
-Its deployment branch policy allows only `main`, so the deploy never runs from the tag push itself: the
-automatic deploy is a `workflow_run` (which runs on `main`) and the by-hand one is dispatched from `main`.
-
-| Name | Kind | Value |
-|---|---|---|
-| `CLOUDFLARE_API_TOKEN` | environment secret | The `pages-deploy-cadenza` token: **Pages Write** only, on this account. |
-| `CLOUDFLARE_ACCOUNT_ID` | environment variable | The Cloudflare account id (`vars.CLOUDFLARE_ACCOUNT_ID`; not a secret). |
-| `CADENZA_TURNSTILE_SITE_KEY` | variable, optional | The API's Turnstile site key (public), so the Pages security policy allows Turnstile. Unset when the API doesn't use it. |
-| `CADENZA_WEB_SOURCES` | variable, optional | `on` when the API has `CADENZA_WEB_SOURCES=on`, so the Pages security policy lets the app reach the other servers it adds. |
-| `CADENZA_API_URL`, `CADENZA_FILES_URL`, `CADENZA_ANDROID_APP_ID`, `CADENZA_APPLE_APP_ID`, `CADENZA_ANDROID_CERT_SHA256` | variables, optional | Override hosted's values, set in the workflow: `https://cadenza-api.mutex.solutions`, the R2 endpoint `https://162c7048d981edcb11e3efdd137fbd25.r2.cloudflarestorage.com`, `dev.cadenza.app`, `X7PS9SMPS6.dev.cadenza.app`, and the Android upload key's fingerprint. They are the API's values too (the infrastructure repository's ConfigMap `cadenza-phone-apps`): change both together, for example when the Play app signing key's fingerprint is added. |
-
-Without the token or the account id the deploy is skipped with a notice; the release itself never fails on it. The Pages
-project `cadenza` (direct upload, production branch `main`, custom domain `cadenza.mutex.solutions`) is created by
-the infrastructure repository, and DNS for `cadenza.mutex.solutions` points at Pages, not the cluster.
-
-To build the same directory by hand:
-
-```sh
-(cd client && pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build)
-CADENZA_API_URL=https://cadenza-api.mutex.solutions CADENZA_FILES_URL=<R2 endpoint> \
-  go run ./cmd/cadenza-web pages client/apps/web/dist /tmp/pages
-CADENZA_API_URL=https://cadenza-api.mutex.solutions sh scripts/check-pages.sh /tmp/pages
-```
-
-### The web image's settings
+### The web image's settings (self-hosted split)
 
 `cadenza-web pages` reads the same settings, except `CADENZA_ADDR`.
 
@@ -133,19 +78,16 @@ Browser Cache TTL to **Respect existing headers**, or add a Cache Rule for the w
 
 [`cadenza.env.example`](cadenza.env.example) lists the hosted API's environment, with every value that must come
 from the secrets store marked `CHANGE`; [the configuration reference](../../docs/reference/configuration.md) has
-every variable. The ones the split shape depends on: `CADENZA_PUBLIC_URL` (the API's address),
-`CADENZA_WEB_URL` (the web app's), `CADENZA_MODE=public`, `CADENZA_DATABASE`, the `CADENZA_S3_*` settings for
+every variable. The ones hosted depends on: `CADENZA_PUBLIC_URL` and `CADENZA_WEB_URL` (both
+`https://cadenza.mutex.solutions`), `CADENZA_MODE=public`, `CADENZA_DATABASE`, the `CADENZA_S3_*` settings for
 R2, `CADENZA_SMTP_URL` and `CADENZA_SMTP_FROM`, `CADENZA_OWNER_EMAIL` (the owner's address), `CADENZA_SIGNUP`
 (`invite` until launch, then `open`), `CADENZA_METRICS_TOKEN`, `CADENZA_TRUSTED_PROXIES` (the ingress)
 and the legal links.
 
 **Cloudflare Turnstile (optional).** Set `CADENZA_TURNSTILE_SITE_KEY` (public: the ConfigMap) and
-`CADENZA_TURNSTILE_SECRET` (secret: `infra-k8s/cadenza`) on the API, and the same site key on the web app
-(`CADENZA_TURNSTILE_SITE_KEY` for `cadenza-web` or the Pages build, so its security policy allows Turnstile's
-script and frame; the app reads the key itself from `/api/v1/version`). The widget's allowed hostnames must include the
-web app's host (`cadenza.mutex.solutions`) and the API's (`cadenza-api.mutex.solutions`, for the script-free invite
-page); those two are the only widget hosts Cadenza accepts: another web origin (for example one added with
-`CADENZA_CORS_ORIGINS`) can't use the check. With both keys, the web app's public forms need Turnstile's check: asking for a sign-in code, owner setup (Local mode),
+`CADENZA_TURNSTILE_SECRET` (secret: `infra-k8s/cadenza`) on the server; the web app reads the key from
+`/api/v1/version`. The widget's allowed hostnames must include `cadenza.mutex.solutions`; another web origin (for
+example one added with `CADENZA_CORS_ORIGINS`) can't use the check. With both keys, the web app's public forms need Turnstile's check: asking for a sign-in code, owner setup (Local mode),
 reporting content and accepting an invite. Signed-in calls, agents, the CLI, MCP and the phone app never do; the
 phone app's code requests get stricter limits instead (App Attest and Play Integrity are the planned follow-up). If
 Cloudflare can't be reached those forms are refused with "try again in a minute" (fail closed). Local mode ignores it.
@@ -169,17 +111,16 @@ setting.
 
 ## Launch, step by step
 
-1. **DNS and TLS.** `cadenza-api.mutex.solutions` → the cluster's ingress, with a certificate;
-   `cadenza.mutex.solutions` → the Pages project `cadenza` (its custom domain; Pages issues the certificate).
+1. **DNS and TLS.** `cadenza.mutex.solutions` → the cluster through Cloudflare Tunnel; Cloudflare's edge holds the
+   certificate.
 2. **Postgres.** Create the `cadenza` database and user; note the URL with `sslmode=require`. Turn on daily
    backups and point-in-time recovery.
 3. **R2.** Create the `cadenza` bucket and an API token limited to it. Add a CORS rule:
    origins `https://cadenza.mutex.solutions`; methods `GET, PUT, HEAD`; headers `content-type,
    x-amz-checksum-sha256, x-amz-meta-upload-id`; expose `ETag`; max age 3600.
 4. **Secrets and settings.** Put the API's environment (`cadenza.env.example`) into the infrastructure repository
-   and its secrets store, and the `hosted` environment's secrets and variables (above) into this repository.
-5. **Deploy** a release tag: the API through Argo CD (Image Updater picks up the newest semver tag), the web app
-   with **Deploy web app to Pages** for that tag.
+   and its secrets store.
+5. **Deploy** a release tag through Argo CD (Image Updater picks up the newest semver tag).
 6. **First account.** Set `CADENZA_OWNER_EMAIL` to the owner's address before the first start (it needs
    `CADENZA_SMTP_URL`) and confirm Public mode (`CADENZA_MODE=public` locks it). There is no setup step and no setup
    token: the server works from the start, shows the normal sign-in page and stays invite-only. Its log says
@@ -195,7 +136,7 @@ setting.
    owner exists, the variable has no effect.
 7. **Monitoring.** Put `monitoring/` on the monitoring host with the metrics token in
    `/etc/prometheus/cadenza-metrics-token`; route Alertmanager to the pager. Point the status page's checks at
-   `https://cadenza-api.mutex.solutions/healthz` and `https://cadenza.mutex.solutions/`.
+   `https://cadenza.mutex.solutions/healthz` and `https://cadenza.mutex.solutions/`.
 8. **Legal.** Publish the reviewed terms, privacy policy and takedown policy; set `CADENZA_TERMS_URL`,
    `CADENZA_TERMS_VERSION`, `CADENZA_PRIVACY_URL`; register the designated DMCA agent.
 9. Walk the launch checklist below, then open sign-ups: set `CADENZA_SIGNUP=open` and restart. Anyone can then make
@@ -229,17 +170,15 @@ are shown for reference and are not enforced as account quotas.
 - **Reports:** anyone reports a page or file at `https://cadenza.mutex.solutions/report`. Each report logs a
   `content reported` warning and raises `cadenza_reports_open`; the `ReportWaiting` alert opens a ticket if one
   waits a day. Decisions, counter-notices and the 10-business-day wait are in the runbook.
-- **Takedown:** disabling a report makes its address, and everything under it, answer `451` on the API host,
-  with a link to the counter-notice form. Public pages (`/p/`, `/s/`) are served by the API host; the web host
-  redirects those paths to the API, so the `451` applies to links on either host.
+- **Takedown:** disabling a report makes its address, and everything under it, answer `451`, with a link to the
+  counter-notice form.
 - **Rate limits** on every call that needs no sign-in, and quotas per account (above).
 - **Repeat infringers:** look up earlier reports for the same account in `GET /api/v1/reports` before deciding;
   account suspension exists today (Settings → Accounts); permanent account deletion is not implemented yet.
 
 ## What the infra teammate must provide
 
-- **Cloudflare:** the account, DNS for `mutex.solutions`, R2, and the Pages project `cadenza` with its custom
-  domain and a Pages-only deploy token (the `hosted` environment above).
+- **Cloudflare:** the account, DNS for `mutex.solutions`, R2, and the tunnel to the cluster.
 - **Cluster:** the Kubernetes cluster, Argo CD with Image Updater, and the infrastructure repository holding the
   manifests (API: 1–2 vCPU, 2 GB RAM, one replica), in the chosen data location.
 - **Postgres:** managed (or self-run in the cluster) Postgres 18 with daily backups, point-in-time recovery and a
@@ -250,7 +189,7 @@ are shown for reference and are not enforced as account quotas.
   it).
 - **Monitoring and on-call:** a Prometheus (or compatible, e.g. Grafana Cloud) that scrapes over HTTPS, a blackbox
   exporter, Alertmanager routed to a pager (PagerDuty, Opsgenie, Grafana OnCall, ntfy…), and an on-call rota.
-- **Status page:** a provider (Instatus, Better Stack, Uptime Kuma…) at `status.mutex.solutions`, checking the two
+- **Status page:** a provider (Instatus, Better Stack, Uptime Kuma…) at `status.mutex.solutions`, checking the
   URLs above.
 - **Support:** a support mailbox (`support@mutex.solutions`) and who answers it.
 - **Takedown:** a designated DMCA agent registered with the US Copyright Office, and an abuse mailbox.
@@ -262,8 +201,8 @@ are shown for reference and are not enforced as account quotas.
 
 - [ ] `CADENZA_OWNER_EMAIL` was set before the first start, the API's log shows no `cz_setup_` token, and the
       owner account was made by that address's first sign-in with the emailed code or link, without a password.
-- [ ] `https://cadenza-api.mutex.solutions/healthz` answers `200` with every part `ok`.
-- [ ] The web app signs in; the cookie is set by the API host and sent on API calls from the web host.
+- [ ] `https://cadenza.mutex.solutions/healthz` answers `200` with every part `ok`.
+- [ ] The web app signs in.
 - [ ] A call from another origin gets no `Access-Control-Allow-Origin` (CORS refuses it).
 - [ ] Uploads and file views work from the web app (R2 CORS) and from the CLI.
 - [ ] `/metrics` answers with the token and `401` without it; Prometheus shows targets up; a test alert reaches the

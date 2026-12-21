@@ -304,7 +304,7 @@ func hostName(webURL string) string {
 		host = host[i+3:]
 	}
 	host = strings.SplitN(host, "/", 2)[0]
-	if host == "cadenza.mutex.solutions" || host == "cadenza-api.mutex.solutions" {
+	if host == "cadenza.mutex.solutions" {
 		return "Cadenza Hosted"
 	}
 	return host

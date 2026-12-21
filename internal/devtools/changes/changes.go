@@ -47,7 +47,7 @@ var noCI = regexp.MustCompile(`^(?:` +
 	`.*\.md|LICENSE|NOTICE|\.editorconfig|\.gitleaks\.toml|` +
 	`\.claude-plugin/.*|` +
 	`\.github/ISSUE_TEMPLATE/.*|\.github/dependabot\.yml|` +
-	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|deploy-pages|android-release|android-firebase|android-play|ios-testflight)\.yml` +
+	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|android-release|android-firebase|android-play|ios-testflight)\.yml` +
 	`)$`)
 
 // generated matches files cadenza-gen writes: hand edits to them must meet

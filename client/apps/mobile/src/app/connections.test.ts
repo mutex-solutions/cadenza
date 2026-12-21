@@ -26,12 +26,12 @@ afterEach(() => {
 });
 
 describe("connect", () => {
-  it("calls the hosted service's API host, though the source is known by its web address", async () => {
+  it("calls the hosted service at its address", async () => {
     const urls = stubFetch();
     const conn = connect({ id: "cadenza.mutex.solutions", name: "Mutex", url: HOSTED_URL, addedAt: 1 }, deps());
     await conn.client.call("version");
     expect(urls).toHaveLength(1);
-    expect(urls[0]).toMatch(/^https:\/\/cadenza-api\.mutex\.solutions\/api\/v1\//);
+    expect(urls[0]).toMatch(/^https:\/\/cadenza\.mutex\.solutions\/api\/v1\//);
     expect(conn.source.url).toBe(HOSTED_URL);
   });
 

@@ -1,4 +1,4 @@
-import { exchangeCode, readSignInReturn, sourceApiUrl } from "@cadenza/app-state";
+import { exchangeCode, readSignInReturn } from "@cadenza/app-state";
 import type { SourceRegistry } from "./registry.ts";
 import type { Pending } from "./sourceModel.ts";
 
@@ -35,7 +35,7 @@ export async function finishSignIn(r: SourceRegistry, returnUrl: string, deviceN
   if (!s || s.url !== pending.url) throw new Error("That server isn't in your list any more.");
   // The code and verifier go to the source itself, never on to wherever a redirect points.
   const direct: typeof fetch = (input, init) => r.fetch(input, { ...init, redirect: "error" });
-  const tokens = await exchangeCode(direct, sourceApiUrl(s.url), back.code, pending.verifier, deviceName);
+  const tokens = await exchangeCode(direct, s.url, back.code, pending.verifier, deviceName);
   // Anything may have changed while the code was redeemed: keep the tokens only if nothing did.
   if (!r.current(account)) throw new Error("This server's settings changed. Sign in to the source again.");
   if (!r.listed(s.id, s.url)) throw new Error("That server was removed.");

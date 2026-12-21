@@ -100,7 +100,6 @@ export {
   removeSource,
   renameSource,
   serializeSources,
-  sourceApiUrl,
   sourceForUrl,
   sourceId,
 } from "./sources/sources.ts";

@@ -1,5 +1,4 @@
-# Two HTTPS hostnames under one parent, like cadenza.mutex.solutions and
-# cadenza-api.mutex.solutions. "tls internal" uses Caddy's own local CA
+# Two HTTPS hostnames under one parent. "tls internal" uses Caddy's own local CA
 # (trust it with trust-ca.sh). Caddy only terminates TLS: the web image sends
 # the web app's headers itself, as it does behind the hosted ingress.
 
