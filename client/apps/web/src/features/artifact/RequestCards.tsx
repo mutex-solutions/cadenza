@@ -1,5 +1,6 @@
 import { artifactCards } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
+import { Button } from "@cadenza/ui-web";
 import { AccessRequestCard } from "./cards/AccessRequestCard.tsx";
 import { AnsweredCard } from "./cards/AnsweredCard.tsx";
 import { AskCard } from "./cards/AskCard.tsx";
@@ -52,9 +53,9 @@ export function RequestCards({
             {onShowPost && p ? (
               <>
                 {" · "}
-                <button type="button" className="link" onClick={() => onShowPost(p.id)}>
+                <Button variant="link" onClick={() => onShowPost(p.id)}>
                   Show it
-                </button>
+                </Button>
               </>
             ) : null}
           </p>
