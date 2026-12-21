@@ -71,6 +71,7 @@ sub-directories except tests; breaking one fails `make lint` with the reason and
 | `internal/infrastructure/…` | use cases (to implement their ports), `domain`, `kernel`, `pkg`, SDKs | `spec`, adapters, `internal/app`, the CLI, `testkit` | `infrastructure` |
 | `internal/app` (composition root) | every server layer | the CLI, `testkit` | `app` |
 | `internal/bench/…`, `cmd/cadenza-bench` (server benchmarks) | use cases, infrastructure, `internal/app`, `spec`, `kernel` | `testkit`, the CLI; and nothing else imports them | `bench`, `no-bench-in-product` |
+| `internal/updates/…`, `cmd/cadenza-updates` (the phone app's update service) | the standard library, the AWS S3 SDK | any Cadenza layer; and nothing else imports them | `updates`, `no-updates-in-server` |
 | `cmd/cadenza-web` (the web app image's program) | the standard library, `internal/adapters/webapp` | anything else | `web-image` |
 | `internal/cli`, `internal/mcptools`, `cmd/cadenza` (run on agent machines) | `spec`, `kernel`, the pure rules, `guide`, `mcptools`, SDKs | `internal/app`, any server layer, `testkit` | `agent-side` |
 
@@ -129,6 +130,7 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/mcptools`, `internal/guide` | shared | MCP tool definitions; the generated agent guide and skill. |
 | `internal/testkit`, `internal/e2e` | tests | Test wiring; the whole system in one process. |
 | `internal/bench` | tooling | Server benchmarks: data set, harness, statistics, budgets, PR comparison ([docs/maintainers/benchmarks.md](docs/maintainers/benchmarks.md)). |
+| `internal/updates` | program | The phone app's over-the-air update service and publisher (`cmd/cadenza-updates`, Expo Updates protocol 1, [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md)); `updates/s3store` keeps its bucket. |
 | `internal/devtools` | tooling | The checks behind `cmd/cadenza-check`: sizes, baselines, licences, and CI's job selection, test shards, flaky-test quarantine and CI time (CONTRIBUTING.md "CI"). |
 
 `library` was called `review` in v0.1.

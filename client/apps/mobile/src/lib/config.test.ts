@@ -41,3 +41,22 @@ describe("app.json for iOS, links and sharing", () => {
     expect(expo.plugins.some((p) => Array.isArray(p) && p[0] === "expo-share-intent")).toBe(true);
   });
 });
+
+describe("app.json over-the-air updates", () => {
+  const expo = appJson.expo as unknown as { runtimeVersion: unknown; updates: Record<string, unknown> };
+  it("reaches only builds of the same app version", () => {
+    expect(expo.runtimeVersion).toEqual({ policy: "appVersion" });
+  });
+  it("checks the update service on launch without delaying the start", () => {
+    expect(expo.updates).toMatchObject({
+      enabled: true,
+      url: "https://updates.mutex.solutions/manifest",
+      checkAutomatically: "ON_LOAD",
+      fallbackToCacheTimeout: 0,
+    });
+  });
+  it("accepts only updates signed for the committed certificate", () => {
+    expect(expo.updates.codeSigningMetadata).toEqual({ keyid: "main", alg: "rsa-v1_5-sha256" });
+    expect(expo.updates.codeSigningCertificate).toBe("./certs/updates-certificate.pem");
+  });
+});

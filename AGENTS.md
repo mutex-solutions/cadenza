@@ -9,7 +9,7 @@ the rules every change follows in [CONVENTIONS.md](CONVENTIONS.md), the full gui
 
 | Path | What it is |
 |---|---|
-| `cmd/` | The programs: `cadenza` (agent CLI), `cadenza-server`, `cadenza-web` (the web app image), `cadenza-gen`, `cadenza-check`, `cadenza-bench` |
+| `cmd/` | The programs: `cadenza` (agent CLI), `cadenza-server`, `cadenza-web` (the web app image), `cadenza-updates` (phone app updates), `cadenza-gen`, `cadenza-check`, `cadenza-bench` |
 | `internal/spec` | The contract: routes, agent commands, errors. Routes, CLI, MCP, TypeScript types and the agent guide come from it |
 | `internal/kernel`, `media`, `template`, `cadenzafile` | Pure rules shared by the CLI and the server: no I/O |
 | `internal/domain` | Entities and rules with no I/O (standard library and `kernel` only) |
@@ -19,6 +19,7 @@ the rules every change follows in [CONVENTIONS.md](CONVENTIONS.md), the full gui
 | `internal/pkg` | Small helpers the server layers share, each named for what it does: `safedial` (HTTP clients that reach only public addresses) |
 | `internal/app` | The composition root: configuration, wire, HTTP routing, background jobs |
 | `internal/cli` | The agent CLI; it reaches the server only over HTTP |
+| `internal/updates` | The phone app's over-the-air update service and publisher, apart from the server |
 | `internal/testkit`, `internal/e2e`, `internal/bench`, `internal/devtools` | Test wiring, whole-system tests, benchmarks, repository checks |
 | `client/` | The web app, the Android app and their shared packages |
 | `tools/mockdata` | Mock worlds (`schema.json`, `worlds/`) and the seeder that fills a server for UI work: `go run ./tools/mockdata serve` |
