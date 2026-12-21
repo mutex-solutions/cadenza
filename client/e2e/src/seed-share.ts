@@ -16,7 +16,7 @@ export interface SeededHost {
 /**
  * Seeds sharing: a second server on this computer as the
  * share host (a host key made there, added here), and a public copy of the
- * canvas u1 that is one version behind, so Share shows Update copy.
+ * canvas u1 that is one version behind, so Share shows Update to version.
  */
 export async function seedShareHost(owner: Owner, canvasId: string | undefined): Promise<SeededHost> {
   const server = await startShareHost();

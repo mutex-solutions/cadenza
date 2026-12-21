@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
-import { deviceSubtitle } from "@cadenza/app-state";
+import { byClientKind, deviceSubtitle } from "@cadenza/app-state";
 import type { SigninDevice } from "@cadenza/app-transport/api";
-import { Confirm, Dialog, ErrorText, Icon, useAction } from "@cadenza/ui-web";
+import { Confirm, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { ApproveDevice } from "./ApproveDevice.tsx";
-import { SecurityEntries } from "./SecurityEntries.tsx";
 
-/** How many signed-in devices show before "Show N more". */
+/** How many signed-in phones and browsers show before "Show N more". */
 const SHOWN = 6;
 
-/** Settings → Signed-in devices: sign-out, approving a new one by its code, and the security log. */
-export function DevicesPanel() {
+/**
+ * Settings → Clients on a source people sign in to: the phones and browsers signed in to your account, grouped, with
+ * sign-out and approving a new one by the code it shows.
+ */
+export function DevicesPanel({ say }: { say: (message: string) => void }) {
   const { client } = useServices();
   const [list, setList] = useState<SigninDevice[] | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const [done, setDone] = useState("");
-  const [log, setLog] = useState(false);
   const [all, setAll] = useState(false);
   const [approving, setApproving] = useState(false);
+  const [confirm, setConfirm] = useState(false);
   const load = useCallback(() => {
     setError(null);
     client.call("signin-devices").then(
@@ -31,43 +32,61 @@ export function DevicesPanel() {
   useEffect(load, [load]);
   const end = useAction(async (d: SigninDevice) => {
     await client.call("signin-device-end", { params: { id: d.id } });
-    setDone(`Signed out ${d.name}`);
+    say(`Signed out ${d.name}`);
     load();
   });
-  const [confirm, setConfirm] = useState(false);
   const endOthers = async () => {
     await client.call("signin-devices-end-others");
-    setDone("Signed out everywhere else");
+    say("Signed out everywhere else");
     load();
   };
   const others = (list ?? []).filter((d) => !d.current).length;
   // A device approved by code can't sign the others out: the server refuses it.
   const byCode = !!(list ?? []).find((d) => d.current)?.approved_by;
-  // This device first, then the most recent few; a long tail stays folded.
+  // This browser first, then the most recent few; a long tail stays folded.
   const sorted = [...(list ?? [])].sort((a, b) => Number(!!b.current) - Number(!!a.current));
-  const shown = all ? sorted : sorted.slice(0, SHOWN);
+  // The sign-in in use here is always this browser, whatever it was recorded as.
+  const groups = byClientKind((all ? sorted : sorted.slice(0, SHOWN)).map((d) => (d.current ? { ...d, kind: "browser" } : d)));
+  const row = (d: SigninDevice) => (
+    <li key={d.id} className="set-cell">
+      <span className="set-tx">
+        <span className="set-ink">{d.current ? "This browser" : d.name}</span>
+        <small>
+          {d.current && `${d.name} · `}
+          {deviceSubtitle(d, Date.now(), sorted)}
+        </small>
+      </span>
+      {!d.current && (
+        <button
+          type="button"
+          className="set-link bad"
+          disabled={end.busy}
+          onClick={() => void end.run(d)}
+          aria-label={`Sign out ${d.name}`}
+        >
+          Sign out
+        </button>
+      )}
+    </li>
+  );
   return (
-    <section className="set-section" aria-labelledby="devices-title">
-      <h2 id="devices-title" className="set-lbl">
-        Clients: phones and browsers signed in
-      </h2>
+    <div className="set-section">
       {error ? <ErrorText error={error} onRetry={load} /> : null}
-      <ul className="set-cells" aria-label="Phones and browsers signed in">
-        {shown.map((d) => (
-          <li key={d.id} className="set-cell">
+      {!error && list === null && <p className="set-hint">Loading…</p>}
+      <h3 className="set-lbl">Phones</h3>
+      <ul className="set-cells" aria-label="Phones">
+        {groups.phone.map(row)}
+        {list !== null && groups.phone.length === 0 && (
+          <li className="set-cell">
             <span className="set-tx">
-              <span className="set-ink">{d.name}</span>
-              <small>{deviceSubtitle(d, Date.now(), sorted)}</small>
+              <small>No phone yet</small>
             </span>
-            {d.current ? (
-              <small className="mono">this one</small>
-            ) : (
-              <button type="button" className="set-link bad" onClick={() => void end.run(d)} aria-label={`Sign out ${d.name}`}>
-                Sign out
-              </button>
-            )}
           </li>
-        ))}
+        )}
+      </ul>
+      <h3 className="set-lbl">Browsers</h3>
+      <ul className="set-cells" aria-label="Browsers">
+        {groups.browser.map(row)}
         {!all && sorted.length > SHOWN && (
           <li>
             <button type="button" className="set-cell set-more" onClick={() => setAll(true)}>
@@ -89,45 +108,23 @@ export function DevicesPanel() {
           </li>
         )}
       </ul>
-      {done && (
-        <p className="set-note" role="status">
-          {done}
-        </p>
-      )}
       <ErrorText error={end.error} />
+      <p className="set-note">Each one is signed in to your account. A new phone or browser shows a code: approve it here.</p>
       {confirm && (
         <Confirm danger title="Sign out everywhere else?" confirmLabel="Sign out" onConfirm={endOthers} onClose={() => setConfirm(false)}>
           Only this browser will stay signed in.
         </Confirm>
       )}
-      <ul className="set-cells set-after-note">
-        <li>
-          <button type="button" className="set-cell" onClick={() => setLog(true)}>
-            <span className="set-tx">
-              Security log
-              <small>Sign-ins, failures, invites and setting changes.</small>
-            </span>
-            <span className="set-chev" aria-hidden="true">
-              <Icon name="chev" size={18} />
-            </span>
-          </button>
-        </li>
-      </ul>
       {approving && (
         <ApproveDevice
           onClose={() => setApproving(false)}
           onDone={(message) => {
             setApproving(false);
-            setDone(message);
+            say(message);
             load();
           }}
         />
       )}
-      {log && (
-        <Dialog title="Security log" onClose={() => setLog(false)}>
-          <SecurityEntries />
-        </Dialog>
-      )}
-    </section>
+    </div>
   );
 }

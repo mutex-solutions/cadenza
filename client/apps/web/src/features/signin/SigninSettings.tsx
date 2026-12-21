@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import type { Me } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { AccountEmailPanel } from "./AccountEmailPanel.tsx";
-import { DevicesPanel } from "./DevicesPanel.tsx";
 import { PasskeysPanel } from "./PasskeysPanel.tsx";
+import { SecurityLog } from "./SecurityLog.tsx";
 
 /**
- * Your own sign-in on the Settings page. Adding a passkey shows only when passkeys are a way in here; the ones
- * you have stay manageable either way.
+ * Your own sign-in on the Settings page: email, passkeys and the security log (what is signed in is under Clients).
+ * Adding a passkey shows only when passkeys are a way in here; the ones you have stay manageable either way.
  */
 export function SigninSettings({ passkeys = true }: { passkeys?: boolean }) {
   const { client } = useServices();
@@ -19,7 +19,7 @@ export function SigninSettings({ passkeys = true }: { passkeys?: boolean }) {
     <>
       <AccountEmailPanel me={me} />
       <PasskeysPanel canAdd={passkeys} />
-      <DevicesPanel />
+      <SecurityLog />
     </>
   );
 }

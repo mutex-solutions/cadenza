@@ -12,7 +12,7 @@ import { SHARED_PATH } from "../sharing/routes.ts";
 import { useSources } from "../sources/useSources.ts";
 import { ThemeMenu } from "./ThemeMenu.tsx";
 
-/** The library ⋯ menu: Pair a machine, Settings, Admin, the sidebar, Theme and Keys. */
+/** The library ⋯ menu: Pair a CLI, Settings, Admin, the sidebar, Theme and Keys. */
 export function LibraryMenu() {
   const { client, sources, library } = useServices();
   const [theme, setTheme] = useState(false);

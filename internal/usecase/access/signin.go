@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 	"time"
 
@@ -86,6 +87,9 @@ func NewSignin(d SigninDeps) *Signin {
 type Client struct {
 	IP        string
 	UserAgent string
+	// DeviceName is what an app calls itself; a browser leaves it empty and
+	// is named from its User-Agent.
+	DeviceName string
 	// Binding is the browser's sign-in cookie: a step started in a browser
 	// finishes only in it.
 	Binding string
@@ -242,7 +246,7 @@ func (s *Signin) open(ctx context.Context, c Client, acct *Account, method strin
 	}
 	now := s.d.Clock.Now()
 	token := kernel.NewSecret(accessdomain.PrefixWebSession)
-	d := &accessdomain.Device{ID: kernel.NewID("d"), Account: acct.ID, Kind: accessdomain.DeviceBrowser, Name: accessdomain.DeviceName(c.UserAgent), Where: c.IP,
+	d := &accessdomain.Device{ID: kernel.NewID("d"), Account: acct.ID, Kind: accessdomain.DeviceBrowser, Name: c.deviceName(), Where: c.IP,
 		Method: method, TokenHash: kernel.HashSecret(token), CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(accessdomain.WebSessionTTL)}
 	if method == MethodSSO {
 		d.Idle = accessdomain.SSOIdle
@@ -335,11 +339,19 @@ func (s *Signin) fail(ctx context.Context, acct *Account, c Client, method strin
 		s.tries.fail(accountFailKey(acct.ID))
 	}
 	e := &SecurityEntry{ID: kernel.NewID("sl"), Account: acct.ID, At: s.d.Clock.Now(), Kind: LogSigninFailed,
-		Method: method, Device: accessdomain.DeviceName(c.UserAgent), Where: c.IP}
+		Method: method, Device: c.deviceName(), Where: c.IP}
 	if err := s.d.Store.AppendSecurity(ctx, e); err != nil {
 		return err
 	}
 	return cause
+}
+
+// deviceName is the name the signed-in device is listed by.
+func (c Client) deviceName() string {
+	if name := clip(strings.TrimSpace(c.DeviceName), 64); name != "" {
+		return name
+	}
+	return accessdomain.DeviceName(c.UserAgent)
 }
 
 // addressSlowed reports whether this account + address must wait before its

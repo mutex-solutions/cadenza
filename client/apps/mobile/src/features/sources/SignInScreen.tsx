@@ -352,7 +352,7 @@ async function passwordLogin(url: string, password: string): Promise<SourceToken
   const client = createClient({ baseUrl: url, token: () => null });
   const v = await client.call("version");
   if (v.setup_needed) throw new Error(`This server has no password yet. Open ${url} in a browser to set one, then sign in here.`);
-  const out = await client.call("login", { body: { password } });
+  const out = await client.call("login", { body: { password, device_name: deviceName() } });
   if (out.second_factor) throw new PasskeyNeeded(S.onboarding.passkeyToo);
   if (!out.token) throw new Error("The server didn't sign you in. Try again, or continue in the browser.");
   return { kind: "password", token: out.token };

@@ -180,7 +180,7 @@ func (c *Client) call(ctx context.Context, conn sharing.Conn, method, path strin
 	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
-		return kernel.Unavailable("can't reach the share host: %v", err).WithFix("check the host is up and its address in Settings → Sources")
+		return kernel.Unavailable("can't reach the share host: %v", err).WithFix("check the host is up and its address in Settings → Sharing")
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 300 {

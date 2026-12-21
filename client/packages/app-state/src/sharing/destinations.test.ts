@@ -67,6 +67,8 @@ describe("shareRows", () => {
       kind: "private",
       title: "Link on Home",
       address: "192.168.100.102:7380",
+      dest: "private",
+      start: true,
       line: "Only you can open it, signed in to Home. No copy is made.",
     });
   });
@@ -143,12 +145,28 @@ describe("shareRows", () => {
       line: "A copy lives on Cadenza Hosted (cadenza.mutex.solutions). Anyone with the link can read it.",
       status: "version 2 · 1 version behind",
       where: "on Cadenza Hosted",
-      removeAsk: "Remove the copy from Cadenza Hosted? The link stops working.",
+      removeAsk: "Remove the copy from Cadenza Hosted? The link stops working. People who already opened it may have kept what they saw.",
     });
   });
-  it("says a link is up to date, kept in sync and who sent it", () => {
+  it("says a link is up to date, kept up to date and who sent it", () => {
     const [, link] = shareRows(home, [host()], [copy({ version: 3, sync: "auto", sent_by: "Claude Code" })]);
-    expect(link).toMatchObject({ status: "version 3 · up to date · kept in sync · sent by Claude Code" });
+    expect(link).toMatchObject({ status: "version 3 · up to date · kept up to date · sent by Claude Code" });
+  });
+  it("starts on the first place a public link can be made until one was used on this device", () => {
+    const starts = (last?: string) =>
+      shareRows(home, [host(), acme], [], last).map((r) =>
+        r.kind === "connect" ? "" : `${r.start ? "start" : ""}${r.last ? " last" : ""}`,
+      );
+    expect(starts()).toEqual(["", "start", "", ""]);
+    expect(starts("cadenza.acme.com")).toEqual(["", "", "start last", ""]);
+    expect(starts("private")).toEqual(["start last", "", "", ""]);
+    // A place that is gone falls back to the first one.
+    expect(starts("cadenza.gone.test")).toEqual(["", "start", "", ""]);
+  });
+  it("starts on the link that exists where one was made last", () => {
+    const rows = shareRows(home, [host(), acme], [copy()], "cadenza.mutex.solutions");
+    expect(rows[1]).toMatchObject({ kind: "link", dest: "cadenza.mutex.solutions", start: true, last: true });
+    expect(rows.filter((r) => r.kind !== "connect" && r.start)).toHaveLength(1);
   });
   it("keeps a link on a source that no longer takes new ones", () => {
     const off = shareRows(home, [host({ publishes: false })], [copy()]);

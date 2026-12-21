@@ -21,11 +21,25 @@ function localRoutes(over: Routes = {}): Routes {
 }
 
 describe("Settings → Phones and browsers", () => {
-  it("in Public mode approves a new one by its code, with no list of trusted devices", async () => {
-    const { services, f } = makeServices(settingsRoutes({ "GET /api/v1/version": version("public") }));
+  it("in Public mode lists who is signed in and approves a new one by its code, with no list of trusted devices", async () => {
+    const signedIn = {
+      id: "d1",
+      name: "Chrome on macOS",
+      kind: "browser",
+      method: "passkey",
+      current: true,
+      created_at: 1,
+      last_used_at: 1,
+    };
+    const { services, f } = makeServices(
+      settingsRoutes({ "GET /api/v1/version": version("public"), "GET /api/v1/auth/devices": () => ({ body: { devices: [signedIn] } }) }),
+    );
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
-    const devices = await screen.findByRole("region", { name: "Phones and browsers" });
-    expect(within(devices).getByRole("button", { name: "Approve a phone or browser" })).toBeTruthy();
+    const devices = await screen.findByRole("region", { name: "Clients" });
+    expect(await within(devices).findByRole("button", { name: "Approve a phone or browser" })).toBeTruthy();
+    expect(await within(devices).findByText(/^Chrome on macOS · /)).toBeTruthy();
+    expect(within(devices).getByRole("list", { name: "Phones" })).toBeTruthy();
+    expect(within(devices).getByRole("heading", { name: "CLIs" })).toBeTruthy();
     expect(within(devices).queryByRole("button", { name: /Connect a phone or browser/ })).toBeNull();
     expect(f.of("GET", "/api/v1/trusted-devices")).toHaveLength(0);
   });
@@ -34,7 +48,7 @@ describe("Settings → Phones and browsers", () => {
     let removed = false;
     const { services } = makeServices(localRoutes({ "DELETE /api/v1/trusted-devices/td_1": () => ((removed = true), {}) }));
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
-    const devices = await screen.findByRole("region", { name: "Phones and browsers" });
+    const devices = await screen.findByRole("region", { name: "Clients" });
     expect(await within(devices).findByText("Galaxy Z Fold 8")).toBeTruthy();
     fireEvent.click(within(devices).getByRole("button", { name: "Remove Galaxy Z Fold 8" }));
     await waitFor(() => expect(removed).toBe(true));
@@ -50,7 +64,7 @@ describe("Settings → Phones and browsers", () => {
       }),
     );
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
-    const section = await screen.findByRole("region", { name: "Phones and browsers" });
+    const section = await screen.findByRole("region", { name: "Clients" });
     expect(await within(section).findByText("Devices down.")).toBeTruthy();
     fail = false;
     fireEvent.click(within(section).getByRole("button", { name: "Try again" }));
@@ -65,7 +79,7 @@ describe("Settings → Phones and browsers", () => {
       }),
     );
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
-    const section = await screen.findByRole("region", { name: "Phones and browsers" });
+    const section = await screen.findByRole("region", { name: "Clients" });
     const code = await within(section).findByText("KQ7-4XM");
     expect(code.className).toContain("set-req-code");
     expect(within(section).getByText(/wants to connect\./).className).toBe("set-wrap");
@@ -102,7 +116,7 @@ describe("Settings → Phones and browsers", () => {
   it("lists this browser, never No devices yet", async () => {
     const { services } = makeServices(localRoutes({ "GET /api/v1/trusted-devices": () => ({ body: { devices: [] } }) }));
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
-    const section = await screen.findByRole("region", { name: "Phones and browsers" });
+    const section = await screen.findByRole("region", { name: "Clients" });
     expect(await within(section).findByText("This browser")).toBeTruthy();
     expect(within(section).getByText("Signed in now")).toBeTruthy();
     expect(within(section).queryByText(/No devices yet/)).toBeNull();
@@ -111,7 +125,7 @@ describe("Settings → Phones and browsers", () => {
   it("keeps This browser, signed in with the password, once another device is approved", async () => {
     const { services } = makeServices(localRoutes());
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
-    const section = await screen.findByRole("region", { name: "Phones and browsers" });
+    const section = await screen.findByRole("region", { name: "Clients" });
     expect(await within(section).findByText(/^Galaxy Z Fold 8/)).toBeTruthy();
     expect(within(section).getByText("This browser")).toBeTruthy();
     expect(within(section).getByText("Signed in now")).toBeTruthy();
@@ -121,7 +135,7 @@ describe("Settings → Phones and browsers", () => {
     trustedDevicePref.set("td_1");
     const { services } = makeServices(localRoutes());
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
-    const section = await screen.findByRole("region", { name: "Phones and browsers" });
+    const section = await screen.findByRole("region", { name: "Clients" });
     expect(await within(section).findByText(/^Galaxy Z Fold 8 · Approved/)).toBeTruthy();
     expect(within(section).getAllByText("This browser")).toHaveLength(1);
     expect(within(section).queryByText("Signed in now")).toBeNull();

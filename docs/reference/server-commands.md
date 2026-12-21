@@ -34,6 +34,7 @@ How you update depends on how you installed it:
 |---|---|
 | `install-server.sh` | `cadenza-server upgrade`, or run `install-server.sh` again |
 | Homebrew | `brew upgrade cadenza-server && brew services restart cadenza-server` |
+| `install-docker.sh` | run `install-docker.sh` again: it keeps `.env` and the data and moves the image to the new release |
 | Docker Compose (`deploy/compose`) | set `CADENZA_VERSION=v0.3.0` in `.env` if it pins one, then `docker compose pull && docker compose up -d` |
 | `docker run` | `docker pull ghcr.io/mutex-solutions/cadenza:v0.3.0`, then remove the container and start it again from that image with the same options and volume |
 

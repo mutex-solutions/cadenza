@@ -196,7 +196,7 @@ func (s *Service) askTarget(ctx context.Context, r Repo, a Actor, g *gate, in As
 		if threadID == "" {
 			threadID = q.ThreadID
 		} else if threadID != q.ThreadID {
-			return "", nil, kernel.Invalid("question %s is in another thread", in.Replaces)
+			return "", nil, kernel.Invalid("question %s is in another artifact", in.Replaces)
 		}
 		replaced = q
 	}
@@ -208,7 +208,7 @@ func (s *Service) askTarget(ctx context.Context, r Repo, a Actor, g *gate, in As
 		if threadID == "" {
 			threadID = post.ThreadID
 		} else if threadID != post.ThreadID {
-			return "", nil, kernel.Invalid("post %s is in another thread", in.PostID)
+			return "", nil, kernel.Invalid("post %s is in another artifact", in.PostID)
 		}
 	}
 	return threadID, replaced, nil
@@ -240,8 +240,8 @@ func (s *Service) inThread(ctx context.Context, r Repo, a Actor, g *gate, n name
 		return err
 	}
 	if n.holderOnly && !t.owns(a) {
-		return kernel.Forbidden("%s %s is in a thread another session of yours holds", n.what, n.id).
-			WithFix("post or ask in thread %s first, which moves it to this session; then wait again", t.ID)
+		return kernel.Forbidden("%s %s is in an artifact another session of yours holds", n.what, n.id).
+			WithFix("post or ask in artifact %s first, which moves it to this session; then wait again", t.ID)
 	}
 	return nil
 }

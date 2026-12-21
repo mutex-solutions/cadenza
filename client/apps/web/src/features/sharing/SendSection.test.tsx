@@ -52,6 +52,6 @@ describe("SendSection", () => {
     expect(screen.getByText("Sent as a request · version 1")).toBeTruthy();
     expect(screen.queryByText(/declined/i)).toBeNull();
     expect(screen.getAllByRole("switch")).toHaveLength(2);
-    expect(screen.getByRole("switch", { name: "Keep the copy sent to @bao in sync" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Keep the copy sent to @bao up to date" })).toBeTruthy();
   });
 });

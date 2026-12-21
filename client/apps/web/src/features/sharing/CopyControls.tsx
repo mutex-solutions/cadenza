@@ -1,4 +1,4 @@
-/** What you can do to a copy you sent: keep it in sync, update it when it is behind, remove it. */
+/** What you can do to a copy you sent: keep it up to date, update it when it is behind, remove it. */
 import { useState } from "react";
 import type { CopyWords } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
@@ -11,10 +11,12 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
     await f();
     onChanged();
   });
-  // Turning sync on for a copy that is behind, and removing one, each ask first.
+  // Turning Keep up to date on for a copy that is behind, and removing one, each ask first.
   const [asking, setAsking] = useState<"sync" | "remove" | null>(null);
   const id = copy.id;
   const synced = copy.sync === "auto";
+  const newest = copy.version + copy.behind;
+  const remove = copy.audience === "public" ? "Remove link" : "Remove copy";
   const setSync = (sync: boolean) => void act.run(() => client.call("copy-sync", { params: { id }, body: { sync } }));
   const toggleSync = () => {
     if (!synced && copy.behind > 0) setAsking("sync");
@@ -29,17 +31,17 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
     <>
       <div className="share-sync">
         <span>
-          Keep in sync
+          Keep up to date
           <small>New versions go to the copy on their own.</small>
         </span>
-        <Switch on={synced} label={`Keep the copy ${words.where} in sync`} onToggle={toggleSync} disabled={act.busy} />
+        <Switch on={synced} label={`Keep the copy ${words.where} up to date`} onToggle={toggleSync} disabled={act.busy} />
       </div>
       {asking ? (
-        <div className="share-ask" role="group" aria-label={asking === "sync" ? "Keep in sync" : "Remove copy"}>
-          <p>{asking === "sync" ? `Keep in sync will update this copy to version ${copy.version + copy.behind}.` : words.removeAsk}</p>
+        <div className="share-ask" role="group" aria-label={asking === "sync" ? "Keep up to date" : remove}>
+          <p>{asking === "sync" ? `Keep up to date will update this copy to version ${newest}.` : words.removeAsk}</p>
           <div className="share-acts">
             <Button variant={asking === "sync" ? "link" : "link-danger"} disabled={act.busy} onClick={confirm}>
-              {asking === "sync" ? "Turn on" : "Remove copy"}
+              {asking === "sync" ? "Turn on" : remove}
             </Button>
             <Button variant="link" onClick={() => setAsking(null)}>
               Cancel
@@ -50,11 +52,11 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
         <div className="share-acts">
           {copy.behind > 0 && (
             <Button variant="link" disabled={act.busy} onClick={() => void act.run(() => client.call("copy-update", { params: { id } }))}>
-              Update copy
+              Update to version {newest}
             </Button>
           )}
           <Button variant="link-danger" disabled={act.busy} onClick={() => setAsking("remove")}>
-            Remove copy
+            {remove}
           </Button>
         </div>
       )}

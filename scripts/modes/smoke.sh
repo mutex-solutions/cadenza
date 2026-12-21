@@ -142,7 +142,7 @@ step_backup() {
 
 printf 'Smoke against the %s stack at %s\n' "$mode" "$url"
 check "server is healthy" curl -sf $curl_opts "$url/healthz"
-check "pair a machine (cadenza login, owner approves)" step_pair
+check "pair a CLI (cadenza login, owner approves)" step_pair
 check "post a filled template" step_post
 check "ask a question" step_ask
 check "owner answers, cadenza wait gets it" step_answer

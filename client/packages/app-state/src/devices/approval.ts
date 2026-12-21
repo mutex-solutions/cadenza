@@ -85,14 +85,14 @@ export async function cancelApproval(client: Client, req: Pick<DeviceRequestOutp
 export type ClientKind = "phone" | "browser";
 
 /**
- * Which group a phone or browser goes in: the kind it stated ("app" on a Public source is the phone app), else a
- * guess from its name for devices approved before kinds.
+ * Which group a phone or browser goes in. The phone app says so in its name: its password sign-in is a session like
+ * a browser's, and devices approved before kinds have no kind at all. Else the kind decides ("app" on a Public
+ * source is the phone app).
  * @internal Exported for its tests.
  */
 export function clientKind(d: { kind?: string; name: string }): ClientKind {
-  if (d.kind === "phone" || d.kind === "app") return "phone";
-  if (d.kind === "browser") return "browser";
-  return /\(Cadenza app\)$/.test(d.name) ? "phone" : "browser";
+  if (d.kind === "phone" || d.kind === "app" || /\(Cadenza app\)$/.test(d.name)) return "phone";
+  return "browser";
 }
 
 /** Splits phones from browsers, keeping their order. */

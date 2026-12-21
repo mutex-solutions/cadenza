@@ -63,6 +63,18 @@ export function defaultName(url: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
+/**
+ * The name a new source gets next to the ones already there: the default, or with its port (else its whole host)
+ * when another source already has that name, as two servers on one computer would.
+ */
+function newName(list: readonly Source[], url: string): string {
+  const name = defaultName(url);
+  if (!list.some((s) => s.name.trim().toLowerCase() === name.toLowerCase())) return name;
+  const id = sourceId(url);
+  const port = /:(\d+)$/.exec(id)?.[1];
+  return port ? `${name}:${port}` : id;
+}
+
 /** The result of adding a source. */
 export type AddSourceResult = { ok: true; list: Source[]; source: Source } | { ok: false; error: string };
 
@@ -73,7 +85,7 @@ export function addSource(list: Source[], url: string, now: number, name?: strin
   const stored = sourceUrl(check.url);
   const id = sourceId(stored);
   if (list.some((s) => s.id === id)) return { ok: false, error: "That source is already in your list." };
-  const source: Source = { id, name: name?.trim() || defaultName(stored), url: stored, addedAt: now };
+  const source: Source = { id, name: name?.trim() || newName(list, stored), url: stored, addedAt: now };
   return { ok: true, list: [...list, source], source };
 }
 

@@ -379,7 +379,7 @@ describe("SignInScreen: the next step", () => {
     mockFake.current = fakeClient({ ...PUBLIC_PASSWORD, login: { token: "sess" } });
     await fireEvent.press(screen.getByTestId("login"));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", { kind: "password", token: "sess" }, NOTHING));
-    expect(mockFake.current.call).toHaveBeenCalledWith("login", { body: { password: "hunter2" } });
+    expect(mockFake.current.call).toHaveBeenCalledWith("login", { body: { password: "hunter2", device_name: "Pixel 9 (Cadenza app)" } });
     expect(browser).not.toHaveBeenCalled();
   });
 

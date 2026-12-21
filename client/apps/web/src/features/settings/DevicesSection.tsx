@@ -35,7 +35,7 @@ export function DevicesSection({ say }: { say: Say }) {
   const listed = !!devices?.some((d) => d.id === mine);
   const groups = byClientKind(devices ?? []);
   return (
-    <section className="set-section" aria-label="Phones and browsers">
+    <div className="set-section">
       {error ? <ErrorText error={error} onRetry={load} /> : null}
       {!error && devices === null && <p className="set-hint">Loading…</p>}
       {requests.pending.length > 0 && (
@@ -90,7 +90,7 @@ export function DevicesSection({ say }: { say: Say }) {
           }}
         />
       )}
-    </section>
+    </div>
   );
 }
 

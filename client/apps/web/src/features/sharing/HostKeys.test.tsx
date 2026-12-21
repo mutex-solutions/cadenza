@@ -4,12 +4,12 @@ import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { HostKeys } from "./HostKeys.tsx";
 
 describe("HostKeys", () => {
-  it("lists the servers that publish here and disconnects one after asking", async () => {
+  it("lists the sources that publish here and disconnects one after asking", async () => {
     const { services, f } = makeServices({
       "GET /api/v1/host-keys": () => ({ body: { keys: [{ id: "hk1", label: "vm2", created_at: 0 }] } }),
       "DELETE /api/v1/host-keys/hk1": () => ({ body: {} }),
     });
-    renderWith(<HostKeys />, services);
+    renderWith(<HostKeys name="Cadenza Hosted" />, services);
     expect(((await screen.findByLabelText("Name of vm2")) as HTMLInputElement).value).toBe("vm2");
     expect(screen.queryByText(/Make a host key/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Disconnect vm2" }));
@@ -19,7 +19,7 @@ describe("HostKeys", () => {
     await waitFor(() => expect(f.of("DELETE", "/api/v1/host-keys/hk1")).toHaveLength(1));
   });
 
-  it("renames a server, and one that came with no name can be named", async () => {
+  it("renames a source, and one that came with no name can be named", async () => {
     const { services, f } = makeServices({
       "GET /api/v1/host-keys": () => ({
         body: {
@@ -31,7 +31,7 @@ describe("HostKeys", () => {
       }),
       "POST /api/v1/host-keys/hk1": () => ({ body: { id: "hk1", label: "Office server", created_at: 0 } }),
     });
-    renderWith(<HostKeys />, services);
+    renderWith(<HostKeys name="Cadenza Hosted" />, services);
     const name = (await screen.findByLabelText("Name of A Cadenza server")) as HTMLInputElement;
     fireEvent.change(name, { target: { value: "  Office server " } });
     fireEvent.blur(name);
@@ -43,12 +43,12 @@ describe("HostKeys", () => {
     fireEvent.blur(name);
     expect(f.of("POST", "/api/v1/host-keys/hk1")).toHaveLength(1);
     expect(screen.getByRole("alert").textContent).toMatch(/^Enter a name\. It is still called /);
-    expect((screen.getByLabelText("Name of this server") as HTMLInputElement).placeholder).toBe("Name this server");
+    expect((screen.getByLabelText("Name of this source") as HTMLInputElement).placeholder).toBe("Name this source");
   });
 
-  it("shows nothing when no server publishes here", async () => {
+  it("shows nothing when no source publishes here", async () => {
     const { services } = makeServices({ "GET /api/v1/host-keys": () => ({ body: { keys: [] } }) });
-    const { container } = renderWith(<HostKeys />, services);
+    const { container } = renderWith(<HostKeys name="Cadenza Hosted" />, services);
     await waitFor(() => expect(container.textContent).toBe(""));
   });
 });

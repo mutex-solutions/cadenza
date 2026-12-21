@@ -57,6 +57,18 @@ describe("roundTabs and metaLine", () => {
       { value: "p2", label: "Version 2" },
     ]);
   });
+  it("titles a version that has a title of its own or a summary", () => {
+    const titled = [
+      { id: "p1", title: "Checkout" },
+      { id: "p2", title: "Layout options" },
+      { id: "p3", title: "Checkout", summary: "Renamed the field." },
+    ];
+    expect(roundTabs(titled, [], "Checkout").map((x) => x.label)).toEqual([
+      "Version 1",
+      "Version 2 · Layout options",
+      "Version 3 · Renamed the field",
+    ]);
+  });
   it("says which round of how many, and when", () => {
     expect(metaLine(t, posts, "p2", "4m")).toBe("version 2 of 2 · 4m ago");
     expect(metaLine(t, posts, "p1", "now")).toBe("version 1 of 2 · just now");

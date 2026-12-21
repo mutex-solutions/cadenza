@@ -149,6 +149,16 @@ func checkAccountsAndDevices(ctx context.Context, t *testing.T, owner *api, w *W
 	if len(devices.Devices) != len(w.Devices) {
 		t.Errorf("%d devices, want %d", len(devices.Devices), len(w.Devices))
 	}
+	var signedIn spec.SigninDeviceList
+	must(t, owner.do(ctx, request{"GET", "/auth/devices", nil}, &signedIn))
+	for _, d := range signedIn.Devices {
+		if d.Name != "Firefox on Linux" {
+			t.Errorf("a sign-in is listed as %q, want the browser's name", d.Name)
+		}
+	}
+	if len(signedIn.Devices) == 0 {
+		t.Error("no sign-in is listed")
+	}
 }
 
 func must(t *testing.T, err error) {

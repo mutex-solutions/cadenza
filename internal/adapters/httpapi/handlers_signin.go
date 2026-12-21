@@ -218,8 +218,10 @@ func (a *API) newOwnerTerms(ctx context.Context) func(g access.Grant, err error)
 }
 
 // login signs in with the password kept from v0.1.
-func (a *API) login(w http.ResponseWriter, r *http.Request, password string) error {
-	g, out, err := a.d.Signin.PasswordLogin(r.Context(), a.client(w, r, false), password)
+func (a *API) login(w http.ResponseWriter, r *http.Request, in spec.LoginInput) error {
+	c := a.client(w, r, false)
+	c.DeviceName = in.DeviceName
+	g, out, err := a.d.Signin.PasswordLogin(r.Context(), c, in.Password)
 	if err != nil || g.Token == "" {
 		return respond(w)(specmap.SigninOutputToSpec(out), err)
 	}

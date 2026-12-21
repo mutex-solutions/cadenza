@@ -1,4 +1,4 @@
-/** One server that publishes here: its name, which you can change, and Disconnect after asking. */
+/** One source that publishes here: its name, which you can change, and Disconnect after asking. */
 import { useState } from "react";
 import type { HostKey } from "@cadenza/app-transport/api";
 import { Confirm } from "@cadenza/ui-web";
@@ -13,20 +13,20 @@ export function HostKeyRow({ hostKey: k, onChanged }: { hostKey: HostKey; onChan
       <span className="set-tx">
         <NameField
           value={k.label}
-          label={`Name of ${k.label || "this server"}`}
-          placeholder="Name this server"
+          label={`Name of ${k.label || "this source"}`}
+          placeholder="Name this source"
           save={async (label) => {
             await client.call("host-key-set", { params: { id: k.id }, body: { label } });
             onChanged();
           }}
         />
       </span>
-      <button type="button" className="set-link bad" aria-label={`Disconnect ${k.label || "this server"}`} onClick={() => setAsking(true)}>
+      <button type="button" className="set-link bad" aria-label={`Disconnect ${k.label || "this source"}`} onClick={() => setAsking(true)}>
         Disconnect
       </button>
       {asking && (
         <Confirm
-          title={`Disconnect ${k.label || "this server"}?`}
+          title={`Disconnect ${k.label || "this source"}?`}
           confirmLabel="Disconnect"
           danger
           onConfirm={async () => {

@@ -86,7 +86,7 @@ func TestPublishFreezesChosenVersion(t *testing.T) {
 	}
 }
 
-// Keep in sync on an older version is refused: the next sync would replace
+// Keep up to date on an older version is refused: the next sync would replace
 // it with the latest.
 func TestOlderVersionCannotKeepInSync(t *testing.T) {
 	f := setup(t)
@@ -100,19 +100,19 @@ func TestOlderVersionCannotKeepInSync(t *testing.T) {
 	svc := testService(f, f.Store.Sharing(), remote)
 	_, err = svc.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID, Version: 1, Sync: true})
 	if !kernel.Is(err, kernel.KindInvalid) {
-		t.Fatalf("older version with Keep in sync: %v", err)
+		t.Fatalf("older version with Keep up to date: %v", err)
 	}
 	if len(remote.created) != 0 {
 		t.Fatalf("a refused sync still published %d copies", len(remote.created))
 	}
 	_, err = svc.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@bao", HostID: h.ID, Version: 1, Sync: true})
 	if !kernel.Is(err, kernel.KindInvalid) {
-		t.Fatalf("older send with Keep in sync: %v", err)
+		t.Fatalf("older send with Keep up to date: %v", err)
 	}
 	sent, err := svc.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID, Version: 2, Sync: true})
 	must(t, err)
 	if sent.Version != 2 || sent.Sync != sharingdomain.SyncAuto {
-		t.Fatalf("latest version with Keep in sync: %+v", sent)
+		t.Fatalf("latest version with Keep up to date: %+v", sent)
 	}
 }
 
@@ -205,7 +205,7 @@ func TestLatestVersionFailureDoesNotCreateCopy(t *testing.T) {
 	}
 }
 
-// Turning on Keep in sync for a behind copy updates it to the latest first,
+// Turning on Keep up to date for a behind copy updates it to the latest first,
 // so the next sync cannot silently replace a chosen older round.
 func TestSetSyncUpdatesBehindCopy(t *testing.T) {
 	f := setup(t)

@@ -1,6 +1,6 @@
 /**
- * Settings → Sharing: connect this server to a Public source by code. The source's owner confirms the same code
- * there, and this server then publishes copies to that account.
+ * Settings → Sharing: connect this source to a Public source by code. That source's owner confirms the same code
+ * there, and this one then publishes copies to that account.
  */
 import { useEffect, useState } from "react";
 import { isHostedAddress } from "@cadenza/app-state";
@@ -12,11 +12,14 @@ import "./sharing.css";
 
 export function ConnectSourceForm({
   onConnected,
+  here = "this source",
   hosted = true,
   origin = location.origin,
   pollMs = 2000,
 }: {
   onConnected: () => void;
+  /** The source being connected, by its name. */
+  here?: string;
   hosted?: boolean;
   /** This server's address: Cadenza Hosted never offers to connect to itself. */
   origin?: string;
@@ -42,7 +45,7 @@ export function ConnectSourceForm({
   if (conn) {
     return (
       <li className="set-cell set-connect" aria-live="polite">
-        <ConnectionSteps conn={conn} hosted={toHosted} error={pollError} onCheck={checkAgain} onReset={startOver} />
+        <ConnectionSteps conn={conn} here={here} hosted={toHosted} error={pollError} onCheck={checkAgain} onReset={startOver} />
       </li>
     );
   }
@@ -66,7 +69,7 @@ export function ConnectSourceForm({
             <Icon name="plus" size={18} />
             <span className="set-tx">
               Connect Cadenza Hosted
-              <span className="set-sub">Publish public links from this server through cadenza.mutex.solutions</span>
+              <span className="set-sub">Publish public links from {here} through cadenza.mutex.solutions</span>
             </span>
           </button>
         </li>

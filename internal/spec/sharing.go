@@ -181,7 +181,7 @@ type SendInput struct {
 	Version int    `json:"version,omitempty"`
 }
 
-// CopySyncInput turns Keep in sync on or off.
+// CopySyncInput turns Keep up to date on or off.
 type CopySyncInput struct {
 	Sync bool `json:"sync"`
 }

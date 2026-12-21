@@ -10,7 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
-// pairingRoutes pair a machine and mint session keys.
+// pairingRoutes pair a CLI and mint session keys.
 func (a *API) pairingRoutes() map[string]handler {
 	return map[string]handler{
 		"pair-start": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {

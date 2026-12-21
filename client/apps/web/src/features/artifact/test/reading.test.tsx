@@ -70,12 +70,12 @@ describe("reading an artifact", () => {
     const p1 = v.posts[0]!;
     openArtifact({ ...v, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] });
     const tabs = await screen.findByRole("tablist", { name: "Versions" });
-    expect(within(tabs).getByRole("tab", { name: "Version 2" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(tabs).getByRole("tab", { name: "Version 2 · Second" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("viewer with 0 attachment(s)")).toBeTruthy();
     key("[");
-    expect(within(tabs).getByRole("tab", { name: "Version 1" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(tabs).getByRole("tab", { name: "Version 1 · Checkout redesign" }).getAttribute("aria-selected")).toBe("true");
     key("]");
-    expect(within(tabs).getByRole("tab", { name: "Version 2" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(tabs).getByRole("tab", { name: "Version 2 · Second" }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("numbers only work versions, and names a decision's tab by its question", async () => {
@@ -94,7 +94,23 @@ describe("reading an artifact", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((t) => t.textContent),
-    ).toEqual(["Version 1", "? Purple sign?", "Version 2"]);
+    ).toEqual(["Version 1 · Checkout redesign", "? Purple sign?", "Version 2 · Third"]);
+    // The work after the decision is version 2 above its body too; the decision has no number.
+    expect(document.querySelector(".post .round")?.textContent).toMatch(/^Version 2 · /);
+    key("[");
+    expect(document.querySelector(".post .round")?.textContent).not.toMatch(/Version/);
+  });
+
+  it("titles a version tab by the agent's summary, the post's or its template's, when its title is the artifact's own", async () => {
+    const v = threadView("t1");
+    const p1 = { ...v.posts[0]!, title: v.thread.title };
+    openArtifact({ ...v, posts: [p1, { ...p1, id: "p_2", seq: 2, summary: "The promo field moved.\n\nMore below.", attachments: [] }] });
+    const tabs = await screen.findByRole("tablist", { name: "Versions" });
+    expect(
+      within(tabs)
+        .getAllByRole("tab")
+        .map((t) => t.textContent),
+    ).toEqual(["Version 1 · x", "Version 2 · The promo field moved"]);
   });
 
   it("keeps the chosen round's tab in view when many rounds scroll sideways", async () => {
@@ -156,7 +172,7 @@ describe("reading an artifact", () => {
     key("s");
     const dialog = await screen.findByRole("dialog", { name: /^Share/ });
     expect(within(dialog).getByText("Sharing version 1 of 2")).toBeTruthy();
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Create a public link on Mutex" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Create link on Mutex" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/copies")[0]?.body).toEqual({ host_id: "h1", sync: false, version: 1 }));
   });
 

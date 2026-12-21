@@ -133,7 +133,7 @@ func TestCloudAgentFlow(t *testing.T) {
 	if out, isErr = call(t, cs, "templates", map[string]any{"name": "ui-change"}); isErr || !strings.Contains(out, "guide") {
 		t.Fatalf("templates: %s", out)
 	}
-	if out, isErr = call(t, cs, "threads", map[string]any{}); isErr || !strings.Contains(out, "Report") {
+	if out, isErr = call(t, cs, "artifacts", map[string]any{}); isErr || !strings.Contains(out, "Report") {
 		t.Fatalf("threads: %s", out)
 	}
 	if out, isErr = call(t, cs, "add-template", map[string]any{"definition": map[string]any{"name": "x"}}); !isErr {

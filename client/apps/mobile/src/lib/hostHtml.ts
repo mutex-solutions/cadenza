@@ -150,7 +150,7 @@ const BRIDGE = `
       if (!V) {
         var p = document.createElement("p");
         p.className = "cz-host-error";
-        p.textContent = "Couldn't load the viewer from the server. Check your connection and open the thread again.";
+        p.textContent = "Couldn't load the viewer from the server. Check your connection and open the artifact again.";
         root.appendChild(p);
         send({ type: "error", message: "viewer not loaded" });
         return;

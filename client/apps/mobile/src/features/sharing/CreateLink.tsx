@@ -1,4 +1,4 @@
-/** A place a public link can live: named with its address, with Create public link. */
+/** A place a public link can live: named with its address, with Create link. */
 import { StyleSheet, View } from "react-native";
 import { newCopySync, type ShareRow } from "@cadenza/app-state";
 import { useApp } from "../../context";
@@ -19,14 +19,14 @@ export function CreateLink({ id, row, onDone }: { id: string; row: Extract<Share
       await client.call("copy-publish", { params: { id }, body: { host_id: hostId, sync: newCopySync(syncNew) } });
     });
   return (
-    <ShareDest icon="globe" title={row.title} address={row.address} line={row.line}>
+    <ShareDest icon="globe" title={row.title} address={row.address} line={row.line} last={row.last}>
       <View style={styles.acts}>
         <Button
-          title="Create public link"
-          kind="primary"
+          title="Create link"
+          kind={row.start ? "primary" : "secondary"}
           size="small"
           busy={act.busy}
-          accessibilityLabel={`Create a public link on ${row.name}`}
+          accessibilityLabel={`Create link on ${row.name}`}
           onPress={() => void create()}
           testID={`share-create-${row.hostId || "here"}`}
         />

@@ -69,7 +69,7 @@ export function ArtifactScreen(props: {
   const cards = view ? artifactCards(view, shown?.id) : null;
   const open = cards ? [...cards.reviews, ...cards.questions] : [];
   const elsewhere = cards?.elsewhere ?? [];
-  const tabs = roundTabs(all, view?.questions);
+  const tabs = roundTabs(all, view?.questions, t?.title);
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <ArtifactBar

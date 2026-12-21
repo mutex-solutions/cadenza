@@ -28,7 +28,7 @@ func (s *Service) Publish(ctx context.Context, owner kernel.OwnerID, artifactID 
 	return s.publish(ctx, h, outgoing{owner: owner, artifactID: artifactID, snap: snap, sync: in.Sync})
 }
 
-// checkSyncVersion refuses Keep in sync on an older version: a sync would
+// checkSyncVersion refuses Keep up to date on an older version: a sync would
 // immediately replace the chosen version with the latest.
 func (s *Service) checkSyncVersion(ctx context.Context, owner kernel.OwnerID, artifactID string, version int, sync bool) error {
 	if !sync || version == 0 {
@@ -39,8 +39,8 @@ func (s *Service) checkSyncVersion(ctx context.Context, owner kernel.OwnerID, ar
 		return err
 	}
 	if version < latest {
-		return kernel.Invalid("cannot keep version %d in sync: version %d is the latest", version, latest).
-			WithFix("turn off Keep in sync, or share the latest version")
+		return kernel.Invalid("cannot keep version %d up to date: version %d is the latest", version, latest).
+			WithFix("turn off Keep up to date, or share the latest version")
 	}
 	return nil
 }
@@ -69,8 +69,8 @@ func original(owner kernel.OwnerID, artifactID string, snap library.Snapshot) sh
 func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing) (SentCopy, error) {
 	owner, artifactID, snap, sync, sentBy := o.owner, o.artifactID, o.snap, o.sync, o.sentBy
 	if !h.Publishes {
-		return SentCopy{}, kernel.Forbidden("this server doesn't publish to %s", h.Name).
-			WithFix("turn on \"publishes copies here\" in Settings → Sources → %s", h.Name)
+		return SentCopy{}, kernel.Forbidden("publishing to %s is turned off", h.Name).
+			WithFix("turn it on in Settings → Sharing → %s", h.Name)
 	}
 	if err := s.checkHosted(h.URL); err != nil {
 		return SentCopy{}, err

@@ -35,7 +35,7 @@ func TestPerformanceBudgets(t *testing.T) {
 	}
 
 	s.mustCadenza("login", s.url)
-	s.mustCadenza("threads") // mints this agent session's key
+	s.mustCadenza("artifacts") // mints this agent session's key
 	key := sessionKey(t, s)
 
 	// A realistic inbox: 300 threads, one of them long (60 posts, questions, replies).

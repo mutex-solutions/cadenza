@@ -11,7 +11,9 @@ import { usePhotoReply } from "./usePhotoReply";
 
 export interface ReplyFormProps {
   /** The post the note is about, fixed when the panel opened. */
-  post: { id: string; seq: number; title: string };
+  post: { id: string; title: string };
+  /** Which version of the work the post is; a question has no number. */
+  version?: number;
   /** True when a newer round arrived after the panel opened. */
   stale?: boolean;
   onSent: () => void;
@@ -33,7 +35,7 @@ export function ReplyForm(props: ReplyFormProps) {
   return (
     <View style={[styles.card, { borderColor: colors.line }]}>
       <Text style={{ color: colors.text, fontWeight: "600" }}>
-        About version {props.post.seq}: {props.post.title || "Untitled"}
+        {props.version ? `About version ${props.version}` : "About"}: {props.post.title || "Untitled"}
       </Text>
       {props.stale ? <Message kind="error">{S.artifact.staleNote}</Message> : null}
       <TextInput

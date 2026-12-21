@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// maxAgentThreads is how many threads `cadenza threads` lists.
+// maxAgentThreads is how many `cadenza artifacts` lists.
 const maxAgentThreads = 100
 
 // AgentReply lets the agent answer one of the owner's comments.
@@ -79,7 +79,7 @@ func (s *Service) doneThread(ctx context.Context, r Repo, a Actor, g *gate, thre
 	if threadID == "" || threadID == LatestThread {
 		t, err := r.LatestOpenThread(ctx, a.Owner, a.SessionID)
 		if kernel.Is(err, kernel.KindNotFound) {
-			return nil, kernel.NotFound("this session has no open thread").WithFix("pass --thread <id>; see `cadenza threads`")
+			return nil, kernel.NotFound("this session has no open artifact").WithFix("pass the artifact's id; see `cadenza artifacts`")
 		}
 		return t, err
 	}

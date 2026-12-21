@@ -23,7 +23,7 @@ func CLIReference() string {
 			b.WriteString(commandSection(c))
 		}
 	}
-	b.WriteString("\n## Commands you run\n\nYou run these to pair a machine, install the guide and keep the CLI current.\n")
+	b.WriteString("\n## Commands you run\n\nYou run these to pair a CLI, install the guide and keep the CLI current.\n")
 	for _, c := range spec.Commands {
 		if !c.Agent {
 			b.WriteString(commandSection(c))

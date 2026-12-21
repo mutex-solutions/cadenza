@@ -82,7 +82,7 @@ func (t *Thread) ContinuableBy(a Actor, h Holder, now time.Time) bool {
 // and reopens a ready or approved thread.
 func (t *Thread) AddPost(now time.Time) (int, error) {
 	if !t.Open() {
-		return 0, kernel.Conflict("thread %s is archived", t.ID).WithFix("start a new thread with --new")
+		return 0, kernel.Conflict("artifact %s is archived", t.ID).WithFix("post without --artifact, which starts a new artifact")
 	}
 	seq := t.NextSeq
 	t.NextSeq++
@@ -117,7 +117,7 @@ func (t *Thread) Adopt(a Actor) bool {
 // MarkReady is the agent saying the work is finished.
 func (t *Thread) MarkReady(now time.Time) error {
 	if !t.Open() {
-		return kernel.Conflict("thread %s is archived", t.ID)
+		return kernel.Conflict("artifact %s is archived", t.ID)
 	}
 	t.Status = librarydomain.ThreadReady
 	t.UpdatedAt = now
@@ -140,7 +140,7 @@ func (t *Thread) UndoVerdict(now time.Time) bool {
 // ApplyVerdict applies the owner's approve or request-changes.
 func (t *Thread) ApplyVerdict(verdict string, now time.Time) error {
 	if !t.Open() {
-		return kernel.Conflict("thread %s is archived", t.ID).WithFix("reopen it first")
+		return kernel.Conflict("artifact %s is archived", t.ID).WithFix("reopen it first")
 	}
 	switch verdict {
 	case librarydomain.VerdictApprove:

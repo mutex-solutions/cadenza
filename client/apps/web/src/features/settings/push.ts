@@ -45,7 +45,7 @@ export function deviceName(ua: string = navigator.userAgent): string {
     : /iPhone|iPad|iPod/.test(ua)
       ? "iPhone"
       : /Mac OS X/.test(ua)
-        ? "Mac"
+        ? "macOS"
         : /Windows/.test(ua)
           ? "Windows"
           : /Linux/.test(ua)

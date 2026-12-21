@@ -42,7 +42,7 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 		}
 		switch {
 		case rep.Kind == librarydomain.ReplyVerdict:
-			return kernel.Conflict("a verdict can't be taken back").WithFix("set the thread's status instead")
+			return kernel.Conflict("a verdict can't be taken back").WithFix("set the artifact's status instead")
 		case rep.DeliveredAt != nil:
 			return pickedUp()
 		}
@@ -147,7 +147,7 @@ func (s *Service) checkLatestPost(ctx context.Context, r Repo, owner kernel.Owne
 		return err
 	}
 	if p.ThreadID != t.ID {
-		return kernel.Invalid("post %s is not in thread %s", postID, t.ID)
+		return kernel.Invalid("post %s is not in artifact %s", postID, t.ID)
 	}
 	if p.Seq != t.NextSeq-1 {
 		return kernel.Conflict("%s", rule.stale).WithFix("%s", rule.fix)
