@@ -42,6 +42,14 @@ const DIALOG_FOR_ACTION: Record<ArtifactAction, DialogName> = {
   delete: "delete",
 };
 
+/** Takes the action a link asked for out of the address, so a reload doesn't ask again. */
+function forgetAction(search: string) {
+  const rest = new URLSearchParams(search);
+  rest.delete("do");
+  const qs = rest.toString();
+  navigate(location.pathname + (qs ? `?${qs}` : ""), { replace: true });
+}
+
 /** Reading one artifact: header, title, who can read it, the agent's cards, then the body. */
 export default function ArtifactPage({ id }: { id: string }) {
   const { client, library, toaster, source } = useServices();
@@ -146,10 +154,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     if (!view || !t) return;
     const action = requestedAction(search);
     if (!action) return;
-    const rest = new URLSearchParams(search);
-    rest.delete("do");
-    const qs = rest.toString();
-    navigate(location.pathname + (qs ? `?${qs}` : ""), { replace: true });
+    forgetAction(search);
     // A library row can ask for Share before it knows the artifact only holds a question.
     if (action === "share" && nothingToShare) show("Nothing to share yet");
     else setDialog(DIALOG_FOR_ACTION[action]);

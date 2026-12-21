@@ -24,7 +24,7 @@ export function ConnectAddressForm({
         label="Address of the source"
         type="url"
         placeholder="https://cadenza.example.com"
-        hint="The address you open it at in a browser. It must be a Public server."
+        hint="The address you open it at in a browser. It must be a Public source."
         value={url}
         onChange={(e) => setUrl(e.target.value)}
         // eslint-disable-next-line jsx-a11y/no-autofocus -- opened on purpose: typing starts here
