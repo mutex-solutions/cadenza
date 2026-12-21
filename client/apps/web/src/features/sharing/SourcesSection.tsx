@@ -53,7 +53,7 @@ export function SourcesSection({
           {hosts?.map((h) => (
             <HostRow key={h.id} host={h} here={name} onChanged={load} />
           ))}
-          <ConnectSourceForm onConnected={load} hosted={hosted} />
+          <ConnectSourceForm onConnected={load} here={name} hosted={hosted} />
         </ul>
         <h3 className="set-lbl">Public copies</h3>
         <div className="set-cells">
@@ -70,7 +70,7 @@ export function SourcesSection({
         </p>
         <ErrorText error={error} onRetry={load} />
       </section>
-      {publicMode && <HostKeys />}
+      {publicMode && <HostKeys name={name} />}
     </>
   );
 }

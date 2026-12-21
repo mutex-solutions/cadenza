@@ -1,5 +1,5 @@
 /**
- * Connecting this server to a Public source by code, never a pasted key: it starts the connection, then asks the
+ * Connecting this source to a Public source by code, never a pasted key: it starts the connection, then asks the
  * source until its owner confirms the same code there. A failed check is tried again, waiting longer each time, so
  * one lost answer never strands a code that was already confirmed.
  */

@@ -25,6 +25,37 @@ function short(text: string, max = SHORT): string {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
+/** A version's title cut to fit, at the end of a word when one ends in its second half. */
+function shortTitle(text: string): string {
+  const t = text.trim().replace(/\s+/g, " ");
+  if (t.length <= TITLE) return t;
+  const cut = t.slice(0, TITLE - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(/\s/.test(t.charAt(TITLE - 1)) || space < TITLE / 2 ? cut : cut.slice(0, space)).replace(/[\s,;:.–—-]+$/, "")}…`;
+}
+
+/** The Markdown a filled template opens with: its first text or callout (the summary, verdict or headline). */
+function templateLead(data: unknown): string {
+  const slots = (data as { slots?: unknown } | null | undefined)?.slots;
+  for (const slot of Array.isArray(slots) ? (slots as { block?: unknown; value?: unknown }[]) : []) {
+    if (slot?.block !== "text" && slot?.block !== "callout") continue;
+    const value = slot.value as { md?: unknown; text?: { md?: unknown } } | null | undefined;
+    const md = slot.block === "text" ? value?.md : value?.text?.md;
+    if (typeof md === "string" && md.trim()) return md;
+  }
+  return "";
+}
+
+/** What the agent said about a version: the post's summary, else what its template opens with. */
+function summaryOf(p: VersionPost): string {
+  if (p.summary?.trim()) return p.summary;
+  for (const a of p.attachments ?? []) {
+    const lead = templateLead(a.data);
+    if (lead) return lead;
+  }
+  return "";
+}
+
 /** The first line of the agent's summary as plain words: Markdown marks and the closing full stop go. */
 function firstLine(summary: string): string {
   const line = summary.split("\n").find((l) => /[\p{L}\p{N}]/u.test(l)) ?? "";
@@ -47,8 +78,8 @@ function ownTitle(p: VersionPost): string {
  */
 function versionTitle(p: VersionPost, taken: ReadonlySet<string>): string {
   const own = ownTitle(p);
-  if (own && !taken.has(own.toLowerCase())) return short(own, TITLE);
-  return short(firstLine(p.summary ?? ""), TITLE);
+  if (own && !taken.has(own.toLowerCase())) return shortTitle(own);
+  return shortTitle(firstLine(summaryOf(p)));
 }
 
 /**

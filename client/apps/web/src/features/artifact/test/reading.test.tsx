@@ -101,7 +101,7 @@ describe("reading an artifact", () => {
     expect(document.querySelector(".post .round")?.textContent).not.toMatch(/Version/);
   });
 
-  it("titles a version tab by the agent's summary when its title is the artifact's own", async () => {
+  it("titles a version tab by the agent's summary, the post's or its template's, when its title is the artifact's own", async () => {
     const v = threadView("t1");
     const p1 = { ...v.posts[0]!, title: v.thread.title };
     openArtifact({ ...v, posts: [p1, { ...p1, id: "p_2", seq: 2, summary: "The promo field moved.\n\nMore below.", attachments: [] }] });
@@ -110,7 +110,7 @@ describe("reading an artifact", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((t) => t.textContent),
-    ).toEqual(["Version 1", "Version 2 · The promo field moved"]);
+    ).toEqual(["Version 1 · x", "Version 2 · The promo field moved"]);
   });
 
   it("keeps the chosen round's tab in view when many rounds scroll sideways", async () => {

@@ -177,7 +177,7 @@ export function PublicCopiesSection({
         onCancel={() => setRemoving(null)}
       />
       <Sheet visible={adding} title="Connect a source" onClose={() => setAdding(false)} testID="add-host-sheet">
-        <Note>A Public Cadenza server, like your company&apos;s. You&apos;ll confirm a code on it; there&apos;s no key to copy.</Note>
+        <Note>A Public source, like your company&apos;s. You&apos;ll confirm a code on it; there&apos;s no key to copy.</Note>
         <ConnectAddress busy={starting} error={connectError} onStart={(to) => void start(to).then((ok) => ok && setAdding(false))} />
       </Sheet>
       <Sheet visible={!!conn} title="Confirm on the source" onClose={reset} testID="connect-sheet">

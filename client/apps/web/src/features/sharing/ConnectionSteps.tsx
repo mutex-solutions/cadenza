@@ -4,12 +4,15 @@ import { Button, ErrorText } from "@cadenza/ui-web";
 
 export function ConnectionSteps({
   conn,
+  here = "this source",
   hosted,
   error,
   onCheck,
   onReset,
 }: {
   conn: ConnectionStart;
+  /** The source being connected, by its name. */
+  here?: string;
   hosted?: boolean;
   error: unknown;
   onCheck?: () => void;
@@ -35,7 +38,9 @@ export function ConnectionSteps({
       )}
       {conn.status === "connected" && (
         <div className="set-connect-body">
-          <p>Connected. Public links from this server can now go to {there}.</p>
+          <p>
+            Connected. Public links from {here} can now go to {there}.
+          </p>
           <Button onClick={onReset}>Done</Button>
         </div>
       )}

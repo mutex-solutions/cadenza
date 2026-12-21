@@ -27,12 +27,60 @@ describe("versionTabs", () => {
     expect(tabs.map((t) => t.label)).toEqual([
       "Version 1",
       "Version 2 · Layout options",
-      "Version 3 · The promo field now sits unde…",
+      "Version 3 · The promo field now sits…",
       "Version 4 · **not** Markdown",
       "Version 5 · Renamed the Coupon label",
       "Version 6",
     ]);
     expect(tabs.map((t) => t.n)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it("falls back to what the version's template opens with: its summary, verdict or headline", () => {
+    const filled = (id: string, ...slots: unknown[]) => ({
+      id,
+      title: "Checkout",
+      attachments: [{ index: 0, template: "ui-change", data: { template: "ui-change", slots } }],
+    });
+    const text = (md: string, name = "summary") => ({ name, block: "text", label: "Summary", value: { md, html: `<p>${md}</p>` } });
+    const tabs = versionTabs(
+      [
+        filled(
+          "a",
+          { name: "after", block: "image", value: { file: {} } },
+          text("The label still says **Coupon**; I kept the old copy for now."),
+        ),
+        { ...filled("b", text("From the template")), summary: "From the post." },
+        filled("c", {
+          name: "verdict",
+          block: "callout",
+          value: { tone: "danger", text: { md: "**2 of 214 failed.** Both are in checkout." } },
+        }),
+        filled(
+          "d",
+          { name: "summary", block: "text", value: { md: 3 } },
+          { name: "steps", block: "list", value: [{ md: "Moved the field" }] },
+        ),
+        {
+          id: "e",
+          title: "Checkout",
+          attachments: [
+            { index: 0, data: null },
+            { index: 1, file: { sha256: "ab", size: 1, type: "image/png", name: "a.png" } },
+          ],
+        },
+        work("f", "Supercalifragilisticexpialidocious and more"),
+      ],
+      [],
+      "Checkout",
+    );
+    expect(tabs.map((t) => t.label)).toEqual([
+      "Version 1 · The label still says Coupon…",
+      "Version 2 · From the post",
+      "Version 3 · 2 of 214 failed. Both are in…",
+      "Version 4",
+      "Version 5",
+      "Version 6 · Supercalifragilisticexpialido…",
+    ]);
   });
 
   it("leaves out a title several versions share: it tells none of them apart", () => {

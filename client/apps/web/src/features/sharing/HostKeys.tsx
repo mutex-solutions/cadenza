@@ -1,11 +1,11 @@
-/** Servers that publish here, each connected by code and named by you; disconnecting stops it at once and its copies stay. */
+/** Sources that publish here, each connected by code and named by you; disconnecting stops it at once and its copies stay. */
 import { useCallback, useEffect, useState } from "react";
 import type { HostKey } from "@cadenza/app-transport/api";
 import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { HostKeyRow } from "./HostKeyRow.tsx";
 
-export function HostKeys() {
+export function HostKeys({ name }: { name: string }) {
   const { client } = useServices();
   const [keys, setKeys] = useState<HostKey[]>([]);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -21,10 +21,10 @@ export function HostKeys() {
   return (
     <section className="set-section" aria-labelledby="set-host-keys">
       <h2 id="set-host-keys" className="set-lbl">
-        Servers that publish here
+        Sources that publish here
       </h2>
       <p className="set-note set-before">
-        These servers were connected by code and publish public copies to your account here. Name each so you know which is which.
+        These sources were connected by code and publish public copies to your account on {name}. Name each so you know which is which.
       </p>
       <ul className="set-cells">
         {keys.map((k) => (
