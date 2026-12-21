@@ -103,9 +103,9 @@ func (q *Queries) CreateAttachment(ctx context.Context, arg CreateAttachmentPara
 }
 
 const createPost = `-- name: CreatePost :exec
-INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at)
+INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10)
+  $7, $8, $9, $10, $11)
 `
 
 type CreatePostParams struct {
@@ -119,6 +119,7 @@ type CreatePostParams struct {
 	SessionID   string
 	RetryID     string
 	CreatedAt   int64
+	Question    bool
 }
 
 func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) error {
@@ -133,6 +134,7 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) error {
 		arg.SessionID,
 		arg.RetryID,
 		arg.CreatedAt,
+		arg.Question,
 	)
 	return err
 }
@@ -299,7 +301,7 @@ func (q *Queries) GetCursor(ctx context.Context, sessionID string) (int64, error
 }
 
 const getPost = `-- name: GetPost :one
-SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at FROM posts WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question FROM posts WHERE owner_id = $1 AND id = $2
 `
 
 type GetPostParams struct {
@@ -321,12 +323,13 @@ func (q *Queries) GetPost(ctx context.Context, arg GetPostParams) (Post, error) 
 		&i.SessionID,
 		&i.RetryID,
 		&i.CreatedAt,
+		&i.Question,
 	)
 	return i, err
 }
 
 const getPostByRetry = `-- name: GetPostByRetry :one
-SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at FROM posts WHERE owner_id = $1 AND session_id = $2 AND retry_id = $3
+SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question FROM posts WHERE owner_id = $1 AND session_id = $2 AND retry_id = $3
 `
 
 type GetPostByRetryParams struct {
@@ -349,6 +352,7 @@ func (q *Queries) GetPostByRetry(ctx context.Context, arg GetPostByRetryParams) 
 		&i.SessionID,
 		&i.RetryID,
 		&i.CreatedAt,
+		&i.Question,
 	)
 	return i, err
 }
@@ -457,7 +461,7 @@ func (q *Queries) GetReply(ctx context.Context, arg GetReplyParams) (Reply, erro
 }
 
 const getThread = `-- name: GetThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary FROM threads WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts FROM threads WHERE owner_id = $1 AND id = $2
 `
 
 type GetThreadParams struct {
@@ -486,6 +490,7 @@ func (q *Queries) GetThread(ctx context.Context, arg GetThreadParams) (Thread, e
 		&i.Kind,
 		&i.Unpublished,
 		&i.Summary,
+		&i.QuestionPosts,
 	)
 	return i, err
 }
@@ -553,7 +558,7 @@ func (q *Queries) GetThreadRow(ctx context.Context, arg GetThreadRowParams) (Get
 }
 
 const latestOpenThread = `-- name: LatestOpenThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary FROM threads
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts FROM threads
 WHERE owner_id = $1 AND session_id = $2 AND status <> 'archived'
 ORDER BY updated_at DESC LIMIT 1
 `
@@ -584,6 +589,7 @@ func (q *Queries) LatestOpenThread(ctx context.Context, arg LatestOpenThreadPara
 		&i.Kind,
 		&i.Unpublished,
 		&i.Summary,
+		&i.QuestionPosts,
 	)
 	return i, err
 }
@@ -630,7 +636,7 @@ func (q *Queries) ListAttachments(ctx context.Context, arg ListAttachmentsParams
 }
 
 const listPosts = `-- name: ListPosts :many
-SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at FROM posts WHERE owner_id = $1 AND thread_id = $2 ORDER BY seq
+SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question FROM posts WHERE owner_id = $1 AND thread_id = $2 ORDER BY seq
 `
 
 type ListPostsParams struct {
@@ -658,6 +664,7 @@ func (q *Queries) ListPosts(ctx context.Context, arg ListPostsParams) ([]Post, e
 			&i.SessionID,
 			&i.RetryID,
 			&i.CreatedAt,
+			&i.Question,
 		); err != nil {
 			return nil, err
 		}

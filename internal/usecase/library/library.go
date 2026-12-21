@@ -41,6 +41,8 @@ type Post struct {
 	SessionID   string
 	RetryID     string
 	CreatedAt   time.Time
+	// Question: the post is only a question (questionPost); its thread counts them.
+	Question    bool
 	Attachments []Attachment
 	// Files are the hashes of every file the post refers to, previews
 	// included; storage records them so the file check can find the thread.

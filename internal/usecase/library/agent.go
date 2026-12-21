@@ -76,6 +76,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 		return ShowOutput{}, err
 	}
 	post.ThreadID = t.ID
+	post.Question = questionPost(post.Attachments, pl.question != nil && !pl.question.Review)
 	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
 		return ShowOutput{}, err
 	}
