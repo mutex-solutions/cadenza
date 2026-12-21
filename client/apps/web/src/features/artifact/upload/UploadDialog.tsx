@@ -89,11 +89,11 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
           </li>
         ))}
       </ul>
-      {ok.length > 1 && (
+      {ok.length > 0 && (
         <label className="cz-lbl">
           Name
           <input className="cz-field" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <small className="cz-hint">These files become one upload, so they stay together.</small>
+          {ok.length > 1 && <small className="cz-hint">These files become one upload, so they stay together.</small>}
         </label>
       )}
       {ok.length > 0 ? (

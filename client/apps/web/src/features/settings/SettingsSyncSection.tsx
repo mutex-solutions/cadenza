@@ -1,7 +1,7 @@
 /**
  * Settings → This browser → Settings sync: off until turned on; sign-ins never sync. The person chooses the source to
  * sync through: this server, or another source this browser is signed in to, Cadenza Hosted included. The first
- * time, when that source already holds other settings, it asks whose to keep. Stopping deletes what the source
+ * time, when that source already holds settings, it asks whose to keep. Stopping deletes what the source
  * keeps; other devices still on send their settings again when they next sync.
  */
 import { useEffect, useRef, useState } from "react";
@@ -138,7 +138,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
             setSyncChoice({ ...choice, on: false, joined: false });
           }}
         >
-          <p className="dlg-hint">{where} already has settings from your other devices, and they differ from this browser's.</p>
+          <p className="dlg-hint">{where} already has settings from your other devices.</p>
           <div className="dlg-actions stack">
             <Button busy={answer.busy} onClick={() => void answer.run("mine")}>
               Use this device's settings
