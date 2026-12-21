@@ -126,7 +126,8 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/infrastructure/discovery` | adapter (out) | LAN discovery: pure UDP multicast protocol (`discovery`) and the UDP socket (`discovery/transport`), answering app probes with a LAN-only announcement ([docs/maintainers/lan-discovery.md](docs/maintainers/lan-discovery.md)). |
 | `internal/infrastructure/backup` | tooling | `cadenza-server backup` and `restore`: the archive, its manifest and checksums; the engines' copies live in `sqlstore`. |
 | `internal/app` | composition root | Configuration from `CADENZA_*`, the wire injector, HTTP routing and middleware, `/healthz` and `/metrics`, background jobs (sweeps, pruning). |
-| `internal/cli` | program | The agent CLI; `cli/prepare` converts files before upload; `cli/selfupdate` is `cadenza upgrade`. |
+| `internal/cli` | program | The agent CLI; `cli/prepare` converts files before upload. |
+| `internal/selfupdate` | shared | Replaces a running binary with a checked release: `cadenza upgrade` and `cadenza-server upgrade`. |
 | `internal/mcptools`, `internal/guide` | shared | MCP tool definitions; the generated agent guide and skill. |
 | `internal/testkit`, `internal/e2e` | tests | Test wiring; the whole system in one process. |
 | `internal/bench` | tooling | Server benchmarks: data set, harness, statistics, budgets, PR comparison ([docs/maintainers/benchmarks.md](docs/maintainers/benchmarks.md)). |

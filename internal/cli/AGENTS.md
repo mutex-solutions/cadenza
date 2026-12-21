@@ -1,7 +1,7 @@
 # internal/cli
 
-The agent CLI, `cadenza`, run on agent machines. `prepare` converts files before upload; `selfupdate` is
-`cadenza upgrade`.
+The agent CLI, `cadenza`, run on agent machines. `prepare` converts files before upload; `cadenza upgrade` uses
+`internal/selfupdate`, shared with `cadenza-server upgrade`.
 
 ## Rules here
 

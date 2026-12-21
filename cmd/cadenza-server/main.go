@@ -37,6 +37,9 @@ Usage:
   cadenza-server open <file.cadenza> [--accept]
                                          open a .cadenza file read-only; from someone new, shows the sender until --accept
   cadenza-server health                  exit 0 when this machine's running server answers /healthz
+  cadenza-server upgrade [--check] [--version V]
+                                         replace this binary with the latest release (checksum checked) and
+                                         restart its service; Homebrew and Docker installs get their commands
   cadenza-server version                 print the version
 
 Configuration comes from CADENZA_* environment variables, e.g.
@@ -65,6 +68,8 @@ func run(args []string) error {
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 		return nil
+	case "upgrade":
+		return upgradeCommand(args[1:])
 	case "serve", "address", "owner", "backup", "restore", "device", "export", "open", "health":
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
