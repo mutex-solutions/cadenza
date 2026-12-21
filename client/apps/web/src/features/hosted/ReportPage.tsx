@@ -3,7 +3,7 @@ import type { Input, Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, Select, useAction } from "@cadenza/ui-web";
 import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
 import { useServices } from "../../app/services.tsx";
-import { Check, Field, firstError } from "./fields.tsx";
+import { Check, Field, formProblems, Problems } from "./fields.tsx";
 
 const REASONS: { value: string; label: string }[] = [
   { value: "copyright", label: "It copies my copyrighted work (takedown notice)" },
@@ -33,12 +33,12 @@ export default function ReportPage() {
       human.reset();
     }
   });
-  const [issue, setIssue] = useState("");
+  const [problems, setProblems] = useState<string[]>([]);
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const problem = firstError(e.currentTarget);
-    setIssue(problem);
-    if (problem) return;
+    const found = formProblems(e.currentTarget);
+    setProblems(found);
+    if (found.length) return;
     void action.run();
   };
 
@@ -91,7 +91,7 @@ export default function ReportPage() {
             />
           </>
         )}
-        {issue && <p role="alert">{issue}</p>}
+        <Problems list={problems} />
         <ErrorText error={human.formError(action.error)} />
         {human.widget}
         <Button variant="pri" block type="submit" busy={action.busy}>

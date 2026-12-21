@@ -57,7 +57,7 @@ export function DevicesPanel() {
           <li key={d.id} className="set-cell">
             <span className="set-tx">
               <span className="set-ink">{d.name}</span>
-              <small>{deviceSubtitle(d)}</small>
+              <small>{deviceSubtitle(d, Date.now(), sorted)}</small>
             </span>
             {d.current ? (
               <small className="mono">this one</small>

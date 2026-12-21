@@ -22,6 +22,8 @@ import { createClient, memoryStorage, SyncEngine } from "@cadenza/app-transport"
 import { reachSource, type Reached } from "./reachSource.ts";
 import {
   allowedUrl,
+  emptySources,
+  homeNameOf,
   sourceFilters,
   statusOf,
   webCrypto,
@@ -55,30 +57,23 @@ export class SourceRegistry {
   private readonly modes = new Map<string, string>();
   private homeMode = "";
   private hostedOff = false;
-  private homeName = "Home";
+  private homeName: string;
   /** The signed-in home account (Me.owner_id), "" while unknown or signed out. */
   private account = "";
   private session = "";
   private groupBy: GroupBy = "machine";
   private readonly tab: TokenShelf;
   private adding = false;
-  private state: SourcesState = {
-    enabled: false,
-    sources: [],
-    homeMode: "",
-    homeName: "Home",
-    hostedOff: false,
-    session: "",
-    only: null,
-    adding: false,
-  };
+  private state: SourcesState;
 
   constructor(d: RegistryDeps) {
     this.d = d;
     this.tab = d.tab ?? d.shelf;
     this.now = d.now ?? Date.now;
     this.tokens = new SourceTokens({ shelf: d.shelf, fetch: d.fetch, now: this.now, exclusive: d.exclusive });
+    this.homeName = homeNameOf(this.d.origin);
     this.list = this.readList();
+    this.state = emptySources(this.homeName);
     this.tokens.onChange((id) => this.tokensChanged(id));
   }
 
@@ -95,7 +90,7 @@ export class SourceRegistry {
 
   private readList(): Source[] {
     try {
-      this.homeName = this.d.shelf.getItem(HOME_NAME_KEY) || "Home";
+      this.homeName = this.d.shelf.getItem(HOME_NAME_KEY) || homeNameOf(this.d.origin);
       const home = this.homeIds();
       return parseSources(this.d.shelf.getItem(LIST_KEY)).filter((s) => s.id === sourceId(s.url) && allowedUrl(s.url, home));
     } catch {
@@ -156,7 +151,7 @@ export class SourceRegistry {
     for (const id of [...this.scopes.keys()]) this.dropScope(id);
     this.tokens.clearAll(this.list.map((s) => s.id));
     this.list = [];
-    this.homeName = "Home";
+    this.homeName = homeNameOf(this.d.origin);
     for (const k of [LIST_KEY, HOME_NAME_KEY]) {
       try {
         this.d.shelf.removeItem(k);

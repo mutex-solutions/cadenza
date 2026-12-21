@@ -1,16 +1,49 @@
 import type { ReactNode } from "react";
 import "./hosted.css";
 
-export function firstError(form: HTMLFormElement): string {
-  for (const field of form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[required]")) {
+type FormField = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+/** A field's name in a sentence: its label, without the hint after a colon or in brackets. */
+function fieldName(field: FormField): string {
+  const label = field.labels?.[0]?.textContent ?? "";
+  return label.split(/:| \(/)[0]?.trim() || "This field";
+}
+
+function listOf(names: string[]): string {
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : (names[0] ?? "");
+}
+
+/**
+ * Everything that stops the form being sent, one sentence each: every empty field by name, a mistyped email or
+ * address, and statements left unticked. Focus goes to the first field to fix.
+ */
+export function formProblems(form: HTMLFormElement): string[] {
+  const missing: string[] = [];
+  const wrong = new Set<string>();
+  let first: FormField | undefined;
+  for (const field of form.querySelectorAll<FormField>("[required]")) {
     if (field.validity.valid && field.value.trim()) continue;
-    field.focus();
-    const name = field.labels?.[0]?.textContent || "This field";
-    if (field.validity.typeMismatch)
-      return field.type === "email" ? "Enter a valid email address." : "Enter a full address, including https://.";
-    return field.type === "checkbox" ? "Confirm all required statements." : `${name} is required.`;
+    first ??= field;
+    if (field.type === "checkbox") wrong.add("Confirm all required statements.");
+    else if (field.validity.typeMismatch)
+      wrong.add(field.type === "email" ? "Enter a valid email address." : "Enter a full address, including https://.");
+    else missing.push(fieldName(field));
   }
-  return "";
+  first?.focus();
+  const empty = missing.length > 1 ? `These are required: ${listOf(missing)}.` : missing.length ? `${missing[0]} is required.` : "";
+  return [...(empty ? [empty] : []), ...wrong];
+}
+
+/** What formProblems found, read out as one alert. */
+export function Problems({ list }: { list: readonly string[] }) {
+  if (list.length === 0) return null;
+  return (
+    <div className="form-problems" role="alert">
+      {list.map((p) => (
+        <p key={p}>{p}</p>
+      ))}
+    </div>
+  );
 }
 
 /** A labelled, required text field (one line or several). */

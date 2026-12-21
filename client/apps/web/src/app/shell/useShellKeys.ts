@@ -43,6 +43,20 @@ function scroller(top: () => number) {
 }
 
 /**
+ * The row g n or g p moves to from the open artifact: the nearest one this way that opens here. A row shared with
+ * you opens at the source that holds it, so the keys pass over it.
+ * @internal Exported for its tests.
+ */
+export function stepRow(rows: readonly LibraryItem[], currentId: string | undefined, d: 1 | -1): LibraryItem | undefined {
+  const at = rows.findIndex((r) => r.id === currentId);
+  if (at < 0) return undefined;
+  for (let i = at + d; i >= 0 && i < rows.length; i += d) {
+    if (rows[i]?.author !== "shared") return rows[i];
+  }
+  return undefined;
+}
+
+/**
  * The app's own keys, after every screen had its turn: go to (g then a letter), back (u, backspace, esc), open
  * (o, enter), scroll (j k, ctrl D U, gg G), search, the command bar, the `?` list, undo and the sidebar.
  */
@@ -50,9 +64,9 @@ export function useShellKeys({ reading, editing, rows, currentId }: ShellScreen)
   const { toaster, library, recent, client } = useServices();
   const star = useStar();
   const at = rows.findIndex((r) => r.id === currentId);
-  const step = (d: number) => {
-    const next = rows[at + d];
-    if (!reading || at < 0 || !next) return false;
+  const step = (d: 1 | -1) => {
+    const next = stepRow(rows, currentId, d);
+    if (!reading || !next) return false;
     navigate(artifactPath(next.id));
   };
   const toLibrary = (need: boolean, showRecent: boolean, ...then: string[]) => {

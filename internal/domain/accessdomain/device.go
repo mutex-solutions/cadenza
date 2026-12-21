@@ -144,8 +144,12 @@ func DeviceName(userAgent string) string {
 	case system != "":
 		return "Browser on " + system
 	}
-	return "Browser"
+	return UnnamedDevice
 }
+
+// UnnamedDevice is the name of a device whose User-Agent says nothing: it
+// tells no device from another.
+const UnnamedDevice = "Browser"
 
 func firstLabel(ua string, labels []uaLabel) string {
 	for _, l := range labels {

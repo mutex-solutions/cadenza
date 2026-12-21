@@ -64,6 +64,9 @@ type Report struct {
 	Head result.Run
 	// TailNights is how many previous nights the p99 was compared with.
 	TailNights int
+	// TailWatch are p99s above the last nights tonight only, as sentences:
+	// they fail if the next night repeats them.
+	TailWatch []string
 }
 
 // Inputs are the runs to judge.
@@ -120,7 +123,9 @@ func Judge(in Inputs) Report {
 	r.Failures = append(r.Failures, budget.Check(r.Head)...)
 	if len(in.History) > 0 {
 		r.TailNights = len(in.History)
-		r.Failures = append(r.Failures, tailRegressions(in.History, r.Head)...)
+		failures, watch := tailRegressions(in.History, r.Head)
+		r.Failures = append(r.Failures, failures...)
+		r.TailWatch = watch
 	}
 	return r
 }

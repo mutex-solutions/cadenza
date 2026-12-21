@@ -727,6 +727,11 @@ html:has(main.auth):not([data-text-size]) {
 .auth .msg {
   margin-top: 0.875rem;
 }
+/* A status line with nothing to say takes no room. */
+.auth .msg:empty {
+  min-height: 0;
+  margin-top: 0;
+}
 .auth-fine {
   margin-top: 1.25rem;
   color: var(--muted);

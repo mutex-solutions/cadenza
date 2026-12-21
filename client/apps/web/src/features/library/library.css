@@ -244,7 +244,8 @@
   .mach .fold {
     gap: 0.25rem;
   }
-  .mach .fold-title {
+  /* A title shares the line with what follows it; alone, it has the whole line. */
+  .mach .fold-title:not(:last-child) {
     flex-shrink: 0;
     max-width: 50%;
   }

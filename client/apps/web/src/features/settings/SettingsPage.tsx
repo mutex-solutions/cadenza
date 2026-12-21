@@ -22,7 +22,7 @@ import { MachinesSection } from "./MachinesSection.tsx";
 import { Notice, useNotice } from "./Notice.tsx";
 import { NotificationsSection } from "./NotificationsSection.tsx";
 import { RequestsSection } from "./RequestsSection.tsx";
-import { chipLine, pickSection, settingsGroups, sourceName, type SectionKey } from "./sections.ts";
+import { chipLine, pickSection, settingsGroups, type SectionKey } from "./sections.ts";
 import { SettingsNav } from "./SettingsNav.tsx";
 import { StyleSection } from "./StyleSection.tsx";
 import { TextSizeSection } from "./TextSizeSection.tsx";
@@ -53,7 +53,7 @@ export default function SettingsPage({ params }: RouteProps) {
     setImports((n) => n + 1);
   };
   const mode = version?.mode ?? "";
-  const name = sourceName(st.homeName, location.hostname);
+  const name = st.homeName;
   const groups = settingsGroups({ name, mode, notifications: !!show?.notifications, sources: st.enabled });
   const picked = pickSection(groups, key || (pairing ? "clients" : ""));
   const shown = picked ?? (narrow ? null : (groups[0]?.sections[0] ?? null));

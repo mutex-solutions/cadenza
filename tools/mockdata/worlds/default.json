@@ -202,15 +202,15 @@
     { "session": "s4", "artifact": "a1", "reason": "Checking whether the hotfix touches checkout.", "decision": "allow" }
   ],
   "grants": [{ "artifact": "u3", "machine": "vm0" }],
-  "share_hosts": [{ "key": "mutex", "name": "Cadenza Hosted", "self": true, "agents_publish": true }],
+  "share_hosts": [{ "key": "home", "name": "Home", "self": true, "agents_publish": true }],
   "copies": [
-    { "artifact": "a8", "host": "mutex", "sync": true },
-    { "artifact": "u8", "host": "mutex" },
+    { "artifact": "a8", "host": "home", "sync": true },
+    { "artifact": "u8", "host": "home" },
     { "artifact": "a5", "to": "@mai" }
   ],
   "agent_shares": [
-    { "session": "s5", "artifact": "fd1", "host": "Cadenza Hosted" },
-    { "session": "s3", "artifact": "a1", "host": "Cadenza Hosted" },
+    { "session": "s5", "artifact": "fd1", "host": "Home" },
+    { "session": "s3", "artifact": "a1", "host": "Home" },
     { "session": "s2", "artifact": "a5", "to_person": "@alex" }
   ],
   "received": [

@@ -28,6 +28,15 @@ export function sourceId(url: string): string {
   return host;
 }
 
+/** Whether an address is the hosted service itself, on any port. */
+export function isHostedAddress(url: string): boolean {
+  try {
+    return new URL(url).hostname.toLowerCase() === HOSTED_LINK_HOST;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * What tells a source apart where you choose one: its address (host and port) when another source has the same
  * name, as two servers on one computer do; otherwise nothing.

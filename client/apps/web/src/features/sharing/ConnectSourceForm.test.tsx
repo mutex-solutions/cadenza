@@ -34,6 +34,16 @@ describe("ConnectSourceForm", () => {
     expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: "https://share.acme.test" });
   });
 
+  it("never offers Cadenza Hosted on Cadenza Hosted itself, nor starts from the Welcome's link", () => {
+    history.replaceState(null, "", "/settings/sharing?connect=hosted");
+    const { services, f } = makeServices({ "POST /api/v1/connections": () => ({ body: pending }) });
+    renderWith(<ConnectSourceForm onConnected={() => {}} origin="https://cadenza.mutex.solutions" pollMs={60_000} />, services);
+    expect(screen.queryByRole("button", { name: /Cadenza Hosted/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Connect another source" })).toBeTruthy();
+    expect(f.of("POST", "/api/v1/connections")).toHaveLength(0);
+    history.replaceState(null, "", "/");
+  });
+
   it("checks again after a failed check, so a confirmed code still connects", async () => {
     let polls = 0;
     const { services } = makeServices({

@@ -116,6 +116,7 @@ export function DevicesSection() {
       <SectionLabel sub>Browsers</SectionLabel>
       <CellGroup testID="clients-browsers">{groups.browser.length ? groups.browser.map(row) : <Cell title="No browser yet" />}</CellGroup>
       <Note>Local mode has no accounts. Each new phone or browser is approved once from a client you already trust.</Note>
+      {pending.length > 0 ? <Note tone="strong">{S.settings.approveWarning}</Note> : null}
       {pending.map((p) => (
         <View key={p.id} style={[styles.request, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
           <Text style={[styles.p, { color: colors.text }]}>{pendingLine(p)}</Text>
