@@ -37,7 +37,7 @@ func checkEngine(e result.Engine) []string {
 		}
 	}
 	out = append(out, checkHealth(e.Health)...)
-	out = append(out, checkLoad(e.Load)...)
+	out = append(out, checkLoad(e.Name, e.Load)...)
 	if e.Soak != nil && e.Soak.Degraded {
 		out = append(out, fmt.Sprintf("the soak at %.0f requests/s fell behind (requests piled up; p99 %.0f ms): the server slows down over time",
 			e.Soak.RPS, e.Soak.Latency.P99))
@@ -107,13 +107,13 @@ func checkHealth(h result.Health) []string {
 	return out
 }
 
-func checkLoad(l *result.Load) []string {
+func checkLoad(engine string, l *result.Load) []string {
 	if l == nil {
 		return nil
 	}
 	var out []string
-	if l.MaxSustainedRPS < MinSustainedRPS {
-		out = append(out, fmt.Sprintf("sustains %.0f requests/s within budget, under the %d minimum", l.MaxSustainedRPS, MinSustainedRPS))
+	if least := MinSustainedRPS[engine]; l.MaxSustainedRPS < least {
+		out = append(out, fmt.Sprintf("sustains %.0f requests/s within budget, under the %.0f minimum", l.MaxSustainedRPS, least))
 	}
 	if l.MaxSustainedRPS > 0 && !l.Graceful {
 		out = append(out, fmt.Sprintf("at twice the sustained rate (%.0f/s) it did not degrade gracefully: %d errors, %.0f/s achieved",

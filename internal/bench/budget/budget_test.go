@@ -111,3 +111,27 @@ func TestEveryBudgetIsOrdered(t *testing.T) {
 		}
 	}
 }
+
+func TestPostgresCommitsHaveTheirOwnP99(t *testing.T) {
+	write, _ := For("postgres", "ask-decision")
+	if !write.Commits || write.P99 != CommitP99["postgres"] || write.P95 != 20*time.Millisecond {
+		t.Fatalf("a Postgres write: %+v", write)
+	}
+	if read, _ := For("postgres", "thread-view"); read.Commits || read.P99 != 37500*time.Microsecond {
+		t.Fatalf("a Postgres read: %+v", read)
+	}
+	if lite, _ := For("sqlite", "ask-decision"); lite.P99 != 25*time.Millisecond {
+		t.Fatalf("a SQLite write: %+v", lite)
+	}
+}
+
+func TestEachEngineHasItsOwnLeastRate(t *testing.T) {
+	load := &result.Load{MaxSustainedRPS: 100, Graceful: true, Recovered: true}
+	for engine, fails := range map[string]bool{"sqlite": true, "postgres": false} {
+		e := healthy()
+		e.Name, e.Load = engine, load
+		if f := check(e); (len(f) != 0) != fails {
+			t.Errorf("%s at 100 requests/s: failures %v", engine, f)
+		}
+	}
+}
