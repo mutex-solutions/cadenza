@@ -43,6 +43,35 @@ func TestFileLaunderingFails(t *testing.T) {
 		Attachments: []spec.Attachment{{File: &fresh}}}, nil)
 }
 
+// With Agents' access at "Own work", a session whose file has the same bytes
+// as another session's posts it all the same: its CLI uploads them, which
+// shows it holds the file. Later posts of it need no upload.
+func TestSameBytesFromAnotherSessionPost(t *testing.T) {
+	g := newGuarded(t)
+	g.mustCall(t, "POST", "/api/v1/access/level", g.owner, spec.AccessLevelInput{Level: spec.LevelOwnWork}, nil)
+	data := []byte("pixels")
+	ref := media.FileRef{SHA256: g.file, Size: int64(len(data)), Type: media.TypeWebP, Name: "shot.webp"}
+	for _, key := range []string{g.intruder, g.sessionOnVM0(t)} {
+		var up spec.UploadResponse
+		g.mustCall(t, "POST", "/api/v1/uploads", key, spec.UploadRequest{Files: []media.FileRef{ref}}, &up)
+		if len(up.Existing) != 0 || len(up.Uploads) != 1 {
+			t.Fatalf("another session's file must look new: %+v", up)
+		}
+		g.Blobs.Put(ref.SHA256, data)
+		for _, retry := range []string{"same-1-", "same-2-"} {
+			in := spec.ShowInput{Title: "mine too", NewThread: true, RetryID: retry + key[len(key)-6:], Attachments: []spec.Attachment{{File: &ref}}}
+			g.mustCall(t, "POST", "/api/v1/posts", key, in, nil)
+		}
+		g.mustCall(t, "POST", "/api/v1/uploads", key, spec.UploadRequest{Files: []media.FileRef{ref}}, &up)
+		if len(up.Existing) != 1 || len(up.Uploads) != 0 {
+			t.Fatalf("its own upload needs no second one: %+v", up)
+		}
+		if code, _ := g.call(t, "GET", "/api/v1/artifacts/"+g.hidden, key, nil, nil); code == http.StatusOK {
+			t.Fatal("posting the same bytes opened the hidden artifact")
+		}
+	}
+}
+
 func (g *guarded) sessionOnVM0(t *testing.T) string {
 	key, _ := g.Session(t, g.vm0, "probe")
 	return key

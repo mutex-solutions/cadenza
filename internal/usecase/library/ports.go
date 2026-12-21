@@ -151,6 +151,9 @@ type Files interface {
 	PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (files.UploadResponse, error)
 	// FileUse is how the session relates to a stored file.
 	FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (files.Use, error)
+	// Reuploaded reports whether the session uploaded a stored file's bytes
+	// again, which makes it one of the file's uploaders.
+	Reuploaded(ctx context.Context, owner kernel.OwnerID, sessionID string, ref media.FileRef) (bool, error)
 	// ConfirmAgent is Confirm for an agent's post, recording the session as
 	// the uploader of files confirmed for the first time.
 	ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) error

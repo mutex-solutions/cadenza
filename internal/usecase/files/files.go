@@ -124,8 +124,9 @@ func (s *Service) FileUse(ctx context.Context, owner kernel.OwnerID, sha256, ses
 // PrepareAgentUpload is PrepareUpload for an agent session. A stored file is
 // listed as existing only if this session uploaded it; any other file, stored
 // or not, gets a signed upload, so a hash says nothing about what is stored
-// or how big it is. (Posting a stored file still works if the agent can read
-// a thread that has it: the library checks that when it posts.)
+// or how big it is. (Posting a stored file still works once the session has
+// uploaded its bytes, see Reuploaded, or if the agent can read a thread that
+// has it: the library checks that when it posts.)
 func (s *Service) PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (UploadResponse, error) {
 	return s.prepare(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) (bool, error) {
 		u, err := s.repo.FileUse(ctx, owner, ref.SHA256, sessionID)
@@ -142,6 +143,29 @@ func (s *Service) ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessio
 	return s.confirm(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) error {
 		return s.repo.RecordUpload(ctx, owner, ref.SHA256, sessionID, s.clock.Now())
 	})
+}
+
+// Reuploaded reports whether bytes the owner already has were just uploaded
+// again through the owner's grant, and then notes the session as one of the
+// file's uploaders. Another session's stored file looks new to an agent, so
+// its CLI uploads the bytes again: having them is what lets it post the
+// file, where knowing the hash alone never does.
+func (s *Service) Reuploaded(ctx context.Context, owner kernel.OwnerID, sessionID string, ref media.FileRef) (bool, error) {
+	grant, err := s.repo.UploadGrant(ctx, owner, ref.SHA256, s.clock.Now().Add(-UploadGrantTTL))
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	if err != nil || grant.UploadID == "" {
+		return false, err
+	}
+	defer s.dropper.Lock(ref.SHA256)()
+	if _, matched, err := s.uploadMatchesGrant(ctx, ref, grant); err != nil || !matched {
+		return false, err
+	}
+	if err := s.repo.RecordUpload(ctx, owner, ref.SHA256, sessionID, s.clock.Now()); err != nil {
+		return false, err
+	}
+	return true, s.repo.ConsumeUploadGrant(ctx, owner, ref.SHA256, grant.UploadID)
 }
 
 func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef,
