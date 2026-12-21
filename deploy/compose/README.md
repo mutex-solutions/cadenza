@@ -94,11 +94,27 @@ For access from outside your network, put a TLS reverse proxy (Caddy, nginx, Tra
 
 ## Phones and discovery
 
-In a container on Docker's bridge network, LAN discovery (UDP and mDNS) doesn't reach your Wi-Fi, so phones won't
-find the server by themselves. Connect them with the QR code instead: open the web app, Settings → Clients →
-Connect a phone or browser, and scan it with the Cadenza app (or type `CADENZA_PUBLIC_URL`). On Linux,
-`network_mode: host` makes discovery work. The first start prints a setup token and the address in the logs:
-`docker compose logs cadenza`.
+A container has addresses of its own (`172.17.…` on Docker's bridge network) that nothing outside Docker can open,
+so the server never shows them: the start-up log, the QR code and **Connect a phone or browser** show
+`CADENZA_PUBLIC_URL`, which `up.sh` sets to this machine's LAN address. LAN discovery is off in a container, so
+phones won't find the server by themselves. Connect them with the QR code instead: open the web app, Settings →
+Clients → Connect a phone or browser, and scan it with the Cadenza app (or type `CADENZA_PUBLIC_URL`).
+
+With plain `docker run`, give the container this computer's address and the port you publish:
+
+```sh
+docker run -d --name cadenza --restart unless-stopped -p 24680:8080 -v cadenza:/data \
+  -e CADENZA_PUBLIC_URL=http://<this computer's address>:24680 ghcr.io/mutex-solutions/cadenza:latest
+```
+
+Without `CADENZA_PUBLIC_URL` the server still works at `http://localhost:24680`, but the log can't show the
+address for phones or a QR code. Open the web app at this computer's address instead of `localhost` and
+**Connect a phone or browser** shows the QR code for it.
+
+On Linux, `network_mode: host` with `CADENZA_DISCOVERY=on` makes discovery work: the container then shares this
+machine's addresses. The first start prints a setup token in the logs (`docker compose logs cadenza`); the page
+that sets your password asks for it, because a browser reaches a container through Docker, not from the
+server's own computer.
 
 ## Upgrade, stop, remove
 

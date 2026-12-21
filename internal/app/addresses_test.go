@@ -19,7 +19,7 @@ func TestLANAddresses(t *testing.T) {
 	c := Config{Addr: ":20123", Discovery: true, PublicURL: "https://home.lan/"}
 	lan := netip.MustParseAddr("192.168.1.20")
 	vpn := netip.MustParseAddr("100.64.0.1")
-	got, d := c.addressesFor([]netip.Addr{vpn, lan, lan}, "20123", "VM2.lan")
+	got, d := c.addressesFor([]netip.Addr{vpn, lan, lan}, "20123", "VM2.lan", "")
 	want := []spec.ServerAddress{
 		{Kind: "public", URL: "https://home.lan"},
 		{Kind: "lan", URL: "http://192.168.1.20:20123"},
@@ -46,7 +46,7 @@ func TestDiscoveryInBannerAndAddresses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		addrs, d := c.Addresses()
+		addrs, d := c.Addresses("")
 		var banner bytes.Buffer
 		PrintAddresses(&banner, c, "", true)
 		text := banner.String()
@@ -68,7 +68,7 @@ func TestDiscoveryInBannerAndAddresses(t *testing.T) {
 
 func TestQRForAdvertisedNameOnly(t *testing.T) {
 	s := Server{cfg: Config{Addr: "192.168.1.20:20123", Discovery: true}}
-	addrs, _ := s.cfg.Addresses()
+	addrs, _ := s.cfg.Addresses("")
 	for _, a := range addrs {
 		if a.Kind != "mdns" {
 			continue
