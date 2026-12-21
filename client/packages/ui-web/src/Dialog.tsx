@@ -26,6 +26,23 @@ export function Dialog({ title, onClose, children, className }: DialogProps) {
     return () => from?.focus?.();
   }, []);
 
+  // A click that removes the focused control (Cancel on an inline confirm) drops focus to <body>; Esc then still
+  // closes the dialog in front rather than reaching the page under it.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const onDocKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.target instanceof Element && e.target.closest('[role="dialog"], [role="menu"]')) return;
+      const modals = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (modals[modals.length - 1] !== box.current) return;
+      e.preventDefault();
+      closeRef.current();
+    };
+    document.addEventListener("keydown", onDocKey);
+    return () => document.removeEventListener("keydown", onDocKey);
+  }, []);
+
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Escape") {
       e.stopPropagation();

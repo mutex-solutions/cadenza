@@ -957,6 +957,26 @@ func (q *Queries) PolicyRows(ctx context.Context, arg PolicyRowsParams) ([]Polic
 	return items, nil
 }
 
+const reopenAccessRequest = `-- name: ReopenAccessRequest :execrows
+UPDATE access_requests SET status = 'open', decided_at = NULL
+WHERE owner_id = $1 AND id = $2 AND status = $3
+`
+
+type ReopenAccessRequestParams struct {
+	OwnerID string
+	ID      string
+	Status  string
+}
+
+// Undo puts an answered request back as it was, if nothing changed it since.
+func (q *Queries) ReopenAccessRequest(ctx context.Context, arg ReopenAccessRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, reopenAccessRequest, arg.OwnerID, arg.ID, arg.Status)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const replyGrantsFor = `-- name: ReplyGrantsFor :many
 SELECT g.id, g.owner_id, g.artifact_id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at, g.reply_id
 FROM reply_grants rg

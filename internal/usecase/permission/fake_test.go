@@ -194,6 +194,21 @@ func (m *memStore) UpdateRequest(_ context.Context, r *Request) error {
 	return nil
 }
 
+func (m *memStore) ReopenRequest(_ context.Context, r *Request, was string) error {
+	cur, ok := m.requests[r.ID]
+	if !ok || cur.Status != was {
+		return kernel.Conflict("the request changed meanwhile")
+	}
+	for _, o := range m.requests {
+		if o.SessionID == r.SessionID && o.ArtifactID == r.ArtifactID && o.Status == permissiondomain.RequestOpen {
+			return kernel.Conflict("the session asked again")
+		}
+	}
+	c := *r
+	m.requests[r.ID] = &c
+	return nil
+}
+
 func (m *memStore) OpenRequest(_ context.Context, _ kernel.OwnerID, sessionID, artifactID string) (*Request, error) {
 	for _, r := range m.requests {
 		if r.SessionID == sessionID && r.ArtifactID == artifactID && r.Status == permissiondomain.RequestOpen {

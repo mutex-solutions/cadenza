@@ -83,3 +83,29 @@ func TestAllowingARemovedMachineOverHTTP(t *testing.T) {
 		t.Fatalf("grants %+v", grants.Grants)
 	}
 }
+
+// Undo after allowing takes the permission back and the request waits in the
+// owner's list again, so its card comes back.
+func TestUndoAllowOverHTTP(t *testing.T) {
+	h, owner, _, made := libraryHarness(t)
+	reader, _ := h.Session(t, h.Machine(t, "vm-04"), "s2")
+	var req spec.OpenRequestOutput
+	h.mustCall(t, "POST", "/api/v1/artifacts/"+made[0]+"/request", reader, spec.OpenRequestInput{Reason: "to compare"}, &req)
+	if code := decide(t, h, owner, req.RequestID, spec.DecisionAllowSession); code >= 300 {
+		t.Fatalf("allow: %d", code)
+	}
+	h.mustCall(t, "POST", "/api/v1/access-requests/"+req.RequestID+"/undo", owner, nil, nil)
+	var open spec.AccessRequestList
+	h.mustCall(t, "GET", "/api/v1/access-requests", owner, nil, &open)
+	if len(open.Requests) != 1 || open.Requests[0].ID != req.RequestID {
+		t.Fatalf("the request is back: %+v", open.Requests)
+	}
+	var grants spec.GrantList
+	h.mustCall(t, "GET", "/api/v1/grants", owner, nil, &grants)
+	if len(grants.Grants) != 0 {
+		t.Fatalf("grants %+v", grants.Grants)
+	}
+	if code, _ := h.call(t, "GET", "/api/v1/artifacts/"+made[0], reader, nil, nil); code != http.StatusForbidden {
+		t.Fatalf("the agent still reads it: %d", code)
+	}
+}

@@ -138,16 +138,17 @@ func TestSendFreezesChosenVersion(t *testing.T) {
 		t.Fatalf("chosen send content %+v", got.Content)
 	}
 	f.Clock.Advance(time.Second)
-	latest, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@bao"})
+	must(t, f.Sharing.Always(ctx, f.chi, string(f.ana), true))
+	latest, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@chi"})
 	must(t, err)
 	if latest.Version != 2 || latest.Behind != 0 {
 		t.Fatalf("default send version %d behind %d", latest.Version, latest.Behind)
 	}
-	next := f.shared(t, f.bao)
-	if len(next) != 2 || next[0].Version != 2 {
+	next := f.shared(t, f.chi)
+	if len(next) != 1 || next[0].Version != 2 {
 		t.Fatalf("shared items %+v", next)
 	}
-	got, err = f.Sharing.SharedCopy(ctx, f.bao, next[0].ID)
+	got, err = f.Sharing.SharedCopy(ctx, f.chi, next[0].ID)
 	must(t, err)
 	if got.Content.Version != 2 || got.Content.Summary != "second" {
 		t.Fatalf("default send content %+v", got.Content)
@@ -171,7 +172,7 @@ func TestSendRemoteReportsBehind(t *testing.T) {
 	if old.Version != 1 || old.Behind != 1 {
 		t.Fatalf("remote send version %d behind %d, want 1 behind 1", old.Version, old.Behind)
 	}
-	latest, err := svc.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@bao", HostID: h.ID})
+	latest, err := svc.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@chi", HostID: h.ID})
 	must(t, err)
 	if latest.Version != 2 || latest.Behind != 0 {
 		t.Fatalf("remote latest send version %d behind %d", latest.Version, latest.Behind)

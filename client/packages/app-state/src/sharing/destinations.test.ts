@@ -51,6 +51,11 @@ const titles = (here: ShareSource, hosts: ShareHost[] = [], copies: SentCopy[] =
   });
 
 describe("shareRows", () => {
+  it("never offers a Local source itself as a place for a public link", () => {
+    const self = host({ id: "h9", name: "Home", url: home.url });
+    expect(titles(home, [self])).not.toContain("create: Public link on Home · 192.168.100.102:7380");
+  });
+
   it("starts with the private link on this source, named with its address", () => {
     const [first] = shareRows(home, [], []);
     expect(first).toEqual({

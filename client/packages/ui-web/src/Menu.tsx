@@ -1,5 +1,27 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import { menuItems, moveFocus } from "./focus.ts";
+
+const SHEET = "(max-width: 40rem)";
+
+function onSheetChange(f: () => void): () => void {
+  if (typeof matchMedia !== "function") return () => {};
+  const mq = matchMedia(SHEET);
+  mq.addEventListener("change", f);
+  return () => mq.removeEventListener("change", f);
+}
+
+const isSheet = () => typeof matchMedia === "function" && matchMedia(SHEET).matches;
 
 export interface MenuProps {
   /** The button's accessible name, e.g. "More". */
@@ -29,6 +51,7 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
   const btn = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const [flip, setFlip] = useState(false);
+  const sheet = useSyncExternalStore(onSheetChange, isSheet);
 
   const setOpen = useCallback(
     (v: boolean) => {
@@ -82,6 +105,18 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
     e.stopPropagation();
   };
 
+  // Below 40rem the menu is a sheet from the bottom over a scrim; a tap on the scrim closes it. The sheet goes to
+  // <body> because a header with backdrop-filter would pin a fixed child to itself instead of the window.
+  const popup = (
+    <>
+      <span className="menu-scrim" aria-hidden="true" />
+      {/* The popup handles arrow keys for the items inside it (WAI-ARIA menu pattern). */}
+      <div ref={pop} id={id} role="menu" aria-label={label} tabIndex={-1} className={`menu${flip ? " menu-end" : ""}`} onKeyDown={onKey}>
+        {children(close)}
+      </div>
+    </>
+  );
+
   return (
     <span className="menu-wrap">
       <button
@@ -98,14 +133,7 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
       >
         {button}
       </button>
-      {/* Below 40rem the menu is a sheet from the bottom over this scrim; a tap on it closes the menu. */}
-      {open && <span className="menu-scrim" aria-hidden="true" />}
-      {open && (
-        // The popup handles arrow keys for the items inside it (WAI-ARIA menu pattern).
-        <div ref={pop} id={id} role="menu" aria-label={label} tabIndex={-1} className={`menu${flip ? " menu-end" : ""}`} onKeyDown={onKey}>
-          {children(close)}
-        </div>
-      )}
+      {open && (sheet ? createPortal(popup, document.body) : popup)}
     </span>
   );
 }

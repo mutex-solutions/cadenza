@@ -123,6 +123,11 @@ SELECT * FROM access_requests WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.
 UPDATE access_requests SET status = sqlc.arg(status), decided_at = sqlc.narg(decided_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 
+-- name: ReopenAccessRequest :execrows
+-- Undo puts an answered request back as it was, if nothing changed it since.
+UPDATE access_requests SET status = 'open', decided_at = NULL
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = sqlc.arg(status);
+
 -- name: OpenAccessRequest :one
 SELECT * FROM access_requests
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'open';

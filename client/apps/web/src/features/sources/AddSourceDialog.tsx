@@ -9,14 +9,19 @@ export function AddSourceDialog() {
   const { adding } = useSources();
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
   if (!adding) return null;
   const close = () => {
     setUrl("");
     setError("");
     sources.setAdding(false);
   };
-  const add = (e: FormEvent) => {
+  const add = async (e: FormEvent) => {
     e.preventDefault();
+    setChecking(true);
+    const problem = await sources.check(url);
+    setChecking(false);
+    if (problem) return setError(problem);
     const r = sources.add(url);
     if (!r.ok) return setError(r.error);
     close();
@@ -25,7 +30,7 @@ export function AddSourceDialog() {
   };
   return (
     <Dialog title="Add a source" onClose={close} className="src-dlg">
-      <form onSubmit={add} className="src-add-form">
+      <form onSubmit={(e) => void add(e)} className="src-add-form">
         <p className="muted">
           Another Cadenza server, like your company's. Type its address, then sign in there. Servers never see each other.
         </p>
@@ -43,8 +48,8 @@ export function AddSourceDialog() {
             setError("");
           }}
         />
-        <Button type="submit" variant="pri" block disabled={!url.trim()}>
-          Add and sign in
+        <Button type="submit" variant="pri" block disabled={!url.trim() || checking}>
+          {checking ? "Checking…" : "Add and sign in"}
         </Button>
       </form>
     </Dialog>

@@ -6,6 +6,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // Always accept makes the sender a contact: their waiting requests and
@@ -13,9 +14,10 @@ import (
 // Undo stops it.
 func TestAlwaysAcceptAndUndo(t *testing.T) {
 	f := setup(t)
+	second := f.publish(t, "")
 	f.send(t, "@bao")
 	f.Clock.Advance(1)
-	sent := f.send(t, "@bao")
+	sent := f.sendOf(t, second, "@bao")
 	items := f.shared(t, f.bao)
 	_, err := f.Sharing.Decide(ctx, f.bao, items[0].ID, sharingdomain.ShareAcceptAlways)
 	must(t, err)
@@ -26,16 +28,18 @@ func TestAlwaysAcceptAndUndo(t *testing.T) {
 	}
 	_, err = f.Sharing.SharedCopy(ctx, f.bao, items[0].ID)
 	must(t, err)
-	copies, err := f.Sharing.Copies(ctx, f.ana, f.artifact)
-	must(t, err)
 	opened := 0
-	for _, c := range copies.Copies {
-		if c.State == sharingdomain.CopyOpened {
-			opened++
+	for _, a := range []string{f.artifact, second} {
+		copies, err := f.Sharing.Copies(ctx, f.ana, a)
+		must(t, err)
+		for _, c := range copies.Copies {
+			if c.State == sharingdomain.CopyOpened {
+				opened++
+			}
 		}
 	}
 	if opened != 1 || sent.ID == "" {
-		t.Fatalf("a contact's opening shows: %+v", copies)
+		t.Fatalf("a contact's opening shows %d opened", opened)
 	}
 	_, err = f.Sharing.Decide(ctx, f.bao, items[0].ID, sharingdomain.ShareDecline)
 	wantKind(t, err, kernel.KindConflict, "answering twice")
@@ -52,9 +56,10 @@ func TestAlwaysAcceptAndUndo(t *testing.T) {
 // pending.
 func TestSenderCannotTellAcceptOnceFromDecline(t *testing.T) {
 	f := setup(t)
+	second := f.publish(t, "")
 	f.send(t, "@bao")
 	f.Clock.Advance(1)
-	f.send(t, "@bao")
+	f.sendOf(t, second, "@bao")
 	items := f.shared(t, f.bao)
 	_, err := f.Sharing.Decide(ctx, f.bao, items[0].ID, sharingdomain.ShareAcceptOnce)
 	must(t, err)
@@ -62,12 +67,16 @@ func TestSenderCannotTellAcceptOnceFromDecline(t *testing.T) {
 	must(t, err)
 	_, err = f.Sharing.SharedCopy(ctx, f.bao, items[0].ID)
 	must(t, err)
-	copies, err := f.Sharing.Copies(ctx, f.ana, f.artifact)
-	must(t, err)
-	if len(copies.Copies) != 2 {
-		t.Fatalf("copies %+v", copies)
+	var all []sharing.SentCopy
+	for _, a := range []string{f.artifact, second} {
+		copies, err := f.Sharing.Copies(ctx, f.ana, a)
+		must(t, err)
+		all = append(all, copies.Copies...)
 	}
-	for _, c := range copies.Copies {
+	if len(all) != 2 {
+		t.Fatalf("copies %+v", all)
+	}
+	for _, c := range all {
 		if c.State != sharingdomain.CopyPending {
 			t.Fatalf("the sender learns an answer: %+v", c)
 		}
@@ -148,7 +157,7 @@ func TestBlockAndReport(t *testing.T) {
 	if len(reports.Reports) != 1 || reports.Reports[0].Kind != account.ReportAccount || reports.Reports[0].Reporter != "chi" {
 		t.Fatalf("reports %+v", reports)
 	}
-	if s := f.send(t, "@chi"); s.State != sharingdomain.CopyPending || len(f.shared(t, f.chi)) != 0 {
+	if s := f.sendOf(t, f.publish(t, ""), "@chi"); s.State != sharingdomain.CopyPending || len(f.shared(t, f.chi)) != 0 {
 		t.Fatalf("a blocked send %+v", s)
 	}
 	_, err = f.Sharing.Decide(ctx, f.chi, "c_missing", sharingdomain.ShareAcceptOnce)

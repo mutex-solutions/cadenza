@@ -25,7 +25,7 @@ func TestPeopleSettings(t *testing.T) {
 		t.Fatal("only contacts may send")
 	}
 	must(t, f.Sharing.Always(ctx, f.chi, string(f.ana), true))
-	f.send(t, "@chi")
+	f.sendOf(t, f.publish(t, ""), "@chi")
 	if got := f.shared(t, f.chi); len(got) != 1 || got[0].State != sharingdomain.ShareAccepted {
 		t.Fatalf("a contact's send %+v", got)
 	}

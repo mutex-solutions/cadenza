@@ -72,6 +72,9 @@ func (a *API) accessHandlers() map[string]handler {
 			}
 			return done(w, a.d.Permission.DecideRequest(r.Context(), p.Owner, r.PathValue("id"), in.Decision))
 		},
+		"access-request-undo": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return done(w, a.d.Permission.UndoDecision(r.Context(), p.Owner, r.PathValue("id")))
+		},
 		"mutes": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.MuteListToSpec)(a.d.Permission.Mutes(r.Context(), p.Owner)))
 		},

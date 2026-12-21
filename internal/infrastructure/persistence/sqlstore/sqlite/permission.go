@@ -300,6 +300,20 @@ func (r *repo) UpdateRequest(ctx context.Context, x *permission.Request) error {
 	return nil
 }
 
+func (r *repo) ReopenRequest(ctx context.Context, x *permission.Request, was string) error {
+	n, err := r.q.ReopenAccessRequest(ctx, db.ReopenAccessRequestParams{OwnerID: string(x.Owner), ID: x.ID, Status: was})
+	if sqlstore.IsUniqueViolation(err) {
+		return kernel.Conflict("this session asked again since").WithFix("answer its newer request")
+	}
+	if err != nil {
+		return wrap(err, "reopen access request")
+	}
+	if n == 0 {
+		return kernel.Conflict("the request changed meanwhile").WithFix("reload the requests")
+	}
+	return nil
+}
+
 func (r *repo) OpenRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string) (*permission.Request, error) {
 	x, err := r.q.OpenAccessRequest(ctx, db.OpenAccessRequestParams{OwnerID: string(owner), SessionID: sessionID, ArtifactID: artifactID})
 	if err := notFound(err, "access request"); err != nil {
