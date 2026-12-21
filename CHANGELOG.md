@@ -3,6 +3,22 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.2.11
+
+Cadenza Hosted on one address, and phone apps that update themselves.
+
+### Added
+
+- Over-the-air updates for the phone apps. Store builds from 0.2.11 check `https://updates.mutex.solutions` on
+  launch and apply a newer signed update on the next start; updates need the same app version and our signature.
+  `cadenza-updates` serves and publishes them (docs/maintainers/ota-updates.md).
+
+### Changed
+
+- Cadenza Hosted is one origin, `https://cadenza.mutex.solutions`, for the web app, the API and public links. The
+  phone and web apps call it there; `cadenza-api.mutex.solutions` is gone, so phone apps before 0.2.11 can't sign
+  in to Hosted. The Cloudflare Pages deploy is removed.
+
 ## v0.2.10
 
 Polish from a walkthrough of the v0.2.9 guides. No breaking changes.
