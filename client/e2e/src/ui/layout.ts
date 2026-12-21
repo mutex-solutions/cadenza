@@ -66,5 +66,45 @@ export function layoutProblems(): string[] {
       lines.push(line);
     }
   }
+
+  // The app resets <button> to bare text and leaves fields to the browser; a class or a parent's rule puts the look
+  // back. A control that only the resets reach reads as loose text or a grey box.
+  const rules: CSSStyleRule[] = [];
+  const collect = (list: CSSRuleList) => {
+    for (const r of Array.from(list)) {
+      if (r instanceof CSSStyleRule) rules.push(r);
+      else if (r instanceof CSSMediaRule) {
+        if (matchMedia(r.conditionText).matches) collect(r.cssRules);
+      } else if (r instanceof CSSGroupingRule) collect(r.cssRules);
+    }
+  };
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      collect(sheet.cssRules);
+    } catch {
+      // A cross-origin sheet: not ours.
+    }
+  }
+  const reset = /^(\*|[a-z]+)?(::?[a-z-]+)*$/i;
+  const styled = (el: Element) =>
+    el.hasAttribute("style") || rules.some((r) => r.selectorText.split(",").some((sel) => !reset.test(sel.trim()) && el.matches(sel)));
+  const shown = (el: Element) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.closest(".cz-body");
+  for (const b of Array.from(root.querySelectorAll("button"))) {
+    const text = b.textContent?.trim();
+    if (text && shown(b) && !styled(b)) problems.add(`unstyled button: ${text.slice(0, 38)}`);
+  }
+  const typed = "input:not([type=checkbox], [type=radio], [type=hidden], [type=file]), textarea, select";
+  for (const f of Array.from(root.querySelectorAll<HTMLInputElement>(typed))) {
+    if (!shown(f)) continue;
+    const label = f.labels?.[0];
+    const name = label?.textContent?.trim().slice(0, 38) || f.getAttribute("aria-label") || f.id || f.tagName;
+    if (!styled(f)) problems.add(`unstyled field: ${name}`);
+    // A settings row puts its label on the left and the control on the right, like a switch.
+    if (label && shown(label) && !label.contains(f) && !f.closest(".set-cell, .cell")) {
+      const l = label.getBoundingClientRect();
+      const r = f.getBoundingClientRect();
+      if (l.right <= r.left + 1 && l.bottom > r.top + 2 && l.top < r.bottom - 2) problems.add(`label beside field: ${name}`);
+    }
+  }
   return [...problems];
 }

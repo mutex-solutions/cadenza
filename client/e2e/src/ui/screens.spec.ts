@@ -121,6 +121,10 @@ for (const width of [1280, 412]) {
           await page.getByText(ready).first().waitFor();
           await capture(page, `admin-${section}`);
         }
+        await page.goto(`${url}/admin/signin`);
+        await page.getByRole("button", { name: /Company SSO/ }).click();
+        await page.getByRole("dialog", { name: "Company SSO" }).getByRole("button", { name: "Save" }).waitFor();
+        await capture(page, "admin-signin-sso");
       });
 
       test("empty states", async ({ page, empty }) => {
