@@ -44,6 +44,13 @@ for _ in $(seq 1 50); do curl -sf "$host_url/healthz" >/dev/null && break; sleep
 token=$(curl -sf -XPOST -H 'Content-Type: application/json' -d "{\"password\":\"$password\"}" "$host_url/api/v1/auth/setup" |
   python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
 
+# The Maestro flow signs in to a Local source, not a Public account.
+if [ -n "${CADENZA_E2E_WORLD:-}" ]; then
+  step "Seed the Local world before the agent posts"
+  (cd "$root" && CADENZA_OWNER_PASSWORD="$password" CGO_ENABLED=0 go run -tags nodynamic ./tools/mockdata seed \
+    --server "$host_url" --world "$CADENZA_E2E_WORLD")
+fi
+
 step "Pair the CLI as an agent machine"
 export CADENZA_OUTPUT=json CADENZA_CONFIG_DIR="$work/cfg" CADENZA_SESSION="maestro-e2e" CADENZA_SERVER="$host_url"
 "$work/cadenza" login "$host_url" >"$work/login.out" 2>"$work/login.err" &

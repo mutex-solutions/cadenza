@@ -13,3 +13,4 @@ export const scratchDir = process.env.CADENZA_E2E_TMP ?? join(e2eDir, ".tmp");
 
 export const serverBin = () => join(binDir, "cadenza-server");
 export const cliBin = () => join(binDir, "cadenza");
+export const mockdataBin = () => join(binDir, "cadenza-mockdata");

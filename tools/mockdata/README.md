@@ -48,6 +48,40 @@ server with `CADENZA_SMTP_URL=smtp://127.0.0.1:2525 CADENZA_SIGNUP=open` and pas
 
 Seed a fresh server: posts are new on every run, so seeding twice makes everything twice.
 
+## UI checks
+
+From the repository root, run `make ui` (Go, Node and pnpm). It builds the embedded web app,
+installs Playwright's Chromium shell and runs the [screen checks](../../client/e2e/src/ui/screens.spec.ts).
+The suite starts a fresh `mockdata serve` for `default` and `empty` on loopback, reads the record IDs
+from `--ids`, signs in as the owner and stops both servers afterwards. No running Cadenza instance is needed.
+
+Open `client/e2e/test-results/ui/` for the PNGs, named by width (1280 or 412), theme (light or dark)
+and screen. Check sign-in, the library, both versions of `a1`, the answer on `c1`, Share and its existing
+link on `a8`, Settings, each Admin section, and the empty library and Clients list. The tests check for
+sideways scrolling, text touching the left edge, overlaps, unstyled UI lists and wrapped phone button labels.
+The `mock-ui` CI artifact keeps the screenshots for seven days, including on layout failures.
+
+To rerun without rebuilding, from `client/e2e`:
+
+```sh
+pnpm exec playwright test -c src/ui                     # both worlds
+pnpm exec playwright test -c src/ui -g '412 dark'       # one view
+pnpm exec playwright test -c src/ui layout.spec.ts      # layout checks alone, no server
+```
+
+### Android
+
+For the native app, boot an Android emulator, put `adb` and `maestro` on `PATH` and run from the repository root:
+
+```sh
+CADENZA_E2E_WORLD=dense scripts/android-e2e.sh path/to/app.apk
+```
+
+This seeds a fresh Local server before the CLI posts its question. Maestro signs in, searches the populated
+library, opens the artifact and answers. The CLI checks the reply. Use `dense` or a Local world file without
+members, not `default` (Public sign-in). Omit the variable for the usual fast test. The
+[full Android flows](../../docs/maintainers/testing-modes.md) use their own seeded Local stack.
+
 ## Worlds
 
 | World | Mode | What it shows |

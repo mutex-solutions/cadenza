@@ -17,6 +17,8 @@ const (
 	// Web runs web lint, typecheck, tests and build, the server image
 	// (which embeds the web app) and the web e2e.
 	Web Area = "web"
+	// UI checks seeded screens in Chromium at phone and desktop widths.
+	UI Area = "ui"
 	// Android builds the phone app (the Android release APK and the iOS
 	// simulator build) and runs the Maestro e2e flow.
 	Android Area = "android"
@@ -31,7 +33,7 @@ const (
 )
 
 // Areas lists every area.
-var Areas = []Area{Go, Web, Android, E2E, MacOS, Docs}
+var Areas = []Area{Go, Web, UI, Android, E2E, MacOS, Docs}
 
 // rule sets areas for every changed path its pattern matches.
 type rule struct {
@@ -74,7 +76,10 @@ var rules = []rule{
 	{docs, []Area{Docs}},
 	{regexp.MustCompile(`^scripts/|^Makefile$`), []Area{Go}},
 	{regexp.MustCompile(`^(web\.)?Dockerfile$|^\.dockerignore$`), []Area{Go, Web}},
-	{regexp.MustCompile(`^client/|^Makefile$`), []Area{Web}},
+	{regexp.MustCompile(`^client/|^Makefile$`), []Area{Web, UI}},
+	{regexp.MustCompile(`^tools/mockdata/`), []Area{Go, UI}},
+	{regexp.MustCompile(`^internal/app/(server|publicpages)\.go$`), []Area{UI}},
+	{regexp.MustCompile(`^internal/(spec|template|adapters/(httpapi|specmap|publicpage|webapp))/`), []Area{UI}},
 	// The phone app, the packages it uses, and the workspace files at the
 	// root of client/ (lockfile, Node version, shared configs, budgets).
 	{regexp.MustCompile(`^client/apps/mobile/|^client/packages/|^client/tools/bundle-size/|^client/[^/]+$`), []Area{Android, E2E}},
