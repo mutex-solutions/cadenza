@@ -13,6 +13,7 @@ import type { LibraryScreen } from "../features/library/LibraryScreen";
 import type { OpenLinkSheet } from "../features/links/OpenLinkSheet";
 import type { UploadSheet } from "../features/upload/UploadSheet";
 import { Home } from "./Home";
+import { screenReaderProblems } from "../test/a11y";
 
 // The screens and sheets are stand-ins that record their latest props, so
 // these tests check only Home's wiring.
@@ -90,6 +91,7 @@ describe("Home", () => {
     await act(() => last("Create").onClose());
     await fireEvent.press(screen.getByRole("button", { name: "More" }));
     expect(screen.getByText("Menu")).toBeTruthy();
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("opens artifacts, settings, sources and sign-in from the library and menu", async () => {

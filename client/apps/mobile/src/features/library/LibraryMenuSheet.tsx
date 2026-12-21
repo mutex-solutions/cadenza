@@ -119,6 +119,7 @@ export function LibraryMenuSheet(props: {
               title={x.name}
               sub={x.sub}
               right={x.signedIn ? undefined : <LinkButton label="Sign in" onPress={run(() => props.onSignIn?.(x.id))} />}
+              actions={x.signedIn ? undefined : [{ label: "Sign in", onPress: run(() => props.onSignIn?.(x.id)) }]}
               onPress={run(props.onSources)}
             />
           ))}

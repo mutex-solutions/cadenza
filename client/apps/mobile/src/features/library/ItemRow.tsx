@@ -52,6 +52,16 @@ export const ItemRow = memo(function ItemRow(props: {
   const when = shortAgo(item.updated_at, props.now);
   const access = !status.text && isOwnArtifact(row) ? accessLabel(row) : "";
   const pubBy = row.published_by;
+  // The row reads as one element, so it says everything the icons and small lines show.
+  const label = [
+    rowAccessibleLabel({ ...item, title: item.title || "Untitled" }, status, props.now),
+    props.sourceName,
+    access,
+    row.public && !pubBy ? "public" : "",
+    pubBy ? `published by ${agentLabel(pubBy.agent)}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
   const flagColor = status.needsYou ? colors.accentInk : status.tone === "done" ? colors.good : colors.muted;
   return (
     <View
@@ -73,7 +83,7 @@ export const ItemRow = memo(function ItemRow(props: {
       <Pressable
         testID={`row-${item.id}`}
         accessibilityRole="button"
-        accessibilityLabel={rowAccessibleLabel(item, status, props.now)}
+        accessibilityLabel={label}
         accessibilityHint="Long-press for more"
         accessibilityState={{ selected: !!props.selected }}
         accessibilityActions={[{ name: "longpress", label: "More" }]}
@@ -118,7 +128,7 @@ export const ItemRow = memo(function ItemRow(props: {
             ) : null}
             <Text style={[styles.when, { color: colors.muted }]}>{when}</Text>
             {row.public && !pubBy ? (
-              <View accessibilityLabel="Public" testID="row-public">
+              <View testID="row-public">
                 <Icon name="globe" size={14} color={colors.muted} />
               </View>
             ) : null}

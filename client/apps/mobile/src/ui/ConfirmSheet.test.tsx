@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { SafeArea } from "../test/safeArea";
 import { ConfirmSheet } from "./ConfirmSheet";
+import { screenReaderProblems } from "../test/a11y";
 
 describe("ConfirmSheet", () => {
   it("shows the question, what changes and Keep it / Remove, calling each action", async () => {
@@ -26,6 +27,7 @@ describe("ConfirmSheet", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("shows an action error inside the sheet", async () => {

@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { aSource, shellOf } from "../../test/shellSources";
 import { fakeClient } from "../../test/source";
 import { DraftRows } from "./DraftRows";
+import { screenReaderProblems } from "../../test/a11y";
 
 const HOME = aSource("http://cz.local", "Home");
 
@@ -22,5 +23,6 @@ describe("DraftRows", () => {
     expect(screen.queryByText("Plan")).toBeNull();
     await fireEvent.press(screen.getByTestId("draft-d1"));
     expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "canvas", source: HOME.id, draft: "d1" } });
+    expect(screenReaderProblems()).toEqual([]);
   });
 });

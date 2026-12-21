@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { CardButton } from "./CardButton";
+import { screenReaderProblems } from "../../test/a11y";
 
 describe("CardButton", () => {
   it("is a button with its label that calls onPress", async () => {
@@ -10,6 +11,7 @@ describe("CardButton", () => {
     expect(btn.props.accessibilityState).toEqual({ disabled: false });
     await fireEvent.press(btn);
     expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("reads as disabled and ignores presses when disabled", async () => {
     const onPress = jest.fn();

@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { WelcomeScreen } from "./WelcomeScreen";
+import { screenReaderProblems } from "../../test/a11y";
 
 describe("WelcomeScreen", () => {
   it("shows the mark, the pitch, two option cards and Do it later, each doing its own thing", async () => {
@@ -14,6 +15,7 @@ describe("WelcomeScreen", () => {
     expect(on.onConnect).toHaveBeenCalledTimes(1);
     expect(on.onHosted).toHaveBeenCalledTimes(1);
     expect(on.onLater).toHaveBeenCalledTimes(1);
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("shows the hosted option busy and an error under the cards", async () => {

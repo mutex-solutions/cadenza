@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { StyleSheet } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ScreenBar } from "./ScreenBar";
+import { screenReaderProblems } from "../../test/a11y";
 
 describe("ScreenBar", () => {
   it("names the screen and goes back", async () => {
@@ -10,6 +11,7 @@ describe("ScreenBar", () => {
     expect(screen.getByRole("header", { name: "Settings" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(onBack).toHaveBeenCalledTimes(1);
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("lets a long title shrink and wrap beside Back instead of pushing it off a narrow screen", async () => {
     const title = "Sign in to cadenza.mutex.solutions";

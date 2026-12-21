@@ -5,6 +5,7 @@ import { secureStore } from "../../native/secureStore";
 import { fakeLibrary, libItem, shellWith, sourceLib, yourItem } from "../../test/library";
 import { fakeClient } from "../../test/source";
 import { LibraryScreen, type LibraryScreenProps } from "./LibraryScreen";
+import { screenReaderProblems } from "../../test/a11y";
 
 jest.mock("../../native/secureStore", () => {
   const data: Record<string, string> = {};
@@ -55,6 +56,7 @@ describe("LibraryScreen", () => {
     expect(screen.getByRole("header", { name: "vm0, online · 1 session" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Checkout, 1 version, Asks a question/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Needs you, 1" })).toBeTruthy();
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("opens a row in its source", async () => {
     const { props } = await setup();

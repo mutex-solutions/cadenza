@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { ShareDest } from "./ShareDest";
+import { screenReaderProblems } from "../../test/a11y";
 
 describe("ShareDest", () => {
   it("names the place, its address and one line, then what it holds", async () => {
@@ -15,6 +16,7 @@ describe("ShareDest", () => {
     expect(screen.getByText("Anyone with the link can read it.")).toBeTruthy();
     expect(screen.getByText("inside")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("is a button named by its title when it opens something", async () => {

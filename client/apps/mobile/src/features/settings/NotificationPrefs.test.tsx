@@ -5,6 +5,7 @@ import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { aSource, shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { NotificationPrefs } from "./NotificationPrefs";
+import { screenReaderProblems } from "../../test/a11y";
 
 const DEFAULTS: NotificationSettings = {
   question: true,
@@ -42,6 +43,7 @@ describe("NotificationPrefs", () => {
     expect(screen.getByRole("switch", { name: /^Private titles/ })).toBeChecked();
     expect(screen.getByRole("switch", { name: "Quiet hours, Off" })).not.toBeChecked();
     expect(screen.getByText("Share requests from people you haven't accepted never notify.")).toBeTruthy();
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("turns Private titles off and says titles now show", async () => {

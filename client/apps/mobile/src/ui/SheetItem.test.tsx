@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { SheetItem } from "./SheetItem";
+import { screenReaderProblems } from "../test/a11y";
 
 describe("SheetItem", () => {
   it("is a menu item read with its hint, and calls onPress", async () => {
@@ -11,6 +12,7 @@ describe("SheetItem", () => {
     expect(item.props.accessibilityState).toEqual({ disabled: false });
     await fireEvent.press(item);
     expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("is a radio that reads checked", async () => {
     await render(<SheetItem kind="radio" label="Dark" checked onPress={() => undefined} />);

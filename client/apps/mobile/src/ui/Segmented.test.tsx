@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Segmented } from "./Segmented";
+import { screenReaderProblems } from "../test/a11y";
 
 const OPTIONS = [
   { value: "auto", label: "Auto" },
@@ -14,6 +15,7 @@ describe("Segmented", () => {
     expect(screen.getByLabelText("Appearance").props.accessibilityRole).toBe("tablist");
     expect(screen.getByRole("tab", { name: "Dark" }).props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByRole("tab", { name: "Auto" }).props.accessibilityState).toEqual({ selected: false });
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("calls onChange with the tab's value", async () => {
     const onChange = jest.fn();

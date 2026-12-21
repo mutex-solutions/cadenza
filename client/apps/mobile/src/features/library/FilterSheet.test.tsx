@@ -4,6 +4,7 @@ import { EMPTY_FILTER, type LibraryFilter } from "@cadenza/app-state";
 import { sourceLib } from "../../test/library";
 import { SafeArea } from "../../test/safeArea";
 import { FilterSheet } from "./FilterSheet";
+import { screenReaderProblems } from "../../test/a11y";
 
 const libs = [sourceLib("home", []), sourceLib("work", [], { signedIn: false })];
 
@@ -23,6 +24,7 @@ describe("FilterSheet", () => {
     expect(screen.getAllByRole("radio", { name: "All" }).map((r) => r.props.accessibilityState.checked)).toEqual([false, true]);
     expect(screen.getByRole("switch", { name: "Public, Has a public copy" }).props.accessibilityState.checked).toBe(true);
     expect(screen.getByRole("switch", { name: /^Approved/ }).props.accessibilityState.checked).toBe(false);
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("lists each source and its machines; a signed-out source can't be picked", async () => {
     const onChange = await setup(EMPTY_FILTER);

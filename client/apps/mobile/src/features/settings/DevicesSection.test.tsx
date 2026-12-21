@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { SafeArea } from "../../test/safeArea";
 import { fakeClient, InSource } from "../../test/source";
 import { DevicesSection } from "./DevicesSection";
+import { screenReaderProblems } from "../../test/a11y";
 
 const NOW = Date.now();
 function renderSection(client: ReturnType<typeof fakeClient>["client"], trustedDeviceId?: string) {
@@ -38,6 +39,7 @@ describe("DevicesSection", () => {
     await fireEvent.press(screen.getByTestId("device-approve-r1"));
     expect(await screen.findByText("Pixel 9 (Chrome) is connected")).toBeTruthy();
     expect(call).toHaveBeenCalledWith("trusted-device-approve", { body: { code: "482 193" } });
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("approves a typed code, denies and removes", async () => {
     const { client, call } = fakeClient(answers("local"));

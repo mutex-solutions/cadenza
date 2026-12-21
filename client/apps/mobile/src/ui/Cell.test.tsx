@@ -3,6 +3,7 @@ import { Text } from "./Text";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Cell } from "./Cell";
 import { CellGroup } from "./CellGroup";
+import { screenReaderProblems } from "../test/a11y";
 
 describe("Cell and CellGroup", () => {
   it("reads a pressable cell with its line under it, and calls onPress", async () => {
@@ -10,11 +11,28 @@ describe("Cell and CellGroup", () => {
     await render(<Cell title="Security log" sub="Sign-ins and changes" chevron onPress={onPress} />);
     await fireEvent.press(screen.getByRole("button", { name: "Security log, Sign-ins and changes" }));
     expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("is plain text without onPress, with whatever is on its right", async () => {
     await render(<Cell title="Version" sub="0.2.7" right={<Text>right</Text>} />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("right")).toBeTruthy();
+  });
+  it("offers the buttons inside a pressable cell as screen-reader actions", async () => {
+    const signIn = jest.fn();
+    await render(
+      <Cell
+        title="home"
+        sub="Signed out"
+        right={<Text>Sign in</Text>}
+        actions={[{ label: "Sign in", onPress: signIn }]}
+        onPress={() => undefined}
+      />,
+    );
+    const cell = screen.getByRole("button", { name: "home, Signed out" });
+    expect(cell.props.accessibilityActions).toEqual([{ name: "Sign in", label: "Sign in" }]);
+    await fireEvent(cell, "accessibilityAction", { nativeEvent: { actionName: "Sign in" } });
+    expect(signIn).toHaveBeenCalledTimes(1);
   });
   it("reads a radio cell's state", async () => {
     await render(<Cell title="Same machine" role="radio" checked onPress={() => undefined} />);

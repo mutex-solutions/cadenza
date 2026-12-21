@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { CanvasScreen } from "./CanvasScreen";
 import { SAVE_AFTER_MS } from "./useCanvasDraft";
+import { screenReaderProblems } from "../../test/a11y";
 
 jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
 jest.mock("../../native/photos", () => ({ pickPhotos: jest.fn() }));
@@ -44,6 +45,7 @@ describe("CanvasScreen", () => {
     await waitFor(() => expect(s.shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t9" }));
     expect(s.client.call).toHaveBeenCalledWith("draft-publish", { params: { id: "d1" } });
     expect(s.shell.toast).toHaveBeenCalledWith("Published. Only you can see it until you allow an agent");
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("wraps and prefixes with the toolbar, and previews the Markdown", async () => {

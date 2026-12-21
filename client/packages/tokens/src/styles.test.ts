@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrast } from "./color.ts";
+import { contrast, mix } from "./color.ts";
 import { DEFAULT_STYLE, STYLES, styleById, TEXT_SIZES } from "./styles.ts";
 
 describe("styles", () => {
@@ -20,6 +20,8 @@ describe("styles", () => {
         expect(contrast(c.ink, c.bg), `${s.id} ink`).toBeGreaterThanOrEqual(7);
         expect(contrast(c.muted, c.sheet), `${s.id} muted`).toBeGreaterThanOrEqual(4.5);
         expect(contrast(c.pencilText, c.sheet), `${s.id} pencilText`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(mix(c.text2, 0.8, c.ink), c.pencilSoft), `${s.id} quiet text on a selected row`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(c.text2, c.sheet3), `${s.id} text2 on the version tabs`).toBeGreaterThanOrEqual(4.5);
       }
     }
   });

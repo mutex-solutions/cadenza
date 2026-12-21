@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { libItem } from "../../test/library";
 import { ItemRow } from "./ItemRow";
+import { screenReaderProblems } from "../../test/a11y";
 
 const HOUR = 3_600_000;
 const now = 10 * HOUR;
@@ -25,6 +26,7 @@ describe("ItemRow", () => {
     expect(screen.getByText("1 version")).toBeTruthy();
     expect(screen.getByText("2h")).toBeTruthy();
     expect(screen.queryByText("Working")).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("shows the source name, Untitled and a need in the accent", async () => {
     const item = libItem("a2", { title: "", starred: true, open_questions: 1, posts: 3, updated_at: now });
@@ -35,6 +37,7 @@ describe("ItemRow", () => {
     expect(screen.getByText("Claude Code asks a question")).toHaveStyle({ color: "#4C30DB" });
     expect(screen.getByText("now")).toBeTruthy();
     expect(screen.getByTestId("row-a2").props.accessibilityState).toEqual({ selected: true });
+    expect(screen.getByRole("button", { name: /^Untitled, .*, home$/ })).toBeTruthy();
   });
   it("calls your upload by its file type, never '1 round · Working' (UP-4)", async () => {
     const { ui } = setup(libItem("a3", { title: "plan.docx", kind: "upload", author: "yours", updated_at: now }));
@@ -65,8 +68,10 @@ describe("ItemRow", () => {
     await render(ui);
     expect(screen.getByText("Agents on vm0 + 2 more")).toBeTruthy();
     expect(screen.getByTestId("row-public")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Receipts, .*, Agents on vm0 \+ 2 more, public$/ })).toBeTruthy();
     const pub = libItem("a2", { title: "Plan", updated_at: now - HOUR });
     await render(setup(Object.assign(pub, { public: true, published_by: { agent: "claude-code", at: now - HOUR } })).ui);
     expect(screen.getByText(/Published by Claude Code/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Plan, .*, published by Claude Code$/ })).toBeTruthy();
   });
 });

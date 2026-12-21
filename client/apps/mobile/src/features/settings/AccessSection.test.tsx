@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { AccessSection } from "./AccessSection";
+import { screenReaderProblems } from "../../test/a11y";
 
 async function show(access: { level: number } | Error) {
   const { client, call } = fakeClient({ access, "access-level": ({ body }: { body: { level: number } }) => body });
@@ -33,6 +34,7 @@ describe("AccessSection", () => {
     expect(call).toHaveBeenLastCalledWith("access-level", { body: { level: 3 } });
     expect(screen.getByRole("radio", { checked: true })).toHaveTextContent(/^3\. All agents' work/);
     expect(toast).toHaveBeenCalledTimes(1);
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("shows the load error instead of offering a guessed level", async () => {

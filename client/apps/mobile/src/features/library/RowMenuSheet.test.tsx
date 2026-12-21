@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { libItem } from "../../test/library";
 import { SafeArea } from "../../test/safeArea";
 import { RowMenuSheet } from "./RowMenuSheet";
+import { screenReaderProblems } from "../../test/a11y";
 
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
 
@@ -15,6 +16,7 @@ describe("RowMenuSheet", () => {
   it("is closed with no item", async () => {
     await render(<RowMenuSheet item={null} actions={actions()} onClose={() => undefined} />, { wrapper: SafeArea });
     expect(screen.queryByRole("menuitem")).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("is titled by the item and stars it", async () => {
     const a = actions();

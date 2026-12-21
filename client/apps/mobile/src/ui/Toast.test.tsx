@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { SafeArea } from "../test/safeArea";
 import { Toast } from "./Toast";
+import { screenReaderProblems } from "../test/a11y";
 
 describe("Toast", () => {
   it("is a polite alert with its text and no Undo by default", async () => {
@@ -11,6 +12,7 @@ describe("Toast", () => {
     expect(toast.props.accessibilityLiveRegion).toBe("polite");
     expect(screen.getByText("Copied")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("shows Undo when the action can be undone", async () => {
     const onUndo = jest.fn();

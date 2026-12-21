@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import type { DeviceSignIn } from "@cadenza/app-state";
 import { fakeClient } from "../../test/source";
 import { DeviceWait } from "./DeviceWait";
+import { screenReaderProblems } from "../../test/a11y";
 
 const mockFake = { current: fakeClient({}) };
 jest.mock("@cadenza/app-transport", () => ({
@@ -29,6 +30,7 @@ describe("DeviceWait", () => {
     expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
     await waitFor(() => expect(onApproved).toHaveBeenCalledWith({ token: "tok", deviceId: "d9" }));
     expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-request", { body: { name: "Pixel 9 (Cadenza app)" } });
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("says when it was denied and asks again", async () => {
