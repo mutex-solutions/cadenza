@@ -84,7 +84,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
           }}
         >
           <p className="dlg-hint">{server} already has settings from your other devices, and they differ from this browser's.</p>
-          <div className="dlg-actions">
+          <div className="dlg-actions stack">
             <Button busy={answer.busy} onClick={() => void answer.run("mine")}>
               Use this device's settings
             </Button>

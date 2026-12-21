@@ -603,6 +603,13 @@ a.cell {
 .dlg-actions > .btn {
   min-width: 6rem;
 }
+/* Two long choices: one per line, the primary on top, so labels never wrap. */
+.dlg-actions.stack {
+  flex-direction: column-reverse;
+}
+.dlg-actions.stack > .btn {
+  width: 100%;
+}
 @media (max-width: 40rem) {
   .dlg-scrim {
     place-items: end stretch;
