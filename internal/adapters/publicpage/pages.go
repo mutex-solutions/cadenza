@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/webapp"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -125,7 +126,7 @@ func New(d Deps) *Pages {
 	base := "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; img-src 'self' " +
 		strings.Join(d.FileOrigins, " ") + "; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 	files := strings.Join(d.FileOrigins, " ")
-	copyCSP := "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: " + files +
+	copyCSP := "default-src 'none'; script-src 'self' " + webapp.PageLinksHash + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: " + files +
 		"; media-src 'self' blob: " + files + "; connect-src 'self' " + files + "; frame-src 'self' blob: data:; font-src 'self' data:; " +
 		"form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 	p := &Pages{d: d, mux: http.NewServeMux(), csp: base, copyCSP: copyCSP, invites: newRateLimit(invitesPerMinute), views: newRateLimit(viewsPerMinute),

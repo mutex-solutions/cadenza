@@ -1,9 +1,29 @@
 package webapp
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"os"
 	"strings"
 	"testing"
 )
+
+func TestPageLinksHash(t *testing.T) {
+	source, err := os.ReadFile("../../../client/packages/viewer/src/sandbox.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := strings.Cut(string(source), "const LINK_SCRIPT = `")
+	script, _, end := strings.Cut(rest, "`;")
+	if !ok || !end {
+		t.Fatal("missing viewer link script")
+	}
+	sum := sha256.Sum256([]byte(strings.ReplaceAll(script, "\r\n", "\n")))
+	want := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	if PageLinksHash != want {
+		t.Fatalf("viewer link script changed: want %s", want)
+	}
+}
 
 // Turnstile's origin is allowed for scripts and frames only when the server
 // uses it, and the cadenza-web image and the Pages headers follow its site
