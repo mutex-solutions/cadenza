@@ -3,13 +3,16 @@
 
 const KEY = "cadenza.reloadedForChunk";
 
-/** Handles a failed chunk preload: reloads at most once per tab, then lets the error through. */
+/**
+ * Handles a failed chunk preload: reloads at most once per tab, then lets the error through.
+ * @internal Exported for its tests.
+ */
 export function onPreloadError(
   event: Event,
   store: Pick<Storage, "getItem" | "setItem"> = sessionStorage,
   reload: () => void = () => location.reload(),
 ): void {
-  let reloaded = false;
+  let reloaded: boolean;
   try {
     reloaded = store.getItem(KEY) === "1";
     if (!reloaded) store.setItem(KEY, "1");
@@ -21,7 +24,10 @@ export function onPreloadError(
   reload();
 }
 
-/** Clears the guard once the app has loaded, so a later deploy can reload again. */
+/**
+ * Clears the guard once the app has loaded, so a later deploy can reload again.
+ * @internal Exported for its tests.
+ */
 export function settleStaleChunks(store: Pick<Storage, "removeItem"> = sessionStorage): void {
   try {
     store.removeItem(KEY);
