@@ -84,7 +84,7 @@ async function freshServer(port: number): Promise<ChildProcess> {
 }
 
 async function settingsSection(page: Page, name: string): Promise<Locator> {
-  await page.goto("/settings");
+  await page.goto(`/settings/${name.toLowerCase()}`);
   const section = page.getByRole("region", { name, exact: true }).first();
   await section.waitFor();
   return section;
@@ -228,7 +228,7 @@ test("a phone asking to connect", async ({ page, context, cadenza }) => {
   });
   expect(asked.ok).toBe(true);
   const req = (await asked.json()) as { request_id: string; code: string };
-  await page.goto("/settings");
+  await page.goto("/settings/clients");
   await page.getByRole("button", { name: /Connect a phone or browser/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(req.code)).toBeVisible();
@@ -245,7 +245,7 @@ test("connecting a source by code", async ({ page, context }) => {
 });
 
 test("the Company SSO sheet", async ({ page, context }) => {
-  await page.goto("/settings");
+  await page.goto("/settings/server");
   const sso = page.getByRole("button", { name: /Company SSO/ }).first();
   // Company SSO is a Public-mode setting; this stack may be Local.
   test.skip(!(await sso.isVisible().catch(() => false)), "no Company SSO on this stack");

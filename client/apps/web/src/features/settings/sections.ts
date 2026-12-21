@@ -41,7 +41,7 @@ export function settingsGroups(ctx: SettingsContext): SettingsGroup[] {
     { key: "keyboard", label: "Keyboard", hint: "Single-key shortcuts" },
     { key: "sync", label: "Settings sync", hint: "Share these with your other devices" },
   ];
-  if (ctx.sources) browser.push({ key: "sources", label: "Sources", hint: "The servers this browser shows" });
+  if (ctx.sources) browser.push({ key: "web-sources", label: "Sources", hint: "The servers this browser shows" });
   const source: SettingsSection[] = [
     { key: "clients", label: "Clients", hint: "Phones, browsers and CLIs" },
     { key: "access", label: "Agents' access", hint: "What agents read without asking" },
@@ -66,14 +66,17 @@ const OLD: Record<string, SectionKey> = {
   style: "appearance",
   "text-size": "appearance",
   "settings-sync": "sync",
-  "web-sources": "sources",
   machines: "clients",
   devices: "clients",
   requests: "access",
+  sources: "sharing",
   "host-keys": "sharing",
   data: "server",
   about: "server",
   signin: "server",
+  "sign-in": "server",
+  accounts: "server",
+  "server-mode": "server",
   admin: "server",
 };
 

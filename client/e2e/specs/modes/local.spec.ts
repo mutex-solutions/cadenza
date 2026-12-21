@@ -13,7 +13,7 @@ test("a new browser connects once the owner approves its code", async ({ page, c
   expect(asked.ok).toBe(true);
   const req = (await asked.json()) as { request_id: string; code: string; secret: string };
 
-  await page.goto("/settings");
+  await page.goto("/settings/clients");
   await page.getByRole("button", { name: /Connect a phone or browser/ }).click();
   const row = page.getByRole("listitem").filter({ hasText: req.code });
   await expect(row).toContainText("Pixel 6a (e2e)");

@@ -14,7 +14,7 @@ describe("Settings sections", () => {
 
   it("in Public mode adds People and calls the last section Account; leaves out what isn't set up", () => {
     expect(keys(settingsGroups({ ...ctx, mode: "public", notifications: false, sources: true }))).toEqual([
-      ["This browser", ["appearance", "keyboard", "sync", "sources"]],
+      ["This browser", ["appearance", "keyboard", "sync", "web-sources"]],
       ["Home", ["clients", "access", "sharing", "people", "account"]],
     ]);
   });
@@ -25,6 +25,7 @@ describe("Settings sections", () => {
     expect(pickSection(groups, "machines")?.key).toBe("clients");
     expect(pickSection(groups, "devices")?.key).toBe("clients");
     expect(pickSection(groups, "data")?.key).toBe("server");
+    expect(pickSection(groups, "sources")?.key).toBe("sharing");
     expect(pickSection(groups, "account")?.key).toBe("server");
     expect(pickSection(settingsGroups({ ...ctx, mode: "public" }), "server")?.key).toBe("account");
     expect(pickSection(groups, "people")).toBeNull();

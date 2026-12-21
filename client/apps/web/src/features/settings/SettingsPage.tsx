@@ -81,7 +81,7 @@ export default function SettingsPage({ params }: RouteProps) {
         return <KeyboardSection />;
       case "sync":
         return <SettingsSyncSection say={notice.say} />;
-      case "sources":
+      case "web-sources":
         return <SourcesSettings />;
       case "clients":
         return (

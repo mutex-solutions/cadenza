@@ -379,7 +379,7 @@ describe("shell", () => {
   });
 
   it("logs out from settings", async () => {
-    history.replaceState(null, "", "/settings");
+    history.replaceState(null, "", "/settings/server");
     const { services, f } = makeServices({
       ...signedIn,
       "GET /api/v1/library": () => libPage([]),
@@ -395,7 +395,7 @@ describe("shell", () => {
   });
 
   it("resets the library after logout so the next account fetches its own rows", async () => {
-    history.replaceState(null, "", "/settings");
+    history.replaceState(null, "", "/settings/server");
     let phase: "a" | "b" = "a";
     const { services, f } = makeServices({
       "GET /api/v1/version": () => version(),
@@ -416,7 +416,7 @@ describe("shell", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     expect(await screen.findByText("Alice work")).toBeTruthy();
     const before = f.of("GET", "/api/v1/library").length;
-    history.pushState(null, "", "/settings");
+    history.pushState(null, "", "/settings/server");
     dispatchEvent(new PopStateEvent("popstate"));
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
@@ -495,7 +495,7 @@ describe("shell", () => {
   });
 
   it("clears private caches on logout even when the API is on another origin and logout fails", async () => {
-    history.replaceState(null, "", "/settings");
+    history.replaceState(null, "", "/settings/server");
     const { services } = makeServices(
       {
         ...signedIn,
@@ -514,7 +514,7 @@ describe("shell", () => {
   });
 
   it("does not show account A's library to account B signing in with a passkey", async () => {
-    history.replaceState(null, "", "/settings");
+    history.replaceState(null, "", "/settings/server");
     stubPasskeys({ id: "cred-b" });
     let account: "a" | "b" = "a";
     const { services, f } = makeServices({
@@ -531,7 +531,7 @@ describe("shell", () => {
     renderWith(<App />, services);
     fireEvent.click(await screen.findByRole("link", { name: "Library" }));
     expect(await screen.findByRole("link", { name: /^Alpha account/ })).toBeTruthy();
-    history.pushState(null, "", "/settings");
+    history.pushState(null, "", "/settings/server");
     dispatchEvent(new PopStateEvent("popstate"));
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
