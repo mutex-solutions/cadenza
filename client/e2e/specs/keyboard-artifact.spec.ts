@@ -338,6 +338,11 @@ test("n says no and a says yes to an agent that wants to read it", async ({ app,
   await expect(app.toast(/can read it/)).toBeVisible();
   await expect(card).toHaveCount(0);
   await expect(focused(page)).toHaveCount(1);
+  // ctrl Z takes the permission back and the request waits again; n then leaves nothing behind.
+  await press(page, "Control+z");
+  await expect(card.getByRole("button", { name: /^Allow on/ })).toBeVisible();
+  await press(page, "n");
+  await expect(card).toHaveCount(0);
 });
 
 test("your own canvas: e edits, r renames and c does nothing", async ({ app, page }) => {
