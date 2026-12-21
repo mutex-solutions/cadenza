@@ -6,12 +6,12 @@ import { measureRender, percentiles } from "./timing.ts";
 
 const runs = 100;
 const budgets = {
-  library: { p95: 1800, p99: 2500 },
-  search: { p95: 1100, p99: 1500 },
-  artifact: { p95: 1400, p99: 1900 },
-  version: { p95: 200, p99: 350 },
-  share: { p95: 400, p99: 600 },
-  settings: { p95: 250, p99: 400 },
+  library: { p95: 850, p99: 1050 },
+  search: { p95: 650, p99: 800 },
+  artifact: { p95: 850, p99: 1050 },
+  version: { p95: 75, p99: 100 },
+  share: { p95: 150, p99: 200 },
+  settings: { p95: 75, p99: 100 },
 };
 
 type Interaction = keyof typeof budgets;
