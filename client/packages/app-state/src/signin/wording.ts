@@ -67,7 +67,9 @@ export function securityEntryDetail(e: SecurityEntry): string {
 export function deviceSubtitle(d: SigninDevice, now: number = Date.now()): string {
   const app = d.kind === "app" ? "Cadenza app" : "";
   const when = timeAgo(d.last_used_at, now);
-  return [app, d.where, when === "now" ? "now" : `${when} ago`].filter(Boolean).join(" · ");
+  // Approved by code rather than signed in on: an extra one stands out.
+  const byCode = d.approved_by ? `approved by code on ${d.approved_by}` : "";
+  return [app, byCode, d.where, when === "now" ? "now" : `${when} ago`].filter(Boolean).join(" · ");
 }
 
 /** Whether text looks like an email address worth sending a link to. */

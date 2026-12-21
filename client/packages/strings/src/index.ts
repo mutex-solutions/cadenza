@@ -74,6 +74,9 @@ export const S = {
     approveHow: (name: string) => `On your computer, open Cadenza → Settings → Clients and approve ${name}. Check it shows this code.`,
     waiting: "Waiting for approval…",
     askAgain: "Ask again",
+    signedInAs: (account: string) => `You're signed in as ${account}.`,
+    signedInCheck: "Check it's your account before you go on.",
+    notYou: "Not you? Sign out",
     useDeviceCode: "Use a code from a signed-in device",
     codeTitle: "Sign in with a code",
     codeHow:
@@ -144,6 +147,8 @@ export const S = {
     thisPhone: "This phone",
     removeDeviceQuestion: (name: string) => `Remove ${name}?`,
     removeDeviceNote: "It is signed out and must be approved again.",
+    approveWarning: "Only approve a device you have in your hand. It gets the same access you have.",
+    callsItself: (name: string) => `It calls itself “${name}”.`,
   },
   notifications: {
     pushUnavailableIos: "This server can't send to iPhones yet. Ask its owner to turn on the push relay.",

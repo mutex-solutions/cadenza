@@ -40,6 +40,8 @@ export function DevicesPanel() {
     load();
   });
   const others = (list ?? []).filter((d) => !d.current).length;
+  // A device approved by code can't sign the others out: the server refuses it.
+  const byCode = !!(list ?? []).find((d) => d.current)?.approved_by;
   // This device first, then the most recent few; a long tail stays folded.
   const sorted = [...(list ?? [])].sort((a, b) => Number(!!b.current) - Number(!!a.current));
   const shown = all ? sorted : sorted.slice(0, SHOWN);
@@ -78,7 +80,7 @@ export function DevicesPanel() {
             Approve a phone or browser
           </button>
         </li>
-        {others > 0 && (
+        {others > 0 && !byCode && (
           <li>
             <button type="button" className="set-cell set-danger" onClick={() => void endOthers.run()} disabled={endOthers.busy}>
               Sign out everywhere else

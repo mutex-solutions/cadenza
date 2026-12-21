@@ -1,6 +1,7 @@
-// Approve a phone or browser into your own account: type the code it shows, check what asked, then approve or deny.
+// Approve a phone or browser into your own account: type the code it shows, check what the server saw ask, then approve or deny.
 import { useState, type FormEvent } from "react";
-import { pendingDetail } from "@cadenza/app-state";
+import { approveFacts } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { PendingDevice } from "@cadenza/app-transport/api";
 import { Button, Dialog, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -26,14 +27,13 @@ export function ApproveDevice({ onClose, onDone }: { onClose: () => void; onDone
     const busy = approve.busy || deny.busy;
     return (
       <Dialog title="Approve this device?" onClose={onClose}>
+        <p className="dlg-hint">{approveFacts(found)}</p>
         <p className="dlg-hint">
-          <b className="set-wrap">{found.name}</b> wants to sign in to your account.
+          {S.settings.callsItself(found.name)} It shows code <b className="mono set-req-code">{found.code}</b>
         </p>
-        <p className="dlg-hint">{pendingDetail(found)}</p>
         <p className="dlg-hint">
-          Shows code <b className="mono set-req-code">{found.code}</b>
+          <b>{S.settings.approveWarning}</b>
         </p>
-        <p className="dlg-hint">Approve only a device you are setting up yourself: it gets the same access you have.</p>
         <ErrorText error={approve.error ?? deny.error} />
         <div className="dlg-actions">
           <Button disabled={busy} onClick={() => void deny.run(found)}>
@@ -58,7 +58,7 @@ export function ApproveDevice({ onClose, onDone }: { onClose: () => void; onDone
           mono
           autoComplete="off"
           autoCapitalize="characters"
-          placeholder="KQ7-4XM"
+          placeholder="KQ7M-4XRT"
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />

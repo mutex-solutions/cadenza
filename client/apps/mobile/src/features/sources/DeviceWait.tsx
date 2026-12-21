@@ -39,6 +39,8 @@ export function DeviceWait(props: {
   // An approval this phone couldn't save yet (secure storage, a conflict): Try again saves it again.
   const [unsaved, setUnsaved] = useState<DeviceSignIn | null>(null);
   const [saving, setSaving] = useState(false);
+  // An approval into an account (Public mode), shown before it is saved so the person can check it is theirs.
+  const [joined, setJoined] = useState<DeviceSignIn | null>(null);
   // The latest save, without restarting the request when the parent re-renders.
   const onApproved = useRef(props.onApproved);
   onApproved.current = props.onApproved;
@@ -72,6 +74,7 @@ export function DeviceWait(props: {
     setCode("");
     setError("");
     setUnsaved(null);
+    setJoined(null);
     void (async () => {
       try {
         const installId = await installIdFor(url).catch(() => "");
@@ -84,7 +87,8 @@ export function DeviceWait(props: {
         waiting = null;
         // Cancelled, or left for the password, while the last poll was answering.
         if (stopped) return;
-        await save(signIn);
+        if (signIn.account) setJoined(signIn);
+        else await save(signIn);
       } catch (err) {
         const refused = err instanceof DeviceRefusedError;
         // Denied or run out: nothing is left to cancel. After any other failure the request may still be waiting.
@@ -97,6 +101,35 @@ export function DeviceWait(props: {
       if (waiting) void cancelApproval(client, waiting);
     };
   }, [url, name, attempt, save]);
+
+  // Not their account: sign the phone out of it and ask for a new code.
+  async function notMine(s: DeviceSignIn) {
+    setJoined(null);
+    await createClient({ baseUrl: url, token: () => s.token })
+      .call("logout")
+      .catch(() => undefined);
+    setAttempt((n) => n + 1);
+  }
+
+  if (joined)
+    return (
+      <StepScreen title={S.onboarding.codeTitle} onBack={() => void notMine(joined)} note={S.onboarding.signedInCheck}>
+        <Text testID="device-account" style={[styles.account, { color: colors.text }]}>
+          {S.onboarding.signedInAs(joined.account ?? "")}
+        </Text>
+        <CardButton
+          label={S.onboarding.continue}
+          primary
+          busy={saving}
+          onPress={() => {
+            setJoined(null);
+            void save(joined);
+          }}
+          testID="device-continue"
+        />
+        <TextLink testID="device-not-me" label={S.onboarding.notYou} onPress={() => void notMine(joined)} />
+      </StepScreen>
+    );
 
   return (
     <StepScreen
@@ -140,4 +173,5 @@ const styles = StyleSheet.create({
   code: { fontFamily: MONO, fontSize: 36, fontWeight: "700", letterSpacing: 4, textAlign: "center" },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 44 },
   waiting: { fontFamily: MONO, fontSize: 14 },
+  account: { fontFamily: MONO, fontSize: 16, fontWeight: "700", textAlign: "center" },
 });

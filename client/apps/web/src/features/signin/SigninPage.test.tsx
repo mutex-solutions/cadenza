@@ -66,6 +66,32 @@ describe("sign-in page", () => {
     expect(f.of("POST", "/api/v1/trusted-devices/requests")[1]!.body).toEqual(asked);
   });
 
+  it("says which account the browser joined, and signs out again if it isn't yours", async () => {
+    let polls = 0;
+    const { services, f } = makeServices({
+      "GET /api/v1/auth/methods": () => ({ body: methods }),
+      "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "public" } }),
+      "POST /api/v1/trusted-devices/requests": () => ({ body: { request_id: "d1", code: "KQ7M-4XRT", secret: "s", expires: 0 } }),
+      "POST /api/v1/trusted-devices/requests/d1/poll": () => {
+        polls++;
+        return { body: { status: "approved", token: "t", device_id: "sd1", account: "ana@example.com" } };
+      },
+      "POST /api/v1/auth/logout": () => ({ body: {} }),
+    });
+    const done = vi.fn();
+    renderWith(<SigninPage onDone={done} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Use a code from a signed-in device" }));
+    expect(await screen.findByText(/You're signed in as ana@example\.com\./)).toBeTruthy();
+    expect(done).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Not you? Sign out" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(1));
+    expect(await screen.findByRole("button", { name: "Use a code from a signed-in device" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use a code from a signed-in device" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(done).toHaveBeenCalled();
+    expect(polls).toBe(2);
+  });
+
   it("tells the server when you back out, so the code can't be approved later", async () => {
     const { services, f } = makeServices({
       "GET /api/v1/auth/methods": () => ({ body: methods }),

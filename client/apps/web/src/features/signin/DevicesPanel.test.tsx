@@ -14,6 +14,13 @@ const device = (i: number, current = false) => ({
 });
 
 describe("Signed-in devices", () => {
+  it("says which device approved one by code", async () => {
+    const devices = [device(0, true), { ...device(1), approved_by: "Browser 0" }];
+    const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
+    renderWith(<DevicesPanel />, services);
+    expect(await screen.findByText(/approved by code on Browser 0/)).toBeTruthy();
+  });
+
   it("shows this device first and folds a long list behind Show N more", async () => {
     const devices = [...Array.from({ length: 9 }, (_, i) => device(i + 1)), device(0, true)];
     const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
@@ -40,9 +47,10 @@ describe("Signed-in devices", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Approve this device?" })).toBeTruthy();
     expect(f.of("POST", "/api/v1/trusted-devices/lookup")[0]!.body).toEqual({ code: "kq7-4xm" });
-    expect(screen.getByText("Fold")).toBeTruthy();
+    expect(screen.getByText(/It calls itself “Fold”/)).toBeTruthy();
     expect(screen.getByText("KQ7-4XM")).toBeTruthy();
-    expect(screen.getByText(/Phone · asked .* · from 203\.0\.113\.7/)).toBeTruthy();
+    expect(screen.getByText(/This server saw a phone ask .*, from 203\.0\.113\.7\./)).toBeTruthy();
+    expect(screen.getByText(/Only approve a device you have in your hand/)).toBeTruthy();
     fireEvent.click(approve()!);
     expect(await screen.findByText("Fold is signed in to your account")).toBeTruthy();
     expect(f.of("POST", "/api/v1/trusted-devices/approve")[0]!.body).toEqual({ code: "KQ7-4XM" });

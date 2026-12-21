@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DEVICE_POLL_MS, DeviceRefusedError, cancelApproval, refusalText, requestApproval, waitForApproval } from "@cadenza/app-state";
 import type { DeviceRequestOutput } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { installId, trustedDevicePref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
@@ -39,6 +40,8 @@ export function ConnectBrowser({ onDone, local }: { onDone: () => void; local: b
   const { client } = useServices();
   const [req, setReq] = useState<DeviceRequestOutput | null>(null);
   const [refused, setRefused] = useState("");
+  // The account this browser just joined (Public mode), shown before going on so a mix-up is seen at once.
+  const [joined, setJoined] = useState("");
   const cancelled = useRef(false);
   // The request this browser is waiting on: backing out tells the server, so its code can't be approved later.
   const waiting = useRef<DeviceRequestOutput | null>(null);
@@ -61,6 +64,11 @@ export function ConnectBrowser({ onDone, local }: { onDone: () => void; local: b
   const leave = useRef(backOut);
   leave.current = backOut;
   useEffect(() => () => leave.current(), []);
+  // Not your account: sign this browser out of it again and start over.
+  const signOut = useAction(async () => {
+    await client.call("logout").catch(() => undefined);
+    setJoined("");
+  });
   const start = useAction(async () => {
     setRefused("");
     cancelled.current = false;
@@ -71,7 +79,10 @@ export function ConnectBrowser({ onDone, local }: { onDone: () => void; local: b
       const signedIn = await waitForApproval(client, r, { cancelled: () => cancelled.current, sleep: pause });
       waiting.current = null;
       if (local) trustedDevicePref.set(signedIn.deviceId);
-      onDone();
+      if (signedIn.account) {
+        setReq(null);
+        setJoined(signedIn.account);
+      } else onDone();
     } catch (e) {
       waiting.current = null;
       setReq(null);
@@ -80,6 +91,20 @@ export function ConnectBrowser({ onDone, local }: { onDone: () => void; local: b
       } else throw e;
     }
   });
+  if (joined)
+    return (
+      <div className="connect-browser">
+        <p className="msg" role="status">
+          {S.onboarding.signedInAs(joined)} {S.onboarding.signedInCheck}
+        </p>
+        <Button variant="pri" block onClick={onDone}>
+          {S.onboarding.continue}
+        </Button>
+        <Button variant="link" busy={signOut.busy} onClick={() => void signOut.run()}>
+          {S.onboarding.notYou}
+        </Button>
+      </div>
+    );
   if (req)
     return (
       <div className="connect-browser">

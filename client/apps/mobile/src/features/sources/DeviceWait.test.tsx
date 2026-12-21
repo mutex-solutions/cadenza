@@ -47,6 +47,30 @@ describe("DeviceWait", () => {
     expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
   });
 
+  it("shows which account the phone joined before saving it, and signs out again if it isn't yours", async () => {
+    mockFake.current = fakeClient({
+      "trusted-device-request": REQ,
+      "trusted-device-poll": {
+        status: "approved",
+        token: "cz_at_1",
+        refresh_token: "cz_rt_1",
+        device_id: "d9",
+        account: "ana@example.com",
+      },
+      logout: undefined,
+    });
+    const onApproved = saved();
+    await render(<DeviceWait url="https://cz.work" name="Pixel" account onApproved={onApproved} onCancel={() => undefined} />);
+    expect(await screen.findByText("You're signed in as ana@example.com.")).toBeTruthy();
+    expect(onApproved).not.toHaveBeenCalled();
+    expect(screenReaderProblems()).toEqual([]);
+    await fireEvent.press(screen.getByTestId("device-not-me"));
+    await waitFor(() => expect(mockFake.current.call).toHaveBeenCalledWith("logout"));
+    await waitFor(() => expect(mockFake.current.call.mock.calls.filter(([name]) => name === "trusted-device-request")).toHaveLength(2));
+    await fireEvent.press(await screen.findByTestId("device-continue"));
+    await waitFor(() => expect(onApproved).toHaveBeenCalledWith(expect.objectContaining({ token: "cz_at_1", account: "ana@example.com" })));
+  });
+
   it("says when it was denied and asks again", async () => {
     mockFake.current = fakeClient({ "trusted-device-request": REQ, "trusted-device-poll": { status: "denied" } });
     await render(<DeviceWait url="http://cz.local" name="Pixel" onApproved={noop} onCancel={() => undefined} />);

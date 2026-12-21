@@ -112,7 +112,7 @@ export function SignInSection(props: { title: string }) {
             }
           />
         ))}
-        {others.length ? (
+        {others.length && !devices.find((d) => d.current)?.approved_by ? (
           <Cell
             tone="danger"
             title="Sign out everywhere else"

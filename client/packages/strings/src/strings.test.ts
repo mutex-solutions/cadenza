@@ -30,6 +30,8 @@ describe("strings", () => {
     expect(S.sources.removeNote("Home", "cz.local")).toBe("Home is cz.local. Nothing on it changes.");
     expect(S.sources.removeNote("cz.local", "cz.local")).toBe("Nothing on cz.local changes.");
     expect(S.settings.removeDeviceQuestion("Pixel 9")).toBe("Remove Pixel 9?");
+    expect(S.settings.callsItself("Your iPhone")).toBe("It calls itself “Your iPhone”.");
+    expect(S.onboarding.signedInAs("ana@example.com")).toBe("You're signed in as ana@example.com.");
   });
 
   it("keeps one vocabulary for signing in, sharing links and asking for changes", () => {

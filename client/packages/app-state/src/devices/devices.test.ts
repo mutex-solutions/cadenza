@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import {
   DeviceRefusedError,
+  approveFacts,
   cancelApproval,
   newInstallId,
   pendingDetail,
@@ -64,10 +65,13 @@ describe("waitForApproval", () => {
     expect(call.mock.calls[0]).toEqual(["trusted-device-poll", { params: { id: "r1" }, body: { secret: "s3cret" } }]);
   });
   it("returns a phone's refresh token and when its access token runs out (Public mode)", async () => {
-    const { client } = fakeClient([{ status: "approved", token: "cz_at_1", refresh_token: "cz_rt_1", device_id: "d1", expires: 900 }]);
+    const { client } = fakeClient([
+      { status: "approved", token: "cz_at_1", refresh_token: "cz_rt_1", device_id: "d1", expires: 900, account: "ana@example.com" },
+    ]);
     expect(await waitForApproval(client, REQ, { sleep, now: () => 0 })).toEqual({
       token: "cz_at_1",
       deviceId: "d1",
+      account: "ana@example.com",
       refreshToken: "cz_rt_1",
       expiresAt: 900,
     });
@@ -136,6 +140,13 @@ describe("wording", () => {
       "Phone · asked 2 min ago · from 203.0.113.7",
     );
     expect(pendingDetail({ kind: "browser", created_at: now }, now)).toBe("Browser · asked just now");
+  });
+  it("tells the approver what the server saw, not what the device says", () => {
+    const now = 3_600_000;
+    expect(approveFacts({ kind: "browser", where: "203.0.113.7", created_at: now - 120_000 }, now)).toBe(
+      "This server saw a browser ask 2 min ago, from 203.0.113.7.",
+    );
+    expect(approveFacts({ kind: "phone", created_at: now }, now)).toBe("This server saw a phone ask just now.");
   });
   it("says when a device was approved and last seen", () => {
     const now = 10 * 86_400_000;

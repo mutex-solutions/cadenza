@@ -28,6 +28,8 @@ export interface DeviceSignIn {
   refreshToken?: string;
   /** When the token runs out (ms), for a token that is renewed. */
   expiresAt?: number;
+  /** The account it signed in to, on a Public mode server: shown so the person can check it is theirs. */
+  account?: string;
 }
 
 /** What the new device says about itself when it asks. */
@@ -102,7 +104,7 @@ export async function waitForApproval(client: Client, req: DeviceRequestOutput, 
     // A poll in flight when the person cancelled must not sign in after all.
     if (o.cancelled?.()) throw new DeviceRefusedError("cancelled");
     if (out.status === "approved" && out.token) {
-      const signIn: DeviceSignIn = { token: out.token, deviceId: out.device_id ?? "" };
+      const signIn: DeviceSignIn = { token: out.token, deviceId: out.device_id ?? "", ...(out.account ? { account: out.account } : {}) };
       return out.refresh_token ? { ...signIn, refreshToken: out.refresh_token, expiresAt: out.expires ?? 0 } : signIn;
     }
     if (out.status === "denied" || out.status === "expired") throw new DeviceRefusedError(out.status);
@@ -119,6 +121,15 @@ export function pendingLine(p: Pick<PendingDevice, "name" | "code">): string {
 export function pendingDetail(p: Pick<PendingDevice, "kind" | "where" | "created_at">, now: number = Date.now()): string {
   const asked = `${p.kind === "phone" ? "Phone" : "Browser"} · asked ${ago(p.created_at, now)}`;
   return p.where ? `${asked} · from ${p.where}` : asked;
+}
+
+/**
+ * What the person approving can trust, because the server saw it rather than the new device saying so: what kind of
+ * device asked, how long ago and from which address.
+ */
+export function approveFacts(p: Pick<PendingDevice, "kind" | "where" | "created_at">, now: number = Date.now()): string {
+  const asked = `This server saw a ${p.kind === "phone" ? "phone" : "browser"} ask ${ago(p.created_at, now)}`;
+  return p.where ? `${asked}, from ${p.where}.` : `${asked}.`;
 }
 
 function ago(ms: number, now: number): string {

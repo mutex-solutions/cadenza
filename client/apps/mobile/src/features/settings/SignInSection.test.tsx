@@ -52,6 +52,12 @@ describe("SignInSection", () => {
     expect(call).toHaveBeenCalledWith("signin-devices-end-others");
   });
 
+  it("says a phone was approved by code, and doesn't offer it to sign the others out", async () => {
+    await show({ "signin-devices": { devices: [{ ...phone, approved_by: "Firefox" }, other] } });
+    expect(await screen.findByText(/approved by code on Firefox/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign out everywhere else" })).toBeNull();
+  });
+
   it("shows the empty passkeys row and no sign-out action when only this device is signed in", async () => {
     await show({});
     expect(await screen.findByText(/^None yet\. The safest way in/)).toBeTruthy();
@@ -68,9 +74,10 @@ describe("SignInSection", () => {
     expect(await screen.findByRole("header", { name: "Approve this device?" })).toBeTruthy();
     expect(call).toHaveBeenCalledWith("trusted-device-lookup", { body: { code: "kq7-4xm" } });
     expect(call).not.toHaveBeenCalledWith("trusted-device-approve", expect.anything());
-    expect(screen.getByText("Fold wants to sign in to your account.")).toBeTruthy();
-    expect(screen.getByText("Phone · asked just now · from 203.0.113.7")).toBeTruthy();
-    expect(screen.getByText("Shows code KQ7-4XM")).toBeTruthy();
+    expect(screen.getByText("This server saw a phone ask just now, from 203.0.113.7.")).toBeTruthy();
+    expect(screen.getByText(/It calls itself “Fold”/)).toBeTruthy();
+    expect(screen.getByText(/Only approve a device you have in your hand/)).toBeTruthy();
+    expect(screen.getByText(/It shows code KQ7-4XM/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("approve-device-ok"));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Fold is signed in to your account"));
     expect(call).toHaveBeenCalledWith("trusted-device-approve", { body: { code: "KQ7-4XM" } });

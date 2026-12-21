@@ -111,12 +111,14 @@ export { isLanHost } from "./sources/hosts.ts";
 export { looksLikeLink, parseAppLink, webUrl } from "./links/appLink.ts";
 export { APP_REDIRECT, createPkce, exchangeCode, needsRefresh, readSignInReturn, refreshTokens, signInUrl } from "./signin/appSignIn.ts";
 export { CODE_LENGTH, codeDigits, codeSentTo, resendLabel } from "./signin/emailCode.ts";
+export { needsFreshSignIn, signInAgain } from "./signin/freshSignIn.ts";
 export type { Tokens } from "./signin/appSignIn.ts";
 export {
   DEVICE_POLL_MS,
   DeviceRefusedError,
   cancelApproval,
   newInstallId,
+  approveFacts,
   pendingDetail,
   pendingLine,
   refusalText,

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { pendingDetail } from "@cadenza/app-state";
+import { approveFacts } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { PendingDevice } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 import { Button } from "../../ui/Button";
@@ -8,7 +9,7 @@ import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 
-/** Approve a phone or browser into your own account: type the code it shows, check what asked, then approve or deny. */
+/** Approve a phone or browser into your own account: type the code it shows, check what the server saw ask, then approve or deny. */
 export function ApproveDeviceSheet(props: { visible: boolean; onClose: () => void; onDone: (message: string) => void }) {
   const { client } = useApp();
   const [code, setCode] = useState("");
@@ -54,10 +55,11 @@ export function ApproveDeviceSheet(props: { visible: boolean; onClose: () => voi
     >
       {found ? (
         <>
-          <Note>{found.name} wants to sign in to your account.</Note>
-          <Note>{pendingDetail(found)}</Note>
-          <Note>Shows code {found.code}</Note>
-          <Note>Approve only a device you are setting up yourself: it gets the same access you have.</Note>
+          <Note>{approveFacts(found)}</Note>
+          <Note>
+            {S.settings.callsItself(found.name)} It shows code {found.code}
+          </Note>
+          <Note tone="strong">{S.settings.approveWarning}</Note>
           {error ? <Note tone="error">{error}</Note> : null}
           <View style={styles.row}>
             <Button title="Deny" grow disabled={busy} onPress={() => void deny(found)} testID="approve-device-deny" />
@@ -74,7 +76,7 @@ export function ApproveDeviceSheet(props: { visible: boolean; onClose: () => voi
             label="Code on the new device"
             value={code}
             onChangeText={setCode}
-            placeholder="KQ7-4XM"
+            placeholder="KQ7M-4XRT"
             autoCapitalize="characters"
             autoCorrect={false}
             testID="approve-device-code"
