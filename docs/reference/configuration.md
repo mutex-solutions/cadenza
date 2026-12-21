@@ -35,6 +35,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_S3_ACCESS_KEY` |  | Both | The access key. Required with `CADENZA_S3_BUCKET`. |
 | `CADENZA_S3_SECRET_KEY` |  | Both | The secret key. Required with `CADENZA_S3_BUCKET`. |
 | `CADENZA_S3_CHECKSUM` | `sha256` | Both | `sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2. With `none` the server reads each upload back once to check its hash, and uploads of files already stored go under `staged/` until they are confirmed; a lifecycle rule that expires `staged/` after a day cleans up ones never confirmed. |
+| `CADENZA_S3_CORS` |  | Both | `1` makes the server replace the bucket's CORS rules at each start with one that lets the web app's origins (`CADENZA_PUBLIC_URL`, `CADENZA_WEB_URL`, `CADENZA_CORS_ORIGINS`) upload and download through signed links. Browsers reach the store directly, so a bucket without such a rule refuses uploads from the web app. The Docker Compose stacks with RustFS set it; leave it unset when you manage the bucket's CORS rules yourself. |
 
 ## Notifications
 

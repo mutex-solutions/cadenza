@@ -4,7 +4,8 @@
 # Phones and browsers fetch files from RustFS directly through signed links,
 # so its S3 port is published too (CADENZA_S3_PORT) and
 # CADENZA_S3_PUBLIC_ENDPOINT must be an address they can reach. The RustFS
-# console stays off. Cadenza creates the bucket on its first start.
+# console stays off. Cadenza creates the bucket on its first start and, at
+# every start, sets its CORS rule so the web app can upload (CADENZA_S3_CORS).
 
 services:
   cadenza:
@@ -16,6 +17,7 @@ services:
       CADENZA_S3_ENDPOINT: http://rustfs:9000
       CADENZA_S3_PUBLIC_ENDPOINT: ${CADENZA_S3_PUBLIC_ENDPOINT:-http://localhost:${CADENZA_S3_PORT:-24681}}
       CADENZA_S3_BUCKET: ${CADENZA_S3_BUCKET:-cadenza}
+      CADENZA_S3_CORS: "1"
       CADENZA_S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
       CADENZA_S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
     volumes: ["cadenza-data:/data"]

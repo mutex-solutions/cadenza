@@ -40,8 +40,10 @@ The Docker line starts SQLite with files on disk. Add `-s -- postgres`, `sqlite-
 with Homebrew (`brew install mutex-solutions/tap/cadenza mutex-solutions/tap/cadenza-server`).
 
 To update, run `cadenza upgrade` and `cadenza-server upgrade`, or run the installer again: it updates in place and
-says so ("Updated cadenza-server v0.2.11 → v0.3.0"). Homebrew installs update with `brew upgrade`; Docker by running
-`install-docker.sh` again. Back up first: a new server version updates the database when it
+says so ("Updated cadenza-server v0.2.11 → v0.3.0"). `cadenza upgrade` in 0.2.8 to 0.2.11 can only reach 0.3.0 or
+later; for an older release, run the installer again. Homebrew installs update with `brew upgrade`; Docker with
+`./up.sh update` in its folder, since `.env` pins the release, or by running `install-docker.sh` again, which also
+brings the release's stack files. Back up first: a new server version updates the database when it
 starts ([server commands](docs/reference/server-commands.md#update-the-server)). No server to run? Use Cadenza Hosted at
 <https://cadenza.mutex.solutions>. To build from source: `make install` (Go 1.26) and `docker build .`.
 

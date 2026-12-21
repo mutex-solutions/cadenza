@@ -131,7 +131,7 @@ func (a *App) Run(args []string) int {
 		a.usage()
 		return 0
 	}
-	a.JSON = a.JSON || asked || a.Getenv("CADENZA_OUTPUT") == "json" || jsonOnly[args[0]]
+	a.JSON = a.JSON || asked || a.wantsJSON(args[0])
 	cmd := commands()[args[0]]
 	if cmd.renamedTo != "" {
 		a.deprecated(args[0], cmd.renamedTo)
@@ -148,6 +148,14 @@ func (a *App) Run(args []string) int {
 		return ex.code
 	}
 	return a.fail(err)
+}
+
+// wantsJSON reports whether command prints JSON without --json.
+func (a *App) wantsJSON(command string) bool {
+	// The upgrade probe of 0.2.8 to 0.2.11 sets only noGuideRefreshEnv and
+	// reads JSON, so a release must answer it in JSON for those to upgrade.
+	oldProbe := command == "version" && a.Getenv(noGuideRefreshEnv) == "1"
+	return a.Getenv("CADENZA_OUTPUT") == "json" || jsonOnly[command] || oldProbe
 }
 
 func (a *App) usage() {
