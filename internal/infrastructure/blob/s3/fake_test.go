@@ -36,6 +36,10 @@ type fakeS3 struct {
 	buckets map[string]string
 	// createStatus, when set, is the answer to every CreateBucket.
 	createStatus int
+	// cors holds the last PutBucketCors body per bucket path.
+	cors map[string]string
+	// corsStatus, when set, is the answer to every PutBucketCors.
+	corsStatus int
 }
 
 func newFakeS3(t *testing.T) *fakeS3 {
@@ -122,10 +126,23 @@ func isBucketPath(p string) bool {
 	return strings.Count(p, "/") == 1
 }
 
-// serveBucket answers HeadBucket for buckets it made and CreateBucket. It
+// serveBucket answers HeadBucket for buckets it made, CreateBucket and
+// PutBucketCors. It
 // returns false to leave other bucket requests to ServeHTTP.
 func (f *fakeS3) serveBucket(w http.ResponseWriter, r *http.Request) bool {
 	switch {
+	case r.Method == http.MethodPut && r.URL.Query().Has("cors"):
+		if f.corsStatus != 0 {
+			w.WriteHeader(f.corsStatus)
+			return true
+		}
+		body, _ := io.ReadAll(r.Body)
+		if f.cors == nil {
+			f.cors = map[string]string{}
+		}
+		f.cors[r.URL.Path] = string(body)
+		w.WriteHeader(http.StatusOK)
+		return true
 	case r.Method == http.MethodHead && f.heads[r.URL.Path] == 0:
 		if _, ok := f.buckets[r.URL.Path]; ok {
 			w.WriteHeader(http.StatusOK)

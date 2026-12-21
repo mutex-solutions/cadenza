@@ -34,6 +34,9 @@ func NewBlobs(ctx context.Context, s Settings, st sqlstore.Settings, log *slog.L
 			return Blobs{}, fmt.Errorf("object storage: %w", err)
 		}
 		ensureBucket(ctx, b, s.S3.Bucket, log)
+		if len(s.S3.CORSOrigins) > 0 {
+			setCORS(ctx, b, s.S3.CORSOrigins, log)
+		}
 		return Blobs{Store: b, Check: b}, nil
 	}
 	secret, err := storedSecret(ctx, st, "blob_signing_secret")
@@ -61,6 +64,18 @@ func ensureBucket(ctx context.Context, b *s3.Store, bucket string, log *slog.Log
 	case created:
 		log.Info("created the bucket", "bucket", bucket)
 	}
+}
+
+// setCORS lets the web app's origins use signed links. Like ensureBucket it
+// only logs a failure: uploads from browsers fail until it works.
+func setCORS(ctx context.Context, b *s3.Store, origins []string, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err := b.SetCORS(ctx, origins); err != nil {
+		log.Warn("could not set the bucket's CORS rule; uploads from browsers will fail", "err", err)
+		return
+	}
+	log.Info("set the bucket's CORS rule", "origins", origins)
 }
 
 // BlobStore is the file store the contexts use.
