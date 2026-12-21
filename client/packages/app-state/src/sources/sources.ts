@@ -1,16 +1,10 @@
 // The servers the phone app uses at once. Tokens are not kept here; they live in the phone's secure storage.
 import { checkServerUrl } from "./url.ts";
 
-/** The hosted service's web host, also the host of its links and passkeys; its API is on another host. */
+/** The hosted service's host: its web app, API, links and passkeys. */
 export const HOSTED_LINK_HOST = "cadenza.mutex.solutions";
 /** The hosted service's web address: what the app shows, stores and matches links against. */
 export const HOSTED_URL = `https://${HOSTED_LINK_HOST}`;
-/**
- * The hosted service's API, where every call from the app goes (through sourceApiUrl).
- * @internal Exported for its tests.
- */
-export const HOSTED_API_URL = "https://cadenza-api.mutex.solutions";
-
 /** One account on one server. */
 export interface Source {
   /** Stable id from the address: the host, with the port when there is one. */
@@ -31,18 +25,12 @@ export function sourceId(url: string): string {
   } catch {
     return url.trim().toLowerCase();
   }
-  // The hosted API's host is the same source as its web host.
-  return host === new URL(HOSTED_API_URL).host ? HOSTED_LINK_HOST : host;
+  return host;
 }
 
 /** The address a source is stored and shown with: the hosted service by its web address. */
 function sourceUrl(url: string): string {
   return sourceId(url) === HOSTED_LINK_HOST ? HOSTED_URL : url;
-}
-
-/** Where a source's API answers: the hosted API host for the hosted service, else the source's own address. */
-export function sourceApiUrl(url: string): string {
-  return sourceId(url) === HOSTED_LINK_HOST ? HOSTED_API_URL : url;
 }
 
 /**

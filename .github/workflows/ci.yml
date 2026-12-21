@@ -494,7 +494,7 @@ jobs:
       - name: Start it and check what it serves
         run: sh scripts/check-web-image.sh cadenza-web:ci
 
-  # The same web app as static files for Cloudflare Pages (deploy-pages.yml):
+  # The same web app as static files for Cloudflare Pages (cadenza-web pages):
   # written by `cadenza-web pages`, checked, then served locally by
   # `wrangler pages dev` and checked again.
   web-pages:
@@ -504,7 +504,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      # Kept in step with deploy-pages.yml.
       WRANGLER_VERSION: 4.171.0
       CADENZA_API_URL: https://cadenza-api.example.com
       CADENZA_FILES_URL: https://files.example.com

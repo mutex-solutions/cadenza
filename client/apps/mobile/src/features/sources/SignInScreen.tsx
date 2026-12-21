@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HOSTED_URL, capabilitiesOf, checkServerUrl, signInTitle, sourceApiUrl, type DeviceSignIn } from "@cadenza/app-state";
+import { HOSTED_URL, capabilitiesOf, checkServerUrl, signInTitle, type DeviceSignIn } from "@cadenza/app-state";
 import { ApiError, createClient } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
@@ -272,7 +272,7 @@ export function SignInScreen(props: {
  * it to, say, an SSO-only server that is briefly down.
  */
 async function probe(url: string): Promise<Omit<Target, "warning">> {
-  const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
+  const client = createClient({ baseUrl: url, token: () => null });
   const v = await client.call("version");
   const methods = await client.call("signin-methods").then(
     (m: unknown) => {
@@ -296,7 +296,7 @@ async function probe(url: string): Promise<Omit<Target, "warning">> {
 
 /** Asks a server to email a sign-in code bound to the app's key; null when the server answered with no attempt. */
 async function askCode(url: string, email: string, key: string, terms?: string): Promise<CodeSent | null> {
-  const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
+  const client = createClient({ baseUrl: url, token: () => null });
   // Open sign-up with terms: every caller accepts them, so the answer never says whether the address has an account.
   const body = terms ? { email, app_key: key, accept_terms: terms } : { email, app_key: key };
   const out = (await client.call("email-link", { body })) as Partial<{ attempt: string; resend_in: number }> | undefined;
@@ -306,7 +306,7 @@ async function askCode(url: string, email: string, key: string, terms?: string):
 
 /** Signs this app in with an emailed code, the attempt it was sent for and the app's key. */
 async function codeLogin(url: string, attempt: string, code: string, key: string): Promise<SourceToken> {
-  const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
+  const client = createClient({ baseUrl: url, token: () => null });
   const out = await client.call("app-token", { body: { grant: "email_code", attempt, code, device_name: deviceName(), app_key: key } });
   return { kind: "app", access: out.access_token, refresh: out.refresh_token, expiresAt: out.expires };
 }
@@ -319,7 +319,7 @@ function hostOf(address: string): string {
 
 /** A server's owner password: the session token it returns. */
 async function passwordLogin(url: string, password: string): Promise<SourceToken> {
-  const client = createClient({ baseUrl: sourceApiUrl(url), token: () => null });
+  const client = createClient({ baseUrl: url, token: () => null });
   const v = await client.call("version");
   if (v.setup_needed) throw new Error(`This server has no password yet. Open ${url} in a browser to set one, then sign in here.`);
   const out = await client.call("login", { body: { password } });

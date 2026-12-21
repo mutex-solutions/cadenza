@@ -18,7 +18,7 @@ scrape_configs:
     authorization:
       type: Bearer
       credentials_file: /etc/prometheus/cadenza-metrics-token
-    static_configs: [{targets: ["cadenza-api.mutex.solutions"]}]
+    static_configs: [{targets: ["cadenza.mutex.solutions"]}]
 
   # Outside checks: the API's /healthz (200 only when the database and storage
   # work) and the web app (the cadenza-web image).
@@ -27,7 +27,7 @@ scrape_configs:
     params: {module: [http_2xx]}
     static_configs:
       - targets:
-          - https://cadenza-api.mutex.solutions/healthz
+          - https://cadenza.mutex.solutions/healthz
           - https://cadenza.mutex.solutions/
     relabel_configs:
       - {source_labels: [__address__], target_label: __param_target}

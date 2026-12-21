@@ -1,23 +1,23 @@
-# Rehearse the hosted shape on your machine
+# Rehearse a split deployment on your machine
 
-The hosted deployment runs the web app and the API on two hostnames. This folder runs the same shape
-locally, with real HTTPS:
+A split deployment runs the web app and the API on two hostnames. This folder runs that shape locally, with real
+HTTPS:
 
-| Part | Here | Hosted |
-|---|---|---|
-| Web app (the `cadenza-web` image, reads `CADENZA_API_URL`) | `https://app.cadenza.localhost` | `https://cadenza.mutex.solutions` |
-| API, `/api/mcp`, `/healthz`, `/metrics` (the server image, split mode) | `https://api.cadenza.localhost` | `https://cadenza-api.mutex.solutions` |
-| Database | Postgres 18 container | managed Postgres |
-| Files | the server's disk (trial storage) | Cloudflare R2 |
-| TLS in front of both | Caddy, with its own local CA | the cluster's ingress, public ACME |
+| Part | Here |
+|---|---|
+| Web app (the `cadenza-web` image, reads `CADENZA_API_URL`) | `https://app.cadenza.localhost` |
+| API, `/api/mcp`, `/healthz`, `/metrics` (the server image, split mode) | `https://api.cadenza.localhost` |
+| Database | Postgres 18 container |
+| Files | the server's disk (trial storage) |
+| TLS in front of both | Caddy, with its own local CA |
 
 ## Why `app.` and `api.cadenza.localhost`
 
 Browsers decide which cookies to send by *site*: the registrable domain, from the public suffix rules. Every
 `*.localhost` name is its own site, so `cadenza.localhost` and `cadenza-api.localhost` would be two unrelated sites:
 the sign-in cookie would not be sent from one to the other, which is the weaker "unrelated domains" case.
-`app.cadenza.localhost` and `api.cadenza.localhost` share the site `cadenza.localhost`, just as
-`cadenza.mutex.solutions` and `cadenza-api.mutex.solutions` share `mutex.solutions`.
+`app.cadenza.localhost` and `api.cadenza.localhost` share the site `cadenza.localhost`, as two hosts under one
+parent domain do in production.
 
 ## Start
 
