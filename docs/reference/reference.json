@@ -310,8 +310,8 @@
     },
     {
       "name": "login",
-      "usage": "login \u003cserver-url\u003e [--no-browser]",
-      "summary": "Pair this computer's CLI with a Cadenza server (once per computer).",
+      "usage": "login \u003cserver-url\u003e [--no-browser] [--console-key FILE [--no-wait]]",
+      "summary": "Pair this computer's CLI with a Cadenza server (once per computer). On the server's own computer, --console-key with the server's console.key pairs it without an approval step (Local mode, localhost only); it waits for first-run setup unless --no-wait.",
       "agent": false,
       "flags": [
         {
@@ -319,7 +319,15 @@
           "value": true
         },
         {
+          "name": "console-key",
+          "value": true
+        },
+        {
           "name": "no-browser",
+          "value": false
+        },
+        {
+          "name": "no-wait",
           "value": false
         }
       ],

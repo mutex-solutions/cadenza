@@ -284,15 +284,17 @@ You run these to pair a machine, install the guide and keep the CLI current.
 ### login
 
 ```sh
-cadenza login <server-url> [--no-browser]
+cadenza login <server-url> [--no-browser] [--console-key FILE [--no-wait]]
 ```
 
-Pair this computer's CLI with a Cadenza server (once per computer).
+Pair this computer's CLI with a Cadenza server (once per computer). On the server's own computer, --console-key with the server's console.key pairs it without an approval step (Local mode, localhost only); it waits for first-run setup unless --no-wait.
 
 | Flag | Takes a value |
 |---|---|
 | `--name` | yes |
+| `--console-key` | yes |
 | `--no-browser` | no |
+| `--no-wait` | no |
 
 ### logout
 
