@@ -16,6 +16,13 @@ func asOwner(o kernel.OwnerID) *accessdomain.Principal {
 	return &accessdomain.Principal{Role: accessdomain.RoleOwner, Owner: o}
 }
 
+// isClient reports whether p's request came from the device with this id,
+// under the name Clients shows for it.
+func isClient(p *accessdomain.Principal, id, name string) bool {
+	gotID, gotName := p.Client()
+	return name != "" && gotID == id && gotName == name
+}
+
 // ask is a device asking to connect under name, with no install id.
 func ask(name string) access.DeviceAsk { return access.DeviceAsk{Name: name} }
 
@@ -51,7 +58,7 @@ func TestDeviceApprovalFlow(t *testing.T) {
 		t.Fatalf("approve: %+v %v", dev, err)
 	}
 	token := claimOnce(t, e, req, dev.ID)
-	if p, err := e.Access.Authenticate(ctx, token); err != nil || p.Role != accessdomain.RoleOwner || p.Owner != owner {
+	if p, err := e.Access.Authenticate(ctx, token); err != nil || p.Role != accessdomain.RoleOwner || p.Owner != owner || !isClient(p, dev.ID, "Pixel 9 (Chrome)") {
 		t.Fatalf("device sign-in: %+v %v", p, err)
 	}
 	removeSignsOut(t, e, owner, dev.ID, token)

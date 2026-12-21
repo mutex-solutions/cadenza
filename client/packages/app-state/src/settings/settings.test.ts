@@ -137,7 +137,7 @@ describe("permissions", () => {
 
   it("names subjects, including ones that ended", () => {
     expect(subjectName("machine", "m1", names.machines, names.sessions)).toBe("Agents on vm0");
-    expect(subjectName("machine", "gone", names.machines, names.sessions)).toBe("A removed machine");
+    expect(subjectName("machine", "gone", names.machines, names.sessions)).toBe("A removed CLI");
     expect(subjectName("session", "gone", names.machines, names.sessions)).toBe("An ended session");
   });
 

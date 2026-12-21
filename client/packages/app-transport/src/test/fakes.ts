@@ -63,7 +63,7 @@ export function libraryItem(id: string, extra: Partial<LibraryItem> = {}): Libra
     machine_id: "m1",
     session_id: "s1",
     repo: "shop-web",
-    groups: { machine: "m:m1", author: "agents" },
+    groups: { client: "m:m1", author: "agents" },
     ...extra,
   };
 }

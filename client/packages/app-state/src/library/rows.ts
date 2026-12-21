@@ -5,7 +5,7 @@ import { agentLabel, repoName } from "../format.ts";
 import { shortAgo, shortSession } from "./wording.ts";
 import type { GroupBy } from "./filters.ts";
 
-/** A paired machine, as the headings show it. */
+/** A paired CLI, as the headings show it. */
 export interface LibraryMachine {
   id: string;
   name: string;
@@ -115,33 +115,47 @@ function group(c: Ctx, key: string, title: string, detail: string, online?: bool
 }
 
 function machineOrder(c: Ctx, items: LibraryItem[]): string[] {
-  const keys = (c.lib.counts?.machines ?? []).map((m) => m.key).filter((k) => k.startsWith("m:"));
-  for (const i of items) if (i.groups.machine.startsWith("m:") && !keys.includes(i.groups.machine)) keys.push(i.groups.machine);
+  return clientOrder(c, items, "m:");
+}
+
+/** The server's order for one kind of client group, then any key it didn't list. */
+function clientOrder(c: Ctx, items: LibraryItem[], prefix: string): string[] {
+  const keys = (c.lib.counts?.clients ?? []).map((m) => m.key).filter((k) => k.startsWith(prefix));
+  for (const i of items) if (i.groups.client.startsWith(prefix) && !keys.includes(i.groups.client)) keys.push(i.groups.client);
   return keys;
 }
 
 function machineHeading(c: Ctx, key: string, items: LibraryItem[]): void {
   const id = key.slice(2);
   const m = c.lib.machines.find((x) => x.id === id);
-  const name = m?.name ?? c.lib.counts?.machines.find((x) => x.key === key)?.name ?? id;
+  const name = m?.name ?? c.lib.counts?.clients.find((x) => x.key === key)?.name ?? id;
   const state = m?.online ? "online" : m?.seenAgo ? `offline · seen ${m.seenAgo} ago` : "offline";
   const sessions = new Set(items.map((i) => i.session_id).filter(Boolean)).size;
   group(c, key, name, `${state} · ${plural(sessions, "session", "sessions")}`, m?.online ?? false);
 }
 
-function byMachine(c: Ctx, items: LibraryItem[]): void {
-  const yours = items.filter((i) => i.groups.machine === "yours");
+/** Yours, then your phones and browsers by name, then each CLI with its sessions, then what others shared. */
+function byClient(c: Ctx, items: LibraryItem[]): void {
+  const yours = items.filter((i) => i.groups.client === "yours");
   if (yours.length) {
     group(c, "yours", "Yours", "canvases and uploads you added");
     for (const i of yours) c.out.push(itemRow(c, i, true));
   }
+  for (const key of clientOrder(c, items, "c:")) {
+    const inC = items.filter((i) => i.groups.client === key);
+    const first = inC[0];
+    if (!first) continue;
+    const name = c.lib.counts?.clients.find((x) => x.key === key)?.name || first.client_name || key.slice(2);
+    group(c, key, name, "what you added there");
+    for (const i of inC) c.out.push(itemRow(c, i, true));
+  }
   for (const key of machineOrder(c, items)) {
-    const inM = items.filter((i) => i.groups.machine === key);
+    const inM = items.filter((i) => i.groups.client === key);
     if (!inM.length) continue;
     machineHeading(c, key, inM);
     pushSessions(c, inM, `${c.lib.source.id}/${key}`);
   }
-  const shared = items.filter((i) => i.groups.machine === "shared");
+  const shared = items.filter((i) => i.groups.client === "shared");
   if (shared.length) {
     group(c, "shared", "Shared with you", "");
     pushSessions(c, shared, `${c.lib.source.id}/shared`);
@@ -187,7 +201,7 @@ export function libraryRows(libs: SourceLibrary[], groupBy: GroupBy, opts: Libra
       });
     if (!lib.signedIn) continue;
     const rest = lib.items.filter((i) => !i.starred);
-    if (groupBy === "machine") byMachine(c, rest);
+    if (groupBy === "client") byClient(c, rest);
     else if (groupBy === "author") byAuthor(c, rest);
     else for (const i of rest) out.push(itemRow(c, i, true));
   }

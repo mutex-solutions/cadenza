@@ -5,7 +5,7 @@ import { fakeFetch, libraryItem as item } from "@cadenza/app-transport/test/fake
 import { NO_FILTERS } from "./filters.ts";
 import { LibraryStore } from "./store.ts";
 
-const counts = { total: 3, matching: 3, needs_you: 1, starred: 0, machines: [], authors: [] };
+const counts = { total: 3, matching: 3, needs_you: 1, starred: 0, clients: [], authors: [] };
 
 function setup(pages: (q: URLSearchParams) => LibraryPage | { status: number; body: unknown }) {
   const f = fakeFetch({

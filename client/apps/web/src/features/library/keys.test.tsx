@@ -10,7 +10,7 @@ const shared = libItem("c_s1", {
   title: "Onboarding flow",
   author: "shared",
   shared_url: "https://home.example/s/slug-1",
-  groups: { machine: "shared", author: "shared" },
+  groups: { client: "shared", author: "shared" },
 });
 const items = [
   libItem("t1", { title: "Checkout redesign" }),

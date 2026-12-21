@@ -9,13 +9,13 @@ const KEY = STORE_KEYS.groupBy;
 const CHOICES = GROUP_OPTIONS.map((o) => o.id);
 
 export function useGroupByPref(): [GroupBy, (g: GroupBy) => void] {
-  const [groupBy, setGroupBy] = useState<GroupBy>("machine");
+  const [groupBy, setGroupBy] = useState<GroupBy>("client");
   const chosen = useRef(false);
 
   useEffect(() => {
     let live = true;
-    void loadChoice(secureStore, KEY, "machine", CHOICES).then((v) => {
-      if (live && !chosen.current && v !== "machine") setGroupBy(v);
+    void loadChoice(secureStore, KEY, "client", CHOICES).then((v) => {
+      if (live && !chosen.current && v !== "client") setGroupBy(v);
     });
     return () => {
       live = false;

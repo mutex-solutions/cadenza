@@ -48,6 +48,7 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 	if err != nil {
 		return PublishOutput{}, err
 	}
+	t.ClientID, t.ClientName = in.ClientID, in.ClientName
 	v := version{title: title, files: in.Files, retryID: in.RetryID, at: now}
 	attempt := uploadAttempt{owner: owner, retryID: in.RetryID, t: t, v: v, aud: uploadAudience{rule: rule, hidden: in.Hidden, at: now}}
 	out, attemptedInsert, err := s.uploadOnce(ctx, attempt)
@@ -202,8 +203,12 @@ func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, now time
 	if t != nil {
 		return t, false, nil
 	}
-	t, err = NewOwnerArtifact(d.Owner, librarydomain.KindCanvas, d.Title, now)
-	return t, true, err
+	if t, err = NewOwnerArtifact(d.Owner, librarydomain.KindCanvas, d.Title, now); err != nil {
+		return nil, false, err
+	}
+	// A new canvas belongs to the client its draft was started on.
+	t.ClientID, t.ClientName = d.ClientID, d.ClientName
+	return t, true, nil
 }
 
 // version is what one publish adds: the title, a canvas's Markdown body

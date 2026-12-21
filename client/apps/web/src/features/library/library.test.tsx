@@ -117,6 +117,36 @@ describe("full-page library", () => {
     expect(screen.queryByRole("link", { name: /Edit of a canvas/ })).toBeNull();
   });
 
+  it("groups your uploads and drafts under the phone or browser they came from", async () => {
+    const upload = (id: string, title: string, client: string) =>
+      libItem(id, {
+        title,
+        author: "yours",
+        client_id: `d_${id}`,
+        client_name: client,
+        groups: { client: `c:${client}`, author: "yours" },
+      });
+    const drafts = [
+      { id: "d1", title: "Phone notes", updated_at: Date.now(), client_id: "d_u1", client_name: "Pixel 9" },
+      { id: "d2", title: "Tablet notes", updated_at: Date.now(), client_id: "d_x", client_name: "Galaxy Tab" },
+      { id: "d3", title: "Old notes", updated_at: Date.now() },
+    ];
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([upload("u1", "Receipt", "Pixel 9"), upload("u2", "Spec", "Chrome on macOS"), libItem("t1")]),
+      "GET /api/v1/drafts": () => ({ body: { drafts } }),
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: "Tablet notes, Draft · not published" });
+    const names = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
+    expect(names.filter((n) => n !== "Recent")).toEqual(["Yours", "Chrome on macOS", "Galaxy Tab", "Pixel 9", "vm0"]);
+    const under = (name: string) => [...screen.getByRole("region", { name }).querySelectorAll(".ttl")].map((e) => e.textContent);
+    expect(under("Yours")).toEqual(["Old notes"]);
+    expect(under("Pixel 9")).toEqual(["Phone notes", "Receipt"]);
+    expect(under("Galaxy Tab")).toEqual(["Tablet notes"]);
+    expect(under("Chrome on macOS")).toEqual(["Spec"]);
+  });
+
   it("shows drafts in Yours when there are no artifacts yet", async () => {
     const draft = { id: "d1", title: "Draft one", updated_at: Date.now() };
     const { services } = makeServices({
@@ -190,7 +220,7 @@ describe("full-page library", () => {
       title: "Onboarding flow",
       author: "shared",
       shared_url: "https://home.example/s/slug-1",
-      groups: { machine: "shared", author: "shared" },
+      groups: { client: "shared", author: "shared" },
     });
     const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([shared]) });
     renderWith(<LibraryPage />, services);
@@ -216,7 +246,7 @@ describe("library rows (U-31 to U-34)", () => {
             author: "yours",
             files: { count: 1, ext: "pdf", type: "application/pdf", size: 2048, meta: "3 pages" },
             access: { mode: "all", grants: 0 },
-            groups: { machine: "yours", author: "yours" },
+            groups: { client: "yours", author: "yours" },
           } as never),
         ]),
     });

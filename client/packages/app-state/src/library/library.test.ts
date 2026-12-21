@@ -11,7 +11,7 @@ const counts = (extra: Partial<LibraryCounts> = {}): LibraryCounts => ({
   matching: 2,
   needs_you: 1,
   starred: 0,
-  machines: [
+  clients: [
     { key: "yours", total: 1, matching: 1, needs_you: 0 },
     { key: "m:m1", name: "vm0", total: 3, matching: 3, needs_you: 1 },
     { key: "m:m2", name: "macbook", total: 1, matching: 1, needs_you: 0 },
@@ -63,12 +63,12 @@ describe("sections", () => {
     item("a", { starred: true }),
     item("b", { session_id: "s2", agent: "claude-code", repo: "cadenza" }),
     item("c"),
-    item("d", { author: "yours", session_id: undefined, groups: { machine: "yours", author: "yours" } }),
-    item("e", { machine: "macbook", machine_id: "m2", groups: { machine: "m:m2", author: "agents" } }),
+    item("d", { author: "yours", session_id: undefined, groups: { client: "yours", author: "yours" } }),
+    item("e", { machine: "macbook", machine_id: "m2", groups: { client: "m:m2", author: "agents" } }),
   ];
 
   it("puts Starred first, then the machine groups in the server's order, sessions inside", () => {
-    const s = buildSections(items, "machine", counts());
+    const s = buildSections(items, "client", counts());
     expect(s.map((x) => [x.kind, x.title, x.note])).toEqual([
       ["starred", "Starred", ""],
       ["yours", "Yours", "canvases and uploads you added"],
@@ -91,12 +91,50 @@ describe("sections", () => {
 
   it("is one list with None, while searching, and empty with nothing", () => {
     expect(buildSections(items, "none").map((x) => x.kind)).toEqual(["all"]);
-    expect(rowOrder(buildSections(items, "machine", counts(), true)).map((i) => i.id)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(rowOrder(buildSections(items, "client", counts(), true)).map((i) => i.id)).toEqual(["a", "b", "c", "d", "e"]);
     expect(buildSections([], "none")).toEqual([]);
   });
 
   it("names a machine from its rows when the counts don't", () => {
-    expect(buildSections([item("x")], "machine").map((x) => x.title)).toEqual(["vm0"]);
+    expect(buildSections([item("x")], "client").map((x) => x.title)).toEqual(["vm0"]);
+  });
+
+  it("puts your phones and browsers by name between Yours and the CLIs, with plain rows", () => {
+    const yours = { author: "yours", session_id: undefined };
+    const more = [
+      ...items,
+      item("p", { ...yours, client_id: "d_1", client_name: "Pixel 9", groups: { client: "c:Pixel 9", author: "yours" } }),
+      item("q", { ...yours, client_id: "d_2", client_name: "Chrome on macOS", groups: { client: "c:Chrome on macOS", author: "yours" } }),
+      item("r", { author: "shared", session_id: undefined, groups: { client: "shared", author: "shared" } }),
+    ];
+    const known = counts().clients;
+    const s = buildSections(
+      more,
+      "client",
+      counts({ clients: [...known, { key: "c:Pixel 9", name: "Pixel 9", total: 1, matching: 1, needs_you: 0 }] }),
+    );
+    expect(s.map((x) => [x.kind, x.title, x.note])).toEqual([
+      ["starred", "Starred", ""],
+      ["yours", "Yours", "canvases and uploads you added"],
+      ["c:Chrome on macOS", "Chrome on macOS", "what you added there"],
+      ["c:Pixel 9", "Pixel 9", "what you added there"],
+      ["m:m1", "vm0", "2 sessions"],
+      ["m:m2", "macbook", "1 session"],
+      ["shared", "Shared with you", ""],
+    ]);
+    expect(s[2]!.blocks.map((b) => [b.head, b.items.map((i) => i.id)])).toEqual([[undefined, ["q"]]]);
+    expect(buildSections(more, "author", counts()).map((x) => x.title)).toEqual(["Starred", "Yours", "From agents", "Shared with you"]);
+  });
+
+  it("gives a heading with no rows to a group that only holds drafts", () => {
+    const s = buildSections([item("x")], "client", counts(), false, ["c:Pixel 9", "yours", "m:m1"]);
+    expect(s.map((x) => [x.title, x.blocks.length])).toEqual([
+      ["Yours", 0],
+      ["Pixel 9", 0],
+      ["vm0", 1],
+    ]);
+    expect(rowOrder(s).map((i) => i.id)).toEqual(["x"]);
+    expect(buildSections([], "none", counts(), false, ["yours"])).toEqual([]);
   });
 });
 

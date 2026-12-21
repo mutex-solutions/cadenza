@@ -18,7 +18,7 @@ type Pages interface {
 	// LibraryPage returns up to q.Limit rows after q.After that match
 	// q.Filter, newest change first (updated_at, then id, both descending).
 	LibraryPage(ctx context.Context, owner kernel.OwnerID, q PageQuery) ([]PageRow, error)
-	// LibraryCounts counts the library per machine and author, with and
+	// LibraryCounts counts the library per machine, client and author, with and
 	// without the filter, in one read.
 	LibraryCounts(ctx context.Context, owner kernel.OwnerID, f Filter) ([]CountRow, error)
 	// LibraryPlaces lists the owner's machines, agents and repos.

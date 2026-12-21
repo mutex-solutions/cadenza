@@ -5,7 +5,7 @@ export type Who = "all" | "yours" | "agents" | "shared";
 /** Filter → Also: public copy, agents can read beyond the level, approved by you, archived (only archived ones). */
 export type Also = "public" | "readable" | "approved" | "archived";
 /** Group by. */
-export type GroupBy = "machine" | "author" | "none";
+export type GroupBy = "client" | "author" | "none";
 
 /** The filter line and the search box. */
 export interface LibraryFilters {
@@ -31,13 +31,13 @@ export const WHO_OPTIONS: readonly { id: Who; label: string }[] = [
 
 export const ALSO_OPTIONS: readonly { id: Also; label: string; hint: string }[] = [
   { id: "public", label: "Public", hint: "Has a public copy" },
-  { id: "readable", label: "Agents can read", hint: "Other agents or computers can read it" },
+  { id: "readable", label: "Agents can read", hint: "Other agents or CLIs can read it" },
   { id: "approved", label: "Approved", hint: "You approved it" },
   { id: "archived", label: "Archived", hint: "Only what you archived" },
 ];
 
 export const GROUP_OPTIONS: readonly { id: GroupBy; label: string; hint: string }[] = [
-  { id: "machine", label: "Computer", hint: "Each computer and its sessions" },
+  { id: "client", label: "Client", hint: "Each CLI, phone and browser" },
   { id: "author", label: "Author", hint: "Yours, from agents, shared with you" },
   { id: "none", label: "None", hint: "One list, newest first" },
 ];

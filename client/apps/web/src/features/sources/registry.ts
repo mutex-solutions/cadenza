@@ -61,7 +61,7 @@ export class SourceRegistry {
   /** The signed-in home account (Me.owner_id), "" while unknown or signed out. */
   private account = "";
   private session = "";
-  private groupBy: GroupBy = "machine";
+  private groupBy: GroupBy = "client";
   private readonly tab: TokenShelf;
   private adding = false;
   private state: SourcesState;

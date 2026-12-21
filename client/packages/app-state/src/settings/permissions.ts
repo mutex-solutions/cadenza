@@ -8,7 +8,7 @@ import { sessionLabel } from "./machines.ts";
 export function subjectName(scope: string, id: string, machines: readonly Machine[], sessions: readonly Session[]): string {
   if (scope === "machine") {
     const m = machines.find((x) => x.id === id);
-    return m ? `Agents on ${m.name}` : "A removed machine";
+    return m ? `Agents on ${m.name}` : "A removed CLI";
   }
   const s = sessions.find((x) => x.id === id);
   return s ? sessionLabel(s) : "An ended session";

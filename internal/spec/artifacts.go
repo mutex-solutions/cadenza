@@ -101,6 +101,10 @@ type DraftSummary struct {
 	ArtifactID string `json:"artifact_id,omitempty"`
 	Title      string `json:"title"`
 	UpdatedAt  int64  `json:"updated_at"`
+	// ClientID and ClientName are the phone or browser it was started on;
+	// empty when that isn't known.
+	ClientID   string `json:"client_id,omitempty"`
+	ClientName string `json:"client_name,omitempty"`
 }
 
 // DraftList is the owner's drafts, newest change first.

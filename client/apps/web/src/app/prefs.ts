@@ -84,6 +84,6 @@ export function applyTextSize(size = textSizePref.get(), root: HTMLElement = doc
   else root.dataset.textSize = size;
 }
 
-export const groupByPref = makePref<"machine" | "author" | "none">("cadenza.groupBy", "machine", (r) =>
-  ["machine", "author", "none"].includes(r),
+export const groupByPref = makePref<"client" | "author" | "none">("cadenza.groupBy", "client", (r) =>
+  ["client", "author", "none"].includes(r),
 );

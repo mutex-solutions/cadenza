@@ -149,20 +149,20 @@ func (s *Service) authConsole(ctx context.Context, token string) (*accessdomain.
 }
 
 // checkDevice keeps a web session tied to a device only while the device is
-// approved, and records when it was last seen.
-func (s *Service) checkDevice(ctx context.Context, id string) error {
+// approved, records when it was last seen and returns its name.
+func (s *Service) checkDevice(ctx context.Context, id string) (string, error) {
 	d, err := s.store.GetTrustedDevice(ctx, id)
 	if kernel.Is(err, kernel.KindNotFound) || (err == nil && d.Removed()) {
-		return kernel.Unauthorized("this device was removed").WithFix("connect it again from a device you trust")
+		return "", kernel.Unauthorized("this device was removed").WithFix("connect it again from a device you trust")
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	now := s.clock.Now()
 	if now.Sub(d.LastSeenAt) < accessdomain.TouchEvery {
-		return nil
+		return d.Name, nil
 	}
-	return s.store.TouchTrustedDevice(ctx, d.ID, now)
+	return d.Name, s.store.TouchTrustedDevice(ctx, d.ID, now)
 }
 
 func deviceName(name string) string {

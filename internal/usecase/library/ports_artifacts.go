@@ -21,7 +21,7 @@ type Drafts interface {
 	UpdateDraft(ctx context.Context, d *Draft) error
 	DeleteDraft(ctx context.Context, owner kernel.OwnerID, id string) error
 	// ListDrafts lists all the owner's drafts, newest change first,
-	// without their body and files.
+	// without their body and files, each with its client's name.
 	ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]Draft, error)
 	CountDrafts(ctx context.Context, owner kernel.OwnerID) (int, error)
 }

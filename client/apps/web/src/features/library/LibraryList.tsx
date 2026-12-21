@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { emptyText, isFiltered, type LibraryState } from "@cadenza/app-state";
+import { emptyText, isFiltered, type GroupBy, type LibraryState } from "@cadenza/app-state";
+import type { DraftSummary } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon } from "@cadenza/ui-web";
 import { foldedPref } from "../../app/prefs.ts";
@@ -50,26 +51,36 @@ function useFolded(): [Set<string>, (key: string) => void] {
   return [folded, toggle];
 }
 
+/** The group a draft sits in: the phone or browser it was started on when grouping by client, else Yours. */
+function draftGroup(d: DraftSummary, by: GroupBy): string {
+  return by === "client" && d.client_name ? `c:${d.client_name}` : "yours";
+}
+
 /** The library's headings and rows, for the full page and the sidebar alike. */
 export function LibraryList({ state, compact, currentId }: LibraryListProps) {
   const { library } = useServices();
   const seen = useMachineStates();
-  const { sections, rows } = useSections(state);
+  const allDrafts = useDrafts();
+  const drafts = isFiltered(state.filters) ? [] : allDrafts;
+  const draftKeys = [...new Set(drafts.map((d) => draftGroup(d, state.groupBy)))];
+  const { sections, rows } = useSections(state, draftKeys.join("\n"));
   const machineName = useMachineName(state);
   const list = useRef<HTMLDivElement>(null);
   const end = useLoadMore(!!state.next);
   const [folded, toggleFold] = useFolded();
   const tabbable = useListKeys(list, rows, currentId);
-  const drafts = useDrafts();
   const now = Date.now();
-  const draftRows =
-    drafts.length > 0 && !isFiltered(state.filters) ? (
+  const draftList = (list: DraftSummary[]) =>
+    list.length > 0 ? (
       <ul className="group">
-        {drafts.map((d) => (
+        {list.map((d) => (
           <DraftRow key={d.id} draft={d} compact={compact} now={now} />
         ))}
       </ul>
     ) : null;
+  const draftsIn = (key: string) => draftList(drafts.filter((d) => draftGroup(d, state.groupBy) === key));
+  // One flat list has no headings: its drafts sit under their own Yours.
+  const draftRows = sections.some((sec) => draftKeys.includes(sec.key)) ? null : draftList(drafts);
 
   if (!state.ready) return <p className="muted lib-msg">{S.app.loading}</p>;
   if (state.error && !state.items.length)
@@ -81,7 +92,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
         </button>
       </div>
     );
-  if (!rows.length && !draftRows) {
+  if (!rows.length && !drafts.length) {
     const f = state.filters;
     if (!isFiltered(f))
       return seen.size > 0 ? (
@@ -102,7 +113,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
         </div>
       );
     const hint = f.q.trim()
-      ? "Search looks at titles, agents, computers and repos."
+      ? "Search looks at titles, agents, CLIs and repos."
       : f.need
         ? "Questions, approvals and access requests show up here."
         : f.who === "yours"
@@ -121,8 +132,6 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
     );
   }
 
-  const yours = sections.some((sec) => sec.kind === "yours");
-
   return (
     <div ref={list} className={`lib-list${compact ? " compact" : ""}`} aria-busy={state.loading} data-keylist>
       {state.error && (
@@ -133,7 +142,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
           </button>
         </p>
       )}
-      {draftRows && !yours && (
+      {draftRows && (
         <section className="lsec" aria-label={S.library.yours}>
           <h2 className="mach">{S.library.yours}</h2>
           {draftRows}
@@ -168,7 +177,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
               )}
             </h2>
           )}
-          {!folded.has(sec.key) && sec.kind === "yours" && draftRows}
+          {!folded.has(sec.key) && draftsIn(sec.key)}
           {!folded.has(sec.key) &&
             sec.blocks.map((b) => (
               <div key={b.key} className="sess">

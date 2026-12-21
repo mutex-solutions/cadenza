@@ -27,7 +27,7 @@ const shared = libItem("sh1", {
   author: "shared",
   shared_url: "https://home.example/s/abcdefgh",
   updated_at: NOW,
-  groups: { machine: "shared", author: "shared" },
+  groups: { client: "shared", author: "shared" },
 });
 
 async function setup(entries: RecentEntry[], state: Partial<SourcesLibraryState> = {}) {
