@@ -211,7 +211,15 @@ function SignedIn() {
     case "checking":
       return <p className="muted lib-msg">{S.app.loading}</p>;
     case "setup":
-      return <Lazy>{setupByEmail ? <OwnerSetup legal={legal} onDone={signedIn} /> : <Login setup tokenNeeded={setupTokenNeeded} legal={legal} onDone={signedIn} />}</Lazy>;
+      return (
+        <Lazy>
+          {setupByEmail ? (
+            <OwnerSetup legal={legal} onDone={signedIn} />
+          ) : (
+            <Login setup tokenNeeded={setupTokenNeeded} legal={legal} onDone={signedIn} />
+          )}
+        </Lazy>
+      );
     case "app":
       return (
         <Lazy>
