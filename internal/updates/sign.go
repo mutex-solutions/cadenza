@@ -11,7 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
+	"strings"
 )
 
 // The signing metadata the app is built with (codeSigningMetadata in app.json).
@@ -34,9 +36,13 @@ func LoadSigner(path string) (*Signer, error) {
 	return ParseSigner(b)
 }
 
-// ParseSigner reads an RSA private key in PEM (PKCS #8 or PKCS #1).
+// ParseSigner reads an RSA private key in PEM (PKCS #8 or PKCS #1), also one
+// pasted on a single line, as password managers store it.
 func ParseSigner(pemBytes []byte) (*Signer, error) {
 	block, _ := pem.Decode(pemBytes)
+	if block == nil {
+		block, _ = pem.Decode(rewrap(pemBytes))
+	}
 	if block == nil {
 		return nil, errors.New("the signing key is not PEM")
 	}
@@ -53,6 +59,25 @@ func ParseSigner(pemBytes []byte) (*Signer, error) {
 	}
 	return &Signer{key: rk}, nil
 }
+
+// rewrap restores the line breaks of a PEM block that lost them.
+func rewrap(b []byte) []byte {
+	m := oneLinePEM.FindSubmatch(b)
+	if m == nil {
+		return nil
+	}
+	body := strings.Join(strings.Fields(string(m[2])), "")
+	var out strings.Builder
+	fmt.Fprintf(&out, "-----BEGIN %s-----\n", m[1])
+	for len(body) > 64 {
+		out.WriteString(body[:64] + "\n")
+		body = body[64:]
+	}
+	fmt.Fprintf(&out, "%s\n-----END %s-----\n", body, m[1])
+	return []byte(out.String())
+}
+
+var oneLinePEM = regexp.MustCompile(`^\s*-----BEGIN ([A-Z ]+)-----(.*?)-----END ([A-Z ]+)-----\s*$`)
 
 // Sign returns body with its expo-signature header value: an Expo structured
 // field dictionary with the base64 RSA PKCS #1 v1.5 SHA-256 signature.
