@@ -31,7 +31,7 @@ describe("route registry", () => {
     expect(redirectFor(REDIRECTS, "/t/t_81")).toBe("/a/t_81");
     expect(redirectFor(REDIRECTS, "/t/a%20b")).toBe("/a/a%20b");
     expect(redirectFor(REDIRECTS, "/archived")).toBe("/");
-    expect(redirectFor(REDIRECTS, "/machines")).toBe("/settings/machines");
+    expect(redirectFor(REDIRECTS, "/machines")).toBe("/settings/clients");
     expect(redirectFor(REDIRECTS, "/settings/reports")).toBe("/admin/reports");
     expect(redirectFor(REDIRECTS, "/a/x")).toBeNull();
   });

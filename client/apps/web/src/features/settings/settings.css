@@ -634,23 +634,95 @@ label.set-cell {
   }
 }
 
-/* Settings scopes: This browser, then This server. */
-.set-scope {
-  margin-top: 2rem;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid var(--line);
+/* The page: the rail beside the open section on a wide window; on a phone the rail is a list and a section its own page. */
+.set-page {
+  max-width: 48.75rem;
+  margin: 0 auto;
+  padding: 0.375rem 1rem 6rem;
+  font: 400 0.9375rem/1.375rem var(--ui);
 }
-.set-scope:first-of-type {
-  margin-top: 0.5rem;
+.set-page h1 {
+  margin: 0.25rem 0 0.5rem;
+  font: 700 2.125rem/2.5rem var(--ui);
+  letter-spacing: -0.03em;
 }
-.set-scope-title {
+.set-page .set-pane {
+  max-width: none;
   margin: 0;
-  font-size: 1.125rem;
-  font-weight: 700;
-  color: var(--ink);
+  padding: 0;
 }
-.set-scope-hint {
-  margin: 0.25rem 0 0;
-  font-size: 0.8125rem;
+.set-page.wide {
+  max-width: 72rem;
+  display: grid;
+  grid-template-columns: 17.5rem minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: start;
+  padding-top: 1rem;
+}
+.set-page.wide .set-side {
+  position: sticky;
+  top: 4rem;
+  max-height: calc(100vh - 5rem);
+  overflow-y: auto;
+  /* Room for the cards' outline and focus ring, which the scroll box would clip. */
+  padding: 0.125rem 0.25rem 1rem;
+  margin: -0.125rem -0.25rem 0;
+}
+.set-page.wide .set-chev {
+  display: none;
+}
+.set-page.wide .set-pane {
+  max-width: 45rem;
+}
+.set-page.wide .set-title {
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+  margin-top: 0.625rem;
+}
+.set-chip {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 0 0.5rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 62.5rem;
+  background: var(--sheet2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text2);
+  font: 500 0.75rem/1.125rem var(--mono);
+  overflow-wrap: anywhere;
+}
+.set-rail .set-lbl {
+  margin-top: 1.25rem;
+}
+.set-rail-group:first-child .set-lbl {
+  margin-top: 0.75rem;
+}
+.set-rail .set-cell {
+  min-height: 3.375rem;
+  padding: 0.625rem 1rem;
+}
+.set-page.wide .set-rail .set-cell {
+  min-height: 0;
+  padding: 0.5625rem 0.875rem;
+}
+.set-rail a.set-cell.on {
+  background: var(--pencilSoft);
+}
+.set-rail a.set-cell.on .set-ink {
+  color: var(--pencilText);
+  font-weight: 600;
+}
+.set-page.wide .set-rail .set-out {
+  display: inline;
+}
+.set-out {
   color: var(--muted);
+}
+/* A section's own first label, when it only repeats the title above it. */
+.set-pane-body .set-lbl.set-same {
+  display: none;
+}
+.set-pane-body > .set-section:first-child > .set-lbl:first-child,
+.set-pane-body > .set-section:first-child > .set-note:first-child {
+  margin-top: 0.75rem;
 }
