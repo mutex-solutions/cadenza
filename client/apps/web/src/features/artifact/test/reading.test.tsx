@@ -78,6 +78,21 @@ describe("reading an artifact", () => {
     expect(within(tabs).getByRole("tab", { name: "Version 2" }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("numbers only work versions, and names a decision's tab by its question", async () => {
+    const v = threadView("t1");
+    const p1 = v.posts[0]!;
+    const decision = {
+      ...p1,
+      id: "p_d",
+      seq: 2,
+      title: "Purple sign?",
+      attachments: [{ index: 0, template: "decision", version: 1, data: { template: "decision", version: 1, slots: [] } }],
+    };
+    openArtifact({ ...v, posts: [p1, decision, { ...p1, id: "p_3", seq: 3, title: "Third", attachments: [] }] });
+    const tabs = await screen.findByRole("tablist", { name: "Versions" });
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Version 1", "? Purple sign?", "Version 2"]);
+  });
+
   it("keeps the chosen round's tab in view when many rounds scroll sideways", async () => {
     const seen: string[] = [];
     const scroll = vi.fn(function (this: HTMLElement) {

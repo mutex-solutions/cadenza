@@ -68,7 +68,7 @@ export function ArtifactScreen(props: {
   const cards = view ? artifactCards(view, shown?.id) : null;
   const open = cards ? [...cards.reviews, ...cards.questions] : [];
   const elsewhere = cards?.elsewhere ?? [];
-  const tabs = roundTabs(all);
+  const tabs = roundTabs(all, view?.questions);
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <ArtifactBar
@@ -149,7 +149,7 @@ export function ArtifactScreen(props: {
                   onPress={p ? () => setRound(p.id) : undefined}
                   style={[styles.note, { color: colors.text2 }]}
                 >
-                  {q.review ? "A review" : "A question"} waits on {p ? `version ${all.indexOf(p) + 1}` : "another version"}
+                  {q.review ? "A review" : "A question"} waits on {p ? (tabs.find((x) => x.value === p.id)?.label ?? "another version") : "another version"}
                   {p ? " · Show it" : ""}
                 </Text>
               );
