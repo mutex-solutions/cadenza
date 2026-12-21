@@ -13,6 +13,8 @@ interface ThreadLoad {
 interface ThreadRequest {
   epoch: number;
   generation: number;
+  /** The engine's session: it changes when the saved copy is dropped (sign out). */
+  session: number;
 }
 
 interface ThreadRefreshHost {
@@ -24,6 +26,7 @@ interface ThreadRefreshHost {
   setOrder(order: string[]): void;
   beginRequest(id: string): ThreadRequest;
   isCurrent(id: string, req: ThreadRequest): boolean;
+  isSameSession(req: ThreadRequest): boolean;
   invalidateThread(id: string): void;
   touch(id: string): void;
   set(patch: Partial<SyncState>): void;
@@ -59,7 +62,14 @@ export class ThreadRefresh {
     try {
       const view = await this.h.client.call("thread-view", { params: { id } });
       if (!this.h.isCurrent(id, request)) {
-        return { result: "stale", view: this.h.getState().threads[id] ?? view };
+        const state = this.h.getState();
+        // A restart (the app coming back to the front) made this answer stale, but nothing shows the thread yet:
+        // keep it, or a screen opening it waits forever. A thread found gone since stays gone.
+        if (!state.threads[id] && !state.unavailable[id] && this.h.isSameSession(request)) {
+          this.apply(id, view);
+          return { result: "ok", view };
+        }
+        return { result: "stale", view: state.threads[id] ?? view };
       }
       this.apply(id, view);
       return { result: "ok", view };
