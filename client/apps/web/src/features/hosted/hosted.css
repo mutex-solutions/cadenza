@@ -17,3 +17,10 @@
   border-radius: 0.375rem;
   background: var(--sheet3);
 }
+.form-problems {
+  display: grid;
+  gap: 0.25rem;
+}
+.form-problems p {
+  margin: 0;
+}
