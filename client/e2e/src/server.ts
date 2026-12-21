@@ -53,6 +53,11 @@ export async function startServer(env: Record<string, string> = {}): Promise<Run
   return { url, dir, log, stop: () => stop(proc, dir) };
 }
 
+/** A second server that holds public copies for the first: only a Public one takes host keys and copies. */
+export function startShareHost(): Promise<RunningServer> {
+  return startServer({ CADENZA_MODE: "public" });
+}
+
 export async function waitHealthy(url: string, proc: ChildProcess): Promise<void> {
   const deadline = Date.now() + startTimeoutMs;
   while (Date.now() < deadline) {
