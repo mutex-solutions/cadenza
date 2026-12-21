@@ -1170,6 +1170,24 @@ func (q *Queries) RemoveContact(ctx context.Context, arg RemoveContactParams) er
 	return err
 }
 
+const renameHostKey = `-- name: RenameHostKey :execrows
+UPDATE host_keys SET label = $1 WHERE owner_id = $2 AND id = $3
+`
+
+type RenameHostKeyParams struct {
+	Label   string
+	OwnerID string
+	ID      string
+}
+
+func (q *Queries) RenameHostKey(ctx context.Context, arg RenameHostKeyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, renameHostKey, arg.Label, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const saveProfile = `-- name: SaveProfile :exec
 INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send)
 VALUES ($1, $2, $3, $4, $5)

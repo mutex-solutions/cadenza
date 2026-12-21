@@ -32,6 +32,28 @@ func (s *Service) AddHostKey(ctx context.Context, owner kernel.OwnerID, label st
 	return HostKeyOutput{ID: k.ID, Key: secret}, nil
 }
 
+// RenameHostKey changes the name a connected server is listed under. Its key
+// keeps working.
+func (s *Service) RenameHostKey(ctx context.Context, owner kernel.OwnerID, id, label string) (HostKeyView, error) {
+	label, err := sharingdomain.HostKeyLabel(label)
+	if err != nil {
+		return HostKeyView{}, err
+	}
+	if err := s.d.Store.RenameHostKey(ctx, owner, id, label); err != nil {
+		return HostKeyView{}, err
+	}
+	keys, err := s.d.Store.ListHostKeys(ctx, owner)
+	if err != nil {
+		return HostKeyView{}, err
+	}
+	for _, k := range keys {
+		if k.ID == id {
+			return hostKeyView(k), nil
+		}
+	}
+	return HostKeyView{}, kernel.NotFound("host key %s not found", id)
+}
+
 // RemoveHostKey stops a key. The copies it made stay.
 func (s *Service) RemoveHostKey(ctx context.Context, owner kernel.OwnerID, id string) error {
 	return s.d.Store.DeleteHostKey(ctx, owner, id)

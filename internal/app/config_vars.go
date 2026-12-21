@@ -150,8 +150,9 @@ var EnvVars = []EnvVar{
 		About: "`1` lets the company sign-in provider be on this computer, for tests and trials. " +
 			"Providers are otherwise reached only on public addresses. Never in production."},
 	{Name: "CADENZA_HOSTED", Shown: "on", Mode: InAnyMode, Group: GroupHosted,
-		About: "`off` removes Cadenza Hosted (cadenza.mutex.solutions) from this server's web app and from phones connected to it: " +
-			"no Connect button, no suggestion, no mention. Connecting other Public sources still works."},
+		About: "`off` keeps this server away from Cadenza Hosted (cadenza.mutex.solutions). The server refuses to connect, publish, send or sync there, " +
+			"and its web app and the phones connected to it don't offer it. Copies already there can still be removed. " +
+			"Connecting other Public sources still works."},
 	{Name: "CADENZA_SHARE_HOSTS_LOOPBACK", Mode: InAnyMode, Group: GroupSignIn,
 		About: "`1` lets share hosts be on this computer, for tests and trials. " +
 			"Share hosts are otherwise reached only on public addresses. Never in production."},

@@ -154,15 +154,19 @@ type Device struct {
 }
 
 type DeviceRequest struct {
-	ID         string
-	Code       string
-	SecretHash string
-	Name       string
-	Status     string
-	OwnerID    string
-	DeviceID   string
-	CreatedAt  int64
-	ExpiresAt  int64
+	ID          string
+	Code        string
+	SecretHash  string
+	Name        string
+	Status      string
+	OwnerID     string
+	DeviceID    string
+	CreatedAt   int64
+	ExpiresAt   int64
+	InstallHash string
+	Kind        string
+	Location    string
+	ApprovedBy  string
 }
 
 type Draft struct {
@@ -580,6 +584,7 @@ type SigninDevice struct {
 	IdleMs         int64
 	EndedAt        sql.NullInt64
 	ParentID       string
+	ApprovedBy     string
 }
 
 type SigninSetting struct {
@@ -647,12 +652,13 @@ type Thread struct {
 }
 
 type TrustedDevice struct {
-	ID         string
-	OwnerID    string
-	Name       string
-	CreatedAt  int64
-	LastSeenAt int64
-	RemovedAt  sql.NullInt64
+	ID          string
+	OwnerID     string
+	Name        string
+	CreatedAt   int64
+	LastSeenAt  int64
+	RemovedAt   sql.NullInt64
+	InstallHash string
 }
 
 type UploadGrant struct {

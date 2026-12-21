@@ -61,7 +61,7 @@ const (
 var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "setup-email", "login",
 	"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish", "email-code",
 	"recovery-signin", "sso-start", "app-token", "invite-check", "invite-stop", "report", "report-counter", "link-resolve",
-	"trusted-device-request", "trusted-device-poll", "connection-request", "connection-poll"}
+	"trusted-device-request", "trusted-device-poll", "trusted-device-cancel", "connection-request", "connection-poll"}
 
 // Endpoint is one HTTP call.
 type Endpoint struct {

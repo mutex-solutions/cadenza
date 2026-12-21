@@ -179,8 +179,8 @@ func (s *Signin) RecentSignIn(ctx context.Context, p *accessdomain.Principal) er
 		if err != nil {
 			return err
 		}
-		if d.Account != p.Owner {
-			return again
+		if d.Account != p.Owner || d.ApprovedBy != "" {
+			return again // approved by code: nobody proved who they are on this device
 		}
 		switch {
 		case d.Parent == "":

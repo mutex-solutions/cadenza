@@ -14,6 +14,9 @@ func (s *Service) AddHost(ctx context.Context, owner kernel.OwnerID, in ShareHos
 	if err != nil {
 		return ShareHost{}, err
 	}
+	if err := s.checkHosted(h.URL); err != nil {
+		return ShareHost{}, err
+	}
 	if err := s.d.Store.CreateShareHost(ctx, h); err != nil {
 		return ShareHost{}, err
 	}

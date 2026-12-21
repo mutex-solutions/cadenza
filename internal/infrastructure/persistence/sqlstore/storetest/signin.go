@@ -93,10 +93,13 @@ func testSigninDevices(t *testing.T, a access.Store) {
 		ExpiresAt: t0.Add(time.Hour), Idle: 12 * time.Hour}
 	must(t, a.CreateSigninDevice(ctx, d))
 	must(t, a.CreateSigninDevice(ctx, &accessdomain.Device{ID: "d_2", Account: owner, Kind: accessdomain.DeviceApp, Name: "Pixel", Method: "email",
-		TokenHash: "dt2", TokenExpiresAt: t0, CreatedAt: t0, LastUsedAt: t0, ExpiresAt: t0.Add(time.Hour)}))
+		TokenHash: "dt2", TokenExpiresAt: t0, CreatedAt: t0, LastUsedAt: t0, ExpiresAt: t0.Add(time.Hour), ApprovedBy: "d_1"}))
+	if app, err := a.GetSigninDevice(ctx, "d_2"); err != nil || app.ApprovedBy != "d_1" {
+		t.Fatalf("approved device = %+v %v", app, err)
+	}
 	got, err := a.GetSigninDeviceByToken(ctx, "dt1")
 	must(t, err)
-	if got.Idle != 12*time.Hour || got.Where != "203.0.113.7" || !got.ExpiresAt.Equal(d.ExpiresAt) {
+	if got.Idle != 12*time.Hour || got.Where != "203.0.113.7" || !got.ExpiresAt.Equal(d.ExpiresAt) || got.ApprovedBy != "" {
 		t.Fatalf("device = %+v", got)
 	}
 	must(t, a.TouchSigninDevice(ctx, "d_1", t0.Add(time.Minute)))

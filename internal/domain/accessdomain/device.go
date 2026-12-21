@@ -54,6 +54,9 @@ type Device struct {
 	// Parent is the sign-in an app device was handed from: a device ID, or
 	// ParentWebSession and a session hash. The app is signed out with it.
 	Parent string
+	// ApprovedBy is the signed-in device that approved this one by its code,
+	// or "". Such a device is its own sign-in, but never a fresh one.
+	ApprovedBy string
 }
 
 // Until is the latest a device created at created may stay signed in,

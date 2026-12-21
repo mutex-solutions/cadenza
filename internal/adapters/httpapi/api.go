@@ -270,6 +270,8 @@ func attemptsPerMinute(endpoint string) int {
 	switch endpoint {
 	case "pair-poll", "trusted-device-poll", "connection-poll":
 		return 120
+	case "trusted-device-cancel": // one for every request the address made, and a retry
+		return 30
 	case "app-token": // phones behind one address renew every 15 minutes
 		return 60
 	case "report", "report-counter":

@@ -62,9 +62,10 @@ A signed-in person: the web and phone apps.
 |---|---|---|---|---|---|
 | `pair-approve` | `POST /api/v1/pair/approve` | owner-only | Approve a pairing code and name the machine. | `PairApproveInput` | `PairApproveOutput` |
 | `discover-pending` | `GET /api/v1/discover/pending` | admin | Machines waiting for pairing approval on this server. |  | `PendingPairingList` |
-| `trusted-device-requests` | `GET /api/v1/trusted-devices/requests` | admin | Devices waiting for approval. |  | `PendingDeviceList` |
-| `trusted-device-approve` | `POST /api/v1/trusted-devices/approve` | admin | Approve the device showing this code. | `DeviceCodeInput` | `TrustedDevice` |
-| `trusted-device-deny` | `POST /api/v1/trusted-devices/deny` | admin | Deny the device showing this code. | `DeviceCodeInput` |  |
+| `trusted-device-requests` | `GET /api/v1/trusted-devices/requests` | admin | Devices waiting for approval (Local mode; empty in Public mode, where a device is found by its code). |  | `PendingDeviceList` |
+| `trusted-device-lookup` | `POST /api/v1/trusted-devices/lookup` | owner-only | The device waiting with this code, to check before approving it. | `DeviceCodeInput` | `PendingDevice` |
+| `trusted-device-approve` | `POST /api/v1/trusted-devices/approve` | owner-only | Approve the device showing this code: the owner in Local mode; in Public mode anyone signed in, for their own account. | `DeviceCodeInput` | `TrustedDevice` |
+| `trusted-device-deny` | `POST /api/v1/trusted-devices/deny` | owner-only | Deny the device showing this code. | `DeviceCodeInput` |  |
 | `trusted-devices` | `GET /api/v1/trusted-devices` | owner-only | Approved phones and browsers. |  | `TrustedDeviceList` |
 | `trusted-device-remove` | `DELETE /api/v1/trusted-devices/{id}` | owner-only | Remove an approved device; it is signed out. |  |  |
 | `logout` | `POST /api/v1/auth/logout` | owner-only | Log out. |  |  |
@@ -177,6 +178,7 @@ A signed-in person: the web and phone apps.
 | `copy-remove` | `DELETE /api/v1/copies/{id}` | owner-only | Remove a public copy from its host, or take a copy back from a person. They may have seen it already. |  |  |
 | `host-keys` | `GET /api/v1/host-keys` | owner-only | Keys other servers use to publish copies to your account here. |  | `HostKeyList` |
 | `host-key-add` | `POST /api/v1/host-keys` | owner-only | Make a host key for another server; it is shown once. | `HostKeyInput` | `HostKeyOutput` |
+| `host-key-set` | `POST /api/v1/host-keys/{id}` | owner-only | Rename a server that publishes here. Its key keeps working. | `HostKeyInput` | `HostKey` |
 | `host-key-remove` | `DELETE /api/v1/host-keys/{id}` | owner-only | Stop a host key. Copies it made stay. |  |  |
 | `shared` | `GET /api/v1/shared` | owner-only | Shared with you, and share requests from people you haven't accepted. | `SharedQuery` (query) | `SharedList` |
 | `shared-copy` | `GET /api/v1/shared/{id}` | owner-only | An accepted copy with its content. |  | `SharedCopy` |
@@ -215,8 +217,9 @@ No credentials.
 |---|---|---|---|---|---|
 | `pair-start` | `POST /api/v1/pair` | public | Start pairing a machine; returns a code to type into the app. | `PairStartInput` | `PairStartOutput` |
 | `pair-poll` | `POST /api/v1/pair/{id}/poll` | public | Check whether the owner approved the pairing; returns the machine key once. | `PairPollInput` | `PairPollOutput` |
-| `trusted-device-request` | `POST /api/v1/trusted-devices/requests` | public | Ask to connect a new phone or browser (Local mode); returns a code to approve on a trusted device. | `DeviceRequestInput` | `DeviceRequestOutput` |
+| `trusted-device-request` | `POST /api/v1/trusted-devices/requests` | public | Ask to connect a new phone or browser; returns a code to approve on a device that is signed in. | `DeviceRequestInput` | `DeviceRequestOutput` |
 | `trusted-device-poll` | `POST /api/v1/trusted-devices/requests/{id}/poll` | public | Check whether the device was approved; returns its sign-in once. | `DevicePollInput` | `DevicePollOutput` |
+| `trusted-device-cancel` | `POST /api/v1/trusted-devices/requests/{id}/cancel` | public | The new device backs out: its code can no longer be approved. | `DevicePollInput` |  |
 | `version` | `GET /api/v1/version` | public | Server and API version. |  | `Version` |
 | `setup` | `POST /api/v1/auth/setup` | public | Make the owner on first run: a password and the setup token, or the emailed code or link (Version.SetupByEmail). Refused while Version.OwnerUnclaimed. | `SetupInput` | `LoginOutput` |
 | `setup-email` | `POST /api/v1/auth/setup/email` | public | On a server set up by email (Version.SetupByEmail), email the owner's address a setup code and link, valid 10 minutes, for this browser. | `SetupEmailInput` | `EmailCodeSent` |

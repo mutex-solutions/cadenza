@@ -30,6 +30,9 @@ SELECT * FROM host_keys WHERE owner_id = sqlc.arg(owner_id) ORDER BY created_at,
 -- name: DeleteHostKey :exec
 DELETE FROM host_keys WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- name: RenameHostKey :execrows
+UPDATE host_keys SET label = sqlc.arg(label) WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
 -- name: TouchHostKey :exec
 UPDATE host_keys SET last_used_at = sqlc.arg(last_used_at) WHERE id = sqlc.arg(id);
 

@@ -103,6 +103,9 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err != nil {
 		return SentCopy{}, err
 	}
+	if err := s.checkHosted(h.URL); err != nil {
+		return SentCopy{}, err
+	}
 	latest, err := s.latestVersion(ctx, m.owner, m.artifactID, m.snap.Version)
 	if err != nil {
 		return SentCopy{}, err

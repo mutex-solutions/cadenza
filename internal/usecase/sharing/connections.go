@@ -214,8 +214,14 @@ func (s *Service) StartConnection(ctx context.Context, owner kernel.OwnerID, web
 	if !strings.Contains(webURL, "://") {
 		webURL = "https://" + webURL
 	}
+	if err := s.checkHosted(webURL); err != nil {
+		return StartConnectionOutput{}, err
+	}
 	api, err := s.d.Connector.ResolveAPI(ctx, webURL)
 	if err != nil {
+		return StartConnectionOutput{}, err
+	}
+	if err := s.checkHosted(api); err != nil {
 		return StartConnectionOutput{}, err
 	}
 	req, err := s.d.Connector.RequestConnection(ctx, api, name)
@@ -304,7 +310,7 @@ func hostName(webURL string) string {
 		host = host[i+3:]
 	}
 	host = strings.SplitN(host, "/", 2)[0]
-	if host == "cadenza.mutex.solutions" {
+	if isHosted(host) {
 		return "Cadenza Hosted"
 	}
 	return host

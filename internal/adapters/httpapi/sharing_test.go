@@ -446,3 +446,35 @@ func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
 		t.Fatalf("answered twice: %d", code)
 	}
 }
+
+// A server that publishes here can be renamed; its key keeps working.
+func TestRenamingAServerThatPublishesHere(t *testing.T) {
+	w := newWorld(t)
+	var keys spec.HostKeyList
+	w.host.mustCall(t, "GET", "/api/v1/host-keys", w.ana, nil, &keys)
+	if len(keys.Keys) != 1 || keys.Keys[0].Label != "Home" {
+		t.Fatalf("keys before: %+v", keys.Keys)
+	}
+	path := "/api/v1/host-keys/" + keys.Keys[0].ID
+	var renamed spec.HostKey
+	w.host.mustCall(t, "POST", path, w.ana, spec.HostKeyInput{Label: "  Office server "}, &renamed)
+	if renamed.ID != keys.Keys[0].ID || renamed.Label != "Office server" {
+		t.Fatalf("renamed: %+v", renamed)
+	}
+	w.host.mustCall(t, "GET", "/api/v1/host-keys", w.ana, nil, &keys)
+	if len(keys.Keys) != 1 || keys.Keys[0].Label != "Office server" {
+		t.Fatalf("keys after: %+v", keys.Keys)
+	}
+	if code, _ := w.host.call(t, "POST", path, w.bao, spec.HostKeyInput{Label: "Mine"}, nil); code != http.StatusNotFound {
+		t.Fatalf("another account renamed the key: %d", code)
+	}
+	if code, _ := w.host.call(t, "POST", path, w.ana, spec.HostKeyInput{Label: strings.Repeat("x", 81)}, nil); code != http.StatusBadRequest {
+		t.Fatalf("a name that is too long: %d", code)
+	}
+	// The renamed key still publishes.
+	var pub spec.SentCopy
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID}, &pub)
+	if pub.Link == "" {
+		t.Fatalf("publish after the rename: %+v", pub)
+	}
+}

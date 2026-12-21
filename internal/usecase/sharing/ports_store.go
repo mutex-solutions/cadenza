@@ -46,6 +46,8 @@ type HostRepo interface {
 	HostKeyByHash(ctx context.Context, hash string) (*sharingdomain.HostKey, error)
 	ListHostKeys(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.HostKey, error)
 	DeleteHostKey(ctx context.Context, owner kernel.OwnerID, id string) error
+	// RenameHostKey changes one key's label; NotFound when the owner has no such key.
+	RenameHostKey(ctx context.Context, owner kernel.OwnerID, id, label string) error
 	TouchHostKey(ctx context.Context, id string, at time.Time) error
 }
 
