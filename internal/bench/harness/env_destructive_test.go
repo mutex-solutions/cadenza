@@ -3,6 +3,7 @@ package harness
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"strings"
 	"testing"
 
@@ -62,5 +63,24 @@ func TestDestructiveOptInFromEnv(t *testing.T) {
 		return ""
 	}); err != nil {
 		t.Fatalf("env opt-in refused: %v", err)
+	}
+}
+
+type execLog []string
+
+func (l *execLog) ExecContext(_ context.Context, q string, _ ...any) (sql.Result, error) {
+	*l = append(*l, q)
+	return nil, nil
+}
+
+// After the Postgres build, the bulk load's vacuum, statistics and
+// checkpoint run before the timed part, not during it.
+func TestPostgresSettlesAfterTheBuild(t *testing.T) {
+	var got execLog
+	if err := settlePostgres(context.Background(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got, "; ") != "VACUUM (ANALYZE); CHECKPOINT" {
+		t.Fatalf("statements: %q", got)
 	}
 }

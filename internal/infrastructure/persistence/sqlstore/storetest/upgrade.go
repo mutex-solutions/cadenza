@@ -72,7 +72,7 @@ func Upgrade(t *testing.T, db *sql.DB, engine string, open func(t *testing.T) St
 		t.Fatalf("a v0.1 reply attaches no artifacts: %+v %v", r, err)
 	}
 	for _, h := range []string{legacyFile, legacyImage, legacyPreview, legacyPhoto} {
-		ts, err := s.Library().FileThreads(ctx, owner, h)
+		ts, err := s.Library().FileThreads(ctx, owner, h, "", 100)
 		must(t, err)
 		if len(ts) != 1 || ts[0].ID != "t_old" {
 			t.Errorf("file %s… after the upgrade belongs to %+v, want t_old", h[:4], ts)
