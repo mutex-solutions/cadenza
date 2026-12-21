@@ -468,9 +468,7 @@ describe("shell", () => {
     await screen.findByRole("region", { name: /wants to read this/ });
     const row = await screen.findByRole("link", { name: /^Other artifact/ });
     act(() => row.focus());
-    act(() => void fireEvent.keyDown(document.body, { key: "a" }));
-    act(() => void fireEvent.keyDown(document.body, { key: "y" }));
-    act(() => void fireEvent.keyDown(document.body, { key: "*" }));
+    for (const k of ["a", "n", "c", "s"]) act(() => void fireEvent.keyDown(document.body, { key: k }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t2/star")).toHaveLength(1));
     expect(f.of("POST", "/api/v1/artifacts/t1/star")).toHaveLength(0);
     expect(f.of("POST", "/api/v1/questions/q_r/answer")).toHaveLength(0);

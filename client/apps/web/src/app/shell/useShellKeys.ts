@@ -1,23 +1,53 @@
+import { isAdmin } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { useStar } from "../../features/library/useLibrary.ts";
-import { setKeysHelp } from "../help.ts";
+import { SHARED_PATH } from "../../features/sharing/routes.ts";
+import { setCommandBar, setKeysHelp } from "../help.ts";
 import { useKeys } from "../keys.tsx";
 import { sidebarPref } from "../prefs.ts";
-import { artifactPath, navigate } from "../router.tsx";
+import { artifactPath, canGoBack, navigate } from "../router.tsx";
+import { inKeyList, land } from "../rowKeys.ts";
 import { useServices } from "../services.tsx";
+
+/** What the keys need to know about the screen that is showing. */
+export interface ShellScreen {
+  /** A screen beside the sidebar. */
+  reading: boolean;
+  /** An editor: esc, u and backspace stay with it. */
+  editing: boolean;
+  rows: LibraryItem[];
+  /** The artifact that is open, when it is one of this source's. */
+  currentId: string | undefined;
+}
+
+const LINE = 64;
+
+// Where focus lands after a jump: the first that is on the page.
+const ROW = ".lib-main .lib-list:not([aria-busy='true']) [data-row][tabindex='0']";
+const TITLE = "#main h1[tabindex='-1']";
+const SECTION = "#main [data-keylist] a[aria-current='page']";
+const SECTIONS = "#main nav[data-keylist] a";
 
 function focusSidebar(): void {
   const list = document.querySelector<HTMLElement>(".sidebar .row[tabindex='0']") ?? document.querySelector<HTMLElement>(".sidebar input");
   list?.focus();
 }
 
+function typing(t: EventTarget | null): t is HTMLElement {
+  return t instanceof HTMLElement && (t.isContentEditable || t.matches("input, textarea, select"));
+}
+
+function scroller(top: () => number) {
+  return () => window.scrollBy?.({ top: top(), behavior: "instant" });
+}
+
 /**
- * Keys that work on every screen: ? keys, `,` Settings, ctrl Z
- * undo, shift L sidebar on/off, l to the sidebar, and while reading: j k
- * next or previous artifact, * star, esc back to the library.
+ * The app's own keys, after every screen had its turn: go to (g then a letter), back (u, backspace, esc), open
+ * (o, enter), scroll (j k, ctrl D U, gg G), search, the command bar, the `?` list, undo and the sidebar.
  */
-export function useShellKeys(reading: boolean, rows: LibraryItem[], currentId: string | undefined): void {
-  const { toaster } = useServices();
+export function useShellKeys({ reading, editing, rows, currentId }: ShellScreen): void {
+  const { toaster, library, recent, client } = useServices();
   const star = useStar();
   const at = rows.findIndex((r) => r.id === currentId);
   const step = (d: number) => {
@@ -25,34 +55,94 @@ export function useShellKeys(reading: boolean, rows: LibraryItem[], currentId: s
     if (!reading || at < 0 || !next) return false;
     navigate(artifactPath(next.id));
   };
-  useKeys({
-    help: () => setKeysHelp(true),
-    settings: () => navigate("/settings"),
-    undo: () => toaster.undo(),
-    "sidebar-toggle": () => sidebarPref.set(!sidebarPref.get()),
-    "sidebar-focus": () => {
-      if (!reading) return false;
-      sidebarPref.set(true);
-      requestAnimationFrame(focusSidebar);
+  const toLibrary = (need: boolean, showRecent: boolean, ...then: string[]) => {
+    navigate("/");
+    recent.show(showRecent);
+    if (!showRecent && library.getState().filters.need !== need) library.setFilters((x) => ({ ...x, need }));
+    land(...then);
+  };
+  const go = (to: string, ...then: string[]) => {
+    navigate(to);
+    land(...then);
+  };
+  // Back on the screen before, focus goes to the link that led here: the artifact's row, the section's cell.
+  const from = () => `#main [data-keylist] a[href="${CSS.escape(location.pathname)}"]`;
+  const leave = () => {
+    const was = from();
+    const bar = document.querySelector<HTMLElement>(".back-bar a.back");
+    if (bar) bar.click();
+    else if (reading) navigate("/");
+    else return false;
+    land(was, ROW, SECTIONS);
+  };
+
+  useKeys(
+    {
+      help: () => setKeysHelp(true),
+      commands: () => setCommandBar(true),
+      undo: () => toaster.undo(),
+      search: () => {
+        if (reading && !sidebarPref.get()) {
+          sidebarPref.set(true);
+          requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".sidebar input[type=search]")?.focus());
+        } else go("/", ".lib-main input[type=search]");
+      },
+      back: (e) => {
+        if (editing) return false;
+        if (typing(e.target)) return e.target.blur();
+        return leave();
+      },
+      "go-back": () => {
+        if (editing) return false;
+        if (!canGoBack()) return leave();
+        const was = from();
+        history.back();
+        land(was, ROW, SECTION, TITLE);
+      },
+
+      "go-library": () => toLibrary(false, false, ROW),
+      "go-inbox": () => toLibrary(true, false, ROW, ".lib-main .chip.need"),
+      "go-recent": () => toLibrary(false, true, ".lib-main .recent a.row", ".lib-main .recent-chip"),
+      "go-shared": () => go(SHARED_PATH, "#main [data-keylist] a", TITLE),
+      settings: () => go("/settings", SECTION, SECTIONS),
+      "go-clients": () => go("/settings/clients", TITLE, SECTIONS),
+      "go-admin": () => {
+        // Members never see Admin: ask who this is before going there.
+        client.call("me").then(
+          (me) => (isAdmin(me) ? go("/admin", SECTION, SECTIONS) : toaster.show(S.keys.adminOnly)),
+          () => toaster.show(S.keys.adminOnly),
+        );
+      },
+      "artifact-next": () => step(1),
+      "artifact-prev": () => step(-1),
+
+      open: (e) => {
+        const el = document.activeElement;
+        if (!(el instanceof HTMLAnchorElement) || !inKeyList(el)) return false;
+        // What was opened takes focus, so the next keys are for it.
+        if (!el.target) land(TITLE);
+        if (e.key === "Enter") return false;
+        el.click();
+      },
+      star: () => {
+        const cur = rows[at];
+        if (!reading || !cur || inKeyList() || document.activeElement?.closest(".sidebar")) return false;
+        star(cur);
+      },
+      "sidebar-toggle": () => sidebarPref.set(!sidebarPref.get()),
+      "sidebar-focus": () => {
+        if (!reading) return false;
+        sidebarPref.set(true);
+        requestAnimationFrame(focusSidebar);
+      },
+
+      "scroll-down": scroller(() => LINE),
+      "scroll-up": scroller(() => -LINE),
+      "scroll-half-down": scroller(() => window.innerHeight / 2),
+      "scroll-half-up": scroller(() => -window.innerHeight / 2),
+      "scroll-top": () => window.scrollTo?.({ top: 0, behavior: "instant" }),
+      "scroll-bottom": () => window.scrollTo?.({ top: document.documentElement.scrollHeight, behavior: "instant" }),
     },
-    "artifact-next": () => step(1),
-    "artifact-prev": () => step(-1),
-    search: () => {
-      if (!reading || sidebarPref.get()) return false;
-      sidebarPref.set(true);
-      requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".sidebar input[type=search]")?.focus());
-    },
-    star: (e) => {
-      const cur = rows[at];
-      const inSidebar = (el: Element | null) => !!(el && el.closest(".sidebar, .lib-list"));
-      const target = e.target instanceof Element ? e.target : null;
-      const active = document.activeElement instanceof Element ? document.activeElement : null;
-      if (!reading || !cur || inSidebar(target) || inSidebar(active)) return false;
-      star(cur);
-    },
-    back: () => {
-      if (!reading) return false;
-      navigate("/");
-    },
-  });
+    true,
+  );
 }

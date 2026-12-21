@@ -97,7 +97,8 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
     else if (e.key === "Home") items[0]?.focus();
     else if (e.key === "End") items[items.length - 1]?.focus();
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement)) {
-      const hit = items.find((el) => el.dataset.hotkey === e.key.toLowerCase());
+      // The exact letter first: s and S can be two items.
+      const hit = items.find((el) => el.dataset.hotkey === e.key) ?? items.find((el) => el.dataset.hotkey === e.key.toLowerCase());
       if (!hit) return;
       hit.click();
     } else return;

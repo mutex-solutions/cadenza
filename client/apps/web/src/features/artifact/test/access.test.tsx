@@ -1,16 +1,15 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { access, openArtifact, request } from "./setup.tsx";
+import { access, key, openArtifact, request } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
   renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
 }));
 
 const ok = () => ({ body: {} });
-const key = (k: string) => act(() => void fireEvent.keyDown(document.body, { key: k }));
 
 describe("access requests", () => {
-  it("shows who asks, their unchecked reason, and allows on the machine with y; Undo brings the request back", async () => {
+  it("shows who asks, their unchecked reason, and allows on the machine with a; Undo brings the request back", async () => {
     let open = [request("ar_1")];
     const { f } = openArtifact(undefined, {
       "GET /api/v1/access-requests": () => ({ body: { requests: open } }),
@@ -28,7 +27,7 @@ describe("access requests", () => {
     expect(card.textContent).toContain("The agent's own words, not checked");
     expect(card.textContent).toContain("shop-web");
     expect(card.textContent).toMatch(/expires in 23 h/);
-    key("y");
+    key("a");
     await waitFor(() => expect(f.of("POST", "/api/v1/access-requests/ar_1/decide")[0]?.body).toEqual({ decision: "allow" }));
     expect(await screen.findByText("Agents on vm0 can read it")).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("region", { name: /wants to read this/ })).toBeNull());
@@ -139,7 +138,7 @@ describe("the ⋯ menu and Who can read this", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     openArtifact();
     await screen.findByRole("heading", { level: 1 });
-    key("s");
+    key("S");
     const dialog = screen.getByRole("dialog", { name: /^Share/ });
     fireEvent.click(within(dialog).getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${location.origin}/a/t1`));

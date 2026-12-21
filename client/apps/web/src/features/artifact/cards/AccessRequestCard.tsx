@@ -1,13 +1,11 @@
 import { agoText, decisionMessage, expiresIn, machineName, sessionName, type Decision, type Names } from "@cadenza/app-state";
 import type { AccessRequest } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
-import { useKeys } from "../../../app/keys.tsx";
 import { useServices } from "../../../app/services.tsx";
-import { inReadingPane } from "../keys.ts";
 import type { Notify } from "../notify.ts";
 
-/** An agent asks to read this artifact, giving its own unverified reason; allowing has Undo. */
-export function AccessRequestCard({ req, names, keys, notify }: { req: AccessRequest; names: Names; keys: boolean; notify: Notify }) {
+/** An agent asks to read this artifact, giving its own unverified reason; allowing has Undo. a allows, n doesn't. */
+export function AccessRequestCard({ req, names, notify }: { req: AccessRequest; names: Names; notify: Notify }) {
   const { client } = useServices();
   const session = names.sessions.find((s) => s.id === req.session_id);
   const who = sessionName(names, req.session_id);
@@ -24,21 +22,6 @@ export function AccessRequestCard({ req, names, keys, notify }: { req: AccessReq
     await client.call("access-request-undo", { params: { id: r.id } });
     notify.changed();
   };
-
-  useKeys(
-    keys && !decide.busy
-      ? {
-          allow: (e) => {
-            if (!inReadingPane(e.target)) return false;
-            void decide.run("allow");
-          },
-          deny: (e) => {
-            if (!inReadingPane(e.target)) return false;
-            void decide.run("deny");
-          },
-        }
-      : {},
-  );
 
   return (
     <section className="cz-ask req" aria-label={`${who} wants to read this`}>
@@ -66,15 +49,17 @@ export function AccessRequestCard({ req, names, keys, notify }: { req: AccessReq
       <div className="cz-send two">
         <button type="button" className="cz-btn" onClick={() => void decide.run("deny")} disabled={decide.busy} aria-keyshortcuts="n">
           Don't allow
+          <kbd aria-hidden="true">n</kbd>
         </button>
         <button
           type="button"
           className="cz-btn primary"
           onClick={() => void decide.run("allow")}
           disabled={decide.busy}
-          aria-keyshortcuts="y"
+          aria-keyshortcuts="a"
         >
           Allow on {machine}
+          <kbd aria-hidden="true">a</kbd>
         </button>
       </div>
       <div className="cz-more-acts">

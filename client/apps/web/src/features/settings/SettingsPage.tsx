@@ -181,7 +181,7 @@ function PaneTitle({ title }: { title: string }) {
     return () => mo.disconnect();
   }, [title]);
   return (
-    <h1 ref={ref} className="set-title">
+    <h1 ref={ref} className="set-title" tabIndex={-1}>
       {title}
     </h1>
   );

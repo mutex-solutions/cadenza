@@ -124,7 +124,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
   const yours = sections.some((sec) => sec.kind === "yours");
 
   return (
-    <div ref={list} className={`lib-list${compact ? " compact" : ""}`} aria-busy={state.loading}>
+    <div ref={list} className={`lib-list${compact ? " compact" : ""}`} aria-busy={state.loading} data-keylist>
       {state.error && (
         <p className="lib-offline" role="status">
           Can't reach the server. Showing what was loaded before.{" "}

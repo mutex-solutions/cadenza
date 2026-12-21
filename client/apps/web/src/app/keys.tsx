@@ -1,13 +1,21 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { actionsFor, type KeyId } from "@cadenza/keys";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createMatcher, type KeyId } from "@cadenza/keys";
 import { singleKeysPref } from "./prefs.ts";
 
 /** Runs an action; return false to let the next match (or the browser) have the key. */
 type KeyHandler = (e: KeyboardEvent) => boolean | void;
 export type KeyHandlers = Partial<Record<KeyId, KeyHandler>>;
 
-interface Registry {
-  add(h: { current: KeyHandlers }): () => void;
+/** Runs actions by name, for the command bar. */
+export interface KeyRunner {
+  /** Runs an action as its key would; false when nothing on screen takes it. */
+  run(id: KeyId): boolean;
+  /** True when something on screen handles the action. */
+  has(id: KeyId): boolean;
+}
+
+interface Registry extends KeyRunner {
+  add(h: { current: KeyHandlers }, base: boolean): () => void;
 }
 
 const Ctx = createContext<Registry | null>(null);
@@ -32,44 +40,68 @@ function modalOpen(): boolean {
   return !!document.querySelector('[role="dialog"][aria-modal="true"]');
 }
 
-/** One keydown listener for the whole app; the newest registration wins, so the screen in front gets the key first. */
-export function KeyProvider({ children }: { children: ReactNode }) {
-  const stack = useRef<{ current: KeyHandlers }[]>([]);
-  const registry = useRef<Registry>({
-    add(h) {
-      stack.current.push(h);
+function makeRegistry(): Registry & { dispatch(ids: readonly KeyId[], e: KeyboardEvent): boolean } {
+  // Newest first; the app's own keys (base) come after every screen's.
+  let stack: { h: { current: KeyHandlers }; base: boolean }[] = [];
+  const dispatch = (ids: readonly KeyId[], e: KeyboardEvent): boolean => {
+    for (const id of ids) {
+      for (const { h } of stack) {
+        const run = h.current[id];
+        if (run && run(e) !== false) return true;
+      }
+    }
+    return false;
+  };
+  return {
+    add(h, base) {
+      const entry = { h, base };
+      stack = base ? [...stack, entry] : [entry, ...stack];
       return () => {
-        stack.current = stack.current.filter((x) => x !== h);
+        stack = stack.filter((x) => x !== entry);
       };
     },
-  });
+    dispatch,
+    run: (id) => dispatch([id], new KeyboardEvent("keydown")),
+    has: (id) => stack.some(({ h }) => !!h.current[id]),
+  };
+}
+
+/**
+ * One keydown listener for the whole app; the newest registration wins, so the screen in front gets the key first
+ * and the app's own keys (go to, scroll, back) take what no screen wanted.
+ */
+export function KeyProvider({ children }: { children: ReactNode }) {
+  const [registry] = useState(makeRegistry);
 
   useEffect(() => {
+    const matcher = createMatcher();
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || insidePopup(e.target) || modalOpen()) return;
-      const ids = actionsFor(e, { singleKeys: singleKeysPref.get(), typing: typingIn(e.target) });
-      for (const id of ids) {
-        for (let i = stack.current.length - 1; i >= 0; i--) {
-          const run = stack.current[i]?.current[id];
-          if (run && run(e) !== false) {
-            e.preventDefault();
-            return;
-          }
-        }
+      if (e.defaultPrevented || e.isComposing || insidePopup(e.target) || modalOpen()) {
+        matcher.reset();
+        return;
       }
+      const { ids, taken } = matcher.press(e, { singleKeys: singleKeysPref.get(), typing: typingIn(e.target) }, e.timeStamp);
+      if (taken || registry.dispatch(ids, e)) e.preventDefault();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [registry]);
 
-  return <Ctx.Provider value={registry.current}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={registry}>{children}</Ctx.Provider>;
 }
 
-/** Handles keys from the key list while the component is shown. */
-export function useKeys(handlers: KeyHandlers): void {
+/** Handles keys from the key list while the component is shown. `base` handlers run after every screen's. */
+export function useKeys(handlers: KeyHandlers, base = false): void {
   const reg = useContext(Ctx);
   const ref = useRef(handlers);
   ref.current = handlers;
   // Layout effect: the handler is ready as soon as the screen is on the page.
-  useLayoutEffect(() => reg?.add(ref), [reg]);
+  useLayoutEffect(() => reg?.add(ref, base), [reg, base]);
+}
+
+const NO_KEYS: KeyRunner = { run: () => false, has: () => false };
+
+/** Runs actions by name where the keys work. */
+export function useKeyRunner(): KeyRunner {
+  return useContext(Ctx) ?? NO_KEYS;
 }

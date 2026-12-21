@@ -26,6 +26,7 @@ export interface MenuActions {
   open: (d: DialogName) => void;
   edit: () => void;
   copyId: () => void;
+  copyLink: () => void;
   togglePublished: () => void;
   toggleStar: () => void;
   toggleArchived: () => void;
@@ -38,12 +39,13 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
     s.own && s.kind === "canvas" && { label: "Edit", hint: "e", onSelect: a.edit },
     s.nothingToShare
       ? { label: S.menu.nothingToShare, disabled: true, onSelect: () => {} }
-      : { label: "Share", hint: "s", onSelect: () => a.open("share") },
+      : { label: "Share", hint: "S", onSelect: () => a.open("share") },
+    { label: S.menu.copyLink, hint: "y", onSelect: a.copyLink },
     { label: "Who can read this", sub: s.access, hint: "w", onSelect: () => a.open("who") },
     {
       label: s.starred ? "Unstar" : "Star",
       sub: s.starred ? "Remove from Starred" : "Keep it at the top",
-      hint: "*",
+      hint: "s",
       onSelect: a.toggleStar,
     },
     !!s.elsewhere && { label: "Save a copy", sub: "A frozen copy you own", hint: "v", onSelect: () => a.open("save-copy") },

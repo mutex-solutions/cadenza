@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type MouseEvent } from "react";
+import { useRef, useSyncExternalStore, type MouseEvent } from "react";
 import {
   recentItem,
   recentLabel,
@@ -13,6 +13,7 @@ import {
 import { S } from "@cadenza/strings";
 import { Icon, type IconName } from "@cadenza/ui-web";
 import { artifactPath, navigate } from "../../app/router.tsx";
+import { useRowKeys } from "../../app/rowKeys.ts";
 import { useServices } from "../../app/services.tsx";
 import { useRecent } from "./useRecent.ts";
 
@@ -31,6 +32,8 @@ export function RecentList({ compact, q }: { compact: boolean; q: string }) {
   const items = useSyncExternalStore(homeLibrary.subscribe, homeLibrary.getState).items;
   const shown = recentMatching(entries, q);
   const now = Date.now();
+  const list = useRef<HTMLElement>(null);
+  useRowKeys(list, "a.row", { pages: 10 });
   const undoable = (text: string, change: () => void) => {
     const before = recent.getState().entries;
     change();
@@ -44,7 +47,7 @@ export function RecentList({ compact, q }: { compact: boolean; q: string }) {
     } else recent.opened(e);
   };
   return (
-    <section className={`lib-list recent${compact ? " compact" : ""}`} aria-label={S.library.recent}>
+    <section ref={list} className={`lib-list recent${compact ? " compact" : ""}`} aria-label={S.library.recent} data-keylist>
       <div className="recent-h">
         <h2 className="mach">{S.library.recent}</h2>
         {entries.length > 0 && (

@@ -87,7 +87,9 @@ export default function AdminPage({ params }: RouteProps) {
         )}
         {shown && (
           <div className="set adm-main" key={shown.key}>
-            <h1 className="adm-title">{shown.label}</h1>
+            <h1 className="adm-title" tabIndex={-1}>
+              {shown.label}
+            </h1>
             <Body section={shown} me={me} reload={reload} />
           </div>
         )}

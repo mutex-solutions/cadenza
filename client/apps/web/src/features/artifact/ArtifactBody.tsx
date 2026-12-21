@@ -1,13 +1,14 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { versionTabs } from "@cadenza/app-state";
 import type { PostView, QuestionView, ReplyView } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { useKeys } from "../../app/keys.tsx";
 import { inReadingPane } from "./keys.ts";
 import { PostCard } from "./post/PostCard.tsx";
 
 const noViewer = () => {};
 
-/** The artifact, one version at a time, latest first; `[` and `]` step through the versions. */
+/** The artifact, one version at a time, latest first; h and l step through the versions and say which one shows. */
 export function ArtifactBody({
   posts,
   replies,
@@ -27,24 +28,21 @@ export function ArtifactBody({
   onRound: (i: number) => void;
   keys: boolean;
 }) {
-  useKeys(
-    keys && posts.length > 1
-      ? {
-          "round-prev": (e) => {
-            if (!inReadingPane(e.target) || round <= 0) return false;
-            onRound(round - 1);
-          },
-          "round-next": (e) => {
-            if (!inReadingPane(e.target) || round >= posts.length - 1) return false;
-            onRound(round + 1);
-          },
-        }
-      : {},
-  );
+  const [said, setSaid] = useState("");
+  const step = (d: number) => (e: globalThis.KeyboardEvent) => {
+    const to = round + d;
+    if (!inReadingPane(e.target) || to < 0 || to >= posts.length) return false;
+    onRound(to);
+    setSaid(S.keys.version(to + 1, posts.length));
+  };
+  useKeys(keys && posts.length > 1 ? { "round-prev": step(-1), "round-next": step(1) } : {});
   const post = posts[round];
   if (!post) return <p className="cz-muted">Nothing here yet.</p>;
   return (
     <div className="cz-body">
+      <p className="sr-only" role="status">
+        {said}
+      </p>
       <PostCard
         key={`${post.id}:${attempt}`}
         post={post}
@@ -56,7 +54,10 @@ export function ArtifactBody({
   );
 }
 
-/** The version tabs, latest first; with many versions the strip scrolls and keeps the chosen one in view. */
+/**
+ * The version tabs, latest first; with many versions the strip scrolls and keeps the chosen one in view. Tab reaches
+ * the chosen one; ← → (home, end) choose another.
+ */
 export function RoundTabs({
   posts,
   questions,
@@ -73,10 +74,20 @@ export function RoundTabs({
     tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [round, posts.length]);
   if (posts.length < 2) return null;
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const last = posts.length - 1;
+    const to = { ArrowLeft: round - 1, ArrowRight: round + 1, Home: 0, End: last }[e.key];
+    if (to === undefined || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    const next = Math.max(0, Math.min(last, to));
+    onRound(next);
+    tabs.current?.querySelectorAll<HTMLElement>("[role=tab]")[next]?.focus();
+  };
   return (
-    <div className="cz-rounds" role="tablist" aria-label="Versions" ref={tabs}>
+    // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- its tabs take focus, one at a time
+    <div className="cz-rounds" role="tablist" aria-label="Versions" ref={tabs} onKeyDown={onKey}>
       {versionTabs(posts, questions).map((t, i) => (
-        <button key={t.id} type="button" role="tab" aria-selected={i === round} onClick={() => onRound(i)}>
+        <button key={t.id} type="button" role="tab" aria-selected={i === round} tabIndex={i === round ? 0 : -1} onClick={() => onRound(i)}>
           {t.label}
         </button>
       ))}

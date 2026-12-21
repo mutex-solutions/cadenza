@@ -13,52 +13,60 @@ import { ArtifactBody, RoundTabs } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
 import { copyText } from "../../app/clipboard.ts";
-import { focusRequest, inReadingPane } from "./keys.ts";
+import { focusAnswers, focusRequest, inReadingPane, pickAnswer, pressRequest } from "./keys.ts";
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
 import { artifactPath, editPath } from "./paths.ts";
 import { RequestCards } from "./RequestCards.tsx";
+import { jumpSection } from "./sections.ts";
 import { useArtifactAccess } from "./useArtifactAccess.ts";
 import { useArtifactView } from "./useArtifactView.ts";
+import { useKeepFocus } from "./useKeepFocus.ts";
 import { useRememberOpened } from "./useRememberOpened.ts";
 import "./artifact.css";
 
+// The menu's letters that are also keys of the page; the rest (v, u) only work with the menu open.
 const MENU_KEY_IDS: Record<string, KeyId> = {
   c: "comment",
   e: "edit",
-  s: "share",
+  s: "star",
+  S: "share",
+  y: "copy-link",
   w: "who-can-read",
-  "*": "star",
   x: "export",
   i: "copy-id",
   r: "request",
-  u: "unpublish",
   d: "delete",
 };
 
-function menuKeys(
-  menu: ReturnType<typeof artifactMenu>,
-  reviewOpen: boolean,
-  nothingToShare: boolean,
-  show: (text: string) => void,
-): KeyHandlers {
+/** A key of the reading pane: with focus in the sidebar or a list, the key stays theirs. */
+function inPane(run: (e: KeyboardEvent) => boolean | void): (e: KeyboardEvent) => boolean | void {
+  return (e) => (inReadingPane(e.target) ? run(e) : false);
+}
+
+function menuKeys(menu: ReturnType<typeof artifactMenu>, nothingToShare: boolean, show: (text: string) => void): KeyHandlers {
   const handlers: KeyHandlers = {};
   for (const m of menu) {
-    if (!m.hint || (reviewOpen && m.hint === "c")) continue;
-    const id = MENU_KEY_IDS[m.hint];
-    if (!id) continue;
-    const select = m.onSelect;
-    handlers[id] = (e) => {
-      if (!inReadingPane(e.target)) return false;
-      select();
-    };
+    const id = m.hint && MENU_KEY_IDS[m.hint];
+    if (id) handlers[id] = inPane(m.onSelect);
   }
-  if (nothingToShare)
-    handlers.share = (e) => {
-      if (!inReadingPane(e.target)) return false;
-      show(S.menu.nothingToShare);
-    };
+  if (nothingToShare) handlers.share = inPane(() => show(S.menu.nothingToShare));
   return handlers;
+}
+
+/**
+ * The keys of the cards where an agent asks: a approves or allows (or goes to the answers), n says no, c asks for
+ * changes, 1 to 9 pick an answer, r goes from one card to the next. With no card, c and r stay the menu's.
+ */
+function requestKeys(menu: KeyHandlers): KeyHandlers {
+  const or = (first: () => boolean, then?: KeyHandlers[KeyId]) => inPane((e) => (first() ? undefined : then ? then(e) : false));
+  return {
+    approve: or(() => pressRequest("a") || focusAnswers()),
+    deny: or(() => pressRequest("n")),
+    comment: or(() => pressRequest("c"), menu.comment),
+    pick: inPane((e) => (pickAnswer(Number(e.key)) ? undefined : false)),
+    request: or(() => focusRequest(), menu.comment ?? menu.request),
+  };
 }
 
 const DIALOG_FOR_ACTION: Record<ArtifactAction, DialogName> = {
@@ -88,6 +96,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [pickedRound, setRound] = useState<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const column = useRef<HTMLDivElement>(null);
   const search = useSearch();
   const loaded = !!view;
   // Arriving with nothing focused (j, k, a link, Back), the title takes focus so it never disappears; a row still
@@ -95,6 +104,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   useEffect(() => {
     if (loaded && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus({ preventScroll: true });
   }, [loaded]);
+  useKeepFocus(column, heading, loaded);
 
   const reloadAccess = access.reload;
   // Try again or back online: draw the body anew too, so its files are asked for again.
@@ -151,7 +161,11 @@ export default function ArtifactPage({ id }: { id: string }) {
         show(on ? "Starred" : "Unstarred", () => run(!on));
       },
       edit: () => navigate(base + editPath(id)),
-      copyId: () => void copyText(`cadenza open ${id}`).then((ok) => show(ok ? "Copied" : "Your browser didn't allow copying")),
+      copyId: () => void copyText(`cadenza open ${id}`).then((ok) => show(ok ? S.toast.copied : S.toast.copyBlocked)),
+      copyLink: () => {
+        const link = (source?.url ?? location.origin) + artifactPath(id);
+        void copyText(link).then((ok) => show(ok ? S.toast.linkCopied : S.toast.copyBlocked));
+      },
       togglePublished: () => {
         const op = t?.unpublished ? "artifact-publish" : "artifact-unpublish";
         const back = t?.unpublished ? "artifact-unpublish" : "artifact-publish";
@@ -187,18 +201,20 @@ export default function ArtifactPage({ id }: { id: string }) {
     else setDialog(DIALOG_FOR_ACTION[action]);
   }, [view, t, search, nothingToShare, show]);
 
-  // An open review takes c for Ask for changes; the menu keeps the rest.
-  const reviewOpen = !!view?.questions.some((q) => q.review && q.status === "open");
-  const handlers = menuKeys(menu, reviewOpen, nothingToShare, show);
-  const rename = menu.find((m) => m.hint === "r")?.onSelect;
-  // r goes to the card where the agent asks; with none, it stays the menu's key (Rename).
-  handlers.request = (e) => {
-    if (!inReadingPane(e.target)) return false;
-    if (focusRequest()) return;
-    if (!rename) return false;
-    rename();
+  const fromMenu = menuKeys(menu, nothingToShare, show);
+  const handlers: KeyHandlers = {
+    ...fromMenu,
+    ...requestKeys(fromMenu),
+    "section-next": inPane(() => jumpSection(column.current, 1)),
+    "section-prev": inPane(() => jumpSection(column.current, -1)),
+    // v goes to the version tabs, where ← → change the version.
+    versions: inPane(() => {
+      const tab = column.current?.querySelector<HTMLElement>(".cz-rounds [aria-selected='true']");
+      if (tab) tab.focus();
+      else show(S.keys.oneVersion);
+    }),
+    undo: () => toaster.undo(),
   };
-  handlers.undo = () => toaster.undo();
   useKeys(view && !dialog ? handlers : {});
 
   if (!view || !t) {
@@ -227,7 +243,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   return (
     <div className="cz-art">
       <ArtifactHeader crumbs={crumbs} menu={menu} />
-      <div className="cz-col">
+      <div className="cz-col" ref={column}>
         <p className="cz-where">
           {crumbs
             .slice(0, -1)
@@ -290,7 +306,6 @@ export default function ArtifactPage({ id }: { id: string }) {
           }}
           access={access}
           agent={agent}
-          keys={!dialog}
           notify={notify}
         />
         <ArtifactBody

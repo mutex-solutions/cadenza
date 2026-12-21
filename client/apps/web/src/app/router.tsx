@@ -24,11 +24,23 @@ function subscribe(f: () => void) {
   };
 }
 
+/** How many screens deep this tab is in the app: what `navigate` pushed and Back hasn't undone. */
+function depth(): number {
+  const state: unknown = history.state;
+  const at = state && typeof state === "object" && "depth" in state ? state.depth : 0;
+  return typeof at === "number" ? at : 0;
+}
+
+/** True when the browser's Back stays in the app. */
+export function canGoBack(): boolean {
+  return depth() > 0;
+}
+
 /** Goes to an address in the app without reloading; Back and Forward work. */
 export function navigate(to: string, opts: { replace?: boolean } = {}): void {
   if (to === location.pathname + location.search) return;
-  if (opts.replace) history.replaceState(null, "", to);
-  else history.pushState(null, "", to);
+  if (opts.replace) history.replaceState(history.state, "", to);
+  else history.pushState({ depth: depth() + 1 }, "", to);
   window.scrollTo?.(0, 0);
   notify();
 }

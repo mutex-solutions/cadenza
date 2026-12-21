@@ -1,0 +1,31 @@
+/* The command bar: a field over the list of actions. */
+.cmdbox {
+  width: min(32rem, 100%);
+}
+.cmd-l {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  max-height: min(22rem, 50vh);
+  overflow-y: auto;
+}
+.cmd-r {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+.cmd-r[aria-selected="true"] {
+  background: var(--sheet3);
+}
+.cmd-k {
+  display: flex;
+  gap: 0.25rem;
+  flex: none;
+}
+.cmd-r[aria-selected="true"] kbd {
+  background: var(--sheet);
+}

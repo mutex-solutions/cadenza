@@ -5,22 +5,30 @@ import { S } from "@cadenza/strings";
 import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { artifactAction, type ArtifactAction } from "../../app/actions.ts";
 import { copyText } from "../../app/clipboard.ts";
-import { navigate, PathBase } from "../../app/router.tsx";
+import { artifactPath, navigate, PathBase } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { useStar } from "./useLibrary.ts";
+
+/** The address that opens an artifact, on this source or the one its list shows. */
+export function rowLink(id: string, source?: string): string {
+  return (source ?? location.origin) + artifactPath(id);
+}
 
 /**
  * A row's ⋯ menu. The artifact screen runs Share, Who can read, Rename and
  * Delete; the menu opens it with the action in the address.
  */
 export function RowMenu({ item }: { item: LibraryItem }) {
-  const { client, library, toaster } = useServices();
+  const { client, library, toaster, source } = useServices();
   const star = useStar();
   const own = isOwn(item);
   const base = useContext(PathBase);
   const go = (a: ArtifactAction) => navigate(base + artifactAction(item.id, a));
   const copy = () => {
     void copyText(item.id).then((ok) => toaster.show(ok ? S.toast.copied : item.id));
+  };
+  const copyLink = () => {
+    void copyText(rowLink(item.id, source?.url)).then((ok) => toaster.show(ok ? S.toast.linkCopied : S.toast.copyBlocked));
   };
   const archived = item.status === "archived";
   const setArchived = async (on: boolean) => {
@@ -44,13 +52,13 @@ export function RowMenu({ item }: { item: LibraryItem }) {
           <>
             {item.author !== "shared" && (
               <>
-                <MenuItem hotkey="*" icon={<Icon name="star" size={15} />} onSelect={run(() => star(item))}>
+                <MenuItem hotkey="s" icon={<Icon name="star" size={15} />} onSelect={run(() => star(item))}>
                   {item.starred ? S.menu.unstar : S.menu.star}
                 </MenuItem>
                 {rowHoldsOnlyAQuestion(item) ? (
                   <p className="lbl">{S.menu.nothingToShare}</p>
                 ) : (
-                  <MenuItem hotkey="s" icon={<Icon name="send" size={15} />} onSelect={run(() => go("share"))}>
+                  <MenuItem hotkey="S" icon={<Icon name="send" size={15} />} onSelect={run(() => go("share"))}>
                     {S.menu.share}
                   </MenuItem>
                 )}
@@ -59,6 +67,9 @@ export function RowMenu({ item }: { item: LibraryItem }) {
                 </MenuItem>
               </>
             )}
+            <MenuItem hotkey="y" icon={<Icon name="link" size={15} />} onSelect={run(copyLink)}>
+              {S.menu.copyLink}
+            </MenuItem>
             <MenuItem hotkey="i" icon={<Icon name="copy" size={15} />} onSelect={run(copy)}>
               {S.menu.copyId}
             </MenuItem>

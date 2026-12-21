@@ -6,11 +6,63 @@ export function inReadingPane(target: EventTarget | null = document.activeElemen
   return !inSidebar(t) && !inSidebar(a);
 }
 
-/** r: focuses the card where the agent asks. Returns false when nothing asks. */
-export function focusRequest(root: ParentNode = document): boolean {
-  const card = root.querySelector<HTMLElement>(".cz-ask:not(.answered)");
-  if (!card) return false;
+const OPEN = ".cz-ask:not(.answered)";
+const FIELDS = "[role=radio][aria-checked=true], [role=radio], textarea, input, button:not(:disabled)";
+
+/** The cards where an agent still asks, the one focus is in first. */
+function openCards(root: ParentNode): HTMLElement[] {
+  const cards = [...root.querySelectorAll<HTMLElement>(OPEN)];
+  const at = cards.findIndex((c) => c.contains(document.activeElement));
+  return at > 0 ? [...cards.slice(at), ...cards.slice(0, at)] : cards;
+}
+
+function focusCard(card: HTMLElement): void {
   card.scrollIntoView?.({ block: "center" });
-  card.querySelector<HTMLElement>("[role=radio], button, textarea, input")?.focus({ preventScroll: true });
+  for (const sel of FIELDS.split(", ")) {
+    const el = card.querySelector<HTMLElement>(sel);
+    if (el) return el.focus({ preventScroll: true });
+  }
+}
+
+/** r: focuses the card where the agent asks; again, the next one. Returns false when nothing asks. */
+export function focusRequest(root: ParentNode = document): boolean {
+  const cards = openCards(root);
+  const [first, second] = cards;
+  if (!first) return false;
+  focusCard(first.contains(document.activeElement) ? (second ?? first) : first);
   return true;
+}
+
+/**
+ * Presses the button a card shows this key on (a Approve or Allow, n Don't allow, c Ask for changes): in the card
+ * focus is in, else in the first that has one. Focus stays where it was. Returns false when no card takes the key.
+ */
+export function pressRequest(key: string, root: ParentNode = document): boolean {
+  for (const card of openCards(root)) {
+    const button = card.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts~="${key}"]:not(:disabled)`);
+    if (!button) continue;
+    button.click();
+    return true;
+  }
+  return false;
+}
+
+/** a with nothing to approve: goes to the answers of the first question. Returns false when nothing asks. */
+export function focusAnswers(root: ParentNode = document): boolean {
+  const card = openCards(root).find((c) => c.querySelector("[role=radio], textarea"));
+  if (!card) return false;
+  focusCard(card);
+  return true;
+}
+
+/** 1 to 9: picks that answer and leaves focus on it, so enter sends. Returns false when no question has it. */
+export function pickAnswer(n: number, root: ParentNode = document): boolean {
+  for (const card of openCards(root)) {
+    const choice = card.querySelectorAll<HTMLElement>("[role=radio]")[n - 1];
+    if (!choice) continue;
+    choice.click();
+    choice.focus();
+    return true;
+  }
+  return false;
 }

@@ -1,6 +1,8 @@
 /** Settings' rail: each group's sections, the open one marked, then other sources as links that open a new tab. */
+import { useRef } from "react";
 import { Icon } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
+import { useRowKeys } from "../../app/rowKeys.ts";
 import type { OtherSource, SettingsGroup } from "./sections.ts";
 
 export function SettingsNav({
@@ -12,8 +14,10 @@ export function SettingsNav({
   current: string | null;
   others: readonly OtherSource[];
 }) {
+  const rail = useRef<HTMLElement>(null);
+  useRowKeys(rail, "a.set-cell", { main: true });
   return (
-    <nav className="set-rail" aria-label="Settings sections">
+    <nav ref={rail} className="set-rail" aria-label="Settings sections" data-keylist>
       {groups.map((g) => (
         <div key={g.title} className="set-rail-group">
           <h2 className="set-lbl">{g.title}</h2>
