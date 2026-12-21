@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { HOSTED_URL, capabilitiesOf, checkServerUrl, signInTitle, type DeviceSignIn } from "@cadenza/app-state";
 import { ApiError, createClient } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
+import { NO_ALSO, type Also } from "../../app/useAlso";
 import { errorText } from "../../context";
 import type { SourceToken } from "../../lib/sourceStore";
 import { signInInBrowser } from "../../native/browserSignIn";
 import { newAppKey } from "../../native/appKey";
 import { deviceName } from "../../native/deviceName";
+import { AlsoUse } from "./AlsoUse";
 import { BrowserStep } from "./BrowserStep";
 import { ConnectScreen } from "./ConnectScreen";
 import { DeviceWait } from "./DeviceWait";
@@ -18,6 +20,8 @@ import { WelcomeScreen } from "./WelcomeScreen";
 interface Target {
   url: string;
   local: boolean;
+  /** A Public source: it can hold the public links another source publishes. */
+  public: boolean;
   /** The server takes an owner password (v0.1, or a server that still offers it). */
   password: boolean;
   /** The server emails sign-in codes. */
@@ -43,7 +47,8 @@ class PasskeyNeeded extends Error {}
 
 /**
  * Adding a source and signing in, one step at a time: Welcome, Connect your server, then the step the server's mode
- * needs (approve this phone, browser sign-in, emailed code, a code from a signed-in device, or password).
+ * needs (approve this phone, browser sign-in, emailed code, a code from a signed-in device, or password). That step
+ * also offers what else to use the source for: settings sync, and public links on a Public source.
  *
  * Every check and sign-in is an attempt with an id; changing step, Back and Cancel end it, and anything it answers
  * later is dropped, so a slow server can't reopen a step or save a source the person left.
@@ -52,7 +57,9 @@ export function SignInScreen(props: {
   /** Start on the Welcome. */
   welcome?: boolean;
   start?: StartAt;
-  onDone: (url: string, token: SourceToken) => Promise<void>;
+  onDone: (url: string, token: SourceToken, also: Also) => Promise<void>;
+  /** The names of the signed-in Local sources that can publish their public links on a Public source. */
+  publishers?: string[];
   onCancel?: () => void;
   /** Do it later, on the Welcome. */
   onLater?: () => void;
@@ -64,6 +71,7 @@ export function SignInScreen(props: {
   // Where Back from the next step goes: the Welcome for the hosted option, else Connect.
   const [from, setFrom] = useState<"welcome" | "connect">("connect");
   const [target, setTarget] = useState<Target | null>(null);
+  const [also, setAlso] = useState<Also>(NO_ALSO);
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -107,6 +115,7 @@ export function SignInScreen(props: {
       if (!live(id)) return;
       nextAttempt.current = id;
       setTarget({ ...found, warning: check.warning });
+      setAlso(NO_ALSO);
       setFrom(origin);
       setStep("next");
     } catch (err) {
@@ -131,13 +140,16 @@ export function SignInScreen(props: {
       const id = nextAttempt.current;
       if (!target || !live(id)) return;
       // A Public mode server signs the phone in like the browser sign-in does, with tokens it renews.
-      if (s.refreshToken) return onDone(target.url, { kind: "app", access: s.token, refresh: s.refreshToken, expiresAt: s.expiresAt ?? 0 });
+      if (s.refreshToken) {
+        return onDone(target.url, { kind: "app", access: s.token, refresh: s.refreshToken, expiresAt: s.expiresAt ?? 0 }, also);
+      }
       await onDone(
         target.url,
         s.deviceId ? { kind: "password", token: s.token, deviceId: s.deviceId } : { kind: "password", token: s.token },
+        also,
       );
     },
-    [target, onDone],
+    [target, onDone, also],
   );
 
   async function run(how: () => Promise<SourceToken | null>) {
@@ -148,7 +160,7 @@ export function SignInScreen(props: {
     setBusy(true);
     try {
       const token = await how();
-      if (token && live(id)) await onDone(target.url, token);
+      if (token && live(id)) await onDone(target.url, token, also);
     } catch (err) {
       if (!live(id)) return;
       if (err instanceof PasskeyNeeded) {
@@ -247,6 +259,7 @@ export function SignInScreen(props: {
     nextAttempt.current = attempt.current + 1;
     go("next");
   };
+  const extra = <AlsoUse host={host} value={also} onChange={setAlso} publishers={target.public ? (props.publishers ?? []) : []} />;
   if (target.local || step === "code") {
     return (
       <DeviceWait
@@ -255,6 +268,7 @@ export function SignInScreen(props: {
         name={deviceName()}
         account={!target.local}
         warning={target.warning}
+        extra={target.local ? extra : undefined}
         onApproved={approved}
         onCancel={target.local ? () => go(from) : toNext}
         onPassword={target.local ? toPassword : undefined}
@@ -268,6 +282,7 @@ export function SignInScreen(props: {
       busy={busy}
       error={error}
       warning={target.warning}
+      extra={extra}
       onContinue={() => void run(() => signInInBrowser(target.url))}
       onBack={() => go(from)}
       onPassword={toPassword}
@@ -302,6 +317,7 @@ async function probe(url: string): Promise<Omit<Target, "warning">> {
   return {
     url,
     local: v.mode === "local",
+    public: v.mode === "public",
     ...methods,
     signup: caps.signup,
     ...(caps.termsVersion ? { terms: { version: caps.termsVersion, url: caps.termsUrl } } : {}),

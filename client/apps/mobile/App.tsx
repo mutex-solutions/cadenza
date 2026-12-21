@@ -10,6 +10,7 @@ import { addSourceUrl } from "./src/app/addSourceLink";
 import { useInstallCheck } from "./src/app/useInstallCheck";
 import { useLinkOpener } from "./src/app/useLinkOpener";
 import { phoneRecent } from "./src/app/recent";
+import { publishers, useAlso } from "./src/app/useAlso";
 import { useSources } from "./src/app/useSources";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { CanvasScreen } from "./src/features/canvas/CanvasScreen";
@@ -184,9 +185,12 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
 
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- the stack always holds the first screen
   const top = props.stack[props.stack.length - 1]!;
-  const addSource = async (url: string, token: Parameters<typeof sources.add>[1]) => {
+  const alsoUse = useAlso();
+  const canPublish = publishers(sources).map((c) => c.source.name);
+  const addSource = async (url: string, token: Parameters<typeof sources.add>[1], also: Parameters<typeof alsoUse>[1]) => {
     const s = await sources.add(url, token);
     toast(`Signed in to ${s.name}`);
+    alsoUse(s, also);
     if (top.name === "add-source" || top.name === "welcome") nav({ type: "pop" });
     // From the first-run Welcome (maybe shown over Settings after the last source was removed): the library.
     else nav({ type: "reset", screen: { name: "library" } });
@@ -220,6 +224,7 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
       return swipeBack(
         <SignInScreen
           start={top.url ? { url: top.url, trusted: !!top.trusted } : undefined}
+          publishers={canPublish}
           onDone={addSource}
           onCancel={() => nav({ type: "pop" })}
         />,
@@ -231,7 +236,15 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
         </SourceScope>,
       );
     case "welcome":
-      return <SignInScreen welcome hostedOffBy={sources.hostedOffBy?.name} onDone={addSource} onLater={() => nav({ type: "pop" })} />;
+      return (
+        <SignInScreen
+          welcome
+          hostedOffBy={sources.hostedOffBy?.name}
+          publishers={canPublish}
+          onDone={addSource}
+          onLater={() => nav({ type: "pop" })}
+        />
+      );
     case "artifact":
       return <Home open={{ source: top.source, id: top.id }} upload={upload} setUpload={setUpload} />;
     case "library":
