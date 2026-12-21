@@ -3,7 +3,6 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { grantRemovedMessage, groupGrants, levelTitle, SettingsStore } from "@cadenza/app-state";
 import type { Grant } from "@cadenza/app-transport/api";
-import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Cell } from "../../ui/Cell";
@@ -17,19 +16,32 @@ import { Sheet } from "../../ui/Sheet";
 export function PermissionsSheet(props: { visible: boolean; onClose: () => void; title?: string }) {
   const { colors } = useTheme();
   const { client } = useApp();
-  const { toast } = useShell();
   const store = useMemo(() => new SettingsStore(client), [client]);
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const [error, setError] = useState("");
+  // The last removal, with its Undo inside the sheet: a toast would sit behind it.
+  const [removed, setRemoved] = useState<{ grant: Grant; title: string } | null>(null);
   useEffect(() => {
     if (props.visible) void store.load();
+    setRemoved(null);
   }, [store, props.visible]);
 
   async function remove(g: Grant, title: string) {
     setError("");
     try {
       await store.removeGrant(g.id);
-      toast(grantRemovedMessage(title), () => void store.restoreGrant(g).catch((e: unknown) => toast(errorText(e))));
+      setRemoved({ grant: g, title });
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function undo() {
+    if (!removed) return;
+    setError("");
+    try {
+      await store.restoreGrant(removed.grant);
+      setRemoved(null);
     } catch (e) {
       setError(errorText(e));
     }
@@ -43,6 +55,12 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
           ? "Narrowing the level keeps permissions you gave. Remove one to stop it."
           : `Everything agents can read beyond the level (${levelTitle(state.level)}), because you allowed it.`}
       </Text>
+      {removed ? (
+        <View testID="permission-removed" style={[styles.removed, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
+          <Text style={[styles.removedText, { color: colors.text }]}>{grantRemovedMessage(removed.title)}</Text>
+          <LinkButton label="Undo" accessibilityLabel={`Undo removing ${removed.title}`} onPress={() => void undo()} />
+        </View>
+      ) : null}
       {state.loaded && !groups.length ? <Text style={[styles.hint, { color: colors.muted }]}>Nothing beyond the level.</Text> : null}
       {groups.map((g) => (
         <View key={g.who}>
@@ -73,4 +91,6 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
 
 const styles = StyleSheet.create({
   hint: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
+  removed: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 12 },
+  removedText: { flex: 1, fontFamily: MONO, fontSize: 13.5, lineHeight: 19 },
 });
