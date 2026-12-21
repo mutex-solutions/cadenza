@@ -1,0 +1,37 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { LinkRow } from "./LinkRow.tsx";
+
+function setClipboard(value: unknown) {
+  Object.defineProperty(navigator, "clipboard", { value, configurable: true });
+}
+
+afterEach(() => Reflect.deleteProperty(document, "execCommand"));
+
+describe("LinkRow", () => {
+  it("copies the link", async () => {
+    const writeText = vi.fn(async () => {});
+    setClipboard({ writeText });
+    render(<LinkRow link="https://c.test/a/t_1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith("https://c.test/a/t_1");
+  });
+  it("copies on a plain-HTTP page, where the browser has no Clipboard API", async () => {
+    setClipboard(undefined);
+    Object.defineProperty(document, "execCommand", { value: vi.fn(() => true), configurable: true });
+    render(<LinkRow link="http://192.168.1.5:7380/a/t_1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+  });
+  it("selects the link and names the keys when the browser can't copy", async () => {
+    setClipboard(undefined);
+    Object.defineProperty(document, "execCommand", { value: vi.fn(() => false), configurable: true });
+    render(<LinkRow link="http://192.168.1.5:7380/a/t_1" label="Link on Home" />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect((await screen.findByRole("status")).textContent).toMatch(/^The link is selected\. Press (Ctrl\+|⌘)C to copy\.$/);
+    const field = screen.getByRole("textbox", { name: "Link on Home" }) as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+    expect(field.selectionEnd).toBe(field.value.length);
+  });
+});

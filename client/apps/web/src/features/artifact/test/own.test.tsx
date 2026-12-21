@@ -116,7 +116,7 @@ describe("your own artifacts", () => {
 
 describe("routes and menus", () => {
   it.each([
-    ["share", "Share"],
+    ["share", /^Share/],
     ["access", "Who can read this"],
     ["rename", "Rename"],
     ["delete", "Delete “Copy rules”?"],
@@ -125,6 +125,26 @@ describe("routes and menus", () => {
     openArtifact(ownView("upload"));
     expect(await screen.findByRole("dialog", { name: dialogName })).toBeTruthy();
     expect(location.search).toBe("");
+  });
+
+  it("has no Share while the artifact only holds a question", async () => {
+    const v = threadView("t1");
+    const ask = {
+      ...v.posts[0]!,
+      attachments: [{ index: 0, template: "decision", version: 1, data: { template: "decision", version: 1, slots: [] } }],
+    };
+    navigate("/a/t1?do=share");
+    openArtifact({ ...v, posts: [ask] });
+    expect(await screen.findByText("Nothing to share yet")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const labels = within(screen.getByRole("menu"))
+      .getAllByRole("menuitem")
+      .map((m) => m.textContent ?? "");
+    expect(labels.some((l) => l.startsWith("Share"))).toBe(false);
+    expect(labels.some((l) => l.startsWith("Who can read this"))).toBe(true);
+    key("s");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("matches the artifact paths", () => {

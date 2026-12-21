@@ -1,0 +1,86 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { Linking } from "react-native";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { fakeClient, renderInApp } from "../../test/artifact";
+import { ConnectDest } from "./ConnectDest";
+
+const PENDING = { id: "cs_1", code: "KQ7-4XM", confirm_url: "https://cz.work.test/connect?code=KQ7-4XM", expires: 0, status: "pending" };
+const HOSTED = {
+  kind: "connect" as const,
+  hosted: true,
+  lead: "Make public links",
+  title: "Connect Cadenza Hosted",
+  address: "cadenza.mutex.solutions",
+  line: "Home is private. A link anyone can open lives on Cadenza Hosted.",
+};
+const NAME = `${HOSTED.lead}: ${HOSTED.title}`;
+const OTHER = { kind: "connect" as const, hosted: false, title: "Connect another source", address: "", line: "A Public source." };
+
+function setup(row: typeof HOSTED | typeof OTHER, status: string | Error = "pending") {
+  const client = fakeClient({
+    "connection-start": () => {
+      if (status instanceof Error) throw status;
+      return PENDING;
+    },
+    "connection-status": () => ({ ...PENDING, status }),
+  });
+  const onConnected = jest.fn();
+  return { client, onConnected, ui: <ConnectDest row={row} onConnected={onConnected} pollMs={5} /> };
+}
+
+describe("ConnectDest", () => {
+  it("connects Cadenza Hosted by a code confirmed there", async () => {
+    const s = setup(HOSTED, "connected");
+    await renderInApp(s.ui, s);
+    expect(screen.getByText("cadenza.mutex.solutions")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: NAME }));
+    await waitFor(() =>
+      expect(s.client.call).toHaveBeenCalledWith("connection-start", { body: { url: "https://cadenza.mutex.solutions" } }),
+    );
+    expect(await screen.findByText("Connected. Public copies can now go there.")).toBeTruthy();
+    expect(s.onConnected).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByText("Done"));
+    expect(screen.getByRole("button", { name: NAME })).toBeTruthy();
+  });
+
+  it("opens the source to confirm the code while it waits", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const s = setup(HOSTED);
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: NAME }));
+    expect(await screen.findByText(/confirm code KQ7-4XM/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("connect-open"));
+    expect(open).toHaveBeenCalledWith(PENDING.confirm_url);
+    await fireEvent.press(screen.getByText("Cancel"));
+    expect(screen.getByRole("button", { name: NAME })).toBeTruthy();
+  });
+
+  it("asks for the address of another source, and Cancel puts the row back", async () => {
+    const s = setup(OTHER);
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: "Connect another source" }));
+    await fireEvent.press(screen.getByText("Cancel"));
+    await fireEvent.press(screen.getByRole("button", { name: "Connect another source" }));
+    await fireEvent.changeText(screen.getByTestId("host-url"), "https://cz.work.test");
+    await fireEvent.press(screen.getByTestId("host-add"));
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("connection-start", { body: { url: "https://cz.work.test" } }));
+    expect(await screen.findByText(/confirm code KQ7-4XM/)).toBeTruthy();
+  });
+
+  it("says when the source refused, and lets you try again", async () => {
+    const s = setup(HOSTED, "denied");
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: NAME }));
+    expect(await screen.findByText("The source refused the connection.")).toBeTruthy();
+    expect(s.onConnected).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText("Try again"));
+    expect(screen.getByRole("button", { name: NAME })).toBeTruthy();
+  });
+
+  it("says why when it can't start", async () => {
+    const s = setup(HOSTED, new Error("Cadenza Hosted is unreachable"));
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: NAME }));
+    expect(await screen.findByText(/Cadenza Hosted is unreachable/)).toBeTruthy();
+  });
+});

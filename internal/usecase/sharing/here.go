@@ -9,11 +9,9 @@ import (
 
 // Public links on this server: a Public server is also where its
 // own people publish, so someone who only uses Cadenza Hosted can make a
-// public link. "This server" is a share host like any other, whose calls go
-// straight to this server's receiving side instead of over the network.
-
-// HereName is how the share host that is this server is called.
-const HereName = "This server"
+// public link. This server is a share host like any other, named after its
+// address ("Cadenza Hosted" on the hosted service), whose calls go straight
+// to this server's receiving side instead of over the network.
 
 // remote is the Remote that reaches a host: this server's own receiving
 // side when the host is this server.
@@ -45,11 +43,12 @@ func (s *Service) PublishHere(ctx context.Context, owner kernel.OwnerID) (ShareH
 			return h, nil
 		}
 	}
-	key, err := s.AddHostKey(ctx, owner, HereName)
+	name := hostName(s.d.BaseURL)
+	key, err := s.AddHostKey(ctx, owner, name)
 	if err != nil {
 		return ShareHost{}, err
 	}
-	h, err := s.AddHost(ctx, owner, ShareHostInput{Name: HereName, URL: s.d.BaseURL, Key: key.Key})
+	h, err := s.AddHost(ctx, owner, ShareHostInput{Name: name, URL: s.d.BaseURL, Key: key.Key})
 	if err != nil {
 		return ShareHost{}, err
 	}

@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import { S } from "@cadenza/strings";
-import { isOwnArtifact } from "@cadenza/app-state";
+import { isOwnArtifact, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { CellGroup } from "../../ui/CellGroup";
 import { Sheet } from "../../ui/Sheet";
@@ -20,7 +20,10 @@ export interface RowMenuActions {
   toast: (text: string) => void;
 }
 
-/** A row's menu (long-press). A copy shared with you shows only Copy id: it is someone else's artifact. */
+/**
+ * A row's menu (long-press). A copy shared with you shows only Copy id: it is someone else's artifact.
+ * One that only holds a question has no Share: there is nothing to share yet.
+ */
 export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenuActions; onClose: () => void }) {
   const x = props.item;
   const shared = x?.author === "shared";
@@ -32,7 +35,7 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
     <Sheet visible={x !== null} title={x?.title || "Untitled"} onClose={props.onClose} testID="row-menu">
       {x ? (
         <CellGroup>
-          {!shared && props.actions.share ? (
+          {!shared && props.actions.share && !rowHoldsOnlyAQuestion(x) ? (
             <SheetItem icon="share" testID="row-share" label="Share" onPress={run(() => props.actions.share?.(x))} />
           ) : null}
           {!shared ? <SheetItem icon="lock" label="Who can read this" onPress={run(() => props.actions.access(x))} /> : null}

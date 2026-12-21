@@ -111,11 +111,10 @@ describe("reading an artifact", () => {
     await screen.findByRole("tablist", { name: "Versions" });
     key("[");
     key("s");
-    const dialog = await screen.findByRole("dialog", { name: "Share" });
+    const dialog = await screen.findByRole("dialog", { name: /^Share/ });
     expect(within(dialog).getByText("Sharing version 1 of 2")).toBeTruthy();
-    expect((within(dialog).getByRole("switch", { name: /Keep in sync/ }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Publish a copy to Mutex" }));
-    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/copies")[0]?.body).toMatchObject({ host_id: "h1", version: 1 }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Create a public link on Mutex" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/copies")[0]?.body).toEqual({ host_id: "h1", sync: false, version: 1 }));
   });
 
   it("says a missing artifact is not found", async () => {

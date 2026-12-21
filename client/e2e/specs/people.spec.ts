@@ -70,7 +70,9 @@ guideCase("pl-send", "Send to a person", ["artifact", "canvas", "people"], async
   await dialog.getByRole("textbox", { name: "Email or @handle" }).fill("someone@unknown.example");
   await dialog.getByRole("button", { name: "Send" }).click();
   await expect(dialog).toContainText(/expires in 14 days/);
-  await dialog.getByRole("button", { name: /Remove Alex Le/ }).click();
+  const alex = dialog.getByRole("list", { name: "Copies people have" }).getByRole("listitem").filter({ hasText: "Alex Le" });
+  await alex.getByRole("button", { name: "Remove copy" }).click();
+  await alex.getByRole("button", { name: "Remove copy" }).click();
   await expect(app.toast(/may have seen it/)).toBeVisible();
   await app.undo();
 });

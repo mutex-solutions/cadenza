@@ -102,6 +102,10 @@
   gap: 10px;
   min-width: 0;
 }
+/* A label that doesn't fit beside Cancel takes its own row instead of breaking. */
+.set-connect-body .btn-row > .btn {
+  white-space: nowrap;
+}
 .connect-page {
   max-width: 560px;
   margin: 0 auto;
@@ -128,22 +132,127 @@
 }
 
 /* Share: where the copy lives, said plainly. */
-.cz-copies {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
 .cz-where {
   margin: 0;
   color: var(--muted);
   font-size: 0.875rem;
   line-height: 1.5;
 }
-.cz-dest .row {
+
+/* Share: a heading, then one card per place a link can live; nothing indented, nothing wraps mid-control. */
+.share-sec {
+  display: grid;
+  gap: 0.625rem;
+  min-width: 0;
+}
+.share-lbl {
+  margin: 0.25rem 0.125rem 0;
+  font: 600 0.8125rem/1.125rem var(--ui);
+  color: var(--muted);
+}
+.share-list {
+  display: grid;
+  gap: 0.625rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.share-list > .cz-dest {
+  min-width: 0;
+}
+/* Connecting inside a card: the card pads the steps, whether or not Settings' styles have loaded. */
+.cz-dest > .set-form {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+}
+.cz-dest .set-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+}
+.share-name {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  align-items: baseline;
+  gap: 0 0.5rem;
+}
+.cz-dest-h .share-name .mono {
+  display: inline;
+  margin: 0;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.cz-dest-h .share-lead {
+  margin: 0 0 0.125rem;
+  font-weight: 600;
+}
+.share-line {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+.share-line small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.share-sync {
+  display: flex;
   align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9375rem;
+}
+.share-sync > span {
+  flex: 1;
+  min-width: 0;
+}
+.share-sync small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.share-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.25rem;
+}
+.share-ask {
+  display: grid;
+  gap: 0.125rem;
+}
+.share-ask p {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+/* A whole card you press: it looks like the cards around it, not like a button. */
+.share-open {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.share-open b {
+  color: var(--pencilText);
+}
+.share-open:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.share-open:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: 0.25rem;
 }
 .set-add .set-sub {
   display: block;

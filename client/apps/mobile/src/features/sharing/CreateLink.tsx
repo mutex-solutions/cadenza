@@ -1,0 +1,41 @@
+/** A place a public link can live: named with its address, with Create public link. */
+import { StyleSheet, View } from "react-native";
+import { newCopySync, type ShareRow } from "@cadenza/app-state";
+import { useApp } from "../../context";
+import { useSyncNewCopies } from "../../native/syncNewCopies";
+import { Button } from "../../ui/Button";
+import { Note } from "../../ui/Note";
+import { ShareDest } from "./ShareDest";
+import { useAct } from "./useAct";
+
+export function CreateLink({ id, row, onDone }: { id: string; row: Extract<ShareRow, { kind: "create" }>; onDone: () => void }) {
+  const { client } = useApp();
+  const [syncNew] = useSyncNewCopies();
+  const act = useAct(onDone);
+  const create = () =>
+    act.run(async () => {
+      // A Public source that has made no public link yet sets itself up as a destination first.
+      const hostId = row.hostId || (await client.call("share-host-here")).id;
+      await client.call("copy-publish", { params: { id }, body: { host_id: hostId, sync: newCopySync(syncNew) } });
+    });
+  return (
+    <ShareDest icon="globe" title={row.title} address={row.address} line={row.line}>
+      <View style={styles.acts}>
+        <Button
+          title="Create public link"
+          kind="primary"
+          size="small"
+          busy={act.busy}
+          accessibilityLabel={`Create a public link on ${row.name}`}
+          onPress={() => void create()}
+          testID={`share-create-${row.hostId || "here"}`}
+        />
+      </View>
+      {act.error ? <Note tone="error">{act.error}</Note> : null}
+    </ShareDest>
+  );
+}
+
+const styles = StyleSheet.create({
+  acts: { flexDirection: "row" },
+});

@@ -18,6 +18,8 @@ export interface MenuState {
   archivable?: boolean;
   /** Archived: out of the library; Library ⋯ → Archived lists it. */
   archived?: boolean;
+  /** It only holds a question: there is no Share. */
+  nothingToShare?: boolean;
 }
 
 export interface MenuActions {
@@ -34,7 +36,7 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
   const items: (MenuItem | false)[] = [
     !s.own && { label: "Comment", hint: "c", onSelect: () => a.open("comment") },
     s.own && s.kind === "canvas" && { label: "Edit", hint: "e", onSelect: a.edit },
-    { label: "Share", hint: "s", onSelect: () => a.open("share") },
+    !s.nothingToShare && { label: "Share", hint: "s", onSelect: () => a.open("share") },
     { label: "Who can read this", sub: s.access, hint: "w", onSelect: () => a.open("who") },
     {
       label: s.starred ? "Unstar" : "Star",

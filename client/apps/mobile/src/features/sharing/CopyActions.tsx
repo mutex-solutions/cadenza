@@ -1,0 +1,85 @@
+/** What you can do to a copy you sent: keep it in sync, update it when it is behind, remove it. */
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import type { CopyWords } from "@cadenza/app-state";
+import type { SentCopy } from "@cadenza/app-transport/api";
+import { useApp } from "../../context";
+import { MONO, useTheme } from "../../theme";
+import { LinkButton } from "../../ui/LinkButton";
+import { Note } from "../../ui/Note";
+import { Switch } from "../../ui/Switch";
+import { Text } from "../../ui/Text";
+import { useAct } from "./useAct";
+
+export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words: CopyWords; onChanged: () => void }) {
+  const { colors } = useTheme();
+  const { client } = useApp();
+  const act = useAct(onChanged);
+  // Removing a copy, and turning sync on for one that is behind, each ask first.
+  const [asking, setAsking] = useState<"sync" | "remove">();
+  const params = { id: copy.id };
+  const sync = (on: boolean) => void act.run(() => client.call("copy-sync", { params, body: { sync: on } }));
+  const answer = (yes: boolean) => {
+    setAsking(undefined);
+    if (!yes) return;
+    if (asking === "sync") sync(true);
+    else void act.run(() => client.call("copy-remove", { params }));
+  };
+  return (
+    <>
+      <View style={styles.row}>
+        <View style={styles.tx}>
+          <Text style={[styles.name, { color: colors.text }]}>Keep in sync</Text>
+          <Text style={[styles.small, { color: colors.muted }]}>New versions go to the copy on their own.</Text>
+        </View>
+        <Switch
+          value={copy.sync === "auto"}
+          disabled={act.busy}
+          label={`Keep the copy ${words.where} in sync`}
+          onChange={(on) => (on && copy.behind > 0 ? setAsking("sync") : sync(on))}
+        />
+      </View>
+      {asking ? (
+        <View>
+          <Text style={[styles.small, { color: colors.text2 }]}>
+            {asking === "sync" ? `Keep in sync will update this copy to version ${copy.version + copy.behind}.` : words.removeAsk}
+          </Text>
+          <View style={styles.acts}>
+            {asking === "sync" ? (
+              <LinkButton label="Turn on" onPress={() => answer(true)} />
+            ) : (
+              <LinkButton label="Remove copy" danger testID="copy-remove-yes" onPress={() => answer(true)} />
+            )}
+            <LinkButton label="Cancel" onPress={() => answer(false)} />
+          </View>
+        </View>
+      ) : (
+        <View style={styles.acts}>
+          {copy.behind > 0 ? (
+            <LinkButton
+              label="Update copy"
+              disabled={act.busy}
+              onPress={() => void act.run(() => client.call("copy-update", { params }))}
+            />
+          ) : null}
+          <LinkButton
+            label="Remove copy"
+            danger
+            disabled={act.busy}
+            accessibilityLabel={`Remove the copy ${words.where}`}
+            onPress={() => setAsking("remove")}
+          />
+        </View>
+      )}
+      {act.error ? <Note tone="error">{act.error}</Note> : null}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: 12 },
+  tx: { flex: 1, minWidth: 0, gap: 2 },
+  name: { fontFamily: MONO, fontSize: 14, lineHeight: 20, fontWeight: "600" },
+  small: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
+  acts: { flexDirection: "row", alignItems: "center", gap: 20, marginVertical: -6 },
+});
