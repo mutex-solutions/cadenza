@@ -69,10 +69,11 @@ export function useIncoming(ready: IncomingReady, h: IncomingHandlers): void {
   }, [links, sources, hasShareIntent, shareIntent, resetShareIntent]);
 
   useEffect(() => {
-    if (!links || !shareError) return;
+    // Android can report a problem and still hand over the files: those are taken above, not dropped here.
+    if (!links || !shareError || hasShareIntent) return;
     handlers.current.onShareProblem(SHARE_UNREADABLE);
     resetShareIntent();
-  }, [links, shareError, resetShareIntent]);
+  }, [links, shareError, hasShareIntent, resetShareIntent]);
 
   useEffect(onRelayPush, []);
 

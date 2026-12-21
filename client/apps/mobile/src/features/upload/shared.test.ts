@@ -34,6 +34,31 @@ describe("sharedAction", () => {
     ]);
   });
 
+  it("takes a file Android shared without a name, a type or a copy of its own", () => {
+    const out = sharedAction({
+      files: [
+        { fileName: null, mimeType: null, path: "content://com.android.providers.media.documents/document/image%3A33", size: null },
+        { mimeType: "image/jpeg", path: "file:///data/user/0/dev.cadenza.app/cache/IMG_1.jpg?x=1" },
+        { fileName: " ", mimeType: "application/pdf", path: "/cache/plan.pdf", size: 9 },
+        { fileName: "lost.txt", path: null },
+      ],
+    });
+    expect(out).toEqual({
+      kind: "files",
+      files: [
+        {
+          uri: "content://com.android.providers.media.documents/document/image%3A33",
+          name: "Shared file 1",
+          type: "application/octet-stream",
+          size: undefined,
+        },
+        { uri: "file:///data/user/0/dev.cadenza.app/cache/IMG_1.jpg?x=1", name: "IMG_1.jpg", type: "image/jpeg", size: undefined, photo: true },
+        { uri: "file:///cache/plan.pdf", name: "plan.pdf", type: "application/pdf", size: 9 },
+      ],
+    });
+    expect(sharedAction({ files: [{ fileName: "lost.txt", path: null }] })).toEqual({ kind: "none" });
+  });
+
   it("opens a shared link (Share → Cadenza on a link)", () => {
     expect(sharedAction({ webUrl: "https://cadenza.mutex.solutions/a/abcd1234" })).toEqual({
       kind: "link",

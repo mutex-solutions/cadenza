@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { versionTabs } from "@cadenza/app-state";
+import { versionTabs, workVersion } from "@cadenza/app-state";
 import type { PostView, QuestionView, ReplyView } from "@cadenza/app-transport/api";
 import { useKeys } from "../../app/keys.tsx";
 import { inReadingPane } from "./keys.ts";
@@ -48,6 +48,7 @@ export function ArtifactBody({
       <PostCard
         key={`${post.id}:${attempt}`}
         post={post}
+        version={workVersion(posts, post.id)}
         replies={replies.filter((r) => r.post === post.id && !r.question)}
         onViewer={noViewer}
         threadTitle={title}

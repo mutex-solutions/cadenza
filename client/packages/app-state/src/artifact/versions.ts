@@ -1,7 +1,8 @@
 /** The version tabs over an artifact: work versions are numbered on their own and titled, a decision is a named question tab. */
 import type { PostView, QuestionView } from "@cadenza/app-transport/api";
+import { isQuestion } from "../sharing/questions.ts";
 
-type VersionPost = Pick<PostView, "id"> & Partial<Pick<PostView, "title" | "summary" | "attachments">>;
+type VersionPost = Pick<PostView, "id"> & Partial<Pick<PostView, "title" | "summary" | "attachments" | "question_only">>;
 
 interface VersionTab {
   id: string;
@@ -14,9 +15,9 @@ const SHORT = 22;
 /** A version's title has room for a few words next to its number. */
 const TITLE = 30;
 
-/** Whether a post is a standalone decision (one decision attachment) rather than a version of the work. */
+/** Whether a post is a question to you (a decision, or options an agent asks about) rather than a version of the work. */
 function isDecisionPost(p: VersionPost): boolean {
-  return p.attachments?.length === 1 && p.attachments[0]?.template === "decision";
+  return isQuestion({ question_only: p.question_only, attachments: p.attachments ?? [] });
 }
 
 function short(text: string, max = SHORT): string {
@@ -77,4 +78,9 @@ export function versionTabs(
     const answered = asked.length > 0 && asked.every((q) => q.status !== "open");
     return { id: p.id, label: `${answered ? "✓" : "?"} ${short(p.title || "Question")}` };
   });
+}
+
+/** The work version a post is, counted without the questions between; a question has none. */
+export function workVersion(posts: readonly VersionPost[], id: string | undefined): number | undefined {
+  return versionTabs(posts).find((t) => t.id === id)?.n;
 }

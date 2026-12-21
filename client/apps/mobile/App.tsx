@@ -4,6 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { Home } from "./src/app/Home";
+import { ScreenBoundary } from "./src/app/ScreenBoundary";
 import { ShellContext, SourceScope, useShell, type Shell } from "./src/app/shell";
 import { useIncoming } from "./src/app/useIncoming";
 import { addSourceUrl } from "./src/app/addSourceLink";
@@ -109,7 +110,9 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
         {sources.list === undefined || later === undefined ? (
           <View style={{ flex: 1 }} />
         ) : (
-          <Screens stack={stack} later={later} onLater={chooseLater} />
+          <ScreenBoundary>
+            <Screens stack={stack} later={later} onLater={chooseLater} />
+          </ScreenBoundary>
         )}
       </ShellContext.Provider>
       {toast ? (

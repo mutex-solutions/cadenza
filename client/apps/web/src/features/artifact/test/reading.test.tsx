@@ -95,6 +95,10 @@ describe("reading an artifact", () => {
         .getAllByRole("tab")
         .map((t) => t.textContent),
     ).toEqual(["Version 1 · Checkout redesign", "? Purple sign?", "Version 2 · Third"]);
+    // The work after the decision is version 2 above its body too; the decision has no number.
+    expect(document.querySelector(".post .round")?.textContent).toMatch(/^Version 2 · /);
+    key("[");
+    expect(document.querySelector(".post .round")?.textContent).not.toMatch(/Version/);
   });
 
   it("titles a version tab by the agent's summary when its title is the artifact's own", async () => {

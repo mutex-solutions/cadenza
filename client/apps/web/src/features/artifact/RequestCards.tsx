@@ -1,4 +1,4 @@
-import { artifactCards } from "@cadenza/app-state";
+import { artifactCards, workVersion } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { AccessRequestCard } from "./cards/AccessRequestCard.tsx";
 import { AnsweredCard } from "./cards/AnsweredCard.tsx";
@@ -46,9 +46,10 @@ export function RequestCards({
       ))}
       {cards.elsewhere.map((q) => {
         const p = view.posts.find((x) => x.id === q.post_id);
+        const n = workVersion(view.posts, p?.id);
         return (
           <p key={q.id} className="cz-elsewhere">
-            {q.review ? "A review" : "A question"} waits on {p ? `version ${p.seq}` : "another version"}
+            {q.review ? "A review" : "A question"} waits {n ? `on version ${n}` : p ? "in its own tab" : "on another version"}
             {onShowPost && p ? (
               <>
                 {" · "}

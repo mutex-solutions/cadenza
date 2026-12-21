@@ -39,6 +39,16 @@ describe("addSource", () => {
       source: { id: "cadenza.home.lan", name: "Home", url: "https://cadenza.home.lan", addedAt: 5 },
     });
   });
+  it("tells a second server on one host apart by its port, and two hosts with one first word by the host", () => {
+    const first = addSource([], "http://localhost:8080", 1);
+    const second = addSource(first.ok ? first.list : [], "http://localhost:9090", 2);
+    expect(first.ok && first.source.name).toBe("Localhost");
+    expect(second.ok && second.source.name).toBe("Localhost:9090");
+    const byIp = addSource([src("http://192.168.1.5:8080", 1, "192.168.1.5")], "http://192.168.1.5:9090", 2);
+    expect(byIp.ok && byIp.source.name).toBe("192.168.1.5:9090");
+    const byHost = addSource([src("https://cadenza.home.lan", 1, "Home")], "https://home.example.com", 2);
+    expect(byHost.ok && byHost.source.name).toBe("home.example.com");
+  });
   it("keeps a given name", () => {
     const r = addSource([], HOSTED_URL, 1, " Work ");
     expect(r.ok && r.source.name).toBe("Work");
