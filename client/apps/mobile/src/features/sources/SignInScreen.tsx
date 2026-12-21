@@ -36,14 +36,14 @@ export interface StartAt {
   trusted: boolean;
 }
 
-type Step = "welcome" | "connect" | "next" | "password" | "email";
+type Step = "welcome" | "connect" | "next" | "password" | "email" | "code";
 
 /** The password was right, but the account also has a passkey: the browser sign-in finishes it. */
 class PasskeyNeeded extends Error {}
 
 /**
  * Adding a source and signing in, one step at a time: Welcome, Connect your server, then the step the server's mode
- * needs (approve this phone, browser sign-in, emailed code or password).
+ * needs (approve this phone, browser sign-in, emailed code, a code from a signed-in device, or password).
  *
  * Every check and sign-in is an attempt with an id; changing step, Back and Cancel end it, and anything it answers
  * later is dropped, so a slow server can't reopen a step or save a source the person left.
@@ -56,6 +56,8 @@ export function SignInScreen(props: {
   onCancel?: () => void;
   /** Do it later, on the Welcome. */
   onLater?: () => void;
+  /** A source whose server has Cadenza Hosted turned off: the Welcome doesn't offer it. */
+  hostedOffBy?: string;
 }) {
   const { onDone, start } = props;
   const [step, setStep] = useState<Step>(props.welcome && !start ? "welcome" : "connect");
@@ -128,6 +130,8 @@ export function SignInScreen(props: {
     async (s: DeviceSignIn) => {
       const id = nextAttempt.current;
       if (!target || !live(id)) return;
+      // A Public mode server signs the phone in like the browser sign-in does, with tokens it renews.
+      if (s.refreshToken) return onDone(target.url, { kind: "app", access: s.token, refresh: s.refreshToken, expiresAt: s.expiresAt ?? 0 });
       await onDone(
         target.url,
         s.deviceId ? { kind: "password", token: s.token, deviceId: s.deviceId } : { kind: "password", token: s.token },
@@ -170,6 +174,7 @@ export function SignInScreen(props: {
         error={error}
         onConnect={() => go("connect")}
         onHosted={() => void resolve(HOSTED_URL, "welcome")}
+        hostedOffBy={props.hostedOffBy}
         onLater={() => props.onLater?.()}
       />
     );
@@ -238,16 +243,21 @@ export function SignInScreen(props: {
       />
     );
   }
-  if (target.local) {
+  const toNext = () => {
+    nextAttempt.current = attempt.current + 1;
+    go("next");
+  };
+  if (target.local || step === "code") {
     return (
       <DeviceWait
         key={nextAttempt.current}
         url={target.url}
         name={deviceName()}
+        account={!target.local}
         warning={target.warning}
         onApproved={approved}
-        onCancel={() => go(from)}
-        onPassword={toPassword}
+        onCancel={target.local ? () => go(from) : toNext}
+        onPassword={target.local ? toPassword : undefined}
       />
     );
   }
@@ -262,6 +272,10 @@ export function SignInScreen(props: {
       onBack={() => go(from)}
       onPassword={toPassword}
       onEmail={toEmail}
+      onCode={() => {
+        nextAttempt.current = attempt.current + 1;
+        go("code");
+      }}
     />
   );
 }

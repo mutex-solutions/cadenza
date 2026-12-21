@@ -57,6 +57,43 @@ describe("SignInSection", () => {
     expect(screen.queryByRole("button", { name: /^Sign out/ })).toBeNull();
   });
 
+  it("approves a new phone by the code it shows, after showing what asked", async () => {
+    const asked = { id: "r1", name: "Fold", code: "KQ7-4XM", kind: "phone", where: "203.0.113.7", created_at: NOW, expires: NOW + 600_000 };
+    const { call, toast } = await show({ "trusted-device-lookup": asked, "trusted-device-approve": { id: "d3", name: "Fold" } });
+    await fireEvent.press(await screen.findByTestId("approve-device"));
+    await fireEvent.changeText(screen.getByTestId("approve-device-code"), " kq7-4xm ");
+    await fireEvent.press(screen.getByTestId("approve-device-look"));
+    expect(await screen.findByRole("header", { name: "Approve this device?" })).toBeTruthy();
+    expect(call).toHaveBeenCalledWith("trusted-device-lookup", { body: { code: "kq7-4xm" } });
+    expect(call).not.toHaveBeenCalledWith("trusted-device-approve", expect.anything());
+    expect(screen.getByText("Fold wants to sign in to your account.")).toBeTruthy();
+    expect(screen.getByText("Phone · asked just now · from 203.0.113.7")).toBeTruthy();
+    expect(screen.getByText("Shows code KQ7-4XM")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("approve-device-ok"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Fold is signed in to your account"));
+    expect(call).toHaveBeenCalledWith("trusted-device-approve", { body: { code: "KQ7-4XM" } });
+  });
+
+  it("denies a device, and says when no device shows that code", async () => {
+    const asked = { id: "r1", name: "Firefox on Linux", code: "KQ7-4XM", kind: "browser", created_at: NOW, expires: NOW + 600_000 };
+    const { call, toast } = await show({
+      "trusted-device-lookup": (o: { body: { code: string } }) => {
+        if (o.body.code !== asked.code) throw new Error("No device shows that code");
+        return asked;
+      },
+      "trusted-device-deny": undefined,
+    });
+    await fireEvent.press(await screen.findByTestId("approve-device"));
+    await fireEvent.changeText(screen.getByTestId("approve-device-code"), "ZZZ-999");
+    await fireEvent.press(screen.getByTestId("approve-device-look"));
+    expect(await screen.findByText("No device shows that code.")).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId("approve-device-code"), "KQ7-4XM");
+    await fireEvent.press(screen.getByTestId("approve-device-look"));
+    await fireEvent.press(await screen.findByTestId("approve-device-deny"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Denied. Firefox on Linux can't sign in"));
+    expect(call).toHaveBeenCalledWith("trusted-device-deny", { body: { code: "KQ7-4XM" } });
+  });
+
   it("opens the security log with the entries and their device details", async () => {
     const { call } = await show({
       "security-log": {

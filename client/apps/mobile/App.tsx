@@ -226,7 +226,7 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
         </SourceScope>,
       );
     case "welcome":
-      return <SignInScreen welcome onDone={addSource} onLater={() => nav({ type: "pop" })} />;
+      return <SignInScreen welcome hostedOffBy={sources.hostedOffBy?.name} onDone={addSource} onLater={() => nav({ type: "pop" })} />;
     case "artifact":
       return <Home open={{ source: top.source, id: top.id }} upload={upload} setUpload={setUpload} />;
     case "library":

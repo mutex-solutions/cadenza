@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { DeviceRefusedError, requestApproval, waitForApproval, type DeviceSignIn } from "@cadenza/app-state";
+import { DeviceRefusedError, cancelApproval, requestApproval, waitForApproval, type DeviceSignIn } from "@cadenza/app-state";
 import { createClient } from "@cadenza/app-transport";
+import type { DeviceRequestOutput } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
+import { installIdFor } from "../../native/installId";
 import { MONO, useTheme } from "../../theme";
 import { Message } from "../../ui/Message";
 import { TextLink } from "../../ui/TextLink";
@@ -12,12 +14,15 @@ import { CardButton } from "../artifact/CardButton";
 import { StepScreen } from "./StepScreen";
 
 /**
- * Approve this phone: a Local mode server approves each new phone once, so this phone shows a code and waits until the
- * owner approves it on a computer that already uses the server.
+ * Approve this phone: it shows a code and waits until a device that is already signed in approves it. A Local mode
+ * server approves each new phone this way; on a Public mode server it signs the phone in to the approver's account.
+ * Leaving the screen tells the server, so a code nobody is waiting on can't be approved later.
  */
 export function DeviceWait(props: {
   url: string;
   name: string;
+  /** A Public mode server: a device signed in to the person's own account approves, by typing the code. */
+  account?: boolean;
   /** Saves the approved phone; a rejection is shown here with Try again. */
   onApproved: (s: DeviceSignIn) => Promise<void>;
   onCancel: () => void;
@@ -61,30 +66,44 @@ export function DeviceWait(props: {
 
   useEffect(() => {
     let stopped = false;
+    // The request this phone is waiting on, until it is answered.
+    let waiting: DeviceRequestOutput | null = null;
     const client = createClient({ baseUrl: url, token: () => null });
     setCode("");
     setError("");
     setUnsaved(null);
     void (async () => {
       try {
-        const req = await requestApproval(client, name);
+        const installId = await installIdFor(url).catch(() => "");
         if (stopped) return;
+        const req = await requestApproval(client, { name, installId, kind: "phone" });
+        if (stopped) return void cancelApproval(client, req);
+        waiting = req;
         setCode(req.code);
         const signIn = await waitForApproval(client, req, { cancelled: () => stopped });
+        waiting = null;
         // Cancelled, or left for the password, while the last poll was answering.
         if (stopped) return;
         await save(signIn);
       } catch (err) {
-        if (!stopped && !(err instanceof DeviceRefusedError && err.reason === "cancelled")) setError(errorText(err));
+        const refused = err instanceof DeviceRefusedError;
+        // Denied or run out: nothing is left to cancel. After any other failure the request may still be waiting.
+        if (refused) waiting = null;
+        if (!stopped && !(refused && err.reason === "cancelled")) setError(errorText(err));
       }
     })();
     return () => {
       stopped = true;
+      if (waiting) void cancelApproval(client, waiting);
     };
   }, [url, name, attempt, save]);
 
   return (
-    <StepScreen title={S.onboarding.approveTitle} onBack={props.onCancel} note={S.onboarding.approveHow(name)}>
+    <StepScreen
+      title={props.account ? S.onboarding.codeTitle : S.onboarding.approveTitle}
+      onBack={props.onCancel}
+      note={props.account ? S.onboarding.codeHow : S.onboarding.approveHow(name)}
+    >
       <View style={styles.codeBox}>
         {code ? (
           <Text testID="device-code" accessibilityLabel={`Code ${code}`} selectable style={[styles.code, { color: colors.text }]}>

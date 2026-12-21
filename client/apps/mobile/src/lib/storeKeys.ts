@@ -25,6 +25,8 @@ export const STORE_KEYS = {
   settingsSyncStamps: "cadenza.settings-sync.stamps",
   /** The library's Group by. */
   groupBy: "cadenza.library.groupBy",
+  /** This install's own random id: a server it asks to connect again knows the request it made before. */
+  install: "cadenza.install",
 } as const;
 
 /** Secure-store keys allow only letters, digits, ".", "-" and "_". */

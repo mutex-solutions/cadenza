@@ -12,9 +12,10 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
+import { ApproveDeviceSheet } from "./ApproveDeviceSheet";
 import { useLoadError } from "./settingsErrors";
 
-/** Settings → Sign-in: your passkeys, signed-in devices and security log. Server-wide methods are in the web admin. */
+/** Settings → Sign-in: your passkeys, signed-in devices (and approving a new one by its code) and security log. Server-wide methods are in the web admin. */
 export function SignInSection(props: { title: string }) {
   const { colors } = useTheme();
   const { client } = useApp();
@@ -22,6 +23,7 @@ export function SignInSection(props: { title: string }) {
   const [keys, setKeys] = useState<PasskeyView[]>([]);
   const [devices, setDevices] = useState<SigninDevice[] | null>(null);
   const [log, setLog] = useState<SecurityEntry[] | null>(null);
+  const [approving, setApproving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
@@ -118,6 +120,14 @@ export function SignInSection(props: { title: string }) {
             onPress={() => void act(() => client.call("signin-devices-end-others"), "Signed out everywhere else")}
           />
         ) : null}
+        <Cell
+          icon="plus"
+          tone="add"
+          title="Approve a phone or browser"
+          sub="Sign in a new one with the code it shows."
+          onPress={() => setApproving(true)}
+          testID="approve-device"
+        />
       </CellGroup>
       <CellGroup style={{ marginTop: 12 }}>
         <Cell title="Security log" sub="Sign-ins, failures and setting changes." chevron onPress={openLog} testID="security-log" />
@@ -136,6 +146,15 @@ export function SignInSection(props: { title: string }) {
           {log && !log.length ? <Cell title="Nothing yet" /> : null}
         </CellGroup>
       </Sheet>
+      <ApproveDeviceSheet
+        visible={approving}
+        onClose={() => setApproving(false)}
+        onDone={(message) => {
+          setApproving(false);
+          toast(message);
+          void load();
+        }}
+      />
     </View>
   );
 }

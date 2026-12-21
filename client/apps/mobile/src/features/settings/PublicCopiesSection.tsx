@@ -14,7 +14,7 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 import { Switch } from "../../ui/Switch";
 
-/** Settings → Public copies: the share hosts you publish to, and connecting another by a code confirmed on it. */
+/** Settings → Public copies: the share hosts you publish to (each can be renamed), and connecting another by a code confirmed on it. */
 const HOSTED_WEB_URL = "https://cadenza.mutex.solutions";
 
 export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { title: string; hosted?: boolean; pollMs?: number }) {
@@ -23,6 +23,8 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
   const [sync, setSync] = useSyncNewCopies();
   const [hosts, setHosts] = useState<ShareHost[]>([]);
   const [adding, setAdding] = useState(false);
+  const [renaming, setRenaming] = useState<ShareHost>();
+  const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [conn, setConn] = useState<ConnectionStart>();
   const [busy, setBusy] = useState(false);
@@ -116,6 +118,17 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
               }
             />
             <Cell
+              title="Rename"
+              chevron
+              disabled={busy}
+              accessibilityLabel={`Rename ${h.name}`}
+              onPress={() => {
+                setError("");
+                setName(h.name);
+                setRenaming(h);
+              }}
+            />
+            <Cell
               title="Agents may publish here"
               sub="Agents can publish what they made. Publishing yours always needs your OK first."
               right={
@@ -143,7 +156,24 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
         ) : null}
         <Cell icon="plus" tone="add" title="Connect another source" onPress={() => setAdding(true)} testID="add-share-host" />
       </CellGroup>
-      {error && !adding && !conn ? <Note tone="error">{error}</Note> : null}
+      {error && !adding && !conn && !renaming ? <Note tone="error">{error}</Note> : null}
+      <Sheet visible={!!renaming} title="Rename" onClose={() => setRenaming(undefined)} testID="rename-host-sheet">
+        <Field label="Name" value={name} onChangeText={setName} autoCorrect={false} maxLength={80} testID="host-name" />
+        {error ? <Note tone="error">{error}</Note> : null}
+        <Button
+          title="Save"
+          kind="primary"
+          busy={busy}
+          disabled={!name.trim() || name.trim() === renaming?.name}
+          onPress={() =>
+            renaming &&
+            void act(() => client.call("share-host-set", { params: { id: renaming.id }, body: { name: name.trim() } }), "Renamed").then(
+              (ok) => ok && setRenaming(undefined),
+            )
+          }
+          testID="host-name-save"
+        />
+      </Sheet>
       <Sheet visible={adding} title="Connect a source" onClose={() => setAdding(false)} testID="add-host-sheet">
         <Note>A Public Cadenza server, like your company&apos;s. You&apos;ll confirm a code on it; there&apos;s no key to copy.</Note>
         <Field

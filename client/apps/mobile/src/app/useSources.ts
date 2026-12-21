@@ -24,6 +24,8 @@ export interface Sources {
   conns: Record<string, SourceConn>;
   /** Each source's mode as the band and Settings name it ("Local", "Public", "Hosted"), once known. */
   modes: Record<string, string>;
+  /** The first source whose server has Cadenza Hosted turned off, so the app doesn't offer it; undefined when none does. */
+  hostedOffBy: Source | undefined;
   library: SourcesLibraryStore;
   /** Adds a source signed in with token (or updates the token of one already there). */
   add(url: string, token: SourceToken): Promise<Source>;
@@ -64,8 +66,8 @@ export function useSources(store: SourceStore): Sources {
   }, [saved, store, signedOut, tokens, changes]);
 
   const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
-  const modes = useSourceModes(conns);
-  const library = useLibraryStore(list, conns, modes, libraryRef, filterRef);
+  const about = useSourceModes(list, conns);
+  const library = useLibraryStore(list, conns, about.modes, libraryRef, filterRef);
 
   useFollowChanges(conns, library, filterRef.current);
   useOfflineRetry(library);
@@ -82,7 +84,7 @@ export function useSources(store: SourceStore): Sources {
   return {
     list,
     conns,
-    modes,
+    ...about,
     library,
     async add(url, token) {
       const current = saved?.sources ?? [];
@@ -122,7 +124,7 @@ export function useSources(store: SourceStore): Sources {
 function useLibraryStore(
   list: Source[] | undefined,
   conns: Record<string, SourceConn>,
-  modes: ReturnType<typeof useSourceModes>,
+  modes: Record<string, string>,
   libraryRef: { current: SourcesLibraryStore | null },
   filterRef: { current: LibraryFilter },
 ): SourcesLibraryStore {
@@ -184,16 +186,24 @@ function useSavedSources(store: SourceStore) {
   return { saved, setSaved, tokens, signedOut };
 }
 
-/** Asks each source its mode once, so a Public server shows as "Public" rather than a guessed "Local". */
-function useSourceModes(conns: Record<string, SourceConn>): Record<string, string> {
+/**
+ * Asks each source's server once what it is: its mode, so a Public server shows as "Public" rather than a guessed
+ * "Local", and whether it has Cadenza Hosted turned off.
+ */
+function useSourceModes(list: Source[] | undefined, conns: Record<string, SourceConn>): Pick<Sources, "modes" | "hostedOffBy"> {
   const [modes, setModes] = useState<Record<string, string>>({});
+  const [hostedOff, setHostedOff] = useState<Record<string, boolean>>({});
   useEffect(() => {
     let live = true;
     for (const c of Object.values(conns)) {
       const id = c.source.id;
       if (id === sourceId(HOSTED_URL)) continue;
       void c.client.call("version").then(
-        (v) => live && setModes((m) => (m[id] === modeLabel(v.mode) ? m : { ...m, [id]: modeLabel(v.mode) })),
+        (v) => {
+          if (!live) return;
+          setModes((m) => (m[id] === modeLabel(v.mode) ? m : { ...m, [id]: modeLabel(v.mode) }));
+          setHostedOff((m) => (!!m[id] === (v.hosted_off === true) ? m : { ...m, [id]: v.hosted_off === true }));
+        },
         () => undefined,
       );
     }
@@ -201,7 +211,7 @@ function useSourceModes(conns: Record<string, SourceConn>): Record<string, strin
       live = false;
     };
   }, [conns]);
-  return modes;
+  return { modes, hostedOffBy: list?.find((s) => hostedOff[s.id]) };
 }
 
 function modeLabel(mode: string): string {

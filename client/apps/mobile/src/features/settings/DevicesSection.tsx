@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { DEVICE_POLL_MS, pendingLine, trustedLine } from "@cadenza/app-state";
+import { DEVICE_POLL_MS, pendingDetail, pendingLine, trustedLine } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
 import { Button } from "../../ui/Button";
@@ -116,6 +116,7 @@ export function DevicesSection(props: { title: string }) {
       {pending.map((p) => (
         <View key={p.id} style={[styles.request, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
           <Text style={[styles.p, { color: colors.text }]}>{pendingLine(p)}</Text>
+          <Text style={[styles.sub, { color: colors.muted }]}>{pendingDetail(p)}</Text>
           <View style={styles.row}>
             <Button title="Deny" size="small" grow disabled={busy} onPress={() => void deny(p)} testID={`device-deny-${p.id}`} />
             <Button

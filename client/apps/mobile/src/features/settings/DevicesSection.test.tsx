@@ -18,7 +18,17 @@ const answers = (mode: string) => ({
   version: { mode },
   "trusted-devices": { devices: [{ id: "d1", name: "Galaxy Z Fold 8", created_at: NOW - 2 * 86_400_000, last_seen_at: 0 }] },
   "trusted-device-requests": {
-    requests: [{ id: "r1", name: "Pixel 9 (Chrome)", code: "482 193", created_at: NOW, expires: NOW + 600_000 }],
+    requests: [
+      {
+        id: "r1",
+        name: "Pixel 9 (Chrome)",
+        code: "482 193",
+        kind: "browser",
+        where: "192.168.1.9",
+        created_at: NOW,
+        expires: NOW + 600_000,
+      },
+    ],
   },
   "trusted-device-approve": (o: { body: { code: string } }) => ({
     id: "d2",
@@ -35,6 +45,7 @@ describe("DevicesSection", () => {
     expect(await screen.findByText("Galaxy Z Fold 8")).toBeTruthy();
     expect(screen.getByText("approved 2 d ago")).toBeTruthy();
     expect(screen.getByText("Pixel 9 (Chrome) wants to connect and shows code 482 193.")).toBeTruthy();
+    expect(screen.getByText("Browser · asked just now · from 192.168.1.9")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("device-approve-r1"));
     expect(await screen.findByText("Pixel 9 (Chrome) is connected")).toBeTruthy();
     expect(call).toHaveBeenCalledWith("trusted-device-approve", { body: { code: "482 193" } });
