@@ -5,7 +5,6 @@
 import {
   addSource,
   createPkce,
-  isHostedAddress,
   LibraryStore,
   parseSources,
   removeSource,
@@ -23,6 +22,8 @@ import { createClient, memoryStorage, SyncEngine } from "@cadenza/app-transport"
 import { reachSource, type Reached } from "./reachSource.ts";
 import {
   allowedUrl,
+  emptySources,
+  homeNameOf,
   sourceFilters,
   statusOf,
   webCrypto,
@@ -63,25 +64,16 @@ export class SourceRegistry {
   private groupBy: GroupBy = "machine";
   private readonly tab: TokenShelf;
   private adding = false;
-  private state: SourcesState = {
-    enabled: false,
-    sources: [],
-    homeMode: "",
-    homeName: "",
-    hostedOff: false,
-    session: "",
-    only: null,
-    adding: false,
-  };
+  private state: SourcesState;
 
   constructor(d: RegistryDeps) {
     this.d = d;
     this.tab = d.tab ?? d.shelf;
     this.now = d.now ?? Date.now;
     this.tokens = new SourceTokens({ shelf: d.shelf, fetch: d.fetch, now: this.now, exclusive: d.exclusive });
-    this.homeName = this.defaultHomeName();
+    this.homeName = homeNameOf(this.d.origin);
     this.list = this.readList();
-    this.state = { ...this.state, homeName: this.homeName };
+    this.state = emptySources(this.homeName);
     this.tokens.onChange((id) => this.tokensChanged(id));
   }
 
@@ -92,18 +84,13 @@ export class SourceRegistry {
 
   getState = (): SourcesState => this.state;
 
-  /** What this server is called until it is renamed here: the hosted service by its own name. */
-  private defaultHomeName(): string {
-    return isHostedAddress(this.d.origin) ? "Cadenza Hosted" : "Home";
-  }
-
   private homeIds(): string[] {
     return ["home", sourceId(this.d.origin), sourceId(this.d.homeApi || this.d.origin)];
   }
 
   private readList(): Source[] {
     try {
-      this.homeName = this.d.shelf.getItem(HOME_NAME_KEY) || this.defaultHomeName();
+      this.homeName = this.d.shelf.getItem(HOME_NAME_KEY) || homeNameOf(this.d.origin);
       const home = this.homeIds();
       return parseSources(this.d.shelf.getItem(LIST_KEY)).filter((s) => s.id === sourceId(s.url) && allowedUrl(s.url, home));
     } catch {
@@ -164,7 +151,7 @@ export class SourceRegistry {
     for (const id of [...this.scopes.keys()]) this.dropScope(id);
     this.tokens.clearAll(this.list.map((s) => s.id));
     this.list = [];
-    this.homeName = this.defaultHomeName();
+    this.homeName = homeNameOf(this.d.origin);
     for (const k of [LIST_KEY, HOME_NAME_KEY]) {
       try {
         this.d.shelf.removeItem(k);
