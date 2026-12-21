@@ -10,6 +10,10 @@
 </head>
 <body>
 <main>
+{{- if .App}}
+<aside class="app"><span>Have the Cadenza app?</span> <a class="open" href="{{.App.Open}}">Open in Cadenza</a>
+{{- if .App.Get}} <a class="get" href="{{.App.Get}}" rel="noopener">Get the app</a>{{end}}</aside>
+{{- end}}
 {{- if .Copy}}
 <header>
 <p class="by">{{.By}}</p>
@@ -20,8 +24,8 @@
 {{- if or .Post .Live}}
 <div id="cz-view" data-base="{{.Base}}"{{if .Live}} data-copy="{{.Live}}"{{end}} hidden></div>
 <script type="application/json" id="cz-post">{{.Post}}</script>
-<script src="/viewer/viewer-page.js" defer></script>
 {{- end}}
+<script src="/viewer/viewer-page.js" defer></script>
 <div id="cz-fallback">
 {{- range .Parts}}
 <section class="part">

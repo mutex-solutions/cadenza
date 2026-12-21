@@ -3,17 +3,22 @@ import {
   accessLabel,
   agentLabel,
   isOwn,
+  linkOpened,
   rowLabel,
   rowNeed,
   rowThumb,
+  rowIsNew,
   rowWhat,
   shortAgo,
   type RowItem,
   type RowThumb,
 } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 import { artifactPath, Link } from "../../app/router.tsx";
+import { useServices } from "../../app/services.tsx";
 import { RowMenu } from "./RowMenu.tsx";
+import { useRecent } from "./useRecent.ts";
 
 export interface LibraryRowProps {
   item: RowItem;
@@ -81,10 +86,13 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
   const what = rowWhat(item);
   const place = agentInHeading || isOwn(item) ? "" : item.machine;
   const sharedURL = item.author === "shared" ? item.shared_url : undefined;
-  const label = rowLabel(item, agentInHeading, now);
+  const { recent } = useServices();
+  const fresh = rowIsNew(item, useRecent().entries);
+  const label = rowLabel(item, agentInHeading, now) + (fresh ? `, ${S.library.changed.toLowerCase()}` : "");
   const body = (
     <>
       <span className="ttl">
+        {fresh && <i className="new-dot" title={S.library.changed} />}
         {item.title}
         {!sharedURL && item.starred && compact && (
           <span className="star-mark" aria-hidden="true">
@@ -130,6 +138,10 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
       {sharedURL ? (
         <a
           href={sharedURL}
+          onClick={() => {
+            const link = linkOpened(sharedURL, item.title);
+            if (link) recent.opened(link);
+          }}
           className="row"
           data-row={item.id}
           tabIndex={tabbable ? 0 : -1}

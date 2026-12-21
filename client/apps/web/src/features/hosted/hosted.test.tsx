@@ -149,6 +149,18 @@ describe("report pages", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it.each([
+    ["/report", "Send report"],
+    ["/report/counter", "Send counter-notice"],
+  ])("explains missing fields on %s before posting", async (path, label) => {
+    history.replaceState(null, "", path);
+    const { services, f } = makeServices({});
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("button", { name: label }));
+    expect(screen.getByRole("alert").textContent).toMatch(/required/i);
+    expect(f.calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
   it("sends a counter-notice for the report in the address", async () => {
     history.replaceState(null, "", "/report/counter?id=rp_1");
     const restore = Date.UTC(2026, 11, 28);

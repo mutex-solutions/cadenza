@@ -57,6 +57,36 @@ func TestDeviceApprovalFlow(t *testing.T) {
 	removeSignsOut(t, e, owner, dev.ID, token)
 }
 
+// The kind a device says it is (phone or browser) reaches the waiting list,
+// the approval and the device list; anything else is unknown.
+func TestDeviceKind(t *testing.T) {
+	e, owner, _ := localEnv(t)
+	req, err := e.Access.RequestDevice(ctx, access.DeviceAsk{Name: "Galaxy Z Fold", Kind: access.DeviceKindPhone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Access.RequestDevice(ctx, access.DeviceAsk{Name: "Odd", Kind: "toaster"}); err != nil {
+		t.Fatal(err)
+	}
+	pending, _ := e.Access.PendingDevices(ctx)
+	kinds := map[string]string{}
+	for _, p := range pending.Requests {
+		kinds[p.Name] = p.Kind
+	}
+	if kinds["Galaxy Z Fold"] != access.DeviceKindPhone || kinds["Odd"] != "" {
+		t.Fatalf("pending kinds: %+v", kinds)
+	}
+	dev, err := e.Access.ApproveDevice(ctx, asOwner(owner), req.Code)
+	if err != nil || dev.Kind != access.DeviceKindPhone {
+		t.Fatalf("approve: %+v %v", dev, err)
+	}
+	claimOnce(t, e, req, dev.ID)
+	list, _ := e.Access.Devices(ctx, owner)
+	if len(list.Devices) != 1 || list.Devices[0].Kind != access.DeviceKindPhone {
+		t.Fatalf("devices: %+v", list)
+	}
+}
+
 // removeSignsOut lists the device, removes it and checks it is signed out.
 func removeSignsOut(t *testing.T, e *testkit.Env, owner kernel.OwnerID, id, token string) {
 	t.Helper()
@@ -352,7 +382,7 @@ func TestDeviceRequestInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, _ := e.Access.PendingDevices(ctx)
-	if len(p.Requests) != 1 || p.Requests[0].Kind != access.DeviceKindBrowser || p.Requests[0].Name != "New device" {
+	if len(p.Requests) != 1 || p.Requests[0].Kind != "" || p.Requests[0].Name != "New device" {
 		t.Fatalf("defaults: %+v", p)
 	}
 }

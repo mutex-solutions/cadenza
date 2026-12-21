@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+// The sandbox policy and the only link path from a webpage to the host.
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WEBPAGE_CSP, renderAttachment, sandboxSrcdoc } from "./core.ts";
+import { connectPageLinks } from "./sandbox.ts";
 import { ref } from "./test/fixtures.ts";
-import { flush, installIO, options } from "./test/setup.ts";
+import { ctx, flush, installIO, options } from "./test/setup.ts";
 
 const META = `<meta http-equiv="Content-Security-Policy" content="${WEBPAGE_CSP}">`;
 
@@ -28,7 +30,7 @@ describe("sandboxSrcdoc", () => {
   it("puts the CSP first for a full document", () => {
     const html = "<!DOCTYPE html><html><head><title>t</title><script>fetch('https://x')</script></head><body>b</body></html>";
     const out = sandboxSrcdoc(html);
-    expect(out.startsWith(`<!DOCTYPE html><html><head>${META}<title>`)).toBe(true);
+    expect(out.startsWith(`<!DOCTYPE html><html><head>${META}<script>`)).toBe(true);
     const doc = firstInHead(html);
     expect(doc.title).toBe("t");
   });
@@ -76,8 +78,67 @@ describe("sandboxSrcdoc", () => {
     expect(first.tagName).toBe("META");
     expect(first.getAttribute("http-equiv")).toBe("Content-Security-Policy");
     expect(first.getAttribute("content")).toBe(WEBPAGE_CSP);
-    // A payload in an attribute stays an attribute value, never a tag.
-    expect(doc.querySelectorAll("script")).toHaveLength(0);
+    expect([...doc.scripts].map((s) => s.textContent)).toEqual([firstInHead("").scripts[0]!.textContent]);
+  });
+});
+
+describe("webpage links", () => {
+  it("keeps nested fragment clicks local and forwards only real external clicks", () => {
+    const doc = new DOMParser().parseFromString(sandboxSrcdoc('<a href="#part%202"><b>Next</b></a>'), "text/html");
+    const location = { href: "about:srcdoc" };
+    const send = vi.fn();
+    const listen = vi.fn();
+    class Channel {
+      port1 = { postMessage: send };
+      port2 = {};
+    }
+    new Function("window", "parent", "location", "MessageChannel", doc.scripts[0]!.textContent!)(
+      { addEventListener: listen },
+      { postMessage: vi.fn() },
+      location,
+      Channel,
+    );
+    const event = { target: doc.querySelector("b"), preventDefault: vi.fn(), isTrusted: true };
+    const click = listen.mock.calls[0]![1];
+    click(event);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(location.href).toBe("about:srcdoc#part%202");
+    doc.querySelector("a")!.setAttribute("href", "https://example.org/");
+    click({ ...event, isTrusted: false });
+    click({ ...event, defaultPrevented: true });
+    expect(send).not.toHaveBeenCalled();
+    click(event);
+    expect(send).toHaveBeenCalledExactlyOnceWith("https://example.org/");
+  });
+
+  it("accepts one port from the opaque frame and opens only web URLs with user activation", () => {
+    const c = ctx();
+    const frame = document.createElement("iframe");
+    Object.defineProperties(frame, { contentWindow: { value: window }, isConnected: { value: true } });
+    const activation = { isActive: false };
+    const port = { onmessage: null, close: vi.fn() } as unknown as MessagePort;
+    const connect = (source: Window | null, origin: string) => {
+      window.dispatchEvent(new MessageEvent("message", { source, origin, data: "cz-page-links", ports: [port] }));
+    };
+    const send = (data: unknown) => port.onmessage?.(new MessageEvent("message", { data }));
+    Object.defineProperty(navigator, "userActivation", { value: activation, configurable: true });
+    try {
+      connectPageLinks(c, frame);
+      connect({} as Window, "null");
+      connect(frame.contentWindow, "https://elsewhere.test");
+      expect(port.onmessage).toBeNull();
+      connect(frame.contentWindow, "null");
+      send("https://example.org/");
+      activation.isActive = true;
+      for (const url of [null, "javascript:alert(1)", "file:///x", "data:text/html,x", "/settings", "//host"]) send(url);
+      expect(c.opts.openLink).not.toHaveBeenCalled();
+      send("https://example.org");
+      expect(c.opts.openLink).toHaveBeenCalledExactlyOnceWith("https://example.org/");
+    } finally {
+      Reflect.deleteProperty(navigator, "userActivation");
+      c.cleanups.forEach((cleanup) => cleanup());
+    }
+    expect(port.close).toHaveBeenCalledOnce();
   });
 });
 
@@ -95,7 +156,7 @@ describe("webpage attachments", () => {
     expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(frame.hasAttribute("src")).toBe(false);
     expect(frame.getAttribute("title")).toBe("report.html");
-    expect(frame.getAttribute("srcdoc")!.startsWith(`<html><head>${META}<title>`)).toBe(true);
+    expect(frame.getAttribute("srcdoc")!.startsWith(`<html><head>${META}<script>`)).toBe(true);
     expect(frame.getAttribute("srcdoc")).toContain("<body>hi</body>");
     expect(o.fetchText).toHaveBeenCalledWith(`https://files.test/${f.sha256}`);
   });

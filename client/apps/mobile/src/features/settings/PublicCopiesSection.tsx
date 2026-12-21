@@ -17,7 +17,7 @@ import { ConnectAddress } from "../sharing/ConnectAddress";
 import { ConnectSteps } from "../sharing/ConnectSteps";
 import { HOSTED_WEB_URL, useConnect } from "../sharing/useConnect";
 
-/** Settings → Public copies: the share hosts you publish to (each can be renamed), and connecting another by a code confirmed on it. */
+/** Settings → Sharing: the sources you publish copies to (each can be renamed), and connecting another by a code confirmed on it. */
 export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { title: string; hosted?: boolean; pollMs?: number }) {
   const { client } = useApp();
   const { toast } = useShell();
@@ -57,7 +57,7 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
     toast("Connected. Share now offers it");
     load();
   }, [toast, load]);
-  const { conn, start, busy: starting, error: connectError, reset } = useConnect(onConnected, pollMs);
+  const { conn, hosted: toHosted, start, busy: starting, error: connectError, failed, checkAgain, reset } = useConnect(onConnected, pollMs);
   return (
     <View>
       <SectionLabel>{title}</SectionLabel>
@@ -72,7 +72,7 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
         A public copy is frozen and lives on the host you publish it to, so your server stays private. Deleting something here never deletes
         its copy there.
       </Note>
-      <SectionLabel>Where public copies go</SectionLabel>
+      <SectionLabel sub>Publishes to</SectionLabel>
       <CellGroup testID="share-hosts">
         {hosts.map((h) => (
           <View key={h.id}>
@@ -154,7 +154,7 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
         <ConnectAddress busy={starting} error={connectError} onStart={(to) => void start(to).then((ok) => ok && setAdding(false))} />
       </Sheet>
       <Sheet visible={!!conn} title="Confirm on the source" onClose={reset} testID="connect-sheet">
-        {conn ? <ConnectSteps conn={conn} /> : null}
+        {conn ? <ConnectSteps conn={conn} hosted={toHosted} failed={failed} onCheck={checkAgain} /> : null}
         {conn && connectError ? <Note tone="error">{connectError}</Note> : null}
       </Sheet>
     </View>

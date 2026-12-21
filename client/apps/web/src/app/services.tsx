@@ -1,6 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { goneLine } from "./gone.ts";
-import { browserImageConverter, LibraryStore, type Source, type ImageConverter } from "@cadenza/app-state";
+import { browserImageConverter, LibraryStore, RecentStore, type Source, type ImageConverter } from "@cadenza/app-state";
 import {
   createClient,
   csrfFromCookies,
@@ -16,6 +16,7 @@ import { Toaster } from "@cadenza/ui-web";
 import { fileResolver, toUploadItems } from "./files.ts";
 import { apiUrl } from "./config.ts";
 import { groupByPref } from "./prefs.ts";
+import { browserRecent } from "./recent.ts";
 import { SourceRegistry } from "../features/sources/registry.ts";
 import { browserShelf, notifyNeedsYou } from "../features/sources/browser.ts";
 
@@ -39,6 +40,8 @@ export interface Services {
   sources: SourceRegistry;
   source?: Source;
   homeLibrary: LibraryStore;
+  /** What this browser opened (Recently viewed); shared by every source's screens. */
+  recent: RecentStore;
   /** On another source's screens: this server's own services (Save a copy goes there). */
   home?: Services;
 }
@@ -98,6 +101,7 @@ export function createServices(o: ServiceOptions = {}): Services {
     onNeedsYou: (name, n) => notifyNeedsYou(toaster, name, n),
   });
   library.subscribe((s) => sources.follow(s.filters, s.groupBy));
+  const recent = browserRecent();
   return {
     client,
     sync,
@@ -113,6 +117,7 @@ export function createServices(o: ServiceOptions = {}): Services {
     unauthorized,
     sources,
     homeLibrary: library,
+    recent,
   };
 }
 

@@ -135,6 +135,14 @@ export class SourcesLibraryStore {
     }
   }
 
+  /** Opening an artifact read it: its row loses the new mark now, without waiting for the next reload. */
+  markSeen(id: string, artifactId: string): void {
+    const had = this.loaded.get(id);
+    if (!had?.items.some((i) => i.id === artifactId && i.unread)) return;
+    this.loaded.set(id, { ...had, items: had.items.map((i) => (i.id === artifactId && i.unread ? { ...i, unread: false } : i)) });
+    this.publish();
+  }
+
   private setStarred(id: string, artifactId: string, on: boolean): void {
     const had = this.loaded.get(id);
     if (!had) return;

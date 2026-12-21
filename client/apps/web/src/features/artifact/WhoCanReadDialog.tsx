@@ -9,7 +9,7 @@ import { Radio } from "./ui/Radio.tsx";
 const RULES: { rule: Rule; label: (level: number) => string; sub: string }[] = [
   {
     rule: "follow",
-    label: (l) => `Follow the level: ${LEVEL_NAMES[l] ?? "Same machine"}`,
+    label: (l) => `Follow the level: ${LEVEL_NAMES[l] ?? "Same computer"}`,
     sub: "Default. Changes when you change Settings → Access",
   },
   { rule: "owner", label: () => "Only you", sub: "No agent reads it unless you allow it below" },
@@ -43,7 +43,7 @@ export function WhoCanReadDialog({
   return (
     <Dialog title="Who can read this" onClose={onClose}>
       <p className="cz-hint">
-        Agents see what exists. Without asking they read: <b>{LEVEL_NAMES[level] ?? "Same machine"}</b> (Settings → Access). Anything else
+        Agents see what exists. Without asking they read: <b>{LEVEL_NAMES[level] ?? "Same computer"}</b> (Settings → Access). Anything else
         needs your OK.
       </p>
       <div className="cz-radios" role="radiogroup" aria-label="Who can read this">

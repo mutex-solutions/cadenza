@@ -43,6 +43,10 @@ func TestDeviceApprovedFromTheConsole(t *testing.T) {
 		t.Fatalf("mode %q", v.Mode)
 	}
 	phone.call(t, "POST", "/api/v1/auth/setup", spec.SetupInput{Password: "correct horse battery"}, nil)
+	var none bytes.Buffer
+	if err := runDevice(cfg, []string{"list"}, &none); err != nil || !strings.Contains(none.String(), "No phone or browser is waiting") {
+		t.Fatalf("empty list: %q, %v", none.String(), err)
+	}
 	var req spec.DeviceRequestOutput
 	phone.call(t, "POST", "/api/v1/trusted-devices/requests", spec.DeviceRequestInput{Name: "Pixel 9"}, &req)
 

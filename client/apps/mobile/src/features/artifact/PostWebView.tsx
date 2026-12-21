@@ -122,6 +122,7 @@ export function PostWebView(props: Props) {
 
   function onShouldStart(req: ShouldStartLoadRequest): boolean {
     if (isHostLoad(req.url, props.serverUrl)) return true;
+    if (!req.isTopFrame && req.url.startsWith("about:srcdoc#")) return true;
     // Every other navigation is a link: never load it inside the viewer.
     if (/^https?:\/\//i.test(req.url) && req.isTopFrame) void Linking.openURL(req.url);
     return false;

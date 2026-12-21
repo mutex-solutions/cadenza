@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { PushConfig } from "@cadenza/app-transport/api";
-import { DEFAULT_NOTIFICATION_SETTINGS as D, KIND_SWITCHES, quietLine, settingsToast, withQuietHours } from "./preferences.ts";
+import {
+  DEFAULT_NOTIFICATION_SETTINGS as D,
+  KIND_SWITCHES,
+  quietLine,
+  quietTimeError,
+  settingsToast,
+  withQuietHours,
+} from "./preferences.ts";
 import { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl } from "./relay.ts";
 
 describe("notification settings", () => {
@@ -8,6 +15,11 @@ describe("notification settings", () => {
     expect(KIND_SWITCHES.every((k) => D[k.key])).toBe(true);
     expect(D.private_titles).toBe(true);
     expect(quietLine(D)).toBe("Off");
+  });
+
+  it("allows overnight quiet hours but not invalid or identical times", () => {
+    expect(quietTimeError("22:00", "07:00")).toBe("");
+    for (const invalid of ["", "24:00", "01:60", "10:00"]) expect(quietTimeError(invalid, "10:00")).not.toBe("");
   });
 
   it("turn quiet hours on in this device's time zone and say so", () => {

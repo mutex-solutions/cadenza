@@ -1,7 +1,7 @@
 -- A device code names one request while it can still be approved or
 -- collected, so typing it can never reach someone else's device. Older
 -- duplicates (the newest of them won before) are cancelled first.
--- Keep in step with schema/postgres/0028_device_code_unique.sql.
+-- Keep in step with schema/sqlite/0029_device_code_unique.sql.
 UPDATE device_requests SET status = 'cancelled'
 WHERE status IN ('pending', 'approved') AND EXISTS (
   SELECT 1 FROM device_requests newer

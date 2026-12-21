@@ -16,11 +16,20 @@ arch=$(uname -m)
 case "$arch" in x86_64|amd64) arch=amd64 ;; *) arch=arm64 ;; esac
 
 # The fake release: archives holding stand-in binaries, and their checksums.
-# The stand-in cadenza CLI records how it was run and fails login when
-# FAKE_LOGIN=fail.
+# The stand-in server's address command reports how it was called, and fails
+# while $t/address-fails exists. The stand-in cadenza CLI records how it was
+# run and fails login when FAKE_LOGIN=fail.
 rel="$t/release"
 mkdir -p "$rel/pkg" "$t/fakebin"
-printf '#!/bin/sh\necho cadenza-server test\n' >"$rel/pkg/cadenza-server"
+cat >"$rel/pkg/cadenza-server" <<EOF
+#!/bin/sh
+if [ "\$1" = address ]; then
+  [ -e "$t/address-fails" ] && exit 1
+  echo "fake address \$* data=\$CADENZA_DATA_DIR"
+  exit 0
+fi
+echo cadenza-server test
+EOF
 cat >"$rel/pkg/cadenza" <<EOF
 #!/bin/sh
 echo "\$*" >>"$t/cadenza.log"
@@ -57,6 +66,9 @@ lacks "$envf" "CADENZA_DATABASE="
 lacks "$envf" "CADENZA_S3_BUCKET="
 lacks "$envf" "CADENZA_ADDR="
 [ "$(stat -c %a "$envf")" = 600 ] || fail "env file is not private"
+# Without a service it still shows the addresses, with the server's settings and no wait.
+has "$t/out" "fake address address --wait 0 data=$home/.local/share/cadenza-server"
+has "$t/out" "cadenza-server address"
 
 # 2. Postgres + S3, keys from the environment; the old file is kept as .bak.
 S3_KEYS=1 run --yes --no-service --db postgres --postgres-url 'postgres://u:p@db:5432/c?sslmode=disable&x=1' \
@@ -96,7 +108,12 @@ unit="$home/.config/systemd/user/cadenza-server.service"
 has "$unit" "EnvironmentFile=$envf"
 has "$unit" "ExecStart=\"$t/bin/cadenza-server\" serve"
 has "$t/systemctl.log" "--user restart cadenza-server.service"
+has "$t/out" "fake address address --wait 15"
+# An address command that fails still leaves the localhost link.
+touch "$t/address-fails"
+run --yes --service --no-cli || { cat "$t/out"; fail "service reinstall"; }
 has "$t/out" "http://localhost:24411"
+rm "$t/address-fails"
 [ ! -e "$t/bin/cadenza" ] || fail "--no-cli installed the CLI"
 [ ! -e "$t/cadenza.log" ] || fail "--no-cli ran the CLI"
 

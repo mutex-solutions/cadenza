@@ -100,6 +100,8 @@ describe("PostWebView", () => {
     await frames();
     const should = screen.getByTestId("webview").props.onShouldStartLoadWithRequest as (r: object) => boolean;
     expect(should({ url: "about:blank", isTopFrame: true })).toBe(true);
+    expect(should({ url: "about:srcdoc#section", isTopFrame: false })).toBe(true);
+    expect(should({ url: "about:srcdoc#section", isTopFrame: true })).toBe(false);
     expect(should({ url: "https://cadenza.test/", isTopFrame: true })).toBe(true);
     expect(should({ url: "https://evil.test/", isTopFrame: true })).toBe(false);
     expect(open).toHaveBeenCalledWith("https://evil.test/");

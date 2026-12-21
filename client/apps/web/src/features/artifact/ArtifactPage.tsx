@@ -20,6 +20,7 @@ import { artifactPath, editPath } from "./paths.ts";
 import { RequestCards } from "./RequestCards.tsx";
 import { useArtifactAccess } from "./useArtifactAccess.ts";
 import { useArtifactView } from "./useArtifactView.ts";
+import { useRememberOpened } from "./useRememberOpened.ts";
 import "./artifact.css";
 
 const MENU_KEY_IDS: Record<string, KeyId> = {
@@ -34,6 +35,31 @@ const MENU_KEY_IDS: Record<string, KeyId> = {
   u: "unpublish",
   d: "delete",
 };
+
+function menuKeys(
+  menu: ReturnType<typeof artifactMenu>,
+  reviewOpen: boolean,
+  nothingToShare: boolean,
+  show: (text: string) => void,
+): KeyHandlers {
+  const handlers: KeyHandlers = {};
+  for (const m of menu) {
+    if (!m.hint || (reviewOpen && m.hint === "c")) continue;
+    const id = MENU_KEY_IDS[m.hint];
+    if (!id) continue;
+    const select = m.onSelect;
+    handlers[id] = (e) => {
+      if (!inReadingPane(e.target)) return false;
+      select();
+    };
+  }
+  if (nothingToShare)
+    handlers.share = (e) => {
+      if (!inReadingPane(e.target)) return false;
+      show("Nothing to share yet");
+    };
+  return handlers;
+}
 
 const DIALOG_FOR_ACTION: Record<ArtifactAction, DialogName> = {
   share: "share",
@@ -57,6 +83,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const { view, error, refresh } = useArtifactView(id);
   const listed = useSyncExternalStore(library.subscribe, library.getState).items.find((it) => it.id === id);
   const access = useArtifactAccess(id);
+  useRememberOpened(id, view?.thread.title);
   const show = useCallback((text: string, undo?: () => void) => toaster.show(text, undo), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [pickedRound, setRound] = useState<number | null>(null);
@@ -162,17 +189,7 @@ export default function ArtifactPage({ id }: { id: string }) {
 
   // An open review takes c for Ask for changes; the menu keeps the rest.
   const reviewOpen = !!view?.questions.some((q) => q.review && q.status === "open");
-  const handlers: KeyHandlers = {};
-  for (const m of menu) {
-    if (!m.hint || (reviewOpen && m.hint === "c")) continue;
-    const id = MENU_KEY_IDS[m.hint];
-    if (!id) continue;
-    const select = m.onSelect;
-    handlers[id] = (e) => {
-      if (!inReadingPane(e.target)) return false;
-      select();
-    };
-  }
+  const handlers = menuKeys(menu, reviewOpen, nothingToShare, show);
   const rename = menu.find((m) => m.hint === "r")?.onSelect;
   // r goes to the card where the agent asks; with none, it stays the menu's key (Rename).
   handlers.request = (e) => {

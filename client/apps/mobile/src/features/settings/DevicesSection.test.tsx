@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { SafeArea } from "../../test/safeArea";
 import { fakeClient, InSource } from "../../test/source";
 import { DevicesSection } from "./DevicesSection";
@@ -10,14 +10,19 @@ function renderSection(client: ReturnType<typeof fakeClient>["client"], trustedD
   return render(
     <SafeArea>
       <InSource client={client} trustedDeviceId={trustedDeviceId}>
-        <DevicesSection title="Devices" />
+        <DevicesSection />
       </InSource>
     </SafeArea>,
   );
 }
 const answers = (mode: string) => ({
   version: { mode },
-  "trusted-devices": { devices: [{ id: "d1", name: "Galaxy Z Fold 8", created_at: NOW - 2 * 86_400_000, last_seen_at: 0 }] },
+  "trusted-devices": {
+    devices: [
+      { id: "d1", name: "Galaxy Z Fold 8", kind: "phone", created_at: NOW - 2 * 86_400_000, last_seen_at: 0 },
+      { id: "d3", name: "Firefox on laptop", kind: "browser", created_at: NOW - 3 * 86_400_000, last_seen_at: 0 },
+    ],
+  },
   "trusted-device-requests": {
     requests: [
       {
@@ -40,6 +45,14 @@ const answers = (mode: string) => ({
 });
 
 describe("DevicesSection", () => {
+  it("groups approved clients under Phones and Browsers", async () => {
+    const { client } = fakeClient(answers("local"));
+    await renderSection(client);
+    expect(within(await screen.findByTestId("clients-phones")).getByText("Galaxy Z Fold 8")).toBeTruthy();
+    expect(within(screen.getByTestId("clients-browsers")).getByText("Firefox on laptop")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Phones" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Browsers" })).toBeTruthy();
+  });
   it("lists approved devices and the ones waiting, and approves by the shown code", async () => {
     const { client, call } = fakeClient(answers("local"));
     await renderSection(client);

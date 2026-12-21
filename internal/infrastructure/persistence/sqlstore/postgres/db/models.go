@@ -163,8 +163,8 @@ type DeviceRequest struct {
 	DeviceID    string
 	CreatedAt   int64
 	ExpiresAt   int64
-	InstallHash string
 	Kind        string
+	InstallHash string
 	Location    string
 	ApprovedBy  string
 }
@@ -658,6 +658,7 @@ type TrustedDevice struct {
 	CreatedAt   int64
 	LastSeenAt  int64
 	RemovedAt   sql.NullInt64
+	Kind        string
 	InstallHash string
 }
 

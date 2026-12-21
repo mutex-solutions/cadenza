@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // handleLinks adds the routes that make links work everywhere:
@@ -15,6 +16,29 @@ func (s *Server) handleLinks(mux *http.ServeMux) {
 	})
 	mux.Handle("GET /.well-known/assetlinks.json", wellKnown(s.cfg.Apps.AssetLinks()))
 	mux.Handle("GET /.well-known/apple-app-site-association", wellKnown(s.cfg.Apps.AppleAppSiteAssociation()))
+	mux.Handle("GET /.well-known/security.txt", securityTxt(s.cfg.Hosted.SecurityContact, s.cfg.PublicURL))
+}
+
+// securityTxt serves RFC 9116's security.txt, or 404 without a contact. Its
+// expiry moves with the clock: the contact is the operator's setting, so
+// the file is current for as long as the server runs.
+func securityTxt(contact, publicURL string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if contact == "" {
+			http.NotFound(w, r)
+			return
+		}
+		expires := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 180)
+		body := "Contact: " + contact + "\n" +
+			"Expires: " + expires.Format(time.RFC3339) + "\n" +
+			"Preferred-Languages: en\n"
+		if publicURL != "" {
+			body += "Canonical: " + strings.TrimRight(publicURL, "/") + "/.well-known/security.txt\n"
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		_, _ = w.Write([]byte(body))
+	})
 }
 
 // wellKnown serves a fixed JSON file, or 404 when it isn't configured.

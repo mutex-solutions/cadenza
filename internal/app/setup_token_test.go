@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -105,5 +107,25 @@ func TestConfigSignup(t *testing.T) {
 	noMail := map[string]string{"CADENZA_DATA_DIR": t.TempDir(), "CADENZA_SIGNUP": "open"}
 	if _, err := LoadConfig(env(noMail)); err == nil || !strings.Contains(err.Error(), "CADENZA_SMTP_URL") {
 		t.Fatalf("open sign-up without email: %v", err)
+	}
+}
+
+// A serving server saves its setup token for cadenza-server address; New
+// alone (the server's other commands) saves nothing.
+func TestServingServerSavesItsSetupToken(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := startLog(t, map[string]string{"CADENZA_DATA_DIR": dir})
+	if ReadSetupToken(dir) != "" {
+		t.Fatal("New saved a token")
+	}
+	s.saveSetupToken()
+	if got := ReadSetupToken(dir); got == "" || got != s.setupToken {
+		t.Fatalf("saved %q, serving %q", got, s.setupToken)
+	}
+	if err := os.WriteFile(filepath.Join(dir, SetupTokenFile), []byte("not a token"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ReadSetupToken(dir) != "" {
+		t.Fatal("read a file that holds no setup token")
 	}
 }

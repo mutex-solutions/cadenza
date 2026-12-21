@@ -44,20 +44,8 @@ func (s *Service) Import(ctx context.Context, owner, expected kernel.OwnerID, ra
 	if s.d.Archive == nil || s.d.Blobs == nil || s.d.Sweeper == nil {
 		return ImportOutput{}, kernel.Unavailable("import is not available on this server")
 	}
-	tables, blobs, err := readExport(ra, size)
+	tables, blobs, err := s.checkExport(ctx, owner, ra, size)
 	if err != nil {
-		return ImportOutput{}, err
-	}
-	tables = keepFilesWithBytes(tables, blobs)
-	blobs, err = sizeFromBytes(tables, blobs)
-	if err != nil {
-		return ImportOutput{}, err
-	}
-	if err := CheckRefs(tables); err != nil {
-		return ImportOutput{}, err
-	}
-	s.renderImported(tables)
-	if err := s.checkImportQuota(ctx, owner, tables); err != nil {
 		return ImportOutput{}, err
 	}
 	// Hold the dropper's file locks until the rows are committed (or the
@@ -76,19 +64,49 @@ func (s *Service) Import(ctx context.Context, owner, expected kernel.OwnerID, ra
 	return ImportOutput{Artifacts: len(rowsOf(tables, "threads")), Files: len(rowsOf(tables, "files"))}, nil
 }
 
+// checkExport reads, checks and renders an export within importCheckTime:
+// its directory and declared sizes first, then the account's storage, and
+// only then its rows.
+func (s *Service) checkExport(ctx context.Context, owner kernel.OwnerID, ra io.ReaderAt, size int64) ([]Table, map[string]*zip.File, error) {
+	ctx, cancel := s.checking(ctx)
+	defer cancel()
+	zr, fileBytes, err := openExport(ra, size)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.AllowBytes(ctx, owner, fileBytes); err != nil {
+		return nil, nil, err
+	}
+	tables, blobs, err := readExport(ctx, zr)
+	if err != nil {
+		return nil, nil, err
+	}
+	tables = keepFilesWithBytes(tables, blobs)
+	blobs, err = sizeFromBytes(tables, blobs)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := CheckRefs(tables); err != nil {
+		return nil, nil, err
+	}
+	if err := s.renderImported(ctx, tables); err != nil {
+		return nil, nil, err
+	}
+	if err := s.checkImportQuota(ctx, owner, tables); err != nil {
+		return nil, nil, err
+	}
+	return tables, blobs, nil
+}
+
 // readExport reads an export's tables and file entries, refusing one whose
 // manifest counts differ from what it holds or whose settings a settings
 // change would refuse.
-func readExport(ra io.ReaderAt, size int64) ([]Table, map[string]*zip.File, error) {
-	zr, err := zip.NewReader(ra, size)
-	if err != nil {
-		return nil, nil, kernel.Invalid("this is not a Cadenza export (not a ZIP file)")
-	}
+func readExport(ctx context.Context, zr *zip.Reader) ([]Table, map[string]*zip.File, error) {
 	man, err := readManifest(zr)
 	if err != nil {
 		return nil, nil, err
 	}
-	tables, err := readTables(zr)
+	tables, err := readTables(ctx, zr)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -129,7 +147,7 @@ func readManifest(zr *zip.Reader) (Manifest, error) {
 // readTables reads every tables/<name>.jsonl. A name may appear only once:
 // a second files table could name a file whose bytes and quota were never
 // checked.
-func readTables(zr *zip.Reader) ([]Table, error) {
+func readTables(ctx context.Context, zr *zip.Reader) ([]Table, error) {
 	var out []Table
 	seen := map[string]bool{}
 	left := &budget{bytes: maxTableBytes, rows: maxRows, fields: maxFields}
@@ -144,7 +162,7 @@ func readTables(zr *zip.Reader) ([]Table, error) {
 				WithFix("export it again from the server it came from")
 		}
 		seen[name] = true
-		rows, err := readRows(f, left)
+		rows, err := readRows(ctx, f, left)
 		if err != nil {
 			return nil, err
 		}
@@ -155,7 +173,7 @@ func readTables(zr *zip.Reader) ([]Table, error) {
 
 // readRows reads one table, spending left as it goes: each line's bytes,
 // each row, and the values a line holds, counted before it is decoded.
-func readRows(f *zip.File, left *budget) ([]Row, error) {
+func readRows(ctx context.Context, f *zip.File, left *budget) ([]Row, error) {
 	rc, err := f.Open()
 	if err != nil {
 		return nil, kernel.Invalid("the export is damaged: %s", f.Name)
@@ -165,6 +183,9 @@ func readRows(f *zip.File, left *budget) ([]Row, error) {
 	sc.Buffer(make([]byte, 64<<10), maxRowBytes)
 	var rows []Row
 	for sc.Scan() {
+		if ctx.Err() != nil {
+			return nil, stopped(ctx)
+		}
 		line := sc.Bytes()
 		left.bytes -= int64(len(line)) + 1
 		left.rows--

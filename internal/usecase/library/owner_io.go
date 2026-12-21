@@ -17,13 +17,14 @@ type ThreadView struct {
 
 // PostView is one post as the owner sees it.
 type PostView struct {
-	ID          string           `json:"id"`
-	Seq         int              `json:"seq"`
-	Title       string           `json:"title"`
-	Summary     string           `json:"summary,omitempty"` // the Markdown source: a canvas body, for editing
-	SummaryHTML string           `json:"summary_html,omitempty"`
-	Attachments []AttachmentView `json:"attachments"`
-	CreatedAt   int64            `json:"created_at"`
+	QuestionOnly bool             `json:"question_only,omitempty"`
+	ID           string           `json:"id"`
+	Seq          int              `json:"seq"`
+	Title        string           `json:"title"`
+	Summary      string           `json:"summary,omitempty"` // the Markdown source: a canvas body, for editing
+	SummaryHTML  string           `json:"summary_html,omitempty"`
+	Attachments  []AttachmentView `json:"attachments"`
+	CreatedAt    int64            `json:"created_at"`
 }
 
 // AttachmentView is a stored attachment. For templates, Data is the filled

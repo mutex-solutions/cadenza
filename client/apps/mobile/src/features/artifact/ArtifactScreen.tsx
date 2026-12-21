@@ -19,6 +19,7 @@ import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
 import { RoundTabs } from "./RoundTabs";
 import { useArtifactRequests } from "./useArtifactRequests";
 import { useMarkRead } from "./useMarkRead";
+import { useRememberOpened } from "./useRememberOpened";
 
 /**
  * One artifact: its header, round tabs, the agent's request cards, then the chosen round in the locked-down viewer.
@@ -45,6 +46,7 @@ export function ArtifactScreen(props: {
   const lib = useLibrary();
   const row = useMemo(() => lib.libs.flatMap((l) => l.items).find((x) => x.id === props.id) as RowItem | undefined, [lib.libs, props.id]);
   useMarkRead(props.id, view);
+  useRememberOpened(props.id, view?.thread.title, row);
 
   useEffect(() => {
     sync.openThread(props.id).catch((err: unknown) => setError(errorText(err)));

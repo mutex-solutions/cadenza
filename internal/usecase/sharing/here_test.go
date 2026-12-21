@@ -4,8 +4,58 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
+
+func TestLocalRefusesExistingSelfHost(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	_, agent := e.Session(t, e.Machine(t, "vm"), "s1")
+	f := fixture{Env: e, ana: owner, agent: agent, file: e.UploadAs(t, agent, "a.png", "image/png", []byte("pixels"))}
+	id := f.publish(t, "")
+	h, err := e.Sharing.PublishHere(ctx, owner)
+	must(t, err)
+	in := sharing.PublishInput{HostID: h.ID}
+	c, err := e.Sharing.Publish(ctx, owner, id, in)
+	must(t, err)
+	_, slug, _ := strings.Cut(c.Link, "/p/")
+	_, err = e.Accounts.SetMode(ctx, owner, account.ModeLocal)
+	must(t, err)
+	if _, err = e.Sharing.PublicCopy(ctx, slug); !kernel.Is(err, kernel.KindNotFound) {
+		t.Errorf("old link: %v", err)
+	}
+	if _, err = e.Sharing.Publish(ctx, owner, f.publish(t, ""), in); err == nil {
+		t.Error("published locally")
+	}
+	f.publish(t, id)
+	if _, err = e.Sharing.UpdateCopy(ctx, owner, c.ID); err == nil {
+		t.Error("updated locally")
+	}
+	must(t, e.Sharing.RemoveCopy(ctx, owner, c.ID))
+}
+
+func TestReportTargetsFollowLiveLinks(t *testing.T) {
+	f := setup(t)
+	h, err := f.Sharing.PublishHere(ctx, f.ana)
+	must(t, err)
+	sent, err := f.Sharing.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID})
+	must(t, err)
+	public := strings.TrimPrefix(sent.Link, f.BaseURL)
+	person := strings.TrimPrefix(f.send(t, "@bao").Link, f.BaseURL)
+	for _, path := range []string{public, person} {
+		must(t, f.Sharing.CheckReportTarget(ctx, path))
+		must(t, f.Sharing.CheckReportTarget(ctx, path+"/files/"+f.file.SHA256))
+	}
+	must(t, f.Sharing.RemoveCopy(ctx, f.ana, sent.ID))
+	for _, path := range []string{public, person + "/files/missing", "/p/" + strings.TrimPrefix(person, "/s/"), person + "/other/" + f.file.SHA256} {
+		if err := f.Sharing.CheckReportTarget(ctx, path); !kernel.Is(err, kernel.KindNotFound) {
+			t.Errorf("report target %q: %v", path, err)
+		}
+	}
+}
 
 // A Public server's own person publishes a public link on it, updates the
 // copy and removes it, with no network between: the server is its own host.
@@ -13,7 +63,7 @@ func TestPublishHereMakesAPublicLinkOnThisServer(t *testing.T) {
 	f := setup(t)
 	h, err := f.Sharing.PublishHere(ctx, f.ana)
 	must(t, err)
-	if h.Name != "cadenza.test" {
+	if !h.Here || h.Name != "cadenza.test" {
 		t.Fatalf("host %q, want it named after this server's address", h.Name)
 	}
 	c, err := f.Sharing.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID})

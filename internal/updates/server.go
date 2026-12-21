@@ -1,7 +1,9 @@
 package updates
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -134,7 +136,26 @@ func (s *Server) choose(r *http.Request, req request, p Pointer) (responsePart, 
 	if err := readJSON(r.Context(), s.store, updateKey(req.runtime, req.platform, p.UpdateID), &doc); err != nil {
 		return responsePart{}, err
 	}
+	if err := checkPlatform(doc, req.platform); err != nil {
+		return responsePart{}, err
+	}
 	return responsePart{name: "manifest", doc: doc}, nil
+}
+
+// checkPlatform refuses a manifest whose signed body names another
+// platform, or none: one placed under the wrong platform in the bucket
+// would otherwise pass the app's signature check.
+func checkPlatform(doc Signed, platform string) error {
+	var m struct {
+		Metadata map[string]string `json:"metadata"`
+	}
+	if err := json.Unmarshal([]byte(doc.Body), &m); err != nil {
+		return fmt.Errorf("the stored manifest cannot be read: %w", err)
+	}
+	if got := m.Metadata[MetadataPlatform]; got != platform {
+		return fmt.Errorf("the stored manifest is for platform %q, not %q", got, platform)
+	}
+	return nil
 }
 
 func setProtocolHeaders(w http.ResponseWriter) {

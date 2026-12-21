@@ -1,6 +1,6 @@
 /** Settings → People: your handle, who can send to you, always-accept and blocked lists. */
 import { useCallback, useEffect, useState } from "react";
-import { personLabel } from "@cadenza/app-state";
+import { personLabel, validHandle } from "@cadenza/app-state";
 import type { PeopleSettings, Person } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -17,6 +17,8 @@ export function PeopleSection() {
   const [people, setPeople] = useState<PeopleSettings | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [handle, setHandle] = useState("");
+  const [invalid, setInvalid] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [open, setOpen] = useState<Person | null>(null);
   const load = useCallback(() => {
     setLoadError(null);
@@ -31,6 +33,7 @@ export function PeopleSection() {
   useEffect(load, [load]);
   const save = useAction(async (body: { handle?: string; who_can_send?: string }) => {
     setPeople(await client.call("people-set", { body }));
+    if (body.handle) setSaved(true);
   });
   const change = useAction(async (f: () => Promise<unknown>) => {
     await f();
@@ -55,13 +58,30 @@ export function PeopleSection() {
         <li className="set-cell set-request">
           <label className="set-tx" htmlFor="people-handle">
             Your handle<small>People send to you as @{people.handle || "handle"}.</small>
+            {invalid && (
+              <small role="alert">Use 2–32 lowercase letters, digits, dots, dashes or underscores. Start with a letter or digit.</small>
+            )}
+            {saved && <small role="status">Handle saved</small>}
           </label>
           <input
             id="people-handle"
             className="field set-inline"
             value={handle}
-            onChange={(e) => setHandle(e.target.value)}
-            onBlur={() => handle !== people.handle && void save.run({ handle })}
+            disabled={save.busy}
+            aria-invalid={invalid}
+            onChange={(e) => {
+              setHandle(e.target.value);
+              setInvalid(false);
+              setSaved(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
+            }}
+            onBlur={() => {
+              if (handle === people.handle) return;
+              if (!validHandle(handle)) setInvalid(true);
+              else void save.run({ handle });
+            }}
           />
         </li>
         <li className="set-cell set-request">

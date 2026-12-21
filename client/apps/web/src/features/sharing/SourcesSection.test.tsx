@@ -6,6 +6,12 @@ import { host } from "./fixtures.ts";
 import { SourcesSection } from "./SourcesSection.tsx";
 
 describe("SourcesSection", () => {
+  it("does not offer incoming publishing in Local mode", async () => {
+    const { services, f } = makeServices({ "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }) });
+    renderWith(<SourcesSection publicMode={false} />, services);
+    expect(await screen.findByRole("button", { name: /Connect Cadenza Hosted/ })).toBeTruthy();
+    expect(f.of("GET", "/api/v1/host-keys")).toHaveLength(0);
+  });
   it("lists the share hosts and offers to connect Cadenza Hosted by code", async () => {
     const { services } = makeServices({
       "GET /api/v1/share-hosts": () => ({ body: { hosts: [host()] } }),

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/webauthn"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -99,4 +100,27 @@ func TestSetupNeedsTheTokenFromElsewhere(t *testing.T) {
 	}
 	e.Access.EndSetup()
 	wantKind(t, e.Access.CheckSetup(token, false), kernel.KindForbidden)
+}
+
+// A Local server offers the passkey only once its owner has one; a Public
+// server offers it to everyone, since any account may have one.
+func TestLocalMethodsOfferAPasskeyOnlyWhenTheOwnerHasOne(t *testing.T) {
+	e := newSigninEnv(t)
+	pk, err := webauthn.New(webauthn.Config{RPID: "cadenza.test", RPName: "Cadenza", Origins: []string{origin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, Passkeys: pk, Local: func() bool { return true }})
+	here := browser()
+	here.Loopback = true
+	if m, err := local.Methods(ctx, here); err != nil || m.Passkey {
+		t.Fatalf("no passkey yet: %+v, %v", m, err)
+	}
+	if m, err := e.sg.Methods(ctx, browser()); err != nil || !m.Passkey {
+		t.Fatalf("Public mode: %+v, %v", m, err)
+	}
+	e.addPasskey(t)
+	if m, err := local.Methods(ctx, here); err != nil || !m.Passkey {
+		t.Fatalf("with a passkey: %+v, %v", m, err)
+	}
 }

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { validEmail } from "@cadenza/app-state";
 import type { InviteOutput } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Select, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -11,7 +12,7 @@ export function InviteForm({ onSent, owner = false }: { onSent: (invite: InviteO
   const { client } = useServices();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("member");
-  const [missing, setMissing] = useState(false);
+  const [invalid, setInvalid] = useState(false);
   const invite = useAction(async () => {
     const out = await client.call("invite-create", { body: { email, role } });
     setEmail("");
@@ -19,11 +20,11 @@ export function InviteForm({ onSent, owner = false }: { onSent: (invite: InviteO
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) {
-      setMissing(true);
+    if (!validEmail(email)) {
+      setInvalid(true);
       return;
     }
-    setMissing(false);
+    setInvalid(false);
     void invite.run();
   };
   return (
@@ -45,9 +46,9 @@ export function InviteForm({ onSent, owner = false }: { onSent: (invite: InviteO
           Invite
         </Button>
       </div>
-      {missing && (
+      {invalid && (
         <p className="error" role="alert">
-          Enter the email address to invite.
+          Enter a valid email address to invite.
         </p>
       )}
       <ErrorText error={invite.error} />

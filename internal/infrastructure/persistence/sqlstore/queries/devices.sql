@@ -1,6 +1,7 @@
 -- name: CreateTrustedDevice :exec
-INSERT INTO trusted_devices (id, owner_id, name, created_at, last_seen_at, removed_at, install_hash)
-VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(name), sqlc.arg(created_at), sqlc.arg(last_seen_at), NULL, sqlc.arg(install_hash));
+INSERT INTO trusted_devices (id, owner_id, name, kind, created_at, last_seen_at, removed_at, install_hash)
+VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(name), sqlc.arg(kind), sqlc.arg(created_at), sqlc.arg(last_seen_at), NULL,
+  sqlc.arg(install_hash));
 
 -- name: GetTrustedDevice :one
 SELECT * FROM trusted_devices WHERE id = sqlc.arg(id);

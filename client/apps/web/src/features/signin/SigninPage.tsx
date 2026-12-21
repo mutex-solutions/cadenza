@@ -3,6 +3,7 @@ import { appRequest, signinButtons } from "@cadenza/app-state";
 import type { Output } from "@cadenza/app-transport";
 import type { SigninMethods } from "@cadenza/app-transport/api";
 import { AuthPage, Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
+import { passkeyUsedPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 import { ConnectBrowser } from "./ConnectBrowser.tsx";
 import { AppConsent } from "./AppConsent.tsx";
@@ -11,16 +12,23 @@ import { CodeForm } from "./CodeForm.tsx";
 import { PasswordForm } from "./PasswordForm.tsx";
 import { rememberReturn, safeReturn } from "./returnPath.ts";
 import { getPasskey } from "./webauthn.ts";
+import { onServerComputer } from "./where.ts";
 
 export interface SigninProps {
   /** Called once signed in (and no app was waiting for the sign-in). */
   onDone: () => void;
   /** Where the browser goes next (SSO, an app); tests pass a fake. */
   go?: (url: string) => void;
+  /** Whether this page is open on the server's own computer; tests set it. */
+  here?: boolean;
 }
 
-/** The sign-in page: passkey first, then company SSO, then the emailed code. */
-export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninProps) {
+/**
+ * The sign-in page leads with what can work for this person: on a Local server from another computer, connecting
+ * this browser by code; on a Public server, the emailed code, unless this browser used a passkey before; else the
+ * passkey, which a Local server offers only once its owner has one.
+ */
+export function SigninPage({ onDone, go = (u) => location.assign(u), here = onServerComputer() }: SigninProps) {
   const { client } = useServices();
   const [methods, setMethods] = useState<SigninMethods | null>(null);
   const [say, setSay] = useState("");
@@ -30,8 +38,10 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
   // owner: the email form asks for the terms then, when the server has any.
   const [claimTerms, setClaimTerms] = useState<Output<"version">["legal"]>();
   const [openSignup, setOpenSignup] = useState(false);
-  // null until the server says its mode, so a Local mode server never flashes the other mode's option.
-  const [local, setLocal] = useState<boolean | null>(null);
+  const [local, setLocal] = useState(false);
+  const passkeyUsed = passkeyUsedPref.use();
+  // Whether the server said its mode yet, so a Local server never flashes the Public option.
+  const [modeKnown, setModeKnown] = useState(false);
   const callbackError = new URLSearchParams(location.search).get("error");
   const returnTo = safeReturn(location.search);
   useEffect(() => {
@@ -40,12 +50,14 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
       (v) => {
         const open = v.signup === "open";
         setLocal(v.mode === "local");
+        setModeKnown(true);
         setOpenSignup(open);
         // A new account accepts the terms: the unclaimed owner, or anyone when sign-up is open.
         setClaimTerms((v.owner_unclaimed || open) && v.legal?.terms_version ? v.legal : undefined);
       },
       () => {
         setLocal(false);
+        setModeKnown(true);
         setClaimTerms(undefined);
       },
     );
@@ -70,6 +82,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
     const start = await client.call("passkey-login-start");
     const response = await getPasskey(start.options);
     await client.call("passkey-login-finish", { body: { ceremony_id: start.ceremony_id, response } });
+    passkeyUsedPref.set(true);
     finish();
   });
   const sso = useAction(async () => {
@@ -81,10 +94,29 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
 
   const offered = methods ? signinButtons(methods) : null;
   // Passkeys need a secure page (https or this computer); a browser elsewhere on the network can't use them.
-  const insecure =
-    window.isSecureContext === false && location.protocol === "http:" && !["localhost", "127.0.0.1"].includes(location.hostname);
+  const insecure = window.isSecureContext === false && location.protocol === "http:" && !here;
   const b = offered && insecure ? { ...offered, passkey: false } : offered;
   if (consenting) return <AppConsent go={go} onCancel={onDone} />;
+  const none = !!b && !b.passkey && !b.sso && !b.email && !b.password;
+  // A Local server signs in only its own computer with the password; elsewhere this browser connects by code.
+  const connectFirst = !!b && local && !here;
+  const connect = !!b && (connectFirst || none || (local && !b.passkey && !b.password));
+  const emailFirst = !!b?.email && !local && !b.sso && !passkeyUsed;
+  const pairing = new URLSearchParams(location.search).has("pair") || !!returnTo?.includes("pair=");
+  const passkeyButton = b?.passkey && (
+    <Button
+      variant={emailFirst || connectFirst ? undefined : "pri"}
+      block
+      icon={<Icon name="passkey" size={18} />}
+      busy={passkey.busy}
+      onClick={() => void passkey.run()}
+    >
+      Continue with a passkey
+    </Button>
+  );
+  const emailForm = b?.email && (
+    <EmailForm returnTo={returnTo} legal={claimTerms} primary={emailFirst || (!connectFirst && !b.passkey && !b.sso)} onDone={finish} />
+  );
   const others = b && (b.passkey || b.sso) && (b.email || b.password);
   return (
     <AuthPage
@@ -92,35 +124,43 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
       fine={
         <p>
           {b?.email && "The code works once, for 10 minutes, on this screen. We never say whether an account exists. "}
-          Trouble signing in? Ask your admin.
+          {local ? "" : openSignup ? "No code? Check your spam folder, or ask for a new one." : "Trouble signing in? Ask your admin."}
         </p>
       }
     >
+      {pairing && (
+        <p className="msg" role="note">
+          {connectFirst
+            ? "A CLI is waiting for your approval. Connect this browser first; the CLI's code is ready for you once it's in."
+            : "A CLI is waiting for your approval. Sign in first; the CLI's code is ready for you once you are in."}
+        </p>
+      )}
       {callbackError && (
         <p className="error" role="alert">
           {callbackError}
         </p>
       )}
       <ErrorText error={loadError} />
-      {b?.passkey && (
-        <Button variant="pri" block icon={<Icon name="passkey" size={18} />} busy={passkey.busy} onClick={() => void passkey.run()}>
-          Continue with a passkey
-        </Button>
-      )}
+      {connectFirst && <ConnectBrowser local onDone={finish} />}
+      {connectFirst && (b?.passkey || b?.email) && <div className="or">or</div>}
+      {emailFirst && emailForm}
+      {emailFirst && b?.passkey && <div className="or">or</div>}
+      {passkeyButton}
       {b?.sso && (
         <Button block icon={<Icon name="lock" size={18} />} busy={sso.busy} onClick={() => void sso.run()}>
           Continue with {b.sso}
         </Button>
       )}
       <ErrorText error={passkey.error ?? sso.error} />
-      {others && <div className="or">or</div>}
-      {b?.email && <EmailForm returnTo={returnTo} legal={claimTerms} primary={!b.passkey && !b.sso} onDone={finish} />}
+      {!emailFirst && !connectFirst && others && <div className="or">or</div>}
+      {!emailFirst && emailForm}
       {b?.password && <PasswordForm folded={!!(b.email || b.passkey || b.sso)} onDone={finish} onSecondFactor={() => void passkey.run()} />}
       {b && !methods?.sso_only && <CodeForm onDone={finish} />}
       <p className="msg" role="status" aria-live="polite">
         {passkey.busy ? say : ""}
       </p>
-      {b && local !== null && <ConnectBrowser local={local || (!b.passkey && !b.sso && !b.email && !b.password)} onDone={finish} />}
+      {connect && !connectFirst && <ConnectBrowser local onDone={finish} />}
+      {b && modeKnown && !local && !connect && <ConnectBrowser local={false} onDone={finish} />}
     </AuthPage>
   );
 }

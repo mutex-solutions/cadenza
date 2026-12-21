@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/webapp"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -101,7 +102,7 @@ func TestCopyPageDrawsTemplatePosts(t *testing.T) {
 func TestCopyPagePolicy(t *testing.T) {
 	w, _ := templateCopyPage(t)
 	csp := w.Header().Get("Content-Security-Policy")
-	for _, want := range []string{"default-src 'none'", "script-src 'self';", "img-src 'self' data: blob: https://files.cadenza.test",
+	for _, want := range []string{"default-src 'none'", "script-src 'self' " + webapp.PageLinksHash + ";", "img-src 'self' data: blob: https://files.cadenza.test",
 		"frame-ancestors 'none'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("policy %q lacks %q", csp, want)

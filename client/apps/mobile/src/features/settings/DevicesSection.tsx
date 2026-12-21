@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { DEVICE_POLL_MS, pendingDetail, pendingLine, trustedLine } from "@cadenza/app-state";
+import { byClientKind, DEVICE_POLL_MS, pendingDetail, pendingLine, trustedLine } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
 import { Button } from "../../ui/Button";
@@ -15,8 +15,8 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 
-/** Settings → Devices on a Local mode source: approved phones and browsers, and the ones asking to connect. */
-export function DevicesSection(props: { title: string }) {
+/** Settings → Clients on a Local mode source: approved phones and browsers, grouped, and the ones asking to connect. */
+export function DevicesSection() {
   const { colors } = useTheme();
   const { client, trustedDeviceId } = useApp();
   const [local, setLocal] = useState(false);
@@ -81,38 +81,41 @@ export function DevicesSection(props: { title: string }) {
     });
   };
 
+  const row = (d: TrustedDevice) => {
+    const isThisPhone = !!trustedDeviceId && d.id === trustedDeviceId;
+    return (
+      <Cell
+        key={d.id}
+        title={d.name}
+        sub={
+          <Text style={[styles.sub, { color: colors.muted }]}>
+            {isThisPhone ? <Text style={{ color: colors.text2 }}>{S.settings.thisPhone} · </Text> : null}
+            {trustedLine(d)}
+          </Text>
+        }
+        right={
+          <LinkButton
+            label={S.sources.remove}
+            accessibilityLabel={`${S.sources.remove} ${d.name}`}
+            danger
+            disabled={busy}
+            onPress={() => setConfirming(d)}
+            testID={`device-remove-${d.id}`}
+          />
+        }
+      />
+    );
+  };
+
   if (!local) return null;
+  const groups = byClientKind(devices);
   return (
     <View>
-      <SectionLabel>{props.title}</SectionLabel>
-      <CellGroup>
-        {devices.map((d) => {
-          const isThisPhone = !!trustedDeviceId && d.id === trustedDeviceId;
-          return (
-            <Cell
-              key={d.id}
-              title={d.name}
-              sub={
-                <Text style={[styles.sub, { color: colors.muted }]}>
-                  {isThisPhone ? <Text style={{ color: colors.text2 }}>{S.settings.thisPhone} · </Text> : null}
-                  {trustedLine(d)}
-                </Text>
-              }
-              right={
-                <LinkButton
-                  label={S.sources.remove}
-                  accessibilityLabel={`${S.sources.remove} ${d.name}`}
-                  danger
-                  disabled={busy}
-                  onPress={() => setConfirming(d)}
-                  testID={`device-remove-${d.id}`}
-                />
-              }
-            />
-          );
-        })}
-      </CellGroup>
-      <Note>Local mode has no accounts. Each new device is approved once from one you already trust.</Note>
+      <SectionLabel sub>Phones</SectionLabel>
+      <CellGroup testID="clients-phones">{groups.phone.length ? groups.phone.map(row) : <Cell title="No phone yet" />}</CellGroup>
+      <SectionLabel sub>Browsers</SectionLabel>
+      <CellGroup testID="clients-browsers">{groups.browser.length ? groups.browser.map(row) : <Cell title="No browser yet" />}</CellGroup>
+      <Note>Local mode has no accounts. Each new phone or browser is approved once from a client you already trust.</Note>
       {pending.map((p) => (
         <View key={p.id} style={[styles.request, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
           <Text style={[styles.p, { color: colors.text }]}>{pendingLine(p)}</Text>

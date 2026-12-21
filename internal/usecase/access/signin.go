@@ -133,7 +133,8 @@ func (s *Signin) settings(ctx context.Context, r Repo) (Settings, error) {
 // Methods is what the sign-in page offers to c. A server upgraded from v0.1
 // shows the password while its owner has no passkey; in Local mode
 // the password is offered only on the server's own computer, matching
-// PasswordLogin.
+// PasswordLogin, and a passkey only once the owner has one, so a new
+// server never leads with a button that can't work.
 func (s *Signin) Methods(ctx context.Context, c Client) (SigninMethods, error) {
 	st, err := s.settings(ctx, s.d.Store)
 	if err != nil {
@@ -141,6 +142,13 @@ func (s *Signin) Methods(ctx context.Context, c Client) (SigninMethods, error) {
 	}
 	m := st.Methods(s.mailReady())
 	m.Passkey = m.Passkey && s.d.Passkeys != nil
+	if m.Passkey && s.localMode() {
+		has, err := s.ownerHasPasskey(ctx)
+		if err != nil {
+			return m, err
+		}
+		m.Passkey = has
+	}
 	if !m.SSOOnly {
 		usable, err := s.passwordUsable(ctx, m.Password)
 		if err != nil {
@@ -262,6 +270,19 @@ func (s *Signin) endOld(ctx context.Context, r Repo, token string, now time.Time
 	}
 	_, err = r.EndSigninDevice(ctx, old.Account, old.ID, now)
 	return err
+}
+
+// ownerHasPasskey reports whether the server has an owner with a passkey.
+func (s *Signin) ownerHasPasskey(ctx context.Context) (bool, error) {
+	o, err := s.d.Store.GetOwner(ctx)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	without, err := s.withoutPasskey(ctx, o.ID)
+	return !without, err
 }
 
 func (s *Signin) withoutPasskey(ctx context.Context, account kernel.OwnerID) (bool, error) {

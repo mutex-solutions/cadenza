@@ -11,9 +11,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 const (
@@ -66,6 +68,8 @@ func TestHostedConfig(t *testing.T) {
 		{"CADENZA_TERMS_VERSION": "2026-12"},
 		{"CADENZA_PRIVACY_URL": "example.com/privacy"},
 		{"CADENZA_SUPPORT_URL": "help@example.com"},
+		{"CADENZA_SECURITY_CONTACT": "security@example.com"},
+		{"CADENZA_SECURITY_CONTACT": "http://example.com/security"},
 	}
 	for _, m := range bad {
 		if _, err := LoadConfig(env(m)); err == nil {
@@ -170,8 +174,16 @@ func TestSplitServerSendsBrowsersToTheWebApp(t *testing.T) {
 }
 
 func TestTakenDownContentAnswers451(t *testing.T) {
-	s, srv := splitServer(t, nil)
+	s, srv := splitServer(t, map[string]string{"CADENZA_MODE": "public"})
 	ctx := context.Background()
+	c, err := sharing.NewCopy("o_owner", "public", sharing.CopyContent{Title: "Plan", Version: 1}, sharing.CopyOrigin{}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Slug = "abc"
+	if err := s.store.Sharing().CreateCopy(ctx, c); err != nil {
+		t.Fatal(err)
+	}
 	rep, err := s.legal.Report(ctx, legal.ReportInput{URL: webURL + "/p/abc", Reason: spec.ReasonMalware, Name: "Ana",
 		Email: "ana@example.com", Details: "a trojan"})
 	if err != nil {

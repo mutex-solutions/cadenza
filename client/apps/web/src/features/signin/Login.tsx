@@ -5,6 +5,7 @@ import { AuthPage, Button, ErrorText, TextField, useAction } from "@cadenza/ui-w
 import { useServices } from "../../app/services.tsx";
 import { LegalLinks } from "../hosted/LegalLinks.tsx";
 import { TermsCheck } from "./TermsCheck.tsx";
+import { onServerComputer } from "./where.ts";
 
 type Legal = Output<"version">["legal"];
 
@@ -56,6 +57,7 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
           autoComplete={setup ? "new-password" : "current-password"}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          hint={setup ? "At least 10 characters." : undefined}
           // eslint-disable-next-line jsx-a11y/no-autofocus -- the page has one field; sign-in starts there
           autoFocus
         />
@@ -79,7 +81,11 @@ export function Login({ setup, legal, onDone }: { setup: boolean; legal?: Legal;
             placeholder="cz_setup_…"
             value={token}
             onChange={(e) => setToken(e.target.value)}
-            hint="From the server's log, starting cz_setup_. Not needed when you open Cadenza on the server's own computer."
+            hint={
+              onServerComputer()
+                ? "Not needed here: this page is open on the server's own computer."
+                : "Needed from another computer. On the server, run cadenza-server address to show it (it starts cz_setup_); it is also in the server's log."
+            }
           />
         )}
         {terms && <TermsCheck legal={legal} checked={accepted} onChange={setAccepted} />}

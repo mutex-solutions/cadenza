@@ -2,6 +2,7 @@ package sharing
 
 // ShareHost is a share host with the copies sent there.
 type ShareHost struct {
+	Here             bool       `json:"here,omitempty"`
 	ID               string     `json:"id"`
 	Name             string     `json:"name"`
 	URL              string     `json:"url"`

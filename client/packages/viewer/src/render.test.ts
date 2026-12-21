@@ -257,21 +257,19 @@ describe("files", () => {
     expect(other.querySelector(".cz-file-status")!.textContent).toMatch(/unavailable/);
   });
 
-  it("in a browser, opens the PDF's tab during the click and sends it to the file once the link is ready", async () => {
-    let finish: (u: string) => void = () => undefined;
-    const tab = { opener: {} as unknown, location: { replace: vi.fn() }, close: vi.fn() };
-    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+  it("downloads the signed file without opening a blank tab", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     try {
-      const o = options({ openLink: undefined, resolveFile: vi.fn(() => new Promise<string>((r) => (finish = r))) });
-      const pdf = renderAttachment({ index: 0, file: ref("./spec.pdf", "application/pdf") }, o);
+      const pdf = renderAttachment({ index: 0, file: ref("spec.pdf", "application/pdf") }, options({ openLink: undefined }));
       pdf.querySelector("button")!.click();
-      expect(open).toHaveBeenCalledWith("about:blank", "_blank");
-      expect(tab.opener).toBeNull();
-      finish("https://files.test/spec");
       await flush();
-      expect(tab.location.replace).toHaveBeenCalledWith("https://files.test/spec");
+      expect(open).not.toHaveBeenCalled();
+      expect(click).toHaveBeenCalledOnce();
+      expect(click.mock.instances[0]).toMatchObject({ download: "spec.pdf" });
     } finally {
       open.mockRestore();
+      click.mockRestore();
     }
   });
 

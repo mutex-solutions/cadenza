@@ -1,5 +1,7 @@
 import { Icon } from "@cadenza/ui-web";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useKeys } from "../../../app/keys.tsx";
+import { inReadingPane } from "../keys.ts";
 import "./ui.css";
 
 export interface MenuItem {
@@ -9,6 +11,7 @@ export interface MenuItem {
   /** The letter that picks it while the menu is open. */
   hint?: string;
   danger?: boolean;
+  disabled?: boolean;
   onSelect: () => void;
 }
 
@@ -18,6 +21,12 @@ export function Menu({ label, items, text = "⋯" }: { label: string; items: Men
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
+  useKeys({
+    menu: (e) => {
+      if (!inReadingPane(e.target) || !button.current?.isConnected) return false;
+      setOpen(true);
+    },
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -34,6 +43,7 @@ export function Menu({ label, items, text = "⋯" }: { label: string; items: Men
     button.current?.focus();
   };
   const pick = (item: MenuItem) => {
+    if (item.disabled) return;
     setOpen(false);
     item.onSelect();
   };
@@ -76,6 +86,7 @@ export function Menu({ label, items, text = "⋯" }: { label: string; items: Men
               key={item.label}
               type="button"
               role="menuitem"
+              aria-disabled={item.disabled}
               tabIndex={-1}
               className={item.danger ? "cz-menu-item danger" : "cz-menu-item"}
               aria-keyshortcuts={item.hint}

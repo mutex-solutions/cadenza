@@ -73,6 +73,15 @@ describe("CanvasScreen", () => {
     expect(screen.getByTestId("canvas-title").props.value).toBe("");
   });
 
+  it("previews attached images using the file cache", async () => {
+    const file = { name: "x.png", type: "image/png", size: 1, sha256: "x" };
+    const client = fakeClient({ draft: () => ({ id: "d1", title: "Plan", body: "![Photo](x.png)", files: [file] }) });
+    await renderInApp(<CanvasScreen draftId="d1" />, { client });
+    await screen.findByText("x.png");
+    await fireEvent.press(screen.getByRole("tab", { name: "Preview" }));
+    expect((await screen.findByLabelText("Photo")).props.source.uri).toBe("https://files.test/x");
+  });
+
   it("edits a published canvas: starts from its latest version and publishes the next", async () => {
     const client = fakeClient({
       drafts: () => ({ drafts: [] }),

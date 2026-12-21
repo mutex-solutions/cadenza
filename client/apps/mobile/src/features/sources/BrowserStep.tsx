@@ -4,7 +4,11 @@ import { TextLink } from "../../ui/TextLink";
 import { CardButton } from "../artifact/CardButton";
 import { StepScreen } from "./StepScreen";
 
-/** A Public mode server's next step: sign in in the browser, with an emailed code when the server sends them, or with a code from a signed-in device. */
+/**
+ * A Public mode server's next step. A server that emails codes leads with the code, which works for a new person too
+ * and never leaves the app; the browser stays for passkeys and company sign-in, and a signed-in device can approve
+ * this phone by code.
+ */
 export function BrowserStep(props: {
   host: string;
   /** The heading: "Sign in or create an account" on a server with open sign-up. */
@@ -21,12 +25,23 @@ export function BrowserStep(props: {
   /** Sign in with a code a device already signed in to the account approves. */
   onCode?: () => void;
 }) {
+  const emailFirst = !!props.onEmail;
   return (
-    <StepScreen title={props.title ?? S.onboarding.signInTo(props.host)} onBack={props.onBack} note={S.onboarding.browserNote(props.host)}>
+    <StepScreen
+      title={props.title ?? S.onboarding.signInTo(props.host)}
+      onBack={props.onBack}
+      note={emailFirst ? S.onboarding.emailFirstNote(props.host) : S.onboarding.browserNote(props.host)}
+    >
       {props.warning ? <Message>{props.warning}</Message> : null}
       {props.error ? <Message kind="error">{props.error}</Message> : null}
-      <CardButton testID="signin-browser" label={S.onboarding.continue} primary busy={props.busy} onPress={props.onContinue} />
-      {props.onEmail ? <TextLink testID="use-email" label={S.onboarding.useEmailCode} onPress={props.onEmail} /> : null}
+      {props.onEmail ? <CardButton testID="use-email" label={S.onboarding.useEmailCode} primary onPress={props.onEmail} /> : null}
+      <CardButton
+        testID="signin-browser"
+        label={emailFirst ? S.onboarding.continueInBrowser : S.onboarding.continue}
+        primary={!emailFirst}
+        busy={props.busy}
+        onPress={props.onContinue}
+      />
       {props.onCode ? <TextLink testID="use-device-code" label={S.onboarding.useDeviceCode} onPress={props.onCode} /> : null}
       {props.onPassword ? <TextLink testID="use-password" label={S.onboarding.usePassword} onPress={props.onPassword} /> : null}
     </StepScreen>

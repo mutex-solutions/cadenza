@@ -28,7 +28,9 @@ export type { Edit } from "./artifact/markdown-edit.ts";
 export { uploadProblem, uploadTitle } from "./artifact/uploads.ts";
 export { ACCESS_LEVELS, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
 export {
+  CLI_INSTALL,
   codeComplete,
+  loginCommands,
   machineLine,
   machineOnline,
   muteFor,
@@ -45,7 +47,7 @@ export { serverAdminUrl, visibleSettings } from "./settings/visible.ts";
 export type { VisibleSettings } from "./settings/visible.ts";
 export { capabilitiesOf, signInTitle } from "./sources/capabilities.ts";
 export type { Capabilities } from "./sources/capabilities.ts";
-export { KIND_SWITCHES, quietLine, settingsToast, withQuietHours } from "./notifications/preferences.ts";
+export { KIND_SWITCHES, quietLine, quietTimeError, settingsToast, withQuietHours } from "./notifications/preferences.ts";
 export {
   RELAY_HANDLE_RENEW_BEFORE_MS,
   RELAY_HANDLE_TTL_MS,
@@ -114,6 +116,7 @@ export { CODE_LENGTH, codeDigits, codeSentTo, resendLabel } from "./signin/email
 export { needsFreshSignIn, signInAgain } from "./signin/freshSignIn.ts";
 export type { Tokens } from "./signin/appSignIn.ts";
 export {
+  byClientKind,
   DEVICE_POLL_MS,
   DeviceRefusedError,
   cancelApproval,
@@ -164,6 +167,7 @@ export {
   shareVersions,
 } from "./sharing/destinations.ts";
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
+export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
 export { copyWhere, looksLikeWarning, personLabel, publishRequestLine, sharedLine } from "./sharing/wording.ts";
 export { shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
 export {
@@ -181,3 +185,8 @@ export {
   syncNotifications,
 } from "./sync/settingsSync.ts";
 export type { JoinMode, Stamps, SyncCategory, SyncChoice, SyncedSource, Values } from "./sync/settingsSync.ts";
+export { RECENT_KEY, artifactOpened, linkOpened, parseRecent, rememberOpened, rowIsNew, serializeRecent } from "./recent/recent.ts";
+export { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./recent/wording.ts";
+export type { RecentEntry } from "./recent/recent.ts";
+export { RecentStore } from "./recent/store.ts";
+export type { RecentState } from "./recent/store.ts";

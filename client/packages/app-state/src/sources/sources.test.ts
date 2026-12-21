@@ -20,7 +20,7 @@ describe("sourceId and defaultName", () => {
   it.each([
     ["https://Cadenza.Home.lan", "cadenza.home.lan", "Home"],
     ["https://box:8443/base", "box:8443", "Box"],
-    [HOSTED_URL, "cadenza.mutex.solutions", "Mutex"],
+    [HOSTED_URL, "cadenza.mutex.solutions", "Cadenza Hosted"],
     ["http://192.168.1.5:8080", "192.168.1.5:8080", "192.168.1.5"],
     ["https://acme.example.com", "acme.example.com", "Acme"],
   ])("%s → %s, %s", (url, id, name) => {
@@ -76,6 +76,11 @@ describe("storage", () => {
     const list = [src("https://b.example", 3, "B")];
     expect(parseSources(serializeSources(list))).toEqual(list);
   });
+  it("renames a hosted source still called by the old default, and keeps a chosen name", () => {
+    const stored = (name: string) => serializeSources([{ id: HOSTED_LINK_HOST, name, url: HOSTED_URL, addedAt: 1 }]);
+    expect(parseSources(stored("Mutex"))[0]?.name).toBe("Cadenza Hosted");
+    expect(parseSources(stored("Work"))[0]?.name).toBe("Work");
+  });
   it.each([null, "", "{", "{}", '[{"id":1}]'])("reads %j as nothing", (text) => {
     expect(parseSources(text)).toEqual([]);
   });
@@ -85,9 +90,9 @@ describe("the hosted service", () => {
   it("is one address for the app, the API and links", () => {
     expect(HOSTED_URL).toBe("https://cadenza.mutex.solutions");
     expect(sourceId(HOSTED_URL)).toBe(HOSTED_LINK_HOST);
-    expect(defaultName(HOSTED_URL)).toBe("Mutex");
+    expect(defaultName(HOSTED_URL)).toBe("Cadenza Hosted");
     const typed = addSource([], "cadenza.mutex.solutions", 1);
-    expect(typed.ok && typed.source).toEqual({ id: HOSTED_LINK_HOST, name: "Mutex", url: HOSTED_URL, addedAt: 1 });
+    expect(typed.ok && typed.source).toEqual({ id: HOSTED_LINK_HOST, name: "Cadenza Hosted", url: HOSTED_URL, addedAt: 1 });
     if (!typed.ok) throw new Error(typed.error);
     expect(addSource(typed.list, HOSTED_URL, 2)).toEqual({ ok: false, error: "That source is already in your list." });
   });

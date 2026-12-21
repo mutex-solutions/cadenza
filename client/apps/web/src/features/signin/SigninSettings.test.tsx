@@ -224,6 +224,8 @@ describe("signed-in devices and the security log", () => {
     renderWith(<DevicesPanel />, services);
     expect(await screen.findByText("this one")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Sign out everywhere else" }));
+    expect(f.of("POST", "/api/v1/auth/devices/end-others")).toHaveLength(0);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/auth/devices/end-others")).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: "Sign out Firefox on macOS" }));
     expect(await screen.findByText("Signed out Firefox on macOS")).toBeTruthy();

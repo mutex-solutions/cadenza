@@ -12,7 +12,7 @@ import (
 // testDevices: trusted devices and their requests (Local mode).
 func testDevices(t *testing.T, s Store) {
 	a := s.Access()
-	d := &access.TrustedDevice{ID: "dv_1", Owner: owner, Name: "Pixel", InstallHash: "in_1", CreatedAt: t0, LastSeenAt: t0}
+	d := &access.TrustedDevice{ID: "dv_1", Owner: owner, Name: "Pixel", Kind: "phone", InstallHash: "in_1", CreatedAt: t0, LastSeenAt: t0}
 	must(t, a.CreateTrustedDevice(ctx, d))
 	must(t, a.CreateWebSession(ctx, &accessdomain.WebSession{TokenHash: "dt1", Owner: owner, DeviceID: "dv_1", CreatedAt: t0, ExpiresAt: t0.Add(time.Hour)}))
 	ws, err := a.GetWebSession(ctx, "dt1")
@@ -23,7 +23,8 @@ func testDevices(t *testing.T, s Store) {
 	must(t, a.TouchTrustedDevice(ctx, "dv_1", t0.Add(time.Minute)))
 	list, err := a.ListTrustedDevices(ctx, owner)
 	must(t, err)
-	if len(list) != 1 || !list[0].LastSeenAt.Equal(t0.Add(time.Minute)) || list[0].Name != "Pixel" || list[0].InstallHash != "in_1" {
+	if len(list) != 1 || !list[0].LastSeenAt.Equal(t0.Add(time.Minute)) || list[0].Name != "Pixel" || list[0].Kind != "phone" ||
+		list[0].InstallHash != "in_1" {
 		t.Fatalf("devices = %+v", list)
 	}
 	must(t, a.RemoveTrustedDevice(ctx, owner, "dv_1", t0.Add(2*time.Minute)))

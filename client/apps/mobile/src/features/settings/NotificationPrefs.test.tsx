@@ -55,6 +55,18 @@ describe("NotificationPrefs", () => {
     expect(screen.getByRole("switch", { name: /^Private titles/ })).not.toBeChecked();
   });
 
+  it("checks and saves both quiet times", async () => {
+    const s = setup({ ...DEFAULTS, quiet: { ...DEFAULTS.quiet, on: true } });
+    await render(<NotificationPrefs />, { wrapper: s.wrapper });
+    const start = await screen.findByLabelText("Start time");
+    await fireEvent.changeText(start, "25:00");
+    expect(screen.getByRole("button", { name: "Save times" })).toBeDisabled();
+    await fireEvent.changeText(start, "21:15");
+    await fireEvent.changeText(screen.getByLabelText("End time"), "09:00");
+    await fireEvent.press(screen.getByRole("button", { name: "Save times" }));
+    expect(s.kept()).toMatchObject({ quiet: { start: "21:15", end: "09:00", on: true } });
+  });
+
   it("turns Quiet hours on, 22:00 to 07:00 with a summary", async () => {
     const s = setup();
     await render(<NotificationPrefs />, { wrapper: s.wrapper });

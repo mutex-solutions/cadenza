@@ -39,7 +39,8 @@ async function serve(name: string, use: (world: World) => Promise<void>) {
   }
 }
 
-export const test = base.extend<object, { world: World; empty: World }>({
+export const test = base.extend<object, { world: World; empty: World; dense: World }>({
+  dense: [({}, use) => serve("dense", use), { scope: "worker", timeout: 240_000 }],
   world: [({}, use) => serve("default", use), { scope: "worker" }],
   empty: [({}, use) => serve("empty", use), { scope: "worker" }],
 });

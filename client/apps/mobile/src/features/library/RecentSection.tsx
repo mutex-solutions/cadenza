@@ -1,0 +1,132 @@
+import { Pressable, StyleSheet, View } from "react-native";
+import {
+  recentItem,
+  recentLabel,
+  recentLine,
+  recentMatching,
+  recentTitle,
+  recentWhen,
+  rowIsNew,
+  type RecentEntry,
+  type SourceLibrary,
+} from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
+import { MONO, useTheme } from "../../theme";
+import { Icon } from "../../ui/Icon";
+import type { IconName } from "../../ui/icons";
+import { LinkButton } from "../../ui/LinkButton";
+import { useShape } from "../../ui/shape";
+import { Text } from "../../ui/Text";
+import { EmptyState } from "./EmptyState";
+import { NewDot } from "./ItemRow";
+
+const KIND_ICON: Record<RecentEntry["kind"], IconName> = { artifact: "canvas", public: "globe", shared: "users" };
+
+/** Recently viewed: what this phone opened, newest first; tap opens it again, × removes it, Clear all removes all. */
+export function RecentSection(props: {
+  entries: RecentEntry[];
+  libs: SourceLibrary[];
+  query: string;
+  now: number;
+  onOpen: (e: RecentEntry) => void;
+  onRemove: (e: RecentEntry) => void;
+  onClear: () => void;
+}) {
+  const { colors } = useTheme();
+  const shape = useShape();
+  const shown = recentMatching(props.entries, props.query);
+  const q = props.query.trim();
+  const r = shape.groupRadius;
+  return (
+    <View testID="recent">
+      <View style={styles.head}>
+        <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>
+          {S.library.recent}
+        </Text>
+        {props.entries.length ? <LinkButton label={S.library.recentClearAll} onPress={props.onClear} /> : null}
+      </View>
+      {shown.length === 0 ? (
+        <EmptyState
+          testID="recent-empty"
+          title={q ? `${S.library.recentNoMatch(q)}.` : `${S.library.recentEmpty}.`}
+          body={q ? "" : S.library.recentEmptyHint}
+        />
+      ) : (
+        shown.map((e, i) => {
+          const items =
+            e.kind === "artifact" ? props.libs.find((l) => l.source.id === e.source)?.items : props.libs.flatMap((l) => l.items);
+          const item = items ? recentItem(e, items) : undefined;
+          const fresh = !!item && rowIsNew(item, props.entries);
+          const first = i === 0;
+          const last = i === shown.length - 1;
+          return (
+            <View
+              key={e.url}
+              style={[
+                styles.frame,
+                {
+                  borderColor: shape.style === "terminal" ? colors.lineStrong : colors.line,
+                  backgroundColor: shape.ruled ? "transparent" : colors.sheet,
+                },
+                first && { borderTopWidth: 1, borderTopLeftRadius: r, borderTopRightRadius: r },
+                last && { borderBottomWidth: 1, borderBottomLeftRadius: r, borderBottomRightRadius: r },
+                !last && { borderBottomWidth: StyleSheet.hairlineWidth },
+              ]}
+            >
+              <Pressable
+                testID={`recent-${i}`}
+                accessibilityRole="button"
+                accessibilityLabel={recentLabel(e, props.now, fresh)}
+                onPress={() => props.onOpen(e)}
+                style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.sheet2 : "transparent" }]}
+              >
+                <Icon name={KIND_ICON[e.kind]} size={18} color={colors.muted} />
+                <View style={styles.text}>
+                  <View style={styles.titleRow}>
+                    {fresh ? <NewDot /> : null}
+                    <Text numberOfLines={2} style={[styles.title, { color: colors.text, fontWeight: shape.rowWeight }]}>
+                      {recentTitle(e)}
+                    </Text>
+                  </View>
+                  <Text numberOfLines={1} style={[styles.line, { color: colors.muted }]}>
+                    {recentLine(e)}
+                  </Text>
+                  <Text style={[styles.when, { color: colors.muted }]}>{recentWhen(e, props.now)}</Text>
+                </View>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={S.library.recentRemove(recentTitle(e))}
+                onPress={() => props.onRemove(e)}
+                hitSlop={4}
+                style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Icon name="close" size={18} color={colors.muted} />
+              </Pressable>
+            </View>
+          );
+        })
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: 18,
+    paddingBottom: 6,
+    paddingHorizontal: 16,
+  },
+  heading: { fontFamily: MONO, fontSize: 16, lineHeight: 22, fontWeight: "500" },
+  frame: { marginHorizontal: 16, borderLeftWidth: 1, borderRightWidth: 1, overflow: "hidden", flexDirection: "row", alignItems: "center" },
+  row: { flex: 1, flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 14, paddingLeft: 14 },
+  text: { flex: 1, minWidth: 0 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
+  title: { fontFamily: MONO, fontSize: 14.5, lineHeight: 21, flexShrink: 1 },
+  line: { fontFamily: MONO, fontSize: 13, lineHeight: 20 },
+  when: { fontFamily: MONO, fontSize: 12, lineHeight: 16, marginTop: 3 },
+  remove: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginRight: 4 },
+});

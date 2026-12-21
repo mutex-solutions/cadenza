@@ -92,16 +92,22 @@ func printQR(w io.Writer, text string) {
 	}
 }
 
-// startupBanner tells the person who started the server where to open it, and
-// shows a QR code the phone's camera opens in the Cadenza app.
-func startupBanner(w io.Writer, c Config, setupToken string) {
+// PrintAddresses is the startup banner: every address the server answers
+// on, the setup token while it has no owner, the line that pairs a CLI and
+// the QR code for the phone. `cadenza-server address` prints it again, also
+// for a server not started yet (running false).
+func PrintAddresses(w io.Writer, c Config, setupToken string, running bool) {
 	addrs, discovery := c.Addresses()
 	if len(addrs) == 0 {
 		return
 	}
 	labels := map[string]string{"public": "public", "lan": "on this network", "mdns": "on this network, by name",
 		"vpn": "on your VPN", "this_computer": "on this computer"}
-	fmt.Fprintln(w, "\nCadenza is running. Open it at:")
+	if running {
+		fmt.Fprintln(w, "\nCadenza is running. Open it at:")
+	} else {
+		fmt.Fprintln(w, "\nCadenza is not running yet. Once it is, open it at:")
+	}
 	phone := ""
 	for _, a := range addrs {
 		fmt.Fprintf(w, "  %-42s %s\n", a.URL, labels[a.Kind])
@@ -114,8 +120,14 @@ func startupBanner(w io.Writer, c Config, setupToken string) {
 	} else {
 		fmt.Fprintln(w, "\nLAN discovery is off.", discovery.Reason)
 	}
+	if !running {
+		fmt.Fprintln(w, "\nNew server? Set your password: on this computer open the localhost address; from another\ncomputer you need the setup token. Once the server runs, cadenza-server address shows it.")
+	}
 	if setupToken != "" {
 		fmt.Fprintf(w, "\nFirst time: set your password. On this computer open the localhost address;\nfrom another computer, paste this setup token when asked:\n  %s\n", setupToken)
+	}
+	if phone != "" {
+		fmt.Fprintf(w, "\nPair a CLI on another computer (CLI installer: install.sh):\n  cadenza login %s\n", phone)
 	}
 	if phone != "" && c.Local() {
 		fmt.Fprintf(w, "\nOn your phone, scan this to add %s in the Cadenza app:\n", phone)

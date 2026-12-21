@@ -151,7 +151,7 @@ func (s *Service) ApproveDevice(ctx context.Context, p *accessdomain.Principal, 
 		} else {
 			d.DeviceID, d.ApprovedBy = kernel.NewID("d"), p.DeviceID
 		}
-		out = TrustedDeviceView{ID: d.DeviceID, Name: d.Name, CreatedAt: kernel.Millis(now), LastSeenAt: kernel.Millis(now)}
+		out = TrustedDeviceView{ID: d.DeviceID, Name: d.Name, Kind: d.Kind, CreatedAt: kernel.Millis(now), LastSeenAt: kernel.Millis(now)}
 	})
 	return out, err
 }
@@ -279,7 +279,7 @@ func (s *Service) claimTrusted(ctx context.Context, r Repo, d *DeviceRequest, no
 			}
 		}
 	}
-	dev := &TrustedDevice{ID: d.DeviceID, Owner: d.Owner, Name: d.Name, InstallHash: d.InstallHash, CreatedAt: now, LastSeenAt: now}
+	dev := &TrustedDevice{ID: d.DeviceID, Owner: d.Owner, Name: d.Name, Kind: d.Kind, InstallHash: d.InstallHash, CreatedAt: now, LastSeenAt: now}
 	if err := r.CreateTrustedDevice(ctx, dev); err != nil {
 		return DevicePoll{}, err
 	}
@@ -414,7 +414,7 @@ func (s *Service) Devices(ctx context.Context, owner kernel.OwnerID) (TrustedDev
 	}
 	out := TrustedDeviceList{Devices: []TrustedDeviceView{}}
 	for _, d := range rows {
-		out.Devices = append(out.Devices, TrustedDeviceView{ID: d.ID, Name: d.Name, CreatedAt: kernel.Millis(d.CreatedAt),
+		out.Devices = append(out.Devices, TrustedDeviceView{ID: d.ID, Name: d.Name, Kind: d.Kind, CreatedAt: kernel.Millis(d.CreatedAt),
 			LastSeenAt: kernel.Millis(d.LastSeenAt)})
 	}
 	return out, nil
@@ -468,9 +468,11 @@ func installHash(id string) (string, error) {
 	return kernel.HashSecret(id), nil
 }
 
+// deviceKind keeps a known kind; anything else is unknown (""), and signs
+// in as a browser does.
 func deviceKind(kind string) string {
-	if kind == DeviceKindPhone {
-		return DeviceKindPhone
+	if kind == DeviceKindPhone || kind == DeviceKindBrowser {
+		return kind
 	}
-	return DeviceKindBrowser
+	return ""
 }

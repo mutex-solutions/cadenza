@@ -53,7 +53,7 @@
     },
     {
       "name": "ask",
-      "usage": "ask \"question\" [--choice A]… [--about POST | --why W --if-yes Y --if-no N [--artifact ID]] [--review]",
+      "usage": "ask \"question\" (--about POST | --why W --if-yes Y --if-no N [--artifact ID]) [--choice A]… [--review]",
       "summary": "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.",
       "agent": true,
       "flags": [
@@ -310,8 +310,8 @@
     },
     {
       "name": "login",
-      "usage": "login \u003cserver-url\u003e [--no-browser] [--console-key FILE [--no-wait]]",
-      "summary": "Pair this computer's CLI with a Cadenza server (once per computer). On the server's own computer, --console-key with the server's console.key pairs it without an approval step (Local mode, localhost only); it waits for first-run setup unless --no-wait.",
+      "usage": "login \u003caddress\u003e [--name NAME] [--no-browser] [--console-key FILE [--no-wait]]",
+      "summary": "Pair this CLI with Cadenza Hosted or your own server (once per computer for each). The address is cadenza.mutex.solutions for Cadenza Hosted, or the one your server prints when it starts. On the server's own computer, --console-key with the server's console.key pairs it without an approval step (Local mode, localhost only); it waits for first-run setup unless --no-wait.",
       "agent": false,
       "flags": [
         {
@@ -2932,6 +2932,14 @@
         "description": "The default stored megabytes per account, counting each file once. Admins can change it for one account."
       },
       {
+        "name": "CADENZA_IMPORT_MAX_MB",
+        "default": "0",
+        "shown_default": "`0`: 4096",
+        "mode": "Both",
+        "group": "Accounts and email",
+        "description": "The largest export an account may import, in megabytes. An import is also held to the account's free storage plus room for its tables, and its upload waits in the temporary folder (`TMPDIR`) while it is checked: keep that folder at least twice this size, since two imports may run at once."
+      },
+      {
         "name": "CADENZA_SIGNUP",
         "default": "invite",
         "mode": "Public",
@@ -3027,6 +3035,14 @@
         "description": "Where people get help: an `https://` or `mailto:` address."
       },
       {
+        "name": "CADENZA_SECURITY_CONTACT",
+        "default": "",
+        "shown_default": "`CADENZA_SUPPORT_URL`",
+        "mode": "Both",
+        "group": "Web address, links and legal",
+        "description": "Where security problems are reported: an `https://` or `mailto:` address. Serves `/.well-known/security.txt`; with neither set it answers 404."
+      },
+      {
         "name": "CADENZA_STATUS_URL",
         "default": "",
         "mode": "Both",
@@ -3053,6 +3069,20 @@
         "mode": "Both",
         "group": "Phone apps and clients",
         "description": "`\u003cteam id\u003e.\u003cbundle id\u003e` of the iOS app that may open this server's links. Serves `/.well-known/apple-app-site-association`."
+      },
+      {
+        "name": "CADENZA_APP_IOS_URL",
+        "default": "",
+        "mode": "Both",
+        "group": "Phone apps and clients",
+        "description": "Where iPhone readers of a public page get the app: its TestFlight or App Store link. Shown as Get the app beside Open in Cadenza; empty hides it. Must start with `https://`."
+      },
+      {
+        "name": "CADENZA_APP_ANDROID_URL",
+        "default": "https://github.com/mutex-solutions/cadenza/releases/latest",
+        "mode": "Both",
+        "group": "Phone apps and clients",
+        "description": "Where Android readers of a public page get the app: its Google Play link, or the releases page. Must start with `https://`."
       },
       {
         "name": "CADENZA_MIN_CLI_VERSION",

@@ -38,6 +38,32 @@ describe("full-page library", () => {
     }
   });
 
+  it("moves from search to the first result on ArrowDown", async () => {
+    renderWith(<LibraryPage />, makeServices(routes).services);
+    const first = await screen.findByRole("link", { name: /^Checkout redesign/ });
+    const input = screen.getByRole("searchbox");
+    input.focus();
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("waits for the matching row when you press ArrowDown as you type", async () => {
+    let searched = false;
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([libItem(searched ? "new" : "old")]),
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Artifact old/ });
+    searched = true;
+    const input = screen.getByRole("searchbox");
+    input.focus();
+    fireEvent.change(input, { target: { value: "new" } });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    const result = await screen.findByRole("link", { name: /^Artifact new/ });
+    expect(document.activeElement === result).toBe(true);
+  });
+
   it("asks the server again when you search or press a chip", async () => {
     const { services, f } = makeServices(routes);
     renderWith(<LibraryPage />, services);
@@ -203,5 +229,17 @@ describe("empty states (U-39)", () => {
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
     expect(screen.getByText("cadenza post")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Pair a CLI" }).getAttribute("href")).toBe("/settings/clients?pair");
+  });
+
+  it("with a CLI paired, says what to try next instead of asking to pair one", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/machines": () => ({ body: { machines: [{ id: "m_1", name: "vm-03", last_seen_at: Date.now() }] } }),
+    });
+    renderWith(<LibraryPage />, services);
+    expect(await screen.findByText("Your CLI is paired.")).toBeTruthy();
+    expect(screen.getByText(/Ask me in Cadenza whether to use the dark theme/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Pair a CLI" })).toBeNull();
   });
 });

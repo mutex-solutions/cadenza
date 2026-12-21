@@ -13,13 +13,13 @@ import (
 )
 
 func toTrustedDevice(d db.TrustedDevice) access.TrustedDevice {
-	return access.TrustedDevice{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Name: d.Name, CreatedAt: tm(d.CreatedAt),
+	return access.TrustedDevice{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Name: d.Name, Kind: d.Kind, CreatedAt: tm(d.CreatedAt),
 		LastSeenAt: tm(d.LastSeenAt), RemovedAt: nullTime(d.RemovedAt), InstallHash: d.InstallHash}
 }
 
 func (r *repo) CreateTrustedDevice(ctx context.Context, d *access.TrustedDevice) error {
 	return wrap(r.q.CreateTrustedDevice(ctx, db.CreateTrustedDeviceParams{ID: d.ID, OwnerID: string(d.Owner), Name: d.Name,
-		CreatedAt: ms(d.CreatedAt), LastSeenAt: ms(d.LastSeenAt), InstallHash: d.InstallHash}), "create device")
+		Kind: d.Kind, CreatedAt: ms(d.CreatedAt), LastSeenAt: ms(d.LastSeenAt), InstallHash: d.InstallHash}), "create device")
 }
 
 func (r *repo) GetTrustedDevice(ctx context.Context, id string) (*access.TrustedDevice, error) {

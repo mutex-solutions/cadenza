@@ -44,6 +44,9 @@ type prepared struct {
 // Publish uploads the assets of every platform, then their manifests, then
 // moves the pointers, so no phone sees a manifest before its files exist.
 func (p *Publisher) Publish(ctx context.Context, in PublishInput) ([]Published, error) {
+	if err := checkAssetBase(p.PublicURL); err != nil {
+		return nil, err
+	}
 	var all []prepared
 	for _, platform := range in.Platforms {
 		if err := checkTarget(in.Runtime, platform); err != nil {
@@ -91,7 +94,7 @@ func (p *Publisher) prepare(in PublishInput, platform string) (prepared, error) 
 		RuntimeVersion: in.Runtime,
 		LaunchAsset:    launch.asset,
 		Assets:         make([]Asset, 0, len(files)),
-		Metadata:       map[string]string{},
+		Metadata:       map[string]string{MetadataPlatform: platform},
 		Extra:          map[string]any{},
 	}
 	for _, f := range files {

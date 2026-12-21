@@ -48,6 +48,7 @@ type TrustedDevice struct {
 	ID    string
 	Owner kernel.OwnerID
 	Name  string
+	Kind  string // DeviceKindPhone, DeviceKindBrowser, or "" for older rows
 	// InstallHash is a hash of the id the phone or browser keeps, or "".
 	InstallHash string
 	CreatedAt   time.Time

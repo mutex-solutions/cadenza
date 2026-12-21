@@ -115,7 +115,7 @@ var Commands = []Command{
 		Flags: flags(valued("title", "summary", "template", "data", "artifact", "notify-title", "retry-id"), switches("new", "review"),
 			[]Flag{{Name: "thread", Value: true, RenamedTo: "artifact"}})},
 	{Name: "ask", Agent: true,
-		Usage:   `ask "question" [--choice A]… [--about POST | --why W --if-yes Y --if-no N [--artifact ID]] [--review]`,
+		Usage:   `ask "question" (--about POST | --why W --if-yes Y --if-no N [--artifact ID]) [--choice A]… [--review]`,
 		Example: `ask "Delete tests/legacy.test.js?" --review --why "It tests code removed in v3 and fails every run" --if-yes "I delete it and rerun the suite" --if-no "I mark it skipped"`,
 		Flags: flags(valued("choice", "about", "artifact", "title", "replaces", "notify-title", "retry-id", "why", "if-yes", "if-no"), switches("waiting", "new", "review"),
 			[]Flag{{Name: "post", Value: true, RenamedTo: "about"}, {Name: "thread", Value: true, RenamedTo: "artifact"}, {Name: "text", Value: true, RenamedTo: "the question as the first argument"}})},
@@ -156,11 +156,13 @@ var Commands = []Command{
 	{Name: "templates", Agent: true, Usage: "templates [name]", Help: "List templates. With a name: show one template, its slots, guide and example."},
 	{Name: "add-template", Agent: true, Usage: "add-template <file.json|->", Example: "add-template ./my-template.json"},
 
-	{Name: "login", Usage: "login <server-url> [--no-browser] [--console-key FILE [--no-wait]]",
-		Help: "Pair this computer's CLI with a Cadenza server (once per computer). On the server's own computer, " +
-			"--console-key with the server's console.key pairs it without an approval step (Local mode, localhost only); " +
-			"it waits for first-run setup unless --no-wait.",
-		Flags: flags(valued("name", "console-key"), switches("no-browser", "no-wait"))},
+	{Name: "login", Usage: "login <address> [--name NAME] [--no-browser] [--console-key FILE [--no-wait]]",
+		Help: "Pair this CLI with Cadenza Hosted or your own server (once per computer for each). " +
+			"The address is cadenza.mutex.solutions for Cadenza Hosted, or the one your server prints when it starts. " +
+			"On the server's own computer, --console-key with the server's console.key pairs it without an approval step " +
+			"(Local mode, localhost only); it waits for first-run setup unless --no-wait.",
+		Example: "login cadenza.mutex.solutions",
+		Flags:   flags(valued("name", "console-key"), switches("no-browser", "no-wait"))},
 	{Name: "logout", Usage: "logout", Help: "Forget every server pairing of this computer and all session keys."},
 	{Name: "setup", Usage: "setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]",
 		Help: "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex or gemini (default all). " +

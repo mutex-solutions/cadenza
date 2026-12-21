@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { timeAgo } from "@cadenza/app-state";
+import { byClientKind, timeAgo } from "@cadenza/app-state";
 import type { TrustedDevice } from "@cadenza/app-transport/api";
 import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { trustedDevicePref } from "../../app/prefs.ts";
@@ -9,7 +9,7 @@ import type { Say } from "./Notice.tsx";
 import { PendingDeviceRow } from "./PendingDeviceRow.tsx";
 import { usePendingDevices } from "./usePendingDevices.ts";
 
-/** Settings → Clients (Local mode; Public mode signs people in): waiting devices, this browser and the approved ones. */
+/** Settings → Clients (Local mode; Public mode signs people in): waiting devices, then approved Phones and Browsers. */
 export function DevicesSection({ say }: { say: Say }) {
   const { client } = useServices();
   const mine = trustedDevicePref.use();
@@ -33,17 +33,33 @@ export function DevicesSection({ say }: { say: Say }) {
     load();
   });
   const listed = !!devices?.some((d) => d.id === mine);
+  const groups = byClientKind(devices ?? []);
   return (
-    <section className="set-section" aria-labelledby="set-devices">
-      <h3 id="set-devices" className="set-lbl">
-        Phones and browsers
-      </h3>
+    <section className="set-section" aria-label="Phones and browsers">
       {error ? <ErrorText error={error} onRetry={load} /> : null}
       {!error && devices === null && <p className="set-hint">Loading…</p>}
-      <ul className="set-cells">
-        {requests.pending.map((p) => (
-          <PendingDeviceRow key={p.id} request={p} actions={requests} />
+      {requests.pending.length > 0 && (
+        <ul className="set-cells" aria-label="Waiting">
+          {requests.pending.map((p) => (
+            <PendingDeviceRow key={p.id} request={p} actions={requests} />
+          ))}
+        </ul>
+      )}
+      <h3 className="set-lbl">Phones</h3>
+      <ul className="set-cells" aria-label="Phones">
+        {groups.phone.map((d) => (
+          <TrustedRow key={d.id} device={d} mine={d.id === mine} onRemoved={load} say={say} />
         ))}
+        {devices !== null && groups.phone.length === 0 && (
+          <li className="set-cell">
+            <span className="set-tx">
+              <small>No phone yet</small>
+            </span>
+          </li>
+        )}
+      </ul>
+      <h3 className="set-lbl">Browsers</h3>
+      <ul className="set-cells" aria-label="Browsers">
         {devices !== null && (mine ? !listed : devices.length === 0) && (
           <li className="set-cell">
             <span className="set-tx">
@@ -52,7 +68,7 @@ export function DevicesSection({ say }: { say: Say }) {
             </span>
           </li>
         )}
-        {devices?.map((d) => (
+        {groups.browser.map((d) => (
           <TrustedRow key={d.id} device={d} mine={d.id === mine} onRemoved={load} say={say} />
         ))}
         <li>
@@ -63,7 +79,7 @@ export function DevicesSection({ say }: { say: Say }) {
         </li>
       </ul>
       {!connecting && <ErrorText error={requests.error} />}
-      <p className="set-note">Local mode has no accounts. Each new device is approved once from one you already trust.</p>
+      <p className="set-note">Local mode has no accounts. Each new phone or browser is approved once from a client you already trust.</p>
       {connecting && (
         <ConnectDevice
           actions={requests}

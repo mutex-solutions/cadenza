@@ -1,7 +1,7 @@
 import { fileSize } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, whenVisible } from "./dom.ts";
-import { sandboxSrcdoc } from "./sandbox.ts";
+import { connectPageLinks, sandboxSrcdoc } from "./sandbox.ts";
 import { tableFile } from "./table-file.ts";
 import { textFile } from "./text-file.ts";
 import type { Ctx } from "./types.ts";
@@ -75,6 +75,13 @@ export function video(ctx: Ctx, f: FileRef): HTMLElement {
   return wrap;
 }
 
+export function downloadFile(doc: Document, url: string, name: string): void {
+  const link = doc.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+}
+
 /** A card with the file's name and size and a button to open or download it. */
 export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
   const isPdf = f.type === "application/pdf";
@@ -82,14 +89,9 @@ export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
   const status = h(ctx.doc, "span", { class: "cz-file-status", attrs: { role: "status" } });
   btn.addEventListener("click", () => {
     status.textContent = "";
-    // In a browser the tab opens now, while the click still counts as the user's, and goes to the file once its
-    // link is ready: a tab opened after waiting for the link is blocked as a pop-up. The phone opens links itself.
-    const tab = ctx.opts.openLink ? null : ctx.doc.defaultView?.open("about:blank", "_blank");
-    if (tab) tab.opener = null;
     ctx.opts.resolveFile(f.sha256).then(
-      (u) => (tab ? tab.location.replace(u) : openLink(ctx, u)),
+      (u) => (ctx.opts.openLink ? openLink(ctx, u) : downloadFile(ctx.doc, u, f.name)),
       () => {
-        tab?.close();
         status.textContent = "File unavailable. Try again later.";
       },
     );
@@ -135,11 +137,13 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
   const fetchText =
     ctx.opts.fetchText ?? ((u: string) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))));
   whenVisible(ctx, wrap, () => {
+    const frame = ctx.doc.createElement("iframe");
+    // Register cleanup before the fetch: the reader may leave while it is in flight.
+    connectPageLinks(ctx, frame);
     ctx.opts
       .resolveFile(f.sha256)
       .then(fetchText)
       .then((html) => {
-        const frame = ctx.doc.createElement("iframe");
         // Attributes are set before the frame is in the page or has content.
         frame.setAttribute("sandbox", "allow-scripts");
         frame.setAttribute("referrerpolicy", "no-referrer");

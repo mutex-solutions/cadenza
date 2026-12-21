@@ -1,40 +1,67 @@
 package account
 
 import (
+	"context"
 	"encoding/json"
+	"unicode/utf8"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // renderImported rebuilds every rendered HTML field from its source data, so
 // an archive cannot smuggle markup (a meta refresh, a style overlay) into
-// viewers through stored HTML.
-func (s *Service) renderImported(tables []Table) {
+// viewers through stored HTML. Rendering is the costly part of an import:
+// each field is held to the posting limits, the HTML to maxRenderedBytes,
+// and it stops with ctx.
+func (s *Service) renderImported(ctx context.Context, tables []Table) error {
 	defs := importedTemplateDefs(tables)
+	left := int64(maxRenderedBytes)
 	for i := range tables {
+		col, src := "", ""
 		switch tables[i].Name {
 		case "posts":
-			for _, r := range tables[i].Rows {
-				r["summary_html"] = s.renderSource(r["summary"])
-			}
+			col, src = "summary_html", "summary"
 		case "questions":
-			for _, r := range tables[i].Rows {
-				r["text_html"] = s.renderSource(r["text"])
-			}
+			col, src = "text_html", "text"
 		case "attachments":
-			for _, r := range tables[i].Rows {
+		default:
+			continue
+		}
+		for _, r := range tables[i].Rows {
+			if ctx.Err() != nil {
+				return stopped(ctx)
+			}
+			if col == "" {
 				s.renderImportedAttachment(r, defs)
+				view, _ := r["view"].(string)
+				left -= int64(len(view))
+			} else {
+				html, err := s.renderSource(tables[i].Name, r[src])
+				if err != nil {
+					return err
+				}
+				r[col] = html
+				left -= int64(len(html))
+			}
+			if left < 0 {
+				return errTooLarge()
 			}
 		}
 	}
+	return nil
 }
 
-func (s *Service) renderSource(v any) string {
+func (s *Service) renderSource(table string, v any) (string, error) {
 	md, _ := v.(string)
 	if s.d.Renderer == nil || md == "" {
-		return ""
+		return "", nil
 	}
-	return s.d.Renderer.Render(md)
+	if len(md) > maxImportedText && utf8.RuneCountInString(md) > maxImportedText {
+		return "", kernel.Invalid("the export is damaged: a %s row has more than %d characters of text", table, maxImportedText).
+			WithFix("export it again from the server it came from")
+	}
+	return s.d.Renderer.Render(md), nil
 }
 
 func (s *Service) renderImportedAttachment(r Row, defs map[string]map[int]template.Definition) {

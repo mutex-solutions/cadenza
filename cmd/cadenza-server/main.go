@@ -22,6 +22,8 @@ const usage = `cadenza-server: the Cadenza server.
 
 Usage:
   cadenza-server [serve]                 run the server (default)
+  cadenza-server address [--wait N]      print the running server's addresses, the setup token
+                                         while it has no owner, and the QR code for your phone
   cadenza-server backup <file>           write a backup of the database (and files on disk) to <file>; safe while serving
   cadenza-server restore <file> [--force]
                                          restore a backup into this configuration; stop the server first
@@ -63,7 +65,7 @@ func run(args []string) error {
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 		return nil
-	case "serve", "owner", "backup", "restore", "device", "export", "open", "health":
+	case "serve", "address", "owner", "backup", "restore", "device", "export", "open", "health":
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
@@ -74,6 +76,12 @@ func run(args []string) error {
 	cfg, err := app.LoadConfig(os.Getenv)
 	if err != nil {
 		return err
+	}
+	if cmd == "address" {
+		// A server not started yet gets its port now, so the addresses printed hold.
+		if err := cfg.FirstListen(); err != nil {
+			return err
+		}
 	}
 	if cmd != "serve" {
 		cfg.SavedListen()
@@ -99,6 +107,8 @@ func run(args []string) error {
 
 func runTool(cfg app.Config, cmd string, args []string) error {
 	switch cmd {
+	case "address":
+		return runAddress(context.Background(), cfg, args, os.Stdout, httpVersion)
 	case "owner":
 		return resetPassword(cfg, args)
 	case "backup":
@@ -120,6 +130,7 @@ func runTool(cfg app.Config, cmd string, args []string) error {
 // commandHelp is each command's --help (device has its own, with the
 // list of codes).
 var commandHelp = map[string]string{
+	"address": addressHelp,
 	"backup": `usage: cadenza-server backup <file>
 
 Writes the database and, with files on disk, the files into one archive. Run it

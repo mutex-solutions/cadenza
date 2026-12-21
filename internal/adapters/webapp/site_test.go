@@ -96,7 +96,7 @@ func TestSiteSendsSecurityHeaders(t *testing.T) {
 		if csp != ContentSecurityPolicy([]string{"https://api.example.com", "https://r2.example.com"}, false) ||
 			!strings.Contains(csp, "connect-src 'self' https://api.example.com https://r2.example.com;") ||
 			!strings.Contains(csp, "frame-ancestors 'none'") ||
-			!strings.Contains(csp, "script-src 'self';") || strings.Contains(csp, "eval") {
+			!strings.Contains(csp, "script-src 'self' "+PageLinksHash+";") || strings.Contains(csp, "eval") {
 			t.Errorf("%s: csp %q", p, csp)
 		}
 		if r.Header().Get("X-Content-Type-Options") != "nosniff" || r.Header().Get("X-Frame-Options") != "DENY" ||

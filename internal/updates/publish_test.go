@@ -121,7 +121,7 @@ func checkAndroidAssets(t *testing.T, store *memStore, m Manifest) {
 		m.Assets[1].ContentType != "font/ttf" || m.Assets[1].Key != fontKey {
 		t.Fatalf("assets %+v (the duplicate icon must be listed once)", m.Assets)
 	}
-	if m.Extra["message"] != "fix a typo" || m.Extra["expoClient"].(map[string]any)["name"] != "Cadenza" || m.Metadata == nil {
+	if m.Extra["message"] != "fix a typo" || m.Extra["expoClient"].(map[string]any)["name"] != "Cadenza" || m.Metadata[MetadataPlatform] != "android" {
 		t.Fatalf("extra %+v metadata %+v", m.Extra, m.Metadata)
 	}
 	if string(store.objects["assets/"+iconKey]) != string(iconPNG) || store.types["assets/"+iconKey] != "image/png" ||
@@ -181,6 +181,12 @@ func TestPublishRejectsBadInput(t *testing.T) {
 			t.Errorf("%s: err %v, puts %v", name, err, store.puts)
 		}
 	}
+	// Asset URLs are https: the app downloads update code from them.
+	plain := newTestPublisher(t, newMemStore(), time.Now())
+	plain.PublicURL = "http://updates.example.com"
+	if _, err := plain.Publish(context.Background(), PublishInput{Dist: dist, Runtime: "1.0.0", Platforms: []string{"ios"}}); err == nil {
+		t.Fatal("an http asset URL was published")
+	}
 	// A path in metadata.json cannot leave the export folder.
 	bad := writeExport(t)
 	meta := `{"fileMetadata":{"ios":{"bundle":"../../etc/passwd","assets":[]}}}`
@@ -215,7 +221,8 @@ func TestRollbackToAnEarlierUpdateRepublishesIt(t *testing.T) {
 	doc, m := readManifestDoc(t, store, "1.0.0", "android", p.UpdateID)
 	newTestKey(t).verify(t, doc.Signature, []byte(doc.Body))
 	_, old := readManifestDoc(t, store, "1.0.0", "android", first[0].UpdateID)
-	if m.CreatedAt != "2026-12-01T02:00:00.000Z" || m.LaunchAsset != old.LaunchAsset || m.Extra["republishedFrom"] != first[0].UpdateID {
+	if m.CreatedAt != "2026-12-01T02:00:00.000Z" || m.LaunchAsset != old.LaunchAsset || m.Extra["republishedFrom"] != first[0].UpdateID ||
+		m.Metadata[MetadataPlatform] != "android" {
 		t.Fatalf("republished manifest %+v", m)
 	}
 	if _, err := newTestPublisher(t, store, t0).Rollback(ctx, RollbackInput{Runtime: "1.0.0", Platforms: []string{"android"},

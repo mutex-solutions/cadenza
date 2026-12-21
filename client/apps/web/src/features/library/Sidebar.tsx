@@ -7,15 +7,18 @@ import { FilterLine } from "./FilterLine.tsx";
 import { GroupByMenu } from "./GroupByMenu.tsx";
 import { LibraryList } from "./LibraryList.tsx";
 import { LazyLibraryMenu as LibraryMenu } from "./LazyLibraryMenu.tsx";
+import { RecentList } from "./RecentList.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useLibrary } from "./useLibrary.ts";
+import { useRecent } from "./useRecent.ts";
 import { LazySourceBands as SourceBands, LazySourceList as SourceList } from "../sources/lazy.tsx";
 
 /** The sidebar beside an artifact: compact rows with the same search and filters as the full page. */
 export function Sidebar({ currentId, currentSource }: { currentId?: string; currentSource?: string }) {
   const state = useLibrary();
   const need = state.counts?.needs_you ?? 0;
+  const recent = useRecent();
   return (
     <aside className="sidebar" aria-label={S.sidebar.name}>
       <div className="side-h">
@@ -42,21 +45,25 @@ export function Sidebar({ currentId, currentSource }: { currentId?: string; curr
       </div>
       <div className="side-tools">
         <div className="find-row">
-          <SearchBox q={state.filters.q} />
+          <SearchBox q={state.filters.q} loading={state.loading} />
           <GroupByMenu groupBy={state.groupBy} compact />
         </div>
         <FilterLine state={state} compact />
-        <ResultLine state={state} />
+        {!recent.showing && <ResultLine state={state} />}
       </div>
-      <SourceList />
+      {!recent.showing && <SourceList />}
       <div className="side-list">
-        <SourceBands
-          compact
-          homeState={state}
-          currentId={currentId}
-          currentSource={currentSource}
-          home={<LibraryList state={state} compact currentId={currentSource ? undefined : currentId} />}
-        />
+        {recent.showing ? (
+          <RecentList compact q={state.filters.q} />
+        ) : (
+          <SourceBands
+            compact
+            homeState={state}
+            currentId={currentId}
+            currentSource={currentSource}
+            home={<LibraryList state={state} compact currentId={currentSource ? undefined : currentId} />}
+          />
+        )}
       </div>
     </aside>
   );

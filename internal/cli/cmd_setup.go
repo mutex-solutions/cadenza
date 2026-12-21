@@ -116,7 +116,8 @@ func (a *App) setupInstall(agents []string, dir string, extra map[string]any) er
 		installed[agent] = a.placements(agent, dir)[0].Path
 	}
 	out := map[string]any{"guide": a.guidePath(), "installed": installed, "version": a.Version,
-		"changed_files": changed + res.changed, "hermes": hermesNote}
+		"changed_files": changed + res.changed, "hermes": hermesNote,
+		"next": "start a new agent session, then ask it to post something to Cadenza"}
 	if len(res.failures) > 0 {
 		out["problems"] = res.failures
 	}

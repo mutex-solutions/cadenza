@@ -112,8 +112,10 @@ describe("Admin → Users", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Alex Le, member" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete account" }));
     const confirm = screen.getByRole("dialog", { name: "Delete Alex Le?" });
-    fireEvent.click(within(confirm).getByRole("button", { name: "Delete account" }));
-    expect(await within(confirm).findByText(/Type o_3@acme.dev to delete/)).toBeTruthy();
+    const button = within(confirm).getByRole("button", { name: "Delete account" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.change(within(confirm).getByLabelText(/Type o_3@acme.dev to confirm/), { target: { value: "wrong" } });
+    expect(button.disabled).toBe(true);
     expect(f.of("POST", "/api/v1/accounts/o_3/remove")).toHaveLength(0);
     fireEvent.change(within(confirm).getByLabelText(/Type o_3@acme.dev to confirm/), { target: { value: "o_3@acme.dev" } });
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete account" }));

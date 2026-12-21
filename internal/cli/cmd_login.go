@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -23,11 +25,11 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	if len(f.pos) != 1 {
-		return kernel.Invalid("login needs the server URL").WithFix("cadenza login https://cadenza.example.com")
+		return kernel.Invalid("login needs the address of a Cadenza server").WithFix("%s", loginExamples)
 	}
-	server := normalizeServer(f.pos[0])
+	server := normalizeServer(withScheme(f.pos[0]))
 	if u, err := url.Parse(server); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return kernel.Invalid("%q is not a server URL", f.pos[0]).WithFix("use the full address, e.g. https://cadenza.example.com")
+		return kernel.Invalid("%q is not a server address", f.pos[0]).WithFix("%s", loginExamples)
 	}
 	// The console key goes only to a server on this computer.
 	if u, _ := url.Parse(server); f.str("console-key") != "" && !isLoopback(u.Hostname()) {
@@ -39,6 +41,10 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 	}
 	var v spec.Version
 	if err := a.do(ctx, server, "version", nil, nil, "", nil, &v); err != nil {
+		if kernel.Is(err, kernel.KindUnavailable) {
+			return kernel.Unavailable("no Cadenza server answers at %s", server).
+				WithFix("check the address: your server prints it when it starts (cadenza-server address shows it again), and a server on your network needs this computer on the same network")
+		}
 		return err
 	}
 	if v.API != spec.APIVersion {
@@ -53,7 +59,7 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	link := approveLink(server, start.Code, name)
-	fmt.Fprintf(a.Stderr, "\n  Pairing code: %s\n\n  Approve this computer: open %s\n  and press Approve (or enter the code in Settings → Clients → CLIs).\n", start.Code, link)
+	fmt.Fprintf(a.Stderr, "\n  Pairing code: %s\n\n%s", start.Code, approveSteps(server, name, link))
 	if a.OpenURL != nil && !f.bool("no-browser") && a.OpenURL(link) == nil {
 		fmt.Fprintf(a.Stderr, "  Opened it in your browser.\n")
 	}
@@ -75,7 +81,7 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 		case spec.PairApproved:
 			return paired(a, server, poll)
 		case spec.PairExpired:
-			return kernel.Conflict("the pairing code expired").WithFix("run `cadenza login` again")
+			return kernel.Conflict("the pairing code expired").WithFix("run `cadenza login %s` again", server)
 		}
 		if err := a.Sleep(ctx, pollEvery); err != nil {
 			return err
@@ -157,6 +163,59 @@ func waitForSetup(ctx context.Context, a *App, server string, noBrowser bool) er
 	}
 	return kernel.Conflict("the server at %s is still not set up", server).
 		WithFix("open %s on this computer, choose a password, then run this command again", server)
+}
+
+// approveSteps tells the person how to approve this CLI. A browser signed in
+// at one address of a server is signed out at another, so away from the
+// server's own computer the code typed into a signed-in browser comes first.
+func approveSteps(server, name, link string) string {
+	if onThisComputer(server) {
+		return fmt.Sprintf("  Approve this computer: open %s\n  and press Approve (or enter the code in Settings → Clients → CLIs).\n", link)
+	}
+	return fmt.Sprintf("  Approve this computer in a browser already signed in to Cadenza: Settings → Clients →\n"+
+		"  Pair a CLI, then enter the code and the name %s.\n  Or open %s\n", name, link)
+}
+
+// loginExamples is the fix for a missing or unreadable address.
+const loginExamples = "cadenza login cadenza.mutex.solutions for Cadenza Hosted, or your own server's address, " +
+	"e.g. cadenza login http://192.168.1.20:24817 (the server prints it when it starts)"
+
+// withScheme adds the scheme a person left out: http for this computer and
+// the local network, where servers have no certificate, https otherwise
+// (Cadenza Hosted and other public servers).
+func withScheme(addr string) string {
+	addr = strings.TrimSpace(addr)
+	if addr == "" || strings.Contains(addr, "://") {
+		return addr
+	}
+	host := addr
+	if i := strings.IndexAny(host, "/?#"); i >= 0 {
+		host = host[:i]
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if localHost(strings.Trim(host, "[]")) {
+		return "http://" + addr
+	}
+	return "https://" + addr
+}
+
+// localHost is a name or address on this computer or the local network.
+func localHost(host string) bool {
+	host = strings.ToLower(host)
+	if host == "localhost" || strings.HasSuffix(host, ".local") || !strings.Contains(host, ".") && !strings.Contains(host, ":") {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip))
+}
+
+// onThisComputer reports whether server is a loopback address, where the
+// browser that set the server up is signed in.
+func onThisComputer(server string) bool {
+	u, err := url.Parse(server)
+	return err == nil && isLoopback(u.Hostname())
 }
 
 func cmdLogout(_ context.Context, a *App, _ []string) error {

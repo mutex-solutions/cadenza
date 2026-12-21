@@ -16,8 +16,14 @@ type DeviceRequestInput struct {
 	// (16 to 128 characters). Asking again from the same install replaces its
 	// earlier request, so a retry never leaves two to approve.
 	InstallID string `json:"install_id,omitempty"`
-	Kind      string `json:"kind,omitempty"` // "phone" or "browser" (the default)
+	Kind      string `json:"kind,omitempty"` // DeviceKindPhone or DeviceKindBrowser; Settings groups Clients by it
 }
+
+// Kinds of device asking to connect.
+const (
+	DeviceKindPhone   = "phone"
+	DeviceKindBrowser = "browser"
+)
 
 // DeviceRequestOutput is the code the new device shows, and the secret it
 // keeps to collect its sign-in once approved.
@@ -67,7 +73,7 @@ type PendingDevice struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Code      string `json:"code"`
-	Kind      string `json:"kind"`            // "phone" or "browser"
+	Kind      string `json:"kind"`            // DeviceKindPhone or DeviceKindBrowser
 	Where     string `json:"where,omitempty"` // the address that asked
 	CreatedAt int64  `json:"created_at"`
 	Expires   int64  `json:"expires"`
@@ -78,12 +84,14 @@ type PendingDeviceList struct {
 	Requests []PendingDevice `json:"requests"`
 }
 
-// TrustedDevice is an approved phone or browser (Signed-in devices).
+// TrustedDevice is an approved phone or browser (a client).
 type TrustedDevice struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	CreatedAt  int64  `json:"created_at"`
-	LastSeenAt int64  `json:"last_seen_at"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"` // DeviceKindPhone, DeviceKindBrowser, or "" for devices approved before kinds
+
+	CreatedAt  int64 `json:"created_at"`
+	LastSeenAt int64 `json:"last_seen_at"`
 }
 
 // TrustedDeviceList is the approved devices.

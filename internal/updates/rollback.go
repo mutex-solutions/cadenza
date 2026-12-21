@@ -58,6 +58,10 @@ func (p *Publisher) rollbackPointer(ctx context.Context, in RollbackInput, platf
 		return Pointer{}, err
 	}
 	m.CreatedAt = p.now().UTC().Format(timeFormat)
+	if m.Metadata == nil {
+		m.Metadata = map[string]string{}
+	}
+	m.Metadata[MetadataPlatform] = platform
 	if m.Extra == nil {
 		m.Extra = map[string]any{}
 	}

@@ -1,4 +1,8 @@
-/** Welcome to Cadenza: pair a CLI first, then Cadenza Hosted or another source; shown once, and again from Settings → Sources. */
+/**
+ * Welcome to Cadenza: pair a CLI first, then Cadenza Hosted, then another source; shown once, and again from Settings → Sources.
+ * On your own server (Local mode) Cadenza Hosted means publishing public links from it: Settings → Sharing connects the
+ * two. Elsewhere it means reading your Hosted library here, which needs https.
+ */
 import { HOSTED_LINK_HOST } from "@cadenza/app-state";
 import { Dialog, ErrorText, Icon } from "@cadenza/ui-web";
 import { useState } from "react";
@@ -9,10 +13,22 @@ import { useSources } from "./useSources.ts";
 
 export default function WelcomeDialog() {
   const { sources } = useServices();
-  const { hostedOff } = useSources();
+  const { hostedOff, homeMode } = useSources();
   const [error, setError] = useState("");
   const close = () => welcomePref.set("done");
+  const onHosted = location.hostname === HOSTED_LINK_HOST;
+  const publish = homeMode === "local";
   const hosted = () => {
+    if (publish) {
+      close();
+      navigate("/settings/sharing?connect=hosted");
+      return;
+    }
+    if (!window.isSecureContext) {
+      close();
+      window.open(`https://${HOSTED_LINK_HOST}`, "_blank", "noopener");
+      return;
+    }
     const r = sources.add(`https://${HOSTED_LINK_HOST}`);
     if (!r.ok) return setError(r.error);
     close();
@@ -35,18 +51,22 @@ export default function WelcomeDialog() {
           </span>
           <span className="tx">
             <b>Pair a CLI</b>
-            <small>Run cadenza login on your computer; its agents post here.</small>
+            <small>Install the CLI and run cadenza login on the computer where your agents work.</small>
           </span>
           <Icon name="chev" size={16} />
         </button>
-        {!hostedOff && (
+        {!hostedOff && !onHosted && (
           <button type="button" className="bigopt" onClick={hosted}>
             <span className="ico" aria-hidden="true">
               <Icon name="globe" size={19} />
             </span>
             <span className="tx">
-              <b>Sign in to Cadenza Hosted</b>
-              <small>Hosted by us at {HOSTED_LINK_HOST}. See what people share with you.</small>
+              <b>{publish ? "Connect Cadenza Hosted" : "Sign in to Cadenza Hosted"}</b>
+              <small>
+                {publish
+                  ? `Publish public links from this server through ${HOSTED_LINK_HOST}. Your library stays here.`
+                  : `Read your library at ${HOSTED_LINK_HOST} here, and what people share with you.`}
+              </small>
             </span>
             <Icon name="chev" size={16} />
           </button>

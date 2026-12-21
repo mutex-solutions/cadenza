@@ -106,12 +106,32 @@ func (a *App) commandHelp(c command) {
 	}
 }
 
+// flagHelp says what the flags a person types do; agents read the guide.
+var flagHelp = map[string]string{
+	"name":       "the name this computer shows under Settings → Clients (default: its hostname)",
+	"no-browser": "print the approval link instead of opening it",
+	"session":    "the agent session to act for (agents set it from their session id)",
+	"agent-name": "the agent's name, shown with what it posts",
+	"server":     "use this paired server instead of the default one",
+	"json":       "print JSON for programs instead of text",
+	"help":       "show this help",
+	"why":        "why you ask: what the answer decides (a question needs --why, --if-yes and --if-no, or --about)",
+	"if-yes":     "what happens if your human says yes",
+	"if-no":      "what happens if your human says no",
+	"about":      "the artifact the question is about, instead of --why, --if-yes and --if-no",
+	"choice":     "one answer your human can pick; repeat for each",
+}
+
 func (a *App) printFlag(f spec.Flag) {
+	name := "--" + f.Name
 	if f.Value {
-		fmt.Fprintf(a.Stdout, "  --%s VALUE\n", f.Name)
+		name += " VALUE"
+	}
+	if h := flagHelp[f.Name]; h != "" {
+		fmt.Fprintf(a.Stdout, "  %-20s %s\n", name, h)
 		return
 	}
-	fmt.Fprintf(a.Stdout, "  --%s\n", f.Name)
+	fmt.Fprintf(a.Stdout, "  %s\n", name)
 }
 
 // commandExits is the command's own exit codes plus the common ones, with

@@ -70,7 +70,7 @@ describe("the ⋯ menu and Who can read this", () => {
   it("drops the menu down, picks by letter, and Esc closes it", async () => {
     openArtifact();
     await screen.findByRole("heading", { level: 1 });
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    key(".");
     const menu = screen.getByRole("menu", { name: "More" });
     const labels = within(menu)
       .getAllByRole("menuitem")
@@ -96,7 +96,7 @@ describe("the ⋯ menu and Who can read this", () => {
     const dialog = await screen.findByRole("dialog", { name: "Who can read this" });
     expect(
       within(dialog)
-        .getByRole("radio", { name: /Follow the level: Same machine/ })
+        .getByRole("radio", { name: /Follow the level: Same computer/ })
         .getAttribute("aria-checked"),
     ).toBe("true");
     fireEvent.click(within(dialog).getByRole("radio", { name: /Only you/ }));

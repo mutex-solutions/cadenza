@@ -48,12 +48,13 @@ describe("ArtifactBar", () => {
     expect(s.props.onReply).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Login redesign")).toBeNull();
   });
-  it("has no Share while the artifact only holds a question", async () => {
-    const question = { id: "p1", seq: 1, title: "Retry or quarantine?", attachments: [{ index: 0, template: "decision" }], created_at: 0 };
+  it.each(["decision", "options"])("has no Share for a %s question", async (template) => {
+    const question = { id: "p1", seq: 1, title: "Retry or quarantine?", attachments: [{ index: 0, template }], created_at: 0 };
     const s = setup(aView({ posts: [question] as ThreadView["posts"] }));
     await renderInApp(s.ui, s);
     await openMenu();
     expect(screen.queryByTestId("menu-share")).toBeNull();
+    expect(screen.getByText("Nothing to share yet")).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
   });
   it("Archive sets the status, refreshes and offers Reopen as undo", async () => {

@@ -18,6 +18,7 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 	}
 	v := copyView(c, p.d.Sharing.Readable(c), "/p/"+c.Slug, "Public copy · read-only")
 	v.Report = reportLink(p.d.PublicURL, "/p/"+c.Slug)
+	v.App = p.appBar(r)
 	p.render(w, http.StatusOK, v)
 }
 
@@ -29,8 +30,12 @@ func (p *Pages) publicFile(w http.ResponseWriter, r *http.Request) {
 func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 	viewer, err := p.viewer(r.Context(), r)
 	if kernel.Is(err, kernel.KindUnauthorized) {
+		if err := p.d.Sharing.CheckPersonLink(r.Context(), r.PathValue("slug")); err != nil {
+			p.fail(w, err)
+			return
+		}
 		p.render(w, http.StatusUnauthorized, view{Title: "Sign in to see this", Message: "This was shared with one person. " +
-			"Sign in to Cadenza on this server as them, then open the link again."})
+			"Sign in to Cadenza on this server as them, then open the link again.", App: p.appBar(r)})
 		return
 	}
 	if err != nil {
@@ -49,6 +54,7 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 	}
 	v := copyView(c, p.d.Sharing.Readable(c), "/s/"+c.Slug, "Shared with you · read-only")
 	v.Live = c.ID
+	v.App = p.appBar(r)
 	p.render(w, http.StatusOK, v)
 }
 
@@ -61,7 +67,9 @@ func (p *Pages) request(w http.ResponseWriter, r *http.Request, viewer kernel.Ow
 		p.fail(w, err)
 		return
 	}
-	p.render(w, http.StatusOK, requestView(it, p.d.AppURL))
+	v := requestView(it, p.d.AppURL)
+	v.App = p.appBar(r)
+	p.render(w, http.StatusOK, v)
 }
 
 func (p *Pages) personFile(w http.ResponseWriter, r *http.Request) {

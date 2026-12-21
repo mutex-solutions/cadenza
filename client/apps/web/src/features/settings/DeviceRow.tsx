@@ -1,6 +1,7 @@
 import { timeAgo } from "@cadenza/app-state";
 import type { Device } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { useState } from "react";
+import { Confirm } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { disablePush } from "./push.ts";
 import type { Say } from "./Notice.tsx";
@@ -11,12 +12,13 @@ const PROVIDERS: Record<string, string> = { webpush: "Browser", expo: "Android a
 export function DeviceRow({ device: d, mine, onRemoved, say }: { device: Device; mine: boolean; onRemoved: () => void; say: Say }) {
   const { client } = useServices();
   const name = d.name || d.provider;
-  const remove = useAction(async () => {
+  const [confirm, setConfirm] = useState(false);
+  const remove = async () => {
     if (mine) await disablePush(client);
     else await client.call("device-remove", { params: { id: d.id } });
     say(`${name} no longer gets notifications`);
     onRemoved();
-  });
+  };
   const delivered = d.last_ok_at ? `last delivered ${timeAgo(d.last_ok_at)}` : "nothing delivered yet";
   return (
     <li className="set-cell">
@@ -28,11 +30,15 @@ export function DeviceRow({ device: d, mine, onRemoved, say }: { device: Device;
         <small>
           {PROVIDERS[d.provider] ?? d.provider} · {delivered}
         </small>
-        <ErrorText error={remove.error} />
       </span>
-      <button type="button" className="set-link bad" disabled={remove.busy} onClick={() => void remove.run()} aria-label={`Remove ${name}`}>
+      <button type="button" className="set-link bad" onClick={() => setConfirm(true)} aria-label={`Remove ${name}`}>
         Remove
       </button>
+      {confirm && (
+        <Confirm danger title={`Remove ${name}?`} confirmLabel="Remove" onConfirm={remove} onClose={() => setConfirm(false)}>
+          This device will stop getting notifications.
+        </Confirm>
+      )}
     </li>
   );
 }

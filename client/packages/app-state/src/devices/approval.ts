@@ -81,6 +81,25 @@ export async function cancelApproval(client: Client, req: Pick<DeviceRequestOutp
   }
 }
 
+/** The groups a source's phones and browsers are listed in, under Clients. */
+export type ClientKind = "phone" | "browser";
+
+/**
+ * Which group a phone or browser goes in: the kind it stated ("app" on a Public source is the phone app), else a
+ * guess from its name for devices approved before kinds.
+ * @internal Exported for its tests.
+ */
+export function clientKind(d: { kind?: string; name: string }): ClientKind {
+  if (d.kind === "phone" || d.kind === "app") return "phone";
+  if (d.kind === "browser") return "browser";
+  return /\(Cadenza app\)$/.test(d.name) ? "phone" : "browser";
+}
+
+/** Splits phones from browsers, keeping their order. */
+export function byClientKind<T extends { kind?: string; name: string }>(list: readonly T[]): Record<ClientKind, T[]> {
+  return { phone: list.filter((d) => clientKind(d) === "phone"), browser: list.filter((d) => clientKind(d) === "browser") };
+}
+
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Polls until the request is approved (its sign-in) or ends (DeviceRefusedError). */

@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { downloadFile } from "@cadenza/viewer";
 import { timeAgo } from "@cadenza/app-state";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
@@ -17,16 +19,13 @@ function verdictText(v?: string): string {
 /** A reply the owner sent, the agent's answer to it, and whether the agent has picked it up. */
 export function ReplyItem({ reply: r, post, marker }: { reply: ReplyView; post?: PostView; marker?: string }) {
   const { resolveFile } = useServices();
-  const open = async (sha: string) => {
-    // Open the tab now (browsers block pop-ups opened after an await), then point it at the signed link.
-    const w = window.open("about:blank", "_blank");
-    if (w) w.opener = null;
+  const [failed, setFailed] = useState(false);
+  const open = async (sha: string, name: string) => {
+    setFailed(false);
     try {
-      const url = await resolveFile(sha);
-      if (w) w.location.href = url;
-      else window.location.assign(url);
+      downloadFile(document, await resolveFile(sha), name);
     } catch {
-      w?.close();
+      setFailed(true);
     }
   };
   const labels = (r.extra as { labels?: unknown } | undefined)?.labels;
@@ -50,8 +49,9 @@ export function ReplyItem({ reply: r, post, marker }: { reply: ReplyView; post?:
       {Array.isArray(labels) && labels.length > 0 && <div className="muted small">Labels: {labels.map(String).join(", ")}</div>}
       {r.files && r.files.length > 0 && (
         <div className="reply-files">
+          {failed && <span role="alert">File unavailable. Try again later.</span>}
           {r.files.map((f) => (
-            <button key={f.sha256} className="ghost small" onClick={() => void open(f.sha256)}>
+            <button key={f.sha256} className="ghost small" onClick={() => void open(f.sha256, f.name)}>
               {f.name}
             </button>
           ))}

@@ -33,5 +33,9 @@ describe("Settings → Notifications: kinds, private titles and quiet hours", ()
 
     fireEvent.click(screen.getByRole("switch", { name: "When an agent publishes something" }));
     await waitFor(() => expect(saved[2]?.publish).toBe(false));
+    fireEvent.change(screen.getByLabelText("Start time"), { target: { value: "21:30" } });
+    fireEvent.change(screen.getByLabelText("End time"), { target: { value: "06:45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save times" }));
+    await waitFor(() => expect(saved[3]?.quiet).toMatchObject({ on: true, start: "21:30", end: "06:45" }));
   });
 });

@@ -1,5 +1,5 @@
-import { useRef, useState, type ComponentRef } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { Image, Linking, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { markdownBlocks, prefixLine, uploadProblem, wrapSelection, type Edit, type MdBlock, type Span } from "@cadenza/app-state";
@@ -141,7 +141,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
         ) : (
           <View testID="canvas-preview" style={[styles.preview, { backgroundColor: colors.sheet, borderColor: colors.line }]}>
             {d.content.body.trim() ? (
-              markdownBlocks(d.content.body).map((b, i) => <Block key={i} b={b} />)
+              markdownBlocks(d.content.body, d.content.files).map((b, i) => <Block key={i} b={b} />)
             ) : (
               <Text style={[styles.para, { color: colors.muted }]}>Nothing to preview yet.</Text>
             )}
@@ -218,6 +218,28 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   );
 }
 
+function PreviewFile({ block: { file, alt } }: { block: Extract<MdBlock, { kind: "file" }> }) {
+  const { files } = useApp();
+  const { colors } = useTheme();
+  const [uri, setUri] = useState("");
+  useEffect(() => {
+    let active = true;
+    void files.get(file.sha256).then(
+      (url) => {
+        if (active) setUri(url);
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [files, file.sha256]);
+  if (!uri) return <Text style={{ color: colors.muted }}>{file.name}</Text>;
+  if (file.type.startsWith("image/"))
+    return <Image accessibilityLabel={alt} source={{ uri }} resizeMode="contain" style={{ width: "100%", height: 200 }} />;
+  return <LinkButton label={file.name} onPress={() => void Linking.openURL(uri)} />;
+}
+
 function Spans(props: { spans: Span[] }) {
   return (
     <>
@@ -239,6 +261,8 @@ function Block(props: { b: MdBlock }) {
   const b = props.b;
   const c = { color: colors.text };
   switch (b.kind) {
+    case "file":
+      return <PreviewFile key={b.file.sha256} block={b} />;
     case "heading":
       return (
         <Text accessibilityRole="header" style={[styles.h, c, { fontSize: b.level === 1 ? 24 : b.level === 2 ? 20 : 17 }]}>

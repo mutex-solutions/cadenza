@@ -26,13 +26,22 @@ func (s *Service) isHere(url string) bool {
 	return s.d.BaseURL != "" && strings.TrimRight(url, "/") == strings.TrimRight(s.d.BaseURL, "/")
 }
 
+func (s *Service) publicMode() bool { return s.d.Accounts != nil && s.d.Accounts.Public() }
+
+func (s *Service) requirePublic() error {
+	if !s.publicMode() {
+		return kernel.Conflict("this server is in Local mode, so its links are private").
+			WithFix("connect a Public source, such as Cadenza Hosted, to make public links")
+	}
+	return nil
+}
+
 // PublishHere makes sure the owner can publish public links on this server:
 // it adds this server as a share host (with a key only it holds) once, and
 // returns it.
 func (s *Service) PublishHere(ctx context.Context, owner kernel.OwnerID) (ShareHost, error) {
-	if s.d.Accounts == nil || !s.d.Accounts.Public() {
-		return ShareHost{}, kernel.Conflict("this server is in Local mode, so its links are private").
-			WithFix("connect a Public source, such as Cadenza Hosted, to make public links")
+	if err := s.requirePublic(); err != nil {
+		return ShareHost{}, err
 	}
 	list, err := s.Hosts(ctx, owner)
 	if err != nil {

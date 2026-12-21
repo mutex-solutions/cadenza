@@ -18,7 +18,7 @@ export const STORE_KEYS = {
   appearance: "cadenza.appearance",
   /** Style and colour scheme (Settings → Style, Colours), as JSON. */
   look: "cadenza.look",
-  /** Settings → Public copies: new public copies keep in sync ("1") or not. */
+  /** Settings → Sharing: new public copies keep in sync ("1") or not. */
   syncNewCopies: "cadenza.sync.new-copies",
   /** Settings sync: on or off, the source it syncs through, and when each setting changed here (JSON). */
   settingsSync: "cadenza.settings-sync",
@@ -27,6 +27,8 @@ export const STORE_KEYS = {
   groupBy: "cadenza.library.groupBy",
   /** This install's own random id: a server it asks to connect again knows the request it made before. */
   install: "cadenza.install",
+  /** Recently viewed: what this phone opened (JSON). */
+  recent: "cadenza.recent",
 } as const;
 
 /** Secure-store keys allow only letters, digits, ".", "-" and "_". */

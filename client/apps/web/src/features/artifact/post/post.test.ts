@@ -73,7 +73,8 @@ describe("spots and markers", () => {
       expect(out).not.toContain(bad);
     expect(out).toContain("<p>hi bold</p>");
     expect(out).toContain('<img src="https://x/i.png">');
-    expect(out).toContain('<img src="cadenza-file:abc">');
+    expect(out).not.toContain('src="cadenza-file:');
+    expect(out).toContain('<img data-file="cadenza-file:abc">');
     expect(out).toContain('<input type="checkbox" checked="" disabled="">');
     expect(out).toContain('<td align="right">1</td>');
     expect(out).toContain('<code class="language-go">x</code><code>y</code>');

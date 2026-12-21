@@ -63,12 +63,12 @@ describe("Settings shows only what applies", () => {
   it("on a Public server: your sign-in, no device approval", async () => {
     open(member, { mode: "public", push: { web: true, apps: false } });
     expect(await screen.findByRole("heading", { name: "Clients: phones and browsers signed in" })).toBeTruthy();
-    expect(heading("Phones and browsers")).toBeNull();
+    expect(heading("Browsers")).toBeNull();
   });
 
   it("on a Local server: device approval, no sign-in sections", async () => {
     open({ ...owner, mode: "local" }, { mode: "local", push: true }, {}, "clients");
-    expect(await screen.findByRole("heading", { name: "Phones and browsers" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Browsers" })).toBeTruthy();
     expect(heading("Your passkeys")).toBeNull();
     expect(heading("Clients: phones and browsers signed in")).toBeNull();
     expect(screen.queryByRole("button", { name: "Approve a phone or browser" })).toBeNull();

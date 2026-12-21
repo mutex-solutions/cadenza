@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/publicpage"
 	"github.com/mutex-solutions/cadenza/internal/domain/linksdomain"
 )
 
@@ -21,6 +22,9 @@ const (
 	DefaultMinCLIVersion = "0.1.0"
 	DefaultMinAppVersion = "0.1.0"
 )
+
+// DefaultAndroidAppURL is where the Android app is published until it is on Google Play.
+const DefaultAndroidAppURL = "https://github.com/mutex-solutions/cadenza/releases/latest"
 
 // Config is read from CADENZA_* environment variables (EnvVars; docs/reference/configuration.md).
 type Config struct {
@@ -60,6 +64,8 @@ type Config struct {
 	WebPushServices []string
 
 	Apps linksdomain.Apps // the phone apps this server's links open directly
+	// GetApp is where public pages send phones that don't have the app yet.
+	GetApp publicpage.GetApp
 
 	MinCLIVersion string // older CLIs are refused with the command that updates them
 	MinAppVersion string // older phone apps ask to be updated
@@ -124,6 +130,8 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return envDefault(k)
 	}
 	c := Config{
+		Apps:      phoneApps(get),
+		GetApp:    publicpage.GetApp{IOS: get("CADENZA_APP_IOS_URL"), Android: get("CADENZA_APP_ANDROID_URL")},
 		Addr:      get("CADENZA_ADDR"),
 		PublicURL: strings.TrimRight(get("CADENZA_PUBLIC_URL"), "/"),
 		DataDir:   get("CADENZA_DATA_DIR"),
@@ -134,13 +142,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			AccessKey: get("CADENZA_S3_ACCESS_KEY"), SecretKey: get("CADENZA_S3_SECRET_KEY"),
 			Checksum: get("CADENZA_S3_CHECKSUM"),
 		},
-		VAPIDSubject:      get("CADENZA_VAPID_SUBJECT"),
-		ExpoEnabled:       get("CADENZA_EXPO") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN") != "",
-		ExpoAccessToken:   get("CADENZA_EXPO_ACCESS_TOKEN"),
-		FCMServiceAccount: get("CADENZA_FCM_SERVICE_ACCOUNT_FILE"),
-		WebPushServices:   splitList(get("CADENZA_WEBPUSH_SERVICES")),
-		Apps: linksdomain.Apps{AndroidPackage: get("CADENZA_ANDROID_APP_ID"), AndroidCerts: splitList(get("CADENZA_ANDROID_CERT_SHA256")),
-			AppleAppID: get("CADENZA_APPLE_APP_ID")},
+		VAPIDSubject:       get("CADENZA_VAPID_SUBJECT"),
+		ExpoEnabled:        get("CADENZA_EXPO") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN") != "",
+		ExpoAccessToken:    get("CADENZA_EXPO_ACCESS_TOKEN"),
+		FCMServiceAccount:  get("CADENZA_FCM_SERVICE_ACCOUNT_FILE"),
+		WebPushServices:    splitList(get("CADENZA_WEBPUSH_SERVICES")),
 		MinCLIVersion:      get("CADENZA_MIN_CLI_VERSION"),
 		MinAppVersion:      get("CADENZA_MIN_APP_VERSION"),
 		SSOAllowHTTP:       get("CADENZA_SSO_ALLOW_HTTP") == "1",
@@ -288,4 +294,10 @@ func (c *Config) defaultAddresses() {
 			c.PublicURL = "http://localhost:" + port
 		}
 	}
+}
+
+// phoneApps are the phone apps this server's links open directly.
+func phoneApps(get func(string) string) linksdomain.Apps {
+	return linksdomain.Apps{AndroidPackage: get("CADENZA_ANDROID_APP_ID"), AndroidCerts: splitList(get("CADENZA_ANDROID_CERT_SHA256")),
+		AppleAppID: get("CADENZA_APPLE_APP_ID")}
 }

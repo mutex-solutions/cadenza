@@ -3,9 +3,8 @@ import { useApp } from "../../context";
 import { AccessSection } from "./AccessSection";
 import { AccountEmailSection } from "./AccountEmailSection";
 import { DataSection } from "./DataSection";
-import { MachinesSection } from "./MachinesSection";
+import { ClientsSection } from "./ClientsSection";
 import { SignInSection } from "./SignInSection";
-import { DevicesSection } from "./DevicesSection";
 import { MutedRequestsSection } from "./MutedRequestsSection";
 import { NotificationPrefs } from "./NotificationPrefs";
 import { NotificationsSection } from "./NotificationsSection";
@@ -25,9 +24,13 @@ export function SourceSettings(props: { name: string; many: boolean; hasClient: 
     <SettingsErrors>
       {props.hasClient ? <AccountEmailSection /> : null}
       {show?.signIn !== false && info?.caps.mode !== "local" ? <SignInSection title={named("Sign-in")} /> : null}
-      {show?.devices !== false ? <DevicesSection title={named("Clients: phones and browsers")} /> : null}
-      <MachinesSection title={named("Clients: CLIs")} />
-      {show?.publicCopies !== false ? <PublicCopiesSection title={named("Public copies")} hosted={!info?.caps.hostedOff} /> : null}
+      <ClientsSection
+        title={named("Clients")}
+        source={props.name}
+        local={show?.devices !== false}
+        signedIn={show?.signIn !== false && info?.caps.mode === "public"}
+      />
+      {show?.publicCopies !== false ? <PublicCopiesSection title={named("Sharing")} hosted={!info?.caps.hostedOff} /> : null}
       {show?.notifications !== false ? <NotificationsSection title={named("Notifications")} /> : null}
       {show?.notifications !== false ? <NotificationPrefs /> : null}
       <AccessSection title={named("Access")} />

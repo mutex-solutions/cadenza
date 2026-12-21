@@ -29,6 +29,30 @@ describe("reading an artifact", () => {
     expect(screen.queryByRole("tablist", { name: "Versions" })).toBeNull();
   });
 
+  it("remembers it in Recently viewed, and its row in the library loses the new mark", async () => {
+    const { services } = openArtifact(threadView("t1"), {
+      "GET /api/v1/library": () => ({
+        body: {
+          items: [{ ...threadView("t1").thread, author: "agent", unread: true, groups: { machine: "m:m1", author: "agents" } }],
+          as_of: 1,
+        },
+      }),
+    });
+    await services.library.reload();
+    await screen.findByRole("heading", { level: 1, name: "Thread t1" });
+    await waitFor(() =>
+      expect(services.recent.getState().entries[0]).toMatchObject({
+        url: `${location.origin}/a/t1`,
+        kind: "artifact",
+        title: "Thread t1",
+        where: "Home",
+        source: "",
+        id: "t1",
+      }),
+    );
+    await waitFor(() => expect(services.library.getState().items[0]?.unread).toBe(false));
+  });
+
   it("shows the done summary on a finished thread", async () => {
     const v = threadView("t1");
     openArtifact({ ...v, thread: { ...v.thread, status: "ready", summary: "Shipped the redesign" } });
@@ -132,7 +156,7 @@ describe("reading an artifact", () => {
 
   it("always says who can read your own, the level included", async () => {
     openArtifact(ownView("upload"), {}, { access: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } });
-    expect(await screen.findByRole("button", { name: "Readable by Same machine (your default)" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Readable by Same computer (your default)" })).toBeTruthy();
   });
 
   it("shows a retryable error when access fails to load", async () => {

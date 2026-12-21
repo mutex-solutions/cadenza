@@ -59,7 +59,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     }
     navigate(id ? base + artifactPath(id) : "/");
   };
-  const { toaster } = useServices();
+  const { toaster, resolveFile } = useServices();
   const discard = useAction(async () => {
     await draft.discard();
     toaster.show("Draft discarded");
@@ -120,7 +120,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
             />
           </>
         ) : (
-          <MarkdownPreview body={body} />
+          <MarkdownPreview body={body} files={draft.content.files} resolveFile={resolveFile} />
         )}
         <AttachedFiles files={draft.content.files} onChange={(files) => draft.change({ files })} disabled={locked} />
         <p className="cz-hint" role="status">

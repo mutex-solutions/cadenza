@@ -32,6 +32,8 @@ type view struct {
 	Link    *link
 	// Report links to the report form about this page; empty hides it.
 	Report string
+	// App is Open in Cadenza and Get the app, on a phone's browser only.
+	App *appBar
 }
 
 type link struct {

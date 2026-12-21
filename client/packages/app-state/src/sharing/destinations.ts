@@ -46,8 +46,8 @@ function addressOf(url: string): string {
   }
 }
 
-function sameServer(a: string, b: string): boolean {
-  return sourceId(a) === sourceId(b);
+function sameServer(host: Pick<ShareHost, "url" | "here">, url: string): boolean {
+  return host.here || sourceId(host.url) === sourceId(url);
 }
 
 function isHosted(url: string): boolean {
@@ -60,8 +60,8 @@ function serverName(name: string, url: string): string {
 }
 
 /** A share host's name: this source by its own name, Cadenza Hosted by its address, never "This server". */
-function hostName(h: Pick<ShareHost, "name" | "url">, here: ShareSource): string {
-  if (sameServer(h.url, here.url)) return serverName(here.name, here.url);
+function hostName(h: Pick<ShareHost, "name" | "url" | "here">, here: ShareSource): string {
+  if (sameServer(h, here.url)) return serverName(here.name, here.url);
   return serverName(h.name === "This server" || !h.name ? addressOf(h.url) : h.name, h.url);
 }
 
@@ -127,16 +127,17 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
   };
   const publishing = hosts.filter((h) => h.publishes);
   // On a Public source, links can live on the source itself: first, before any connected one.
-  const hereHost = publishing.find((h) => sameServer(h.url, here.url));
+  const hereHost = publishing.find((h) => sameServer(h, here.url));
   if (here.mode === "public") add(hereHost?.id ?? "", hereName, hereAddress);
   for (const h of publishing) {
-    if (h === hereHost && here.mode === "public") continue;
+    if (sameServer(h, here.url)) continue;
     add(h.id, hostName(h, here), addressOf(h.url));
   }
   // Links on a source that no longer takes new ones still show, so they can be copied and removed.
   for (const c of links) {
     if (shown.has(c.id)) continue;
     const h = hosts.find((x) => x.id === c.host_id);
+    if (here.mode === "local" && h && sameServer(h, here.url)) continue;
     const url = h?.url ?? c.link ?? "";
     rows.push(linkRow(c, hostName({ name: h?.name ?? c.host ?? "", url }, here) || "another source", addressOf(url)));
   }
@@ -176,7 +177,7 @@ export function newCopySync(wanted: boolean, version?: number, latest?: number):
 
 /** Where Send to a person can go: this source, then each connected one. Shown only with more than one. */
 export function sendVia(here: ShareSource, hosts: readonly ShareHost[]): { value: string; label: string }[] {
-  const others = hosts.filter((h) => !sameServer(h.url, here.url));
+  const others = hosts.filter((h) => !sameServer(h, here.url));
   return [{ value: "", label: serverName(here.name, here.url) }, ...others.map((h) => ({ value: h.id, label: hostName(h, here) }))];
 }
 
@@ -198,18 +199,19 @@ export function personCopies(copies: readonly SentCopy[]): SentCopy[] {
   return copies.filter((c) => c.audience !== "public" && c.state !== "removed");
 }
 
-function isQuestion(p: Pick<PostView, "attachments">): boolean {
-  return p.attachments?.length === 1 && p.attachments[0]?.template === "decision";
+function isQuestion(p: Pick<PostView, "question_only" | "attachments">): boolean {
+  const template = p.attachments?.[0]?.template;
+  return p.question_only ?? (p.attachments?.length === 1 && (template === "decision" || template === "options"));
 }
 
 /** An artifact whose every version is a question: there is nothing to share yet, so its menu has no Share. */
-export function holdsOnlyQuestions(posts: readonly Pick<PostView, "attachments">[]): boolean {
+export function holdsOnlyQuestions(posts: readonly Pick<PostView, "question_only" | "attachments">[]): boolean {
   return posts.length > 0 && posts.every(isQuestion);
 }
 
-/** The same for a library row, which knows only its latest version: one version, and it is a question. */
-export function rowHoldsOnlyAQuestion(item: Pick<LibraryItem, "template" | "posts">): boolean {
-  return item.template === "decision" && item.posts === 1;
+/** Older sources only identify the latest template, so fall back only for a single version. */
+export function rowHoldsOnlyAQuestion(item: Pick<LibraryItem, "template" | "posts" | "question_only">): boolean {
+  return item.question_only ?? ((item.template === "decision" || item.template === "options") && item.posts === 1);
 }
 
 /**
@@ -217,8 +219,8 @@ export function rowHoldsOnlyAQuestion(item: Pick<LibraryItem, "template" | "post
  * and the latest version that isn't a question.
  */
 export function shareVersions(
-  posts: readonly Pick<PostView, "attachments" | "seq">[],
-  onScreen?: Pick<PostView, "attachments" | "seq">,
+  posts: readonly Pick<PostView, "question_only" | "attachments" | "seq">[],
+  onScreen?: Pick<PostView, "question_only" | "attachments" | "seq">,
 ): { version?: number; latest?: number } {
   const work = posts.filter((p) => !isQuestion(p)).map((p) => p.seq);
   if (work.length === 0) return {};

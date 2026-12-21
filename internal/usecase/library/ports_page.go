@@ -39,6 +39,7 @@ type Grantee struct {
 // RowFacts are what a library row says about one artifact beyond its
 // thread, as the store reads them.
 type RowFacts struct {
+	QuestionPosts int
 	// Template is the template of the latest post's first templated attachment.
 	Template string
 	// Files are the latest post's files, in order.

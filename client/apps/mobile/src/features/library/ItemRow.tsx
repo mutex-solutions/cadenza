@@ -32,6 +32,8 @@ export const ItemRow = memo(function ItemRow(props: {
   showAgent: boolean;
   sourceName?: string;
   selected?: boolean;
+  /** Changed since you last opened it: a dot before the title. */
+  fresh?: boolean;
   place: RowPlace;
   now: number;
   onOpen: (item: LibraryItem) => void;
@@ -59,6 +61,7 @@ export const ItemRow = memo(function ItemRow(props: {
     access,
     row.public && !pubBy ? "public" : "",
     pubBy ? `published by ${agentLabel(pubBy.agent)}` : "",
+    props.fresh ? "changed since you opened it" : "",
   ]
     .filter(Boolean)
     .join(", ");
@@ -99,9 +102,12 @@ export const ItemRow = memo(function ItemRow(props: {
         {props.selected ? <View style={[styles.selBar, { backgroundColor: colors.ink }]} /> : null}
         {shape.needBar && status.needsYou && !props.selected ? <View style={[styles.selBar, { backgroundColor: colors.accent }]} /> : null}
         <View style={styles.text}>
-          <Text numberOfLines={2} style={[styles.title, { color: colors.text, fontWeight: shape.rowWeight }]}>
-            {item.title || "Untitled"}
-          </Text>
+          <View style={styles.titleRow}>
+            {props.fresh ? <NewDot /> : null}
+            <Text numberOfLines={2} style={[styles.title, styles.titleText, { color: colors.text, fontWeight: shape.rowWeight }]}>
+              {item.title || "Untitled"}
+            </Text>
+          </View>
           <Text numberOfLines={1} style={[styles.kind, { color: colors.muted }]}>
             {[what, props.sourceName].filter(Boolean).join(" · ")}
           </Text>
@@ -149,6 +155,12 @@ export const ItemRow = memo(function ItemRow(props: {
   );
 });
 
+/** The new mark: changed since you last opened it. */
+export function NewDot() {
+  const { colors } = useTheme();
+  return <View testID="new-dot" style={[styles.dot, { backgroundColor: colors.accent }]} />;
+}
+
 /** The dashed line between rows in the Terminal style. */
 function DashedLine(props: { color: string }) {
   return (
@@ -166,6 +178,9 @@ const styles = StyleSheet.create({
   selBar: { position: "absolute", left: 0, top: 10, bottom: 10, width: 3, borderTopRightRadius: 3, borderBottomRightRadius: 3 },
   text: { flex: 1, minWidth: 0 },
   title: { fontFamily: MONO, fontSize: 14.5, lineHeight: 21, fontWeight: "600" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
+  titleText: { flexShrink: 1 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
   kind: { fontFamily: MONO, fontSize: 13, lineHeight: 20 },
   meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 2, marginTop: 3 },
   flag: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 },

@@ -132,6 +132,10 @@ var EnvVars = []EnvVar{
 		About: "The default number of artifacts per account. Admins can change it for one account."},
 	{Name: "CADENZA_QUOTA_MB", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The default stored megabytes per account, counting each file once. Admins can change it for one account."},
+	{Name: "CADENZA_IMPORT_MAX_MB", Default: "0", Shown: "`0`: 4096", Mode: InAnyMode, Group: GroupAccounts,
+		About: "The largest export an account may import, in megabytes. An import is also held to the account's free storage " +
+			"plus room for its tables, and its upload waits in the temporary folder (`TMPDIR`) while it is checked: " +
+			"keep that folder at least twice this size, since two imports may run at once."},
 	{Name: "CADENZA_SIGNUP", Default: "invite", Mode: InPublicMode, Group: GroupAccounts,
 		About: "`invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that " +
 			"asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms " +
@@ -173,6 +177,9 @@ var EnvVars = []EnvVar{
 		About: "Your privacy policy, linked from the apps."},
 	{Name: "CADENZA_SUPPORT_URL", Mode: InAnyMode, Group: GroupHosted,
 		About: "Where people get help: an `https://` or `mailto:` address."},
+	{Name: "CADENZA_SECURITY_CONTACT", Shown: "`CADENZA_SUPPORT_URL`", Mode: InAnyMode, Group: GroupHosted,
+		About: "Where security problems are reported: an `https://` or `mailto:` address. " +
+			"Serves `/.well-known/security.txt`; with neither set it answers 404."},
 	{Name: "CADENZA_STATUS_URL", Mode: InAnyMode, Group: GroupHosted,
 		About: "Your status page, linked from the apps."},
 
@@ -183,6 +190,11 @@ var EnvVars = []EnvVar{
 		About: "Comma-separated SHA-256 fingerprints (`AA:BB:…`) of that app's signing certificates."},
 	{Name: "CADENZA_APPLE_APP_ID", Mode: InAnyMode, Group: GroupApps,
 		About: "`<team id>.<bundle id>` of the iOS app that may open this server's links. Serves `/.well-known/apple-app-site-association`."},
+	{Name: "CADENZA_APP_IOS_URL", Mode: InAnyMode, Group: GroupApps,
+		About: "Where iPhone readers of a public page get the app: its TestFlight or App Store link. " +
+			"Shown as Get the app beside Open in Cadenza; empty hides it. Must start with `https://`."},
+	{Name: "CADENZA_APP_ANDROID_URL", Default: DefaultAndroidAppURL, Mode: InAnyMode, Group: GroupApps,
+		About: "Where Android readers of a public page get the app: its Google Play link, or the releases page. Must start with `https://`."},
 	{Name: "CADENZA_MIN_CLI_VERSION", Default: DefaultMinCLIVersion, Mode: InAnyMode, Group: GroupApps,
 		About: "The oldest `cadenza` CLI the server serves. Older ones are refused with the command that updates them."},
 	{Name: "CADENZA_MIN_APP_VERSION", Default: DefaultMinAppVersion, Mode: InAnyMode, Group: GroupApps,

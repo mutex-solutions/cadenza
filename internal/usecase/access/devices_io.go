@@ -12,7 +12,7 @@ type DeviceAsk struct {
 	// InstallID is the random id this install keeps, or "": asking again
 	// from the same install replaces its earlier request.
 	InstallID string
-	Kind      string // DeviceKindPhone or DeviceKindBrowser; anything else is a browser
+	Kind      string // DeviceKindPhone or DeviceKindBrowser; anything else is unknown and signs in as a browser
 	Where     string // the address asking
 }
 
@@ -85,10 +85,11 @@ type PendingDeviceList struct {
 	Requests []PendingDevice `json:"requests"`
 }
 
-// TrustedDeviceView is an approved phone or browser (Signed-in devices).
+// TrustedDeviceView is an approved phone or browser (a client).
 type TrustedDeviceView struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
+	Kind       string `json:"kind"`
 	CreatedAt  int64  `json:"created_at"`
 	LastSeenAt int64  `json:"last_seen_at"`
 }

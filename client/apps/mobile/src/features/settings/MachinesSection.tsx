@@ -29,8 +29,8 @@ export function machineSub(m: Machine, now: number): string {
   return `${n} · offline, seen ${ago} ago`;
 }
 
-/** Settings → Machines: each paired machine, and Pair a machine. */
-export function MachinesSection(props: { title: string }) {
+/** Settings → Clients → CLIs: each paired CLI, its agent sessions, and Pair a CLI. */
+export function MachinesSection(props: { source: string }) {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
@@ -71,7 +71,7 @@ export function MachinesSection(props: { title: string }) {
   const now = Date.now();
   return (
     <View>
-      <SectionLabel>{props.title}</SectionLabel>
+      <SectionLabel sub>CLIs</SectionLabel>
       <CellGroup testID="machines">
         {machines.map((m) => {
           const online = m.last_seen_at > 0 && now - m.last_seen_at < ONLINE_MS;
@@ -98,9 +98,12 @@ export function MachinesSection(props: { title: string }) {
         })}
         <Cell icon="plus" tone="add" title="Pair a CLI" onPress={() => setPairing(true)} testID="pair-machine" />
       </CellGroup>
+      {machines.length ? null : (
+        <Note>No CLI is paired with {props.source}. Run cadenza login on the computer where your agents work, then press Pair a CLI.</Note>
+      )}
       {sessions.length ? (
         <>
-          <SectionLabel>Agent sessions</SectionLabel>
+          <SectionLabel sub>Agent sessions</SectionLabel>
           <CellGroup testID="sessions">
             {sessions.map((x) => (
               <Cell

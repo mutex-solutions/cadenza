@@ -23,6 +23,7 @@ type requestPage struct {
 	*testkit.Env
 	bao                kernel.OwnerID
 	baoToken, chiToken string
+	slug               string
 	open               func(token string) (int, string)
 }
 
@@ -54,6 +55,7 @@ func newRequestPageOver(t *testing.T, secure bool) *requestPage {
 		t.Fatal(err)
 	}
 	_, slug, _ := strings.Cut(sent.Link, "/s/")
+	rp.slug = slug
 	pages := New(Deps{Sharing: e.Sharing, Access: e.Access, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Cookie: "cadenza_session", AppURL: "https://app.cadenza.test/", SecureCookies: secure})
 	name := "cadenza_session"

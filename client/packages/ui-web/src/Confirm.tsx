@@ -9,6 +9,7 @@ export interface ConfirmProps {
   confirmLabel: string;
   cancelLabel?: string;
   danger?: boolean;
+  disabled?: boolean;
   /** Runs the action; a failure keeps the dialog open and shows the error. */
   onConfirm: () => Promise<void>;
   onClose: () => void;
@@ -18,7 +19,7 @@ export interface ConfirmProps {
  * A dialog that asks before a final action. While the action runs it can't be dismissed: closing would hide an
  * action that still finishes, and let another one start beside it.
  */
-export function Confirm({ title, children, confirmLabel, cancelLabel = "Cancel", danger, onConfirm, onClose }: ConfirmProps) {
+export function Confirm({ title, children, confirmLabel, cancelLabel = "Cancel", danger, disabled, onConfirm, onClose }: ConfirmProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   // A ref as well as state: a second click or key can arrive before React re-renders with busy.
@@ -27,7 +28,7 @@ export function Confirm({ title, children, confirmLabel, cancelLabel = "Cancel",
     if (!running.current) onClose();
   };
   const confirm = async () => {
-    if (running.current) return;
+    if (disabled || running.current) return;
     running.current = true;
     setBusy(true);
     setError(null);
@@ -49,7 +50,7 @@ export function Confirm({ title, children, confirmLabel, cancelLabel = "Cancel",
         <Button disabled={busy} onClick={dismiss}>
           {cancelLabel}
         </Button>
-        <Button variant={danger ? "danger" : "pri"} busy={busy} onClick={() => void confirm()}>
+        <Button variant={danger ? "danger" : "pri"} disabled={disabled} busy={busy} onClick={() => void confirm()}>
           {confirmLabel}
         </Button>
       </div>

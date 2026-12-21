@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/webapp"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -57,7 +58,10 @@ const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c
 	`form{display:grid;gap:.625rem;max-width:23.75rem;margin-top:1.25rem}` +
 	`form>div{width:100%}button{min-height:2.875rem;border:0;border-radius:.625rem;padding:0 1.125rem;` +
 	`font:600 .9375rem system-ui,sans-serif;background:var(--ink);color:var(--bg);cursor:pointer}` +
-	`footer{margin-top:3rem;font-size:.875rem}footer a{color:var(--muted)}`
+	`footer{margin-top:3rem;font-size:.875rem}footer a{color:var(--muted)}` +
+	`.app{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .875rem;margin:0 0 1.5rem;padding:.625rem .875rem;` +
+	`border:1px solid var(--line);border-radius:.6rem;background:var(--sheet);font-size:.9375rem}` +
+	`.app .open{font-weight:600}.app .get{color:var(--muted);font-size:.875rem}`
 
 // referrerPolicy must match page.html's meta tag.
 const referrerPolicy = "same-origin"
@@ -89,6 +93,8 @@ type Deps struct {
 	ClientIP func(*http.Request) string
 	// Clock is for the invite form's rate limit; nil means the system's.
 	Clock kernel.Clock
+	// GetApp is where phones get the app, linked beside Open in Cadenza.
+	GetApp GetApp
 }
 
 // HumanCheck checks the proof a person sent a form. SiteKey is "" when off.
@@ -125,7 +131,7 @@ func New(d Deps) *Pages {
 	base := "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; img-src 'self' " +
 		strings.Join(d.FileOrigins, " ") + "; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 	files := strings.Join(d.FileOrigins, " ")
-	copyCSP := "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: " + files +
+	copyCSP := "default-src 'none'; script-src 'self' " + webapp.PageLinksHash + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: " + files +
 		"; media-src 'self' blob: " + files + "; connect-src 'self' " + files + "; frame-src 'self' blob: data:; font-src 'self' data:; " +
 		"form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 	p := &Pages{d: d, mux: http.NewServeMux(), csp: base, copyCSP: copyCSP, invites: newRateLimit(invitesPerMinute), views: newRateLimit(viewsPerMinute),
@@ -152,6 +158,7 @@ func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// send "Origin: null". same-origin still sends nothing to other sites.
 	h.Set("Referrer-Policy", referrerPolicy)
 	if strings.HasPrefix(r.URL.Path, "/p/") || strings.HasPrefix(r.URL.Path, "/s/") {
+		h.Set("Vary", "User-Agent") // phones get Open in Cadenza
 		if wait := p.views.wait(p.clientIP(r), p.now()); wait > 0 {
 			p.tooMany(w, wait, "Try again in %d s.")
 			return
