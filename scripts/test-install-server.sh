@@ -49,10 +49,12 @@ make_release 9.9.9 '{"cadenza":"9.9.9"}'
 rel="$t/release-9.9.9"
 mkdir -p "$t/fakebin"
 
-# A systemctl that records what it was asked.
+# A systemctl that records what it was asked, and fails as one with no user
+# session does while $t/no-session exists.
 cat >"$t/fakebin/systemctl" <<EOF
 #!/bin/sh
 echo "\$*" >>"$t/systemctl.log"
+[ ! -e "$t/no-session" ]
 EOF
 chmod +x "$t/fakebin/systemctl"
 
@@ -94,10 +96,13 @@ cp "$envf" "$t/before"
 run --yes --no-service || fail "upgrade"
 cmp -s "$envf" "$t/before" || fail "upgrade rewrote the settings"
 
-# 4. Missing values fail instead of guessing.
+# 4. Missing values fail instead of guessing, before anything is downloaded.
 if run --yes --no-service --db postgres; then fail "postgres without a URL must fail"; fi
+lacks "$t/out" "Downloading"
 if run --yes --no-service --storage s3; then fail "s3 without keys must fail"; fi
+lacks "$t/out" "Downloading"
 if run --yes --db mysql; then fail "unknown database must fail"; fi
+lacks "$t/out" "Downloading"
 
 # 5. A bad checksum stops the install.
 cp "$rel/checksums.txt" "$t/sums"
@@ -221,6 +226,49 @@ for bad in 0 70000 80a 08 -1 ""; do
   if run --yes --no-service --port "$bad"; then fail "--port '$bad' must fail"; fi
   lacks "$t/out" "Downloading"
 done
+
+# 15. Wrong settings on a new computer leave no binary behind.
+rm -rf "${home:?}" "${t:?}/bin" "${t:?}/cadenza.log" "${t:?}/systemctl.log"
+if run --yes --no-service --db postgres; then fail "postgres without a URL must fail on a new install"; fi
+[ ! -e "$t/bin/cadenza-server" ] || fail "wrong settings still installed the binary"
+[ ! -e "$envf" ] || fail "wrong settings still wrote the settings file"
+
+# 16. Without a systemd user session no service starts, so the CLI cannot be
+# paired: it is installed all the same, and the output says why it is not
+# paired and how to pair it.
+touch "$t/no-session"
+run --yes --service || { cat "$t/out"; fail "install without a user session"; }
+has "$t/out" "No systemd user session here; start the server yourself:"
+[ -x "$t/bin/cadenza" ] || fail "the CLI was not installed without a user session"
+has "$t/out" "The cadenza CLI is not paired yet: the server is not running."
+has "$t/out" "$t/bin/cadenza login http://localhost:<port> --console-key \"$data/console.key\""
+has "$t/out" "$t/bin/cadenza setup"
+has "$t/out" "<port> is in the address the server prints when it starts."
+lacks "$t/out" "the service uses the full path"
+[ ! -e "$t/cadenza.log" ] || fail "the CLI ran with no server to pair with"
+[ ! -e "$unit" ] || fail "a unit was written without a user session"
+# An update with --cli names the port the server saved when it ran before;
+# without --cli an update leaves the CLI alone, and --no-cli says nothing.
+echo '{"port": 24411}' >"$data/server.json"
+run --cli || { cat "$t/out"; fail "update with --cli without a user session"; }
+has "$t/out" "The cadenza CLI is not paired yet: the server is not running."
+has "$t/out" "$t/bin/cadenza login http://localhost:24411 --console-key \"$data/console.key\""
+lacks "$t/out" "<port>"
+run || { cat "$t/out"; fail "update without a user session"; }
+lacks "$t/out" "not paired yet"
+run --yes --service --no-cli --db sqlite || { cat "$t/out"; fail "--no-cli without a user session"; }
+lacks "$t/out" "not paired yet"
+rm "$t/no-session"
+
+# 17. --no-service with --cli says the same; without --cli it stays quiet.
+rm -rf "${home:?}" "${t:?}/bin" "${t:?}/cadenza.log" "${t:?}/systemctl.log"
+run --yes --no-service --cli --port 8123 || { cat "$t/out"; fail "--no-service --cli"; }
+[ -x "$t/bin/cadenza" ] || fail "--no-service --cli did not install the CLI"
+has "$t/out" "The cadenza CLI is not paired yet: the server is not running."
+has "$t/out" "$t/bin/cadenza login http://localhost:8123 --console-key \"$data/console.key\""
+[ ! -e "$t/cadenza.log" ] || fail "--no-service --cli ran the CLI"
+run --yes --no-service --db sqlite || { cat "$t/out"; fail "--no-service alone"; }
+lacks "$t/out" "not paired yet"
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails install-server.sh test(s) failed" >&2

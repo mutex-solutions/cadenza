@@ -23,7 +23,8 @@
 #   --service / --no-service run it as a user service, started now and at login (default with --yes: yes)
 #   --cli / --no-cli         install the cadenza CLI if it is missing, pair it with this server (no
 #                            approval step: the server's console key never leaves this computer) and
-#                            run `cadenza setup` for your agents (default with --yes: yes)
+#                            run `cadenza setup` for your agents (default with --yes: yes). When no
+#                            service runs to pair it with, it prints the two commands to run later.
 #   --yes                    take the defaults, ask nothing
 #   --uninstall              stop and remove the service and the binary; keeps settings and data
 #   --purge                  with --uninstall, also delete the settings file and the data folder
@@ -52,7 +53,7 @@ main() {
   s3_access="${CADENZA_S3_ACCESS_KEY:-}" s3_secret="${CADENZA_S3_SECRET_KEY:-}"
   public_url="${CADENZA_PUBLIC_URL:-}" data_dir="${CADENZA_DATA_DIR:-}"
   service="" cli_mode="" yes=0 uninstall=0 purge=0 configured=0
-  version="" port="" dir="" cli_paired=0 upgrading=0 want_port=""
+  version="" port="" dir="" cli="" cli_paired=0 upgrading=0 want_port="" keep=0 started=0 path_noted=0
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -94,17 +95,19 @@ main() {
   refuse_homebrew "$BINARY"
   [ -e "$install_dir/$BINARY" ] && [ -f "$env_file" ] && [ "$configured" = 0 ] && upgrading=1
   [ "$upgrading" = 1 ] && info "Updating cadenza-server. The new version updates the database when it starts; back it up first if you have not: cadenza-server backup <file> (https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)"
+  # Settings are asked for and checked first, so a wrong one installs nothing.
+  [ -f "$env_file" ] && [ "$configured" = 0 ] && keep=1
+  [ "$keep" = 1 ] || choose_settings
   install_binary "$BINARY"
   # The CLI next to the server comes from the same release, so it is updated with it.
   if [ "$upgrading" = 1 ] && [ -e "$install_dir/cadenza" ]; then
     install_binary cadenza
   fi
 
-  if [ -f "$env_file" ] && [ "$configured" = 0 ]; then
+  if [ "$keep" = 1 ]; then
     info "Keeping your settings in $env_file (pass --db or --storage to write new ones)."
     [ -z "$want_port" ] || set_port
   else
-    choose_settings
     write_env
   fi
 
@@ -120,10 +123,19 @@ main() {
   if [ "$service" = 1 ]; then
     install_service
     # An update keeps the CLI's pairing; --cli pairs it again.
-    if [ -n "$port" ] && { [ "$upgrading" = 0 ] || [ "$cli_mode" = 1 ]; }; then pair_cli; fi
+    if [ "$upgrading" = 0 ] || [ "$cli_mode" = 1 ]; then
+      if [ -n "$port" ]; then
+        pair_cli
+      elif [ "$started" = 1 ]; then
+        pair_later "the server did not come up in time (its logs say why)."
+      else
+        pair_later "the server is not running."
+      fi
+    fi
   else
     printf '\n  Start it with:\n    set -a; . "%s"; set +a; %s\n' "$env_file" "$install_dir/$BINARY"
     print_address 0 || true
+    [ "$cli_mode" != 1 ] || pair_later "the server is not running."
   fi
   printf '\n  Show the addresses, setup token and QR code again any time:\n    set -a; . "%s"; set +a; %s address\n' "$env_file" "$install_dir/$BINARY"
   if [ "$cli_paired" = 1 ]; then
@@ -283,7 +295,9 @@ install_binary() {
   fi
   case ":$PATH:" in
     *":$install_dir:"*) ;;
-    *) info "($install_dir is not on your PATH; the service uses the full path.)" ;;
+    *)
+      [ "$path_noted" = 1 ] || info "($install_dir is not on your PATH: add it, or use the full path as the lines below do.)"
+      path_noted=1 ;;
   esac
 }
 
@@ -429,6 +443,7 @@ install_service() {
     printf '    set -a; . "%s"; set +a; %s\n' "$env_file" "$install_dir/$BINARY"
     return 0
   fi
+  started=1
   show_address
 }
 
@@ -523,21 +538,7 @@ show_address() {
 # reads it and sends it only to localhost, so no one approves anything. A
 # server with no owner yet waits for its first-run setup in the browser.
 pair_cli() {
-  [ "$cli_mode" != 0 ] || return 0
-  cli=$(command -v cadenza 2>/dev/null || true)
-  [ -n "$cli" ] || { [ -x "$install_dir/cadenza" ] && cli="$install_dir/cadenza"; }
-  if [ -z "$cli" ]; then
-    if [ -z "$cli_mode" ]; then
-      ans=$(ask "Install the cadenza CLI too, so agents on this computer can use this server? [Y/n]" "y")
-      case "$ans" in [Nn]*) return 0 ;; esac
-    fi
-    install_binary cadenza
-    cli="$install_dir/cadenza"
-  elif [ -z "$cli_mode" ]; then
-    ans=$(ask "Pair the cadenza CLI on this computer with this server? [Y/n]" "y")
-    case "$ans" in [Nn]*) return 0 ;; esac
-  fi
-
+  find_cli ask || return 0
   key="$dir/console.key"
   url="http://localhost:$port"
   i=0
@@ -565,6 +566,45 @@ pair_cli() {
     [Nn]*) info "Skipped. Run cadenza setup when you want it." ;;
     *) "$cli" setup || info "cadenza setup did not finish; run it again later." ;;
   esac
+}
+
+# find_cli sets cli to the cadenza CLI on this computer, installing it first
+# if it is missing. It fails when the person does not want it; with "ask" it
+# also asks before pairing a CLI that is already here.
+find_cli() {
+  [ "$cli_mode" != 0 ] || return 1
+  cli=$(command -v cadenza 2>/dev/null || true)
+  [ -n "$cli" ] || { [ -x "$install_dir/cadenza" ] && cli="$install_dir/cadenza"; }
+  if [ -z "$cli" ]; then
+    if [ -z "$cli_mode" ]; then
+      ans=$(ask "Install the cadenza CLI too, so agents on this computer can use this server? [Y/n]" "y")
+      case "$ans" in [Nn]*) return 1 ;; esac
+    fi
+    install_binary cadenza
+    cli="$install_dir/cadenza"
+  elif [ -z "$cli_mode" ] && [ "${1:-}" = ask ]; then
+    ans=$(ask "Pair the cadenza CLI on this computer with this server? [Y/n]" "y")
+    case "$ans" in [Nn]*) return 1 ;; esac
+  fi
+}
+
+# pair_later is for a CLI that was asked for when no server answers to pair
+# it with. It installs the CLI all the same, says why ($1) it is not paired
+# and gives the commands that pair it once the server runs.
+pair_later() {
+  find_cli || return 0
+  later_dir=$(sed -n "s/^CADENZA_DATA_DIR='\(.*\)'$/\1/p" "$env_file")
+  later_port=$(saved_addr | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p')
+  # A server that ran before saved its port in the data folder.
+  if [ -z "$later_port" ] && [ -f "$later_dir/server.json" ]; then
+    later_port=$(sed -n 's/.*"port":[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$later_dir/server.json")
+  fi
+  printf '\n'
+  info "The cadenza CLI is not paired yet: $1"
+  info "Once the server runs, pair the CLI and teach your agents (Claude Code, Codex, Gemini) with:"
+  printf '    %s login http://localhost:%s --console-key "%s/console.key"\n    %s setup\n' \
+    "$cli" "${later_port:-<port>}" "$later_dir" "$cli"
+  [ -n "$later_port" ] || info "<port> is in the address the server prints when it starts."
 }
 
 # print_address runs `cadenza-server address` with the server's settings,
