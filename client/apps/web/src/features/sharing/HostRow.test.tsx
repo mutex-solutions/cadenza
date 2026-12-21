@@ -16,6 +16,11 @@ describe("HostRow", () => {
     fireEvent.change(name, { target: { value: "Team" } });
     fireEvent.blur(name);
     await waitFor(() => expect(f.of("POST", "/api/v1/share-hosts/h1")[0]?.body).toEqual({ name: "Team" }));
+    expect(await screen.findByText("Name saved")).toBeTruthy();
+    fireEvent.change(name, { target: { value: "" } });
+    fireEvent.blur(name);
+    expect(screen.getByRole("alert").textContent).toBe("Enter a name. It is still called Mutex.");
+    expect(f.of("POST", "/api/v1/share-hosts/h1")).toHaveLength(1);
     fireEvent.click(screen.getByRole("switch", { name: /^Agents may publish to / }));
     await waitFor(() => expect(f.of("POST", "/api/v1/share-hosts/h1")[1]?.body).toEqual({ agents_may_publish: false }));
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
