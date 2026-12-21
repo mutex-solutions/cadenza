@@ -26,8 +26,11 @@ export function SourcesScreen(props: { onAdd: (url?: string) => void }) {
         ))}
         <View style={styles.row}>
           <CardButton label={S.sources.add} primary onPress={() => props.onAdd()} />
-          {!hasHosted ? <CardButton label={HOSTED_LINK_HOST} onPress={() => props.onAdd(HOSTED_URL)} /> : null}
+          {!hasHosted && !sources.hostedOffBy ? <CardButton label={HOSTED_LINK_HOST} onPress={() => props.onAdd(HOSTED_URL)} /> : null}
         </View>
+        {!hasHosted && sources.hostedOffBy ? (
+          <Text style={[styles.small, { color: colors.muted }]}>{S.onboarding.hostedOff(sources.hostedOffBy.name)}</Text>
+        ) : null}
       </ScrollView>
     </View>
   );

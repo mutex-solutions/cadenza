@@ -9,10 +9,11 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Local mode device approval: a new phone or browser asks to
-// connect and shows a code; a device the owner already trusts, or the
-// server console, approves it once. The device then holds a long web
-// session tied to it, so removing the device signs it out.
+// Device approval: a new phone or browser asks to connect and shows a code;
+// a device that is already signed in, or the server console in Local mode,
+// approves it once. In Local mode the device then holds a long web session
+// tied to it, so removing the device signs it out. In Public mode it becomes
+// a sign-in of the account that approved it.
 
 // Device lifetimes.
 const (
@@ -26,23 +27,33 @@ const (
 // at start, readable only by the account running the server.
 const PrefixConsole = "cz_ck_"
 
-// Device request statuses. Claimed means the device collected its session.
+// Device request statuses. Claimed means the device collected its session;
+// cancelled means it backed out or asked again.
 const (
-	DeviceRequestPending  = "pending"
-	DeviceRequestApproved = "approved"
-	DeviceRequestDenied   = "denied"
-	DeviceRequestClaimed  = "claimed"
+	DeviceRequestPending   = "pending"
+	DeviceRequestApproved  = "approved"
+	DeviceRequestDenied    = "denied"
+	DeviceRequestClaimed   = "claimed"
+	DeviceRequestCancelled = "cancelled"
+)
+
+// The kinds of device that ask to connect.
+const (
+	DeviceKindPhone   = "phone"
+	DeviceKindBrowser = "browser"
 )
 
 // TrustedDevice is a phone or browser approved in Local mode.
 type TrustedDevice struct {
-	ID         string
-	Owner      kernel.OwnerID
-	Name       string
-	Kind       string // DeviceKindPhone, DeviceKindBrowser, or "" for older rows
-	CreatedAt  time.Time
-	LastSeenAt time.Time
-	RemovedAt  *time.Time
+	ID    string
+	Owner kernel.OwnerID
+	Name  string
+	Kind  string // DeviceKindPhone, DeviceKindBrowser, or "" for older rows
+	// InstallHash is a hash of the id the phone or browser keeps, or "".
+	InstallHash string
+	CreatedAt   time.Time
+	LastSeenAt  time.Time
+	RemovedAt   *time.Time
 }
 
 // Removed reports whether the owner removed the device.
@@ -54,10 +65,17 @@ type DeviceRequest struct {
 	Code       string
 	SecretHash string
 	Name       string
-	Kind       string
 	Status     string
-	Owner      kernel.OwnerID // set on approval
-	DeviceID   string         // set on approval
+	// InstallHash is a hash of the id the phone or browser keeps, or "": a
+	// new request from the same install replaces its older ones.
+	InstallHash string
+	Kind        string         // DeviceKindPhone or DeviceKindBrowser
+	Where       string         // the address that asked
+	Owner       kernel.OwnerID // set on approval
+	DeviceID    string         // set on approval
+	// ApprovedBy is the signed-in device that approved it in Public mode;
+	// "" for an approval in Local mode.
+	ApprovedBy string
 	CreatedAt  time.Time
 	ExpiresAt  time.Time
 }
@@ -76,13 +94,23 @@ type DeviceRepo interface {
 	// web sessions; a NotFound error if there is no such device.
 	RemoveTrustedDevice(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
 
+	// CreateDeviceRequest stores d; a Conflict error if another live request
+	// (pending or approved) has its code.
 	CreateDeviceRequest(ctx context.Context, d *DeviceRequest) error
+	// DeviceRequestCodeTaken reports whether a live request has code.
+	DeviceRequestCodeTaken(ctx context.Context, code string) (bool, error)
+	// CountWaitingDeviceRequests counts the pending requests not expired at now.
+	CountWaitingDeviceRequests(ctx context.Context, now time.Time) (int, error)
 	GetDeviceRequest(ctx context.Context, id string) (*DeviceRequest, error)
 	GetPendingDeviceRequestByCode(ctx context.Context, code string) (*DeviceRequest, error)
 	ListPendingDeviceRequests(ctx context.Context, now time.Time) ([]DeviceRequest, error)
 	// UpdateDeviceRequest stores d if the stored request still has status
 	// from; a Conflict error if it moved on meanwhile.
 	UpdateDeviceRequest(ctx context.Context, d *DeviceRequest, from string) error
+	// CancelDeviceRequestsFrom cancels the requests an install still has
+	// open, approved or not.
+	CancelDeviceRequestsFrom(ctx context.Context, installHash string) error
+	DeleteDeviceRequestsBefore(ctx context.Context, before time.Time) error
 }
 
 // EnableLocalMode turns on device approval and accepts consoleKey (from the
@@ -135,27 +163,6 @@ func (s *Service) checkDevice(ctx context.Context, id string) error {
 		return nil
 	}
 	return s.store.TouchTrustedDevice(ctx, d.ID, now)
-}
-
-func (s *Service) requireLocal() error {
-	if !s.isLocal() {
-		return kernel.Forbidden("device approval is for servers in Local mode").WithFix("log in with the owner password")
-	}
-	return nil
-}
-
-// Kinds of Local mode device, as the device says when it asks.
-const (
-	DeviceKindPhone   = "phone"
-	DeviceKindBrowser = "browser"
-)
-
-// deviceKind keeps a known kind; anything else is unknown ("").
-func deviceKind(kind string) string {
-	if kind == DeviceKindPhone || kind == DeviceKindBrowser {
-		return kind
-	}
-	return ""
 }
 
 func deviceName(name string) string {

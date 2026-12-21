@@ -50,6 +50,9 @@ type Deps struct {
 	// AllowLoopback lets a share host be on this computer with plain http,
 	// for tests and trials; never in production.
 	AllowLoopback bool
+	// HostedOff refuses Cadenza Hosted as a share host: no connecting,
+	// publishing, sending or syncing there.
+	HostedOff bool
 	// Connector talks to another server while connecting to it by code; nil
 	// in tests that don't connect.
 	Connector Connector

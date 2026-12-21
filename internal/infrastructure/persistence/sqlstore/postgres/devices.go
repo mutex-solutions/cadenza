@@ -6,19 +6,20 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 func toTrustedDevice(d db.TrustedDevice) access.TrustedDevice {
-	return access.TrustedDevice{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Name: d.Name, Kind: d.Kind,
-		CreatedAt: tm(d.CreatedAt), LastSeenAt: tm(d.LastSeenAt), RemovedAt: nullTime(d.RemovedAt)}
+	return access.TrustedDevice{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Name: d.Name, Kind: d.Kind, CreatedAt: tm(d.CreatedAt),
+		LastSeenAt: tm(d.LastSeenAt), RemovedAt: nullTime(d.RemovedAt), InstallHash: d.InstallHash}
 }
 
 func (r *repo) CreateTrustedDevice(ctx context.Context, d *access.TrustedDevice) error {
 	return wrap(r.q.CreateTrustedDevice(ctx, db.CreateTrustedDeviceParams{ID: d.ID, OwnerID: string(d.Owner), Name: d.Name,
-		Kind: d.Kind, CreatedAt: ms(d.CreatedAt), LastSeenAt: ms(d.LastSeenAt)}), "create device")
+		Kind: d.Kind, CreatedAt: ms(d.CreatedAt), LastSeenAt: ms(d.LastSeenAt), InstallHash: d.InstallHash}), "create device")
 }
 
 func (r *repo) GetTrustedDevice(ctx context.Context, id string) (*access.TrustedDevice, error) {
@@ -58,14 +59,30 @@ func (r *repo) RemoveTrustedDevice(ctx context.Context, owner kernel.OwnerID, id
 }
 
 func toDeviceRequest(d db.DeviceRequest) *access.DeviceRequest {
-	return &access.DeviceRequest{ID: d.ID, Code: d.Code, SecretHash: d.SecretHash, Name: d.Name, Kind: d.Kind,
-		Status: d.Status, Owner: kernel.OwnerID(d.OwnerID), DeviceID: d.DeviceID, CreatedAt: tm(d.CreatedAt), ExpiresAt: tm(d.ExpiresAt)}
+	return &access.DeviceRequest{ID: d.ID, Code: d.Code, SecretHash: d.SecretHash, Name: d.Name, Status: d.Status,
+		Owner: kernel.OwnerID(d.OwnerID), DeviceID: d.DeviceID, CreatedAt: tm(d.CreatedAt), ExpiresAt: tm(d.ExpiresAt),
+		InstallHash: d.InstallHash, Kind: d.Kind, Where: d.Location, ApprovedBy: d.ApprovedBy}
 }
 
 func (r *repo) CreateDeviceRequest(ctx context.Context, d *access.DeviceRequest) error {
-	return wrap(r.q.CreateDeviceRequest(ctx, db.CreateDeviceRequestParams{ID: d.ID, Code: d.Code, SecretHash: d.SecretHash,
-		Name: d.Name, Kind: d.Kind, Status: d.Status, OwnerID: string(d.Owner), DeviceID: d.DeviceID,
-		CreatedAt: ms(d.CreatedAt), ExpiresAt: ms(d.ExpiresAt)}), "create device request")
+	err := r.q.CreateDeviceRequest(ctx, db.CreateDeviceRequestParams{ID: d.ID, Code: d.Code, SecretHash: d.SecretHash,
+		Name: d.Name, Status: d.Status, OwnerID: string(d.Owner), DeviceID: d.DeviceID,
+		CreatedAt: ms(d.CreatedAt), ExpiresAt: ms(d.ExpiresAt), InstallHash: d.InstallHash, Kind: d.Kind, Location: d.Where,
+		ApprovedBy: d.ApprovedBy})
+	if sqlstore.IsUniqueViolation(err) {
+		return kernel.Conflict("another device is waiting with code %s", d.Code).WithFix("ask to connect again")
+	}
+	return wrap(err, "create device request")
+}
+
+func (r *repo) DeviceRequestCodeTaken(ctx context.Context, code string) (bool, error) {
+	n, err := r.q.DeviceRequestCodeTaken(ctx, code)
+	return n > 0, wrap(err, "check device code")
+}
+
+func (r *repo) CountWaitingDeviceRequests(ctx context.Context, now time.Time) (int, error) {
+	n, err := r.q.CountWaitingDeviceRequests(ctx, ms(now))
+	return int(n), wrap(err, "count waiting devices")
 }
 
 func (r *repo) GetDeviceRequest(ctx context.Context, id string) (*access.DeviceRequest, error) {
@@ -98,7 +115,7 @@ func (r *repo) ListPendingDeviceRequests(ctx context.Context, now time.Time) ([]
 
 func (r *repo) UpdateDeviceRequest(ctx context.Context, d *access.DeviceRequest, from string) error {
 	n, err := r.q.UpdateDeviceRequest(ctx, db.UpdateDeviceRequestParams{ID: d.ID, Status: d.Status, OwnerID: string(d.Owner),
-		DeviceID: d.DeviceID, FromStatus: from})
+		DeviceID: d.DeviceID, ApprovedBy: d.ApprovedBy, FromStatus: from})
 	if err != nil {
 		return wrap(err, "update device request")
 	}
@@ -106,4 +123,12 @@ func (r *repo) UpdateDeviceRequest(ctx context.Context, d *access.DeviceRequest,
 		return kernel.Conflict("this device request was already answered").WithFix("ask to connect again on the new device")
 	}
 	return nil
+}
+
+func (r *repo) CancelDeviceRequestsFrom(ctx context.Context, installHash string) error {
+	return wrap(r.q.CancelDeviceRequestsFrom(ctx, installHash), "replace device requests")
+}
+
+func (r *repo) DeleteDeviceRequestsBefore(ctx context.Context, before time.Time) error {
+	return wrap(r.q.DeleteDeviceRequestsBefore(ctx, ms(before)), "delete old device requests")
 }

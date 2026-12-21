@@ -92,6 +92,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		SSO:      sso,
 		Mailer:   mailer,
 		Accounts: service,
+		Access:   accessService,
 	}
 	signin := usecase.NewSignin(settings2, signinPorts)
 	libraryStore := infrastructure.LibraryStore(database)

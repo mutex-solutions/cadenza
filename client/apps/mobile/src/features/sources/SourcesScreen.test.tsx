@@ -34,6 +34,14 @@ describe("SourcesScreen", () => {
     expect(screen.queryByRole("button", { name: "cadenza.mutex.solutions" })).toBeNull();
   });
 
+  it("doesn't offer the hosted one when a source's server has Cadenza Hosted turned off, and says why", async () => {
+    const { Wrapper } = shellOf([HOME], { hostedOffBy: HOME });
+    await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });
+    expect(screen.getByRole("button", { name: "Add a source" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "cadenza.mutex.solutions" })).toBeNull();
+    expect(screen.getByText("Home has Cadenza Hosted turned off, so it isn't offered here.")).toBeTruthy();
+  });
+
   it("confirms before signing out (QA F15) and before removing, saying so", async () => {
     const { shell, sources, Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
     await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });

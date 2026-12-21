@@ -57,6 +57,10 @@ func (a *attempts) over(key string, limit int) bool {
 func (a *attempts) add(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.addLocked(key)
+}
+
+func (a *attempts) addLocked(key string) {
 	now := a.clock.Now()
 	a.dropExpired(now)
 	if _, exists := a.seen[key]; !exists && len(a.seen) >= maxTracked {
@@ -77,6 +81,30 @@ func (a *attempts) add(key string) {
 	}
 	if len(a.single) > 2*maxTracked {
 		a.single = slices.DeleteFunc(a.single, a.notSingle)
+	}
+}
+
+// take counts one event for key and reports whether it is within limit;
+// one past the limit is counted too, and refused. Checking and counting at
+// once is what stops a burst of requests from all passing the check.
+func (a *attempts) take(key string, limit int) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.current(key).n >= limit {
+		return false
+	}
+	a.addLocked(key)
+	return true
+}
+
+// refund gives back one event taken in key's current window, for a try that
+// turned out right.
+func (a *attempts) refund(key string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if w, ok := a.seen[key]; ok && w.n > 0 && a.clock.Now().Sub(w.start) < attemptWindow {
+		w.n--
+		a.seen[key] = w
 	}
 }
 

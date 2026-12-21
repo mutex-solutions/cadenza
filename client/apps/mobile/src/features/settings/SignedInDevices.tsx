@@ -12,15 +12,20 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Text } from "../../ui/Text";
+import { ApproveDeviceSheet } from "./ApproveDeviceSheet";
 import { useSectionData } from "./useSectionData";
 
-/** Settings → Clients on a Public source: the phones and browsers signed in to your account, grouped, with sign-out. */
+/**
+ * Settings → Clients on a Public source: the phones and browsers signed in to your account, grouped, with sign-out,
+ * and approving a new one by the code it shows.
+ */
 export function SignedInDevices() {
   const { colors } = useTheme();
   const { client } = useApp();
   const fetchDevices = useCallback(async () => (await client.call("signin-devices")).devices, [client]);
   const { data: devices, ownError, busy, error, setError, act } = useSectionData<SigninDevice[]>("signin-devices", fetchDevices);
   const [confirm, setConfirm] = useState(false);
+  const [approving, setApproving] = useState(false);
 
   if (!devices) return ownError ? <Note tone="error">{ownError}</Note> : null;
   const row = (d: SigninDevice) => (
@@ -51,7 +56,18 @@ export function SignedInDevices() {
       <CellGroup testID="clients-phones">{groups.phone.length ? groups.phone.map(row) : <Cell title="No phone yet" />}</CellGroup>
       <SectionLabel sub>Browsers</SectionLabel>
       <CellGroup testID="clients-browsers">{groups.browser.length ? groups.browser.map(row) : <Cell title="No browser yet" />}</CellGroup>
-      {devices.some((d) => !d.current) ? (
+      <CellGroup style={styles.gap}>
+        <Cell
+          icon="plus"
+          tone="add"
+          title="Approve a phone or browser"
+          sub="Sign in a new one with the code it shows."
+          onPress={() => setApproving(true)}
+          testID="approve-device"
+        />
+      </CellGroup>
+      {/* A device approved by code can't sign the others out: the server refuses it. */}
+      {devices.some((d) => !d.current) && !devices.find((d) => d.current)?.approved_by ? (
         <CellGroup style={styles.gap}>
           <Cell
             tone="danger"
@@ -87,6 +103,14 @@ export function SignedInDevices() {
         }
       />
       {!confirm && error ? <Note tone="error">{error}</Note> : null}
+      <ApproveDeviceSheet
+        visible={approving}
+        onClose={() => setApproving(false)}
+        onDone={(message) => {
+          setApproving(false);
+          void act(async () => undefined, message);
+        }}
+      />
     </View>
   );
 }

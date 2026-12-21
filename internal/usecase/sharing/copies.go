@@ -71,6 +71,9 @@ func (s *Service) updateRemote(ctx context.Context, sent *sharingdomain.Sent, sn
 	if err != nil {
 		return err
 	}
+	if err := s.checkHosted(h.URL); err != nil {
+		return err
+	}
 	conn := Conn{URL: h.URL, Key: h.Key}
 	if err := s.pushFiles(ctx, sent.Owner, conn, snap.Files); err != nil {
 		return err

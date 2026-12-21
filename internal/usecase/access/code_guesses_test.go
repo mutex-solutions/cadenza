@@ -35,16 +35,27 @@ func TestPairingCodeGuessesAreLimitedPerAccount(t *testing.T) {
 func TestDeviceCodeGuessesAreLimitedPerAccount(t *testing.T) {
 	e := testkit.New(t)
 	e.Access.EnableLocalMode("cz_ck_test")
-	for range 10 {
-		_, err := e.Access.ApproveDevice(ctx, "o_owner", "ZZZ-ZZZ")
+	owner := asOwner("o_owner")
+	for i := range 10 {
+		var err error
+		if i%2 == 0 {
+			_, err = e.Access.ApproveDevice(ctx, owner, "ZZZ-ZZZ")
+		} else {
+			_, err = e.Access.LookupDevice(ctx, owner, "ZZZ-ZZZ")
+		}
 		wantKind(t, err, kernel.KindNotFound)
 	}
-	req, err := e.Access.RequestDevice(ctx, "Tablet", "")
+	req, err := e.Access.RequestDevice(ctx, ask("Tablet"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.Access.ApproveDevice(ctx, "o_owner", req.Code)
+	_, err = e.Access.ApproveDevice(ctx, owner, req.Code)
 	wantKind(t, err, kernel.KindRateLimited)
+	_, err = e.Access.LookupDevice(ctx, owner, req.Code)
+	wantKind(t, err, kernel.KindRateLimited)
+	if _, err := e.Access.ApproveDevice(ctx, asOwner("o_other"), req.Code); err != nil {
+		t.Fatalf("another account's guesses don't stop this one: %v", err)
+	}
 }
 
 // wantRetryAfter checks a rate-limit answer says to wait exactly want.

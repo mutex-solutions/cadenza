@@ -3,12 +3,13 @@ import { deviceSubtitle } from "@cadenza/app-state";
 import type { SigninDevice } from "@cadenza/app-transport/api";
 import { Confirm, Dialog, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { ApproveDevice } from "./ApproveDevice.tsx";
 import { SecurityEntries } from "./SecurityEntries.tsx";
 
 /** How many signed-in devices show before "Show N more". */
 const SHOWN = 6;
 
-/** Settings → Signed-in devices, with sign-out and the security log. */
+/** Settings → Signed-in devices: sign-out, approving a new one by its code, and the security log. */
 export function DevicesPanel() {
   const { client } = useServices();
   const [list, setList] = useState<SigninDevice[] | null>(null);
@@ -16,6 +17,7 @@ export function DevicesPanel() {
   const [done, setDone] = useState("");
   const [log, setLog] = useState(false);
   const [all, setAll] = useState(false);
+  const [approving, setApproving] = useState(false);
   const load = useCallback(() => {
     setError(null);
     client.call("signin-devices").then(
@@ -39,6 +41,8 @@ export function DevicesPanel() {
     load();
   };
   const others = (list ?? []).filter((d) => !d.current).length;
+  // A device approved by code can't sign the others out: the server refuses it.
+  const byCode = !!(list ?? []).find((d) => d.current)?.approved_by;
   // This device first, then the most recent few; a long tail stays folded.
   const sorted = [...(list ?? [])].sort((a, b) => Number(!!b.current) - Number(!!a.current));
   const shown = all ? sorted : sorted.slice(0, SHOWN);
@@ -71,7 +75,13 @@ export function DevicesPanel() {
             </button>
           </li>
         )}
-        {others > 0 && (
+        <li>
+          <button type="button" className="set-cell set-add" onClick={() => setApproving(true)}>
+            <Icon name="plus" size={18} />
+            Approve a phone or browser
+          </button>
+        </li>
+        {others > 0 && !byCode && (
           <li>
             <button type="button" className="set-cell set-danger" onClick={() => setConfirm(true)}>
               Sign out everywhere else
@@ -103,6 +113,16 @@ export function DevicesPanel() {
           </button>
         </li>
       </ul>
+      {approving && (
+        <ApproveDevice
+          onClose={() => setApproving(false)}
+          onDone={(message) => {
+            setApproving(false);
+            setDone(message);
+            load();
+          }}
+        />
+      )}
       {log && (
         <Dialog title="Security log" onClose={() => setLog(false)}>
           <SecurityEntries />

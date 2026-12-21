@@ -1,17 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
-import { timeAgo } from "@cadenza/app-state";
+import { needsFreshSignIn, signInAgain, timeAgo } from "@cadenza/app-state";
 import type { PasskeyView } from "@cadenza/app-transport/api";
-import { Confirm, ErrorText, Icon, useAction } from "@cadenza/ui-web";
+import { Button, Confirm, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { usePasskeyAdder } from "./usePasskeyAdder.ts";
 
 /**
  * Your passkeys and recovery codes. When this server takes no new passkeys (e.g. SSO only), existing ones can
- * still be removed and their codes renewed; with none, the panel is hidden.
+ * still be removed and their codes renewed; with none, the panel is hidden. Changing them needs a sign-in from the
+ * last 10 minutes; when it is older, the panel offers Sign in again.
  */
-export function PasskeysPanel({ canAdd = true }: { canAdd?: boolean }) {
+export function PasskeysPanel({ canAdd = true, go = (url) => location.assign(url) }: { canAdd?: boolean; go?: (url: string) => void }) {
   const { client } = useServices();
+  const [stale, setStale] = useState(false);
+  // Runs a change, noting when the server wants a fresh sign-in first.
+  const guarded = async <T,>(change: () => Promise<T>): Promise<T> => {
+    setStale(false);
+    try {
+      return await change();
+    } catch (e) {
+      setStale(needsFreshSignIn(e));
+      throw e;
+    }
+  };
   const [list, setList] = useState<PasskeyView[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [removing, setRemoving] = useState<PasskeyView | null>(null);
@@ -30,8 +42,8 @@ export function PasskeysPanel({ canAdd = true }: { canAdd?: boolean }) {
   const add = usePasskeyAdder((c) => {
     if (c?.length) setCodes(c);
     load();
-  });
-  const fresh = useAction(async () => setCodes((await client.call("recovery-codes-new")).codes));
+  }, guarded);
+  const fresh = useAction(() => guarded(async () => setCodes((await client.call("recovery-codes-new")).codes)));
   if (!canAdd && !error && !list?.length) return null;
   return (
     <section className="set-section" aria-labelledby="passkeys-title">
@@ -79,6 +91,14 @@ export function PasskeysPanel({ canAdd = true }: { canAdd?: boolean }) {
         )}
       </ul>
       <ErrorText error={add.error ?? fresh.error} />
+      {stale && (
+        <p className="set-note">
+          Changing passkeys or recovery codes needs a sign-in from the last 10 minutes.{" "}
+          <Button variant="link" onClick={() => void signInAgain(client, go, location.pathname)}>
+            Sign in again
+          </Button>
+        </p>
+      )}
       {removing && (
         <Confirm
           title={`Remove passkey “${removing.name}”?`}
@@ -86,7 +106,7 @@ export function PasskeysPanel({ canAdd = true }: { canAdd?: boolean }) {
           danger
           onClose={() => setRemoving(null)}
           onConfirm={async () => {
-            await client.call("passkey-remove", { params: { id: removing.id } });
+            await guarded(() => client.call("passkey-remove", { params: { id: removing.id } }));
             load();
           }}
         >

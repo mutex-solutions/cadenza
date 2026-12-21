@@ -10,6 +10,7 @@ jest.mock("@cadenza/app-transport", () => ({
   ...jest.requireActual<object>("@cadenza/app-transport"),
   createClient: () => mockFake.current.client,
 }));
+jest.mock("../../native/installId", () => ({ installIdFor: async (url: string) => `install-for-${url}` }));
 
 const REQ = { request_id: "r1", code: "KQ7-4XM", secret: "s", expires: Date.now() + 600_000 };
 const saved = () => jest.fn(async (_s: DeviceSignIn) => undefined);
@@ -30,9 +31,44 @@ describe("DeviceWait", () => {
     expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
     await waitFor(() => expect(onApproved).toHaveBeenCalledWith({ token: "tok", deviceId: "d9" }));
     expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-request", {
-      body: { name: "Pixel 9 (Cadenza app)", kind: "phone" },
+      body: { name: "Pixel 9 (Cadenza app)", install_id: "install-for-http://cz.local", kind: "phone" },
     });
     expect(screenReaderProblems()).toEqual([]);
+    // Signed in: there is nothing left to cancel.
+    expect(mockFake.current.call).not.toHaveBeenCalledWith("trusted-device-cancel", expect.anything());
+  });
+
+  it("on a Public mode server, says to type the code on a device signed in to your account", async () => {
+    jest.useFakeTimers();
+    mockFake.current = fakeClient({ "trusted-device-request": REQ, "trusted-device-poll": { status: "pending" } });
+    await render(<DeviceWait url="https://cz.work" name="Pixel" account onApproved={noop} onCancel={() => undefined} />);
+    expect(screen.getByRole("header", { name: "Sign in with a code" })).toBeTruthy();
+    expect(screen.getByText(/choose Approve a phone or browser and type this code/)).toBeTruthy();
+    expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
+  });
+
+  it("shows which account the phone joined before saving it, and signs out again if it isn't yours", async () => {
+    mockFake.current = fakeClient({
+      "trusted-device-request": REQ,
+      "trusted-device-poll": {
+        status: "approved",
+        token: "cz_at_1",
+        refresh_token: "cz_rt_1",
+        device_id: "d9",
+        account: "ana@example.com",
+      },
+      logout: undefined,
+    });
+    const onApproved = saved();
+    await render(<DeviceWait url="https://cz.work" name="Pixel" account onApproved={onApproved} onCancel={() => undefined} />);
+    expect(await screen.findByText("You're signed in as ana@example.com.")).toBeTruthy();
+    expect(onApproved).not.toHaveBeenCalled();
+    expect(screenReaderProblems()).toEqual([]);
+    await fireEvent.press(screen.getByTestId("device-not-me"));
+    await waitFor(() => expect(mockFake.current.call).toHaveBeenCalledWith("logout"));
+    await waitFor(() => expect(mockFake.current.call.mock.calls.filter(([name]) => name === "trusted-device-request")).toHaveLength(2));
+    await fireEvent.press(await screen.findByTestId("device-continue"));
+    await waitFor(() => expect(onApproved).toHaveBeenCalledWith(expect.objectContaining({ token: "cz_at_1", account: "ana@example.com" })));
   });
 
   it("says when it was denied and asks again", async () => {
@@ -46,7 +82,7 @@ describe("DeviceWait", () => {
     expect(screen.getByText("Waiting for approval…")).toBeTruthy();
   });
 
-  it("cancels, and stops polling", async () => {
+  it("cancels: stops polling and tells the server, so the code can't be approved later", async () => {
     jest.useFakeTimers();
     mockFake.current = fakeClient({ "trusted-device-request": REQ, "trusted-device-poll": { status: "pending" } });
     const onCancel = jest.fn();
@@ -55,6 +91,7 @@ describe("DeviceWait", () => {
     await fireEvent.press(screen.getByTestId("device-cancel"));
     expect(onCancel).toHaveBeenCalled();
     await ui.unmount();
+    expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-cancel", { params: { id: "r1" }, body: { secret: "s" } });
     const polls = mockFake.current.call.mock.calls.filter(([n]) => n === "trusted-device-poll").length;
     await act(async () => {
       jest.advanceTimersByTime(10_000);

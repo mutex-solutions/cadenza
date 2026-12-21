@@ -71,6 +71,7 @@ describe("Settings shows only what applies", () => {
     expect(await screen.findByRole("heading", { name: "Browsers" })).toBeTruthy();
     expect(heading("Your passkeys")).toBeNull();
     expect(heading("Clients: phones and browsers signed in")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve a phone or browser" })).toBeNull();
   });
 
   it("hides passkeys when they're off, and notifications when push isn't set up", async () => {

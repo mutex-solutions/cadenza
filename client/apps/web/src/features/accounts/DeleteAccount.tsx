@@ -1,8 +1,8 @@
 import { useState } from "react";
+import { needsFreshSignIn, signInAgain } from "@cadenza/app-state";
 import type { Me } from "@cadenza/app-transport/api";
 import { Button, Dialog, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { needsFreshSignIn, signInAgain } from "./freshSignIn.ts";
 
 /**
  * Settings → Data's "Delete account": type your email to confirm. The server wants a sign-in from the last

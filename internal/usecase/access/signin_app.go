@@ -376,9 +376,10 @@ func (s *Signin) renew(ctx context.Context, r Repo, rt *RefreshToken, accessHash
 		return kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
 	}
 	// An SSO sign-in never renews past its cap: after it the provider is
-	// asked again whether the person still belongs.
+	// asked again whether the person still belongs. A phone approved by code
+	// ends with the sign-in that approved it.
 	expires := accessdomain.Until(d.Method == MethodSSO, d.CreatedAt, now.Add(accessdomain.AppRefreshTTL))
-	if d.Method == MethodSSO && expires.After(d.ExpiresAt) {
+	if (d.Method == MethodSSO || d.ApprovedBy != "") && expires.After(d.ExpiresAt) {
 		expires = d.ExpiresAt
 	}
 	ok, err := r.RenewSigninDevice(ctx, DeviceRenewal{ID: d.ID, TokenHash: accessHash, TokenExpiresAt: d.TokenExpiresAt,

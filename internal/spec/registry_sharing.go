@@ -56,6 +56,8 @@ var SharingEndpoints = []Endpoint{
 		Summary: "Keys other servers use to publish copies to your account here.", Output: HostKeyList{}},
 	{Name: "host-key-add", Method: "POST", Path: "/api/v1/host-keys", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Make a host key for another server; it is shown once.", Input: HostKeyInput{}, Output: HostKeyOutput{}},
+	{Name: "host-key-set", Method: "POST", Path: "/api/v1/host-keys/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Rename a server that publishes here. Its key keeps working.", Input: HostKeyInput{}, Output: HostKey{}},
 	{Name: "host-key-remove", Method: "DELETE", Path: "/api/v1/host-keys/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Stop a host key. Copies it made stay."},
 	{Name: "incoming-upload", Method: "POST", Path: "/api/v1/incoming/uploads", Auth: AuthHostKey, Guard: GuardHostKey,

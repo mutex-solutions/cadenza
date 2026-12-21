@@ -40,6 +40,8 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
   const [openSignup, setOpenSignup] = useState(false);
   const [local, setLocal] = useState(false);
   const passkeyUsed = passkeyUsedPref.use();
+  // Whether the server said its mode yet, so a Local server never flashes the Public option.
+  const [modeKnown, setModeKnown] = useState(false);
   const callbackError = new URLSearchParams(location.search).get("error");
   const returnTo = safeReturn(location.search);
   useEffect(() => {
@@ -48,11 +50,16 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
       (v) => {
         const open = v.signup === "open";
         setLocal(v.mode === "local");
+        setModeKnown(true);
         setOpenSignup(open);
         // A new account accepts the terms: the unclaimed owner, or anyone when sign-up is open.
         setClaimTerms((v.owner_unclaimed || open) && v.legal?.terms_version ? v.legal : undefined);
       },
-      () => setClaimTerms(undefined),
+      () => {
+        setLocal(false);
+        setModeKnown(true);
+        setClaimTerms(undefined);
+      },
     );
   }, [client]);
 
@@ -134,7 +141,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
         </p>
       )}
       <ErrorText error={loadError} />
-      {connectFirst && <ConnectBrowser onDone={finish} />}
+      {connectFirst && <ConnectBrowser local onDone={finish} />}
       {connectFirst && (b?.passkey || b?.email) && <div className="or">or</div>}
       {emailFirst && emailForm}
       {emailFirst && b?.passkey && <div className="or">or</div>}
@@ -152,7 +159,8 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
       <p className="msg" role="status" aria-live="polite">
         {passkey.busy ? say : ""}
       </p>
-      {connect && !connectFirst && <ConnectBrowser onDone={finish} />}
+      {connect && !connectFirst && <ConnectBrowser local onDone={finish} />}
+      {b && modeKnown && !local && !connect && <ConnectBrowser local={false} onDone={finish} />}
     </AuthPage>
   );
 }

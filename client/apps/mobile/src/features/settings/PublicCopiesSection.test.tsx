@@ -54,6 +54,25 @@ describe("PublicCopiesSection", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("renames a share host", async () => {
+    const { client, call } = fakeClient({ "share-hosts": { hosts: [HOST] }, "share-host-set": { ...HOST, name: "Work share" } });
+    const { Wrapper, shell } = shellOf([]);
+    await render(
+      <Wrapper>
+        <InSource client={client}>
+          <PublicCopiesSection title="Public copies" />
+        </InSource>
+      </Wrapper>,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "Rename Mutex share" }));
+    expect(screen.getByTestId("host-name").props.value).toBe("Mutex share");
+    expect(screen.getByTestId("host-name-save").props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.changeText(screen.getByTestId("host-name"), " Work share ");
+    await fireEvent.press(screen.getByTestId("host-name-save"));
+    await waitFor(() => expect(call).toHaveBeenCalledWith("share-host-set", { params: { id: "h1" }, body: { name: "Work share" } }));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Renamed"));
+  });
+
   it("offers Cadenza Hosted unless the server turned it off", async () => {
     const { client } = fakeClient({ "share-hosts": { hosts: [] } });
     const { Wrapper } = shellOf([]);

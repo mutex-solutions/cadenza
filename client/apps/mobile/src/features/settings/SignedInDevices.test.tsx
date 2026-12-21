@@ -22,6 +22,30 @@ async function show(answers: Record<string, unknown>) {
 }
 
 describe("SignedInDevices", () => {
+  it("approves a new phone by the code it shows, after showing what asked", async () => {
+    const asked = { id: "r1", name: "Fold", code: "KQ7-4XM", kind: "phone", where: "203.0.113.7", created_at: NOW, expires: NOW + 600_000 };
+    const { call, toast } = await show({ "trusted-device-lookup": asked, "trusted-device-approve": { id: "d3", name: "Fold" } });
+    await fireEvent.press(await screen.findByTestId("approve-device"));
+    await fireEvent.changeText(screen.getByTestId("approve-device-code"), " kq7-4xm ");
+    await fireEvent.press(screen.getByTestId("approve-device-look"));
+    expect(await screen.findByRole("header", { name: "Approve this device?" })).toBeTruthy();
+    expect(call).toHaveBeenCalledWith("trusted-device-lookup", { body: { code: "kq7-4xm" } });
+    expect(call).not.toHaveBeenCalledWith("trusted-device-approve", expect.anything());
+    expect(screen.getByText("This server saw a phone ask just now, from 203.0.113.7.")).toBeTruthy();
+    expect(screen.getByText(/It calls itself “Fold”/)).toBeTruthy();
+    expect(screen.getByText(/Only approve a device you have in your hand/)).toBeTruthy();
+    expect(screen.getByText(/It shows code KQ7-4XM/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("approve-device-ok"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Fold is signed in to your account"));
+    expect(call).toHaveBeenCalledWith("trusted-device-approve", { body: { code: "KQ7-4XM" } });
+  });
+
+  it("says a phone was approved by code, and doesn't offer it to sign the others out", async () => {
+    await show({ "signin-devices": { devices: [{ ...phone, approved_by: "Firefox" }, other] } });
+    expect(await screen.findByText(/approved by code on Firefox/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign out everywhere else" })).toBeNull();
+  });
+
   it("groups phones and browsers and signs out another one, not this one", async () => {
     const { call, toast } = await show({ "signin-devices": { devices: [phone, other] }, "signin-device-end": undefined });
     const phones = await screen.findByTestId("clients-phones");

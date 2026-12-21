@@ -21,11 +21,13 @@ function localRoutes(over: Routes = {}): Routes {
 }
 
 describe("Settings → Phones and browsers", () => {
-  it("is hidden in Public mode", async () => {
-    const { services } = makeServices(settingsRoutes({ "GET /api/v1/version": version("public") }));
+  it("in Public mode approves a new one by its code, with no list of trusted devices", async () => {
+    const { services, f } = makeServices(settingsRoutes({ "GET /api/v1/version": version("public") }));
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
-    expect(await screen.findByRole("link", { name: /^Account/ })).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Phones and browsers" })).toBeNull();
+    const devices = await screen.findByRole("region", { name: "Phones and browsers" });
+    expect(within(devices).getByRole("button", { name: "Approve a phone or browser" })).toBeTruthy();
+    expect(within(devices).queryByRole("button", { name: /Connect a phone or browser/ })).toBeNull();
+    expect(f.of("GET", "/api/v1/trusted-devices")).toHaveLength(0);
   });
 
   it("lists approved devices and removes one", async () => {

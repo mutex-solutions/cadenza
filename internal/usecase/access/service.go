@@ -31,7 +31,19 @@ type Service struct {
 	guesses *attempts
 	// mints shares one key mint across concurrent callers for one session.
 	mints *mintGroups
+	// notices emails an account about a device signed in to it by code;
+	// nil sends nothing.
+	notices CodeNotices
 }
+
+// CodeNotices tells an account's owner, outside the app, that a device was
+// signed in to it by code (Signin).
+type CodeNotices interface {
+	ApprovedByCode(ctx context.Context, n CodeApproval) error
+}
+
+// UseNotices makes a sign-in by code email the account.
+func (s *Service) UseNotices(n CodeNotices) { s.notices = n }
 
 // Gate says whether an account may use the server at all, and in what role
 // (package account). Suspended is asked on every request, so it answers from
@@ -288,7 +300,7 @@ func (s *Service) PendingPairings(ctx context.Context) (PendingPairingList, erro
 // PairApprove is the owner accepting a code typed into the app.
 func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, name string) (PairApproveOutput, error) {
 	code = accessdomain.NormalizeCode(code)
-	if err := s.checkGuesses(owner); err != nil {
+	if err := s.takeGuess(owner); err != nil {
 		return PairApproveOutput{}, err
 	}
 	var out PairApproveOutput
@@ -328,7 +340,7 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		out = PairApproveOutput{MachineID: m.ID, Name: m.Name}
 		return nil
 	})
-	return out, s.wrongCode(owner, err)
+	return out, s.guessed(owner, err)
 }
 
 // PairPoll is the CLI checking on its pairing. The machine key is returned on

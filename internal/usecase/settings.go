@@ -31,6 +31,9 @@ type Settings struct {
 	// ShareHostsLoopback lets share hosts be on this computer with plain
 	// http, for tests and trials; never in production.
 	ShareHostsLoopback bool
+	// HostedOff (CADENZA_HOSTED=off) keeps this server away from Cadenza
+	// Hosted: it won't connect, publish, send or sync there.
+	HostedOff bool
 }
 
 // ConsoleKey is the local server console's key, or empty outside Local mode.

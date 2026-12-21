@@ -26,6 +26,13 @@ func (a *API) hostKeyHandlers() map[string]handler {
 			}
 			return respond(w)(specmap.Result(specmap.HostKeyOutputToSpec)(sh.AddHostKey(r.Context(), p.Owner, in.Label)))
 		},
+		"host-key-set": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.HostKeyInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return respond(w)(specmap.Result(specmap.HostKeyToSpec)(sh.RenameHostKey(r.Context(), p.Owner, r.PathValue("id"), in.Label)))
+		},
 		"host-key-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, sh.RemoveHostKey(r.Context(), p.Owner, r.PathValue("id")))
 		},

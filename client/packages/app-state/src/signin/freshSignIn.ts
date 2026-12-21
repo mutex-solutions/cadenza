@@ -1,5 +1,5 @@
-// Deleting an account needs a sign-in from the last 10 minutes; these spot the
-// server's refusal and send the person to sign in again.
+// Deleting an account or changing how it signs in needs a sign-in from the last 10 minutes; these spot the server's
+// refusal and send the person to sign in again.
 import { ApiError } from "@cadenza/app-transport";
 
 export function needsFreshSignIn(e: unknown): boolean {

@@ -1057,7 +1057,7 @@
       "auth": "none",
       "guard": "public",
       "agent": false,
-      "summary": "Ask to connect a new phone or browser (Local mode); returns a code to approve on a trusted device.",
+      "summary": "Ask to connect a new phone or browser; returns a code to approve on a device that is signed in.",
       "input": "DeviceRequestInput",
       "output": "DeviceRequestOutput"
     },
@@ -1073,23 +1073,44 @@
       "output": "DevicePollOutput"
     },
     {
+      "name": "trusted-device-cancel",
+      "method": "POST",
+      "path": "/api/v1/trusted-devices/requests/{id}/cancel",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "The new device backs out: its code can no longer be approved.",
+      "input": "DevicePollInput"
+    },
+    {
       "name": "trusted-device-requests",
       "method": "GET",
       "path": "/api/v1/trusted-devices/requests",
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "Devices waiting for approval.",
+      "summary": "Devices waiting for approval (Local mode; empty in Public mode, where a device is found by its code).",
       "output": "PendingDeviceList"
+    },
+    {
+      "name": "trusted-device-lookup",
+      "method": "POST",
+      "path": "/api/v1/trusted-devices/lookup",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "The device waiting with this code, to check before approving it.",
+      "input": "DeviceCodeInput",
+      "output": "PendingDevice"
     },
     {
       "name": "trusted-device-approve",
       "method": "POST",
       "path": "/api/v1/trusted-devices/approve",
       "auth": "owner",
-      "guard": "admin",
+      "guard": "owner-only",
       "agent": false,
-      "summary": "Approve the device showing this code.",
+      "summary": "Approve the device showing this code: the owner in Local mode; in Public mode anyone signed in, for their own account.",
       "input": "DeviceCodeInput",
       "output": "TrustedDevice"
     },
@@ -1098,7 +1119,7 @@
       "method": "POST",
       "path": "/api/v1/trusted-devices/deny",
       "auth": "owner",
-      "guard": "admin",
+      "guard": "owner-only",
       "agent": false,
       "summary": "Deny the device showing this code.",
       "input": "DeviceCodeInput"
@@ -1919,7 +1940,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Start adding a passkey.",
+      "summary": "Start adding a passkey, after a fresh sign-in.",
       "input": "PasskeyStartInput",
       "output": "CeremonyOutput"
     },
@@ -1941,7 +1962,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Remove a passkey."
+      "summary": "Remove a passkey, after a fresh sign-in."
     },
     {
       "name": "recovery-codes-new",
@@ -1950,7 +1971,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "New recovery codes; the old ones stop working.",
+      "summary": "New recovery codes, after a fresh sign-in; the old ones stop working.",
       "output": "RecoveryCodes"
     },
     {
@@ -1960,7 +1981,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Set the email address sign-in links and shares go to; the new address works once verified.",
+      "summary": "Set the email address sign-in links and shares go to, after a fresh sign-in; the new address works once verified.",
       "input": "EmailAddressInput"
     },
     {
@@ -1998,7 +2019,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Sign out everywhere else."
+      "summary": "Sign out everywhere else; not from a device approved by code."
     },
     {
       "name": "security-log",
@@ -2471,6 +2492,17 @@
       "summary": "Make a host key for another server; it is shown once.",
       "input": "HostKeyInput",
       "output": "HostKeyOutput"
+    },
+    {
+      "name": "host-key-set",
+      "method": "POST",
+      "path": "/api/v1/host-keys/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Rename a server that publishes here. Its key keeps working.",
+      "input": "HostKeyInput",
+      "output": "HostKey"
     },
     {
       "name": "host-key-remove",
@@ -2959,7 +2991,7 @@
         "shown_default": "on",
         "mode": "Both",
         "group": "Web address, links and legal",
-        "description": "`off` removes Cadenza Hosted (cadenza.mutex.solutions) from this server's web app and from phones connected to it: no Connect button, no suggestion, no mention. Connecting other Public sources still works."
+        "description": "`off` keeps this server away from Cadenza Hosted (cadenza.mutex.solutions). The server refuses to connect, publish, send or sync there, and its web app and the phones connected to it don't offer it. Copies already there can still be removed. Connecting other Public sources still works."
       },
       {
         "name": "CADENZA_SHARE_HOSTS_LOOPBACK",

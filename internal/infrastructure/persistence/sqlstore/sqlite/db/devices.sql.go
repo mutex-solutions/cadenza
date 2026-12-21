@@ -10,23 +10,51 @@ import (
 	"database/sql"
 )
 
+const cancelDeviceRequestsFrom = `-- name: CancelDeviceRequestsFrom :exec
+UPDATE device_requests SET status = 'cancelled'
+WHERE install_hash = ?1 AND status IN ('pending', 'approved')
+`
+
+// The requests one install still has open, approved or not: its new request
+// replaces them.
+func (q *Queries) CancelDeviceRequestsFrom(ctx context.Context, installHash string) error {
+	_, err := q.db.ExecContext(ctx, cancelDeviceRequestsFrom, installHash)
+	return err
+}
+
+const countWaitingDeviceRequests = `-- name: CountWaitingDeviceRequests :one
+SELECT COUNT(*) FROM device_requests WHERE status = 'pending' AND expires_at > ?1
+`
+
+func (q *Queries) CountWaitingDeviceRequests(ctx context.Context, now int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countWaitingDeviceRequests, now)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createDeviceRequest = `-- name: CreateDeviceRequest :exec
-INSERT INTO device_requests (id, code, secret_hash, name, kind, status, owner_id, device_id, created_at, expires_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7,
-  ?8, ?9, ?10)
+INSERT INTO device_requests (id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at,
+  install_hash, kind, location, approved_by)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+  ?7, ?8, ?9, ?10, ?11,
+  ?12, ?13)
 `
 
 type CreateDeviceRequestParams struct {
-	ID         string
-	Code       string
-	SecretHash string
-	Name       string
-	Kind       string
-	Status     string
-	OwnerID    string
-	DeviceID   string
-	CreatedAt  int64
-	ExpiresAt  int64
+	ID          string
+	Code        string
+	SecretHash  string
+	Name        string
+	Status      string
+	OwnerID     string
+	DeviceID    string
+	CreatedAt   int64
+	ExpiresAt   int64
+	InstallHash string
+	Kind        string
+	Location    string
+	ApprovedBy  string
 }
 
 func (q *Queries) CreateDeviceRequest(ctx context.Context, arg CreateDeviceRequestParams) error {
@@ -35,28 +63,33 @@ func (q *Queries) CreateDeviceRequest(ctx context.Context, arg CreateDeviceReque
 		arg.Code,
 		arg.SecretHash,
 		arg.Name,
-		arg.Kind,
 		arg.Status,
 		arg.OwnerID,
 		arg.DeviceID,
 		arg.CreatedAt,
 		arg.ExpiresAt,
+		arg.InstallHash,
+		arg.Kind,
+		arg.Location,
+		arg.ApprovedBy,
 	)
 	return err
 }
 
 const createTrustedDevice = `-- name: CreateTrustedDevice :exec
-INSERT INTO trusted_devices (id, owner_id, name, kind, created_at, last_seen_at, removed_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL)
+INSERT INTO trusted_devices (id, owner_id, name, kind, created_at, last_seen_at, removed_at, install_hash)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL,
+  ?7)
 `
 
 type CreateTrustedDeviceParams struct {
-	ID         string
-	OwnerID    string
-	Name       string
-	Kind       string
-	CreatedAt  int64
-	LastSeenAt int64
+	ID          string
+	OwnerID     string
+	Name        string
+	Kind        string
+	CreatedAt   int64
+	LastSeenAt  int64
+	InstallHash string
 }
 
 func (q *Queries) CreateTrustedDevice(ctx context.Context, arg CreateTrustedDeviceParams) error {
@@ -67,7 +100,17 @@ func (q *Queries) CreateTrustedDevice(ctx context.Context, arg CreateTrustedDevi
 		arg.Kind,
 		arg.CreatedAt,
 		arg.LastSeenAt,
+		arg.InstallHash,
 	)
+	return err
+}
+
+const deleteDeviceRequestsBefore = `-- name: DeleteDeviceRequestsBefore :exec
+DELETE FROM device_requests WHERE expires_at < ?1
+`
+
+func (q *Queries) DeleteDeviceRequestsBefore(ctx context.Context, before int64) error {
+	_, err := q.db.ExecContext(ctx, deleteDeviceRequestsBefore, before)
 	return err
 }
 
@@ -80,8 +123,20 @@ func (q *Queries) DeleteDeviceSessions(ctx context.Context, deviceID string) err
 	return err
 }
 
+const deviceRequestCodeTaken = `-- name: DeviceRequestCodeTaken :one
+SELECT COUNT(*) FROM device_requests WHERE code = ?1 AND status IN ('pending', 'approved')
+`
+
+// A code is live while its request can still be approved or collected.
+func (q *Queries) DeviceRequestCodeTaken(ctx context.Context, code string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, deviceRequestCodeTaken, code)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const getDeviceRequest = `-- name: GetDeviceRequest :one
-SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind FROM device_requests WHERE id = ?1
+SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind, install_hash, location, approved_by FROM device_requests WHERE id = ?1
 `
 
 func (q *Queries) GetDeviceRequest(ctx context.Context, id string) (DeviceRequest, error) {
@@ -98,12 +153,15 @@ func (q *Queries) GetDeviceRequest(ctx context.Context, id string) (DeviceReques
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.Kind,
+		&i.InstallHash,
+		&i.Location,
+		&i.ApprovedBy,
 	)
 	return i, err
 }
 
 const getPendingDeviceRequestByCode = `-- name: GetPendingDeviceRequestByCode :one
-SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind FROM device_requests WHERE code = ?1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1
+SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind, install_hash, location, approved_by FROM device_requests WHERE code = ?1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1
 `
 
 func (q *Queries) GetPendingDeviceRequestByCode(ctx context.Context, code string) (DeviceRequest, error) {
@@ -120,12 +178,15 @@ func (q *Queries) GetPendingDeviceRequestByCode(ctx context.Context, code string
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.Kind,
+		&i.InstallHash,
+		&i.Location,
+		&i.ApprovedBy,
 	)
 	return i, err
 }
 
 const getTrustedDevice = `-- name: GetTrustedDevice :one
-SELECT id, owner_id, name, created_at, last_seen_at, removed_at, kind FROM trusted_devices WHERE id = ?1
+SELECT id, owner_id, name, created_at, last_seen_at, removed_at, kind, install_hash FROM trusted_devices WHERE id = ?1
 `
 
 func (q *Queries) GetTrustedDevice(ctx context.Context, id string) (TrustedDevice, error) {
@@ -139,12 +200,13 @@ func (q *Queries) GetTrustedDevice(ctx context.Context, id string) (TrustedDevic
 		&i.LastSeenAt,
 		&i.RemovedAt,
 		&i.Kind,
+		&i.InstallHash,
 	)
 	return i, err
 }
 
 const listPendingDeviceRequests = `-- name: ListPendingDeviceRequests :many
-SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind FROM device_requests WHERE status = 'pending' AND expires_at > ?1 ORDER BY created_at, id
+SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind, install_hash, location, approved_by FROM device_requests WHERE status = 'pending' AND expires_at > ?1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListPendingDeviceRequests(ctx context.Context, now int64) ([]DeviceRequest, error) {
@@ -167,6 +229,9 @@ func (q *Queries) ListPendingDeviceRequests(ctx context.Context, now int64) ([]D
 			&i.CreatedAt,
 			&i.ExpiresAt,
 			&i.Kind,
+			&i.InstallHash,
+			&i.Location,
+			&i.ApprovedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -182,7 +247,7 @@ func (q *Queries) ListPendingDeviceRequests(ctx context.Context, now int64) ([]D
 }
 
 const listTrustedDevices = `-- name: ListTrustedDevices :many
-SELECT id, owner_id, name, created_at, last_seen_at, removed_at, kind FROM trusted_devices WHERE owner_id = ?1 AND removed_at IS NULL ORDER BY created_at, id
+SELECT id, owner_id, name, created_at, last_seen_at, removed_at, kind, install_hash FROM trusted_devices WHERE owner_id = ?1 AND removed_at IS NULL ORDER BY created_at, id
 `
 
 func (q *Queries) ListTrustedDevices(ctx context.Context, ownerID string) ([]TrustedDevice, error) {
@@ -202,6 +267,7 @@ func (q *Queries) ListTrustedDevices(ctx context.Context, ownerID string) ([]Tru
 			&i.LastSeenAt,
 			&i.RemovedAt,
 			&i.Kind,
+			&i.InstallHash,
 		); err != nil {
 			return nil, err
 		}
@@ -251,14 +317,16 @@ func (q *Queries) TouchTrustedDevice(ctx context.Context, arg TouchTrustedDevice
 }
 
 const updateDeviceRequest = `-- name: UpdateDeviceRequest :execrows
-UPDATE device_requests SET status = ?1, owner_id = ?2, device_id = ?3
-WHERE id = ?4 AND status = ?5
+UPDATE device_requests SET status = ?1, owner_id = ?2, device_id = ?3,
+  approved_by = ?4
+WHERE id = ?5 AND status = ?6
 `
 
 type UpdateDeviceRequestParams struct {
 	Status     string
 	OwnerID    string
 	DeviceID   string
+	ApprovedBy string
 	ID         string
 	FromStatus string
 }
@@ -270,6 +338,7 @@ func (q *Queries) UpdateDeviceRequest(ctx context.Context, arg UpdateDeviceReque
 		arg.Status,
 		arg.OwnerID,
 		arg.DeviceID,
+		arg.ApprovedBy,
 		arg.ID,
 		arg.FromStatus,
 	)

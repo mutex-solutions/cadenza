@@ -12,18 +12,22 @@ const wrongCodesPerAccount = 10
 // guessKey counts one account's wrong codes.
 func guessKey(owner kernel.OwnerID) string { return "code:" + string(owner) }
 
-// checkGuesses refuses an account that typed too many wrong codes lately.
-func (s *Service) checkGuesses(owner kernel.OwnerID) error {
-	if s.guesses.over(guessKey(owner), wrongCodesPerAccount) {
+// takeGuess counts a code against owner before it is looked up, refusing an
+// account that typed too many wrong codes lately. Counting first means
+// requests sent at once can't all pass the check; guessed gives it back.
+func (s *Service) takeGuess(owner kernel.OwnerID) error {
+	if !s.guesses.take(guessKey(owner), wrongCodesPerAccount) {
 		return kernel.RateLimited(s.guesses.left(guessKey(owner)))
 	}
 	return nil
 }
 
-// wrongCode counts a code that matched nothing and returns err.
-func (s *Service) wrongCode(owner kernel.OwnerID, err error) error {
-	if kernel.Is(err, kernel.KindNotFound) {
-		s.guesses.add(guessKey(owner))
+// guessed settles a code counted by takeGuess and returns err: a code that
+// matched no live request (unknown or expired) stays counted, any other
+// outcome is given back.
+func (s *Service) guessed(owner kernel.OwnerID, err error) error {
+	if !kernel.Is(err, kernel.KindNotFound) && !kernel.Is(err, kernel.KindConflict) {
+		s.guesses.refund(guessKey(owner))
 	}
 	return err
 }

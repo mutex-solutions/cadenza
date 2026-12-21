@@ -25,8 +25,21 @@ func TestPairingCodeFormat(t *testing.T) {
 	}
 }
 
+func TestLongCodeFormat(t *testing.T) {
+	for range 200 {
+		c := NewCode(LongCode)
+		if len(c) != 9 || c[4] != '-' {
+			t.Fatalf("bad code %q", c)
+		}
+		if NormalizeCode(strings.ToLower(strings.ReplaceAll(c, "-", ""))) != c {
+			t.Fatalf("%q does not survive being typed", c)
+		}
+	}
+}
+
 func TestNormalizeCode(t *testing.T) {
-	for in, want := range map[string]string{"kq7-4xm": "KQ7-4XM", "KQ74XM": "KQ7-4XM", " kq7 4xm ": "KQ7-4XM", "ab": "AB"} {
+	for in, want := range map[string]string{"kq7-4xm": "KQ7-4XM", "KQ74XM": "KQ7-4XM", " kq7 4xm ": "KQ7-4XM", "ab": "AB",
+		"kq7m4xrt": "KQ7M-4XRT", "KQ7M - 4XRT": "KQ7M-4XRT", "KQ7-M4XRT": "KQ7M-4XRT"} {
 		if got := NormalizeCode(in); got != want {
 			t.Errorf("NormalizeCode(%q) = %q, want %q", in, got, want)
 		}

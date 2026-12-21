@@ -132,23 +132,26 @@ func syncedToSpec(d account.SyncedDoc) spec.SyncedSettings {
 }
 
 // limitConnCodes caps wrong connection codes per address and per account:
-// codes are short, so guessing one must stay hopeless.
+// codes are short, so guessing one must stay hopeless. Each code is counted
+// before it is checked; connCodeResult gives back the ones that matched.
 func (a *API) limitConnCodes(r *http.Request, p *accessdomain.Principal) error {
-	if err := a.limitCodes(r); err != nil {
+	if err := a.takeCode(r); err != nil {
 		return err
 	}
-	key := "conn-codes#" + string(p.Owner)
-	if a.limiter.under(key, codesPerMinute) {
-		return nil
+	if err := a.limiter.check(connCodeKey(p), codesPerMinute); err != nil {
+		a.codeTried(r, false)
+		return err
 	}
-	return a.limiter.refuse(key)
+	return nil
 }
 
-// connCodeResult counts a code that matched nothing.
+// connCodeResult keeps a code that matched nothing counted.
 func (a *API) connCodeResult(r *http.Request, p *accessdomain.Principal, err error) {
-	if !kernel.Is(err, kernel.KindNotFound) {
-		return
+	wrong := kernel.Is(err, kernel.KindNotFound)
+	a.codeTried(r, wrong)
+	if !wrong {
+		a.limiter.refund(connCodeKey(p))
 	}
-	a.codeFailed(r)
-	a.limiter.allow("conn-codes#"+string(p.Owner), codesPerMinute)
 }
+
+func connCodeKey(p *accessdomain.Principal) string { return "conn-codes#" + string(p.Owner) }
