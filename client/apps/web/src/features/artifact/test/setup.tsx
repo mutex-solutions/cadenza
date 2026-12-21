@@ -1,8 +1,13 @@
 import type { AccessRequest, ArtifactAccess, QuestionView, ThreadView } from "@cadenza/app-transport/api";
+import { act, fireEvent } from "@testing-library/react";
 import { ToastView } from "@cadenza/ui-web";
 import { KeyProvider } from "../../../app/keys.tsx";
 import { makeServices, renderWith, thread, threadView, type Routes } from "../../../app/test/helpers.tsx";
 import ArtifactPage from "../ArtifactPage.tsx";
+
+/** Presses a key on the page; a capital letter comes with shift, as on a keyboard. */
+export const key = (k: string, extra: KeyboardEventInit = {}) =>
+  act(() => void fireEvent.keyDown(document.body, { key: k, shiftKey: k.length === 1 && k !== k.toLowerCase(), ...extra }));
 
 export const machines = { machines: [{ id: "m_1", name: "vm0", created_at: 0, last_seen_at: 0, sessions: 1 }] };
 const sessions = {

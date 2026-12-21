@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
+import { useRowKeys } from "../../app/rowKeys.ts";
 import { useServices } from "../../app/services.tsx";
 import { PageHeader } from "../../app/shell/PageHeader.tsx";
 import { PublishRequests } from "./PublishRequests.tsx";
@@ -46,13 +47,15 @@ export default function SharedPage() {
     setLast(item);
     load();
   };
+  const list = useRef<HTMLUListElement>(null);
+  useRowKeys(list, "a[href]", { main: true });
   const requests = (items ?? []).filter((i) => i.state === "request");
   const accepted = (items ?? []).filter((i) => i.state === "accepted");
   return (
     <>
       <PageHeader crumbs={[{ label: "Shared with you" }]} />
       <div className="set">
-        <h1>Shared with you</h1>
+        <h1 tabIndex={-1}>Shared with you</h1>
         <ErrorText error={error} onRetry={load} />
         {loading && items === null && !error ? <p className="small muted">Loading…</p> : null}
         <ErrorText error={undo.error} />
@@ -83,7 +86,7 @@ export default function SharedPage() {
             </ul>
           </section>
         )}
-        <ul className="set-cells" aria-label="Shared with you">
+        <ul ref={list} className="set-cells" aria-label="Shared with you" data-keylist>
           {accepted.map((i) => (
             <SharedRow key={i.id} item={i} onFilter={setFrom} />
           ))}

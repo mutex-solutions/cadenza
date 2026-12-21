@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { S } from "@cadenza/strings";
 import { Logo } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
+import { useEnterList } from "../../app/rowKeys.ts";
 import { FilterLine } from "./FilterLine.tsx";
 import { GroupByMenu } from "./GroupByMenu.tsx";
 import { LibraryList } from "./LibraryList.tsx";
@@ -19,11 +20,16 @@ import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelco
 // Share requests are rare: they load after the first screen, not with it.
 const ShareRequests = lazy(() => import("../sharing/ShareRequests.tsx").then((m) => ({ default: m.ShareRequests })));
 
+// The rows j and k step into from anywhere on the page: the library's, or Recently viewed.
+const ROWS = ".lib-main [data-keylist] [data-row], .lib-main .recent a.row";
+const ROW_FIRST = ".lib-main [data-keylist] [data-row][tabindex='0'], .lib-main .recent a.row";
+
 /** The landing page: the full-page library. */
 export default function LibraryPage() {
   const state = useLibrary();
   const counts = useAllCounts(state);
   const recent = useRecent();
+  useEnterList(ROW_FIRST, ROWS);
   return (
     <div className="lib-page">
       <header className="lib-top">

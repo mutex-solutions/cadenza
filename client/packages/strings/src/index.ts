@@ -204,6 +204,8 @@ export const S = {
     starred: "Starred",
     unstarred: "Unstarred",
     copied: "Copied",
+    linkCopied: "Link copied",
+    copyBlocked: "Your browser didn't allow copying",
     starFailed: "Couldn't change the star. Try again.",
     archived: "Archived",
     restored: "Restored",
@@ -211,7 +213,15 @@ export const S = {
   keys: {
     title: "Keys",
     singleOn: "Single-key shortcuts can be turned off in Settings → Keyboard. The Undo on each message works too.",
-    singleOff: "Single-key shortcuts are off. Turn them on in Settings → Keyboard.",
+    singleOff:
+      "Single-key shortcuts are off: these keys still work, and Commands (ctrl ;) runs the rest. Turn them on in Settings → Keyboard.",
+    commands: "Commands",
+    commandFind: "Type a command",
+    commandNone: "No command matches.",
+    commandNothing: "Nothing here takes that.",
+    adminOnly: "Admin is for owners and admins.",
+    version: (n: number, of: number) => `Version ${n} of ${of}`,
+    oneVersion: "There is only one version",
   },
   announce: {
     count: (n: number) => (n ? `${n} ${n === 1 ? "artifact" : "artifacts"}` : "Nothing matches"),

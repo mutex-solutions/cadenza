@@ -1,4 +1,4 @@
-/** An agent asks to publish this artifact or send it to a person; Allow goes out under your name. */
+/** An agent asks to publish this artifact or send it to a person; Allow goes out under your name. a allows, n doesn't. */
 import { useCallback, useEffect, useState } from "react";
 import { agentLabel } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";
@@ -57,11 +57,13 @@ export function PublishRequestCards({ artifactId, notify }: { artifactId: string
               )}
             </p>
             <div className="cz-send two">
-              <Button disabled={decide.busy} onClick={() => void decide.run(r, "deny")}>
+              <Button disabled={decide.busy} onClick={() => void decide.run(r, "deny")} aria-keyshortcuts="n">
                 Don't allow
+                <kbd aria-hidden="true">n</kbd>
               </Button>
-              <Button variant="pri" disabled={decide.busy} onClick={() => void decide.run(r, "allow")}>
+              <Button variant="pri" disabled={decide.busy} onClick={() => void decide.run(r, "allow")} aria-keyshortcuts="a">
                 {send ? "Allow sending" : "Allow publishing"}
+                <kbd aria-hidden="true">a</kbd>
               </Button>
             </div>
           </section>

@@ -8,14 +8,13 @@ import { ReviewCard } from "./cards/ReviewCard.tsx";
 import type { Notify } from "./notify.ts";
 import type { AccessData } from "./useArtifactAccess.ts";
 
-/** The cards above an artifact's body, only when an agent asks; keys go to the first card of each kind. */
+/** The cards above an artifact's body, only when an agent asks. Each button shows the key that presses it. */
 export function RequestCards({
   view,
   postId,
   onShowPost,
   access,
   agent,
-  keys,
   notify,
 }: {
   view: ThreadView;
@@ -25,24 +24,23 @@ export function RequestCards({
   onShowPost?: (postId: string) => void;
   access: AccessData;
   agent: string;
-  keys: boolean;
   notify: Notify;
 }) {
   const cards = artifactCards(view, postId);
   const latestPostId = [...view.posts].sort((a, b) => b.seq - a.seq)[0]?.id;
   return (
     <div className="cz-cards" id="requests">
-      {cards.reviews.map((q, i) => (
-        <ReviewCard key={q.id} q={q} agent={agent} latestPostId={latestPostId} keys={keys && i === 0} notify={notify} />
+      {cards.reviews.map((q) => (
+        <ReviewCard key={q.id} q={q} agent={agent} latestPostId={latestPostId} notify={notify} />
       ))}
-      {cards.questions.map((q, i) => (
-        <AskCard key={q.id} q={q} agent={agent} keys={keys && i === 0} notify={notify} />
+      {cards.questions.map((q) => (
+        <AskCard key={q.id} q={q} agent={agent} notify={notify} />
       ))}
       {cards.answered.map((c) => (
         <AnsweredCard key={c.reply.id} card={c} agent={agent} notify={notify} />
       ))}
-      {access.requests.map((r, i) => (
-        <AccessRequestCard key={r.id} req={r} names={access.names} keys={keys && i === 0} notify={notify} />
+      {access.requests.map((r) => (
+        <AccessRequestCard key={r.id} req={r} names={access.names} notify={notify} />
       ))}
       {cards.elsewhere.map((q) => {
         const p = view.posts.find((x) => x.id === q.post_id);

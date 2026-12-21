@@ -55,6 +55,34 @@ describe("Menu", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("tells a capital letter from a small one when both are items, and takes either when only one is", () => {
+    const pick = vi.fn();
+    render(
+      <Menu label="More" button="⋯">
+        {() => (
+          <>
+            <MenuItem hotkey="s" onSelect={() => pick("star")}>
+              Star
+            </MenuItem>
+            <MenuItem hotkey="S" onSelect={() => pick("share")}>
+              Share
+            </MenuItem>
+            <MenuItem hotkey="x" onSelect={() => pick("export")}>
+              Export
+            </MenuItem>
+          </>
+        )}
+      </Menu>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const menu = screen.getByRole("menu");
+    fireEvent.keyDown(menu, { key: "S", shiftKey: true });
+    fireEvent.keyDown(menu, { key: "s" });
+    // Caps lock: X still finds x.
+    fireEvent.keyDown(menu, { key: "X", shiftKey: true });
+    expect(pick.mock.calls.map((c) => c[0])).toEqual(["share", "star", "export"]);
+  });
+
   it("on a phone, puts the sheet on <body> so a blurred sticky header can't pin it off screen", () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(max-width: 40rem)", addEventListener() {}, removeEventListener() {} }));
     try {

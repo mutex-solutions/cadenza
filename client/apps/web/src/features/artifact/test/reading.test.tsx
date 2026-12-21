@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { singleKeysPref } from "../../../app/prefs.ts";
-import { openArtifact, ownView, question, request, threadView } from "./setup.tsx";
+import { key, openArtifact, ownView, question, request, threadView } from "./setup.tsx";
 
 afterEach(() => singleKeysPref.set(true));
 
@@ -13,7 +13,6 @@ vi.mock("@cadenza/viewer", () => ({
 }));
 
 const ok = () => ({ body: {} });
-const key = (k: string, extra: KeyboardEventInit = {}) => act(() => void fireEvent.keyDown(document.body, { key: k, ...extra }));
 
 describe("reading an artifact", () => {
   it("shows the path, title, meta and the latest round, and marks it read", async () => {
@@ -65,17 +64,21 @@ describe("reading an artifact", () => {
     expect(document.activeElement).toBe(title);
   });
 
-  it("steps through rounds with tabs and [ ]", async () => {
+  it("steps through versions with h and l, and says which one shows", async () => {
     const v = threadView("t1");
     const p1 = v.posts[0]!;
     openArtifact({ ...v, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] });
     const tabs = await screen.findByRole("tablist", { name: "Versions" });
     expect(within(tabs).getByRole("tab", { name: "Version 2 · Second" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("viewer with 0 attachment(s)")).toBeTruthy();
-    key("[");
+    key("h");
     expect(within(tabs).getByRole("tab", { name: "Version 1 · Checkout redesign" }).getAttribute("aria-selected")).toBe("true");
-    key("]");
+    expect(screen.getByText("Version 1 of 2")).toBeTruthy();
+    key("h");
+    expect(within(tabs).getByRole("tab", { name: "Version 1 · Checkout redesign" }).getAttribute("aria-selected")).toBe("true");
+    key("l");
     expect(within(tabs).getByRole("tab", { name: "Version 2 · Second" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("Version 2 of 2")).toBeTruthy();
   });
 
   it("numbers only work versions, and names a decision's tab by its question", async () => {
@@ -97,7 +100,7 @@ describe("reading an artifact", () => {
     ).toEqual(["Version 1 · Checkout redesign", "? Purple sign?", "Version 2 · Third"]);
     // The work after the decision is version 2 above its body too; the decision has no number.
     expect(document.querySelector(".post .round")?.textContent).toMatch(/^Version 2 · /);
-    key("[");
+    key("h");
     expect(document.querySelector(".post .round")?.textContent).not.toMatch(/Version/);
   });
 
@@ -127,7 +130,7 @@ describe("reading an artifact", () => {
       openArtifact({ ...v, posts });
       await screen.findByRole("tablist", { name: "Versions" });
       expect(seen.at(-1)).toBe("Version 12");
-      key("[");
+      key("h");
       expect(seen.at(-1)).toBe("Version 11");
       expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", inline: "nearest" });
     } finally {
@@ -168,8 +171,8 @@ describe("reading an artifact", () => {
       },
     );
     await screen.findByRole("tablist", { name: "Versions" });
-    key("[");
-    key("s");
+    key("h");
+    key("S");
     const dialog = await screen.findByRole("dialog", { name: /^Share/ });
     expect(within(dialog).getByText("Sharing version 1 of 2")).toBeTruthy();
     fireEvent.click(await within(dialog).findByRole("button", { name: "Create link on Mutex" }));

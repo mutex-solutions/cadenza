@@ -3,30 +3,16 @@ import { agoText } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
-import { useKeys } from "../../../app/keys.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
-import { inReadingPane } from "../keys.ts";
 import type { Notify } from "../notify.ts";
 import { WriteDialog } from "../WriteDialog.tsx";
 
 /**
  * The agent asked for your OK (`cadenza post --review`). Once a newer round arrives, verdicts are disabled and the
- * stale card can be dismissed.
+ * stale card can be dismissed. a and c press its buttons.
  */
-export function ReviewCard({
-  q,
-  agent,
-  keys,
-  notify,
-  latestPostId,
-}: {
-  q: QuestionView;
-  agent: string;
-  keys: boolean;
-  notify: Notify;
-  latestPostId?: string;
-}) {
+export function ReviewCard({ q, agent, notify, latestPostId }: { q: QuestionView; agent: string; notify: Notify; latestPostId?: string }) {
   const { client } = useServices();
   const [changing, setChanging] = useState(false);
   const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || latestPostId);
@@ -49,21 +35,6 @@ export function ReviewCard({
     await client.call("dismiss", { params: { id: q.id } });
     notify.changed();
   });
-
-  useKeys(
-    keys && !changing && !stale
-      ? {
-          approve: (e) => {
-            if (!inReadingPane(e.target)) return false;
-            void answer.run("approve");
-          },
-          comment: (e) => {
-            if (!inReadingPane(e.target)) return false;
-            setChanging(true);
-          },
-        }
-      : {},
-  );
 
   return (
     <section className="cz-ask" aria-label={`${agent} wants your OK`} id={`ask-${q.id}`}>

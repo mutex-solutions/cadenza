@@ -1,8 +1,7 @@
 /** The sharing screens: `/shared` (Shared with you) and `/connect` (confirm a server by code). */
 import { lazy } from "react";
 import type { FeatureRoutes } from "../../app/registry.ts";
-
-export const SHARED_PATH = "/shared";
+import { SHARED_PATH } from "./path.ts";
 
 export const sharingRoutes: FeatureRoutes = {
   routes: [

@@ -4,13 +4,13 @@ import { Dialog } from "@cadenza/ui-web";
 import { setKeysHelp } from "../help.ts";
 import { singleKeysPref } from "../prefs.ts";
 
-/** The `?` list: every key by where it works, from the one key list. */
+/** The `?` list: every key that works, by where it works, from the one key list. */
 export function KeysHelp() {
   const single = singleKeysPref.use();
   return (
     <Dialog title={S.keys.title} onClose={() => setKeysHelp(false)} className="helpbox">
       <div className="help-l">
-        {helpRows().map((g) => (
+        {helpRows(single).map((g) => (
           <section key={g.group} className="help-g">
             <h3>{g.group}</h3>
             <dl>

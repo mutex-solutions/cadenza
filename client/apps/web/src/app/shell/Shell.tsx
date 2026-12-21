@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, type ReactNode } from "react";
 import { tabTitle } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ToastView } from "@cadenza/ui-web";
@@ -6,14 +6,19 @@ import { UploadHost } from "../../features/artifact/upload/UploadHost.tsx";
 import { Sidebar } from "../../features/library/Sidebar.tsx";
 import { LazyAddSourceDialog as AddSourceDialog } from "../../features/sources/lazy.tsx";
 import { useLibrary, useSections } from "../../features/library/useLibrary.ts";
-import { useKeysHelp } from "../help.ts";
+import { useCommandBar, useKeysHelp } from "../help.ts";
 import { sidebarPref } from "../prefs.ts";
 import { matchRoute, redirectFor } from "../registry.ts";
 import { Link, navigate, usePath } from "../router.tsx";
 import { REDIRECTS, ROUTES } from "../routes.ts";
 import { useServices, useSync } from "../services.tsx";
-import { KeysHelp } from "./KeysHelp.tsx";
 import { useShellKeys } from "./useShellKeys.ts";
+
+// The command bar and the `?` list load when someone first opens them, not with the first screen.
+const CommandBar = lazy(() => import("./CommandBar.tsx").then((m) => ({ default: m.CommandBar })));
+const KeysHelp = lazy(() => import("./KeysHelp.tsx").then((m) => ({ default: m.KeysHelp })));
+
+const EDITORS = new Set(["edit", "new-canvas", "new-canvas-draft", "source-edit", "source-draft"]);
 
 function NotFound({ path }: { path: string }) {
   return (
@@ -65,6 +70,7 @@ export function Shell() {
   const path = usePath();
   const { toaster } = useServices();
   const help = useKeysHelp();
+  const commandBar = useCommandBar();
   const sidebar = sidebarPref.use();
   const state = useLibrary();
   const threads = useSync().threads;
@@ -95,7 +101,7 @@ export function Shell() {
     document.title = tabTitle(need, pageTitle);
   }, [need, pageTitle]);
 
-  useShellKeys(reading, rows, onSource ? undefined : currentId);
+  useShellKeys({ reading, editing: EDITORS.has(match?.route.name ?? ""), rows, currentId: onSource ? undefined : currentId });
 
   let body;
   if (redirect) body = null;
@@ -132,7 +138,10 @@ export function Shell() {
       <UploadHost />
       <AddSourceDialog />
       <ToastView toaster={toaster} />
-      {help && <KeysHelp />}
+      <Suspense fallback={null}>
+        {help && <KeysHelp />}
+        {commandBar && <CommandBar />}
+      </Suspense>
     </>
   );
 }

@@ -30,4 +30,13 @@ describe("publish and send request cards", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/publish-requests/pr1/decide")[0]?.body).toEqual({ decision: "allow" }));
     expect(notify.done).toHaveBeenCalledWith("Allowed. Sent to mai@acme.dev as from you, sent by Claude Code");
   });
+
+  it("says which keys answer it: a allows, n doesn't", async () => {
+    const { services } = makeServices({ "GET /api/v1/publish-requests": () => ({ body: { requests: [req({ dest: "host" })] } }) });
+    renderWith(<PublishRequestCards artifactId="t_1" notify={{ done: vi.fn(), changed: vi.fn() }} />, services);
+    const allow = await screen.findByRole("button", { name: "Allow publishing" });
+    expect(allow.getAttribute("aria-keyshortcuts")).toBe("a");
+    expect(allow.textContent).toBe("Allow publishinga");
+    expect(screen.getByRole("button", { name: "Don't allow" }).getAttribute("aria-keyshortcuts")).toBe("n");
+  });
 });

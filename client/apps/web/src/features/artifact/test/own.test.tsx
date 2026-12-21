@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { navigate } from "../../../app/router.tsx";
 import { makeServices, renderWith, thread } from "../../../app/test/helpers.tsx";
@@ -6,14 +6,13 @@ import { AddMenu } from "../AddMenu.tsx";
 import { artifactMenu } from "../menuItems.ts";
 import { matchRoute, redirectFor } from "../../../app/registry.ts";
 import { artifactRoutes } from "../routes.tsx";
-import { openArtifact, ownView, threadView } from "./setup.tsx";
+import { key, openArtifact, ownView, threadView } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
   renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
 }));
 
 const ok = () => ({ body: {} });
-const key = (k: string) => act(() => void fireEvent.keyDown(document.body, { key: k }));
 
 describe("your own artifacts", () => {
   it("reads as yours, with Edit, Rename, Unpublish and Delete in the menu and no Comment", async () => {
@@ -48,7 +47,11 @@ describe("your own artifacts", () => {
   it("unpublishes with Undo, and says so while unpublished", async () => {
     const { f } = openArtifact(ownView("canvas"), { "POST /api/v1/artifacts/t1/unpublish": ok, "POST /api/v1/artifacts/t1/publish": ok });
     await screen.findByRole("heading", { level: 1 });
+    // u alone goes back: Unpublish takes the menu first.
     key("u");
+    expect(f.of("POST", "/api/v1/artifacts/t1/unpublish")).toHaveLength(0);
+    key(".");
+    fireEvent.keyDown(screen.getByRole("menu", { name: "More" }), { key: "u" });
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/unpublish")).toHaveLength(1));
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")).toHaveLength(1));
@@ -144,7 +147,7 @@ describe("routes and menus", () => {
     expect(within(screen.getByRole("menu")).getByText("Nothing to share yet")).toBeTruthy();
     expect(labels.some((l) => l.startsWith("Share"))).toBe(false);
     expect(labels.some((l) => l.startsWith("Who can read this"))).toBe(true);
-    key("s");
+    key("S");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -162,11 +165,19 @@ describe("routes and menus", () => {
   });
 
   it("builds the ⋯ menu for each kind", () => {
-    const acts = { open: vi.fn(), edit: vi.fn(), copyId: vi.fn(), togglePublished: vi.fn(), toggleStar: vi.fn(), toggleArchived: vi.fn() };
+    const acts = {
+      open: vi.fn(),
+      edit: vi.fn(),
+      copyId: vi.fn(),
+      copyLink: vi.fn(),
+      togglePublished: vi.fn(),
+      toggleStar: vi.fn(),
+      toggleArchived: vi.fn(),
+    };
     const hints = (s: Parameters<typeof artifactMenu>[0]) => artifactMenu(s, acts).map((i) => i.hint);
-    expect(hints({ own: false, id: "t" })).toEqual(["c", "s", "w", "*", "x", "i"]);
-    expect(hints({ own: true, kind: "upload", id: "t" })).toEqual(["s", "w", "*", "x", "i", "r", "u", "d"]);
-    expect(hints({ own: true, kind: "canvas", id: "t" })).toEqual(["e", "s", "w", "*", "x", "i", "r", "u", "d"]);
+    expect(hints({ own: false, id: "t" })).toEqual(["c", "S", "y", "w", "s", "x", "i"]);
+    expect(hints({ own: true, kind: "upload", id: "t" })).toEqual(["S", "y", "w", "s", "x", "i", "r", "u", "d"]);
+    expect(hints({ own: true, kind: "canvas", id: "t" })).toEqual(["e", "S", "y", "w", "s", "x", "i", "r", "u", "d"]);
     const unpub = artifactMenu({ own: true, kind: "canvas", unpublished: true, id: "t" }, acts).find((i) => i.hint === "u");
     expect(unpub?.label).toBe("Publish again");
     artifactMenu({ own: true, kind: "canvas", id: "t" }, acts)

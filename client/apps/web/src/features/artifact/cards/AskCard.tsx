@@ -1,11 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { agoText } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
-import { useKeys } from "../../../app/keys.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
-import { inReadingPane } from "../keys.ts";
 import type { Notify } from "../notify.ts";
 
 /** A question from the agent; Undo takes the answer back while the agent hasn't picked it up. */
@@ -27,7 +25,7 @@ function writeDraft(key: string, choice: string | null, note: string): void {
   }
 }
 
-export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: string; keys: boolean; notify: Notify }) {
+export function AskCard({ q, agent, notify }: { q: QuestionView; agent: string; notify: Notify }) {
   const { client } = useServices();
   // A half-written answer survives a reload: kept in this tab until it's sent.
   const key = `cadenza.answer.${q.id}`;
@@ -68,23 +66,23 @@ export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: st
     return () => window.removeEventListener("beforeunload", hold);
   }, [sending]);
 
-  useKeys(
-    keys
-      ? {
-          pick: (e) => {
-            if (!inReadingPane(e.target)) return false;
-            const choice = choices[Number(e.key) - 1];
-            if (!choice) return false;
-            setChoice(choice);
-          },
-        }
-      : {},
-  );
-
   const canSend = !!choice || !!note.trim();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (canSend) void send.run();
+  };
+  // In the answers the arrows choose another one, and enter on the chosen one sends.
+  const onChoiceKey = (e: KeyboardEvent<HTMLButtonElement>, at: number) => {
+    const all = [...(e.currentTarget.parentElement?.querySelectorAll<HTMLElement>("[role=radio]") ?? [])];
+    const move = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (move) {
+      const to = (at + move + all.length) % all.length;
+      setChoice(choices[to] ?? null);
+      all[to]?.focus();
+    } else if (e.key === "Enter" && choices[at] === choice && !send.busy) void send.run();
+    else return;
+    e.preventDefault();
   };
 
   return (
@@ -98,7 +96,15 @@ export function AskCard({ q, agent, keys, notify }: { q: QuestionView; agent: st
         {choices.length > 0 && (
           <div className="cz-choices" role="radiogroup" aria-label="Choices">
             {choices.map((c, i) => (
-              <button type="button" role="radio" aria-checked={choice === c} key={c} className="cz-choice" onClick={() => setChoice(c)}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={choice === c}
+                key={c}
+                className="cz-choice"
+                onClick={() => setChoice(c)}
+                onKeyDown={(e) => onChoiceKey(e, i)}
+              >
                 <span className="cz-radio" aria-hidden="true" />
                 <span className="cz-choice-text">{c}</span>
                 {i < 9 && (

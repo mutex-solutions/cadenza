@@ -8,7 +8,7 @@ import { sidebarPref } from "../../app/prefs.ts";
 import { useLook } from "../../theme/look.ts";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
-import { SHARED_PATH } from "../sharing/routes.ts";
+import { SHARED_PATH } from "../sharing/path.ts";
 import { useSources } from "../sources/useSources.ts";
 import { ThemeMenu } from "./ThemeMenu.tsx";
 

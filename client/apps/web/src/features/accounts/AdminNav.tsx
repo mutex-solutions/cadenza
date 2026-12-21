@@ -1,11 +1,15 @@
+import { useRef } from "react";
 import type { AdminSection } from "@cadenza/app-state";
 import { Icon } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
+import { useRowKeys } from "../../app/rowKeys.ts";
 
 /** /admin's section menu: one cell per section, in the Settings look; the open one is marked. */
 export function AdminNav({ sections, current }: { sections: readonly AdminSection[]; current: string | null }) {
+  const nav = useRef<HTMLElement>(null);
+  useRowKeys(nav, "a.set-cell", { main: true });
   return (
-    <nav aria-label="Admin sections">
+    <nav ref={nav} aria-label="Admin sections" data-keylist>
       <ul className="set-cells adm-nav">
         {sections.map((s) => (
           <li key={s.key}>

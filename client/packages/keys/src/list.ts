@@ -1,78 +1,68 @@
-/** The one list of keys: it runs the actions, renders the `?` list and decides what the single-key switch turns off. */
+/**
+ * The one list of keys: every action and what runs it. The matcher, the `?` list and the command bar all read it;
+ * the words the last two show are in sheet.ts, which loads with them and not with the first screen.
+ */
 
-export type KeyGroup = "Anywhere" | "Library" | "Reading" | "When an agent asks";
+/**
+ * What runs each action: "/", "ctrl K", "shift G", "g then i" (one key after the other). Where two actions share a
+ * key, the one listed first runs first (j moves in a list before it scrolls).
+ */
+export const KEYS = {
+  search: ["/", "ctrl K"],
+  commands: [":", "ctrl ;"],
+  help: ["?"],
+  back: ["esc"],
+  "go-back": ["u", "backspace"],
+  undo: ["ctrl Z"],
 
-const KEY_GROUPS: readonly KeyGroup[] = ["Anywhere", "Library", "Reading", "When an agent asks"];
+  "go-library": ["g then l"],
+  "go-inbox": ["g then i"],
+  "go-recent": ["g then r"],
+  "go-shared": ["g then h"],
+  settings: ["g then s", ","],
+  "go-clients": ["g then c"],
+  "go-admin": ["g then a"],
+  "artifact-next": ["g then n"],
+  "artifact-prev": ["g then p"],
 
-/** How one row of the `?` list reads. */
-export interface KeyHelp {
-  group: KeyGroup;
-  /** The keys as shown, e.g. ["↑", "↓"]. */
-  keys: string[];
-  label: string;
-}
+  "list-next": ["j", "↓"],
+  "list-prev": ["k", "↑"],
+  "list-first": ["g then g", "home"],
+  "list-last": ["shift G", "end"],
+  "list-page-down": ["control D", "pgdn"],
+  "list-page-up": ["control U", "pgup"],
+  open: ["o", "enter"],
+  star: ["s", "*"],
+  menu: ["."],
+  filters: ["f"],
+  "sidebar-toggle": ["shift L"],
+  "sidebar-focus": ["shift H"],
 
-export interface KeyEntry {
-  id: string;
-  /** Combos that run it, e.g. ["/", "ctrl K"]. Empty for a row that only explains (tab). */
-  combos: string[];
-  /** Its row in the `?` list; actions sharing a row (↑ and ↓) list it once. */
-  help?: KeyHelp;
-}
+  "scroll-down": ["j"],
+  "scroll-up": ["k"],
+  "scroll-half-down": ["control D"],
+  "scroll-half-up": ["control U"],
+  "scroll-top": ["g then g"],
+  "scroll-bottom": ["shift G"],
+  "section-next": ["] then ]", "shift J"],
+  "section-prev": ["[ then [", "shift K"],
+  versions: ["v"],
+  "round-prev": ["h"],
+  "round-next": ["l"],
+  comment: ["c"],
+  share: ["shift S"],
+  "copy-link": ["y"],
+  "copy-id": ["i"],
+  "who-can-read": ["w"],
+  edit: ["e"],
+  export: ["x"],
+  delete: ["d"],
 
-const any = (keys: string[], label: string): KeyHelp => ({ group: "Anywhere", keys, label });
-const lib = (keys: string[], label: string): KeyHelp => ({ group: "Library", keys, label });
-const read = (keys: string[], label: string): KeyHelp => ({ group: "Reading", keys, label });
-const asks = (keys: string[], label: string): KeyHelp => ({ group: "When an agent asks", keys, label });
+  request: ["r"],
+  pick: ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
+  approve: ["a"],
+  deny: ["n"],
+  "send-note": ["ctrl enter"],
+} as const satisfies Record<string, readonly string[]>;
 
-export const KEY_LIST = [
-  { id: "search", combos: ["/", "ctrl K"], help: any(["/", "ctrl K"], "Find an artifact") },
-  { id: "help", combos: ["?"], help: any(["?"], "This list") },
-  { id: "back", combos: ["esc"], help: any(["esc"], "Close, clear, or go back one step") },
-  { id: "undo", combos: ["ctrl Z"], help: any(["ctrl Z"], "Undo the last action") },
-  { id: "settings", combos: [","], help: any([","], "Settings") },
-  { id: "areas", combos: [], help: any(["tab"], "Next area: search, filters, list, artifact") },
-  { id: "list-next", combos: ["↓", "j"], help: lib(["↑", "↓"], "Move in the list (also j k)") },
-  { id: "list-prev", combos: ["↑", "k"] },
-  { id: "list-first", combos: ["home"], help: lib(["home", "end"], "First or last") },
-  { id: "list-last", combos: ["end"] },
-  { id: "list-page-down", combos: ["pgdn"], help: lib(["pgup", "pgdn"], "Ten at a time") },
-  { id: "list-page-up", combos: ["pgup"] },
-  { id: "open", combos: ["enter"], help: lib(["enter"], "Open it") },
-  { id: "filters", combos: ["f"], help: lib(["f"], "Filters, then ← →") },
-  { id: "sidebar-toggle", combos: ["shift L"], help: lib(["shift L"], "Show or hide the sidebar") },
-  { id: "scroll", combos: [], help: read(["space", "pgdn"], "Scroll down (shift space, pgup: up)") },
-  { id: "artifact-next", combos: ["j"], help: read(["j", "k"], "Next or previous artifact") },
-  { id: "artifact-prev", combos: ["k"] },
-  { id: "sidebar-focus", combos: ["l"], help: read(["l"], "Go to the sidebar") },
-  { id: "round-prev", combos: ["["], help: read(["[", "]"], "Previous or next version") },
-  { id: "round-next", combos: ["]"] },
-  { id: "menu", combos: ["."], help: read(["."], "Menu, then a letter (on a row: that row's menu)") },
-  { id: "comment", combos: ["c"], help: read(["c"], "Comment on the block in view") },
-  { id: "star", combos: ["*"], help: read(["*"], "Star or unstar") },
-  // The artifact screen's own actions, also reachable by letter while reading.
-  { id: "edit", combos: ["e"] },
-  { id: "share", combos: ["s"] },
-  { id: "who-can-read", combos: ["w"] },
-  { id: "export", combos: ["x"] },
-  { id: "copy-id", combos: ["i"] },
-  { id: "unpublish", combos: ["u"] },
-  { id: "delete", combos: ["d"] },
-  { id: "request", combos: ["r"], help: asks(["r"], "Jump to the request") },
-  { id: "pick", combos: ["1", "2", "3", "4", "5", "6", "7", "8", "9"], help: asks(["1–9"], "Pick an answer (or ← → in the answers)") },
-  { id: "send", combos: [], help: asks(["enter"], "Send the answer") },
-  { id: "approve", combos: ["a"], help: asks(["a"], "Approve") },
-  { id: "allow", combos: ["y"], help: asks(["y", "n"], "Allow or don't") },
-  { id: "deny", combos: ["n"] },
-  { id: "send-note", combos: ["ctrl enter"], help: asks(["ctrl enter"], "Send a comment or note") },
-] as const satisfies readonly KeyEntry[];
-
-export type KeyId = (typeof KEY_LIST)[number]["id"];
-
-/** The `?` list: each group with its rows, in order. */
-export function helpRows(): { group: KeyGroup; rows: KeyHelp[] }[] {
-  return KEY_GROUPS.map((group) => ({
-    group,
-    rows: (KEY_LIST as readonly KeyEntry[]).flatMap((k) => (k.help && k.help.group === group ? [k.help] : [])),
-  }));
-}
+export type KeyId = keyof typeof KEYS;

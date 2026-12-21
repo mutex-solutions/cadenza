@@ -131,11 +131,16 @@ export class LibraryStore {
     const was = !!this.state.items.find((i) => i.id === id)?.starred;
     if (was === on) return;
     flip(on);
+    // A first page asked for before this still has the old star: its answer is dropped and asked for again.
+    const stale = this.state.loading;
+    if (stale) this.seq++;
     try {
       await this.client.call(on ? "star" : "unstar", { params: { id } });
     } catch (e) {
       flip(was);
       throw asApiError(e);
+    } finally {
+      if (stale) void this.reload();
     }
   }
 
