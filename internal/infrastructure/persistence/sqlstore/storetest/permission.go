@@ -18,6 +18,18 @@ var (
 	pv2 = permissiondomain.Viewer{Owner: owner, MachineID: "m_vm0", SessionID: "s_2"}
 )
 
+func permissionTests() map[string]func(*testing.T, Store) {
+	return map[string]func(*testing.T, Store){
+		"Levels":           testLevelsAndSettings,
+		"Grants":           testGrants,
+		"PolicyFor":        testPolicyFor,
+		"Requests":         testRequests,
+		"RequestDecisions": testRequestDecisions,
+		"RequestDenials":   testRequestDenials,
+		"Mutes":            testMutes,
+	}
+}
+
 func testLevelsAndSettings(t *testing.T, s Store) {
 	r := s.Permission()
 	if l, err := r.GetLevel(ctx, owner); err != nil || l != permissiondomain.DefaultLevel {

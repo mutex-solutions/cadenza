@@ -46,6 +46,9 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 	for name, fn := range storeTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
+	for name, fn := range permissionTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
 	for name, fn := range archiveTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
@@ -69,13 +72,6 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"Catalog":                testCatalog,
 		"Notify":                 testNotify,
 		"Settings":               testSettings,
-		"Levels":                 testLevelsAndSettings,
-		"Grants":                 testGrants,
-		"PolicyFor":              testPolicyFor,
-		"Requests":               testRequests,
-		"RequestDecisions":       testRequestDecisions,
-		"RequestDenials":         testRequestDenials,
-		"Mutes":                  testMutes,
 		"ArtifactFiles":          testArtifactFiles,
 		"RevokedSessions":        testRevokedSessions,
 		"SetupRace":              testSetupRace,

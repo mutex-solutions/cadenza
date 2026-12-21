@@ -12,7 +12,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
-	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -483,20 +482,6 @@ func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machi
 	}
 	for _, rule := range rules {
 		out = append(out, access.EndedAccess{Kind: eventlogdomain.EventAccessChanged, ArtifactID: rule, RefID: rule})
-	}
-	return out, nil
-}
-
-// FileThreads is part of the library's store: a page of the threads a file belongs to.
-func (r *repo) FileThreads(ctx context.Context, owner kernel.OwnerID, sha256, after string, limit int) ([]library.Thread, error) {
-	xs, err := r.q.ThreadsWithFile(ctx, db.ThreadsWithFileParams{OwnerID: string(owner), Sha256: sha256, After: after, RowLimit: int64(limit)})
-	if err != nil {
-		return nil, wrap(err, "find a file's threads")
-	}
-	out := make([]library.Thread, 0, len(xs))
-	for _, x := range xs {
-		out = append(out, library.Thread{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), SessionID: x.SessionID, MachineID: x.MachineID,
-			Author: x.Author, Unpublished: x.Unpublished})
 	}
 	return out, nil
 }
