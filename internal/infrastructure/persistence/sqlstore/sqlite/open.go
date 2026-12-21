@@ -121,8 +121,16 @@ func openPools(ctx context.Context, path string, wrap sqlstore.DriverWrapper, lo
 	if err != nil {
 		return nil, errors.Join(err, r.Close(), w.Close())
 	}
+	file, err := openDatabaseFile(ctx, c)
+	if err != nil {
+		return nil, errors.Join(err, c.Close(), r.Close(), w.Close())
+	}
 	pools := sqlstore.SerialWriter(w, r, n)
 	cp := newCheckpointer(c, pools, log, restartOverPages)
+	if file != nil {
+		pools.Hold(file)
+		cp.syncFile = file.Sync
+	}
 	cp.start(ctx, checkpointEvery)
 	pools.Run(cp)
 	return pools, nil

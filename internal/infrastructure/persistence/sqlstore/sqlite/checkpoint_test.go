@@ -217,6 +217,81 @@ func TestPassLeavesAShortLog(t *testing.T) {
 	}
 }
 
+// A pass writes the pages it copied to disk before it holds anyone, so the
+// restart's pause has almost nothing left to write: a commit made while the
+// file syncs goes through, which it could not were writers already held.
+func TestPassSyncsTheDatabaseFileBeforeItHoldsWriters(t *testing.T) {
+	s, path := openFile(t)
+	cp := newTestCheckpointer(t, s, path, 10)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	var syncs int
+	cp.syncFile = func() error {
+		syncs++
+		return s.Settings().SetSetting(ctx, "meanwhile", strings.Repeat("m", syncs))
+	}
+	fill(t, s, "before", 50)
+	restarts := cp.stats.restarts.Load()
+	if err := cp.pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if syncs != 1 || cp.stats.restarts.Load() != restarts+1 {
+		t.Fatalf("a pass over a long log synced %d times and restarted %d times; want once each",
+			syncs, cp.stats.restarts.Load()-restarts)
+	}
+}
+
+// Only a pass that copied pages syncs, so an idle server leaves its disk alone.
+func TestPassSyncsOnlyWhatItCopied(t *testing.T) {
+	s, path := openFile(t)
+	ctx := context.Background()
+	cp := newTestCheckpointer(t, s, path, 1000)
+	var syncs int
+	cp.syncFile = func() error { syncs++; return nil }
+	for round, want := range []int{1, 1, 2} {
+		if round != 1 {
+			fill(t, s, fmt.Sprintf("round-%d", round), 5)
+		}
+		if err := cp.pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if syncs != want {
+			t.Fatalf("after pass %d: %d syncs, want %d", round+1, syncs, want)
+		}
+	}
+}
+
+// A database file that cannot be synced fails the pass, and so /healthz.
+func TestPassReportsAFailedSync(t *testing.T) {
+	s, path := openFile(t)
+	cp := newTestCheckpointer(t, s, path, 1000)
+	cp.syncFile = func() error { return errors.New("disk gone") }
+	fill(t, s, "some", 5)
+	if err := cp.pass(context.Background()); err == nil || !strings.Contains(err.Error(), "disk gone") {
+		t.Fatalf("pass: %v, want the sync failure", err)
+	}
+}
+
+// A store on a file syncs that file; in memory there is nothing to sync.
+func TestStoreSyncsItsOwnFile(t *testing.T) {
+	s, _ := openFile(t)
+	cp, ok := s.p.Upkeep().(*checkpointer)
+	if !ok || cp.syncFile == nil {
+		t.Fatal("the store's checkpointer does not sync the database file")
+	}
+	if err := cp.syncFile(); err != nil {
+		t.Fatal(err)
+	}
+	mem, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mem.Close()
+	if f, err := openDatabaseFile(context.Background(), mem); f != nil || err != nil {
+		t.Fatalf("a database in memory has a file: %v, %v", f, err)
+	}
+}
+
 // holdSnapshot starts a read transaction on d and reads, pinning the
 // snapshot until the caller ends it.
 func holdSnapshot(t *testing.T, d *sql.DB) *sql.Tx {
