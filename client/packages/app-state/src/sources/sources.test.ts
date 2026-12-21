@@ -4,6 +4,7 @@ import {
   HOSTED_URL,
   addSource,
   defaultName,
+  isHostedAddress,
   orderSources,
   parseSources,
   removeSource,
@@ -96,6 +97,14 @@ describe("the hosted service", () => {
     expect(typed.ok && typed.source).toEqual({ id: HOSTED_LINK_HOST, name: "Cadenza Hosted", url: HOSTED_URL, addedAt: 1 });
     if (!typed.ok) throw new Error(typed.error);
     expect(addSource(typed.list, HOSTED_URL, 2)).toEqual({ ok: false, error: "That source is already in your list." });
+  });
+
+  it("is known by its host, whatever the port", () => {
+    expect(isHostedAddress(HOSTED_URL)).toBe(true);
+    expect(isHostedAddress("https://Cadenza.Mutex.Solutions:8443/a/abcd1234")).toBe(true);
+    expect(isHostedAddress("https://cadenza.home.lan")).toBe(false);
+    expect(isHostedAddress("https://cadenza.mutex.solutions.evil.example")).toBe(false);
+    expect(isHostedAddress("not an address")).toBe(false);
   });
 
   it("opens its links in the hosted source", () => {

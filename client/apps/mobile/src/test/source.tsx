@@ -14,11 +14,11 @@ export function fakeClient(answers: Record<string, unknown>) {
 }
 
 /** Renders children inside one source, as the screens under SourceScope see it. */
-export function InSource(props: { client: Client; children: ReactNode; trustedDeviceId?: string; sourceId?: string }) {
+export function InSource(props: { client: Client; children: ReactNode; trustedDeviceId?: string; sourceId?: string; serverUrl?: string }) {
   const value = {
     sourceId: props.sourceId ?? "home",
     client: props.client,
-    serverUrl: "http://cz.local",
+    serverUrl: props.serverUrl ?? "http://cz.local",
     trustedDeviceId: props.trustedDeviceId,
     nav: () => undefined,
   } as unknown as AppContextValue;

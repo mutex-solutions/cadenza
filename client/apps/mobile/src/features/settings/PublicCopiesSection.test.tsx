@@ -93,4 +93,18 @@ describe("PublicCopiesSection", () => {
     );
     expect(screen.queryByTestId("connect-hosted")).toBeNull();
   });
+
+  it("never offers Cadenza Hosted on Cadenza Hosted itself", async () => {
+    const { client } = fakeClient({ "share-hosts": { hosts: [] } });
+    const { Wrapper } = shellOf([]);
+    await render(
+      <Wrapper>
+        <InSource client={client} serverUrl="https://cadenza.mutex.solutions">
+          <PublicCopiesSection title="Public copies" />
+        </InSource>
+      </Wrapper>,
+    );
+    expect(screen.getByTestId("add-share-host")).toBeTruthy();
+    expect(screen.queryByTestId("connect-hosted")).toBeNull();
+  });
 });

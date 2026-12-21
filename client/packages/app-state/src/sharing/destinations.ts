@@ -1,6 +1,6 @@
 /** Where a share link can live, named the way people say it: this source, Cadenza Hosted, or another connected source. */
 import type { LibraryItem, PostView, SentCopy, ShareHost } from "@cadenza/app-transport/api";
-import { HOSTED_LINK_HOST, sourceId } from "../sources/sources.ts";
+import { HOSTED_LINK_HOST, isHostedAddress as isHosted, sourceId } from "../sources/sources.ts";
 import { behindLabel, copyStateLabel } from "./wording.ts";
 
 const HOSTED_NAME = "Cadenza Hosted";
@@ -48,10 +48,6 @@ function addressOf(url: string): string {
 
 function sameServer(host: Pick<ShareHost, "url" | "here">, url: string): boolean {
   return host.here || sourceId(host.url) === sourceId(url);
-}
-
-function isHosted(url: string): boolean {
-  return sourceId(url) === HOSTED_LINK_HOST;
 }
 
 /** A server's name for sharing: Cadenza Hosted by its address, whatever it was called before. */

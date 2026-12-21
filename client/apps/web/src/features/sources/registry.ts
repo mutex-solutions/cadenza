@@ -5,6 +5,7 @@
 import {
   addSource,
   createPkce,
+  isHostedAddress,
   LibraryStore,
   parseSources,
   removeSource,
@@ -55,7 +56,7 @@ export class SourceRegistry {
   private readonly modes = new Map<string, string>();
   private homeMode = "";
   private hostedOff = false;
-  private homeName = "Home";
+  private homeName: string;
   /** The signed-in home account (Me.owner_id), "" while unknown or signed out. */
   private account = "";
   private session = "";
@@ -66,7 +67,7 @@ export class SourceRegistry {
     enabled: false,
     sources: [],
     homeMode: "",
-    homeName: "Home",
+    homeName: "",
     hostedOff: false,
     session: "",
     only: null,
@@ -78,7 +79,9 @@ export class SourceRegistry {
     this.tab = d.tab ?? d.shelf;
     this.now = d.now ?? Date.now;
     this.tokens = new SourceTokens({ shelf: d.shelf, fetch: d.fetch, now: this.now, exclusive: d.exclusive });
+    this.homeName = this.defaultHomeName();
     this.list = this.readList();
+    this.state = { ...this.state, homeName: this.homeName };
     this.tokens.onChange((id) => this.tokensChanged(id));
   }
 
@@ -89,13 +92,18 @@ export class SourceRegistry {
 
   getState = (): SourcesState => this.state;
 
+  /** What this server is called until it is renamed here: the hosted service by its own name. */
+  private defaultHomeName(): string {
+    return isHostedAddress(this.d.origin) ? "Cadenza Hosted" : "Home";
+  }
+
   private homeIds(): string[] {
     return ["home", sourceId(this.d.origin), sourceId(this.d.homeApi || this.d.origin)];
   }
 
   private readList(): Source[] {
     try {
-      this.homeName = this.d.shelf.getItem(HOME_NAME_KEY) || "Home";
+      this.homeName = this.d.shelf.getItem(HOME_NAME_KEY) || this.defaultHomeName();
       const home = this.homeIds();
       return parseSources(this.d.shelf.getItem(LIST_KEY)).filter((s) => s.id === sourceId(s.url) && allowedUrl(s.url, home));
     } catch {
@@ -156,7 +164,7 @@ export class SourceRegistry {
     for (const id of [...this.scopes.keys()]) this.dropScope(id);
     this.tokens.clearAll(this.list.map((s) => s.id));
     this.list = [];
-    this.homeName = "Home";
+    this.homeName = this.defaultHomeName();
     for (const k of [LIST_KEY, HOME_NAME_KEY]) {
       try {
         this.d.shelf.removeItem(k);
