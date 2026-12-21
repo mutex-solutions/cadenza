@@ -49,6 +49,21 @@ describe("ExportSheet", () => {
 });
 
 describe("OpenFileSheet", () => {
+  it("ignores cancellation but explains a wrong file before reading or uploading it", async () => {
+    jest
+      .mocked(pickFiles)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ uri: "f", name: "plan.txt", type: "text/plain" }]);
+    await renderInApp(<OpenFileSheet visible onClose={jest.fn()} />, { client: fakeClient({}), shell: fakeShell() });
+    const choose = screen.getByTestId("open-file-choose");
+    await fireEvent.press(choose);
+    expect(screen.queryByText("Choose a .cadenza file.")).toBeNull();
+    await fireEvent.press(choose);
+    expect(screen.getByText("Choose a .cadenza file.")).toBeTruthy();
+    expect(readFiles).not.toHaveBeenCalled();
+    expect(uploadFiles).not.toHaveBeenCalled();
+  });
+
   it("opens a file from someone known at once", async () => {
     jest.mocked(pickFiles).mockResolvedValue([{ uri: "f", name: "plan.cadenza", type: "application/octet-stream" }]);
     jest.mocked(readFiles).mockResolvedValue([]);

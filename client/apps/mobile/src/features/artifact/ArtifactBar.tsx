@@ -7,6 +7,7 @@ import { S } from "@cadenza/strings";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
+import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
@@ -95,7 +96,7 @@ export function ArtifactBar(props: {
             />
           ) : null}
           {holdsOnlyQuestions(props.view?.posts ?? []) ? (
-            <Text style={{ color: colors.muted }}>Nothing to share yet</Text>
+            <Cell title={S.menu.nothingToShare} />
           ) : (
             <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(() => t && setShare(t.id))} />
           )}

@@ -6,7 +6,7 @@ import "github.com/mutex-solutions/cadenza/internal/kernel"
 // exactly like the error for an id that doesn't exist, so a hidden artifact
 // can't be told from a missing one.
 func NotFound(id string) error {
-	return kernel.NotFound("thread %s not found", id).
+	return kernel.NotFound("artifact %s not found", id).
 		WithFix("run `cadenza list` to see what exists, or `cadenza threads` for threads you can continue")
 }
 

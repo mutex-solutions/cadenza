@@ -94,7 +94,7 @@ func (r *repo) RemoveArtifact(ctx context.Context, t *library.Thread, at time.Ti
 		return wrap(err, "delete artifact")
 	}
 	if n == 0 {
-		return kernel.NotFound("thread %s not found", t.ID)
+		return kernel.NotFound("artifact %s not found", t.ID)
 	}
 	return wrap(r.q.RecordDeletedArtifact(ctx, db.RecordDeletedArtifactParams{OwnerID: string(t.Owner), ArtifactID: t.ID, Kind: t.Kind,
 		DeletedAt: ms(at)}), "record the deleted artifact")

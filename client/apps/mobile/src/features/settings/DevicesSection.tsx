@@ -67,7 +67,7 @@ export function DevicesSection() {
     }
   }
   const approve = (c: string) =>
-    act(async () => `${(await client.call("trusted-device-approve", { body: { code: c } })).name} is connected`);
+    act(async () => `${(await client.call("trusted-device-approve", { body: { code: c } })).name} is approved`);
   const deny = (p: PendingDevice) =>
     act(async () => {
       await client.call("trusted-device-deny", { body: { code: p.code } });

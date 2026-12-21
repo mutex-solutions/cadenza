@@ -56,7 +56,7 @@ function menuKeys(
   if (nothingToShare)
     handlers.share = (e) => {
       if (!inReadingPane(e.target)) return false;
-      show("Nothing to share yet");
+      show(S.menu.nothingToShare);
     };
   return handlers;
 }
@@ -183,7 +183,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     if (!action) return;
     forgetAction(search);
     // A library row can ask for Share before it knows the artifact only holds a question.
-    if (action === "share" && nothingToShare) show("Nothing to share yet");
+    if (action === "share" && nothingToShare) show(S.menu.nothingToShare);
     else setDialog(DIALOG_FOR_ACTION[action]);
   }, [view, t, search, nothingToShare, show]);
 

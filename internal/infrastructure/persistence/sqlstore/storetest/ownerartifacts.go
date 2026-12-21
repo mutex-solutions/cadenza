@@ -121,6 +121,9 @@ func testDeletedArtifacts(t *testing.T, s Store) {
 	}
 	_, err = r.GetThread(ctx, owner, c.ID)
 	wantNotFound(t, err)
+	if err.Error() != "artifact not found" {
+		t.Fatalf("missing artifact: %v", err)
+	}
 	_, err = r.GetThreadRow(ctx, owner, c.ID)
 	wantNotFound(t, err)
 	if threads, _ := r.FileThreads(ctx, owner, sha, "", 100); len(threads) != 0 {

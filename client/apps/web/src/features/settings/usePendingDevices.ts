@@ -29,7 +29,7 @@ export function usePendingDevices(onDone: (message: string) => void) {
   const approve = useAction(async (code: string) => {
     const d = await client.call("trusted-device-approve", { body: { code } });
     settle(code);
-    onDone(`${d.name} is connected`);
+    onDone(`${d.name} is approved`);
   });
   const deny = useAction(async (code: string, name: string) => {
     await client.call("trusted-device-deny", { body: { code } });

@@ -61,7 +61,7 @@ describe("SettingsSyncSection", () => {
     await fireEvent(screen.getByTestId("settings-sync"), "onChange", true);
     expect(await screen.findByText("Which settings should this phone use?")).toBeTruthy();
     expect(screen.getByText(/Sources are always combined/)).toBeTruthy();
-    await fireEvent.press(screen.getByText("Use the settings from your other devices"));
+    await fireEvent.press(screen.getByText("Use synced settings"));
     await waitFor(() => expect(join).toHaveBeenCalledWith("theirs"));
   });
 
@@ -106,7 +106,7 @@ describe("SettingsSyncSection", () => {
   it("stops everywhere by deleting what was synced", async () => {
     const { shell, setChoice, call } = shellWith(true);
     await show(shell);
-    await fireEvent.press(screen.getByTestId("sync-stop-everywhere"));
+    await fireEvent.press(screen.getByRole("button", { name: "Stop and delete synced copy" }));
     expect(screen.getByText("Stop syncing and delete synced settings on Home?")).toBeTruthy();
     expect(call).not.toHaveBeenCalledWith("synced-settings-clear");
     await fireEvent.press(screen.getByText("Stop and delete"));

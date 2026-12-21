@@ -121,8 +121,14 @@ export function ArtifactScreen(props: {
               >
                 {crumbs(t, props.sourceName, row).join(" · ")}
               </Text>
-              <Text testID="artifact-title" accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-                {t.title || "Untitled"}
+              <Text
+                testID="artifact-title"
+                accessibilityRole="header"
+                accessibilityLabel={t.title || "Untitled"}
+                textBreakStrategy="balanced"
+                style={[styles.title, { color: colors.text }]}
+              >
+                {t.title?.replace(/([-_])(?=\S)/g, "$1\u200b") || "Untitled"}
               </Text>
               <Text testID="artifact-meta" style={[styles.meta, { color: colors.muted }]}>
                 {metaLine(t, all, shown?.id, shortAgo(t.updated_at), row)}

@@ -259,7 +259,7 @@ func (r *repo) addBlockNames(ctx context.Context, p *library.Post) error {
 		sets = append(sets, sqlstore.AttachmentNames(a))
 	}
 	current, err := r.q.GetBlockNames(ctx, db.GetBlockNamesParams{OwnerID: string(p.Owner), ID: p.ThreadID})
-	if err := notFound(err, "thread"); err != nil {
+	if err := notFound(err, "artifact"); err != nil {
 		return err
 	}
 	names, changed := sqlstore.MergeBlockNames(current, sets)

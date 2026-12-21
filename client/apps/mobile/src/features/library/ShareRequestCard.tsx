@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
   when: { fontFamily: MONO, fontSize: 12 },
   q: { fontFamily: SANS, fontSize: 19, lineHeight: 27, fontWeight: "500" },
   small: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
-  row: { flexDirection: "row", gap: 10 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   link: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
   linkText: { fontFamily: MONO, fontSize: 13, fontWeight: "600" },
 });

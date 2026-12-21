@@ -12,6 +12,7 @@ describe("SearchBox", () => {
   it("passes typing to onChange", async () => {
     const { fns, ui } = setup("");
     await render(ui);
+    expect(screen.getByPlaceholderText("Search")).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Find an artifact"), "check");
     expect(fns.onChange).toHaveBeenCalledWith("check");
     expect(screenReaderProblems()).toEqual([]);

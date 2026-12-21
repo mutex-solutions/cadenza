@@ -32,6 +32,11 @@ describe("full-page library", () => {
     });
     renderWith(<LibraryPage />, services);
     expect(await screen.findByText(/Alex Le wants to share a post/)).toBeTruthy();
+    const search = screen.getByRole("searchbox", { name: "Find an artifact" });
+    fireEvent.change(search, { target: { value: "missing" } });
+    expect(screen.queryByText(/Alex Le wants to share a post/)).toBeNull();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(await screen.findByText(/Alex Le wants to share a post/)).toBeTruthy();
     expect(screen.getByText("@alex on c.test")).toBeTruthy();
     for (const name of ["Accept this time", "Always accept", "Decline", "Block and report"]) {
       expect(screen.getByRole("button", { name })).toBeTruthy();
@@ -68,6 +73,7 @@ describe("full-page library", () => {
     const { services, f } = makeServices(routes);
     renderWith(<LibraryPage />, services);
     await screen.findByRole("link", { name: /^Checkout redesign/ });
+    expect(screen.getByPlaceholderText("Search")).toBeTruthy();
     fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "checkout" } });
     await waitFor(() => expect(queries(f).some((q) => q.get("q") === "checkout")).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: /^Needs you/ }));
@@ -155,6 +161,7 @@ describe("full-page library", () => {
     fireEvent.contextMenu(await screen.findByRole("link", { name: /^Retry or quarantine/ }));
     expect(await screen.findByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Share" })).toBeNull();
+    expect(screen.getByText("Nothing to share yet")).toBeTruthy();
   });
 
   it("stars a row from its ⋯ menu", async () => {

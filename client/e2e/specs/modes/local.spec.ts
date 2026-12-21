@@ -18,7 +18,7 @@ test("a new browser connects once the owner approves its code", async ({ page, c
   const row = page.getByRole("listitem").filter({ hasText: req.code });
   await expect(row).toContainText("Pixel 6a (e2e)");
   await row.getByRole("button", { name: "Approve" }).click();
-  await expect(page.getByText("Pixel 6a (e2e) is connected")).toBeVisible();
+  await expect(page.getByText("Pixel 6a (e2e) is approved")).toBeVisible();
 
   const polled = await fetch(`${api}/api/v1/trusted-devices/requests/${req.request_id}/poll`, {
     method: "POST",

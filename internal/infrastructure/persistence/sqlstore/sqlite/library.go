@@ -56,7 +56,7 @@ func (r *repo) CreateThread(ctx context.Context, t *library.Thread) error {
 
 func (r *repo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {
 	t, err := r.q.GetThread(ctx, db.GetThreadParams{OwnerID: string(owner), ID: id})
-	if err := notFound(err, "thread"); err != nil {
+	if err := notFound(err, "artifact"); err != nil {
 		return nil, err
 	}
 	return toThread(t), nil
@@ -69,7 +69,7 @@ func (r *repo) GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id 
 		return nil, wrap(err, "lock thread")
 	}
 	if n == 0 {
-		return nil, kernel.NotFound("thread %s not found", id)
+		return nil, kernel.NotFound("artifact %s not found", id)
 	}
 	return r.GetThread(ctx, owner, id)
 }
@@ -77,7 +77,7 @@ func (r *repo) GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id 
 func (r *repo) UpdateThread(ctx context.Context, t *library.Thread) error {
 	n, err := r.q.UpdateThread(ctx, db.UpdateThreadParams{OwnerID: string(t.Owner), ID: t.ID, SessionID: t.SessionID, Title: t.Title,
 		Status: t.Status, NextSeq: int64(t.NextSeq), UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Unpublished: t.Unpublished, Summary: t.Summary})
-	return updated(n, err, "thread", t.ID)
+	return updated(n, err, "artifact", t.ID)
 }
 
 func (r *repo) CountThreads(ctx context.Context, owner kernel.OwnerID) (int64, error) {
@@ -87,7 +87,7 @@ func (r *repo) CountThreads(ctx context.Context, owner kernel.OwnerID) (int64, e
 
 func (r *repo) LatestOpenThread(ctx context.Context, owner kernel.OwnerID, sessionID string) (*library.Thread, error) {
 	t, err := r.q.LatestOpenThread(ctx, db.LatestOpenThreadParams{OwnerID: string(owner), SessionID: sessionID})
-	if err := notFound(err, "thread"); err != nil {
+	if err := notFound(err, "artifact"); err != nil {
 		return nil, err
 	}
 	return toThread(t), nil
@@ -95,7 +95,7 @@ func (r *repo) LatestOpenThread(ctx context.Context, owner kernel.OwnerID, sessi
 
 func (r *repo) GetThreadRow(ctx context.Context, owner kernel.OwnerID, id string) (*library.ThreadRow, error) {
 	row, err := r.q.GetThreadRow(ctx, db.GetThreadRowParams{OwnerID: string(owner), ID: id})
-	if err := notFound(err, "thread"); err != nil {
+	if err := notFound(err, "artifact"); err != nil {
 		return nil, err
 	}
 	out := toRow(row)

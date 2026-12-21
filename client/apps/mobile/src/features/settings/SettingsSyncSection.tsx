@@ -146,7 +146,7 @@ export function SettingsSyncSection() {
         hold your settings, Cadenza Hosted included.
       </Note>
       {choice.on && through ? (
-        <Button title="Stop here and delete synced settings" onPress={() => setConfirming(true)} testID="sync-stop-everywhere" />
+        <Button title="Stop and delete synced copy" onPress={() => setConfirming(true)} testID="sync-stop-everywhere" />
       ) : null}
       {pausedName ? (
         <Button title="Stop syncing on this phone" onPress={() => sync.setChoice({ ...choice, on: false })} testID="sync-stop-here" />
@@ -214,13 +214,7 @@ export function SettingsSyncSection() {
           are always combined: nothing is removed from either list.
         </Text>
         <View style={styles.actions}>
-          <Button
-            title="Use the settings from your other devices"
-            kind="primary"
-            busy={busy}
-            onPress={() => void answer("theirs")}
-            testID="sync-join-theirs"
-          />
+          <Button title="Use synced settings" kind="primary" busy={busy} onPress={() => void answer("theirs")} testID="sync-join-theirs" />
           <Button title="Use this device's settings" disabled={busy} onPress={() => void answer("mine")} testID="sync-join-mine" />
         </View>
       </Sheet>

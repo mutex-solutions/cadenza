@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { choosePushRoute } from "./push";
+import { choosePushRoute, missingPushSetup } from "./push";
+
+it("only treats a missing Firebase setup as a build problem", () => {
+  expect(
+    missingPushSetup(new Error("Unable to get Firebase Messaging instance. Did you configure `googleServicesFile` path in app config?")),
+  ).toBe(true);
+  expect(missingPushSetup(new Error("Permission denied"))).toBe(false);
+  expect(missingPushSetup(new Error("Firebase Messaging token request timed out"))).toBe(false);
+});
 
 describe("choosePushRoute", () => {
   it.each([

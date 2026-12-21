@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { cadenzaFile } from "@cadenza/app-state";
 import type { FileRef, OpenFileOutput } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate } from "../../../app/router.tsx";
@@ -21,7 +22,10 @@ export function OpenFileDialog({ onClose }: { onClose: () => void }) {
     setFile(ref);
     setPreview(out);
   });
-  const choose = useAction(async (picked: File) => {
+  const choose = useAction(async (files: File[]) => {
+    open.setError(null);
+    const picked = cadenzaFile(files);
+    if (!picked) return;
     const [ref] = await upload([picked]);
     if (ref) await open.run(ref, false);
   });
@@ -53,8 +57,7 @@ export function OpenFileDialog({ onClose }: { onClose: () => void }) {
             hidden
             disabled={busy}
             onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void choose.run(f);
+              if (e.target.files?.length) void choose.run(Array.from(e.target.files));
             }}
           />
         </label>
