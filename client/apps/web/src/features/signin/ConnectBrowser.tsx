@@ -3,11 +3,19 @@
  * Clients, or `cadenza-server device approve <code>` in Local mode), and the poll signs it in.
  */
 import { useEffect, useRef, useState } from "react";
-import { DEVICE_POLL_MS, DeviceRefusedError, cancelApproval, refusalText, requestApproval, waitForApproval } from "@cadenza/app-state";
+import {
+  DEVICE_POLL_MS,
+  DeviceRefusedError,
+  cancelApproval,
+  newInstallId,
+  refusalText,
+  requestApproval,
+  waitForApproval,
+} from "@cadenza/app-state";
 import type { DeviceRequestOutput } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
-import { installId, trustedDevicePref } from "../../app/prefs.ts";
+import { installPref, trustedDevicePref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 
 /** "Chrome on macOS": how the owner sees this browser when approving it. */
@@ -33,6 +41,12 @@ function browserName(ua: string = navigator.userAgent): string {
             ? "Linux"
             : "";
   return os ? `${browser} on ${os}` : browser;
+}
+
+/** This browser's id, made once and kept, so asking again replaces the request it made before. */
+function installId(): string {
+  if (!installPref.get()) installPref.set(newInstallId((n) => crypto.getRandomValues(new Uint8Array(n))));
+  return installPref.get();
 }
 
 /** local: a Local mode server, where a trusted device approves; otherwise one signed in to the person's own account does. */
@@ -95,7 +109,7 @@ export function ConnectBrowser({ onDone, local }: { onDone: () => void; local: b
     return (
       <div className="connect-browser">
         <p className="msg" role="status">
-          {S.onboarding.signedInAs(joined)} {S.onboarding.signedInCheck}
+          <b>{S.onboarding.signedInAs(joined)}</b> {S.onboarding.signedInCheck}
         </p>
         <Button variant="pri" block onClick={onDone}>
           {S.onboarding.continue}
