@@ -10,10 +10,35 @@ describe("HostKeys", () => {
       "DELETE /api/v1/host-keys/hk1": () => ({ body: {} }),
     });
     renderWith(<HostKeys />, services);
-    expect(await screen.findByText("vm2")).toBeTruthy();
+    expect(((await screen.findByLabelText("Name of vm2")) as HTMLInputElement).value).toBe("vm2");
     expect(screen.queryByText(/Make a host key/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect vm2" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/host-keys/hk1")).toHaveLength(1));
+  });
+
+  it("renames a server, and one that came with no name can be named", async () => {
+    const { services, f } = makeServices({
+      "GET /api/v1/host-keys": () => ({
+        body: {
+          keys: [
+            { id: "hk1", label: "A Cadenza server", created_at: 0 },
+            { id: "hk2", label: "", created_at: 0 },
+          ],
+        },
+      }),
+      "POST /api/v1/host-keys/hk1": () => ({ body: { id: "hk1", label: "Office server", created_at: 0 } }),
+    });
+    renderWith(<HostKeys />, services);
+    const name = (await screen.findByLabelText("Name of A Cadenza server")) as HTMLInputElement;
+    fireEvent.change(name, { target: { value: "  Office server " } });
+    fireEvent.blur(name);
+    await waitFor(() => expect(f.of("POST", "/api/v1/host-keys/hk1")[0]?.body).toEqual({ label: "  Office server " }));
+    await waitFor(() => expect(name.value).toBe("Office server"));
+    // Emptying a name puts the old one back instead of saving nothing.
+    fireEvent.change(name, { target: { value: " " } });
+    fireEvent.blur(name);
+    expect(f.of("POST", "/api/v1/host-keys/hk1")).toHaveLength(1);
+    expect((screen.getByLabelText("Name of this server") as HTMLInputElement).placeholder).toBe("Name this server");
   });
 
   it("shows nothing when no server publishes here", async () => {

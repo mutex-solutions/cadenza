@@ -1,12 +1,12 @@
 /**
- * Local mode from another computer on the network: this browser shows a code, a device the owner already trusts
- * approves it (Settings → Clients or `cadenza-server device approve <code>`), and the poll signs it in.
+ * Signing this browser in with a code: it shows a code, a device that is already signed in approves it (Settings →
+ * Clients, or `cadenza-server device approve <code>` in Local mode), and the poll signs it in.
  */
 import { useEffect, useRef, useState } from "react";
-import { DeviceRefusedError, refusalText, requestApproval, waitForApproval } from "@cadenza/app-state";
+import { DEVICE_POLL_MS, DeviceRefusedError, cancelApproval, refusalText, requestApproval, waitForApproval } from "@cadenza/app-state";
 import type { DeviceRequestOutput } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
-import { trustedDevicePref } from "../../app/prefs.ts";
+import { installId, trustedDevicePref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 
 /** "Chrome on macOS": how the owner sees this browser when approving it. */
@@ -34,27 +34,46 @@ function browserName(ua: string = navigator.userAgent): string {
   return os ? `${browser} on ${os}` : browser;
 }
 
-export function ConnectBrowser({ onDone }: { onDone: () => void }) {
+/** local: a Local mode server, where a trusted device approves; otherwise one signed in to the person's own account does. */
+export function ConnectBrowser({ onDone, local }: { onDone: () => void; local: boolean }) {
   const { client } = useServices();
   const [req, setReq] = useState<DeviceRequestOutput | null>(null);
   const [refused, setRefused] = useState("");
   const cancelled = useRef(false);
-  useEffect(
-    () => () => {
-      cancelled.current = true;
-    },
-    [],
-  );
+  // The request this browser is waiting on: backing out tells the server, so its code can't be approved later.
+  const waiting = useRef<DeviceRequestOutput | null>(null);
+  // Ends the pause between two polls, so Cancel takes effect at once.
+  const wake = useRef(() => {});
+  const pause = () =>
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, DEVICE_POLL_MS);
+      wake.current = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+  const backOut = () => {
+    cancelled.current = true;
+    if (waiting.current) void cancelApproval(client, waiting.current);
+    waiting.current = null;
+    wake.current();
+  };
+  const leave = useRef(backOut);
+  leave.current = backOut;
+  useEffect(() => () => leave.current(), []);
   const start = useAction(async () => {
     setRefused("");
     cancelled.current = false;
-    const r = await requestApproval(client, browserName());
+    const r = await requestApproval(client, { name: browserName(), installId: installId(), kind: "browser" });
+    waiting.current = r;
     setReq(r);
     try {
-      const signedIn = await waitForApproval(client, r, { cancelled: () => cancelled.current });
-      trustedDevicePref.set(signedIn.deviceId);
+      const signedIn = await waitForApproval(client, r, { cancelled: () => cancelled.current, sleep: pause });
+      waiting.current = null;
+      if (local) trustedDevicePref.set(signedIn.deviceId);
       onDone();
     } catch (e) {
+      waiting.current = null;
       setReq(null);
       if (e instanceof DeviceRefusedError) {
         if (e.reason !== "cancelled") setRefused(refusalText(e.reason));
@@ -65,8 +84,9 @@ export function ConnectBrowser({ onDone }: { onDone: () => void }) {
     return (
       <div className="connect-browser">
         <p className="msg">
-          On a device that's already signed in, open Cadenza → Settings → Clients and approve <b>{browserName()}</b>. Check it shows this
-          code.
+          {local ? "On a device that's already signed in" : "On a phone or browser that's signed in to your account"}, open Cadenza →
+          Settings → Clients and approve <b>{browserName()}</b>
+          {local ? ". Check it shows this code." : " with this code."}
         </p>
         <p className="ob-code" aria-label={`Code ${req.code}`}>
           {req.code}
@@ -74,13 +94,15 @@ export function ConnectBrowser({ onDone }: { onDone: () => void }) {
         <p className="msg" role="status">
           Waiting for approval…
         </p>
-        <p className="msg">
-          Or on the server: <span className="mono">cadenza-server device approve {req.code}</span>
-        </p>
+        {local && (
+          <p className="msg">
+            Or on the server: <span className="mono">cadenza-server device approve {req.code}</span>
+          </p>
+        )}
         <Button
           block
           onClick={() => {
-            cancelled.current = true;
+            backOut();
             setReq(null);
           }}
         >
@@ -90,10 +112,18 @@ export function ConnectBrowser({ onDone }: { onDone: () => void }) {
     );
   return (
     <>
-      <p className="msg">This server signs in only the computer it runs on. Connect this browser with a code instead.</p>
-      <Button variant="pri" block icon={<Icon name="link" size={18} />} busy={start.busy} onClick={() => void start.run()}>
-        Connect this browser
-      </Button>
+      {local ? (
+        <>
+          <p className="msg">This server signs in only the computer it runs on. Connect this browser with a code instead.</p>
+          <Button variant="pri" block icon={<Icon name="link" size={18} />} busy={start.busy} onClick={() => void start.run()}>
+            Connect this browser
+          </Button>
+        </>
+      ) : (
+        <Button variant="link" busy={start.busy} onClick={() => void start.run()}>
+          Use a code from a signed-in device
+        </Button>
+      )}
       {refused && (
         <p className="error" role="alert">
           {refused}

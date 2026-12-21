@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { newInstallId } from "@cadenza/app-state";
 
 /** Small settings kept on this device; each re-renders its readers when it changes. */
 export interface Pref<T> {
@@ -56,6 +57,14 @@ export const singleKeysPref = makePref<boolean>("cadenza.keys.single", true, boo
 
 /** This browser's id among Settings → Clients' approved devices, kept when it was approved (Local mode). */
 export const trustedDevicePref = makePref<string>("cadenza.trusted-device", "", () => true);
+
+const installPref = makePref<string>("cadenza.install", "", () => true);
+
+/** This browser's own id, made once: asking to connect again replaces the request it made before. */
+export function installId(): string {
+  if (!installPref.get()) installPref.set(newInstallId((n) => crypto.getRandomValues(new Uint8Array(n))));
+  return installPref.get();
+}
 
 /** The welcome was seen (or put off); Settings → Sources can show it again. */
 export const welcomePref = makePref<"new" | "done" | "again">("cadenza.welcome", "new", (r) => ["new", "done", "again"].includes(r));

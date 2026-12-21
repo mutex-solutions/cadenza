@@ -43,6 +43,53 @@ describe("sign-in page", () => {
     trustedDevicePref.set("");
   });
 
+  it("signs in with a code from a signed-in device in Public mode, as the same install each time", async () => {
+    const { services, f } = makeServices({
+      "GET /api/v1/auth/methods": () => ({ body: methods }),
+      "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "public" } }),
+      "POST /api/v1/trusted-devices/requests": () => ({ body: { request_id: "d1", code: "KQ7-4XM", secret: "s", expires: 0 } }),
+      "POST /api/v1/trusted-devices/requests/d1/poll": () => ({ body: { status: "approved", token: "t", device_id: "sd1" } }),
+    });
+    const done = vi.fn();
+    const { unmount } = renderWith(<SigninPage onDone={done} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Use a code from a signed-in device" }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    const asked = f.of("POST", "/api/v1/trusted-devices/requests")[0]!.body as { install_id: string; kind: string };
+    expect(asked.kind).toBe("browser");
+    expect(asked.install_id.length).toBeGreaterThanOrEqual(16);
+    // Only Local mode remembers a trusted device: here the server's cookie is the sign-in.
+    expect(trustedDevicePref.get()).toBe("");
+    unmount();
+    renderWith(<SigninPage onDone={done} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Use a code from a signed-in device" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/trusted-devices/requests")).toHaveLength(2));
+    expect(f.of("POST", "/api/v1/trusted-devices/requests")[1]!.body).toEqual(asked);
+  });
+
+  it("tells the server when you back out, so the code can't be approved later", async () => {
+    const { services, f } = makeServices({
+      "GET /api/v1/auth/methods": () => ({ body: methods }),
+      "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "public" } }),
+      "POST /api/v1/trusted-devices/requests": () => ({ body: { request_id: "d1", code: "KQ7-4XM", secret: "s", expires: 0 } }),
+      "POST /api/v1/trusted-devices/requests/d1/poll": () => ({ body: { status: "pending" } }),
+      "POST /api/v1/trusted-devices/requests/d1/cancel": () => ({ body: {} }),
+    });
+    const done = vi.fn();
+    const { unmount } = renderWith(<SigninPage onDone={done} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Use a code from a signed-in device" }));
+    expect(await screen.findByLabelText("Code KQ7-4XM")).toBeTruthy();
+    expect(screen.getByText(/signed in to your account/)).toBeTruthy();
+    expect(screen.queryByText(/cadenza-server device approve/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/trusted-devices/requests/d1/cancel")[0]?.body).toEqual({ secret: "s" }));
+    // Closing the page while it waits backs out the same way.
+    fireEvent.click(await screen.findByRole("button", { name: "Use a code from a signed-in device" }));
+    await screen.findByLabelText("Code KQ7-4XM");
+    unmount();
+    await waitFor(() => expect(f.of("POST", "/api/v1/trusted-devices/requests/d1/cancel")).toHaveLength(2));
+    expect(done).not.toHaveBeenCalled();
+  });
+
   it("says Sign in or create an account when sign-up is open, and asks everyone for the terms", async () => {
     const legal = { terms_url: "https://example.com/terms", terms_version: "2026-12" };
     const { services } = makeServices({
@@ -63,6 +110,7 @@ describe("sign-in page", () => {
       "Continue with Acme SSO",
       "Email me a sign-in code",
       "Use a recovery code",
+      "Use a code from a signed-in device",
     ]);
     expect(screen.queryByLabelText("Password")).toBeNull();
   });

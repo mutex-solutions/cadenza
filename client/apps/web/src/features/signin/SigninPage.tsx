@@ -30,7 +30,8 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
   // owner: the email form asks for the terms then, when the server has any.
   const [claimTerms, setClaimTerms] = useState<Output<"version">["legal"]>();
   const [openSignup, setOpenSignup] = useState(false);
-  const [local, setLocal] = useState(false);
+  // null until the server says its mode, so a Local mode server never flashes the other mode's option.
+  const [local, setLocal] = useState<boolean | null>(null);
   const callbackError = new URLSearchParams(location.search).get("error");
   const returnTo = safeReturn(location.search);
   useEffect(() => {
@@ -43,7 +44,10 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
         // A new account accepts the terms: the unclaimed owner, or anyone when sign-up is open.
         setClaimTerms((v.owner_unclaimed || open) && v.legal?.terms_version ? v.legal : undefined);
       },
-      () => setClaimTerms(undefined),
+      () => {
+        setLocal(false);
+        setClaimTerms(undefined);
+      },
     );
   }, [client]);
 
@@ -116,7 +120,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u) }: SigninPro
       <p className="msg" role="status" aria-live="polite">
         {passkey.busy ? say : ""}
       </p>
-      {b && (local || (!b.passkey && !b.sso && !b.email && !b.password)) && <ConnectBrowser onDone={finish} />}
+      {b && local !== null && <ConnectBrowser local={local || (!b.passkey && !b.sso && !b.email && !b.password)} onDone={finish} />}
     </AuthPage>
   );
 }

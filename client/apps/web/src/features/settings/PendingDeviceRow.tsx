@@ -1,7 +1,8 @@
+import { pendingDetail } from "@cadenza/app-state";
 import type { PendingDevice } from "@cadenza/app-transport/api";
 import type { PendingDevices } from "./usePendingDevices.ts";
 
-/** A phone or browser waiting to connect: its name wraps, and its code sits on its own line so it is never cut off. */
+/** A phone or browser waiting to connect: what asked and when, and the code it shows, to check before approving. */
 export function PendingDeviceRow({ request: p, actions }: { request: PendingDevice; actions: PendingDevices }) {
   return (
     <li className="set-cell set-request">
@@ -12,6 +13,7 @@ export function PendingDeviceRow({ request: p, actions }: { request: PendingDevi
         <small>
           Shows code <b className="mono set-req-code">{p.code}</b>
         </small>
+        <small>{pendingDetail(p)}</small>
       </span>
       <span className="set-actions">
         <button

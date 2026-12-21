@@ -1,6 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, type Client } from "@cadenza/app-transport";
-import { DeviceRefusedError, pendingLine, requestApproval, trustedLine, waitForApproval } from "./approval.ts";
+import {
+  DeviceRefusedError,
+  cancelApproval,
+  newInstallId,
+  pendingDetail,
+  pendingLine,
+  requestApproval,
+  trustedLine,
+  waitForApproval,
+} from "./approval.ts";
 
 const REQ = { request_id: "r1", code: "KQ7-4XM", secret: "s3cret", expires: 10_000 };
 
@@ -12,12 +21,33 @@ function fakeClient(answers: object[]): { client: Client; call: ReturnType<typeo
 describe("requestApproval", () => {
   it("sends the device name, or a default when blank", async () => {
     const { client, call } = fakeClient([REQ, REQ]);
-    expect(await requestApproval(client, " Pixel 9 ")).toBe(REQ);
-    await requestApproval(client, " ");
+    expect(await requestApproval(client, { name: " Pixel 9 " })).toBe(REQ);
+    await requestApproval(client, { name: " " });
     expect(call.mock.calls).toEqual([
       ["trusted-device-request", { body: { name: "Pixel 9" } }],
       ["trusted-device-request", { body: { name: "New device" } }],
     ]);
+  });
+  it("says which install asks and what kind of device it is", async () => {
+    const { client, call } = fakeClient([REQ]);
+    await requestApproval(client, { name: "Pixel 9", installId: "0123456789abcdef0123456789abcdef", kind: "phone" });
+    expect(call).toHaveBeenCalledWith("trusted-device-request", {
+      body: { name: "Pixel 9", install_id: "0123456789abcdef0123456789abcdef", kind: "phone" },
+    });
+  });
+  it("makes an install id the server accepts from random bytes", () => {
+    const id = newInstallId((n) => new Uint8Array(n).map((_, i) => i * 17));
+    expect(id).toBe("00112233445566778899aabbccddeeff");
+  });
+});
+
+describe("cancelApproval", () => {
+  it("tells the server with the device's secret, and never throws", async () => {
+    const { client, call } = fakeClient([{}]);
+    await cancelApproval(client, REQ);
+    expect(call).toHaveBeenCalledWith("trusted-device-cancel", { params: { id: "r1" }, body: { secret: "s3cret" } });
+    const offline = { call: vi.fn(async () => Promise.reject(new Error("offline"))) } as unknown as Client;
+    await expect(cancelApproval(offline, REQ)).resolves.toBeUndefined();
   });
 });
 
@@ -32,6 +62,15 @@ describe("waitForApproval", () => {
     expect(await waitForApproval(client, REQ, { sleep, now: () => 0 })).toEqual({ token: "tok", deviceId: "d1" });
     expect(call).toHaveBeenCalledTimes(3);
     expect(call.mock.calls[0]).toEqual(["trusted-device-poll", { params: { id: "r1" }, body: { secret: "s3cret" } }]);
+  });
+  it("returns a phone's refresh token and when its access token runs out (Public mode)", async () => {
+    const { client } = fakeClient([{ status: "approved", token: "cz_at_1", refresh_token: "cz_rt_1", device_id: "d1", expires: 900 }]);
+    expect(await waitForApproval(client, REQ, { sleep, now: () => 0 })).toEqual({
+      token: "cz_at_1",
+      deviceId: "d1",
+      refreshToken: "cz_rt_1",
+      expiresAt: 900,
+    });
   });
   it.each(["denied", "expired"] as const)("stops when the server says %s", async (status) => {
     const { client } = fakeClient([{ status }]);
@@ -90,6 +129,13 @@ describe("waitForApproval", () => {
 describe("wording", () => {
   it("names the waiting device and its code", () => {
     expect(pendingLine({ name: "Pixel 9 (Chrome)", code: "482 193" })).toBe("Pixel 9 (Chrome) wants to connect and shows code 482 193.");
+  });
+  it("says what kind of device asked, when and from where", () => {
+    const now = 3_600_000;
+    expect(pendingDetail({ kind: "phone", where: "203.0.113.7", created_at: now - 120_000 }, now)).toBe(
+      "Phone · asked 2 min ago · from 203.0.113.7",
+    );
+    expect(pendingDetail({ kind: "browser", created_at: now }, now)).toBe("Browser · asked just now");
   });
   it("says when a device was approved and last seen", () => {
     const now = 10 * 86_400_000;

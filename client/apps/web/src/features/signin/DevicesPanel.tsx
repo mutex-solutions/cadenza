@@ -3,12 +3,13 @@ import { deviceSubtitle } from "@cadenza/app-state";
 import type { SigninDevice } from "@cadenza/app-transport/api";
 import { Dialog, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { ApproveDevice } from "./ApproveDevice.tsx";
 import { SecurityEntries } from "./SecurityEntries.tsx";
 
 /** How many signed-in devices show before "Show N more". */
 const SHOWN = 6;
 
-/** Settings → Signed-in devices, with sign-out and the security log. */
+/** Settings → Signed-in devices: sign-out, approving a new one by its code, and the security log. */
 export function DevicesPanel() {
   const { client } = useServices();
   const [list, setList] = useState<SigninDevice[] | null>(null);
@@ -16,6 +17,7 @@ export function DevicesPanel() {
   const [done, setDone] = useState("");
   const [log, setLog] = useState(false);
   const [all, setAll] = useState(false);
+  const [approving, setApproving] = useState(false);
   const load = useCallback(() => {
     setError(null);
     client.call("signin-devices").then(
@@ -70,6 +72,12 @@ export function DevicesPanel() {
             </button>
           </li>
         )}
+        <li>
+          <button type="button" className="set-cell set-add" onClick={() => setApproving(true)}>
+            <Icon name="plus" size={18} />
+            Approve a phone or browser
+          </button>
+        </li>
         {others > 0 && (
           <li>
             <button type="button" className="set-cell set-danger" onClick={() => void endOthers.run()} disabled={endOthers.busy}>
@@ -97,6 +105,16 @@ export function DevicesPanel() {
           </button>
         </li>
       </ul>
+      {approving && (
+        <ApproveDevice
+          onClose={() => setApproving(false)}
+          onDone={(message) => {
+            setApproving(false);
+            setDone(message);
+            load();
+          }}
+        />
+      )}
       {log && (
         <Dialog title="Security log" onClose={() => setLog(false)}>
           <SecurityEntries />

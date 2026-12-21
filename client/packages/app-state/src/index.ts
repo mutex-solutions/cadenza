@@ -115,6 +115,9 @@ export type { Tokens } from "./signin/appSignIn.ts";
 export {
   DEVICE_POLL_MS,
   DeviceRefusedError,
+  cancelApproval,
+  newInstallId,
+  pendingDetail,
   pendingLine,
   refusalText,
   requestApproval,

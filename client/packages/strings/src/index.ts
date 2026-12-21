@@ -53,6 +53,7 @@ export const S = {
     connectHint: "Find it on this network, or type its address.",
     hosted: "Sign in to Cadenza Hosted",
     hostedHint: "Run by us at cadenza.mutex.solutions. No server to install.",
+    hostedOff: (name: string) => `${name} has Cadenza Hosted turned off, so it isn't offered here.`,
     later: "Do it later",
     showAgain: "Show the welcome again",
     lanNote: "Cadenza looks for servers on your Wi-Fi. Your phone may ask for permission.",
@@ -73,6 +74,10 @@ export const S = {
     approveHow: (name: string) => `On your computer, open Cadenza → Settings → Clients and approve ${name}. Check it shows this code.`,
     waiting: "Waiting for approval…",
     askAgain: "Ask again",
+    useDeviceCode: "Use a code from a signed-in device",
+    codeTitle: "Sign in with a code",
+    codeHow:
+      "On a phone or browser that's signed in to your account, open Cadenza → Settings → Clients, choose Approve a phone or browser and type this code.",
     signInTo: (host: string) => `Sign in to ${host}`,
     browserNote: (host: string) =>
       `Opens ${host} in your browser to sign in with a passkey, an emailed code or your company's sign-in, then comes back here.`,
