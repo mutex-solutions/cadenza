@@ -23,6 +23,9 @@ type Hosted struct {
 	// Legal are the terms, privacy, support and status links; TermsVersion
 	// is what the owner accepts at first-run setup.
 	Legal spec.Legal
+	// SecurityContact is where security problems are reported, named by
+	// /.well-known/security.txt; the https or mailto support link when unset.
+	SecurityContact string
 }
 
 // loadHosted reads the CADENZA_WEB_URL, CADENZA_CORS_ORIGINS and legal
@@ -37,6 +40,10 @@ func loadHosted(get func(string) string, publicURL string) Hosted {
 		Legal: spec.Legal{TermsURL: get("CADENZA_TERMS_URL"), TermsVersion: get("CADENZA_TERMS_VERSION"),
 			PrivacyURL: get("CADENZA_PRIVACY_URL"), SupportURL: get("CADENZA_SUPPORT_URL"),
 			StatusURL: get("CADENZA_STATUS_URL")},
+		SecurityContact: get("CADENZA_SECURITY_CONTACT"),
+	}
+	if sup := h.Legal.SupportURL; h.SecurityContact == "" && (strings.HasPrefix(sup, "https://") || strings.HasPrefix(sup, "mailto:")) {
+		h.SecurityContact = sup
 	}
 	for o := range strings.SplitSeq(get("CADENZA_CORS_ORIGINS"), ",") {
 		if o = strings.TrimRight(strings.TrimSpace(o), "/"); o != "" {
@@ -67,10 +74,18 @@ func (h Hosted) validate() error {
 			}
 		}
 	}
+	return h.checkContacts()
+}
+
+// checkContacts checks where people get help and report security problems.
+func (h Hosted) checkContacts() error {
 	if s := h.Legal.SupportURL; s != "" && !strings.HasPrefix(s, "mailto:") {
 		if err := checkHTTPURL("CADENZA_SUPPORT_URL", s); err != nil {
 			return fmt.Errorf("%w, or a mailto: address", err)
 		}
+	}
+	if s := h.SecurityContact; s != "" && !strings.HasPrefix(s, "mailto:") && !strings.HasPrefix(s, "https://") {
+		return fmt.Errorf("CADENZA_SECURITY_CONTACT %q must be an https:// or mailto: address", s)
 	}
 	return nil
 }

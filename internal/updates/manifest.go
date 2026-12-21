@@ -11,6 +11,11 @@ type Manifest struct {
 	Extra          map[string]any    `json:"extra"`
 }
 
+// MetadataPlatform is the metadata key naming the platform a manifest is
+// for. It is inside the signed body, so the service can refuse to serve a
+// manifest signed for one platform to the other.
+const MetadataPlatform = "platform"
+
 // Asset is one file of an update. Hash is the base64url SHA-256 of the file
 // without padding, which the app checks after downloading it.
 type Asset struct {

@@ -219,6 +219,9 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 		if err == nil {
 			err = a.agentLimit(e, r, p)
 		}
+		if err == nil {
+			err = a.accountLimit(e, p)
+		}
 		if err != nil {
 			writeErr(w, a.d.Log, err)
 			return
@@ -257,6 +260,22 @@ func (a *API) agentLimit(e spec.Endpoint, r *http.Request, p *accessdomain.Princ
 		limit = agentWritesPerMinute
 	}
 	return a.limiter.check("agent-writes#"+p.SessionID, limit)
+}
+
+// accountLimit counts a signed-in account's call to a costly endpoint
+// against its minute.
+func (a *API) accountLimit(e spec.Endpoint, p *accessdomain.Principal) error {
+	limit, ok := accountPerMinute[e.Name]
+	if !ok || p == nil {
+		return nil
+	}
+	return a.limiter.check("account#"+string(p.Owner)+"#"+e.Name, limit)
+}
+
+// accountPerMinute limits endpoints that make the server do outside work
+// for each call: a test notification posts to an address the account chose.
+var accountPerMinute = map[string]int{
+	"notification-test": 5,
 }
 
 // agentWritesPerMinute is far more than any agent at work needs.

@@ -1,10 +1,15 @@
 package httpapi
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 type deadlineRecorder struct {
@@ -40,16 +45,32 @@ func TestImportExtendsTheReadDeadline(t *testing.T) {
 	}
 }
 
-// An oversized declared import is refused before any body is spooled.
-func TestImportRefusesOversizedContentLength(t *testing.T) {
-	req := httptest.NewRequest("POST", "/api/v1/account/import", nil)
-	req.ContentLength = maxImport + 1
-	w := httptest.NewRecorder()
-	var a API
-	if err := a.importAccount(w, req, nil); err != nil {
+// An import larger than the account may import is refused: by its declared
+// length before any body is spooled, or once its body passes the limit.
+// A second import into the same account waits for the first.
+func TestImportUploadLimits(t *testing.T) {
+	a := API{d: Deps{Accounts: account.NewService(account.Deps{Config: account.Config{ImportMaxBytes: 1 << 20}})}}
+	p := &accessdomain.Principal{Owner: "o_1"}
+	declared := httptest.NewRequest("POST", "/api/v1/account/import", nil)
+	declared.ContentLength = 1<<20 + 1
+	streamed := httptest.NewRequest("POST", "/api/v1/account/import", bytes.NewReader(make([]byte, 2<<20)))
+	streamed.ContentLength = -1
+	for name, req := range map[string]*http.Request{"declared": declared, "streamed": streamed} {
+		w := httptest.NewRecorder()
+		if err := a.importAccount(w, req, p); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if w.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("%s oversized import = %d, want 413", name, w.Code)
+		}
+	}
+	release, err := a.d.Accounts.StartImport(p.Owner)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("oversized import = %d, want 413", w.Code)
+	defer release()
+	err = a.importAccount(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/v1/account/import", nil), p)
+	if !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("a second import at once: %v", err)
 	}
 }

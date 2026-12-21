@@ -2892,6 +2892,14 @@
         "description": "The default stored megabytes per account, counting each file once. Admins can change it for one account."
       },
       {
+        "name": "CADENZA_IMPORT_MAX_MB",
+        "default": "0",
+        "shown_default": "`0`: 4096",
+        "mode": "Both",
+        "group": "Accounts and email",
+        "description": "The largest export an account may import, in megabytes. An import is also held to the account's free storage plus room for its tables, and its upload waits in the temporary folder (`TMPDIR`) while it is checked: keep that folder at least twice this size, since two imports may run at once."
+      },
+      {
         "name": "CADENZA_SIGNUP",
         "default": "invite",
         "mode": "Public",
@@ -2985,6 +2993,14 @@
         "mode": "Both",
         "group": "Web address, links and legal",
         "description": "Where people get help: an `https://` or `mailto:` address."
+      },
+      {
+        "name": "CADENZA_SECURITY_CONTACT",
+        "default": "",
+        "shown_default": "`CADENZA_SUPPORT_URL`",
+        "mode": "Both",
+        "group": "Web address, links and legal",
+        "description": "Where security problems are reported: an `https://` or `mailto:` address. Serves `/.well-known/security.txt`; with neither set it answers 404."
       },
       {
         "name": "CADENZA_STATUS_URL",

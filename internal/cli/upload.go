@@ -177,8 +177,16 @@ func downloadDest(dir, name string) (string, string, error) {
 	return dst, name, nil
 }
 
+// maxFileDownload is the largest file a server stores (a video), so a
+// hostile or broken server cannot fill the disk through a signed link.
+const maxFileDownload = media.MaxVideoBytes
+
 // download saves a file from a signed link to dir/name and returns the path.
 func (a *App) download(ctx context.Context, url, dir, name string) (string, error) {
+	return a.downloadCapped(ctx, url, dir, name, maxFileDownload)
+}
+
+func (a *App) downloadCapped(ctx context.Context, url, dir, name string, limit int64) (string, error) {
 	if err := ensureDirNoSymlinks(a.Cwd, dir); err != nil {
 		return "", err
 	}
@@ -198,12 +206,16 @@ func (a *App) download(ctx context.Context, url, dir, name string) (string, erro
 	if res.StatusCode >= 300 {
 		return "", kernel.Unavailable("downloading %s failed: %d", name, res.StatusCode)
 	}
+	if res.ContentLength > limit {
+		return "", errTooBig(name, limit)
+	}
 	tmp, err := os.CreateTemp(dir, ".download-*")
 	if err != nil {
 		return "", err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := io.Copy(tmp, classifiedReader{r: res.Body}); err != nil {
+	n, err := io.Copy(tmp, classifiedReader{r: io.LimitReader(res.Body, limit+1)})
+	if err != nil {
 		tmp.Close()
 		var br bodyReadError
 		if errors.As(err, &br) {
@@ -211,6 +223,10 @@ func (a *App) download(ctx context.Context, url, dir, name string) (string, erro
 				Fix: "check the network; retry the command (it is safe to retry)", Err: br.err}
 		}
 		return "", fmt.Errorf("download %s: %w", name, err)
+	}
+	if n > limit {
+		tmp.Close()
+		return "", errTooBig(name, limit)
 	}
 	if err := tmp.Close(); err != nil {
 		return "", err
@@ -223,6 +239,11 @@ func (a *App) download(ctx context.Context, url, dir, name string) (string, erro
 		return dst, nil
 	}
 	return rel, nil
+}
+
+func errTooBig(name string, limit int64) error {
+	return kernel.Invalid("%s is larger than %d MB, more than a server stores; it was not saved", name, limit>>20).
+		WithFix("check that the server is the one you meant")
 }
 
 // safePathPart reports whether s is one safe directory name under .cadenza:

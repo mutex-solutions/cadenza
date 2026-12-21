@@ -270,3 +270,34 @@ func TestWaitAndInboxWithoutWritableCwd(t *testing.T) {
 		t.Fatalf("inbox must still acknowledge the answer: %v", items)
 	}
 }
+
+// A download larger than any stored file is refused, whether the server
+// says so up front or streams it without a length, and nothing is kept.
+func TestDownloadIsCapped(t *testing.T) {
+	big := strings.Repeat("x", 64)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/declared" {
+			w.Header().Set("Content-Length", "64")
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, big)
+		if f, ok := w.(http.Flusher); ok && r.URL.Path == "/streamed" {
+			f.Flush()
+		}
+	}))
+	t.Cleanup(srv.Close)
+	cwd := t.TempDir()
+	dir := filepath.Join(cwd, "d")
+	a := &App{JSON: true, HTTP: http.DefaultClient, Cwd: cwd}
+	for _, p := range []string{"/declared", "/streamed"} {
+		if _, err := a.downloadCapped(context.Background(), srv.URL+p, dir, "f.bin", 32); !kernel.Is(err, kernel.KindInvalid) {
+			t.Fatalf("%s: %v", p, err)
+		}
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("kept %v", entries)
+	}
+	if _, err := a.downloadCapped(context.Background(), srv.URL+"/declared", dir, "f.bin", 64); err != nil {
+		t.Fatalf("at the limit: %v", err)
+	}
+}

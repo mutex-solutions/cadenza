@@ -195,3 +195,21 @@ func TestHealthz(t *testing.T) {
 		t.Fatalf("%d %q", r.status, r.raw)
 	}
 }
+
+// A signed manifest names its platform; one found under the other
+// platform's key (a bucket mix-up or tampering) is not served.
+func TestManifestForTheOtherPlatformIsRefused(t *testing.T) {
+	s, store, out := publishedServer(t)
+	ctx := context.Background()
+	android, _ := readManifestDoc(t, store, "1.0.0", "android", out[1].UpdateID)
+	if err := writeJSON(ctx, store, updateKey("1.0.0", "ios", out[0].UpdateID), android); err != nil {
+		t.Fatal(err)
+	}
+	const embedded = "11111111-1111-4111-8111-111111111111"
+	if r := get(t, s, "/manifest", appHeaders("ios", embedded, embedded)); r.status != http.StatusBadGateway || r.part != "" {
+		t.Fatalf("status %d part %q", r.status, r.part)
+	}
+	if r := get(t, s, "/manifest", appHeaders("android", embedded, embedded)); r.status != http.StatusOK || r.part != "manifest" {
+		t.Fatalf("android: status %d part %q", r.status, r.part)
+	}
+}

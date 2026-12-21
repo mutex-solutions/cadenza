@@ -66,6 +66,8 @@ func TestHostedConfig(t *testing.T) {
 		{"CADENZA_TERMS_VERSION": "2026-12"},
 		{"CADENZA_PRIVACY_URL": "example.com/privacy"},
 		{"CADENZA_SUPPORT_URL": "help@example.com"},
+		{"CADENZA_SECURITY_CONTACT": "security@example.com"},
+		{"CADENZA_SECURITY_CONTACT": "http://example.com/security"},
 	}
 	for _, m := range bad {
 		if _, err := LoadConfig(env(m)); err == nil {

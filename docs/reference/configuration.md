@@ -58,6 +58,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_TURNSTILE_SECRET` | empty: no Turnstile | Public | Optional. The Turnstile widget's secret key; required with `CADENZA_TURNSTILE_SITE_KEY`. Cloudflare's test keys (secret `1x0000000000000000000000000000000AA`) work for staging: their answers carry no hostname or action, so only success is checked, and the server logs a warning that the check proves nothing. |
 | `CADENZA_QUOTA_ARTIFACTS` | `0`: no limit | Public | The default number of artifacts per account. Admins can change it for one account. |
 | `CADENZA_QUOTA_MB` | `0`: no limit | Public | The default stored megabytes per account, counting each file once. Admins can change it for one account. |
+| `CADENZA_IMPORT_MAX_MB` | `0`: 4096 | Both | The largest export an account may import, in megabytes. An import is also held to the account's free storage plus room for its tables, and its upload waits in the temporary folder (`TMPDIR`) while it is checked: keep that folder at least twice this size, since two imports may run at once. |
 | `CADENZA_SIGNUP` | `invite` | Public | `invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms then when the server has them. The answer to asking for a code is the same whether or not the address has an account. Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/api/v1/version`. Requires `CADENZA_SMTP_URL`. Local mode ignores it. |
 | `CADENZA_INVITES_PER_DAY` | `0`: 20 | Public | How many account invites each admin may send a day. |
 | `CADENZA_INVITE_DOMAINS` | empty: any domain | Both | Comma-separated email domains that share invites may go to (**Send to a person**, `cadenza share --to-person`). Account invites are not limited by it. |
@@ -81,6 +82,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_TERMS_VERSION` |  | Public | The version of your terms the owner accepts at first-run setup and, with `CADENZA_SIGNUP=open`, each new account at its first sign-in, recorded with the acceptance. Accounts made by invite or company sign-in aren't asked to accept it, and changing it doesn't ask existing accounts again. |
 | `CADENZA_PRIVACY_URL` |  | Both | Your privacy policy, linked from the apps. |
 | `CADENZA_SUPPORT_URL` |  | Both | Where people get help: an `https://` or `mailto:` address. |
+| `CADENZA_SECURITY_CONTACT` | `CADENZA_SUPPORT_URL` | Both | Where security problems are reported: an `https://` or `mailto:` address. Serves `/.well-known/security.txt`; with neither set it answers 404. |
 | `CADENZA_STATUS_URL` |  | Both | Your status page, linked from the apps. |
 
 ## Sign-in and sharing
@@ -102,6 +104,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_TERMS_VERSION` |  | Public | The version of your terms the owner accepts at first-run setup and, with `CADENZA_SIGNUP=open`, each new account at its first sign-in, recorded with the acceptance. Accounts made by invite or company sign-in aren't asked to accept it, and changing it doesn't ask existing accounts again. |
 | `CADENZA_PRIVACY_URL` |  | Both | Your privacy policy, linked from the apps. |
 | `CADENZA_SUPPORT_URL` |  | Both | Where people get help: an `https://` or `mailto:` address. |
+| `CADENZA_SECURITY_CONTACT` | `CADENZA_SUPPORT_URL` | Both | Where security problems are reported: an `https://` or `mailto:` address. Serves `/.well-known/security.txt`; with neither set it answers 404. |
 | `CADENZA_STATUS_URL` |  | Both | Your status page, linked from the apps. |
 
 ## Phone apps and clients
