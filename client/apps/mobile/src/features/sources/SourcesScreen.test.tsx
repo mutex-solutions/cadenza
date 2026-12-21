@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { HOSTED_URL } from "@cadenza/app-state";
 import { aSource, shellOf } from "../../test/shellSources";
 import { SourcesScreen } from "./SourcesScreen";
+import { screenReaderProblems } from "../../test/a11y";
 
 const HOME = aSource("http://cz.local:8080", "Home");
 const HOSTED = aSource(HOSTED_URL, "Cadenza");
@@ -16,6 +17,7 @@ describe("SourcesScreen", () => {
     expect(screen.getByText("cadenza.mutex.solutions · Signed in")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
     expect(onAdd).toHaveBeenCalledWith(HOME.url);
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("adds a source, and offers the hosted one only when it isn't there", async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeArea } from "../../test/safeArea";
 import { CreateSheet } from "./CreateSheet";
+import { screenReaderProblems } from "../../test/a11y";
 
 const KEYS = ["onCanvas", "onCamera", "onLibrary", "onFiles", "onLink"] as const;
 
@@ -17,6 +18,7 @@ describe("CreateSheet", () => {
     expect(screen.getByRole("header", { name: "Add" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /canvas|photo|files|link/ })).toHaveLength(5);
     expect(screen.getByText("Agents can't read what you add until you allow it.")).toBeTruthy();
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("leaves out New canvas when there's nowhere to write one", async () => {
     await render(

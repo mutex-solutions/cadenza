@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Switch } from "./Switch";
+import { screenReaderProblems } from "../test/a11y";
 
 describe("Switch", () => {
   it("is a switch read with its label and state, and flips on press", async () => {
@@ -10,6 +11,7 @@ describe("Switch", () => {
     expect(sw.props.accessibilityState).toEqual({ checked: false, disabled: false });
     await fireEvent.press(sw);
     expect(onChange).toHaveBeenCalledWith(true);
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("turns off when on", async () => {
     const onChange = jest.fn();

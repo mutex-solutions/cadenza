@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { IconButton } from "./IconButton";
+import { screenReaderProblems } from "../test/a11y";
 
 describe("IconButton", () => {
   it("is a button named by its label and calls onPress", async () => {
@@ -8,6 +9,7 @@ describe("IconButton", () => {
     await render(<IconButton icon="plus" label="Add" onPress={onPress} />);
     await fireEvent.press(screen.getByRole("button", { name: "Add" }));
     expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("shows a badge and says how many need you", async () => {
     await render(<IconButton icon="panel" label="Library" badge={2} onPress={() => undefined} />);

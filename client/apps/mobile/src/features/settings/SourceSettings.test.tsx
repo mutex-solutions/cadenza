@@ -4,6 +4,7 @@ import { Linking } from "react-native";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { SourceSettings } from "./SourceSettings";
+import { screenReaderProblems } from "../../test/a11y";
 
 // The sections have their own tests; here they only say they're shown.
 type Stub = typeof import("../../test/sectionStub");
@@ -59,6 +60,7 @@ describe("SourceSettings", () => {
     expect(screen.getByText("cz.local")).toBeTruthy();
     await fireEvent.press(row);
     expect(open).toHaveBeenCalledWith("http://cz.local/admin");
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("leaves out what the server can't do: no push, no Local devices on a Public server", async () => {

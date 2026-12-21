@@ -39,6 +39,7 @@
   border-bottom: 1px solid var(--line);
 }
 :root[data-style="redpencil"] .row:hover {
+  --muted: color-mix(in srgb, var(--text2) 80%, var(--ink));
   background: var(--pencilSoft);
 }
 :root[data-style="redpencil"] .lt {

@@ -718,6 +718,8 @@ label.set-cell {
   padding: 0.5625rem 0.875rem;
 }
 .set-rail a.set-cell.on {
+  /* Muted grey is too faint on the pencil tint. */
+  --muted: color-mix(in srgb, var(--text2) 80%, var(--ink));
   background: var(--pencilSoft);
 }
 .set-rail a.set-cell.on .set-ink {

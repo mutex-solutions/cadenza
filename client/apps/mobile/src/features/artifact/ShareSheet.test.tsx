@@ -5,6 +5,7 @@ import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import type { Shell } from "../../app/shell";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { ShareSheet } from "./ShareSheet";
+import { screenReaderProblems } from "../../test/a11y";
 
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
 
@@ -70,6 +71,7 @@ describe("ShareSheet", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Copy: Link on Home" }));
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith(expect.stringContaining("cadenza.test"));
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Link copied"));
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("names Cadenza Hosted with its address and creates the public link there", async () => {

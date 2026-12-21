@@ -76,7 +76,7 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-lines{display:table;min-width:100%;font-family:var(--_mono);font-size:12.5px;line-height:1.6}
 .cz-line,.cz-diff-sep{display:table-row;position:relative}
 .cz-line>span{display:table-cell;white-space:pre;padding:0 8px}
-.cz-ln{text-align:right;color:var(--_muted);user-select:none;width:1%;opacity:.7}
+.cz-ln{text-align:right;color:var(--_muted);user-select:none;width:1%}.cz-diff-add .cz-ln,.cz-diff-del .cz-ln{color:color-mix(in srgb,var(--_muted) 60%,var(--_text))}
 .cz-sign{width:1%;padding:0 2px!important;user-select:none}
 .cz-line-text{width:100%;position:relative}
 .cz-diff-add{background:var(--_add)}.cz-diff-del{background:var(--_del)}

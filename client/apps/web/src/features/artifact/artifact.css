@@ -126,6 +126,7 @@
   padding: 0.875rem 1rem 1rem;
   border-left: 2.5px solid var(--pencil);
   border-radius: 0 0.875rem 0.875rem 0;
+  --muted: color-mix(in srgb, var(--text2) 80%, var(--ink));
   background: var(--pencilSoft);
 }
 /* Answered or approved: the same card, a round check in the accent, and whether the agent has it. */
@@ -298,7 +299,7 @@
   border: 0;
   border-radius: 0.5rem;
   background: none;
-  color: var(--muted);
+  color: var(--text2);
   font: inherit;
   font-size: 0.8125rem;
   cursor: pointer;

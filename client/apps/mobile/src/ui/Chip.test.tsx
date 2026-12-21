@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { StyleSheet } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Chip, CHIP_SLOP } from "./Chip";
+import { screenReaderProblems } from "../test/a11y";
 
 function height(el: { props: { style?: unknown } }): number {
   const raw = el.props.style;
@@ -18,6 +19,7 @@ describe("Chip", () => {
     expect(chip.props.accessibilityState).toEqual({ selected: true });
     await fireEvent.press(chip);
     expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("is drawn 32 pt tall, with a 44 pt tap target", async () => {
     await render(<Chip label="Filter" menu onPress={() => undefined} accessibilityLabel="Filter" />);

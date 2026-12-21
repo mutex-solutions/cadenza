@@ -2,6 +2,7 @@ import { describe, expect, it } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { fakeClient, InSource } from "../../test/source";
 import { AccountEmailSection } from "./AccountEmailSection";
+import { screenReaderProblems } from "../../test/a11y";
 
 describe("AccountEmailSection", () => {
   it("shows a pending address and resends its verification email", async () => {
@@ -19,6 +20,7 @@ describe("AccountEmailSection", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Resend email" }));
     expect(await screen.findByText("Verification email sent. Check your inbox.")).toBeTruthy();
     expect(f.call).toHaveBeenCalledWith("email-verify-resend");
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("shows nothing without a pending address", async () => {

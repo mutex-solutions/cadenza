@@ -4,6 +4,7 @@ import { ShellContext, type Shell } from "../../app/shell";
 import { SYNC_OFF } from "@cadenza/app-state";
 import { SafeArea } from "../../test/safeArea";
 import { SettingsSyncSection } from "./SettingsSyncSection";
+import { screenReaderProblems } from "../../test/a11y";
 
 const HOME = "http://192.168.1.5:20123";
 const HOSTED = "https://cadenza.mutex.solutions";
@@ -46,6 +47,7 @@ describe("SettingsSyncSection", () => {
     await fireEvent(screen.getByTestId("settings-sync"), "onChange", true);
     expect(turnOn).toHaveBeenCalledWith(HOME, ["appearance", "notifications", "sources"]);
     expect(screen.queryByText("Which settings should this phone use?")).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("asks whose settings to use the first time, and joins with the answer", async () => {

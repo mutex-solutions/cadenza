@@ -248,16 +248,17 @@
   padding: 0 0.25rem;
   border-radius: 0.1875rem;
   font: 700 0.625rem/1 var(--mono);
-  color: var(--a3);
+  /* Mixed toward ink so the small label stays readable on its own tint. */
+  color: color-mix(in srgb, var(--a3) 80%, var(--ink));
   background: color-mix(in srgb, var(--a3) 14%, var(--sheet));
 }
 .agent[data-agent="claude-code"],
 .agent[data-agent="claude"] {
-  color: var(--a1);
+  color: color-mix(in srgb, var(--a1) 80%, var(--ink));
   background: color-mix(in srgb, var(--a1) 14%, var(--sheet));
 }
 .agent[data-agent="codex"] {
-  color: var(--a2);
+  color: color-mix(in srgb, var(--a2) 80%, var(--ink));
   background: color-mix(in srgb, var(--a2) 14%, var(--sheet));
 }
 .sess-h .repo {
@@ -385,6 +386,8 @@
   overflow: hidden;
 }
 .compact .lrow[data-current] .row {
+  /* Muted grey is too faint on the pencil tint. */
+  --muted: color-mix(in srgb, var(--text2) 80%, var(--ink));
   background: var(--pencilSoft);
   box-shadow: inset 2px 0 0 var(--pencil);
 }

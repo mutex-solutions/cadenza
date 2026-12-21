@@ -4,6 +4,7 @@ import { Linking } from "react-native";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { DataSection } from "./DataSection";
+import { screenReaderProblems } from "../../test/a11y";
 
 async function show(role?: string, saved: { archived_days: number } | Error = { archived_days: 30 }) {
   const { client, call } = fakeClient({ retention: { archived_days: 90 }, "retention-set": saved });
@@ -29,6 +30,7 @@ describe("DataSection", () => {
     await fireEvent.press(screen.getByRole("tab", { name: "30 days" }));
     expect(call).toHaveBeenCalledWith("retention-set", { body: { archived_days: 30 } });
     expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("30 days");
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("restores the previous selection when saving fails", async () => {

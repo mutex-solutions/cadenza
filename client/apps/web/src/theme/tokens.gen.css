@@ -194,9 +194,9 @@
   --good: #99ab2b;
   --bad: #eb7f7d;
   --warn: #c19c2b;
-  --a1: #dc7041;
-  --a2: #859900;
-  --a3: #2aa198;
+  --a1: #e8875f;
+  --a2: #99ab2b;
+  --a3: #3db5ab;
 }
 :root[data-scheme="nord"] {
   --bg: #e5e9f0;
