@@ -1,12 +1,10 @@
 // Recently viewed: what this device opened (artifacts from any source, public and shared links), newest first,
-// and whether something changed since you last opened it (the dot on a row).
+// and whether something changed since you last opened it (the dot on a row). What rows say is in wording.ts, apart,
+// so the library's first screen loads only this.
 import type { LibraryItem } from "@cadenza/app-transport/api";
-import { parseLink } from "../links/pastedLink.ts";
-import { rowKind } from "../library/rowkind.ts";
-import { shortAgo } from "../library/wording.ts";
 
 /** What was opened: an artifact in a source, a public page (/p/) or a copy shared with you (/s/). */
-type RecentKind = "artifact" | "public" | "shared";
+export type RecentKind = "artifact" | "public" | "shared";
 
 /** One thing you opened on this device. */
 export interface RecentEntry {
@@ -86,11 +84,29 @@ export function serializeRecent(list: readonly RecentEntry[]): string {
   return JSON.stringify(list);
 }
 
+/**
+ * A /p/ or /s/ link in its canonical form (lower-case host, no query or trailing slash), also from inside
+ * cadenza://open?url=; null for anything else. Kept apart from parseLink so the library's first screen stays small.
+ */
+function canonicalLink(raw: string): { url: string; kind: "public" | "shared"; host: string } | null {
+  let text = raw.trim();
+  if (text.startsWith("cadenza://open?")) text = new URLSearchParams(text.slice("cadenza://open?".length)).get("url") ?? "";
+  let u: URL;
+  try {
+    u = new URL(text.includes("://") ? text : `https://${text}`);
+  } catch {
+    return null;
+  }
+  const m = /^\/([ps])\/([A-Za-z0-9_-]{1,128})\/?$/.exec(u.pathname);
+  if (!m?.[2] || (u.protocol !== "https:" && u.protocol !== "http:") || u.username || u.password) return null;
+  const host = u.host.toLowerCase();
+  return { url: `${u.protocol}//${host}/${m[1]}/${m[2]}`, kind: m[1] === "p" ? "public" : "shared", host };
+}
+
 /** A public or shared link as an entry, from its address; null when it is not one. */
 export function linkOpened(raw: string, title = ""): RecentOpen | null {
-  const l = parseLink(raw);
-  if (!l || l.kind === "artifact") return null;
-  return { url: l.url, kind: l.kind, title, where: l.host };
+  const l = canonicalLink(raw);
+  return l ? { url: l.url, kind: l.kind, title, where: l.host } : null;
 }
 
 /**
@@ -107,45 +123,9 @@ export function artifactOpened(a: { source: string; origin: string; where: strin
   return a.what ? { ...e, what: a.what } : e;
 }
 
-/** An artifact's kind line for its entry ("Plan · version 2"), from its library row when loaded. */
-export function openedWhat(row: LibraryItem | undefined): string {
-  return row ? rowKind(row) : "";
-}
-
-const KIND_LABEL: Record<RecentKind, string> = { artifact: "Artifact", public: "Public link", shared: "Shared with you" };
-
-/** The title a row shows; a link opened before its title was known says what it is. */
-export function recentTitle(e: RecentEntry): string {
-  return e.title || (e.kind === "artifact" ? "Untitled" : `${KIND_LABEL[e.kind]} on ${e.where}`);
-}
-
-/** The line under the title: "Public link · cadenza.example.com", "Plan · version 2 · Home". */
-export function recentLine(e: RecentEntry): string {
-  return [e.kind === "artifact" ? e.what || KIND_LABEL.artifact : KIND_LABEL[e.kind], e.where].filter(Boolean).join(" · ");
-}
-
-/** When it was last opened, as rows say it: "opened 3h ago", "opened just now", "opened Dec 3". */
-export function recentWhen(e: RecentEntry, now: number): string {
-  const ago = shortAgo(e.openedAt, now);
-  if (ago === "now") return "opened just now";
-  return /^\d+[mhd]$/.test(ago) ? `opened ${ago} ago` : `opened ${ago}`;
-}
-
-/** What a screen reader hears for an entry. */
-export function recentLabel(e: RecentEntry, now: number, isNew: boolean): string {
-  return [recentTitle(e), recentLine(e), recentWhen(e, now), isNew ? "changed since you opened it" : ""].filter(Boolean).join(", ");
-}
-
-/** Entries whose title or place holds the search text. */
-export function recentMatching(list: readonly RecentEntry[], q: string): RecentEntry[] {
-  const t = q.trim().toLowerCase();
-  if (!t) return [...list];
-  return list.filter((e) => recentTitle(e).toLowerCase().includes(t) || e.where.toLowerCase().includes(t));
-}
-
 /** The canonical address of a shared row's link, to find its entry. */
-function sharedKey(item: Pick<LibraryItem, "shared_url">): string | undefined {
-  return item.shared_url ? (parseLink(item.shared_url)?.url ?? item.shared_url) : undefined;
+export function sharedKey(item: Pick<LibraryItem, "shared_url">): string | undefined {
+  return item.shared_url ? (canonicalLink(item.shared_url)?.url ?? item.shared_url) : undefined;
 }
 
 /**
@@ -161,10 +141,4 @@ export function rowIsNew(item: LibraryItem, recent: readonly RecentEntry[]): boo
     return !seen || item.updated_at > seen.openedAt;
   }
   return item.unread === true;
-}
-
-/** The loaded library row an entry stands for: the artifact on its source, or the shared row with its link. */
-export function recentItem(e: RecentEntry, items: readonly LibraryItem[]): LibraryItem | undefined {
-  if (e.kind === "artifact") return items.find((i) => i.id === e.id && i.author !== "shared");
-  return items.find((i) => i.author === "shared" && sharedKey(i) === e.url);
 }

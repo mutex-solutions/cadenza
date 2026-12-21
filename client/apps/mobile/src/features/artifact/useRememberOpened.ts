@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { artifactOpened, openedWhat, type RowItem } from "@cadenza/app-state";
+import { artifactOpened, rowWhat, type RowItem } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { useApp } from "../../context";
 
@@ -8,7 +8,7 @@ export function useRememberOpened(id: string, title: string | undefined, row: Ro
   const { recent, sources } = useShell();
   const { sourceId, serverUrl } = useApp();
   const where = sources.conns[sourceId]?.source.name ?? new URL(serverUrl).host;
-  const what = openedWhat(row);
+  const what = row ? rowWhat(row) : "";
   useEffect(() => {
     if (!title || !recent) return;
     recent.opened(artifactOpened({ source: sourceId, origin: new URL(serverUrl).origin, where, id, title, what }));

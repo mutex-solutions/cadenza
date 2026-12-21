@@ -6,19 +6,13 @@ import {
   artifactUrl,
   forgetRecent,
   linkOpened,
-  openedWhat,
   parseRecent,
-  recentItem,
-  recentLabel,
-  recentLine,
-  recentMatching,
-  recentTitle,
-  recentWhen,
   rememberOpened,
   rowIsNew,
   serializeRecent,
   type RecentEntry,
 } from "./recent.ts";
+import { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./wording.ts";
 import { RecentStore } from "./store.ts";
 
 const HOUR = 3600_000;
@@ -88,7 +82,7 @@ describe("links and addresses", () => {
     expect(linkOpened("https://c.example.com/a/t_1")).toBeNull();
     expect(linkOpened("hello")).toBeNull();
   });
-  it("names an artifact by its source's address, with its kind line when its row is loaded", () => {
+  it("names an artifact by its source's address, with its kind line when known", () => {
     expect(artifactUrl("https://c.example.com/", "t 1")).toBe("https://c.example.com/a/t%201");
     const a = { source: "home", origin: "https://c.example.com", where: "Home", id: "t1", title: "Plan" };
     expect(artifactOpened(a)).toEqual({
@@ -99,8 +93,7 @@ describe("links and addresses", () => {
       source: "home",
       id: "t1",
     });
-    expect(artifactOpened({ ...a, what: openedWhat(libItem("t1", { template: "plan", posts: 2 })) }).what).toBe("Plan · version 2");
-    expect(openedWhat(undefined)).toBe("");
+    expect(artifactOpened({ ...a, what: "Plan · version 2" }).what).toBe("Plan · version 2");
   });
 });
 

@@ -58,7 +58,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const { view, error, refresh } = useArtifactView(id);
   const listed = useSyncExternalStore(library.subscribe, library.getState).items.find((it) => it.id === id);
   const access = useArtifactAccess(id);
-  useRememberOpened(id, view?.thread.title, listed);
+  useRememberOpened(id, view?.thread.title);
   const show = useCallback((text: string, undo?: () => void) => toaster.show(text, undo), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [pickedRound, setRound] = useState<number | null>(null);

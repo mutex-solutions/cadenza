@@ -130,6 +130,8 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return envDefault(k)
 	}
 	c := Config{
+		Apps:      phoneApps(get),
+		GetApp:    publicpage.GetApp{IOS: get("CADENZA_APP_IOS_URL"), Android: get("CADENZA_APP_ANDROID_URL")},
 		Addr:      get("CADENZA_ADDR"),
 		PublicURL: strings.TrimRight(get("CADENZA_PUBLIC_URL"), "/"),
 		DataDir:   get("CADENZA_DATA_DIR"),
@@ -140,15 +142,12 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			AccessKey: get("CADENZA_S3_ACCESS_KEY"), SecretKey: get("CADENZA_S3_SECRET_KEY"),
 			Checksum: get("CADENZA_S3_CHECKSUM"),
 		},
-		VAPIDSubject:      get("CADENZA_VAPID_SUBJECT"),
-		ExpoEnabled:       get("CADENZA_EXPO") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN") != "",
-		ExpoAccessToken:   get("CADENZA_EXPO_ACCESS_TOKEN"),
-		FCMServiceAccount: get("CADENZA_FCM_SERVICE_ACCOUNT_FILE"),
-		WebPushServices:   splitList(get("CADENZA_WEBPUSH_SERVICES")),
-		Apps: linksdomain.Apps{AndroidPackage: get("CADENZA_ANDROID_APP_ID"), AndroidCerts: splitList(get("CADENZA_ANDROID_CERT_SHA256")),
-			AppleAppID: get("CADENZA_APPLE_APP_ID")},
+		VAPIDSubject:       get("CADENZA_VAPID_SUBJECT"),
+		ExpoEnabled:        get("CADENZA_EXPO") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN") != "",
+		ExpoAccessToken:    get("CADENZA_EXPO_ACCESS_TOKEN"),
+		FCMServiceAccount:  get("CADENZA_FCM_SERVICE_ACCOUNT_FILE"),
+		WebPushServices:    splitList(get("CADENZA_WEBPUSH_SERVICES")),
 		MinCLIVersion:      get("CADENZA_MIN_CLI_VERSION"),
-		GetApp:             publicpage.GetApp{IOS: get("CADENZA_APP_IOS_URL"), Android: get("CADENZA_APP_ANDROID_URL")},
 		MinAppVersion:      get("CADENZA_MIN_APP_VERSION"),
 		SSOAllowHTTP:       get("CADENZA_SSO_ALLOW_HTTP") == "1",
 		SSOAllowLoopback:   get("CADENZA_SSO_ALLOW_LOOPBACK") == "1",
@@ -295,4 +294,10 @@ func (c *Config) defaultAddresses() {
 			c.PublicURL = "http://localhost:" + port
 		}
 	}
+}
+
+// phoneApps are the phone apps this server's links open directly.
+func phoneApps(get func(string) string) linksdomain.Apps {
+	return linksdomain.Apps{AndroidPackage: get("CADENZA_ANDROID_APP_ID"), AndroidCerts: splitList(get("CADENZA_ANDROID_CERT_SHA256")),
+		AppleAppID: get("CADENZA_APPLE_APP_ID")}
 }
