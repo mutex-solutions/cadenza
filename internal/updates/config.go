@@ -45,10 +45,14 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 }
 
 // checkPublicURL is needed only to publish: asset URLs are built from it.
-func (c Config) checkPublicURL() error {
-	u, err := url.Parse(c.PublicURL)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		return errors.New("set CADENZA_UPDATES_PUBLIC_URL to the service's public address, e.g. https://updates.mutex.solutions")
+func (c Config) checkPublicURL() error { return checkAssetBase(c.PublicURL) }
+
+// checkAssetBase refuses an asset base URL that is not https: the app
+// fetches update code from it.
+func checkAssetBase(base string) error {
+	u, err := url.Parse(base)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return errors.New("set CADENZA_UPDATES_PUBLIC_URL to the service's https address, e.g. https://updates.mutex.solutions")
 	}
 	return nil
 }

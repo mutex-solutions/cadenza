@@ -20,6 +20,9 @@ Expo account or EAS is involved.
   publisher's bytes and signature unchanged, so neither the service nor the bucket can make the app run code we
   did not sign. The certificate must have the **Digital Signature** key usage and the **Code Signing** extended
   key usage, or the app rejects every update; `cadenza-updates publish --cert` checks this before uploading.
+  Each signed manifest names its platform (`metadata.platform`), and the service refuses to send one to the
+  other platform's phones, or one that names none: after upgrading the service, publish again so the current
+  update has it. Asset URLs must be `https`.
 - **Storage.** One Cloudflare R2 bucket, laid out as the `internal/updates` package comment describes:
   content-addressed `assets/<sha256>`, one `updates/<runtime>/<platform>/<id>.json` per update, and a small
   `pointers/<runtime>/<platform>.json` saying what phones get now. Publishing uploads the assets, then the

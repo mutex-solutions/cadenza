@@ -54,3 +54,22 @@ func TestAgentWriteLimitIsConfigurable(t *testing.T) {
 		}
 	}
 }
+
+// Test notifications post to addresses the account chose, so each account
+// gets a few a minute.
+func TestNotificationTestIsRateLimited(t *testing.T) {
+	h := newHarness(t)
+	_, owner := h.Owner(t)
+	for i := range 5 {
+		if code, _ := h.call(t, "POST", "/api/v1/notifications/test", owner, nil, nil); code == http.StatusTooManyRequests {
+			t.Fatalf("limited after %d tests", i)
+		}
+	}
+	code, e := h.call(t, "POST", "/api/v1/notifications/test", owner, nil, nil)
+	if code != http.StatusTooManyRequests || e.Kind != "rate_limited" || e.RetryAfter == 0 {
+		t.Fatalf("test 6: %d %+v", code, e)
+	}
+	if code, _ := h.call(t, "GET", "/api/v1/notifications", owner, nil, nil); code == http.StatusTooManyRequests {
+		t.Fatal("other calls were limited")
+	}
+}

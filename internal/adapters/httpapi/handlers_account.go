@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -11,14 +12,14 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
-// maxImport is the largest export an import takes. Import bodies get a
-// bounded read time scaled to their declared size instead of the server's
-// one-minute ReadTimeout; the cap covers the largest import at the minimum
-// rate plus the grace period.
+// Import bodies get a bounded read time scaled to their declared size
+// instead of the server's one-minute ReadTimeout; the cap covers the largest
+// import at the minimum rate plus the grace period.
 const (
-	maxImport        = 4 << 30
+	maxImport        = account.MaxImportBytes
 	importGrace      = 30 * time.Second
 	importMinRate    = 1 << 20 // bytes per second
 	importMaxTimeout = time.Duration(maxImport/importMinRate)*time.Second + importGrace
@@ -202,10 +203,22 @@ func extendUploadDeadline(w http.ResponseWriter, size int64) error {
 }
 
 // importAccount spools the uploaded ZIP to a temporary file (a ZIP is read
-// from its end) and adds it to the caller's account.
+// from its end) and adds it to the caller's account. The account's import
+// slot is held from the first byte, so the spool counts against it too, and
+// the upload may be no larger than the account can store.
 func (a *API) importAccount(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-	if r.ContentLength > maxImport {
-		http.Error(w, "the export is larger than 4 GB", http.StatusRequestEntityTooLarge)
+	release, err := a.d.Accounts.StartImport(p.Owner)
+	if err != nil {
+		return err
+	}
+	defer release()
+	limit, err := a.d.Accounts.ImportLimit(r.Context(), p.Owner)
+	if err != nil {
+		return err
+	}
+	tooLarge := fmt.Sprintf("the export is larger than this account can import (%d MB)", limit>>20)
+	if r.ContentLength > limit {
+		http.Error(w, tooLarge, http.StatusRequestEntityTooLarge)
 		return nil
 	}
 	tmp, err := os.CreateTemp("", "cadenza-import-*.zip")
@@ -217,9 +230,13 @@ func (a *API) importAccount(w http.ResponseWriter, r *http.Request, p *accessdom
 	if err := extendUploadDeadline(w, r.ContentLength); err != nil {
 		return kernel.Internal(err, "extend the upload deadline")
 	}
-	n, err := io.Copy(tmp, http.MaxBytesReader(w, r.Body, maxImport))
+	n, err := io.Copy(tmp, http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
-		return kernel.Invalid("reading the upload failed, or it is larger than 4 GB")
+		if _, over := errors.AsType[*http.MaxBytesError](err); over {
+			http.Error(w, tooLarge, http.StatusRequestEntityTooLarge)
+			return nil
+		}
+		return kernel.Invalid("reading the upload failed")
 	}
 	out, err := a.d.Accounts.Import(r.Context(), p.Owner, kernel.OwnerID(r.URL.Query().Get("account")), tmp, n)
 	return reply(w, specmap.ImportOutputToSpec(out), err)

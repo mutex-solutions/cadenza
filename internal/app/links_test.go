@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -75,5 +76,29 @@ func TestSplitList(t *testing.T) {
 	got := splitList(" AA:BB, ,CC:DD ")
 	if len(got) != 2 || got[0] != "AA:BB" || got[1] != "CC:DD" || splitList("") != nil {
 		t.Fatalf("splitList = %q", got)
+	}
+}
+
+func TestSecurityTxt(t *testing.T) {
+	get := func(srv *httptest.Server) (int, string) {
+		res, err := http.Get(srv.URL + "/.well-known/security.txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(b)
+	}
+	if code, _ := get(linkServer(t, map[string]string{})); code != 404 {
+		t.Errorf("no contact: %d", code)
+	}
+	code, body := get(linkServer(t, map[string]string{"CADENZA_SUPPORT_URL": "mailto:help@example.com"}))
+	if code != 200 || !strings.Contains(body, "Contact: mailto:help@example.com\n") || !strings.Contains(body, "Expires: ") {
+		t.Errorf("support link: %d %q", code, body)
+	}
+	_, body = get(linkServer(t, map[string]string{"CADENZA_SUPPORT_URL": "mailto:help@example.com",
+		"CADENZA_SECURITY_CONTACT": "https://example.com/security"}))
+	if !strings.Contains(body, "Contact: https://example.com/security\n") {
+		t.Errorf("security contact: %q", body)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -25,6 +26,9 @@ type Config struct {
 	DefaultQuota Quota
 	// InvitesPerDay limits each inviter; 0 means DefaultInvitesPerDay.
 	InvitesPerDay int
+	// ImportMaxBytes caps an import's upload below MaxImportBytes; 0 for
+	// no lower cap.
+	ImportMaxBytes int64
 }
 
 // Deps are the Service's collaborators. Archive, Blobs, Mailer and Remover
@@ -55,6 +59,11 @@ type Service struct {
 	onDisable func(ctx context.Context, id kernel.OwnerID) error
 	// syncMu orders merges of synced settings (settings_sync.go).
 	syncMu sync.Mutex
+	// importing are the accounts with an import running (StartImport).
+	importMu  sync.Mutex
+	importing map[kernel.OwnerID]bool
+	// importCheckTime replaces importCheckTime in tests.
+	importCheckTime time.Duration
 }
 
 // DefaultQuota is the limits of accounts without their own.
@@ -65,7 +74,8 @@ func NewService(d Deps) *Service {
 	if d.Config.InvitesPerDay <= 0 {
 		d.Config.InvitesPerDay = DefaultInvitesPerDay
 	}
-	s := &Service{d: d, suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{}}
+	s := &Service{d: d, suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{},
+		importing: map[kernel.OwnerID]bool{}}
 	s.mode.Store(s.defaultMode())
 	return s
 }

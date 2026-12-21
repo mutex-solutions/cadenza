@@ -17,6 +17,7 @@ type AccountsConfig struct {
 	QuotaItems    int64  // CADENZA_QUOTA_ARTIFACTS: artifacts per account; 0 for no limit
 	QuotaMB       int64  // CADENZA_QUOTA_MB: stored megabytes per account; 0 for no limit
 	InvitesPerDay int    // CADENZA_INVITES_PER_DAY: invites each person may send a day
+	ImportMaxMB   int64  // CADENZA_IMPORT_MAX_MB: the largest import upload; 0 for the built-in 4 GB
 	// OpenSignup is CADENZA_SIGNUP=open: in Public mode any address that
 	// proves itself with an emailed code gets an account. The default,
 	// invite, keeps accounts to invites.
@@ -55,6 +56,9 @@ func loadAccounts(get func(string) string) (AccountsConfig, error) {
 		return c, err
 	}
 	if c.QuotaMB, err = nonNegative(get, "CADENZA_QUOTA_MB"); err != nil {
+		return c, err
+	}
+	if c.ImportMaxMB, err = nonNegative(get, "CADENZA_IMPORT_MAX_MB"); err != nil {
 		return c, err
 	}
 	n, err := nonNegative(get, "CADENZA_INVITES_PER_DAY")

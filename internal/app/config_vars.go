@@ -132,6 +132,10 @@ var EnvVars = []EnvVar{
 		About: "The default number of artifacts per account. Admins can change it for one account."},
 	{Name: "CADENZA_QUOTA_MB", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The default stored megabytes per account, counting each file once. Admins can change it for one account."},
+	{Name: "CADENZA_IMPORT_MAX_MB", Default: "0", Shown: "`0`: 4096", Mode: InAnyMode, Group: GroupAccounts,
+		About: "The largest export an account may import, in megabytes. An import is also held to the account's free storage " +
+			"plus room for its tables, and its upload waits in the temporary folder (`TMPDIR`) while it is checked: " +
+			"keep that folder at least twice this size, since two imports may run at once."},
 	{Name: "CADENZA_SIGNUP", Default: "invite", Mode: InPublicMode, Group: GroupAccounts,
 		About: "`invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that " +
 			"asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms " +
@@ -172,6 +176,9 @@ var EnvVars = []EnvVar{
 		About: "Your privacy policy, linked from the apps."},
 	{Name: "CADENZA_SUPPORT_URL", Mode: InAnyMode, Group: GroupHosted,
 		About: "Where people get help: an `https://` or `mailto:` address."},
+	{Name: "CADENZA_SECURITY_CONTACT", Shown: "`CADENZA_SUPPORT_URL`", Mode: InAnyMode, Group: GroupHosted,
+		About: "Where security problems are reported: an `https://` or `mailto:` address. " +
+			"Serves `/.well-known/security.txt`; with neither set it answers 404."},
 	{Name: "CADENZA_STATUS_URL", Mode: InAnyMode, Group: GroupHosted,
 		About: "Your status page, linked from the apps."},
 
