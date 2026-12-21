@@ -1,5 +1,6 @@
 #!/bin/sh
 # cadenza installer: the agent-side command: downloads the latest release for your OS and architecture.
+# Run it again to update: it replaces the cadenza already installed, in place.
 #
 #   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
 #
@@ -50,18 +51,28 @@ if [ "$os" = darwin ]; then
   # macOS ships one universal binary (Intel + Apple silicon).
   archive="${BINARY}_darwin_universal.tar.gz"
 fi
-url="https://github.com/$REPO/releases/download/$version/$archive"
+base="${CADENZA_RELEASE_URL:-https://github.com/$REPO/releases/download/$version}"
+url="$base/$archive"
 
-# --- Install dir ---
+# --- Install dir: where cadenza already is, so a rerun updates it in place ---
+found=$(command -v "$BINARY" 2>/dev/null || true)
+if [ -n "$found" ]; then
+  case "$found $(readlink "$found" 2>/dev/null || true)" in
+    */Cellar/*|*/homebrew/*|*/linuxbrew/*) err "cadenza was installed with Homebrew; update it with: brew upgrade cadenza" ;;
+  esac
+fi
 install_dir="${CADENZA_INSTALL_DIR:-}"
 if [ -z "$install_dir" ]; then
-  if [ -w "/usr/local/bin" ] 2>/dev/null; then
+  if [ -n "$found" ] && [ -w "$(dirname "$found")" ]; then
+    install_dir=$(dirname "$found")
+  elif [ -w "/usr/local/bin" ] 2>/dev/null; then
     install_dir="/usr/local/bin"
   else
     install_dir="$HOME/.local/bin"
   fi
 fi
 mkdir -p "$install_dir"
+old=$(installed_version "$install_dir/$BINARY")
 
 # --- Download + extract ---
 tmp=$(mktemp -d)
@@ -71,7 +82,7 @@ if ! curl -fsSL "$url" -o "$tmp/$archive"; then
   if [ "$os" = darwin ]; then
     # Releases from before universal binaries have one archive per arch.
     archive="${BINARY}_darwin_${arch}.tar.gz"
-    url="https://github.com/$REPO/releases/download/$version/$archive"
+    url="$base/$archive"
     curl -fsSL "$url" -o "$tmp/$archive" || err "download failed: $url"
   else
     err "download failed: $url"
@@ -86,7 +97,14 @@ tar -xzf "$tmp/$archive" -C "$tmp" || err "extract failed"
 install -m 0755 "$tmp/$BINARY" "$install_dir/$BINARY" 2>/dev/null \
   || { mv "$tmp/$BINARY" "$install_dir/$BINARY" && chmod 0755 "$install_dir/$BINARY"; }
 
-info "Installed to $install_dir/$BINARY"
+new="v${version#v}"
+if [ -n "$old" ] && [ "v${old#v}" = "$new" ]; then
+  info "cadenza $new was already installed; reinstalled $install_dir/$BINARY"
+elif [ -n "$old" ]; then
+  info "Updated cadenza v${old#v} → $new"
+else
+  info "Installed to $install_dir/$BINARY"
+fi
 
 # shellcheck disable=SC2016 # $PATH is printed for the user to paste
 case ":$PATH:" in
@@ -94,10 +112,21 @@ case ":$PATH:" in
   *) printf '\n  Add %s to your PATH:\n    export PATH="%s:$PATH"\n' "$install_dir" "$install_dir" ;;
 esac
 
+# An update keeps this computer's pairing.
+[ -z "$old" ] || return 0
 printf '\n  Next: pair this CLI.\n'
 printf '    cadenza login cadenza.mutex.solutions    with Cadenza Hosted\n'
 printf '    cadenza login <address>                  with your own server (it prints its address when it starts)\n'
 printf '  Guide: https://github.com/mutex-solutions/cadenza#readme\n'
+}
+
+# installed_version prints the version the cadenza at $1 reports, from the
+# JSON ({"cadenza":"0.2.11"}) or plain text ("cadenza 0.2.11") of any
+# release, or nothing.
+installed_version() {
+  [ -x "$1" ] || return 0
+  CADENZA_NO_GUIDE_REFRESH=1 "$1" version 2>/dev/null \
+    | sed -n 's/^[^0-9]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*[-0-9A-Za-z.]*\).*/\1/p' | head -1
 }
 
 sha256_of() {
@@ -115,7 +144,7 @@ verify_checksum() {
     info "Checksum verification skipped (CADENZA_SKIP_CHECKSUM=1)."
     return 0
   fi
-  curl -fsSL "https://github.com/$REPO/releases/download/$version/checksums.txt" -o "$tmp/checksums.txt" \
+  curl -fsSL "$base/checksums.txt" -o "$tmp/checksums.txt" \
     || err "could not download checksums.txt (set CADENZA_SKIP_CHECKSUM=1 to install anyway)"
   expected=$(awk -v f="$archive" '$2 == f || $2 == "*" f { print $1; exit }' "$tmp/checksums.txt")
   [ -n "$expected" ] || err "no checksum for $archive in checksums.txt"

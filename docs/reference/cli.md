@@ -386,7 +386,7 @@ Print the version.
 cadenza upgrade [--version V] [--check]
 ```
 
-Replace this cadenza with the latest release, or --version V, after checking its checksum. --check only reports.
+Replace this cadenza with the latest release, or --version V, after checking its checksum. --check only reports. Installed with Homebrew: brew upgrade cadenza. Running install.sh again also updates it in place.
 
 | Flag | Takes a value |
 |---|---|

@@ -15,31 +15,39 @@ lacks() { if grep -qF -- "$2" "$1"; then fail "$1 has: $2"; fi; }
 arch=$(uname -m)
 case "$arch" in x86_64|amd64) arch=amd64 ;; *) arch=arm64 ;; esac
 
-# The fake release: archives holding stand-in binaries, and their checksums.
+# Fake releases: archives holding stand-in binaries, and their checksums.
 # The stand-in server's address command reports how it was called, and fails
 # while $t/address-fails exists. The stand-in cadenza CLI records how it was
-# run and fails login when FAKE_LOGIN=fail.
-rel="$t/release"
-mkdir -p "$rel/pkg" "$t/fakebin"
-cat >"$rel/pkg/cadenza-server" <<EOF
+# run and fails login when FAKE_LOGIN=fail. 0.2.11 prints its version as
+# plain text, as old releases did; 9.9.9 prints JSON.
+make_release() {
+  rel="$t/release-$1"
+  mkdir -p "$rel/pkg"
+  cat >"$rel/pkg/cadenza-server" <<EOF
 #!/bin/sh
 if [ "\$1" = address ]; then
   [ -e "$t/address-fails" ] && exit 1
   echo "fake address \$* data=\$CADENZA_DATA_DIR"
   exit 0
 fi
-echo cadenza-server test
+echo cadenza-server $1
 EOF
-cat >"$rel/pkg/cadenza" <<EOF
+  cat >"$rel/pkg/cadenza" <<EOF
 #!/bin/sh
 echo "\$*" >>"$t/cadenza.log"
 [ "\$1" = login ] && [ "\${FAKE_LOGIN:-}" = fail ] && exit 1
+[ "\$1" = version ] && echo '$2'
 exit 0
 EOF
-chmod +x "$rel/pkg/cadenza-server" "$rel/pkg/cadenza"
-tar -czf "$rel/cadenza-server_linux_$arch.tar.gz" -C "$rel/pkg" cadenza-server
-tar -czf "$rel/cadenza_linux_$arch.tar.gz" -C "$rel/pkg" cadenza
-(cd "$rel" && sha256sum "cadenza-server_linux_$arch.tar.gz" "cadenza_linux_$arch.tar.gz" >checksums.txt)
+  chmod +x "$rel/pkg/cadenza-server" "$rel/pkg/cadenza"
+  tar -czf "$rel/cadenza-server_linux_$arch.tar.gz" -C "$rel/pkg" cadenza-server
+  tar -czf "$rel/cadenza_linux_$arch.tar.gz" -C "$rel/pkg" cadenza
+  (cd "$rel" && sha256sum "cadenza-server_linux_$arch.tar.gz" "cadenza_linux_$arch.tar.gz" >checksums.txt)
+}
+make_release 0.2.11 'cadenza 0.2.11'
+make_release 9.9.9 '{"cadenza":"9.9.9"}'
+rel="$t/release-9.9.9"
+mkdir -p "$t/fakebin"
 
 # A systemctl that records what it was asked.
 cat >"$t/fakebin/systemctl" <<EOF
@@ -52,7 +60,7 @@ home="$t/home"
 mkdir -p "$home"
 run() {
   env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" \
-    CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$rel" CADENZA_INSTALL_DIR="$t/bin" \
+    CADENZA_VERSION="v${VER:-9.9.9}" CADENZA_RELEASE_URL="file://$t/release-${VER:-9.9.9}" CADENZA_INSTALL_DIR="$t/bin" \
     ${S3_KEYS:+CADENZA_S3_ACCESS_KEY=ak CADENZA_S3_SECRET_KEY=s3-secret-42} ${FAKE_LOGIN:+FAKE_LOGIN=$FAKE_LOGIN} \
     sh "$root/install-server.sh" "$@" </dev/null >"$t/out" 2>&1
 }
@@ -117,8 +125,9 @@ rm "$t/address-fails"
 [ ! -e "$t/bin/cadenza" ] || fail "--no-cli installed the CLI"
 [ ! -e "$t/cadenza.log" ] || fail "--no-cli ran the CLI"
 
-# 7. With --yes the CLI is installed, paired with the console key over
-# localhost, and cadenza setup runs.
+# 7. On a first install with --yes the CLI is installed, paired with the
+# console key over localhost, and cadenza setup runs.
+rm "$t/bin/cadenza-server"
 run --yes --service || { cat "$t/out"; fail "install with the CLI"; }
 [ -x "$t/bin/cadenza" ] || fail "the CLI was not installed"
 has "$t/cadenza.log" "login http://localhost:24411 --console-key $data/console.key"
@@ -128,7 +137,7 @@ lacks "$t/out" "cz_ck_test"
 
 # 8. A failed pairing doesn't fail the install: it says how to pair later,
 # and setup doesn't run. A CLI already installed is used, not downloaded.
-rm -f "$t/cadenza.log"
+rm -f "$t/cadenza.log" "$t/bin/cadenza-server"
 FAKE_LOGIN=fail run --yes --service || { cat "$t/out"; fail "install with a failing login"; }
 has "$t/out" "cadenza login http://localhost:24411 --console-key \"$data/console.key\""
 lacks "$t/cadenza.log" "setup"
@@ -142,6 +151,36 @@ run --uninstall || fail "uninstall"
 run --uninstall --purge || fail "purge"
 [ ! -e "$envf" ] || fail "purge kept the settings"
 [ ! -e "$home/.local/share/cadenza-server" ] || fail "purge kept the data"
+
+# 10. A rerun over an older install updates the server and the CLI in place,
+# says so, reminds about backups, keeps the settings and the pairing, and
+# restarts the service.
+rm -rf "${home:?}" "${t:?}/bin" "${t:?}/cadenza.log" "${t:?}/systemctl.log"
+mkdir -p "$data"
+echo '{"port": 24411}' >"$data/server.json"
+echo 'cz_ck_test' >"$data/console.key"
+VER=0.2.11 run --yes --service || { cat "$t/out"; fail "install 0.2.11"; }
+has "$t/out" "Installed $t/bin/cadenza-server"
+cp "$envf" "$t/before"
+rm -f "$t/cadenza.log" "$t/systemctl.log"
+run || { cat "$t/out"; fail "update to 9.9.9"; }
+has "$t/out" "Updated cadenza-server v0.2.11 → v9.9.9"
+has "$t/out" "Updated cadenza v0.2.11 → v9.9.9"
+has "$t/out" "cadenza-server backup <file>"
+has "$t/bin/cadenza-server" "cadenza-server 9.9.9"
+has "$t/systemctl.log" "--user restart cadenza-server.service"
+lacks "$t/cadenza.log" "login"
+cmp -s "$envf" "$t/before" || fail "the update rewrote the settings"
+# The same version again is a reinstall, said as such.
+run || { cat "$t/out"; fail "rerun 9.9.9"; }
+has "$t/out" "cadenza-server v9.9.9 was already installed"
+
+# 11. A server Homebrew installed is left to Homebrew.
+mkdir -p "$t/opt/homebrew/bin"
+cp "$t/bin/cadenza-server" "$t/opt/homebrew/bin/"
+if env -i PATH="$t/opt/homebrew/bin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$rel" \
+  sh "$root/install-server.sh" --yes </dev/null >"$t/out" 2>&1; then fail "a Homebrew install must be left to brew"; fi
+has "$t/out" "brew upgrade cadenza-server"
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails install-server.sh test(s) failed" >&2

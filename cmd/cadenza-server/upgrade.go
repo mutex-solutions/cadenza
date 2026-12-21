@@ -1,0 +1,280 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/selfupdate"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+const upgradeHelp = `usage: cadenza-server upgrade [--check] [--version V]
+
+Replaces this cadenza-server with the latest release (or --version V) after
+checking it against the release's checksums.txt, then restarts the service
+install-server.sh set up. --check only reports. A version older than this one
+is installed only when --version names it. The new version updates the
+database when it starts, so back up first. Homebrew and Docker installs print
+the commands that upgrade them instead.
+`
+
+// backupsDoc explains backups; an upgrade's database changes are one-way.
+const backupsDoc = "https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/"
+
+// image is the server's container image.
+const image = "ghcr.io/mutex-solutions/cadenza"
+
+// launchdLabel is the agent install-server.sh writes on macOS.
+const launchdLabel = "solutions.mutex.cadenza-server"
+
+// upgrader is what `cadenza-server upgrade` needs from the machine; tests
+// replace each part.
+type upgrader struct {
+	version  string
+	releases selfupdate.Source
+	exe      string
+	goos     string
+	goarch   string
+	probe    selfupdate.Probe
+	home     string // where the user's service files live
+	inDocker bool
+	run      func(ctx context.Context, name string, args ...string) error
+	out      io.Writer
+}
+
+func defaultUpgrader() (upgrader, error) {
+	exe, err := os.Executable()
+	if err == nil {
+		exe, err = filepath.EvalSymlinks(exe)
+	}
+	if err != nil {
+		return upgrader{}, fmt.Errorf("find the running cadenza-server: %w", err)
+	}
+	home, _ := os.UserHomeDir()
+	return upgrader{
+		version:  Version,
+		releases: selfupdate.Source{HTTP: &http.Client{Timeout: 5 * time.Minute}, BaseURL: selfupdate.DefaultReleases},
+		exe:      exe, goos: runtime.GOOS, goarch: runtime.GOARCH, probe: binaryVersion, home: home,
+		inDocker: inContainer(exe), out: os.Stdout,
+		run: func(ctx context.Context, name string, args ...string) error {
+			return exec.CommandContext(ctx, name, args...).Run()
+		},
+	}, nil
+}
+
+// inContainer reports whether this server runs in a container: Docker and
+// Podman leave a marker file, and the image keeps the binary at the root.
+func inContainer(exe string) bool {
+	for _, p := range []string{"/.dockerenv", "/run/.containerenv"} {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return exe == "/cadenza-server"
+}
+
+// binaryVersion runs `<path> version`: "cadenza-server <version>".
+func binaryVersion(ctx context.Context, path string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, path, "version").Output()
+	if err != nil {
+		return "", err
+	}
+	return selfupdate.ParseVersion(out)
+}
+
+type upgradeFlags struct {
+	check   bool
+	version string
+}
+
+func parseUpgradeFlags(args []string) (upgradeFlags, error) {
+	var f upgradeFlags
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--check":
+			f.check = true
+		case a == "--version" && i+1 < len(args):
+			i++
+			f.version = args[i]
+		case strings.HasPrefix(a, "--version="):
+			f.version = strings.TrimPrefix(a, "--version=")
+		default:
+			return f, errors.New("usage: cadenza-server upgrade [--check] [--version V]")
+		}
+	}
+	if f.version != "" && !spec.ValidVersion(f.version) {
+		return f, fmt.Errorf("--version %q is not a release version; pass one such as 0.3.0", f.version)
+	}
+	f.version = strings.TrimPrefix(f.version, "v")
+	return f, nil
+}
+
+// upgradeCommand needs no configuration: it replaces the binary, not the data.
+func upgradeCommand(args []string) error {
+	if wantsHelp(args) {
+		fmt.Print(upgradeHelp)
+		return nil
+	}
+	u, err := defaultUpgrader()
+	if err != nil {
+		return err
+	}
+	return runUpgrade(context.Background(), u, args)
+}
+
+func runUpgrade(ctx context.Context, u upgrader, args []string) error {
+	f, err := parseUpgradeFlags(args)
+	if err != nil {
+		return err
+	}
+	if m, ok := selfupdate.ManagedBy(u.exe, "cadenza-server"); ok {
+		return fmt.Errorf("cadenza-server was installed by %s, so %s upgrades it: %s", m.Name, m.Name, managedCommand(m))
+	}
+	want := f.version
+	if want == "" {
+		if want, err = u.releases.Latest(ctx); err != nil {
+			return fmt.Errorf("the release page is unreachable (%w); check the network and try again", err)
+		}
+	}
+	if u.inDocker {
+		return dockerUpgrade(u.out, u.version, want, f.check)
+	}
+	current := strings.TrimPrefix(u.version, "v")
+	switch {
+	case current == want:
+		fmt.Fprintf(u.out, "cadenza-server v%s is the latest release.\n", current)
+		return nil
+	case f.version == "" && spec.ValidVersion(current) && spec.VersionOlder(want, current):
+		fmt.Fprintf(u.out, "cadenza-server v%s is newer than the latest release (v%s); pass --version to install an older one.\n", current, want)
+		return nil
+	case f.check:
+		fmt.Fprintf(u.out, "cadenza-server v%s can be updated to v%s: run cadenza-server upgrade\n", current, want)
+		return nil
+	}
+	return u.install(ctx, current, want)
+}
+
+// install downloads release want, swaps it in and restarts the service.
+func (u upgrader) install(ctx context.Context, current, want string) error {
+	if err := selfupdate.CheckWritable(u.exe); err != nil {
+		return fmt.Errorf("cannot replace %s (%w); run it as a user who may write to %s, for example with sudo", u.exe, err, filepath.Dir(u.exe))
+	}
+	binary, err := fetchServer(ctx, u.releases, want, u.goos, u.goarch)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(u.out, "v%s updates the database when it starts. Back it up first if you have not: cadenza-server backup <file> (%s)\n", want, backupsDoc)
+	if spec.ValidVersion(current) && spec.VersionOlder(want, current) {
+		fmt.Fprintf(u.out, "v%s is older than v%s: it will not start on a database v%s has already updated; restore a backup v%s made instead.\n", want, current, current, want)
+	}
+	if err := selfupdate.Install(ctx, u.exe, binary, want, u.probe); err != nil {
+		return fmt.Errorf("install cadenza-server v%s: %w (your cadenza-server was left as it was)", want, err)
+	}
+	fmt.Fprintf(u.out, "Updated cadenza-server v%s → v%s\n", current, want)
+	return u.restart(ctx, want)
+}
+
+// fetchServer returns the cadenza-server program of release want once its
+// archive matches the release's checksums.txt.
+func fetchServer(ctx context.Context, rel selfupdate.Source, want, goos, goarch string) ([]byte, error) {
+	name := selfupdate.AssetName("cadenza-server", goos, goarch)
+	sums, err := rel.Download(ctx, "v"+want, "checksums.txt")
+	if errors.Is(err, selfupdate.ErrNotFound) {
+		return nil, fmt.Errorf("there is no release v%s; pick one from %s", want, rel.BaseURL)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the release page is unreachable (%w); check the network and try again", err)
+	}
+	archive, err := rel.Download(ctx, "v"+want, name)
+	if errors.Is(err, selfupdate.ErrNotFound) {
+		return nil, fmt.Errorf("release v%s has no cadenza-server for %s/%s", want, goos, goarch)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("download %s: %w", name, err)
+	}
+	if err := selfupdate.Verify(archive, name, selfupdate.Checksums(sums)); err != nil {
+		return nil, fmt.Errorf("the download does not match the release's checksums.txt (%w); nothing was changed", err)
+	}
+	return selfupdate.Extract(archive, "cadenza-server", goos)
+}
+
+// restart restarts the user service install-server.sh set up for this
+// binary, or says to restart the server.
+func (u upgrader) restart(ctx context.Context, want string) error {
+	name, args := u.serviceRestart()
+	if name == "" {
+		fmt.Fprintf(u.out, "Restart cadenza-server to run v%s.\n", want)
+		return nil
+	}
+	if err := u.run(ctx, name, args...); err != nil {
+		return fmt.Errorf("cadenza-server v%s is installed, but restarting the service failed (%w); run: %s %s", want, err, name, strings.Join(args, " "))
+	}
+	fmt.Fprintf(u.out, "Restarted the cadenza-server service: v%s is running.\n", want)
+	return nil
+}
+
+// serviceRestart is the command that restarts the service running this
+// binary: the systemd user unit or launchd agent install-server.sh wrote.
+func (u upgrader) serviceRestart() (string, []string) {
+	switch u.goos {
+	case "linux":
+		cfg := os.Getenv("XDG_CONFIG_HOME")
+		if cfg == "" {
+			cfg = filepath.Join(u.home, ".config")
+		}
+		if runsThis(filepath.Join(cfg, "systemd", "user", "cadenza-server.service"), u.exe) {
+			return "systemctl", []string{"--user", "restart", "cadenza-server.service"}
+		}
+	case "darwin":
+		if runsThis(filepath.Join(u.home, "Library", "LaunchAgents", launchdLabel+".plist"), u.exe) {
+			return "launchctl", []string{"kickstart", "-k", fmt.Sprintf("gui/%d/%s", os.Getuid(), launchdLabel)}
+		}
+	}
+	return "", nil
+}
+
+// runsThis reports whether the service file at path starts exe.
+func runsThis(path, exe string) bool {
+	b, err := os.ReadFile(path) //nolint:gosec // the service file install-server.sh wrote in the user's home
+	return err == nil && strings.Contains(string(b), exe)
+}
+
+func managedCommand(m selfupdate.Manager) string {
+	if m.Name == "Homebrew" {
+		return m.Command + " && brew services restart cadenza-server"
+	}
+	return m.Command
+}
+
+// dockerUpgrade explains how to upgrade a server in a container: the image
+// is replaced, not the binary inside it.
+func dockerUpgrade(w io.Writer, current, want string, check bool) error {
+	if strings.TrimPrefix(current, "v") == want {
+		fmt.Fprintf(w, "cadenza-server v%s is the latest release.\n", want)
+		return nil
+	}
+	fmt.Fprintf(w, `cadenza-server runs in a container, so the image is updated, not this binary.
+v%[1]s updates the database when it starts: back up first (%[2]s).
+With Docker Compose (deploy/compose), in the folder with your compose file:
+  sed -i 's/^CADENZA_VERSION=.*/CADENZA_VERSION=v%[1]s/' .env   # only if .env pins a version
+  docker compose pull && docker compose up -d
+With docker run:
+  docker pull %[3]s:v%[1]s
+  then remove the container and start it again from that image with the same options and volume.
+`, want, backupsDoc, image)
+	if check {
+		return nil
+	}
+	return errors.New("nothing was changed here; run the commands above on the host")
+}
