@@ -46,3 +46,53 @@ func TestSyncedSettingsKeepTheNewestValuePerKey(t *testing.T) {
 		t.Fatalf("after clearing: %+v", doc)
 	}
 }
+
+// A removed source is a tombstone like any other value: a phone that still
+// lists the source with an older stamp cannot bring it back, and a later add
+// wins over the removal.
+func TestSyncedSourceRemovalsStick(t *testing.T) {
+	e := testkit.New(t)
+	e.Public(t)
+	ana, _ := e.Person(t, "ana")
+	live := json.RawMessage(`{"url":"https://acme.example","name":"Acme"}`)
+	gone := json.RawMessage(`{"removed":true}`)
+
+	_, err := e.Accounts.MergeSynced(ctx, ana, "sources", account.SyncedDoc{"acme.example": {V: live, T: 10, By: "phone"}})
+	must(t, err)
+	_, err = e.Accounts.MergeSynced(ctx, ana, "sources", account.SyncedDoc{"acme.example": {V: gone, T: 20, By: "laptop"}})
+	must(t, err)
+	doc, err := e.Accounts.MergeSynced(ctx, ana, "sources", account.SyncedDoc{"acme.example": {V: live, T: 10, By: "tablet"}})
+	must(t, err)
+	if string(doc["acme.example"].V) != string(gone) {
+		t.Fatalf("an older listing brought the source back: %+v", doc)
+	}
+	doc, err = e.Accounts.MergeSynced(ctx, ana, "sources", account.SyncedDoc{"acme.example": {V: live, T: 30, By: "tablet"}})
+	must(t, err)
+	if string(doc["acme.example"].V) != string(live) {
+		t.Fatalf("adding it again after the removal: %+v", doc)
+	}
+}
+
+// Notification choices sync as separate keys, and a stamp far in the future
+// is pulled back to now so a broken clock cannot win forever.
+func TestSyncedNotificationsAndFutureStamps(t *testing.T) {
+	e := testkit.New(t)
+	e.Public(t)
+	ana, _ := e.Person(t, "ana")
+	now := e.Clock.Now().UnixMilli()
+	far := now + 10*24*3600*1000
+
+	doc, err := e.Accounts.MergeSynced(ctx, ana, "notifications", account.SyncedDoc{
+		"question": {V: json.RawMessage(`true`), T: far, By: "phone"},
+		"publish":  {V: json.RawMessage(`false`), T: now + 1000, By: "phone"},
+	})
+	must(t, err)
+	if doc["question"].T != now || doc["publish"].T != now+1000 {
+		t.Fatalf("stamps: %+v", doc)
+	}
+	doc, err = e.Accounts.MergeSynced(ctx, ana, "notifications", account.SyncedDoc{"question": {V: json.RawMessage(`false`), T: now + 1, By: "laptop"}})
+	must(t, err)
+	if string(doc["question"].V) != "false" || string(doc["publish"].V) != "false" {
+		t.Fatalf("a later change lost to the clamped one: %+v", doc)
+	}
+}

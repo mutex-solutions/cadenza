@@ -1,0 +1,148 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { act, render } from "@testing-library/react-native";
+import type { Source } from "@cadenza/app-state";
+import { useSettingsSync, type SettingsSync } from "./useSettingsSync";
+import type { Sources } from "./useSources";
+import type { LookPrefs } from "../lib/palette";
+
+jest.mock("../native/secureStore", () => {
+  const data = new Map<string, string>();
+  return {
+    secureStore: {
+      getItemAsync: jest.fn(async (k: string) => data.get(k) ?? null),
+      setItemAsync: jest.fn(async (k: string, v: string) => void data.set(k, v)),
+      deleteItemAsync: jest.fn(async (k: string) => void data.delete(k)),
+    },
+  };
+});
+
+type Doc = Record<string, { v: unknown; t: number; by?: string }>;
+const PREFS = {
+  question: true,
+  review: true,
+  request: true,
+  publish: true,
+  private_titles: true,
+  quiet: { on: false, start: "22:00", end: "07:00", tz: "UTC" },
+};
+
+/** A sync source in memory: newest value per key wins, as on the server. */
+function fakeServer(held: Record<string, Doc> = {}) {
+  const docs: Record<string, Doc> = { appearance: {}, notifications: {}, sources: {}, ...held };
+  let prefs = { ...PREFS };
+  const sent: Record<string, Doc[]> = {};
+  const call = jest.fn(async (name: string, opts?: { params?: { category: string }; body?: unknown }) => {
+    const cat = opts?.params?.category ?? "";
+    if (name === "synced-settings") return { settings: docs[cat] };
+    if (name === "synced-settings-merge") {
+      const inDoc = (opts?.body as { settings: Doc }).settings;
+      (sent[cat] ??= []).push(inDoc);
+      for (const [k, v] of Object.entries(inDoc)) if (!docs[cat]![k] || v.t > docs[cat]![k]!.t) docs[cat]![k] = v;
+      return { settings: docs[cat] };
+    }
+    if (name === "notification-settings") return prefs;
+    if (name === "notification-settings-set") return (prefs = opts?.body as typeof prefs);
+    return undefined;
+  });
+  return { call, docs, sent, prefs: () => prefs };
+}
+
+const home: Source = { id: "home:7380", name: "Home", url: "http://home:7380", addedAt: 0 };
+const acme: Source = { id: "acme.example", name: "Acme", url: "https://acme.example", addedAt: 0 };
+const look: LookPrefs = { style: "studio", scheme: "ink", font: "geist", textSize: "m" } as unknown as LookPrefs;
+
+function setup(server: ReturnType<typeof fakeServer>, list: Source[]) {
+  const ref: { current: SettingsSync | null } = { current: null };
+  const sources = {
+    list,
+    conns: Object.fromEntries(list.map((s) => [s.id, { source: s, signedIn: s.id === home.id, client: { call: server.call } }])),
+    addSignedOut: jest.fn(async () => undefined),
+    remove: jest.fn(async () => undefined),
+    rename: jest.fn(async () => undefined),
+  } as unknown as Sources;
+  const setAppearance = jest.fn();
+  function Probe(p: { list: Source[] }) {
+    ref.current = useSettingsSync({ appearance: "light", setAppearance, look, setLook: jest.fn(), sources: { ...sources, list: p.list } });
+    return null;
+  }
+  return { ref, sources, setAppearance, Probe };
+}
+
+describe("useSettingsSync", () => {
+  it("joins at once when the source holds nothing different, then syncs each source as its own entry", async () => {
+    const server = fakeServer({ sources: { "acme.example": { v: { url: acme.url, name: "Acme" }, t: 5, by: "laptop" } } });
+    const { ref, sources, Probe } = setup(server, [home]);
+    const view = await render(<Probe list={[home]} />);
+    let asked = true;
+    await act(async () => {
+      asked = await ref.current!.turnOn(home.url, ["appearance", "notifications", "sources"]);
+    });
+    expect(asked).toBe(false);
+    expect(ref.current!.choice).toMatchObject({ on: true, joined: true, through: home.url });
+    await act(() => ref.current!.syncNow());
+    expect(server.sent.sources?.[0]).toMatchObject({ "home:7380": { v: { url: home.url, name: "Home" } } });
+    expect(JSON.stringify(server.sent.sources)).not.toMatch(/token/);
+    expect(sources.addSignedOut).toHaveBeenCalledWith(acme.url, "Acme");
+    expect(Object.keys(server.docs.notifications!).sort()).toEqual(["private_titles", "publish", "question", "quiet", "request", "review"]);
+    await view.unmount();
+  });
+
+  it("asks the first time when the source's settings differ, and uses the other devices' when chosen", async () => {
+    const server = fakeServer({ appearance: { appearance: { v: "dark", t: 5, by: "laptop" } } });
+    const { ref, setAppearance, Probe } = setup(server, [home]);
+    const view = await render(<Probe list={[home]} />);
+    let asked = false;
+    await act(async () => {
+      asked = await ref.current!.turnOn(home.url, ["appearance"]);
+    });
+    expect(asked).toBe(true);
+    expect(ref.current!.choice.joined).toBe(false);
+    await act(() => ref.current!.syncNow());
+    expect(server.sent.appearance).toBeUndefined();
+    await act(() => ref.current!.join("theirs"));
+    await act(() => ref.current!.syncNow());
+    expect(setAppearance).toHaveBeenCalledWith("dark");
+    await view.unmount();
+  });
+
+  it("can keep this phone's settings instead", async () => {
+    const server = fakeServer({ appearance: { appearance: { v: "dark", t: 5, by: "laptop" } } });
+    const { ref, setAppearance, Probe } = setup(server, [home]);
+    const view = await render(<Probe list={[home]} />);
+    await act(async () => void (await ref.current!.turnOn(home.url, ["appearance"])));
+    await act(() => ref.current!.join("mine"));
+    await act(() => ref.current!.syncNow());
+    expect(setAppearance).not.toHaveBeenCalled();
+    expect(server.docs.appearance!.appearance?.v).toBe("light");
+    await view.unmount();
+  });
+
+  it("sends a removed source as a removal, and removes one another device removed", async () => {
+    const server = fakeServer();
+    const { ref, sources, Probe } = setup(server, [home, acme]);
+    const view = await render(<Probe list={[home, acme]} />);
+    await act(async () => void (await ref.current!.turnOn(home.url, ["sources"])));
+    await act(() => ref.current!.syncNow());
+    await view.rerender(<Probe list={[home]} />);
+    await act(() => ref.current!.syncNow());
+    expect(server.docs.sources!["acme.example"]?.v).toEqual({ removed: true });
+    expect(server.docs.sources!["acme.example"]!.t).toBeGreaterThan(server.docs.sources!["home:7380"]!.t);
+
+    server.docs.sources!["home:7380"] = { v: { removed: true }, t: Date.now() + 1000, by: "laptop" };
+    await act(() => ref.current!.syncNow());
+    expect(sources.remove).toHaveBeenCalledWith("home:7380");
+    await view.unmount();
+  });
+
+  it("applies a notification choice changed on another device to the source it syncs through", async () => {
+    const server = fakeServer();
+    const { ref, Probe } = setup(server, [home]);
+    const view = await render(<Probe list={[home]} />);
+    await act(async () => void (await ref.current!.turnOn(home.url, ["notifications"])));
+    await act(() => ref.current!.syncNow());
+    server.docs.notifications!.publish = { v: false, t: Date.now() + 1000, by: "laptop" };
+    await act(() => ref.current!.syncNow());
+    expect(server.prefs().publish).toBe(false);
+    await view.unmount();
+  });
+});

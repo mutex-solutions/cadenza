@@ -45,8 +45,9 @@ func TestConnectBySourceCodeOverHTTP(t *testing.T) {
 	}
 }
 
-// Settings sync over HTTP: a client sends its appearance and gets the
-// merged document back; a newer value from another client wins.
+// Settings sync over HTTP: a client sends its appearance, notification
+// choices or sources and gets the merged document back; a newer value from
+// another client wins.
 func TestSettingsSyncOverHTTP(t *testing.T) {
 	w := newWorld(t)
 	var out spec.SyncedSettings
@@ -58,6 +59,19 @@ func TestSettingsSyncOverHTTP(t *testing.T) {
 	w.host.mustCall(t, "GET", "/api/v1/settings-sync/appearance", w.ana, nil, &got)
 	if string(got.Settings["theme"].V) != `"dark"` {
 		t.Fatalf("synced: %+v", got)
+	}
+	// Notification choices and removed sources (tombstones) sync the same way.
+	w.host.mustCall(t, "POST", "/api/v1/settings-sync/notifications", w.ana,
+		spec.SyncedSettings{Settings: map[string]spec.SyncedSetting{"question": {V: []byte(`false`), T: 3, By: "phone"}}}, &out)
+	w.host.mustCall(t, "POST", "/api/v1/settings-sync/sources", w.ana,
+		spec.SyncedSettings{Settings: map[string]spec.SyncedSetting{"acme.example": {V: []byte(`{"removed":true}`), T: 3, By: "phone"}}}, &out)
+	w.host.mustCall(t, "GET", "/api/v1/settings-sync/sources", w.ana, nil, &got)
+	if string(got.Settings["acme.example"].V) != `{"removed":true}` {
+		t.Fatalf("sources: %+v", got)
+	}
+	w.host.mustCall(t, "GET", "/api/v1/settings-sync/notifications", w.ana, nil, &got)
+	if string(got.Settings["question"].V) != `false` {
+		t.Fatalf("notifications: %+v", got)
 	}
 	if code, _ := w.host.call(t, "GET", "/api/v1/settings-sync/tokens", w.ana, nil, nil); code != 400 {
 		t.Fatalf("unknown category: %d", code)
