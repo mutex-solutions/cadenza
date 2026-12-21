@@ -35,10 +35,7 @@ export function DevicesSection({ say }: { say: Say }) {
   const listed = !!devices?.some((d) => d.id === mine);
   const groups = byClientKind(devices ?? []);
   return (
-    <section className="set-section" aria-labelledby="set-devices">
-      <h3 id="set-devices" className="set-lbl">
-        Phones and browsers
-      </h3>
+    <section className="set-section" aria-label="Phones and browsers">
       {error ? <ErrorText error={error} onRetry={load} /> : null}
       {!error && devices === null && <p className="set-hint">Loading…</p>}
       {requests.pending.length > 0 && (
@@ -48,7 +45,7 @@ export function DevicesSection({ say }: { say: Say }) {
           ))}
         </ul>
       )}
-      <h4 className="set-lbl set-sub">Phones</h4>
+      <h3 className="set-lbl">Phones</h3>
       <ul className="set-cells" aria-label="Phones">
         {groups.phone.map((d) => (
           <TrustedRow key={d.id} device={d} mine={d.id === mine} onRemoved={load} say={say} />
@@ -61,7 +58,7 @@ export function DevicesSection({ say }: { say: Say }) {
           </li>
         )}
       </ul>
-      <h4 className="set-lbl set-sub">Browsers</h4>
+      <h3 className="set-lbl">Browsers</h3>
       <ul className="set-cells" aria-label="Browsers">
         {devices !== null && (mine ? !listed : devices.length === 0) && (
           <li className="set-cell">
