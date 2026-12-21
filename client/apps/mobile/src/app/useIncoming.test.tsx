@@ -13,9 +13,19 @@ jest.mock("expo-linking", () => ({
   },
 }));
 
-const mockShare: { has: boolean; intent: object; reset: jest.Mock } = { has: false, intent: {}, reset: jest.fn() };
+const mockShare: { has: boolean; intent: object; reset: jest.Mock; error: string | null } = {
+  has: false,
+  intent: {},
+  reset: jest.fn(),
+  error: null,
+};
 jest.mock("expo-share-intent", () => ({
-  useShareIntent: () => ({ hasShareIntent: mockShare.has, shareIntent: mockShare.intent, resetShareIntent: mockShare.reset }),
+  useShareIntent: () => ({
+    hasShareIntent: mockShare.has,
+    shareIntent: mockShare.intent,
+    resetShareIntent: mockShare.reset,
+    error: mockShare.error,
+  }),
 }));
 
 jest.mock("../native/notifications", () => ({
@@ -23,10 +33,16 @@ jest.mock("../native/notifications", () => ({
   onNotificationTap: () => () => undefined,
 }));
 
-function Probe(props: { ready: boolean; sources?: boolean; onLink: (text: string) => void; onFiles?: (f: unknown) => void }) {
+function Probe(props: {
+  ready: boolean;
+  sources?: boolean;
+  onLink: (text: string) => void;
+  onFiles?: (f: unknown) => void;
+  onShareProblem?: (message: string) => void;
+}) {
   useIncoming(
     { links: props.ready, sources: props.sources ?? props.ready },
-    { onLink: props.onLink, onFiles: props.onFiles ?? jest.fn(), onNotification: jest.fn() },
+    { onLink: props.onLink, onFiles: props.onFiles ?? jest.fn(), onShareProblem: props.onShareProblem ?? jest.fn(), onNotification: jest.fn() },
   );
   return <Text>ready</Text>;
 }
@@ -36,6 +52,7 @@ afterEach(() => {
   mockShare.has = false;
   mockShare.intent = {};
   mockShare.reset = jest.fn();
+  mockShare.error = null;
 });
 
 describe("useIncoming", () => {
@@ -70,5 +87,25 @@ describe("useIncoming", () => {
     await ui.rerender(<Probe ready sources onLink={jest.fn()} onFiles={onFiles} />);
     await waitFor(() => expect(onFiles).toHaveBeenCalledTimes(1));
     expect(mockShare.reset).toHaveBeenCalled();
+  });
+
+  it("says so when a share couldn't be read, instead of dropping it", async () => {
+    mockLinking.url = null;
+    mockShare.error = "Cannot parse share intent value !";
+    const onShareProblem = jest.fn();
+    await render(<Probe ready onLink={jest.fn()} onShareProblem={onShareProblem} />);
+    await waitFor(() => expect(onShareProblem).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't read what was shared/)));
+    expect(mockShare.reset).toHaveBeenCalled();
+  });
+
+  it("says so when what was shared is neither a file nor a link", async () => {
+    mockLinking.url = null;
+    mockShare.has = true;
+    mockShare.intent = { text: "just some words" };
+    const onShareProblem = jest.fn();
+    const onFiles = jest.fn();
+    await render(<Probe ready onLink={jest.fn()} onFiles={onFiles} onShareProblem={onShareProblem} />);
+    await waitFor(() => expect(onShareProblem).toHaveBeenCalledWith("Cadenza takes files and links. Nothing here to add."));
+    expect(onFiles).not.toHaveBeenCalled();
   });
 });

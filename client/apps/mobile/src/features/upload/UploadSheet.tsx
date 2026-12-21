@@ -73,6 +73,11 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   const { sources, toast } = useShell();
   const targets = (sources.list ?? []).filter((s) => sources.conns[s.id]?.signedIn);
   const [to, setTo] = useState<string | undefined>(targets[0]?.id);
+  // Sources can sign in after the sheet is set up (a file shared into a cold app): pick one once there is one.
+  const targetIds = targets.map((s) => s.id).join("\n");
+  useEffect(() => {
+    if (!to || !targetIds.split("\n").includes(to)) setTo(targetIds ? targetIds.split("\n")[0] : undefined);
+  }, [to, targetIds]);
   const [rows, setRows] = useState<Row[]>(() => rowsOf(props.pending));
   // Refs of files already sent, per source: a Done that failed after the files went up does not send them again.
   const sent = useRef(new Map<string, FileRef[]>());

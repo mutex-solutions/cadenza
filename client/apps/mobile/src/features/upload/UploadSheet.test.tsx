@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { useState } from "react";
 import { uploadFiles } from "@cadenza/app-transport";
 import { readFiles } from "../../native/files";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { ShellContext } from "../../app/shell";
 import { UploadSheet, type PendingUpload } from "./UploadSheet";
 import { publishUpload } from "./uploads";
 
@@ -208,6 +210,26 @@ describe("UploadSheet", () => {
     await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
     expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:8080" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:9090" })).toBeTruthy();
+  });
+
+  it("picks a source once one signs in after the sheet opened (a share into a cold app)", async () => {
+    const before = shellWith([{ id: "a", name: "Home", signedIn: false }]).shell;
+    const after = shellWith([{ id: "a", name: "Home", signedIn: true }]).shell;
+    let signIn = () => undefined as void;
+    function Harness() {
+      const [shell, setShell] = useState(before);
+      signIn = () => setShell(after);
+      return (
+        <ShellContext.Provider value={shell}>
+          <UploadSheet pending={PENDING} {...props()} />
+        </ShellContext.Provider>
+      );
+    }
+    await renderInApp(<Harness />, { shell: before });
+    expect(screen.getByText(/Sign in to a source first/)).toBeTruthy();
+    await act(async () => signIn());
+    await waitFor(() => expect(screen.queryByText(/Sign in to a source first/)).toBeNull());
+    expect(screen.getByTestId("upload-done")).not.toBeDisabled();
   });
 
   it("asks to sign in when no source is signed in", async () => {
