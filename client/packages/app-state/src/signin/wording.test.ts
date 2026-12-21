@@ -91,6 +91,7 @@ describe("sign-in page rules", () => {
 
   it("refuses http issuers", () => {
     expect(issuerProblem("http://id.acme.dev")).toBe("The issuer must be an https address");
+    expect(issuerProblem("  ")).toBe("The issuer URL is required");
     expect(issuerProblem("https://id.acme.dev/realms/acme")).toBeUndefined();
   });
 

@@ -89,6 +89,7 @@ export function looksLikeEmail(text: string): boolean {
 
 /** Why an SSO issuer can't be saved, or undefined when it can. */
 export function issuerProblem(issuer: string): string | undefined {
+  if (!issuer.trim()) return "The issuer URL is required";
   return /^https:\/\/[^/\s]+/.test(issuer.trim()) ? undefined : "The issuer must be an https address";
 }
 
