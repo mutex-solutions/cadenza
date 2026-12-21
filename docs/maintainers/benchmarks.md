@@ -94,12 +94,18 @@ the quick tier reports p99 and gates on p50 and p95 (issue #38).
 - its **budget** (`internal/bench/budget`), checked on every run, pull requests
   included: the median p99 over the runs above the budget fails the job;
 - the **nightly full tier** (1,000 calls per action, on main): it downloads the
-  results of the last 7 nightly runs and fails when an action's p99 tonight is
-  above every one of those nights and at least 50% and 2 ms above their median
-  (`cadenza-bench compare -history`). It then opens an issue "Nightly
+  results of the last 7 nightly runs (`cadenza-bench compare -history`). Runners differ up to 2x in speed from
+  night to night, so each night's p99 is first divided by its runner's speed:
+  the median, over all actions, of an action's p50 that night against its
+  median p50. An action fails when its p99 is above every earlier night and
+  at least 50% and 2 ms above their median, **two nights running** (tonight
+  and the latest previous night); one night alone is printed as a 👀 watch
+  line. A stalled runner (a Postgres checkpoint, a noisy neighbour) lifts many
+  actions' p99 for one night and the next is clean, so it never fails; a real
+  regression persists. A slowdown of every action's p50 is not the tail's job:
+  the quick tier gates p50 and p95 on every pull request. On a failure it opens an issue "Nightly
   benchmarks: p99 regression" (or comments on the open one) with the actions
-  and numbers. Each night runs on a different runner, hence the wide margin; a
-  real regression persists and is flagged again the next night.
+  and numbers.
 
 The job also fails when runs are lost: if either side has fewer than five
 results (when main has the benchmark), or when an action could not even be
