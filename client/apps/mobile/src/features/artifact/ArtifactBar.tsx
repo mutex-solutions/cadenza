@@ -2,6 +2,7 @@ import { useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
+import { holdsOnlyQuestions } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -93,7 +94,9 @@ export function ArtifactBar(props: {
               onPress={run(props.onComment)}
             />
           ) : null}
-          <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(() => t && setShare(t.id))} />
+          {holdsOnlyQuestions(props.view?.posts ?? []) ? null : (
+            <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(() => t && setShare(t.id))} />
+          )}
           <SheetItem icon="lock" label="Who can read this" onPress={run(() => t && setAccess(t.id))} />
           <SheetItem
             icon="star"

@@ -120,6 +120,17 @@ describe("full-page library", () => {
     expect(screen.getByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
   });
 
+  it("leaves Share out of the menu of a row that only holds a question", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([libItem("t1", { title: "Retry or quarantine?", template: "decision", posts: 1 })]),
+    });
+    renderWith(<LibraryPage />, services);
+    fireEvent.contextMenu(await screen.findByRole("link", { name: /^Retry or quarantine/ }));
+    expect(await screen.findByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Share" })).toBeNull();
+  });
+
   it("stars a row from its ⋯ menu", async () => {
     const { services, f } = makeServices(routes);
     renderWith(<LibraryPage />, services);

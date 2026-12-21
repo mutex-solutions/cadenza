@@ -13,8 +13,8 @@ func TestPublishHereMakesAPublicLinkOnThisServer(t *testing.T) {
 	f := setup(t)
 	h, err := f.Sharing.PublishHere(ctx, f.ana)
 	must(t, err)
-	if h.Name != sharing.HereName {
-		t.Fatalf("host: %+v", h)
+	if h.Name != "cadenza.test" {
+		t.Fatalf("host %q, want it named after this server's address", h.Name)
 	}
 	c, err := f.Sharing.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID})
 	must(t, err)

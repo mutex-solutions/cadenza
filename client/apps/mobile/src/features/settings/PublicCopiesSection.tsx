@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Linking, View } from "react-native";
-import type { ConnectionStart, ShareHost } from "@cadenza/app-transport/api";
+import { View } from "react-native";
+import type { ShareHost } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { useSyncNewCopies } from "../../native/syncNewCopies";
@@ -13,10 +13,11 @@ import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 import { Switch } from "../../ui/Switch";
+import { ConnectAddress } from "../sharing/ConnectAddress";
+import { ConnectSteps } from "../sharing/ConnectSteps";
+import { HOSTED_WEB_URL, useConnect } from "../sharing/useConnect";
 
 /** Settings → Public copies: the share hosts you publish to (each can be renamed), and connecting another by a code confirmed on it. */
-const HOSTED_WEB_URL = "https://cadenza.mutex.solutions";
-
 export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { title: string; hosted?: boolean; pollMs?: number }) {
   const { client } = useApp();
   const { toast } = useShell();
@@ -25,8 +26,6 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<ShareHost>();
   const [name, setName] = useState("");
-  const [url, setUrl] = useState("");
-  const [conn, setConn] = useState<ConnectionStart>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -54,35 +53,11 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
     }
   }
 
-  async function connect(to: string) {
-    setBusy(true);
-    setError("");
-    try {
-      setConn(await client.call("connection-start", { body: { url: to } }));
-      setAdding(false);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  // Poll the server until the source's owner confirms, refuses or the code expires.
-  useEffect(() => {
-    if (conn?.status !== "pending") return;
-    const t = setTimeout(() => {
-      client.call("connection-status", { params: { id: conn.id } }).then(
-        (next) => {
-          setConn(next);
-          if (next.status === "connected") {
-            toast("Connected. Share now offers it");
-            load();
-          }
-        },
-        (e: unknown) => setError(errorText(e)),
-      );
-    }, pollMs);
-    return () => clearTimeout(t);
-  }, [client, conn, pollMs, load, toast]);
+  const onConnected = useCallback(() => {
+    toast("Connected. Share now offers it");
+    load();
+  }, [toast, load]);
+  const { conn, start, busy: starting, error: connectError, reset } = useConnect(onConnected, pollMs);
   return (
     <View>
       <SectionLabel>{title}</SectionLabel>
@@ -150,13 +125,13 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
             tone="add"
             title="Connect Cadenza Hosted"
             sub="cadenza.mutex.solutions"
-            onPress={() => void connect(HOSTED_WEB_URL)}
+            onPress={() => void start(HOSTED_WEB_URL)}
             testID="connect-hosted"
           />
         ) : null}
         <Cell icon="plus" tone="add" title="Connect another source" onPress={() => setAdding(true)} testID="add-share-host" />
       </CellGroup>
-      {error && !adding && !conn && !renaming ? <Note tone="error">{error}</Note> : null}
+      {(error || connectError) && !adding && !conn && !renaming ? <Note tone="error">{error || connectError}</Note> : null}
       <Sheet visible={!!renaming} title="Rename" onClose={() => setRenaming(undefined)} testID="rename-host-sheet">
         <Field label="Name" value={name} onChangeText={setName} autoCorrect={false} maxLength={80} testID="host-name" />
         {error ? <Note tone="error">{error}</Note> : null}
@@ -176,44 +151,11 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
       </Sheet>
       <Sheet visible={adding} title="Connect a source" onClose={() => setAdding(false)} testID="add-host-sheet">
         <Note>A Public Cadenza server, like your company&apos;s. You&apos;ll confirm a code on it; there&apos;s no key to copy.</Note>
-        <Field
-          label="Address"
-          value={url}
-          onChangeText={setUrl}
-          placeholder="https://cadenza.example.com"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          testID="host-url"
-        />
-        {error ? <Note tone="error">{error}</Note> : null}
-        <Button
-          title="Get a code"
-          kind="primary"
-          busy={busy}
-          disabled={!url.trim()}
-          onPress={() => void connect(url.trim())}
-          testID="host-add"
-        />
+        <ConnectAddress busy={starting} error={connectError} onStart={(to) => void start(to).then((ok) => ok && setAdding(false))} />
       </Sheet>
-      <Sheet visible={!!conn} title="Confirm on the source" onClose={() => setConn(undefined)} testID="connect-sheet">
-        {conn?.status === "pending" ? (
-          <>
-            <Note>
-              Open the source, signed in to the account that should hold your public copies, and confirm code {conn.code}. It works for 10
-              minutes.
-            </Note>
-            <Button
-              title="Open the source to confirm"
-              kind="primary"
-              onPress={() => void Linking.openURL(conn.confirm_url)}
-              testID="connect-open"
-            />
-          </>
-        ) : null}
-        {conn?.status === "connected" ? <Note>Connected. Public copies can now go there.</Note> : null}
-        {conn?.status === "denied" ? <Note tone="error">The source refused the connection.</Note> : null}
-        {conn?.status === "expired" ? <Note tone="error">The code expired before it was confirmed. Try again.</Note> : null}
+      <Sheet visible={!!conn} title="Confirm on the source" onClose={reset} testID="connect-sheet">
+        {conn ? <ConnectSteps conn={conn} /> : null}
+        {conn && connectError ? <Note tone="error">{connectError}</Note> : null}
       </Sheet>
     </View>
   );

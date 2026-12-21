@@ -13,6 +13,7 @@ export function sent(x: Partial<SentCopy> = {}): SentCopy {
     artifact_id: "t_1",
     title: "Plan",
     audience: "public",
+    host_id: "h1",
     host: "Mutex",
     link: "https://mutex.test/p/x",
     version: 1,

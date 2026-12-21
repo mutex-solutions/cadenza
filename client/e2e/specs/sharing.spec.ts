@@ -14,6 +14,7 @@ guideCase("sh-copy", "Public copy", ["artifact", "canvas", "sharing"], async ({ 
   await expect(sync).toBeChecked();
   await sync.click();
   await dialog.getByRole("button", { name: "Remove copy" }).click();
+  await dialog.getByRole("button", { name: "Remove copy" }).click();
   await app.undo();
   await expect(dialog.getByRole("button", { name: "Remove copy" })).toBeVisible();
 });
@@ -23,14 +24,9 @@ guideCase("sh-new", "Make something public", ["artifact", "sharing", "library"],
   await app.moreMenu("Share");
   await app
     .dialog(/^Share/)
-    .getByRole("button", { name: /Publish a copy/ })
+    .getByRole("button", { name: /^Create a public link on / })
     .click();
-  await expect(
-    app
-      .dialog(/^Share/)
-      .getByRole("textbox", { name: /^Link on / })
-      .first(),
-  ).toHaveValue(/\/p\//);
+  await expect(app.dialog(/^Share/).getByRole("textbox", { name: /^Public link on / })).toHaveValue(/\/p\//);
   await app.gotoLibrary();
   await app.pickFilter("Public");
   await expect(app.row(/Refunds by country, Q4/)).toBeVisible();

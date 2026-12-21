@@ -1,0 +1,227 @@
+/** Where a share link can live, named the way people say it: this source, Cadenza Hosted, or another connected source. */
+import type { LibraryItem, PostView, SentCopy, ShareHost } from "@cadenza/app-transport/api";
+import { HOSTED_LINK_HOST, sourceId } from "../sources/sources.ts";
+import { behindLabel, copyStateLabel } from "./wording.ts";
+
+const HOSTED_NAME = "Cadenza Hosted";
+
+/** The source the Share sheet is open on. */
+export interface ShareSource {
+  /** What the app calls it ("Home"). */
+  name: string;
+  url: string;
+  /** local or public, once known. */
+  mode?: string;
+  /** The operator turned Cadenza Hosted off: never offer it. */
+  hostedOff?: boolean;
+}
+
+/** What a copy's card says under its name, and the words its controls need. */
+export interface CopyWords {
+  /** "version 2 · 1 version behind", "version 3 · up to date · kept in sync". */
+  status: string;
+  /** Which copy a control means, after "the copy": "on Cadenza Hosted", "sent to @bao". */
+  where: string;
+  /** The question before it is removed. */
+  removeAsk: string;
+}
+
+/** One row of "Where should the link live?", top to bottom. */
+export type ShareRow =
+  /** The artifact's own address on this source: no copy is made. */
+  | { kind: "private"; title: string; address: string; line: string }
+  /** A place a public link can be made; hostId "" is this source itself, not set up yet. */
+  | { kind: "create"; hostId: string; title: string; name: string; address: string; line: string }
+  /** A public link that exists. */
+  | ({ kind: "link"; copy: SentCopy; title: string; name: string; address: string; line: string } & CopyWords)
+  /** A source to connect by code: Cadenza Hosted, or one whose address you type. lead says why, when nothing is public yet. */
+  | { kind: "connect"; hosted: boolean; lead?: string; title: string; address: string; line: string };
+
+/** The address people see: host and port, no scheme. */
+function addressOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+function sameServer(a: string, b: string): boolean {
+  return sourceId(a) === sourceId(b);
+}
+
+function isHosted(url: string): boolean {
+  return sourceId(url) === HOSTED_LINK_HOST;
+}
+
+/** A server's name for sharing: Cadenza Hosted by its address, whatever it was called before. */
+function serverName(name: string, url: string): string {
+  return isHosted(url) ? HOSTED_NAME : name;
+}
+
+/** A share host's name: this source by its own name, Cadenza Hosted by its address, never "This server". */
+function hostName(h: Pick<ShareHost, "name" | "url">, here: ShareSource): string {
+  if (sameServer(h.url, here.url)) return serverName(here.name, here.url);
+  return serverName(h.name === "This server" || !h.name ? addressOf(h.url) : h.name, h.url);
+}
+
+const ANYONE = "Anyone with the link can read it.";
+
+function place(name: string, address: string): string {
+  return address && address !== name ? `${name} (${address})` : name;
+}
+
+function livePublic(c: SentCopy): boolean {
+  return c.audience === "public" && c.state !== "removed";
+}
+
+/** "version 2 · 1 version behind" or "version 3 · up to date", then "kept in sync" and the agent that sent it. */
+function copyStatus(c: SentCopy): string {
+  const parts = [`version ${c.version}`, behindLabel(c) || "up to date"];
+  if (c.sync === "auto") parts.push("kept in sync");
+  if (c.sent_by) parts.push(`sent by ${c.sent_by}`);
+  return parts.join(" · ");
+}
+
+function linkRow(copy: SentCopy, name: string, address: string): ShareRow {
+  return {
+    kind: "link",
+    copy,
+    title: `Public link on ${name}`,
+    name,
+    address,
+    line: `A copy lives on ${place(name, address)}. ${ANYONE}`,
+    status: copyStatus(copy),
+    where: `on ${name}`,
+    removeAsk: `Remove the copy from ${name}? The link stops working.`,
+  };
+}
+
+/**
+ * The rows of "Where should the link live?": the private link on this source, then each place a public link can
+ * live (the link itself once it exists), then the sources you could connect.
+ */
+export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies: readonly SentCopy[]): ShareRow[] {
+  const hereName = serverName(here.name, here.url);
+  const hereAddress = addressOf(here.url);
+  const rows: ShareRow[] = [
+    {
+      kind: "private",
+      title: `Link on ${hereName}`,
+      address: hereAddress,
+      line: `Only you can open it, signed in to ${hereName}. No copy is made.`,
+    },
+  ];
+  const links = copies.filter(livePublic);
+  const shown = new Set<string>();
+  const add = (hostId: string, name: string, address: string) => {
+    const mine = hostId ? links.filter((c) => c.host_id === hostId) : [];
+    for (const c of mine) {
+      shown.add(c.id);
+      rows.push(linkRow(c, name, address));
+    }
+    if (mine.length === 0) {
+      const line = `A copy goes to ${place(name, address)}. ${ANYONE}`;
+      rows.push({ kind: "create", hostId, title: `Public link on ${name}`, name, address, line });
+    }
+  };
+  const publishing = hosts.filter((h) => h.publishes);
+  // On a Public source, links can live on the source itself: first, before any connected one.
+  const hereHost = publishing.find((h) => sameServer(h.url, here.url));
+  if (here.mode === "public") add(hereHost?.id ?? "", hereName, hereAddress);
+  for (const h of publishing) {
+    if (h === hereHost && here.mode === "public") continue;
+    add(h.id, hostName(h, here), addressOf(h.url));
+  }
+  // Links on a source that no longer takes new ones still show, so they can be copied and removed.
+  for (const c of links) {
+    if (shown.has(c.id)) continue;
+    const h = hosts.find((x) => x.id === c.host_id);
+    const url = h?.url ?? c.link ?? "";
+    rows.push(linkRow(c, hostName({ name: h?.name ?? c.host ?? "", url }, here) || "another source", addressOf(url)));
+  }
+  const none = rows.length === 1;
+  const lead = "Make public links";
+  const offerHosted = !here.hostedOff && !isHosted(here.url) && !hosts.some((h) => isHosted(h.url));
+  if (offerHosted) {
+    rows.push({
+      kind: "connect",
+      hosted: true,
+      lead: none ? lead : undefined,
+      title: `Connect ${HOSTED_NAME}`,
+      address: HOSTED_LINK_HOST,
+      line: none
+        ? `${hereName} is private. A link anyone can open lives on ${HOSTED_NAME}.`
+        : `Public links can live on ${HOSTED_NAME} too.`,
+    });
+  }
+  rows.push({
+    kind: "connect",
+    hosted: false,
+    lead: none && !offerHosted ? lead : undefined,
+    title: none && !offerHosted ? "Connect a source" : "Connect another source",
+    address: "",
+    line:
+      none && !offerHosted
+        ? `${hereName} is private. A link anyone can open lives on a Public source, like your company's.`
+        : "A Public source, like your company's. You confirm a code on it.",
+  });
+  return rows;
+}
+
+/** Whether a new public copy follows new versions: the saved choice, but never for an older version. */
+export function newCopySync(wanted: boolean, version?: number, latest?: number): boolean {
+  return wanted && !(version !== undefined && latest !== undefined && version < latest);
+}
+
+/** Where Send to a person can go: this source, then each connected one. Shown only with more than one. */
+export function sendVia(here: ShareSource, hosts: readonly ShareHost[]): { value: string; label: string }[] {
+  const others = hosts.filter((h) => !sameServer(h.url, here.url));
+  return [{ value: "", label: serverName(here.name, here.url) }, ...others.map((h) => ({ value: h.id, label: hostName(h, here) }))];
+}
+
+/** A copy sent to a person: who, then its state, version and the source it went through. */
+export function personCopy(c: SentCopy, here: ShareSource, hosts: readonly ShareHost[]): CopyWords & { title: string } {
+  const h = hosts.find((x) => x.id === c.host_id);
+  const via = h ? hostName(h, here) : c.host && c.host !== "This server" ? c.host : "";
+  // The row is already titled with the person: a request needs no second "to …".
+  const parts = [c.state === "pending" ? "Sent as a request" : copyStateLabel(c), `version ${c.version}`];
+  if (c.behind > 0) parts.push(behindLabel(c));
+  if (via) parts.push(`via ${via}`);
+  if (c.sent_by) parts.push(`sent by ${c.sent_by}`);
+  const title = c.to || "A person";
+  return { title, status: parts.join(" · "), where: `sent to ${title}`, removeAsk: `Remove the copy sent to ${title}?` };
+}
+
+/** The copies sent to people that still stand. */
+export function personCopies(copies: readonly SentCopy[]): SentCopy[] {
+  return copies.filter((c) => c.audience !== "public" && c.state !== "removed");
+}
+
+function isQuestion(p: Pick<PostView, "attachments">): boolean {
+  return p.attachments?.length === 1 && p.attachments[0]?.template === "decision";
+}
+
+/** An artifact whose every version is a question: there is nothing to share yet, so its menu has no Share. */
+export function holdsOnlyQuestions(posts: readonly Pick<PostView, "attachments">[]): boolean {
+  return posts.length > 0 && posts.every(isQuestion);
+}
+
+/** The same for a library row, which knows only its latest version: one version, and it is a question. */
+export function rowHoldsOnlyAQuestion(item: Pick<LibraryItem, "template" | "posts">): boolean {
+  return item.template === "decision" && item.posts === 1;
+}
+
+/**
+ * What Share freezes for the version on screen: that version, unless it is a question (then the latest work),
+ * and the latest version that isn't a question.
+ */
+export function shareVersions(
+  posts: readonly Pick<PostView, "attachments" | "seq">[],
+  onScreen?: Pick<PostView, "attachments" | "seq">,
+): { version?: number; latest?: number } {
+  const work = posts.filter((p) => !isQuestion(p)).map((p) => p.seq);
+  if (work.length === 0) return {};
+  const latest = Math.max(...work);
+  return { version: onScreen && !isQuestion(onScreen) ? onScreen.seq : undefined, latest };
+}

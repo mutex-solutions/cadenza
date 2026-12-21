@@ -152,14 +152,17 @@ export {
   signinButtons,
 } from "./signin/wording.ts";
 export {
-  behindLabel,
-  copyStateLabel,
-  copyWhere,
-  looksLikeWarning,
-  personLabel,
-  publishRequestLine,
-  sharedLine,
-} from "./sharing/wording.ts";
+  holdsOnlyQuestions,
+  newCopySync,
+  personCopies,
+  personCopy,
+  rowHoldsOnlyAQuestion,
+  sendVia,
+  shareRows,
+  shareVersions,
+} from "./sharing/destinations.ts";
+export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
+export { copyWhere, looksLikeWarning, personLabel, publishRequestLine, sharedLine } from "./sharing/wording.ts";
 export { shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
 export {
   SYNC_OFF,

@@ -1,9 +1,10 @@
 import { useContext } from "react";
-import { isOwn } from "@cadenza/app-state";
+import { isOwn, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { artifactAction, type ArtifactAction } from "../../app/actions.ts";
+import { copyText } from "../../app/clipboard.ts";
 import { navigate, PathBase } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { useStar } from "./useLibrary.ts";
@@ -19,10 +20,7 @@ export function RowMenu({ item }: { item: LibraryItem }) {
   const base = useContext(PathBase);
   const go = (a: ArtifactAction) => navigate(base + artifactAction(item.id, a));
   const copy = () => {
-    void navigator.clipboard?.writeText(item.id).then(
-      () => toaster.show(S.toast.copied),
-      () => toaster.show(item.id),
-    );
+    void copyText(item.id).then((ok) => toaster.show(ok ? S.toast.copied : item.id));
   };
   const archived = item.status === "archived";
   const setArchived = async (on: boolean) => {
@@ -49,9 +47,11 @@ export function RowMenu({ item }: { item: LibraryItem }) {
                 <MenuItem hotkey="*" icon={<Icon name="star" size={15} />} onSelect={run(() => star(item))}>
                   {item.starred ? S.menu.unstar : S.menu.star}
                 </MenuItem>
-                <MenuItem hotkey="s" icon={<Icon name="send" size={15} />} onSelect={run(() => go("share"))}>
-                  {S.menu.share}
-                </MenuItem>
+                {!rowHoldsOnlyAQuestion(item) && (
+                  <MenuItem hotkey="s" icon={<Icon name="send" size={15} />} onSelect={run(() => go("share"))}>
+                    {S.menu.share}
+                  </MenuItem>
+                )}
                 <MenuItem hotkey="w" icon={<Icon name="lock" size={15} />} onSelect={run(() => go("access"))}>
                   {S.menu.whoCanRead}
                 </MenuItem>

@@ -47,6 +47,17 @@ describe("RowMenuSheet", () => {
     expect(screen.queryByRole("menuitem", { name: "Who can read this" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: /Copy id/ })).toBeTruthy();
   });
+  it("offers Share for work, and not for a row that only holds a question", async () => {
+    const a = { ...actions(), share: jest.fn() };
+    const work = libItem("a1", { title: "Checkout", template: "report", posts: 1 });
+    const view = await render(<RowMenuSheet item={work} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
+    await fireEvent.press(screen.getByTestId("row-share"));
+    expect(a.share).toHaveBeenCalledWith(work);
+    const question = libItem("a2", { title: "Retry or quarantine?", template: "decision", posts: 1 });
+    await view.rerender(<RowMenuSheet item={question} actions={a} onClose={() => undefined} />);
+    expect(screen.queryByTestId("row-share")).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
+  });
   it("copies the open command and says so", async () => {
     const a = actions();
     await render(<RowMenuSheet item={libItem("a1")} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
