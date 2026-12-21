@@ -25,6 +25,8 @@ export const STORE_KEYS = {
   settingsSyncStamps: "cadenza.settings-sync.stamps",
   /** The library's Group by. */
   groupBy: "cadenza.library.groupBy",
+  /** Recently viewed: what this phone opened (JSON). */
+  recent: "cadenza.recent",
 } as const;
 
 /** Secure-store keys allow only letters, digits, ".", "-" and "_". */

@@ -3039,6 +3039,20 @@
         "description": "`\u003cteam id\u003e.\u003cbundle id\u003e` of the iOS app that may open this server's links. Serves `/.well-known/apple-app-site-association`."
       },
       {
+        "name": "CADENZA_APP_IOS_URL",
+        "default": "",
+        "mode": "Both",
+        "group": "Phone apps and clients",
+        "description": "Where iPhone readers of a public page get the app: its TestFlight or App Store link. Shown as Get the app beside Open in Cadenza; empty hides it. Must start with `https://`."
+      },
+      {
+        "name": "CADENZA_APP_ANDROID_URL",
+        "default": "https://github.com/mutex-solutions/cadenza/releases/latest",
+        "mode": "Both",
+        "group": "Phone apps and clients",
+        "description": "Where Android readers of a public page get the app: its Google Play link, or the releases page. Must start with `https://`."
+      },
+      {
         "name": "CADENZA_MIN_CLI_VERSION",
         "default": "0.1.0",
         "mode": "Both",

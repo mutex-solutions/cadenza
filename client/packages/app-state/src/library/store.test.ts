@@ -121,4 +121,20 @@ describe("LibraryStore", () => {
     await store.reload();
     expect(queries()).toHaveLength(before + 1);
   });
+  it("clears an opened artifact's new mark at once", async () => {
+    const { store } = setup(() => ({
+      items: [
+        { ...item("a"), unread: true },
+        { ...item("b"), unread: true },
+      ],
+      as_of: 1,
+    }));
+    await store.reload();
+    const before = store.getState();
+    store.markSeen("a");
+    expect(store.getState().items.map((i) => !!i.unread)).toEqual([false, true]);
+    store.markSeen("a");
+    store.markSeen("nope");
+    expect(store.getState()).not.toBe(before);
+  });
 });

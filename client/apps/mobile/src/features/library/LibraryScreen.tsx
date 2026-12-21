@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, LayoutAnimation, RefreshControl, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import type { LibraryFilter, LibraryRow } from "@cadenza/app-state";
+import { linkOpened, rowIsNew, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { LibraryItem, SharedItem } from "@cadenza/app-transport/api";
-import { useLibrary, useShell } from "../../app/shell";
+import { useLibrary, useRecent, useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
@@ -17,6 +17,7 @@ import { emptyMessage } from "./libraryEmpty";
 import { LibraryHeader } from "./LibraryHeader";
 import { NoSources } from "./NoSources";
 import { PullStatus } from "./PullStatus";
+import { RecentSection } from "./RecentSection";
 import { RowHeading } from "./RowHeading";
 import { RowMenuSheet, type RowMenuActions } from "./RowMenuSheet";
 import { SearchBox } from "./SearchBox";
@@ -49,12 +50,21 @@ export interface LibraryScreenProps {
 /** The library: every source merged, with filters, share requests, pull to refresh and a row menu on long-press. */
 export function LibraryScreen(props: LibraryScreenProps) {
   const { colors } = useTheme();
-  const { sources, toast } = useShell();
+  const { sources, toast, recent } = useShell();
   const state = useLibrary();
+  const opened = useRecent();
   const [groupBy, setGroupBy] = useGroupByPref();
   const [sheet, setSheet] = useState<"filter" | "group" | null>(null);
   const [menuItem, setMenuItem] = useState<{ source: string; item: LibraryItem } | null>(null);
   const setFilter = useCallback((f: LibraryFilter) => void sources.library.setFilter(f), [sources.library]);
+  // Any other chip, a removed tag or Clear goes back to the library from Recently viewed.
+  const changeFilter = useCallback(
+    (f: LibraryFilter) => {
+      recent?.show(false);
+      setFilter(f);
+    },
+    [recent, setFilter],
+  );
   const view = useLibraryView(state, groupBy, setFilter);
   const shares = useShareRequests();
   const list = useRef<FlatList<LibraryRow>>(null);
@@ -78,13 +88,31 @@ export function LibraryScreen(props: LibraryScreenProps) {
           selected={sel}
           place={placeOf(view.rows, index)}
           now={view.now}
-          onOpen={(it) => (it.author === "shared" && it.shared_url ? props.onOpenLink(it.shared_url) : props.onOpen(r.sourceId, it.id))}
+          fresh={rowIsNew(r.item, opened.entries)}
+          onOpen={(it) => {
+            if (it.author === "shared" && it.shared_url) {
+              const link = linkOpened(it.shared_url, it.title);
+              if (link) recent?.opened(link);
+              props.onOpenLink(it.shared_url);
+            } else props.onOpen(r.sourceId, it.id);
+          }}
           onMenu={(it) => setMenuItem({ source: r.sourceId, item: it })}
         />
       );
     },
-    [props, state.libs, view.now, view.rows],
+    [props, state.libs, view.now, view.rows, opened.entries, recent],
   );
+  const openRecent = (e: RecentEntry) => {
+    if (e.kind === "artifact" && e.source !== undefined && e.id) props.onOpen(e.source, e.id);
+    else props.onOpenLink(e.url);
+  };
+  const undoable = (text: string, change: () => void) => {
+    if (!recent) return;
+    const before = recent.getState().entries;
+    change();
+    toast(text, () => recent.restore(before));
+  };
+  const showingRecent = opened.showing;
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
   const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
@@ -108,7 +136,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         onScroll={(e) => setOffset(e.nativeEvent.contentOffset.y)}
         scrollEventThrottle={200}
         keyboardShouldPersistTaps="handled"
-        data={view.rows}
+        data={showingRecent ? [] : view.rows}
         keyExtractor={(r) => r.key}
         renderItem={renderRow}
         ListHeaderComponent={
@@ -129,9 +157,23 @@ export function LibraryScreen(props: LibraryScreenProps) {
               shown={view.totals.shown}
               total={view.totals.total}
               names={view.names}
-              onChange={setFilter}
+              onChange={changeFilter}
               onOpenFilter={() => setSheet("filter")}
+              recent={
+                recent ? { count: opened.entries.length, showing: showingRecent, onToggle: () => recent.show(!showingRecent) } : undefined
+              }
             />
+            {showingRecent ? (
+              <RecentSection
+                entries={opened.entries}
+                libs={state.libs}
+                query={view.query}
+                now={view.now}
+                onOpen={openRecent}
+                onRemove={(e) => undoable(S.library.recentRemoved, () => recent?.remove(e.url))}
+                onClear={() => undoable(S.library.recentCleared, () => recent?.clear())}
+              />
+            ) : null}
             {/* An unreachable source says so once: in the empty state, or the quiet line below. */}
             {state.error && !offline.length && empty.tone !== "offline" ? (
               <Text style={[styles.note, { color: colors.danger }]}>{state.error}</Text>
@@ -141,15 +183,15 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 Can&apos;t reach {offline.length === 1 && offline[0] ? offline[0].source.name : "some sources"}. Showing what was saved.
               </Text>
             ) : null}
-            {props.sidebar ? null : <DraftRows now={view.now} />}
-            {shares.requests.length ? (
+            {props.sidebar || showingRecent ? null : <DraftRows now={view.now} />}
+            {shares.requests.length && !showingRecent ? (
               <View style={styles.shareHead} accessible accessibilityRole="header" accessibilityLabel={S.sharing.requests}>
                 <Icon name="users" size={16} color={colors.accent} />
                 <Text style={[styles.shareTitle, { color: colors.text }]}>{S.sharing.requests}</Text>
               </View>
             ) : null}
             {shares.error ? <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text> : null}
-            {shares.requests.map((r, i) => (
+            {(showingRecent ? [] : shares.requests).map((r, i) => (
               <ShareRequestRow
                 key={`${r.sourceId}/${r.item.id}`}
                 item={r.item}
@@ -162,7 +204,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
           </>
         }
         ListEmptyComponent={
-          state.loading ? undefined : (sources.list?.length ?? 0) === 0 ? (
+          state.loading || showingRecent ? undefined : (sources.list?.length ?? 0) === 0 ? (
             <NoSources />
           ) : (
             <EmptyState testID="library-empty" title={empty.title} body={empty.body} tone={empty.tone} />
@@ -194,7 +236,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         visible={sheet === "filter"}
         filter={state.filter}
         libs={state.libs}
-        onChange={setFilter}
+        onChange={changeFilter}
         onClose={() => setSheet(null)}
       />
       <GroupSheet visible={sheet === "group"} value={groupBy} onPick={setGroupBy} onClose={() => setSheet(null)} />

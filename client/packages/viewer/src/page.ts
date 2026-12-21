@@ -1,3 +1,4 @@
+import { RECENT_KEY, linkOpened, parseRecent, rememberOpened, serializeRecent } from "@cadenza/app-state";
 import type { AttachmentView, PostViewer, ViewerOptions } from "./types.ts";
 
 type RenderPost = (container: HTMLElement, attachments: AttachmentView[], opts: ViewerOptions) => PostViewer;
@@ -66,4 +67,20 @@ function takenBack(doc: Document): void {
   p.textContent = "Whoever shared it with you took it back. Nothing of it stays here.";
   main.replaceChildren(h1, p);
   doc.title = "Taken back · Cadenza";
+}
+
+/**
+ * Keeps the copy this page shows in the browser's Recently viewed, which the web app on this server lists. Storage
+ * that is blocked or full keeps nothing.
+ */
+export function rememberPage(doc: Document, url: string, storage: Pick<Storage, "getItem" | "setItem">, now = Date.now()): void {
+  const title = doc.querySelector("main h1")?.textContent?.trim() ?? "";
+  const opened = linkOpened(url, title);
+  if (!opened) return;
+  try {
+    const list = rememberOpened(parseRecent(storage.getItem(RECENT_KEY)), { ...opened, openedAt: now });
+    storage.setItem(RECENT_KEY, serializeRecent(list));
+  } catch {
+    // Nothing kept.
+  }
 }

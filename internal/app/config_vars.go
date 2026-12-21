@@ -189,6 +189,11 @@ var EnvVars = []EnvVar{
 		About: "Comma-separated SHA-256 fingerprints (`AA:BB:…`) of that app's signing certificates."},
 	{Name: "CADENZA_APPLE_APP_ID", Mode: InAnyMode, Group: GroupApps,
 		About: "`<team id>.<bundle id>` of the iOS app that may open this server's links. Serves `/.well-known/apple-app-site-association`."},
+	{Name: "CADENZA_APP_IOS_URL", Mode: InAnyMode, Group: GroupApps,
+		About: "Where iPhone readers of a public page get the app: its TestFlight or App Store link. " +
+			"Shown as Get the app beside Open in Cadenza; empty hides it. Must start with `https://`."},
+	{Name: "CADENZA_APP_ANDROID_URL", Default: DefaultAndroidAppURL, Mode: InAnyMode, Group: GroupApps,
+		About: "Where Android readers of a public page get the app: its Google Play link, or the releases page. Must start with `https://`."},
 	{Name: "CADENZA_MIN_CLI_VERSION", Default: DefaultMinCLIVersion, Mode: InAnyMode, Group: GroupApps,
 		About: "The oldest `cadenza` CLI the server serves. Older ones are refused with the command that updates them."},
 	{Name: "CADENZA_MIN_APP_VERSION", Default: DefaultMinAppVersion, Mode: InAnyMode, Group: GroupApps,

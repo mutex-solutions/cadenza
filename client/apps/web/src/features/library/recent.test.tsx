@@ -1,0 +1,142 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RECENT_KEY, parseRecent, serializeRecent, type RecentEntry } from "@cadenza/app-state";
+import { ToastView } from "@cadenza/ui-web";
+import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { browserRecent } from "../../app/recent.ts";
+import LibraryPage from "./LibraryPage.tsx";
+import { Sidebar } from "./Sidebar.tsx";
+
+const shared = libItem("sh1", {
+  title: "Pricing notes",
+  author: "shared",
+  shared_url: "https://c.example.com/s/abcdefgh",
+  updated_at: 5_000,
+  groups: { machine: "shared", author: "shared" },
+});
+const routes = {
+  "GET /api/v1/library": () =>
+    libPage([libItem("t1", { title: "Checkout redesign", unread: true }), libItem("t2", { title: "Old notes" }), shared]),
+  "GET /api/v1/shared": () => ({ body: { items: [] } }),
+};
+const entry = (url: string, extra: Partial<RecentEntry> = {}): RecentEntry => ({
+  url,
+  kind: "public",
+  title: "Release notes",
+  where: "cadenza.mutex.solutions",
+  openedAt: Date.now() - 3 * 3600_000,
+  ...extra,
+});
+const saved = (...list: RecentEntry[]) => localStorage.setItem(RECENT_KEY, serializeRecent(list));
+const t1 = entry(`${location.origin}/a/t1`, { kind: "artifact", title: "Checkout redesign", where: "Home", source: "", id: "t1" });
+const pub = entry("https://cadenza.mutex.solutions/p/rel");
+
+function page() {
+  const made = makeServices(routes);
+  renderWith(
+    <>
+      <LibraryPage />
+      <ToastView toaster={made.services.toaster} />
+    </>,
+    made.services,
+  );
+  return made;
+}
+
+beforeEach(() => history.replaceState(null, "", "/"));
+
+describe("new marks", () => {
+  it("marks what changed since you opened it, and a copy shared with you you haven't opened here", async () => {
+    saved(entry("https://c.example.com/s/abcdefgh", { kind: "shared", openedAt: 1_000 }));
+    page();
+    const checkout = await screen.findByRole("link", { name: /^Checkout redesign/ });
+    expect(checkout.getAttribute("aria-label")).toMatch(/changed since you opened it$/);
+    expect(checkout.querySelector(".new-dot")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Old notes/ }).querySelector(".new-dot")).toBeNull();
+    expect(screen.getByRole("link", { name: /^Pricing notes/ }).querySelector(".new-dot")).toBeTruthy();
+  });
+  it("keeps a shared copy you open from its row, so its mark goes", async () => {
+    const { services } = page();
+    const row = await screen.findByRole("link", { name: /^Pricing notes/ });
+    row.addEventListener("click", (e) => e.preventDefault());
+    fireEvent.click(row);
+    expect(services.recent.getState().entries[0]).toMatchObject({
+      url: "https://c.example.com/s/abcdefgh",
+      kind: "shared",
+      title: "Pricing notes",
+    });
+    await waitFor(() => expect(screen.getByRole("link", { name: /^Pricing notes/ }).querySelector(".new-dot")).toBeNull());
+  });
+});
+
+describe("Recently viewed", () => {
+  it("has no chip until something was opened", async () => {
+    page();
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    expect(screen.queryByRole("button", { name: /^Recently viewed/ })).toBeNull();
+  });
+
+  it("shows what you opened, newest first, in place of the library, with new marks", async () => {
+    saved(pub, { ...t1, openedAt: Date.now() - 60 * 60_000 });
+    page();
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    fireEvent.click(screen.getByRole("button", { name: "Recently viewed, 2" }));
+    const list = screen.getByRole("region", { name: "Recently viewed" });
+    const rows = within(list).getAllByRole("link");
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual([
+      "Checkout redesign, Artifact · Home, opened 1h ago, changed since you opened it",
+      "Release notes, Public link · cadenza.mutex.solutions, opened 3h ago",
+    ]);
+    expect(rows[0]?.getAttribute("href")).toBe("/a/t1");
+    expect(rows[1]?.getAttribute("href")).toBe(pub.url);
+    expect(screen.queryByRole("link", { name: /^Old notes/ })).toBeNull();
+    fireEvent.click(rows[0]!);
+    expect(location.pathname).toBe("/a/t1");
+  });
+
+  it("searches what you opened, and hides it again", async () => {
+    saved(pub, t1);
+    const { services } = page();
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    act(() => services.recent.show(true));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "release" } });
+    const list = screen.getByRole("region", { name: "Recently viewed" });
+    await waitFor(() => expect(within(list).getAllByRole("link")).toHaveLength(1));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "zzz" } });
+    expect(await within(list).findByText("Nothing you opened matches “zzz”.")).toBeTruthy();
+    act(() => services.recent.show(false));
+    expect(screen.queryByRole("region", { name: "Recently viewed" })).toBeNull();
+  });
+
+  it("removes one or all, each with Undo, and saves it", async () => {
+    saved(pub, t1);
+    page();
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    fireEvent.click(screen.getByRole("button", { name: /^Recently viewed/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Release notes from Recently viewed" }));
+    await waitFor(() => expect(parseRecent(localStorage.getItem(RECENT_KEY)).map((e) => e.url)).toEqual([t1.url]));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getAllByRole("button", { name: /from Recently viewed$/ })).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(screen.getByText("Nothing opened yet.")).toBeTruthy();
+    await waitFor(() => expect(localStorage.getItem(RECENT_KEY)).toBe("[]"));
+  });
+
+  it("shows in the sidebar too, compact", async () => {
+    saved(pub);
+    const { services } = makeServices(routes);
+    renderWith(<Sidebar />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    fireEvent.click(screen.getByRole("button", { name: "Recently viewed, 1" }));
+    expect(screen.getByRole("region", { name: "Recently viewed" }).className).toContain("compact");
+    expect(screen.queryByText("Public link · cadenza.mutex.solutions")).toBeNull();
+  });
+
+  it("reloads when another tab or a public page saves the list", async () => {
+    const store = browserRecent();
+    await vi.waitFor(() => expect(store.getState().entries).toEqual([]));
+    saved(pub);
+    window.dispatchEvent(new StorageEvent("storage", { key: RECENT_KEY }));
+    await vi.waitFor(() => expect(store.getState().entries).toEqual([pub]));
+  });
+});

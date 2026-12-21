@@ -289,4 +289,19 @@ describe("SourcesLibraryStore", () => {
     await first;
     expect(s.getState().libs[0]?.items.map((i) => i.id)).toEqual(["new"]);
   });
+  it("clears an opened artifact's new mark on its source only", async () => {
+    const a = fakeClient([page([libItem("x", { unread: true })])]);
+    const b = fakeClient([page([libItem("x", { unread: true })])]);
+    const s = store([
+      { source: src("a"), client: a.client },
+      { source: src("b"), client: b.client },
+    ]);
+    await s.setFilter(EMPTY_FILTER);
+    let changes = 0;
+    s.subscribe(() => changes++);
+    s.markSeen("a", "x");
+    s.markSeen("a", "x");
+    expect(changes).toBe(1);
+    expect(s.getState().libs.map((l) => l.items[0]?.unread)).toEqual([false, true]);
+  });
 });

@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import type { SourcesLibraryState } from "@cadenza/app-state";
+import type { RecentState, RecentStore, SourcesLibraryState } from "@cadenza/app-state";
 import { AppContext, type AppContextValue } from "../context";
 import type { NavAction } from "../lib/nav";
 import type { SourceStore } from "../lib/sourceStore";
@@ -21,6 +21,8 @@ export interface Shell {
   toast: (text: string, undo?: () => void) => void;
   /** Settings sync for this phone; absent in tests that don't need it. */
   settingsSync?: SettingsSync;
+  /** What this phone opened (Recently viewed); absent in tests that don't need it. */
+  recent?: RecentStore;
 }
 
 export const ShellContext = createContext<Shell | null>(null);
@@ -35,6 +37,15 @@ export function useShell(): Shell {
 export function useLibrary(): SourcesLibraryState {
   const { library } = useShell().sources;
   return useSyncExternalStore(library.subscribe, library.getState);
+}
+
+const NOTHING_OPENED: RecentState = { entries: [], showing: false };
+const noChanges = () => () => undefined;
+
+/** Recently viewed, as it changes. */
+export function useRecent(): RecentState {
+  const recent = useShell().recent;
+  return useSyncExternalStore(recent?.subscribe ?? noChanges, recent?.getState ?? (() => NOTHING_OPENED));
 }
 
 /** SourceScope gives the screens inside it one source's client, sync and files. */

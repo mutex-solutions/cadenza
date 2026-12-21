@@ -20,6 +20,7 @@ import { artifactPath, editPath } from "./paths.ts";
 import { RequestCards } from "./RequestCards.tsx";
 import { useArtifactAccess } from "./useArtifactAccess.ts";
 import { useArtifactView } from "./useArtifactView.ts";
+import { useRememberOpened } from "./useRememberOpened.ts";
 import "./artifact.css";
 
 const MENU_KEY_IDS: Record<string, KeyId> = {
@@ -57,6 +58,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const { view, error, refresh } = useArtifactView(id);
   const listed = useSyncExternalStore(library.subscribe, library.getState).items.find((it) => it.id === id);
   const access = useArtifactAccess(id);
+  useRememberOpened(id, view?.thread.title);
   const show = useCallback((text: string, undo?: () => void) => toaster.show(text, undo), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [pickedRound, setRound] = useState<number | null>(null);
