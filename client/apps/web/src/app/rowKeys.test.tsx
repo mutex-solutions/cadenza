@@ -168,6 +168,17 @@ describe("where focus lands after a jump", () => {
     await waitFor(() => expect(document.activeElement?.id).toBe("row"));
   });
 
+  it("skips what cannot take focus, like the screen being left while the next one loads", async () => {
+    add(`<a id="old" class="section" href="/old">Old</a>`);
+    const old = document.getElementById("old") as HTMLElement;
+    old.focus = () => undefined;
+    land(".section", "#title");
+    await act(async () => undefined);
+    expect(document.activeElement).toBe(document.body);
+    add(`<a id="new" class="section" href="/new">New</a>`);
+    await waitFor(() => expect(document.activeElement?.id).toBe("new"));
+  });
+
   it("stops as soon as the reader presses a key", async () => {
     add(`<h1 id="title" tabindex="-1">Title</h1>`);
     land("#row", "#title");

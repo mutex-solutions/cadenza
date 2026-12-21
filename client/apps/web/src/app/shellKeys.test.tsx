@@ -110,6 +110,8 @@ describe("g then a letter goes there, with focus on what the next key is for", (
     await app();
     press("g", "a");
     await waitFor(() => expect(location.pathname).toBe("/admin"));
+    await waitFor(() => expect(focused().matches("nav[data-keylist] a[aria-current='page']")).toBe(true));
+    expect(focused().getAttribute("href")).toMatch(/^\/admin\//);
   });
 
   it("ga tells a member that Admin is not for them", async () => {

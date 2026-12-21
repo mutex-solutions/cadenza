@@ -28,12 +28,15 @@ export function land(...selectors: string[]): void {
   };
   const attempt = () => {
     const at = document.activeElement;
-    if (got && !got.isConnected) [got, rank] = [null, selectors.length];
     if (at && at !== document.body && at !== from && at !== got) return stop();
+    if (got && (!got.isConnected || at !== got)) [got, rank] = [null, selectors.length];
     for (let i = 0; i < rank; i++) {
-      const el = document.querySelector<HTMLElement>(selectors[i] as string);
+      // The screen being left can still be in the page, hidden, while the next one loads: focus doesn't take there.
+      const el = [...document.querySelectorAll<HTMLElement>(selectors[i] as string)].find((e) => {
+        e.focus();
+        return document.activeElement === e;
+      });
       if (!el) continue;
-      el.focus();
       [got, rank] = [el, i];
       break;
     }
