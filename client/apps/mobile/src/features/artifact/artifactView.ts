@@ -18,7 +18,7 @@ export function roundTabs(posts: readonly TabPost[], questions: readonly Questio
 }
 
 /** The work version a post is, or for a decision the work version before it (0 when none). */
-export function versionNumber(posts: readonly TabPost[], id: string | undefined): number {
+function versionNumber(posts: readonly TabPost[], id: string | undefined): number {
   let n = 0;
   for (const t of versionTabs(posts)) {
     if (t.n) n = t.n;
@@ -28,13 +28,7 @@ export function versionNumber(posts: readonly TabPost[], id: string | undefined)
 }
 
 /** The line under the title: "Canvas · version 3 · 4m ago", "version 2 of 2 · 4m ago". */
-export function metaLine(
-  t: ThreadSummary,
-  posts: readonly TabPost[],
-  shownId: string | undefined,
-  ago: string,
-  row?: RowItem,
-): string {
+export function metaLine(t: ThreadSummary, posts: readonly TabPost[], shownId: string | undefined, ago: string, row?: RowItem): string {
   const when = ago === "now" ? "just now" : `${ago} ago`;
   // Decisions are not versions of the work: count only the work.
   const n = Math.max(1, versionNumber(posts, undefined));

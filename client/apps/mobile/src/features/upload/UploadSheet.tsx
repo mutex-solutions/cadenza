@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { sourceHint, uploadProblem } from "@cadenza/app-state";
+import { uploadProblem } from "@cadenza/app-state";
 import { uploadFiles, type UploadItem } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -16,6 +16,7 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
+import { SourcePicker } from "../sources/SourcePicker";
 import {
   fileLine,
   publishUpload,
@@ -217,23 +218,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
           <Note>These files become one upload, so they stay together.</Note>
         </>
       ) : null}
-      {targets.length > 1 ? (
-        <>
-          <SectionLabel inSheet>To</SectionLabel>
-          <CellGroup>
-            {targets.map((s) => (
-              <SheetItem
-                key={s.id}
-                kind="radio"
-                label={s.name}
-                hint={sourceHint(targets, s)}
-                checked={to === s.id}
-                onPress={() => setTo(s.id)}
-              />
-            ))}
-          </CellGroup>
-        </>
-      ) : null}
+      <SourcePicker label="To" sources={targets} value={to} onChange={setTo} />
       {ok.length ? (
         <>
           <SectionLabel inSheet>{`Who can read ${n > 1 ? "them" : "it"}`}</SectionLabel>

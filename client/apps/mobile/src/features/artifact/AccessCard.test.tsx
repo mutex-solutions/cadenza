@@ -13,7 +13,13 @@ function setup(opts: { fail?: boolean; withSession?: boolean; machine?: string }
   });
   const shell = fakeShell();
   const onDone = jest.fn();
-  const ui = <AccessCard req={anAccessRequest()} session={opts.withSession === false ? undefined : aSession(opts.machine ? { machine: opts.machine } : {})} onDone={onDone} />;
+  const ui = (
+    <AccessCard
+      req={anAccessRequest()}
+      session={opts.withSession === false ? undefined : aSession(opts.machine ? { machine: opts.machine } : {})}
+      onDone={onDone}
+    />
+  );
   return { client, shell, onDone, ui };
 }
 

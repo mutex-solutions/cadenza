@@ -91,6 +91,14 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
 
 const styles = StyleSheet.create({
   hint: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
-  removed: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 12 },
+  removed: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
   removedText: { flex: 1, fontFamily: MONO, fontSize: 13.5, lineHeight: 19 },
 });

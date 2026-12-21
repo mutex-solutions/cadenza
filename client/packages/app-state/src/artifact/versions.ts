@@ -3,7 +3,7 @@ import type { PostView, QuestionView } from "@cadenza/app-transport/api";
 
 type VersionPost = Pick<PostView, "id"> & Partial<Pick<PostView, "title" | "attachments">>;
 
-export interface VersionTab {
+interface VersionTab {
   id: string;
   label: string;
   /** The work version's number; a decision has none. */
@@ -13,7 +13,7 @@ export interface VersionTab {
 const SHORT = 22;
 
 /** Whether a post is a standalone decision (one decision attachment) rather than a version of the work. */
-export function isDecisionPost(p: VersionPost): boolean {
+function isDecisionPost(p: VersionPost): boolean {
   return p.attachments?.length === 1 && p.attachments[0]?.template === "decision";
 }
 
@@ -23,7 +23,10 @@ function short(text: string): string {
 }
 
 /** One tab per post, in order: "Version 2", or "? Purple sign" for an open decision and "✓ Purple sign" once answered. */
-export function versionTabs(posts: readonly VersionPost[], questions: readonly Pick<QuestionView, "post_id" | "status">[] = []): VersionTab[] {
+export function versionTabs(
+  posts: readonly VersionPost[],
+  questions: readonly Pick<QuestionView, "post_id" | "status">[] = [],
+): VersionTab[] {
   let n = 0;
   return posts.map((p) => {
     if (!isDecisionPost(p)) return { id: p.id, label: `Version ${++n}`, n };

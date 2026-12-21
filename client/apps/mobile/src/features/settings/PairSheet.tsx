@@ -1,18 +1,16 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { CLI_INSTALL, codeComplete, loginCommands, normalizeCode, sourceHint } from "@cadenza/app-state";
+import { CLI_INSTALL, codeComplete, loginCommands, normalizeCode } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
-import { CellGroup } from "../../ui/CellGroup";
-import { SectionLabel } from "../../ui/SectionLabel";
-import { SheetItem } from "../../ui/SheetItem";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 import { Text } from "../../ui/Text";
+import { SourcePicker } from "../sources/SourcePicker";
 
 /** Pair a CLI: the install line and `cadenza login` with this source's address, then the code it shows. */
 export function PairSheet(props: { visible: boolean; onClose: () => void; onPaired?: () => void; chooseSource?: boolean }) {
@@ -68,23 +66,7 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
         </Text>
         <Button title="Copy" onPress={() => copy(login)} testID="pair-copy-login" />
       </View>
-      {targets.length > 1 ? (
-        <>
-          <SectionLabel inSheet>Pair with</SectionLabel>
-          <CellGroup>
-            {targets.map((s) => (
-              <SheetItem
-                key={s.id}
-                kind="radio"
-                label={s.name}
-                hint={sourceHint(targets, s)}
-                checked={to === s.id}
-                onPress={() => setTo(s.id)}
-              />
-            ))}
-          </CellGroup>
-        </>
-      ) : null}
+      <SourcePicker label="Pair with" sources={targets} value={to} onChange={setTo} />
       <Field
         label="Code"
         value={code}

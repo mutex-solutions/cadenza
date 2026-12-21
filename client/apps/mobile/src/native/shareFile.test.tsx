@@ -26,8 +26,14 @@ jest.mock("expo-sharing", () => ({ shareAsync: jest.fn(async () => undefined) })
 describe("shareFileFromUrl", () => {
   it("downloads the file and shares its local copy, not the link", async () => {
     await shareFileFromUrl("https://cz.test/dl/x", "plan.cadenza");
-    expect(File.downloadFileAsync).toHaveBeenCalledWith("https://cz.test/dl/x", expect.objectContaining({ uri: "file:///cache/plan.cadenza" }));
-    expect(Sharing.shareAsync).toHaveBeenCalledWith("file:///cache/plan.cadenza", expect.objectContaining({ mimeType: "application/octet-stream" }));
+    expect(File.downloadFileAsync).toHaveBeenCalledWith(
+      "https://cz.test/dl/x",
+      expect.objectContaining({ uri: "file:///cache/plan.cadenza" }),
+    );
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(
+      "file:///cache/plan.cadenza",
+      expect.objectContaining({ mimeType: "application/octet-stream" }),
+    );
   });
 
   it("replaces an earlier export of the same name", async () => {

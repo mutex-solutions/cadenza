@@ -2,7 +2,8 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Switch } from "react-native";
 import { secureStore } from "./secureStore";
-import { syncNewCopiesKey, useSyncNewCopies } from "./syncNewCopies";
+import { syncNewCopiesKey } from "../lib/storeKeys";
+import { useSyncNewCopies } from "./syncNewCopies";
 
 jest.mock("./secureStore", () => {
   const data: Record<string, string> = {};

@@ -34,7 +34,11 @@ export function AnsweredCard(props: { card: Answered; agent: string; onDone: () 
   }
 
   return (
-    <View testID="answered-card" accessibilityLabel="Your answer" style={[styles.card, { backgroundColor: colors.sheet2, borderLeftColor: colors.good }]}>
+    <View
+      testID="answered-card"
+      accessibilityLabel="Your answer"
+      style={[styles.card, { backgroundColor: colors.sheet2, borderLeftColor: colors.good }]}
+    >
       {asked ? (
         <Text numberOfLines={2} style={[styles.asked, { color: colors.muted }]}>
           {asked}

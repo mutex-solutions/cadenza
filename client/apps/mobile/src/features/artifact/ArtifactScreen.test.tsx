@@ -5,7 +5,18 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import { RecentStore } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
-import { aQuestion, aReply, aSession, aThread, aView, anAccessRequest, fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
+import {
+  aQuestion,
+  aReply,
+  aSession,
+  aThread,
+  aView,
+  anAccessRequest,
+  fakeClient,
+  fakeShell,
+  fakeSync,
+  renderInApp,
+} from "../../test/artifact";
 import { ArtifactScreen } from "./ArtifactScreen";
 import { screenReaderProblems } from "../../test/a11y";
 

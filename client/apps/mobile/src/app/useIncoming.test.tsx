@@ -42,7 +42,12 @@ function Probe(props: {
 }) {
   useIncoming(
     { links: props.ready, sources: props.sources ?? props.ready },
-    { onLink: props.onLink, onFiles: props.onFiles ?? jest.fn(), onShareProblem: props.onShareProblem ?? jest.fn(), onNotification: jest.fn() },
+    {
+      onLink: props.onLink,
+      onFiles: props.onFiles ?? jest.fn(),
+      onShareProblem: props.onShareProblem ?? jest.fn(),
+      onNotification: jest.fn(),
+    },
   );
   return <Text>ready</Text>;
 }

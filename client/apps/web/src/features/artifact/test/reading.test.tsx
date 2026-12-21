@@ -90,7 +90,11 @@ describe("reading an artifact", () => {
     };
     openArtifact({ ...v, posts: [p1, decision, { ...p1, id: "p_3", seq: 3, title: "Third", attachments: [] }] });
     const tabs = await screen.findByRole("tablist", { name: "Versions" });
-    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Version 1", "? Purple sign?", "Version 2"]);
+    expect(
+      within(tabs)
+        .getAllByRole("tab")
+        .map((t) => t.textContent),
+    ).toEqual(["Version 1", "? Purple sign?", "Version 2"]);
   });
 
   it("keeps the chosen round's tab in view when many rounds scroll sideways", async () => {

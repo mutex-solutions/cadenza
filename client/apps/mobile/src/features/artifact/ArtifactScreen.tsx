@@ -153,7 +153,8 @@ export function ArtifactScreen(props: {
                   onPress={p ? () => setRound(p.id) : undefined}
                   style={[styles.note, { color: colors.text2 }]}
                 >
-                  {q.review ? "A review" : "A question"} waits on {p ? (tabs.find((x) => x.value === p.id)?.label ?? "another version") : "another version"}
+                  {q.review ? "A review" : "A question"} waits on{" "}
+                  {p ? (tabs.find((x) => x.value === p.id)?.label ?? "another version") : "another version"}
                   {p ? " · Show it" : ""}
                 </Text>
               );
