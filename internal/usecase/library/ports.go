@@ -92,9 +92,9 @@ type Repo interface {
 	ArtifactUpdatesPage(ctx context.Context, owner kernel.OwnerID, sessionID string, offset, limit int) ([]UpdateRow, error)
 
 	// FileThreads lists the threads a stored file belongs to (with what the
-	// permission check needs of each), at most 100: a file in more threads is
-	// checked against 100 of them, so the check may deny, never over-allow.
-	FileThreads(ctx context.Context, owner kernel.OwnerID, sha256 string) ([]Thread, error)
+	// permission check needs of each), by id: at most limit of them after the
+	// thread id after ("" for the first page).
+	FileThreads(ctx context.Context, owner kernel.OwnerID, sha256, after string, limit int) ([]Thread, error)
 
 	GetCursor(ctx context.Context, sessionID string) (int64, error) // 0 when unset
 	SetCursor(ctx context.Context, sessionID string, seq int64) error

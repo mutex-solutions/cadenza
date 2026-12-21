@@ -49,7 +49,7 @@ func testOwnerArtifacts(t *testing.T, s Store) {
 			t.Fatalf("%s: %+v", name, th)
 		}
 	}
-	files, err := r.FileThreads(ctx, owner, "")
+	files, err := r.FileThreads(ctx, owner, "", "", 100)
 	must(t, err)
 	if len(files) != 0 {
 		t.Fatalf("no files: %+v", files)
@@ -123,7 +123,7 @@ func testDeletedArtifacts(t *testing.T, s Store) {
 	wantNotFound(t, err)
 	_, err = r.GetThreadRow(ctx, owner, c.ID)
 	wantNotFound(t, err)
-	if threads, _ := r.FileThreads(ctx, owner, sha); len(threads) != 0 {
+	if threads, _ := r.FileThreads(ctx, owner, sha, "", 100); len(threads) != 0 {
 		t.Fatalf("its files belong to no artifact an agent can read: %+v", threads)
 	}
 	list, _ := r.ListThreadsPage(ctx, owner, 0, 10)

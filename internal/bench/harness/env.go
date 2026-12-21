@@ -170,8 +170,34 @@ func buildPostgres(ctx context.Context, eng Engine, shape dataset.Shape) (datase
 	if err != nil {
 		return dataset.Manifest{}, err
 	}
-	defer st.Close()
-	return dataset.Build(ctx, st, shape)
+	m, err := dataset.Build(ctx, st, shape)
+	st.Close()
+	if err != nil {
+		return m, err
+	}
+	db, err = sql.Open("pgx", eng.PostgresURL)
+	if err != nil {
+		return m, err
+	}
+	defer db.Close()
+	return m, settlePostgres(ctx, db)
+}
+
+// settlePostgres finishes the bulk load's upkeep before anything is timed:
+// it vacuums and analyzes every table and writes the dirty pages out, so
+// autovacuum and the checkpoint of the build do not share the disk with the
+// measurements (the SQLite copy arrives checkpointed already).
+func settlePostgres(ctx context.Context, db execer) error {
+	for _, q := range []string{"VACUUM (ANALYZE)", "CHECKPOINT"} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			return fmt.Errorf("settle postgres after the build (%s): %w", q, err)
+		}
+	}
+	return nil
+}
+
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
 func destructiveWarning(name string) string {

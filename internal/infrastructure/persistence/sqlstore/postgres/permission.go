@@ -470,9 +470,9 @@ func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machi
 	return out, nil
 }
 
-// FileThreads is part of the library's store: the threads a file belongs to.
-func (r *repo) FileThreads(ctx context.Context, owner kernel.OwnerID, sha256 string) ([]library.Thread, error) {
-	xs, err := r.q.ThreadsWithFile(ctx, db.ThreadsWithFileParams{OwnerID: string(owner), Sha256: sha256})
+// FileThreads is part of the library's store: a page of the threads a file belongs to.
+func (r *repo) FileThreads(ctx context.Context, owner kernel.OwnerID, sha256, after string, limit int) ([]library.Thread, error) {
+	xs, err := r.q.ThreadsWithFile(ctx, db.ThreadsWithFileParams{OwnerID: string(owner), Sha256: sha256, After: after, RowLimit: int64(limit)})
 	if err != nil {
 		return nil, wrap(err, "find a file's threads")
 	}

@@ -193,7 +193,7 @@ func testMutes(t *testing.T, s Store) {
 }
 
 // Posts and replies record their files, previews included; FileThreads
-// finds the threads, with who made them.
+// finds the threads, with who made them, a page at a time.
 func testArtifactFiles(t *testing.T, s Store) {
 	r := s.Library()
 	mID, sID := seed(t, s)
@@ -208,7 +208,7 @@ func testArtifactFiles(t *testing.T, s Store) {
 	must(t, r.CreateReply(ctx, &library.Reply{ID: "r_1", Owner: owner, ThreadID: th.ID, SessionID: sID, Kind: librarydomain.ReplyNote,
 		Files: []media.FileRef{{SHA256: shaC, PreviewSHA256: shaA, Size: 1, Type: media.TypeWebP, Name: "c.webp"}}, CreatedAt: t0}))
 	for _, h := range []string{shaA, shaB, shaC} {
-		ts, err := r.FileThreads(ctx, owner, h)
+		ts, err := r.FileThreads(ctx, owner, h, "", 100)
 		must(t, err)
 		if len(ts) != 1 || ts[0].ID != th.ID || ts[0].MachineID != mID || ts[0].SessionID != sID || ts[0].Author != permissiondomain.AuthorAgent {
 			t.Fatalf("%s: %+v", h[:4], ts)
@@ -218,16 +218,35 @@ func testArtifactFiles(t *testing.T, s Store) {
 	must(t, r.CreateThread(ctx, th2))
 	must(t, r.CreatePost(ctx, &library.Post{ID: "p_2", Owner: owner, ThreadID: th2.ID, Seq: 1, Title: "t", SessionID: sID,
 		RetryID: "r2", CreatedAt: t0, Files: []string{shaA}}))
-	ts, err := r.FileThreads(ctx, owner, shaA)
+	ts, err := r.FileThreads(ctx, owner, shaA, "", 100)
 	must(t, err)
 	if len(ts) != 2 || ts[0].ID > ts[1].ID {
 		t.Fatalf("a file's threads come in a fixed order (by id): %+v", ts)
 	}
-	if ts, _ := r.FileThreads(ctx, "o_2", shaA); len(ts) != 0 {
+	fileThreadPages(t, r, shaA, ts)
+	if ts, _ := r.FileThreads(ctx, "o_2", shaA, "", 100); len(ts) != 0 {
 		t.Fatal("files are per owner")
 	}
-	if ts, _ := r.FileThreads(ctx, owner, sha('d')); len(ts) != 0 {
+	if ts, _ := r.FileThreads(ctx, owner, sha('d'), "", 100); len(ts) != 0 {
 		t.Fatal("an unknown file belongs to no thread")
+	}
+}
+
+// fileThreadPages reads a file's threads one at a time: each page starts
+// after the last thread id of the one before.
+func fileThreadPages(t *testing.T, r library.Store, sha string, want []library.Thread) {
+	t.Helper()
+	after := ""
+	for _, w := range want {
+		page, err := r.FileThreads(ctx, owner, sha, after, 1)
+		must(t, err)
+		if len(page) != 1 || page[0].ID != w.ID {
+			t.Fatalf("page after %q: %+v, want %s", after, page, w.ID)
+		}
+		after = page[0].ID
+	}
+	if last, _ := r.FileThreads(ctx, owner, sha, after, 1); len(last) != 0 {
+		t.Fatalf("nothing after the last thread: %+v", last)
 	}
 }
 
