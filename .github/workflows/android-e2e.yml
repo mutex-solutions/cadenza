@@ -84,10 +84,12 @@ jobs:
           key: android-${{ env.SYSTEM_IMAGE }}
 
       # The emulator APK is intentionally debug-signed; it is only installed
-      # on the test emulator, never published.
+      # on the test emulator, never published. It runs only the bundle it
+      # was built with: no over-the-air update.
       - name: Build the APK for the emulator (x86_64)
         env:
           CADENZA_ALLOW_DEBUG_SIGNING: "1"
+          CADENZA_UPDATES: "off"
         run: |
           cd client && pnpm install --frozen-lockfile
           cd apps/mobile && CI=1 npx expo prebuild --platform android --no-install

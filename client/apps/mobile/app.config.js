@@ -7,6 +7,8 @@
 // and, for the official Android builds, the Firebase client file that lets the app
 // get a push token (CI writes it from the ANDROID_GOOGLE_SERVICES_JSON secret):
 //   CADENZA_GOOGLE_SERVICES_FILE  path to google-services.json; unset builds have no push
+// and, for builds that must never fetch an over-the-air update (the e2e test):
+//   CADENZA_UPDATES=off           turns expo-updates off; the app runs only its built-in bundle
 // Local builds keep the values in app.json.
 
 const DEFAULT_LINK_HOST = "cadenza.mutex.solutions";
@@ -55,8 +57,18 @@ function withGoogleServices(config, env, exists = require("node:fs").existsSync)
   return { ...config, android: { ...config.android, googleServicesFile: file } };
 }
 
-module.exports = ({ config }) => withGoogleServices(withLinks(withVersion(config, process.env), process.env), process.env);
+/** withUpdates turns over-the-air updates off when CADENZA_UPDATES=off. */
+function withUpdates(config, env) {
+  const v = env.CADENZA_UPDATES;
+  if (v === undefined || v === "" || v === "on") return config;
+  if (v !== "off") throw new Error(`CADENZA_UPDATES must be "on" or "off", got "${v}"`);
+  return { ...config, updates: { ...config.updates, enabled: false } };
+}
+
+module.exports = ({ config }) =>
+  withUpdates(withGoogleServices(withLinks(withVersion(config, process.env), process.env), process.env), process.env);
 module.exports.withVersion = withVersion;
 module.exports.withLinks = withLinks;
 module.exports.withGoogleServices = withGoogleServices;
+module.exports.withUpdates = withUpdates;
 module.exports.LINK_PATHS = LINK_PATHS;

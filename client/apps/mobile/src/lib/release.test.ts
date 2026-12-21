@@ -119,3 +119,22 @@ describe("app.config google services", () => {
     expect(() => appConfig.withGoogleServices({}, { CADENZA_GOOGLE_SERVICES_FILE: "/nope.json" }, () => false)).toThrow(/missing file/);
   });
 });
+
+describe("app.config over-the-air updates", () => {
+  const base = { updates: { enabled: true, url: "https://updates.mutex.solutions/manifest" } };
+  it("keeps updates on by default", () => {
+    expect(appConfig.withUpdates(base, {})).toBe(base);
+    expect(appConfig.withUpdates(base, { CADENZA_UPDATES: "on" })).toBe(base);
+  });
+
+  it("turns them off for builds that must run only their own bundle", () => {
+    expect(appConfig.withUpdates(base, { CADENZA_UPDATES: "off" }).updates).toEqual({
+      enabled: false,
+      url: "https://updates.mutex.solutions/manifest",
+    });
+  });
+
+  it("refuses a value it does not know", () => {
+    expect(() => appConfig.withUpdates(base, { CADENZA_UPDATES: "false" })).toThrow(/on" or "off/);
+  });
+});
