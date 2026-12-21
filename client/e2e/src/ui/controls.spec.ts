@@ -18,6 +18,10 @@ test("library headings and access rules stay on one line", async ({ page, world 
     expect(heights.length).toBeGreaterThan(0);
     expect.soft(Math.max(...heights)).toBeLessThan(2);
   }
+  const heading = page.locator(".mach .fold").filter({ hasText: "macbook" });
+  await expect(heading).toHaveCount(1);
+  const clipped = await heading.locator("span").evaluateAll((labels) => labels.filter((el) => el.scrollWidth > el.clientWidth).length);
+  expect(clipped).toBe(0);
   await page.goto(`${url}/a/${ids.u5}`);
   const rule = page.locator(".cz-access-line span");
   await rule.waitFor();

@@ -227,6 +227,18 @@
   border: 0;
   cursor: pointer;
 }
+@media (max-width: 30rem) {
+  .mach .fold::before {
+    content: none;
+  }
+  .mach .fold {
+    gap: 0.25rem;
+  }
+  .mach .fold-title {
+    flex-shrink: 0;
+    max-width: 50%;
+  }
+}
 .mach .fold[aria-expanded="false"] {
   color: var(--muted);
 }
