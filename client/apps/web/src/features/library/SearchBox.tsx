@@ -1,14 +1,24 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 import { useKeys } from "../../app/keys.tsx";
 import { useServices } from "../../app/services.tsx";
 
 /** The library search: filters as you type, on the server. Esc clears it, then leaves it. */
-export function SearchBox({ q }: { q: string }) {
+export function SearchBox({ q, loading }: { q: string; loading: boolean }) {
   const { library } = useServices();
   const input = useRef<HTMLInputElement>(null);
-  const set = (v: string) => library.setFilters((f) => ({ ...f, q: v }));
+  const pending = useRef(false);
+  const set = (v: string) => {
+    pending.current = false;
+    library.setFilters((f) => ({ ...f, q: v }));
+  };
+  const focusFirst = () => input.current?.closest(".lib-main, .sidebar")?.querySelector<HTMLElement>("[data-row]")?.focus();
+  useEffect(() => {
+    if (loading || !pending.current) return;
+    pending.current = false;
+    focusFirst();
+  }, [loading]);
 
   useKeys({
     search: () => {
@@ -34,6 +44,15 @@ export function SearchBox({ q }: { q: string }) {
         autoComplete="off"
         spellCheck={false}
         enterKeyHint="go"
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowDown" || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          if (loading) pending.current = true;
+          else focusFirst();
+        }}
+        onBlur={() => {
+          pending.current = false;
+        }}
         onChange={(e) => set(e.target.value)}
       />
       {q ? (

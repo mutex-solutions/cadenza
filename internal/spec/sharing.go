@@ -90,6 +90,7 @@ const (
 
 // ShareHost is a server you publish copies to, as Settings → Sources shows it.
 type ShareHost struct {
+	Here bool   `json:"here,omitempty"`
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	URL  string `json:"url"`

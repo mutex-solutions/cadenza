@@ -6,11 +6,11 @@ import (
 )
 
 // hostView is a host as the apps show it, with the copies sent there.
-func hostView(h *sharingdomain.Host, copies []SentCopy) ShareHost {
+func (s *Service) hostView(h *sharingdomain.Host, copies []SentCopy) ShareHost {
 	if copies == nil {
 		copies = []SentCopy{}
 	}
-	return ShareHost{ID: h.ID, Name: h.Name, URL: h.URL, AgentsMayPublish: h.AgentsMayPublish, Publishes: h.Publishes,
+	return ShareHost{Here: s.isHere(h.URL), ID: h.ID, Name: h.Name, URL: h.URL, AgentsMayPublish: h.AgentsMayPublish, Publishes: h.Publishes,
 		Copies: copies, CreatedAt: kernel.Millis(h.CreatedAt)}
 }
 

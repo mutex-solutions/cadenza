@@ -8,6 +8,15 @@ const here = { name: "Home", url: "http://c.test" };
 const route = { "POST /api/v1/artifacts/t_1/send": () => ({ body: sent({ audience: "person" }) }) };
 
 describe("SendSection", () => {
+  it.each(["hello world", "a@", "@bad!"])("shows a local error for %s without sending", (value) => {
+    const { services, f } = makeServices(route);
+    renderWith(<SendSection id="t_1" here={here} hosts={[]} copies={[]} onDone={vi.fn()} />, services);
+    fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(f.of("POST", "/api/v1/artifacts/t_1/send")).toHaveLength(0);
+    expect(screen.getByRole("alert").textContent).toMatch(/@handle/);
+  });
+
   it("sends to a handle from this source, with no Via when there is one place", async () => {
     const { services, f } = makeServices(route);
     const done = vi.fn();

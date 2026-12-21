@@ -68,6 +68,13 @@ export default function SettingsPage({ params }: RouteProps) {
     if (top) window.scrollTo?.(0, 0);
   }, [top]);
 
+  if (key && !picked && show)
+    return (
+      <div className="lib-msg">
+        <p>{S.app.notFound(`/settings/${params["*"]}`)}</p>
+        <Link to="/">{S.app.goLibrary}</Link>
+      </div>
+    );
   const body = (k: SectionKey) => {
     switch (k) {
       case "appearance":
@@ -99,7 +106,7 @@ export default function SettingsPage({ params }: RouteProps) {
           </>
         );
       case "sharing":
-        return <SourcesSection hosted={!version?.hosted_off} />;
+        return <SourcesSection publicMode={mode === "public"} hosted={!version?.hosted_off} />;
       case "people":
         return <PeopleSection />;
       case "notifications":

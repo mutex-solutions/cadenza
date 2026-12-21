@@ -30,7 +30,8 @@ describe("buildHostHtml", () => {
   });
 
   it("fetches a canvas's own images (cadenza-file:<sha256>) through the bridge, like attachments", () => {
-    expect(html).toContain(`img[src^="cadenza-file:"]`);
+    expect(html).toContain(`img[data-file]`);
+    expect(html).toContain(`child.removeAttribute("src")`);
     expect(html).toContain("opts.resolveFile(sha)");
     expect(html).toContain(".cz-host-summary img{max-width:100%");
   });

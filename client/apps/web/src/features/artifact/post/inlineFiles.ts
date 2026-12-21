@@ -22,8 +22,8 @@ export function inlineNames(html: string): Set<string> {
  */
 export async function placeInlineFiles(root: HTMLElement, files: FileRef[], resolve: (sha256: string) => Promise<string>): Promise<void> {
   const byName = new Map(files.flatMap((f) => [[f.name, f] as const, [FILE_SCHEME + f.sha256, f] as const]));
-  for (const img of [...root.querySelectorAll<HTMLImageElement>("img[src]")]) {
-    const src = img.getAttribute("src") ?? "";
+  for (const img of [...root.querySelectorAll<HTMLImageElement>("img[data-file], img[src]")]) {
+    const src = img.dataset.file ?? img.getAttribute("src") ?? "";
     const f = byName.get(src.startsWith(FILE_SCHEME) ? src : decodeURIComponent(src));
     if (!f) continue;
     const url = await resolve(f.sha256).catch(() => "");

@@ -1,0 +1,85 @@
+// Measure the seeded controls in a real browser after the fonts settle.
+import { expect } from "@playwright/test";
+import { sessionCookie } from "../owner.ts";
+import { test } from "./world.ts";
+
+test("library headings and access rules stay on one line", async ({ page, world }) => {
+  const { url, token, ids } = world;
+  await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.clock.setFixedTime(Date.now() + 3 * 60 * 60_000);
+  await page.goto(url);
+  await page.locator(".mach .mstate").filter({ hasText: "offline" }).first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  for (const selector of [".mach .fold", ".sess-h .repo"]) {
+    const heights = await page
+      .locator(selector)
+      .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height / parseFloat(getComputedStyle(row).fontSize)));
+    expect(heights.length).toBeGreaterThan(0);
+    expect.soft(Math.max(...heights)).toBeLessThan(2);
+  }
+  await page.goto(`${url}/a/${ids.u5}`);
+  const rule = page.locator(".cz-access-line span");
+  await rule.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await rule.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(await rule.evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).fontSize))).toBeLessThan(2);
+});
+
+test("group choices fit inside the desktop library", async ({ page, world }) => {
+  const { url, token } = world;
+  await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.goto(url);
+  await page.getByRole("button", { name: /^Group by/ }).click();
+  await page.getByRole("menu").waitFor();
+  expect(await page.locator(".lib-main").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
+test("canvas and draft load attachments without exposing internal URLs to the browser", async ({ page, world }) => {
+  const { url, token, ids } = world;
+  await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  await page.goto(`${url}/a/${ids.u1}`);
+  for (const area of [".cz-art", ".cz-md"]) {
+    if (area === ".cz-md") {
+      await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+      await page.getByRole("tab", { name: "Preview" }).click();
+    }
+    await expect(page.locator(`${area} img.cz-inline-img`).first()).toHaveJSProperty("naturalWidth", 640);
+    await expect(page.locator(area).getByRole("link", { name: "copy-deck-3p.pdf" }).first()).toBeVisible();
+    expect.soft(errors.filter((e) => e.includes("cadenza-file:"))).toEqual([]);
+  }
+});
+
+test("invalid form entries produce feedback without failed network requests", async ({ page, world }) => {
+  const { url, token } = world;
+  await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
+  const errors: string[] = [];
+  page.on("response", (r) => {
+    if (r.status() >= 400) errors.push(`${r.status()} ${new URL(r.url()).pathname}`);
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+  await page.goto(`${url}/settings/people`);
+  const handle = page.locator("#people-handle");
+  await handle.fill("Bad Handle!");
+  await handle.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: "lowercase" })).toBeVisible();
+  await page.goto(`${url}/admin/invites`);
+  await page.getByLabel("Email", { exact: true }).fill("mai@");
+  await page.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "email address" })).toBeVisible();
+  await page.goto(`${url}/a/${world.ids.a7}?do=share`);
+  await page.getByLabel("Email or @handle").fill("hello world");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "@handle" })).toBeVisible();
+  for (const path of ["report", "report/counter"]) {
+    await page.goto(`${url}/${path}`);
+    await page.locator("form button[type=submit]").click();
+    await expect(page.locator('form [role="alert"]')).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});

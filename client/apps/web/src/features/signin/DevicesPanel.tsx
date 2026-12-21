@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { deviceSubtitle } from "@cadenza/app-state";
 import type { SigninDevice } from "@cadenza/app-transport/api";
-import { Dialog, ErrorText, Icon, useAction } from "@cadenza/ui-web";
+import { Confirm, Dialog, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { SecurityEntries } from "./SecurityEntries.tsx";
 
@@ -32,11 +32,12 @@ export function DevicesPanel() {
     setDone(`Signed out ${d.name}`);
     load();
   });
-  const endOthers = useAction(async () => {
+  const [confirm, setConfirm] = useState(false);
+  const endOthers = async () => {
     await client.call("signin-devices-end-others");
     setDone("Signed out everywhere else");
     load();
-  });
+  };
   const others = (list ?? []).filter((d) => !d.current).length;
   // This device first, then the most recent few; a long tail stays folded.
   const sorted = [...(list ?? [])].sort((a, b) => Number(!!b.current) - Number(!!a.current));
@@ -72,7 +73,7 @@ export function DevicesPanel() {
         )}
         {others > 0 && (
           <li>
-            <button type="button" className="set-cell set-danger" onClick={() => void endOthers.run()} disabled={endOthers.busy}>
+            <button type="button" className="set-cell set-danger" onClick={() => setConfirm(true)}>
               Sign out everywhere else
             </button>
           </li>
@@ -83,7 +84,12 @@ export function DevicesPanel() {
           {done}
         </p>
       )}
-      <ErrorText error={end.error ?? endOthers.error} />
+      <ErrorText error={end.error} />
+      {confirm && (
+        <Confirm danger title="Sign out everywhere else?" confirmLabel="Sign out" onConfirm={endOthers} onClose={() => setConfirm(false)}>
+          Only this browser will stay signed in.
+        </Confirm>
+      )}
       <ul className="set-cells set-after-note">
         <li>
           <button type="button" className="set-cell" onClick={() => setLog(true)}>

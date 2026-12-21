@@ -38,6 +38,32 @@ describe("full-page library", () => {
     }
   });
 
+  it("moves from search to the first result on ArrowDown", async () => {
+    renderWith(<LibraryPage />, makeServices(routes).services);
+    const first = await screen.findByRole("link", { name: /^Checkout redesign/ });
+    const input = screen.getByRole("searchbox");
+    input.focus();
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("waits for the matching row when you press ArrowDown as you type", async () => {
+    let searched = false;
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([libItem(searched ? "new" : "old")]),
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Artifact old/ });
+    searched = true;
+    const input = screen.getByRole("searchbox");
+    input.focus();
+    fireEvent.change(input, { target: { value: "new" } });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    const result = await screen.findByRole("link", { name: /^Artifact new/ });
+    expect(document.activeElement === result).toBe(true);
+  });
+
   it("asks the server again when you search or press a chip", async () => {
     const { services, f } = makeServices(routes);
     renderWith(<LibraryPage />, services);

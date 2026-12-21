@@ -3,6 +3,8 @@
  * It makes plain data, never HTML, so nothing typed can run.
  */
 
+import type { FileRef } from "@cadenza/app-transport/api";
+
 /** A run of text inside a block. */
 export interface Span {
   text: string;
@@ -14,6 +16,7 @@ export interface Span {
 }
 
 export type MdBlock =
+  | { kind: "file"; file: FileRef; alt: string }
   | { kind: "heading"; level: 1 | 2 | 3; spans: Span[] }
   | { kind: "list"; ordered: boolean; items: Span[][] }
   | { kind: "quote"; spans: Span[] }
@@ -78,11 +81,18 @@ function readBlock(lines: string[], i: number): [MdBlock, number] {
 }
 
 /** Reads Markdown into blocks. */
-export function markdownBlocks(md: string): MdBlock[] {
+export function markdownBlocks(md: string, files: readonly FileRef[] = []): MdBlock[] {
   const lines = md.replace(/\r\n?/g, "\n").split("\n");
   const blocks: MdBlock[] = [];
   for (let i = 0; i < lines.length;) {
     if ((lines[i] ?? "").trim() === "") {
+      i++;
+      continue;
+    }
+    const image = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(lines[i]?.trim() ?? "");
+    const file = image && files.find((f) => f.name === image[2] || `cadenza-file:${f.sha256}` === image[2]);
+    if (file) {
+      blocks.push({ kind: "file", file, alt: image[1] || file.name });
       i++;
       continue;
     }

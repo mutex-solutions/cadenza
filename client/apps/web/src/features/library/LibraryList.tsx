@@ -140,7 +140,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
                   {sec.kind.startsWith("m:") && seen.size > 0 && (
                     <i className={`mdot${machineState(seen.get(sec.kind.slice(2))).online ? " on" : ""}`} aria-hidden="true" />
                   )}
-                  {sec.title}
+                  <span className="fold-title">{sec.title}</span>
                   {sec.kind.startsWith("m:") && seen.size > 0 && (
                     <span className={`note mstate${machineState(seen.get(sec.kind.slice(2))).online ? " on" : ""}`}>
                       {compact

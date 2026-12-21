@@ -1,6 +1,6 @@
 /** Share → Send to a person: by @handle or email, then the copies people have. Via shows only with a choice. */
 import { useState, type FormEvent } from "react";
-import { personCopies, sendVia, type ShareSource } from "@cadenza/app-state";
+import { personCopies, recipientError, sendVia, type ShareSource } from "@cadenza/app-state";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { ErrorText, Select, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -23,6 +23,7 @@ export function SendSection({
   onDone: () => void;
 }) {
   const { client } = useServices();
+  const [issue, setIssue] = useState("");
   const [to, setTo] = useState("");
   const [hostId, setHostId] = useState("");
   const via = sendVia(here, hosts);
@@ -33,7 +34,9 @@ export function SendSection({
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void send.run();
+    const problem = recipientError(to);
+    setIssue(problem);
+    if (!problem) void send.run();
   };
   return (
     <section className="share-sec" aria-labelledby="share-send">
@@ -45,7 +48,10 @@ export function SendSection({
           <input
             className="field"
             value={to}
-            onChange={(e) => setTo(e.target.value)}
+            onChange={(e) => {
+              setIssue("");
+              setTo(e.target.value);
+            }}
             placeholder="@handle or email"
             aria-label="Email or @handle"
           />
@@ -57,7 +63,7 @@ export function SendSection({
           <small>They get a read-only copy. Someone new gets a request first.</small>
         </p>
         {via.length > 1 && <Select label="Via" value={hostId} onChange={setHostId} options={via} />}
-        <ErrorText error={send.error} />
+        {issue ? <p role="alert">{issue}</p> : <ErrorText error={send.error} />}
       </form>
       {personCopies(copies).length > 0 && (
         <ul className="share-list" aria-label="Copies people have">

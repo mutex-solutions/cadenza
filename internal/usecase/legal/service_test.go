@@ -10,10 +10,13 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
+func liveTarget(context.Context, string) error { return nil }
+
 func newService(t *testing.T, terms string) (*Service, *memRepo, *kernel.FakeClock) {
 	t.Helper()
 	repo, clock := newMemRepo(), kernel.NewFakeClock(monday)
-	s, err := NewService(context.Background(), Deps{Store: repo, Clock: clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	s, err := NewService(context.Background(), Deps{CheckTarget: liveTarget, Store: repo,
+		Clock: clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Hosts: hosts, TermsVersion: terms})
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +60,8 @@ func TestDisabledSurvivesARestart(t *testing.T) {
 	s, repo, clock := newService(t, "")
 	out, _ := s.Report(ctx, abuse())
 	_, _ = s.Decide(ctx, out.ID, DecideReportInput{Action: ActionDisable})
-	again, err := NewService(ctx, Deps{Store: repo, Clock: clock, Log: s.d.Log, Hosts: hosts})
+	again, err := NewService(ctx, Deps{CheckTarget: liveTarget, Store: repo,
+		Clock: clock, Log: s.d.Log, Hosts: hosts})
 	if err != nil {
 		t.Fatal(err)
 	}

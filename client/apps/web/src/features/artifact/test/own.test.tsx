@@ -127,11 +127,11 @@ describe("routes and menus", () => {
     expect(location.search).toBe("");
   });
 
-  it("has no Share while the artifact only holds a question", async () => {
+  it.each(["decision", "options"])("has no Share for a standalone %s question", async (template) => {
     const v = threadView("t1");
     const ask = {
       ...v.posts[0]!,
-      attachments: [{ index: 0, template: "decision", version: 1, data: { template: "decision", version: 1, slots: [] } }],
+      attachments: [{ index: 0, template, version: 1, data: { template, version: 1, slots: [] } }],
     };
     navigate("/a/t1?do=share");
     openArtifact({ ...v, posts: [ask] });
@@ -141,6 +141,7 @@ describe("routes and menus", () => {
     const labels = within(screen.getByRole("menu"))
       .getAllByRole("menuitem")
       .map((m) => m.textContent ?? "");
+    expect(within(screen.getByRole("menu")).getByText("Nothing to share yet")).toBeTruthy();
     expect(labels.some((l) => l.startsWith("Share"))).toBe(false);
     expect(labels.some((l) => l.startsWith("Who can read this"))).toBe(true);
     key("s");

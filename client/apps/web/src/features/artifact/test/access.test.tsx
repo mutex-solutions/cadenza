@@ -70,7 +70,7 @@ describe("the ⋯ menu and Who can read this", () => {
   it("drops the menu down, picks by letter, and Esc closes it", async () => {
     openArtifact();
     await screen.findByRole("heading", { level: 1 });
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    key(".");
     const menu = screen.getByRole("menu", { name: "More" });
     const labels = within(menu)
       .getAllByRole("menuitem")

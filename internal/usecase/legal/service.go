@@ -14,9 +14,10 @@ const listLimit = 500
 
 // Deps are what the service needs.
 type Deps struct {
-	Store Repo
-	Clock kernel.Clock
-	Log   *slog.Logger
+	CheckTarget func(context.Context, string) error
+	Store       Repo
+	Clock       kernel.Clock
+	Log         *slog.Logger
 	// Hosts are the host names this server answers on (the API's and the
 	// web app's); reports name addresses on them.
 	Hosts []string
@@ -46,6 +47,15 @@ func NewService(ctx context.Context, d Deps) (*Service, error) {
 func (s *Service) Report(ctx context.Context, in ReportInput) (ReportOutput, error) {
 	r, err := NewReport(in, s.d.Hosts, s.d.Clock.Now())
 	if err != nil {
+		return ReportOutput{}, err
+	}
+	if s.d.CheckTarget == nil {
+		return ReportOutput{}, kernel.Unavailable("reporting is unavailable")
+	}
+	if err := s.d.CheckTarget(ctx, r.Path); err != nil {
+		if kernel.Is(err, kernel.KindNotFound) {
+			return ReportOutput{}, kernel.Invalid("there is no content at this address").WithFix("paste the link to the copy or file")
+		}
 		return ReportOutput{}, err
 	}
 	if err := s.d.Store.CreateReport(ctx, r); err != nil {

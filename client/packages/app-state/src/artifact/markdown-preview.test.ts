@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { inlineSpans, markdownBlocks } from "./markdown-preview.ts";
 
+it("only previews files on the draft, outside code fences", () => {
+  const file = { name: "photo.png", sha256: "aaa", type: "image/png", size: 3 };
+  const md = "![](cadenza-file:aaa)\n\n![Other](else.png)\n\n```\n![](photo.png)\n```";
+  expect(markdownBlocks(md, [file]).filter((b) => b.kind === "file")).toEqual([{ kind: "file", file, alt: file.name }]);
+});
+
 describe("markdown preview", () => {
   it("splits inline runs", () => {
     expect(inlineSpans("a **b** `c` *d* _e_")).toEqual([

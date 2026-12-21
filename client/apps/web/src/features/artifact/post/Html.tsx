@@ -57,6 +57,12 @@ function clean(el: Element): void {
         (a.name !== "class" || /^language-[\w-]+$/.test(a.value));
       if (!ok) child.removeAttribute(a.name);
     }
+    // Keep attachment references inert until the signed URL is ready.
+    const src = tag === "img" && child.getAttribute("src");
+    if (src && src.startsWith("cadenza-file:")) {
+      child.removeAttribute("src");
+      child.setAttribute("data-file", src);
+    }
     if (tag === "input" && child.getAttribute("type") !== "checkbox") child.remove();
     if (tag === "a") {
       child.setAttribute("target", "_blank");

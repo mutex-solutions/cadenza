@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { safeHtml } from "./Html.tsx";
 import { inlineNames, placeInlineFiles } from "./inlineFiles.ts";
 
 describe("canvas files in the text", () => {
@@ -7,7 +8,7 @@ describe("canvas files in the text", () => {
     expect([...inlineNames(html)]).toEqual(["promo-after.png", "copy-deck.pdf"]);
     expect([...inlineNames('<img src="cadenza-file:abc">')]).toEqual(["cadenza-file:abc"]);
     const root = document.createElement("div");
-    root.innerHTML = html + '<p><img src="cadenza-file:a" alt="z"></p>';
+    root.innerHTML = safeHtml(html + '<p><img src="cadenza-file:a" alt="z"></p>');
     await placeInlineFiles(
       root,
       [

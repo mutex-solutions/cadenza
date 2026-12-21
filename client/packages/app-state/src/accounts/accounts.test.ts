@@ -33,6 +33,7 @@ describe("accounts", () => {
   });
 
   it("formats names, sizes and import results", () => {
+    expect(accountName({ id: "o_owner", role: "owner", name: "", email: "" })).toBe("Owner");
     expect(accountName({ id: "o", name: "", email: "mai@acme.dev" })).toBe("mai@acme.dev");
     expect(accountName({ id: "o", name: "Mai Tran", email: "mai@acme.dev" })).toBe("Mai Tran");
     expect(firstName("Alex Le")).toBe("Alex");

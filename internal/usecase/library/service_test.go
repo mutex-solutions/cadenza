@@ -146,6 +146,9 @@ func TestOptionsTemplateAsksAQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := f.Library.Snapshot(ctx, f.owner, out.ThreadID, 0); !kernel.Is(err, kernel.KindConflict) {
+		t.Errorf("question snapshot: %v", err)
+	}
 	if out.QuestionID == "" {
 		t.Fatal("options post must create a question")
 	}
@@ -158,6 +161,13 @@ func TestOptionsTemplateAsksAQuestion(t *testing.T) {
 		t.Fatal("question not open")
 	}
 	v, _ := f.Library.ThreadView(ctx, f.owner, out.ThreadID)
+	if !v.Posts[0].QuestionOnly {
+		t.Error("options post not marked as a question")
+	}
+	item := f.page(t, library.Query{}).Items[0]
+	if item.QuestionOnly == nil || !*item.QuestionOnly {
+		t.Error("options row not marked as a question")
+	}
 	if len(v.Questions) != 1 || len(v.Questions[0].Choices) != 2 || v.Questions[0].PostID != out.PostID {
 		t.Fatalf("question %+v", v.Questions)
 	}

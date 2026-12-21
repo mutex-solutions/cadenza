@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 func phishing() spec.ReportInput {
@@ -19,9 +20,28 @@ func phishing() spec.ReportInput {
 		Email: "ana@example.com", Details: "asks for bank passwords"}
 }
 
+func TestReportMustNameExistingContent(t *testing.T) {
+	h := newHarness(t)
+	for _, path := range []string{"/p/missing", "/s/missing", "/nope"} {
+		in := phishing()
+		in.URL = "https://cadenza.test" + path
+		if code, _ := h.call(t, "POST", "/api/v1/reports", "", in, nil); code != 400 {
+			t.Errorf("%s: %d", path, code)
+		}
+	}
+}
+
 func TestAnyoneReportsAndOnlyTheOwnerDecides(t *testing.T) {
 	h := newHarness(t)
-	_, owner := h.Owner(t)
+	id, owner := h.Public(t)
+	c, err := sharing.NewCopy(id, "public", sharing.CopyContent{Title: "Plan", Version: 1}, sharing.CopyOrigin{}, testkit.Start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Slug = "abc"
+	if err := h.Store.Sharing().CreateCopy(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
 	agent, _ := h.Session(t, h.Machine(t, "vm0"), "a1")
 	var rep spec.ReportOutput
 	h.mustCall(t, "POST", "/api/v1/reports", "", phishing(), &rep)

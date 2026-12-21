@@ -66,6 +66,7 @@ export function UserSheet({
   if (action === "delete") {
     return (
       <Confirm
+        disabled={typed.trim() !== confirmWord}
         title={`Delete ${name}?`}
         confirmLabel="Delete account"
         danger

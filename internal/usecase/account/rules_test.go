@@ -63,6 +63,9 @@ func TestCheckRefs(t *testing.T) {
 }
 
 func TestAccountLabelAndRoles(t *testing.T) {
+	if got := (&Account{ID: "o_owner", Role: RoleOwner}).Label(); got != "Owner" {
+		t.Fatalf("unnamed owner's label = %q", got)
+	}
 	a := &Account{ID: "o_1"}
 	if a.Label() != "o_1" || a.Admin() {
 		t.Fatalf("label %q admin %v", a.Label(), a.Admin())

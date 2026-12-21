@@ -13,7 +13,7 @@ async function capture(page: Page, name: string) {
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
-  await page.screenshot({ path: join(outputDir, file), fullPage: true, animations: "disabled" });
+  await page.screenshot({ path: join(outputDir, file), fullPage: true, animations: "disabled", timeout: 30_000 });
   expect.soft(await page.evaluate(layoutProblems), file).toEqual([]);
   expect.soft(await axeProblems(page), file).toEqual([]);
 }

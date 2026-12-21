@@ -17,7 +17,7 @@ func ShareHostSettingsFromSpec(v spec.ShareHostSettings) sharing.ShareHostSettin
 
 // ShareHostToSpec converts the use case's ShareHost to the contract's.
 func ShareHostToSpec(v sharing.ShareHost) spec.ShareHost {
-	return spec.ShareHost{ID: v.ID, Name: v.Name, URL: v.URL, AgentsMayPublish: v.AgentsMayPublish, Publishes: v.Publishes,
+	return spec.ShareHost{Here: v.Here, ID: v.ID, Name: v.Name, URL: v.URL, AgentsMayPublish: v.AgentsMayPublish, Publishes: v.Publishes,
 		Copies: mapSlice(v.Copies, SentCopyToSpec), CreatedAt: v.CreatedAt}
 }
 

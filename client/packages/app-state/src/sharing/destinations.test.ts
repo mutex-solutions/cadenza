@@ -60,6 +60,12 @@ describe("shareRows", () => {
       line: "Only you can open it, signed in to Home. No copy is made.",
     });
   });
+  it("recognises the source under a different browser address", () => {
+    const self = host({ url: "http://127.0.0.1:8080", here: true });
+    expect(shareRows(home, [self], []).some((r) => r.kind === "create")).toBe(false);
+    expect(shareRows(hosted, [self], []).filter((r) => r.kind === "create")).toHaveLength(1);
+    expect(sendVia(hosted, [self])).toHaveLength(1);
+  });
   it("offers to connect Cadenza Hosted when there is nowhere to make public links", () => {
     expect(titles(home)).toEqual([
       "private: Link on Home · 192.168.100.102:7380",
@@ -175,6 +181,10 @@ describe("what there is to share", () => {
     expect(newCopySync(false, 2, 2)).toBe(false);
   });
   it("has nothing to share while every version is a question", () => {
+    expect(holdsOnlyQuestions([post(1, "options"), post(2, "decision")])).toBe(true);
+    expect(holdsOnlyQuestions([{ question_only: true, attachments: [{ index: 0, template: "poll" }] }])).toBe(true);
+    expect(rowHoldsOnlyAQuestion({ template: "options", posts: 1 })).toBe(true);
+    expect(shareVersions([post(1, "note"), post(2, "options")])).toEqual({ latest: 1 });
     expect(holdsOnlyQuestions([post(1, "decision")])).toBe(true);
     expect(holdsOnlyQuestions([post(1, "decision"), post(2, "report")])).toBe(false);
     expect(holdsOnlyQuestions([{ attachments: [{ index: 0 }, { index: 1, template: "decision" }] }])).toBe(false);
