@@ -61,6 +61,19 @@ archives:
     formats: [tar.gz]
     name_template: 'cadenza-server_{{ .Os }}_{{ if eq .Arch "all" }}universal{{ else }}{{ .Arch }}{{ end }}'
     files: [LICENSE, NOTICE]
+  # The Docker Compose stacks and up.sh, no binaries: what install-docker.sh
+  # downloads, so Docker needs no clone of the repository.
+  - id: compose
+    meta: true
+    formats: [tar.gz]
+    name_template: cadenza-compose
+    files:
+      - src: deploy/compose/*.yml
+        strip_parent: true
+      - src: deploy/compose/up.sh
+        strip_parent: true
+      - src: deploy/compose/README.md
+        strip_parent: true
 
 checksum:
   name_template: "checksums.txt"

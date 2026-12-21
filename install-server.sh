@@ -17,6 +17,8 @@
 #   --s3-access-key KEY      or set CADENZA_S3_ACCESS_KEY (flags show in `ps`)
 #   --s3-secret-key KEY      or set CADENZA_S3_SECRET_KEY
 #   --public-url URL         how phones and agents reach the server (default: the LAN address it prints)
+#   --port N                 the port the server listens on (default: a free one, picked on the first
+#                            start and kept). Never asked. On an existing install it changes only the port.
 #   --data-dir DIR           where the server keeps its files
 #   --service / --no-service run it as a user service, started now and at login (default with --yes: yes)
 #   --cli / --no-cli         install the cadenza CLI if it is missing, pair it with this server (no
@@ -39,6 +41,7 @@ set -eu
 REPO="mutex-solutions/cadenza"
 BINARY="cadenza-server"
 LAUNCHD_LABEL="solutions.mutex.cadenza-server"
+AUTO_PORT_NOTE="# CADENZA_ADDR is left unset: the server picks a free port once and keeps it."
 
 info() { printf '  %s\n' "$1"; }
 err()  { printf 'error: %s\n' "$1" >&2; exit 1; }
@@ -49,7 +52,7 @@ main() {
   s3_access="${CADENZA_S3_ACCESS_KEY:-}" s3_secret="${CADENZA_S3_SECRET_KEY:-}"
   public_url="${CADENZA_PUBLIC_URL:-}" data_dir="${CADENZA_DATA_DIR:-}"
   service="" cli_mode="" yes=0 uninstall=0 purge=0 configured=0
-  version="" port="" dir="" cli_paired=0 upgrading=0
+  version="" port="" dir="" cli_paired=0 upgrading=0 want_port=""
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -63,6 +66,7 @@ main() {
       --s3-secret-key) s3_secret=$(need_arg "$@"); shift; configured=1 ;;
       --public-url) public_url=$(need_arg "$@"); shift; configured=1 ;;
       --data-dir) data_dir=$(need_arg "$@"); shift; configured=1 ;;
+      --port) want_port=$(need_arg "$@"); shift; [ -n "$want_port" ] || err "--port needs a number from 1 to 65535" ;;
       --service) service=1 ;;
       --no-service) service=0 ;;
       --cli) cli_mode=1 ;;
@@ -76,6 +80,7 @@ main() {
     shift
   done
 
+  check_port
   detect_platform
   config_dir="${CADENZA_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/cadenza-server}"
   env_file="$config_dir/env"
@@ -97,6 +102,7 @@ main() {
 
   if [ -f "$env_file" ] && [ "$configured" = 0 ]; then
     info "Keeping your settings in $env_file (pass --db or --storage to write new ones)."
+    [ -z "$want_port" ] || set_port
   else
     choose_settings
     write_env
@@ -133,7 +139,7 @@ usage: install-server.sh [options]
   --db sqlite|postgres  --postgres-url URL
   --storage disk|s3     --s3-endpoint URL --s3-bucket NAME --s3-region REGION
                         --s3-access-key KEY --s3-secret-key KEY
-  --public-url URL      --data-dir DIR
+  --public-url URL      --data-dir DIR   --port N
   --service | --no-service   --cli | --no-cli   --yes   --uninstall [--purge]
 The comments at the top of this script explain each option.
 USAGE
@@ -142,6 +148,14 @@ USAGE
 need_arg() {
   [ $# -ge 2 ] || err "$1 needs a value"
   printf '%s' "$2"
+}
+
+check_port() {
+  [ -n "$want_port" ] || return 0
+  case "$want_port" in
+    *[!0-9]*|0*|??????*) err "--port must be a number from 1 to 65535" ;;
+  esac
+  [ "$want_port" -le 65535 ] || err "--port must be a number from 1 to 65535"
 }
 
 # ask prints the answer to a question read from the terminal, or the default
@@ -350,6 +364,9 @@ env_line() {
 
 write_env() {
   mkdir -p "$config_dir" "$data_dir"
+  # New settings keep the address the old ones set, unless --port gives another.
+  addr="${want_port:+:$want_port}"
+  if [ -z "$addr" ] && [ -f "$env_file" ]; then addr=$(saved_addr); fi
   if [ -f "$env_file" ]; then
     cp "$env_file" "$env_file.bak"
     chmod 600 "$env_file.bak"
@@ -360,7 +377,8 @@ write_env() {
   {
     echo "# cadenza-server settings, written by install-server.sh. Every setting:"
     echo "# https://github.com/mutex-solutions/cadenza/blob/main/docs/reference/configuration.md"
-    echo "# CADENZA_ADDR is left unset: the server picks a free port once and keeps it."
+    if [ -z "$addr" ]; then echo "$AUTO_PORT_NOTE"; fi
+    env_line CADENZA_ADDR "$addr"
     env_line CADENZA_DATA_DIR "$data_dir"
     env_line CADENZA_DATABASE "$pg_url"
     env_line CADENZA_PUBLIC_URL "$public_url"
@@ -375,6 +393,22 @@ write_env() {
   umask "$old_umask"
   mv "$env_file.tmp" "$env_file"
   info "Wrote $env_file ($db database, files on $storage)."
+}
+
+# saved_addr prints the CADENZA_ADDR in the settings file, if it sets one.
+saved_addr() { sed -n "s/^CADENZA_ADDR='\(.*\)'$/\1/p" "$env_file" | tail -1; }
+
+# set_port changes only the port in the settings file; every other line stays.
+set_port() {
+  old_umask=$(umask)
+  umask 077
+  {
+    grep -v -e '^CADENZA_ADDR=' -e '^# CADENZA_ADDR is left unset' "$env_file" || true
+    env_line CADENZA_ADDR ":$want_port"
+  } >"$env_file.tmp"
+  umask "$old_umask"
+  mv "$env_file.tmp" "$env_file"
+  info "The server now listens on port $want_port. Phones, browsers and CLIs connected at the old port need the new address."
 }
 
 # has_service reports whether this script set up the user service before.
@@ -457,12 +491,18 @@ PLIST
   info "Started the launchd agent $LAUNCHD_LABEL (logs: $log_dir/cadenza-server.log)."
 }
 
-# show_address waits a little for the port the server saves on first start,
-# then prints what the server prints when it starts. It sets port and dir
-# for pair_cli.
+# show_address takes the port the settings give, or waits a little for the
+# one the server saves on first start, then prints what the server prints
+# when it starts. It sets port and dir for pair_cli.
 show_address() {
   dir=$(sed -n "s/^CADENZA_DATA_DIR='\(.*\)'$/\1/p" "$env_file")
   [ -n "$dir" ] || return 0
+  # A server with a set port doesn't save one in the data folder.
+  port=$(saved_addr | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p')
+  if [ -n "$port" ]; then
+    print_address 15 || info "Listening on port $port: open http://localhost:$port"
+    return 0
+  fi
   i=0
   while [ $i -lt 20 ]; do
     if [ -f "$dir/server.json" ]; then
