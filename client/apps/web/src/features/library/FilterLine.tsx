@@ -57,13 +57,13 @@ export function FilterLine({ state, compact }: { state: LibraryState; compact: b
       {(opened.entries.length > 0 || opened.showing) && (
         <button
           type="button"
-          className="chip"
+          className="chip recent-chip"
           aria-pressed={opened.showing}
           aria-label={`${S.library.recent}, ${opened.entries.length}`}
           onClick={() => recent.show(!opened.showing)}
         >
           <Icon name="clock" size={14} />
-          {!compact && <span>{S.library.recentChip}</span>}
+          {!compact && <span className="chip-l">{S.library.recentChip}</span>}
           <span className="n">{opened.entries.length}</span>
         </button>
       )}

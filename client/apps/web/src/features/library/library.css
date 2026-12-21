@@ -664,6 +664,13 @@
   vertical-align: 0.0625rem;
 }
 
+/* On a phone's width the Recent chip is its clock and count, so the filter line fits. */
+@media (max-width: 30rem) {
+  .recent-chip .chip-l {
+    display: none;
+  }
+}
+
 /* Recently viewed: a kind icon, the text, and × to remove it. */
 .recent-h {
   display: flex;
