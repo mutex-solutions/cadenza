@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { CLI_INSTALL, codeComplete, loginCommands, normalizeCode } from "@cadenza/app-state";
+import { CLI_INSTALL, codeComplete, loginCommands, normalizeCode, sourceHint } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -73,7 +73,14 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
           <SectionLabel inSheet>Pair with</SectionLabel>
           <CellGroup>
             {targets.map((s) => (
-              <SheetItem key={s.id} kind="radio" label={s.name} checked={to === s.id} onPress={() => setTo(s.id)} />
+              <SheetItem
+                key={s.id}
+                kind="radio"
+                label={s.name}
+                hint={sourceHint(targets, s)}
+                checked={to === s.id}
+                onPress={() => setTo(s.id)}
+              />
             ))}
           </CellGroup>
         </>

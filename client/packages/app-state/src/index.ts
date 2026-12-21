@@ -103,6 +103,7 @@ export {
   renameSource,
   serializeSources,
   sourceForUrl,
+  sourceHint,
   sourceId,
 } from "./sources/sources.ts";
 export type { Source } from "./sources/sources.ts";

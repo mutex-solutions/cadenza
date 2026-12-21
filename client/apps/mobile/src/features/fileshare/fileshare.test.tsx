@@ -98,4 +98,17 @@ describe("SaveCopySheet", () => {
     expect(fetchMock).toHaveBeenCalledWith("https://cz.test/dl/x");
     expect(client.call).toHaveBeenCalledWith("artifact-file-open", { body: { file: REF, accept: true } });
   });
+
+  it("tells two servers on one computer apart by their address", async () => {
+    const one = { client: fakeClient({}), signedIn: true, source: { id: "192.168.1.5:8080", name: "Cadenza" } };
+    const two = { client: fakeClient({}), signedIn: true, source: { id: "192.168.1.5:9090", name: "Cadenza" } };
+    const list = [
+      { id: "192.168.1.5:8080", name: "Cadenza", url: "http://192.168.1.5:8080", addedAt: 0 },
+      { id: "192.168.1.5:9090", name: "Cadenza", url: "http://192.168.1.5:9090", addedAt: 1 },
+    ];
+    const shell = fakeShell({ sources: { list, conns: { [one.source.id]: one, [two.source.id]: two } } as never });
+    await renderInApp(<SaveCopySheet from={{ source: one.source.id, id: "t1", title: "Plan" }} onClose={jest.fn()} />, { shell });
+    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:8080" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:9090" })).toBeTruthy();
+  });
 });

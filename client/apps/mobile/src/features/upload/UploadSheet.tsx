@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { uploadProblem } from "@cadenza/app-state";
+import { sourceHint, uploadProblem } from "@cadenza/app-state";
 import { uploadFiles, type UploadItem } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -217,7 +217,14 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
           <SectionLabel inSheet>To</SectionLabel>
           <CellGroup>
             {targets.map((s) => (
-              <SheetItem key={s.id} kind="radio" label={s.name} checked={to === s.id} onPress={() => setTo(s.id)} />
+              <SheetItem
+                key={s.id}
+                kind="radio"
+                label={s.name}
+                hint={sourceHint(targets, s)}
+                checked={to === s.id}
+                onPress={() => setTo(s.id)}
+              />
             ))}
           </CellGroup>
         </>

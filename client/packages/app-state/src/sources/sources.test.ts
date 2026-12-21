@@ -10,6 +10,7 @@ import {
   renameSource,
   serializeSources,
   sourceForUrl,
+  sourceHint,
   sourceId,
   type Source,
 } from "./sources.ts";
@@ -102,5 +103,17 @@ describe("the hosted service", () => {
     const list = [src("https://cadenza.home.lan", 0), hosted];
     expect(sourceForUrl(list, "https://cadenza.mutex.solutions/a/abcd1234")).toBe(hosted);
     expect(sourceForUrl(list, "https://cadenza.mutex.solutions/p/pub12345")).toBe(hosted);
+  });
+});
+
+describe("sourceHint", () => {
+  it("gives the address only when another source has the same name", () => {
+    const a = { id: "192.168.1.5:8080", name: "Cadenza" };
+    const b = { id: "192.168.1.5:9090", name: "cadenza " };
+    const c = { id: "work.test", name: "Work" };
+    const list = [a, b, c];
+    expect(sourceHint(list, a)).toBe("192.168.1.5:8080");
+    expect(sourceHint(list, b)).toBe("192.168.1.5:9090");
+    expect(sourceHint(list, c)).toBeUndefined();
   });
 });

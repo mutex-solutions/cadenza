@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
+import { sourceHint } from "@cadenza/app-state";
 import { uploadFiles } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -62,7 +63,14 @@ export function SaveCopySheet(props: { from: { source: string; id: string; title
           <SectionLabel inSheet>To</SectionLabel>
           <CellGroup>
             {targets.map((s) => (
-              <SheetItem key={s.id} kind="radio" label={s.name} checked={to === s.id} onPress={() => setTo(s.id)} />
+              <SheetItem
+                key={s.id}
+                kind="radio"
+                label={s.name}
+                hint={sourceHint(targets, s)}
+                checked={to === s.id}
+                onPress={() => setTo(s.id)}
+              />
             ))}
           </CellGroup>
         </>

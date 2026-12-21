@@ -200,6 +200,16 @@ describe("UploadSheet", () => {
     expect(publish).toHaveBeenCalledWith(client("b"), [], "spec.pdf and 1 more", { rule: "owner", hidden: false }, expect.anything());
   });
 
+  it("tells two sources with the same name apart by their address", async () => {
+    const { shell } = shellWith([
+      { id: "192.168.1.5:8080", name: "Cadenza", signedIn: true },
+      { id: "192.168.1.5:9090", name: "Cadenza", signedIn: true },
+    ]);
+    await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
+    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:8080" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:9090" })).toBeTruthy();
+  });
+
   it("asks to sign in when no source is signed in", async () => {
     const { shell } = shellWith([{ id: "a", name: "Home", signedIn: false }]);
     await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
