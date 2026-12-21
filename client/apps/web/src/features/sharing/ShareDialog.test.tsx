@@ -1,30 +1,119 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { makeServices, renderWith, type Routes } from "../../app/test/helpers.tsx";
 import { host, sent } from "./fixtures.ts";
 import { ShareDialog } from "./ShareDialog.tsx";
 
+const hosted = host({ id: "h1", name: "This server", url: "https://cadenza.mutex.solutions" });
+
+function open(routes: Routes, props: { version?: number; latest?: number } = {}) {
+  const made = makeServices({
+    "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }),
+    "GET /api/v1/artifacts/t_1/copies": () => ({ body: { copies: [] } }),
+    "GET /api/v1/version": () => ({ body: { version: "1", api: "1", mode: "local", web_sources: true } }),
+    ...routes,
+  });
+  renderWith(<ShareDialog id="t_1" title="Plan" link="http://c.test/a/t_1" {...props} onClose={() => {}} />, made.services);
+  return made;
+}
+
 describe("ShareDialog", () => {
-  it("offers every way to share and lists the copies sent", async () => {
-    const { services } = makeServices({
-      "GET /api/v1/share-hosts": () => ({ body: { hosts: [host()] } }),
-      "GET /api/v1/artifacts/t_1/copies": () => ({ body: { copies: [sent()] } }),
-    });
-    renderWith(<ShareDialog id="t_1" title="Plan" link="https://c.test/a/t_1" onClose={() => {}} />, services);
-    expect(screen.getByText("Link on your server")).toBeTruthy();
-    expect(screen.getByText("Send to a person")).toBeTruthy();
-    expect(await screen.findByText("Public link on Mutex")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Publish a copy to Mutex" })).toBeTruthy();
+  it("asks where the link should live, with the private link first and Cadenza Hosted to connect", async () => {
+    open({});
+    expect(screen.getByRole("heading", { name: "Where should the link live?" })).toBeTruthy();
+    expect(screen.getByText("Link on Home")).toBeTruthy();
+    expect((screen.getByRole("textbox", { name: "Link on Home" }) as HTMLInputElement).value).toBe("http://c.test/a/t_1");
+    expect(await screen.findByRole("button", { name: "Make public links: Connect Cadenza Hosted" })).toBeTruthy();
+    expect(screen.getByText("cadenza.mutex.solutions")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Connect another source" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Send to a person" })).toBeTruthy();
+    expect(screen.queryByText(/This server/)).toBeNull();
     expect(screen.queryByText(/Sharing version/)).toBeNull();
   });
-  it("says which version is shared", async () => {
-    const { services } = makeServices({
-      "GET /api/v1/share-hosts": () => ({ body: { hosts: [host()] } }),
-      "GET /api/v1/artifacts/t_1/copies": () => ({ body: { copies: [] } }),
+
+  it("doesn't say which version when there is only one", () => {
+    open({}, { version: 1, latest: 1 });
+    expect(screen.queryByText(/Sharing version/)).toBeNull();
+  });
+
+  it("never offers Cadenza Hosted when the operator turned it off", async () => {
+    open({ "GET /api/v1/version": () => ({ body: { version: "1", api: "1", mode: "local", hosted_off: true, web_sources: true } }) });
+    expect(await screen.findByRole("button", { name: "Make public links: Connect a source" })).toBeTruthy();
+    expect(screen.queryByText(/Cadenza Hosted/)).toBeNull();
+  });
+
+  it("names the connected place and creates the public link there", async () => {
+    let copies = [] as ReturnType<typeof sent>[];
+    const { f } = open(
+      {
+        "GET /api/v1/share-hosts": () => ({ body: { hosts: [hosted] } }),
+        "GET /api/v1/artifacts/t_1/copies": () => ({ body: { copies } }),
+        "POST /api/v1/artifacts/t_1/copies": () => {
+          copies = [sent({ host: "This server", link: "https://cadenza.mutex.solutions/p/x", version: 2 })];
+          return { body: copies[0] };
+        },
+      },
+      { version: 2, latest: 2 },
+    );
+    expect(screen.getByText("Sharing version 2 of 2")).toBeTruthy();
+    expect(await screen.findByText("Public link on Cadenza Hosted")).toBeTruthy();
+    expect(screen.getByText("A copy goes to Cadenza Hosted (cadenza.mutex.solutions). Anyone with the link can read it.")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Create a public link on Cadenza Hosted" }));
+    expect(
+      await screen.findByText(/^A copy lives on Cadenza Hosted \(cadenza\.mutex\.solutions\)\. Anyone with the link can read it\./),
+    ).toBeTruthy();
+    expect(f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body).toEqual({ host_id: "h1", sync: false, version: 2 });
+    expect((screen.getByRole("textbox", { name: "Public link on Cadenza Hosted" }) as HTMLInputElement).value).toBe(
+      "https://cadenza.mutex.solutions/p/x",
+    );
+    // One card for the link: no second Create, one Keep in sync.
+    expect(screen.queryByRole("button", { name: /Create a public link/ })).toBeNull();
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    expect(screen.getAllByText("Keep in sync")).toHaveLength(1);
+    expect(screen.queryByText(/This server/)).toBeNull();
+  });
+
+  it("shows a link that is behind with Update copy and Remove copy side by side", async () => {
+    open({
+      "GET /api/v1/share-hosts": () => ({ body: { hosts: [hosted] } }),
+      "GET /api/v1/artifacts/t_1/copies": () => ({ body: { copies: [sent({ version: 1, behind: 2 })] } }),
     });
-    renderWith(<ShareDialog id="t_1" title="Plan" link="https://c.test/a/t_1" version={1} latest={2} onClose={() => {}} />, services);
-    expect(screen.getByText("Sharing version 1 of 2")).toBeTruthy();
-    expect(await screen.findByRole("button", { name: "Publish a copy to Mutex" })).toBeTruthy();
-    expect((screen.getByRole("switch", { name: /Keep in sync/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(await screen.findByText("version 1 · 2 versions behind")).toBeTruthy();
+    const acts = screen.getByRole("button", { name: "Update copy" }).parentElement as HTMLElement;
+    expect(within(acts).getByRole("button", { name: "Remove copy" })).toBeTruthy();
+  });
+
+  it("on a Public source, makes the link on the source itself", async () => {
+    const { f } = open({
+      "GET /api/v1/version": () => ({ body: { version: "1", api: "1", mode: "public", web_sources: true } }),
+      "POST /api/v1/share-hosts/here": () => ({ body: host({ id: "h_here", url: location.origin }) }),
+      "POST /api/v1/artifacts/t_1/copies": () => ({ body: sent() }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Create a public link on Home" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body).toMatchObject({ host_id: "h_here" }));
+  });
+
+  it("connects Cadenza Hosted from the dialog, then offers the link there", async () => {
+    const pending = { id: "cs_1", code: "KQ7-4XM", confirm_url: "https://hosted.test/connect?code=KQ7-4XM", expires: 0, status: "pending" };
+    let hosts = [] as ReturnType<typeof host>[];
+    const { f } = open({
+      "GET /api/v1/share-hosts": () => ({ body: { hosts } }),
+      "POST /api/v1/connections": () => ({ body: pending }),
+      "GET /api/v1/connections/cs_1": () => {
+        hosts = [hosted];
+        return { body: { ...pending, status: "connected", host_id: "h1" } };
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Make public links: Connect Cadenza Hosted" }));
+    expect(await screen.findByText("KQ7-4XM")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: "https://cadenza.mutex.solutions" });
+    expect(await screen.findByRole("button", { name: "Create a public link on Cadenza Hosted" }, { timeout: 5000 })).toBeTruthy();
+  });
+
+  it("still shows the private link when the destinations can't be read", async () => {
+    open({ "GET /api/v1/share-hosts": () => ({ status: 500, body: { error: { kind: "internal", message: "It broke" } } }) });
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Link on Home" })).toBeTruthy();
   });
 });

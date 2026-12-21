@@ -1,0 +1,33 @@
+/** A connection under way: the code to confirm on the source, then how it ended. */
+import { Linking } from "react-native";
+import type { ConnectionStart } from "@cadenza/app-transport/api";
+import { Button } from "../../ui/Button";
+import { Note } from "../../ui/Note";
+
+export function ConnectSteps({ conn }: { conn: ConnectionStart }) {
+  switch (conn.status) {
+    case "pending":
+      return (
+        <>
+          <Note>
+            Open the source, signed in to the account that should hold your public copies, and confirm code {conn.code}. It works for 10
+            minutes.
+          </Note>
+          <Button
+            title="Open the source to confirm"
+            kind="primary"
+            onPress={() => void Linking.openURL(conn.confirm_url)}
+            testID="connect-open"
+          />
+        </>
+      );
+    case "connected":
+      return <Note>Connected. Public copies can now go there.</Note>;
+    case "denied":
+      return <Note tone="error">The source refused the connection.</Note>;
+    case "expired":
+      return <Note tone="error">The code expired before it was confirmed. Try again.</Note>;
+    default:
+      return null;
+  }
+}

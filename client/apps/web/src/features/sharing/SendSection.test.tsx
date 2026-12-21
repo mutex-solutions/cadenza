@@ -1,0 +1,48 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { host, sent } from "./fixtures.ts";
+import { SendSection } from "./SendSection.tsx";
+
+const here = { name: "Home", url: "http://c.test" };
+const route = { "POST /api/v1/artifacts/t_1/send": () => ({ body: sent({ audience: "person" }) }) };
+
+describe("SendSection", () => {
+  it("sends to a handle from this source, with no Via when there is one place", async () => {
+    const { services, f } = makeServices(route);
+    const done = vi.fn();
+    renderWith(<SendSection id="t_1" here={here} hosts={[]} copies={[]} onDone={done} />, services);
+    expect(screen.getByRole("heading", { name: "Send to a person" })).toBeTruthy();
+    expect(screen.queryByLabelText("Via")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value: " @bao " } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({ to: "@bao" });
+  });
+  it("names each place to send through when there is more than one, and sends the version chosen", async () => {
+    const { services, f } = makeServices(route);
+    const hosts = [host({ name: "This server", url: "https://cadenza.mutex.solutions" })];
+    renderWith(<SendSection id="t_1" here={here} hosts={hosts} copies={[]} version={2} onDone={() => {}} />, services);
+    const via = screen.getByLabelText("Via") as HTMLSelectElement;
+    expect([...via.options].map((o) => o.text)).toEqual(["Home", "Cadenza Hosted"]);
+    fireEvent.change(via, { target: { value: "h1" } });
+    fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value: "@bao" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({ to: "@bao", host_id: "h1", version: 2 }));
+  });
+  it("lists the copies people have, a request never shown as declined", () => {
+    const { services } = makeServices({});
+    const copies = [
+      sent(),
+      sent({ id: "sc2", audience: "person", to: "@bao", state: "declined", link: undefined, host_id: undefined, host: undefined }),
+      sent({ id: "sc3", audience: "person", to: "bob@acme.dev", state: "pending", link: undefined, host_id: undefined, host: undefined }),
+    ];
+    renderWith(<SendSection id="t_1" here={here} hosts={[]} copies={copies} onDone={() => {}} />, services);
+    expect(screen.getByText("@bao")).toBeTruthy();
+    expect(screen.getByText("Sent · version 1")).toBeTruthy();
+    expect(screen.getByText("Sent as a request · version 1")).toBeTruthy();
+    expect(screen.queryByText(/declined/i)).toBeNull();
+    expect(screen.getAllByRole("switch")).toHaveLength(2);
+    expect(screen.getByRole("switch", { name: "Keep the copy sent to @bao in sync" })).toBeTruthy();
+  });
+});

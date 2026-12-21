@@ -1,0 +1,81 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import type { SentCopy } from "@cadenza/app-transport/api";
+import { fakeClient, renderInApp } from "../../test/artifact";
+import { CopyActions } from "./CopyActions";
+
+const WORDS = { status: "", where: "on Cadenza Hosted", removeAsk: "Remove the copy from Cadenza Hosted? The link stops working." };
+
+function copy(over: Partial<SentCopy> = {}): SentCopy {
+  return {
+    id: "c1",
+    artifact_id: "t1",
+    title: "Plan",
+    audience: "public",
+    version: 1,
+    behind: 0,
+    sync: "manual",
+    state: "live",
+    created_at: 0,
+    updated_at: 0,
+    ...over,
+  };
+}
+
+function setup(c: SentCopy, fail = false) {
+  const client = fakeClient({
+    "copy-sync": () => ({}),
+    "copy-update": () => ({}),
+    "copy-remove": () => {
+      if (fail) throw new Error("The source is unreachable");
+      return {};
+    },
+  });
+  const onChanged = jest.fn();
+  return { client, onChanged, ui: <CopyActions copy={c} words={WORDS} onChanged={onChanged} /> };
+}
+
+describe("CopyActions", () => {
+  it("turns Keep in sync on and off with one switch, and has no Update copy for a current copy", async () => {
+    const s = setup(copy({ sync: "auto" }));
+    await renderInApp(s.ui, s);
+    expect(screen.queryByText("Update copy")).toBeNull();
+    await fireEvent.press(screen.getByRole("switch", { name: "Keep the copy on Cadenza Hosted in sync" }));
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-sync", { params: { id: "c1" }, body: { sync: false } }));
+    await waitFor(() => expect(s.onChanged).toHaveBeenCalledTimes(1));
+  });
+
+  it("updates a copy that is behind, and asks before Keep in sync updates it", async () => {
+    const s = setup(copy({ behind: 2 }));
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByText("Update copy"));
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-update", { params: { id: "c1" } }));
+    await fireEvent.press(screen.getByRole("switch"));
+    expect(screen.getByText("Keep in sync will update this copy to version 3.")).toBeTruthy();
+    expect(s.client.call).not.toHaveBeenCalledWith("copy-sync", expect.anything());
+    await fireEvent.press(screen.getByText("Turn on"));
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-sync", { params: { id: "c1" }, body: { sync: true } }));
+  });
+
+  it("asks before removing; Cancel keeps the copy", async () => {
+    const s = setup(copy());
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: "Remove the copy on Cadenza Hosted" }));
+    expect(screen.getByText(WORDS.removeAsk)).toBeTruthy();
+    await fireEvent.press(screen.getByText("Cancel"));
+    expect(screen.queryByText(WORDS.removeAsk)).toBeNull();
+    expect(s.client.call).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Remove the copy on Cadenza Hosted" }));
+    await fireEvent.press(screen.getByTestId("copy-remove-yes"));
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-remove", { params: { id: "c1" } }));
+  });
+
+  it("says why when it can't", async () => {
+    const s = setup(copy(), true);
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: "Remove the copy on Cadenza Hosted" }));
+    await fireEvent.press(screen.getByTestId("copy-remove-yes"));
+    expect(await screen.findByText(/The source is unreachable/)).toBeTruthy();
+    expect(s.onChanged).not.toHaveBeenCalled();
+  });
+});

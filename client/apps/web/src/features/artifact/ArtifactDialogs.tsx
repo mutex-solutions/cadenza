@@ -1,3 +1,4 @@
+import { shareVersions } from "@cadenza/app-state";
 import type { PostView, ThreadSummary } from "@cadenza/app-transport/api";
 import { navigate } from "../../app/router.tsx";
 import { ShareDialog } from "../sharing/index.ts";
@@ -19,6 +20,7 @@ export function ArtifactDialogs({
   onClose,
   thread,
   post,
+  posts,
   access,
   agent,
   notify,
@@ -27,6 +29,7 @@ export function ArtifactDialogs({
   onClose: () => void;
   thread: ThreadSummary;
   post?: PostView;
+  posts: PostView[];
   access: AccessData & { reload: () => Promise<void> };
   agent: string;
   notify: Notify;
@@ -66,8 +69,7 @@ export function ArtifactDialogs({
           id={id}
           title={thread.title}
           link={(source?.url ?? location.origin) + artifactPath(id)}
-          version={post?.seq}
-          latest={thread.posts}
+          {...shareVersions(posts, post)}
           onClose={onClose}
         />
       );

@@ -120,7 +120,7 @@ guideCase("src-signout", "A source signed out", ["library", "sources"], async ({
 guideCase("src-share", "Share says where", ["artifact", "canvas", "sources"], async ({ app }) => {
   await app.open("u1");
   await app.moreMenu("Share");
-  await expect(app.dialog(/^Share/)).toContainText(/On Home · /);
+  await expect(app.dialog(/^Share/)).toContainText(/Link on Home/);
 });
 
 guideCase("src-settings", "Settings → Sources", ["settings", "sources"], async ({ app, page }) => {

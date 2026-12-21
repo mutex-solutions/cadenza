@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { agentLabel, artifactCrumbs, artifactMeta, isOwnArtifact, ruleLabel } from "@cadenza/app-state";
+import { agentLabel, artifactCrumbs, artifactMeta, holdsOnlyQuestions, isOwnArtifact, ruleLabel } from "@cadenza/app-state";
 import type { KeyId } from "@cadenza/keys";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
@@ -93,6 +93,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const t = view?.thread;
   const own = !!t && isOwnArtifact(t);
   const accessText = access.access && ruleLabel(access.access, access.level, access.names);
+  const nothingToShare = holdsOnlyQuestions(view?.posts ?? []);
   const menu = artifactMenu(
     {
       own,
@@ -104,6 +105,7 @@ export default function ArtifactPage({ id }: { id: string }) {
       elsewhere: !!source,
       archivable: !source && listed?.author !== "shared",
       archived: t?.status === "archived",
+      nothingToShare,
     },
     {
       open: setDialog,
@@ -148,8 +150,10 @@ export default function ArtifactPage({ id }: { id: string }) {
     rest.delete("do");
     const qs = rest.toString();
     navigate(location.pathname + (qs ? `?${qs}` : ""), { replace: true });
-    setDialog(DIALOG_FOR_ACTION[action]);
-  }, [view, t, search]);
+    // A library row can ask for Share before it knows the artifact only holds a question.
+    if (action === "share" && nothingToShare) show("Nothing to share yet");
+    else setDialog(DIALOG_FOR_ACTION[action]);
+  }, [view, t, search, nothingToShare, show]);
 
   // An open review takes c for Ask for changes; the menu keeps the rest.
   const reviewOpen = !!view?.questions.some((q) => q.review && q.status === "open");
@@ -282,6 +286,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         onClose={() => setDialog(null)}
         thread={t}
         post={view.posts[round]}
+        posts={view.posts}
         access={access}
         agent={agent}
         notify={notify}

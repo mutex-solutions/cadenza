@@ -1,0 +1,43 @@
+/** A place a public link can live: named with its address, with Create public link. */
+import { newCopySync, type ShareRow } from "@cadenza/app-state";
+import { Button, ErrorText, useAction } from "@cadenza/ui-web";
+import { syncNewCopiesPref } from "../../app/prefs.ts";
+import { useServices } from "../../app/services.tsx";
+import { DestHead } from "./DestHead.tsx";
+
+export function CreateLinkRow({
+  id,
+  row,
+  version,
+  latest,
+  onDone,
+}: {
+  id: string;
+  row: Extract<ShareRow, { kind: "create" }>;
+  /** The version on screen to freeze; omitted means the latest. */
+  version?: number;
+  latest?: number;
+  onDone: () => void;
+}) {
+  const { client } = useServices();
+  const create = useAction(async () => {
+    // A Public source that has made no public link yet sets itself up as a destination first.
+    const hostId = row.hostId || (await client.call("share-host-here")).id;
+    const sync = newCopySync(syncNewCopiesPref.get(), version, latest);
+    await client.call("copy-publish", { params: { id }, body: { host_id: hostId, sync, version } });
+    onDone();
+  });
+  return (
+    <li className="cz-dest">
+      <DestHead icon="globe" title={row.title} address={row.address}>
+        {row.line}
+      </DestHead>
+      <div className="share-acts">
+        <Button variant="pri" small busy={create.busy} aria-label={`Create a public link on ${row.name}`} onClick={() => void create.run()}>
+          Create public link
+        </Button>
+      </div>
+      <ErrorText error={create.error} />
+    </li>
+  );
+}

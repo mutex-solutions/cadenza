@@ -1,0 +1,194 @@
+import { describe, expect, it } from "vitest";
+import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
+import {
+  holdsOnlyQuestions,
+  newCopySync,
+  personCopies,
+  personCopy,
+  rowHoldsOnlyAQuestion,
+  sendVia,
+  shareRows,
+  shareVersions,
+  type ShareSource,
+} from "./destinations.ts";
+
+const home: ShareSource = { name: "Home", url: "http://192.168.100.102:7380", mode: "local" };
+const hosted: ShareSource = { name: "Home", url: "https://cadenza.mutex.solutions", mode: "public" };
+
+const host = (x: Partial<ShareHost> = {}): ShareHost => ({
+  id: "h1",
+  name: "Mutex",
+  url: "https://cadenza.mutex.solutions",
+  agents_may_publish: false,
+  publishes: true,
+  copies: [],
+  created_at: 0,
+  ...x,
+});
+const acme = host({ id: "h2", name: "Acme", url: "https://cadenza.acme.com" });
+const copy = (x: Partial<SentCopy> = {}): SentCopy => ({
+  id: "sc1",
+  artifact_id: "t_1",
+  title: "Plan",
+  audience: "public",
+  host_id: "h1",
+  host: "Mutex",
+  link: "https://cadenza.mutex.solutions/p/abc",
+  version: 2,
+  behind: 0,
+  sync: "manual",
+  state: "public",
+  created_at: 0,
+  updated_at: 0,
+  ...x,
+});
+const post = (seq: number, template?: string) => ({ seq, attachments: [{ index: 0, template }] });
+
+const titles = (here: ShareSource, hosts: ShareHost[] = [], copies: SentCopy[] = []) =>
+  shareRows(here, hosts, copies).map((r) => {
+    const lead = r.kind === "connect" && r.lead ? `${r.lead}: ` : "";
+    return `${r.kind}: ${lead}${r.title}${r.address ? ` · ${r.address}` : ""}`;
+  });
+
+describe("shareRows", () => {
+  it("starts with the private link on this source, named with its address", () => {
+    const [first] = shareRows(home, [], []);
+    expect(first).toEqual({
+      kind: "private",
+      title: "Link on Home",
+      address: "192.168.100.102:7380",
+      line: "Only you can open it, signed in to Home. No copy is made.",
+    });
+  });
+  it("offers to connect Cadenza Hosted when there is nowhere to make public links", () => {
+    expect(titles(home)).toEqual([
+      "private: Link on Home · 192.168.100.102:7380",
+      "connect: Make public links: Connect Cadenza Hosted · cadenza.mutex.solutions",
+      "connect: Connect another source",
+    ]);
+    expect(shareRows(home, [], [])[1]?.line).toBe("Home is private. A link anyone can open lives on Cadenza Hosted.");
+  });
+  it("never offers Cadenza Hosted when the operator turned it off", () => {
+    expect(titles({ ...home, hostedOff: true })).toEqual([
+      "private: Link on Home · 192.168.100.102:7380",
+      "connect: Make public links: Connect a source",
+    ]);
+  });
+  it("calls the hosted service Cadenza Hosted whatever the host was named, with its address", () => {
+    const rows = shareRows(home, [host(), acme], []);
+    expect(rows.map((r) => r.title)).toEqual([
+      "Link on Home",
+      "Public link on Cadenza Hosted",
+      "Public link on Acme",
+      "Connect another source",
+    ]);
+    expect(rows[1]).toMatchObject({
+      kind: "create",
+      hostId: "h1",
+      address: "cadenza.mutex.solutions",
+      line: "A copy goes to Cadenza Hosted (cadenza.mutex.solutions). Anyone with the link can read it.",
+    });
+  });
+  it("names Cadenza Hosted on Hosted itself, never This server", () => {
+    expect(titles(hosted)).toEqual([
+      "private: Link on Cadenza Hosted · cadenza.mutex.solutions",
+      "create: Public link on Cadenza Hosted · cadenza.mutex.solutions",
+      "connect: Connect another source",
+    ]);
+    expect(shareRows(hosted, [], [])[1]).toMatchObject({ hostId: "" });
+    const set = shareRows(hosted, [host({ id: "h9", name: "This server" })], []);
+    expect(set[1]).toMatchObject({ kind: "create", hostId: "h9", title: "Public link on Cadenza Hosted" });
+    expect(set.filter((r) => r.kind === "create")).toHaveLength(1);
+  });
+  it("names a Public source by its own name for links on itself", () => {
+    const here = { name: "Acme", url: "https://cadenza.acme.com", mode: "public" };
+    expect(titles(here, [host({ id: "h3", name: "This server", url: "https://cadenza.acme.com/" })])).toEqual([
+      "private: Link on Acme · cadenza.acme.com",
+      "create: Public link on Acme · cadenza.acme.com",
+      "connect: Connect Cadenza Hosted · cadenza.mutex.solutions",
+      "connect: Connect another source",
+    ]);
+  });
+  it("shows a link in place of its destination, saying where the copy lives", () => {
+    const rows = shareRows(home, [host()], [copy({ behind: 1 }), copy({ id: "old", state: "removed" })]);
+    expect(rows.map((r) => r.kind)).toEqual(["private", "link", "connect"]);
+    expect(rows[1]).toMatchObject({
+      title: "Public link on Cadenza Hosted",
+      address: "cadenza.mutex.solutions",
+      line: "A copy lives on Cadenza Hosted (cadenza.mutex.solutions). Anyone with the link can read it.",
+      status: "version 2 · 1 version behind",
+      where: "on Cadenza Hosted",
+      removeAsk: "Remove the copy from Cadenza Hosted? The link stops working.",
+    });
+  });
+  it("says a link is up to date, kept in sync and who sent it", () => {
+    const [, link] = shareRows(home, [host()], [copy({ version: 3, sync: "auto", sent_by: "Claude Code" })]);
+    expect(link).toMatchObject({ status: "version 3 · up to date · kept in sync · sent by Claude Code" });
+  });
+  it("keeps a link on a source that no longer takes new ones", () => {
+    const off = shareRows(home, [host({ publishes: false })], [copy()]);
+    expect(off.map((r) => r.kind)).toEqual(["private", "link", "connect"]);
+    expect(off[1]).toMatchObject({ title: "Public link on Cadenza Hosted" });
+    const gone = shareRows(home, [], [copy({ host_id: "hx", host: "Acme", link: "https://cadenza.acme.com/p/x" })]);
+    expect(gone[1]).toMatchObject({ kind: "link", title: "Public link on Acme", address: "cadenza.acme.com" });
+  });
+  it("leaves out a host that doesn't publish and copies sent to people", () => {
+    expect(titles(home, [acme, host({ publishes: false })], [copy({ audience: "person", to: "@bao" })])).toEqual([
+      "private: Link on Home · 192.168.100.102:7380",
+      "create: Public link on Acme · cadenza.acme.com",
+      "connect: Connect another source",
+    ]);
+  });
+});
+
+describe("sending to a person", () => {
+  it("names each way, this source first", () => {
+    expect(sendVia(home, [])).toEqual([{ value: "", label: "Home" }]);
+    expect(sendVia(home, [host(), acme])).toEqual([
+      { value: "", label: "Home" },
+      { value: "h1", label: "Cadenza Hosted" },
+      { value: "h2", label: "Acme" },
+    ]);
+    expect(sendVia(hosted, [host({ name: "This server" })])).toEqual([{ value: "", label: "Cadenza Hosted" }]);
+  });
+  it("lists the copies people still have, with their state and the source they went through", () => {
+    const sent = copy({ id: "p1", audience: "person", to: "@bao", state: "opened", host_id: "h1", behind: 2 });
+    const asked = copy({ id: "p2", audience: "person", to: "bob@acme.dev", state: "pending", host_id: undefined, host: undefined });
+    const back = copy({ id: "p3", audience: "person", state: "removed" });
+    expect(personCopies([copy(), sent, asked, back]).map((c) => c.id)).toEqual(["p1", "p2"]);
+    expect(personCopy(sent, home, [host()])).toEqual({
+      title: "@bao",
+      status: "Opened · version 2 · 2 versions behind · via Cadenza Hosted",
+      where: "sent to @bao",
+      removeAsk: "Remove the copy sent to @bao?",
+    });
+    expect(personCopy(asked, home, [])).toMatchObject({ title: "bob@acme.dev", status: "Sent as a request · version 2" });
+    expect(personCopy({ ...sent, state: "declined" }, home, []).status).toMatch(/^Sent · /);
+  });
+});
+
+describe("what there is to share", () => {
+  it("keeps a new copy in sync only for the latest version", () => {
+    expect(newCopySync(true)).toBe(true);
+    expect(newCopySync(true, 2, 2)).toBe(true);
+    expect(newCopySync(true, 1, 2)).toBe(false);
+    expect(newCopySync(false, 2, 2)).toBe(false);
+  });
+  it("has nothing to share while every version is a question", () => {
+    expect(holdsOnlyQuestions([post(1, "decision")])).toBe(true);
+    expect(holdsOnlyQuestions([post(1, "decision"), post(2, "report")])).toBe(false);
+    expect(holdsOnlyQuestions([{ attachments: [{ index: 0 }, { index: 1, template: "decision" }] }])).toBe(false);
+    expect(holdsOnlyQuestions([])).toBe(false);
+    expect(rowHoldsOnlyAQuestion({ template: "decision", posts: 1 })).toBe(true);
+    expect(rowHoldsOnlyAQuestion({ template: "decision", posts: 2 })).toBe(false);
+    expect(rowHoldsOnlyAQuestion({ template: "report", posts: 1 })).toBe(false);
+    expect(rowHoldsOnlyAQuestion({ posts: 0 })).toBe(false);
+  });
+  it("shares the version on screen, or the latest work when a question is on screen", () => {
+    const posts = [post(1, "report"), post(2, "report"), post(3, "decision")];
+    expect(shareVersions(posts, posts[0])).toEqual({ version: 1, latest: 2 });
+    expect(shareVersions(posts, posts[2])).toEqual({ version: undefined, latest: 2 });
+    expect(shareVersions(posts)).toEqual({ version: undefined, latest: 2 });
+    expect(shareVersions([post(1, "decision")])).toEqual({});
+  });
+});
