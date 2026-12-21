@@ -69,6 +69,18 @@ pnpm exec playwright test -c src/ui -g '412 dark'       # one view
 pnpm exec playwright test -c src/ui layout.spec.ts      # layout checks alone, no server
 ```
 
+### Web interaction budgets
+
+Run `make web-perf` or, after building, `pnpm exec playwright test -c src/perf` in `client/e2e`.
+CI runs this check on client changes. One worker seeds `dense` once and opens 100 fresh Chromium
+contexts at each width (1280 and 412 px), both at 4× CPU slowdown. This measures web, not native apps.
+
+The browser clock starts at navigation for the first library row, the first keystroke for `header`
+(including the search debounce), or the click for the other actions. It stops one animation frame after
+the result appears: the filtered row, the artifact body, version 1's replies, the loaded Share destinations
+or the CLI list in Settings → Clients. The log shows nearest-rank p50, p95 and p99 in milliseconds.
+Either tail above its [budget](../../client/e2e/src/perf/interaction.spec.ts) fails the job.
+
 ### Android
 
 For the native app, boot an Android emulator, put `adb` and `maestro` on `PATH` and run from the repository root:
