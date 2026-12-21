@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,6 +145,27 @@ func TestWebPTooLargeIsResized(t *testing.T) {
 func TestCorruptImage(t *testing.T) {
 	_, err := File(context.Background(), writeFile(t, "bad.png", []byte("\x89PNG\r\n\x1a\ngarbage")), smallOpts)
 	requireInvalid(t, err)
+}
+
+// A file named as an image whose bytes are something else is refused, not
+// posted as a file to download.
+func TestNotAnImageNamedAsOneIsRefused(t *testing.T) {
+	for _, name := range []string{"fake.png", "Fake.PNG", "shot.jpg", "shot.jpeg", "anim.gif", "pic.webp"} {
+		_, err := File(context.Background(), writeFile(t, name, []byte("this is plain text, not an image\n")), smallOpts)
+		ke := wantInvalid(t, err)
+		if !strings.HasPrefix(ke.Msg, name+" is not a readable image") || !strings.Contains(ke.Fix, "PNG or WebP") {
+			t.Fatalf("%s: %q (fix %q)", name, ke.Msg, ke.Fix)
+		}
+	}
+	// What the bytes say wins over the name, as before.
+	p, err := File(context.Background(), writeFile(t, "report.png", []byte("%PDF-1.7\n")), smallOpts)
+	if err != nil || p.Source != media.SourcePDF {
+		t.Fatalf("a PDF named .png: %+v %v", p, err)
+	}
+	p, err = File(context.Background(), writeFile(t, "picture.bmp", []byte("BM plain bytes")), smallOpts)
+	if err != nil || p.Source != media.SourceOther {
+		t.Fatalf("a format Cadenza does not show is a file to download: %+v %v", p, err)
+	}
 }
 
 func TestPixelBombRefused(t *testing.T) {

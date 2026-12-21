@@ -8,6 +8,7 @@ import (
 	_ "image/png"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/gen2brain/webp" // also registers the WebP decoder
 	"golang.org/x/image/draw"
@@ -27,8 +28,7 @@ func prepareImage(path string, src media.Source, size int64, opts Options) (*Pre
 	name := filepath.Base(path)
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
-		return nil, kernel.Invalid("%s is not a readable image: %v", name, err).
-			WithFix("export the image again as PNG or WebP")
+		return nil, notImage(name, err)
 	}
 	if int64(cfg.Width)*int64(cfg.Height) > MaxPixels {
 		return nil, kernel.Invalid("%s is %dx%d pixels; the limit is %d megapixels", name, cfg.Width, cfg.Height, MaxPixels/1_000_000).
@@ -36,8 +36,7 @@ func prepareImage(path string, src media.Source, size int64, opts Options) (*Pre
 	}
 	img, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
-		return nil, kernel.Invalid("%s is not a readable image: %v", name, err).
-			WithFix("export the image again as PNG or WebP")
+		return nil, notImage(name, err)
 	}
 
 	lim := opts.Limits
@@ -72,6 +71,21 @@ func prepareImage(path string, src media.Source, size int64, opts Options) (*Pre
 			Data: prev,
 		},
 	}, nil
+}
+
+// notImage is the error for a file that should be an image and is not one.
+func notImage(name string, why any) *kernel.Error {
+	return kernel.Invalid("%s is not a readable image: %v", name, why).
+		WithFix("export the image again as PNG or WebP")
+}
+
+// namedImage reports whether the file name says it is an image Cadenza shows.
+func namedImage(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+		return true
+	}
+	return false
 }
 
 func longest(r image.Rectangle) int { return max(r.Dx(), r.Dy()) }

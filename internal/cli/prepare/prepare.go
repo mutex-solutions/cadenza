@@ -179,7 +179,7 @@ func File(ctx context.Context, path string, opts Options) (*Prepared, error) {
 	case media.SourceMermaid, media.SourceVega, media.SourceText:
 		p, err = prepareInline(path, st.Size(), opts.Limits.InlineBytes)
 	default:
-		p, err = preparePassThrough(path, st.Size(), media.TypeOctetStream, opts.Limits.OtherBytes)
+		p, err = prepareOther(path, st.Size(), opts.Limits.OtherBytes)
 	}
 	if err != nil {
 		return nil, err
@@ -206,6 +206,15 @@ func readHead(path string, n int) ([]byte, error) {
 func tooBig(path string, size, limit int64, kind media.Kind, fix string) *kernel.Error {
 	return kernel.Invalid("file %s %s", filepath.Base(path), media.OverLimit(size, limit, kind)).
 		WithFix("%s", fix)
+}
+
+// prepareOther keeps any other file as it is, to download. One named as an
+// image whose bytes are not an image is refused: it would never show as one.
+func prepareOther(path string, size, limit int64) (*Prepared, error) {
+	if namedImage(path) {
+		return nil, notImage(filepath.Base(path), "it does not start as a PNG, JPEG, GIF or WebP file")
+	}
+	return preparePassThrough(path, size, media.TypeOctetStream, limit)
 }
 
 func preparePassThrough(path string, size int64, contentType string, limit int64) (*Prepared, error) {
