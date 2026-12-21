@@ -20,8 +20,8 @@ guideCase("v6-level-review", "Narrowing the level", ["settings"], async ({ app, 
   await page.getByRole("button", { name: "Review", exact: true }).click();
   await expect(app.dialog("Still readable").getByRole("link", { name: "Checkout tests" })).toBeVisible();
   await app.dialog("Still readable").getByRole("button", { name: "Close" }).click();
-  await levels.getByRole("radio", { name: /Same machine/ }).click();
-  await expect(levels.getByRole("radio", { name: /Same machine/ })).toBeChecked();
+  await levels.getByRole("radio", { name: /Same computer/ }).click();
+  await expect(levels.getByRole("radio", { name: /Same computer/ })).toBeChecked();
   await revoke();
 });
 
@@ -30,7 +30,7 @@ guideCase("v6-follow", "Follow the level", ["artifact", "canvas"], async ({ app 
   await app.moreMenu("Who can read this");
   await app.choose(app.dialog("Who can read this").getByRole("radio", { name: /Follow the level/ }));
   await app.page.keyboard.press("Escape");
-  await expect(app.artifact).toContainText("Same machine (your default)");
+  await expect(app.artifact).toContainText("Same computer (your default)");
 });
 
 guideCase("v6-notify", "Notification settings", ["settings", "notifyPrefs"], async ({ app, page }) => {
@@ -66,7 +66,7 @@ guideCase("v6-roles", "Roles and reports (Public mode)", ["settings", "publicMod
 });
 
 guideCase("v6-mute", "Mute a machine", ["settings"], async ({ app, page }) => {
-  await app.settings("machines");
+  await app.settings("clients");
   await page.getByRole("region", { name: "CLIs" }).getByRole("button", { name: /^vm0/ }).click();
   const dialog = app.dialog("vm0");
   const mute = dialog.getByRole("switch", { name: "Mute requests from vm0" });
@@ -100,7 +100,7 @@ guideCase("v6-delete-copies", "Delete with or without copies", ["artifact", "can
 });
 
 guideCase("set-mach", "Machines", ["settings"], async ({ app, page }) => {
-  await app.settings("machines");
+  await app.settings("clients");
   const machines = page.getByRole("region", { name: "CLIs" });
   await expect(machines.getByRole("button", { name: /^vm0/ })).toBeVisible();
   await expect(machines.getByRole("button", { name: /^macbook/ })).toBeVisible();

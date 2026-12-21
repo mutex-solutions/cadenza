@@ -46,15 +46,15 @@ guideCase("acc-levels", "What agents read without asking", ["settings", "artifac
   await app.settings("access");
   const levels = page.getByRole("group", { name: "What agents can read without asking" });
   await expect(levels.getByRole("radio")).toHaveCount(4);
-  await expect(levels.getByRole("radio", { name: /Same machine/ })).toBeChecked();
+  await expect(levels.getByRole("radio", { name: /Same computer/ })).toBeChecked();
   for (const name of [/^1\. Own work/, /^3\. All agents' work/, /^4\. Everything/]) {
     await app.choose(levels.getByRole("radio", { name }));
     await app.undo();
-    await expect(levels.getByRole("radio", { name: /Same machine/ })).toBeChecked();
+    await expect(levels.getByRole("radio", { name: /Same computer/ })).toBeChecked();
   }
   await app.open("a1");
   await app.moreMenu("Who can read this");
-  await expect(app.dialog("Who can read this")).toContainText("Same machine");
+  await expect(app.dialog("Who can read this")).toContainText("Same computer");
 });
 
 guideCase("own-who", "Who can read this", ["artifact", "canvas"], async ({ app, page }) => {
