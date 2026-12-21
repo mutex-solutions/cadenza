@@ -86,9 +86,12 @@ describe("AccessCard", () => {
     const machine = "build-runner-eu-west-3-long-hostname.internal";
     const s = setup({ machine });
     await renderInApp(s.ui, s);
+    // A button shares its row and shrinks to the card; one too long for the row wraps under the other.
     const shares = (name: string) => {
-      const style = StyleSheet.flatten(screen.getByRole("button", { name }).props.style);
-      return style.flex === 1;
+      const button = screen.getByRole("button", { name });
+      const style = StyleSheet.flatten(button.props.style);
+      const row = StyleSheet.flatten(button.parent?.props.style);
+      return style.flexGrow === 1 && style.flexShrink === 1 && row.flexWrap === "wrap";
     };
     expect(shares("Don't allow")).toBe(true);
     expect(shares(`Allow on ${machine}`)).toBe(true);
