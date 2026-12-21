@@ -202,3 +202,39 @@ func TestContainerTellsTheBrowserTheAddressItUsed(t *testing.T) {
 		t.Fatalf("localhost is no address for a phone: %v, %+v, %v", v.Addresses, v.Discovery, err)
 	}
 }
+
+// The log of a server in a container names no address of its own, and does
+// not say to open it on this computer: only the token sets it up.
+func TestContainerLogNamesNoAddressOfItsOwn(t *testing.T) {
+	logOf := func(c Config) string {
+		var b bytes.Buffer
+		log := slog.New(slog.NewTextHandler(&b, nil))
+		s, err := New(context.Background(), c, "test", log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		log.Info("cadenza server listening", s.listening()...)
+		return b.String()
+	}
+	text := logOf(containerConfig(t, nil))
+	if !strings.Contains(text, "not set up yet: enter this setup token when asked") || !strings.Contains(text, "addr=:8080") {
+		t.Fatalf("log:\n%s", text)
+	}
+	for _, not := range []string{"on this computer", "public_url", "localhost"} {
+		if strings.Contains(text, not) {
+			t.Errorf("log has %q:\n%s", not, text)
+		}
+	}
+	if text := logOf(containerConfig(t, map[string]string{"CADENZA_PUBLIC_URL": "http://192.168.1.20:24817"})); !strings.Contains(text, "public_url=http://192.168.1.20:24817") {
+		t.Fatalf("a set address is logged:\n%s", text)
+	}
+	plain, err := LoadConfig(env(map[string]string{"CADENZA_ADDR": "127.0.0.1:20123", "CADENZA_DATA_DIR": t.TempDir()}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := logOf(plain); !strings.Contains(text, "open it on this computer, or enter this setup token") ||
+		!strings.Contains(text, "public_url=http://localhost:20123") {
+		t.Fatalf("outside a container:\n%s", text)
+	}
+}
