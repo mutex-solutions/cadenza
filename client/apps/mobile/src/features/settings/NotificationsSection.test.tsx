@@ -5,6 +5,7 @@ import { disableNotifications, pushAvailable } from "../../native/notifications"
 import { fakeClient } from "../../test/source";
 import { InSourceWithDevices, memDeviceIds } from "../../test/shellSources";
 import { NotificationsSection } from "./NotificationsSection";
+import { screenReaderProblems } from "../../test/a11y";
 
 jest.mock("../../native/notifications", () => ({
   enableNotifications: jest.fn(async (_c: unknown, ids: DeviceRegistrations) => ids.set({ deviceId: "d1", route: "expo" })),
@@ -46,6 +47,7 @@ describe("NotificationsSection", () => {
     expect(await screen.findByText("Notifications are on.")).toBeTruthy();
     expect(ids.set).toHaveBeenCalledWith(expect.objectContaining({ deviceId: "d1" }));
     expect(screen.getByRole("switch", { name: "Notifications on this phone" }).props.accessibilityState.checked).toBe(true);
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("lists this phone and what was sent, and turns off", async () => {

@@ -156,8 +156,11 @@ var Commands = []Command{
 	{Name: "templates", Agent: true, Usage: "templates [name]", Help: "List templates. With a name: show one template, its slots, guide and example."},
 	{Name: "add-template", Agent: true, Usage: "add-template <file.json|->", Example: "add-template ./my-template.json"},
 
-	{Name: "login", Usage: "login <server-url> [--no-browser]", Help: "Pair this computer's CLI with a Cadenza server (once per computer).",
-		Flags: flags(valued("name"), switches("no-browser"))},
+	{Name: "login", Usage: "login <server-url> [--no-browser] [--console-key FILE [--no-wait]]",
+		Help: "Pair this computer's CLI with a Cadenza server (once per computer). On the server's own computer, " +
+			"--console-key with the server's console.key pairs it without an approval step (Local mode, localhost only); " +
+			"it waits for first-run setup unless --no-wait.",
+		Flags: flags(valued("name", "console-key"), switches("no-browser", "no-wait"))},
 	{Name: "logout", Usage: "logout", Help: "Forget every server pairing of this computer and all session keys."},
 	{Name: "setup", Usage: "setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]",
 		Help: "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex or gemini (default all). " +

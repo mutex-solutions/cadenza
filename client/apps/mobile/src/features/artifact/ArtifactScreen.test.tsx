@@ -6,6 +6,7 @@ import { ApiError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { aQuestion, aSession, aThread, aView, anAccessRequest, fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { ArtifactScreen } from "./ArtifactScreen";
+import { screenReaderProblems } from "../../test/a11y";
 
 jest.mock("react-native-webview", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -41,6 +42,7 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(s.sync.openThread).toHaveBeenCalledWith("t1");
     expect(screen.getByText("Loading…")).toBeTruthy();
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("shows an error when opening fails", async () => {
     const s = setup(undefined, []);

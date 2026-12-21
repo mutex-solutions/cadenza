@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { PublicCopiesSection } from "./PublicCopiesSection";
+import { screenReaderProblems } from "../../test/a11y";
 
 const HOST = {
   id: "h1",
@@ -44,6 +45,7 @@ describe("PublicCopiesSection", () => {
     await waitFor(() => expect(call).toHaveBeenCalledWith("connection-start", { body: { url: "https://cz.work.test" } }));
     expect(await screen.findByText(/confirm code KQ7-4XM/)).toBeTruthy();
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Connected. Share now offers it"));
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("renames a share host", async () => {

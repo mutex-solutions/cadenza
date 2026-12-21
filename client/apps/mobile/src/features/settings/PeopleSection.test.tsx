@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { PeopleSection } from "./PeopleSection";
+import { screenReaderProblems } from "../../test/a11y";
 
 const MAI = { id: "p1", handle: "mai", name: "Mai Tran", server: "cz.test" };
 const ALEX = { id: "p2", handle: "alex", name: "Alex Le", server: "cz.test" };
@@ -49,6 +50,7 @@ describe("PeopleSection", () => {
     expect(s.call).toHaveBeenCalledWith("people-set", { body: { who_can_send: "nobody" } });
     await fireEvent.press(screen.getByRole("button", { name: "Unblock Alex Le" }));
     await waitFor(() => expect(s.call).toHaveBeenCalledWith("person-unblock", { params: { id: "p2" } }));
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("opens a person: takes back one or all, stops always accepting, blocks", async () => {

@@ -17,14 +17,19 @@ your server; see [PRIVACY.md](PRIVACY.md).
 ## Install
 
 ```sh
-# The server (prints its address and a QR code for your phone)
+# The server (prints its address and a QR code for your phone). It also offers to install the CLI on
+# this computer, pairs it with the server with no approval step, and runs `cadenza setup` for your agents.
 curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh
 
-# The CLI, on each computer where agents work
+# The CLI, on each other computer where agents work
 curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
 cadenza login <server address>
 cadenza setup
 ```
+
+On a new server, the installer's pairing waits until you open the server's address on that computer and choose
+a password. `--no-cli` skips the CLI. To pair a CLI on the server's computer later:
+`cadenza login http://localhost:<port> --console-key <data folder>/console.key` (Local mode only).
 
 Also with Homebrew (`brew install mutex-solutions/tap/cadenza mutex-solutions/tap/cadenza-server`) or Docker
 ([deploy/compose](deploy/compose/README.md)). No server to run? Use Cadenza Hosted at

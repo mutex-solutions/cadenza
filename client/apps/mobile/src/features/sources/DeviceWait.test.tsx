@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import type { DeviceSignIn } from "@cadenza/app-state";
 import { fakeClient } from "../../test/source";
 import { DeviceWait } from "./DeviceWait";
+import { screenReaderProblems } from "../../test/a11y";
 
 const mockFake = { current: fakeClient({}) };
 jest.mock("@cadenza/app-transport", () => ({
@@ -32,6 +33,7 @@ describe("DeviceWait", () => {
     expect(mockFake.current.call).toHaveBeenCalledWith("trusted-device-request", {
       body: { name: "Pixel 9 (Cadenza app)", install_id: "install-for-http://cz.local", kind: "phone" },
     });
+    expect(screenReaderProblems()).toEqual([]);
     // Signed in: there is nothing left to cancel.
     expect(mockFake.current.call).not.toHaveBeenCalledWith("trusted-device-cancel", expect.anything());
   });

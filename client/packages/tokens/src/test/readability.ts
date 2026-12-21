@@ -1,4 +1,4 @@
-import { contrast } from "../color.ts";
+import { contrast, mix } from "../color.ts";
 import { resolve, type ResolvedColors } from "../mixes.ts";
 import type { Scheme } from "../schemes.ts";
 
@@ -50,6 +50,10 @@ export function contrastFailures(scheme: Scheme): ContrastFailure[] {
     };
     for (const [texts, surfaces] of PAIRS) for (const t of texts) for (const s of surfaces) check(t, s, c[t], c[s]);
     check("onPencil", "pencil", onPencil(c, mode === "dark"), c.pencil);
+    // Quiet text on the pencil tint: a selected row, a request card (they set --muted to this mix).
+    check("muted on the tint", "pencilSoft", mix(c.text2, 0.8, c.ink), c.pencilSoft);
+    // An agent badge: its accent mixed toward ink, on a tint of the same accent (library.css .agent).
+    for (const a of ["a1", "a2", "a3"] as const) check(`${a} badge`, `${a} tint`, mix(c[a], 0.8, c.ink), mix(c[a], 0.14, c.sheet));
   }
   return out;
 }

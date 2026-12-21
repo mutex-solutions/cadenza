@@ -1,11 +1,13 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { RowHeading } from "./RowHeading";
+import { screenReaderProblems } from "../../test/a11y";
 
 describe("RowHeading", () => {
   it("shows Starred as a header", async () => {
     await render(<RowHeading row={{ kind: "starred", key: "starred" }} onSignIn={() => undefined} />);
     expect(screen.getByRole("header", { name: /Starred/ })).toBeTruthy();
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("reads a source band without its #, and offers Sign in when signed out", async () => {
     const onSignIn = jest.fn();

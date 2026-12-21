@@ -2,6 +2,7 @@
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { sessionCookie } from "../owner.ts";
+import { axeProblems } from "./axe.ts";
 import { layoutProblems } from "./layout.ts";
 import { test } from "./world.ts";
 
@@ -14,6 +15,7 @@ async function capture(page: Page, name: string) {
   });
   await page.screenshot({ path: join(outputDir, file), fullPage: true, animations: "disabled" });
   expect.soft(await page.evaluate(layoutProblems), file).toEqual([]);
+  expect.soft(await axeProblems(page), file).toEqual([]);
 }
 
 // The viewer only fetches a signed image URL when it scrolls into view.
@@ -62,6 +64,7 @@ for (const width of [1280, 412]) {
       test.use({ viewport: { width, height: width === 412 ? 915 : 800 }, colorScheme, hasTouch: width === 412, isMobile: width === 412 });
 
       test("seeded screens", async ({ page, world }) => {
+        test.setTimeout(240_000);
         const { url, token, ids } = world;
         await page.goto(url);
         await page.getByRole("button", { name: /email me/i }).waitFor();

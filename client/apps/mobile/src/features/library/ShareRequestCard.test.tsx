@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { ShareRequestCard } from "./ShareRequestCard";
 import type { ShareActions } from "./useShareRequests";
+import { screenReaderProblems } from "../../test/a11y";
 
 const item: SharedItem = {
   id: "c1",
@@ -31,6 +32,7 @@ describe("ShareRequestCard", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Show title" }));
     expect(await screen.findByText("Alex Le wants to share “Launch checklist”")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Show title" })).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("answers with each choice", async () => {

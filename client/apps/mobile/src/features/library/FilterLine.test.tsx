@@ -3,6 +3,7 @@ import { StyleSheet } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { EMPTY_FILTER, type FilterNames, type LibraryFilter } from "@cadenza/app-state";
 import { FilterLine } from "./FilterLine";
+import { screenReaderProblems } from "../../test/a11y";
 
 function minHeight(el: { props: { style?: unknown; hitSlop?: { top?: number; bottom?: number } } }): number {
   const raw = el.props.style;
@@ -27,6 +28,7 @@ describe("FilterLine", () => {
     expect(screen.getByRole("button", { name: "Starred, 1" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Filter" }).props.accessibilityState).toEqual({ expanded: false });
     expect(screen.queryByText("Clear")).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("hides Needs you and ★ when there are none and they are off", async () => {
     const { ui } = setup(EMPTY_FILTER, { needsYou: 0, starred: 0 });

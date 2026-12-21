@@ -3,6 +3,7 @@ import { Linking } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
 import { PostWebView } from "./PostWebView";
+import { screenReaderProblems } from "../../test/a11y";
 
 const mockInject = jest.fn();
 jest.mock("../../native/bridgeKey", () => ({ newBridgeKey: () => "test-key" }));
@@ -49,6 +50,7 @@ describe("PostWebView", () => {
     await send({ type: "ready" });
     await send({ type: "height", px: 1234 });
     expect(screen.getByTestId("post-view")).toHaveStyle({ height: 1234 });
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("waits a frame, then hands the viewer the posts and markers, scrolling with the screen, not on its own", async () => {
     await render(<PostWebView {...setup()} />);

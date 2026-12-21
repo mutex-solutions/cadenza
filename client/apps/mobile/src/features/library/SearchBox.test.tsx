@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { SearchBox } from "./SearchBox";
+import { screenReaderProblems } from "../../test/a11y";
 
 function setup(value: string) {
   const fns = { onChange: jest.fn(), onGroup: jest.fn(), onOpenLink: jest.fn() };
@@ -13,6 +14,7 @@ describe("SearchBox", () => {
     await render(ui);
     await fireEvent.changeText(screen.getByLabelText("Find an artifact"), "check");
     expect(fns.onChange).toHaveBeenCalledWith("check");
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("names the current Group by and opens it", async () => {
     const { fns, ui } = setup("");

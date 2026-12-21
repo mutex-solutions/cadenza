@@ -344,6 +344,7 @@ p {
   margin: 0.75rem 1rem;
   padding: 0.5rem 0.5rem 0.5rem 0.875rem;
   border-radius: 0.75rem;
+  --muted: color-mix(in srgb, var(--text2) 80%, var(--ink));
   background: var(--pencilSoft);
   font-size: 0.875rem;
 }

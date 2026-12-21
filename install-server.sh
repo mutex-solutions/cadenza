@@ -18,6 +18,9 @@
 #   --public-url URL         how phones and agents reach the server (default: the LAN address it prints)
 #   --data-dir DIR           where the server keeps its files
 #   --service / --no-service run it as a user service, started now and at login (default with --yes: yes)
+#   --cli / --no-cli         install the cadenza CLI if it is missing, pair it with this server (no
+#                            approval step: the server's console key never leaves this computer) and
+#                            run `cadenza setup` for your agents (default with --yes: yes)
 #   --yes                    take the defaults, ask nothing
 #   --uninstall              stop and remove the service and the binary; keeps settings and data
 #   --purge                  with --uninstall, also delete the settings file and the data folder
@@ -44,7 +47,8 @@ main() {
   s3_endpoint="${CADENZA_S3_ENDPOINT:-}" s3_bucket="${CADENZA_S3_BUCKET:-}" s3_region="${CADENZA_S3_REGION:-}"
   s3_access="${CADENZA_S3_ACCESS_KEY:-}" s3_secret="${CADENZA_S3_SECRET_KEY:-}"
   public_url="${CADENZA_PUBLIC_URL:-}" data_dir="${CADENZA_DATA_DIR:-}"
-  service="" yes=0 uninstall=0 purge=0 configured=0
+  service="" cli_mode="" yes=0 uninstall=0 purge=0 configured=0
+  version="" port="" dir="" cli_paired=0
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -60,6 +64,8 @@ main() {
       --data-dir) data_dir=$(need_arg "$@"); shift; configured=1 ;;
       --service) service=1 ;;
       --no-service) service=0 ;;
+      --cli) cli_mode=1 ;;
+      --no-cli) cli_mode=0 ;;
       --yes|-y) yes=1 ;;
       --uninstall) uninstall=1 ;;
       --purge) purge=1 ;;
@@ -79,7 +85,7 @@ main() {
     return 0
   fi
 
-  install_binary
+  install_binary "$BINARY"
 
   if [ -f "$env_file" ] && [ "$configured" = 0 ]; then
     info "Keeping your settings in $env_file (pass --db or --storage to write new ones)."
@@ -96,11 +102,16 @@ main() {
   fi
   if [ "$service" = 1 ]; then
     install_service
+    [ -n "$port" ] && pair_cli
   else
     printf '\n  Start it with:\n    set -a; . "%s"; set +a; %s\n' "$env_file" "$install_dir/$BINARY"
   fi
   printf '\n  The server prints its address and a QR code for your phone when it starts.\n'
-  printf '  Then pair agents with: cadenza login <address>   (CLI installer: install.sh)\n'
+  if [ "$cli_paired" = 1 ]; then
+    printf '  Agents on other computers: install the CLI there (install.sh), then cadenza login <address>\n'
+  else
+    printf '  Then pair agents with: cadenza login <address>   (CLI installer: install.sh)\n'
+  fi
 }
 
 usage() {
@@ -110,7 +121,7 @@ usage: install-server.sh [options]
   --storage disk|s3     --s3-endpoint URL --s3-bucket NAME --s3-region REGION
                         --s3-access-key KEY --s3-secret-key KEY
   --public-url URL      --data-dir DIR
-  --service | --no-service   --yes   --uninstall [--purge]
+  --service | --no-service   --cli | --no-cli   --yes   --uninstall [--purge]
 The comments at the top of this script explain each option.
 USAGE
 }
@@ -177,8 +188,11 @@ default_data_dir() {
   fi
 }
 
+# install_binary installs the release's $1 (cadenza-server or cadenza); both
+# come from the same release, so the CLI speaks the server's API.
 install_binary() {
-  version="${CADENZA_VERSION:-}"
+  bin=$1
+  [ -n "$version" ] || version="${CADENZA_VERSION:-}"
   if [ -z "$version" ]; then
     info "Finding the latest release…"
     version=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
@@ -186,23 +200,24 @@ install_binary() {
     [ -n "$version" ] || err "could not determine latest version (is a release published?)"
   fi
   base="${CADENZA_RELEASE_URL:-https://github.com/$REPO/releases/download/$version}"
-  archive="${BINARY}_${os}_${arch}.tar.gz"
+  archive="${bin}_${os}_${arch}.tar.gz"
   if [ "$os" = darwin ]; then
     # macOS ships one universal binary (Intel + Apple silicon).
-    archive="${BINARY}_darwin_universal.tar.gz"
+    archive="${bin}_darwin_universal.tar.gz"
   fi
 
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
-  info "Downloading cadenza-server $version ($os/$arch)…"
+  info "Downloading $bin $version ($os/$arch)…"
   curl -fsSL "$base/$archive" -o "$tmp/$archive" || err "download failed: $base/$archive"
   verify_checksum
   tar -xzf "$tmp/$archive" -C "$tmp" || err "extract failed"
-  [ -f "$tmp/$BINARY" ] || err "binary not found in archive"
+  [ -f "$tmp/$bin" ] || err "binary not found in archive"
   mkdir -p "$install_dir"
-  install -m 0755 "$tmp/$BINARY" "$install_dir/$BINARY" 2>/dev/null \
-    || { mv "$tmp/$BINARY" "$install_dir/$BINARY" && chmod 0755 "$install_dir/$BINARY"; }
-  info "Installed $install_dir/$BINARY"
+  install -m 0755 "$tmp/$bin" "$install_dir/$bin" 2>/dev/null \
+    || { mv "$tmp/$bin" "$install_dir/$bin" && chmod 0755 "$install_dir/$bin"; }
+  rm -rf "$tmp"
+  info "Installed $install_dir/$bin"
   case ":$PATH:" in
     *":$install_dir:"*) ;;
     *) info "($install_dir is not on your PATH; the service uses the full path.)" ;;
@@ -388,7 +403,8 @@ PLIST
   info "Started the launchd agent $LAUNCHD_LABEL (logs: $log_dir/cadenza-server.log)."
 }
 
-# show_address waits a little for the port the server saves on first start.
+# show_address waits a little for the port the server saves on first start,
+# and sets port and dir for pair_cli.
 show_address() {
   dir=$(sed -n "s/^CADENZA_DATA_DIR='\(.*\)'$/\1/p" "$env_file")
   [ -n "$dir" ] || return 0
@@ -401,6 +417,56 @@ show_address() {
     i=$((i + 1))
     sleep 0.5 2>/dev/null || sleep 1
   done
+}
+
+# pair_cli pairs the cadenza CLI on this computer with the server just
+# started, installing the CLI first if it is missing. The server writes its
+# console key to the data folder, readable only by this account; the CLI
+# reads it and sends it only to localhost, so no one approves anything. A
+# server with no owner yet waits for its first-run setup in the browser.
+pair_cli() {
+  [ "$cli_mode" != 0 ] || return 0
+  cli=$(command -v cadenza 2>/dev/null || true)
+  [ -n "$cli" ] || { [ -x "$install_dir/cadenza" ] && cli="$install_dir/cadenza"; }
+  if [ -z "$cli" ]; then
+    if [ -z "$cli_mode" ]; then
+      ans=$(ask "Install the cadenza CLI too, so agents on this computer can use this server? [Y/n]" "y")
+      case "$ans" in [Nn]*) return 0 ;; esac
+    fi
+    install_binary cadenza
+    cli="$install_dir/cadenza"
+  elif [ -z "$cli_mode" ]; then
+    ans=$(ask "Pair the cadenza CLI on this computer with this server? [Y/n]" "y")
+    case "$ans" in [Nn]*) return 0 ;; esac
+  fi
+
+  key="$dir/console.key"
+  url="http://localhost:$port"
+  i=0
+  while [ ! -f "$key" ] && [ $i -lt 20 ]; do
+    i=$((i + 1))
+    sleep 0.5 2>/dev/null || sleep 1
+  done
+  # Without a terminal nobody can finish first-run setup, so don't wait for it.
+  wait_flag=""
+  (: </dev/tty) 2>/dev/null || wait_flag="--no-wait"
+  printf '\n'
+  info "Pairing the cadenza CLI with this server…"
+  # shellcheck disable=SC2086 # wait_flag is one word or none
+  if "$cli" login "$url" --console-key "$key" $wait_flag; then
+    cli_paired=1
+    info "Paired: agents on this computer can use this server now."
+  else
+    info "The CLI is not paired yet. Pair it later with:"
+    printf '    cadenza login %s --console-key "%s"\n' "$url" "$key"
+    return 0
+  fi
+
+  ans=$(ask "Teach your agents (Claude Code, Codex, Gemini) to use Cadenza now? Runs cadenza setup. [Y/n]" "y")
+  case "$ans" in
+    [Nn]*) info "Skipped. Run cadenza setup when you want it." ;;
+    *) "$cli" setup || info "cadenza setup did not finish; run it again later." ;;
+  esac
 }
 
 do_uninstall() {

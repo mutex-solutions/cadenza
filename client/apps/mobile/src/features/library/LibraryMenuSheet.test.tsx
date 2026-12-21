@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { SafeArea } from "../../test/safeArea";
 import { LibraryMenuSheet } from "./LibraryMenuSheet";
+import { screenReaderProblems } from "../../test/a11y";
 
 function setup(sidebar?: { shown: boolean; toggle: () => void }) {
   const fns = { onClose: jest.fn(), onAppearance: jest.fn(), onLook: jest.fn(), onSettings: jest.fn(), onSources: jest.fn() };
@@ -17,6 +18,7 @@ describe("LibraryMenuSheet", () => {
     expect(screen.getByRole("menuitem", { name: "Settings" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Theme, Cadenza · Geist · Dark" })).toBeTruthy();
     expect(screen.queryByText(/sidebar/)).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("Settings and Sources close the menu and run", async () => {
     const { fns, ui } = setup();
@@ -26,6 +28,19 @@ describe("LibraryMenuSheet", () => {
     expect(fns.onSettings).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByText("Sources"));
     expect(fns.onSources).toHaveBeenCalledTimes(1);
+  });
+  it("lets a screen reader sign in to a signed-out source from its row", async () => {
+    const { fns } = setup();
+    const onSignIn = jest.fn();
+    const sources = [{ id: "home", name: "home", sub: "home.lan · Signed out", signedIn: false }];
+    const look = { style: "terminal", scheme: "cadenza", font: "geist", textSize: "m" } as const;
+    await render(<LibraryMenuSheet visible appearance="dark" look={look} sources={sources} onSignIn={onSignIn} {...fns} />, {
+      wrapper: SafeArea,
+    });
+    const row = screen.getByRole("button", { name: "home, home.lan · Signed out" });
+    await fireEvent(row, "accessibilityAction", { nativeEvent: { actionName: "Sign in" } });
+    expect(onSignIn).toHaveBeenCalledWith("home");
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("toggles the sidebar on wide screens", async () => {
     const toggle = jest.fn();

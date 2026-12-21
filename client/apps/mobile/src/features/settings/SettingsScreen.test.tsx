@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { aSource, shellOf } from "../../test/shellSources";
 import { SettingsScreen } from "./SettingsScreen";
 import { SourceSettingsScreen } from "./SourceSettingsScreen";
+import { screenReaderProblems } from "../../test/a11y";
 
 // The per-source sections have their own tests; here they only show which source they're for.
 type Stub = typeof import("../../test/sectionStub");
@@ -54,6 +55,7 @@ describe("SettingsScreen", () => {
     shell.look = { style: "slate", scheme: "cadenza", font: "geist", textSize: "m" };
     await rerender(<SettingsScreen />);
     expect(screen.queryByRole("header", { name: "Colours" })).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("picks an appearance, and goes back and to sources", async () => {

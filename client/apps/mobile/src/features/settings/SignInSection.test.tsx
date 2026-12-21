@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { SignInSection } from "./SignInSection";
+import { screenReaderProblems } from "../../test/a11y";
 
 const NOW = Date.now();
 const phone = { id: "d1", name: "Pixel", kind: "app", current: true, last_used_at: NOW };
@@ -42,6 +43,7 @@ describe("SignInSection", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Sign out Firefox" }));
     expect(call).toHaveBeenCalledWith("signin-device-end", { params: { id: "d2" } });
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Firefox is signed out"));
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("offers to sign out everywhere else when another device is signed in", async () => {

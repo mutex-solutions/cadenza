@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Keyboard, StyleSheet, type KeyboardEvent } from "react-native";
 import { SafeArea } from "../test/safeArea";
 import { Sheet } from "./Sheet";
+import { screenReaderProblems } from "../test/a11y";
 
 describe("Sheet", () => {
   it("shows its title as a header and its children when visible", async () => {
@@ -16,6 +17,7 @@ describe("Sheet", () => {
     expect(screen.getByRole("header", { name: "Filter" })).toBeTruthy();
     expect(screen.getByText("Body")).toBeTruthy();
     expect(screen.getByTestId("sheet").props.accessibilityViewIsModal).toBe(true);
+    expect(screenReaderProblems()).toEqual([]);
   });
   it("renders nothing when hidden", async () => {
     await render(

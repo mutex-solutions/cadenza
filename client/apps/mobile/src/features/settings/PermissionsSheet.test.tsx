@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { PermissionsSheet } from "./PermissionsSheet";
+import { screenReaderProblems } from "../../test/a11y";
 
 describe("PermissionsSheet", () => {
   it("lists what agents read beyond the level by who, and removes one", async () => {
@@ -29,5 +30,6 @@ describe("PermissionsSheet", () => {
     await fireEvent.press(remove);
     await waitFor(() => expect(call).toHaveBeenCalledWith("grant-remove", { params: { id: "g1" } }));
     expect(shell.toast).toHaveBeenCalled();
+    expect(screenReaderProblems()).toEqual([]);
   });
 });

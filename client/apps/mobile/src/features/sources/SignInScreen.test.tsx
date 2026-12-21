@@ -7,6 +7,7 @@ import { useDiscovery } from "../../native/discovery";
 import { ApiError } from "@cadenza/app-transport";
 import { fakeClient } from "../../test/source";
 import { SignInScreen } from "./SignInScreen";
+import { screenReaderProblems } from "../../test/a11y";
 
 const mockFake = { current: fakeClient({}), baseUrls: [] as string[] };
 jest.mock("@cadenza/app-transport", () => ({
@@ -79,6 +80,7 @@ describe("SignInScreen: Welcome", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Do it later" }));
     expect(onLater).toHaveBeenCalled();
     expect(mockFake.baseUrls).toEqual([]);
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("signs in to the hosted server in the browser, and Back returns to the Welcome", async () => {

@@ -23,6 +23,8 @@ export function Cell(props: {
   role?: "button" | "radio" | "menuitem" | "text";
   disabled?: boolean;
   accessibilityLabel?: string;
+  /** Buttons inside a pressable cell, offered to screen readers as actions: they can't focus a button inside one. */
+  actions?: { label: string; onPress: () => void }[];
   testID?: string;
 }) {
   const { colors } = useTheme();
@@ -56,6 +58,8 @@ export function Cell(props: {
       accessibilityRole={role === "text" ? "button" : role}
       accessibilityLabel={props.accessibilityLabel ?? (typeof props.sub === "string" ? `${props.title}, ${props.sub}` : props.title)}
       accessibilityState={role === "radio" ? { checked: !!props.checked, disabled: !!props.disabled } : { disabled: !!props.disabled }}
+      accessibilityActions={props.actions?.map((a) => ({ name: a.label, label: a.label }))}
+      onAccessibilityAction={(e) => props.actions?.find((a) => a.label === e.nativeEvent.actionName)?.onPress()}
       disabled={props.disabled}
       onPress={props.onPress}
       style={({ pressed }) => [

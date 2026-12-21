@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { FoundOnNetwork } from "./FoundOnNetwork";
+import { screenReaderProblems } from "../../test/a11y";
 
 const HOME: DiscoveredServer = {
   serverId: "home",
@@ -28,6 +29,7 @@ describe("FoundOnNetwork", () => {
     const line = screen.getByText("Looking for servers on your network…");
     expect(line.props.accessibilityLiveRegion).toBe("polite");
     expect(screen.queryByText("Found on this network")).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("stops promising a scan after 25 seconds with nothing found", async () => {
