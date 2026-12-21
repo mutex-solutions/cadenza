@@ -22,6 +22,8 @@ export interface SourceConnection {
 export interface SourcesLibraryState {
   /** Sources the filter keeps, in connection order. */
   libs: SourceLibrary[];
+  /** Every loaded source, whatever the filter: Where's choices, so picking one source still offers the others. */
+  allLibs: SourceLibrary[];
   loading: boolean;
   refreshing: boolean;
   error: string | null;
@@ -67,7 +69,7 @@ export class SourcesLibraryStore {
   private readonly reloadSeq = new Map<string, number>();
   private readonly moreVersion = new Map<string, number>();
   private gen = 0;
-  private state: SourcesLibraryState = { libs: [], loading: false, refreshing: false, error: null, filter: EMPTY_FILTER };
+  private state: SourcesLibraryState = { libs: [], allLibs: [], loading: false, refreshing: false, error: null, filter: EMPTY_FILTER };
 
   constructor(opts: SourcesLibraryStoreOptions) {
     this.conns = opts.connections;
@@ -244,12 +246,15 @@ export class SourcesLibraryStore {
 
   private publish(): void {
     const libs: SourceLibrary[] = [];
+    const allLibs: SourceLibrary[] = [];
     for (const c of this.conns) {
       const l = this.loaded.get(c.source.id);
-      const kept = !c.client || toLibraryQuery(this.state.filter, c.source.id) !== null;
-      if (l && kept) libs.push(this.toLib(c, l));
+      if (!l) continue;
+      const lib = this.toLib(c, l);
+      allLibs.push(lib);
+      if (!c.client || toLibraryQuery(this.state.filter, c.source.id) !== null) libs.push(lib);
     }
-    this.set({ libs });
+    this.set({ libs, allLibs });
   }
 
   private set(patch: Partial<SourcesLibraryState>): void {
