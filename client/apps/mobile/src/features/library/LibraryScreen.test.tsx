@@ -117,6 +117,15 @@ describe("LibraryScreen", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "Yours" }));
     expect(library.setFilter).toHaveBeenCalledWith({ ...EMPTY_FILTER, who: "yours" });
   });
+  it("still offers every source under Where after picking one", async () => {
+    const home = sourceLib("home", items);
+    const work = sourceLib("work", [libItem("w1")]);
+    const { library } = await setup({ libs: [work], allLibs: [home, work], filter: { ...EMPTY_FILTER, where: { source: "work" } } });
+    await fireEvent.press(screen.getByRole("button", { name: /^Filter/ }));
+    expect(screen.getByRole("radio", { name: "work" })).toBeChecked();
+    await fireEvent.press(screen.getByRole("radio", { name: "home" }));
+    expect(library.setFilter).toHaveBeenCalledWith({ ...EMPTY_FILTER, where: { source: "home" } });
+  });
   it("searches after typing stops", async () => {
     const { library } = await setup();
     await fireEvent.changeText(screen.getByLabelText("Find an artifact"), "check");

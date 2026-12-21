@@ -44,8 +44,9 @@ describe("thread refresh helpers", () => {
       setOrder: (next: string[]) => {
         order = next;
       },
-      beginRequest: () => ({ epoch: 0, generation: 1 }),
+      beginRequest: () => ({ epoch: 0, generation: 1, session: 0 }),
       isCurrent: () => true,
+      isSameSession: () => true,
       invalidateThread: vi.fn(),
       touch: vi.fn(),
       set: (patch: Partial<SyncState>) => Object.assign(state, patch),

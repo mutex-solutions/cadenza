@@ -280,7 +280,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           </div>
         )}
         <OpenInCadenza origin={source?.url} path={artifactPath(id)} />
-        {t.kind !== "canvas" && <RoundTabs posts={view.posts} round={round} onRound={setRound} />}
+        {t.kind !== "canvas" && <RoundTabs posts={view.posts} questions={view.questions} round={round} onRound={setRound} />}
         <RequestCards
           view={view}
           postId={view.posts[round]?.id}

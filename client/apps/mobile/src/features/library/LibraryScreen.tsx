@@ -235,7 +235,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
       <FilterSheet
         visible={sheet === "filter"}
         filter={state.filter}
-        libs={state.libs}
+        libs={state.allLibs}
         onChange={changeFilter}
         onClose={() => setSheet(null)}
       />

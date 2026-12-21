@@ -20,6 +20,7 @@ export type { Decision, Names, Rule } from "./artifact/access.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
 export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";
+export { versionTabs } from "./artifact/versions.ts";
 export type { Crumb } from "./artifact/heading.ts";
 export { prefixLine, wrapSelection } from "./artifact/markdown-edit.ts";
 export { markdownBlocks } from "./artifact/markdown-preview.ts";
@@ -103,6 +104,7 @@ export {
   renameSource,
   serializeSources,
   sourceForUrl,
+  sourceHint,
   sourceId,
 } from "./sources/sources.ts";
 export type { Source } from "./sources/sources.ts";

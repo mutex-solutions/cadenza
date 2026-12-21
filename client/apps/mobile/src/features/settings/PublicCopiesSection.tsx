@@ -19,9 +19,9 @@ import { HOSTED_WEB_URL, useConnect } from "../sharing/useConnect";
 
 /** Settings → Sharing: the sources you publish copies to, and connecting another by a code confirmed on it. */
 export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { title: string; hosted?: boolean; pollMs?: number }) {
-  const { client } = useApp();
+  const { client, sourceId } = useApp();
   const { toast } = useShell();
-  const [sync, setSync] = useSyncNewCopies();
+  const [sync, setSync] = useSyncNewCopies(sourceId);
   const [hosts, setHosts] = useState<ShareHost[]>([]);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);

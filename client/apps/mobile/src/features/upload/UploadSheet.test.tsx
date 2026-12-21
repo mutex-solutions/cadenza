@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { useState } from "react";
 import { uploadFiles } from "@cadenza/app-transport";
 import { readFiles } from "../../native/files";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { ShellContext } from "../../app/shell";
 import { UploadSheet, type PendingUpload } from "./UploadSheet";
 import { publishUpload } from "./uploads";
 
@@ -51,22 +53,45 @@ describe("UploadSheet", () => {
   const ONE = [{ id: "a", name: "Home", signedIn: true }];
   const REFS = [{ sha256: "s", size: 1, type: "application/pdf", name: "spec.pdf" }];
 
-  it("uploads the files as the sheet opens, with a progress bar on the one going up", async () => {
+  it("sends nothing while the sheet is open; Done uploads, with a progress bar on the file going up", async () => {
     const { shell, client } = shellWith(ONE);
     read.mockImplementation(async (files) => files.map((f) => ({ data: new Blob(["x"]), name: f.name, type: f.type })));
     let finish: (v: typeof REFS) => void = () => undefined;
     upload.mockImplementationOnce(() => new Promise((r) => (finish = r))).mockResolvedValue(REFS);
-    await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
-    expect(screen.getByText("Uploading 2 files")).toBeTruthy();
+    publish.mockResolvedValue({ artifact_id: "new0", rule: "owner", hidden: false });
+    const p = props();
+    await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+    expect(screen.getByText("Upload 2 files")).toBeTruthy();
     expect(screen.getByText("spec.pdf")).toBeTruthy();
     expect(screen.getByText(/^PDF · /)).toBeTruthy();
+    expect(await screen.findByRole("radio", { name: "Agents on vm0" })).toBeTruthy();
+    expect(read).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("upload-progress")).toBeNull();
+    await fireEvent.press(screen.getByTestId("upload-done"));
     expect(await screen.findByTestId("upload-progress")).toBeTruthy();
-    expect(screen.getByTestId("upload-done")).toBeDisabled();
+    expect(screen.getByText("Uploading 2 files")).toBeTruthy();
     expect(upload).toHaveBeenCalledWith(client("a"), [expect.objectContaining({ name: "spec.pdf" })]);
+    expect(publish).not.toHaveBeenCalled();
     finish(REFS);
-    expect(await screen.findByLabelText("shot.png uploaded")).toBeTruthy();
-    expect(screen.getByLabelText("spec.pdf uploaded")).toBeTruthy();
-    expect(screen.getByTestId("upload-done")).not.toBeDisabled();
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "new0"));
+    expect(upload).toHaveBeenCalledTimes(2);
+  });
+
+  it("closing the sheet before Done uploads nothing", async () => {
+    const { shell, client } = shellWith([
+      { id: "a", name: "Home", signedIn: true },
+      { id: "b", name: "Work", signedIn: true },
+    ]);
+    const p = props();
+    const view = await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+    await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
+    await screen.findByRole("radio", { name: "Agents on vm0" });
+    view.unmount();
+    expect(read).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    expect(client("a").call).not.toHaveBeenCalledWith("artifact-upload", expect.anything());
   });
 
   it("names several files as one upload, asks who can read them, and opens the new artifact", async () => {
@@ -107,6 +132,8 @@ describe("UploadSheet", () => {
     await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
     expect(screen.getByText("Looks like a secret (id_ed25519). Not uploaded.")).toBeTruthy();
     expect(screen.getByText("Over 25 MB, the limit for this kind of file. Not uploaded.")).toBeTruthy();
+    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
+    await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
     expect(read).toHaveBeenCalledWith([pending.files[2]!]);
     expect(screen.queryByLabelText("Name")).toBeNull();
@@ -131,7 +158,9 @@ describe("UploadSheet", () => {
     read.mockResolvedValue([]);
     upload.mockResolvedValue(REFS);
     const pending = { files: [{ uri: "file:///p", name: "pano.png", type: "image/png", size: 60 * 1024 * 1024, photo: true }] };
+    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
     await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
+    await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(read).toHaveBeenCalledWith([pending.files[0]!]));
     expect(screen.queryByText(/Over 25 MB/)).toBeNull();
   });
@@ -162,11 +191,45 @@ describe("UploadSheet", () => {
     expect(screen.getByRole("radio", { name: "Home" })).toBeChecked();
     expect(screen.queryByRole("radio", { name: "Old" })).toBeNull();
     await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
-    await waitFor(() => expect(upload).toHaveBeenLastCalledWith(client("b"), expect.anything()));
-    await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
+    await screen.findByRole("radio", { name: "Agents on vm0" });
+    expect(upload).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("b", "new2"));
+    // Every byte went to Work, the source chosen; Home, the first one, got nothing.
+    expect(upload).toHaveBeenCalledTimes(2);
+    for (const call of upload.mock.calls) expect(call[0]).toBe(client("b"));
+    expect(upload).not.toHaveBeenCalledWith(client("a"), expect.anything());
     expect(publish).toHaveBeenCalledWith(client("b"), [], "spec.pdf and 1 more", { rule: "owner", hidden: false }, expect.anything());
+  });
+
+  it("tells two sources with the same name apart by their address", async () => {
+    const { shell } = shellWith([
+      { id: "192.168.1.5:8080", name: "Cadenza", signedIn: true },
+      { id: "192.168.1.5:9090", name: "Cadenza", signedIn: true },
+    ]);
+    await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
+    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:8080" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:9090" })).toBeTruthy();
+  });
+
+  it("picks a source once one signs in after the sheet opened (a share into a cold app)", async () => {
+    const before = shellWith([{ id: "a", name: "Home", signedIn: false }]).shell;
+    const after = shellWith([{ id: "a", name: "Home", signedIn: true }]).shell;
+    let signIn = () => undefined as void;
+    function Harness() {
+      const [shell, setShell] = useState(before);
+      signIn = () => setShell(after);
+      return (
+        <ShellContext.Provider value={shell}>
+          <UploadSheet pending={PENDING} {...props()} />
+        </ShellContext.Provider>
+      );
+    }
+    await renderInApp(<Harness />, { shell: before });
+    expect(screen.getByText(/Sign in to a source first/)).toBeTruthy();
+    await act(async () => signIn());
+    await waitFor(() => expect(screen.queryByText(/Sign in to a source first/)).toBeNull());
+    expect(screen.getByTestId("upload-done")).not.toBeDisabled();
   });
 
   it("asks to sign in when no source is signed in", async () => {
@@ -176,15 +239,19 @@ describe("UploadSheet", () => {
     expect(screen.getByTestId("upload-done")).toBeDisabled();
   });
 
-  it("shows a failed upload and lets you try again", async () => {
+  it("shows a failed upload and lets you try again with Done", async () => {
     const { shell } = shellWith(ONE);
     read.mockRejectedValueOnce(new Error("File gone")).mockResolvedValue([]);
     upload.mockResolvedValue([]);
-    await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
+    publish.mockResolvedValue({ artifact_id: "new4", rule: "owner", hidden: false });
+    const p = props();
+    await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+    await fireEvent.press(screen.getByTestId("upload-done"));
     expect(await screen.findByText("File gone.")).toBeTruthy();
-    expect(screen.getByTestId("upload-done")).toBeDisabled();
-    await fireEvent.press(screen.getByTestId("upload-retry"));
+    expect(publish).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "new4"));
   });
 
   it("uploads converted photos as they are", async () => {
@@ -195,11 +262,10 @@ describe("UploadSheet", () => {
     const p = props();
     await renderInApp(<UploadSheet pending={{ files: [], photos: [photo] }} {...p} />, { shell });
     expect(screen.getByText("photo-1.webp")).toBeTruthy();
-    await waitFor(() => expect(upload).toHaveBeenCalledWith(expect.anything(), [photo]));
-    expect(read).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
     await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("File added"));
+    expect(upload).toHaveBeenCalledWith(expect.anything(), [photo]);
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("sends a stable retry id so a failed answer does not create a second artifact", async () => {
@@ -220,6 +286,7 @@ describe("UploadSheet", () => {
     await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "new3"));
     expect(seen[1]).toBe(seen[0]);
+    expect(upload).toHaveBeenCalledTimes(2);
   });
 
   it("applies the audience separately when an older server ignores it", async () => {

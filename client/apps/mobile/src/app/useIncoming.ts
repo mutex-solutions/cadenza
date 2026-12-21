@@ -12,6 +12,8 @@ export interface IncomingHandlers {
   onLink: (text: string) => void;
   /** Files shared into Cadenza from another app. */
   onFiles: (files: PendingFile[]) => void;
+  /** Something was shared into Cadenza that it couldn't read or use: say so rather than drop it. */
+  onShareProblem: (message: string) => void;
   /** A tapped notification; notifications only ever open things. */
   onNotification: (t: NotificationTarget) => void;
 }
@@ -24,6 +26,9 @@ export interface IncomingReady {
   sources: boolean;
 }
 
+const SHARE_UNREADABLE = "Couldn't read what was shared. Try sharing it again, or add it with + → Upload files.";
+const SHARE_UNUSABLE = "Cadenza takes files and links. Nothing here to add.";
+
 /** useIncoming routes links, Share → Cadenza and notification taps, each once the app is ready for it. */
 export function useIncoming(ready: IncomingReady, h: IncomingHandlers): void {
   const handlers = useRef(h);
@@ -32,7 +37,7 @@ export function useIncoming(ready: IncomingReady, h: IncomingHandlers): void {
   readyRef.current = ready.links;
   const lastUrl = useRef<string | null>(null);
   const url = Linking.useLinkingURL();
-  const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
+  const { hasShareIntent, shareIntent, resetShareIntent, error: shareError } = useShareIntent();
   const { links, sources } = ready;
 
   useEffect(() => {
@@ -59,8 +64,15 @@ export function useIncoming(ready: IncomingReady, h: IncomingHandlers): void {
     if (a.kind === "files" && !sources) return;
     if (a.kind === "link") handlers.current.onLink(a.text);
     if (a.kind === "files") handlers.current.onFiles(a.files);
+    if (a.kind === "none") handlers.current.onShareProblem(SHARE_UNUSABLE);
     resetShareIntent();
   }, [links, sources, hasShareIntent, shareIntent, resetShareIntent]);
+
+  useEffect(() => {
+    if (!links || !shareError) return;
+    handlers.current.onShareProblem(SHARE_UNREADABLE);
+    resetShareIntent();
+  }, [links, shareError, resetShareIntent]);
 
   useEffect(onRelayPush, []);
 

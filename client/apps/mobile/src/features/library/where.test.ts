@@ -28,6 +28,13 @@ describe("whereOptions", () => {
   });
 });
 
+describe("whereOptions with two servers on one computer", () => {
+  it("gives each the address, since their names match", () => {
+    const opts = whereOptions([lib("192.168.1.5:8080", "Cadenza", true, []), lib("192.168.1.5:9090", "Cadenza", true, [])]);
+    expect(opts.filter((o) => o.value.startsWith("src:")).map((o) => o.hint)).toEqual(["192.168.1.5:8080", "192.168.1.5:9090"]);
+  });
+});
+
 describe("whereValue", () => {
   it.each(["all", "src:home", "m:home:vm0"])("round-trips %s through pick", (v) => {
     expect(whereValue(pick(EMPTY_FILTER, "where", v).where)).toBe(v);

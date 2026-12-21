@@ -9,8 +9,8 @@ import { ShareDest } from "./ShareDest";
 import { useAct } from "./useAct";
 
 export function CreateLink({ id, row, onDone }: { id: string; row: Extract<ShareRow, { kind: "create" }>; onDone: () => void }) {
-  const { client } = useApp();
-  const [syncNew] = useSyncNewCopies();
+  const { client, sourceId } = useApp();
+  const [syncNew] = useSyncNewCopies(sourceId);
   const act = useAct(onDone);
   const create = () =>
     act.run(async () => {

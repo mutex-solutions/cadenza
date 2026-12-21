@@ -69,9 +69,10 @@ export class SyncEngine {
         const epoch = this.epoch;
         const generation = ++this.nextRequest;
         this.threadGeneration.set(id, generation);
-        return { epoch, generation };
+        return { epoch, generation, session: this.gen };
       },
       isCurrent: (id, req) => req.epoch === this.epoch && this.threadGeneration.get(id) === req.generation,
+      isSameSession: (req) => req.session === this.gen,
       invalidateThread: (id) => {
         this.threadGeneration.set(id, ++this.nextRequest);
       },

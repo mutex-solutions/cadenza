@@ -1,9 +1,10 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { aSession, anAccessRequest, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { AccessCard } from "./AccessCard";
 
-function setup(opts: { fail?: boolean; withSession?: boolean } = {}) {
+function setup(opts: { fail?: boolean; withSession?: boolean; machine?: string } = {}) {
   const client = fakeClient({
     "access-request-decide": () => {
       if (opts.fail) throw new Error("Offline");
@@ -12,7 +13,13 @@ function setup(opts: { fail?: boolean; withSession?: boolean } = {}) {
   });
   const shell = fakeShell();
   const onDone = jest.fn();
-  const ui = <AccessCard req={anAccessRequest()} session={opts.withSession === false ? undefined : aSession()} onDone={onDone} />;
+  const ui = (
+    <AccessCard
+      req={anAccessRequest()}
+      session={opts.withSession === false ? undefined : aSession(opts.machine ? { machine: opts.machine } : {})}
+      onDone={onDone}
+    />
+  );
   return { client, shell, onDone, ui };
 }
 
@@ -74,5 +81,19 @@ describe("AccessCard", () => {
     expect(s.onDone).not.toHaveBeenCalled();
     expect(s.shell.toast).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Allow on laptop" }).props.accessibilityState.disabled).toBe(false);
+  });
+  it("keeps both answers on the card when the machine's name is long", async () => {
+    const machine = "build-runner-eu-west-3-long-hostname.internal";
+    const s = setup({ machine });
+    await renderInApp(s.ui, s);
+    const shares = (name: string) => {
+      const style = StyleSheet.flatten(screen.getByRole("button", { name }).props.style);
+      return style.flex === 1;
+    };
+    expect(shares("Don't allow")).toBe(true);
+    expect(shares(`Allow on ${machine}`)).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Don't allow and mute" }));
+    expect(shares("Mute this session")).toBe(true);
+    expect(shares(`Mute ${machine}`)).toBe(true);
   });
 });

@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { Share } from "react-native";
 import { uploadFiles } from "@cadenza/app-transport";
 import { pickFiles, readFiles } from "../../native/files";
+import { shareFileFromUrl } from "../../native/shareFile";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { cadenzaFileName, ExportSheet } from "./ExportSheet";
 import { OpenFileSheet } from "./OpenFileSheet";
 import { SaveCopySheet } from "./SaveCopySheet";
 
 jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
+jest.mock("../../native/shareFile", () => ({ shareFileFromUrl: jest.fn(async () => undefined) }));
 jest.mock("@cadenza/app-transport", () => ({
   ...jest.requireActual<typeof import("@cadenza/app-transport")>("@cadenza/app-transport"),
   uploadFiles: jest.fn(),
@@ -29,14 +30,21 @@ describe("cadenzaFileName", () => {
 });
 
 describe("ExportSheet", () => {
-  it("exports the latest version and hands the link to the share sheet", async () => {
-    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
+  it("exports the latest version and hands the file itself to the share sheet, not a link", async () => {
     const client = fakeClient({ "artifact-export": () => ({ file: REF, url: "https://cz.test/dl/x", sender_name: "Me", note: "" }) });
     await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: fakeShell() });
     expect(screen.getByText("plan.cadenza")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("export-save"));
-    await waitFor(() => expect(share).toHaveBeenCalledWith(expect.objectContaining({ url: "https://cz.test/dl/x" })));
+    await waitFor(() => expect(shareFileFromUrl).toHaveBeenCalledWith("https://cz.test/dl/x", "plan.cadenza"));
     expect(client.call).toHaveBeenCalledWith("artifact-export", { params: { id: "t1" }, body: {} });
+  });
+
+  it("says why when the file can't be shared", async () => {
+    jest.mocked(shareFileFromUrl).mockRejectedValueOnce(new Error("Download failed"));
+    const client = fakeClient({ "artifact-export": () => ({ file: REF, url: "https://cz.test/dl/x", sender_name: "Me", note: "" }) });
+    await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: fakeShell() });
+    await fireEvent.press(screen.getByTestId("export-save"));
+    expect(await screen.findByText("Download failed.")).toBeTruthy();
   });
 });
 
@@ -89,5 +97,18 @@ describe("SaveCopySheet", () => {
     await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "home", id: "c1" }));
     expect(fetchMock).toHaveBeenCalledWith("https://cz.test/dl/x");
     expect(client.call).toHaveBeenCalledWith("artifact-file-open", { body: { file: REF, accept: true } });
+  });
+
+  it("tells two servers on one computer apart by their address", async () => {
+    const one = { client: fakeClient({}), signedIn: true, source: { id: "192.168.1.5:8080", name: "Cadenza" } };
+    const two = { client: fakeClient({}), signedIn: true, source: { id: "192.168.1.5:9090", name: "Cadenza" } };
+    const list = [
+      { id: "192.168.1.5:8080", name: "Cadenza", url: "http://192.168.1.5:8080", addedAt: 0 },
+      { id: "192.168.1.5:9090", name: "Cadenza", url: "http://192.168.1.5:9090", addedAt: 1 },
+    ];
+    const shell = fakeShell({ sources: { list, conns: { [one.source.id]: one, [two.source.id]: two } } as never });
+    await renderInApp(<SaveCopySheet from={{ source: one.source.id, id: "t1", title: "Plan" }} onClose={jest.fn()} />, { shell });
+    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:8080" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:9090" })).toBeTruthy();
   });
 });

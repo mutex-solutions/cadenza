@@ -43,6 +43,25 @@ describe("PairSheet", () => {
     expect(screen.getByText(/install\.sh \| sh/)).toBeTruthy();
   });
 
+  it("tells two servers on one computer apart by their address", async () => {
+    const a = fakeClient({});
+    const shell = fakeShell({
+      sources: {
+        list: [
+          { id: "192.168.1.5:8080", name: "Cadenza", url: "http://192.168.1.5:8080" },
+          { id: "192.168.1.5:9090", name: "Cadenza", url: "http://192.168.1.5:9090" },
+        ],
+        conns: {
+          "192.168.1.5:8080": { source: { id: "192.168.1.5:8080" }, signedIn: true, client: a },
+          "192.168.1.5:9090": { source: { id: "192.168.1.5:9090" }, signedIn: true, client: fakeClient({}) },
+        },
+      } as never,
+    });
+    await renderInApp(<PairSheet visible chooseSource onClose={jest.fn()} />, { shell, client: a });
+    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:8080" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:9090" })).toBeTruthy();
+  });
+
   it("from one source's Settings, pairs with that source and asks nothing", async () => {
     const { home, shell } = twoSources();
     await renderInApp(<PairSheet visible onClose={jest.fn()} />, { shell, client: home });

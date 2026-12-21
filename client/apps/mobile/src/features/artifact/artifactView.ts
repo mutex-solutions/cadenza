@@ -1,5 +1,5 @@
-import { agentLabel, isOwnArtifact, repoName, rowWhat, type RowItem } from "@cadenza/app-state";
-import type { PostView, ReplyView, ThreadSummary } from "@cadenza/app-transport/api";
+import { agentLabel, isOwnArtifact, repoName, rowWhat, versionTabs, type RowItem } from "@cadenza/app-state";
+import type { PostView, QuestionView, ReplyView, ThreadSummary } from "@cadenza/app-transport/api";
 import type { HostMarker } from "../../lib/bridge";
 
 /** Where an artifact is: source, machine, agent, and the repo with the session's short id when known. */
@@ -10,32 +10,29 @@ export function crumbs(t: ThreadSummary, sourceName?: string, row?: RowItem): st
   return [sourceName, t.machine, agentLabel(t.agent), repo].filter((x): x is string => !!x);
 }
 
-/** The version tabs: "Version 1", "Version 2", oldest first. */
-export function roundTabs(
-  posts: readonly (Pick<PostView, "id"> & Partial<Pick<PostView, "attachments">>)[],
-): { value: string; label: string }[] {
-  // A decision version is a question of its own: marked "?" instead of a number.
-  return posts.map((p, i) => ({
-    value: p.id,
-    label: p.attachments?.length === 1 && p.attachments[0]?.template === "decision" ? "? Question" : `Version ${i + 1}`,
-  }));
+type TabPost = Pick<PostView, "id"> & Partial<Pick<PostView, "title" | "attachments">>;
+
+/** The version tabs, oldest first: work versions numbered on their own, a decision named by its question. */
+export function roundTabs(posts: readonly TabPost[], questions: readonly QuestionView[] = []): { value: string; label: string }[] {
+  return versionTabs(posts, questions).map((t) => ({ value: t.id, label: t.label }));
+}
+
+/** The work version a post is, or for a decision the work version before it (0 when none). */
+function versionNumber(posts: readonly TabPost[], id: string | undefined): number {
+  let n = 0;
+  for (const t of versionTabs(posts)) {
+    if (t.n) n = t.n;
+    if (t.id === id) break;
+  }
+  return n;
 }
 
 /** The line under the title: "Canvas · version 3 · 4m ago", "version 2 of 2 · 4m ago". */
-export function metaLine(
-  t: ThreadSummary,
-  posts: readonly (Pick<PostView, "id"> & Partial<Pick<PostView, "attachments">>)[],
-  shownId: string | undefined,
-  ago: string,
-  row?: RowItem,
-): string {
+export function metaLine(t: ThreadSummary, posts: readonly TabPost[], shownId: string | undefined, ago: string, row?: RowItem): string {
   const when = ago === "now" ? "just now" : `${ago} ago`;
-  const n = posts.length;
-  const at =
-    Math.max(
-      0,
-      posts.findIndex((p) => p.id === shownId),
-    ) + 1;
+  // Decisions are not versions of the work: count only the work.
+  const n = Math.max(1, versionNumber(posts, undefined));
+  const at = Math.max(1, versionNumber(posts, shownId ?? posts[0]?.id));
   if (t.kind === "canvas") return `Canvas · version ${n} · ${when}`;
   if (t.kind === "upload") return n > 1 ? `File · version ${at} of ${n} · ${when}` : `File · ${when}`;
   const what = row?.template ? `${rowWhat({ ...row, posts: 1 })} · ` : "";

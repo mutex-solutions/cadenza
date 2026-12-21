@@ -28,7 +28,15 @@ export function sourceLib(id: string, items: LibraryItem[], extra: Partial<Sourc
 
 /** A stand-in for SourcesLibraryStore: holds a state, and records what the screen asks of it. */
 export function fakeLibrary(initial: Partial<SourcesLibraryState> = {}) {
-  let state: SourcesLibraryState = { libs: [], loading: false, refreshing: false, error: null, filter: EMPTY_FILTER, ...initial };
+  let state: SourcesLibraryState = {
+    libs: [],
+    loading: false,
+    refreshing: false,
+    error: null,
+    filter: EMPTY_FILTER,
+    ...initial,
+    allLibs: initial.allLibs ?? initial.libs ?? [],
+  };
   const listeners = new Set<() => void>();
   return {
     subscribe: (fn: () => void) => {

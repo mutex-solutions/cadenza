@@ -76,6 +76,11 @@ describe("SourcesLibraryStore", () => {
     expect(a.calls).toEqual([]);
     expect(s.getState().libs.map((l) => l.source.id)).toEqual(["b"]);
     expect(b.calls[0]?.opts).toEqual({ query: { machine: "m1", limit: 2 } });
+    // Where's choices still list both sources once a's library is in.
+    await s.setFilter(EMPTY_FILTER);
+    await s.setFilter({ ...EMPTY_FILTER, where: { source: "b" } });
+    expect(s.getState().libs.map((l) => l.source.id)).toEqual(["b"]);
+    expect(s.getState().allLibs.map((l) => l.source.id)).toEqual(["a", "b"]);
   });
 
   it("pages on with the cursor", async () => {
