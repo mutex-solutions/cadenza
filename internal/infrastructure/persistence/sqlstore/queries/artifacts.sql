@@ -2,9 +2,9 @@
 -- removes with it.
 
 -- name: CreateDraft :exec
-INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at)
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title), sqlc.arg(body), sqlc.arg(files),
-  sqlc.arg(created_at), sqlc.arg(updated_at));
+  sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(client_id));
 
 -- name: GetDraft :one
 SELECT * FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -25,10 +25,16 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 DELETE FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: ListDrafts :many
--- What the library lists of each draft: never the body or files. Every
--- draft: spec.MaxDrafts bounds them.
-SELECT id, artifact_id, title, created_at, updated_at FROM drafts WHERE owner_id = sqlc.arg(owner_id)
-ORDER BY updated_at DESC, id DESC;
+-- What the library lists of each draft: never the body or files, and the
+-- name of the phone or browser it was started on. Every draft:
+-- spec.MaxDrafts bounds them.
+SELECT d.id, d.artifact_id, d.title, d.created_at, d.updated_at, d.client_id,
+  CAST(COALESCE(sd.name, td.name, '') AS TEXT) AS client_name
+FROM drafts d
+LEFT JOIN signin_devices sd ON sd.id = d.client_id AND sd.owner_id = d.owner_id
+LEFT JOIN trusted_devices td ON td.id = d.client_id AND td.owner_id = d.owner_id
+WHERE d.owner_id = sqlc.arg(owner_id)
+ORDER BY d.updated_at DESC, d.id DESC;
 
 -- name: CountDrafts :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM drafts WHERE owner_id = sqlc.arg(owner_id);

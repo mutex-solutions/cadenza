@@ -179,6 +179,7 @@ type Draft struct {
 	CreatedAt  int64
 	UpdatedAt  int64
 	Revision   int64
+	ClientID   string
 }
 
 type EmailCode struct {
@@ -657,6 +658,7 @@ type Thread struct {
 	Unpublished   bool
 	Summary       string
 	QuestionPosts int64
+	ClientID      string
 }
 
 type ThreadsSearch struct {

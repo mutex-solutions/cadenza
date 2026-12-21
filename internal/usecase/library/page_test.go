@@ -103,16 +103,29 @@ func TestCursorRoundTrip(t *testing.T) {
 func TestRowGroupsAndItem(t *testing.T) {
 	agent := PageRow{ThreadRow: ThreadRow{Thread: Thread{ID: "t_1", MachineID: "m_1", SessionID: "s_1", Author: permissiondomain.AuthorAgent},
 		MachineName: "vm0"}, Repo: "acme/shop", Starred: true, NeedsYou: true}
-	if g := agent.Groups(); g != (GroupKeys{Machine: "m:m_1", Author: librarydomain.GroupAgents}) {
+	if g := agent.Groups(); g != (GroupKeys{Client: "m:m_1", Author: librarydomain.GroupAgents}) {
 		t.Fatalf("agent groups %+v", g)
 	}
 	yours := PageRow{ThreadRow: ThreadRow{Thread: Thread{Author: permissiondomain.AuthorOwner}}}
-	if g := yours.Groups(); g != (GroupKeys{Machine: librarydomain.GroupYours, Author: librarydomain.GroupYours}) {
+	if g := yours.Groups(); g != (GroupKeys{Client: librarydomain.GroupYours, Author: librarydomain.GroupYours}) {
 		t.Fatalf("owner groups %+v", g)
+	}
+	// An upload is grouped by its client's name, so a phone that signed in
+	// twice is one group; a client the store no longer names leaves it yours.
+	phone := PageRow{ThreadRow: ThreadRow{Thread: Thread{Author: permissiondomain.AuthorOwner, ClientID: "sd_1"}}, ClientName: "Pixel 9"}
+	if g := phone.Groups(); g != (GroupKeys{Client: "c:Pixel 9", Author: librarydomain.GroupYours}) {
+		t.Fatalf("phone groups %+v", g)
+	}
+	if it := phone.Item(); it.ClientID != "sd_1" || it.ClientName != "Pixel 9" {
+		t.Fatalf("phone item %+v", it)
+	}
+	unknown := PageRow{ThreadRow: ThreadRow{Thread: Thread{Author: permissiondomain.AuthorOwner, ClientID: "sd_gone"}}}
+	if it := unknown.Item(); it.Groups.Client != librarydomain.GroupYours || it.ClientID != "" || it.ClientName != "" {
+		t.Fatalf("unknown client item %+v", it)
 	}
 	it := agent.Item()
 	if it.ID != "t_1" || it.Machine != "vm0" || it.MachineID != "m_1" || it.SessionID != "s_1" || it.Repo != "acme/shop" ||
-		!it.Starred || !it.NeedsYou || it.Author != permissiondomain.AuthorAgent || it.Groups.Machine != "m:m_1" {
+		!it.Starred || !it.NeedsYou || it.Author != permissiondomain.AuthorAgent || it.Groups.Client != "m:m_1" || it.ClientName != "" {
 		t.Fatalf("item %+v", it)
 	}
 }
@@ -122,18 +135,24 @@ func TestFoldCounts(t *testing.T) {
 		{MachineID: "m_late", MachineName: "macbook", PairedAt: 200, Author: permissiondomain.AuthorAgent, Total: 4, NeedsYou: 1, Starred: 2, Matching: 0},
 		{MachineID: "m_early", MachineName: "vm0", PairedAt: 100, Author: permissiondomain.AuthorAgent, Total: 5, NeedsYou: 2, Starred: 0, Matching: 3, MatchingNeedsYou: 1},
 		{Author: permissiondomain.AuthorOwner, Total: 2, Starred: 1, Matching: 2},
+		// Two sign-ins of one phone are one client.
+		{Author: permissiondomain.AuthorOwner, ClientName: "Pixel 9", Total: 1, Matching: 1},
+		{Author: permissiondomain.AuthorOwner, ClientName: "Pixel 9", Total: 2, Matching: 0},
+		{Author: permissiondomain.AuthorOwner, ClientName: "Chrome on macOS", Total: 1, Matching: 1},
 		{MachineID: "m_gone", Author: permissiondomain.AuthorAgent, Total: 1, Matching: 1, NeedsYou: 1, MatchingNeedsYou: 1},
 	}
-	want := Counts{Total: 12, Matching: 6, NeedsYou: 4, Starred: 3,
-		Machines: []GroupCount{
+	want := Counts{Total: 16, Matching: 8, NeedsYou: 4, Starred: 3,
+		Clients: []GroupCount{
 			{Key: librarydomain.GroupYours, Total: 2, Matching: 2},
+			{Key: "c:Chrome on macOS", Name: "Chrome on macOS", Total: 1, Matching: 1},
+			{Key: "c:Pixel 9", Name: "Pixel 9", Total: 3, Matching: 1},
 			// A removed machine is no longer known: it sorts first among machines, by key.
 			{Key: "m:m_gone", Total: 1, Matching: 1, NeedsYou: 1},
 			{Key: "m:m_early", Name: "vm0", Total: 5, Matching: 3, NeedsYou: 1},
 			{Key: "m:m_late", Name: "macbook", Total: 4, Matching: 0},
 		},
 		Authors: []GroupCount{
-			{Key: librarydomain.GroupYours, Total: 2, Matching: 2},
+			{Key: librarydomain.GroupYours, Total: 6, Matching: 4},
 			{Key: librarydomain.GroupAgents, Total: 10, Matching: 4, NeedsYou: 2},
 		},
 	}
@@ -141,22 +160,23 @@ func TestFoldCounts(t *testing.T) {
 		t.Fatalf("got  %+v\nwant %+v", got, want)
 	}
 	empty := FoldCounts(nil)
-	if empty.Machines == nil || empty.Authors == nil || empty.Total != 0 {
+	if empty.Clients == nil || empty.Authors == nil || empty.Total != 0 {
 		t.Fatalf("an empty library still has empty lists: %+v", empty)
 	}
 }
 
-func TestMachineOrderSharedLast(t *testing.T) {
-	keys := []string{librarydomain.GroupShared, "m:b", librarydomain.GroupYours, "m:a"}
+func TestClientOrderSharedLast(t *testing.T) {
+	keys := []string{librarydomain.GroupShared, "m:b", "c:Pixel 9", librarydomain.GroupYours, "m:a", "c:Chrome"}
 	paired := map[string]int64{"m:a": 2, "m:b": 1}
 	for i := range keys {
 		for j := range keys {
-			if i != j && machineBefore(keys[i], keys[j], paired) == machineBefore(keys[j], keys[i], paired) {
+			if i != j && clientBefore(keys[i], keys[j], paired) == clientBefore(keys[j], keys[i], paired) {
 				t.Fatalf("order of %s and %s is not strict", keys[i], keys[j])
 			}
 		}
 	}
-	if !machineBefore(librarydomain.GroupYours, "m:b", paired) || !machineBefore("m:b", "m:a", paired) || !machineBefore("m:a", librarydomain.GroupShared, paired) {
-		t.Fatal("want yours, machines by pairing, shared")
+	if !clientBefore(librarydomain.GroupYours, "c:Chrome", paired) || !clientBefore("c:Chrome", "c:Pixel 9", paired) ||
+		!clientBefore("c:Pixel 9", "m:b", paired) || !clientBefore("m:b", "m:a", paired) || !clientBefore("m:a", librarydomain.GroupShared, paired) {
+		t.Fatal("want yours, phones and browsers by name, machines by pairing, shared")
 	}
 }

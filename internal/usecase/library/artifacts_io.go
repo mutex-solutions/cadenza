@@ -26,6 +26,9 @@ type UploadArtifactInput struct {
 	Rule      string `json:"rule,omitempty"`
 	MachineID string `json:"machine_id,omitempty"`
 	Hidden    bool   `json:"hidden,omitempty"`
+	// ClientID is the phone or browser the upload came from; the server sets
+	// it from who is signed in.
+	ClientID string `json:"-"`
 }
 
 // PublishOutput is the artifact and the version just published.
@@ -48,6 +51,9 @@ type DraftInput struct {
 	Title      string          `json:"title"`
 	Body       string          `json:"body"`
 	Files      []media.FileRef `json:"files,omitempty"`
+	// ClientID is the phone or browser the save came from; the server sets
+	// it from who is signed in. A new draft keeps it.
+	ClientID string `json:"-"`
 }
 
 // DraftOutput is the draft just saved.
@@ -77,6 +83,10 @@ type DraftSummary struct {
 	ArtifactID string `json:"artifact_id,omitempty"`
 	Title      string `json:"title"`
 	UpdatedAt  int64  `json:"updated_at"`
+	// ClientID and ClientName are the phone or browser it was started on;
+	// empty when that isn't known.
+	ClientID   string `json:"client_id,omitempty"`
+	ClientName string `json:"client_name,omitempty"`
 }
 
 // DraftList is the owner's drafts, newest change first.

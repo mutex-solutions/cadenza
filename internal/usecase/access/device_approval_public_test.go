@@ -145,7 +145,7 @@ func TestPhoneApprovesABrowserByCode(t *testing.T) {
 		t.Fatalf("browser's sign-in: status %q refresh %t until %v", out.Status, out.RefreshToken != "", poll.CookieUntil)
 	}
 	p := e.auth(t, out.Token)
-	if p.Owner != e.owner.Owner || p.DeviceID != dev.ID {
+	if p.Owner != e.owner.Owner || p.DeviceID != dev.ID || p.Client() != dev.ID {
 		t.Fatalf("browser signs in as %+v", p)
 	}
 	// The new browser can let another device in, and that one isn't fresh either.

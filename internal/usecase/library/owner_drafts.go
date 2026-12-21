@@ -37,6 +37,7 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 			return err
 		}
 		if created {
+			d.ClientID = in.ClientID
 			if err := r.CreateDraft(ctx, d); err != nil {
 				return err
 			}
@@ -123,8 +124,11 @@ func (s *Service) Drafts(ctx context.Context, owner kernel.OwnerID) (DraftList, 
 	}
 	out := DraftList{Drafts: make([]DraftSummary, 0, len(ds))}
 	for _, d := range ds {
-		out.Drafts = append(out.Drafts, DraftSummary{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title,
-			UpdatedAt: kernel.Millis(d.UpdatedAt)})
+		sum := DraftSummary{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title, UpdatedAt: kernel.Millis(d.UpdatedAt)}
+		if d.ClientName != "" {
+			sum.ClientID, sum.ClientName = d.ClientID, d.ClientName
+		}
+		out.Drafts = append(out.Drafts, sum)
 	}
 	return out, nil
 }

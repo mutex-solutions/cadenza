@@ -27,7 +27,7 @@ func testLibrarySharedShares(t *testing.T, s Store) {
 		rows[0].Author != permissiondomain.AuthorShared || rows[0].Posts != 2 || rows[0].SharedSlug != "slug-"+accepted {
 		t.Fatalf("unfiltered shared rows: %+v", rows)
 	}
-	if g := rows[0].Groups(); g.Machine != librarydomain.GroupShared || g.Author != librarydomain.GroupShared {
+	if g := rows[0].Groups(); g.Client != librarydomain.GroupShared || g.Author != librarydomain.GroupShared {
 		t.Fatalf("shared groups: %+v", g)
 	}
 	checkSharedFilters(t, s, accepted, now)

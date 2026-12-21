@@ -71,11 +71,11 @@ func TestLibraryFirstPageCounts(t *testing.T) {
 		t.Fatalf("first page %+v", first)
 	}
 	machine := library.GroupCount{Key: librarydomain.GroupMachinePrefix + f.a.MachineID, Name: "vm-03", Total: 5, Matching: 5}
-	if c := first.Counts; c.Total != 5 || c.Matching != 5 || !slices.Equal(c.Machines, []library.GroupCount{machine}) {
+	if c := first.Counts; c.Total != 5 || c.Matching != 5 || !slices.Equal(c.Clients, []library.GroupCount{machine}) {
 		t.Fatalf("counts %+v", c)
 	}
 	it := first.Items[0]
-	want := library.GroupKeys{Machine: machine.Key, Author: librarydomain.GroupAgents}
+	want := library.GroupKeys{Client: machine.Key, Author: librarydomain.GroupAgents}
 	if it.Author != permissiondomain.AuthorAgent || it.Groups != want || it.Agent != "claude-code" || it.SessionID != f.a.SessionID {
 		t.Fatalf("item %+v", it)
 	}

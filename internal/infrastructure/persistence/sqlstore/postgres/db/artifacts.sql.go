@@ -117,9 +117,9 @@ func (q *Queries) CountDrafts(ctx context.Context, ownerID string) (int64, error
 
 const createDraft = `-- name: CreateDraft :exec
 
-INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at)
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8)
+  $7, $8, $9)
 `
 
 type CreateDraftParams struct {
@@ -131,6 +131,7 @@ type CreateDraftParams struct {
 	Files      string
 	CreatedAt  int64
 	UpdatedAt  int64
+	ClientID   string
 }
 
 // The owner's uploads and canvases: drafts, and what deleting an artifact
@@ -145,6 +146,7 @@ func (q *Queries) CreateDraft(ctx context.Context, arg CreateDraftParams) error 
 		arg.Files,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.ClientID,
 	)
 	return err
 }
@@ -205,7 +207,7 @@ func (q *Queries) DeleteThread(ctx context.Context, arg DeleteThreadParams) (int
 }
 
 const getArtifactDraft = `-- name: GetArtifactDraft :one
-SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision FROM drafts WHERE owner_id = $1 AND artifact_id = $2 AND artifact_id <> ''
+SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id FROM drafts WHERE owner_id = $1 AND artifact_id = $2 AND artifact_id <> ''
 `
 
 type GetArtifactDraftParams struct {
@@ -226,12 +228,13 @@ func (q *Queries) GetArtifactDraft(ctx context.Context, arg GetArtifactDraftPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Revision,
+		&i.ClientID,
 	)
 	return i, err
 }
 
 const getDraft = `-- name: GetDraft :one
-SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision FROM drafts WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id FROM drafts WHERE owner_id = $1 AND id = $2
 `
 
 type GetDraftParams struct {
@@ -252,13 +255,19 @@ func (q *Queries) GetDraft(ctx context.Context, arg GetDraftParams) (Draft, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Revision,
+		&i.ClientID,
 	)
 	return i, err
 }
 
 const listDrafts = `-- name: ListDrafts :many
-SELECT id, artifact_id, title, created_at, updated_at FROM drafts WHERE owner_id = $1
-ORDER BY updated_at DESC, id DESC
+SELECT d.id, d.artifact_id, d.title, d.created_at, d.updated_at, d.client_id,
+  CAST(COALESCE(sd.name, td.name, '') AS TEXT) AS client_name
+FROM drafts d
+LEFT JOIN signin_devices sd ON sd.id = d.client_id AND sd.owner_id = d.owner_id
+LEFT JOIN trusted_devices td ON td.id = d.client_id AND td.owner_id = d.owner_id
+WHERE d.owner_id = $1
+ORDER BY d.updated_at DESC, d.id DESC
 `
 
 type ListDraftsRow struct {
@@ -267,10 +276,13 @@ type ListDraftsRow struct {
 	Title      string
 	CreatedAt  int64
 	UpdatedAt  int64
+	ClientID   string
+	ClientName string
 }
 
-// What the library lists of each draft: never the body or files. Every
-// draft: spec.MaxDrafts bounds them.
+// What the library lists of each draft: never the body or files, and the
+// name of the phone or browser it was started on. Every draft:
+// spec.MaxDrafts bounds them.
 func (q *Queries) ListDrafts(ctx context.Context, ownerID string) ([]ListDraftsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listDrafts, ownerID)
 	if err != nil {
@@ -286,6 +298,8 @@ func (q *Queries) ListDrafts(ctx context.Context, ownerID string) ([]ListDraftsR
 			&i.Title,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ClientID,
+			&i.ClientName,
 		); err != nil {
 			return nil, err
 		}

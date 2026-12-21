@@ -17,7 +17,9 @@ func (a *API) artifactHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return created(w)(specmap.Result(specmap.PublishOutputToSpec)(a.d.Library.Upload(r.Context(), p.Owner, specmap.UploadArtifactInputFromSpec(in))))
+			up := specmap.UploadArtifactInputFromSpec(in)
+			up.ClientID = p.Client()
+			return created(w)(specmap.Result(specmap.PublishOutputToSpec)(a.d.Library.Upload(r.Context(), p.Owner, up)))
 		},
 		"drafts": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.DraftListToSpec)(a.d.Library.Drafts(r.Context(), p.Owner)))
@@ -30,7 +32,9 @@ func (a *API) artifactHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return respond(w)(specmap.Result(specmap.DraftOutputToSpec)(a.d.Library.SaveDraft(r.Context(), p.Owner, specmap.DraftInputFromSpec(in))))
+			draft := specmap.DraftInputFromSpec(in)
+			draft.ClientID = p.Client()
+			return respond(w)(specmap.Result(specmap.DraftOutputToSpec)(a.d.Library.SaveDraft(r.Context(), p.Owner, draft)))
 		},
 		"draft-discard": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.DiscardDraft(r.Context(), p.Owner, r.PathValue("id")))

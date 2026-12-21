@@ -102,6 +102,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"SearchFollowsTitle":     testSearchFollowsTitle,
 		"OwnerArtifacts":         testOwnerArtifacts,
 		"Drafts":                 testDrafts,
+		"ItemClients":            testItemClients,
 		"DeletedArtifacts":       testDeletedArtifacts,
 		"ReplyArtifacts":         testReplyArtifacts,
 		"DeleteReplyGrants":      testDeleteReplyGrants,

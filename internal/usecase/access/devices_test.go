@@ -51,7 +51,7 @@ func TestDeviceApprovalFlow(t *testing.T) {
 		t.Fatalf("approve: %+v %v", dev, err)
 	}
 	token := claimOnce(t, e, req, dev.ID)
-	if p, err := e.Access.Authenticate(ctx, token); err != nil || p.Role != accessdomain.RoleOwner || p.Owner != owner {
+	if p, err := e.Access.Authenticate(ctx, token); err != nil || p.Role != accessdomain.RoleOwner || p.Owner != owner || p.Client() != dev.ID {
 		t.Fatalf("device sign-in: %+v %v", p, err)
 	}
 	removeSignsOut(t, e, owner, dev.ID, token)

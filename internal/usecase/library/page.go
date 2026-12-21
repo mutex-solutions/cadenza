@@ -58,6 +58,8 @@ type PageQuery struct {
 // PageRow is one artifact as a library page lists it.
 type PageRow struct {
 	ThreadRow
+	// ClientName is the name of the thread's client, while the store knows it.
+	ClientName string
 	// QuestionPosts are how many of the artifact's posts are only a question.
 	QuestionPosts int
 	Repo          string
@@ -67,12 +69,13 @@ type PageRow struct {
 	SharedSlug string
 }
 
-// CountRow is the library counted per machine and author, as the store
-// returns it: every count in the page header comes from these rows.
+// CountRow is the library counted per machine, client and author, as the
+// store returns it: every count in the page header comes from these rows.
 type CountRow struct {
 	MachineID        string
 	MachineName      string
-	PairedAt         int64 // when the machine was paired, for the group order
+	PairedAt         int64  // when the machine was paired, for the group order
+	ClientName       string // the owner's phone or browser; "" when unknown
 	Author           string
 	Total            int // artifacts, ignoring the filter
 	NeedsYou         int // of Total

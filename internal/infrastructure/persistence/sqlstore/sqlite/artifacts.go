@@ -21,12 +21,12 @@ func toDraft(x db.Draft) (*library.Draft, error) {
 		return nil, kernel.Internal(err, "decode draft files")
 	}
 	return &library.Draft{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), ArtifactID: x.ArtifactID, Title: x.Title, Body: x.Body,
-		Files: files, CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), Revision: x.Revision}, nil
+		Files: files, CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), Revision: x.Revision, ClientID: x.ClientID}, nil
 }
 
 func (r *repo) CreateDraft(ctx context.Context, d *library.Draft) error {
 	err := r.q.CreateDraft(ctx, db.CreateDraftParams{ID: d.ID, OwnerID: string(d.Owner), ArtifactID: d.ArtifactID, Title: d.Title,
-		Body: d.Body, Files: toJSON(d.Files), CreatedAt: ms(d.CreatedAt), UpdatedAt: ms(d.UpdatedAt)})
+		Body: d.Body, Files: toJSON(d.Files), CreatedAt: ms(d.CreatedAt), UpdatedAt: ms(d.UpdatedAt), ClientID: d.ClientID})
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("%s already has a draft", d.ArtifactID).WithFix("save into that draft")
 	}
@@ -84,7 +84,7 @@ func (r *repo) ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]library.
 	out := make([]library.Draft, 0, len(xs))
 	for _, x := range xs {
 		out = append(out, library.Draft{ID: x.ID, Owner: owner, ArtifactID: x.ArtifactID, Title: x.Title,
-			CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt)})
+			CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), ClientID: x.ClientID, ClientName: x.ClientName})
 	}
 	return out, nil
 }

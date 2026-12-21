@@ -76,3 +76,21 @@ func TestAgentLabel(t *testing.T) {
 		t.Fatal("AgentLabel wrong")
 	}
 }
+
+// A request's client is the signed-in device, or the device approved in
+// Local mode; the console and agents' keys have none.
+func TestPrincipalClient(t *testing.T) {
+	for _, c := range []struct {
+		p    Principal
+		want string
+	}{
+		{Principal{Role: RoleOwner, DeviceID: "d_1"}, "d_1"},
+		{Principal{Role: RoleOwner, WebSession: "h", WebDevice: "dv_1"}, "dv_1"},
+		{Principal{Role: RoleOwner, WebSession: "h"}, ""},
+		{Principal{Role: RoleOwner}, ""},
+	} {
+		if got := c.p.Client(); got != c.want {
+			t.Errorf("%+v: client %q, want %q", c.p, got, c.want)
+		}
+	}
+}

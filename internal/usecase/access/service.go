@@ -155,7 +155,7 @@ func (s *Service) authWeb(ctx context.Context, token string) (*accessdomain.Prin
 	if err != nil {
 		return nil, err
 	}
-	p.WebSession = ws.TokenHash
+	p.WebSession, p.WebDevice = ws.TokenHash, ws.DeviceID
 	return p, nil
 }
 

@@ -111,7 +111,7 @@ func TestUploadsAreYours(t *testing.T) {
 		t.Fatalf("Yours keeps it: %+v", p)
 	}
 	it := p.Items[0]
-	if it.Groups.Machine != librarydomain.GroupYours || it.Groups.Author != librarydomain.GroupYours || it.Kind != librarydomain.KindUpload || it.Posts != 1 {
+	if it.Groups.Client != librarydomain.GroupYours || it.Groups.Author != librarydomain.GroupYours || it.Kind != librarydomain.KindUpload || it.Posts != 1 {
 		t.Fatalf("grouped as yours: %+v", it)
 	}
 }

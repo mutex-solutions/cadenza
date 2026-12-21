@@ -451,6 +451,8 @@ export interface DraftSummary {
   artifact_id?: string;
   title: string;
   updated_at: number;
+  client_id?: string;
+  client_name?: string;
 }
 
 export interface EmailAddressInput {
@@ -663,7 +665,7 @@ export interface LibraryCounts {
   matching: number;
   needs_you: number;
   starred: number;
-  machines: LibraryGroupCount[];
+  clients: LibraryGroupCount[];
   authors: LibraryGroupCount[];
 }
 
@@ -676,13 +678,15 @@ export interface LibraryGroupCount {
 }
 
 export interface LibraryGroups {
-  machine: string;
+  client: string;
   author: string;
 }
 
 export interface LibraryItem extends ThreadSummary, LibraryRowExtras {
   machine_id?: string;
   session_id?: string;
+  client_id?: string;
+  client_name?: string;
   repo?: string;
   author: string;
   starred?: boolean;
