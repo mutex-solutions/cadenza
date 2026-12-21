@@ -322,6 +322,23 @@ func (r *repo) OpenRequest(ctx context.Context, owner kernel.OwnerID, sessionID,
 	return toRequest(x), nil
 }
 
+func (r *repo) DeniedRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string) (*permission.Request, error) {
+	x, err := r.q.DeniedAccessRequest(ctx, db.DeniedAccessRequestParams{OwnerID: string(owner), SessionID: sessionID, ArtifactID: artifactID})
+	if err := notFound(err, "access request"); err != nil {
+		return nil, err
+	}
+	return toRequest(x), nil
+}
+
+func (r *repo) ForgetDenials(ctx context.Context, owner kernel.OwnerID, artifactID string) error {
+	return wrap(r.q.ForgetDeniedRequests(ctx, db.ForgetDeniedRequestsParams{OwnerID: string(owner), ArtifactID: artifactID}), "forget denied requests")
+}
+
+func (r *repo) SetRequestReason(ctx context.Context, x *permission.Request) error {
+	return wrap(r.q.SetAccessRequestReason(ctx, db.SetAccessRequestReasonParams{Reason: x.Reason, OwnerID: string(x.Owner), ID: x.ID}),
+		"set the request's reason")
+}
+
 func (r *repo) CountOpenRequests(ctx context.Context, owner kernel.OwnerID, sessionID, machineID string, now time.Time) (int, int, error) {
 	c, err := r.q.CountOpenAccessRequests(ctx, db.CountOpenAccessRequestsParams{OwnerID: string(owner), SessionID: sessionID,
 		MachineID: machineID, Now: ms(now)})

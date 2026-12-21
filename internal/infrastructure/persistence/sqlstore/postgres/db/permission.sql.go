@@ -359,6 +359,56 @@ func (q *Queries) DeleteSessionGrants(ctx context.Context, arg DeleteSessionGran
 	return err
 }
 
+const deniedAccessRequest = `-- name: DeniedAccessRequest :one
+SELECT id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at FROM access_requests
+WHERE owner_id = $1 AND session_id = $2 AND artifact_id = $3 AND status = 'denied'
+ORDER BY decided_at DESC, id
+LIMIT 1
+`
+
+type DeniedAccessRequestParams struct {
+	OwnerID    string
+	SessionID  string
+	ArtifactID string
+}
+
+// The session's latest request for the artifact that the owner said no to.
+func (q *Queries) DeniedAccessRequest(ctx context.Context, arg DeniedAccessRequestParams) (AccessRequest, error) {
+	row := q.db.QueryRowContext(ctx, deniedAccessRequest, arg.OwnerID, arg.SessionID, arg.ArtifactID)
+	var i AccessRequest
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.ArtifactID,
+		&i.SessionID,
+		&i.MachineID,
+		&i.Reason,
+		&i.Status,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.DecidedAt,
+	)
+	return i, err
+}
+
+const forgetDeniedRequests = `-- name: ForgetDeniedRequests :exec
+UPDATE access_requests SET status = 'expired'
+WHERE owner_id = $1 AND status = 'denied'
+  AND (CAST($2 AS TEXT) = '' OR artifact_id = $2)
+`
+
+type ForgetDeniedRequestsParams struct {
+	OwnerID    string
+	ArtifactID string
+}
+
+// A no stands until the owner changes access, for one artifact or (with an
+// empty artifact_id) for all: the sessions told no may then ask again.
+func (q *Queries) ForgetDeniedRequests(ctx context.Context, arg ForgetDeniedRequestsParams) error {
+	_, err := q.db.ExecContext(ctx, forgetDeniedRequests, arg.OwnerID, arg.ArtifactID)
+	return err
+}
+
 const getAccessRequest = `-- name: GetAccessRequest :one
 SELECT id, owner_id, artifact_id, session_id, machine_id, reason, status, created_at, expires_at, decided_at FROM access_requests WHERE owner_id = $1 AND id = $2
 `
@@ -1125,6 +1175,22 @@ func (q *Queries) SessionOpenRequests(ctx context.Context, arg SessionOpenReques
 		return nil, err
 	}
 	return items, nil
+}
+
+const setAccessRequestReason = `-- name: SetAccessRequestReason :exec
+UPDATE access_requests SET reason = $1
+WHERE owner_id = $2 AND id = $3 AND status = 'open'
+`
+
+type SetAccessRequestReasonParams struct {
+	Reason  string
+	OwnerID string
+	ID      string
+}
+
+func (q *Queries) SetAccessRequestReason(ctx context.Context, arg SetAccessRequestReasonParams) error {
+	_, err := q.db.ExecContext(ctx, setAccessRequestReason, arg.Reason, arg.OwnerID, arg.ID)
+	return err
 }
 
 const setLevel = `-- name: SetLevel :exec

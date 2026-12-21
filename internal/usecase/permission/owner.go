@@ -17,7 +17,7 @@ func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (AccessSet
 
 // SetLevel changes the access level at once. Grants and per-artifact rules
 // stay; the answer lists every grant so the app can show what stays readable
-// beyond a narrower level.
+// beyond a narrower level. The agents told no may ask again.
 func (s *Service) SetLevel(ctx context.Context, owner kernel.OwnerID, n int) (AccessLevelOutput, error) {
 	l, err := permissiondomain.ParseLevel(n)
 	if err != nil {
@@ -26,6 +26,9 @@ func (s *Service) SetLevel(ctx context.Context, owner kernel.OwnerID, n int) (Ac
 	now := s.clock.Now()
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.SetLevel(ctx, owner, l, now); err != nil {
+			return err
+		}
+		if err := r.ForgetDenials(ctx, owner, ""); err != nil {
 			return err
 		}
 		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessLevel, "", "", now))
@@ -54,7 +57,8 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 		Grants: wireGrants(grants)}, nil
 }
 
-// SetArtifactAccess sets one artifact's rule and Hidden flag.
+// SetArtifactAccess sets one artifact's rule and Hidden flag. The agents
+// told no for it may ask again.
 func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string, in ArtifactAccessInput) error {
 	rule, err := permissiondomain.NewRule(in.Rule, in.MachineID)
 	if err != nil {
@@ -82,6 +86,9 @@ func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, a
 			return err
 		}
 		if err := r.SaveArtifactSetting(ctx, owner, set); err != nil {
+			return err
+		}
+		if err := r.ForgetDenials(ctx, owner, artifactID); err != nil {
 			return err
 		}
 		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessChanged, artifactID, artifactID, now))

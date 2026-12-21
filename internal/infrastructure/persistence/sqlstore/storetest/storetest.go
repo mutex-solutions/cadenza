@@ -74,6 +74,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"PolicyFor":              testPolicyFor,
 		"Requests":               testRequests,
 		"RequestDecisions":       testRequestDecisions,
+		"RequestDenials":         testRequestDenials,
 		"Mutes":                  testMutes,
 		"ArtifactFiles":          testArtifactFiles,
 		"RevokedSessions":        testRevokedSessions,

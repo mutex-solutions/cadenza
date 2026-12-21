@@ -50,6 +50,12 @@ func TestAccessRequestWaitReturnsOnTheAnswer(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the wait did not return on the answer")
 	}
+	// The no stands: asking again answers it, with no new request.
+	var again spec.OpenRequestOutput
+	h.mustCall(t, "POST", "/api/v1/artifacts/"+show.ThreadID+"/request", askerKey, spec.OpenRequestInput{Reason: "please"}, &again)
+	if again.Status != spec.OpenDenied || again.RequestID != req.RequestID {
+		t.Fatalf("asking again after a no: %+v", again)
+	}
 	if code, _ := h.call(t, "POST", "/api/v1/replies/r_missing/take-back", ownerToken, nil, nil); code != http.StatusNotFound {
 		t.Fatalf("taking back a missing reply: %d", code)
 	}

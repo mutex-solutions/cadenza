@@ -75,7 +75,7 @@ func settle(ctx context.Context, o Opener, id string, req spec.OpenRequestOutput
 		return Opened{Status: spec.OpenReadable, RequestID: req.RequestID, Content: &c}, nil
 	case spec.OpenDenied:
 		return Opened{}, kernel.Forbidden("your human said no to reading %s", id).
-			WithFix("carry on without it; don't ask again for the same reason")
+			WithFix("carry on without it: asking again gets the same answer until your human changes who can read it")
 	case spec.OpenExpired:
 		return Opened{Status: spec.OpenExpired, RequestID: req.RequestID,
 			Next: "nobody answered within 24 hours; open it again to ask again, or carry on without it"}, nil

@@ -164,6 +164,50 @@ func testRequestDecisions(t *testing.T, s Store) {
 	}
 }
 
+// A no is found again for its session and artifact until it is forgotten,
+// for one artifact or for all; a reason is set on open requests only.
+func testRequestDenials(t *testing.T, s Store) {
+	r := s.Permission()
+	req, other := seedRequests(t, r)
+	_, err := r.DeniedRequest(ctx, owner, pv1.SessionID, "t_1")
+	wantNotFound(t, err)
+	req.Reason = "for the prices"
+	must(t, r.SetRequestReason(ctx, req))
+	deny := func(x *permission.Request, at time.Time) {
+		t.Helper()
+		if _, err := x.Decide(permissiondomain.DecisionDeny, at); err != nil {
+			t.Fatal(err)
+		}
+		must(t, r.UpdateRequest(ctx, x))
+	}
+	deny(req, t0.Add(time.Minute))
+	deny(other, t0.Add(time.Minute))
+	req.Reason = "too late"
+	must(t, r.SetRequestReason(ctx, req))
+	got, err := r.DeniedRequest(ctx, owner, pv1.SessionID, "t_1")
+	must(t, err)
+	if got.ID != req.ID || got.Reason != "for the prices" || got.Status != permissiondomain.RequestDenied {
+		t.Fatalf("the denied request %+v", got)
+	}
+	for _, miss := range [][3]string{{string(owner), pv2.SessionID, "t_1"}, {string(owner), pv1.SessionID, "t_2"}, {"o_2", pv1.SessionID, "t_1"}} {
+		_, err := r.DeniedRequest(ctx, kernel.OwnerID(miss[0]), miss[1], miss[2])
+		wantNotFound(t, err)
+	}
+	must(t, r.ForgetDenials(ctx, "o_2", ""))
+	must(t, r.ForgetDenials(ctx, owner, "t_1"))
+	_, err = r.DeniedRequest(ctx, owner, pv1.SessionID, "t_1")
+	wantNotFound(t, err)
+	if got, err := r.GetRequest(ctx, owner, req.ID); err != nil || got.Status != permissiondomain.RequestExpired {
+		t.Fatalf("a forgotten no is expired: %+v %v", got, err)
+	}
+	if got, err := r.DeniedRequest(ctx, owner, pv2.SessionID, "t_2"); err != nil || got.ID != other.ID {
+		t.Fatalf("the no for another artifact stays: %+v %v", got, err)
+	}
+	must(t, r.ForgetDenials(ctx, owner, ""))
+	_, err = r.DeniedRequest(ctx, owner, pv2.SessionID, "t_2")
+	wantNotFound(t, err)
+}
+
 func testMutes(t *testing.T, s Store) {
 	r := s.Permission()
 	if m, err := r.Muted(ctx, owner, pv1.SessionID, pv1.MachineID); err != nil || m {
