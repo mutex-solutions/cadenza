@@ -64,6 +64,12 @@
   gap: 0.5rem;
   margin-top: 0.25rem;
 }
+/* Deny and Allow beside an agent's publish request. */
+.pub-acts {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+}
 .share-block {
   margin-left: auto;
   font-size: 0.8125rem;

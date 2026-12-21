@@ -70,6 +70,8 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
           value={f.issuer}
           onChange={(e) => set("issuer")(e.target.value)}
           placeholder="https://id.acme.dev/realms/acme"
+          hint="From your provider's OpenID settings; it starts with https://"
+          aria-invalid={problem ? true : undefined}
         />
         {problem && (
           <p className="error" role="alert">
@@ -93,6 +95,7 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
           value={f.domains}
           onChange={(e) => set("domains")(e.target.value)}
           placeholder="acme.dev"
+          hint="Separate with commas. Empty: anyone your provider signs in."
         />
         <TextField
           id="sso-adm"
@@ -101,6 +104,7 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
           value={f.admins}
           onChange={(e) => set("admins")(e.target.value)}
           placeholder="cadenza-admins"
+          hint="Members of this group in your provider are admins here."
         />
         <div className="cell-g">
           <SwitchRow
@@ -112,6 +116,7 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
         </div>
         <ErrorText error={save.error ?? test.error} />
         <div className="dlg-actions">
+          <Button onClick={onClose}>Cancel</Button>
           <Button onClick={() => void test.run()} disabled={!cur?.on} busy={test.busy}>
             Test sign-in
           </Button>

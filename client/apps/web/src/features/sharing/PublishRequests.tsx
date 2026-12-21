@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { publishRequestLine } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 export function PublishRequests() {
@@ -32,13 +32,13 @@ export function PublishRequests() {
         {requests.map((r) => (
           <li key={r.id} className="set-cell">
             <span className="set-tx">{publishRequestLine(r)}</span>
-            <span className="row">
-              <button type="button" className="cz-btn" disabled={decide.busy} onClick={() => void decide.run(r.id, "deny")}>
+            <span className="pub-acts">
+              <Button small disabled={decide.busy} onClick={() => void decide.run(r.id, "deny")}>
                 Deny
-              </button>
-              <button type="button" className="cz-btn primary" disabled={decide.busy} onClick={() => void decide.run(r.id, "allow")}>
+              </Button>
+              <Button small variant="pri" disabled={decide.busy} onClick={() => void decide.run(r.id, "allow")}>
                 Allow
-              </button>
+              </Button>
             </span>
           </li>
         ))}
