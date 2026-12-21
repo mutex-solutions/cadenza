@@ -31,7 +31,7 @@ type ArchiveTable struct {
 var ArchiveTables = []ArchiveTable{
 	{Name: "machines", Place: "removed_at"},
 	{Name: "agent_sessions", Place: "revoked_at"},
-	{Name: "threads", Skip: []string{"search_key"}, Zero: []string{"post_count", "open_questions"}},
+	{Name: "threads", Skip: []string{"search_key"}, Zero: []string{"post_count", "question_posts", "open_questions"}},
 	{Name: "posts"},
 	{Name: "attachments", ViaPosts: true},
 	{Name: "questions"},

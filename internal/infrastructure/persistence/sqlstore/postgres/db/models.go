@@ -366,6 +366,7 @@ type Post struct {
 	SessionID   string
 	RetryID     string
 	CreatedAt   int64
+	Question    bool
 }
 
 type PublishRequest struct {
@@ -649,6 +650,7 @@ type Thread struct {
 	Kind          string
 	Unpublished   bool
 	Summary       string
+	QuestionPosts int64
 }
 
 type TrustedDevice struct {

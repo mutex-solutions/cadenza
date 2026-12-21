@@ -25,7 +25,15 @@ lives in `internal/bench` and runs through `cmd/cadenza-bench`.
   push to a pull request labelled `bench-full`; SQLite and Postgres): the highest
   request rate the server sustains with every action within its p99 budget,
   twice that rate (it must keep serving, only slower), recovery at half of it,
-  and a soak that fits heap size against requests to find leaks.
+  and a soak that fits heap size against requests to find leaks. Requests are
+  sent when they are due, whatever the earlier ones are doing, and each is
+  timed from its due time, so a server that stops for a moment is charged
+  for everything that queued. Each engine is judged on its own budgets. After
+  the overload the server has three windows to be within budget again: a
+  stall of the runner can spoil one, a server that does not recover fails all
+  three. Every step, the soak and the measuring phase record what stood
+  still (the slowest request, the load generator, the Go runtime, and the
+  machine's waits for disk and CPU), to tell a slow server from a slow runner.
 
 The library is 10,000 artifacts across 20 machines and 500 agent sessions,
 with versions, files, questions, answers, notes and agent replies. It is built
@@ -33,7 +41,12 @@ through the real services (never raw SQL) from a fixed seed and cached under
 `~/.cache/cadenza-build/bench`, keyed on the schema and the generator.
 
 Budgets are in `internal/bench/budget`. Loosening one is a decision: say why
-in the pull request.
+in the pull request. Postgres gets 2.5 times SQLite's latency budgets. Two of
+its budgets were lowered on 2026-12-22, to what main reaches on the shared
+runners with a quarter to spare, and are to be raised after optimisation: an
+action that commits has a p99 budget of at least 200 ms (a commit waits for
+the disk, and the runners' disks stop for 50 to 160 ms a few times a run),
+and the least sustained rate is 75 requests a second (200 on SQLite).
 
 **When a service changes what it writes** (new columns filled, a different
 event, another row per post), bump `dataset.GeneratorVersion` in

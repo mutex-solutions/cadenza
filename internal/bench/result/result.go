@@ -39,10 +39,12 @@ type Engine struct {
 	Name    string   `json:"name"`
 	Dataset Dataset  `json:"dataset"`
 	Actions []Action `json:"actions"`
-	Health  Health   `json:"health"`
-	Growth  []Growth `json:"query_growth,omitempty"`
-	Load    *Load    `json:"load,omitempty"`
-	Soak    *Soak    `json:"soak,omitempty"`
+	// Stalls is what stopped while the actions were measured.
+	Stalls Stalls   `json:"stalls"`
+	Health Health   `json:"health"`
+	Growth []Growth `json:"query_growth,omitempty"`
+	Load   *Load    `json:"load,omitempty"`
+	Soak   *Soak    `json:"soak,omitempty"`
 }
 
 // Dataset is the library the run measured on.

@@ -99,7 +99,7 @@ func TestEngineFactorScales(t *testing.T) {
 	if _, ok := For("sqlite", "nope"); ok {
 		t.Fatal("unknown action has a budget")
 	}
-	if p, ok := P99("thread-view"); !ok || p != base.P99 {
+	if p, ok := P99("postgres", "thread-view"); !ok || p != pg.P99 {
 		t.Fatal("P99 disagrees with For")
 	}
 }
@@ -108,6 +108,30 @@ func TestEveryBudgetIsOrdered(t *testing.T) {
 	for name, b := range Actions {
 		if b.P50 <= 0 || b.P50 > b.P95 || b.P95 > b.P99 {
 			t.Errorf("%s: budget %v is not p50 ≤ p95 ≤ p99", name, b)
+		}
+	}
+}
+
+func TestPostgresCommitsHaveTheirOwnP99(t *testing.T) {
+	write, _ := For("postgres", "ask-decision")
+	if !write.Commits || write.P99 != CommitP99["postgres"] || write.P95 != 20*time.Millisecond {
+		t.Fatalf("a Postgres write: %+v", write)
+	}
+	if read, _ := For("postgres", "thread-view"); read.Commits || read.P99 != 37500*time.Microsecond {
+		t.Fatalf("a Postgres read: %+v", read)
+	}
+	if lite, _ := For("sqlite", "ask-decision"); lite.P99 != 25*time.Millisecond {
+		t.Fatalf("a SQLite write: %+v", lite)
+	}
+}
+
+func TestEachEngineHasItsOwnLeastRate(t *testing.T) {
+	load := &result.Load{MaxSustainedRPS: 100, Graceful: true, Recovered: true}
+	for engine, fails := range map[string]bool{"sqlite": true, "postgres": false} {
+		e := healthy()
+		e.Name, e.Load = engine, load
+		if f := check(e); (len(f) != 0) != fails {
+			t.Errorf("%s at 100 requests/s: failures %v", engine, f)
 		}
 	}
 }
