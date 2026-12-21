@@ -52,7 +52,7 @@ export function RequestCards({
             {onShowPost && p ? (
               <>
                 {" · "}
-                <button type="button" className="link" onClick={() => onShowPost(p.id)}>
+                <button type="button" className="cz-link" onClick={() => onShowPost(p.id)}>
                   Show it
                 </button>
               </>

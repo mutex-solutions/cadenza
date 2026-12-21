@@ -1,6 +1,6 @@
 import type { Owner } from "./owner.ts";
 import { signInOwner } from "./owner.ts";
-import { startServer, type RunningServer } from "./server.ts";
+import { startShareHost, type RunningServer } from "./server.ts";
 
 /** The share host: where public copies of your artifacts live. */
 const shareHostName = "Mutex share";
@@ -19,7 +19,7 @@ export interface SeededHost {
  * canvas u1 that is one version behind, so Share shows Update to version.
  */
 export async function seedShareHost(owner: Owner, canvasId: string | undefined): Promise<SeededHost> {
-  const server = await startServer();
+  const server = await startShareHost();
   try {
     const hostOwner = await signInOwner(server.url);
     const key = await hostOwner.client.call("host-key-add", { body: { label: "e2e home server" } });

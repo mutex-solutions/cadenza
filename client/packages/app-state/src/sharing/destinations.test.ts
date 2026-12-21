@@ -1,16 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
-import {
-  holdsOnlyQuestions,
-  newCopySync,
-  personCopies,
-  personCopy,
-  rowHoldsOnlyAQuestion,
-  sendVia,
-  shareRows,
-  shareVersions,
-  type ShareSource,
-} from "./destinations.ts";
+import { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersions, type ShareSource } from "./destinations.ts";
 
 const home: ShareSource = { name: "Home", url: "http://192.168.100.102:7380", mode: "local" };
 const hosted: ShareSource = { name: "Home", url: "https://cadenza.mutex.solutions", mode: "public" };
@@ -217,19 +207,8 @@ describe("what there is to share", () => {
     expect(newCopySync(true, 1, 2)).toBe(false);
     expect(newCopySync(false, 2, 2)).toBe(false);
   });
-  it("has nothing to share while every version is a question", () => {
-    expect(holdsOnlyQuestions([post(1, "options"), post(2, "decision")])).toBe(true);
-    expect(holdsOnlyQuestions([{ question_only: true, attachments: [{ index: 0, template: "poll" }] }])).toBe(true);
-    expect(rowHoldsOnlyAQuestion({ template: "options", posts: 1 })).toBe(true);
+  it("has no version to share while every version is a question", () => {
     expect(shareVersions([post(1, "note"), post(2, "options")])).toEqual({ latest: 1 });
-    expect(holdsOnlyQuestions([post(1, "decision")])).toBe(true);
-    expect(holdsOnlyQuestions([post(1, "decision"), post(2, "report")])).toBe(false);
-    expect(holdsOnlyQuestions([{ attachments: [{ index: 0 }, { index: 1, template: "decision" }] }])).toBe(false);
-    expect(holdsOnlyQuestions([])).toBe(false);
-    expect(rowHoldsOnlyAQuestion({ template: "decision", posts: 1 })).toBe(true);
-    expect(rowHoldsOnlyAQuestion({ template: "decision", posts: 2 })).toBe(false);
-    expect(rowHoldsOnlyAQuestion({ template: "report", posts: 1 })).toBe(false);
-    expect(rowHoldsOnlyAQuestion({ posts: 0 })).toBe(false);
   });
   it("shares the version on screen, or the latest work when a question is on screen", () => {
     const posts = [post(1, "report"), post(2, "report"), post(3, "decision")];

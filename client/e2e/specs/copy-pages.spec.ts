@@ -7,7 +7,7 @@ import { signInOwner, sessionCookie, type Owner } from "../src/owner.ts";
 import { repoRoot } from "../src/paths.ts";
 import { exampleData } from "../src/seed.ts";
 import { signUpPerson } from "../src/seed-people.ts";
-import { startServer, type RunningServer } from "../src/server.ts";
+import { startServer, startShareHost, type RunningServer } from "../src/server.ts";
 import { startSmtpSink, type SmtpSink } from "../src/smtp-sink.ts";
 
 // Every built-in template, posted by an agent, read on its server-rendered
@@ -23,7 +23,12 @@ interface Definition {
   name: string;
   slots: Slot[];
   example: Record<string, unknown>;
+  /** Set when posting the template also asks its question. */
+  question?: unknown;
 }
+
+/** A post of these is a question to you, not work to show: alone in an artifact, there is nothing to share. */
+const asksOnly = (def: Definition) => def.name === "decision" || def.question !== undefined;
 
 const builtinDir = join(repoRoot, "internal", "template", "builtin");
 const templates: Definition[] = readdirSync(builtinDir)
@@ -56,7 +61,7 @@ test.beforeAll(async () => {
     CADENZA_SIGNUP: "open",
     CADENZA_WEB_SOURCES: "off",
   });
-  host = await startServer();
+  host = await startShareHost();
   owner = await signInOwner(server.url);
   await owner.client.call("server-mode-set", { body: { mode: "public" } });
   await owner.client.call("people-set", { body: { handle: "you", name: "You" } });
@@ -92,8 +97,8 @@ async function acceptAll(): Promise<void> {
   }
 }
 
-/** Posts the template, publishes it to the share host and sends it to Bao, who accepts. */
-async function share(def: Definition): Promise<{ publicLink: string; personLink: string }> {
+/** Posts the template as a new artifact. */
+async function post(def: Definition): Promise<string> {
   const title = `Copy of ${def.name}`;
   const data = await postData(def);
   const out = await machine.json<{ thread: string }>(session, [
@@ -106,8 +111,14 @@ async function share(def: Definition): Promise<{ publicLink: string; personLink:
     "--data",
     JSON.stringify(data),
   ]);
-  const published = await owner.client.call("copy-publish", { params: { id: out.thread }, body: { host_id: hostId } });
-  const sent = await owner.client.call("copy-send", { params: { id: out.thread }, body: { to: "@bao" } });
+  return out.thread;
+}
+
+/** Posts the template, publishes it to the share host and sends it to Bao, who accepts. */
+async function share(def: Definition): Promise<{ publicLink: string; personLink: string }> {
+  const thread = await post(def);
+  const published = await owner.client.call("copy-publish", { params: { id: thread }, body: { host_id: hostId } });
+  const sent = await owner.client.call("copy-send", { params: { id: thread }, body: { to: "@bao" } });
   await acceptAll();
   if (!published.link || !sent.link) throw new Error(`no links: ${JSON.stringify({ published, sent })}`);
   return { publicLink: new URL(published.link, host.url).href, personLink: new URL(sent.link, server.url).href };
@@ -193,7 +204,16 @@ async function expectDrawn(page: Page, def: Definition): Promise<void> {
   for (const slot of def.slots) await expectSlot(page, def, slot);
 }
 
-for (const def of templates) {
+for (const def of templates.filter(asksOnly)) {
+  test(`${def.name} alone is a question, so it has no copy to share`, async () => {
+    const id = await post(def);
+    const nothing = /nothing to share yet/;
+    await expect(owner.client.call("copy-publish", { params: { id }, body: { host_id: hostId } })).rejects.toThrow(nothing);
+    await expect(owner.client.call("copy-send", { params: { id }, body: { to: "@bao" } })).rejects.toThrow(nothing);
+  });
+}
+
+for (const def of templates.filter((d) => !asksOnly(d))) {
   test(`${def.name} reads on its public and shared pages`, async ({ browser }) => {
     test.setTimeout(60_000);
     const { publicLink, personLink } = await share(def);
