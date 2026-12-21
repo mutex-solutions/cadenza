@@ -1,8 +1,12 @@
 import { pendingDetail } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { PendingDevice } from "@cadenza/app-transport/api";
 import type { PendingDevices } from "./usePendingDevices.ts";
 
-/** A phone or browser waiting to connect: what asked and when, and the code it shows, to check before approving. */
+/**
+ * A phone or browser waiting to connect: what asked and when, the code it shows, to check before approving, and the
+ * warning that approving hands over full access.
+ */
 export function PendingDeviceRow({ request: p, actions }: { request: PendingDevice; actions: PendingDevices }) {
   return (
     <li className="set-cell set-request">
@@ -14,6 +18,7 @@ export function PendingDeviceRow({ request: p, actions }: { request: PendingDevi
           Shows code <b className="mono set-req-code">{p.code}</b>
         </small>
         <small>{pendingDetail(p)}</small>
+        <small className="set-req-warn">{S.settings.approveWarning}</small>
       </span>
       <span className="set-actions">
         <button

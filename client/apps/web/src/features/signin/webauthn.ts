@@ -18,10 +18,27 @@ function statics(): JSONCredentialStatics {
   return pkc as JSONCredentialStatics;
 }
 
+/** Runs the device's passkey prompt; a prompt that was closed, timed out or found no passkey says so in plain words. */
+async function prompt(ask: () => Promise<unknown>, refused: string, taken = refused): Promise<JSONCredential | null> {
+  try {
+    return (await ask()) as JSONCredential | null;
+  } catch (e) {
+    // The browser's own text for these is a sentence of specification with a link in it.
+    const name = (e as { name?: string } | null)?.name;
+    if (name === "NotAllowedError" || name === "AbortError") throw new Error(refused, { cause: e });
+    if (name === "InvalidStateError") throw new Error(taken, { cause: e });
+    if (name === "SecurityError") throw new Error("Passkeys don't work at this address. Sign in another way.", { cause: e });
+    throw e;
+  }
+}
+
 /** Asks the device for a passkey (face, fingerprint or PIN) and returns its answer as JSON. */
 export async function getPasskey(options: unknown): Promise<unknown> {
   const publicKey = statics().parseRequestOptionsFromJSON(options);
-  const cred = (await navigator.credentials.get({ publicKey })) as unknown as JSONCredential | null;
+  const cred = await prompt(
+    () => navigator.credentials.get({ publicKey }),
+    "No passkey was used. This device may not have one for this server, or the prompt was closed. Try again, or sign in another way.",
+  );
   if (!cred) throw new Error("No passkey was chosen.");
   return cred.toJSON();
 }
@@ -29,7 +46,11 @@ export async function getPasskey(options: unknown): Promise<unknown> {
 /** Asks the device to make a new passkey and returns its answer as JSON. */
 export async function createPasskey(options: unknown): Promise<unknown> {
   const publicKey = statics().parseCreationOptionsFromJSON(options);
-  const cred = (await navigator.credentials.create({ publicKey })) as unknown as JSONCredential | null;
+  const cred = await prompt(
+    () => navigator.credentials.create({ publicKey }),
+    "No passkey was made: the prompt was closed or timed out. Try again.",
+    "This device already has a passkey for this account.",
+  );
   if (!cred) throw new Error("No passkey was made.");
   return cred.toJSON();
 }

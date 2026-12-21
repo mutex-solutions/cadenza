@@ -31,8 +31,6 @@ export interface SettingsContext {
   sources: boolean;
 }
 
-const HOSTED_HOST = "cadenza.mutex.solutions";
-
 /** Settings' sections in rail order; what doesn't apply to this server and mode is left out. */
 export function settingsGroups(ctx: SettingsContext): SettingsGroup[] {
   const pub = ctx.mode === "public";
@@ -89,11 +87,6 @@ export function pickSection(groups: readonly SettingsGroup[], key: string): Sett
   let want = (OLD[key] ?? key) as SectionKey;
   if (want === "server" || want === "account") want = all.some((s) => s.key === "account") ? "account" : "server";
   return all.find((s) => s.key === want) ?? null;
-}
-
-/** sourceName is what Settings calls this server: Cadenza Hosted on its own address, else the name this browser gave it. */
-export function sourceName(homeName: string, hostname: string): string {
-  return hostname === HOSTED_HOST && homeName === "Home" ? "Cadenza Hosted" : homeName;
 }
 
 /** chipLine is the header chip: "Home · 192.168.1.5:7380 · Local mode". */

@@ -62,4 +62,7 @@ type S3Settings struct {
 	AccessKey      string
 	SecretKey      string
 	Checksum       string
+	// CORSOrigins, when set, are the browser origins the server writes into
+	// the bucket's CORS rule at start; nil leaves the bucket's rules alone.
+	CORSOrigins []string
 }

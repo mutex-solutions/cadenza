@@ -18,28 +18,104 @@ var TailThreshold = Threshold{Relative: 0.5, AbsoluteMs: 2, Gates: true}
 const TailNights = 7
 
 // tailRegressions compares the p99 of tonight's run with the previous
-// nights' runs (history), per engine and action. A regression is tonight's
-// p99 above the highest previous p99, and at least TailThreshold above
-// their median. Actions with no history are skipped.
-func tailRegressions(history []result.Run, tonight result.Run) []string {
-	var out []string
+// nights' runs (history), per engine and action. Runners differ up to 2x in
+// speed from night to night, and a stalled runner (a Postgres checkpoint, a
+// noisy neighbour) lifts the p99 of many actions for one night only. So
+// each night's p99 is first divided by its runner's speed (runnerSpeed),
+// and an action fails only when both tonight and the latest previous night
+// stand out: above every night before them and TailThreshold above their
+// median. Tonight alone is a watch line, not a failure. A slowdown that
+// moves every action's p50 is left to the quick tier, which gates p50 and
+// p95 on every pull request on one runner.
+func tailRegressions(history []result.Run, tonight result.Run) (failures, watch []string) {
+	nights := append([]result.Run(nil), history...)
+	sort.SliceStable(nights, func(i, j int) bool { return nights[i].Started < nights[j].Started })
+	all := append(nights, tonight)
 	for _, e := range tonight.Engines {
+		speed := runnerSpeed(all, e.Name)
 		for _, a := range e.Actions {
 			if a.Skipped != "" || a.Latency.N == 0 {
 				continue
 			}
-			prev := values(history, e.Name, a.Name, func(s stats.Summary) float64 { return s.P99 })
-			if len(prev) == 0 {
+			p99s := scaledP99s(all, speed, e.Name, a.Name)
+			if len(p99s) < 2 {
 				continue
 			}
-			sort.Float64s(prev)
-			highest, median := prev[len(prev)-1], stats.Median(prev)
-			now := a.Latency.P99
-			if now > highest && now-median >= TailThreshold.AbsoluteMs && now >= median*(1+TailThreshold.Relative) {
-				out = append(out, fmt.Sprintf("%s: %s p99 regressed since the last %d nights: %.2f ms (median %.2f, highest %.2f)",
-					e.Name, a.Name, len(prev), now, median, highest))
+			now, before := p99s[len(p99s)-1], p99s[:len(p99s)-1]
+			highest, median, up := standsOut(now, before)
+			if !up {
+				continue
 			}
+			last, earlier := before[len(before)-1], before[:len(before)-1]
+			if _, _, lastUp := standsOut(last, earlier); lastUp && len(earlier) > 0 {
+				failures = append(failures, fmt.Sprintf("%s: %s p99 regressed since the last %d nights, two nights running: "+
+					"%.2f ms (median %.2f, highest %.2f; runner speed ×%.2f)",
+					e.Name, a.Name, len(before), a.Latency.P99, median, highest, speed[len(speed)-1]))
+				continue
+			}
+			watch = append(watch, fmt.Sprintf("%s: %s p99 is above the last %d nights tonight only: %.2f ms "+
+				"(median %.2f, highest %.2f; runner speed ×%.2f); it fails if the next night is too",
+				e.Name, a.Name, len(before), a.Latency.P99, median, highest, speed[len(speed)-1]))
 		}
 	}
+	return failures, watch
+}
+
+// standsOut reports whether p99 is above every one of before and
+// TailThreshold above their median, with that highest and median.
+func standsOut(p99 float64, before []float64) (highest, median float64, up bool) {
+	if len(before) == 0 {
+		return 0, 0, false
+	}
+	s := append([]float64(nil), before...)
+	sort.Float64s(s)
+	highest, median = s[len(s)-1], stats.Median(s)
+	up = p99 > highest && p99-median >= TailThreshold.AbsoluteMs && p99 >= median*(1+TailThreshold.Relative)
+	return highest, median, up
+}
+
+// scaledP99s are an action's p99 in each run that has it, divided by that
+// run's speed, oldest first.
+func scaledP99s(runs []result.Run, speed []float64, engine, action string) []float64 {
+	var out []float64
+	for i, r := range runs {
+		v := values([]result.Run{r}, engine, action, func(s stats.Summary) float64 { return s.P99 })
+		if len(v) == 0 {
+			continue
+		}
+		out = append(out, v[0]/speed[i])
+	}
 	return out
+}
+
+// runnerSpeed is how slow each run's runner was on an engine, relative to
+// the runs together: the median over actions of the action's p50 in that
+// run divided by its median p50 over all runs. 1 is typical, 1.4 is a
+// runner 40% slower; 1 when the run has no comparable actions.
+func runnerSpeed(runs []result.Run, engine string) []float64 {
+	speed := make([]float64, len(runs))
+	medians := map[string]float64{}
+	for i, r := range runs {
+		var ratios []float64
+		for _, e := range r.Engines {
+			if e.Name != engine {
+				continue
+			}
+			for _, a := range e.Actions {
+				m, ok := medians[a.Name]
+				if !ok {
+					m = stats.Median(values(runs, engine, a.Name, func(s stats.Summary) float64 { return s.P50 }))
+					medians[a.Name] = m
+				}
+				if a.Skipped == "" && a.Latency.N > 0 && m > 0 {
+					ratios = append(ratios, a.Latency.P50/m)
+				}
+			}
+		}
+		speed[i] = 1
+		if len(ratios) > 0 && stats.Median(ratios) > 0 {
+			speed[i] = stats.Median(ratios)
+		}
+	}
+	return speed
 }

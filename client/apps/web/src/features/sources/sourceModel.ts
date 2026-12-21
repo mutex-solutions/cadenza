@@ -1,6 +1,7 @@
 // The registry's model: what a source looks like to the screens, what it needs from the browser, and pure helpers.
 import {
   checkServerUrl,
+  isHostedAddress,
   sourceId,
   type LibraryFilters,
   type LibraryState,
@@ -59,6 +60,16 @@ export interface SourcesState {
   only: string | null;
   adding: boolean;
   session: string;
+}
+
+/** What this server is called until it is renamed here: the hosted service by its own name. */
+export function homeNameOf(origin: string): string {
+  return isHostedAddress(origin) ? "Cadenza Hosted" : "Home";
+}
+
+/** The state before anything is known: no other source, this server under its name. */
+export function emptySources(homeName: string): SourcesState {
+  return { enabled: false, sources: [], homeMode: "", homeName, hostedOff: false, session: "", only: null, adding: false };
 }
 
 export interface SourceScope {

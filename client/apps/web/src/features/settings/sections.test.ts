@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chipLine, pickSection, settingsGroups, sourceName } from "./sections.ts";
+import { chipLine, pickSection, settingsGroups } from "./sections.ts";
 
 const ctx = { name: "Home", mode: "local", notifications: true, sources: false };
 const keys = (g: ReturnType<typeof settingsGroups>) => g.map((x) => [x.title, x.sections.map((s) => s.key)]);
@@ -31,12 +31,6 @@ describe("Settings sections", () => {
     expect(pickSection(groups, "people")).toBeNull();
     expect(pickSection(groups, "nope")).toBeNull();
     expect(pickSection(groups, "")).toBeNull();
-  });
-
-  it("names Cadenza Hosted on its own address", () => {
-    expect(sourceName("Home", "cadenza.mutex.solutions")).toBe("Cadenza Hosted");
-    expect(sourceName("Studio", "cadenza.mutex.solutions")).toBe("Studio");
-    expect(sourceName("Home", "192.168.1.5")).toBe("Home");
   });
 
   it("writes the header chip", () => {

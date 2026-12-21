@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import type { Input, Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { Check, Field, firstError } from "./fields.tsx";
+import { Check, Field, formProblems, Problems } from "./fields.tsx";
 
 const EMPTY: Input<"report-counter"> = {
   name: "",
@@ -24,12 +24,12 @@ export default function CounterPage() {
   const action = useAction(async () => {
     setSent(await client.call("report-counter", { params: { id: id.trim() }, body: form }));
   });
-  const [issue, setIssue] = useState("");
+  const [problems, setProblems] = useState<string[]>([]);
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const problem = firstError(e.currentTarget);
-    setIssue(problem);
-    if (problem) return;
+    const found = formProblems(e.currentTarget);
+    setProblems(found);
+    if (found.length) return;
     void action.run();
   };
 
@@ -70,7 +70,7 @@ export default function CounterPage() {
           value={form.signature}
           onChange={(signature) => set({ signature })}
         />
-        {issue && <p role="alert">{issue}</p>}
+        <Problems list={problems} />
         <ErrorText error={action.error} />
         <Button variant="pri" block type="submit" busy={action.busy}>
           {action.busy ? "Sending…" : "Send counter-notice"}

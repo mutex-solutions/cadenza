@@ -71,6 +71,11 @@
   color: var(--bad);
   box-shadow: inset 0 0 0 1px currentColor;
 }
+/* A value row's label is read whole: it wraps where the value leaves it little room. */
+.adm-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .adm-value {
   flex: none;
   max-width: 55%;
