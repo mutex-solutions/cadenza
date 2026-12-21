@@ -150,14 +150,21 @@ interface NotifySyncState {
 }
 
 /**
- * Syncs the notification choices kept on the server the client talks to. They change in Settings → Notifications,
- * not here, so whatever differs from what the last sync saw is stamped as changed now.
+ * Syncs the notification choices kept on the server the client talks to, through the sync source (the same server
+ * unless another is given). They change in Settings → Notifications, not here, so whatever differs from what the
+ * last sync saw is stamped as changed now.
  */
-export async function syncNotifications(client: Client, state: NotifySyncState, by: string, now: number): Promise<NotifySyncState> {
+export async function syncNotifications(
+  client: Client,
+  state: NotifySyncState,
+  by: string,
+  now: number,
+  through: Client = client,
+): Promise<NotifySyncState> {
   const current = await client.call("notification-settings");
   const values = notificationValues(current);
   const own = state.seen ? stampChanges(state.seen, values, state.stamps, now) : state.stamps;
-  const out = await syncCategory(client, "notifications", values, own, by);
+  const out = await syncCategory(through, "notifications", values, own, by);
   const saved = Object.keys(out.apply).length
     ? await client.call("notification-settings-set", { body: withNotifications(current, out.apply) })
     : current;
