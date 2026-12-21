@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { Dialog } from "@cadenza/ui-web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KeyProvider, useKeys } from "./keys.tsx";
 import { singleKeysPref } from "./prefs.ts";
@@ -63,5 +64,27 @@ describe("the app key registry", () => {
     close.focus();
     fireEvent.keyDown(close, { key: "Escape" });
     expect(back).not.toHaveBeenCalled();
+  });
+
+  it("leaves Escape to an open dialog when a click inside it dropped focus to the page", () => {
+    const back = vi.fn();
+    const close = vi.fn();
+    function Back() {
+      useKeys({ back });
+      return null;
+    }
+    render(
+      <KeyProvider>
+        <Back />
+        <Dialog title="Share" onClose={close}>
+          <button type="button">Cancel</button>
+        </Dialog>
+      </KeyProvider>,
+    );
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    press({ key: "Escape" });
+    expect(back).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

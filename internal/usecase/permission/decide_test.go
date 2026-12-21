@@ -94,3 +94,38 @@ func TestNoAccessForSessionsOfRemovedMachines(t *testing.T) {
 		t.Fatalf("grant to a removed machine's session: %v %+v", err, f.store.grants)
 	}
 }
+
+// Undo after an answer takes its permission back and puts the request back
+// in the owner's list; undoing twice, or once it expired, is a Conflict.
+func TestUndoDecisionReopensTheRequest(t *testing.T) {
+	for _, d := range []string{permissiondomain.DecisionAllowSession, permissiondomain.DecisionAllow, permissiondomain.DecisionDeny} {
+		f := newFixture()
+		out, err := f.svc.Request(ctx, s3, canvas, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.svc.DecideRequest(ctx, owner, out.RequestID, d); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.svc.UndoDecision(ctx, owner, out.RequestID); err != nil {
+			t.Fatalf("undo %s: %v", d, err)
+		}
+		list, err := f.svc.Requests(ctx, owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(f.store.grants) != 0 || len(list.Requests) != 1 || list.Requests[0].ID != out.RequestID {
+			t.Fatalf("after undo %s: grants %+v, requests %+v", d, f.store.grants, list.Requests)
+		}
+		if err := f.svc.UndoDecision(ctx, owner, out.RequestID); !kernel.Is(err, kernel.KindConflict) {
+			t.Fatalf("undo of an open request: %v", err)
+		}
+		if err := f.svc.DecideRequest(ctx, owner, out.RequestID, d); err != nil {
+			t.Fatalf("answering again after undo: %v", err)
+		}
+		f.clock.Advance(RequestTTL)
+		if err := f.svc.UndoDecision(ctx, owner, out.RequestID); !kernel.Is(err, kernel.KindConflict) {
+			t.Fatalf("undo after expiry: %v", err)
+		}
+	}
+}

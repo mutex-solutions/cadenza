@@ -230,9 +230,15 @@ func TestRemovingACopyTakesThePageDown(t *testing.T) {
 }
 
 func (w *world) send(t *testing.T, to string) spec.SentCopy {
+	return w.sendOf(t, w.thread, to)
+}
+
+// sendOf sends one artifact; a person holds one copy of each, so a test that
+// sends again posts another artifact first.
+func (w *world) sendOf(t *testing.T, thread, to string) spec.SentCopy {
 	w.host.Clock.Advance(time.Minute) // newest first, in the order sent
 	var out spec.SentCopy
-	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/send", w.owner, spec.SendInput{To: to, HostID: w.hostID}, &out)
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+thread+"/send", w.owner, spec.SendInput{To: to, HostID: w.hostID}, &out)
 	return out
 }
 
@@ -293,22 +299,25 @@ func TestAlwaysAcceptAndTheSenderSeesSent(t *testing.T) {
 	w.send(t, "@bao")
 	first := w.shared(t, w.bao)[0].ID
 	w.host.mustCall(t, "POST", "/api/v1/shared/"+first+"/decide", w.bao, spec.ShareDecisionInput{Decision: spec.ShareAcceptOnce}, nil)
-	second := w.send(t, "@bao")
+	threads := []string{w.thread, w.post(t, "Checkout redesign", ""), w.post(t, "Checkout redesign", "")}
+	second := w.sendOf(t, threads[1], "@bao")
 	items := w.shared(t, w.bao)
 	if len(items) != 2 || items[0].State != spec.ShareRequest {
 		t.Fatalf("accepting once doesn't accept the next: %+v", items)
 	}
 	w.host.mustCall(t, "POST", "/api/v1/shared/"+items[0].ID+"/decide", w.bao, spec.ShareDecisionInput{Decision: spec.ShareAcceptAlways}, nil)
-	w.send(t, "@bao")
+	w.sendOf(t, threads[2], "@bao")
 	items = w.shared(t, w.bao)
 	if len(items) != 3 || items[0].State != spec.ShareAccepted || items[0].Title == "" {
 		t.Fatalf("a contact's share arrives accepted: %+v", items)
 	}
-	var mine spec.SentCopyList
-	w.home.mustCall(t, "GET", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, nil, &mine)
-	for _, c := range mine.Copies {
-		if c.State != spec.CopySent {
-			t.Fatalf("the sender learned more than Sent: %+v (second %s)", c, second.ID)
+	for _, th := range threads {
+		var mine spec.SentCopyList
+		w.home.mustCall(t, "GET", "/api/v1/artifacts/"+th+"/copies", w.owner, nil, &mine)
+		for _, c := range mine.Copies {
+			if c.State != spec.CopySent {
+				t.Fatalf("the sender learned more than Sent: %+v (second %s)", c, second.ID)
+			}
 		}
 	}
 	var page spec.PersonPage
@@ -328,7 +337,7 @@ func TestAlwaysAcceptAndTheSenderSeesSent(t *testing.T) {
 func TestDeclineBlockAndUndo(t *testing.T) {
 	w := newWorld(t)
 	w.send(t, "@chi")
-	w.send(t, "@chi")
+	w.sendOf(t, w.post(t, "Checkout redesign", ""), "@chi")
 	items := w.shared(t, w.chi)
 	w.host.mustCall(t, "POST", "/api/v1/shared/"+items[1].ID+"/decide", w.chi, spec.ShareDecisionInput{Decision: spec.ShareDecline}, nil)
 	if left := w.shared(t, w.chi); len(left) != 1 {
@@ -343,7 +352,7 @@ func TestDeclineBlockAndUndo(t *testing.T) {
 	if left := w.shared(t, w.chi); len(left) != 0 {
 		t.Fatalf("blocking removes everything they sent: %+v", left)
 	}
-	quiet := w.send(t, "@chi")
+	quiet := w.sendOf(t, w.post(t, "Checkout redesign", ""), "@chi")
 	if quiet.State != spec.CopySent || len(w.shared(t, w.chi)) != 0 {
 		t.Fatalf("a blocked sender's send fails quietly: %+v", quiet)
 	}

@@ -222,10 +222,19 @@ func (s *Service) StartConnection(ctx context.Context, owner kernel.OwnerID, web
 	if err != nil {
 		return StartConnectionOutput{}, err
 	}
+	// The request landed here: the address, whatever it is called, is this server.
+	c := s.conns()
+	c.mu.Lock()
+	_, self := c.requests[req.ID]
+	delete(c.requests, req.ID)
+	c.mu.Unlock()
+	if self {
+		return StartConnectionOutput{}, kernel.Invalid("that's this server").
+			WithFix("type the address of another source, such as Cadenza Hosted")
+	}
 	st := &connStart{id: kernel.NewID("cs"), owner: string(owner), webURL: webURL, apiURL: api, requestID: req.ID,
 		secret: req.Secret, code: req.Code, confirmURL: req.ConfirmURL, name: hostName(webURL), expires: req.Expires,
 		status: ConnPending}
-	c := s.conns()
 	c.mu.Lock()
 	c.prune(s.d.Clock.Now())
 	c.starts[st.id] = st

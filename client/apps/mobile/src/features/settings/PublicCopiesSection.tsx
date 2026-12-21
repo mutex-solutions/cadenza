@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
+import { removeHostAsk } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { useSyncNewCopies } from "../../native/syncNewCopies";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
+import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
@@ -24,6 +26,8 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [removing, setRemoving] = useState<ShareHost | null>(null);
+  const ask = removing ? removeHostAsk(removing.name, removing.copies.length) : null;
 
   const load = useCallback(() => {
     client.call("share-hosts").then(
@@ -77,15 +81,7 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
               title={h.name}
               sub={`${new URL(h.url).host} · ${h.copies.length} ${h.copies.length === 1 ? "copy" : "copies"}`}
               right={
-                <LinkButton
-                  label="Remove"
-                  danger
-                  disabled={busy}
-                  accessibilityLabel={`Remove ${h.name}`}
-                  onPress={() =>
-                    void act(() => client.call("share-host-remove", { params: { id: h.id } }), `Removed ${h.name}. Its copies stay there`)
-                  }
-                />
+                <LinkButton label="Remove" danger disabled={busy} accessibilityLabel={`Remove ${h.name}`} onPress={() => setRemoving(h)} />
               }
             />
             <Cell
@@ -117,6 +113,24 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
         <Cell icon="plus" tone="add" title="Connect another source" onPress={() => setAdding(true)} testID="add-share-host" />
       </CellGroup>
       {(error || connectError) && !adding && !conn ? <Note tone="error">{error || connectError}</Note> : null}
+      <ConfirmSheet
+        visible={removing !== null}
+        title={ask?.title ?? ""}
+        message={ask?.message ?? ""}
+        confirmLabel="Remove"
+        cancelLabel="Keep it"
+        danger
+        busy={busy}
+        error={removing ? error : ""}
+        onConfirm={() => {
+          const h = removing;
+          if (!h) return;
+          void act(() => client.call("share-host-remove", { params: { id: h.id } }), `Removed ${h.name}. Its copies stay there`).then(
+            (ok) => ok && setRemoving(null),
+          );
+        }}
+        onCancel={() => setRemoving(null)}
+      />
       <Sheet visible={adding} title="Connect a source" onClose={() => setAdding(false)} testID="add-host-sheet">
         <Note>A Public Cadenza server, like your company&apos;s. You&apos;ll confirm a code on it; there&apos;s no key to copy.</Note>
         <ConnectAddress busy={starting} error={connectError} onStart={(to) => void start(to).then((ok) => ok && setAdding(false))} />

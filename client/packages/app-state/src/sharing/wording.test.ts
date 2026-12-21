@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { PublishRequest, SentCopy, SharedItem } from "@cadenza/app-transport/api";
-import { behindLabel, copyStateLabel, copyWhere, looksLikeWarning, personLabel, publishRequestLine, sharedLine } from "./wording.ts";
+import {
+  behindLabel,
+  copyStateLabel,
+  copyWhere,
+  looksLikeWarning,
+  personLabel,
+  publishRequestLine,
+  removeHostAsk,
+  sharedLine,
+} from "./wording.ts";
 
 const sent = (x: Partial<SentCopy> = {}): SentCopy => ({
   id: "sc",
@@ -73,5 +82,17 @@ describe("people and requests", () => {
     };
     expect(publishRequestLine(r)).toBe("Codex asks to publish it to Mutex");
     expect(publishRequestLine({ ...r, dest: "person", to: "@bao" })).toBe("Codex asks to send it to @bao");
+  });
+});
+
+describe("removeHostAsk", () => {
+  it("says the copies already there stay", () => {
+    expect(removeHostAsk("Acme", 0)).toEqual({ title: "Remove Acme?", message: "This server stops publishing there." });
+    expect(removeHostAsk("Acme", 1).message).toBe(
+      "This server stops publishing there. The copy already on Acme stays until you remove it there.",
+    );
+    expect(removeHostAsk("Acme", 3).message).toBe(
+      "This server stops publishing there. The 3 copies already on Acme stay until you remove them there.",
+    );
   });
 });

@@ -163,7 +163,7 @@ export {
 } from "./sharing/destinations.ts";
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
-export { copyWhere, looksLikeWarning, personLabel, publishRequestLine, sharedLine } from "./sharing/wording.ts";
+export { copyWhere, looksLikeWarning, personLabel, publishRequestLine, removeHostAsk, sharedLine } from "./sharing/wording.ts";
 export { shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
 export {
   SYNC_OFF,

@@ -51,6 +51,9 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 	if err != nil {
 		return SentCopy{}, err
 	}
+	if err := s.canReceive(ctx, m, to, target); err != nil {
+		return SentCopy{}, err
+	}
 	now := s.d.Clock.Now()
 	sent := sharingdomain.NewSent(original(m.owner, m.artifactID, m.snap), sharingdomain.AudiencePerson, m.in.Sync, now)
 	if m.sentID != "" {
@@ -81,6 +84,41 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 	return s.sentWire(ctx, sent, "")
 }
 
+// canReceive refuses a person here who can't get this copy: a suspended
+// member, or someone who already holds one.
+func (s *Service) canReceive(ctx context.Context, m sending, to string, t target) error {
+	if p := t.person.Owner; p != "" && s.suspended(p) {
+		return kernel.Forbidden("%s can't receive copies on %s right now", to, s.server()).
+			WithFix("send to someone else, or ask the server's admins")
+	}
+	return s.notSentYet(ctx, m, func(x *sharingdomain.Sent) bool {
+		if t.person.Owner != "" {
+			return x.Recipient == t.person.Owner
+		}
+		e, err := sharingdomain.NormalEmail(x.To)
+		return x.Recipient == "" && err == nil && e == t.email
+	})
+}
+
+// notSentYet refuses a second copy of one artifact for the same person:
+// they have one copy, which the sender updates or removes. A retried
+// owner-approved request finds its own record and goes on.
+func (s *Service) notSentYet(ctx context.Context, m sending, same func(*sharingdomain.Sent) bool) error {
+	sent, err := s.d.Store.ListSent(ctx, m.owner, m.artifactID)
+	if err != nil {
+		return err
+	}
+	for i := range sent {
+		x := &sent[i]
+		if x.Audience != sharingdomain.AudiencePerson || x.Removed() || x.ID == m.sentID || x.HostID != m.in.HostID || !same(x) {
+			continue
+		}
+		return kernel.Conflict("%s already has a copy of this", strings.TrimSpace(m.in.To)).
+			WithFix("update their copy in the list, or remove it and send again")
+	}
+	return nil
+}
+
 // senderNamed refuses a send from an account with no handle: a share
 // request and an invite say who sent them by handle, and
 // without one the person can't tell who it is from.
@@ -101,6 +139,12 @@ func (s *Service) senderNamed(ctx context.Context, owner kernel.OwnerID) error {
 func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	h, err := s.host(ctx, s.d.Store, m.owner, m.in.HostID)
 	if err != nil {
+		return SentCopy{}, err
+	}
+	to := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(m.in.To)), "@")
+	if err := s.notSentYet(ctx, m, func(x *sharingdomain.Sent) bool {
+		return strings.TrimPrefix(strings.ToLower(strings.TrimSpace(x.To)), "@") == to
+	}); err != nil {
 		return SentCopy{}, err
 	}
 	latest, err := s.latestVersion(ctx, m.owner, m.artifactID, m.snap.Version)

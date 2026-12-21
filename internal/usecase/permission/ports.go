@@ -56,6 +56,9 @@ type Repo interface {
 	// UpdateRequest stores r's status if the stored request is still open;
 	// a Conflict error if it was answered or closed meanwhile.
 	UpdateRequest(ctx context.Context, r *Request) error
+	// ReopenRequest opens r again if its stored status is still was; a
+	// Conflict error if it changed, or the session has asked again since.
+	ReopenRequest(ctx context.Context, r *Request, was string) error
 	// OpenRequest is the session's request for the artifact with status open
 	// (it may have expired since).
 	OpenRequest(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string) (*Request, error)

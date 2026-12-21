@@ -27,6 +27,11 @@ function insidePopup(t: EventTarget | null): boolean {
   return t instanceof Element && !!t.closest('[role="dialog"], [role="menu"], dialog[open]');
 }
 
+/** A modal dialog is open: the page under it takes no keys, even when focus has fallen back to <body>. */
+function modalOpen(): boolean {
+  return !!document.querySelector('[role="dialog"][aria-modal="true"]');
+}
+
 /** One keydown listener for the whole app; the newest registration wins, so the screen in front gets the key first. */
 export function KeyProvider({ children }: { children: ReactNode }) {
   const stack = useRef<{ current: KeyHandlers }[]>([]);
@@ -41,7 +46,7 @@ export function KeyProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || insidePopup(e.target)) return;
+      if (e.defaultPrevented || e.isComposing || insidePopup(e.target) || modalOpen()) return;
       const ids = actionsFor(e, { singleKeys: singleKeysPref.get(), typing: typingIn(e.target) });
       for (const id of ids) {
         for (let i = stack.current.length - 1; i >= 0; i--) {

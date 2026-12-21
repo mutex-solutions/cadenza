@@ -10,22 +10,19 @@ const ok = () => ({ body: {} });
 const key = (k: string) => act(() => void fireEvent.keyDown(document.body, { key: k }));
 
 describe("access requests", () => {
-  it("shows who asks, their unchecked reason, and allows on the machine with y; Undo removes the permission", async () => {
-    let grants = [] as ReturnType<typeof access>["grants"];
-    const { f } = openArtifact(
-      undefined,
-      {
-        "POST /api/v1/access-requests/ar_1/decide": () => {
-          grants = [
-            { id: "g_1", artifact_id: "t1", scope: "machine", subject_id: "m_1", origin: "request", request_id: "ar_1", created_at: 0 },
-          ];
-          return ok();
-        },
-        "GET /api/v1/artifacts/t1/access": () => ({ body: access({ grants }) }),
-        "DELETE /api/v1/grants/g_1": ok,
+  it("shows who asks, their unchecked reason, and allows on the machine with y; Undo brings the request back", async () => {
+    let open = [request("ar_1")];
+    const { f } = openArtifact(undefined, {
+      "GET /api/v1/access-requests": () => ({ body: { requests: open } }),
+      "POST /api/v1/access-requests/ar_1/decide": () => {
+        open = [];
+        return ok();
       },
-      { requests: [request("ar_1")] },
-    );
+      "POST /api/v1/access-requests/ar_1/undo": () => {
+        open = [request("ar_1")];
+        return ok();
+      },
+    });
     const card = await screen.findByRole("region", { name: "Codex · 3f2a wants to read this" });
     expect(card.textContent).toContain("“I need the copy rules”");
     expect(card.textContent).toContain("The agent's own words, not checked");
@@ -34,8 +31,10 @@ describe("access requests", () => {
     key("y");
     await waitFor(() => expect(f.of("POST", "/api/v1/access-requests/ar_1/decide")[0]?.body).toEqual({ decision: "allow" }));
     expect(await screen.findByText("Agents on vm0 can read it")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("region", { name: /wants to read this/ })).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(f.of("DELETE", "/api/v1/grants/g_1")).toHaveLength(1));
+    await waitFor(() => expect(f.of("POST", "/api/v1/access-requests/ar_1/undo")).toHaveLength(1));
+    expect(await screen.findByRole("region", { name: "Codex · 3f2a wants to read this" })).toBeTruthy();
   }, 15_000); // the first test pays for loading the page and viewer modules on a busy CI runner
 
   it("offers this session only, no, and mutes", async () => {

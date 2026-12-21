@@ -181,6 +181,43 @@ func (s *Service) DecideRequest(ctx context.Context, owner kernel.OwnerID, id, d
 	})
 }
 
+// UndoDecision takes back an answer: the grant the request made goes, and the
+// request waits for an answer again. A mute stays; it is removed on its own.
+func (s *Service) UndoDecision(ctx context.Context, owner kernel.OwnerID, id string) error {
+	now := s.clock.Now()
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		req, err := r.GetRequest(ctx, owner, id)
+		if err != nil {
+			return ownerNotFound(err, "access request", id)
+		}
+		was, err := req.Reopen(now)
+		if err != nil {
+			return err
+		}
+		grants, err := r.ListGrants(ctx, owner, req.ArtifactID)
+		if err != nil {
+			return err
+		}
+		for _, g := range grants {
+			if g.RequestID != req.ID {
+				continue
+			}
+			if err := r.DeleteGrant(ctx, owner, g.ID); err != nil {
+				return err
+			}
+			if err := rec.add(ctx, s.event(owner, eventlogdomain.EventAccessRevoked, g.ArtifactID, g.ID, now)); err != nil {
+				return err
+			}
+		}
+		if err := r.ReopenRequest(ctx, req, was); err != nil {
+			return err
+		}
+		e := s.event(owner, eventlogdomain.EventAccessRequested, req.ArtifactID, req.ID, now)
+		e.SessionID = req.SessionID
+		return rec.add(ctx, e)
+	})
+}
+
 // applyOutcome stores the grant or mute a decision made. A grant the agent
 // already has (from an earlier yes for its machine) is kept as it is.
 func (s *Service) applyOutcome(ctx context.Context, r Repo, rec *recorder, out Outcome) error {

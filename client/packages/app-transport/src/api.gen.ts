@@ -1711,6 +1711,7 @@ export const endpoints = {
   "grant-remove": { method: "DELETE", path: "/api/v1/grants/{id}", auth: "owner", summary: "Remove a permission; the artifact follows the level again for that agent." },
   "access-requests": { method: "GET", path: "/api/v1/access-requests", auth: "owner", summary: "Access requests waiting for an answer." },
   "access-request-decide": { method: "POST", path: "/api/v1/access-requests/{id}/decide", auth: "owner", summary: "Allow or deny an access request, optionally muting the session or machine." },
+  "access-request-undo": { method: "POST", path: "/api/v1/access-requests/{id}/undo", auth: "owner", summary: "Undo your answer to an access request: its permission goes and it waits again." },
   "mutes": { method: "GET", path: "/api/v1/mutes", auth: "owner", summary: "Sessions and machines whose access requests are refused." },
   "mute-add": { method: "POST", path: "/api/v1/mutes", auth: "owner", summary: "Refuse access requests from a session or a machine. Muting it twice is the same as once." },
   "mute-remove": { method: "DELETE", path: "/api/v1/mutes/{id}", auth: "owner", summary: "Take requests from a muted session or machine again." },
@@ -1900,6 +1901,7 @@ export interface EndpointTypes {
   "grant-remove": { input: void; output: void };
   "access-requests": { input: void; output: AccessRequestList };
   "access-request-decide": { input: DecideInput; output: void };
+  "access-request-undo": { input: void; output: void };
   "mutes": { input: void; output: MuteList };
   "mute-add": { input: MuteInput; output: Mute };
   "mute-remove": { input: void; output: void };

@@ -118,6 +118,20 @@ func (r *Request) Decide(decision string, now time.Time) (Outcome, error) {
 	return out, nil
 }
 
+// Reopen undoes an answer: the request is open again until it expires. It
+// returns the status it had.
+func (r *Request) Reopen(now time.Time) (string, error) {
+	was := r.Status
+	if was != permissiondomain.RequestAllowed && was != permissiondomain.RequestDenied {
+		return "", kernel.Conflict("the request is %s", r.StatusAt(now)).WithFix("only an answered request can be undone")
+	}
+	if !now.Before(r.ExpiresAt) {
+		return "", kernel.Conflict("the request expired").WithFix("the agent can ask again")
+	}
+	r.Status, r.DecidedAt = permissiondomain.RequestOpen, nil
+	return was, nil
+}
+
 // CheckLimits refuses a new request when the session or its machine already
 // has as many open requests as allowed.
 func CheckLimits(openForSession, openForMachine int) error {
