@@ -66,7 +66,7 @@ cadenza post --title "Checkout redesign" --template ui-change --data '{"summary"
 ### ask
 
 ```sh
-cadenza ask "question" [--choice A]… [--about POST | --why W --if-yes Y --if-no N [--artifact ID]] [--review]
+cadenza ask "question" (--about POST | --why W --if-yes Y --if-no N [--artifact ID]) [--choice A]… [--review]
 ```
 
 Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.
@@ -284,10 +284,16 @@ You run these to pair a machine, install the guide and keep the CLI current.
 ### login
 
 ```sh
-cadenza login <server-url> [--no-browser] [--console-key FILE [--no-wait]]
+cadenza login <address> [--name NAME] [--no-browser] [--console-key FILE [--no-wait]]
 ```
 
-Pair this computer's CLI with a Cadenza server (once per computer). On the server's own computer, --console-key with the server's console.key pairs it without an approval step (Local mode, localhost only); it waits for first-run setup unless --no-wait.
+Pair this CLI with Cadenza Hosted or your own server (once per computer for each). The address is cadenza.mutex.solutions for Cadenza Hosted, or the one your server prints when it starts. On the server's own computer, --console-key with the server's console.key pairs it without an approval step (Local mode, localhost only); it waits for first-run setup unless --no-wait.
+
+Example:
+
+```sh
+cadenza login cadenza.mutex.solutions
+```
 
 | Flag | Takes a value |
 |---|---|

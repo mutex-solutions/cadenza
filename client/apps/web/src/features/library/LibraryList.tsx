@@ -13,6 +13,11 @@ import { useListKeys } from "./useListKeys.ts";
 import { useMachineName, useSections } from "./useLibrary.ts";
 import { machineState, useMachineStates } from "./useMachineStates.ts";
 
+/** A first prompt that shows the whole loop: the agent asks, you answer here, it reads your answer. */
+const TRY_PROMPT =
+  "Ask me in Cadenza whether to use the dark theme for tomorrow's demo. We need to choose before taking screenshots. " +
+  "If yes, use Dark; if no, keep Light. Wait and tell me my answer.";
+
 export interface LibraryListProps {
   state: LibraryState;
   compact: boolean;
@@ -79,7 +84,15 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
   if (!rows.length && !draftRows) {
     const f = state.filters;
     if (!isFiltered(f))
-      return (
+      return seen.size > 0 ? (
+        <div className="lib-empty">
+          <b>Your CLI is paired.</b>
+          <span>
+            Run <span className="mono">cadenza setup</span> on that computer if you haven't, start a new agent session and try:
+          </span>
+          <span className="mono lib-try">{TRY_PROMPT}</span>
+        </div>
+      ) : (
         <div className="lib-empty">
           <b>Nothing here yet.</b>
           <span>

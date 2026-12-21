@@ -16,7 +16,7 @@ export function ConnectRow({
   onConnected: () => void;
   pollMs?: number;
 }) {
-  const { conn, start, pollError, reset } = useConnection(onConnected, pollMs);
+  const { conn, hosted, start, pollError, checkAgain, reset } = useConnection(onConnected, pollMs);
   const [typing, setTyping] = useState(false);
   const about = useId();
   const head = (
@@ -32,7 +32,7 @@ export function ConnectRow({
     return (
       <li className="cz-dest" aria-live="polite">
         {head}
-        <ConnectionSteps conn={conn} error={pollError} onReset={startOver} />
+        <ConnectionSteps conn={conn} hosted={hosted} error={pollError} onCheck={checkAgain} onReset={startOver} />
       </li>
     );
   }

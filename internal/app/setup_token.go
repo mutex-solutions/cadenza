@@ -2,9 +2,32 @@ package app
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
+
+// SetupTokenFile keeps the first-run token in the data folder, readable only
+// by the server's account, so `cadenza-server address` (and the installer,
+// which runs it) can show it to whoever installed a server running as a
+// service. It is removed once the server has an owner.
+const SetupTokenFile = "setup-token"
+
+// ReadSetupToken is the token a server waiting for setup saved in dataDir,
+// or "".
+func ReadSetupToken(dataDir string) string {
+	b, err := os.ReadFile(filepath.Join(dataDir, SetupTokenFile))
+	if err != nil {
+		return ""
+	}
+	t := strings.TrimSpace(string(b))
+	if !strings.HasPrefix(t, access.PrefixSetup) {
+		return ""
+	}
+	return t
+}
 
 // announceSetup prints the first-run setup token in the log while the server
 // has no owner: whoever sets it up from another computer must be able to
@@ -19,6 +42,7 @@ func (s *Server) announceSetup(svc *access.Service, sg *access.Signin) {
 		return
 	}
 	if has {
+		_ = os.Remove(filepath.Join(s.cfg.DataDir, SetupTokenFile))
 		if other, err := sg.OwnerEmailDiffers(ctx); err == nil && other != "" {
 			s.log.Info("CADENZA_OWNER_EMAIL has no effect: this server already has an owner with another address",
 				"owner_email", other, "configured", s.cfg.Accounts.OwnerEmail)
@@ -38,4 +62,16 @@ func (s *Server) announceSetup(svc *access.Service, sg *access.Signin) {
 	s.setupToken = svc.NewSetupToken()
 	s.log.Warn("this server is not set up yet: open it on this computer, or enter this setup token when asked",
 		"setup_token", s.setupToken)
+}
+
+// saveSetupToken writes the serving server's token for `cadenza-server
+// address`. Only Run calls it: the server's other commands build a Server
+// too, with a token the running server doesn't know.
+func (s *Server) saveSetupToken() {
+	if s.setupToken == "" {
+		return
+	}
+	if err := os.WriteFile(filepath.Join(s.cfg.DataDir, SetupTokenFile), []byte(s.setupToken+"\n"), 0o600); err != nil {
+		s.log.Warn("could not save the setup token for cadenza-server address", "err", err)
+	}
 }

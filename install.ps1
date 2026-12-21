@@ -81,7 +81,9 @@ try {
     Write-Host "  Added $installDir to your user PATH (restart your shell)."
   }
   Write-Host ""
-  Write-Host '  Next: run "cadenza login <server-url>" to pair this machine.'
+  Write-Host '  Next: pair this CLI.'
+  Write-Host '    cadenza login cadenza.mutex.solutions    with Cadenza Hosted'
+  Write-Host '    cadenza login <address>                  with your own server (it prints its address when it starts)'
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }

@@ -67,6 +67,10 @@ func runDevice(cfg app.Config, args []string, stdout io.Writer) error {
 		if err := c.call(http.MethodGet, "/api/v1/trusted-devices/requests", nil, &out); err != nil {
 			return err
 		}
+		if len(out.Requests) == 0 {
+			_, err := fmt.Fprintln(stdout, "No phone or browser is waiting to connect.")
+			return err
+		}
 		return report(map[string]any{"waiting": out.Requests})
 	case "approve <code>":
 		var out spec.TrustedDevice

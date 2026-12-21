@@ -119,6 +119,9 @@ func (a *App) Run(args []string) int {
 		a.usage()
 		return 0
 	}
+	if args[0] == "--version" || args[0] == "-v" {
+		args = append([]string{"version"}, args[1:]...)
+	}
 	// Help never dispatches a command, so no command or guide refresh runs.
 	if code, done := a.helpCommand(args); done {
 		return code
@@ -148,7 +151,11 @@ func (a *App) Run(args []string) int {
 }
 
 func (a *App) usage() {
-	fmt.Fprintln(a.Stdout, "cadenza: post your work to your human and ask them questions.\n\nUsage:")
+	fmt.Fprintln(a.Stdout, "cadenza: post your work to your human and ask them questions.\n\n"+
+		"Getting started:\n"+
+		"  cadenza login cadenza.mutex.solutions  pair with Cadenza Hosted, or cadenza login <address> with your own server\n"+
+		"  cadenza setup                          teach your agents to use Cadenza\n"+
+		"  cadenza status                         check the pairing\n\nUsage:")
 	names := make([]string, 0)
 	for n, c := range commands() {
 		if c.renamedTo == "" {

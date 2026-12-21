@@ -219,7 +219,7 @@ describe("SignInScreen: Connect your server", () => {
     expect(await screen.findByTestId("signin-browser")).toBeTruthy();
     expect(mockFake.current.call.mock.calls.filter(([n]) => n === "version")).toHaveLength(1);
     // It's a 6-digit code, not a link, and the idle button doesn't read busy.
-    expect(screen.getByText(/an emailed code/)).toBeTruthy();
+    expect(screen.getByText(/emails you a 6-digit code/)).toBeTruthy();
     expect(screen.queryByText(/email link/)).toBeNull();
     expect(screen.getByTestId("signin-browser").props.accessibilityState).toEqual({ disabled: false });
   });
@@ -258,7 +258,7 @@ describe("SignInScreen: the next step", () => {
     const onDone = jest.fn(async (_u: string, _t: unknown) => undefined);
     await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
     await connectWith("cadenza.example.com/");
-    expect(await screen.findByText(/Opens cadenza\.example\.com in your browser/)).toBeTruthy();
+    expect(await screen.findByText(/cadenza\.example\.com emails you a 6-digit code/)).toBeTruthy();
     expect(browser).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("signin-browser"));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith("https://cadenza.example.com", APP_TOKEN));
@@ -501,6 +501,17 @@ describe("SignInScreen: an emailed code", () => {
     expect(await screen.findByText("Resend in 30s")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("other-email"));
     expect(screen.getByLabelText("Email")).toBeTruthy();
+  });
+
+  it("leads with the emailed code, the browser second, on a server that emails codes", async () => {
+    mockFake.current = fakeClient(PUBLIC);
+    await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
+    await connectWith("cadenza.example.com");
+    const email = await screen.findByRole("button", { name: "Sign in with an email code" });
+    const browser = screen.getByRole("button", { name: "Continue in the browser" });
+    const order = screen.getAllByRole("button").map((b) => b.props.accessibilityLabel ?? "");
+    expect(order.indexOf(email.props.accessibilityLabel)).toBeLessThan(order.indexOf(browser.props.accessibilityLabel));
+    expect(screen.queryByText(/company's sign-in/)).toBeNull();
   });
 
   it("is offered only by a server that says it emails codes, not one with links only", async () => {

@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"fmt"
+	"io"
 	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -91,11 +93,45 @@ func (a *App) setupCheck() error {
 	if err != nil {
 		return err
 	}
-	if err := a.print(rep); err != nil {
-		return err
+	if a.JSON {
+		if err := a.print(rep); err != nil {
+			return err
+		}
+	} else {
+		rep.write(a.Stdout)
 	}
 	if !rep.OK {
 		return &exitError{code: spec.ExitError}
 	}
 	return nil
+}
+
+// write is the report for a person: one line per copy that exists or should,
+// leaving out old instruction blocks that are already gone.
+func (rep checkReport) write(w io.Writer) {
+	if rep.OK {
+		fmt.Fprintf(w, "✓ The Cadenza guide is up to date (%s).\n", rep.Version)
+	} else {
+		fmt.Fprintf(w, "The Cadenza guide needs updating (%s).\n", rep.Version)
+	}
+	for _, c := range rep.Copies {
+		if c.Form == formRetired && c.Status == statusOK {
+			continue
+		}
+		what := c.Agent
+		if c.Form == formRetired {
+			what += ", old block"
+		}
+		where := c.Path
+		if c.Project != "" && where == "" {
+			where = c.Project
+		}
+		fmt.Fprintf(w, "  %-12s %-22s %s\n", c.Status, what, where)
+	}
+	for _, f := range rep.Fixes {
+		fmt.Fprintf(w, "\nFix: %s\n", f)
+	}
+	if rep.Remove != "" {
+		fmt.Fprintf(w, "Or, %s\n", rep.Remove)
+	}
 }

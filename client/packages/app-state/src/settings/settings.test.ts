@@ -7,6 +7,7 @@ import {
   machineOnline,
   muteFor,
   normalizeCode,
+  loginCommands,
   pairFromLink,
   sessionLine,
   sessionLabel,
@@ -70,6 +71,23 @@ describe("pairing codes", () => {
   it("reads the code and name from the login link", () => {
     expect(pairFromLink("?pair=kq7-4xm&name=vm-03")).toEqual({ code: "KQ7-4XM", name: "vm-03" });
     expect(pairFromLink("")).toEqual({ code: "", name: "" });
+  });
+
+  it("gives the login command with this source's address", () => {
+    expect(loginCommands("https://cadenza.mutex.solutions/")).toEqual([{ command: "cadenza login cadenza.mutex.solutions", where: "" }]);
+    expect(loginCommands("http://192.168.1.20:24817")).toEqual([{ command: "cadenza login http://192.168.1.20:24817", where: "" }]);
+    expect(
+      loginCommands("http://localhost:24817", [
+        { kind: "lan", url: "http://192.168.1.20:24817" },
+        { kind: "mdns", url: "http://studio.local:24817" },
+        { kind: "this_computer", url: "http://localhost:24817" },
+      ]),
+    ).toEqual([
+      { command: "cadenza login http://localhost:24817", where: "On this computer" },
+      { command: "cadenza login http://192.168.1.20:24817", where: "On another computer" },
+      { command: "cadenza login http://studio.local:24817", where: "On another computer" },
+    ]);
+    expect(loginCommands("not a url")).toEqual([]);
   });
 });
 

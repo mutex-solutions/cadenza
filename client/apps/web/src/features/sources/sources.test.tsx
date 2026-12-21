@@ -134,7 +134,7 @@ describe("Welcome to Cadenza", () => {
     );
     const welcome = await screen.findByRole("dialog", { name: "Welcome to Cadenza" });
     expect(within(welcome).queryByText(/Connect your server/)).toBeNull();
-    expect(within(welcome).getByRole("button", { name: /Sign in to Cadenza Hosted/ })).toBeTruthy();
+    expect(within(welcome).getByRole("button", { name: /Connect Cadenza Hosted/ })).toBeTruthy();
     fireEvent.click(within(welcome).getByRole("button", { name: "Add another source" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Welcome to Cadenza" })).toBeNull());
     expect(services.sources.getState().adding).toBe(true);
@@ -158,6 +158,22 @@ describe("Welcome to Cadenza", () => {
     fireEvent.click(within(welcome).getByRole("button", { name: /Pair a CLI/ }));
     expect(location.pathname + location.search).toBe("/settings/clients?pair");
     expect(welcomePref.get()).toBe("done");
+    services.sources.stop();
+  });
+
+  it("on your own server, Connect Cadenza Hosted goes to Settings → Sharing to publish from it", async () => {
+    welcomePref.set("new");
+    const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([]) });
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, services);
+    const welcome = await screen.findByRole("dialog", { name: "Welcome to Cadenza" });
+    expect(within(welcome).getByText(/Your library stays here/)).toBeTruthy();
+    fireEvent.click(within(welcome).getByRole("button", { name: /Connect Cadenza Hosted/ }));
+    expect(location.pathname + location.search).toBe("/settings/sharing?connect=hosted");
+    expect(services.sources.getState().sources).toHaveLength(0);
     services.sources.stop();
   });
 

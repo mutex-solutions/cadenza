@@ -202,7 +202,7 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 	if sess, err := a.resolveSession(f); err == nil {
 		out["agent"], out["agent_session"] = sess.Agent, sess.ID
 	} else {
-		out["agent_session"] = "none found: pass --session <id>"
+		out["agent_session"] = "none: agents have one, you need none"
 	}
 	return a.print(out)
 }
