@@ -12,8 +12,8 @@ import (
 const Marker = "<!-- cadenza-bench -->"
 
 var p99Guards = fmt.Sprintf("What guards p99: its budget, checked on every run (⛔ fails, here too), and the nightly full tier, "+
-	"which fails and opens an issue when an action's p99 is above every one of the last %d nights and at least "+
-	"%.0f%% and %.0f ms above their median.", TailNights, 100*TailThreshold.Relative, TailThreshold.AbsoluteMs)
+	"which fails and opens an issue when an action's p99, allowing for the runner's speed, is above every one of the last %d nights "+
+	"and at least %.0f%% and %.0f ms above their median two nights running.", TailNights, 100*TailThreshold.Relative, TailThreshold.AbsoluteMs)
 
 // Markdown renders the report as the PR comment.
 func (r Report) Markdown() string {
@@ -42,6 +42,9 @@ func (r Report) Markdown() string {
 func (r Report) notes(b *strings.Builder) {
 	for _, n := range r.Notes {
 		fmt.Fprintf(b, "ℹ️ %s; p99 is reported, not gated, in the quick tier.\n\n", n)
+	}
+	for _, w := range r.TailWatch {
+		fmt.Fprintf(b, "👀 %s.\n\n", w)
 	}
 }
 

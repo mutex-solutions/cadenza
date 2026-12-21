@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,20 +116,39 @@ func TestCompareWritesTheCommentAndFailsOnRegression(t *testing.T) {
 	}
 }
 
-func TestCompareWithHistoryFailsOnANightlyP99Regression(t *testing.T) {
+// writeNight writes a nightly run on day: thread-view's p99 moves, its p50
+// and library's stay, so the runner's speed stays the same.
+func writeNight(t *testing.T, path string, day int, p99 float64) {
+	t.Helper()
+	r := result.Run{Schema: result.Schema, Tier: "full", Started: fmt.Sprintf("2026-12-%02dT03:23:00Z", day),
+		Engines: []result.Engine{{Name: "sqlite", Health: result.Health{Settled: true}, Actions: []result.Action{
+			{Name: "thread-view", Latency: stats.Summary{N: 1000, P50: 0.3, P95: 0.5, P99: p99}},
+			{Name: "library", Latency: stats.Summary{N: 1000, P50: 4, P95: 6, P99: 7}}}}}}
+	if err := result.Write(path, r); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCompareWithHistoryFailsOnANightlyP99RegressionTwoNightsRunning(t *testing.T) {
 	dir := t.TempDir()
 	for i, v := range []float64{1.0, 1.2, 0.9} {
-		writeRun(t, filepath.Join(dir, "night-"+string(rune('a'+i))+".json"), v)
+		writeNight(t, filepath.Join(dir, "night-"+string(rune('a'+i))+".json"), i+1, v)
 	}
-	writeRun(t, filepath.Join(dir, "steady.json"), 1.1)
-	writeRun(t, filepath.Join(dir, "slower.json"), 4)
+	writeNight(t, filepath.Join(dir, "steady.json"), 4, 1.1)
+	writeNight(t, filepath.Join(dir, "slower.json"), 4, 4)
 	hist := filepath.Join(dir, "night-*.json")
 	if code, out, _ := cli(t, nil, "compare", "-head", filepath.Join(dir, "steady.json"), "-history", hist); code != exitOK {
 		t.Fatalf("steady night: %d %s", code, out)
 	}
 	code, out, _ := cli(t, nil, "compare", "-head", filepath.Join(dir, "slower.json"), "-history", hist)
-	if code != exitFailed || !strings.Contains(out, "thread-view p99 regressed since the last 3 nights") {
-		t.Fatalf("slower night: %d %s", code, out)
+	if code != exitOK || !strings.Contains(out, "thread-view p99 is above the last 3 nights tonight only") {
+		t.Fatalf("first slower night: %d %s", code, out)
+	}
+	writeNight(t, filepath.Join(dir, "night-d.json"), 4, 4)
+	writeNight(t, filepath.Join(dir, "slower.json"), 5, 4.2)
+	code, out, _ = cli(t, nil, "compare", "-head", filepath.Join(dir, "slower.json"), "-history", hist)
+	if code != exitFailed || !strings.Contains(out, "thread-view p99 regressed since the last 4 nights, two nights running") {
+		t.Fatalf("second slower night: %d %s", code, out)
 	}
 }
 
