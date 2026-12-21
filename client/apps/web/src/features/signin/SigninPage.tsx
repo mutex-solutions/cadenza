@@ -38,6 +38,8 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
   // owner: the email form asks for the terms then, when the server has any.
   const [claimTerms, setClaimTerms] = useState<Output<"version">["legal"]>();
   const [openSignup, setOpenSignup] = useState(false);
+  // A server nobody has signed in to yet: no passkey, recovery code, signed-in device or admin exists.
+  const [fresh, setFresh] = useState(false);
   const [local, setLocal] = useState(false);
   const passkeyUsed = passkeyUsedPref.use();
   // Whether the server said its mode yet, so a Local server never flashes the Public option.
@@ -52,6 +54,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
         setLocal(v.mode === "local");
         setModeKnown(true);
         setOpenSignup(open);
+        setFresh(!!v.owner_unclaimed && !open && v.mode !== "local");
         // A new account accepts the terms: the unclaimed owner, or anyone when sign-up is open.
         setClaimTerms((v.owner_unclaimed || open) && v.legal?.terms_version ? v.legal : undefined);
       },
@@ -95,7 +98,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
   const offered = methods ? signinButtons(methods) : null;
   // Passkeys need a secure page (https or this computer); a browser elsewhere on the network can't use them.
   const insecure = window.isSecureContext === false && location.protocol === "http:" && !here;
-  const b = offered && insecure ? { ...offered, passkey: false } : offered;
+  const b = offered && (insecure || fresh) ? { ...offered, passkey: false } : offered;
   if (consenting) return <AppConsent go={go} onCancel={onDone} />;
   const none = !!b && !b.passkey && !b.sso && !b.email && !b.password;
   // A Local server signs in only its own computer with the password; elsewhere this browser connects by code.
@@ -124,7 +127,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
       fine={
         <p>
           {b?.email && "The code works once, for 10 minutes, on this screen. We never say whether an account exists. "}
-          {local ? "" : openSignup ? "No code? Check your spam folder, or ask for a new one." : "Trouble signing in? Ask your admin."}
+          {local || fresh ? "" : openSignup ? "No code? Check your spam folder, or ask for a new one." : "Trouble signing in? Ask your admin."}
         </p>
       }
     >
@@ -151,16 +154,16 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
           Continue with {b.sso}
         </Button>
       )}
+      <p className="msg" role="status" aria-live="polite">
+        {passkey.busy ? say : ""}
+      </p>
       <ErrorText error={passkey.error ?? sso.error} />
       {!emailFirst && !connectFirst && others && <div className="or">or</div>}
       {!emailFirst && emailForm}
       {b?.password && <PasswordForm folded={!!(b.email || b.passkey || b.sso)} onDone={finish} onSecondFactor={() => void passkey.run()} />}
-      {b && !methods?.sso_only && <CodeForm onDone={finish} />}
-      <p className="msg" role="status" aria-live="polite">
-        {passkey.busy ? say : ""}
-      </p>
+      {b && !methods?.sso_only && !fresh && <CodeForm onDone={finish} />}
       {connect && !connectFirst && <ConnectBrowser local onDone={finish} />}
-      {b && modeKnown && !local && !connect && <ConnectBrowser local={false} onDone={finish} />}
+      {b && modeKnown && !local && !connect && !fresh && <ConnectBrowser local={false} onDone={finish} />}
     </AuthPage>
   );
 }
