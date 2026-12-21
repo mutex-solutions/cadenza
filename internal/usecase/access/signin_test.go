@@ -92,6 +92,23 @@ func TestUpgradedPasswordUntilAPasskey(t *testing.T) {
 	}
 }
 
+func TestPasswordSigninNamesTheDevice(t *testing.T) {
+	e := newSigninEnv(t)
+	app := browser()
+	app.UserAgent, app.DeviceName = "okhttp/4.12.0", "  Pixel 9 (Cadenza app) "
+	g, _, err := e.sg.PasswordLogin(ctx, app, "correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Device.Name != "Pixel 9 (Cadenza app)" {
+		t.Fatalf("an app is listed by the name it gave, got %q", g.Device.Name)
+	}
+	g, _, err = e.sg.PasswordLogin(ctx, browser(), "correct horse battery")
+	if err != nil || g.Device.Name != "Firefox on Linux" {
+		t.Fatalf("a browser is named from its User-Agent, got %q %v", g.Device.Name, err)
+	}
+}
+
 func TestRecoveryCodes(t *testing.T) {
 	e := newSigninEnv(t)
 	codes := e.addPasskey(t).RecoveryCodes

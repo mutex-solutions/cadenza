@@ -36,22 +36,22 @@ function setup(c: SentCopy, fail = false) {
 }
 
 describe("CopyActions", () => {
-  it("turns Keep in sync on and off with one switch, and has no Update copy for a current copy", async () => {
+  it("turns Keep up to date on and off with one switch, and has no Update for a current copy", async () => {
     const s = setup(copy({ sync: "auto" }));
     await renderInApp(s.ui, s);
-    expect(screen.queryByText("Update copy")).toBeNull();
-    await fireEvent.press(screen.getByRole("switch", { name: "Keep the copy on Cadenza Hosted in sync" }));
+    expect(screen.queryByText(/^Update to version/)).toBeNull();
+    await fireEvent.press(screen.getByRole("switch", { name: "Keep the copy on Cadenza Hosted up to date" }));
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-sync", { params: { id: "c1" }, body: { sync: false } }));
     await waitFor(() => expect(s.onChanged).toHaveBeenCalledTimes(1));
   });
 
-  it("updates a copy that is behind, and asks before Keep in sync updates it", async () => {
+  it("updates a copy that is behind, and asks before Keep up to date updates it", async () => {
     const s = setup(copy({ behind: 2 }));
     await renderInApp(s.ui, s);
-    await fireEvent.press(screen.getByText("Update copy"));
+    await fireEvent.press(screen.getByText("Update to version 3"));
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-update", { params: { id: "c1" } }));
     await fireEvent.press(screen.getByRole("switch"));
-    expect(screen.getByText("Keep in sync will update this copy to version 3.")).toBeTruthy();
+    expect(screen.getByText("Keep up to date will update this copy to version 3.")).toBeTruthy();
     expect(s.client.call).not.toHaveBeenCalledWith("copy-sync", expect.anything());
     await fireEvent.press(screen.getByText("Turn on"));
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-sync", { params: { id: "c1" }, body: { sync: true } }));
@@ -68,6 +68,16 @@ describe("CopyActions", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Remove the copy on Cadenza Hosted" }));
     await fireEvent.press(screen.getByTestId("copy-remove-yes"));
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-remove", { params: { id: "c1" } }));
+  });
+
+  it("removes a public link as a link, and a copy sent to a person as a copy", async () => {
+    const link = setup(copy());
+    const shown = await renderInApp(link.ui, link);
+    expect(screen.getByText("Remove link")).toBeTruthy();
+    await shown.unmount();
+    const person = setup(copy({ audience: "person", to: "@bao" }));
+    await renderInApp(person.ui, person);
+    expect(screen.getByText("Remove copy")).toBeTruthy();
   });
 
   it("says why when it can't", async () => {

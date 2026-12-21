@@ -21,6 +21,9 @@ your server; see [PRIVACY.md](PRIVACY.md).
 # this computer, pairs it with the server with no approval step, and runs `cadenza setup` for your agents.
 curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh
 
+# Or the server with Docker: the image from ghcr.io and a Compose stack in ~/cadenza, no clone needed
+curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-docker.sh | sh
+
 # The CLI, on each other computer where agents work
 curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
 cadenza login <server address>
@@ -28,16 +31,19 @@ cadenza setup
 ```
 
 On a new server, the installer's pairing waits until you open the server's address on that computer and choose
-a password. `--no-cli` skips the CLI. To pair a CLI on the server's computer later:
+a password. `--no-cli` skips the CLI, and `--port 8080` chooses the port (otherwise the server picks a free one and
+keeps it). To pair a CLI on the server's computer later:
 `cadenza login http://localhost:<port> --console-key <data folder>/console.key` (Local mode only).
 
-Also with Homebrew (`brew install mutex-solutions/tap/cadenza mutex-solutions/tap/cadenza-server`) or Docker
-([deploy/compose](deploy/compose/README.md)).
+The Docker line starts SQLite with files on disk. Add `-s -- postgres`, `sqlite-rustfs` or `postgres-rustfs` after
+`sh` for Postgres or RustFS object storage; [deploy/compose](deploy/compose/README.md) says when to pick which. Also
+with Homebrew (`brew install mutex-solutions/tap/cadenza mutex-solutions/tap/cadenza-server`).
 
 To update, run `cadenza upgrade` and `cadenza-server upgrade`, or run the installer again: it updates in place and
 says so ("Updated cadenza-server v0.2.11 → v0.3.0"). `cadenza upgrade` in 0.2.8 to 0.2.11 can only reach 0.3.0 or
-later; for an older release, run the installer again. Homebrew installs update with `brew upgrade`; the Docker
-Compose stacks with `./up.sh update`, since `.env` pins the release. Back up first: a new server version updates the database when it
+later; for an older release, run the installer again. Homebrew installs update with `brew upgrade`; Docker with
+`./up.sh update` in its folder, since `.env` pins the release, or by running `install-docker.sh` again, which also
+brings the release's stack files. Back up first: a new server version updates the database when it
 starts ([server commands](docs/reference/server-commands.md#update-the-server)). No server to run? Use Cadenza Hosted at
 <https://cadenza.mutex.solutions>. To build from source: `make install` (Go 1.26) and `docker build .`.
 

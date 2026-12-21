@@ -25,7 +25,7 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `inbox` | `GET /api/v1/responses` | own-session | Everything the owner sent since the last acknowledged check: what to do next, then each reply. |  | `ResponsesOutput` |
 | `responses-ack` | `POST /api/v1/responses/ack` | own-session | Acknowledge responses up to a cursor, or specific replies, after their files are saved. | `AckInput` |  |
 | `reply` | `POST /api/v1/replies/{id}/agent-reply` | artifact | Answer one of the owner's comments, e.g. "fixed in round 2". | `AgentReplyInput` |  |
-| `done` | `POST /api/v1/threads/{id}/done` | artifact | Mark a thread ready for review: the work is finished. | `DoneInput` |  |
+| `done` | `POST /api/v1/threads/{id}/done` | artifact | Mark an artifact ready for review: the work is finished. | `DoneInput` |  |
 | `artifacts` | `GET /api/v1/artifacts` | listed | List what exists: every listed artifact, marked read or ask. Never content. |  | `ArtifactList` |
 | `artifact` | `GET /api/v1/artifacts/{id}` | artifact | Read an artifact's published content, if the access level or a grant allows it. |  | `ArtifactContent` |
 | `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask the owner to read an artifact. Readable ones need no request; repeats merge into one. | `OpenRequestInput` | `OpenRequestOutput` |
@@ -39,7 +39,7 @@ An agent session key or a signed-in person.
 
 | Call | Method and path | Guard | What it does | Sends | Answers |
 |---|---|---|---|---|---|
-| `threads` | `GET /api/v1/threads` | listed | List threads. For an agent: open threads on its machine, which it may continue. |  | `ThreadList` |
+| `threads` | `GET /api/v1/threads` | listed | List artifacts. For an agent: the open ones it may continue. |  | `ThreadList` |
 | `templates` | `GET /api/v1/templates` | catalog | List templates. |  | `TemplateList` |
 | `template` | `GET /api/v1/templates/{name}` | catalog | Show one template: its slots, guide and example. |  | `TemplateInfo` |
 | `add-template` | `POST /api/v1/templates` | catalog | Add a custom template made of blocks. Usable at once, no approval. | `MakeTemplateInput` | `MakeTemplateOutput` |
@@ -73,12 +73,12 @@ A signed-in person: the web and phone apps.
 | `synced-settings` | `GET /api/v1/settings-sync/{category}` | owner-only | The settings your phones and browsers sync through this source: appearance, notifications or sources. |  | `SyncedSettings` |
 | `synced-settings-merge` | `POST /api/v1/settings-sync/{category}` | owner-only | Send changed settings; each key keeps its newest value, and the merged settings come back. | `SyncedSettings` | `SyncedSettings` |
 | `synced-settings-clear` | `DELETE /api/v1/settings-sync` | owner-only | Delete every setting synced through this source (stop syncing everywhere). |  |  |
-| `thread-view` | `GET /api/v1/threads/{id}` | owner-only | One thread with its posts, questions and replies. |  | `ThreadView` |
+| `thread-view` | `GET /api/v1/threads/{id}` | owner-only | One artifact with its versions, questions and replies. |  | `ThreadView` |
 | `library` | `GET /api/v1/library` | owner-only | One page of the library, newest change first, with filters and search; the first page also has the counts. | `LibraryQuery` (query) | `LibraryPage` |
 | `star` | `POST /api/v1/artifacts/{id}/star` | owner-only | Star an artifact to find it again. Starring it twice is the same as once. |  |  |
 | `unstar` | `DELETE /api/v1/artifacts/{id}/star` | owner-only | Remove your star from an artifact. |  |  |
-| `thread-read` | `POST /api/v1/threads/{id}/read` | owner-only | Mark a thread read: it stops showing as unread until it changes again. |  |  |
-| `thread-status` | `POST /api/v1/threads/{id}/status` | owner-only | Approve, archive or reopen a thread. | `ThreadStatusInput` |  |
+| `thread-read` | `POST /api/v1/threads/{id}/read` | owner-only | Mark an artifact read: it stops showing as unread until it changes again. |  |  |
+| `thread-status` | `POST /api/v1/threads/{id}/status` | owner-only | Approve, archive or reopen an artifact. | `ThreadStatusInput` |  |
 | `answer` | `POST /api/v1/questions/{id}/answer` | owner-only | Answer a question. | `AnswerInput` | `ReplyOutput` |
 | `dismiss` | `POST /api/v1/questions/{id}/dismiss` | owner-only | Dismiss a question without answering. |  |  |
 | `add-reply` | `POST /api/v1/replies` | owner-only | Send a note, verdict, pinned comment or sketch on a post. | `ReplyInput` | `ReplyOutput` |
@@ -147,7 +147,7 @@ A signed-in person: the web and phone apps.
 | `usage` | `GET /api/v1/account/usage` | owner-only | What your account stores, against its limits. |  | `Usage` |
 | `account-delete` | `POST /api/v1/account/delete` | owner-only | Delete your account and everything it keeps, after a fresh sign-in; the owner can't. | `AccountDeleteInput` |  |
 | `account-export` | `GET /api/v1/account/export` | owner-only | Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings. |  |  |
-| `account-import` | `POST /api/v1/account/import` | owner-only | Add an export (.zip, sent as the body) to your account. Machines and devices pair again. | `ImportQuery` (query) | `ImportOutput` |
+| `account-import` | `POST /api/v1/account/import` | owner-only | Add an export (.zip, sent as the body) to your account. CLIs, phones and browsers connect again. | `ImportQuery` (query) | `ImportOutput` |
 | `accounts` | `GET /api/v1/accounts` | admin | Every account with its role and usage; never its content. |  | `AccountList` |
 | `account-role` | `POST /api/v1/accounts/{id}/role` | admin | Make an account an admin or a member. | `AccountRoleInput` |  |
 | `account-suspend` | `POST /api/v1/accounts/{id}/suspend` | admin | Disable an account (its sign-ins, devices, machines and keys end at once; its content stays) or enable it again. | `AccountSuspendInput` |  |
@@ -172,10 +172,10 @@ A signed-in person: the web and phone apps.
 | `share-host-set` | `POST /api/v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. | `ShareHostSettings` | `ShareHost` |
 | `share-host-remove` | `DELETE /api/v1/share-hosts/{id}` | owner-only | Forget a share host. The copies on it stay until you remove them there. |  |  |
 | `artifact-copies` | `GET /api/v1/artifacts/{id}/copies` | owner-only | The copies of one artifact you sent: public links and people. |  | `SentCopyList` |
-| `copy-publish` | `POST /api/v1/artifacts/{id}/copies` | owner-only | Publish a frozen copy of the chosen version (default latest) to a share host; Keep in sync needs the latest version. | `PublishInput` | `SentCopy` |
-| `copy-send` | `POST /api/v1/artifacts/{id}/send` | owner-only | Send a frozen copy of the chosen version (default latest) to a person; Keep in sync needs the latest. Someone without an account gets an invite. | `SendInput` | `SentCopy` |
+| `copy-publish` | `POST /api/v1/artifacts/{id}/copies` | owner-only | Publish a frozen copy of the chosen version (default latest) to a share host; Keep up to date needs the latest version. | `PublishInput` | `SentCopy` |
+| `copy-send` | `POST /api/v1/artifacts/{id}/send` | owner-only | Send a frozen copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite. | `SendInput` | `SentCopy` |
 | `copy-update` | `POST /api/v1/copies/{id}/update` | owner-only | Update a copy to the original's latest version. |  | `SentCopy` |
-| `copy-sync` | `POST /api/v1/copies/{id}/sync` | owner-only | Turn Keep in sync on or off for one copy; turning it on updates a behind copy to the latest first. | `CopySyncInput` | `SentCopy` |
+| `copy-sync` | `POST /api/v1/copies/{id}/sync` | owner-only | Turn Keep up to date on or off for one copy; turning it on updates a behind copy to the latest first. | `CopySyncInput` | `SentCopy` |
 | `copy-remove` | `DELETE /api/v1/copies/{id}` | owner-only | Remove a public copy from its host, or take a copy back from a person. They may have seen it already. |  |  |
 | `host-keys` | `GET /api/v1/host-keys` | owner-only | Keys other servers use to publish copies to your account here. |  | `HostKeyList` |
 | `host-key-add` | `POST /api/v1/host-keys` | owner-only | Make a host key for another server; it is shown once. | `HostKeyInput` | `HostKeyOutput` |

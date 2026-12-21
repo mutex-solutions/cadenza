@@ -10,11 +10,15 @@ export function crumbs(t: ThreadSummary, sourceName?: string, row?: RowItem): st
   return [sourceName, t.machine, agentLabel(t.agent), repo].filter((x): x is string => !!x);
 }
 
-type TabPost = Pick<PostView, "id"> & Partial<Pick<PostView, "title" | "attachments">>;
+type TabPost = Pick<PostView, "id"> & Partial<Pick<PostView, "title" | "summary" | "attachments">>;
 
-/** The version tabs, oldest first: work versions numbered on their own, a decision named by its question. */
-export function roundTabs(posts: readonly TabPost[], questions: readonly QuestionView[] = []): { value: string; label: string }[] {
-  return versionTabs(posts, questions).map((t) => ({ value: t.id, label: t.label }));
+/** The version tabs, oldest first: work versions numbered on their own and titled, a decision named by its question. */
+export function roundTabs(
+  posts: readonly TabPost[],
+  questions: readonly QuestionView[] = [],
+  artifactTitle?: string,
+): { value: string; label: string }[] {
+  return versionTabs(posts, questions, artifactTitle).map((t) => ({ value: t.id, label: t.label }));
 }
 
 /** The work version a post is, or for a decision the work version before it (0 when none). */

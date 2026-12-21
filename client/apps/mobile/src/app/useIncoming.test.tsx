@@ -103,6 +103,19 @@ describe("useIncoming", () => {
     expect(mockShare.reset).toHaveBeenCalled();
   });
 
+  it("takes the files Android hands over along with a problem, rather than dropping them", async () => {
+    mockLinking.url = null;
+    mockShare.has = true;
+    mockShare.error = "cannot retreive absoluteFilePath for content://media/1: No item";
+    mockShare.intent = { files: [{ path: "content://media/1", fileName: "a.jpg", mimeType: "image/jpeg", size: 3 }] };
+    const onFiles = jest.fn();
+    const onShareProblem = jest.fn();
+    await render(<Probe ready onLink={jest.fn()} onFiles={onFiles} onShareProblem={onShareProblem} />);
+    await waitFor(() => expect(onFiles).toHaveBeenCalledWith([expect.objectContaining({ uri: "content://media/1", name: "a.jpg" })]));
+    expect(onShareProblem).not.toHaveBeenCalled();
+    expect(mockShare.reset).toHaveBeenCalledTimes(1);
+  });
+
   it("says so when what was shared is neither a file nor a link", async () => {
     mockLinking.url = null;
     mockShare.has = true;

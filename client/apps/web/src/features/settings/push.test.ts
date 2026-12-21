@@ -11,6 +11,7 @@ describe("push helpers", () => {
       "Safari on iPhone",
     );
     expect(deviceName("Mozilla/5.0 (Windows NT 10.0) Chrome/130 Safari/537 Edg/130")).toBe("Edge on Windows");
+    expect(deviceName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130 Safari/537")).toBe("Chrome on macOS");
     expect(deviceName("curl")).toBe("Browser");
   });
   it("tells iPhone users to install first", () => {

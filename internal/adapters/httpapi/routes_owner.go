@@ -97,7 +97,7 @@ func (a *API) ownerRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return a.login(w, r, in.Password)
+			return a.login(w, r, in)
 		},
 		"logout": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			token := bearer(r)

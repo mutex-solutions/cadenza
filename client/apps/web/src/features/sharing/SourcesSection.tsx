@@ -1,4 +1,4 @@
-/** Settings → Sources: the share hosts this server publishes copies to, and the keys other servers use here. */
+/** Settings → Sharing: the places this source publishes copies to, and the keys other sources use here. */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { ErrorText, SwitchRow } from "@cadenza/ui-web";
@@ -10,10 +10,13 @@ import { HostRow } from "./HostRow.tsx";
 
 export function SourcesSection({
   children,
+  name,
   hosted = true,
   publicMode = true,
 }: {
   children?: ReactNode;
+  /** This source, by its name. */
+  name: string;
   hosted?: boolean;
   publicMode?: boolean;
 }) {
@@ -43,31 +46,31 @@ export function SourcesSection({
         <h2 id="set-sources" className="set-lbl">
           Sharing
         </h2>
-        <p className="set-note set-before">Where public copies from this server go. Each is a Public source you connected by code.</p>
+        <p className="set-note set-before">Where public copies from {name} go. Each is a Public source you connected by code.</p>
         {children}
         {loading && hosts === null && !error ? <p className="set-hint">Loading…</p> : null}
         <ul className="set-cells">
           {hosts?.map((h) => (
-            <HostRow key={h.id} host={h} onChanged={load} />
+            <HostRow key={h.id} host={h} here={name} onChanged={load} />
           ))}
-          <ConnectSourceForm onConnected={load} hosted={hosted} />
+          <ConnectSourceForm onConnected={load} here={name} hosted={hosted} />
         </ul>
         <h3 className="set-lbl">Public copies</h3>
         <div className="set-cells">
           <SwitchRow
-            label="Keep new public copies in sync"
+            label="Keep new public copies up to date"
             hint="Off: a copy changes only when you press Update. You can change it for each artifact in Share."
             on={syncNew}
             onToggle={() => syncNewCopiesPref.set(!syncNew)}
           />
         </div>
         <p className="set-note">
-          A public copy is frozen and lives on the source you publish it to, so your server stays private. Deleting something here never
-          deletes its copy there.
+          A public copy is frozen and lives on the source you publish it to{publicMode ? "" : `, so ${name} stays private`}. Deleting
+          something here never deletes its copy there.
         </p>
         <ErrorText error={error} onRetry={load} />
       </section>
-      {publicMode && <HostKeys />}
+      {publicMode && <HostKeys name={name} />}
     </>
   );
 }

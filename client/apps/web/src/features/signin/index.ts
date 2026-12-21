@@ -10,4 +10,4 @@ export { SigninSettings } from "./SigninSettings.tsx";
 export { SigninMethodsPanel } from "./SigninMethodsPanel.tsx";
 export { PasskeyBanner } from "./PasskeyBanner.tsx";
 export { AppConsent } from "./AppConsent.tsx";
-export { ApproveDeviceEntry } from "./ApproveDeviceEntry.tsx";
+export { DevicesPanel } from "./DevicesPanel.tsx";

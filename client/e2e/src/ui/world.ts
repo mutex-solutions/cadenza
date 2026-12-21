@@ -15,6 +15,16 @@ interface World {
   ids: Record<string, string>;
 }
 
+// Signs in as a browser does, so Settings → Clients lists it by name ("Chrome on macOS").
+const asBrowser: typeof fetch = (input, init) => {
+  const headers = new Headers(init?.headers);
+  headers.set(
+    "User-Agent",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+  );
+  return fetch(input, { ...init, headers });
+};
+
 async function serve(name: string, use: (world: World) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), "ui-"));
   const file = join(dir, "ids.json");
@@ -25,7 +35,7 @@ async function serve(name: string, use: (world: World) => Promise<void>) {
       if (line !== "Serving until Ctrl-C.") continue;
       const { server, owner_password, artifacts, skipped } = JSON.parse(await readFile(file, "utf8"));
       if (skipped?.length) throw new Error(`Incomplete ${name} world: ${skipped.length} skipped`);
-      const client = createClient({ baseUrl: server });
+      const client = createClient({ baseUrl: server, fetch: asBrowser });
       const { token } = await client.call("login", { body: { password: owner_password } });
       if (!token) throw new Error("The seeded owner needs a passkey");
       await use({ url: server, token, ids: artifacts });

@@ -81,7 +81,7 @@ const (
 	PairingClaimed  = "claimed"
 )
 
-// Pairing is one attempt to pair a machine with a short code.
+// Pairing is one attempt to pair a CLI with a short code.
 type Pairing struct {
 	ID         string
 	Code       string

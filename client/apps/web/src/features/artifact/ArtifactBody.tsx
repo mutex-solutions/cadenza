@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { versionTabs } from "@cadenza/app-state";
+import { versionTabs, workVersion } from "@cadenza/app-state";
 import type { PostView, QuestionView, ReplyView } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useKeys } from "../../app/keys.tsx";
@@ -46,6 +46,7 @@ export function ArtifactBody({
       <PostCard
         key={`${post.id}:${attempt}`}
         post={post}
+        version={workVersion(posts, post.id)}
         replies={replies.filter((r) => r.post === post.id && !r.question)}
         onViewer={noViewer}
         threadTitle={title}
@@ -61,11 +62,14 @@ export function ArtifactBody({
 export function RoundTabs({
   posts,
   questions,
+  title,
   round,
   onRound,
 }: {
   posts: PostView[];
   questions?: QuestionView[];
+  /** The artifact's title: a version titled the same shows only its number. */
+  title?: string;
   round: number;
   onRound: (i: number) => void;
 }) {
@@ -86,7 +90,7 @@ export function RoundTabs({
   return (
     // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- its tabs take focus, one at a time
     <div className="cz-rounds" role="tablist" aria-label="Versions" ref={tabs} onKeyDown={onKey}>
-      {versionTabs(posts, questions).map((t, i) => (
+      {versionTabs(posts, questions, title).map((t, i) => (
         <button key={t.id} type="button" role="tab" aria-selected={i === round} tabIndex={i === round ? 0 : -1} onClick={() => onRound(i)}>
           {t.label}
         </button>

@@ -272,8 +272,8 @@ func (s *Service) SetThreadStatus(ctx context.Context, owner kernel.OwnerID, id 
 		}
 		if in.Status == librarydomain.ThreadApproved {
 			if in.PostID == "" {
-				return kernel.Invalid("approving a thread needs the latest round's post_id").
-					WithFix("send the post_id of the latest round")
+				return kernel.Invalid("approving an artifact needs the latest version's post_id").
+					WithFix("send the post_id of the latest version")
 			}
 			if err := s.requireLatestPost(ctx, r, owner, t, in.PostID); err != nil {
 				return err

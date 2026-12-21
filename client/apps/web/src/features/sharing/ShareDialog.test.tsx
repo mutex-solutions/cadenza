@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { shareDestPref } from "../../app/prefs.ts";
 import { makeServices, renderWith, type Routes } from "../../app/test/helpers.tsx";
 import { host, sent } from "./fixtures.ts";
 import { ShareDialog } from "./ShareDialog.tsx";
@@ -59,7 +60,7 @@ describe("ShareDialog", () => {
     expect(await screen.findByText("Public link on Cadenza Hosted")).toBeTruthy();
     expect(screen.getByText("A copy goes to Cadenza Hosted (cadenza.mutex.solutions). Anyone with the link can read it.")).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Create a public link on Cadenza Hosted" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create link on Cadenza Hosted" }));
     expect(
       await screen.findByText(/^A copy lives on Cadenza Hosted \(cadenza\.mutex\.solutions\)\. Anyone with the link can read it\./),
     ).toBeTruthy();
@@ -67,21 +68,21 @@ describe("ShareDialog", () => {
     expect((screen.getByRole("textbox", { name: "Public link on Cadenza Hosted" }) as HTMLInputElement).value).toBe(
       "https://cadenza.mutex.solutions/p/x",
     );
-    // One card for the link: no second Create, one Keep in sync.
-    expect(screen.queryByRole("button", { name: /Create a public link/ })).toBeNull();
+    // One card for the link: no second Create, one Keep up to date.
+    expect(screen.queryByRole("button", { name: /Create link/ })).toBeNull();
     expect(screen.getAllByRole("switch")).toHaveLength(1);
-    expect(screen.getAllByText("Keep in sync")).toHaveLength(1);
+    expect(screen.getAllByText("Keep up to date")).toHaveLength(1);
     expect(screen.queryByText(/This server/)).toBeNull();
   });
 
-  it("shows a link that is behind with Update copy and Remove copy side by side", async () => {
+  it("shows a link that is behind with Update to version and Remove link side by side", async () => {
     open({
       "GET /api/v1/share-hosts": () => ({ body: { hosts: [hosted] } }),
       "GET /api/v1/artifacts/t_1/copies": () => ({ body: { copies: [sent({ version: 1, behind: 2 })] } }),
     });
     expect(await screen.findByText("version 1 · 2 versions behind")).toBeTruthy();
-    const acts = screen.getByRole("button", { name: "Update copy" }).parentElement as HTMLElement;
-    expect(within(acts).getByRole("button", { name: "Remove copy" })).toBeTruthy();
+    const acts = screen.getByRole("button", { name: "Update to version 3" }).parentElement as HTMLElement;
+    expect(within(acts).getByRole("button", { name: "Remove link" })).toBeTruthy();
   });
 
   it("on a Public source, makes the link on the source itself", async () => {
@@ -90,7 +91,7 @@ describe("ShareDialog", () => {
       "POST /api/v1/share-hosts/here": () => ({ body: host({ id: "h_here", url: location.origin }) }),
       "POST /api/v1/artifacts/t_1/copies": () => ({ body: sent() }),
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Create a public link on Home" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Create link on Home" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body).toMatchObject({ host_id: "h_here" }));
   });
 
@@ -108,7 +109,39 @@ describe("ShareDialog", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Make public links: Connect Cadenza Hosted" }));
     expect(await screen.findByText("KQ7-4XM")).toBeTruthy();
     expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: "https://cadenza.mutex.solutions" });
-    expect(await screen.findByRole("button", { name: "Create a public link on Cadenza Hosted" }, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Create link on Cadenza Hosted" }, { timeout: 5000 })).toBeTruthy();
+  });
+
+  it("starts on the first place a public link can be made, and remembers where one was made", async () => {
+    open({
+      "GET /api/v1/share-hosts": () => ({ body: { hosts: [hosted] } }),
+      "POST /api/v1/artifacts/t_1/copies": () => ({ body: sent() }),
+    });
+    const create = await screen.findByRole("button", { name: "Create link on Cadenza Hosted" });
+    await waitFor(() => expect(document.activeElement).toBe(create));
+    expect(create.className).toContain("pri");
+    expect(screen.queryByText("Last used")).toBeNull();
+    fireEvent.click(create);
+    await waitFor(() => expect(shareDestPref.get()).toBe("cadenza.mutex.solutions"));
+    shareDestPref.set("");
+  });
+
+  it("starts on the place used last on this browser, and says so", async () => {
+    shareDestPref.set("private");
+    open({ "GET /api/v1/share-hosts": () => ({ body: { hosts: [hosted] } }) });
+    const create = await screen.findByRole("button", { name: "Create link on Cadenza Hosted" });
+    const card = screen.getByText("Link on Home").closest("li") as HTMLElement;
+    expect(within(card).getByText("Last used")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(within(card).getByRole("button", { name: "Copy" })));
+    expect(create.className).not.toContain("pri");
+    shareDestPref.set("");
+  });
+
+  it("remembers the private link once it is copied", async () => {
+    open({});
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await waitFor(() => expect(shareDestPref.get()).toBe("private"));
+    shareDestPref.set("");
   });
 
   it("still shows the private link when the destinations can't be read", async () => {

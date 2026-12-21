@@ -12,7 +12,7 @@ import { PeopleSection, SourcesSection } from "../sharing/index.ts";
 import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
 import { SourcesSettings } from "../sources/SourcesSettings.tsx";
 import { useSources } from "../sources/useSources.ts";
-import { ApproveDeviceEntry, SigninSettings } from "../signin/index.ts";
+import { DevicesPanel, SigninSettings } from "../signin/index.ts";
 import { AboutSection } from "./AboutSection.tsx";
 import { AccessSection } from "./AccessSection.tsx";
 import { DataSection } from "./DataSection.tsx";
@@ -95,7 +95,7 @@ export default function SettingsPage({ params }: RouteProps) {
           <section className="set-section set-group" aria-label="Clients">
             <p className="set-note set-before">What has access to {name}: phones, browsers and CLIs.</p>
             {show?.trustedDevices && <DevicesSection say={notice.say} />}
-            {show?.signin && <ApproveDeviceEntry say={notice.say} />}
+            {show?.signin && <DevicesPanel say={notice.say} />}
             <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
           </section>
         );
@@ -107,7 +107,7 @@ export default function SettingsPage({ params }: RouteProps) {
           </>
         );
       case "sharing":
-        return <SourcesSection publicMode={mode === "public"} hosted={!version?.hosted_off} />;
+        return <SourcesSection name={name} publicMode={mode === "public"} hosted={!version?.hosted_off} />;
       case "people":
         return <PeopleSection />;
       case "notifications":

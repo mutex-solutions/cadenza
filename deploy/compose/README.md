@@ -21,6 +21,18 @@ up on its own.
 
 ## Start one
 
+Without cloning the repository, one line downloads these stacks from the latest release into `~/cadenza` and starts
+one:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-docker.sh | sh                          # sqlite
+curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-docker.sh | sh -s -- postgres-rustfs    # or postgres, sqlite-rustfs
+```
+
+`CADENZA_COMPOSE_DIR` chooses another folder and `CADENZA_VERSION=v0.3.0` a release. Each release also carries the
+stacks as `cadenza-compose.tar.gz`, if you would rather download and unpack them yourself. In that folder, or in
+this one in a clone:
+
 ```sh
 ./up.sh                    # sqlite
 ./up.sh postgres-rustfs    # or postgres, sqlite-rustfs
@@ -30,7 +42,7 @@ On its first run `up.sh` writes `.env` in this folder (mode 600) and runs `docke
 
 - `CADENZA_PORT`: a free host port between 20000 and 32767 (and `CADENZA_S3_PORT` for RustFS);
 - `CADENZA_PUBLIC_URL`: `http://<this machine's LAN address>:<port>`, so phones on your network can open it;
-- `CADENZA_VERSION`: the latest release's image tag;
+- `CADENZA_VERSION`: the latest release's image tag (`install-docker.sh` sets it to the release it downloaded);
 - `POSTGRES_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`: random values.
 
 Later runs keep `.env` and start the same stack, so ports and secrets never change under your data. `.env` also
@@ -86,6 +98,7 @@ volumes. To pick a release yourself, set `CADENZA_VERSION` in `.env` and run `do
 
 ```sh
 ./up.sh update               # upgrade to the latest release
+curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-docker.sh | sh   # the same, and it brings the release's stack files; keeps .env and the data
 docker compose down          # stop; data stays in the volumes
 docker compose down -v       # stop and delete every volume: all data is gone
 ```

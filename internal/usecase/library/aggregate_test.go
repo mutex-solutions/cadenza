@@ -46,7 +46,7 @@ func TestThreadLifecycle(t *testing.T) {
 	if err := th.SetStatus(librarydomain.ThreadArchived, t0); err != nil || th.Open() {
 		t.Fatal("archive failed")
 	}
-	if _, err := th.AddPost(t0); !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "--new") {
+	if _, err := th.AddPost(t0); !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "starts a new artifact") {
 		t.Fatalf("posting to an archived thread: %v", err)
 	}
 	if err := th.MarkReady(t0); !kernel.Is(err, kernel.KindConflict) {

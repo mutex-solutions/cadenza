@@ -54,13 +54,13 @@ export function publishRequestLine(r: PublishRequest): string {
   return `${r.agent} asks to ${where}`;
 }
 
-/** What Remove asks before this server forgets a place it publishes to: its copies there stay. */
-export function removeHostAsk(name: string, copies: number): { title: string; message: string } {
+/** What Remove asks before a source (here, by its name) forgets a place it publishes to: its copies there stay. */
+export function removeHostAsk(name: string, copies: number, here: string): { title: string; message: string } {
   const left =
     copies === 0
       ? ""
       : copies === 1
         ? ` The copy already on ${name} stays until you remove it there.`
         : ` The ${copies} copies already on ${name} stay until you remove them there.`;
-  return { title: `Remove ${name}?`, message: `This server stops publishing there.${left}` };
+  return { title: `Remove ${name}?`, message: `${here} stops publishing there.${left}` };
 }

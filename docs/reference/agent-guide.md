@@ -35,17 +35,17 @@ All commands print short JSON. Pass file paths, never contents.
 - `cadenza reply r_123 "fixed in round 2"`
   Answer one of the owner's comments, e.g. "fixed in round 2".
 - `cadenza done --summary "Checkout redesign shipped"`
-  Mark a thread ready for review: the work is finished. Flags: --thread --summary.
-- `cadenza threads`
-  List threads. For an agent: open threads on its machine, which it may continue.
+  Mark an artifact ready for review: the work is finished. Flags: --artifact --summary.
+- `cadenza artifacts`
+  The open artifacts you can continue with --artifact.
 - `cadenza list`
   What exists at your access level, each marked read or ask. Never content.
 - `cadenza open t_123 --reason "need the checkout copy rules"`
   Print an artifact's latest version; files go to .cadenza/artifacts/<id>/. Not readable yet: asks your human. Flags: --reason --timeout --wait.
 - `cadenza hosts`
   Where public copies can go (Sharing); whether agents may publish there.
-- `cadenza share t_123 --to Mutex`
-  Publish a copy of your own work; prints the link. Anything else, and sends to people, wait for your human's OK. Flags: --to --to-person --host --sync.
+- `cadenza share t_123 --to "Cadenza Hosted"`
+  Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK. Flags: --to --to-person --host --sync.
 - `cadenza templates [name]`
   List templates. With a name: show one template, its slots, guide and example.
 - `cadenza add-template ./my-template.json`
@@ -97,5 +97,5 @@ Error kind `outdated`: your CLI is too old; tell your human its fix.
 
 ## MCP tools
 
-Prefer MCP? `cadenza mcp` serves the same commands as tools: `post`, `ask`, `wait`, `inbox`, `reply`, `done`, `threads`, `list`, `open`, `hosts`, `share`, `templates`, `add-template`. The server's /api/mcp adds `upload` for agents
+Prefer MCP? `cadenza mcp` serves the same commands as tools: `post`, `ask`, `wait`, `inbox`, `reply`, `done`, `artifacts`, `list`, `open`, `hosts`, `share`, `templates`, `add-template`. The server's /api/mcp adds `upload` for agents
 with nothing installed: it returns signed links to put files at, then post the refs.

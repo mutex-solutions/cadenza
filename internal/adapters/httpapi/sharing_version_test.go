@@ -31,11 +31,11 @@ func TestPublishChosenVersionOverHTTP(t *testing.T) {
 
 	code, _ := w.home.call(t, "POST", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID, Version: 1, Sync: true}, nil)
 	if code != http.StatusBadRequest {
-		t.Fatalf("older version with Keep in sync answer: %d", code)
+		t.Fatalf("older version with Keep up to date answer: %d", code)
 	}
 	code, _ = w.home.call(t, "POST", "/api/v1/artifacts/"+w.thread+"/send", w.owner, spec.SendInput{To: "@bao", HostID: w.hostID, Version: 1, Sync: true}, nil)
 	if code != http.StatusBadRequest {
-		t.Fatalf("older send with Keep in sync answer: %d", code)
+		t.Fatalf("older send with Keep up to date answer: %d", code)
 	}
 	code, _ = w.home.call(t, "POST", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID, Version: 9}, nil)
 	if code != http.StatusBadRequest {

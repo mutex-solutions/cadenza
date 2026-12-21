@@ -7,16 +7,16 @@ guideCase("sh-copy", "Public copy", ["artifact", "canvas", "sharing"], async ({ 
   await app.moreMenu("Share");
   const dialog = app.dialog(/^Share/);
   await expect(dialog).toContainText(/versions? behind/);
-  await dialog.getByRole("button", { name: "Update copy" }).click();
+  await dialog.getByRole("button", { name: /^Update to version / }).click();
   await expect(dialog).toContainText(/up to date/i);
-  const sync = dialog.getByRole("switch", { name: /Keep the copy .* in sync/ });
+  const sync = dialog.getByRole("switch", { name: /Keep the copy .* up to date/ });
   await sync.click();
   await expect(sync).toBeChecked();
   await sync.click();
-  await dialog.getByRole("button", { name: "Remove copy" }).click();
-  await dialog.getByRole("button", { name: "Remove copy" }).click();
+  await dialog.getByRole("button", { name: "Remove link" }).click();
+  await dialog.getByRole("button", { name: "Remove link" }).click();
   await app.undo();
-  await expect(dialog.getByRole("button", { name: "Remove copy" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Remove link" })).toBeVisible();
 });
 
 guideCase("sh-new", "Make something public", ["artifact", "sharing", "library"], async ({ app }) => {
@@ -24,7 +24,7 @@ guideCase("sh-new", "Make something public", ["artifact", "sharing", "library"],
   await app.moreMenu("Share");
   await app
     .dialog(/^Share/)
-    .getByRole("button", { name: /^Create a public link on / })
+    .getByRole("button", { name: /^Create link on / })
     .click();
   await expect(app.dialog(/^Share/).getByRole("textbox", { name: /^Public link on / })).toHaveValue(/\/p\//);
   await app.gotoLibrary();
@@ -44,5 +44,5 @@ guideCase("sh-hosts", "Share hosts in Settings", ["settings", "sharing"], async 
   await agents.click();
   await page.reload();
   await expect(page.getByRole("switch", { name: /Agents may publish to/ }).first()).toBeChecked({ checked: !was });
-  await expect(page.getByRole("switch", { name: "Keep new public copies in sync" })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Keep new public copies up to date" })).toBeVisible();
 });

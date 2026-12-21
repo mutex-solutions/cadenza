@@ -59,7 +59,7 @@ chmod +x "$t/fakebin/systemctl"
 home="$t/home"
 mkdir -p "$home"
 run() {
-  env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" \
+  env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
     CADENZA_VERSION="v${VER:-9.9.9}" CADENZA_RELEASE_URL="file://$t/release-${VER:-9.9.9}" CADENZA_INSTALL_DIR="$t/bin" \
     ${S3_KEYS:+CADENZA_S3_ACCESS_KEY=ak CADENZA_S3_SECRET_KEY=s3-secret-42} ${FAKE_LOGIN:+FAKE_LOGIN=$FAKE_LOGIN} \
     sh "$root/install-server.sh" "$@" </dev/null >"$t/out" 2>&1
@@ -181,6 +181,46 @@ cp "$t/bin/cadenza-server" "$t/opt/homebrew/bin/"
 if env -i PATH="$t/opt/homebrew/bin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$rel" \
   sh "$root/install-server.sh" --yes </dev/null >"$t/out" 2>&1; then fail "a Homebrew install must be left to brew"; fi
 has "$t/out" "brew upgrade cadenza-server"
+
+# 12. --port sets the port on a new install: the settings carry it, the
+# address needs no saved port, and the CLI pairs at it.
+rm -rf "${home:?}" "${t:?}/bin" "${t:?}/cadenza.log" "${t:?}/systemctl.log"
+mkdir -p "$data"
+echo 'cz_ck_test' >"$data/console.key"
+run --yes --service --port 8123 || { cat "$t/out"; fail "install with --port"; }
+has "$envf" "CADENZA_ADDR=':8123'"
+lacks "$envf" "CADENZA_ADDR is left unset"
+[ "$(stat -c %a "$envf")" = 600 ] || fail "env file with a port is not private"
+has "$t/out" "fake address address --wait 15"
+has "$t/cadenza.log" "login http://localhost:8123 --console-key $data/console.key"
+
+# 13. On an existing install --port changes only the port; new settings
+# without --port keep it.
+S3_KEYS=1 run --yes --service --no-cli --db postgres --postgres-url 'postgres://u:p@db:5432/c' \
+  --storage s3 --s3-bucket cadenza || { cat "$t/out"; fail "new settings over a set port"; }
+has "$envf" "CADENZA_ADDR=':8123'"
+grep -v '^CADENZA_ADDR=' "$envf" >"$t/before"
+run --port 9001 || { cat "$t/out"; fail "change the port"; }
+has "$envf" "CADENZA_ADDR=':9001'"
+lacks "$envf" ":8123"
+grep -v '^CADENZA_ADDR=' "$envf" >"$t/after"
+cmp -s "$t/before" "$t/after" || fail "--port alone rewrote other settings"
+[ "$(stat -c %a "$envf")" = 600 ] || fail "env file is not private after --port"
+has "$t/out" "The server now listens on port 9001."
+has "$t/systemctl.log" "--user restart cadenza-server.service"
+# A port over an automatic one drops the note that says there is none.
+rm -f "$envf"
+run --yes --no-service || fail "install with an automatic port"
+has "$envf" "CADENZA_ADDR is left unset"
+run --no-service --port 9002 || fail "set a port over an automatic one"
+has "$envf" "CADENZA_ADDR=':9002'"
+lacks "$envf" "CADENZA_ADDR is left unset"
+
+# 14. A port that is not one fails before anything is downloaded.
+for bad in 0 70000 80a 08 -1 ""; do
+  if run --yes --no-service --port "$bad"; then fail "--port '$bad' must fail"; fi
+  lacks "$t/out" "Downloading"
+done
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails install-server.sh test(s) failed" >&2

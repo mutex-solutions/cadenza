@@ -89,7 +89,7 @@ func TestHelpSubcommandPrintsCommandHelp(t *testing.T) {
 	}
 	out := stdout.String()
 	for _, want := range []string{
-		"cadenza share", "Usage:", "--to-person VALUE", "Example:", "share t_123 --to Mutex", "Exit codes:", "--sync",
+		"cadenza share", "Usage:", "--to-person VALUE", "Example:", `share t_123 --to "Cadenza Hosted"`, "Exit codes:", "--sync",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("help share lacks %q:\n%s", want, out)

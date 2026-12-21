@@ -31,7 +31,7 @@ describe("versions", () => {
   it("v goes to the versions, ← → home and end change the one that shows", async () => {
     openArtifact(twoVersions());
     const tabs = await screen.findByRole("tablist", { name: "Versions" });
-    const tab = (n: number) => within(tabs).getByRole("tab", { name: `Version ${n}` });
+    const tab = (n: number) => within(tabs).getByRole("tab", { name: new RegExp(`^Version ${n}\\b`) });
     // One Tab stop for the list: the chosen version.
     expect(tab(2).tabIndex).toBe(0);
     expect(tab(1).tabIndex).toBe(-1);
@@ -234,14 +234,14 @@ describe("keys that need single-key shortcuts", () => {
     const h1 = await title();
     for (const k of ["h", "v", "y", "J", "s", "S", "r", "."]) key(k);
     await act(async () => undefined);
-    expect(within(tabs).getByRole("tab", { name: "Version 2" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(tabs).getByRole("tab", { name: /^Version 2\b/ }).getAttribute("aria-selected")).toBe("true");
     expect(active()).toBe(h1);
     expect(writeText).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("menu")).toBeNull();
-    const tab = within(tabs).getByRole("tab", { name: "Version 2" });
+    const tab = within(tabs).getByRole("tab", { name: /^Version 2\b/ });
     act(() => tab.focus());
     fireEvent.keyDown(tab, { key: "ArrowLeft" });
-    expect(within(tabs).getByRole("tab", { name: "Version 1" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(tabs).getByRole("tab", { name: /^Version 1\b/ }).getAttribute("aria-selected")).toBe("true");
   });
 });

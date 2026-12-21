@@ -5,11 +5,14 @@ import { DevicesPanel } from "./DevicesPanel.tsx";
 import { PasskeyBanner } from "./PasskeyBanner.tsx";
 import { PasskeysPanel } from "./PasskeysPanel.tsx";
 import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
+import { SecurityLog } from "./SecurityLog.tsx";
 import { SigninSettings } from "./SigninSettings.tsx";
 import { SigninMethodsPanel } from "./SigninMethodsPanel.tsx";
 import { stubPasskeys } from "./webauthn.fake.ts";
 
 afterEach(() => vi.unstubAllGlobals());
+
+const say = vi.fn();
 
 const settings = {
   passkey: true,
@@ -87,7 +90,6 @@ describe("Settings → Sign-in", () => {
     const { services, f } = makeServices({
       "GET /api/v1/me": () => ({ body: { owner_id: "o", role: "member", email: "old@acme.dev", pending_email: "new@acme.dev" } }),
       "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
-      "GET /api/v1/auth/devices": () => ({ body: { devices: [] } }),
       "POST /api/v1/auth/email/verify/resend": () => ({ body: {} }),
     });
     renderWith(<SigninSettings />, services);
@@ -103,7 +105,6 @@ describe("Settings → Sign-in", () => {
       "GET /api/v1/me": () => ({ body: { owner_id: "o", role: "admin" } }),
       "GET /api/v1/auth/settings": () => ({ body: settings }),
       "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
-      "GET /api/v1/auth/devices": () => ({ body: { devices: [] } }),
     });
     renderWith(<SigninSettings />, services);
     expect(await screen.findByRole("button", { name: "Add a passkey" })).toBeTruthy();
@@ -197,7 +198,7 @@ describe("passkeys", () => {
       "GET /api/v1/auth/devices": () =>
         fail ? { status: 500, body: { error: { kind: "internal", message: "devices down" } } } : { body: { devices: [] } },
     });
-    renderWith(<DevicesPanel />, services);
+    renderWith(<DevicesPanel say={say} />, services);
     expect(await screen.findByText("Devices down.")).toBeTruthy();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -223,12 +224,26 @@ describe("signed-in devices and the security log", () => {
     current,
   });
 
-  it("signs out a device, everywhere else, and opens the log", async () => {
+  it("signs out a device, and everywhere else", async () => {
     let devices = [device("d1", "This browser", true), device("d2", "Firefox on macOS")];
     const { services, f } = makeServices({
       "GET /api/v1/auth/devices": () => ({ body: { devices } }),
       "DELETE /api/v1/auth/devices/d2": () => ((devices = devices.slice(0, 1)), { body: {} }),
       "POST /api/v1/auth/devices/end-others": () => ({ body: {} }),
+    });
+    renderWith(<DevicesPanel say={say} />, services);
+    expect(await screen.findByText("This browser")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out everywhere else" }));
+    expect(f.of("POST", "/api/v1/auth/devices/end-others")).toHaveLength(0);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/auth/devices/end-others")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out Firefox on macOS" }));
+    await waitFor(() => expect(say).toHaveBeenCalledWith("Signed out Firefox on macOS"));
+    expect(say).toHaveBeenCalledWith("Signed out everywhere else");
+  });
+
+  it("opens the security log from Account", async () => {
+    const { services } = makeServices({
       "GET /api/v1/auth/log": () => ({
         body: {
           entries: [
@@ -238,14 +253,7 @@ describe("signed-in devices and the security log", () => {
         },
       }),
     });
-    renderWith(<DevicesPanel />, services);
-    expect(await screen.findByText("this one")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Sign out everywhere else" }));
-    expect(f.of("POST", "/api/v1/auth/devices/end-others")).toHaveLength(0);
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign out" }));
-    await waitFor(() => expect(f.of("POST", "/api/v1/auth/devices/end-others")).toHaveLength(1));
-    fireEvent.click(screen.getByRole("button", { name: "Sign out Firefox on macOS" }));
-    expect(await screen.findByText("Signed out Firefox on macOS")).toBeTruthy();
+    renderWith(<SecurityLog />, services);
     fireEvent.click(screen.getByRole("button", { name: /Security log/ }));
     const log = await screen.findByRole("dialog", { name: "Security log" });
     expect(await within(log).findByText("Sign-in used twice: the device was signed out")).toBeTruthy();

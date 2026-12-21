@@ -102,7 +102,7 @@ func (s *Service) checked(ctx context.Context, a Actor, hint string, fn func(g *
 	}
 	err = fn(&gate{policy: p, holders: holders, now: first.now})
 	if errors.Is(err, errNeedPolicy) {
-		return kernel.Conflict("the thread changed hands while you posted").WithFix("try again")
+		return kernel.Conflict("the artifact changed hands while you posted").WithFix("try again")
 	}
 	return err
 }
@@ -168,7 +168,7 @@ func continuable(g *gate, a Actor, t *Thread, id string) error {
 	case permissiondomain.Ask:
 		return permission.NotReadable(id)
 	}
-	return notYours("thread", id)
+	return notYours("artifact", id)
 }
 
 // within checks that a question, reply or post the agent named is in a
@@ -187,7 +187,7 @@ func within(g *gate, a Actor, t *Thread, what, id string) error {
 // notYours is the error for writing to what another agent session holds.
 func notYours(what, id string) error {
 	return kernel.Forbidden("%s %s belongs to another agent session; you can read it, not continue it", what, id).
-		WithFix("start a new thread with --new")
+		WithFix("post without --artifact, which starts a new artifact")
 }
 
 // threadOf is the thread a question is in, "" for none.

@@ -11,11 +11,16 @@ describe("HostRow", () => {
       "DELETE /api/v1/share-hosts/h1": () => ({ body: {} }),
     });
     const changed = vi.fn();
-    renderWith(<HostRow host={host({ copies: [sent(), sent({ id: "sc2" }), sent({ id: "sc3" })] })} onChanged={changed} />, services);
+    renderWith(
+      <HostRow host={host({ copies: [sent(), sent({ id: "sc2" }), sent({ id: "sc3" })] })} here="Home" onChanged={changed} />,
+      services,
+    );
     const name = screen.getByLabelText("Name of https://mutex.test");
     fireEvent.change(name, { target: { value: "Team" } });
     fireEvent.blur(name);
     await waitFor(() => expect(f.of("POST", "/api/v1/share-hosts/h1")[0]?.body).toEqual({ name: "Team" }));
+    expect(screen.getByRole("switch", { name: "Home publishes copies to Mutex" })).toBeTruthy();
+    expect(screen.queryByText(/This server/)).toBeNull();
     expect(await screen.findByText("Name saved")).toBeTruthy();
     fireEvent.change(name, { target: { value: "" } });
     fireEvent.blur(name);
@@ -25,7 +30,7 @@ describe("HostRow", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/share-hosts/h1")[1]?.body).toEqual({ agents_may_publish: false }));
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     let ask = screen.getByRole("dialog", { name: "Remove Mutex?" });
-    expect(ask.textContent).toContain("The 3 copies already on Mutex stay until you remove them there.");
+    expect(ask.textContent).toContain("Home stops publishing there. The 3 copies already on Mutex stay until you remove them there.");
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(f.of("DELETE", "/api/v1/share-hosts/h1")).toHaveLength(0);

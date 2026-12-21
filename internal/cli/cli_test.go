@@ -164,7 +164,7 @@ func TestLoginStoresKeysPrivately(t *testing.T) {
 	if out["logged_out"] == nil {
 		t.Fatal("logout")
 	}
-	if _, code := w.run("threads"); code != spec.ExitError {
+	if _, code := w.run("artifacts"); code != spec.ExitError {
 		t.Fatal("after logout, commands must fail")
 	}
 	if !strings.Contains(w.stderr.String(), "cadenza login") {
@@ -248,7 +248,7 @@ func TestShowAskWaitResponses(t *testing.T) {
 	if len(tv.Replies) != 1 || !tv.Replies[0].Delivered {
 		t.Fatalf("the answer must show as delivered: %+v", tv.Replies)
 	}
-	threads := w.mustRun("threads")["threads"].([]any)
+	threads := w.mustRun("artifacts")["threads"].([]any)
 	if len(threads) != 1 {
 		t.Fatalf("threads %v", threads)
 	}
@@ -388,6 +388,8 @@ func TestOldNamesStillWork(t *testing.T) {
 	}{
 		{[]string{"show", "--title", "x", "a.html"}, "show is now post"},
 		{[]string{"responses"}, "responses is now inbox"},
+		{[]string{"threads"}, "threads is now artifacts"},
+		{[]string{"done", "--thread", "latest"}, "--thread is now --artifact"},
 		{[]string{"inbox", "--peek"}, "--peek is now --no-ack"},
 		{[]string{"ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "--text", "Ship it?"}, "--text is now the question as the first argument"},
 	}
@@ -474,7 +476,7 @@ func TestWaitExitCodes(t *testing.T) {
 func TestSessionKeysAreRenewedAutomatically(t *testing.T) {
 	w := newWorld(t)
 	w.login()
-	w.mustRun("threads")
+	w.mustRun("artifacts")
 	files, _ := os.ReadDir(filepath.Join(w.dir, "config", "sessions"))
 	if len(files) != 1 {
 		t.Fatalf("session key files: %d", len(files))
@@ -484,10 +486,10 @@ func TestSessionKeysAreRenewedAutomatically(t *testing.T) {
 	if err := w.Access.RevokeSession(context.Background(), w.owner, p.SessionID); err != nil {
 		t.Fatal(err)
 	}
-	w.mustRun("threads") // renews the revoked key, same session
+	w.mustRun("artifacts") // renews the revoked key, same session
 	// Another agent session gets its own key.
 	w.env["CLAUDE_CODE_SESSION_ID"] = "sess-2"
-	w.mustRun("threads")
+	w.mustRun("artifacts")
 	files, _ = os.ReadDir(filepath.Join(w.dir, "config", "sessions"))
 	if len(files) != 2 {
 		t.Fatalf("want one key per agent session, got %d", len(files))
@@ -498,12 +500,12 @@ func TestNoSessionIDExplainsFix(t *testing.T) {
 	w := newWorld(t)
 	w.login()
 	delete(w.env, "CLAUDE_CODE_SESSION_ID")
-	if _, code := w.run("threads"); code != spec.ExitError || !strings.Contains(w.stderr.String(), "--session") {
+	if _, code := w.run("artifacts"); code != spec.ExitError || !strings.Contains(w.stderr.String(), "--session") {
 		t.Fatal("missing session must explain --session")
 	}
-	w.mustRun("threads", "--session", "hermes-123", "--agent-name", "hermes")
+	w.mustRun("artifacts", "--session", "hermes-123", "--agent-name", "hermes")
 	w.env["CADENZA_SESSION"] = "env-session"
-	w.mustRun("threads")
+	w.mustRun("artifacts")
 }
 
 func TestServerDownExitsFive(t *testing.T) {

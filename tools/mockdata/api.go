@@ -25,6 +25,9 @@ type api struct {
 	http  *http.Client
 }
 
+// browserAgent makes a seeded sign-in read like a real one in Settings → Clients ("Firefox on Linux").
+const browserAgent = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+
 func newAPI(base, token string) *api {
 	return &api{base: strings.TrimRight(base, "/"), token: token, http: &http.Client{Timeout: time.Minute}}
 }
@@ -54,6 +57,7 @@ func (a *api) do(ctx context.Context, req request, out any) error {
 	}
 	hr.Header.Set("Content-Type", "application/json")
 	hr.Header.Set("Origin", a.base)
+	hr.Header.Set("User-Agent", browserAgent)
 	if a.token != "" {
 		hr.Header.Set("Authorization", "Bearer "+a.token)
 	}

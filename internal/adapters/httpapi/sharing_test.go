@@ -179,7 +179,7 @@ func TestPublicCopyIsFrozenUntilYouUpdateIt(t *testing.T) {
 	}
 }
 
-// Keep in sync pushes each new version; Home forgetting the host leaves
+// Keep up to date pushes each new version; Home forgetting the host leaves
 // the copy there.
 func TestKeepInSyncAndForgettingTheHost(t *testing.T) {
 	w := newWorld(t)

@@ -6,7 +6,7 @@ import { MONO, useTheme } from "../../theme";
 import { LinkButton } from "../../ui/LinkButton";
 import { Text } from "../../ui/Text";
 
-export function ShareLink(props: { link: string; label: string; testID?: string }) {
+export function ShareLink(props: { link: string; label: string; onCopied?: () => void; testID?: string }) {
   const { colors } = useTheme();
   const { toast } = useShell();
   return (
@@ -18,7 +18,12 @@ export function ShareLink(props: { link: string; label: string; testID?: string 
         label="Copy"
         accessibilityLabel={`Copy: ${props.label}`}
         testID={props.testID}
-        onPress={() => void Clipboard.setStringAsync(props.link).then(() => toast("Link copied"))}
+        onPress={() =>
+          void Clipboard.setStringAsync(props.link).then(() => {
+            toast("Link copied");
+            props.onCopied?.();
+          })
+        }
       />
     </View>
   );

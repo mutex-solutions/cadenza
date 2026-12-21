@@ -38,7 +38,7 @@ async function visit(page: Page, url: string, id: string) {
   const artifact = await duration(page, "artifact");
 
   await page.evaluate(measureRender, { name: "version", selector: ".post-replies" });
-  await page.getByRole("tab", { name: "Version 1", exact: true }).click();
+  await page.getByRole("tab", { name: /^Version 1(?: ·|$)/ }).click();
   const version = await duration(page, "version");
 
   await page.getByRole("main").getByRole("button", { name: "More", exact: true }).click();

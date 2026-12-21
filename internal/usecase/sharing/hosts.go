@@ -90,7 +90,7 @@ func (s *Service) AgentHosts(ctx context.Context, owner kernel.OwnerID) (AgentHo
 func (s *Service) host(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*sharingdomain.Host, error) {
 	h, err := r.GetShareHost(ctx, owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, kernel.NotFound("share host %s not found", id).WithFix("pick a host from Settings → Sources")
+		return nil, kernel.NotFound("share host %s not found", id).WithFix("pick one from Settings → Sharing")
 	}
 	return h, err
 }

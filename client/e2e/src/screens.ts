@@ -51,7 +51,7 @@ export const knownGaps: Record<string, string> = {
   "ask-change": "Ask for changes on a review can't point at a block yet (#90)",
   "own-edit": "The editor can't say how many agents read the canvas: the server gives no reader count yet (#91)",
   "own-manage": "Delete is immediate on the server, so its message has no Undo yet (#92)",
-  "sh-copy": "Remove copy is immediate on the host, so it has no Undo yet (#92)",
+  "sh-copy": "Remove link is immediate on the host, so it has no Undo yet (#92)",
   "v6-delete-copies": "Delete is immediate on the server, so its message has no Undo yet (#92)",
   "ask-pub": "An agent's publish request shows only on the Shared page: no card on the artifact, and no reason from the agent (#93)",
   "pl-shared": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",

@@ -89,12 +89,12 @@ func TestSessionKeySaveFailureWarnsAndRuns(t *testing.T) {
 	}
 	w.env["CLAUDE_CODE_SESSION_ID"] = "sess-new"
 	w.stderr.Reset()
-	out, code := w.run("threads")
+	out, code := w.run("artifacts")
 	if code != 0 {
-		t.Fatalf("threads must succeed with the key in memory: exit %d %s", code, w.stderr.String())
+		t.Fatalf("artifacts must succeed with the key in memory: exit %d %s", code, w.stderr.String())
 	}
 	if !strings.Contains(out, "threads") {
-		t.Fatalf("threads output: %s", out)
+		t.Fatalf("artifacts output: %s", out)
 	}
 	if !strings.Contains(w.stderr.String(), "could not save the session key") {
 		t.Fatalf("must warn that the key could not be saved: %q", w.stderr.String())
@@ -154,11 +154,11 @@ func must(t *testing.T, err error) {
 // --server and CADENZA_SERVER use only the pairing stored for that URL.
 func TestServerOverrideUsesOnlyThatPairing(t *testing.T) {
 	p := newServerPairingFixture(t)
-	p.runOK("threads", "--server", p.f1.srv.URL)
+	p.runOK("artifacts", "--server", p.f1.srv.URL)
 	if p.rec.get("f1-threads") != "Bearer session-key-one" || p.f2.called("GET /api/v1/threads") != 0 {
 		t.Fatalf("server one got %q", p.rec.get("f1-threads"))
 	}
-	p.runOK("threads", "--server", p.f2.srv.URL)
+	p.runOK("artifacts", "--server", p.f2.srv.URL)
 	if p.rec.get("f2-threads") != "Bearer session-key-two" {
 		t.Fatalf("server two got %q", p.rec.get("f2-threads"))
 	}
@@ -168,23 +168,23 @@ func TestServerOverrideUsesOnlyThatPairing(t *testing.T) {
 // not even the machine key when the session has no stored session key.
 func TestServerOverrideUnknownServerGetsNoKeys(t *testing.T) {
 	p := newServerPairingFixture(t)
-	_, errOut, code := p.h.run("threads", "--server", p.capture.URL)
+	_, errOut, code := p.h.run("artifacts", "--server", p.capture.URL)
 	if code != spec.ExitError || p.hits.Load() != 0 || !strings.Contains(errOut, "not paired") ||
 		!strings.Contains(errOut, "cadenza login "+p.capture.URL) {
 		t.Fatalf("unknown --server leaked a request: exit %d hits %d %s", code, p.hits.Load(), errOut)
 	}
 	p.h.env["CADENZA_SERVER"] = p.capture.URL
-	_, errOut, code = p.h.run("threads")
+	_, errOut, code = p.h.run("artifacts")
 	if code != spec.ExitError || p.hits.Load() != 0 || !strings.Contains(errOut, p.capture.URL) {
 		t.Fatalf("unknown CADENZA_SERVER leaked a request: exit %d hits %d %s", code, p.hits.Load(), errOut)
 	}
 	delete(p.h.env, "CADENZA_SERVER")
 	p.h.env["CLAUDE_CODE_SESSION_ID"] = "sess-2"
-	_, _, code = p.h.run("threads", "--server", p.capture.URL)
+	_, _, code = p.h.run("artifacts", "--server", p.capture.URL)
 	if code != spec.ExitError || p.hits.Load() != 0 {
 		t.Fatalf("unknown server received the machine key: exit %d hits %d", code, p.hits.Load())
 	}
-	p.runOK("threads", "--server", p.f1.srv.URL)
+	p.runOK("artifacts", "--server", p.f1.srv.URL)
 	if p.rec.get("f1-mint") != "Bearer machine-key-one" || p.rec.get("f1-threads") != "Bearer fresh-session-key" {
 		t.Fatalf("server one mint=%q threads=%q", p.rec.get("f1-mint"), p.rec.get("f1-threads"))
 	}

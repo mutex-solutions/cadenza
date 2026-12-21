@@ -7,7 +7,7 @@ import { sent } from "./fixtures.ts";
 const words = { status: "", where: "on Mutex", removeAsk: "Remove the copy from Mutex? The link stops working." };
 
 describe("CopyControls", () => {
-  it("updates a copy that is behind, keeps it in sync, and removes it", async () => {
+  it("updates a copy that is behind, keeps it up to date, and removes it", async () => {
     const { services, f } = makeServices({
       "POST /api/v1/copies/sc1/update": () => ({ body: sent() }),
       "POST /api/v1/copies/sc1/sync": () => ({ body: sent() }),
@@ -15,41 +15,41 @@ describe("CopyControls", () => {
     });
     const changed = vi.fn();
     renderWith(<CopyControls copy={sent({ behind: 2 })} words={words} onChanged={changed} />, services);
-    fireEvent.click(screen.getByRole("button", { name: "Update copy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update to version 3" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1/update")).toHaveLength(1));
-    fireEvent.click(screen.getByRole("switch", { name: "Keep the copy on Mutex in sync" }));
-    expect(screen.getByText("Keep in sync will update this copy to version 3.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: "Keep the copy on Mutex up to date" }));
+    expect(screen.getByText("Keep up to date will update this copy to version 3.")).toBeTruthy();
     expect(f.of("POST", "/api/v1/copies/sc1/sync")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1/sync")[0]?.body).toEqual({ sync: true }));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
-    fireEvent.click(screen.getByRole("button", { name: "Remove copy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove link" }));
     expect(screen.getByText("Remove the copy from Mutex? The link stops working.")).toBeTruthy();
     expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Remove copy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove link" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(1));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(3));
   });
   it("cancels turning sync on for a behind copy without calling the server", () => {
     const { services, f } = makeServices({});
     renderWith(<CopyControls copy={sent({ behind: 1 })} words={words} onChanged={() => {}} />, services);
-    fireEvent.click(screen.getByRole("switch", { name: "Keep the copy on Mutex in sync" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Keep the copy on Mutex up to date" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByText(/Keep in sync will update/)).toBeNull();
+    expect(screen.queryByText(/Keep up to date will update/)).toBeNull();
     expect(f.of("POST", "/api/v1/copies/sc1/sync")).toHaveLength(0);
   });
   it("turns sync on at once for a copy that is up to date", async () => {
     const { services, f } = makeServices({ "POST /api/v1/copies/sc1/sync": () => ({ body: sent({ sync: "auto" }) }) });
     renderWith(<CopyControls copy={sent()} words={words} onChanged={() => {}} />, services);
-    expect(screen.queryByRole("button", { name: "Update copy" })).toBeNull();
-    fireEvent.click(screen.getByRole("switch", { name: "Keep the copy on Mutex in sync" }));
+    expect(screen.queryByRole("button", { name: /^Update to version/ })).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "Keep the copy on Mutex up to date" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1/sync")[0]?.body).toEqual({ sync: true }));
   });
   it("turns sync off", async () => {
     const { services, f } = makeServices({ "POST /api/v1/copies/sc1/sync": () => ({ body: sent() }) });
     renderWith(<CopyControls copy={sent({ sync: "auto", behind: 1 })} words={words} onChanged={() => {}} />, services);
-    expect(screen.getByRole("switch", { name: "Keep the copy on Mutex in sync" }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(screen.getByRole("switch", { name: "Keep the copy on Mutex in sync" }));
+    expect(screen.getByRole("switch", { name: "Keep the copy on Mutex up to date" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("switch", { name: "Keep the copy on Mutex up to date" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1/sync")[0]?.body).toEqual({ sync: false }));
   });
   it("says why a change did not go through", async () => {
@@ -60,7 +60,14 @@ describe("CopyControls", () => {
       }),
     });
     renderWith(<CopyControls copy={sent({ behind: 1 })} words={words} onChanged={() => {}} />, services);
-    fireEvent.click(screen.getByRole("button", { name: "Update copy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update to version 2" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Mutex is not answering");
+  });
+  it("calls a copy sent to a person a copy, not a link", () => {
+    const { services } = makeServices({});
+    const to = { status: "", where: "sent to @bao", removeAsk: "Remove the copy sent to @bao?" };
+    renderWith(<CopyControls copy={sent({ audience: "person", to: "@bao" })} words={to} onChanged={() => {}} />, services);
+    expect(screen.getByRole("button", { name: "Remove copy" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove link" })).toBeNull();
   });
 });

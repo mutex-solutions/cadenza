@@ -8,6 +8,7 @@ export function DestHead({
   title,
   address,
   lineId,
+  last,
   children,
 }: {
   icon: "link" | "globe" | "people" | "plus";
@@ -17,6 +18,8 @@ export function DestHead({
   address?: string;
   /** An id for the line, when a button around the card names itself and is described by it. */
   lineId?: string;
+  /** The place used last on this browser. */
+  last?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -29,6 +32,7 @@ export function DestHead({
         <span className="share-name">
           <b>{title}</b>
           {address ? <small className="mono">{address}</small> : null}
+          {last ? <small className="share-last">Last used</small> : null}
         </span>
         {children ? <small id={lineId}>{children}</small> : null}
       </span>

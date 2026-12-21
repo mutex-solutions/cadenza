@@ -10,6 +10,7 @@ const ROW = {
   name: "Work",
   address: "cz.work.test",
   line: "A copy goes to Work (cz.work.test). Anyone with the link can read it.",
+  dest: "cz.work.test",
 };
 
 describe("CreateLink", () => {
@@ -20,7 +21,8 @@ describe("CreateLink", () => {
     expect(screen.getByText("Public link on Work")).toBeTruthy();
     expect(screen.getByText("cz.work.test")).toBeTruthy();
     expect(screen.getByText(ROW.line)).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Create a public link on Work" }));
+    expect(screen.getByText("Create link")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Create link on Work" }));
     await waitFor(() =>
       expect(client.call).toHaveBeenCalledWith("copy-publish", { params: { id: "t1" }, body: { host_id: "h1", sync: false } }),
     );

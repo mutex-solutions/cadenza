@@ -60,23 +60,31 @@ describe("Settings shows only what applies", () => {
     expect(heading("Admin")).toBeNull();
   });
 
-  it("on a Public server: your sign-in, no device approval", async () => {
+  it("on a Public server: your sign-in under Account, and what is signed in under Clients", async () => {
     open(member, { mode: "public", push: { web: true, apps: false } });
-    expect(await screen.findByRole("heading", { name: "Clients: phones and browsers signed in" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Security log/ })).toBeTruthy();
     expect(heading("Browsers")).toBeNull();
+  });
+
+  it("on a Public server: Clients lists phones and browsers with CLIs", async () => {
+    open(member, { mode: "public", push: false }, {}, "clients");
+    expect(await screen.findByRole("heading", { name: "Browsers" })).toBeTruthy();
+    expect(heading("Phones")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Approve a phone or browser" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Connect a phone or browser/ })).toBeNull();
   });
 
   it("on a Local server: device approval, no sign-in sections", async () => {
     open({ ...owner, mode: "local" }, { mode: "local", push: true }, {}, "clients");
     expect(await screen.findByRole("heading", { name: "Browsers" })).toBeTruthy();
     expect(heading("Your passkeys")).toBeNull();
-    expect(heading("Clients: phones and browsers signed in")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Security log/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Approve a phone or browser" })).toBeNull();
   });
 
   it("hides passkeys when they're off, and notifications when push isn't set up", async () => {
     open(member, { mode: "public", push: false, signin_methods: ["email"] });
-    expect(await screen.findByRole("heading", { name: "Clients: phones and browsers signed in" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Security log/ })).toBeTruthy();
     expect(heading("Your passkeys")).toBeNull();
     expect(railLink("Notifications")).toBeNull();
   });

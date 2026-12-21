@@ -87,12 +87,12 @@ describe("people and requests", () => {
 
 describe("removeHostAsk", () => {
   it("says the copies already there stay", () => {
-    expect(removeHostAsk("Acme", 0)).toEqual({ title: "Remove Acme?", message: "This server stops publishing there." });
-    expect(removeHostAsk("Acme", 1).message).toBe(
-      "This server stops publishing there. The copy already on Acme stays until you remove it there.",
+    expect(removeHostAsk("Acme", 0, "Home")).toEqual({ title: "Remove Acme?", message: "Home stops publishing there." });
+    expect(removeHostAsk("Acme", 1, "Home").message).toBe(
+      "Home stops publishing there. The copy already on Acme stays until you remove it there.",
     );
-    expect(removeHostAsk("Acme", 3).message).toBe(
-      "This server stops publishing there. The 3 copies already on Acme stay until you remove them there.",
+    expect(removeHostAsk("Acme", 3, "Home").message).toBe(
+      "Home stops publishing there. The 3 copies already on Acme stay until you remove them there.",
     );
   });
 });

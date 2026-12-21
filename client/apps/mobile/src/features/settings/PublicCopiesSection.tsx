@@ -20,7 +20,20 @@ import { ConnectSteps } from "../sharing/ConnectSteps";
 import { HOSTED_WEB_URL, useConnect } from "../sharing/useConnect";
 
 /** Settings → Sharing: the sources you publish copies to (each can be renamed), and connecting another by a code confirmed on it. */
-export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { title: string; hosted?: boolean; pollMs?: number }) {
+export function PublicCopiesSection({
+  title,
+  source,
+  publicMode,
+  hosted = true,
+  pollMs = 2000,
+}: {
+  title: string;
+  /** This source, by its name. */
+  source: string;
+  publicMode?: boolean;
+  hosted?: boolean;
+  pollMs?: number;
+}) {
   const { client, sourceId } = useApp();
   const { toast } = useShell();
   const [sync, setSync] = useSyncNewCopies(sourceId);
@@ -31,7 +44,7 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<ShareHost | null>(null);
-  const ask = removing ? removeHostAsk(removing.name, removing.copies.length) : null;
+  const ask = removing ? removeHostAsk(removing.name, removing.copies.length, source) : null;
 
   const load = useCallback(() => {
     client.call("share-hosts").then(
@@ -69,16 +82,16 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
       <SectionLabel>{title}</SectionLabel>
       <CellGroup>
         <Cell
-          title="Keep new public copies in sync"
+          title="Keep new public copies up to date"
           sub="Off: a copy changes only when you press Update. You can change it for each artifact in Share."
-          right={<Switch value={sync} onChange={setSync} label="Keep new public copies in sync" testID="sync-new-copies" />}
+          right={<Switch value={sync} onChange={setSync} label="Keep new public copies up to date" testID="sync-new-copies" />}
         />
       </CellGroup>
       <Note>
-        A public copy is frozen and lives on the host you publish it to, so your server stays private. Deleting something here never deletes
-        its copy there.
+        A public copy is frozen and lives on the source you publish it to{publicMode ? "" : `, so ${source} stays private`}. Deleting
+        something here never deletes its copy there.
       </Note>
-      <SectionLabel sub>Publishes to</SectionLabel>
+      <SectionLabel sub>{`${source} publishes to`}</SectionLabel>
       <CellGroup testID="share-hosts">
         {hosts.map((h) => (
           <View key={h.id}>
@@ -166,7 +179,7 @@ export function PublicCopiesSection({ title, hosted = true, pollMs = 2000 }: { t
         onCancel={() => setRemoving(null)}
       />
       <Sheet visible={adding} title="Connect a source" onClose={() => setAdding(false)} testID="add-host-sheet">
-        <Note>A Public Cadenza server, like your company&apos;s. You&apos;ll confirm a code on it; there&apos;s no key to copy.</Note>
+        <Note>A Public source, like your company&apos;s. You&apos;ll confirm a code on it; there&apos;s no key to copy.</Note>
         <ConnectAddress busy={starting} error={connectError} onStart={(to) => void start(to).then((ok) => ok && setAdding(false))} />
       </Sheet>
       <Sheet visible={!!conn} title="Confirm on the source" onClose={reset} testID="connect-sheet">

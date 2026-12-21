@@ -1,4 +1,4 @@
-/** What you can do to a copy you sent: keep it in sync, update it when it is behind, remove it. */
+/** What you can do to a copy you sent: keep it up to date, update it when it is behind, remove it. */
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { CopyWords } from "@cadenza/app-state";
@@ -15,9 +15,11 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
   const { colors } = useTheme();
   const { client } = useApp();
   const act = useAct(onChanged);
-  // Removing a copy, and turning sync on for one that is behind, each ask first.
+  // Removing a copy, and turning Keep up to date on for one that is behind, each ask first.
   const [asking, setAsking] = useState<"sync" | "remove">();
   const params = { id: copy.id };
+  const newest = copy.version + copy.behind;
+  const remove = copy.audience === "public" ? "Remove link" : "Remove copy";
   const sync = (on: boolean) => void act.run(() => client.call("copy-sync", { params, body: { sync: on } }));
   const answer = (yes: boolean) => {
     setAsking(undefined);
@@ -29,26 +31,26 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
     <>
       <View style={styles.row}>
         <View style={styles.tx}>
-          <Text style={[styles.name, { color: colors.text }]}>Keep in sync</Text>
+          <Text style={[styles.name, { color: colors.text }]}>Keep up to date</Text>
           <Text style={[styles.small, { color: colors.muted }]}>New versions go to the copy on their own.</Text>
         </View>
         <Switch
           value={copy.sync === "auto"}
           disabled={act.busy}
-          label={`Keep the copy ${words.where} in sync`}
+          label={`Keep the copy ${words.where} up to date`}
           onChange={(on) => (on && copy.behind > 0 ? setAsking("sync") : sync(on))}
         />
       </View>
       {asking ? (
         <View>
           <Text style={[styles.small, { color: colors.text2 }]}>
-            {asking === "sync" ? `Keep in sync will update this copy to version ${copy.version + copy.behind}.` : words.removeAsk}
+            {asking === "sync" ? `Keep up to date will update this copy to version ${newest}.` : words.removeAsk}
           </Text>
           <View style={styles.acts}>
             {asking === "sync" ? (
               <LinkButton label="Turn on" onPress={() => answer(true)} />
             ) : (
-              <LinkButton label="Remove copy" danger testID="copy-remove-yes" onPress={() => answer(true)} />
+              <LinkButton label={remove} danger testID="copy-remove-yes" onPress={() => answer(true)} />
             )}
             <LinkButton label="Cancel" onPress={() => answer(false)} />
           </View>
@@ -57,13 +59,13 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
         <View style={styles.acts}>
           {copy.behind > 0 ? (
             <LinkButton
-              label="Update copy"
+              label={`Update to version ${newest}`}
               disabled={act.busy}
               onPress={() => void act.run(() => client.call("copy-update", { params }))}
             />
           ) : null}
           <LinkButton
-            label="Remove copy"
+            label={remove}
             danger
             disabled={act.busy}
             accessibilityLabel={`Remove the copy ${words.where}`}

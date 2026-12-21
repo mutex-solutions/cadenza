@@ -33,8 +33,9 @@ Releases are built by GoReleaser when a version tag is pushed.
   into one universal (fat) binary, signs it with the Developer ID Application certificate and notarizes it with
   Apple when the signing secrets are set,
 - publishes `cadenza_<os>_<arch>.tar.gz` / `cadenza_darwin_universal.tar.gz` (zip on Windows),
-  `cadenza-server_<os>_<arch>.tar.gz` / `cadenza-server_darwin_universal.tar.gz` and `checksums.txt` as a GitHub
-  release,
+  `cadenza-server_<os>_<arch>.tar.gz` / `cadenza-server_darwin_universal.tar.gz`, `cadenza-compose.tar.gz` (the
+  Docker Compose stacks, `up.sh` and their README from `deploy/compose`, which `install-docker.sh` downloads) and
+  `checksums.txt` as a GitHub release,
 - pushes two images with the release tag, the server for `linux/amd64` and `linux/arm64`, the web app for
   `linux/amd64`; `latest` moves only for stable `vX.Y.Z` tags, prereleases stay pinned to their tag:
   - `ghcr.io/mutex-solutions/cadenza`, the server (`Dockerfile`);
@@ -50,7 +51,8 @@ The hosted server then updates through Argo CD: the infrastructure repository's 
 semver tags and rolls it out ([docs/maintainers/deploying-hosted.md](docs/maintainers/deploying-hosted.md),
 including rollback).
 
-`install.sh`, `install.ps1` and `brew install mutex-solutions/tap/cadenza` read from that release.
+`install.sh`, `install.ps1`, `install-server.sh`, `install-docker.sh` and `brew install mutex-solutions/tap/cadenza`
+read from that release.
 
 ## Release notes
 

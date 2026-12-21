@@ -82,7 +82,7 @@ test("v goes to the versions; h l and the arrows change the version", async ({ a
   const data = JSON.stringify(await exampleData("note"));
   await app.agent("s1").json(["post", "--artifact", id, "--title", "Keyboard versions, again", "--template", "note", "--data", data]);
   await app.open("kb-versions");
-  const tab = (n: number) => page.getByRole("tablist", { name: "Versions" }).getByRole("tab", { name: `Version ${n}`, exact: true });
+  const tab = (n: number) => page.getByRole("tablist", { name: "Versions" }).getByRole("tab", { name: new RegExp(`^Version ${n}\\b`) });
   await expect(tab(2)).toHaveAttribute("aria-selected", "true");
   await press(page, "h");
   await expect(tab(1)).toHaveAttribute("aria-selected", "true");

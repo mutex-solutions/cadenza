@@ -6,6 +6,9 @@ import { behindLabel, copyStateLabel } from "./wording.ts";
 
 const HOSTED_NAME = "Cadenza Hosted";
 
+/** The private link's place, as the device remembers it. */
+const PRIVATE_DEST = "private";
+
 /** The source the Share sheet is open on. */
 export interface ShareSource {
   /** What the app calls it ("Home"). */
@@ -19,7 +22,7 @@ export interface ShareSource {
 
 /** What a copy's card says under its name, and the words its controls need. */
 export interface CopyWords {
-  /** "version 2 · 1 version behind", "version 3 · up to date · kept in sync". */
+  /** "version 2 · 1 version behind", "version 3 · up to date · kept up to date". */
   status: string;
   /** Which copy a control means, after "the copy": "on Cadenza Hosted", "sent to @bao". */
   where: string;
@@ -27,14 +30,24 @@ export interface CopyWords {
   removeAsk: string;
 }
 
+/** What a row that holds a link carries besides its words. */
+interface Dest {
+  /** What the device remembers the place by: "private", or the address a public link lives at. */
+  dest: string;
+  /** Share starts on this row: the place used last on this device, else the first place a public link can be made. */
+  start?: boolean;
+  /** The place used last on this device. */
+  last?: boolean;
+}
+
 /** One row of "Where should the link live?", top to bottom. */
 export type ShareRow =
   /** The artifact's own address on this source: no copy is made. */
-  | { kind: "private"; title: string; address: string; line: string }
+  | ({ kind: "private"; title: string; address: string; line: string } & Dest)
   /** A place a public link can be made; hostId "" is this source itself, not set up yet. */
-  | { kind: "create"; hostId: string; title: string; name: string; address: string; line: string }
+  | ({ kind: "create"; hostId: string; title: string; name: string; address: string; line: string } & Dest)
   /** A public link that exists. */
-  | ({ kind: "link"; copy: SentCopy; title: string; name: string; address: string; line: string } & CopyWords)
+  | ({ kind: "link"; copy: SentCopy; title: string; name: string; address: string; line: string } & Dest & CopyWords)
   /** A source to connect by code: Cadenza Hosted, or one whose address you type. lead says why, when nothing is public yet. */
   | { kind: "connect"; hosted: boolean; lead?: string; title: string; address: string; line: string };
 
@@ -72,10 +85,10 @@ function livePublic(c: SentCopy): boolean {
   return c.audience === "public" && c.state !== "removed";
 }
 
-/** "version 2 · 1 version behind" or "version 3 · up to date", then "kept in sync" and the agent that sent it. */
+/** "version 2 · 1 version behind" or "version 3 · up to date", then "kept up to date" and the agent that sent it. */
 function copyStatus(c: SentCopy): string {
   const parts = [`version ${c.version}`, behindLabel(c) || "up to date"];
-  if (c.sync === "auto") parts.push("kept in sync");
+  if (c.sync === "auto") parts.push("kept up to date");
   if (c.sent_by) parts.push(`sent by ${c.sent_by}`);
   return parts.join(" · ");
 }
@@ -87,18 +100,28 @@ function linkRow(copy: SentCopy, name: string, address: string): ShareRow {
     title: `Public link on ${name}`,
     name,
     address,
+    dest: address,
     line: `A copy lives on ${place(name, address)}. ${ANYONE}`,
     status: copyStatus(copy),
     where: `on ${name}`,
-    removeAsk: `Remove the copy from ${name}? The link stops working.`,
+    removeAsk: `Remove the copy from ${name}? The link stops working. People who already opened it may have kept what they saw.`,
   };
+}
+
+/** Marks the row Share starts on: the place used last, else the first place a public link can be made, else the private link. */
+function markStart(rows: ShareRow[], lastUsed?: string): ShareRow[] {
+  const holds = (r: ShareRow): r is Exclude<ShareRow, { kind: "connect" }> => r.kind !== "connect";
+  const last = lastUsed ? rows.filter(holds).find((r) => r.dest === lastUsed) : undefined;
+  const start = last ?? rows.find((r) => r.kind === "create") ?? rows[0];
+  return rows.map((r) => (r === start ? { ...r, start: true, ...(r === last ? { last: true } : {}) } : r));
 }
 
 /**
  * The rows of "Where should the link live?": the private link on this source, then each place a public link can
- * live (the link itself once it exists), then the sources you could connect.
+ * live (the link itself once it exists), then the sources you could connect. lastUsed is the place used last on
+ * this device (a row's dest).
  */
-export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies: readonly SentCopy[]): ShareRow[] {
+export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies: readonly SentCopy[], lastUsed?: string): ShareRow[] {
   const hereName = serverName(here.name, here.url);
   const hereAddress = addressOf(here.url);
   const rows: ShareRow[] = [
@@ -106,6 +129,7 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
       kind: "private",
       title: `Link on ${hereName}`,
       address: hereAddress,
+      dest: PRIVATE_DEST,
       line: `Only you can open it, signed in to ${hereName}. No copy is made.`,
     },
   ];
@@ -119,7 +143,7 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
     }
     if (mine.length === 0) {
       const line = `A copy goes to ${place(name, address)}. ${ANYONE}`;
-      rows.push({ kind: "create", hostId, title: `Public link on ${name}`, name, address, line });
+      rows.push({ kind: "create", hostId, title: `Public link on ${name}`, name, address, dest: address, line });
     }
   };
   const publishing = hosts.filter((h) => h.publishes);
@@ -164,7 +188,7 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
         ? `${hereName} is private. A link anyone can open lives on a Public source, like your company's.`
         : "A Public source, like your company's. You confirm a code on it.",
   });
-  return rows;
+  return markStart(rows, lastUsed);
 }
 
 /** Whether a new public copy follows new versions: the saved choice, but never for an older version. */
