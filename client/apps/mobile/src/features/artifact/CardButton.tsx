@@ -7,6 +7,8 @@ export function CardButton(props: {
   primary?: boolean;
   busy?: boolean;
   disabled?: boolean;
+  /** Share the row with the other buttons, wrapping a long label, rather than pushing them off the card. */
+  grow?: boolean;
   testID?: string;
 }) {
   return (
@@ -17,6 +19,7 @@ export function CardButton(props: {
       size="small"
       busy={props.busy}
       disabled={props.disabled}
+      grow={props.grow}
       onPress={props.onPress}
     />
   );
