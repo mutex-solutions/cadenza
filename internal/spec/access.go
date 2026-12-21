@@ -76,9 +76,11 @@ type SessionKeyOutput struct {
 	SessionKey string `json:"session_key"`
 }
 
-// LoginInput logs the owner in with a password.
+// LoginInput logs the owner in with a password. An app names itself in
+// DeviceName ("Pixel 9 (Cadenza app)"); a browser is named by the server.
 type LoginInput struct {
-	Password string `json:"password"`
+	Password   string `json:"password"`
+	DeviceName string `json:"device_name,omitempty"`
 }
 
 // LoginOutput carries the web session token, for apps that cannot use the

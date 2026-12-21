@@ -16,7 +16,13 @@ describe("ShareDest", () => {
     expect(screen.getByText("Anyone with the link can read it.")).toBeTruthy();
     expect(screen.getByText("inside")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText("Last used")).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it("says when it is the place used last", async () => {
+    await render(<ShareDest icon="globe" title="Public link on Work" address="cz.work.test" last />);
+    expect(screen.getByText("Last used")).toBeTruthy();
   });
 
   it("is a button named by its title when it opens something", async () => {

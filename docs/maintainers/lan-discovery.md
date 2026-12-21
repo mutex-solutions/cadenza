@@ -70,7 +70,7 @@ discovery.
 
 ## Pair dialog and pending pairings
 
-The web **Pair a machine** dialog polls `GET /api/v1/discover/pending` while open. That owner/admin authenticated
+The web **Pair a CLI** dialog polls `GET /api/v1/discover/pending` while open. That owner/admin authenticated
 call lists this server's pending, unexpired pairings (`id`, `code`, `name`, `hostname`, `expires_at`) that
 started from a private or loopback address, at most 50, oldest first. `POST /api/v1/pair` is public, so pairing
 records at start whether the source address was private; a pairing started from a public source never appears

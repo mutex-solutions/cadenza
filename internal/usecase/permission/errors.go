@@ -7,14 +7,14 @@ import "github.com/mutex-solutions/cadenza/internal/kernel"
 // can't be told from a missing one.
 func NotFound(id string) error {
 	return kernel.NotFound("artifact %s not found", id).
-		WithFix("run `cadenza list` to see what exists, or `cadenza threads` for threads you can continue")
+		WithFix("run `cadenza list` to see what exists, or `cadenza artifacts` for the ones you can continue")
 }
 
 // NotReadable is the error for a listed artifact the agent may not read yet:
 // it may ask the owner.
 func NotReadable(id string) error {
-	return kernel.Forbidden("thread %s is not readable at your access level", id).
-		WithFix("run `cadenza open %s --reason \"…\"` to ask the owner, or start a new thread with --new", id)
+	return kernel.Forbidden("artifact %s is not readable at your access level", id).
+		WithFix("run `cadenza open %s --reason \"…\"` to ask the owner, or post without --artifact to start a new one", id)
 }
 
 func muted() error {

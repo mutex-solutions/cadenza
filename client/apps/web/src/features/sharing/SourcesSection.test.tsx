@@ -8,7 +8,7 @@ import { SourcesSection } from "./SourcesSection.tsx";
 describe("SourcesSection", () => {
   it("does not offer incoming publishing in Local mode", async () => {
     const { services, f } = makeServices({ "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }) });
-    renderWith(<SourcesSection publicMode={false} />, services);
+    renderWith(<SourcesSection name="Home" publicMode={false} />, services);
     expect(await screen.findByRole("button", { name: /Connect Cadenza Hosted/ })).toBeTruthy();
     expect(f.of("GET", "/api/v1/host-keys")).toHaveLength(0);
   });
@@ -17,18 +17,29 @@ describe("SourcesSection", () => {
       "GET /api/v1/share-hosts": () => ({ body: { hosts: [host()] } }),
       "GET /api/v1/host-keys": () => ({ body: { keys: [] } }),
     });
-    renderWith(<SourcesSection />, services);
+    renderWith(<SourcesSection name="Home" />, services);
     expect(await screen.findByDisplayValue("Mutex")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Connect Cadenza Hosted/ })).toBeTruthy();
   });
 
-  it("keeps whether new public copies stay in sync, for Share to start with", async () => {
+  it("names the source that publishes, never \"This server\"", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/share-hosts": () => ({ body: { hosts: [host()] } }),
+      "GET /api/v1/host-keys": () => ({ body: { keys: [] } }),
+    });
+    const { container } = renderWith(<SourcesSection name="Cadenza Hosted" publicMode />, services);
+    expect(await screen.findByRole("switch", { name: "Cadenza Hosted publishes copies to Mutex" })).toBeTruthy();
+    expect(screen.getByText(/Where public copies from Cadenza Hosted go/)).toBeTruthy();
+    expect(container.textContent).not.toMatch(/This server|stays private/);
+  });
+
+  it("keeps whether new public copies stay up to date, for Share to start with", async () => {
     const { services } = makeServices({
       "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }),
       "GET /api/v1/host-keys": () => ({ body: { keys: [] } }),
     });
-    renderWith(<SourcesSection />, services);
-    const sync = screen.getByRole("switch", { name: "Keep new public copies in sync" });
+    renderWith(<SourcesSection name="Home" />, services);
+    const sync = screen.getByRole("switch", { name: "Keep new public copies up to date" });
     expect(sync.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(sync);
     expect(sync.getAttribute("aria-checked")).toBe("true");
@@ -43,7 +54,7 @@ describe("SourcesSection", () => {
         fail ? { status: 500, body: { error: { kind: "internal", message: "hosts down" } } } : { body: { hosts: [host()] } },
       "GET /api/v1/host-keys": () => ({ body: { keys: [] } }),
     });
-    renderWith(<SourcesSection />, services);
+    renderWith(<SourcesSection name="Home" />, services);
     expect(await screen.findByText("Hosts down.")).toBeTruthy();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

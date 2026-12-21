@@ -159,10 +159,10 @@ cadenza reply r_123 "fixed in round 2"
 ### done
 
 ```sh
-cadenza done [thread-id] [--summary S]
+cadenza done [artifact-id] [--summary S]
 ```
 
-Mark a thread ready for review: the work is finished.
+Mark an artifact ready for review: the work is finished.
 
 Example:
 
@@ -172,16 +172,18 @@ cadenza done --summary "Checkout redesign shipped"
 
 | Flag | Takes a value |
 |---|---|
-| `--thread` | yes |
+| `--artifact` | yes |
 | `--summary` | yes |
 
-### threads
+`--thread` still works for now; use `--artifact`.
+
+### artifacts
 
 ```sh
-cadenza threads
+cadenza artifacts
 ```
 
-List threads. For an agent: open threads on its machine, which it may continue.
+The open artifacts you can continue with --artifact.
 
 ### list
 
@@ -233,12 +235,12 @@ Where public copies can go (Sharing); whether agents may publish there.
 cadenza share <id> --to <host> [--sync] | --to-person <email|@handle>
 ```
 
-Publish a copy of your own work; prints the link. Anything else, and sends to people, wait for your human's OK.
+Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK.
 
 Example:
 
 ```sh
-cadenza share t_123 --to Mutex
+cadenza share t_123 --to "Cadenza Hosted"
 ```
 
 | Flag | Takes a value |
@@ -279,7 +281,7 @@ cadenza add-template ./my-template.json
 
 ## Commands you run
 
-You run these to pair a machine, install the guide and keep the CLI current.
+You run these to pair a CLI, install the guide and keep the CLI current.
 
 ### login
 

@@ -1,7 +1,9 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { DevicesPanel } from "./DevicesPanel.tsx";
+
+const say = vi.fn();
 
 const device = (i: number, current = false) => ({
   id: `d${i}`,
@@ -13,21 +15,47 @@ const device = (i: number, current = false) => ({
   last_used_at: 1_700_000_000_000,
 });
 
-describe("Signed-in devices", () => {
+describe("Settings → Clients on a source people sign in to", () => {
+  it("lists phones and browsers apart, by the name each one has, with this browser first", async () => {
+    const devices = [
+      { ...device(1), name: "Firefox on Linux", where: "203.0.113.7" },
+      { ...device(2), name: "Pixel 9 (Cadenza app)", kind: "app" },
+      { ...device(3), name: "Galaxy S24 (Cadenza app)" },
+      { ...device(0, true), name: "Chrome on macOS" },
+    ];
+    const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
+    renderWith(<DevicesPanel say={say} />, services);
+    const names = (list: HTMLElement) => [...list.querySelectorAll(".set-ink")].map((n) => n.textContent);
+    const phones = await screen.findByRole("list", { name: "Phones" });
+    await waitFor(() => expect(names(phones)).toEqual(["Pixel 9 (Cadenza app)", "Galaxy S24 (Cadenza app)"]));
+    const browsers = screen.getByRole("list", { name: "Browsers" });
+    expect(names(browsers)).toEqual(["This browser", "Firefox on Linux"]);
+    expect(within(browsers).getByText(/^Chrome on macOS · /)).toBeTruthy();
+    expect(within(browsers).queryByRole("button", { name: "Sign out Chrome on macOS" })).toBeNull();
+    expect(within(phones).getByRole("button", { name: "Sign out Pixel 9 (Cadenza app)" })).toBeTruthy();
+  });
+
+  it("says when no phone is signed in", async () => {
+    const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices: [device(0, true)] } }) });
+    renderWith(<DevicesPanel say={say} />, services);
+    expect(await screen.findByText("No phone yet")).toBeTruthy();
+  });
+
   it("says which device approved one by code", async () => {
     const devices = [device(0, true), { ...device(1), approved_by: "Browser 0" }];
     const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
-    renderWith(<DevicesPanel />, services);
+    renderWith(<DevicesPanel say={say} />, services);
     expect(await screen.findByText(/approved by code on Browser 0/)).toBeTruthy();
   });
 
   it("shows this device first and folds a long list behind Show N more", async () => {
     const devices = [...Array.from({ length: 9 }, (_, i) => device(i + 1)), device(0, true)];
     const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
-    renderWith(<DevicesPanel />, services);
+    renderWith(<DevicesPanel say={say} />, services);
     const more = await screen.findByRole("button", { name: "Show 4 more" });
-    const list = screen.getByRole("list", { name: "Phones and browsers signed in" });
-    expect(list.querySelector(".set-ink")?.textContent).toBe("Browser 0");
+    const list = screen.getByRole("list", { name: "Browsers" });
+    expect(list.querySelector(".set-ink")?.textContent).toBe("This browser");
+    expect(within(list).getByText(/^Browser 0 · /)).toBeTruthy();
     fireEvent.click(more);
     expect(screen.getByText("Browser 9")).toBeTruthy();
   });
@@ -39,7 +67,7 @@ describe("Signed-in devices", () => {
       "POST /api/v1/trusted-devices/lookup": () => ({ body: found }),
       "POST /api/v1/trusted-devices/approve": () => ({ body: {} }),
     });
-    renderWith(<DevicesPanel />, services);
+    renderWith(<DevicesPanel say={say} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Approve a phone or browser" }));
     const approve = () => screen.queryByRole("button", { name: "Approve" });
     expect(approve()).toBeNull();
@@ -52,7 +80,7 @@ describe("Signed-in devices", () => {
     expect(screen.getByText(/This server saw a phone ask .*, from 203\.0\.113\.7\./)).toBeTruthy();
     expect(screen.getByText(/Only approve a device you have in your hand/)).toBeTruthy();
     fireEvent.click(approve()!);
-    expect(await screen.findByText("Fold is signed in to your account")).toBeTruthy();
+    await waitFor(() => expect(say).toHaveBeenCalledWith("Fold is signed in to your account"));
     expect(f.of("POST", "/api/v1/trusted-devices/approve")[0]!.body).toEqual({ code: "KQ7-4XM" });
     await waitFor(() => expect(f.of("GET", "/api/v1/auth/devices").length).toBeGreaterThan(1));
   });
@@ -66,7 +94,7 @@ describe("Signed-in devices", () => {
         known ? { body: found } : { status: 404, body: { error: { kind: "not_found", message: "no device is showing that code" } } },
       "POST /api/v1/trusted-devices/deny": () => ({ body: {} }),
     });
-    renderWith(<DevicesPanel />, services);
+    renderWith(<DevicesPanel say={say} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Approve a phone or browser" }));
     fireEvent.change(screen.getByLabelText("Code on the new device"), { target: { value: "AAA-AAA" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -74,7 +102,7 @@ describe("Signed-in devices", () => {
     known = true;
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
-    expect(await screen.findByText("Denied. Firefox on Linux can't sign in")).toBeTruthy();
+    await waitFor(() => expect(say).toHaveBeenCalledWith("Denied. Firefox on Linux can't sign in"));
     expect(f.of("POST", "/api/v1/trusted-devices/deny")[0]!.body).toEqual({ code: "KQ7-4XM" });
   });
 });

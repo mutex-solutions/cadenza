@@ -30,15 +30,18 @@ describe("PublicCopiesSection", () => {
     await render(
       <Wrapper>
         <InSource client={client}>
-          <PublicCopiesSection title="Public copies" pollMs={5} />
+          <PublicCopiesSection title="Public copies" source="Home" pollMs={5} />
         </InSource>
       </Wrapper>,
     );
-    expect(screen.getByRole("switch", { name: "Keep new public copies in sync" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Keep new public copies up to date" })).toBeTruthy();
+    expect(screen.getByText("Home publishes to")).toBeTruthy();
+    expect(screen.getByText(/so Home stays private/)).toBeTruthy();
     await fireEvent.press(await screen.findByRole("switch", { name: "Agents may publish to Mutex share" }));
     await waitFor(() => expect(call).toHaveBeenCalledWith("share-host-set", { params: { id: "h1" }, body: { agents_may_publish: true } }));
     await fireEvent.press(screen.getByRole("button", { name: "Remove Mutex share" }));
     expect(await screen.findByText("Remove Mutex share?")).toBeTruthy();
+    expect(screen.getByText("Home stops publishing there.")).toBeTruthy();
     expect(call).not.toHaveBeenCalledWith("share-host-remove", expect.anything());
     await fireEvent.press(screen.getByTestId("confirm-cancel"));
     expect(call).not.toHaveBeenCalledWith("share-host-remove", expect.anything());
@@ -60,7 +63,7 @@ describe("PublicCopiesSection", () => {
     await render(
       <Wrapper>
         <InSource client={client}>
-          <PublicCopiesSection title="Public copies" />
+          <PublicCopiesSection title="Public copies" source="Home" />
         </InSource>
       </Wrapper>,
     );
@@ -79,7 +82,7 @@ describe("PublicCopiesSection", () => {
     const view = await render(
       <Wrapper>
         <InSource client={client}>
-          <PublicCopiesSection title="Public copies" />
+          <PublicCopiesSection title="Public copies" source="Home" />
         </InSource>
       </Wrapper>,
     );
@@ -87,7 +90,7 @@ describe("PublicCopiesSection", () => {
     await view.rerender(
       <Wrapper>
         <InSource client={client}>
-          <PublicCopiesSection title="Public copies" hosted={false} />
+          <PublicCopiesSection title="Public copies" source="Home" hosted={false} />
         </InSource>
       </Wrapper>,
     );

@@ -60,11 +60,14 @@ export function ArtifactBody({
 export function RoundTabs({
   posts,
   questions,
+  title,
   round,
   onRound,
 }: {
   posts: PostView[];
   questions?: QuestionView[];
+  /** The artifact's title: a version titled the same shows only its number. */
+  title?: string;
   round: number;
   onRound: (i: number) => void;
 }) {
@@ -75,7 +78,7 @@ export function RoundTabs({
   if (posts.length < 2) return null;
   return (
     <div className="cz-rounds" role="tablist" aria-label="Versions" ref={tabs}>
-      {versionTabs(posts, questions).map((t, i) => (
+      {versionTabs(posts, questions, title).map((t, i) => (
         <button key={t.id} type="button" role="tab" aria-selected={i === round} onClick={() => onRound(i)}>
           {t.label}
         </button>

@@ -87,12 +87,12 @@ func cmdDone(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	if len(f.pos) > 1 {
-		return kernel.Invalid("done takes at most one thread id").WithFix("cadenza done [thread-id] [--summary S]")
+		return kernel.Invalid("done takes at most one artifact id").WithFix("cadenza done [artifact-id] [--summary S]")
 	}
-	threadID := f.str("thread")
+	threadID := a.artifactFlag(f)
 	if len(f.pos) == 1 {
 		if threadID != "" {
-			return kernel.Invalid("give the thread id once").WithFix("cadenza done [thread-id] [--summary S]")
+			return kernel.Invalid("give the artifact id once").WithFix("cadenza done [artifact-id] [--summary S]")
 		}
 		threadID = f.pos[0]
 	}
@@ -108,7 +108,7 @@ func cmdDone(ctx context.Context, a *App, args []string) error {
 }
 
 func cmdThreads(ctx context.Context, a *App, args []string) error {
-	f, err := parseCommandFlags("threads", args)
+	f, err := parseCommandFlags("artifacts", args)
 	if err != nil {
 		return err
 	}

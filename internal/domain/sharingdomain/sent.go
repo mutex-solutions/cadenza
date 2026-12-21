@@ -47,7 +47,7 @@ func NewSent(o Original, audience string, sync bool, now time.Time) *Sent {
 	return s
 }
 
-// SetSync turns Keep in sync on or off.
+// SetSync turns Keep up to date on or off.
 func (s *Sent) SetSync(on bool) {
 	s.Sync = SyncManual
 	if on {
@@ -71,7 +71,7 @@ func (s *Sent) Remove(now time.Time) {
 // Removed reports whether the copy was removed.
 func (s *Sent) Removed() bool { return s.RemovedAt != nil }
 
-// Due reports whether Keep in sync must push a newer version.
+// Due reports whether Keep up to date must push a newer version.
 func (s *Sent) Due(latest int) bool {
 	return !s.Removed() && s.Sync == SyncAuto && latest > s.Version
 }

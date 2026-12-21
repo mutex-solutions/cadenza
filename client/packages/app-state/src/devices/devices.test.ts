@@ -58,7 +58,8 @@ describe("clientKind", () => {
   it.each([
     [{ kind: "phone", name: "x" }, "phone"],
     [{ kind: "app", name: "x" }, "phone"],
-    [{ kind: "browser", name: "Pixel 9 (Cadenza app)" }, "browser"],
+    [{ kind: "browser", name: "Pixel 9 (Cadenza app)" }, "phone"],
+    [{ kind: "browser", name: "Chrome on Android" }, "browser"],
     [{ kind: "", name: "SM-F971B (Cadenza app)" }, "phone"],
     [{ kind: "", name: "Chrome on Linux" }, "browser"],
     [{ name: "Firefox" }, "browser"],

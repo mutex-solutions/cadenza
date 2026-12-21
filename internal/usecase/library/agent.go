@@ -311,7 +311,7 @@ func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target)
 			return nil, false, err
 		}
 		if t != nil && !t.Open() {
-			return nil, false, kernel.Conflict("thread %s is archived", tg.id).WithFix("start a new thread with --new")
+			return nil, false, kernel.Conflict("artifact %s is archived", tg.id).WithFix("post without --artifact, which starts a new artifact")
 		}
 		return t, false, nil
 	case tg.forceNew:
@@ -330,7 +330,7 @@ func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target)
 		}
 	}
 	if tg.title == "" {
-		return nil, false, kernel.Invalid("a new thread needs a title").WithFix("give the post a title")
+		return nil, false, kernel.Invalid("a new artifact needs a title").WithFix("give the post a title")
 	}
 	return NewThread(a, tg.title, s.clock.Now()), true, nil
 }
@@ -391,7 +391,7 @@ func latestOpenForUpdate(ctx context.Context, r Repo, a Actor) (*Thread, error) 
 			return locked, nil
 		}
 	}
-	return nil, kernel.NotFound("the session has no latest open thread")
+	return nil, kernel.NotFound("the session has no open artifact")
 }
 
 func (s *Service) event(a Actor, kind, threadID, ref string, at time.Time) eventlogdomain.Event {

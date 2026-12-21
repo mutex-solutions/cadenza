@@ -1,4 +1,4 @@
-/** A card in Share: an icon, the place's name with its address under it, one line, then what the card holds. */
+/** A card in Share: an icon, the place's name with its address under it, one line, then what the card holds. The place used last says so. */
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { MONO, useTheme } from "../../theme";
@@ -13,6 +13,8 @@ export function ShareDest(props: {
   title: string;
   address?: string;
   line?: string;
+  /** The place used last on this phone. */
+  last?: boolean;
   /** Makes the top of the card a button, for a source to connect. */
   onPress?: () => void;
   disabled?: boolean;
@@ -33,12 +35,13 @@ export function ShareDest(props: {
             {props.address}
           </Text>
         ) : null}
+        {props.last ? <Text style={[styles.last, { color: colors.accentInk }]}>Last used</Text> : null}
         {props.line ? <Text style={[styles.line, { color: colors.muted }]}>{props.line}</Text> : null}
       </View>
     </>
   );
   return (
-    <View testID={props.testID} style={[styles.dest, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
+    <View testID={props.testID} style={[styles.dest, { backgroundColor: colors.sheet2, borderColor: props.last ? colors.accent : colors.line }]}>
       {props.onPress ? (
         <Pressable
           testID={props.testID ? `${props.testID}-open` : undefined}
@@ -68,4 +71,5 @@ const styles = StyleSheet.create({
   title: { fontFamily: MONO, fontSize: 15, lineHeight: 20, fontWeight: "600" },
   address: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
   line: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
+  last: { fontFamily: MONO, fontSize: 11.5, lineHeight: 16, fontWeight: "600" },
 });

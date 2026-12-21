@@ -58,7 +58,7 @@ func TestToolsAreGuarded(t *testing.T) {
 			t.Errorf("%s reached vm0's thread: %s", name, out)
 		}
 	}
-	if out, _ := call(t, cs, "threads", map[string]any{}); strings.Contains(out, show.ThreadID) {
+	if out, _ := call(t, cs, "artifacts", map[string]any{}); strings.Contains(out, show.ThreadID) {
 		t.Errorf("threads listed vm0's thread: %s", out)
 	}
 	if out, _ := call(t, cs, "inbox", map[string]any{}); strings.Contains(out, note.ReplyID) {

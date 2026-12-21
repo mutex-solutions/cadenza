@@ -228,7 +228,7 @@ func TestWaitAndInboxWithoutWritableCwd(t *testing.T) {
 	w.login()
 	w.writeFile("a.html", []byte("<p>x"))
 	post := w.mustRun("post", "--title", "One", "a.html")
-	w.mustRun("threads") // saves this session's key
+	w.mustRun("artifacts") // saves this session's key
 	blocked := filepath.Join(w.dir, "not-a-directory")
 	if err := os.WriteFile(blocked, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)

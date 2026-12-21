@@ -22,14 +22,14 @@ const MaxWait = 45 * time.Second
 
 // ShowArgs is the post tool's input.
 type ShowArgs struct {
-	Title       string          `json:"title" jsonschema:"thread title when starting one; also the post title"`
+	Title       string          `json:"title" jsonschema:"the artifact's title when starting one; also the version's title"`
 	Summary     string          `json:"summary,omitempty" jsonschema:"one or two sentences, markdown"`
 	Template    string          `json:"template,omitempty" jsonschema:"built-in or custom template name, e.g. ui-change; see the templates tool"`
 	Data        map[string]any  `json:"data,omitempty" jsonschema:"the template's slots as a JSON object"`
 	Files       []string        `json:"files,omitempty" jsonschema:"local file paths to show as attachments (local server only)"`
 	FileRefs    []media.FileRef `json:"file_refs,omitempty" jsonschema:"already uploaded files to show (see the upload tool)"`
-	ThreadID    string          `json:"thread_id,omitempty" jsonschema:"continue this thread"`
-	NewThread   bool            `json:"new_thread,omitempty" jsonschema:"start a new thread"`
+	ThreadID    string          `json:"thread_id,omitempty" jsonschema:"add a version to this artifact"`
+	NewThread   bool            `json:"new_thread,omitempty" jsonschema:"start a new artifact"`
 	NotifyTitle string          `json:"notify_title,omitempty" jsonschema:"short title for the notification"`
 	Review      bool            `json:"review,omitempty" jsonschema:"ask your human to approve this post; wait on the returned question"`
 }
@@ -45,7 +45,7 @@ type AskArgs struct {
 	Replaces    string   `json:"replaces,omitempty" jsonschema:"id of an older open question this one replaces"`
 	NotifyTitle string   `json:"notify_title,omitempty"`
 	NewThread   bool     `json:"new_thread,omitempty"`
-	Title       string   `json:"title,omitempty" jsonschema:"thread title if a new thread is started"`
+	Title       string   `json:"title,omitempty" jsonschema:"the artifact's title if a new one is started"`
 	Review      bool     `json:"review,omitempty" jsonschema:"ask your human to approve; they answer approve or request changes"`
 	Why         string   `json:"why,omitempty" jsonschema:"required without post_id: why you ask, the reason and the facts that matter"`
 	IfYes       string   `json:"if_yes,omitempty" jsonschema:"required for a yes/no or review question without post_id: what you do on yes"`
@@ -80,7 +80,7 @@ type ReplyArgs struct {
 
 // DoneArgs is the done tool's input.
 type DoneArgs struct {
-	ThreadID string `json:"thread_id,omitempty" jsonschema:"defaults to your latest open thread"`
+	ThreadID string `json:"thread_id,omitempty" jsonschema:"the artifact; defaults to your latest open one"`
 	Summary  string `json:"summary,omitempty"`
 }
 
@@ -102,7 +102,7 @@ type ShareArgs struct {
 	To       string `json:"to,omitempty" jsonschema:"publish to this share host (its name from hosts)"`
 	ToPerson string `json:"to_person,omitempty" jsonschema:"send to this person: email or @handle; always waits for your human's OK"`
 	Host     string `json:"host,omitempty" jsonschema:"send to the person through this share host"`
-	Sync     bool   `json:"sync,omitempty" jsonschema:"keep the copy in sync with new versions"`
+	Sync     bool   `json:"sync,omitempty" jsonschema:"keep the copy up to date with new versions"`
 }
 
 // Input is the API input of the share call.
@@ -151,7 +151,7 @@ const Instructions = "Cadenza lets you post your work to your human and ask them
 
 // localTools are the tools every MCP server offers; uploadTool is offered by
 // the remote server only.
-var localTools = []string{"post", "ask", "wait", "inbox", "reply", "done", "threads", "list", "open", "hosts", "share", "templates", "add-template"}
+var localTools = []string{"post", "ask", "wait", "inbox", "reply", "done", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
 
 const uploadTool = "upload"
 
@@ -159,8 +159,9 @@ const uploadTool = "upload"
 // for what the agent does rather than after one endpoint; every other tool
 // is the endpoint of its name.
 var Calls = map[string][]string{
-	"list": {"artifacts"},
-	"open": {"artifacts", "artifact", "artifact-request", "access-request-wait"},
+	"list":      {"artifacts"},
+	"artifacts": {"threads"},
+	"open":      {"artifacts", "artifact", "artifact-request", "access-request-wait"},
 }
 
 // ToolNames are the tools Register adds, so the agent guide can cover them.
@@ -207,7 +208,7 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 	add(s, "done", desc("done", ""), func(ctx context.Context, in DoneArgs) (any, error) {
 		return b.Done(ctx, in.ThreadID, media.Redact(in.Summary))
 	})
-	add(s, "threads", desc("threads", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Threads(ctx) })
+	add(s, "artifacts", desc("threads", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Threads(ctx) })
 	add(s, "list", desc("artifacts", ""), func(ctx context.Context, _ Empty) (any, error) { return b.List(ctx) })
 	add(s, "open", desc("artifact", " If you can't yet: "+desc("artifact-request", " Status waiting: call open again later.")),
 		func(ctx context.Context, in OpenArgs) (any, error) {

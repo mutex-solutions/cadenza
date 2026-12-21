@@ -189,7 +189,7 @@ func TestToolCalls(t *testing.T) {
 		t.Fatalf("errors must come back as tool errors: %+v", r)
 	}
 	call(t, cs, "upload", map[string]any{"files": []any{}})
-	for _, name := range []string{"inbox", "threads", "templates", "done"} {
+	for _, name := range []string{"inbox", "artifacts", "templates", "done"} {
 		if r := call(t, cs, name, map[string]any{}); r.IsError {
 			t.Fatalf("%s: %s", name, text(r))
 		}

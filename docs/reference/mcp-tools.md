@@ -19,16 +19,16 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `title` | string | yes | thread title when starting one; also the post title |
+| `title` | string | yes | the artifact's title when starting one; also the version's title |
 | `data` | object | no | the template's slots as a JSON object |
 | `file_refs` | array of object | no | already uploaded files to show (see the upload tool) |
 | `files` | array of string | no | local file paths to show as attachments (local server only) |
-| `new_thread` | boolean | no | start a new thread |
+| `new_thread` | boolean | no | start a new artifact |
 | `notify_title` | string | no | short title for the notification |
 | `review` | boolean | no | ask your human to approve this post; wait on the returned question |
 | `summary` | string | no | one or two sentences, markdown |
 | `template` | string | no | built-in or custom template name, e.g. ui-change; see the templates tool |
-| `thread_id` | string | no | continue this thread |
+| `thread_id` | string | no | add a version to this artifact |
 
 ## ask
 
@@ -48,7 +48,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | `replaces` | string | no | id of an older open question this one replaces |
 | `review` | boolean | no | ask your human to approve; they answer approve or request changes |
 | `thread_id` | string | no | the artifact to ask in; without post_id the question becomes a version of its own there, else a new artifact |
-| `title` | string | no | thread title if a new thread is started |
+| `title` | string | no | the artifact's title if a new one is started |
 | `waiting` | boolean | no | you are blocked on this answer |
 | `why` | string | no | required without post_id: why you ask, the reason and the facts that matter |
 
@@ -84,18 +84,18 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## done
 
-Mark a thread ready for review: the work is finished.
+Mark an artifact ready for review: the work is finished.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `summary` | string | no |  |
-| `thread_id` | string | no | defaults to your latest open thread |
+| `thread_id` | string | no | the artifact; defaults to your latest open one |
 
-## threads
+## artifacts
 
-List threads. For an agent: open threads on its machine, which it may continue.
+List artifacts. For an agent: the open ones it may continue.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -139,7 +139,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 |---|---|---|---|
 | `artifact` | string | yes | the artifact's id |
 | `host` | string | no | send to the person through this share host |
-| `sync` | boolean | no | keep the copy in sync with new versions |
+| `sync` | boolean | no | keep the copy up to date with new versions |
 | `to` | string | no | publish to this share host (its name from hosts) |
 | `to_person` | string | no | send to this person: email or @handle; always waits for your human's OK |
 

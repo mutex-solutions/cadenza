@@ -81,13 +81,13 @@ type command struct {
 // runners are the code behind each command in spec.Commands.
 var runners = map[string]func(ctx context.Context, a *App, args []string) error{
 	"login": cmdLogin, "logout": cmdLogout, "post": cmdShow, "ask": cmdAsk, "wait": cmdWait, "inbox": cmdResponses,
-	"reply": cmdReply, "done": cmdDone, "threads": cmdThreads, "templates": cmdTemplates, "add-template": cmdMakeTemplate,
+	"reply": cmdReply, "done": cmdDone, "artifacts": cmdThreads, "templates": cmdTemplates, "add-template": cmdMakeTemplate,
 	"list": cmdList, "open": cmdOpen, "plan-check": cmdPlanCheck, "hosts": cmdHosts, "share": cmdShare,
 	"setup": cmdSetup, "mcp": cmdMCP, "status": cmdStatus, "version": cmdVersion, "upgrade": cmdUpgrade,
 }
 
 // renamed are old command names, kept for one release.
-var renamed = map[string]string{"show": "post", "responses": "inbox", "make-template": "add-template"}
+var renamed = map[string]string{"show": "post", "responses": "inbox", "make-template": "add-template", "threads": "artifacts"}
 
 func commands() map[string]command {
 	out := map[string]command{}

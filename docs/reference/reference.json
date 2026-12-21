@@ -185,25 +185,30 @@
     },
     {
       "name": "done",
-      "usage": "done [thread-id] [--summary S]",
-      "summary": "Mark a thread ready for review: the work is finished.",
+      "usage": "done [artifact-id] [--summary S]",
+      "summary": "Mark an artifact ready for review: the work is finished.",
       "agent": true,
       "flags": [
         {
-          "name": "thread",
+          "name": "artifact",
           "value": true
         },
         {
           "name": "summary",
           "value": true
+        },
+        {
+          "name": "thread",
+          "value": true,
+          "renamed_to": "artifact"
         }
       ],
       "exits": []
     },
     {
-      "name": "threads",
-      "usage": "threads",
-      "summary": "List threads. For an agent: open threads on its machine, which it may continue.",
+      "name": "artifacts",
+      "usage": "artifacts",
+      "summary": "The open artifacts you can continue with --artifact.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -261,7 +266,7 @@
     {
       "name": "share",
       "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e",
-      "summary": "Publish a copy of your own work; prints the link. Anything else, and sends to people, wait for your human's OK.",
+      "summary": "Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK.",
       "agent": true,
       "flags": [
         {
@@ -494,7 +499,7 @@
           "name": "title",
           "type": "string",
           "required": true,
-          "description": "thread title when starting one; also the post title"
+          "description": "the artifact's title when starting one; also the version's title"
         },
         {
           "name": "data",
@@ -518,7 +523,7 @@
           "name": "new_thread",
           "type": "boolean",
           "required": false,
-          "description": "start a new thread"
+          "description": "start a new artifact"
         },
         {
           "name": "notify_title",
@@ -548,7 +553,7 @@
           "name": "thread_id",
           "type": "string",
           "required": false,
-          "description": "continue this thread"
+          "description": "add a version to this artifact"
         }
       ]
     },
@@ -621,7 +626,7 @@
           "name": "title",
           "type": "string",
           "required": false,
-          "description": "thread title if a new thread is started"
+          "description": "the artifact's title if a new one is started"
         },
         {
           "name": "waiting",
@@ -683,7 +688,7 @@
     },
     {
       "name": "done",
-      "description": "Mark a thread ready for review: the work is finished.",
+      "description": "Mark an artifact ready for review: the work is finished.",
       "remote_only": false,
       "arguments": [
         {
@@ -696,13 +701,13 @@
           "name": "thread_id",
           "type": "string",
           "required": false,
-          "description": "defaults to your latest open thread"
+          "description": "the artifact; defaults to your latest open one"
         }
       ]
     },
     {
-      "name": "threads",
-      "description": "List threads. For an agent: open threads on its machine, which it may continue.",
+      "name": "artifacts",
+      "description": "List artifacts. For an agent: the open ones it may continue.",
       "remote_only": false,
       "arguments": []
     },
@@ -764,7 +769,7 @@
           "name": "sync",
           "type": "boolean",
           "required": false,
-          "description": "keep the copy in sync with new versions"
+          "description": "keep the copy up to date with new versions"
         },
         {
           "name": "to",
@@ -890,7 +895,7 @@
       "auth": "session",
       "guard": "artifact",
       "agent": true,
-      "summary": "Mark a thread ready for review: the work is finished.",
+      "summary": "Mark an artifact ready for review: the work is finished.",
       "input": "DoneInput"
     },
     {
@@ -900,7 +905,7 @@
       "auth": "any",
       "guard": "listed",
       "agent": true,
-      "summary": "List threads. For an agent: open threads on its machine, which it may continue.",
+      "summary": "List artifacts. For an agent: the open ones it may continue.",
       "output": "ThreadList"
     },
     {
@@ -1253,7 +1258,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "One thread with its posts, questions and replies.",
+      "summary": "One artifact with its versions, questions and replies.",
       "output": "ThreadView"
     },
     {
@@ -1292,7 +1297,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Mark a thread read: it stops showing as unread until it changes again."
+      "summary": "Mark an artifact read: it stops showing as unread until it changes again."
     },
     {
       "name": "thread-status",
@@ -1301,7 +1306,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Approve, archive or reopen a thread.",
+      "summary": "Approve, archive or reopen an artifact.",
       "input": "ThreadStatusInput"
     },
     {
@@ -2109,7 +2114,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Add an export (.zip, sent as the body) to your account. Machines and devices pair again.",
+      "summary": "Add an export (.zip, sent as the body) to your account. CLIs, phones and browsers connect again.",
       "query": "ImportQuery",
       "output": "ImportOutput"
     },
@@ -2427,7 +2432,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Publish a frozen copy of the chosen version (default latest) to a share host; Keep in sync needs the latest version.",
+      "summary": "Publish a frozen copy of the chosen version (default latest) to a share host; Keep up to date needs the latest version.",
       "input": "PublishInput",
       "output": "SentCopy"
     },
@@ -2438,7 +2443,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Send a frozen copy of the chosen version (default latest) to a person; Keep in sync needs the latest. Someone without an account gets an invite.",
+      "summary": "Send a frozen copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite.",
       "input": "SendInput",
       "output": "SentCopy"
     },
@@ -2459,7 +2464,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Turn Keep in sync on or off for one copy; turning it on updates a behind copy to the latest first.",
+      "summary": "Turn Keep up to date on or off for one copy; turning it on updates a behind copy to the latest first.",
       "input": "CopySyncInput",
       "output": "SentCopy"
     },

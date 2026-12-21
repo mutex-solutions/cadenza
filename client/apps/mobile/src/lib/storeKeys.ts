@@ -18,7 +18,7 @@ export const STORE_KEYS = {
   appearance: "cadenza.appearance",
   /** Style and colour scheme (Settings → Style, Colours), as JSON. */
   look: "cadenza.look",
-  /** An older phone's one Keep new public copies in sync for every source; now kept per source (syncNewCopiesKey). */
+  /** An older phone's one Keep new public copies up to date for every source; now kept per source (syncNewCopiesKey). */
   syncNewCopies: "cadenza.sync.new-copies",
   /** Settings sync: on or off, the source it syncs through, and when each setting changed here (JSON). */
   settingsSync: "cadenza.settings-sync",
@@ -42,8 +42,11 @@ export const tokenKey = (sourceId: string) => `cadenza.token.${keyPart(sourceId)
 /** One source's push registration (device id and route). */
 export const deviceKey = (sourceId: string) => `cadenza.device.${keyPart(sourceId)}`;
 
-/** One source's Settings → Sharing → Keep new public copies in sync ("1") or not. */
+/** One source's Settings → Sharing → Keep new public copies up to date ("1") or not. */
 export const syncNewCopiesKey = (sourceId: string) => `cadenza.sync.new-copies.${keyPart(sourceId)}`;
 
+/** Where Share made or copied a link last for one source: "private", or the address a public link lives at. */
+export const shareDestKey = (sourceId: string) => `cadenza.share.last.${keyPart(sourceId)}`;
+
 /** Every key kept per source; a wipe removes each for every source it finds. */
-export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [tokenKey, deviceKey, syncNewCopiesKey];
+export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [tokenKey, deviceKey, syncNewCopiesKey, shareDestKey];

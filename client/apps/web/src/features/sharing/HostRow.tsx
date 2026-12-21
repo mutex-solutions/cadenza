@@ -1,11 +1,11 @@
-/** One share host in Settings → Sources: rename it, its two switches, and Remove. */
+/** One place this source publishes copies to, in Settings → Sharing: rename it, its two switches, and Remove. */
 import { useState } from "react";
 import { removeHostAsk } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { Confirm, ErrorText, SwitchRow, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
-export function HostRow({ host, onChanged }: { host: ShareHost; onChanged: () => void }) {
+export function HostRow({ host, here, onChanged }: { host: ShareHost; /** This source, by its name. */ here: string; onChanged: () => void }) {
   const { client } = useServices();
   const [name, setName] = useState(host.name);
   const set = useAction(async (body: { name?: string; agents_may_publish?: boolean; publishes?: boolean }) => {
@@ -13,7 +13,7 @@ export function HostRow({ host, onChanged }: { host: ShareHost; onChanged: () =>
     onChanged();
   });
   const [asking, setAsking] = useState(false);
-  const ask = removeHostAsk(host.name || host.url, host.copies.length);
+  const ask = removeHostAsk(host.name || host.url, host.copies.length, here);
   return (
     <li className="set-host">
       <div className="set-cell">
@@ -34,8 +34,8 @@ export function HostRow({ host, onChanged }: { host: ShareHost; onChanged: () =>
         </button>
       </div>
       <SwitchRow
-        label="This server publishes copies here"
-        switchLabel={`This server publishes copies to ${host.name || host.url}`}
+        label={`${here} publishes copies here`}
+        switchLabel={`${here} publishes copies to ${host.name || host.url}`}
         on={host.publishes}
         disabled={set.busy}
         onToggle={() => void set.run({ publishes: !host.publishes })}

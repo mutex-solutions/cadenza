@@ -88,7 +88,7 @@ describe("SendToPerson", () => {
     await renderInApp(s.ui, s);
     expect(screen.getByText("@bao")).toBeTruthy();
     expect(screen.getByText("Opened · version 2")).toBeTruthy();
-    expect(screen.getAllByRole("switch", { name: "Keep the copy sent to @bao in sync" })).toHaveLength(1);
+    expect(screen.getAllByRole("switch", { name: "Keep the copy sent to @bao up to date" })).toHaveLength(1);
     expect(screen.queryByTestId("share-person-c3")).toBeNull();
   });
 });

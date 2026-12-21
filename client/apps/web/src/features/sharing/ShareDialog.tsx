@@ -1,12 +1,13 @@
 /**
  * Share: where should the link live? One card per place, each named with its address: the private link on this
  * source, a public link on each connected source (the link itself once it exists), and the sources you could
- * connect. Then Send to a person.
+ * connect. It starts on the place used last on this browser. Then Send to a person.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { shareRows, type ShareRow, type ShareSource } from "@cadenza/app-state";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { Dialog, ErrorText } from "@cadenza/ui-web";
+import { shareDestPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 import { ConnectRow } from "./ConnectRow.tsx";
 import { CreateLinkRow } from "./CreateLinkRow.tsx";
@@ -52,6 +53,13 @@ export function ShareDialog({
     ]).then(([h, c, v]) => setData({ hosts: h.hosts, copies: c.copies, mode: v?.mode, hostedOff: v?.hosted_off }), setError);
   }, [client, id]);
   useEffect(load, [load]);
+  // Read once: the card Share starts on stays put while the dialog is open.
+  const [lastUsed] = useState(() => shareDestPref.get());
+  const list = useRef<HTMLUListElement>(null);
+  const loaded = data !== null;
+  useEffect(() => {
+    if (loaded) list.current?.querySelector<HTMLElement>("[data-share-start]")?.focus();
+  }, [loaded]);
 
   const here: ShareSource = {
     name: source?.name ?? sources.getState().homeName,
@@ -60,16 +68,16 @@ export function ShareDialog({
     hostedOff: data?.hostedOff,
   };
   // Until the answers arrive only the private link shows: it needs none of them.
-  const rows = data ? shareRows(here, data.hosts, data.copies) : shareRows(here, [], []).slice(0, 1);
+  const rows = data ? shareRows(here, data.hosts, data.copies, lastUsed) : shareRows(here, [], []).slice(0, 1);
   const row = (r: ShareRow) => {
     switch (r.kind) {
       case "private":
         return (
-          <li key="private" className="cz-dest">
-            <DestHead icon="link" title={r.title} address={r.address}>
+          <li key="private" className="cz-dest" data-last={r.last || undefined}>
+            <DestHead icon="link" title={r.title} address={r.address} last={r.last}>
               {r.line}
             </DestHead>
-            <LinkRow link={link} label={r.title} focusFirst />
+            <LinkRow link={link} label={r.title} start={r.start} onCopied={() => shareDestPref.set(r.dest)} />
           </li>
         );
       case "create":
@@ -91,7 +99,9 @@ export function ShareDialog({
         <h3 id="share-where" className="share-lbl">
           Where should the link live?
         </h3>
-        <ul className="share-list">{rows.map(row)}</ul>
+        <ul ref={list} className="share-list">
+          {rows.map(row)}
+        </ul>
       </section>
       {data && <SendSection id={id} here={here} hosts={data.hosts} copies={data.copies} version={version} onDone={load} />}
       <ErrorText error={error} />

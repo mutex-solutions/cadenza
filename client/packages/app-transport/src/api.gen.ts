@@ -760,6 +760,7 @@ export interface LinkResolution {
 
 export interface LoginInput {
   password: string;
+  device_name?: string;
 }
 
 export interface LoginOutput {
@@ -1631,8 +1632,8 @@ export const endpoints = {
   "inbox": { method: "GET", path: "/api/v1/responses", auth: "session", summary: "Everything the owner sent since the last acknowledged check: what to do next, then each reply." },
   "responses-ack": { method: "POST", path: "/api/v1/responses/ack", auth: "session", summary: "Acknowledge responses up to a cursor, or specific replies, after their files are saved." },
   "reply": { method: "POST", path: "/api/v1/replies/{id}/agent-reply", auth: "session", summary: "Answer one of the owner's comments, e.g. \"fixed in round 2\"." },
-  "done": { method: "POST", path: "/api/v1/threads/{id}/done", auth: "session", summary: "Mark a thread ready for review: the work is finished." },
-  "threads": { method: "GET", path: "/api/v1/threads", auth: "any", summary: "List threads. For an agent: open threads on its machine, which it may continue." },
+  "done": { method: "POST", path: "/api/v1/threads/{id}/done", auth: "session", summary: "Mark an artifact ready for review: the work is finished." },
+  "threads": { method: "GET", path: "/api/v1/threads", auth: "any", summary: "List artifacts. For an agent: the open ones it may continue." },
   "templates": { method: "GET", path: "/api/v1/templates", auth: "any", summary: "List templates." },
   "template": { method: "GET", path: "/api/v1/templates/{name}", auth: "any", summary: "Show one template: its slots, guide and example." },
   "add-template": { method: "POST", path: "/api/v1/templates", auth: "any", summary: "Add a custom template made of blocks. Usable at once, no approval." },
@@ -1666,12 +1667,12 @@ export const endpoints = {
   "synced-settings": { method: "GET", path: "/api/v1/settings-sync/{category}", auth: "owner", summary: "The settings your phones and browsers sync through this source: appearance, notifications or sources." },
   "synced-settings-merge": { method: "POST", path: "/api/v1/settings-sync/{category}", auth: "owner", summary: "Send changed settings; each key keeps its newest value, and the merged settings come back." },
   "synced-settings-clear": { method: "DELETE", path: "/api/v1/settings-sync", auth: "owner", summary: "Delete every setting synced through this source (stop syncing everywhere)." },
-  "thread-view": { method: "GET", path: "/api/v1/threads/{id}", auth: "owner", summary: "One thread with its posts, questions and replies." },
+  "thread-view": { method: "GET", path: "/api/v1/threads/{id}", auth: "owner", summary: "One artifact with its versions, questions and replies." },
   "library": { method: "GET", path: "/api/v1/library", auth: "owner", summary: "One page of the library, newest change first, with filters and search; the first page also has the counts." },
   "star": { method: "POST", path: "/api/v1/artifacts/{id}/star", auth: "owner", summary: "Star an artifact to find it again. Starring it twice is the same as once." },
   "unstar": { method: "DELETE", path: "/api/v1/artifacts/{id}/star", auth: "owner", summary: "Remove your star from an artifact." },
-  "thread-read": { method: "POST", path: "/api/v1/threads/{id}/read", auth: "owner", summary: "Mark a thread read: it stops showing as unread until it changes again." },
-  "thread-status": { method: "POST", path: "/api/v1/threads/{id}/status", auth: "owner", summary: "Approve, archive or reopen a thread." },
+  "thread-read": { method: "POST", path: "/api/v1/threads/{id}/read", auth: "owner", summary: "Mark an artifact read: it stops showing as unread until it changes again." },
+  "thread-status": { method: "POST", path: "/api/v1/threads/{id}/status", auth: "owner", summary: "Approve, archive or reopen an artifact." },
   "answer": { method: "POST", path: "/api/v1/questions/{id}/answer", auth: "owner", summary: "Answer a question." },
   "dismiss": { method: "POST", path: "/api/v1/questions/{id}/dismiss", auth: "owner", summary: "Dismiss a question without answering." },
   "add-reply": { method: "POST", path: "/api/v1/replies", auth: "owner", summary: "Send a note, verdict, pinned comment or sketch on a post." },
@@ -1751,7 +1752,7 @@ export const endpoints = {
   "usage": { method: "GET", path: "/api/v1/account/usage", auth: "owner", summary: "What your account stores, against its limits." },
   "account-delete": { method: "POST", path: "/api/v1/account/delete", auth: "owner", summary: "Delete your account and everything it keeps, after a fresh sign-in; the owner can't." },
   "account-export": { method: "GET", path: "/api/v1/account/export", auth: "owner", summary: "Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings." },
-  "account-import": { method: "POST", path: "/api/v1/account/import", auth: "owner", summary: "Add an export (.zip, sent as the body) to your account. Machines and devices pair again." },
+  "account-import": { method: "POST", path: "/api/v1/account/import", auth: "owner", summary: "Add an export (.zip, sent as the body) to your account. CLIs, phones and browsers connect again." },
   "accounts": { method: "GET", path: "/api/v1/accounts", auth: "owner", summary: "Every account with its role and usage; never its content." },
   "account-role": { method: "POST", path: "/api/v1/accounts/{id}/role", auth: "owner", summary: "Make an account an admin or a member." },
   "account-suspend": { method: "POST", path: "/api/v1/accounts/{id}/suspend", auth: "owner", summary: "Disable an account (its sign-ins, devices, machines and keys end at once; its content stays) or enable it again." },
@@ -1782,10 +1783,10 @@ export const endpoints = {
   "share-host-set": { method: "POST", path: "/api/v1/share-hosts/{id}", auth: "owner", summary: "Rename a share host, change its key, or switch agents' publishing and your server's publishing." },
   "share-host-remove": { method: "DELETE", path: "/api/v1/share-hosts/{id}", auth: "owner", summary: "Forget a share host. The copies on it stay until you remove them there." },
   "artifact-copies": { method: "GET", path: "/api/v1/artifacts/{id}/copies", auth: "owner", summary: "The copies of one artifact you sent: public links and people." },
-  "copy-publish": { method: "POST", path: "/api/v1/artifacts/{id}/copies", auth: "owner", summary: "Publish a frozen copy of the chosen version (default latest) to a share host; Keep in sync needs the latest version." },
-  "copy-send": { method: "POST", path: "/api/v1/artifacts/{id}/send", auth: "owner", summary: "Send a frozen copy of the chosen version (default latest) to a person; Keep in sync needs the latest. Someone without an account gets an invite." },
+  "copy-publish": { method: "POST", path: "/api/v1/artifacts/{id}/copies", auth: "owner", summary: "Publish a frozen copy of the chosen version (default latest) to a share host; Keep up to date needs the latest version." },
+  "copy-send": { method: "POST", path: "/api/v1/artifacts/{id}/send", auth: "owner", summary: "Send a frozen copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite." },
   "copy-update": { method: "POST", path: "/api/v1/copies/{id}/update", auth: "owner", summary: "Update a copy to the original's latest version." },
-  "copy-sync": { method: "POST", path: "/api/v1/copies/{id}/sync", auth: "owner", summary: "Turn Keep in sync on or off for one copy; turning it on updates a behind copy to the latest first." },
+  "copy-sync": { method: "POST", path: "/api/v1/copies/{id}/sync", auth: "owner", summary: "Turn Keep up to date on or off for one copy; turning it on updates a behind copy to the latest first." },
   "copy-remove": { method: "DELETE", path: "/api/v1/copies/{id}", auth: "owner", summary: "Remove a public copy from its host, or take a copy back from a person. They may have seen it already." },
   "host-keys": { method: "GET", path: "/api/v1/host-keys", auth: "owner", summary: "Keys other servers use to publish copies to your account here." },
   "host-key-add": { method: "POST", path: "/api/v1/host-keys", auth: "owner", summary: "Make a host key for another server; it is shown once." },

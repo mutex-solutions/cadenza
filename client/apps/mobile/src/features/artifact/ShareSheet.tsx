@@ -1,7 +1,7 @@
 /**
  * Share: where should the link live? One card per place, each named with its address: the private link on this
  * source, a public link on each connected source (the link itself once it exists), and the sources you could
- * connect. Then Send to a person.
+ * connect. It starts on the place used last on this phone. Then Send to a person.
  */
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
@@ -9,6 +9,7 @@ import { shareRows, webUrl, type ShareRow, type ShareSource } from "@cadenza/app
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
+import { useShareDest } from "../../native/shareDest";
 import { MONO, useTheme } from "../../theme";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
@@ -34,6 +35,7 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
   const { sources, toast } = useShell();
   const [data, setData] = useState<Loaded>();
   const [error, setError] = useState("");
+  const [lastUsed, remember] = useShareDest(sourceId);
   const id = props.id;
 
   const load = useCallback(() => {
@@ -65,25 +67,36 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
     hostedOff: data?.hostedOff,
   };
   // Until the answers arrive only the private link shows: it needs none of them.
-  const rows = data ? shareRows(here, data.hosts, data.copies) : shareRows(here, [], []).slice(0, 1);
+  const rows = data ? shareRows(here, data.hosts, data.copies, lastUsed) : shareRows(here, [], []).slice(0, 1);
   const card = (r: ShareRow) => {
     switch (r.kind) {
       case "private":
         return (
-          <ShareDest key="private" icon="lock" title={r.title} address={r.address} line={r.line}>
+          <ShareDest key="private" icon="lock" title={r.title} address={r.address} line={r.line} last={r.last}>
             <ShareLink
               link={webUrl({ kind: "artifact", origin: new URL(serverUrl).origin, id })}
               label={r.title}
+              onCopied={() => remember(r.dest)}
               testID="share-copy-private"
             />
           </ShareDest>
         );
       case "create":
-        return <CreateLink key={`create ${r.hostId}`} id={id} row={r} onDone={load} />;
+        return (
+          <CreateLink
+            key={`create ${r.hostId}`}
+            id={id}
+            row={r}
+            onDone={() => {
+              remember(r.dest);
+              load();
+            }}
+          />
+        );
       case "link":
         return (
-          <ShareDest key={r.copy.id} icon="globe" title={r.title} address={r.address} testID={`share-link-${r.copy.id}`}>
-            {r.copy.link ? <ShareLink link={r.copy.link} label={r.title} /> : null}
+          <ShareDest key={r.copy.id} icon="globe" title={r.title} address={r.address} last={r.last} testID={`share-link-${r.copy.id}`}>
+            {r.copy.link ? <ShareLink link={r.copy.link} label={r.title} onCopied={() => remember(r.dest)} /> : null}
             <Text style={[styles.line, { color: colors.text2 }]}>{r.line}</Text>
             <Text style={[styles.line, { color: colors.muted }]}>{r.status}</Text>
             <CopyActions copy={r.copy} words={r} onChanged={load} />
