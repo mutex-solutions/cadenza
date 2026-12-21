@@ -117,9 +117,9 @@ func (q *Queries) CountDrafts(ctx context.Context, ownerID string) (int64, error
 
 const createDraft = `-- name: CreateDraft :exec
 
-INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at)
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8)
+  $7, $8, $9, $10)
 `
 
 type CreateDraftParams struct {
@@ -131,6 +131,8 @@ type CreateDraftParams struct {
 	Files      string
 	CreatedAt  int64
 	UpdatedAt  int64
+	ClientID   string
+	ClientName string
 }
 
 // The owner's uploads and canvases: drafts, and what deleting an artifact
@@ -145,6 +147,8 @@ func (q *Queries) CreateDraft(ctx context.Context, arg CreateDraftParams) error 
 		arg.Files,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.ClientID,
+		arg.ClientName,
 	)
 	return err
 }
@@ -205,7 +209,7 @@ func (q *Queries) DeleteThread(ctx context.Context, arg DeleteThreadParams) (int
 }
 
 const getArtifactDraft = `-- name: GetArtifactDraft :one
-SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision FROM drafts WHERE owner_id = $1 AND artifact_id = $2 AND artifact_id <> ''
+SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id, client_name FROM drafts WHERE owner_id = $1 AND artifact_id = $2 AND artifact_id <> ''
 `
 
 type GetArtifactDraftParams struct {
@@ -226,12 +230,14 @@ func (q *Queries) GetArtifactDraft(ctx context.Context, arg GetArtifactDraftPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Revision,
+		&i.ClientID,
+		&i.ClientName,
 	)
 	return i, err
 }
 
 const getDraft = `-- name: GetDraft :one
-SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision FROM drafts WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id, client_name FROM drafts WHERE owner_id = $1 AND id = $2
 `
 
 type GetDraftParams struct {
@@ -252,12 +258,14 @@ func (q *Queries) GetDraft(ctx context.Context, arg GetDraftParams) (Draft, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Revision,
+		&i.ClientID,
+		&i.ClientName,
 	)
 	return i, err
 }
 
 const listDrafts = `-- name: ListDrafts :many
-SELECT id, artifact_id, title, created_at, updated_at FROM drafts WHERE owner_id = $1
+SELECT id, artifact_id, title, created_at, updated_at, client_id, client_name FROM drafts WHERE owner_id = $1
 ORDER BY updated_at DESC, id DESC
 `
 
@@ -267,6 +275,8 @@ type ListDraftsRow struct {
 	Title      string
 	CreatedAt  int64
 	UpdatedAt  int64
+	ClientID   string
+	ClientName string
 }
 
 // What the library lists of each draft: never the body or files. Every
@@ -286,6 +296,8 @@ func (q *Queries) ListDrafts(ctx context.Context, ownerID string) ([]ListDraftsR
 			&i.Title,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ClientID,
+			&i.ClientName,
 		); err != nil {
 			return nil, err
 		}

@@ -44,14 +44,14 @@ const homeItems = [
   libItem("a1", { updated_at: 8 * HOUR }),
   libItem("a2", { session_id: "s2", agent: "codex", repo: "infra", updated_at: 9 * HOUR }),
   libItem("a3", { updated_at: 7 * HOUR }),
-  libItem("b1", { machine_id: "m2", groups: { machine: "m:m2", author: "agents" } }),
-  libItem("sh1", { author: "person", groups: { machine: "shared", author: "shared" }, session_id: undefined }),
+  libItem("b1", { machine_id: "m2", groups: { client: "m:m2", author: "agents" } }),
+  libItem("sh1", { author: "person", groups: { client: "shared", author: "shared" }, session_id: undefined }),
 ];
 
 describe("libraryRows with one source", () => {
   it.each<[GroupBy, string[]]>([
     [
-      "machine",
+      "client",
       [
         "## Yours — canvases and uploads you added",
         "y1 +agent",
@@ -84,14 +84,56 @@ describe("libraryRows with one source", () => {
       needs_you: 0,
       starred: 0,
       authors: [],
-      machines: [
+      clients: [
         { key: "m:m9", name: "old-box", total: 1, matching: 1, needs_you: 0 },
         { key: "m:m1", total: 1, matching: 1, needs_you: 0 },
       ],
     };
-    const items = [libItem("a1"), libItem("z1", { machine_id: "m9", session_id: "s9", groups: { machine: "m:m9", author: "agents" } })];
-    const rows = show(libraryRows([lib("home", items, { counts })], "machine", { now: NOW }));
+    const items = [libItem("a1"), libItem("z1", { machine_id: "m9", session_id: "s9", groups: { client: "m:m9", author: "agents" } })];
+    const rows = show(libraryRows([lib("home", items, { counts })], "client", { now: NOW }));
     expect(rows.filter((r) => r.startsWith("##"))).toEqual(["## old-box — offline · 1 session", "## vm0 — online · 1 session"]);
+  });
+});
+
+describe("libraryRows with phones and browsers", () => {
+  const pixel = yourItem("p1", { client_id: "d_1", client_name: "Pixel 9", groups: { client: "c:Pixel 9", author: "yours" } });
+  const chrome = yourItem("c1", {
+    client_id: "d_2",
+    client_name: "Chrome on macOS",
+    groups: { client: "c:Chrome on macOS", author: "yours" },
+  });
+
+  it("lists each by name between Yours and the CLIs, in the server's order", () => {
+    const group = (key: string, name?: string) => ({ key, ...(name ? { name } : {}), total: 1, matching: 1, needs_you: 0 });
+    const counts = {
+      total: 4,
+      matching: 4,
+      needs_you: 0,
+      starred: 0,
+      authors: [],
+      clients: [group("yours"), group("c:Chrome on macOS", "Chrome on macOS"), group("c:Pixel 9", "Pixel 9"), group("m:m1", "vm0")],
+    };
+    const rows = show(libraryRows([lib("home", [pixel, libItem("a1"), yourItem("y1"), chrome], { counts })], "client", { now: NOW }));
+    expect(rows).toEqual([
+      "## Yours — canvases and uploads you added",
+      "y1 +agent",
+      "## Chrome on macOS — what you added there",
+      "c1 +agent",
+      "## Pixel 9 — what you added there",
+      "p1 +agent",
+      "## vm0 — online · 1 session",
+      "> Claude Code shop-web 9h",
+      "a1",
+    ]);
+  });
+
+  it("names a client from its rows when the counts don't, and keeps them with Yours by author", () => {
+    expect(show(libraryRows([lib("home", [pixel])], "client", { now: NOW }))).toEqual(["## Pixel 9 — what you added there", "p1 +agent"]);
+    expect(show(libraryRows([lib("home", [pixel, yourItem("y1")])], "author", { now: NOW }))).toEqual([
+      "## Yours",
+      "p1 +agent",
+      "y1 +agent",
+    ]);
   });
 });
 
@@ -100,7 +142,7 @@ describe("libraryRows with several sources", () => {
     source: { id: "mutex", name: "Mutex", host: "cadenza.mutex.solutions", mode: "Hosted" },
   });
   it("shows Starred first with source names, then a band per source", () => {
-    const rows = show(libraryRows([lib("home", [yourItem("y1", { starred: true }), libItem("a1")]), mutex], "machine", { now: NOW }));
+    const rows = show(libraryRows([lib("home", [yourItem("y1", { starred: true }), libItem("a1")]), mutex], "client", { now: NOW }));
     expect(rows).toEqual([
       "★ Starred",
       "y1 +agent +source",
@@ -120,7 +162,7 @@ describe("libraryRows with several sources", () => {
     expect(rows).toEqual(["# Home — home.example · Local", "a1 +agent", "# Mutex — cadenza.mutex.solutions · Signed out [out]"]);
   });
   it("keeps keys unique", () => {
-    const rows = libraryRows([lib("home", homeItems), lib("mutex", homeItems)], "machine", { now: NOW });
+    const rows = libraryRows([lib("home", homeItems), lib("mutex", homeItems)], "client", { now: NOW });
     expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
   });
 });
@@ -143,7 +185,7 @@ describe("bandDetail", () => {
   });
   it("names a session's repo by its short name and the session by its short id", () => {
     const item = libItem("a1", { repo: "https://github.com/acme/shop-web.git", session_id: "ses_3f2a9b" });
-    const s = libraryRows([lib("home", [item])], "machine", { now: NOW }).find((r) => r.kind === "session");
+    const s = libraryRows([lib("home", [item])], "client", { now: NOW }).find((r) => r.kind === "session");
     expect(s).toMatchObject({ repo: "shop-web", short: "3f2a", agentId: "claude-code", agent: "Claude Code" });
   });
 });

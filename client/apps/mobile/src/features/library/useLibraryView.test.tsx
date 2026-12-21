@@ -22,7 +22,7 @@ describe("useLibraryView search", () => {
 
   it("keeps what was typed while the filter catches up with an older search", async () => {
     const setFilter = jest.fn<(f: LibraryFilter) => void>();
-    const view = await renderHook((p: { q: string }) => useLibraryView(stateWith(p.q), "machine", setFilter), {
+    const view = await renderHook((p: { q: string }) => useLibraryView(stateWith(p.q), "client", setFilter), {
       initialProps: { q: "" },
     });
     await act(() => view.result.current.setQuery("Che"));
@@ -38,7 +38,7 @@ describe("useLibraryView search", () => {
 
   it("follows a search changed from outside the box, as Clear does", async () => {
     const setFilter = jest.fn<(f: LibraryFilter) => void>();
-    const view = await renderHook((p: { q: string }) => useLibraryView(stateWith(p.q), "machine", setFilter), {
+    const view = await renderHook((p: { q: string }) => useLibraryView(stateWith(p.q), "client", setFilter), {
       initialProps: { q: "" },
     });
     await act(() => view.result.current.setQuery("queue"));

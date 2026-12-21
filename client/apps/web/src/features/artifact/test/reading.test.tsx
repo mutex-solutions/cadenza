@@ -32,7 +32,7 @@ describe("reading an artifact", () => {
     const { services } = openArtifact(threadView("t1"), {
       "GET /api/v1/library": () => ({
         body: {
-          items: [{ ...threadView("t1").thread, author: "agent", unread: true, groups: { machine: "m:m1", author: "agents" } }],
+          items: [{ ...threadView("t1").thread, author: "agent", unread: true, groups: { client: "m:m1", author: "agents" } }],
           as_of: 1,
         },
       }),

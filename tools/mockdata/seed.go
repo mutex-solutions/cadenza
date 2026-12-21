@@ -16,13 +16,16 @@ import (
 
 // seeder loads one world into one running server.
 type seeder struct {
-	world  *World
-	base   string // the server's URL
-	owner  *api
-	work   string  // machines' homes and configs
-	mail   mailbox // nil: members can't sign up
-	log    io.Writer
-	result Result
+	world *World
+	base  string // the server's URL
+	owner *api
+	// The owner signed in from other phones and browsers, by name.
+	clients  map[string]*api
+	password string
+	work     string  // machines' homes and configs
+	mail     mailbox // nil: members can't sign up
+	log      io.Writer
+	result   Result
 
 	machines   map[string]*machine // by world key
 	machineIDs map[string]string   // world key -> server id
@@ -55,7 +58,7 @@ type seedOptions struct {
 func seed(ctx context.Context, w *World, o seedOptions) (*Result, error) {
 	s := &seeder{world: w, base: strings.TrimRight(o.Server, "/"), work: o.Work, mail: o.Mail, log: o.Log,
 		machines: map[string]*machine{}, machineIDs: map[string]string{}, sessions: map[string]Session{},
-		posts: map[string]string{}, hosts: map[string]string{}, members: map[string]*api{}}
+		posts: map[string]string{}, hosts: map[string]string{}, members: map[string]*api{}, clients: map[string]*api{}}
 	if s.log == nil {
 		s.log = io.Discard
 	}
@@ -120,8 +123,26 @@ func (s *seeder) signIn(ctx context.Context, password string) error {
 	if out.Token == "" {
 		return fmt.Errorf("no session token (the owner has a passkey: seed a server without one)")
 	}
-	s.owner = newAPI(s.base, out.Token)
+	s.owner, s.password = newAPI(s.base, out.Token), password
 	return nil
+}
+
+// ownerOn is the owner signed in from the phone or browser with that name,
+// so what it uploads is listed under it. No name is the seed's own browser.
+func (s *seeder) ownerOn(ctx context.Context, client string) (*api, error) {
+	if client == "" {
+		return s.owner, nil
+	}
+	if a := s.clients[client]; a != nil {
+		return a, nil
+	}
+	var out spec.LoginOutput
+	in := spec.LoginInput{Password: s.password, DeviceName: client}
+	if err := newAPI(s.base, "").do(ctx, request{"POST", "/auth/login", in}, &out); err != nil {
+		return nil, fmt.Errorf("sign in on %s: %w", client, err)
+	}
+	s.clients[client] = newAPI(s.base, out.Token)
+	return s.clients[client], nil
 }
 
 func randomPassword() string {

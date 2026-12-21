@@ -4,7 +4,7 @@ import { Link } from "../../app/router.tsx";
 import type { Say } from "./Notice.tsx";
 
 const DECISIONS: Record<string, string> = {
-  allow: "Allowed for agents on that machine",
+  allow: "Allowed for agents on that CLI",
   "allow-session": "Allowed for that session only",
   deny: "Not allowed. The agent is told",
 };

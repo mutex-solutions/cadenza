@@ -48,7 +48,7 @@ export class LibraryStore {
     this.client = o.client;
     this.pageSize = o.pageSize ?? 50;
     this.debounceMs = o.debounceMs ?? 150;
-    this.state = { filters: NO_FILTERS, groupBy: o.groupBy ?? "machine", items: [], ready: false, loading: false, loadingMore: false };
+    this.state = { filters: NO_FILTERS, groupBy: o.groupBy ?? "client", items: [], ready: false, loading: false, loadingMore: false };
   }
 
   getState = (): LibraryState => this.state;

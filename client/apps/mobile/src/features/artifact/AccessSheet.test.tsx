@@ -89,7 +89,7 @@ describe("AccessSheet", () => {
     });
     const shell = fakeShell();
     await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, { client, shell });
-    expect(await screen.findByText("Any session on that machine")).toBeTruthy();
+    expect(await screen.findByText("Any session on that CLI")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Remove Agents on laptop" }));
     await waitFor(() => expect(client.call).toHaveBeenCalledWith("grant-remove", { params: { id: "g1" } }));
     await fireEvent.press(screen.getByTestId("give-access"));

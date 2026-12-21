@@ -13,7 +13,7 @@ import { req as reqStyle } from "./requestCard";
 type Decision = "allow" | "allow-session" | "deny" | "deny-mute-session" | "deny-mute-machine";
 
 const DONE: Record<Decision, string> = {
-  allow: "Allowed on the machine",
+  allow: "Allowed on the CLI",
   "allow-session": "Allowed for this session",
   deny: "Not allowed",
   "deny-mute-session": "Not allowed, session muted",

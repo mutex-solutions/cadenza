@@ -98,7 +98,7 @@ members, not `default` (Public sign-in). Omit the variable for the usual fast te
 
 | World | Mode | What it shows |
 |---|---|---|
-| `default` | Public | The design mock (`design/app-web.html`): vm0 and macbook, sessions s1–s5, artifacts a1–a9 with the mock's titles and content, six more templates (r1, b1, c1, d1, p1, fd1), a files post (f1), an archived one (old1), uploads u2–u7 of every kind, canvases u1 (three versions and a draft) and u8, open and answered questions, reviews waiting, approved and sent back, access requests, a share host with copies, agents' publish requests, three members (an admin, a member, a suspended one), invites, shares received, a legal report and a blocked sender's report, devices and a notification log |
+| `default` | Public | The design mock (`design/app-web.html`): vm0 and macbook, sessions s1–s5, artifacts a1–a9 with the mock's titles and content, six more templates (r1, b1, c1, d1, p1, fd1), a files post (f1), an archived one (old1), uploads u2–u7 of every kind, canvases u1 (three versions and a draft) and u8, added from a phone and two browsers, open and answered questions, reviews waiting, approved and sent back, access requests, a share host with copies, agents' publish requests, three members (an admin, a member, a suspended one), invites, shares received, a legal report and a blocked sender's report, devices and a notification log |
 | `dense` | Local | 342 agent artifacts on five machines and ten sessions (one revoked): every template in every state (working, done, approved, archived), open questions (`q-open-*`, `opt-*`), answered ones by choice and by text, reviews open, approved and sent back, a five-round thread, files posts with every file kind, long titles, Vietnamese, Arabic, Hebrew, Japanese, Chinese, emoji and zero-width spaces, ten uploads, five canvases (eight versions, a long body, RTL, a draft, eight images), seven access requests, grants, mutes, phones waiting to connect |
 | `empty` | Local | The owner and nothing else |
 
@@ -133,7 +133,7 @@ their server ids.
 
 | Screen | World | Items |
 |---|---|---|
-| Library: list, groups by machine and author | default, dense | all artifacts; dense for long lists, scrolling, paging |
+| Library: list, groups by client and author | default, dense | all artifacts; dense for long lists, scrolling, paging |
 | Library: Needs you | default | a1 (question, waiting), a3 (options), a2, a9 (reviews waiting), access requests, publish requests, share request from Alex |
 | Library: Starred | default | a3, u8; dense: `starred-*`, `up-img`, `cv-rules` |
 | Library: Archived | default, dense | old1; dense: `*-archived-*`, `up-doc` |

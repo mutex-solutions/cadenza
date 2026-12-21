@@ -128,7 +128,7 @@ export function libItem(id: string, extra: Partial<LibraryItem> = {}): LibraryIt
     machine_id: "m1",
     session_id: "s_c7d1",
     repo: "shop-web",
-    groups: { machine: "m:m1", author: "agents" },
+    groups: { client: "m:m1", author: "agents" },
     ...extra,
   };
 }
@@ -140,7 +140,7 @@ export function libPage(items: LibraryItem[], extra: Partial<LibraryCounts> = {}
     matching: items.length,
     needs_you: items.filter((i) => i.needs_you).length,
     starred: items.filter((i) => i.starred).length,
-    machines: [
+    clients: [
       { key: "yours", total: 0, matching: 0, needs_you: 0 },
       { key: "m:m1", name: "vm0", total: 0, matching: 0, needs_you: 0 },
       { key: "m:m2", name: "macbook", total: 0, matching: 0, needs_you: 0 },

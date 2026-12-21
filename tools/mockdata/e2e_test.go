@@ -92,6 +92,15 @@ func checkDefaultCounts(ctx context.Context, t *testing.T, owner *api, w *World)
 	if lib.Counts != nil && (lib.Counts.Starred != 2 || lib.Counts.NeedsYou == 0) {
 		t.Errorf("starred %d (want 2), needs you %d", lib.Counts.Starred, lib.Counts.NeedsYou)
 	}
+	groups := map[string]bool{}
+	for _, g := range lib.Counts.Clients {
+		groups[g.Name] = true
+	}
+	for _, name := range []string{"Firefox on Linux", "Chrome on macOS", "Pixel 9 (Cadenza app)", "vm0"} {
+		if !groups[name] {
+			t.Errorf("the library has no group for %s: %+v", name, lib.Counts.Clients)
+		}
+	}
 	checkRequestsAndShares(ctx, t, owner, w)
 	checkAccountsAndDevices(ctx, t, owner, w)
 }
@@ -151,9 +160,16 @@ func checkAccountsAndDevices(ctx context.Context, t *testing.T, owner *api, w *W
 	}
 	var signedIn spec.SigninDeviceList
 	must(t, owner.do(ctx, request{"GET", "/auth/devices", nil}, &signedIn))
+	names := map[string]bool{"Firefox on Linux": true}
+	for _, u := range w.Uploads {
+		names[u.Client] = true
+	}
+	for _, c := range w.Canvases {
+		names[c.Client] = true
+	}
 	for _, d := range signedIn.Devices {
-		if d.Name != "Firefox on Linux" {
-			t.Errorf("a sign-in is listed as %q, want the browser's name", d.Name)
+		if !names[d.Name] {
+			t.Errorf("a sign-in is listed as %q, want the browser's name or a world client", d.Name)
 		}
 	}
 	if len(signedIn.Devices) == 0 {

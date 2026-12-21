@@ -14,8 +14,7 @@ export function emptyMessage(libs: SourceLibrary[], filter: LibraryFilter, names
     const one = signedIn.length === 1 && signedIn[0] ? signedIn[0].source.name : "your sources";
     return { title: `Can't reach ${one}.`, body: "Check your connection. The library updates as soon as it's back.", tone: "offline" };
   }
-  if (filter.q.trim())
-    return { title: `Nothing matches “${filter.q.trim()}”.`, body: "Search looks at titles, agents, machines and repos." };
+  if (filter.q.trim()) return { title: `Nothing matches “${filter.q.trim()}”.`, body: "Search looks at titles, agents, CLIs and repos." };
   if (isFiltering(filter)) return { title: `${sourceEmptyText(filter, names)}.`, body: "Remove a filter above, or clear them all." };
   return { title: "Nothing here yet.", body: "Agents add artifacts with cadenza post." };
 }

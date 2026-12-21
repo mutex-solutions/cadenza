@@ -2,9 +2,9 @@
 -- removes with it.
 
 -- name: CreateDraft :exec
-INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at)
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title), sqlc.arg(body), sqlc.arg(files),
-  sqlc.arg(created_at), sqlc.arg(updated_at));
+  sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(client_id), sqlc.arg(client_name));
 
 -- name: GetDraft :one
 SELECT * FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -27,7 +27,7 @@ DELETE FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 -- name: ListDrafts :many
 -- What the library lists of each draft: never the body or files. Every
 -- draft: spec.MaxDrafts bounds them.
-SELECT id, artifact_id, title, created_at, updated_at FROM drafts WHERE owner_id = sqlc.arg(owner_id)
+SELECT id, artifact_id, title, created_at, updated_at, client_id, client_name FROM drafts WHERE owner_id = sqlc.arg(owner_id)
 ORDER BY updated_at DESC, id DESC;
 
 -- name: CountDrafts :one

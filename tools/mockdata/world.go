@@ -148,6 +148,7 @@ type Upload struct {
 	Key         string   `json:"key"`
 	Title       string   `json:"title,omitempty"`
 	Files       []string `json:"files"`
+	Client      string   `json:"client,omitempty"` // the phone or browser it came from; empty: the seed's own browser
 	Readers     *Readers `json:"readers,omitempty"`
 	Star        bool     `json:"star,omitempty"`
 	Archived    bool     `json:"archived,omitempty"`
@@ -161,6 +162,7 @@ type Canvas struct {
 	Versions []string `json:"versions"` // Markdown bodies, oldest first
 	Files    []string `json:"files,omitempty"`
 	Draft    string   `json:"draft,omitempty"` // unpublished changes on top of the last version
+	Client   string   `json:"client,omitempty"`
 	Readers  *Readers `json:"readers,omitempty"`
 	Star     bool     `json:"star,omitempty"`
 }

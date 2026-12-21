@@ -35,7 +35,7 @@ function servers(opts: { down?: Set<string>; needs?: Record<string, number> } = 
         if (auth !== `Bearer ${host}-access-${n}` && !auth?.startsWith(`Bearer ${host}-`)) {
           return json({ error: { kind: "unauthorized", message: "Sign in" } }, 401);
         }
-        return json({ items: [], counts: { total: 3, needs_you: opts.needs?.[host] ?? 0, starred: 0, machines: [] } });
+        return json({ items: [], counts: { total: 3, needs_you: opts.needs?.[host] ?? 0, starred: 0, clients: [], authors: [] } });
       case "/api/v1/version":
         if (host === "web") return new Response("<html>a website</html>", { status: 200 });
         return json({ api: 1, mode: "public", web_sources: false });
@@ -195,7 +195,7 @@ describe("SourceRegistry: a search goes only to the sources shown", () => {
     await signIn(r, opened, "b.example");
     r.start();
     r.setOnly("a.example");
-    r.follow({ ...NO_FILTERS, q: "secret" }, "machine");
+    r.follow({ ...NO_FILTERS, q: "secret" }, "client");
     const searched = (origin: string) => net.sent.some((c) => c.url.startsWith(`${origin}/api/v1/library`) && c.url.includes("secret"));
     await vi.waitFor(() => expect(searched(A)).toBe(true));
     expect(searched(B)).toBe(false);
@@ -357,7 +357,7 @@ describe("SourceRegistry", () => {
   });
 
   it("reads a status from a library", () => {
-    const base = { filters: NO_FILTERS, groupBy: "machine" as const, items: [], ready: true, loading: false, loadingMore: false };
+    const base = { filters: NO_FILTERS, groupBy: "client" as const, items: [], ready: true, loading: false, loadingMore: false };
     expect(statusOf(false, base)).toBe("signed-out");
     expect(statusOf(true, base)).toBe("ok");
     expect(statusOf(true, { ...base, ready: false })).toBe("loading");

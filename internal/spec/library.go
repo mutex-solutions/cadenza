@@ -61,10 +61,14 @@ type LibraryItem struct {
 	ThreadSummary
 	MachineID string `json:"machine_id,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
-	Repo      string `json:"repo,omitempty"`
-	Author    string `json:"author"`
-	Starred   bool   `json:"starred,omitempty"`
-	NeedsYou  bool   `json:"needs_you,omitempty"`
+	// ClientID and ClientName are the phone or browser you added one of your
+	// own artifacts from, as Settings lists it; empty when it isn't known.
+	ClientID   string `json:"client_id,omitempty"`
+	ClientName string `json:"client_name,omitempty"`
+	Repo       string `json:"repo,omitempty"`
+	Author     string `json:"author"`
+	Starred    bool   `json:"starred,omitempty"`
+	NeedsYou   bool   `json:"needs_you,omitempty"`
 	// SharedURL opens an accepted copy shared with you.
 	SharedURL string `json:"shared_url,omitempty"`
 	// Groups are this item's group keys for each Group by choice.
@@ -128,12 +132,14 @@ type LibraryRowPublished struct {
 	At    int64  `json:"at"`
 }
 
-// LibraryGroups are an item's group keys. Machine is "yours", "shared" or
-// "m:<machine id>"; Author is "yours", "agents" or "shared". Group by None
-// needs no key.
+// LibraryGroups are an item's group keys. Client is the client it came
+// from: "m:<machine id>" for a CLI's agent work, "c:<client name>" for what
+// you added from a phone or browser, "yours" when that isn't known, or
+// "shared". Author is "yours", "agents" or "shared". Group by None needs no
+// key.
 type LibraryGroups struct {
-	Machine string `json:"machine"`
-	Author  string `json:"author"`
+	Client string `json:"client"`
+	Author string `json:"author"`
 }
 
 // LibraryCounts make the filter line and the result line true for the
@@ -146,9 +152,10 @@ type LibraryCounts struct {
 	// NeedsYou and Starred count the whole library, for the chips.
 	NeedsYou int `json:"needs_you"`
 	Starred  int `json:"starred"`
-	// Machines are the Group by Machine groups in their fixed order:
-	// yours, each machine in the order it was paired, shared with you.
-	Machines []LibraryGroupCount `json:"machines"`
+	// Clients are the Group by Client groups in their fixed order: yours,
+	// your phones and browsers by name, each machine in the order it was
+	// paired, shared with you.
+	Clients []LibraryGroupCount `json:"clients"`
 	// Authors are the Group by Author groups: yours, agents, shared.
 	Authors []LibraryGroupCount `json:"authors"`
 }
@@ -157,7 +164,7 @@ type LibraryCounts struct {
 // all are left out.
 type LibraryGroupCount struct {
 	Key  string `json:"key"`
-	Name string `json:"name,omitempty"` // the machine's name
+	Name string `json:"name,omitempty"` // the client's name
 	// Total is the group's artifacts; Matching those the filter keeps;
 	// NeedsYou those of Matching that need you.
 	Total    int `json:"total"`
@@ -172,6 +179,9 @@ const (
 	GroupShared = "shared"
 	// GroupMachinePrefix starts a machine's group key, before its id.
 	GroupMachinePrefix = "m:"
+	// GroupClientPrefix starts a phone's or browser's group key, before its
+	// name: signing in again keeps the name, so its work stays in one group.
+	GroupClientPrefix = "c:"
 )
 
 // EventStarChanged is a star added or removed; its thread is the artifact.

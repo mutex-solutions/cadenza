@@ -4,7 +4,7 @@ import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { groupByPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 
-/** Group by ▾: Machine, Author or None, kept on this device. */
+/** Group by ▾: Client, Author or None, kept on this device. */
 export function GroupByMenu({ groupBy, compact }: { groupBy: GroupBy; compact: boolean }) {
   const { library } = useServices();
   const name = GROUP_OPTIONS.find((g) => g.id === groupBy)?.label ?? "";
@@ -16,7 +16,7 @@ export function GroupByMenu({ groupBy, compact }: { groupBy: GroupBy; compact: b
     <Menu
       label={`${S.library.groupBy}: ${name}`}
       title={S.library.groupBy}
-      buttonClass={`grp-btn${groupBy !== "machine" ? " on" : ""}`}
+      buttonClass={`grp-btn${groupBy !== "client" ? " on" : ""}`}
       button={
         <>
           <Icon name="lines" />
