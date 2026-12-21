@@ -125,6 +125,10 @@ button.set-cell {
   font-size: 0.9375rem;
   letter-spacing: 0.04em;
 }
+.set-tx .set-req-warn {
+  color: var(--ink);
+  font-weight: 600;
+}
 .set-type-code {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
