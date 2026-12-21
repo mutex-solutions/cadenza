@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { byClientKind, deviceSubtitle } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -7,6 +7,7 @@ import { useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
+import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
@@ -18,7 +19,8 @@ export function SignedInDevices() {
   const { colors } = useTheme();
   const { client } = useApp();
   const fetchDevices = useCallback(async () => (await client.call("signin-devices")).devices, [client]);
-  const { data: devices, ownError, busy, error, act } = useSectionData<SigninDevice[]>("signin-devices", fetchDevices);
+  const { data: devices, ownError, busy, error, setError, act } = useSectionData<SigninDevice[]>("signin-devices", fetchDevices);
+  const [confirm, setConfirm] = useState(false);
 
   if (!devices) return ownError ? <Note tone="error">{ownError}</Note> : null;
   const row = (d: SigninDevice) => (
@@ -55,11 +57,36 @@ export function SignedInDevices() {
             tone="danger"
             title="Sign out everywhere else"
             disabled={busy}
-            onPress={() => void act(() => client.call("signin-devices-end-others"), "Signed out everywhere else")}
+            onPress={() => {
+              setError("");
+              setConfirm(true);
+            }}
           />
         </CellGroup>
       ) : null}
-      {error ? <Note tone="error">{error}</Note> : null}
+      <ConfirmSheet
+        visible={confirm}
+        title="Sign out everywhere else?"
+        message="Only this phone will stay signed in."
+        danger
+        confirmLabel="Sign out"
+        cancelLabel="Cancel"
+        busy={busy}
+        error={error}
+        onCancel={() => {
+          if (!busy) {
+            setConfirm(false);
+            setError("");
+          }
+        }}
+        onConfirm={() =>
+          void act(async () => {
+            await client.call("signin-devices-end-others");
+            setConfirm(false);
+          }, "Signed out everywhere else")
+        }
+      />
+      {!confirm && error ? <Note tone="error">{error}</Note> : null}
     </View>
   );
 }
