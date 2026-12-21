@@ -22,7 +22,7 @@ const (
 // rowExtras turns the store's facts into what the row shows. Access is
 // said only for your own artifacts; a copy shared with you has none.
 func rowExtras(r PageRow, f RowFacts) RowExtras {
-	x := RowExtras{Template: f.Template, Public: f.Public, WantsRead: f.WantsRead, WantsPublish: f.WantsPublish}
+	x := RowExtras{Template: f.Template, Public: f.Public, WantsRead: f.WantsRead, WantsPublish: f.WantsPublish, WantsOK: f.WantsOK}
 	if f.Template != "" {
 		only := r.Posts > 0 && r.Posts == r.QuestionPosts
 		x.QuestionOnly = &only
@@ -33,6 +33,11 @@ func rowExtras(r PageRow, f RowFacts) RowExtras {
 	case librarydomain.KindCanvas:
 		v := r.Posts
 		x.CanvasVersion = &v
+	default:
+		// A post of plain files ("cadenza post shot.png") is named by them, like an upload.
+		if f.Template == "" {
+			x.Files = rowFiles(f.Files)
+		}
 	}
 	if f.PublishedBy != "" {
 		x.PublishedBy = &RowPublished{Agent: f.PublishedBy, At: kernel.Millis(f.PublishedAt)}
@@ -103,9 +108,13 @@ func granteeName(g Grantee) string {
 	return accessdomain.AgentLabel(g.Agent)
 }
 
-// thumbable is the first file of an image upload, which the row shows small.
+// thumbable is the first file of an upload or of a post of plain files when
+// it is an image, which the row shows small.
 func thumbable(r PageRow, f RowFacts) (media.FileRef, bool) {
-	if r.Kind != librarydomain.KindUpload || len(f.Files) == 0 || media.KindOf(f.Files[0].Type) != media.KindImage {
+	if r.Kind == librarydomain.KindCanvas || (r.Kind != librarydomain.KindUpload && f.Template != "") {
+		return media.FileRef{}, false
+	}
+	if len(f.Files) == 0 || media.KindOf(f.Files[0].Type) != media.KindImage {
 		return media.FileRef{}, false
 	}
 	return f.Files[0], true

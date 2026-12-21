@@ -157,6 +157,10 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []medi
 		if err := ref.Validate(); err != nil {
 			return UploadResponse{}, err
 		}
+		// Refused before any upload link is signed, so the file's bytes never reach storage.
+		if err := media.RefuseSecretFile(ref.Name); err != nil {
+			return UploadResponse{}, err
+		}
 		if seen[ref.SHA256] {
 			continue
 		}

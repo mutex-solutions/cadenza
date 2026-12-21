@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // Files that hold secrets by their nature are never stored:
@@ -53,6 +55,17 @@ func SecretFileName(name string) bool {
 		}
 	}
 	return false
+}
+
+// RefuseSecretFile is the error for a file whose name says it holds secrets,
+// or nil. Uploads and artifacts both answer with it, so a refused file is
+// never stored first.
+func RefuseSecretFile(name string) error {
+	if !SecretFileName(name) {
+		return nil
+	}
+	return kernel.Invalid("%s looks like a secrets file; Cadenza does not store it", name).
+		WithFix("leave it out, or upload a copy with the secrets removed")
 }
 
 func sshKey(n string) bool {

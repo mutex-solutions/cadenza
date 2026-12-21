@@ -729,6 +729,7 @@ export interface LibraryRowExtras {
   thumb_url?: string;
   wants_read?: string;
   wants_publish?: string;
+  wants_ok?: boolean;
 }
 
 export interface LibraryRowFiles {

@@ -62,6 +62,25 @@ func TestLibraryRowExtras(t *testing.T) {
 	checkCanvasRow(t, cv)
 }
 
+// A post of plain files is named by them and shows its first image, and a
+// post that asks for review says so until it is answered.
+func TestLibraryRowsOfFilePostsAndReviews(t *testing.T) {
+	f := newRowsFixture(t)
+	shot := f.Upload("after.png", media.TypePNG, []byte("png"))
+	file := shot
+	show, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "After", RetryID: "r2", Review: true,
+		Attachments: []library.AttachmentInput{{File: &file}}})
+	must(t, err)
+	items := f.items(t)
+	got := items[show.ThreadID]
+	if got.Files == nil || got.Files.Count != 1 || got.Files.Ext != "png" || got.ThumbURL == "" || !got.WantsOK {
+		t.Fatalf("file post: %+v / %+v", got.RowExtras, got.Files)
+	}
+	if tmpl := items[f.postID]; tmpl.Files != nil || tmpl.ThumbURL != "" || tmpl.WantsOK {
+		t.Fatalf("template post: %+v", tmpl.RowExtras)
+	}
+}
+
 func checkCanvasRow(t *testing.T, cv library.Item) {
 	t.Helper()
 	if cv.CanvasVersion == nil || *cv.CanvasVersion != 1 || cv.Access.Grants != 1 || cv.Access.FirstGrant != "Claude Code" {

@@ -80,7 +80,7 @@ type LibraryRowExtras struct {
 	QuestionOnly *bool `json:"question_only,omitempty"`
 	// Template is the template of the latest post, e.g. ui-change.
 	Template string `json:"template,omitempty"`
-	// Files sums up an upload's files.
+	// Files sums up an upload's files, or the files an agent posted as they are.
 	Files *LibraryRowFiles `json:"files,omitempty"`
 	// CanvasVersion is a canvas's published version; 0 while unpublished.
 	CanvasVersion *int `json:"canvas_version,omitempty"`
@@ -90,12 +90,14 @@ type LibraryRowExtras struct {
 	Public bool `json:"public,omitempty"`
 	// PublishedBy is the agent that sent a live copy, and when.
 	PublishedBy *LibraryRowPublished `json:"published_by,omitempty"`
-	// ThumbURL is a signed link to an image upload's first image.
+	// ThumbURL is a signed link to the first image of an upload or of a post of plain files.
 	ThumbURL string `json:"thumb_url,omitempty"`
 	// WantsRead and WantsPublish are the agents (agent ids) with an open
 	// request to read it or to publish it.
 	WantsRead    string `json:"wants_read,omitempty"`
 	WantsPublish string `json:"wants_publish,omitempty"`
+	// WantsOK is set while a review of it waits for your verdict.
+	WantsOK bool `json:"wants_ok,omitempty"`
 }
 
 // LibraryRowFiles sums up an upload: how many files, the first one's
