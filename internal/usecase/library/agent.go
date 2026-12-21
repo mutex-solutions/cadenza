@@ -60,6 +60,11 @@ type postPlan struct {
 	target   target
 }
 
+// onlyAsks says whether the post is only a question (questionPost).
+func (pl postPlan) onlyAsks() bool {
+	return questionPost(pl.post.Attachments, pl.question != nil && !pl.question.Review)
+}
+
 // postIn stores the post inside the transaction: its thread, the post, and
 // the question a template asks.
 func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl postPlan) (ShowOutput, error) {
@@ -76,7 +81,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 		return ShowOutput{}, err
 	}
 	post.ThreadID = t.ID
-	post.Question = questionPost(post.Attachments, pl.question != nil && !pl.question.Review)
+	post.Question = pl.onlyAsks()
 	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
 		return ShowOutput{}, err
 	}
