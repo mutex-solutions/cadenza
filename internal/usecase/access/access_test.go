@@ -25,6 +25,17 @@ func TestPasswordHashing(t *testing.T) {
 	if HashPassword("correct horse battery") == h {
 		t.Fatal("hashes must be salted")
 	}
+	// A server hashes with the full memory; only a test binary hashes with little.
+	if hashMemory(false) != 64*1024 || hashMemory(true) >= hashMemory(false) {
+		t.Fatalf("hash memory: server %d KiB, tests %d KiB", hashMemory(false), hashMemory(true))
+	}
+	if !strings.HasPrefix(h, "argon2id$v=19$m=64,t=3,p=1$") {
+		t.Errorf("a test binary hashed with %q", h)
+	}
+	full := hashPassword("correct horse battery", hashMemory(false))
+	if !strings.HasPrefix(full, "argon2id$v=19$m=65536,t=3,p=1$") || !VerifyPassword("correct horse battery", full) {
+		t.Errorf("a full hash %q does not verify", full)
+	}
 	for _, bad := range []string{"", "argon2id$v=19$x$y$z", "bcrypt$...", "argon2id$v=19$m=1,t=1,p=1$!!$!!", "argon2id$v=19$m=1,t=1,p=1$c2FsdA$"} {
 		if VerifyPassword("x", bad) {
 			t.Errorf("VerifyPassword accepted malformed hash %q", bad)

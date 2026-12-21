@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"strings"
+	"testing"
 
 	"golang.org/x/crypto/argon2"
 
@@ -44,14 +45,31 @@ func CheckPasswordRules(pw string) error {
 	return nil
 }
 
+// testMemory is the memory a test binary hashes with, in KiB. Nearly every
+// test signs an owner in, and under the race detector one full hash takes
+// seconds where argon2 has no assembly (arm64).
+const testMemory = 64
+
+// hashMemory returns the memory one new hash uses, in KiB.
+func hashMemory(underTest bool) uint32 {
+	if underTest {
+		return testMemory
+	}
+	return argonMemory
+}
+
 // HashPassword returns an encoded argon2id hash.
 func HashPassword(pw string) string {
+	return hashPassword(pw, hashMemory(testing.Testing()))
+}
+
+func hashPassword(pw string, memory uint32) string {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
 		panic("access: crypto/rand failed: " + err.Error())
 	}
-	key := argon2.IDKey([]byte(pw), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
-	return fmt.Sprintf("argon2id$v=19$m=%d,t=%d,p=%d$%s$%s", argonMemory, argonTime, argonThreads,
+	key := argon2.IDKey([]byte(pw), salt, argonTime, memory, argonThreads, argonKeyLen)
+	return fmt.Sprintf("argon2id$v=19$m=%d,t=%d,p=%d$%s$%s", memory, argonTime, argonThreads,
 		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key))
 }
 
