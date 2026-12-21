@@ -79,7 +79,7 @@ export function accessLabel(it: RowItem): string {
   const extra = a.grants ? ` + ${a.grants} more` : "";
   if (a.mode === "all") return "All my agents";
   if (a.mode === "level") return `The level${extra}`;
-  if (a.mode === "machine") return `Agents on ${a.machine ?? "a machine"}${extra}`;
+  if (a.mode === "machine") return `Agents on ${a.machine ?? "a CLI"}${extra}`;
   if (a.mode === "creator") return `Only the agent that made it${extra}`;
   if (!a.grants || !a.first_grant) return "Only you";
   const first = a.first_grant.charAt(0).toUpperCase() + a.first_grant.slice(1);

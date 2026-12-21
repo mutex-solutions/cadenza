@@ -4,7 +4,7 @@ import { CellGroup } from "../../ui/CellGroup";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 
-/** Group by: Computer, Author or None. */
+/** Group by: Client, Author or None. */
 export function GroupSheet(props: { visible: boolean; value: GroupBy; onPick: (g: GroupBy) => void; onClose: () => void }) {
   return (
     <Sheet visible={props.visible} title={S.library.groupBy} onClose={props.onClose}>

@@ -61,7 +61,10 @@ guideCase("lib-groupby", "Group by and From agents", ["library"], async ({ app, 
   await page.reload();
   await expect(app.groupBy).toHaveAccessibleName(/None/);
   await app.groupBy.click();
-  await app.menu.getByRole("menuitemradio", { name: "Computer" }).click();
+  await app.menu.getByRole("menuitemradio", { name: "Client" }).click();
+  // Your uploads sit under the browser they came from, agents' work under their CLI.
+  await expect(app.heading("Chrome on macOS")).toBeVisible();
+  await expect(app.heading("vm0")).toBeVisible();
 });
 
 guideCase("lib-order", "Groups stay in place", ["library"], async ({ app, page }) => {

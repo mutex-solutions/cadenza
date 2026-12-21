@@ -46,12 +46,16 @@ func canvasBody(body string, files []string) string {
 // ownArtifacts makes the owner's uploads and canvases.
 func (s *seeder) ownArtifacts(ctx context.Context) error {
 	for _, u := range s.world.Uploads {
-		refs, err := s.owner.upload(ctx, u.Files)
+		owner, err := s.ownerOn(ctx, u.Client)
+		if err != nil {
+			return err
+		}
+		refs, err := owner.upload(ctx, u.Files)
 		if err != nil {
 			return fmt.Errorf("upload %s: %w", u.Key, err)
 		}
 		var out spec.PublishOutput
-		if err := s.owner.do(ctx, request{"POST", "/artifacts/uploads", uploadInput(u, refs, s.machineIDs)}, &out); err != nil {
+		if err := owner.do(ctx, request{"POST", "/artifacts/uploads", uploadInput(u, refs, s.machineIDs)}, &out); err != nil {
 			return fmt.Errorf("upload %s: %w", u.Key, err)
 		}
 		s.result.Artifacts[u.Key] = out.ArtifactID
@@ -68,7 +72,11 @@ func (s *seeder) ownArtifacts(ctx context.Context) error {
 }
 
 func (s *seeder) canvas(ctx context.Context, c Canvas) error {
-	refs, err := s.owner.upload(ctx, c.Files)
+	owner, err := s.ownerOn(ctx, c.Client)
+	if err != nil {
+		return err
+	}
+	refs, err := owner.upload(ctx, c.Files)
 	if err != nil {
 		return err
 	}
@@ -76,7 +84,7 @@ func (s *seeder) canvas(ctx context.Context, c Canvas) error {
 	for _, body := range c.Versions {
 		var d spec.DraftOutput
 		in := spec.DraftInput{ArtifactID: id, Title: c.Title, Body: canvasBody(body, c.Files), Files: refs}
-		if err := s.owner.do(ctx, request{"POST", "/drafts", in}, &d); err != nil {
+		if err := owner.do(ctx, request{"POST", "/drafts", in}, &d); err != nil {
 			return err
 		}
 		var pub spec.PublishOutput
@@ -93,7 +101,7 @@ func (s *seeder) canvas(ctx context.Context, c Canvas) error {
 	}
 	if c.Draft != "" {
 		in := spec.DraftInput{ArtifactID: id, Title: c.Title, Body: canvasBody(c.Draft, c.Files), Files: refs}
-		if err := s.owner.do(ctx, request{"POST", "/drafts", in}, nil); err != nil {
+		if err := owner.do(ctx, request{"POST", "/drafts", in}, nil); err != nil {
 			return err
 		}
 	}

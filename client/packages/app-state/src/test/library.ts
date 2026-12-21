@@ -16,7 +16,7 @@ export function libItem(id: string, extra: Partial<LibraryItem> = {}): LibraryIt
     session_id: "s1",
     repo: "shop-web",
     author: "agent",
-    groups: { machine: "m:m1", author: "agents" },
+    groups: { client: "m:m1", author: "agents" },
     ...extra,
   };
 }
@@ -28,7 +28,7 @@ export function yourItem(id: string, extra: Partial<LibraryItem> = {}): LibraryI
     session_id: undefined,
     repo: undefined,
     author: "you",
-    groups: { machine: "yours", author: "yours" },
+    groups: { client: "yours", author: "yours" },
     ...extra,
   });
 }

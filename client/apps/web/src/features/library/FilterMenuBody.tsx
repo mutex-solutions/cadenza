@@ -7,7 +7,7 @@ import { useServices } from "../../app/services.tsx";
 export default function FilterMenuBody({ state }: { state: LibraryState }) {
   const { library } = useServices();
   const f = state.filters;
-  const machines = (state.counts?.machines ?? []).filter((m) => m.key.startsWith("m:"));
+  const machines = (state.counts?.clients ?? []).filter((m) => m.key.startsWith("m:"));
   const set = library.setFilters.bind(library);
   return (
     <>

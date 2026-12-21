@@ -19,7 +19,7 @@ export interface Names {
 }
 
 export function machineName(names: Names, id: string | undefined): string {
-  if (!id) return "one machine";
+  if (!id) return "one CLI";
   return names.machines.find((m) => m.id === id)?.name ?? id;
 }
 

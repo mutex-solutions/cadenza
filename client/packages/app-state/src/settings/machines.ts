@@ -71,7 +71,7 @@ export function muteFor(scope: "machine" | "session", id: string, mutes: readonl
 
 /** The line under "Mute requests from …". */
 export function muteLine(muted: boolean): string {
-  return muted ? "Its agents can't ask you for anything." : "Its agents can ask (5 open per session, 20 per machine).";
+  return muted ? "Its agents can't ask you for anything." : "Its agents can ask (5 open per session, 20 per CLI).";
 }
 
 /** The one-line CLI installers, for the computer where agents work. */

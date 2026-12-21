@@ -8,7 +8,7 @@ import { useShape } from "../../ui/shape";
 
 type Heading = Exclude<LibraryRow, { kind: "item" }>;
 
-/** The headings between groups (★ Starred, sources, machines, sessions); # and dots are hidden from screen readers. */
+/** The headings between groups (★ Starred, sources, clients, sessions); # and dots are hidden from screen readers. */
 export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) => void }) {
   const { colors } = useTheme();
   const shape = useShape();

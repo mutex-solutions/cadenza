@@ -65,12 +65,12 @@ guideCase("v6-roles", "Roles and reports (Public mode)", ["settings", "publicMod
   await expect(app.toast(/./)).toBeVisible();
 });
 
-guideCase("v6-mute", "Mute a machine", ["settings"], async ({ app, page }) => {
+guideCase("v6-mute", "Mute a CLI", ["settings"], async ({ app, page }) => {
   await app.settings("clients");
   await page.getByRole("region", { name: "CLIs" }).getByRole("button", { name: /^vm0/ }).click();
   const dialog = app.dialog("vm0");
   const mute = dialog.getByRole("switch", { name: "Mute requests from vm0" });
-  await expect(dialog).toContainText(/5 (open )?per session, 20 per machine/);
+  await expect(dialog).toContainText(/5 (open )?per session, 20 per CLI/);
   await mute.click();
   await expect(mute).toBeChecked();
   await mute.click();

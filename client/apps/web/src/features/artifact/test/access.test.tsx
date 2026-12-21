@@ -99,7 +99,7 @@ describe("the ⋯ menu and Who can read this", () => {
     ).toBe("true");
     fireEvent.click(within(dialog).getByRole("radio", { name: /Only you/ }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/access")[0]?.body).toEqual({ rule: "owner", hidden: false }));
-    fireEvent.click(within(dialog).getByRole("radio", { name: /Agents on one machine/ }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Agents on one CLI/ }));
     await waitFor(() =>
       expect(f.of("POST", "/api/v1/artifacts/t1/access")[1]?.body).toEqual({ rule: "machine", machine_id: "m_1", hidden: false }),
     );

@@ -22,7 +22,7 @@ export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
   const local = id === "home";
   const out = status === "signed-out";
   const library = local ? homeLibrary : sources.scope(id)?.library;
-  const machines = library?.getState().counts?.machines.filter((m) => m.key.startsWith("m:"));
+  const machines = library?.getState().counts?.clients.filter((m) => m.key.startsWith("m:"));
   if (confirm)
     return (
       <Confirm
@@ -36,7 +36,7 @@ export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
           onClose();
         }}
       >
-        This signs you out of {host} here. Nothing on the server changes. Machines paired there keep working.
+        This signs you out of {host} here. Nothing on the server changes. CLIs paired there keep working.
       </Confirm>
     );
   return (
