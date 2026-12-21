@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { StyleSheet, View } from "react-native";
 import { byClientKind, deviceSubtitle } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { SigninDevice } from "@cadenza/app-transport/api";
 import { useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -23,7 +24,7 @@ export function SignedInDevices() {
   const row = (d: SigninDevice) => (
     <Cell
       key={d.id}
-      title={d.name || "A device"}
+      title={d.current ? S.settings.thisPhone : d.name || "A device"}
       sub={deviceSubtitle(d)}
       right={
         d.current ? (
@@ -40,7 +41,8 @@ export function SignedInDevices() {
       }
     />
   );
-  const groups = byClientKind(devices);
+  // The app's password sign-in is recorded as a browser; the current sign-in here is always this phone.
+  const groups = byClientKind(devices.map((d) => (d.current ? { ...d, kind: "app" } : d)));
   return (
     <View>
       <SectionLabel sub>Phones</SectionLabel>

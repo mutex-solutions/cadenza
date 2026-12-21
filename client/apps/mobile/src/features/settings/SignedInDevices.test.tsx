@@ -25,7 +25,7 @@ describe("SignedInDevices", () => {
   it("groups phones and browsers and signs out another one, not this one", async () => {
     const { call, toast } = await show({ "signin-devices": { devices: [phone, other] }, "signin-device-end": undefined });
     const phones = await screen.findByTestId("clients-phones");
-    expect(within(phones).getByText("Pixel")).toBeTruthy();
+    expect(within(phones).getByText("This phone")).toBeTruthy();
     expect(within(phones).getByText("this one")).toBeTruthy();
     expect(within(screen.getByTestId("clients-browsers")).getByText("Firefox")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Sign out Pixel" })).toBeNull();
@@ -38,6 +38,12 @@ describe("SignedInDevices", () => {
     const { call } = await show({ "signin-devices": { devices: [phone, other] }, "signin-devices-end-others": undefined });
     await fireEvent.press(await screen.findByRole("button", { name: "Sign out everywhere else" }));
     expect(call).toHaveBeenCalledWith("signin-devices-end-others");
+  });
+
+  it("lists this phone under Phones even when its sign-in was recorded as a browser", async () => {
+    await show({ "signin-devices": { devices: [{ ...phone, kind: "browser", name: "Browser" }, other] } });
+    expect(within(await screen.findByTestId("clients-phones")).getByText("This phone")).toBeTruthy();
+    expect(within(screen.getByTestId("clients-browsers")).queryByText("Browser")).toBeNull();
   });
 
   it("says when a group is empty and offers no sign-out when only this phone is signed in", async () => {
