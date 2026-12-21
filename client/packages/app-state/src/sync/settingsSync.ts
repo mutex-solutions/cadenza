@@ -28,11 +28,14 @@ export type SyncedDoc = Record<string, SyncedValue>;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Records now for every key whose value differs from before. */
+/**
+ * Records now for every key whose value differs from before. A change is always stamped later than
+ * the value it replaces, so it wins even within the same millisecond or after a device whose clock runs ahead.
+ */
 export function stampChanges(before: Values, after: Values, stamps: Stamps, now: number): Stamps {
   const out = { ...stamps };
   for (const k of Object.keys(after)) {
-    if (!same(before[k], after[k])) out[k] = now;
+    if (!same(before[k], after[k])) out[k] = Math.max(now, (stamps[k] ?? 0) + 1);
   }
   return out;
 }
@@ -85,7 +88,7 @@ export function differsFrom(local: Values, remote: SyncedDoc): boolean {
 export function joinStamps(mode: JoinMode, local: Values, remote: SyncedDoc, stamps: Stamps, now: number): Stamps {
   const out = { ...stamps };
   for (const k of Object.keys(local)) {
-    if (mode === "mine") out[k] = now;
+    if (mode === "mine") out[k] = Math.max(now, (stamps[k] ?? 0) + 1);
     else if (k in remote) out[k] = 0;
   }
   return out;
