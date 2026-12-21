@@ -1,7 +1,8 @@
 #!/bin/sh
 # cadenza-server installer: downloads the server for your OS and architecture,
 # writes its settings and, if you want, runs it as a user service (systemd on
-# Linux, launchd on macOS).
+# Linux, launchd on macOS). Run it again to update: it replaces the binary (and
+# the cadenza CLI next to it), keeps your settings and restarts the service.
 #
 #   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh -s -- --yes
@@ -48,7 +49,7 @@ main() {
   s3_access="${CADENZA_S3_ACCESS_KEY:-}" s3_secret="${CADENZA_S3_SECRET_KEY:-}"
   public_url="${CADENZA_PUBLIC_URL:-}" data_dir="${CADENZA_DATA_DIR:-}"
   service="" cli_mode="" yes=0 uninstall=0 purge=0 configured=0
-  version="" port="" dir="" cli_paired=0
+  version="" port="" dir="" cli_paired=0 upgrading=0
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -85,7 +86,14 @@ main() {
     return 0
   fi
 
+  refuse_homebrew "$BINARY"
+  [ -e "$install_dir/$BINARY" ] && [ -f "$env_file" ] && [ "$configured" = 0 ] && upgrading=1
+  [ "$upgrading" = 1 ] && info "Updating cadenza-server. The new version updates the database when it starts; back it up first if you have not: cadenza-server backup <file> (https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)"
   install_binary "$BINARY"
+  # The CLI next to the server comes from the same release, so it is updated with it.
+  if [ "$upgrading" = 1 ] && [ -e "$install_dir/cadenza" ]; then
+    install_binary cadenza
+  fi
 
   if [ -f "$env_file" ] && [ "$configured" = 0 ]; then
     info "Keeping your settings in $env_file (pass --db or --storage to write new ones)."
@@ -94,6 +102,9 @@ main() {
     write_env
   fi
 
+  if [ -z "$service" ] && [ "$upgrading" = 1 ] && has_service; then
+    service=1
+  fi
   if [ -z "$service" ]; then
     if [ "$yes" = 1 ]; then service=1; else
       ans=$(ask "Run cadenza-server as a service now and at login? [Y/n]" "y")
@@ -102,7 +113,8 @@ main() {
   fi
   if [ "$service" = 1 ]; then
     install_service
-    [ -n "$port" ] && pair_cli
+    # An update keeps the CLI's pairing; --cli pairs it again.
+    if [ -n "$port" ] && { [ "$upgrading" = 0 ] || [ "$cli_mode" = 1 ]; }; then pair_cli; fi
   else
     printf '\n  Start it with:\n    set -a; . "%s"; set +a; %s\n' "$env_file" "$install_dir/$BINARY"
     print_address 0 || true
@@ -171,9 +183,14 @@ detect_platform() {
   esac
 }
 
+# pick_install_dir prefers the folder of a cadenza-server already on the PATH,
+# so a rerun updates it in place.
 pick_install_dir() {
+  found=$(command -v "$BINARY" 2>/dev/null || true)
   if [ -n "${CADENZA_INSTALL_DIR:-}" ]; then
     printf '%s' "$CADENZA_INSTALL_DIR"
+  elif [ -n "$found" ] && [ -w "$(dirname "$found")" ]; then
+    dirname "$found"
   elif [ -w /usr/local/bin ] 2>/dev/null; then
     printf '/usr/local/bin'
   else
@@ -189,10 +206,34 @@ default_data_dir() {
   fi
 }
 
+# installed_version prints the version the program at $1 reports, from the
+# plain text ("cadenza-server 0.2.11") or JSON ({"cadenza":"0.2.11"}) of any
+# release, or nothing.
+installed_version() {
+  [ -x "$1" ] || return 0
+  CADENZA_NO_GUIDE_REFRESH=1 "$1" version 2>/dev/null \
+    | sed -n 's/^[^0-9]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*[-0-9A-Za-z.]*\).*/\1/p' | head -1
+}
+
+# refuse_homebrew stops when Homebrew installed $1: brew updates it.
+refuse_homebrew() {
+  found=$(command -v "$1" 2>/dev/null || true)
+  [ -n "$found" ] || return 0
+  case "$found $(readlink "$found" 2>/dev/null || true)" in
+    */Cellar/*|*/homebrew/*|*/linuxbrew/*)
+      if [ "$1" = cadenza-server ]; then
+        err "$1 was installed with Homebrew; update it with: brew upgrade $1 && brew services restart $1"
+      fi
+      err "$1 was installed with Homebrew; update it with: brew upgrade $1" ;;
+  esac
+}
+
 # install_binary installs the release's $1 (cadenza-server or cadenza); both
-# come from the same release, so the CLI speaks the server's API.
+# come from the same release, so the CLI speaks the server's API. Over an
+# existing install it says which version it replaced.
 install_binary() {
   bin=$1
+  old=$(installed_version "$install_dir/$bin")
   [ -n "$version" ] || version="${CADENZA_VERSION:-}"
   if [ -z "$version" ]; then
     info "Finding the latest release…"
@@ -218,7 +259,14 @@ install_binary() {
   install -m 0755 "$tmp/$bin" "$install_dir/$bin" 2>/dev/null \
     || { mv "$tmp/$bin" "$install_dir/$bin" && chmod 0755 "$install_dir/$bin"; }
   rm -rf "$tmp"
-  info "Installed $install_dir/$bin"
+  new="v${version#v}"
+  if [ -n "$old" ] && [ "v${old#v}" = "$new" ]; then
+    info "$bin $new was already installed; reinstalled $install_dir/$bin"
+  elif [ -n "$old" ]; then
+    info "Updated $bin v${old#v} → $new"
+  else
+    info "Installed $install_dir/$bin"
+  fi
   case ":$PATH:" in
     *":$install_dir:"*) ;;
     *) info "($install_dir is not on your PATH; the service uses the full path.)" ;;
@@ -327,6 +375,11 @@ write_env() {
   umask "$old_umask"
   mv "$env_file.tmp" "$env_file"
   info "Wrote $env_file ($db database, files on $storage)."
+}
+
+# has_service reports whether this script set up the user service before.
+has_service() {
+  if [ "$os" = darwin ]; then [ -f "$(launchd_plist)" ]; else [ -f "$(systemd_unit)" ]; fi
 }
 
 systemd_unit() { printf '%s/systemd/user/cadenza-server.service' "${XDG_CONFIG_HOME:-$HOME/.config}"; }

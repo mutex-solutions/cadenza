@@ -20,8 +20,8 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
-	"github.com/mutex-solutions/cadenza/internal/cli/selfupdate"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/selfupdate"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 )
@@ -237,5 +237,23 @@ func TestNewerCLIIsTold(t *testing.T) {
 	}
 	if note := versionNote("0.2.1", spec.Version{Server: "0.2.4", MinCLIVersion: "0.1.0"}); note != "" {
 		t.Fatalf("a patch apart is no news: %q", note)
+	}
+}
+
+// The probe reads the new binary's version in either format a release
+// prints: JSON, or plain text from an older release or a terminal.
+func TestRunVersionReadsJSONAndPlainText(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a shell script as the fake binary")
+	}
+	for out, want := range map[string]string{`{"cadenza":"0.3.0"}`: "0.3.0", "cadenza 0.2.11": "0.2.11"} {
+		exe := filepath.Join(t.TempDir(), "cadenza")
+		script := "#!/bin/sh\n[ \"$1\" = version ] && [ \"$" + noGuideRefreshEnv + "\" = 1 ] && echo '" + out + "'\n"
+		if err := os.WriteFile(exe, []byte(script), 0o700); err != nil { //nolint:gosec // a fake program
+			t.Fatal(err)
+		}
+		if got, err := runVersion(context.Background(), exe); err != nil || got != want {
+			t.Errorf("%s: %q %v", out, got, err)
+		}
 	}
 }

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -12,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/cli/selfupdate"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/selfupdate"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -50,8 +49,8 @@ func defaultSelf() Self {
 	}
 }
 
-// runVersion runs `<path> version`, which every release prints as
-// {"cadenza": "<version>"}.
+// runVersion runs `<path> version`, which releases print as
+// {"cadenza": "<version>"} or, for a person, as "cadenza <version>".
 func runVersion(ctx context.Context, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
@@ -61,11 +60,7 @@ func runVersion(ctx context.Context, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var v map[string]string
-	if err := json.Unmarshal(out, &v); err != nil {
-		return "", err
-	}
-	return v["cadenza"], nil
+	return selfupdate.ParseVersion(out)
 }
 
 func cmdUpgrade(ctx context.Context, a *App, args []string) error {
@@ -77,7 +72,7 @@ func cmdUpgrade(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return kernel.Internal(err, "find the running cadenza")
 	}
-	if m, ok := selfupdate.ManagedBy(exe); ok {
+	if m, ok := selfupdate.ManagedBy(exe, "cadenza"); ok {
 		return kernel.Conflict("cadenza was installed by %s, so %s upgrades it", m.Name, m.Name).WithFix("%s", m.Command)
 	}
 	want := strings.TrimPrefix(f.str("version"), "v")
@@ -111,7 +106,7 @@ func cmdUpgrade(ctx context.Context, a *App, args []string) error {
 // fetchRelease fetches release want's archive for this machine and returns the
 // program inside it, once the archive matches the release's checksums.
 func (a *App) fetchRelease(ctx context.Context, want string) ([]byte, error) {
-	name := selfupdate.AssetName(a.Self.GOOS, a.Self.GOARCH)
+	name := selfupdate.AssetName("cadenza", a.Self.GOOS, a.Self.GOARCH)
 	sums, err := a.Self.Releases.Download(ctx, want, "checksums.txt")
 	if errors.Is(err, selfupdate.ErrNotFound) {
 		return nil, kernel.NotFound("there is no release %s", want).WithFix("pick a version from %s", a.Self.Releases.BaseURL)
@@ -130,7 +125,7 @@ func (a *App) fetchRelease(ctx context.Context, want string) ([]byte, error) {
 		return nil, kernel.Conflict("the download does not match the release's checksums.txt (%v); nothing was changed", err).
 			WithFix("try again later; if it keeps failing, report it at https://github.com/mutex-solutions/cadenza/issues")
 	}
-	binary, err := selfupdate.Extract(archive, a.Self.GOOS)
+	binary, err := selfupdate.Extract(archive, "cadenza", a.Self.GOOS)
 	if err != nil {
 		return nil, kernel.Internal(err, "unpack cadenza %s", want)
 	}

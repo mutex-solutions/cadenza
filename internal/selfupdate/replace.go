@@ -20,26 +20,30 @@ type Manager struct {
 	Command string // how to upgrade through it: "brew upgrade cadenza"
 }
 
-// managers are recognised by where they keep the binary (after symlinks).
+// managers are recognised by where they keep the binary (after symlinks);
+// %s in a command is the program.
 var managers = []struct {
-	marker string
-	m      Manager
+	marker, name, command string
 }{
-	{"/Cellar/", Manager{"Homebrew", "brew upgrade cadenza"}},
-	{"/homebrew/", Manager{"Homebrew", "brew upgrade cadenza"}},
-	{"/linuxbrew/", Manager{"Homebrew", "brew upgrade cadenza"}},
-	{"/nix/store/", Manager{"Nix", "update it the way you installed it (nix profile upgrade, or your configuration)"}},
-	{"/scoop/apps/", Manager{"Scoop", "scoop update cadenza"}},
+	{"/Cellar/", "Homebrew", "brew upgrade %s"},
+	{"/homebrew/", "Homebrew", "brew upgrade %s"},
+	{"/linuxbrew/", "Homebrew", "brew upgrade %s"},
+	{"/nix/store/", "Nix", "update it the way you installed it (nix profile upgrade, or your configuration)"},
+	{"/scoop/apps/", "Scoop", "scoop update %s"},
 }
 
 // ManagedBy returns the package manager that installed exe, if any. Such a
 // binary must be upgraded through its manager, which would otherwise undo
 // the change or lose track of it.
-func ManagedBy(exe string) (Manager, bool) {
+func ManagedBy(exe, program string) (Manager, bool) {
 	p := filepath.ToSlash(exe)
 	for _, k := range managers {
 		if strings.Contains(p, k.marker) {
-			return k.m, true
+			cmd := k.command
+			if strings.Contains(cmd, "%s") {
+				cmd = fmt.Sprintf(cmd, program)
+			}
+			return Manager{k.name, cmd}, true
 		}
 	}
 	return Manager{}, false
@@ -53,7 +57,7 @@ const OldSuffix = ".old"
 // CheckWritable reports whether a new file can be created next to exe,
 // which the swap needs.
 func CheckWritable(exe string) error {
-	f, err := os.CreateTemp(filepath.Dir(exe), ".cadenza-upgrade-*")
+	f, err := os.CreateTemp(filepath.Dir(exe), "."+name(exe)+"-upgrade-*")
 	if err != nil {
 		return err
 	}
@@ -72,17 +76,17 @@ func Install(ctx context.Context, exe string, binary []byte, want string, probe 
 	if err != nil {
 		return err
 	}
-	if err := expect(ctx, probe, tmp, want); err != nil {
+	if err := expect(ctx, probe, tmp, want, name(exe)); err != nil {
 		return errors.Join(err, os.Remove(tmp))
 	}
 	old := exe + OldSuffix
 	if err := os.Rename(exe, old); err != nil {
-		return errors.Join(fmt.Errorf("move the old cadenza aside: %w", err), os.Remove(tmp))
+		return errors.Join(fmt.Errorf("move the old %s aside: %w", name(exe), err), os.Remove(tmp))
 	}
 	if err := os.Rename(tmp, exe); err != nil {
-		return errors.Join(fmt.Errorf("put the new cadenza in place: %w", err), os.Rename(old, exe), os.Remove(tmp))
+		return errors.Join(fmt.Errorf("put the new %s in place: %w", name(exe), err), os.Rename(old, exe), os.Remove(tmp))
 	}
-	if err := expect(ctx, probe, exe, want); err != nil {
+	if err := expect(ctx, probe, exe, want, name(exe)); err != nil {
 		return errors.Join(err, os.Rename(old, exe))
 	}
 	if runtime.GOOS == "windows" {
@@ -94,34 +98,39 @@ func Install(ctx context.Context, exe string, binary []byte, want string, probe 
 // writeTemp writes binary to a new executable file in exe's folder, so the
 // final rename stays on one file system and is atomic.
 func writeTemp(exe string, binary []byte) (string, error) {
-	f, err := os.CreateTemp(filepath.Dir(exe), ".cadenza-new-*")
+	f, err := os.CreateTemp(filepath.Dir(exe), "."+name(exe)+"-new-*")
 	if err != nil {
-		return "", fmt.Errorf("write the new cadenza: %w", err)
+		return "", fmt.Errorf("write the new %s: %w", name(exe), err)
 	}
-	name := f.Name()
+	tmp := f.Name()
 	_, werr := f.Write(binary)
-	if err := errors.Join(werr, f.Close(), os.Chmod(name, 0o755)); err != nil { //nolint:gosec // a program must be executable
-		return "", errors.Join(fmt.Errorf("write the new cadenza: %w", err), os.Remove(name))
+	if err := errors.Join(werr, f.Close(), os.Chmod(tmp, 0o755)); err != nil { //nolint:gosec // a program must be executable
+		return "", errors.Join(fmt.Errorf("write the new %s: %w", name(exe), err), os.Remove(tmp))
 	}
-	return name, nil
+	return tmp, nil
 }
 
-func expect(ctx context.Context, probe Probe, path, want string) error {
+func expect(ctx context.Context, probe Probe, path, want, program string) error {
 	got, err := probe(ctx, path)
 	if err != nil {
-		return fmt.Errorf("the new cadenza does not run on this machine: %w", err)
+		return fmt.Errorf("the new %s does not run on this machine: %w", program, err)
 	}
 	if strings.TrimPrefix(got, "v") != strings.TrimPrefix(want, "v") {
-		return fmt.Errorf("the new cadenza reports version %q, not %q", got, want)
+		return fmt.Errorf("the new %s reports version %q, not %q", program, got, want)
 	}
 	return nil
+}
+
+// name is the program exe is: "cadenza" or "cadenza-server".
+func name(exe string) string {
+	return strings.TrimSuffix(filepath.Base(exe), ".exe")
 }
 
 // removeOld removes the previous binary an earlier upgrade left behind.
 func removeOld(exe string) error {
 	if err := os.Remove(exe + OldSuffix); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("the previous cadenza left by an earlier upgrade, %s, is still in use or cannot be removed "+
-			"(is another cadenza running?); close it or delete that file, then upgrade again: %w", exe+OldSuffix, err)
+		return fmt.Errorf("the previous %s left by an earlier upgrade, %s, is still in use or cannot be removed "+
+			"(is another %s running?); close it or delete that file, then upgrade again: %w", name(exe), exe+OldSuffix, name(exe), err)
 	}
 	return nil
 }

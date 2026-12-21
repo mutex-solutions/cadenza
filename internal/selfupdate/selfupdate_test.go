@@ -69,12 +69,18 @@ func TestAssetNames(t *testing.T) {
 		{"windows", "amd64"}: "cadenza_windows_amd64.zip",
 	}
 	for in, want := range cases {
-		if got := AssetName(in[0], in[1]); got != want {
+		if got := AssetName("cadenza", in[0], in[1]); got != want {
 			t.Errorf("AssetName(%v) = %q, want %q", in, got, want)
 		}
 	}
-	if BinaryName("windows") != "cadenza.exe" || BinaryName("linux") != "cadenza" {
+	if BinaryName("cadenza", "windows") != "cadenza.exe" || BinaryName("cadenza", "linux") != "cadenza" {
 		t.Fatal("binary names")
+	}
+	if got := AssetName("cadenza-server", "linux", "arm64"); got != "cadenza-server_linux_arm64.tar.gz" {
+		t.Fatalf("server asset: %q", got)
+	}
+	if got := AssetName("cadenza-server", "darwin", "amd64"); got != "cadenza-server_darwin_universal.tar.gz" {
+		t.Fatalf("server macOS asset: %q", got)
 	}
 }
 
@@ -90,18 +96,22 @@ func TestVerifyAndExtract(t *testing.T) {
 	if err := Verify(archive, "cadenza_darwin_universal.tar.gz", sums); !errors.Is(err, ErrChecksum) {
 		t.Fatalf("an archive with no line must fail: %v", err)
 	}
-	got, err := Extract(archive, "linux")
+	got, err := Extract(archive, "cadenza", "linux")
 	if err != nil || string(got) != "new program" {
 		t.Fatalf("extract tar.gz: %q %v", got, err)
 	}
-	got, err = Extract(zipOf(t, map[string]string{"cadenza.exe": "windows program"}), "windows")
+	got, err = Extract(tarGz(t, map[string]string{"cadenza-server": "server", "cadenza": "cli"}), "cadenza-server", "darwin")
+	if err != nil || string(got) != "server" {
+		t.Fatalf("extract the server: %q %v", got, err)
+	}
+	got, err = Extract(zipOf(t, map[string]string{"cadenza.exe": "windows program"}), "cadenza", "windows")
 	if err != nil || string(got) != "windows program" {
 		t.Fatalf("extract zip: %q %v", got, err)
 	}
-	if _, err := Extract(tarGz(t, map[string]string{"README": "x"}), "linux"); err == nil {
+	if _, err := Extract(tarGz(t, map[string]string{"README": "x"}), "cadenza", "linux"); err == nil {
 		t.Fatal("an archive without the program must fail")
 	}
-	if _, err := Extract([]byte("not an archive"), "linux"); err == nil {
+	if _, err := Extract([]byte("not an archive"), "cadenza", "linux"); err == nil {
 		t.Fatal("garbage must fail")
 	}
 }
@@ -109,15 +119,18 @@ func TestVerifyAndExtract(t *testing.T) {
 func TestManagedBy(t *testing.T) {
 	for _, p := range []string{"/opt/homebrew/Cellar/cadenza/0.1.7/bin/cadenza", "/home/linuxbrew/.linuxbrew/bin/cadenza",
 		"/nix/store/abc-cadenza/bin/cadenza", `C:\Users\me\scoop\apps\cadenza\current\cadenza.exe`} {
-		if _, ok := ManagedBy(filepath.FromSlash(strings.ReplaceAll(p, `\`, "/"))); !ok {
+		if _, ok := ManagedBy(filepath.FromSlash(strings.ReplaceAll(p, `\`, "/")), "cadenza"); !ok {
 			t.Errorf("%s should be managed", p)
 		}
 	}
-	m, _ := ManagedBy("/usr/local/Cellar/cadenza/bin/cadenza")
+	m, _ := ManagedBy("/usr/local/Cellar/cadenza/bin/cadenza", "cadenza")
 	if m.Command != "brew upgrade cadenza" {
 		t.Fatalf("homebrew command: %q", m.Command)
 	}
-	if _, ok := ManagedBy("/home/me/.local/bin/cadenza"); ok {
+	if m, _ := ManagedBy("/opt/homebrew/Cellar/cadenza-server/0.2.11/bin/cadenza-server", "cadenza-server"); m.Command != "brew upgrade cadenza-server" {
+		t.Fatalf("homebrew server command: %q", m.Command)
+	}
+	if _, ok := ManagedBy("/home/me/.local/bin/cadenza", "cadenza"); ok {
 		t.Fatal("install.sh's folder is not a package manager")
 	}
 }
@@ -280,13 +293,13 @@ func TestDownloadRedirects(t *testing.T) {
 
 // A program larger than the cap is an error, not a cut-off binary.
 func TestExtractCapsTheProgram(t *testing.T) {
-	if _, err := extract(tarGz(t, map[string]string{"cadenza": "12345"}), "linux", 4); err == nil {
+	if _, err := extract(tarGz(t, map[string]string{"cadenza": "12345"}), "cadenza", "linux", 4); err == nil {
 		t.Fatal("tar.gz over the cap must fail")
 	}
-	if _, err := extract(zipOf(t, map[string]string{"cadenza.exe": "12345"}), "windows", 4); err == nil {
+	if _, err := extract(zipOf(t, map[string]string{"cadenza.exe": "12345"}), "cadenza", "windows", 4); err == nil {
 		t.Fatal("zip over the cap must fail")
 	}
-	if b, err := extract(tarGz(t, map[string]string{"cadenza": "1234"}), "linux", 4); err != nil || string(b) != "1234" {
+	if b, err := extract(tarGz(t, map[string]string{"cadenza": "1234"}), "cadenza", "linux", 4); err != nil || string(b) != "1234" {
 		t.Fatalf("at the cap: %q %v", b, err)
 	}
 }
@@ -304,5 +317,23 @@ func TestInstallExplainsALeftoverOldBinary(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(exe); string(b) != "cadenza 0.1.8" {
 		t.Fatal("the installed binary must stay")
+	}
+}
+
+// Every release's version output parses: JSON from the CLI, plain text from
+// older CLIs, from a person's terminal and from the server.
+func TestParseVersion(t *testing.T) {
+	for out, want := range map[string]string{
+		`{"cadenza":"0.2.11"}` + "\n": "0.2.11", `{"cadenza": "v0.3.0"}`: "0.3.0",
+		"cadenza 0.2.11\n": "0.2.11", "cadenza-server v0.3.0\n": "0.3.0", "cadenza-server dev": "dev",
+	} {
+		if got, err := ParseVersion([]byte(out)); err != nil || got != want {
+			t.Errorf("%q: %q %v", out, got, err)
+		}
+	}
+	for _, out := range []string{"", "  \n", `{"other":"1"}`} {
+		if _, err := ParseVersion([]byte(out)); err == nil {
+			t.Errorf("%q must fail", out)
+		}
 	}
 }

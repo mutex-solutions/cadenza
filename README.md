@@ -32,7 +32,12 @@ a password. `--no-cli` skips the CLI. To pair a CLI on the server's computer lat
 `cadenza login http://localhost:<port> --console-key <data folder>/console.key` (Local mode only).
 
 Also with Homebrew (`brew install mutex-solutions/tap/cadenza mutex-solutions/tap/cadenza-server`) or Docker
-([deploy/compose](deploy/compose/README.md)). No server to run? Use Cadenza Hosted at
+([deploy/compose](deploy/compose/README.md)).
+
+To update, run `cadenza upgrade` and `cadenza-server upgrade`, or run the installer again: it updates in place and
+says so ("Updated cadenza-server v0.2.11 → v0.3.0"). Homebrew installs update with `brew upgrade`; Docker with
+`docker compose pull && docker compose up -d`. Back up first: a new server version updates the database when it
+starts ([server commands](docs/reference/server-commands.md#update-the-server)). No server to run? Use Cadenza Hosted at
 <https://cadenza.mutex.solutions>. To build from source: `make install` (Go 1.26) and `docker build .`.
 
 ## Documentation
@@ -44,6 +49,7 @@ The user docs are at <https://mutex.solutions/docs/cadenza/>: the
 [agents](https://mutex.solutions/docs/cadenza/agents/) and
 [troubleshooting](https://mutex.solutions/docs/cadenza/troubleshooting/).
 The reference generated from this code is in [docs/reference/](docs/reference/): the [CLI](docs/reference/cli.md),
+[server commands](docs/reference/server-commands.md),
 [configuration](docs/reference/configuration.md), [HTTP API](docs/reference/api.md),
 [MCP tools](docs/reference/mcp-tools.md), [errors](docs/reference/errors.md) and [templates](docs/reference/templates.md),
 and the [agent guide](docs/cadenza.md).

@@ -103,7 +103,7 @@ HTTPS. The darwin build is additionally signed with a Developer ID Application c
 (see [docs/maintainers/macos-notarization-setup.md](docs/maintainers/macos-notarization-setup.md)); the checksum flow is unchanged.
 macOS installs older than the universal archive must reinstall once with `install.sh` (or `brew upgrade`) because
 their old self-updater looks for the removed per-architecture archive names. Tarball signatures (cosign or
-minisign) are not in place yet; when they are, `internal/cli/selfupdate` verifies them before the checksum, and
+minisign) are not in place yet; when they are, `internal/selfupdate` verifies them before the checksum, and
 this section says how. Don't rename the other archives or `checksums.txt`: older CLIs look for these names.
 
 ## Android app

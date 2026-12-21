@@ -13,26 +13,27 @@ import (
 	"path"
 )
 
-// AssetName is the release archive for an OS and architecture, as
+// AssetName is program's release archive for an OS and architecture, as
 // .goreleaser.yml names it: cadenza_linux_amd64.tar.gz,
-// cadenza_windows_arm64.zip, and one universal macOS archive for both
-// architectures: cadenza_darwin_universal.tar.gz.
-func AssetName(goos, goarch string) string {
+// cadenza_windows_arm64.zip, cadenza-server_linux_arm64.tar.gz, and one
+// universal macOS archive for both architectures:
+// cadenza_darwin_universal.tar.gz.
+func AssetName(program, goos, goarch string) string {
 	switch goos {
 	case "windows":
-		return "cadenza_windows_" + goarch + ".zip"
+		return program + "_windows_" + goarch + ".zip"
 	case "darwin":
-		return "cadenza_darwin_universal.tar.gz"
+		return program + "_darwin_universal.tar.gz"
 	}
-	return "cadenza_" + goos + "_" + goarch + ".tar.gz"
+	return program + "_" + goos + "_" + goarch + ".tar.gz"
 }
 
 // BinaryName is the program's file name inside the archive.
-func BinaryName(goos string) string {
+func BinaryName(program, goos string) string {
 	if goos == "windows" {
-		return "cadenza.exe"
+		return program + ".exe"
 	}
-	return "cadenza"
+	return program
 }
 
 // ErrChecksum means the download does not match checksums.txt.
@@ -51,14 +52,14 @@ func Verify(archive []byte, name string, sums map[string]string) error {
 	return nil
 }
 
-// Extract returns the cadenza program from a release archive.
-func Extract(archive []byte, goos string) ([]byte, error) {
-	return extract(archive, goos, maxDownload)
+// Extract returns program from a release archive.
+func Extract(archive []byte, program, goos string) ([]byte, error) {
+	return extract(archive, program, goos, maxDownload)
 }
 
 // extract is Extract with a cap on the program's size.
-func extract(archive []byte, goos string, limit int64) ([]byte, error) {
-	want := BinaryName(goos)
+func extract(archive []byte, program, goos string, limit int64) ([]byte, error) {
+	want := BinaryName(program, goos)
 	if goos == "windows" {
 		return fromZip(archive, want, limit)
 	}
