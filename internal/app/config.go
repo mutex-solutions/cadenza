@@ -119,6 +119,7 @@ type S3Config struct {
 	AccessKey      string
 	SecretKey      string
 	Checksum       string // "sha256" (default) or "none" for stores that reject checksums (Backblaze B2)
+	SetCORS        bool   // write the bucket's CORS rule for the web app's origins at start
 }
 
 // LoadConfig reads the environment through getenv (os.Getenv in production).
@@ -140,7 +141,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			Endpoint: get("CADENZA_S3_ENDPOINT"), PublicEndpoint: get("CADENZA_S3_PUBLIC_ENDPOINT"),
 			Region: get("CADENZA_S3_REGION"), Bucket: get("CADENZA_S3_BUCKET"),
 			AccessKey: get("CADENZA_S3_ACCESS_KEY"), SecretKey: get("CADENZA_S3_SECRET_KEY"),
-			Checksum: get("CADENZA_S3_CHECKSUM"),
+			Checksum: get("CADENZA_S3_CHECKSUM"), SetCORS: get("CADENZA_S3_CORS") == "1",
 		},
 		VAPIDSubject:       get("CADENZA_VAPID_SUBJECT"),
 		ExpoEnabled:        get("CADENZA_EXPO") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN") != "",

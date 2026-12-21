@@ -3,12 +3,15 @@
 #
 #   ./up.sh [sqlite|postgres|sqlite-rustfs|postgres-rustfs]
 #   (default: the stack this folder already runs, else sqlite)
+#   ./up.sh update   move to the latest release, pull it and restart
 #
 # The first run writes .env next to this script: a free host port (and one for
 # RustFS), this machine's LAN address for the links phones open, the latest
 # release's image tag, and random passwords and keys. Later runs keep .env, so
 # the secrets and ports never change under your data; edit it to change them.
 # Then it runs `docker compose up -d --wait` with the chosen stack.
+# .env pins the release, so `docker compose pull` alone keeps it; `update`
+# moves the pin.
 set -eu
 
 main() {
@@ -20,7 +23,8 @@ main() {
   stack="${stack:-sqlite}"
   case "$stack" in
     sqlite|postgres|sqlite-rustfs|postgres-rustfs) ;;
-    -h|--help) sed -n '3,11p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
+    update|--update) update; return 0 ;;
+    -h|--help) sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
     *) echo "error: unknown stack \"$stack\" (sqlite, postgres, sqlite-rustfs, postgres-rustfs)" >&2; exit 1 ;;
   esac
   command -v docker >/dev/null 2>&1 || { echo "error: Docker is not installed" >&2; exit 1; }
@@ -51,6 +55,30 @@ main() {
   docker compose up -d --wait
   printf '\nCadenza is running: %s\n' "$(get CADENZA_PUBLIC_URL)"
   printf 'Logs: docker compose logs -f cadenza   Stop: docker compose down   (run in %s)\n' "$(pwd)"
+}
+
+# update sets CADENZA_VERSION to the latest release, then pulls and
+# recreates the stack this folder runs. The data stays in the volumes.
+update() {
+  if [ -z "$(get COMPOSE_FILE)" ]; then
+    echo "error: no stack runs here yet; start one with ./up.sh first" >&2
+    exit 1
+  fi
+  command -v docker >/dev/null 2>&1 || { echo "error: Docker is not installed" >&2; exit 1; }
+  v=$(latest_version)
+  if [ "$v" = latest ]; then
+    echo "error: could not look up the latest release; set CADENZA_VERSION in .env by hand" >&2
+    exit 1
+  fi
+  old=$(get CADENZA_VERSION)
+  if grep -q '^CADENZA_VERSION=' .env; then
+    sed "s/^CADENZA_VERSION=.*/CADENZA_VERSION=$v/" .env >.env.new && cat .env.new >.env && rm -f .env.new
+  else
+    printf 'CADENZA_VERSION=%s\n' "$v" >>.env
+  fi
+  docker compose pull
+  docker compose up -d --wait
+  printf '\nCadenza %s is running (was %s): %s\n' "$v" "${old:-unpinned}" "$(get CADENZA_PUBLIC_URL)"
 }
 
 # get prints a value from .env.

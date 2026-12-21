@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { timeAgo, type JoinMode, type SyncCategory } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
@@ -36,6 +36,19 @@ export function SettingsSyncSection() {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState<{ url: string; categories: SyncCategory[] } | null>(null);
+  const resumed = useRef(false);
+  const waiting = !!sync && sync.choice.on && !sync.choice.joined && !busy && !asking;
+  const waitingOn = waiting && Object.values(sources.conns).some((c) => c.signedIn && c.source.url === sync.choice.through);
+  // Sync chosen while adding a source, when that source already holds other settings: ask here whose to keep.
+  useEffect(() => {
+    if (!waitingOn || resumed.current || !sync) return;
+    resumed.current = true;
+    void sync.turnOn(sync.choice.through, sync.choice.categories).then(
+      (ask) => ask && setAsking(true),
+      () => undefined,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the source picked is signed in
+  }, [waitingOn]);
   if (!sync) return null;
   const { choice } = sync;
   const signedIn = Object.values(sources.conns).filter((c) => c.signedIn);
@@ -55,6 +68,7 @@ export function SettingsSyncSection() {
   };
   const start = (url: string, categories = choice.categories) =>
     run(async () => {
+      resumed.current = true;
       if (await sync.turnOn(url, categories)) setAsking(true);
     });
   const turn = (on: boolean) => {

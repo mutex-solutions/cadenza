@@ -163,6 +163,9 @@ button.set-cell {
 .set-never {
   margin: 0.75rem 0.25rem;
 }
+.set-section > .btn-row {
+  margin-top: 0.75rem;
+}
 .set-box {
   display: grid;
   gap: 0.5rem;

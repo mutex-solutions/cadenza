@@ -9,7 +9,7 @@ import { screenReaderProblems } from "../../test/a11y";
 const HOME = "http://192.168.1.5:20123";
 const HOSTED = "https://cadenza.mutex.solutions";
 
-function shellWith(on: boolean, opts: { asks?: boolean; hosted?: boolean; homeSignedOut?: boolean } = {}) {
+function shellWith(on: boolean, opts: { asks?: boolean; hosted?: boolean; homeSignedOut?: boolean; unanswered?: boolean } = {}) {
   const call = jest.fn<(...a: unknown[]) => Promise<unknown>>().mockResolvedValue(undefined);
   const hostedCall = jest.fn<(...a: unknown[]) => Promise<unknown>>().mockResolvedValue(undefined);
   const setChoice = jest.fn();
@@ -25,7 +25,7 @@ function shellWith(on: boolean, opts: { asks?: boolean; hosted?: boolean; homeSi
   const shell = {
     sources: { conns, list: Object.values(conns).map((c) => c.source) },
     settingsSync: {
-      choice: { ...SYNC_OFF, on, through: on ? HOME : "", joined: on },
+      choice: { ...SYNC_OFF, on, through: on ? HOME : "", joined: on && !opts.unanswered },
       last: 0,
       setChoice,
       syncNow: jest.fn(),
@@ -63,6 +63,23 @@ describe("SettingsSyncSection", () => {
     expect(screen.getByText(/Sources are always combined/)).toBeTruthy();
     await fireEvent.press(screen.getByText("Use synced settings"));
     await waitFor(() => expect(join).toHaveBeenCalledWith("theirs"));
+  });
+
+  it("asks whose settings to use for sync chosen while adding the source", async () => {
+    const { shell, turnOn, join } = shellWith(true, { asks: true, unanswered: true });
+    await show(shell);
+    expect(await screen.findByText("Which settings should this phone use?")).toBeTruthy();
+    expect(turnOn).toHaveBeenCalledTimes(1);
+    expect(turnOn).toHaveBeenCalledWith(HOME, ["appearance", "notifications", "sources"]);
+    await fireEvent.press(screen.getByText("Use this device's settings"));
+    await waitFor(() => expect(join).toHaveBeenCalledWith("mine"));
+  });
+
+  it("waits for the sign-in before asking, when the source chosen is signed out", async () => {
+    const { shell, turnOn } = shellWith(true, { asks: true, unanswered: true, homeSignedOut: true });
+    await show(shell);
+    expect(screen.getByText(/Sync paused: sign in to Home again/)).toBeTruthy();
+    expect(turnOn).not.toHaveBeenCalled();
   });
 
   it("names the source it syncs through, lists what syncs, and can switch to Cadenza Hosted", async () => {

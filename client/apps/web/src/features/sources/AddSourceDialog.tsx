@@ -1,36 +1,92 @@
 import { useState, type FormEvent } from "react";
-import { Button, Dialog, TextField } from "@cadenza/ui-web";
+import { checkServerUrl, sourceId } from "@cadenza/app-state";
+import { Button, Dialog, SwitchRow, TextField } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { rememberAlso } from "./also.ts";
 import { useSources } from "./useSources.ts";
+import { modeName } from "./wording.ts";
 
-/** Add a source: another Cadenza server's address, then its sign-in in this tab. Servers never see each other. */
+/**
+ * Add a source: another Cadenza server's address, what else to use it for (settings sync, and public links when it
+ * is a Public source), then its sign-in in this tab.
+ */
 export function AddSourceDialog() {
   const { sources, toaster } = useServices();
-  const { adding } = useSources();
+  const { adding, homeName, homeMode } = useSources();
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
+  const [found, setFound] = useState<{ host: string; mode: string }>();
+  const [sync, setSync] = useState(false);
+  const [publish, setPublish] = useState(false);
   if (!adding) return null;
+  const back = () => {
+    setFound(undefined);
+    setSync(false);
+    setPublish(false);
+  };
   const close = () => {
     setUrl("");
     setError("");
+    back();
     sources.setAdding(false);
   };
-  const add = async (e: FormEvent) => {
+  const check = async (e: FormEvent) => {
     e.preventDefault();
     setChecking(true);
-    const problem = await sources.check(url);
+    const r = await sources.check(url);
     setChecking(false);
-    if (problem) return setError(problem);
+    if ("error" in r) return setError(r.error);
+    const checked = checkServerUrl(url);
+    setFound({ host: checked.ok ? sourceId(checked.url) : url.trim(), mode: r.mode });
+  };
+  const add = (e: FormEvent) => {
+    e.preventDefault();
     const r = sources.add(url);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) {
+      back();
+      return setError(r.error);
+    }
+    rememberAlso(r.source.id, { sync, publish });
     close();
     toaster.show(`Added ${r.source.name}`);
     void sources.signIn(r.source.id);
   };
+  if (found)
+    return (
+      <Dialog title="Add a source" onClose={close} className="src-dlg">
+        <form onSubmit={add} className="src-add-form">
+          <p className="muted">
+            {found.host} is a {modeName(found.mode) || "Cadenza"} source. You sign in there next. You can also use it for:
+          </p>
+          <div className="cell-g">
+            <SwitchRow
+              label="Settings sync"
+              hint={`Keep this browser's settings on ${found.host}, so your other phones and browsers that sync through it match. Sign-ins never sync.`}
+              on={sync}
+              onToggle={() => setSync(!sync)}
+            />
+            {found.mode === "public" && homeMode !== "public" && (
+              <SwitchRow
+                label="Public links"
+                hint={`${homeName} publishes your public links on ${found.host}, where people open them.`}
+                on={publish}
+                onToggle={() => setPublish(!publish)}
+              />
+            )}
+          </div>
+          <Button type="submit" variant="pri" block>
+            Add and sign in
+          </Button>
+          <Button variant="link" onClick={back}>
+            Change the address
+          </Button>
+        </form>
+      </Dialog>
+    );
   return (
     <Dialog title="Add a source" onClose={close} className="src-dlg">
-      <form onSubmit={(e) => void add(e)} className="src-add-form">
+      <form onSubmit={(e) => void check(e)} className="src-add-form">
         <p className="muted">
           Another Cadenza server, like your company's. Type its address, then sign in there. Servers never see each other.
         </p>
@@ -49,7 +105,7 @@ export function AddSourceDialog() {
           }}
         />
         <Button type="submit" variant="pri" block disabled={!url.trim() || checking}>
-          {checking ? "Checking…" : "Add and sign in"}
+          {checking ? "Checking…" : "Continue"}
         </Button>
       </form>
     </Dialog>

@@ -10,8 +10,14 @@ Four stacks, one per mix of database and file storage. Each runs the server imag
 | `sqlite-rustfs.yml` | SQLite | RustFS (S3-compatible) | many or large files you want in object storage, with one small database file |
 | `postgres-rustfs.yml` | Postgres 18 | RustFS (S3-compatible) | a team server; the setup closest to a cloud deployment |
 
-Not sure? Start with `sqlite`. Moving later is a backup and restore (`cadenza-server backup`/`restore`); files in
-object storage are not in that backup, so back the bucket up on its own.
+Not sure? Start with `sqlite`. To move later, start the new stack in another folder (it gets its own `.env` and
+volumes; set `COMPOSE_PROJECT_NAME` in its `.env` first so the two don't share volumes), then move each account:
+in the web app, **Settings → Data → Export everything** on the old server downloads a `.zip`, and **Import an
+export** adds it to an empty account on the new one. This works across SQLite and Postgres and across disk and
+RustFS. Some things are not in an export (contacts, blocks, your handle, share hosts and invites, notification
+settings), and machines and devices pair again. `cadenza-server backup` and `restore` are for the same stack
+only: restore refuses a backup made with another database, and files in RustFS are not in it, so back the bucket
+up on its own.
 
 ## Start one
 
@@ -48,6 +54,10 @@ message until you set their secrets in `.env`.
 | `CADENZA_S3_PUBLIC_ENDPOINT` | `http://localhost:$CADENZA_S3_PORT` | `*-rustfs`: how phones and browsers reach RustFS |
 | `CADENZA_S3_BUCKET` | `cadenza` | `*-rustfs`; Cadenza creates it on first start |
 
+The RustFS stacks also set `CADENZA_S3_CORS=1`: at every start Cadenza sets the bucket's CORS rule so browsers on
+`CADENZA_PUBLIC_URL` can upload and download, with no step on the bucket by hand. A changed `CADENZA_PUBLIC_URL`
+takes effect at the next start.
+
 Any other server setting (`docs/reference/configuration.md`) goes in the `environment:` of the `cadenza` service.
 
 ## What is exposed
@@ -70,8 +80,12 @@ Connect a phone or browser, and scan it with the Cadenza app (or type `CADENZA_P
 
 ## Upgrade, stop, remove
 
+`.env` pins the release in `CADENZA_VERSION`, so `docker compose pull` on its own keeps the version you have.
+`./up.sh update` moves the pin to the latest release, pulls it and recreates the containers; the data stays in the
+volumes. To pick a release yourself, set `CADENZA_VERSION` in `.env` and run `docker compose up -d --wait`.
+
 ```sh
-sed -i 's/^CADENZA_VERSION=.*/CADENZA_VERSION=v0.3.1/' .env && docker compose up -d --wait   # upgrade
+./up.sh update               # upgrade to the latest release
 docker compose down          # stop; data stays in the volumes
 docker compose down -v       # stop and delete every volume: all data is gone
 ```

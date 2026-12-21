@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -110,6 +111,21 @@ func (c Config) WebOrigins() []string {
 		out = append(out, origin(c.Hosted.WebURL))
 	}
 	return append(out, c.Hosted.CORSOrigins...)
+}
+
+// bucketCORSOrigins are the origins written into the bucket's CORS rule
+// with CADENZA_S3_CORS=1: every origin the web app is served from.
+func (c Config) bucketCORSOrigins() []string {
+	if !c.S3.SetCORS || c.S3.Bucket == "" {
+		return nil
+	}
+	out := []string{origin(c.PublicURL)}
+	for _, o := range c.WebOrigins() {
+		if !slices.Contains(out, o) {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // Hosts are the host names the server answers on: the API's and the web

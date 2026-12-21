@@ -78,3 +78,38 @@ func TestEnsureBucketReportsFailures(t *testing.T) {
 		t.Fatalf("a refused create must fail: %v", err)
 	}
 }
+
+func TestSetCORSAllowsTheOriginsToUseSignedLinks(t *testing.T) {
+	fake := newFakeS3(t)
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	s := newStore(t, testConfig(srv.URL))
+
+	if err := s.SetCORS(context.Background(), []string{"http://192.168.1.5:24680", "https://app.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	body := fake.cors["/"+testBucket]
+	for _, want := range []string{
+		"<AllowedOrigin>http://192.168.1.5:24680</AllowedOrigin>", "<AllowedOrigin>https://app.example.com</AllowedOrigin>",
+		"<AllowedMethod>GET</AllowedMethod>", "<AllowedMethod>PUT</AllowedMethod>", "<AllowedMethod>HEAD</AllowedMethod>",
+		"<AllowedHeader>*</AllowedHeader>", "<ExposeHeader>ETag</ExposeHeader>", "<MaxAgeSeconds>3600</MaxAgeSeconds>",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("CORS body lacks %s: %s", want, body)
+		}
+	}
+}
+
+func TestSetCORSReportsFailures(t *testing.T) {
+	fake := newFakeS3(t)
+	fake.corsStatus = http.StatusForbidden
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	s := newStore(t, testConfig(srv.URL))
+	if err := s.SetCORS(context.Background(), []string{"http://localhost:24680"}); !kernel.Is(err, kernel.KindUnavailable) {
+		t.Fatalf("a refused rule must fail: %v", err)
+	}
+	if err := s.SetCORS(context.Background(), nil); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("no origins must be invalid: %v", err)
+	}
+}

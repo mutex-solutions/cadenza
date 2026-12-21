@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -224,6 +225,34 @@ func TestAlertsNameRealMetrics(t *testing.T) {
 	for _, n := range names {
 		if !strings.Contains(metrics, "\n"+n+" ") && !strings.Contains(metrics, "\n"+n+"{") {
 			t.Errorf("alerts.yml names %s, which /metrics does not export", n)
+		}
+	}
+}
+
+func TestBucketCORSOriginsAreTheWebAppsOrigins(t *testing.T) {
+	s3 := map[string]string{"CADENZA_S3_BUCKET": "cadenza", "CADENZA_S3_ACCESS_KEY": "k", "CADENZA_S3_SECRET_KEY": "s"}
+	with := func(more map[string]string) map[string]string {
+		m := maps.Clone(s3)
+		maps.Copy(m, more)
+		return m
+	}
+	cases := []struct {
+		env  map[string]string
+		want []string
+	}{
+		{with(nil), nil},
+		{with(map[string]string{"CADENZA_S3_CORS": "1", "CADENZA_PUBLIC_URL": "http://192.168.1.5:24680/"}), []string{"http://192.168.1.5:24680"}},
+		{with(map[string]string{"CADENZA_S3_CORS": "1", "CADENZA_PUBLIC_URL": apiURL, "CADENZA_WEB_URL": webURL,
+			"CADENZA_CORS_ORIGINS": apiURL + ",https://preview.cadenza.test"}), []string{apiURL, webURL, "https://preview.cadenza.test"}},
+		{map[string]string{"CADENZA_S3_CORS": "1"}, nil},
+	}
+	for _, tc := range cases {
+		c, err := LoadConfig(env(tc.env))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.bucketCORSOrigins(); !slices.Equal(got, tc.want) {
+			t.Errorf("%v: origins = %v, want %v", tc.env, got, tc.want)
 		}
 	}
 }
