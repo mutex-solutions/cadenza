@@ -12,17 +12,7 @@ import { WriteDialog } from "../WriteDialog.tsx";
  * The agent asked for your OK (`cadenza post --review`). Once a newer round arrives, verdicts are disabled and the
  * stale card can be dismissed. a and c press its buttons.
  */
-export function ReviewCard({
-  q,
-  agent,
-  notify,
-  latestPostId,
-}: {
-  q: QuestionView;
-  agent: string;
-  notify: Notify;
-  latestPostId?: string;
-}) {
+export function ReviewCard({ q, agent, notify, latestPostId }: { q: QuestionView; agent: string; notify: Notify; latestPostId?: string }) {
   const { client } = useServices();
   const [changing, setChanging] = useState(false);
   const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || latestPostId);

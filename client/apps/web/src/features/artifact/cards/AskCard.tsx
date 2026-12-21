@@ -72,11 +72,10 @@ export function AskCard({ q, agent, notify }: { q: QuestionView; agent: string; 
     if (canSend) void send.run();
   };
   // In the answers the arrows choose another one, and enter on the chosen one sends.
-  const onChoiceKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const all = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")];
-    const at = all.indexOf(e.target as HTMLElement);
+  const onChoiceKey = (e: KeyboardEvent<HTMLButtonElement>, at: number) => {
+    const all = [...(e.currentTarget.parentElement?.querySelectorAll<HTMLElement>("[role=radio]") ?? [])];
     const move = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-    if (at < 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (move) {
       const to = (at + move + all.length) % all.length;
       setChoice(choices[to] ?? null);
@@ -95,9 +94,17 @@ export function AskCard({ q, agent, notify }: { q: QuestionView; agent: string; 
       <Html className="cz-ask-q" html={q.text_html} />
       <form onSubmit={submit}>
         {choices.length > 0 && (
-          <div className="cz-choices" role="radiogroup" aria-label="Choices" onKeyDown={onChoiceKey}>
+          <div className="cz-choices" role="radiogroup" aria-label="Choices">
             {choices.map((c, i) => (
-              <button type="button" role="radio" aria-checked={choice === c} key={c} className="cz-choice" onClick={() => setChoice(c)}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={choice === c}
+                key={c}
+                className="cz-choice"
+                onClick={() => setChoice(c)}
+                onKeyDown={(e) => onChoiceKey(e, i)}
+              >
                 <span className="cz-radio" aria-hidden="true" />
                 <span className="cz-choice-text">{c}</span>
                 {i < 9 && (

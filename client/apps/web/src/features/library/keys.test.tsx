@@ -1,0 +1,192 @@
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { ToastView } from "@cadenza/ui-web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { KeyProvider } from "../../app/keys.tsx";
+import { singleKeysPref } from "../../app/prefs.ts";
+import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
+import LibraryPage from "./LibraryPage.tsx";
+
+const shared = libItem("c_s1", {
+  title: "Onboarding flow",
+  author: "shared",
+  shared_url: "https://home.example/s/slug-1",
+  groups: { machine: "shared", author: "shared" },
+});
+const items = [
+  libItem("t1", { title: "Checkout redesign" }),
+  libItem("t2", { title: "Retry or quarantine?", template: "decision", posts: 1 }),
+  libItem("t3", { title: "Old notes" }),
+  shared,
+];
+let gone: string[] = [];
+const routes = {
+  "GET /api/v1/library": () => libPage(items.filter((i) => !gone.includes(i.id))),
+  "POST /api/v1/threads/t2/status": () => {
+    gone = ["t2"];
+    return { body: {} };
+  },
+  "POST /api/v1/artifacts/t1/star": () => ({ body: {} }),
+  "GET /api/v1/shared": () => ({ body: { items: [] } }),
+};
+
+beforeEach(() => {
+  gone = [];
+  history.replaceState(null, "", "/");
+});
+afterEach(() => singleKeysPref.set(true));
+
+async function page() {
+  const made = makeServices(routes);
+  renderWith(
+    <KeyProvider>
+      <LibraryPage />
+      <ToastView toaster={made.services.toaster} />
+    </KeyProvider>,
+    made.services,
+  );
+  await screen.findByRole("link", { name: /^Checkout redesign/ });
+  return made;
+}
+
+/** Presses a key where focus is; a capital letter comes with shift. True when the app took it. */
+const press = (key: string, extra: KeyboardEventInit = {}) =>
+  !fireEvent.keyDown(document.activeElement ?? document.body, { key, shiftKey: key.length === 1 && key !== key.toLowerCase(), ...extra });
+const row = (name: RegExp) => screen.getByRole("link", { name });
+const at = () => document.activeElement?.getAttribute("data-row");
+
+describe("the library from the keyboard", () => {
+  it("j steps into the list from the page, then j k gg G and ctrl D U move in it", async () => {
+    await page();
+    expect(at()).toBeNull();
+    press("j");
+    expect(at()).toBe("t1");
+    press("j");
+    expect(at()).toBe("t2");
+    press("k");
+    press("k");
+    expect(at()).toBe("t1");
+    press("G");
+    expect(at()).toBe("c_s1");
+    press("j");
+    expect(at()).toBe("c_s1");
+    press("g");
+    press("g");
+    expect(at()).toBe("t1");
+    press("d", { ctrlKey: true });
+    expect(at()).toBe("c_s1");
+    press("u", { ctrlKey: true });
+    expect(at()).toBe("t1");
+    press("ArrowDown");
+    press("End");
+    press("Home");
+    expect(at()).toBe("t1");
+  });
+
+  it("is one Tab stop: the row the keys last stood on", async () => {
+    await page();
+    expect(row(/^Checkout redesign/).tabIndex).toBe(0);
+    press("j");
+    press("j");
+    await waitFor(() => expect(row(/^Retry or quarantine/).tabIndex).toBe(0));
+    expect(row(/^Checkout redesign/).tabIndex).toBe(-1);
+  });
+
+  it("G from the page goes to the last row", async () => {
+    await page();
+    press("G");
+    expect(at()).toBe("c_s1");
+  });
+
+  it("s stars the row and says so; a row shared with you has no star", async () => {
+    const { f } = await page();
+    press("j");
+    press("s");
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/star")).toHaveLength(1));
+    // "Starred" is also a filter chip: look at the toast itself.
+    await waitFor(() => expect(document.querySelector(".toast")?.textContent).toContain("Starred"));
+    // The row keeps focus: the next key goes on from it.
+    await waitFor(() => expect(at()).toBe("t1"));
+    press("G");
+    press("s");
+    await act(async () => undefined);
+    expect(f.calls.filter((c) => c.url.includes("/star"))).toHaveLength(1);
+  });
+
+  it("S opens the artifact on Share; not for a question, never for what was shared with you", async () => {
+    await page();
+    press("j");
+    press("S");
+    expect(location.pathname + location.search).toBe("/a/t1?do=share");
+    history.replaceState(null, "", "/");
+    press("j");
+    press("S");
+    expect(await screen.findByText("Nothing to share yet")).toBeTruthy();
+    expect(location.search).toBe("");
+    press("G");
+    expect(press("S")).toBe(false);
+    expect(location.pathname + location.search).toBe("/");
+  });
+
+  it("y copies the row's link and says so", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await page();
+    press("j");
+    press("y");
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${location.origin}/a/t1`));
+    expect(await screen.findByText("Link copied")).toBeTruthy();
+  });
+
+  it(". opens the row's menu with focus in it, and esc gives the row focus back", async () => {
+    await page();
+    press("j");
+    press(".");
+    const menu = await screen.findByRole("menu");
+    await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
+    fireEvent.keyDown(document.activeElement ?? menu, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await waitFor(() => expect(document.activeElement?.closest(".row, [data-row], li, .lib-list")).not.toBeNull());
+  });
+
+  it("gives focus to the row that takes the place of one that went away", async () => {
+    await page();
+    press("j");
+    press("j");
+    press(".");
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Archive/ }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: /^Retry or quarantine/ })).toBeNull());
+    await waitFor(() => expect(at()).toBe("t3"));
+  });
+
+  it("/ goes to search and f opens the filters", async () => {
+    await page();
+    press("/");
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Find an artifact" }));
+    // Typing is typing: keys do nothing in the field.
+    expect(press("j")).toBe(false);
+    expect(press("s")).toBe(false);
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" });
+    expect(at()).toBe("t1");
+    press("f");
+    expect(await screen.findByRole("menuitemcheckbox", { name: /^Archived/ })).toBeTruthy();
+  });
+
+  it("with single-key shortcuts off, the arrows still move and the letters do nothing", async () => {
+    const { f } = await page();
+    singleKeysPref.set(false);
+    expect(press("j")).toBe(false);
+    expect(at()).toBeNull();
+    act(() => row(/^Checkout redesign/).focus());
+    press("ArrowDown");
+    expect(at()).toBe("t2");
+    press("End");
+    expect(at()).toBe("c_s1");
+    press("Home");
+    for (const k of ["s", "S", "y", ".", "f", "/"]) expect(press(k)).toBe(false);
+    await act(async () => undefined);
+    expect(f.calls.filter((c) => c.url.includes("/star"))).toHaveLength(0);
+    expect(location.search).toBe("");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(at()).toBe("t1");
+  });
+});

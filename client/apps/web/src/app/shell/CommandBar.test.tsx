@@ -61,7 +61,11 @@ describe("the command bar", () => {
     // Moving is a key, not a command; Delete has no handler here.
     expect(names(bar)).toEqual(["Show the keys", "Star or unstar", "Share"]);
     expect(within(bar).getByRole("option", { name: /^Share/ }).textContent).toBe("Shareshift S");
-    expect(within(bar).getByRole("option", { name: /^Show the keys/ }).getAttribute("aria-selected")).toBe("true");
+    expect(
+      within(bar)
+        .getByRole("option", { name: /^Show the keys/ })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
   });
 
   it("narrows as you type, and says when nothing matches", () => {
@@ -85,7 +89,11 @@ describe("the command bar", () => {
     const field = within(bar).getByRole("combobox");
     fireEvent.keyDown(field, { key: "ArrowDown" });
     fireEvent.keyDown(field, { key: "ArrowDown" });
-    expect(within(bar).getByRole("option", { name: /^Share/ }).getAttribute("aria-selected")).toBe("true");
+    expect(
+      within(bar)
+        .getByRole("option", { name: /^Share/ })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
     fireEvent.keyDown(field, { key: "ArrowDown" });
     fireEvent.keyDown(field, { key: "ArrowUp" });
     fireEvent.keyDown(field, { key: "Enter" });

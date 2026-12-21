@@ -5,13 +5,7 @@
 import { isVimKey, parseSequence, showKeys } from "./combo.ts";
 
 export type KeyGroup =
-  | "Anywhere"
-  | "Go to"
-  | "Library and lists"
-  | "Artifact"
-  | "When an agent asks"
-  | "Settings, Clients and Admin"
-  | "Menus and dialogs";
+  "Anywhere" | "Go to" | "Library and lists" | "Artifact" | "When an agent asks" | "Settings, Clients and Admin" | "Menus and dialogs";
 
 const KEY_GROUPS: readonly KeyGroup[] = [
   "Anywhere",

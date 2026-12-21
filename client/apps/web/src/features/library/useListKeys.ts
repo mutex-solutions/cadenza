@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type RefObject } from "react";
+import { useContext, useEffect, useRef, useState, type RefObject } from "react";
 import { rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -23,6 +23,7 @@ function rowEl(list: HTMLElement | null, id: string | undefined): HTMLElement | 
  */
 export function useListKeys(list: RefObject<HTMLElement | null>, rows: LibraryItem[], currentId?: string): string | undefined {
   const [focused, setFocused] = useState<string | undefined>();
+  const last = useRef<{ id: string; at: number; el: HTMLElement }>(undefined);
   const star = useStar();
   const { toaster, source } = useServices();
   const base = useContext(PathBase);
@@ -32,12 +33,31 @@ export function useListKeys(list: RefObject<HTMLElement | null>, rows: LibraryIt
   useEffect(() => {
     const el = list.current;
     if (!el) return;
+    const all = () => [...el.querySelectorAll<HTMLElement>("[data-row]")];
     const on = (e: FocusEvent) => {
-      const id = (e.target as HTMLElement).closest<HTMLElement>("[data-row]")?.dataset.row;
+      const row = (e.target as HTMLElement).closest("li")?.querySelector<HTMLElement>("[data-row]");
+      const id = row?.dataset.row;
       if (id) setFocused(id);
+      last.current = row && id ? { id, at: all().indexOf(row), el: e.target as HTMLElement } : undefined;
     };
+    // A row that moves (a star puts it in Starred) or goes away takes focus with it: give it back to the row, or to
+    // the one that took its place.
+    const restore = () => {
+      const was = last.current;
+      const at = document.activeElement;
+      if (!was || was.el.isConnected || (at && at !== document.body)) return;
+      last.current = undefined;
+      const now = all();
+      (rowEl(el, was.id) ?? now[Math.min(was.at, now.length - 1)])?.focus();
+    };
+    const seen = new MutationObserver(restore);
+    restore();
     el.addEventListener("focusin", on);
-    return () => el.removeEventListener("focusin", on);
+    seen.observe(el, { childList: true, subtree: true });
+    return () => {
+      el.removeEventListener("focusin", on);
+      seen.disconnect();
+    };
   }, [list, rows.length]);
 
   const inList = () => !!list.current?.contains(document.activeElement);
@@ -65,7 +85,9 @@ export function useListKeys(list: RefObject<HTMLElement | null>, rows: LibraryIt
       if (rowHoldsOnlyAQuestion(r)) toaster.show(S.menu.nothingToShare);
       else navigate(base + artifactAction(r.id, "share"));
     }),
-    "copy-link": onRow((r) => void copyText(rowLink(r.id, source?.url)).then((ok) => toaster.show(ok ? S.toast.linkCopied : S.toast.copyBlocked))),
+    "copy-link": onRow(
+      (r) => void copyText(rowLink(r.id, source?.url)).then((ok) => toaster.show(ok ? S.toast.linkCopied : S.toast.copyBlocked)),
+    ),
     menu: onRow((r) => rowEl(list.current, r.id)?.parentElement?.querySelector<HTMLButtonElement>(".row-more")?.click()),
   });
   return tabbable;

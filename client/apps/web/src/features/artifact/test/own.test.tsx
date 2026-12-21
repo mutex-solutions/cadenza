@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { navigate } from "../../../app/router.tsx";
 import { makeServices, renderWith, thread } from "../../../app/test/helpers.tsx";
@@ -165,7 +165,15 @@ describe("routes and menus", () => {
   });
 
   it("builds the ⋯ menu for each kind", () => {
-    const acts = { open: vi.fn(), edit: vi.fn(), copyId: vi.fn(), copyLink: vi.fn(), togglePublished: vi.fn(), toggleStar: vi.fn(), toggleArchived: vi.fn() };
+    const acts = {
+      open: vi.fn(),
+      edit: vi.fn(),
+      copyId: vi.fn(),
+      copyLink: vi.fn(),
+      togglePublished: vi.fn(),
+      toggleStar: vi.fn(),
+      toggleArchived: vi.fn(),
+    };
     const hints = (s: Parameters<typeof artifactMenu>[0]) => artifactMenu(s, acts).map((i) => i.hint);
     expect(hints({ own: false, id: "t" })).toEqual(["c", "S", "y", "w", "s", "x", "i"]);
     expect(hints({ own: true, kind: "upload", id: "t" })).toEqual(["S", "y", "w", "s", "x", "i", "r", "u", "d"]);

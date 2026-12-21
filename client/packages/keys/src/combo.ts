@@ -35,6 +35,7 @@ const NAMED: Record<string, string> = {
   "→": "ArrowRight",
 };
 
+/** @internal Exported for its tests. */
 export function parseCombo(text: string): Combo {
   const parts = text.trim().split(/\s+/);
   const last = parts.pop() ?? "";
@@ -69,6 +70,8 @@ export function matches(e: KeyEventLike, c: Combo): boolean {
 /**
  * True for a single-character shortcut (no ctrl or alt): the ones Settings → Keyboard can turn off (WCAG 2.1.4)
  * and a text field keeps for typing.
+ *
+ * @internal Exported for its tests.
  */
 export function isCharacterKey(c: Combo): boolean {
   return c.key.length === 1 && c.key !== " " && !c.ctrl && !c.control && !c.alt;

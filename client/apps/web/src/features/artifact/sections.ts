@@ -35,7 +35,9 @@ function pick(all: HTMLElement[], dir: 1 | -1): HTMLElement | undefined {
   // From the stop that has focus while it is still in view; after scrolling away, from what is on screen.
   if (at >= 0 && onScreen(all[at] as HTMLElement)) return all[at + dir];
   const edge = line();
-  return dir > 0 ? all.find((el) => el.getBoundingClientRect().top > edge + 4) : all.findLast((el) => el.getBoundingClientRect().top < edge - 4);
+  return dir > 0
+    ? all.find((el) => el.getBoundingClientRect().top > edge + 4)
+    : all.findLast((el) => el.getBoundingClientRect().top < edge - 4);
 }
 
 /** Moves to the next or previous stop. Returns false when the artifact has none. */

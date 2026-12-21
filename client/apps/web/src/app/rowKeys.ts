@@ -3,7 +3,7 @@ import type { RefObject } from "react";
 import { useKeys, type KeyHandlers } from "./keys.tsx";
 
 /** A list the keys move in carries this attribute; with focus inside one, j and k belong to it. */
-export const KEY_LIST_ATTR = "data-keylist";
+const KEY_LIST_ATTR = "data-keylist";
 
 export function inKeyList(el: Element | null = document.activeElement): boolean {
   return !!el?.closest(`[${KEY_LIST_ATTR}]`);

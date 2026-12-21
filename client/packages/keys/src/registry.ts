@@ -9,7 +9,7 @@ export interface KeyBinding {
 
 const BINDINGS: readonly KeyBinding[] = KEY_LIST.flatMap((k) => k.combos.map((c) => ({ id: k.id, keys: parseSequence(c) })));
 
-export interface MatchOptions {
+interface MatchOptions {
   /** Settings → Keyboard: single-key (vim) shortcuts on (the default) or off. */
   singleKeys: boolean;
   /** Focus is in a text field or editor: character keys are for typing. */
@@ -36,13 +36,15 @@ function unique(ids: KeyId[]): KeyId[] {
 /**
  * The actions one keydown asks for, in key-list order. Several can match (j is "next in the list" and "scroll");
  * the app runs the first one that has a handler where focus is. Sequences (g then i) need a matcher.
+ *
+ * @internal Exported for its tests.
  */
 export function actionsFor(e: KeyEventLike, o: MatchOptions, bindings: readonly KeyBinding[] = BINDINGS): KeyId[] {
   return unique(bindings.filter((b) => b.keys.length === 1 && matches(e, b.keys[0] as Combo) && allowed(b, o)).map((b) => b.id));
 }
 
 /** What a keydown came to. */
-export interface Pressed {
+interface Pressed {
   /** The actions it asks for, in key-list order. */
   ids: KeyId[];
   /** It started or cancelled a sequence: the key is used up even though nothing ran. */
@@ -56,6 +58,7 @@ export interface Matcher {
   reset(): void;
 }
 
+/** @internal Exported for its tests. */
 export const SEQUENCE_WAIT = 1500;
 
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);

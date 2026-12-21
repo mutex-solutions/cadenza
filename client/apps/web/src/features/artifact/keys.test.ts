@@ -30,7 +30,9 @@ afterEach(() => page(""));
 
 describe("the reading pane", () => {
   it("keeps the artifact's keys away while focus is in the sidebar or a library list", () => {
-    page(`<div class="sidebar"><a href="/a/1" id="row">Row</a></div><div class="lib-list"><a href="/a/2" id="lib">Row</a></div><h1 tabindex="-1">Title</h1>`);
+    page(
+      `<div class="sidebar"><a href="/a/1" id="row">Row</a></div><div class="lib-list"><a href="/a/2" id="lib">Row</a></div><h1 tabindex="-1">Title</h1>`,
+    );
     expect(inReadingPane(document.body)).toBe(true);
     el("h1").focus();
     expect(inReadingPane()).toBe(true);

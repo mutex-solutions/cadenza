@@ -213,7 +213,8 @@ export const S = {
   keys: {
     title: "Keys",
     singleOn: "Single-key shortcuts can be turned off in Settings → Keyboard. The Undo on each message works too.",
-    singleOff: "Single-key shortcuts are off: these keys still work, and Commands (ctrl ;) runs the rest. Turn them on in Settings → Keyboard.",
+    singleOff:
+      "Single-key shortcuts are off: these keys still work, and Commands (ctrl ;) runs the rest. Turn them on in Settings → Keyboard.",
     commands: "Commands",
     commandFind: "Type a command",
     commandNone: "No command matches.",
