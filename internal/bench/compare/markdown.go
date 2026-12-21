@@ -164,8 +164,8 @@ func loadSection(b *strings.Builder, e result.Engine) {
 	if l := e.Load; l != nil {
 		fmt.Fprintf(b, "Load: expected %.0f requests/s; sustained %.0f/s with every action within its p99 budget. "+
 			"At twice that (%.0f/s): %.0f/s served, %d errors, p99 %.0f ms (graceful: %v). Recovery at %.0f/s: worst %s at %.2f× budget "+
-			"(recovered: %v).\n\n", l.ExpectedRPS, l.MaxSustainedRPS, l.Overload.OfferedRPS, l.Overload.AchievedRPS, l.Overload.Errors,
-			l.Overload.P99Ms, l.Graceful, l.Recovery.OfferedRPS, l.Recovery.Worst, l.Recovery.WorstRatio, l.Recovered)
+			"(recovered: %v, windows: %d).\n\n", l.ExpectedRPS, l.MaxSustainedRPS, l.Overload.OfferedRPS, l.Overload.AchievedRPS, l.Overload.Errors,
+			l.Overload.P99Ms, l.Graceful, l.Recovery.OfferedRPS, l.Recovery.Worst, l.Recovery.WorstRatio, l.Recovered, l.RecoveryWindows)
 	}
 	if s := e.Soak; s != nil {
 		fmt.Fprintf(b, "Soak: %.0f s at %.0f requests/s; heap %.1f → %.1f MB, growth %.0f bytes per request (R² %.2f; leak: %v).\n\n",

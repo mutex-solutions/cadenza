@@ -125,9 +125,9 @@ const (
 	MinSustainedRPS = 200
 )
 
-// P99 returns the action's p99 budget on SQLite.
-func P99(action string) (time.Duration, bool) {
-	b, ok := Actions[action]
+// P99 returns the action's p99 budget on engine.
+func P99(engine, action string) (time.Duration, bool) {
+	b, ok := For(engine, action)
 	return b.P99, ok
 }
 

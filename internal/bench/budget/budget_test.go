@@ -99,7 +99,7 @@ func TestEngineFactorScales(t *testing.T) {
 	if _, ok := For("sqlite", "nope"); ok {
 		t.Fatal("unknown action has a budget")
 	}
-	if p, ok := P99("thread-view"); !ok || p != base.P99 {
+	if p, ok := P99("postgres", "thread-view"); !ok || p != pg.P99 {
 		t.Fatal("P99 disagrees with For")
 	}
 }

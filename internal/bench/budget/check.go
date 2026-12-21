@@ -120,8 +120,8 @@ func checkLoad(l *result.Load) []string {
 			l.Overload.OfferedRPS, l.Overload.Errors, l.Overload.AchievedRPS))
 	}
 	if l.MaxSustainedRPS > 0 && !l.Recovered {
-		out = append(out, fmt.Sprintf("did not recover after overload: at %.0f/s the worst action (%s) was at %.2f× its p99 budget",
-			l.Recovery.OfferedRPS, l.Recovery.Worst, l.Recovery.WorstRatio))
+		out = append(out, fmt.Sprintf("did not recover after overload: in %d windows at %.0f/s the worst action (%s) was last at %.2f× its p99 budget",
+			l.RecoveryWindows, l.Recovery.OfferedRPS, l.Recovery.Worst, l.Recovery.WorstRatio))
 	}
 	return out
 }

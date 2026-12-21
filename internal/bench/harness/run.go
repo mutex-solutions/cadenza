@@ -80,22 +80,26 @@ func runEngine(ctx context.Context, o Options, eng Engine) (result.Engine, error
 		costs[a.Name] = c
 	}
 	s.env.Counter.ResetSlow()
-	e := result.Engine{Name: eng.Name, Dataset: datasetOf(s.env), Actions: measure(ctx, s.w, actions, costs, o)}
+	e := result.Engine{Name: eng.Name, Dataset: datasetOf(s.env)}
+	e.Actions, e.Stalls = measure(ctx, s.w, actions, costs, o)
 	if o.Tier == TierFull {
 		all := Actions()
-		e.Load = loadTest(ctx, s.w, all, o)
+		e.Load = loadTest(ctx, s.w, eng.Name, all, o)
 		if e.Load.MaxSustainedRPS > 0 && o.SoakDuration > 0 {
 			o.logf("%s: soak at %.0f rps for %v", eng.Name, e.Load.MaxSustainedRPS*o.SoakShare, o.SoakDuration)
 			e.Soak = soak(ctx, s.w, all, e.Load.MaxSustainedRPS*o.SoakShare, o)
+			o.logf("  soak: p50 %.1f, p99 %.1f ms%s", e.Soak.Latency.P50, e.Soak.Latency.P99, stallNote(e.Soak.Stalls))
 		}
 	}
 	e.Health = health(s, o)
 	return e, nil
 }
 
-// measure probes each action while the expected background load runs.
-func measure(ctx context.Context, w *World, actions []Action, costs map[string]*result.Cost, o Options) []result.Action {
+// measure probes each action while the expected background load runs, and
+// reports what stalled meanwhile.
+func measure(ctx context.Context, w *World, actions []Action, costs map[string]*result.Cost, o Options) ([]result.Action, result.Stalls) {
 	bg := newOpenLoop(w, mix(Actions()))
+	watch := watchStalls()
 	bgCtx, stop := context.WithCancel(ctx)
 	stopped := make(chan struct{})
 	go func() {
@@ -103,8 +107,12 @@ func measure(ctx context.Context, w *World, actions []Action, costs map[string]*
 		close(stopped)
 	}()
 	var out []result.Action
+	slowest := 0.0
 	for _, a := range actions {
 		r := probe(ctx, w, a, o.Samples)
+		if a.Name != "login" { // slow on purpose
+			slowest = max(slowest, r.Latency.Max)
+		}
 		r.Cost = costs[a.Name]
 		o.logf("  %-18s p50 %7.2f  p95 %7.2f  p99 %7.2f ms  (n=%d, errors %d)%s", r.Name, r.Latency.P50, r.Latency.P95,
 			r.Latency.P99, r.Latency.N, r.Errors, skippedNote(r.Skipped))
@@ -112,7 +120,11 @@ func measure(ctx context.Context, w *World, actions []Action, costs map[string]*
 	}
 	stop()
 	<-stopped
-	return out
+	stalls := watch.done(bg, slowest)
+	if note := stallNote(stalls); note != "" {
+		o.logf("  while measuring%s", note)
+	}
+	return out, stalls
 }
 
 func skippedNote(s string) string {
