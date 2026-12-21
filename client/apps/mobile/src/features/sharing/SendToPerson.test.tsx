@@ -41,6 +41,15 @@ function setup(hosts: ShareHost[], copies: SentCopy[] = [], fail = false) {
 }
 
 describe("SendToPerson", () => {
+  it("shows a local error for an invalid recipient without sending", async () => {
+    const s = setup([]);
+    await renderInApp(s.ui, s);
+    await fireEvent.changeText(screen.getByTestId("share-to"), "mai@");
+    await fireEvent.press(screen.getByTestId("share-send"));
+    expect(s.client.call).not.toHaveBeenCalled();
+    expect(screen.getByText(/Enter an @handle/)).toBeTruthy();
+  });
+
   it("sends a trimmed address and has no Via with one destination", async () => {
     const s = setup([]);
     await renderInApp(s.ui, s);

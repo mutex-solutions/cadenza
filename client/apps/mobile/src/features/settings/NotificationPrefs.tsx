@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { KIND_SWITCHES, quietLine, settingsToast, withQuietHours } from "@cadenza/app-state";
+import { KIND_SWITCHES, quietLine, quietTimeError, settingsToast, withQuietHours } from "@cadenza/app-state";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
+import { Field } from "../../ui/Field";
+import { Button } from "../../ui/Button";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { Note } from "../../ui/Note";
@@ -14,6 +16,7 @@ import { useLoadError } from "./settingsErrors";
 export function NotificationPrefs() {
   const { client } = useApp();
   const { toast } = useShell();
+  const [times, setTimes] = useState<Pick<NotificationSettings["quiet"], "start" | "end"> | null>(null);
   const [prefs, setPrefs] = useState<NotificationSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -37,6 +40,7 @@ export function NotificationPrefs() {
     try {
       const saved = await client.call("notification-settings-set", { body: next });
       toast(settingsToast(prefs, saved));
+      if (!saved.quiet.on || next.quiet.start !== prefs.quiet.start || next.quiet.end !== prefs.quiet.end) setTimes(null);
       setPrefs(saved);
     } catch (e) {
       setError(errorText(e));
@@ -46,6 +50,8 @@ export function NotificationPrefs() {
   }
 
   if (!prefs) return ownError ? <Note tone="error">{ownError}</Note> : null;
+  const { start, end } = times ?? prefs.quiet;
+  const issue = quietTimeError(start, end);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   // Each switch reads with its line under it ("Quiet hours, Off").
   const sw = (label: string, value: boolean, next: () => NotificationSettings, sub?: string) => (
@@ -80,6 +86,24 @@ export function NotificationPrefs() {
           right={sw("Quiet hours", prefs.quiet.on, () => withQuietHours(prefs, !prefs.quiet.on, zone), quietLine(prefs))}
         />
       </CellGroup>
+      {prefs.quiet.on && (
+        <View style={{ marginTop: 12 }}>
+          <Field
+            label="Start time"
+            value={start}
+            maxLength={5}
+            editable={!busy}
+            onChangeText={(value) => setTimes({ start: value, end })}
+          />
+          <Field label="End time" value={end} maxLength={5} editable={!busy} onChangeText={(value) => setTimes({ start, end: value })} />
+          {issue ? <Note tone="error">{issue}</Note> : null}
+          <Button
+            title="Save times"
+            disabled={busy || !!issue || !times}
+            onPress={() => void save({ ...prefs, quiet: { ...prefs.quiet, start, end } })}
+          />
+        </View>
+      )}
       <Note>Share requests from people you haven&apos;t accepted never notify.</Note>
       {error ? <Note tone="error">{error}</Note> : null}
     </View>

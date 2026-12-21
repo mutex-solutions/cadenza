@@ -35,8 +35,8 @@ export function accountActions(me: Pick<Me, "owner_id" | "role">, a: Pick<Accoun
 }
 
 /** The name an account goes by: its name, else its email. */
-export function accountName(a: Pick<Account, "name" | "email" | "id">): string {
-  return a.name || a.email || a.id;
+export function accountName(a: Pick<Account, "name" | "email" | "id"> & Partial<Pick<Account, "role">>): string {
+  return a.name || a.email || (a.role === "owner" ? "Owner" : a.id);
 }
 
 /** Megabytes, rounded for a settings line: "0 MB", "0.4 MB", "12 MB". */

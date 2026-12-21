@@ -30,6 +30,10 @@ func (p *Pages) publicFile(w http.ResponseWriter, r *http.Request) {
 func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 	viewer, err := p.viewer(r.Context(), r)
 	if kernel.Is(err, kernel.KindUnauthorized) {
+		if err := p.d.Sharing.CheckPersonLink(r.Context(), r.PathValue("slug")); err != nil {
+			p.fail(w, err)
+			return
+		}
 		p.render(w, http.StatusUnauthorized, view{Title: "Sign in to see this", Message: "This was shared with one person. " +
 			"Sign in to Cadenza on this server as them, then open the link again.", App: p.appBar(r)})
 		return

@@ -17,7 +17,7 @@ func (s *Service) AddHost(ctx context.Context, owner kernel.OwnerID, in ShareHos
 	if err := s.d.Store.CreateShareHost(ctx, h); err != nil {
 		return ShareHost{}, err
 	}
-	return hostView(h, nil), nil
+	return s.hostView(h, nil), nil
 }
 
 // SetHost changes a host's name, key or switches.
@@ -32,7 +32,7 @@ func (s *Service) SetHost(ctx context.Context, owner kernel.OwnerID, id string, 
 	if err := s.d.Store.UpdateShareHost(ctx, h); err != nil {
 		return ShareHost{}, err
 	}
-	return hostView(h, nil), nil
+	return s.hostView(h, nil), nil
 }
 
 // RemoveHost forgets a host. The copies on it stay: they are the
@@ -66,7 +66,7 @@ func (s *Service) Hosts(ctx context.Context, owner kernel.OwnerID) (ShareHostLis
 				copies = append(copies, w)
 			}
 		}
-		out.Hosts = append(out.Hosts, hostView(&hosts[i], copies))
+		out.Hosts = append(out.Hosts, s.hostView(&hosts[i], copies))
 	}
 	return out, nil
 }

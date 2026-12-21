@@ -48,8 +48,11 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 		return ThreadView{}, err
 	}
 	v := ThreadView{Thread: row.Summary(), Posts: []PostView{}, Questions: []QuestionView{}, Replies: []ReplyView{}}
+	questions := questionPosts(posts, qs)
 	for _, p := range posts {
-		v.Posts = append(v.Posts, postView(p))
+		pv := postView(p)
+		pv.QuestionOnly = questions[p.ID]
+		v.Posts = append(v.Posts, pv)
 	}
 	for _, q := range qs {
 		v.Questions = append(v.Questions, QuestionView{ID: q.ID, PostID: q.PostID, TextHTML: q.TextHTML, Choices: q.Choices,

@@ -155,17 +155,15 @@ func TestAgentSnapshotChecksPermission(t *testing.T) {
 	}
 }
 
-// A decision artifact (a question asked on its own) shares as its decision:
-// what, why and what happens either way.
-func TestSnapshotOfADecisionArtifactIsTheDecision(t *testing.T) {
+func TestSnapshotRefusesAStandaloneDecision(t *testing.T) {
 	f := setup(t)
 	q, err := f.Library.Ask(ctx, f.a, library.AskInput{Text: "Delete the old logs?", Why: "the disk is 95% full",
 		IfYes: "I delete logs older than 30 days", IfNo: "I leave them", RetryID: "d1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	snap, err := f.Library.Snapshot(ctx, f.owner, q.ThreadID, 0)
-	if err != nil || snap.Version != 1 {
-		t.Fatalf("decision snapshot %+v %v", snap, err)
+	_, err = f.Library.Snapshot(ctx, f.owner, q.ThreadID, 0)
+	if !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("decision snapshot: %v", err)
 	}
 }

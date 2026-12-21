@@ -45,7 +45,7 @@ export { serverAdminUrl, visibleSettings } from "./settings/visible.ts";
 export type { VisibleSettings } from "./settings/visible.ts";
 export { capabilitiesOf, signInTitle } from "./sources/capabilities.ts";
 export type { Capabilities } from "./sources/capabilities.ts";
-export { KIND_SWITCHES, quietLine, settingsToast, withQuietHours } from "./notifications/preferences.ts";
+export { KIND_SWITCHES, quietLine, quietTimeError, settingsToast, withQuietHours } from "./notifications/preferences.ts";
 export {
   RELAY_HANDLE_RENEW_BEFORE_MS,
   RELAY_HANDLE_TTL_MS,
@@ -160,6 +160,7 @@ export {
   shareVersions,
 } from "./sharing/destinations.ts";
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
+export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
 export { copyWhere, looksLikeWarning, personLabel, publishRequestLine, sharedLine } from "./sharing/wording.ts";
 export { shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
 export {

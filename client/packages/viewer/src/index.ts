@@ -4,6 +4,7 @@
  */
 import { setLazyLoaders } from "./lazy.ts";
 
+export { downloadFile } from "./media.ts";
 export { renderPost } from "./core.ts";
 export type { Marker, PostViewer } from "./core.ts";
 

@@ -77,6 +77,7 @@ type LibraryItem struct {
 // (the kind line, thumbnail, access line and flags); each is left out when
 // there is nothing to say.
 type LibraryRowExtras struct {
+	QuestionOnly *bool `json:"question_only,omitempty"`
 	// Template is the template of the latest post, e.g. ui-change.
 	Template string `json:"template,omitempty"`
 	// Files sums up an upload's files.

@@ -38,13 +38,15 @@ func (a *Account) Suspended() bool { return a.SuspendedAt != nil }
 // Admin reports whether the account may run the server: the owner or an admin.
 func (a *Account) Admin() bool { return a.Role == RoleOwner || a.Role == RoleAdmin }
 
-// Label is how admins see the account: its name, else its email, else its id.
+// Label uses the name or email and never shows the unnamed owner's internal ID.
 func (a *Account) Label() string {
 	switch {
 	case a.Name != "":
 		return a.Name
 	case a.Email != "":
 		return a.Email
+	case a.Role == RoleOwner:
+		return "Owner"
 	}
 	return string(a.ID)
 }

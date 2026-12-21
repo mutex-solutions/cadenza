@@ -110,6 +110,11 @@ const BRIDGE = `
           (a.name !== "class" || /^language-[\\w-]+$/.test(a.value));
         if (!ok) child.removeAttribute(a.name);
       });
+      var src = tag === "img" && child.getAttribute("src");
+      if (src && src.indexOf("cadenza-file:") === 0) {
+        child.removeAttribute("src");
+        child.setAttribute("data-file", src.slice(13));
+      }
       if (tag === "input" && child.getAttribute("type") !== "checkbox") child.remove();
     });
   }
@@ -159,9 +164,10 @@ const BRIDGE = `
           s.className = "cz-host-summary";
           s.innerHTML = safeHtml(post.summary_html);
           // A canvas image of one of its attached files comes as cadenza-file:<sha256>: fetch its link.
-          s.querySelectorAll('img[src^="cadenza-file:"]').forEach(function (img) {
-            var sha = img.getAttribute("src").slice(13);
-            img.removeAttribute("src");
+          s.querySelectorAll('img[data-file]').forEach(function (img) {
+            var sha = img.getAttribute("data-file");
+            var file = post.attachments.find(function (a) { return a.file && a.file.sha256 === sha; });
+            if (!file || file.file.type.indexOf("image/") !== 0) { img.remove(); return; }
             opts.resolveFile(sha).then(function (url) { img.setAttribute("src", url); }, function () {});
           });
           sec.appendChild(s);

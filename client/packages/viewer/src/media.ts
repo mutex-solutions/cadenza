@@ -75,6 +75,13 @@ export function video(ctx: Ctx, f: FileRef): HTMLElement {
   return wrap;
 }
 
+export function downloadFile(doc: Document, url: string, name: string): void {
+  const link = doc.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+}
+
 /** A card with the file's name and size and a button to open or download it. */
 export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
   const isPdf = f.type === "application/pdf";
@@ -82,14 +89,9 @@ export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
   const status = h(ctx.doc, "span", { class: "cz-file-status", attrs: { role: "status" } });
   btn.addEventListener("click", () => {
     status.textContent = "";
-    // In a browser the tab opens now, while the click still counts as the user's, and goes to the file once its
-    // link is ready: a tab opened after waiting for the link is blocked as a pop-up. The phone opens links itself.
-    const tab = ctx.opts.openLink ? null : ctx.doc.defaultView?.open("about:blank", "_blank");
-    if (tab) tab.opener = null;
     ctx.opts.resolveFile(f.sha256).then(
-      (u) => (tab ? tab.location.replace(u) : openLink(ctx, u)),
+      (u) => (ctx.opts.openLink ? openLink(ctx, u) : downloadFile(ctx.doc, u, f.name)),
       () => {
-        tab?.close();
         status.textContent = "File unavailable. Try again later.";
       },
     );

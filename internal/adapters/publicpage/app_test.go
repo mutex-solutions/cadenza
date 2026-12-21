@@ -58,10 +58,11 @@ func TestAppBarFallbacks(t *testing.T) {
 // The /s/ page shows the bar on a phone, even before sign-in, where the
 // app (already signed in) is the easier way in; the page varies by browser.
 func TestPagesShowOpenInCadenzaOnPhones(t *testing.T) {
-	pages := New(Deps{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cookie: "cadenza_session", GetApp: stores})
+	rp := newRequestPage(t)
+	pages := New(Deps{Sharing: rp.Sharing, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cookie: "cadenza_session", GetApp: stores})
 	open := func(ua string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		pages.ServeHTTP(w, phoneRequest("https://cadenza.test/s/abcdefgh", ua))
+		pages.ServeHTTP(w, phoneRequest("https://cadenza.test/s/"+rp.slug, ua))
 		return w
 	}
 	w := open(iosPhoneUA)
@@ -70,7 +71,7 @@ func TestPagesShowOpenInCadenzaOnPhones(t *testing.T) {
 		t.Fatalf("%d %v", w.Code, w.Header())
 	}
 	for _, want := range []string{
-		`<aside class="app"><span>Have the Cadenza app?</span> <a class="open" href="cadenza://open?url=https%3A%2F%2Fcadenza.test%2Fs%2Fabcdefgh">Open in Cadenza</a>`,
+		`<aside class="app"><span>Have the Cadenza app?</span> <a class="open" href="cadenza://open?url=https%3A%2F%2Fcadenza.test%2Fs%2F` + rp.slug + `">Open in Cadenza</a>`,
 		`<a class="get" href="https://testflight.apple.com/join/abc" rel="noopener">Get the app</a>`,
 	} {
 		if !strings.Contains(body, want) {

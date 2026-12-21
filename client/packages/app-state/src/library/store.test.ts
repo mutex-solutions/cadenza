@@ -53,6 +53,16 @@ describe("LibraryStore", () => {
     expect(queries()).toEqual(["limit=2&need=true", "limit=2&q=ch&need=true"]);
   });
 
+  it("keeps search pending when the prior page arrives during typing", async () => {
+    const { store } = setup(() => ({ items: [], counts, as_of: 1 }));
+    const first = store.reload();
+    store.setFilters((f) => ({ ...f, q: "new" }));
+    await first;
+    expect(store.getState().loading).toBe(true);
+    await vi.runAllTimersAsync();
+    expect(store.getState().loading).toBe(false);
+  });
+
   it("drops an older answer that arrives after a newer request", async () => {
     let n = 0;
     const { store } = setup(() => ({ items: [item(`r${++n}`)], counts, as_of: 1 }));

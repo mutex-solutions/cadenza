@@ -13,6 +13,7 @@ describe("ConnectPage", () => {
       "POST /api/v1/connections/approve": () => ({ body: { name: "vm2" } }),
     });
     renderWith(<ConnectPage />, services);
+    expect(screen.queryByRole("main")).toBeNull();
     expect(await screen.findByText("vm2")).toBeTruthy();
     expect(screen.getByText("203.0.113.4")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));

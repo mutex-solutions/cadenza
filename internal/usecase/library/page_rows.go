@@ -23,6 +23,10 @@ const (
 // said only for your own artifacts; a copy shared with you has none.
 func rowExtras(r PageRow, f RowFacts) RowExtras {
 	x := RowExtras{Template: f.Template, Public: f.Public, WantsRead: f.WantsRead, WantsPublish: f.WantsPublish}
+	if f.Template != "" {
+		only := r.Posts > 0 && r.Posts == f.QuestionPosts
+		x.QuestionOnly = &only
+	}
 	switch r.Kind {
 	case librarydomain.KindUpload:
 		x.Files = rowFiles(f.Files)

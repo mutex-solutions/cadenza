@@ -67,7 +67,9 @@ export class LibraryStore {
   setFilters(next: LibraryFilters | ((f: LibraryFilters) => LibraryFilters)): void {
     const filters = typeof next === "function" ? next(this.state.filters) : next;
     const typing = filters.q !== this.state.filters.q;
-    this.set({ filters });
+    // Ignore the previous search even during the debounce window.
+    if (typing) this.seq++;
+    this.set({ filters, loading: true, next: undefined });
     if (typing) this.schedule();
     else void this.reload();
   }

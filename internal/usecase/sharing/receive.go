@@ -25,6 +25,11 @@ func (s *Service) IncomingUpload(ctx context.Context, k *sharingdomain.HostKey, 
 // Receive stores a copy another server sent with k: public at /p/, or for
 // a person here (with their consent).
 func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in IncomingCopy) (IncomingCopyOutput, error) {
+	if in.Audience == sharingdomain.AudiencePublic {
+		if err := s.requirePublic(); err != nil {
+			return IncomingCopyOutput{}, err
+		}
+	}
 	if err := s.checkActive(k.Owner); err != nil {
 		return IncomingCopyOutput{}, err
 	}
@@ -69,11 +74,16 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 	if err := s.checkActive(k.Owner); err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	if err := s.d.Files.Confirm(ctx, k.Owner, copyFiles(in.Content)); err != nil {
-		return IncomingCopyOutput{}, err
-	}
 	c, err := s.keyCopy(ctx, k, id)
 	if err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	if c.Audience == sharingdomain.AudiencePublic {
+		if err := s.requirePublic(); err != nil {
+			return IncomingCopyOutput{}, err
+		}
+	}
+	if err := s.d.Files.Confirm(ctx, k.Owner, copyFiles(in.Content)); err != nil {
 		return IncomingCopyOutput{}, err
 	}
 	if err := c.Replace(s.safe(in.Content), in.Origin, s.d.Clock.Now()); err != nil {

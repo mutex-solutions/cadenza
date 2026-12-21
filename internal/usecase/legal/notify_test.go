@@ -33,7 +33,8 @@ func newNotified(t *testing.T, fail error) (*Service, *fakeNotifier, *bytes.Buff
 	t.Helper()
 	repo, logs := newMemRepo(), &bytes.Buffer{}
 	n := &fakeNotifier{repo: repo, fail: fail}
-	s, err := NewService(context.Background(), Deps{Store: repo, Clock: kernel.NewFakeClock(monday), Log: slog.New(slog.NewTextHandler(logs, nil)),
+	s, err := NewService(context.Background(), Deps{CheckTarget: liveTarget, Store: repo,
+		Clock: kernel.NewFakeClock(monday), Log: slog.New(slog.NewTextHandler(logs, nil)),
 		Hosts: hosts, Notify: n})
 	if err != nil {
 		t.Fatal(err)

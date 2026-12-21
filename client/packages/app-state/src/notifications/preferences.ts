@@ -36,6 +36,12 @@ export function withQuietHours(s: NotificationSettings, on: boolean, timeZone: s
   return { ...s, quiet: { ...s.quiet, on, tz: on && timeZone ? timeZone : s.quiet.tz } };
 }
 
+export function quietTimeError(start: string, end: string): string {
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!time.test(start) || !time.test(end)) return "Enter both times in 24-hour format, like 22:00.";
+  return start === end ? "Choose different start and end times." : "";
+}
+
 /** The toast after a switch changes. */
 export function settingsToast(before: NotificationSettings, after: NotificationSettings): string {
   if (before.private_titles !== after.private_titles) return after.private_titles ? "Private titles on" : "Titles show on the lock screen";

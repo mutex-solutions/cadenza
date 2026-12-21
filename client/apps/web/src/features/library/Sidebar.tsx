@@ -45,7 +45,7 @@ export function Sidebar({ currentId, currentSource }: { currentId?: string; curr
       </div>
       <div className="side-tools">
         <div className="find-row">
-          <SearchBox q={state.filters.q} />
+          <SearchBox q={state.filters.q} loading={state.loading} />
           <GroupByMenu groupBy={state.groupBy} compact />
         </div>
         <FilterLine state={state} compact />

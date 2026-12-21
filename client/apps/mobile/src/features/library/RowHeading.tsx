@@ -55,7 +55,7 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
             ]}
           />
         )}
-        <Text style={[styles.h2, styles.shrink, { color: colors.text }]} numberOfLines={2}>
+        <Text style={[styles.h2, styles.shrink, { color: colors.text }]} numberOfLines={1}>
           {shape.hashes ? <Text style={{ color: colors.accent }}>## </Text> : null}
           <Text style={r.online === undefined ? styles.yours : null}>{r.title}</Text>
           {r.detail ? (

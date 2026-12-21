@@ -37,6 +37,8 @@ describe("SignedInDevices", () => {
   it("offers to sign out everywhere else when another device is signed in", async () => {
     const { call } = await show({ "signin-devices": { devices: [phone, other] }, "signin-devices-end-others": undefined });
     await fireEvent.press(await screen.findByRole("button", { name: "Sign out everywhere else" }));
+    expect(call).not.toHaveBeenCalledWith("signin-devices-end-others");
+    await fireEvent.press(screen.getByTestId("confirm-action"));
     expect(call).toHaveBeenCalledWith("signin-devices-end-others");
   });
 

@@ -29,6 +29,11 @@ describe("Settings rail", () => {
     ).toBe("/settings/sharing");
   });
 
+  it("shows a missing page instead of Appearance for an unknown section", async () => {
+    renderWith(<SettingsPage params={{ "*": "nope" }} />, makeServices(settingsRoutes()).services);
+    expect(await screen.findByText("There's no page at /settings/nope.")).toBeTruthy();
+  });
+
   it("sends an old link to the section's own address", async () => {
     history.replaceState(null, "", "/settings/machines?pair=AB12");
     const { services } = makeServices(settingsRoutes());

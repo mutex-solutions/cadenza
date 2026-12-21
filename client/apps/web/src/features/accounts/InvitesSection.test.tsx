@@ -29,6 +29,15 @@ function setup(emailed: boolean) {
 }
 
 describe("Admin → Invites", () => {
+  it("shows a local error for an invalid email without sending", () => {
+    const { services, f } = setup(false);
+    renderWith(<InvitesSection owner />, services);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "mai@" } });
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+    expect(f.of("POST", "/api/v1/invites")).toHaveLength(0);
+    expect(screen.getByRole("alert").textContent).toMatch(/email address/);
+  });
+
   it("shows the link to send yourself when email is off", async () => {
     const { services, f } = setup(false);
     renderWith(<InvitesSection owner />, services);

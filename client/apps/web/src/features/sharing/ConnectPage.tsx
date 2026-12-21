@@ -28,7 +28,7 @@ export default function ConnectPage() {
     setDone("denied");
   });
   return (
-    <main className="connect-page">
+    <div className="connect-page">
       <h1>Connect a server</h1>
       {!code && <p>This link has no code. Start again from the server you're connecting.</p>}
       <ErrorText error={error} />
@@ -59,6 +59,6 @@ export default function ConnectPage() {
           <ErrorText error={approve.error ?? deny.error} />
         </>
       )}
-    </main>
+    </div>
   );
 }

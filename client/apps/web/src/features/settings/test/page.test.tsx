@@ -102,6 +102,8 @@ describe("Settings page", () => {
     );
     renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Remove Pixel 6a" }));
+    expect(f.of("DELETE", "/api/v1/devices/d_9")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/devices/d_9")).toHaveLength(1));
     expect(await screen.findByText("Pixel 6a no longer gets notifications")).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Remove Pixel 6a" })).toBeNull());

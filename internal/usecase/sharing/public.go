@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -10,25 +11,46 @@ import (
 
 // PublicCopy is the copy at /p/<slug>: public and not removed.
 func (s *Service) PublicCopy(ctx context.Context, slug string) (*Copy, error) {
-	c, err := s.bySlug(ctx, slug)
+	return s.bySlug(ctx, slug, sharingdomain.AudiencePublic)
+}
+
+// CheckPersonLink checks the link before asking someone to sign in, without returning the copy.
+func (s *Service) CheckPersonLink(ctx context.Context, slug string) error {
+	_, err := s.bySlug(ctx, slug, sharingdomain.AudiencePerson)
+	return err
+}
+
+// CheckReportTarget accepts only a live copy or one of that copy's files.
+func (s *Service) CheckReportTarget(ctx context.Context, path string) error {
+	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if len(parts) != 2 && len(parts) != 4 {
+		return kernel.NotFound("no such page")
+	}
+	var audience string
+	switch parts[0] {
+	case "p":
+		audience = sharingdomain.AudiencePublic
+	case "s":
+		audience = sharingdomain.AudiencePerson
+	default:
+		return kernel.NotFound("no such page")
+	}
+	c, err := s.bySlug(ctx, parts[1], audience)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if c.Audience != sharingdomain.AudiencePublic {
-		return nil, kernel.NotFound("no such page")
+	if len(parts) == 4 && (parts[2] != "files" || !c.HasFile(parts[3])) {
+		return kernel.NotFound("no such page")
 	}
-	return c, nil
+	return nil
 }
 
 // PersonCopy is the copy at /s/<slug> for a signed-in viewer: its
 // recipient, once accepted, or its sender: the server checks who opens it.
 func (s *Service) PersonCopy(ctx context.Context, viewer kernel.OwnerID, slug string) (*Copy, error) {
-	c, err := s.bySlug(ctx, slug)
+	c, err := s.bySlug(ctx, slug, sharingdomain.AudiencePerson)
 	if err != nil {
 		return nil, err
-	}
-	if c.Audience != sharingdomain.AudiencePerson {
-		return nil, kernel.NotFound("no such page")
 	}
 	if c.Owner == viewer {
 		return c, nil
@@ -44,11 +66,11 @@ func (s *Service) PersonCopy(ctx context.Context, viewer kernel.OwnerID, slug st
 // viewer to answer: who sent it and what kind of thing it is, never its
 // title or content. Anything else is "not found".
 func (s *Service) PersonRequest(ctx context.Context, viewer kernel.OwnerID, slug string) (SharedItem, error) {
-	c, err := s.bySlug(ctx, slug)
+	c, err := s.bySlug(ctx, slug, sharingdomain.AudiencePerson)
 	if err != nil {
 		return SharedItem{}, err
 	}
-	if c.Audience != sharingdomain.AudiencePerson || c.Owner == viewer {
+	if c.Owner == viewer {
 		return SharedItem{}, kernel.NotFound("no such page")
 	}
 	row, err := s.visible(ctx, s.d.Store, viewer, c.ID)
@@ -70,12 +92,12 @@ func (s *Service) CopyFile(ctx context.Context, c *Copy, sha256 string) (files.F
 	return s.copyFile(ctx, c, sha256)
 }
 
-func (s *Service) bySlug(ctx context.Context, slug string) (*Copy, error) {
-	if slug == "" || len(slug) > kernel.MaxIDBytes {
+func (s *Service) bySlug(ctx context.Context, slug, audience string) (*Copy, error) {
+	if slug == "" || len(slug) > kernel.MaxIDBytes || audience == sharingdomain.AudiencePublic && !s.publicMode() {
 		return nil, kernel.NotFound("no such page")
 	}
 	c, err := s.d.Store.GetCopyBySlug(ctx, slug)
-	if kernel.Is(err, kernel.KindNotFound) || err == nil && (c.Removed() || s.suspended(c.Owner)) {
+	if kernel.Is(err, kernel.KindNotFound) || err == nil && (c.Audience != audience || c.Removed() || s.suspended(c.Owner)) {
 		return nil, kernel.NotFound("no such page")
 	}
 	return c, err

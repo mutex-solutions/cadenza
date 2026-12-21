@@ -161,7 +161,7 @@ func LibraryItemToSpec(v library.Item) spec.LibraryItem {
 		NeedsYou:      v.NeedsYou,
 		SharedURL:     v.SharedURL,
 		Groups:        LibraryGroupsToSpec(v.Groups),
-		LibraryRowExtras: spec.LibraryRowExtras{Template: v.Template, Files: (*spec.LibraryRowFiles)(v.Files),
+		LibraryRowExtras: spec.LibraryRowExtras{QuestionOnly: v.QuestionOnly, Template: v.Template, Files: (*spec.LibraryRowFiles)(v.Files),
 			CanvasVersion: v.CanvasVersion, Access: (*spec.LibraryRowAccess)(v.Access), Public: v.Public,
 			PublishedBy: (*spec.LibraryRowPublished)(v.PublishedBy), ThumbURL: v.ThumbURL, WantsRead: v.WantsRead,
 			WantsPublish: v.WantsPublish},
@@ -186,13 +186,14 @@ func LibraryQueryFromSpec(v spec.LibraryQuery) library.Query {
 // PostViewToSpec converts the use case's PostView to the contract's.
 func PostViewToSpec(v library.PostView) spec.PostView {
 	return spec.PostView{
-		ID:          v.ID,
-		Seq:         v.Seq,
-		Title:       v.Title,
-		Summary:     v.Summary,
-		SummaryHTML: v.SummaryHTML,
-		Attachments: mapSlice(v.Attachments, AttachmentViewToSpec),
-		CreatedAt:   v.CreatedAt,
+		QuestionOnly: v.QuestionOnly,
+		ID:           v.ID,
+		Seq:          v.Seq,
+		Title:        v.Title,
+		Summary:      v.Summary,
+		SummaryHTML:  v.SummaryHTML,
+		Attachments:  mapSlice(v.Attachments, AttachmentViewToSpec),
+		CreatedAt:    v.CreatedAt,
 	}
 }
 
@@ -200,13 +201,14 @@ func PostViewToSpec(v library.PostView) spec.PostView {
 // copy another server sent carries one.
 func PostViewFromSpec(v spec.PostView) library.PostView {
 	return library.PostView{
-		ID:          v.ID,
-		Seq:         v.Seq,
-		Title:       v.Title,
-		Summary:     v.Summary,
-		SummaryHTML: v.SummaryHTML,
-		Attachments: mapSlice(v.Attachments, AttachmentViewFromSpec),
-		CreatedAt:   v.CreatedAt,
+		QuestionOnly: v.QuestionOnly,
+		ID:           v.ID,
+		Seq:          v.Seq,
+		Title:        v.Title,
+		Summary:      v.Summary,
+		SummaryHTML:  v.SummaryHTML,
+		Attachments:  mapSlice(v.Attachments, AttachmentViewFromSpec),
+		CreatedAt:    v.CreatedAt,
 	}
 }
 

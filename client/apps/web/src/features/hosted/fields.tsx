@@ -1,6 +1,18 @@
 import type { ReactNode } from "react";
 import "./hosted.css";
 
+export function firstError(form: HTMLFormElement): string {
+  for (const field of form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("[required]")) {
+    if (field.validity.valid && field.value.trim()) continue;
+    field.focus();
+    const name = field.labels?.[0]?.textContent || "This field";
+    if (field.validity.typeMismatch)
+      return field.type === "email" ? "Enter a valid email address." : "Enter a full address, including https://.";
+    return field.type === "checkbox" ? "Confirm all required statements." : `${name} is required.`;
+  }
+  return "";
+}
+
 /** A labelled, required text field (one line or several). */
 export function Field(props: {
   id: string;

@@ -8,7 +8,15 @@ import { ConnectSourceForm } from "./ConnectSourceForm.tsx";
 import { HostKeys } from "./HostKeys.tsx";
 import { HostRow } from "./HostRow.tsx";
 
-export function SourcesSection({ children, hosted = true }: { children?: ReactNode; hosted?: boolean }) {
+export function SourcesSection({
+  children,
+  hosted = true,
+  publicMode = true,
+}: {
+  children?: ReactNode;
+  hosted?: boolean;
+  publicMode?: boolean;
+}) {
   const { client } = useServices();
   const [hosts, setHosts] = useState<ShareHost[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -59,7 +67,7 @@ export function SourcesSection({ children, hosted = true }: { children?: ReactNo
         </p>
         <ErrorText error={error} onRetry={load} />
       </section>
-      <HostKeys />
+      {publicMode && <HostKeys />}
     </>
   );
 }

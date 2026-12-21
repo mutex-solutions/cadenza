@@ -41,7 +41,7 @@ export default function LibraryPage() {
           {counts && <span className="lt-n">{counts.total}</span>}
         </h1>
         <div className="find-row">
-          <SearchBox q={state.filters.q} />
+          <SearchBox q={state.filters.q} loading={state.loading} />
           <GroupByMenu groupBy={state.groupBy} compact={false} />
         </div>
         <FilterLine state={state} compact={false} />

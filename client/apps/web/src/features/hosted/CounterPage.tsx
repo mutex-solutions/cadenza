@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import type { Input, Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { Check, Field } from "./fields.tsx";
+import { Check, Field, firstError } from "./fields.tsx";
 
 const EMPTY: Input<"report-counter"> = {
   name: "",
@@ -24,8 +24,12 @@ export default function CounterPage() {
   const action = useAction(async () => {
     setSent(await client.call("report-counter", { params: { id: id.trim() }, body: form }));
   });
-  const submit = (e: FormEvent) => {
+  const [issue, setIssue] = useState("");
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const problem = firstError(e.currentTarget);
+    setIssue(problem);
+    if (problem) return;
     void action.run();
   };
 
@@ -42,7 +46,7 @@ export default function CounterPage() {
   return (
     <AuthPage title="Send a counter-notice">
       <p className="auth-lede">If content you posted was taken down by mistake, tell us here. The reporter will see what you write.</p>
-      <form className="form" onSubmit={submit}>
+      <form className="form" noValidate onSubmit={submit}>
         <Field id="cn-id" label="Report number (from the takedown page)" value={id} onChange={setID} />
         <Field
           id="cn-details"
@@ -66,6 +70,7 @@ export default function CounterPage() {
           value={form.signature}
           onChange={(signature) => set({ signature })}
         />
+        {issue && <p role="alert">{issue}</p>}
         <ErrorText error={action.error} />
         <Button variant="pri" block type="submit" busy={action.busy}>
           {action.busy ? "Sending…" : "Send counter-notice"}

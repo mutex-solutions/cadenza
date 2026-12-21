@@ -1,7 +1,7 @@
 /** Share → Send to a person: by @handle or email, then the copies people have. Via shows only with a choice. */
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { personCopies, personCopy, sendVia, type ShareSource } from "@cadenza/app-state";
+import { personCopies, personCopy, recipientError, sendVia, type ShareSource } from "@cadenza/app-state";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { useApp } from "../../context";
@@ -19,12 +19,16 @@ export function SendToPerson(props: { id: string; here: ShareSource; hosts: Shar
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
+  const [issue, setIssue] = useState("");
   const [to, setTo] = useState("");
   const [hostId, setHostId] = useState("");
   const act = useAct(props.onDone);
   const via = sendVia(props.here, props.hosts);
   const who = to.trim();
   async function send() {
+    const problem = recipientError(who);
+    setIssue(problem);
+    if (problem) return;
     const ok = await act.run(() => client.call("copy-send", { params: { id: props.id }, body: { to: who, host_id: hostId || undefined } }));
     if (!ok) return;
     toast(`Sent to ${who}`);
@@ -38,7 +42,10 @@ export function SendToPerson(props: { id: string; here: ShareSource; hosts: Shar
           <TextInput
             accessibilityLabel="Email or @handle"
             value={to}
-            onChangeText={setTo}
+            onChangeText={(text) => {
+              setIssue("");
+              setTo(text);
+            }}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
@@ -59,9 +66,9 @@ export function SendToPerson(props: { id: string; here: ShareSource; hosts: Shar
         </View>
         <Text style={[styles.small, { color: colors.muted }]}>They get a read-only copy. Someone new gets a request first.</Text>
         {via.length > 1 ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} testID="share-via" /> : null}
-        {act.error ? (
+        {issue || act.error ? (
           <Note tone="error" testID="share-error">
-            {act.error}
+            {issue || act.error}
           </Note>
         ) : null}
       </View>

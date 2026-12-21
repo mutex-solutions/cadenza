@@ -94,7 +94,9 @@ export function ArtifactBar(props: {
               onPress={run(props.onComment)}
             />
           ) : null}
-          {holdsOnlyQuestions(props.view?.posts ?? []) ? null : (
+          {holdsOnlyQuestions(props.view?.posts ?? []) ? (
+            <Text style={{ color: colors.muted }}>Nothing to share yet</Text>
+          ) : (
             <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(() => t && setShare(t.id))} />
           )}
           <SheetItem icon="lock" label="Who can read this" onPress={run(() => t && setAccess(t.id))} />

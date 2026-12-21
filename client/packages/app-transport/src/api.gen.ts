@@ -716,6 +716,7 @@ export interface LibraryRowAccess {
 }
 
 export interface LibraryRowExtras {
+  question_only?: boolean;
   template?: string;
   files?: LibraryRowFiles;
   canvas_version?: number;
@@ -980,6 +981,7 @@ export interface PersonPage {
 }
 
 export interface PostView {
+  question_only?: boolean;
   id: string;
   seq: number;
   title: string;
@@ -1333,6 +1335,7 @@ export interface ShareDecisionInput {
 }
 
 export interface ShareHost {
+  here?: boolean;
   id: string;
   name: string;
   url: string;

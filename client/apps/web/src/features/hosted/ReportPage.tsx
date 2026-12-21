@@ -3,7 +3,7 @@ import type { Input, Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, Select, useAction } from "@cadenza/ui-web";
 import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
 import { useServices } from "../../app/services.tsx";
-import { Check, Field } from "./fields.tsx";
+import { Check, Field, firstError } from "./fields.tsx";
 
 const REASONS: { value: string; label: string }[] = [
   { value: "copyright", label: "It copies my copyrighted work (takedown notice)" },
@@ -33,8 +33,12 @@ export default function ReportPage() {
       human.reset();
     }
   });
-  const submit = (e: FormEvent) => {
+  const [issue, setIssue] = useState("");
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const problem = firstError(e.currentTarget);
+    setIssue(problem);
+    if (problem) return;
     void action.run();
   };
 
@@ -51,7 +55,7 @@ export default function ReportPage() {
   return (
     <AuthPage title="Report content">
       <p className="auth-lede">Tell us what is wrong with a page or file on this server. We read every report.</p>
-      <form className="form" onSubmit={submit}>
+      <form className="form" noValidate onSubmit={submit}>
         <Field id="rp-url" label="Address of the content" type="url" value={form.url} onChange={(url) => set({ url })} />
         <Select
           id="rp-reason"
@@ -87,6 +91,7 @@ export default function ReportPage() {
             />
           </>
         )}
+        {issue && <p role="alert">{issue}</p>}
         <ErrorText error={human.formError(action.error)} />
         {human.widget}
         <Button variant="pri" block type="submit" busy={action.busy}>
