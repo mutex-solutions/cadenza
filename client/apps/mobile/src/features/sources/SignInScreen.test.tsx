@@ -106,7 +106,7 @@ describe("SignInScreen: Connect your server", () => {
     expect(discovery).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("welcome-connect"));
     expect(screen.getByRole("header", { name: "Connect your server" })).toBeTruthy();
-    expect(screen.getByText("Cadenza looks for servers on your Wi-Fi; your phone will ask to allow this.")).toBeTruthy();
+    expect(screen.getByText("Cadenza looks for servers on your Wi-Fi. Your phone may ask for permission.")).toBeTruthy();
     expect(discovery).toHaveBeenLastCalledWith(true);
     expect(screen.getByText("Looking for servers on your network…")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Back" }));
@@ -176,6 +176,7 @@ describe("SignInScreen: Connect your server", () => {
     discovery.mockReturnValue({ servers: [], failed: true });
     await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
     expect(screen.queryByText("Looking for servers on your network…")).toBeNull();
+    expect(screen.getByText(/same Wi-Fi \(same subnet\).*Settings → Clients → Connect a phone or browser/)).toBeTruthy();
   });
 
   it("checks a known source's address straight away, without looking on the network", async () => {

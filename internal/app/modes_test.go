@@ -253,6 +253,9 @@ func expectMode(t *testing.T, srv *httptest.Server, want string) {
 	if code != http.StatusOK || json.Unmarshal(body, &v) != nil || v.Mode != want {
 		t.Fatalf("version mode = %q, want %q (%d %s)", v.Mode, want, code, body)
 	}
+	if (v.Discovery != nil) != (want == spec.ModeLocal) || (len(v.Addresses) > 0) != (want == spec.ModeLocal) {
+		t.Fatalf("%s mode: addresses = %v, discovery = %+v", want, v.Addresses, v.Discovery)
+	}
 }
 
 func readConsoleKey(t *testing.T, dataDir string) string {

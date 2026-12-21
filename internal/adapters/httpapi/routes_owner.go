@@ -23,12 +23,13 @@ func (a *API) version(w http.ResponseWriter, r *http.Request, _ *accessdomain.Pr
 	if err != nil {
 		return err
 	}
+	addresses, discovery := a.addresses(mode)
 	return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion,
 		SetupNeeded: !has && !a.d.Signin.ClaimByEmail(), SetupByEmail: !has && a.d.Signin.SetupByEmail(),
 		OwnerUnclaimed: !has && a.d.Signin.ClaimByEmail(), Mode: mode, Legal: a.d.LegalLinks, WebSources: a.d.WebSources, HostedOff: a.d.HostedOff,
 		Signup: a.signupMode(has, methods), TurnstileSiteKey: a.humanSiteKey(),
 		SigninMethods: specmap.SigninMethodNames(methods), ShareHosts: nonNil(a.d.ShareHosts),
-		Push: spec.PushCapability{Web: true, Apps: a.d.PushApps}, Addresses: a.addresses(mode)})
+		Push: spec.PushCapability{Web: true, Apps: a.d.PushApps}, Addresses: addresses, Discovery: discovery})
 }
 
 // signupMode is open only when a new address can really sign up: open
@@ -163,9 +164,9 @@ func (a *API) ownerRoutes() map[string]handler {
 
 // addresses are shown in Local mode only: a Public server doesn't tell the
 // internet about its private networks.
-func (a *API) addresses(mode string) []spec.ServerAddress {
+func (a *API) addresses(mode string) ([]spec.ServerAddress, *spec.Discovery) {
 	if mode != spec.ModeLocal || a.d.Addresses == nil {
-		return nil
+		return nil, nil
 	}
 	return a.d.Addresses()
 }

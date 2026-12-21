@@ -15,8 +15,8 @@ type announceTarget struct {
 	url    string
 }
 
-// isLoopbackListen reports whether addr listens only on loopback.
-func isLoopbackListen(addr string) bool {
+// IsLoopbackListen reports whether addr listens only on loopback.
+func IsLoopbackListen(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return false

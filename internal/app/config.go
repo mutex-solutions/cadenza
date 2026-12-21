@@ -39,7 +39,8 @@ type Config struct {
 	// Discovery advertises this server on the local network for apps to find
 	// (CADENZA_DISCOVERY); on by default in Local mode, off in Public mode
 	// unless set to on.
-	Discovery bool
+	Discovery    bool
+	discoverySet bool // CADENZA_DISCOVERY was set, so it doesn't follow the mode
 	// WebSources lets this server's own web app add other servers as sources
 	// (CADENZA_WEB_SOURCES); on by default in Local mode, off in Public mode.
 	// Other apps can always add this server.
@@ -183,6 +184,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if err := c.resolveMode(); err != nil {
 		return c, err
 	}
+	c.discoverySet = discoverySet
 	if discoverySet {
 		c.Discovery = discoveryOn
 	} else {
@@ -246,11 +248,10 @@ func (c Config) validateOps() error {
 // level.
 func (c Config) Logger(w io.Writer) *slog.Logger {
 	level, _ := c.logLevel() // checked by LoadConfig
-	opts := &slog.HandlerOptions{Level: level}
 	if c.LogFormat == "json" {
-		return slog.New(slog.NewJSONHandler(w, opts))
+		return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level}))
 	}
-	return slog.New(slog.NewTextHandler(w, opts))
+	return slog.New(newTextLog(w, level))
 }
 
 func (c Config) logLevel() (slog.Level, error) {

@@ -4,9 +4,9 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
-	"sort"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/discovery/mdns"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -14,33 +14,45 @@ import (
 // through: container and VM bridges.
 var virtualIfaces = []string{"docker", "br-", "veth", "virbr", "cni", "flannel", "cali", "lxc", "vmnet", "utun"}
 
-// Addresses lists where clients can reach this server: the configured public
-// URL when it isn't localhost, then every LAN and VPN address of the
-// interface it listens on (all of them for a wildcard address), then this
-// computer.
-func (c Config) Addresses() []spec.ServerAddress {
-	_, port, err := net.SplitHostPort(c.Addr)
+// Addresses returns the server's addresses and discovery status together so
+// both reflect the same network interfaces, even after a network change.
+func (c Config) Addresses() ([]spec.ServerAddress, *spec.Discovery) {
+	host, port, err := net.SplitHostPort(c.Addr)
 	if err != nil || port == "" {
-		return nil
+		return nil, nil
 	}
-	var out []spec.ServerAddress
-	if u, err := url.Parse(c.PublicURL); err == nil && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" {
+	return c.addressesFor(listenIPs(host), port, discoveryName())
+}
+
+func (c Config) addressesFor(ips []netip.Addr, port, computer string) ([]spec.ServerAddress, *spec.Discovery) {
+	var out, vpn []spec.ServerAddress
+	if u, err := url.Parse(c.PublicURL); err == nil && u.Hostname() != "" && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" {
 		out = append(out, spec.ServerAddress{Kind: "public", URL: strings.TrimRight(c.PublicURL, "/")})
 	}
-	host, _, _ := net.SplitHostPort(c.Addr)
-	for _, ip := range listenIPs(host) {
-		kind := "lan"
-		if netip.MustParsePrefix("100.64.0.0/10").Contains(ip) {
-			kind = "vpn"
+	hasLAN := false
+	for _, ip := range ips {
+		address := "http://" + net.JoinHostPort(ip.String(), port)
+		if ip.IsPrivate() {
+			hasLAN = true
+			out = append(out, spec.ServerAddress{Kind: "lan", URL: address})
+		} else {
+			vpn = append(vpn, spec.ServerAddress{Kind: "vpn", URL: address})
 		}
-		out = append(out, spec.ServerAddress{Kind: kind, URL: "http://" + net.JoinHostPort(ip.String(), port)})
 	}
+	d := c.discoveryStatus(hasLAN, port)
+	if name := mdns.HostName(computer); d.On && name != "" {
+		out = append(out, spec.ServerAddress{Kind: "mdns", URL: "http://" + net.JoinHostPort(name+".local", port)})
+	}
+	out = append(out, vpn...)
 	out = append(out, spec.ServerAddress{Kind: "this_computer", URL: "http://localhost:" + port})
-	return dedupe(out)
+	return dedupe(out), d
 }
 
 // listenIPs are the private IPv4 addresses the server answers on.
 func listenIPs(host string) []netip.Addr {
+	if strings.EqualFold(host, "localhost") {
+		return nil
+	}
 	if ip, err := netip.ParseAddr(host); err == nil && !ip.IsUnspecified() {
 		if ip.Is4() && (ip.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip)) {
 			return []netip.Addr{ip}
@@ -55,8 +67,6 @@ func listenIPs(host string) []netip.Addr {
 		}
 		out = append(out, ifaceIPs(ifc)...)
 	}
-	// LAN before VPN, so the first address is the one a phone on Wi-Fi wants.
-	sort.SliceStable(out, func(i, j int) bool { return out[i].IsPrivate() && !out[j].IsPrivate() })
 	return out
 }
 

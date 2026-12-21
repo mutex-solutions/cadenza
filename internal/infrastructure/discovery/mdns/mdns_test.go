@@ -35,3 +35,14 @@ func TestOnlyRealLANInterfacesAdvertise(t *testing.T) {
 		t.Fatal("only private IPv4 addresses count")
 	}
 }
+
+func TestHostNameIsTheFirstLabelAsAHostName(t *testing.T) {
+	for in, want := range map[string]string{
+		"vm2": "vm2", "VM2.lan": "vm2", "Long's MacBook Pro.local": "longs-macbook-pro",
+		"-x_y-": "x-y", "  ": "", "Ünï": "n",
+	} {
+		if got := HostName(in); got != want {
+			t.Errorf("HostName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
