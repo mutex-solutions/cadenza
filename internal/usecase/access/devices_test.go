@@ -211,6 +211,8 @@ func TestDeviceRetryReplacesEarlierRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	other, _ := e.Access.RequestDevice(ctx, install("SM-F971B (Cadenza app)", installB))
+	// The list is oldest first; requests made in the same instant have no order.
+	e.Clock.Advance(time.Second)
 	second, err := e.Access.RequestDevice(ctx, install("Fold", installA))
 	if err != nil {
 		t.Fatal(err)
