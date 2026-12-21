@@ -50,6 +50,7 @@ export function fakeLibrary(initial: Partial<SourcesLibraryState> = {}) {
     }),
     refresh: jest.fn(async () => undefined),
     loadMore: jest.fn(async (_id: string) => undefined),
+    reload: jest.fn(async (_id?: string) => undefined),
     star: jest.fn(async (_id: string, _artifact: string, _on: boolean) => undefined),
     markSeen: jest.fn((_id: string, _artifact: string) => undefined),
   };

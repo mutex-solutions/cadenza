@@ -10,6 +10,8 @@ jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }
 function setup(view: ThreadView | undefined, sidebar?: { shown: boolean; toggle: () => void; needsYou: number }) {
   const client = fakeClient({
     "thread-status": () => ({}),
+    "artifact-unpublish": () => ({}),
+    "artifact-publish": () => ({}),
     "artifact-access": () => ({ artifact_id: "t1", rule: "follow", hidden: false, grants: [] }),
     machines: () => ({ machines: [] }),
   });
@@ -109,6 +111,70 @@ describe("ArtifactBar", () => {
     await fireEvent.press(screen.getByRole("menuitem", { name: "Archive" }));
     expect(s.shell.toast).toHaveBeenCalledWith("Offline.");
     expect(s.props.onChanged).not.toHaveBeenCalled();
+  });
+  it("has no Unpublish on an agent's artifact", async () => {
+    const s = setup(aView());
+    await renderInApp(s.ui, s);
+    await openMenu();
+    expect(screen.queryByTestId("menu-unpublish")).toBeNull();
+  });
+  it("Unpublish takes back your own artifact, refreshes and offers Undo", async () => {
+    const s = setup(aView({ thread: aThread({ kind: "upload" }) }));
+    await renderInApp(s.ui, s);
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Unpublish, Agents see nothing until you publish again" }));
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalled());
+    expect(s.client.call).toHaveBeenCalledWith("artifact-unpublish", { params: { id: "t1" } });
+    expect(s.props.onChanged).toHaveBeenCalledTimes(1);
+    const [msg, undo] = s.shell.toast.mock.calls[0]!;
+    expect(msg).toBe("Unpublished");
+    undo?.();
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("artifact-publish", { params: { id: "t1" } }));
+  });
+  it("an unpublished canvas offers Publish again", async () => {
+    const s = setup(aView({ thread: aThread({ kind: "canvas", unpublished: true }) }));
+    await renderInApp(s.ui, s);
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Publish again, Agents you allowed can read it again" }));
+    await waitFor(() => expect(s.shell.toast.mock.calls[0]?.[0]).toBe("Published again"));
+    expect(s.client.call).toHaveBeenCalledWith("artifact-publish", { params: { id: "t1" } });
+  });
+  it("shows a failed Unpublish and changes nothing", async () => {
+    const s = setup(aView({ thread: aThread({ kind: "upload" }) }));
+    await renderInApp(s.ui, s);
+    await openMenu();
+    s.client.call.mockRejectedValueOnce(new Error("Offline"));
+    await fireEvent.press(screen.getByTestId("menu-unpublish"));
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Offline."));
+    expect(s.props.onChanged).not.toHaveBeenCalled();
+  });
+  it("has no Save a copy with only this source: there is nowhere else to save it", async () => {
+    const s = setup(aView());
+    await renderInApp(s.ui, s);
+    await openMenu();
+    expect(screen.queryByTestId("menu-save-copy")).toBeNull();
+    expect(screen.getByTestId("menu-export")).toBeTruthy();
+  });
+  it("offers Save a copy when another source is signed in, and not for one that is signed out", async () => {
+    const list = [
+      { id: "src1", name: "Home", url: "http://home.test", addedAt: 0 },
+      { id: "other", name: "Studio", url: "http://studio.test", addedAt: 1 },
+    ];
+    const withOther = (signedIn: boolean) => {
+      const s = setup(aView());
+      const sources = { ...s.shell.sources, list, conns: { src1: { signedIn: true }, other: { signedIn, client: s.client } } };
+      return { ...s, shell: fakeShell({ sources: sources as never }) };
+    };
+    const out = withOther(false);
+    const first = await renderInApp(out.ui, out);
+    await openMenu();
+    expect(screen.queryByTestId("menu-save-copy")).toBeNull();
+    await first.unmount();
+    const s = withOther(true);
+    await renderInApp(s.ui, s);
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Save a copy, A frozen copy you own, on another source" }));
+    expect(await screen.findByText("A frozen copy you own on Studio. It won't follow changes to the original.")).toBeTruthy();
   });
   it("keeps the menu shut until the artifact has loaded", async () => {
     const s = setup(undefined);

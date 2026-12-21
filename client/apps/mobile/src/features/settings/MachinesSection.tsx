@@ -7,9 +7,12 @@ import { errorText, useApp } from "../../context";
 import { useTheme } from "../../theme";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
+import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
+import { Sheet } from "../../ui/Sheet";
+import { SheetItem } from "../../ui/SheetItem";
 import { PairSheet } from "./PairSheet";
 import { useLoadError } from "./settingsErrors";
 
@@ -29,7 +32,7 @@ export function machineSub(m: Machine, now: number): string {
   return `${n} · offline, seen ${ago} ago`;
 }
 
-/** Settings → Clients → CLIs: each paired CLI, its agent sessions, and Pair a CLI. */
+/** Settings → Clients → CLIs: each paired CLI (tap one to remove it), its agent sessions, and Pair a CLI. */
 export function MachinesSection(props: { source: string }) {
   const { colors } = useTheme();
   const { client } = useApp();
@@ -39,6 +42,10 @@ export function MachinesSection(props: { source: string }) {
   const [loadError, setLoadError] = useState("");
   const [pairing, setPairing] = useState(false);
   const [error, setError] = useState("");
+  const [menu, setMenu] = useState<Machine | null>(null);
+  const [removing, setRemoving] = useState<Machine | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [removeError, setRemoveError] = useState("");
   const ownError = useLoadError("machines", loadError);
 
   const load = useCallback(() => {
@@ -67,6 +74,21 @@ export function MachinesSection(props: { source: string }) {
     }
   }
 
+  async function remove(m: Machine) {
+    setBusy(true);
+    setRemoveError("");
+    try {
+      await client.call("machine-remove", { params: { id: m.id } });
+      setRemoving(null);
+      toast(`Removed ${m.name}. Its agents lost access to everything you shared`);
+      load();
+    } catch (e) {
+      setRemoveError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!machines) return ownError ? <Note tone="error">{ownError}</Note> : null;
   const now = Date.now();
   return (
@@ -90,9 +112,9 @@ export function MachinesSection(props: { source: string }) {
               }
               title={m.name}
               sub={machineSub(m, now)}
-              // eslint-disable-next-line jsx-a11y/aria-role -- Cell's own prop: one element for screen readers, not an ARIA role.
-              role="text"
-              accessibilityLabel={`${m.name}, ${machineSub(m, now)}`}
+              chevron
+              onPress={() => setMenu(m)}
+              testID={`machine-${m.id}`}
             />
           );
         })}
@@ -117,6 +139,34 @@ export function MachinesSection(props: { source: string }) {
           {!pairing && error ? <Note tone="error">{error}</Note> : null}
         </>
       ) : null}
+      <Sheet visible={menu !== null} title={menu?.name ?? ""} onClose={() => setMenu(null)} testID="machine-menu">
+        <CellGroup>
+          <SheetItem
+            icon="x"
+            danger
+            label="Remove"
+            hint="Its keys stop working at once"
+            testID="machine-remove"
+            onPress={() => {
+              setRemoveError("");
+              setRemoving(menu);
+              setMenu(null);
+            }}
+          />
+        </CellGroup>
+      </Sheet>
+      <ConfirmSheet
+        visible={removing !== null}
+        title={`Remove ${removing?.name ?? ""}?`}
+        message="Its keys stop working at once, and its agents lose access to everything you shared. What it showed stays."
+        confirmLabel="Remove"
+        cancelLabel="Keep it"
+        danger
+        busy={busy}
+        error={removeError}
+        onConfirm={() => removing && void remove(removing)}
+        onCancel={() => setRemoving(null)}
+      />
       <PairSheet visible={pairing} onClose={() => setPairing(false)} onPaired={load} />
     </View>
   );

@@ -3,14 +3,21 @@ package dev.cadenza.discovery
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 
 private const val TAG = "CadenzaDiscovery"
 
+/** How often the services still present are announced again; well inside the list's lifetime for a server. */
+private const val REANNOUNCE_MS = 5_000L
+
 /**
  * Browses for _cadenza._tcp with Android's own service discovery (no
  * multicast lock needed) and resolves each server one at a time, as
- * NsdManager allows before API 34.
+ * NsdManager allows before API 34. mDNS reports a service once, so each
+ * one is announced again every few seconds until it is lost: the list
+ * keeps a server for as long as it is there.
  */
 internal class NsdBrowser(
   context: Context,
@@ -21,6 +28,15 @@ internal class NsdBrowser(
   private val queue = ArrayDeque<NsdServiceInfo>()
   private var resolving = false
   private var started = false
+  private val present = PresentServices()
+  private val handler = Handler(Looper.getMainLooper())
+  private val again = object : Runnable {
+    override fun run() {
+      if (!active) return
+      present.announces().forEach(emit)
+      handler.postDelayed(this, REANNOUNCE_MS)
+    }
+  }
 
   @Volatile
   private var active = false
@@ -30,7 +46,7 @@ internal class NsdBrowser(
       Log.i(TAG, "Browsing for $SERVICE_TYPE")
     }
     override fun onServiceFound(info: NsdServiceInfo) = enqueue(info)
-    override fun onServiceLost(info: NsdServiceInfo) {}
+    override fun onServiceLost(info: NsdServiceInfo) = present.lost(info.serviceName)
     override fun onDiscoveryStopped(serviceType: String) {}
     override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
       started = false
@@ -44,10 +60,13 @@ internal class NsdBrowser(
     active = true
     manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
     started = true
+    handler.postDelayed(again, REANNOUNCE_MS)
   }
 
   fun stop() {
     active = false
+    handler.removeCallbacks(again)
+    present.clear()
     synchronized(queue) { queue.clear() }
     if (!started) return
     started = false
@@ -81,7 +100,13 @@ internal class NsdBrowser(
         override fun onServiceResolved(resolved: NsdServiceInfo) {
           @Suppress("DEPRECATION")
           val host = resolved.host?.hostAddress
-          NsdAnnounce.make(resolved.serviceName, host, resolved.port, resolved.attributes)?.let { if (active) emit(it) }
+          NsdAnnounce.make(resolved.serviceName, host, resolved.port, resolved.attributes)?.let {
+            if (active) {
+              // Under the name it was found by, which is the name it is lost by.
+              present.found(info.serviceName, it)
+              emit(it)
+            }
+          }
           next()
         }
 

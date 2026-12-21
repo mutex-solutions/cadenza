@@ -1,7 +1,9 @@
 // Browses for _cadenza._tcp with NWBrowser (Bonjour), which needs only the
 // local network permission and NSBonjourServices, not Apple's multicast
 // entitlement. Each found service is resolved to an IPv4 address and port
-// with a short connection, then reported like a UDP announce.
+// with a short connection, then reported like a UDP announce. Bonjour reports
+// a service once, so each one is announced again every few seconds until it
+// is removed: the list keeps a server for as long as it is there.
 import Foundation
 import Network
 
@@ -11,6 +13,8 @@ final class BonjourBrowser {
   private let fail: (String) -> Void
   private var browser: NWBrowser?
   private var resolving: [NWConnection] = []
+  private var present: [String: [String: Any?]] = [:]
+  private var again: DispatchSourceTimer?
 
   init(queue: DispatchQueue, emit: @escaping ([String: Any?]) -> Void, fail: @escaping (String) -> Void) {
     self.queue = queue
@@ -26,7 +30,14 @@ final class BonjourBrowser {
     let b = NWBrowser(for: .bonjourWithTXTRecord(type: BonjourAnnounce.serviceType, domain: nil), using: params)
     b.browseResultsChangedHandler = { [weak self] _, changes in
       for change in changes {
-        if case .added(let result) = change { self?.resolve(result) }
+        switch change {
+        case .added(let result):
+          self?.resolve(result)
+        case .removed(let result):
+          if case let .service(name, _, _, _) = result.endpoint { self?.present.removeValue(forKey: name) }
+        default:
+          break
+        }
       }
     }
     b.stateUpdateHandler = { [weak self] state in
@@ -41,10 +52,21 @@ final class BonjourBrowser {
     }
     browser = b
     b.start(queue: queue)
+    let timer = DispatchSource.makeTimerSource(queue: queue)
+    timer.schedule(deadline: .now() + .seconds(BonjourAnnounce.reannounceSeconds), repeating: .seconds(BonjourAnnounce.reannounceSeconds))
+    timer.setEventHandler { [weak self] in
+      guard let self = self else { return }
+      for announce in self.present.values { self.emit(announce) }
+    }
+    timer.resume()
+    again = timer
   }
 
   /// Stops browsing and resolving; call on queue.
   func stop() {
+    again?.cancel()
+    again = nil
+    present = [:]
     browser?.cancel()
     browser = nil
     for c in resolving { c.cancel() }
@@ -65,6 +87,7 @@ final class BonjourBrowser {
       case .ready:
         if case let .hostPort(host, port)? = conn.currentPath?.remoteEndpoint,
            let announce = BonjourAnnounce.make(name: name, host: "\(host)", port: Int(port.rawValue), txt: txt) {
+          self.present[name] = announce
           self.emit(announce)
         }
         self.done(conn)

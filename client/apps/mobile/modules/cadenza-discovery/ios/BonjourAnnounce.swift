@@ -4,6 +4,8 @@ import Foundation
 
 enum BonjourAnnounce {
   static let serviceType = "_cadenza._tcp"
+  /// How often the services still present are announced again; well inside the list's lifetime for a server.
+  static let reannounceSeconds = 5
 
   /// The announce for a service at host:port with its TXT record, or nil
   /// without a Cadenza TXT record, an id, a usable port or an IPv4 host.

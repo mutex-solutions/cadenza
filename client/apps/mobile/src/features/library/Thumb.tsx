@@ -1,15 +1,14 @@
 import { Image, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { rowThumb, thumbLabel, type RowItem } from "@cadenza/app-state";
+import { rowThumb, type RowItem } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 
-/** A row's thumbnail (56×44): an upload's file type, or a few lines of "text". Decoration only. */
+/** A row's thumbnail (56×44): its first image, a file's type, or a few lines of "text". Decoration only. */
 export function Thumb(props: { item: LibraryItem }) {
   const { colors } = useTheme();
   const t = rowThumb(props.item as RowItem);
-  // An upload an older server describes without files: its type from the name.
-  const label = t.kind === "ext" ? (t.label === "FILE" ? thumbLabel(props.item) || "FILE" : t.label) : "";
+  const label = t.kind === "ext" ? t.label : "";
   const canvas = t.kind === "canvas";
   return (
     <View
@@ -18,7 +17,7 @@ export function Thumb(props: { item: LibraryItem }) {
       importantForAccessibility="no-hide-descendants"
     >
       {t.kind === "image" ? (
-        <Image source={{ uri: t.url }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        <Image testID="row-thumb-image" source={{ uri: t.url }} style={StyleSheet.absoluteFill} resizeMode="cover" />
       ) : t.kind === "bars" ? (
         <View style={styles.bars}>
           {[0.45, 0.8, 0.6, 1, 0.7].map((h, i) => (

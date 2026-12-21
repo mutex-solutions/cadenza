@@ -22,6 +22,8 @@ interface Props {
   /** Comment markers per post id. */
   markers: Record<string, HostMarker[]>;
   resolveFile: (sha256: string) => Promise<string>;
+  /** The viewer's script as the phone kept it, if it did; without one the page loads it from the server. */
+  viewer?: () => Promise<string | undefined>;
   onSpot?: (postId: string, spot: Spot | null) => void;
   /** A post to pick a spot on (Comment on a part); null stops picking. */
   pickFor?: string | null;
@@ -42,6 +44,8 @@ export function PostWebView(props: Props) {
   const { scale, sans, mono } = useContext(TypeContext);
   const web = useRef<Web>(null);
   const [mounted, setMounted] = useState(false);
+  // null while the phone is still reading its kept copy.
+  const [viewerJs, setViewerJs] = useState<string | null | undefined>(props.viewer ? null : undefined);
   const [ready, setReady] = useState(false);
   const [height, setHeight] = useState(0);
   const key = useMemo(newBridgeKey, []);
@@ -51,6 +55,7 @@ export function PostWebView(props: Props) {
         serverUrl: props.serverUrl,
         theme: scheme,
         key,
+        ...(viewerJs ? { viewerJs } : {}),
         type: { scale, sans, mono },
         colors: {
           bg: colors.bg,
@@ -65,8 +70,20 @@ export function PostWebView(props: Props) {
           warn: colors.warn,
         },
       }),
-    [props.serverUrl, scheme, key, colors, scale, sans, mono],
+    [props.serverUrl, scheme, key, colors, scale, sans, mono, viewerJs],
   );
+
+  const { viewer } = props;
+  useEffect(() => {
+    let live = true;
+    const show = (js?: string) => {
+      if (live) setViewerJs(js);
+    };
+    void viewer?.().then(show, () => show());
+    return () => {
+      live = false;
+    };
+  }, [viewer]);
 
   useEffect(() => {
     if (props.pickFor) web.current?.injectJavaScript(jsCall("pick", props.pickFor));
@@ -131,7 +148,7 @@ export function PostWebView(props: Props) {
   return (
     <View testID="post-view" style={{ height: Math.max(height, ready ? 1 : 160), backgroundColor: colors.bg }}>
       {!ready ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.muted} /> : null}
-      {mounted ? (
+      {mounted && viewerJs !== null ? (
         <Web
           ref={web}
           style={{ flex: 1, backgroundColor: colors.bg, opacity: ready ? 1 : 0 }}
@@ -150,7 +167,7 @@ export function PostWebView(props: Props) {
           geolocationEnabled={false}
           mediaPlaybackRequiresUserAction
           allowsFullscreenVideo
-          // Not incognito: the HTTP cache keeps /viewer/viewer.js between visits,
+          // Not incognito: the HTTP cache keeps the viewer's parts between visits,
           // which makes opening a thread fast. The page holds no login token.
           incognito={false}
           cacheEnabled

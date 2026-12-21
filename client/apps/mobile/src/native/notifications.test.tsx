@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import * as Notifications from "expo-notifications";
-import { onRelayPush } from "./notifications";
+import { onNotificationTap, onRelayPush } from "./notifications";
 
 type Received = { request: { content: { title?: string | null; data?: Record<string, string> } } };
 
@@ -54,6 +54,34 @@ describe("relay push display", () => {
       },
     });
     expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+    stop();
+  });
+});
+
+describe("notification taps", () => {
+  type Response = Notifications.NotificationResponse;
+  const response = (identifier: string, id: string) =>
+    ({ notification: { request: { identifier, content: { data: { id } } } } }) as unknown as Response;
+  let tapped: ((r: Response) => void) | undefined;
+
+  beforeEach(() => {
+    jest.mocked(Notifications.addNotificationResponseReceivedListener).mockImplementation((fn) => {
+      tapped = fn;
+      return { remove: jest.fn() } as ReturnType<typeof Notifications.addNotificationResponseReceivedListener>;
+    });
+  });
+
+  it("opens the notification that started the app once, however often it is read again", () => {
+    jest.mocked(Notifications.getLastNotificationResponse).mockReturnValue(response("m1", "t_1"));
+    const onData = jest.fn();
+    onNotificationTap(onData)();
+    // Subscribing again (the sources arrive, a source signs in) reads the same response: it opens nothing new.
+    const stop = onNotificationTap(onData);
+    tapped?.(response("m1", "t_1"));
+    expect(onData).toHaveBeenCalledTimes(1);
+    expect(onData).toHaveBeenCalledWith({ id: "t_1" });
+    tapped?.(response("m2", "t_2"));
+    expect(onData).toHaveBeenLastCalledWith({ id: "t_2" });
     stop();
   });
 });

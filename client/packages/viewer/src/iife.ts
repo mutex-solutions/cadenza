@@ -7,7 +7,8 @@ type Lazy = { chart?: ChartModule; diagram?: DiagramModule };
 const w = window as unknown as { CadenzaViewer?: unknown; CadenzaViewerLazy?: Lazy };
 
 const script = document.currentScript as HTMLScriptElement | null;
-const base = script?.src || document.baseURI;
+// The phone gives a kept copy of this script inline, with no address of its own: the rest is still on the server.
+const base = script?.src || new URL("/viewer/", document.baseURI).href;
 
 function load<K extends keyof Lazy>(name: K): Promise<NonNullable<Lazy[K]>> {
   const have = w.CadenzaViewerLazy?.[name];

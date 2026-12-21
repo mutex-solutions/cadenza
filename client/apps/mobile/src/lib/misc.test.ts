@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FileUrlCache, URL_MARGIN_MS } from "./fileUrls";
 import { deviceRows, shouldMarkRead } from "./inbox";
-import { navReducer, notificationTarget, sourceForNotification, type Screen } from "./nav";
+import { findNotificationSource, navReducer, notificationTarget, sourceForNotification, type Screen } from "./nav";
 import { photoName, photoSizes, preparePhoto } from "./photo";
 import { htmlToText } from "./text";
 
@@ -130,6 +130,45 @@ describe("navigation", () => {
     expect(sourceForNotification([home, work], { id: "t_1", origin: "https://home.example.com" }, servers)).toBe(home);
     expect(sourceForNotification([home, work], { id: "t_1", server: "relay-gone" }, servers)).toBeUndefined();
     expect(sourceForNotification([home, work], { id: "t_1" }, servers)).toBe(home);
+  });
+
+  describe("finding a tapped notification's source", () => {
+    const home = { id: "home", url: "https://home.example.com" };
+    const work = { id: "work", url: "https://work.example.com" };
+    const never = () => new Promise<string | undefined>(() => undefined);
+    const tap = { id: "t_1", server: "relay-work" };
+
+    it("uses the saved relay ids without asking any source", async () => {
+      const ask = vi.fn(never);
+      const saved = async (s: typeof home) => ({ relayServer: `relay-${s.id}` });
+      expect(await findNotificationSource([home, work], tap, { saved, ask })).toBe(work);
+      expect(ask).not.toHaveBeenCalled();
+    });
+
+    it("asks sources with no saved id and does not wait for one that never answers", async () => {
+      const saved = async () => ({});
+      const ask = (s: typeof home) => (s.id === "work" ? Promise.resolve("relay-work") : never());
+      expect(await findNotificationSource([home, work], tap, { saved, ask })).toBe(work);
+    });
+
+    it("falls back to the one source that sends this phone notifications", async () => {
+      const saved = async (s: typeof home) => (s.id === "work" ? {} : null);
+      const ask = () => Promise.reject(new Error("offline"));
+      expect(await findNotificationSource([home, work], tap, { saved, ask })).toBe(work);
+      expect(await findNotificationSource([home], tap, { saved: async () => null, ask })).toBe(home);
+    });
+
+    it("opens nothing when the push is from a relay server no source uses", async () => {
+      const saved = async (s: typeof home) => ({ relayServer: `relay-${s.id}` });
+      expect(await findNotificationSource([home, work], { id: "t_1", server: "relay-gone" }, { saved, ask: never })).toBeUndefined();
+    });
+
+    it("needs no relay id for a push that names its source or none", async () => {
+      const ids = { saved: vi.fn(async () => null), ask: vi.fn(never) };
+      expect(await findNotificationSource([home, work], { id: "t_1", origin: work.url }, ids)).toBe(work);
+      expect(await findNotificationSource([home, work], { id: "t_1" }, ids)).toBe(home);
+      expect(ids.saved).not.toHaveBeenCalled();
+    });
   });
   it("finds the hosted source from a notification naming its host", () => {
     const hosted = { id: "cadenza.mutex.solutions", url: "https://cadenza.mutex.solutions" };

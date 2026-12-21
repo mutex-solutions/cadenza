@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import type { LibraryItem, LibraryPage } from "@cadenza/app-transport/api";
+import { ApiError, type Client } from "@cadenza/app-transport";
+import type { Source } from "../sources/sources.ts";
+import { libItem } from "../test/library.ts";
+import { EMPTY_FILTER } from "./sourceFilter.ts";
+import { SourcesLibraryStore, type KeptLibraries, type KeptLibrary } from "./sourcesStore.ts";
+
+const NOW = 100 * 60_000;
+const OFFLINE = new ApiError("offline", "Can't reach", 0);
+const src = (id: string): Source => ({ id, name: id, url: `https://${id}`, addedAt: 0 });
+const page = (items: LibraryItem[]): LibraryPage => ({ items, as_of: 1 });
+
+/** A client that answers the library with answer, or fails with it. */
+function client(answer: LibraryPage | Error): Client {
+  const call = async (name: string) => {
+    if (answer instanceof Error) throw answer;
+    return name === "library" ? answer : { machines: [] };
+  };
+  return { baseUrl: "", call, url: () => "", authHeaders: () => ({}) } as unknown as Client;
+}
+
+function keptIn(saved: Record<string, KeptLibrary> = {}): KeptLibraries & { saved: Record<string, KeptLibrary> } {
+  return {
+    saved,
+    load: async (id) => saved[id],
+    save: async (id, lib) => {
+      saved[id] = lib;
+    },
+  };
+}
+
+const store = (c: Client, kept: KeptLibraries) =>
+  new SourcesLibraryStore({ connections: [{ source: src("home"), client: c }], now: () => NOW, kept });
+
+describe("the library kept for a start without the server", () => {
+  it("keeps the unfiltered library each time it loads", async () => {
+    const kept = keptIn();
+    const s = store(client(page([libItem("a1"), libItem("a2")])), kept);
+    await s.setFilter(EMPTY_FILTER);
+    expect(kept.saved.home).toMatchObject({ at: NOW, machines: [] });
+    expect(kept.saved.home?.items.map((i) => i.id)).toEqual(["a1", "a2"]);
+  });
+
+  it("keeps nothing of a filtered view, so a search never replaces the library", async () => {
+    const kept = keptIn();
+    const s = store(client(page([libItem("a1")])), kept);
+    await s.setFilter({ ...EMPTY_FILTER, q: "plan" });
+    expect(kept.saved).toEqual({});
+  });
+
+  it("shows the kept rows as saved when the server can't be reached on a fresh start", async () => {
+    const kept = keptIn({ home: { items: [libItem("a1")], machines: [], at: NOW - 3 * 3600_000 } });
+    const s = store(client(OFFLINE), kept);
+    await s.setFilter(EMPTY_FILTER);
+    const lib = s.getState().libs[0];
+    expect(lib?.items.map((i) => i.id)).toEqual(["a1"]);
+    expect({ signedIn: lib?.signedIn, reachable: lib?.reachable, staleFor: lib?.staleFor }).toEqual({
+      signedIn: true,
+      reachable: false,
+      staleFor: "3 h",
+    });
+    expect(s.getState().error).toBeNull();
+  });
+
+  it("shows the kept rows at once and replaces them when the server answers", async () => {
+    const kept = keptIn({ home: { items: [libItem("old")], machines: [], at: NOW - 60_000 } });
+    const s = store(client(page([libItem("new")])), kept);
+    const seen: string[][] = [];
+    s.subscribe(() => {
+      const ids = s.getState().libs[0]?.items.map((i) => i.id);
+      if (ids && String(seen[seen.length - 1]) !== String(ids)) seen.push(ids);
+    });
+    await s.setFilter(EMPTY_FILTER);
+    expect(seen).toEqual([["old"], ["new"]]);
+    expect(s.getState().libs[0]?.reachable).toBe(true);
+  });
+
+  it("does not show kept rows for a filtered view", async () => {
+    const kept = keptIn({ home: { items: [libItem("a1")], machines: [], at: NOW } });
+    const s = store(client(OFFLINE), kept);
+    await s.setFilter({ ...EMPTY_FILTER, need: true });
+    expect(s.getState().libs[0]?.items ?? []).toEqual([]);
+  });
+
+  it("a kept copy that can't be read is the same as none", async () => {
+    const kept: KeptLibraries = { load: () => Promise.reject(new Error("disk")), save: () => Promise.reject(new Error("disk")) };
+    const s = store(client(page([libItem("a1")])), kept);
+    await s.setFilter(EMPTY_FILTER);
+    expect(s.getState().libs[0]?.items.map((i) => i.id)).toEqual(["a1"]);
+  });
+});

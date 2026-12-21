@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HOSTED_URL } from "@cadenza/app-state";
+import { fakeDisk } from "../test/disk";
 import { connect, type ConnectDeps } from "./connections";
 
 const deps = (): ConnectDeps => ({
@@ -7,6 +8,7 @@ const deps = (): ConnectDeps => ({
   saveToken: async () => undefined,
   onSignedOut: () => undefined,
   onChange: () => undefined,
+  disk: () => fakeDisk(),
 });
 
 function stubFetch(): string[] {

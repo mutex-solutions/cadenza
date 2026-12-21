@@ -5,6 +5,7 @@ import { linkOpened, rowIsNew, type LibraryFilter, type LibraryRow, type RecentE
 import { S } from "@cadenza/strings";
 import type { LibraryItem, SharedItem } from "@cadenza/app-transport/api";
 import { useLibrary, useRecent, useShell } from "../../app/shell";
+import { errorText } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
@@ -118,12 +119,24 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const empty = emptyMessage(state.libs, state.filter, view.names);
   const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
   const src = menuItem?.source ?? "";
+  const setPublished = (source: string, id: string, on: boolean) => {
+    const client = sources.conns[source]?.client;
+    if (!client) return;
+    client.call(on ? "artifact-publish" : "artifact-unpublish", { params: { id } }).then(
+      () => {
+        void sources.library.reload(source);
+        toast(on ? "Published again" : "Unpublished", () => setPublished(source, id, !on));
+      },
+      (e: unknown) => toast(errorText(e)),
+    );
+  };
   const actions: RowMenuActions = {
     copyLink: (it) => props.menu.copyLink(src, it.id),
     access: (it) => props.menu.access(src, it.id),
     share: props.menu.share ? (it) => props.menu.share?.(src, it.id, it.title) : undefined,
     rename: (it) => setManaged({ source: src, item: it, action: "rename" }),
     remove: (it) => setManaged({ source: src, item: it, action: "delete" }),
+    publish: (it, on) => setPublished(src, it.id, on),
     star: (it, on) => {
       if (it.author !== "shared" && !it.shared_url) void sources.library.star(src, it.id, on);
     },

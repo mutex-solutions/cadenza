@@ -2,7 +2,7 @@ import { useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { holdsOnlyQuestions } from "@cadenza/app-state";
+import { holdsOnlyQuestions, isOwnArtifact } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -38,6 +38,8 @@ export function ArtifactBar(props: {
   const [exporting, setExporting] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const t = props.view?.thread;
+  // A copy goes to another source: with only this one signed in there is nowhere to save it.
+  const canCopy = (sources.list ?? []).some((s) => s.id !== sourceId && sources.conns[s.id]?.signedIn);
   const run = (f: () => void) => () => {
     setMenu(false);
     f();
@@ -48,6 +50,16 @@ export function ArtifactBar(props: {
       await client.call("thread-status", { params: { id: t.id }, body: { status } });
       props.onChanged();
       toast(status === "archived" ? "Archived" : "Reopened", () => void setStatus(status === "archived" ? "active" : "archived"));
+    } catch (err) {
+      toast(errorText(err));
+    }
+  }
+  async function setPublished(on: boolean) {
+    if (!t) return;
+    try {
+      await client.call(on ? "artifact-publish" : "artifact-unpublish", { params: { id: t.id } });
+      props.onChanged();
+      toast(on ? "Published again" : "Unpublished", () => void setPublished(!on));
     } catch (err) {
       toast(errorText(err));
     }
@@ -113,14 +125,25 @@ export function ArtifactBar(props: {
             hint={t ? `cadenza open ${t.id}` : undefined}
             onPress={run(() => t && void Clipboard.setStringAsync(`cadenza open ${t.id}`).then(() => toast("Copied")))}
           />
-          <SheetItem
-            icon="copy"
-            label="Save a copy"
-            hint="A frozen copy you own"
-            testID="menu-save-copy"
-            onPress={run(() => setCopying(true))}
-          />
+          {canCopy ? (
+            <SheetItem
+              icon="copy"
+              label="Save a copy"
+              hint="A frozen copy you own, on another source"
+              testID="menu-save-copy"
+              onPress={run(() => setCopying(true))}
+            />
+          ) : null}
           <SheetItem icon="upload" label="Export as a file" testID="menu-export" onPress={run(() => t && setExporting(t.id))} />
+          {t && isOwnArtifact(t) ? (
+            <SheetItem
+              icon="lock"
+              label={t.unpublished ? "Publish again" : "Unpublish"}
+              hint={t.unpublished ? "Agents you allowed can read it again" : "Agents see nothing until you publish again"}
+              testID="menu-unpublish"
+              onPress={run(() => void setPublished(!!t.unpublished))}
+            />
+          ) : null}
           <SheetItem
             icon="dl"
             label={t?.status === "archived" ? "Reopen" : "Archive"}

@@ -91,9 +91,9 @@ export {
 export type { FilterNames, LibraryFilter, Where } from "./library/sourceFilter.ts";
 export { libraryRows } from "./library/rows.ts";
 export type { LibraryRow, SourceLibrary } from "./library/rows.ts";
-export { kindText, rowAccessibleLabel, rowStatus, thumbLabel } from "./library/status.ts";
+export { rowAccessibleLabel, rowStatus } from "./library/status.ts";
 export { SourcesLibraryStore } from "./library/sourcesStore.ts";
-export type { SourcesLibraryState } from "./library/sourcesStore.ts";
+export type { KeptLibraries, KeptLibrary, SourcesLibraryState } from "./library/sourcesStore.ts";
 export {
   HOSTED_LINK_HOST,
   HOSTED_URL,
@@ -168,7 +168,7 @@ export { copyWhere, looksLikeWarning, personLabel, publishRequestLine, removeHos
 export { shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
 export {
   SYNC_OFF,
-  differsFrom,
+  asksWhose,
   fetchSynced,
   isRemoved,
   joinStamps,

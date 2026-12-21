@@ -1,6 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { errorLine, type Client, type SyncEngine, type SyncState } from "@cadenza/app-transport";
-import type { FileUrlCache } from "./lib/fileUrls";
+import type { KeptFiles } from "./lib/kept/files";
+import type { KeptViewer } from "./lib/kept/viewer";
 import type { NavAction } from "./lib/nav";
 import type { DeviceRegistrations } from "./lib/pushRegistration";
 
@@ -10,7 +11,8 @@ export interface AppContextValue {
   client: Client;
   sync: SyncEngine;
   serverUrl: string;
-  files: FileUrlCache;
+  files: Pick<KeptFiles, "get" | "keep">;
+  viewer: Pick<KeptViewer, "get">;
   devices: DeviceRegistrations;
   /** The server's id for this phone in Local mode, when it is known. */
   trustedDeviceId?: string;

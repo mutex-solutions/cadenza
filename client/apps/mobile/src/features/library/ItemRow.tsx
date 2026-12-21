@@ -1,18 +1,7 @@
 import { memo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import {
-  accessLabel,
-  agentLabel,
-  isOwnArtifact,
-  kindText,
-  rowAccessibleLabel,
-  rowNeed,
-  rowStatus,
-  rowWhat,
-  shortAgo,
-  type RowItem,
-} from "@cadenza/app-state";
+import { accessLabel, agentLabel, rowAccessibleLabel, rowNeed, rowStatus, rowWhat, shortAgo, type RowItem } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 import { FermataIcon, Icon } from "../../ui/Icon";
@@ -49,10 +38,10 @@ export const ItemRow = memo(function ItemRow(props: {
   const base = rowStatus(item, { showAgent: props.showAgent });
   const status: typeof base = need ? { ...base, text: need.text, needsYou: true, tone: need.icon === "needs" ? "ask" : "read" } : base;
   const needIcon = need?.icon;
-  // The server's row fields say what it is ("Before & after · round 2"); an older server doesn't send them.
-  const what = row.template || row.files || row.canvas_version !== undefined ? rowWhat(row) : kindText(item);
+  const what = rowWhat(row);
   const when = shortAgo(item.updated_at, props.now);
-  const access = !status.text && isOwnArtifact(row) ? accessLabel(row) : "";
+  // Who can read it, on your own work and on an agent's; a copy shared with you has no access line.
+  const access = status.text ? "" : accessLabel(row);
   const pubBy = row.published_by;
   // The row reads as one element, so it says everything the icons and small lines show.
   const label = [
@@ -108,7 +97,9 @@ export const ItemRow = memo(function ItemRow(props: {
               {item.title || "Untitled"}
             </Text>
           </View>
-          <Text style={[styles.kind, { color: colors.muted }]}>{[what, props.sourceName].filter(Boolean).join(" · ")}</Text>
+          {what || props.sourceName ? (
+            <Text style={[styles.kind, { color: colors.muted }]}>{[what, props.sourceName].filter(Boolean).join(" · ")}</Text>
+          ) : null}
           <View style={styles.meta}>
             {status.text ? (
               <View style={styles.flag}>

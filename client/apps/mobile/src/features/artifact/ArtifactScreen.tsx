@@ -7,6 +7,7 @@ import { useLibrary } from "../../app/shell";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { PostWebView } from "./PostWebView";
 import { ReplyPanel } from "./reply/ReplyPanel";
+import { ApiError } from "@cadenza/app-transport";
 import { errorText, useApp, useSync } from "../../context";
 import type { HostPost } from "../../lib/bridge";
 import { MONO, useTheme } from "../../theme";
@@ -19,6 +20,7 @@ import { AskCard } from "./AskCard";
 import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
 import { RoundTabs } from "./RoundTabs";
 import { useArtifactRequests } from "./useArtifactRequests";
+import { useKeptFiles } from "./useKeptFiles";
 import { useMarkRead } from "./useMarkRead";
 import { useRememberOpened } from "./useRememberOpened";
 
@@ -32,7 +34,7 @@ export function ArtifactScreen(props: {
   bar: { onBack: () => void; sidebar?: { shown: boolean; toggle: () => void; needsYou: number } };
 }) {
   const { colors } = useTheme();
-  const { sync, serverUrl, files } = useApp();
+  const { sync, serverUrl } = useApp();
   const syncState = useSync();
   const view: ThreadView | undefined = syncState.threads[props.id];
   const unavailable = syncState.unavailable[props.id];
@@ -49,6 +51,13 @@ export function ArtifactScreen(props: {
   useMarkRead(props.id, view);
   useRememberOpened(props.id, view?.thread.title, row);
 
+  const offline = syncState.connection === "offline";
+  const has = view !== undefined;
+  // With a saved artifact on screen, the saved line says the source is out of reach: no error to outlast it.
+  const fail = (err: unknown) => {
+    if (!(has && err instanceof ApiError && err.offline)) setError(errorText(err));
+  };
+
   useEffect(() => {
     sync.openThread(props.id).catch((err: unknown) => setError(errorText(err)));
   }, [sync, props.id]);
@@ -62,7 +71,8 @@ export function ArtifactScreen(props: {
     [shown],
   );
   const markers = useMemo(() => markersOf(view?.replies ?? []), [view?.replies]);
-  const refresh = () => sync.refreshThread(props.id).catch((err: unknown) => setError(errorText(err)));
+  const refresh = () => sync.refreshThread(props.id).then(() => setError(""), fail);
+  const kept = useKeptFiles(shown?.attachments);
 
   const t = view?.thread;
   // Cards belong to the version shown; others get a one-line pointer.
@@ -136,6 +146,11 @@ export function ArtifactScreen(props: {
               {t.status === "approved" || t.status === "changes_requested" ? (
                 <Text style={[styles.state, { color: t.status === "approved" ? colors.good : colors.text2 }]}>{statusLabel(t.status)}</Text>
               ) : null}
+              {t.unpublished ? (
+                <Text testID="artifact-unpublished" style={[styles.state, { color: colors.text2 }]}>
+                  Unpublished. Agents you allowed see nothing until you publish again.
+                </Text>
+              ) : null}
               {t.summary ? (
                 <Text testID="artifact-summary" style={[styles.meta, { color: colors.text2 }]}>
                   Finished: {t.summary}
@@ -143,7 +158,13 @@ export function ArtifactScreen(props: {
               ) : null}
               {tabs.length > 1 ? <RoundTabs tabs={tabs} value={shown?.id ?? ""} onChange={setRound} /> : null}
             </View>
-            {error || req.error ? <Text style={[styles.note, { color: colors.danger }]}>{error || req.error}</Text> : null}
+            {offline ? (
+              <Text testID="artifact-saved" style={[styles.note, { color: colors.muted }]}>
+                Can&apos;t reach {props.sourceName ?? "the source"}. Showing what was saved.
+              </Text>
+            ) : error || req.error ? (
+              <Text style={[styles.note, { color: colors.danger }]}>{error || req.error}</Text>
+            ) : null}
             {open.map((q) => (
               <AskCard key={q.id} q={q} agent={t.agent} latestPostId={latest?.id} onDone={() => void refresh()} />
             ))}
@@ -175,7 +196,8 @@ export function ArtifactScreen(props: {
               serverUrl={serverUrl}
               posts={posts}
               markers={markers}
-              resolveFile={(sha) => files.get(sha)}
+              resolveFile={kept.resolveFile}
+              viewer={kept.viewer}
               pickFor={picking}
               onSpot={(postId, spot) => {
                 setPicking(null);

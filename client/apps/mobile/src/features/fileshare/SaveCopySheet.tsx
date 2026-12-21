@@ -12,20 +12,21 @@ import { cadenzaFileName } from "./ExportSheet";
 import { SourcePicker } from "../sources/SourcePicker";
 
 /**
- * ⋯ → Save a copy: a frozen copy you own, here or on another signed-in source. It goes through a .cadenza file, as on
- * the web, so it won't follow changes to the original.
+ * ⋯ → Save a copy: a frozen copy you own on another signed-in source. It goes through a .cadenza file, as on the web,
+ * so it won't follow changes to the original.
  */
 export function SaveCopySheet(props: { from: { source: string; id: string; title: string } | null; onClose: () => void }) {
   const { colors } = useTheme();
   const { sources, nav, toast } = useShell();
-  const targets = (sources.list ?? []).filter((s) => sources.conns[s.id]?.signedIn);
+  const targets = (sources.list ?? []).filter((s) => s.id !== props.from?.source && sources.conns[s.id]?.signedIn);
   const [to, setTo] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const first = targets[0]?.id;
   useEffect(() => {
-    setTo(props.from?.source);
+    setTo(first);
     setError("");
-  }, [props.from]);
+  }, [props.from, first]);
 
   async function save() {
     const f = props.from;
@@ -54,7 +55,9 @@ export function SaveCopySheet(props: { from: { source: string; id: string; title
 
   return (
     <Sheet visible={props.from !== null} title="Save a copy" onClose={props.onClose} testID="save-copy-sheet">
-      <Text style={[styles.hint, { color: colors.text2 }]}>A frozen copy you own. It won&apos;t follow changes to the original.</Text>
+      <Text style={[styles.hint, { color: colors.text2 }]}>
+        A frozen copy you own{targets.length === 1 ? ` on ${targets[0]?.name}` : ""}. It won&apos;t follow changes to the original.
+      </Text>
       <SourcePicker label="To" sources={targets} value={to} onChange={setTo} />
       {error ? <Note tone="error">{error}</Note> : null}
       <Button title="Save" kind="primary" busy={busy} disabled={!to} onPress={() => void save()} testID="save-copy" />

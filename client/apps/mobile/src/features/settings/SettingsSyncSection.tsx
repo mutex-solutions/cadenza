@@ -39,7 +39,7 @@ export function SettingsSyncSection() {
   const resumed = useRef(false);
   const waiting = !!sync && sync.choice.on && !sync.choice.joined && !busy && !asking;
   const waitingOn = waiting && Object.values(sources.conns).some((c) => c.signedIn && c.source.url === sync.choice.through);
-  // Sync chosen while adding a source, when that source already holds other settings: ask here whose to keep.
+  // Sync chosen while adding a source, when that source already holds settings: ask here whose to keep.
   useEffect(() => {
     if (!waitingOn || resumed.current || !sync) return;
     resumed.current = true;
@@ -224,8 +224,8 @@ export function SettingsSyncSection() {
         testID="sync-join"
       >
         <Text style={[styles.message, { color: colors.text2 }]}>
-          {through?.source.name ?? "The source"} already has settings from your other devices, and they differ from this phone's. Sources
-          are always combined: nothing is removed from either list.
+          {through?.source.name ?? "The source"} already has settings from your other devices. Sources are always combined: nothing is
+          removed from either list.
         </Text>
         <View style={styles.actions}>
           <Button title="Use synced settings" kind="primary" busy={busy} onPress={() => void answer("theirs")} testID="sync-join-theirs" />

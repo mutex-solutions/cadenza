@@ -22,6 +22,13 @@ describe("row kind line", () => {
     expect(rowKind(item({ kind: "canvas", canvas_version: 3 }))).toBe("Canvas · version 3");
     expect(rowKind(item({ kind: "canvas", canvas_version: 0 }))).toBe("Canvas · unpublished");
   });
+
+  it("names files an agent posted as they are by their type, not by a version count", () => {
+    const files = { count: 1, ext: "png", type: "image/png", size: 120_000 };
+    expect(rowKind(item({ files }))).toBe("PNG · 117 KB");
+    expect(rowKind(item({ files, posts: 2 }))).toBe("PNG · 117 KB · version 2");
+    expect(rowKind(item({ files, template: "ui-change" }))).toBe("Before & after");
+  });
 });
 
 describe("row thumbnail", () => {
@@ -32,6 +39,8 @@ describe("row thumbnail", () => {
     expect(rowThumb(item({ kind: "canvas" }))).toEqual({ kind: "canvas" });
     expect(rowThumb(item({ template: "data-report" }))).toEqual({ kind: "bars" });
     expect(rowThumb(item({ template: "plan" }))).toEqual({ kind: "text" });
+    expect(rowThumb(item({ files: { count: 1, ext: "csv", type: "text/csv", size: 1 } }))).toEqual({ kind: "ext", label: "CSV" });
+    expect(rowThumb(item({ template: "plan", files: { count: 1, ext: "csv", type: "text/csv", size: 1 } }))).toEqual({ kind: "text" });
   });
 });
 
@@ -51,6 +60,8 @@ describe("what waits for you", () => {
   it("puts a review before a question, then read and publish requests (U-33)", () => {
     expect(rowNeed(item({ status: "ready", open_questions: 1 }), false)?.text).toBe("Codex wants your OK");
     expect(rowNeed(item({ open_questions: 1 }), true)?.text).toBe("Asks a question");
+    expect(rowNeed(item({ open_questions: 1, wants_ok: true }), true)?.text).toBe("Wants your OK");
+    expect(rowNeed(item({ open_questions: 1, wants_ok: true }), false)?.text).toBe("Codex wants your OK");
     expect(rowNeed(item({ wants_read: "gemini" }), true)).toEqual({ text: "Gemini wants to read", icon: "key" });
     expect(rowNeed(item({ wants_publish: "claude-code" }), true)).toEqual({ text: "Claude Code wants to publish", icon: "globe" });
     expect(rowNeed(item({ author: "shared", needs_you: true }), true)?.text).toBe("Wants to share with you");

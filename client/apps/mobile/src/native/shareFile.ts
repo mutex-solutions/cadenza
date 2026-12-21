@@ -2,9 +2,15 @@
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 
-export async function shareFileFromUrl(url: string, name: string): Promise<void> {
+/** Downloads the file to share; returns where it is on the phone. */
+export async function downloadToShare(url: string, name: string): Promise<string> {
   const dest = new File(Paths.cache, name);
   if (dest.exists) dest.delete();
   const file = await File.downloadFileAsync(url, dest);
-  await Sharing.shareAsync(file.uri, { mimeType: "application/octet-stream", UTI: "public.data", dialogTitle: name });
+  return file.uri;
+}
+
+/** Opens the system share sheet for a downloaded file; it settles when the share sheet is gone. */
+export async function shareFile(uri: string, name: string): Promise<void> {
+  await Sharing.shareAsync(uri, { mimeType: "application/octet-stream", UTI: "public.data", dialogTitle: name });
 }

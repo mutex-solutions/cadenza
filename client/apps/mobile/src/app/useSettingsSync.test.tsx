@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { act, render } from "@testing-library/react-native";
-import type { Source } from "@cadenza/app-state";
+import { SYNC_OFF, type Source } from "@cadenza/app-state";
 import { useSettingsSync, type SettingsSync } from "./useSettingsSync";
 import type { Sources } from "./useSources";
 import type { LookPrefs } from "../lib/palette";
@@ -69,7 +69,7 @@ function setup(server: ReturnType<typeof fakeServer>, list: Source[]) {
 }
 
 describe("useSettingsSync", () => {
-  it("joins at once when the source holds nothing different, then syncs each source as its own entry", async () => {
+  it("joins at once when the source holds no settings yet, then syncs each source as its own entry", async () => {
     const server = fakeServer({ sources: { "acme.example": { v: { url: acme.url, name: "Acme" }, t: 5, by: "laptop" } } });
     const { ref, sources, Probe } = setup(server, [home]);
     const view = await render(<Probe list={[home]} />);
@@ -102,6 +102,26 @@ describe("useSettingsSync", () => {
     await act(() => ref.current!.join("theirs"));
     await act(() => ref.current!.syncNow());
     expect(setAppearance).toHaveBeenCalledWith("dark");
+    await view.unmount();
+  });
+
+  it("asks the first time even when the source's settings match this phone's, and not again after the answer", async () => {
+    const server = fakeServer({ appearance: { appearance: { v: "light", t: 5, by: "browser" } } });
+    const { ref, Probe } = setup(server, [home]);
+    const view = await render(<Probe list={[home]} />);
+    // The store is shared by the tests here: start as a phone that never synced.
+    await act(async () => ref.current!.setChoice(SYNC_OFF));
+    let asked = false;
+    await act(async () => {
+      asked = await ref.current!.turnOn(home.url, ["appearance"]);
+    });
+    expect(asked).toBe(true);
+    await act(() => ref.current!.join("theirs"));
+    await act(async () => {
+      asked = await ref.current!.turnOn(home.url, ["appearance"]);
+    });
+    expect(asked).toBe(false);
+    expect(ref.current!.choice.joined).toBe(true);
     await view.unmount();
   });
 
