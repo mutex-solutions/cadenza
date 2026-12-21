@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { sessionCookie } from "../owner.ts";
 import { axeProblems } from "./axe.ts";
-import { layoutProblems } from "./layout.ts";
+import { controlProblems, layoutProblems } from "./layout.ts";
 import { test } from "./world.ts";
 
 async function capture(page: Page, name: string) {
@@ -14,7 +14,7 @@ async function capture(page: Page, name: string) {
     await document.fonts.ready;
   });
   await page.screenshot({ path: join(outputDir, file), fullPage: true, animations: "disabled", timeout: 30_000 });
-  expect.soft(await page.evaluate(layoutProblems), file).toEqual([]);
+  expect.soft([...(await page.evaluate(layoutProblems)), ...(await page.evaluate(controlProblems))], file).toEqual([]);
   expect.soft(await axeProblems(page), file).toEqual([]);
 }
 

@@ -1,10 +1,12 @@
 // Isolated browser fixtures exercise the layout checks without the server or network.
-import { expect, test } from "@playwright/test";
-import { layoutProblems } from "./layout.ts";
+import { expect, type Page, test } from "@playwright/test";
+import { controlProblems, layoutProblems } from "./layout.ts";
 
 test.use({ viewport: { width: 412, height: 915 } });
 
 // The app's own reset: a button with nothing else on it is bare text.
+const problems = async (page: Page) => [...(await page.evaluate(layoutProblems)), ...(await page.evaluate(controlProblems))];
+
 const reset = "<style>button, input { font: inherit } button { background: none; border: 0; padding: 0 }</style>";
 
 for (const [problem, html] of [
@@ -21,7 +23,7 @@ for (const [problem, html] of [
 ] as const) {
   test(`detects ${problem}`, async ({ page }) => {
     await page.setContent(html);
-    expect(await page.evaluate(layoutProblems)).toContainEqual(expect.stringContaining(problem));
+    expect(await problems(page)).toContainEqual(expect.stringContaining(problem));
   });
 }
 
@@ -43,5 +45,5 @@ test("allows adjacent text, clipped labels, authored lists, hidden backgrounds a
       <label><input type="checkbox"> I agree</label>
       <div class="set-cell" style="display:flex;gap:12px"><label for="d">Your handle</label><input id="d" class="field"></div>
     </div>`);
-  expect(await page.evaluate(layoutProblems)).toEqual([]);
+  expect(await problems(page)).toEqual([]);
 });

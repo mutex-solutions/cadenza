@@ -66,9 +66,14 @@ export function layoutProblems(): string[] {
       lines.push(line);
     }
   }
+  return [...problems];
+}
 
-  // The app resets <button> to bare text and leaves fields to the browser; a class or a parent's rule puts the look
-  // back. A control that only the resets reach reads as loose text or a grey box.
+// The app resets <button> to bare text and leaves fields to the browser; a class or a parent's rule puts the look
+// back. A control that only the resets reach reads as loose text or a grey box. Runs in the page, so it is whole.
+export function controlProblems(): string[] {
+  const problems = new Set<string>();
+  const root = document.querySelector<HTMLElement>('[role="dialog"], dialog[open]') ?? document.body;
   const rules: CSSStyleRule[] = [];
   const collect = (list: CSSRuleList) => {
     for (const r of Array.from(list)) {
