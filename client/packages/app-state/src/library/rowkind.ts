@@ -103,3 +103,8 @@ export function rowNeed(it: RowItem): { text: string; icon: "needs" | "key" | "g
     return { text: it.author === "shared" ? "Wants to share with you" : "Needs you", icon: it.author === "shared" ? "users" : "needs" };
   return null;
 }
+
+/** Your verdict on a row nothing waits on: "Approved", or "". ("Changes requested" is in the kind line.) */
+export function rowVerdict(it: RowItem): string {
+  return it.status === "approved" && !rowNeed(it) ? "Approved" : "";
+}
