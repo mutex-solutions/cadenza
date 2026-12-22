@@ -2,7 +2,7 @@
 # sheet (Star, Copy link, Who can read, Copy id); the tap that follows doesn't
 # open the row, and a plain tap afterwards does.
 # Inputs: SERVER_URL, PASSWORD.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - scrollUntilVisible:

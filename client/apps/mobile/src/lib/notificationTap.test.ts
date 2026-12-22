@@ -3,7 +3,7 @@ import plugin from "../../plugins/notification-tap.js";
 
 const { setNotificationTap } = plugin;
 
-const ACTIVITY = `package dev.cadenza.app
+const ACTIVITY = `package solutions.mutex.cadenza
 
 import android.os.Bundle
 import com.facebook.react.ReactActivity
@@ -25,7 +25,7 @@ describe("notification tap config plugin", () => {
     expect(out).toContain("NotificationManager.onNotificationResponseFromExtras(extras)");
     // Inside the class: the file still ends with the class's closing brace.
     expect(out.trimEnd().endsWith("  }\n}")).toBe(true);
-    expect(out.indexOf("package dev.cadenza.app")).toBe(0);
+    expect(out.indexOf("package solutions.mutex.cadenza")).toBe(0);
   });
 
   it("changes the file once", () => {

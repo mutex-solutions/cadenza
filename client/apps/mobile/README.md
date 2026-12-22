@@ -33,7 +33,7 @@ it also has its own Firebase/Expo configuration present.
    (`eas login`), then in `client/apps/mobile` run `eas init`. Put the project id
    it prints into `app.json` → `expo.extra.eas.projectId`.
 2. **App id.** Change `expo.android.package` in `app.json` from
-   `dev.cadenza.app` to your own, e.g. `com.yourname.cadenza`.
+   `solutions.mutex.cadenza` to your own, e.g. `com.yourname.cadenza`.
 3. **Firebase.** Create a Firebase project, add an Android app with the same
    package name, download `google-services.json` into `client/apps/mobile`, and
    set `expo.android.googleServicesFile` to `"./google-services.json"`.
@@ -127,7 +127,7 @@ unpacked at install, so it also runs on x86_64 emulators with arm64 translation)
 
 ## iOS
 
-The same code builds for iOS (`app.json` → `expo.ios`): bundle id `dev.cadenza.app`, Universal Links and
+The same code builds for iOS (`app.json` → `expo.ios`): bundle id `solutions.mutex.cadenza`, Universal Links and
 passkeys for the link domain (`applinks:` and `webcredentials:` from `app.config.js`), the login token in the
 Keychain (`expo-secure-store`), and a share extension ("Cadenza Share", from `expo-share-intent`) so Share →
 Cadenza works from other apps. CI builds it for the simulator on every change to the app

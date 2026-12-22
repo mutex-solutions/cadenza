@@ -52,13 +52,16 @@ describe("release signing plugin", () => {
 });
 
 describe("app.config version", () => {
-  const base = { version: "0.1.0", android: { package: "dev.cadenza.app" } };
+  const base = { version: "0.1.0", android: { package: "solutions.mutex.cadenza" } };
   it("keeps app.json values for local builds", () => {
-    expect(appConfig.withVersion(base, {})).toMatchObject({ version: "0.1.0", android: { versionCode: 1, package: "dev.cadenza.app" } });
+    expect(appConfig.withVersion(base, {})).toMatchObject({
+      version: "0.1.0",
+      android: { versionCode: 1, package: "solutions.mutex.cadenza" },
+    });
   });
   it("takes the version name and code from CI", () => {
     const c = appConfig.withVersion(base, { CADENZA_VERSION_NAME: "0.1.5", CADENZA_VERSION_CODE: "1000042" });
-    expect(c).toMatchObject({ version: "0.1.5", android: { versionCode: 1000042, package: "dev.cadenza.app" } });
+    expect(c).toMatchObject({ version: "0.1.5", android: { versionCode: 1000042, package: "solutions.mutex.cadenza" } });
   });
   it("refuses a version code that is not a positive whole number", () => {
     for (const bad of ["0", "-1", "1.5", "abc", "12345678901"]) {
@@ -73,7 +76,7 @@ describe("app.config version", () => {
 
 describe("app.config links", () => {
   it("opens cadenza.mutex.solutions links in the app by default (verified App Links, Universal Links, passkeys)", () => {
-    const c = appConfig.withLinks({ android: { package: "dev.cadenza.app" } }, {});
+    const c = appConfig.withLinks({ android: { package: "solutions.mutex.cadenza" } }, {});
     expect(c.ios?.associatedDomains).toEqual(["applinks:cadenza.mutex.solutions", "webcredentials:cadenza.mutex.solutions"]);
     const filter = c.android?.intentFilters?.[0] as { autoVerify: boolean; data: { host: string; pathPrefix: string }[] };
     expect(filter.autoVerify).toBe(true);
@@ -102,17 +105,17 @@ describe("app.config links", () => {
 
 describe("app.config google services", () => {
   it("leaves the config alone without a file", () => {
-    const base = { android: { package: "dev.cadenza.app" } };
+    const base = { android: { package: "solutions.mutex.cadenza" } };
     expect(appConfig.withGoogleServices(base, {})).toBe(base);
   });
 
   it("adds the file CI wrote", () => {
     const c = appConfig.withGoogleServices(
-      { android: { package: "dev.cadenza.app" } },
+      { android: { package: "solutions.mutex.cadenza" } },
       { CADENZA_GOOGLE_SERVICES_FILE: "/tmp/g.json" },
       () => true,
     );
-    expect(c.android).toEqual({ package: "dev.cadenza.app", googleServicesFile: "/tmp/g.json" });
+    expect(c.android).toEqual({ package: "solutions.mutex.cadenza", googleServicesFile: "/tmp/g.json" });
   });
 
   it("refuses a path with no file", () => {

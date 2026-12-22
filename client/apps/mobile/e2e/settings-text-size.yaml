@@ -1,7 +1,7 @@
 # Text size (test guide look-text): Settings → Text size offers Small,
 # Default and Large, and the choice sticks. Not in the app yet: #87.
 # Inputs: SERVER_URL, PASSWORD.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 tags:
   - known-issue
 ---

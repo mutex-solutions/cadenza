@@ -1,7 +1,7 @@
 # Star (test guide lib-star): long-press → Star marks the row ★ and gives the
 # library a ★ chip that filters to starred; Unstar takes it back.
 # Inputs: SERVER_URL, PASSWORD.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - tapOn:

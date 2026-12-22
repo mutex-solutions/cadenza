@@ -32,7 +32,7 @@ describe("app.json for iOS, links and sharing", () => {
   const expo = appJson.expo as unknown as { scheme: string; platforms: string[]; ios: { bundleIdentifier: string }; plugins: unknown[] };
   it("builds for both phones from the same code", () => {
     expect(expo.platforms).toEqual(["android", "ios"]);
-    expect(expo.ios.bundleIdentifier).toBe("dev.cadenza.app");
+    expect(expo.ios.bundleIdentifier).toBe("solutions.mutex.cadenza");
   });
   it("answers cadenza:// links (Open in Cadenza, sign-in returns)", () => {
     expect(expo.scheme).toBe("cadenza");

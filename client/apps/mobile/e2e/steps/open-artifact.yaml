@@ -1,7 +1,7 @@
 # Sub-flow: finds one artifact with the library's search and opens it, so
 # flows don't depend on where it sits in a long library.
 # Input: ARTIFACT (its title).
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow:
     when:

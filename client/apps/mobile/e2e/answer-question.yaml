@@ -2,7 +2,7 @@
 # (test guide ask-q). scripts/modes/android.sh has the real CLI show work and
 # ask, and checks the agent's `cadenza wait` receives the answer.
 # Inputs: SERVER_URL, PASSWORD, THREAD_TITLE, QUESTION, CHOICE.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - runFlow:

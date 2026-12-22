@@ -2,7 +2,7 @@
 # only "Sign in the app" sends the browser on to cadenza://signin, which opens
 # the app. The app started no sign-in, so it ignores the code and stays on the
 # Welcome. Inputs: WEB_URL, PASSWORD, SIGNIN_LINK.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - launchApp:
     clearState: true

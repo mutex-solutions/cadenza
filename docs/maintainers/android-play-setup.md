@@ -27,7 +27,7 @@ Until the steps below are done the workflow skips itself, and releases keep ship
      app interactions/messages (answers); not shared; encrypted in transit when the server uses HTTPS; deletion
      on the server. No analytics, location, contacts or audio.
    - Content rating questionnaire (category: utility/productivity) and target audience (18+).
-3. Decide the package name. The app uses **`dev.cadenza.app`** (`android.package` in `client/apps/mobile/app.json`).
+3. Decide the package name. The app uses **`solutions.mutex.cadenza`** (`android.package` in `client/apps/mobile/app.json`).
    It is permanent on Play: if you change it, set `PLAY_PACKAGE_NAME` too.
 
 ### 3. Create the upload key (keep it safe)
@@ -105,8 +105,8 @@ with. With Play App Signing that is Google's key, not your upload key:
    fingerprint** of the *app signing key* (and of the upload key, if testers also install builds you sign).
 2. On the server for that domain set `CADENZA_ANDROID_CERT_SHA256` to them, comma separated (see
    [self-hosting](../reference/configuration.md)). The fingerprints are public; they are not secrets.
-3. Check: `adb shell pm verify-app-links --re-verify dev.cadenza.app`, then
-   `adb shell pm get-app-links dev.cadenza.app` shows the domain as `verified`.
+3. Check: `adb shell pm verify-app-links --re-verify solutions.mutex.cadenza`, then
+   `adb shell pm get-app-links solutions.mutex.cadenza` shows the domain as `verified`.
 
 A build of your own for another domain sets `CADENZA_LINK_HOST` when building (`client/apps/mobile/app.config.js`).
 

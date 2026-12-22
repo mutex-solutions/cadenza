@@ -112,7 +112,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 
 | Variable | Default | Mode | What it does |
 |---|---|---|---|
-| `CADENZA_ANDROID_APP_ID` |  | Both | The Android package that may open this server's links directly, such as `dev.cadenza.app`. With the next variable it serves `/.well-known/assetlinks.json`. |
+| `CADENZA_ANDROID_APP_ID` |  | Both | The Android package that may open this server's links directly, such as `solutions.mutex.cadenza`. With the next variable it serves `/.well-known/assetlinks.json`. |
 | `CADENZA_ANDROID_CERT_SHA256` |  | Both | Comma-separated SHA-256 fingerprints (`AA:BB:…`) of that app's signing certificates. |
 | `CADENZA_APPLE_APP_ID` |  | Both | `<team id>.<bundle id>` of the iOS app that may open this server's links. Serves `/.well-known/apple-app-site-association`. |
 | `CADENZA_APP_IOS_URL` |  | Both | Where iPhone readers of a public page get the app: its TestFlight or App Store link. Shown as Get the app beside Open in Cadenza; empty hides it. Must start with `https://`. |

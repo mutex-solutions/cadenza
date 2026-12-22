@@ -103,12 +103,12 @@ describe("apns", () => {
   it("sends fixed wording and the tap data under body with an ES256 token", async () => {
     const key = await pem("EC");
     const { calls, f } = fakeFetch([new Response(null, { status: 200 })]);
-    const send = apns({ key: key.pem, keyId: "KID", teamId: "TEAM", topic: "dev.cadenza.app", host: "apns.test" }, f, Date.now);
+    const send = apns({ key: key.pem, keyId: "KID", teamId: "TEAM", topic: "solutions.mutex.cadenza", host: "apns.test" }, f, Date.now);
     expect(await send(delivery)).toBe("sent");
     const call = calls[0]!;
     expect(call.url).toBe("https://apns.test/3/device/tok%2F1");
     const headers = call.init.headers as Record<string, string>;
-    expect(headers["apns-topic"]).toBe("dev.cadenza.app");
+    expect(headers["apns-topic"]).toBe("solutions.mutex.cadenza");
     const jwt = headers.authorization!.replace("bearer ", "");
     expect(await verifyJWT(jwt, key.publicKey, { name: "ECDSA", hash: "SHA-256" })).toBe(true);
     expect(JSON.parse(String(call.init.body))).toEqual({

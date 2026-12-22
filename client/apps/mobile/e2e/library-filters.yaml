@@ -1,7 +1,7 @@
 # Library filters (test guide lib-filter, lib-chips, src-filter-phone): Needs
 # you, then Filter → Where vm0 and Also; the result line names each filter
 # with ×, and Clear turns them all off. Inputs: SERVER_URL, PASSWORD.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - tapOn:

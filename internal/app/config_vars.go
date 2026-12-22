@@ -189,7 +189,7 @@ var EnvVars = []EnvVar{
 		About: "Your status page, linked from the apps."},
 
 	{Name: "CADENZA_ANDROID_APP_ID", Mode: InAnyMode, Group: GroupApps,
-		About: "The Android package that may open this server's links directly, such as `dev.cadenza.app`. " +
+		About: "The Android package that may open this server's links directly, such as `solutions.mutex.cadenza`. " +
 			"With the next variable it serves `/.well-known/assetlinks.json`."},
 	{Name: "CADENZA_ANDROID_CERT_SHA256", Mode: InAnyMode, Group: GroupApps,
 		About: "Comma-separated SHA-256 fingerprints (`AA:BB:…`) of that app's signing certificates."},

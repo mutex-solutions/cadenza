@@ -2,7 +2,7 @@
 # titles on by default, Quiet hours 22:00 to 07:00 with a summary, and a note
 # that share requests never notify. Each switch is turned back at the end, as
 # the server keeps them. Inputs: SERVER_URL, PASSWORD.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - tapOn:

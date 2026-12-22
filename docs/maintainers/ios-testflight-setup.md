@@ -6,14 +6,15 @@ fastlane. It runs after the Release workflow succeeds for a `v*` tag, and by han
 set it skips itself with a notice.
 
 The app and its share extension are two App IDs with two App Store provisioning profiles:
-`dev.cadenza.app` (app) and `dev.cadenza.app.share-extension` (share extension). Both App IDs have the **App
-Groups** capability (`group.dev.cadenza.app`); the app also has **Associated Domains** and **Push Notifications**.
+`solutions.mutex.cadenza` (app) and `solutions.mutex.cadenza.share-extension` (share extension). Both App IDs have
+the **App Groups** capability (`group.solutions.mutex.cadenza`); the app also has **Associated Domains** and **Push
+Notifications**.
 
 ## What you do by hand (once)
 
 1. **Apple Developer team and app record.** With the Apple Developer account's Team ID, register the App Group
-   `group.dev.cadenza.app`, the two explicit App IDs above with their capabilities, and create the app record in
-   App Store Connect (bundle ID `dev.cadenza.app`; the name "Cadenza" is already taken on the App Store, so the
+   `group.solutions.mutex.cadenza`, the two explicit App IDs above with their capabilities, and create the app record in
+   App Store Connect (bundle ID `solutions.mutex.cadenza`; the name "Cadenza" is already taken on the App Store, so the
    record here is "Cadenza Mobile"). Note its numeric **Apple ID** (App Store Connect → App → App Information).
 2. **Distribution certificate.** In Apple Developer → Certificates, create an **Apple Distribution** certificate
    from a CSR, download it, and export it as a password-protected `.p12` containing its private key:
@@ -26,8 +27,8 @@ Groups** capability (`group.dev.cadenza.app`); the app also has **Associated Dom
    ```
 
 3. **Provisioning profiles.** Create two **App Store Connect** distribution profiles with that certificate:
-   - `Cadenza App Store` for `dev.cadenza.app`
-   - `Cadenza Share App Store` for `dev.cadenza.app.share-extension`
+   - `Cadenza App Store` for `solutions.mutex.cadenza`
+   - `Cadenza Share App Store` for `solutions.mutex.cadenza.share-extension`
 
    Download both `.mobileprovision` files. If you change an App ID's capabilities later (for example to assign
    the App Group after the profiles already exist), Apple marks those profiles **Invalid**; edit and save each
