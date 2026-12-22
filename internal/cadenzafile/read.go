@@ -149,7 +149,7 @@ func checkSignature(key string, manifest, sig []byte) error {
 // checkFiles requires every listed file to be valid and present, and its
 // size in the ZIP to be the one listed.
 func (f *File) checkFiles(a Artifact) error {
-	for _, ref := range a.Files {
+	for _, ref := range a.packed() {
 		if err := ref.Validate(); err != nil {
 			return refused("%s", err.Error())
 		}
@@ -185,8 +185,26 @@ func (f *File) small(name string) ([]byte, error) {
 	return b, nil
 }
 
-// Hashes is every file in the artifact and its preview, once each.
-func (f *File) Hashes() []string { return hashes(f.Manifest.Artifact) }
+// Hashes is every file the opened artifact keeps and its preview, once
+// each: its own files and the ones its filled templates point to.
+func (f *File) Hashes() []string { return hashes(f.Manifest.Artifact.kept()) }
+
+// Files are the refs of the files the opened artifact keeps.
+func (f *File) Files() []media.FileRef { return f.Manifest.Artifact.kept() }
+
+// View reads one filled template's view. Its size is the one the manifest
+// lists, within the limit for small entries.
+func (f *File) View(b Block) ([]byte, error) {
+	if b.View.Size > f.lim.MaxManifest {
+		return nil, refused("a filled template is larger than %s", media.HumanSize(f.lim.MaxManifest))
+	}
+	rc, err := f.OpenFile(b.View.SHA256)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	return io.ReadAll(rc)
+}
 
 // Size is the unpacked size of the file with this SHA-256.
 func (f *File) Size(sha string) int64 {

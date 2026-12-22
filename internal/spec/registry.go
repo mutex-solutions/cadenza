@@ -193,7 +193,7 @@ var Endpoints = append([]Endpoint{
 	{Name: "artifact-publish", Method: "POST", Path: "/api/v1/artifacts/{id}/publish", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Publish an unpublished artifact again, as it was."},
 	{Name: "artifact-export", Method: "POST", Path: "/api/v1/artifacts/{id}/export", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Save an artifact's latest version as one signed .cadenza file; returns a download link.",
+		Summary: "Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link.",
 		Input:   ExportFileInput{}, Output: ExportFileOutput{}},
 	{Name: "artifact-file-open", Method: "POST", Path: "/api/v1/artifact-files/open", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted.",

@@ -1602,7 +1602,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Save an artifact's latest version as one signed .cadenza file; returns a download link.",
+      "summary": "Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link.",
       "input": "ExportFileInput",
       "output": "ExportFileOutput"
     },

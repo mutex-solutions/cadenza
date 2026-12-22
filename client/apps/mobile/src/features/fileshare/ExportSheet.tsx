@@ -23,8 +23,8 @@ export function cadenzaFileName(title: string): string {
   return `${slug}.cadenza`;
 }
 
-/** ⋯ → Export as a file: one signed, read-only .cadenza file of the latest version, through the share sheet. */
-export function ExportSheet(props: { id: string | null; title: string; onClose: () => void }) {
+/** ⋯ → Export as a file: one signed, read-only .cadenza file of the version shown (the latest when none is given), through the share sheet. */
+export function ExportSheet(props: { id: string | null; title: string; version?: number; onClose: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();
   const [out, setOut] = useState<ExportFileOutput | null>(null);
@@ -33,7 +33,7 @@ export function ExportSheet(props: { id: string | null; title: string; onClose: 
   useEffect(() => {
     setOut(null);
     setError("");
-  }, [props.id]);
+  }, [props.id, props.version]);
 
   async function save() {
     if (!props.id) return;
@@ -42,7 +42,8 @@ export function ExportSheet(props: { id: string | null; title: string; onClose: 
     setError("");
     let uri: string;
     try {
-      const made = out ?? (await client.call("artifact-export", { params: { id: props.id }, body: {} }));
+      const made =
+        out ?? (await client.call("artifact-export", { params: { id: props.id }, body: props.version ? { version: props.version } : {} }));
       setOut(made);
       uri = await downloadToShare(made.url, name);
     } catch (e) {
@@ -63,7 +64,9 @@ export function ExportSheet(props: { id: string | null; title: string; onClose: 
           <Text numberOfLines={1} style={[styles.name, { color: colors.text }]}>
             {cadenzaFileName(props.title)}
           </Text>
-          <Text style={[styles.small, { color: colors.muted }]}>{props.title} · signed, read-only when opened</Text>
+          <Text style={[styles.small, { color: colors.muted }]}>
+            {props.title} · {props.version ? `Version ${props.version}` : "Latest version"} · signed, read-only when opened
+          </Text>
         </View>
       </View>
       <Text style={[styles.small, { color: colors.text2 }]}>

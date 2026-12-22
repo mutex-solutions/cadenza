@@ -108,7 +108,7 @@ A signed-in person: the web and phone apps.
 | `artifact-rename` | `POST /api/v1/artifacts/{id}/rename` | owner-only | Rename one of your uploads or canvases. | `RenameArtifactInput` |  |
 | `artifact-unpublish` | `POST /api/v1/artifacts/{id}/unpublish` | owner-only | Take back one of your artifacts: agents see nothing of it until you publish it again. |  |  |
 | `artifact-publish` | `POST /api/v1/artifacts/{id}/publish` | owner-only | Publish an unpublished artifact again, as it was. |  |  |
-| `artifact-export` | `POST /api/v1/artifacts/{id}/export` | owner-only | Save an artifact's latest version as one signed .cadenza file; returns a download link. | `ExportFileInput` | `ExportFileOutput` |
+| `artifact-export` | `POST /api/v1/artifacts/{id}/export` | owner-only | Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link. | `ExportFileInput` | `ExportFileOutput` |
 | `artifact-file-open` | `POST /api/v1/artifact-files/open` | owner-only | Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted. | `OpenFileInput` | `OpenFileOutput` |
 | `artifact-delete` | `DELETE /api/v1/artifacts/{id}` | owner-only | Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days. |  |  |
 | `retention` | `GET /api/v1/retention` | owner-only | How long archived artifacts are kept. |  | `Retention` |

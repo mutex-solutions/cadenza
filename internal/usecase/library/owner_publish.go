@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -216,8 +217,33 @@ func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, now time
 type version struct {
 	title, body, html string
 	files             []media.FileRef
-	retryID           string
-	at                time.Time
+	// blocks are filled templates, each at its Index among the attachments
+	// with the files around them; blockFiles are the files they point to.
+	blocks     []Attachment
+	blockFiles []media.FileRef
+	retryID    string
+	at         time.Time
+}
+
+// attachments are the version's files in order, around its filled
+// templates.
+func (v version) attachments() []Attachment {
+	at := map[int]Attachment{}
+	for _, b := range v.blocks {
+		at[b.Index] = b
+	}
+	out := make([]Attachment, 0, len(v.files)+len(v.blocks))
+	next := 0
+	for i := 0; i < len(v.files)+len(v.blocks); i++ {
+		if b, ok := at[i]; ok {
+			out = append(out, b)
+			continue
+		}
+		f := v.files[next]
+		next++
+		out = append(out, Attachment{Index: i, File: &f})
+	}
+	return out
 }
 
 // publishIn stores the next version of t inside the transaction, creating
@@ -232,15 +258,12 @@ func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Threa
 		return PublishOutput{}, err
 	}
 	post := &Post{ID: kernel.NewID("p"), Owner: t.Owner, ThreadID: t.ID, Seq: seq, Title: v.title, Summary: v.body,
-		SummaryHTML: v.html, CreatedAt: now, Files: hashes(withPreviews(v.files))}
+		SummaryHTML: v.html, CreatedAt: now, Files: hashes(withPreviews(append(slices.Clone(v.files), v.blockFiles...)))}
 	post.RetryID = ownerRetryKey(t.Owner, post.ID)
 	if v.retryID != "" {
 		post.RetryID = ownerRetryKey(t.Owner, v.retryID)
 	}
-	for i := range v.files {
-		f := v.files[i]
-		post.Attachments = append(post.Attachments, Attachment{Index: i, File: &f})
-	}
+	post.Attachments = v.attachments()
 	if err := r.CreatePost(ctx, post); err != nil {
 		return PublishOutput{}, err
 	}
