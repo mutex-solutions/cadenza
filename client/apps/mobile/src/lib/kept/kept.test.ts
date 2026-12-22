@@ -372,7 +372,7 @@ describe("kept files", () => {
   });
 
   it("asks the server how big a file is when its artifact doesn't say, and never fetches one over the limit", async () => {
-    const { files, disk, size, sizes } = setup({ limits: { file: 3, total: 100 } });
+    const { files, disk, size, sizes } = setup();
     disk.remote = { [link(A)]: "huge file", [link(B)]: "pre", [link(C)]: "pg" };
     sizes[link(A)] = 500 * 1024 * 1024;
     sizes[link(B)] = 3;
@@ -384,8 +384,8 @@ describe("kept files", () => {
   });
 
   it("fetches a file over the limit once when the server doesn't say how big it is", async () => {
-    const { files, disk, size } = setup({ limits: { file: 3, total: 100 } });
-    disk.remote = { [link(B)]: "too big" };
+    const { files, disk, size } = setup();
+    disk.remote = { [link(B)]: "x".repeat(2 * 1024 * 1024 + 1) };
     await files.keep({ [B]: { type: "image/webp" } });
     await files.keep({ [B]: { type: "image/webp" } });
     await files.keep({ [B]: { type: "image/webp" } });
