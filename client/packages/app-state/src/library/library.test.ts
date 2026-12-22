@@ -170,6 +170,7 @@ describe("wording", () => {
     expect(rowLabel(item("a", { open_questions: 1, updated_at: now - 7_200_000 }), false, now)).toBe(
       "Title a, Codex asks a question, vm0, 2 hours ago",
     );
+    expect(rowLabel(item("a", { status: "approved", updated_at: now - 7_200_000 }), true, now)).toBe("Title a, Approved, 2 hours ago");
   });
 
   it("makes the result line and removes tags", () => {

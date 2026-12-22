@@ -358,6 +358,12 @@
   color: var(--pencilText);
   font-weight: 600;
 }
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--good);
+}
 .row-more {
   position: absolute;
   top: 0.5rem;
