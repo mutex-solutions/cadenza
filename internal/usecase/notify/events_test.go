@@ -208,7 +208,8 @@ func sharedWith(t *testing.T, e *testkit.Env, owner kernel.OwnerID) string {
 }
 
 // A standalone ask posts its decision and asks: one notification, as the
-// question, so its switch alone decides whether anything arrives.
+// question, so its switch alone decides whether anything arrives. Needs you
+// counts the question either way.
 func TestAnAskNotifiesOnceAsItsQuestion(t *testing.T) {
 	for _, on := range []bool{true, false} {
 		e, owner, a := setup(t)
@@ -230,6 +231,9 @@ func TestAnAskNotifiesOnceAsItsQuestion(t *testing.T) {
 		}
 		if on && (len(msgs) != 1 || msgs[0].Kind != notifydomain.KindQuestion) {
 			t.Fatalf("an ask must notify once, as a question: %+v", msgs)
+		}
+		if n, err := e.Library.NeedsYou(ctx, owner); err != nil || n != 1 {
+			t.Fatalf("questions on=%v: Needs you counts %d (%v), want the one question", on, n, err)
 		}
 	}
 }
