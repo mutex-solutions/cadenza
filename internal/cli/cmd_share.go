@@ -82,7 +82,7 @@ func (c *client) waitShare(ctx context.Context, id string, limit time.Duration, 
 		}
 		q := url.Values{"timeout": {strconv.Itoa(int(hold.Round(time.Second) / time.Second))}}
 		var out spec.AgentShareOutput
-		if err := c.call(ctx, "share-wait", map[string]string{"id": id}, q, nil, &out); err != nil {
+		if err := c.poll(ctx, "share-wait", id, q, &out, &out.Status); err != nil {
 			if !kernel.Is(err, kernel.KindUnavailable) {
 				return out, err
 			}

@@ -177,3 +177,44 @@ func TestHostErrors(t *testing.T) {
 		t.Fatalf("unreachable: %v", err)
 	}
 }
+
+// Only Cadenza's own pages say a copy is gone or taken down: not a page that
+// is up or moved, nor a proxy that lost its server or blocks the page.
+func TestCheckLink(t *testing.T) {
+	own := http.Header{"X-Robots-Tag": {"noindex, nofollow"}}
+	for name, c := range map[string]struct {
+		status int
+		header http.Header
+		body   string
+		want   sharing.LinkState
+	}{
+		"removed":        {http.StatusNotFound, own, "", sharing.LinkGone},
+		"online":         {http.StatusOK, own, "", sharing.LinkUnknown},
+		"for a person":   {http.StatusUnauthorized, own, "", sharing.LinkUnknown},
+		"taken down":     {http.StatusUnavailableForLegalReasons, nil, `<a href="https://h.test/report/counter?id=rp_1">`, sharing.LinkTakenDown},
+		"a proxy's 451":  {http.StatusUnavailableForLegalReasons, nil, "blocked in your country", sharing.LinkUnknown},
+		"a proxy's 404":  {http.StatusNotFound, nil, "", sharing.LinkUnknown},
+		"sent elsewhere": {http.StatusFound, http.Header{"Location": {"/missing"}}, "", sharing.LinkUnknown},
+	} {
+		h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/p/x" {
+				w.Header().Set("X-Robots-Tag", "noindex")
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			for k, v := range c.header {
+				w.Header()[k] = v
+			}
+			w.WriteHeader(c.status)
+			_, _ = w.Write([]byte(c.body))
+		}))
+		got, err := New(nil, "test").CheckLink(context.Background(), h.URL+"/p/x")
+		h.Close()
+		if err != nil || got != c.want {
+			t.Errorf("%s: %d %v, want %d", name, got, err, c.want)
+		}
+	}
+	if got, err := New(nil, "test").CheckLink(context.Background(), "http://127.0.0.1:1/p/x"); got != sharing.LinkUnknown || !kernel.Is(err, kernel.KindUnavailable) {
+		t.Errorf("unreachable: %d %v", got, err)
+	}
+}

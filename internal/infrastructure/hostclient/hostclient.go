@@ -30,6 +30,8 @@ const (
 const (
 	pathUploads = "/api/v1/incoming/uploads"
 	pathCopies  = "/api/v1/incoming/copies"
+	// counterPath is the counter-notice form a taken-down page links to.
+	counterPath = "/report/counter?id=rp_"
 )
 
 // uploadRequest is the contract's UploadRequest.
@@ -66,7 +68,10 @@ func New(hc *http.Client, version string) *Client {
 	return &Client{HTTP: hc, Own: http.DefaultClient, Version: version}
 }
 
-var _ sharing.Remote = (*Client)(nil)
+var (
+	_ sharing.Remote      = (*Client)(nil)
+	_ sharing.LinkChecker = (*Client)(nil)
+)
 
 // Upload sends the files the host doesn't have yet, reading each from its
 // signed link here and writing it to the host's signed upload.
@@ -152,6 +157,40 @@ func (c *Client) Update(ctx context.Context, conn sharing.Conn, id string, in sh
 // Remove removes a copy on the host.
 func (c *Client) Remove(ctx context.Context, conn sharing.Conn, id string) error {
 	return c.call(ctx, conn, http.MethodDelete, pathCopies+"/"+id, nil, nil)
+}
+
+// CheckLink reads a copy's link signed out. A proxy answers 404 too while the
+// server behind it is down, and 451 for its own reasons, so only Cadenza's
+// pages count: they carry X-Robots-Tag (publicpage), and a taken-down one
+// links to the counter-notice form.
+func (c *Client) CheckLink(ctx context.Context, link string) (sharing.LinkState, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+	if err != nil {
+		return sharing.LinkUnknown, kernel.Invalid("the copy's link is not usable: %v", err)
+	}
+	req.Header.Set("User-Agent", "cadenza-server/"+c.Version)
+	hc := *c.HTTP
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	res, err := hc.Do(req)
+	if err != nil {
+		return sharing.LinkUnknown, kernel.Unavailable("can't reach the source: %v", err)
+	}
+	defer res.Body.Close()
+	switch {
+	case res.StatusCode == http.StatusNotFound && res.Header.Get("X-Robots-Tag") != "":
+		return sharing.LinkGone, nil
+	case res.StatusCode == http.StatusUnavailableForLegalReasons:
+		body, err := io.ReadAll(io.LimitReader(res.Body, maxErrBody))
+		if err != nil {
+			return sharing.LinkUnknown, kernel.Unavailable("reading the source's answer failed: %v", err)
+		}
+		if bytes.Contains(body, []byte(counterPath)) {
+			return sharing.LinkTakenDown, nil
+		}
+	}
+	return sharing.LinkUnknown, nil
 }
 
 // call sends one JSON request to the host and decodes the answer. The

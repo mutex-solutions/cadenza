@@ -179,18 +179,19 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   (lint, race tests, Postgres, S3, the e2e budgets, cross-compiles, govulncheck, the image), `web` (lint,
   types, tests, build, the image), `ui` ([seeded screenshots](tools/mockdata/README.md#ui-checks) and layout checks),
   `android` (the release APK), `e2e` (the phone's Maestro flow),
-  `macos` and `docs` (link and drift checks of `docs/` and the README).
+  and `docs` (link and drift checks of `docs/` and the README).
   Other prose (Markdown other than the generated agent guide and test data), licence files, GitHub's
   templates and the workflows that are not part of CI run only the size and baseline checks. **A file no
   rule knows runs everything** (a new folder, `go.work`, `install.sh`, `deploy/`): add a rule when that is
   too much. A change to CI itself runs everything, and so does every push to main. Files `make gen` writes
   (`docs/cadenza.md`, `internal/guide/`, `api.gen.ts`) count as Go, so hand edits meet the generated-files
   check.
-- **macOS** runs on pull requests that touch code that behaves differently per operating system or is built
-  into the CLI (`internal/cli` with setup and file preparation, `cmd/cadenza`, `media`, `kernel`, `spec`,
-  `template`, `mcptools`, `guide`, `_darwin`/`_windows`/`_unix` files, the benchmark harness, disk storage,
-  `go.mod`) and on every push to main. macOS runners are scarce: jobs have waited over 15 minutes for one,
-  and a job that never got one fails **CI passed** (re-run it).
+- **macOS and iOS** (the Go tests on macOS and the iOS simulator build) run nightly on main and on demand, not on
+  pull requests or pushes: macOS runners are scarce, and a job that never got one used to fail **CI passed**. Run
+  them on your branch (`gh workflow run macos.yml --ref <branch>`) when a change behaves differently per operating
+  system (`internal/cli` setup and file preparation, `_darwin`/`_unix` files, network addresses, disk storage,
+  dependencies) or touches the phone app's native side. A failed nightly run opens an issue, and a release needs a
+  run that passed on the tagged commit.
 - **The phone e2e flow** runs on pull requests that touch the phone app, the packages it uses, or the API
   surface the phone and agents call (`internal/spec`, `internal/adapters/httpapi`, `internal/mcptools`). The
   merge queue also runs it for every Go change, so a server change that breaks the phone does not reach

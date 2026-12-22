@@ -36,9 +36,12 @@ func NewSharing(s Settings, p SharingPorts) *sharing.Service {
 		Renderer: p.Renderer, Mailer: p.Mailer, Accounts: p.Accounts, Clock: p.Clock, Publisher: p.Bus, Log: p.Log,
 		BaseURL: s.PublicURL, Invites: sharingdomain.InviteRules{Domains: s.InviteDomains}, AllowLoopback: s.ShareHostsLoopback,
 		HostedOff: s.HostedOff}
-	// The share host client also connects to sources by code.
+	// The share host client also connects to sources by code and checks links.
 	if c, ok := p.Remote.(sharing.Connector); ok {
 		d.Connector = c
+	}
+	if c, ok := p.Remote.(sharing.LinkChecker); ok {
+		d.LinkChecker = c
 	}
 	if web := s.WebURL; web != "" {
 		d.WebURLFn = func() string { return web }

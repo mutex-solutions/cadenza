@@ -2495,7 +2495,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Remove a public copy from its host, or take a copy back from a person. They may have seen it already."
+      "summary": "Remove a public copy from its host, or take a copy back from a person. They may have seen it already. A conflict means the page is not gone for good, so the copy stays listed."
     },
     {
       "name": "host-keys",

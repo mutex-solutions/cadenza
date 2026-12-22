@@ -83,4 +83,5 @@ All signing material is stored base64-encoded in repository secrets; none of it 
   `upload_to_testflight` to App Store Connect.
 - The IPA is uploaded as the workflow artifact `cadenza-ios-ipa` (14 days) as a recovery copy; signing material is
   removed from the runner afterwards.
-- Pull requests only run the unsigned simulator build (`.github/workflows/ios.yml`), never this macOS pipeline.
+- Pull requests never run this pipeline. The unsigned simulator build (`.github/workflows/ios.yml`) runs nightly, on
+  demand and before a release.

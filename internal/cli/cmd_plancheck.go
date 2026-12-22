@@ -95,12 +95,12 @@ func (a *App) postPlan(ctx context.Context, c *client, f *flags, plan string) (s
 	f.values["title"] = []string{planTitle(plan)}
 	f.values["template"] = []string{planTemplate}
 	f.values["data"] = []string{string(data)}
-	in, _, cleanup, err := a.buildShow(ctx, c, f)
+	f.bools["review"] = true
+	in, _, cleanup, err := a.buildShow(ctx, c, f, nil)
 	defer cleanup()
 	if err != nil {
 		return "", err
 	}
-	in.Review = true
 	var out spec.ShowOutput
 	if err := c.call(ctx, "post", nil, nil, in, &out); err != nil {
 		return "", err

@@ -25,16 +25,10 @@ func cmdShow(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	in, warnings, cleanup, err := a.buildShow(ctx, c, f)
+	in, warnings, cleanup, err := a.buildShow(ctx, c, f, nil)
 	defer cleanup()
 	if err != nil {
 		return err
-	}
-	if f.bool("review") {
-		in.Review = true
-		if f.str("retry-id") == "" {
-			in.RetryID = retryID(in.RetryID, "review")
-		}
 	}
 	var out spec.ShowOutput
 	if err := c.call(ctx, "post", nil, nil, in, &out); err != nil {
@@ -62,12 +56,12 @@ func waitNext(id string) string {
 	return "keep working; run `cadenza wait " + id + "` in the background to get the answer"
 }
 
-// buildShow turns flags and files into a ShowInput, converting and uploading
-// every file first.
-func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInput, []string, func(), error) {
+// buildShow turns flags, files and refs (files already uploaded) into a
+// ShowInput, converting and uploading every file first.
+func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.FileRef) (spec.ShowInput, []string, func(), error) {
 	noop := func() {}
 	in := spec.ShowInput{Title: media.Redact(f.str("title")), Summary: media.Redact(f.str("summary")), ThreadID: a.artifactFlag(f),
-		NewThread: f.bool("new"), Notify: media.Redact(f.str("notify-title"))}
+		NewThread: f.bool("new"), Notify: media.Redact(f.str("notify-title")), Review: f.bool("review"), RetryID: f.str("retry-id")}
 	if in.Title == "" {
 		return in, nil, noop, kernel.Invalid("--title is required").WithFix(`pass --title "what this is"`)
 	}
@@ -95,7 +89,7 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInpu
 		return in, nil, noop, kernel.Invalid("--data needs --template").WithFix("pass --template <name>; see `cadenza templates`")
 	}
 	filePaths := f.pos
-	if name == "" && len(filePaths) == 0 {
+	if name == "" && len(filePaths) == 0 && len(refs) == 0 {
 		return in, nil, noop, kernel.Invalid("nothing to show").WithFix("pass --template with --data, or one or more files")
 	}
 	files, warnings, cleanup, err := a.prepareFiles(ctx, append(append([]string{}, paths...), filePaths...))
@@ -109,9 +103,8 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInpu
 	if err := c.upload(ctx, files); err != nil {
 		return in, nil, cleanup, err
 	}
-	var hashes []string
 	if name != "" {
-		refs := map[string]media.FileRef{}
+		slots := map[string]media.FileRef{}
 		for _, p := range paths {
 			pf := byPath[p]
 			if pf.Inline {
@@ -122,27 +115,24 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInpu
 			if pf.Preview != nil {
 				ref.PreviewSHA256 = pf.Preview.File.SHA256
 			}
-			refs[p] = ref
-			hashes = append(hashes, ref.SHA256)
+			slots[p] = ref
 		}
-		data, err := def.ReplacePaths(tmplData, refs)
+		data, err := def.ReplacePaths(tmplData, slots)
 		if err != nil {
 			return in, nil, cleanup, err
 		}
 		data = redactJSON(data)
 		in.Attachments = append(in.Attachments, spec.Attachment{Template: name, Version: def.Version, Data: data})
 	}
-	fileText, fileHashes, err := addPlainFiles(&in, filePaths, byPath)
+	fileText, err := addPlainFiles(&in, filePaths, byPath)
 	if err != nil {
 		return in, nil, cleanup, err
 	}
-	hashes = append(hashes, fileHashes...)
-	note, err := addText(&in, fileText)
-	if err != nil {
+	if err := addText(&in, fileText); err != nil {
 		return in, nil, cleanup, err
 	}
-	if note != nil {
-		name, tmplData = "note", note
+	for i := range refs {
+		in.Attachments = append(in.Attachments, spec.Attachment{File: &refs[i]})
 	}
 	if len([]rune(in.Summary)) > spec.MaxSummary {
 		return in, nil, cleanup, kernel.Invalid("the summary (with text files) is longer than %d characters", spec.MaxSummary).
@@ -151,9 +141,8 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInpu
 	if len(in.Attachments) == 0 {
 		return in, nil, cleanup, kernel.Invalid("nothing to show besides text").WithFix("add a template or a file")
 	}
-	in.RetryID = f.str("retry-id")
 	if in.RetryID == "" {
-		in.RetryID = retryID(c.sess.ID, in.Title, in.Summary, in.ThreadID, in.NewThread, name, string(tmplData), hashes)
+		in.RetryID = retryID(c.sess.ID, "post", in)
 	}
 	return in, warnings, cleanup, nil
 }
@@ -201,7 +190,8 @@ func (a *App) readData(v string) (json.RawMessage, error) {
 // redactJSON hides secret-looking text inside template data, keeping it valid JSON.
 func redactJSON(data json.RawMessage) json.RawMessage { return media.RedactJSON(data) }
 
-// retryID makes the same call produce the same id, so retrying is safe.
+// retryID makes the same call produce the same id, so retrying is safe. Give
+// it the whole input: a field left out is lost when only that field changed.
 func retryID(parts ...any) string {
 	b, _ := json.Marshal(parts)
 	h := sha256.Sum256(b)
@@ -238,9 +228,8 @@ func (a *App) artifactFlag(f *flags) string {
 
 // addPlainFiles attaches files that need no template; text files are
 // returned as one text instead.
-func addPlainFiles(in *spec.ShowInput, paths []string, byPath map[string]prepared) (string, []string, error) {
+func addPlainFiles(in *spec.ShowInput, paths []string, byPath map[string]prepared) (string, error) {
 	var text string
-	var hashes []string
 	for _, p := range paths {
 		pf := byPath[p]
 		switch {
@@ -250,7 +239,7 @@ func addPlainFiles(in *spec.ShowInput, paths []string, byPath map[string]prepare
 			}
 			text += pf.Text
 		case pf.Inline:
-			return "", nil, kernel.Invalid("%s is a %s source, which needs a template", p, pf.Source).
+			return "", kernel.Invalid("%s is a %s source, which needs a template", p, pf.Source).
 				WithFix("put it in a template slot: diagrams use {\"mermaid\": \"…\"}, charts take the Vega-Lite spec; e.g. the plan or data-report template")
 		default:
 			ref := pf.File
@@ -258,29 +247,28 @@ func addPlainFiles(in *spec.ShowInput, paths []string, byPath map[string]prepare
 				ref.PreviewSHA256 = pf.Preview.File.SHA256
 			}
 			in.Attachments = append(in.Attachments, spec.Attachment{File: &ref})
-			hashes = append(hashes, ref.SHA256)
 		}
 	}
-	return text, hashes, nil
+	return text, nil
 }
 
 // addText adds text files to the summary, or, with nothing else to show,
-// posts them as a note and returns its data.
-func addText(in *spec.ShowInput, text string) (json.RawMessage, error) {
+// posts them as a note.
+func addText(in *spec.ShowInput, text string) error {
 	if text == "" {
-		return nil, nil
+		return nil
 	}
 	if len(in.Attachments) > 0 {
 		if in.Summary != "" {
 			in.Summary += "\n\n"
 		}
 		in.Summary += text
-		return nil, nil
+		return nil
 	}
 	data, err := json.Marshal(map[string]string{"body": text})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	in.Attachments = append(in.Attachments, spec.Attachment{Template: "note", Version: template.BuiltinVersion, Data: data})
-	return data, nil
+	return nil
 }

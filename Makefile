@@ -1,4 +1,4 @@
-.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web ui ui-build web-perf docs-check docs-screenshots
+.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web ui ui-build web-perf web-perf-desktop web-perf-phone docs-check docs-screenshots
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
@@ -96,13 +96,20 @@ docs-screenshots:
 # Check the embedded app against the mock worlds at phone and desktop widths.
 ui-build: web
 	CGO_ENABLED=0 go build $(GOTAGS) -o bin/cadenza-mockdata ./tools/mockdata
-	cd client/e2e && pnpm exec playwright install --only-shell chromium $(if $(CI),--with-deps)
+	cd client/e2e && pnpm exec playwright install --only-shell chromium
 
 ui: ui-build
 	cd client/e2e && pnpm exec playwright test -c src/ui
 
 web-perf: ui-build
 	cd client/e2e && pnpm exec playwright test -c src/perf
+
+# The same suite in two halves, which CI runs on two runners.
+web-perf-desktop: ui-build
+	cd client/e2e && pnpm exec playwright test -c src/perf --grep '1280px'
+
+web-perf-phone: ui-build
+	cd client/e2e && pnpm exec playwright test -c src/perf --grep-invert '1280px'
 
 # Build the web app and copy it into the server binary's embedded files.
 # The copy keeps only the .br and .gz of files the build compressed: the

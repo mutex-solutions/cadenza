@@ -42,7 +42,7 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 		Waiting: f.bool("waiting"), Replaces: f.str("replaces"), Notify: media.Redact(f.str("notify-title")), NewThread: f.bool("new"),
 		Title: media.Redact(f.str("title")), Review: f.bool("review"), RetryID: f.str("retry-id")}
 	if in.RetryID == "" {
-		in.RetryID = retryID(c.sess.ID, "ask", in.Text, in.Choices, in.ThreadID, in.PostID, in.Replaces, in.NewThread, in.Review)
+		in.RetryID = retryID(c.sess.ID, "ask", in)
 	}
 	var out spec.AskOutput
 	if err := c.call(ctx, "ask", nil, nil, in, &out); err != nil {
@@ -98,6 +98,19 @@ func (r *pollRetry) ok() {
 	r.delay, r.failures = waitRetryInitial, 0
 }
 
+// poll makes one held call; status points at out's status. Servers up to
+// v0.3.1 end a held call with an empty answer when they stop: that is no
+// answer, so it is retried like an unreachable server.
+func (c *client) poll(ctx context.Context, name, id string, q url.Values, out any, status *string) error {
+	if err := c.call(ctx, name, map[string]string{"id": id}, q, nil, out); err != nil {
+		return err
+	}
+	if *status == "" {
+		return kernel.Unavailable("the server ended the wait without an answer")
+	}
+	return nil
+}
+
 func cmdWait(ctx context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("wait", args)
 	if err != nil {
@@ -149,7 +162,7 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 		}
 		q := url.Values{"timeout": {strconv.Itoa(int(hold.Round(time.Second) / time.Second))}}
 		var out spec.WaitOutput
-		if err := c.call(ctx, "wait", map[string]string{"id": id}, q, nil, &out); err != nil {
+		if err := c.poll(ctx, "wait", id, q, &out, &out.Status); err != nil {
 			if !kernel.Is(err, kernel.KindUnavailable) {
 				return out, err
 			}

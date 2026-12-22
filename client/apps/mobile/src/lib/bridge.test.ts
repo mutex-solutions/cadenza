@@ -22,6 +22,14 @@ describe("parseBridgeMessage", () => {
     expect(parseBridgeMessage('{"type":"height","px":"9"}')).toBeNull();
     expect(parseBridgeMessage('{"type":"height","px":5000000}')).toBeNull();
   });
+  it("accepts full screen as on or off from the host page only", () => {
+    const on = { type: "fullscreen", on: true };
+    expect(parseBridgeMessage('{"type":"fullscreen","on":false,"evil":1}')).toEqual({ type: "fullscreen", on: false });
+    for (const bad of ['"true"', "1", "null", "{}"]) expect(parseBridgeMessage(`{"type":"fullscreen","on":${bad}}`)).toBeNull();
+    expect(parseBridgeMessage('{"type":"fullscreen"}')).toBeNull();
+    expect(fromHost(JSON.stringify({ ...on, k: "s3cret" }), "s3cret")).toEqual(on);
+    expect(fromHost(JSON.stringify(on), "s3cret")).toBeNull();
+  });
   it("accepts each known message", () => {
     expect(parseBridgeMessage('{"type":"ready"}')).toEqual({ type: "ready" });
     expect(parseBridgeMessage(JSON.stringify({ type: "resolve", id: 3, sha256: SHA }))).toEqual({ type: "resolve", id: 3, sha256: SHA });

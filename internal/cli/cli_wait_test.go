@@ -131,6 +131,41 @@ func TestWaitDoesNotRetryNonJSON404(t *testing.T) {
 	}
 }
 
+// A server up to v0.3.1 ends a held call with an empty 200 when it stops.
+// That is no answer: every wait asks again and none exits as if answered.
+func TestWaitsAskAgainAfterAnEmptyAnswer(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		path string
+		then any
+		code int
+	}{
+		{[]string{"wait", "q_1"}, "/api/v1/questions/q_1/wait", spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionDismissed}, spec.ExitDismissed},
+		{[]string{"wait", "pr_1"}, "/api/v1/publish-requests/pr_1/wait", spec.AgentShareOutput{RequestID: "pr_1", Status: spec.ShareDenied}, spec.ExitDismissed},
+		{[]string{"open", openID, "--wait"}, "/api/v1/access-requests/ar_1/wait", spec.OpenRequestOutput{RequestID: "ar_1", Status: spec.OpenExpired}, spec.ExitWaiting},
+	} {
+		h := newCLIHarness(t)
+		f := newFakeAPI(t)
+		h.pair(f.srv.URL)
+		askOnly(f)
+		var calls atomic.Int32
+		f.handle("GET "+c.path, func(w http.ResponseWriter, _ *http.Request) {
+			if calls.Add(1) > 1 {
+				_ = json.NewEncoder(w).Encode(c.then)
+			}
+		})
+		out, errOut, code := h.run(append(c.args, "--timeout", "10s")...)
+		if code != c.code || calls.Load() != 2 || strings.Contains(out, `"status":""`) {
+			t.Errorf("%v: exit %d after %d calls, want %d after 2: %s %s", c.args, code, calls.Load(), c.code, out, errOut)
+		}
+		// A server that never answers is unreachable, not done.
+		f.handle("GET "+c.path, func(http.ResponseWriter, *http.Request) {})
+		if out, _, code := h.run(append(c.args, "--timeout", "10s")...); code != spec.ExitUnreachable {
+			t.Errorf("%v with no answer at all: exit %d, want %d: %s", c.args, code, spec.ExitUnreachable, out)
+		}
+	}
+}
+
 // open --wait uses the same retry policy as wait.
 func TestOpenWaitRetriesTransientPollErrors(t *testing.T) {
 	h := newCLIHarness(t)
