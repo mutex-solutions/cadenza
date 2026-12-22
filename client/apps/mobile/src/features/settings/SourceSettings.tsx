@@ -22,7 +22,7 @@ export function SourceSettings(props: { name: string; many: boolean; hasClient: 
   const named = (label: string) => (props.many ? `${label} · ${props.name}` : label);
   return (
     <SettingsErrors>
-      {props.hasClient ? <AccountEmailSection /> : null}
+      {props.hasClient ? <AccountEmailSection canChange={info?.caps.mode === "public"} /> : null}
       {show?.signIn !== false && info?.caps.mode !== "local" ? <SignInSection title={named("Sign-in")} /> : null}
       <ClientsSection
         title={named("Clients")}

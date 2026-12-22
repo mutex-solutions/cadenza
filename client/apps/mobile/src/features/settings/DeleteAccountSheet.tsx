@@ -9,6 +9,7 @@ import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { useSignInAgain } from "./useSignInAgain";
 
 /**
  * True when the server refused because the sign-in is too old to delete an account (it wants one from the last few minutes).
@@ -26,6 +27,7 @@ export function DeleteAccountSheet(props: { visible: boolean; onClose: () => voi
   const { colors } = useTheme();
   const { client, sourceId } = useApp();
   const { sources, nav } = useShell();
+  const signInAgain = useSignInAgain();
   const [email, setEmail] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -62,11 +64,10 @@ export function DeleteAccountSheet(props: { visible: boolean; onClose: () => voi
     }
   }
 
-  async function signInAgain() {
+  const again = () => {
     props.onClose();
-    await sources.signOut(sourceId);
-    nav({ type: "push", screen: { name: "sources" } });
-  }
+    void signInAgain();
+  };
 
   return (
     <Sheet visible={props.visible} title="Delete your account?" onClose={props.onClose} testID="delete-account-sheet">
@@ -83,7 +84,7 @@ export function DeleteAccountSheet(props: { visible: boolean; onClose: () => voi
         testID="delete-confirm"
       />
       {error ? <Note tone="error">{error}</Note> : null}
-      {stale ? <Button title="Sign in again" kind="primary" onPress={() => void signInAgain()} testID="delete-signin" /> : null}
+      {stale ? <Button title="Sign in again" kind="primary" onPress={again} testID="delete-signin" /> : null}
       <Button title="Delete account" kind="danger" disabled={!ok} busy={busy} onPress={() => void go()} testID="delete-go" />
     </Sheet>
   );
