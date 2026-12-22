@@ -2,7 +2,16 @@ import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Image, Linking, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { markdownBlocks, prefixLine, uploadProblem, wrapSelection, type Edit, type MdBlock, type Span } from "@cadenza/app-state";
+import {
+  attachFiles,
+  markdownBlocks,
+  prefixLine,
+  uploadProblem,
+  wrapSelection,
+  type Edit,
+  type MdBlock,
+  type Span,
+} from "@cadenza/app-state";
 import { uploadFiles, type UploadItem } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -63,7 +72,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
       setAttaching((n) => n + ok.length);
       try {
         const refs = await uploadFiles(client, ok);
-        d.change({ files: [...d.content.files, ...refs] });
+        d.change({ files: attachFiles(d.content.files, refs) });
       } finally {
         setAttaching((n) => n - ok.length);
       }

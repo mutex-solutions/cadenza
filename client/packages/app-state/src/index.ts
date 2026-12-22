@@ -17,6 +17,8 @@ export {
   sessionName,
 } from "./artifact/access.ts";
 export type { Decision, Names, Rule } from "./artifact/access.ts";
+export { attachFiles } from "./artifact/attached.ts";
+export { discardDraft, isGone, saveDraft } from "./artifact/drafts.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
 export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { ApiError } from "@cadenza/app-transport";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { CanvasScreen } from "./CanvasScreen";
 import { SAVE_AFTER_MS } from "./useCanvasDraft";
@@ -79,6 +80,32 @@ describe("CanvasScreen", () => {
     await fireEvent.press(screen.getByText("Discard draft"));
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("draft-discard", { params: { id: "d1" } }));
     expect(screen.getByTestId("canvas-title").props.value).toBe("");
+  });
+
+  it("keeps typing into a new draft when the draft was published elsewhere, and discards one that is gone", async () => {
+    const gone = () => {
+      throw new ApiError("not_found", "draft not found", 404);
+    };
+    const client = fakeClient({
+      draft: () => ({ id: "d1", title: "Plan", body: "one", files: [] }),
+      "draft-save": (o) => ((o as { body: { id?: string } }).body.id === "d1" ? gone() : { id: "d2", updated_at: 2 }),
+      "draft-discard": gone,
+    });
+    await renderInApp(<CanvasScreen draftId="d1" />, { client });
+    await screen.findByDisplayValue("one");
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "typed after");
+    await act(async () => {
+      jest.advanceTimersByTime(SAVE_AFTER_MS);
+    });
+    await waitFor(() =>
+      expect(client.call).toHaveBeenLastCalledWith("draft-save", {
+        body: { id: undefined, artifact_id: undefined, title: "Plan", body: "typed after", files: [] },
+      }),
+    );
+    expect(screen.queryByTestId("canvas-error")).toBeNull();
+    await fireEvent.press(screen.getByText("Discard draft"));
+    await waitFor(() => expect(client.call).toHaveBeenLastCalledWith("draft-discard", { params: { id: "d2" } }));
+    await waitFor(() => expect(screen.getByTestId("canvas-body").props.value).toBe(""));
   });
 
   it("previews attached images using the file cache", async () => {

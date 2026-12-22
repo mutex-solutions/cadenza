@@ -49,21 +49,22 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     const out = await draft.publish();
     navigate(base + artifactPath(out.artifact_id));
   });
-  // Leaving saves a pending change first; if that fails you stay, and the status line says so.
+  const leave = () => navigate(id ? base + artifactPath(id) : "/");
+  // Leaving saves a pending change first. If that fails the editor keeps the text for when it opens again, and says so.
   const close = async () => {
     if (draft.publishing) return;
-    try {
-      await draft.flush();
-    } catch {
-      return;
-    }
-    navigate(id ? base + artifactPath(id) : "/");
+    await draft.flush().catch(() => undefined);
+    leave();
   };
   const { toaster, resolveFile } = useServices();
   const discard = useAction(async () => {
-    await draft.discard();
-    toaster.show("Draft discarded");
-    await close();
+    try {
+      await draft.discard();
+      toaster.show("Draft discarded");
+    } catch {
+      toaster.show("Draft not discarded — open the editor to retry.");
+    }
+    leave();
   });
   const empty = !title.trim() && !body.trim() && draft.content.files.length === 0;
 
@@ -147,7 +148,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
             </button>
           )}
         </p>
-        <ErrorText error={publish.error ?? discard.error ?? draft.error} />
+        <ErrorText error={publish.error ?? draft.error} />
       </div>
     </div>
   );

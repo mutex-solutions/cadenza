@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { discardDraft, saveDraft } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 
@@ -94,8 +95,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string } 
     clearTimeout(timer.current);
     timer.current = undefined;
     const next = chain.current.then(async () => {
-      const out = await client.call("draft-save", { body: { id: draftId.current, artifact_id: artifactId, ...latest.current } });
-      draftId.current = out.id;
+      draftId.current = await saveDraft(client, { draftId: draftId.current, artifactId }, latest.current);
       setSaved(true);
       setError("");
     });
@@ -131,7 +131,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string } 
   const discard = useCallback(async () => {
     clearTimeout(timer.current);
     await chain.current;
-    if (draftId.current) await client.call("draft-discard", { params: { id: draftId.current } });
+    if (draftId.current) await discardDraft(client, draftId.current);
     draftId.current = undefined;
     latest.current = { title: "", body: "", files: [] };
     setContent(latest.current);
