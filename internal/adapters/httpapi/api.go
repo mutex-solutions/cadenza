@@ -421,6 +421,10 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 	}
 	// observe set the request id on the response before the handler ran.
 	id := w.Header().Get(spec.HeaderRequestID)
+	if errors.Is(err, context.Canceled) {
+		log.Debug("request canceled", "error", err, "request_id", id)
+		return
+	}
 	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID}}
 	if ke.RetryAfter > 0 {
 		body.Error.RetryAfter = kernel.Seconds(ke.RetryAfter)
@@ -429,9 +433,6 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 	if ke.Kind == kernel.KindInternal {
 		log.Error("internal error", "error", err, "request_id", id)
 		body.Error.Message = "something went wrong on the server"
-	}
-	if errors.Is(err, context.Canceled) {
-		return // the client went away
 	}
 	if err := writeJSON(w, StatusOf(ke.Kind), body); err != nil {
 		log.Debug("writing error response", "error", err)
