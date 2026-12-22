@@ -1,6 +1,7 @@
 package access_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -14,8 +15,8 @@ import (
 )
 
 // Revoking a session ends what it was given, in the same transaction, with
-// an event each: its grants go and its open access requests close. Minting
-// again with the same agent session id gets none of it back.
+// an event each: its grants go and its open access requests close. Its agent
+// session id gets no new key from the machine's pairing.
 func TestRevokeEndsTheSessionsAccess(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
@@ -53,10 +54,50 @@ func TestRevokeEndsTheSessionsAccess(t *testing.T) {
 	}
 	m, _ := e.Access.Authenticate(ctx, macKey)
 	again, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "reader"})
-	if err != nil || again.SessionID == reader.SessionID {
-		t.Fatalf("minting again starts a new session: %+v %v", again, err)
+	if !kernel.Is(err, kernel.KindUnauthorized) || again.SessionKey != "" {
+		t.Fatalf("a revoked session gets no new key: %+v %v", again, err)
 	}
 	if err := e.Access.RevokeSession(ctx, owner, "s_missing"); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("missing session: %v", err)
+	}
+}
+
+// A revoke holds for the agent session id on that machine: the machine's key
+// mints nothing for it, however often it asks, and the session stays out of
+// the list. Other sessions on the machine carry on, and pairing the computer
+// again lets the same agent session id start fresh.
+func TestRevokedSessionStaysRevoked(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	mk := e.Machine(t, "vm-03")
+	key, s := e.Session(t, mk, "abc")
+	_, other := e.Session(t, mk, "other")
+	if err := e.Access.RevokeSession(ctx, owner, s.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Access.Authenticate(ctx, key); !kernel.Is(err, kernel.KindUnauthorized) || !strings.Contains(err.Error(), "revoked") {
+		t.Fatalf("the revoked key must say it was revoked: %v", err)
+	}
+	m, _ := e.Access.Authenticate(ctx, mk)
+	for range 2 {
+		out, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "abc"})
+		if !kernel.Is(err, kernel.KindUnauthorized) || !strings.Contains(err.Error(), "revoked") || out != (access.SessionKeyOutput{}) {
+			t.Fatalf("a revoked session must get no key: %+v %v", out, err)
+		}
+	}
+	if list, _ := e.Access.Sessions(ctx, owner); len(list.Sessions) != 1 || list.Sessions[0].ID != other.SessionID {
+		t.Fatalf("the revoked session must not come back: %+v", list.Sessions)
+	}
+	if again, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "other"}); err != nil || again.SessionID != other.SessionID {
+		t.Fatalf("other sessions keep their keys: %+v %v", again, err)
+	}
+	// Another agent with the same session id is another session.
+	if _, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "codex", AgentSessionID: "abc"}); err != nil {
+		t.Fatalf("another agent's session: %v", err)
+	}
+	paired, _ := e.Access.Authenticate(ctx, e.Machine(t, "vm-03"))
+	fresh, err := e.Access.MintSessionKey(ctx, paired, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "abc"})
+	if err != nil || fresh.SessionID == s.SessionID {
+		t.Fatalf("pairing again starts the session fresh: %+v %v", fresh, err)
 	}
 }

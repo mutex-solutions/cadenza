@@ -63,6 +63,9 @@ type Repo interface {
 	UpdatePairing(ctx context.Context, p *accessdomain.Pairing, from string) error
 
 	GetAgentSessionByExternal(ctx context.Context, machineID, agent, externalID string) (*accessdomain.AgentSession, error)
+	// AgentSessionRevoked reports whether the person revoked a session of
+	// this agent session id on the machine.
+	AgentSessionRevoked(ctx context.Context, machineID, agent, externalID string) (bool, error)
 	GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, error)
 	GetAgentSession(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)
 	CreateAgentSession(ctx context.Context, s *accessdomain.AgentSession) error

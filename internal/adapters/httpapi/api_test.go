@@ -258,6 +258,15 @@ func TestPairingOverHTTP(t *testing.T) {
 	if code, _ := h.call(t, "GET", "/api/v1/responses", sess.SessionKey, nil, nil); code != 401 {
 		t.Fatal("revoked session works")
 	}
+	// The machine's key gets the revoked session no new key.
+	code, body := h.call(t, "POST", "/api/v1/sessions", poll.MachineKey, spec.SessionKeyInput{Agent: "claude-code", AgentSessionID: "abc"}, nil)
+	if code != 401 || !strings.Contains(body.Message, "revoked") {
+		t.Fatalf("a revoked session got a new key: %d %+v", code, body)
+	}
+	h.mustCall(t, "GET", "/api/v1/sessions", owner, nil, &sessions)
+	if len(sessions.Sessions) != 0 {
+		t.Fatalf("the revoked session is listed again: %+v", sessions)
+	}
 	h.mustCall(t, "DELETE", "/api/v1/machines/"+id, owner, nil, nil)
 	if code, _ := h.call(t, "POST", "/api/v1/sessions", poll.MachineKey, spec.SessionKeyInput{Agent: "a", AgentSessionID: "b"}, nil); code != 401 {
 		t.Fatal("removed machine works")

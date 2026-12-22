@@ -90,7 +90,8 @@ func (c *client) mint(ctx context.Context) error {
 }
 
 // call makes an API call as the session. An expired or replaced session key
-// is renewed once, automatically.
+// is renewed once, automatically; a session the person revoked gets no new
+// key, and the server's refusal is the error.
 func (c *client) call(ctx context.Context, name string, params map[string]string, query url.Values, in, out any) error {
 	err := c.a.do(ctx, c.server, name, params, query, c.sessionKey, in, out)
 	if kernel.Is(err, kernel.KindUnauthorized) {
