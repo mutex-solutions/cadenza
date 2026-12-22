@@ -82,7 +82,8 @@ func (s *Service) AgentHosts(ctx context.Context, owner kernel.OwnerID) (AgentHo
 	}
 	out := AgentHostList{Hosts: make([]AgentHost, 0, len(hosts))}
 	for _, h := range hosts {
-		out.Hosts = append(out.Hosts, AgentHost{Name: h.Name, URL: h.URL, AgentsMayPublish: h.AgentsMayPublish})
+		// A source switched off publishes for nobody, agents included.
+		out.Hosts = append(out.Hosts, AgentHost{Name: h.Name, URL: h.URL, AgentsMayPublish: h.AgentsMayPublish && h.Publishes})
 	}
 	return out, nil
 }
@@ -90,7 +91,7 @@ func (s *Service) AgentHosts(ctx context.Context, owner kernel.OwnerID) (AgentHo
 func (s *Service) host(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*sharingdomain.Host, error) {
 	h, err := r.GetShareHost(ctx, owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, kernel.NotFound("share host %s not found", id).WithFix("pick one from Settings → Sharing")
+		return nil, kernel.NotFound("that source is not connected any more").WithFix("pick one from Settings → Sharing")
 	}
 	return h, err
 }

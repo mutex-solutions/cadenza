@@ -218,6 +218,7 @@ func hostError(res *http.Response) error {
 	case kernel.KindUnauthorized:
 		// The host refused this server's key, not the person's sign-in here.
 		ke.Kind, ke.Fix = kernel.KindForbidden, "the source disconnected this server: connect it again in Settings → Sharing"
+		return &sharing.KeyRefused{Err: ke}
 	case kernel.KindInternal, kernel.KindOutdated:
 		ke.Kind = kernel.KindUnavailable
 	}

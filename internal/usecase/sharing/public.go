@@ -14,6 +14,44 @@ func (s *Service) PublicCopy(ctx context.Context, slug string) (*Copy, error) {
 	return s.bySlug(ctx, slug, sharingdomain.AudiencePublic)
 }
 
+// MayRemovePublic reports whether viewer may take a public page down: the
+// account it was published to, or an admin of this server.
+func (s *Service) MayRemovePublic(ctx context.Context, viewer kernel.OwnerID, c *Copy) (bool, error) {
+	if viewer == "" || c.Audience != sharingdomain.AudiencePublic {
+		return false, nil
+	}
+	if c.Owner == viewer {
+		return true, nil
+	}
+	a, err := s.d.Accounts.Get(ctx, viewer)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return a.Admin(), nil
+}
+
+// RemovePublic takes the page at /p/<slug> down for the account it was
+// published to or an admin: the link stops working, whatever became of the
+// source that sent it. Anyone else finds no page to remove.
+func (s *Service) RemovePublic(ctx context.Context, viewer kernel.OwnerID, slug string) error {
+	c, err := s.PublicCopy(ctx, slug)
+	if err != nil {
+		return err
+	}
+	ok, err := s.MayRemovePublic(ctx, viewer, c)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return kernel.NotFound("no such page")
+	}
+	c.Remove(s.d.Clock.Now())
+	return s.d.Store.UpdateCopy(ctx, c)
+}
+
 // CheckPersonLink checks the link before asking someone to sign in, without returning the copy.
 func (s *Service) CheckPersonLink(ctx context.Context, slug string) error {
 	_, err := s.bySlug(ctx, slug, sharingdomain.AudiencePerson)

@@ -155,6 +155,9 @@ func TestHostErrors(t *testing.T) {
 	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "bad key") {
 		t.Fatalf("refused key: %v", err)
 	}
+	if _, refused := errors.AsType[*sharing.KeyRefused](err); !refused {
+		t.Fatalf("a refused key is not marked as one: %v", err)
+	}
 	h.failing = http.StatusBadGateway
 	_, err = New(nil, "test").Update(context.Background(), sharing.Conn{URL: h.URL, Key: "k"}, "c_1", sharing.IncomingCopy{})
 	if !kernel.Is(err, kernel.KindForbidden) {
