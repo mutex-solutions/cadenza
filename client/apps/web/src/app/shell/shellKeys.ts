@@ -79,10 +79,14 @@ function go(to: string, ...then: string[]): void {
 function leave(reading: boolean): boolean | void {
   const was = cameFrom();
   const bar = document.querySelector<HTMLElement>(".back-bar a.back");
+  const before = location.pathname;
   if (bar) bar.click();
   else if (reading) navigate("/");
   else return false;
-  land(was, ROW, SECTIONS);
+  const arrive = () => land(was, ROW, SECTIONS);
+  // A back link that uses the browser's Back leaves later: landing now would take a link on this screen.
+  if (location.pathname === before) window.addEventListener("popstate", arrive, { once: true });
+  else arrive();
 }
 
 /** o and enter open the link that has focus in a list. */

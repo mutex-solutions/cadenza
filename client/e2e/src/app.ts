@@ -175,8 +175,9 @@ export class App {
   }
   /** The card where an agent asks: a question, a review, or an access request. */
   card(text: string | RegExp): Locator {
-    // Not the artifact's own sections ("Attachment 1 of 1"), which may quote the same words.
+    // Not the artifact's own sections ("Attachment 1 of 1") or the sidebar's groups, which may quote the same words.
     return this.page
+      .getByRole("main")
       .getByRole("region", { name: /^(?!Attachment )/ })
       .filter({ hasText: text })
       .last();
