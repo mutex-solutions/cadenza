@@ -3,6 +3,20 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.2 (unreleased)
+
+### Fixed
+
+- `cadenza wait` and `cadenza open --wait` keep waiting when the server restarts. A share request nobody answered no
+  longer ends with exit code 0.
+- Two `cadenza ask` with the same text but other reasons, title or flags are two questions, and `cadenza post` with
+  another notification title is a new post.
+- `cadenza mcp`: `post` keeps `review` and `file_refs` when the same content was posted before, and takes a post of
+  `file_refs` alone.
+- `cadenza ask --replaces` shows the new `--why`, `--if-yes` and `--if-no` as a version of their own.
+- Remove link says when the page may still be public, and keeps the link listed so you can try again. In v0.3.1 it
+  looked removed after its source disconnected this server, while the page stayed online.
+
 ## v0.3.1
 
 Fixes from walking every guide against v0.3.0 on a self-hosted server, the web app, Android and iPhone.

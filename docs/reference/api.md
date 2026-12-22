@@ -178,7 +178,7 @@ A signed-in person: the web and phone apps.
 | `copy-send` | `POST /api/v1/artifacts/{id}/send` | owner-only | Send a frozen copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite. | `SendInput` | `SentCopy` |
 | `copy-update` | `POST /api/v1/copies/{id}/update` | owner-only | Update a copy to the original's latest version. |  | `SentCopy` |
 | `copy-sync` | `POST /api/v1/copies/{id}/sync` | owner-only | Turn Keep up to date on or off for one copy; turning it on updates a behind copy to the latest first. | `CopySyncInput` | `SentCopy` |
-| `copy-remove` | `DELETE /api/v1/copies/{id}` | owner-only | Remove a public copy from its host, or take a copy back from a person. They may have seen it already. |  |  |
+| `copy-remove` | `DELETE /api/v1/copies/{id}` | owner-only | Remove a public copy from its host, or take a copy back from a person. They may have seen it already. On a conflict the page may still be public, so the copy stays listed. |  |  |
 | `host-keys` | `GET /api/v1/host-keys` | owner-only | Keys other servers use to publish copies to your account here. |  | `HostKeyList` |
 | `host-key-add` | `POST /api/v1/host-keys` | owner-only | Make a host key for another server; it is shown once. | `HostKeyInput` | `HostKeyOutput` |
 | `host-key-set` | `POST /api/v1/host-keys/{id}` | owner-only | Rename a server that publishes here. Its key keeps working. | `HostKeyInput` | `HostKey` |

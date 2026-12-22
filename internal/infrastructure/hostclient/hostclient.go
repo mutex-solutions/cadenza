@@ -66,7 +66,10 @@ func New(hc *http.Client, version string) *Client {
 	return &Client{HTTP: hc, Own: http.DefaultClient, Version: version}
 }
 
-var _ sharing.Remote = (*Client)(nil)
+var (
+	_ sharing.Remote      = (*Client)(nil)
+	_ sharing.LinkChecker = (*Client)(nil)
+)
 
 // Upload sends the files the host doesn't have yet, reading each from its
 // signed link here and writing it to the host's signed upload.
@@ -152,6 +155,27 @@ func (c *Client) Update(ctx context.Context, conn sharing.Conn, id string, in sh
 // Remove removes a copy on the host.
 func (c *Client) Remove(ctx context.Context, conn sharing.Conn, id string) error {
 	return c.call(ctx, conn, http.MethodDelete, pathCopies+"/"+id, nil, nil)
+}
+
+// LinkGone reads a copy's link signed out. Only a 404 from Cadenza's own
+// pages counts, which all carry X-Robots-Tag (publicpage): a proxy answers
+// 404 too while the server behind it is down.
+func (c *Client) LinkGone(ctx context.Context, link string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+	if err != nil {
+		return false, kernel.Invalid("the copy's link is not usable: %v", err)
+	}
+	req.Header.Set("User-Agent", "cadenza-server/"+c.Version)
+	hc := *c.HTTP
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	res, err := hc.Do(req)
+	if err != nil {
+		return false, kernel.Unavailable("can't reach the source: %v", err)
+	}
+	defer res.Body.Close()
+	return res.StatusCode == http.StatusNotFound && res.Header.Get("X-Robots-Tag") != "", nil
 }
 
 // call sends one JSON request to the host and decodes the answer. The

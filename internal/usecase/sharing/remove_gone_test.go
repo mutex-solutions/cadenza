@@ -1,11 +1,13 @@
 package sharing_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -62,25 +64,66 @@ func TestRemoveLinkAfterTheSourceDisconnected(t *testing.T) {
 	wantKind(t, err, kernel.KindNotFound, "the page of a removed link")
 }
 
-// A page held by a source that is gone can't be reached: the link is
-// forgotten here without an error, and nobody else's page is touched.
-func TestRemoveLinkHeldElsewhereIsForgotten(t *testing.T) {
-	f := setup(t)
-	_, _, slug := f.link(t)
-	theirs, err := f.Sharing.PublicCopy(ctx, slug)
-	must(t, err)
-	sent := sharingdomain.NewSent(sharingdomain.Original{Owner: f.bao, ArtifactID: f.artifact, Title: "Plan", Version: 1},
-		sharingdomain.AudiencePublic, false, f.Clock.Now())
-	sent.HostID, sent.RemoteID, sent.Link = "h_gone", theirs.ID, "https://elsewhere.test/p/x"
-	must(t, f.Store.Sharing().CreateSent(ctx, sent))
-	must(t, f.Sharing.RemoveCopy(ctx, f.bao, sent.ID))
-	got, err := f.Store.Sharing().GetSent(ctx, f.bao, sent.ID)
-	must(t, err)
-	if !got.Removed() {
-		t.Fatal("the link was not forgotten")
+// links answers LinkGone for every link.
+type links struct {
+	gone bool
+	err  error
+}
+
+func (l links) LinkGone(context.Context, string) (bool, error) { return l.gone, l.err }
+
+// A page held by a source that is gone here is only off the list once its
+// link stopped working. Nobody else's page is touched.
+func TestRemoveLinkHeldElsewhereNeedsItsPageGone(t *testing.T) {
+	for _, audience := range []string{sharingdomain.AudiencePublic, sharingdomain.AudiencePerson} {
+		t.Run(audience, func(t *testing.T) {
+			f := setup(t)
+			_, _, slug := f.link(t)
+			theirs, err := f.Sharing.PublicCopy(ctx, slug)
+			must(t, err)
+			sent := sharingdomain.NewSent(sharingdomain.Original{Owner: f.bao, ArtifactID: f.artifact, Title: "Plan", Version: 1},
+				audience, false, f.Clock.Now())
+			sent.HostID, sent.RemoteID, sent.Link = "h_gone", theirs.ID, "https://elsewhere.test/p/x"
+			must(t, f.Store.Sharing().CreateSent(ctx, sent))
+			remove := func(l links) (bool, error) {
+				svc := sharing.NewService(sharing.Deps{Store: f.Store.Sharing(), Artifacts: f.Library, Files: f.Files, LinkChecker: l,
+					Renderer: testkit.Markdown{}, Accounts: f.Accounts, Clock: f.Clock, Publisher: f.Bus, BaseURL: f.BaseURL})
+				err := svc.RemoveCopy(ctx, f.bao, sent.ID)
+				got, gerr := f.Store.Sharing().GetSent(ctx, f.bao, sent.ID)
+				must(t, gerr)
+				return got.Removed(), err
+			}
+			for _, l := range []links{{}, {err: kernel.Unavailable("down")}} {
+				if removed, err := remove(l); !kernel.Is(err, kernel.KindConflict) || removed {
+					t.Fatalf("%s, %+v: %v, removed %t", audience, l, err, removed)
+				}
+			}
+			if removed, err := remove(links{gone: true}); err != nil || !removed {
+				t.Fatalf("%s: with its page gone: %v, removed %t", audience, err, removed)
+			}
+			if _, err := f.Sharing.PublicCopy(ctx, slug); err != nil {
+				t.Fatalf("another account's page went down: %v", err)
+			}
+		})
 	}
-	if _, err := f.Sharing.PublicCopy(ctx, slug); err != nil {
-		t.Fatalf("another account's page went down: %v", err)
+}
+
+// A copy for a person that this server holds is taken back too when the
+// source it went through is gone.
+func TestRemoveCopyForAPersonAfterItsSourceWasRemoved(t *testing.T) {
+	f := setup(t)
+	h, err := f.Sharing.PublishHere(ctx, f.ana)
+	must(t, err)
+	c, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@bao", HostID: h.ID})
+	must(t, err)
+	if n := len(f.shared(t, f.bao)); n != 1 {
+		t.Fatalf("%d copies arrived", n)
+	}
+	must(t, f.Sharing.RemoveHost(ctx, f.ana, h.ID))
+	must(t, f.Sharing.RemoveCopy(ctx, f.ana, c.ID))
+	f.wantRemoved(t, c.ID)
+	if left := f.shared(t, f.bao); len(left) != 0 {
+		t.Fatalf("still shared: %+v", left)
 	}
 }
 

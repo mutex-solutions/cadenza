@@ -89,6 +89,13 @@ type Remote interface {
 	Remove(ctx context.Context, c Conn, id string) error
 }
 
+// LinkChecker reads a copy's link the way anyone with it would.
+type LinkChecker interface {
+	// LinkGone reports whether the source itself answers that nothing is at
+	// link. A source that is down, or a proxy answering for it, is not gone.
+	LinkGone(ctx context.Context, link string) (bool, error)
+}
+
 // Connector is what connecting to a Public source by code needs from the
 // network: the source's API address and its two connection calls.
 type Connector interface {

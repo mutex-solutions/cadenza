@@ -177,3 +177,41 @@ func TestHostErrors(t *testing.T) {
 		t.Fatalf("unreachable: %v", err)
 	}
 }
+
+// Only Cadenza's own "Nothing here" says a page is gone: not a page that is
+// up, taken down, moved or behind a proxy that lost its server.
+func TestLinkGone(t *testing.T) {
+	own := http.Header{"X-Robots-Tag": {"noindex, nofollow"}}
+	for name, c := range map[string]struct {
+		status int
+		header http.Header
+		gone   bool
+	}{
+		"removed":        {http.StatusNotFound, own, true},
+		"online":         {http.StatusOK, own, false},
+		"for a person":   {http.StatusUnauthorized, own, false},
+		"taken down":     {http.StatusUnavailableForLegalReasons, own, false},
+		"a proxy's 404":  {http.StatusNotFound, nil, false},
+		"sent elsewhere": {http.StatusFound, http.Header{"Location": {"/missing"}}, false},
+	} {
+		h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/p/x" {
+				w.Header().Set("X-Robots-Tag", "noindex")
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			for k, v := range c.header {
+				w.Header()[k] = v
+			}
+			w.WriteHeader(c.status)
+		}))
+		gone, err := New(nil, "test").LinkGone(context.Background(), h.URL+"/p/x")
+		h.Close()
+		if err != nil || gone != c.gone {
+			t.Errorf("%s: gone %t %v, want %t", name, gone, err, c.gone)
+		}
+	}
+	if gone, err := New(nil, "test").LinkGone(context.Background(), "http://127.0.0.1:1/p/x"); gone || !kernel.Is(err, kernel.KindUnavailable) {
+		t.Errorf("unreachable: gone %t %v", gone, err)
+	}
+}

@@ -1803,7 +1803,7 @@ export const endpoints = {
   "copy-send": { method: "POST", path: "/api/v1/artifacts/{id}/send", auth: "owner", summary: "Send a frozen copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite." },
   "copy-update": { method: "POST", path: "/api/v1/copies/{id}/update", auth: "owner", summary: "Update a copy to the original's latest version." },
   "copy-sync": { method: "POST", path: "/api/v1/copies/{id}/sync", auth: "owner", summary: "Turn Keep up to date on or off for one copy; turning it on updates a behind copy to the latest first." },
-  "copy-remove": { method: "DELETE", path: "/api/v1/copies/{id}", auth: "owner", summary: "Remove a public copy from its host, or take a copy back from a person. They may have seen it already." },
+  "copy-remove": { method: "DELETE", path: "/api/v1/copies/{id}", auth: "owner", summary: "Remove a public copy from its host, or take a copy back from a person. They may have seen it already. On a conflict the page may still be public, so the copy stays listed." },
   "host-keys": { method: "GET", path: "/api/v1/host-keys", auth: "owner", summary: "Keys other servers use to publish copies to your account here." },
   "host-key-add": { method: "POST", path: "/api/v1/host-keys", auth: "owner", summary: "Make a host key for another server; it is shown once." },
   "host-key-set": { method: "POST", path: "/api/v1/host-keys/{id}", auth: "owner", summary: "Rename a server that publishes here. Its key keeps working." },
