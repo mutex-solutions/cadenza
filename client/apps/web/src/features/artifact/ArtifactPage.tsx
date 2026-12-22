@@ -25,7 +25,7 @@ import { useKeepFocus } from "./useKeepFocus.ts";
 import { useRememberOpened } from "./useRememberOpened.ts";
 import "./artifact.css";
 
-// The menu's letters that are also keys of the page; the rest (v, u) only work with the menu open.
+// The menu's letters that are also keys of the page; the rest (p, u) only work with the menu open.
 const MENU_KEY_IDS: Record<string, KeyId> = {
   c: "comment",
   e: "edit",
