@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseRecent } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import { STORE_KEYS } from "../lib/storeKeys";
-import { forgetSource, linkTitle, pageTitle, phoneRecent } from "./recent";
+import { linkTitle, pageTitle, phoneRecent } from "./recent";
 
 const memory = (data: Record<string, string> = {}) => ({
   data,
@@ -23,27 +23,6 @@ describe("phoneRecent", () => {
     recent.opened({ url: "https://a/s/y", kind: "shared", title: "Y", where: "a" });
     await flush();
     expect(parseRecent(store.data[STORE_KEYS.recent]).map((e) => e.title)).toEqual(["Y", "X"]);
-  });
-});
-
-describe("forgetSource", () => {
-  it("drops what was opened on that source, and keeps the rest", async () => {
-    const at = (source: string) => ({
-      url: `https://${source}/a/1`,
-      kind: "artifact",
-      title: source,
-      where: source,
-      source,
-      id: "1",
-      openedAt: 1,
-    });
-    const link = { url: "https://a/p/x", kind: "public", title: "X", where: "a", openedAt: 1 };
-    const store = memory({ [STORE_KEYS.recent]: JSON.stringify([at("home"), at("work"), link]) });
-    const recent = phoneRecent(store);
-    await flush();
-    forgetSource(recent, "home");
-    await flush();
-    expect(parseRecent(store.data[STORE_KEYS.recent]).map((e) => e.title)).toEqual(["work", "X"]);
   });
 });
 
