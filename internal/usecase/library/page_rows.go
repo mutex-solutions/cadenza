@@ -109,13 +109,17 @@ func granteeName(g Grantee) string {
 }
 
 // thumbable is the first file of an upload or of a post of plain files when
-// it is an image, which the row shows small.
+// it is an image, which the row shows small: its preview when it has one, so
+// the row loads, and the phone keeps, a small file.
 func thumbable(r PageRow, f RowFacts) (media.FileRef, bool) {
 	if r.Kind == librarydomain.KindCanvas || (r.Kind != librarydomain.KindUpload && f.Template != "") {
 		return media.FileRef{}, false
 	}
 	if len(f.Files) == 0 || media.KindOf(f.Files[0].Type) != media.KindImage {
 		return media.FileRef{}, false
+	}
+	if f.Files[0].PreviewSHA256 != "" {
+		return media.FileRef{SHA256: f.Files[0].PreviewSHA256, Type: media.TypeWebP, Name: "preview-" + f.Files[0].Name}, true
 	}
 	return f.Files[0], true
 }

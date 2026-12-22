@@ -5,7 +5,7 @@ import { buildHostHtml } from "./hostHtml";
 /** Runs the host page's bridge in this DOM and returns window.__cz with what the page sent. */
 function boot() {
   const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k" });
-  const script = /<script>([\s\S]*?)<\/script>/.exec(html.slice(html.indexOf("window.__cz") - 4000))?.[1] ?? "";
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
   document.body.innerHTML = '<div id="posts"></div>';
   const sent: unknown[] = [];
   const w = window as unknown as Record<string, unknown>;

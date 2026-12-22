@@ -70,8 +70,14 @@ export async function renderInApp(
     client: opts.client ?? fakeClient(),
     sync: (opts.sync ?? fakeSync()) as unknown as SyncEngine,
     serverUrl: "https://cadenza.test",
-    files: { get: jest.fn(async () => "https://files.test/x"), keep: jest.fn(async () => undefined), ...opts.files },
-    viewer: { get: async () => opts.viewerJs },
+    files: {
+      get: jest.fn(async () => "https://files.test/x"),
+      keep: jest.fn(async () => undefined),
+      uri: jest.fn(async () => undefined),
+      notKept: jest.fn(async () => []),
+      ...opts.files,
+    },
+    viewer: { get: async () => opts.viewerJs, part: async () => undefined },
     devices: { get: async () => null, set: async () => undefined, clear: async () => undefined },
     nav: jest.fn(),
   };

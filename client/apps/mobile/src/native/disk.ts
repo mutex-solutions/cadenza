@@ -37,6 +37,10 @@ export function sourceDisk(sourceId: string): Disk {
       const f = file(name);
       return f.exists ? f.base64() : undefined;
     },
+    async uri(name) {
+      const f = file(name);
+      return f.exists ? f.uri : undefined;
+    },
     async download(url, name) {
       settle(await File.downloadFileAsync(url, fresh(name)), name);
       return file(name).size;

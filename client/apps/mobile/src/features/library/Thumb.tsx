@@ -1,16 +1,34 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { rowThumb, type RowItem } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import type { KeptThumbs } from "../../lib/kept/thumbs";
 import { MONO, useTheme } from "../../theme";
 
-/** A row's thumbnail (56×44): its first image, a file's type, or a few lines of "text". Decoration only. */
-export function Thumb(props: { item: LibraryItem }) {
+export type ThumbKeeper = Pick<KeptThumbs, "keep" | "get">;
+
+/**
+ * A row's thumbnail (56×44): its first image, a file's type, or a few lines of "text". Decoration only. A picture is
+ * kept on the phone when it shows, and the kept copy shows when the source's link fails.
+ */
+export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
   const { colors } = useTheme();
-  // A picture's link runs out and a saved row may be read offline: then the row shows the file's type instead.
+  // A picture's link runs out and a saved row may be read offline: then the kept copy shows, or the file's type.
   const [failed, setFailed] = useState<string>();
   const t = rowThumb(props.item as RowItem, failed);
+  const url = t.kind === "image" ? t.url : "";
+  const { thumbs } = props;
+  const [kept, setKept] = useState<string | undefined>();
+  useEffect(() => {
+    setKept(undefined);
+    if (url) void thumbs?.keep(url);
+  }, [url, thumbs]);
+  const fallBack = () => {
+    if (!url) return;
+    if (kept || !thumbs) return setFailed(url);
+    void thumbs.get(url).then((uri) => (uri ? setKept(uri) : setFailed(url)));
+  };
   const label = t.kind === "ext" ? t.label : "";
   const canvas = t.kind === "canvas";
   return (
@@ -22,10 +40,10 @@ export function Thumb(props: { item: LibraryItem }) {
       {t.kind === "image" ? (
         <Image
           testID="row-thumb-image"
-          source={{ uri: t.url }}
+          source={{ uri: kept ?? t.url }}
+          onError={fallBack}
           style={StyleSheet.absoluteFill}
           resizeMode="cover"
-          onError={() => setFailed(t.url)}
         />
       ) : t.kind === "bars" ? (
         <View style={styles.bars}>

@@ -44,6 +44,25 @@ beforeEach(() => {
 });
 
 describe("PostWebView", () => {
+  it("hands the page the viewer part it asks for, or nothing when there is none", async () => {
+    const part = jest.fn(async (name: string) => (name === "chart" ? "window.CadenzaViewerLazy={chart:{}}" : undefined));
+    await render(<PostWebView {...setup()} part={part} />);
+    await frames();
+    await send({ type: "part", name: "chart" });
+    await send({ type: "part", name: "diagram" });
+    expect(part).toHaveBeenCalledWith("chart");
+    expect(mockInject).toHaveBeenCalledWith(jsCall("part", "chart", "window.CadenzaViewerLazy={chart:{}}"));
+    expect(mockInject).toHaveBeenCalledWith(jsCall("part", "diagram", null));
+  });
+  it("opens a file the phone kept from the phone, not as a link", async () => {
+    const openKept = jest.fn();
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await render(<PostWebView {...setup()} openKept={openKept} />);
+    await frames();
+    await send({ type: "open", url: `cadenza-kept:${SHA}` });
+    expect(openKept).toHaveBeenCalledWith(SHA);
+    expect(open).not.toHaveBeenCalled();
+  });
   it("takes the page's height, so the screen's one scroll view shows the whole round (UP-1)", async () => {
     await render(<PostWebView {...setup()} />);
     await frames();

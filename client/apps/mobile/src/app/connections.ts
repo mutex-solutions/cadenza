@@ -3,6 +3,7 @@ import { createClient, SyncEngine, type Client } from "@cadenza/app-transport";
 import { FileUrlCache } from "../lib/fileUrls";
 import { diskKV, type Disk } from "../lib/kept/disk";
 import { KeptFiles } from "../lib/kept/files";
+import { KeptThumbs } from "../lib/kept/thumbs";
 import { KeptViewer } from "../lib/kept/viewer";
 import { sourceAuth } from "../lib/sourceAuth";
 import type { SourceToken } from "../lib/sourceStore";
@@ -19,8 +20,10 @@ export interface SourceConn {
   sync: SyncEngine;
   /** File links; the files of an artifact opened before are kept for when the source can't be reached. */
   files: KeptFiles;
-  /** The viewer's script as the source last served it. */
+  /** The viewer's script and its parts as the source last served them. */
   viewer: KeptViewer;
+  /** The library rows' thumbnails, kept for when the source can't be reached. */
+  thumbs: KeptThumbs;
   /** The server's id for this phone when it was approved in Local mode, if known. */
   trustedDeviceId?: string;
 }
@@ -62,13 +65,11 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     onEvent: (e) => d.onChange(source.id, e.kind),
   });
   const urls = new FileUrlCache((sha256) => client.call("file-url", { params: { sha256 } }));
-  const files = new KeptFiles({
-    url: (sha256) => urls.get(sha256),
-    disk,
-    offline: () => sync.getState().connection === "offline",
-  });
+  const offline = () => sync.getState().connection === "offline";
+  const files = new KeptFiles({ url: (sha256) => urls.get(sha256), disk, offline });
+  const thumbs = new KeptThumbs({ disk, offline });
   const viewer = new KeptViewer({ disk, url: `${api}/viewer/viewer.js`, fetch: (url) => globalThis.fetch(url) });
   const token = d.token(source.id);
   const trustedDeviceId = token?.kind === "password" ? token.deviceId : undefined;
-  return { source, signedIn: token !== null, client, sync, files, viewer, trustedDeviceId };
+  return { source, signedIn: token !== null, client, sync, files, viewer, thumbs, trustedDeviceId };
 }
