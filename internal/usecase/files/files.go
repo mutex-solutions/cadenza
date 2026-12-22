@@ -388,9 +388,8 @@ func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, refs []medi
 	return nil
 }
 
-// checkRefs is the error for the first file whose hash is malformed (a copy
-// from another server may say anything) or whose name says it holds secrets,
-// before any file of the batch is recorded.
+// checkRefs is the error for the first file whose hash is malformed or whose
+// name says it holds secrets, before any file of the batch is recorded.
 func checkRefs(refs []media.FileRef) error {
 	for _, ref := range refs {
 		if !media.ValidSHA256(ref.SHA256) {

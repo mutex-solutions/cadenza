@@ -62,15 +62,13 @@ func (s *Service) renderImported(ctx context.Context, tables []Table) error {
 	return nil
 }
 
-// ownerPost reports whether a posts row is the owner's own (a canvas, or an
-// artifact opened from a file) rather than an agent's.
+// ownerPost reports whether a posts row is the owner's own, not an agent's.
 func ownerPost(r Row) bool {
 	session, _ := r["session_id"].(string)
 	return session == ""
 }
 
-// importedFiles are the files attached to each post, by post id and in their
-// order, so its text can point at them as it did where it was published.
+// importedFiles are the files attached to each post, by post id, in order.
 func importedFiles(tables []Table) map[string][]media.FileRef {
 	type attached struct {
 		index int

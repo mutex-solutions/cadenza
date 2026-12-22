@@ -74,7 +74,7 @@ function collect(v: unknown, out: FileHints, depth: number): void {
   for (const x of Object.values(o)) collect(x, out, depth + 1);
 }
 
-/** The parts of a template's data that can name files: all but its charts, whose rows only hold data. */
+/** A template's data without its charts, whose rows only hold data. */
 function withoutCharts(data: unknown): unknown {
   const slots = (data as { slots?: unknown } | undefined)?.slots;
   return Array.isArray(slots) ? slots.filter((s) => (s as { block?: unknown } | null)?.block !== "chart") : data;

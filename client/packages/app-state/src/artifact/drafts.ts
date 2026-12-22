@@ -9,15 +9,12 @@ export interface DraftText {
   files: FileRef[];
 }
 
-/** Whether a call failed because what it names is gone: published, discarded or deleted, maybe elsewhere. */
+/** Whether a call failed because what it names no longer exists. */
 export function isGone(e: unknown): boolean {
   return e instanceof Error && (e as Partial<ApiError>).kind === "not_found";
 }
 
-/**
- * Saves a draft and returns its id. If the draft is gone the text goes to a new draft of the same canvas, and if the
- * canvas is gone too to the draft of a new one: someone may still be typing in it, and their text must land somewhere.
- */
+/** Saves a draft and returns its id. If the draft is gone it starts a new one, of a new canvas if the canvas is gone too. */
 export async function saveDraft(client: Client, to: { draftId?: string; artifactId?: string }, text: DraftText): Promise<string> {
   const save = async (id?: string, artifact_id?: string) => (await client.call("draft-save", { body: { id, artifact_id, ...text } })).id;
   try {

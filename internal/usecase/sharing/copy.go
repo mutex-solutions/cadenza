@@ -83,8 +83,8 @@ func contentOf(snap library.Snapshot) CopyContent {
 }
 
 // HasFile reports whether the copy holds the file: attached, as an
-// attachment's preview, or shown by a filled template. A hash that is only
-// text in the data (a chart's row) opens nothing.
+// attachment's preview, or shown by a filled template. A hash
+// in a chart's row opens nothing.
 func (c *Copy) HasFile(sha256 string) bool {
 	return slices.ContainsFunc(copyFiles(c.Content), func(f media.FileRef) bool {
 		return f.SHA256 == sha256 || f.PreviewSHA256 == sha256

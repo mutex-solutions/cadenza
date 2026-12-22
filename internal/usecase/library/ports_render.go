@@ -20,8 +20,7 @@ type fileRenderer interface {
 }
 
 // RenderWithFiles renders a post's Markdown; an image naming one of its files
-// points at that file (FileScheme). Everything that makes a post's HTML goes
-// through here, so a published canvas, its copies and its import agree.
+// points at that file (FileScheme). Publishing, copies and imports share it.
 func RenderWithFiles(r Renderer, body string, files []media.FileRef) string {
 	fr, ok := r.(fileRenderer)
 	if !ok || len(files) == 0 {
@@ -30,10 +29,8 @@ func RenderWithFiles(r Renderer, body string, files []media.FileRef) string {
 	return fr.RenderFiles(body, fileTargets(files))
 }
 
-// fileTargets maps what an image may be written as to the file's hash: its
-// name, or its hash as cadenza-file:<sha256> or file:<sha256>. Of two files
-// with one name the first has it, as in the editor's Preview
-// (client/packages/app-state/src/artifact/markdown-preview.ts).
+// fileTargets maps what an image may be written as to the file's hash. Of two
+// files with one name the first has it, as in the editor's Preview.
 func fileTargets(files []media.FileRef) map[string]string {
 	out := make(map[string]string, 3*len(files))
 	for _, f := range files {

@@ -6,10 +6,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// ViewFiles are the stored files a View's file blocks show, once each, in
-// order. A server receiving a copy needs them without the template, which may
-// be another server's. Other blocks are never searched: a chart's rows are
-// free-form and may hold an object that only looks like a file.
+// ViewFiles are the stored files a View's blocks show, once each, in order. A
+// chart's rows are free-form and never read as files.
 func ViewFiles(view json.RawMessage) []media.FileRef {
 	var v View
 	if json.Unmarshal(view, &v) != nil {
@@ -43,14 +41,11 @@ func DataFiles(view, data json.RawMessage) []media.FileRef {
 	return fs.refs
 }
 
-// foundFiles collects file references, each file once.
 type foundFiles struct {
 	refs []media.FileRef
 	seen map[string]bool
 }
 
-// block adds the files in one block's value (see the Block constants for the
-// shapes).
 func (fs *foundFiles) block(b Block, v any) {
 	switch b {
 	case BlockImage, BlockVideo, BlockFile, BlockWebpage:
@@ -71,9 +66,8 @@ func (fs *foundFiles) block(b Block, v any) {
 	}
 }
 
-// mayShowFiles reports whether b's value may point at files. A block this
-// version doesn't know may: missing a file there would leave it out of a
-// copy, or let it be deleted as unused.
+// mayShowFiles reports whether b's value may point at files. An unknown block
+// may: a file missed there could be deleted as unused.
 func (b Block) mayShowFiles() bool {
 	switch b {
 	case BlockImage, BlockVideo, BlockFile, BlockWebpage, BlockGallery, BlockCompare:
@@ -82,7 +76,6 @@ func (b Block) mayShowFiles() bool {
 	return !b.Valid()
 }
 
-// file adds the reference in a {"file": {"sha256": …}} value.
 func (fs *foundFiles) file(v any) {
 	m, _ := v.(map[string]any)
 	f, ok := m["file"].(map[string]any)
@@ -100,7 +93,6 @@ func (fs *foundFiles) file(v any) {
 	fs.refs = append(fs.refs, ref)
 }
 
-// anywhere adds every {"file": {"sha256": …}} inside v.
 func (fs *foundFiles) anywhere(v any) {
 	switch x := v.(type) {
 	case map[string]any:

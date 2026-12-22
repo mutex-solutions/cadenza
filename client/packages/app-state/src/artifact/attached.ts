@@ -1,11 +1,7 @@
 // The files attached to a canvas: what an image in its text may call them, and the names they get.
 import type { FileRef } from "@cadenza/app-transport/api";
 
-/**
- * The attached file an image points at: by name (as written, with "./" or percent-encoded) or by hash
- * (cadenza-file:<sha256>, file:<sha256>). Of two files with one name the first has it. The server publishes by the
- * same rule (internal/usecase/library/ports_render.go); inline-pictures.json tests both.
- */
+/** The attached file an image points at, by name or hash; the first of two with one name, as the server publishes it. */
 export function attachedFile(files: readonly FileRef[], dest: string): FileRef | undefined {
   let name = dest.trim().replace(/^\.\//, "");
   try {
@@ -17,10 +13,7 @@ export function attachedFile(files: readonly FileRef[], dest: string): FileRef |
   return files.find((f) => f.sha256 === hash) ?? files.find((f) => f.name === name);
 }
 
-/**
- * The attached files with the new ones added, each new one under a name of its own ("image-2.webp"), so the text can
- * place either: photos all become .webp, and phones and screenshots reuse names.
- */
+/** The attached files with the new ones added, each under a name of its own ("image-2.webp"), so the text can place it. */
 export function attachFiles(files: readonly FileRef[], added: readonly FileRef[]): FileRef[] {
   const out = [...files];
   const taken = new Set(files.map((f) => f.name));

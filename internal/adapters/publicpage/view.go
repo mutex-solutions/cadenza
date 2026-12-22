@@ -95,14 +95,11 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 	return v
 }
 
-// inlineFile is an image in the summary that is one of the copy's files, as
-// this server's renderer writes it: its hash and its alt text, escaped.
+// inlineFile is one of the copy's files as this server's renderer writes it.
 var inlineFile = regexp.MustCompile(`<img src="` + library.FileScheme + `([^"]*)" alt="([^"]*)"[^>]*>`)
 
-// placeFiles points the summary's images at the copy's files under
-// base/files/, as the web app does: an image in place, any other file as a
-// link. Only files attached to the copy get a link; for anything else the
-// alt text stays. It also returns the hashes it placed.
+// placeFiles shows the summary's files from base/files/ and returns the hashes
+// it placed. A file that is not attached to the copy is never linked.
 func placeFiles(summary string, attachments []library.AttachmentView, base string) (string, map[string]bool) {
 	attached := map[string]media.FileRef{}
 	for _, a := range attachments {

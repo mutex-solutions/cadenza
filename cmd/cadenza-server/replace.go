@@ -9,11 +9,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// replaceFile writes path with write, beside it first: whatever was at path
-// stays until the new content is complete, and stays when write fails. A new
-// file gets the usual mode, an existing one keeps its own, and a link still
-// points at the file it named. Something that is not a file (a pipe,
-// /dev/stdout) can't be replaced and is written as it is.
+// replaceFile writes path through a file beside it, so what was at path stays
+// when write fails. An existing file keeps its mode and a link its target; a
+// pipe or device is written directly.
 func replaceFile(path string, write func(io.Writer) error) error {
 	mode := os.FileMode(0o666) // less the umask, as os.Create makes it
 	old, err := os.Stat(path)  //nolint:gosec // the operator names the file to write on their own server
@@ -53,8 +51,7 @@ func writeTo(path string, flag int, mode os.FileMode, write func(io.Writer) erro
 	return errors.Join(write(f), f.Close())
 }
 
-// linkTarget is the file path names through symbolic links, which may not
-// exist yet; a path that is no link is itself.
+// linkTarget follows path's symbolic links; the file may not exist yet.
 func linkTarget(path string) (string, error) {
 	for range 40 { // as many links as Linux follows
 		to, err := os.Readlink(path)

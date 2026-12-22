@@ -11,8 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// MaxInput is the most characters (runes) rendered; the rest is cut off. It
-// is the longest text the server accepts, so nothing published is cut.
+// MaxInput is the most characters (runes) rendered; the rest is cut off.
 const MaxInput = library.MaxCanvasBody
 
 var _ library.Renderer = (*Renderer)(nil)
@@ -60,14 +59,13 @@ func (r *Renderer) convert(markdown string, ctx parser.Context) string {
 	return buf.String()
 }
 
-// maxTableCells is the most table cells rendered; tables past it stay plain
-// text. A row is filled up to its header's width, so a wide header over many
-// one-letter rows makes gigabytes of HTML from 100,000 characters. A table
-// with every cell written has at most half as many cells as characters.
+// maxTableCells is the most table cells rendered; past it tables stay text.
+// Rows are filled up to the header's width, so a wide header over many short
+// rows would make gigabytes of HTML.
 const maxTableCells = 200_000
 
-// tableCells is an upper bound on the cells of src's tables: in each run of
-// lines without a blank one, the widest line times the lines.
+// tableCells is an upper bound on the cells of src's tables: the widest line
+// times the lines, per block.
 func tableCells(src []byte) int {
 	total, lines, widest := 0, 0, 0
 	for line := range bytes.Lines(src) {

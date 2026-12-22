@@ -25,7 +25,7 @@ interface UnsavedDraft {
 /** Edits that failed to save on navigation, kept so reopening the editor can retry them. */
 const unsavedDrafts = new Map<string, UnsavedDraft>();
 
-/** A canvas's edits are kept under the canvas: its draft may be gone, or be another one, when the editor reopens. */
+/** The canvas comes first: its draft may be another one when the editor reopens. */
 function draftKey(draftId: string | undefined, artifactId: string | undefined): string {
   return artifactId ? `a:${artifactId}` : draftId ? `d:${draftId}` : "new";
 }
@@ -71,7 +71,6 @@ function useStartingDraft(o: LoadContext): void {
   useEffect(() => {
     let live = true;
     ready.current = false;
-    /** Takes up edits that failed to save, if there are any. */
     const recover = (id: string | undefined, key: string): boolean => {
       const saved = unsavedDrafts.get(key);
       if (!saved) return false;
@@ -96,7 +95,6 @@ function useStartingDraft(o: LoadContext): void {
       },
       (e: unknown) => {
         if (!live) return;
-        // The draft or the canvas is gone, but edits to it are still here.
         if (isGone(e) && recover(undefined, draftKey(startDraft, artifactId))) return;
         ready.current = false;
         settle(latest.current, "load-error", e);
@@ -202,7 +200,7 @@ async function publishDraft(a: PublishArgs) {
   return out;
 }
 
-/** Throws the draft away. Whether or not the server could, what was typed is not saved again on the way out. */
+/** Throws the draft away; what was typed is not saved again on the way out, even if the server fails. */
 async function discard(
   client: Client,
   draftId: MutableRefObject<string | undefined>,

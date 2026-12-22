@@ -50,7 +50,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     navigate(base + artifactPath(out.artifact_id));
   });
   const leave = () => navigate(id ? base + artifactPath(id) : "/");
-  // Leaving saves a pending change first. If that fails the editor keeps the text for when it opens again, and says so.
+  // A save that fails here is kept for when the editor opens again (useDraft).
   const close = async () => {
     if (draft.publishing) return;
     await draft.flush().catch(() => undefined);

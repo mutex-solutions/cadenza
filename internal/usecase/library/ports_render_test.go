@@ -11,7 +11,7 @@ import (
 )
 
 // Every way to write an attached picture points at the same file here and in
-// the editor's Preview, which reads the same cases (markdown-preview.test.ts).
+// the editor's Preview, which reads the same cases (attached.test.ts).
 func TestInlinePictureCases(t *testing.T) {
 	raw, err := os.ReadFile("../../../client/packages/app-state/src/artifact/inline-pictures.json")
 	if err != nil {
