@@ -17,13 +17,13 @@ import (
 // counts; requests, declined shares and removed copies do not.
 func testLibrarySharedShares(t *testing.T, s Store) {
 	updated := fixtureNow
-	accepted := addSharedCopy(t, s, sharedCopySpec{id: "c_accepted", title: "Onboarding flow", delivery: sharingdomain.Accept, at: updated})
+	accepted := addSharedCopy(t, s, sharedCopySpec{id: "c_accepted", title: "Onboarding flow Đón", delivery: sharingdomain.Accept, at: updated})
 	addSharedCopy(t, s, sharedCopySpec{id: "c_request", title: "Request only", delivery: sharingdomain.AsRequest, at: updated.Add(time.Millisecond)})
 	addSharedCopy(t, s, sharedCopySpec{id: "c_removed", title: "Removed share", delivery: sharingdomain.Accept, removed: true, at: updated.Add(2 * time.Millisecond)})
 	now := kernel.Millis(updated)
 
 	rows := sharedPage(t, s, library.Filter{Now: now})
-	if len(rows) != 1 || rows[0].ID != accepted || rows[0].Title != "Onboarding flow" ||
+	if len(rows) != 1 || rows[0].ID != accepted || rows[0].Title != "Onboarding flow Đón" ||
 		rows[0].Author != permissiondomain.AuthorShared || rows[0].Posts != 2 || rows[0].SharedSlug != "slug-"+accepted {
 		t.Fatalf("unfiltered shared rows: %+v", rows)
 	}
@@ -116,6 +116,11 @@ func checkSharedFilters(t *testing.T, s Store, accepted string, now int64) {
 	found := sharedPage(t, s, library.Filter{Words: library.SearchWords("onboard"), Now: now})
 	if len(found) != 1 || found[0].ID != accepted {
 		t.Fatalf("search found shared copy: %+v", found)
+	}
+	for _, q := range []string{"đón", "don"} {
+		if got := sharedPage(t, s, library.Filter{Words: library.SearchWords(q), Now: now}); len(got) != 1 {
+			t.Fatalf("search %q for a shared copy: %+v", q, got)
+		}
 	}
 	if none := sharedPage(t, s, library.Filter{Words: library.SearchWords("nothing"), Now: now}); len(none) != 0 {
 		t.Fatalf("search matched the share anyway: %+v", none)

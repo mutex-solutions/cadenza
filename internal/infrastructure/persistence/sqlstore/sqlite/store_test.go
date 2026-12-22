@@ -42,6 +42,11 @@ func TestArchiveRoundTripAfterDelete(t *testing.T) {
 	storetest.RoundTripAfterDelete(t, openMemory(t), openMemory(t))
 }
 
+// Search finds an imported account's artifacts.
+func TestSearchAfterImport(t *testing.T) {
+	storetest.SearchAfterImport(t, openMemory(t), openMemory(t))
+}
+
 // Every table is exported or left out on purpose.
 func TestArchiveCoversEveryTable(t *testing.T) {
 	s := openMemory(t)
@@ -78,6 +83,39 @@ func TestUpgradeFromV01(t *testing.T) {
 		t.Cleanup(func() { s.Close() })
 		return s
 	})
+}
+
+// Artifacts from before the search words are found after the upgrade, also
+// when a backup taken before it is restored.
+func TestUpgradeSearch(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "cadenza.db")
+	db, err := sqlstore.OpenDB("sqlite", dsnFor(path, roleWriter), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	storetest.SeedOldSearch(t, db, "sqlite")
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	cp, restored := filepath.Join(t.TempDir(), "copy.sqlite"), filepath.Join(t.TempDir(), "restored.db")
+	v, _, err := Snapshot(ctx, path, cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Restore(ctx, cp, restored, v, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{path, restored} {
+		s, err := Open(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		storetest.CheckOldSearch(t, s)
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func TestFileDatabaseReopens(t *testing.T) {

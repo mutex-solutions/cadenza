@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
@@ -92,6 +93,9 @@ func importTable(ctx context.Context, in importTarget, t ArchiveTable, rows []ac
 			return err
 		}
 	}
+	if t.Name == "threads" {
+		cols["title_words"], cols["block_words"] = Column{Name: "title_words"}, Column{Name: "block_words"}
+	}
 	for _, r := range rows {
 		if err := insertRow(ctx, tx, d, t, cols, prepareRow(t, cols, r, owner, now)); err != nil {
 			return err
@@ -101,7 +105,7 @@ func importTable(ctx context.Context, in importTarget, t ArchiveTable, rows []ac
 }
 
 // prepareRow sets what the importing server decides: the owner, counts the
-// triggers keep, and a place's dead key.
+// triggers keep, the words search finds a thread by, and a place's dead key.
 func prepareRow(t ArchiveTable, cols map[string]Column, r account.Row, owner kernel.OwnerID, now int64) account.Row {
 	out := make(account.Row, len(r))
 	for k, v := range r {
@@ -114,6 +118,11 @@ func prepareRow(t ArchiveTable, cols map[string]Column, r account.Row, owner ker
 	}
 	for _, c := range t.Zero {
 		out[c] = int64(0)
+	}
+	if t.Name == "threads" {
+		title, _ := out["title"].(string)
+		blocks, _ := out["block_names"].(string)
+		out["title_words"], out["block_words"] = searchtext.Index(title), searchtext.Index(blocks)
 	}
 	if t.Place != "" {
 		id, _ := out["id"].(string)

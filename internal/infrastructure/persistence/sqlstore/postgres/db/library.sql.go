@@ -246,10 +246,10 @@ func (q *Queries) CreateReply(ctx context.Context, arg CreateReplyParams) error 
 
 const createThread = `-- name: CreateThread :exec
 INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author,
-  kind, unpublished, summary, client_id, client_name)
+  kind, unpublished, summary, client_id, client_name, title_words)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11, $12,
-  $13, $14, $15, $16)
+  $13, $14, $15, $16, $17)
 `
 
 type CreateThreadParams struct {
@@ -269,6 +269,7 @@ type CreateThreadParams struct {
 	Summary     string
 	ClientID    string
 	ClientName  string
+	TitleWords  string
 }
 
 func (q *Queries) CreateThread(ctx context.Context, arg CreateThreadParams) error {
@@ -289,6 +290,7 @@ func (q *Queries) CreateThread(ctx context.Context, arg CreateThreadParams) erro
 		arg.Summary,
 		arg.ClientID,
 		arg.ClientName,
+		arg.TitleWords,
 	)
 	return err
 }
@@ -465,7 +467,7 @@ func (q *Queries) GetReply(ctx context.Context, arg GetReplyParams) (Reply, erro
 }
 
 const getThread = `-- name: GetThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name FROM threads WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words FROM threads WHERE owner_id = $1 AND id = $2
 `
 
 type GetThreadParams struct {
@@ -497,6 +499,8 @@ func (q *Queries) GetThread(ctx context.Context, arg GetThreadParams) (Thread, e
 		&i.QuestionPosts,
 		&i.ClientID,
 		&i.ClientName,
+		&i.TitleWords,
+		&i.BlockWords,
 	)
 	return i, err
 }
@@ -564,7 +568,7 @@ func (q *Queries) GetThreadRow(ctx context.Context, arg GetThreadRowParams) (Get
 }
 
 const latestOpenThread = `-- name: LatestOpenThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name FROM threads
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words FROM threads
 WHERE owner_id = $1 AND session_id = $2 AND status <> 'archived'
 ORDER BY updated_at DESC LIMIT 1
 `
@@ -598,6 +602,8 @@ func (q *Queries) LatestOpenThread(ctx context.Context, arg LatestOpenThreadPara
 		&i.QuestionPosts,
 		&i.ClientID,
 		&i.ClientName,
+		&i.TitleWords,
+		&i.BlockWords,
 	)
 	return i, err
 }
@@ -1438,15 +1444,16 @@ func (q *Queries) UpdateReply(ctx context.Context, arg UpdateReplyParams) (int64
 }
 
 const updateThread = `-- name: UpdateThread :execrows
-UPDATE threads SET session_id = $1, title = $2, status = $3,
-  next_seq = $4, updated_at = $5, read_at = $6,
-  unpublished = $7, summary = $8
-WHERE owner_id = $9 AND id = $10
+UPDATE threads SET session_id = $1, title = $2, title_words = $3, status = $4,
+  next_seq = $5, updated_at = $6, read_at = $7,
+  unpublished = $8, summary = $9
+WHERE owner_id = $10 AND id = $11
 `
 
 type UpdateThreadParams struct {
 	SessionID   string
 	Title       string
+	TitleWords  string
 	Status      string
 	NextSeq     int64
 	UpdatedAt   int64
@@ -1461,6 +1468,7 @@ func (q *Queries) UpdateThread(ctx context.Context, arg UpdateThreadParams) (int
 	result, err := q.db.ExecContext(ctx, updateThread,
 		arg.SessionID,
 		arg.Title,
+		arg.TitleWords,
 		arg.Status,
 		arg.NextSeq,
 		arg.UpdatedAt,

@@ -16,7 +16,7 @@ type ArchiveTable struct {
 	ViaPosts bool
 	// Replace: the account has one row (a setting); an import replaces it.
 	Replace bool
-	// Skip are columns the export leaves out: ones the database fills itself.
+	// Skip are columns the export leaves out: ones the importing server fills itself.
 	Skip []string
 	// Zero are columns an import starts at 0, for triggers to count up.
 	Zero []string
@@ -31,7 +31,7 @@ type ArchiveTable struct {
 var ArchiveTables = []ArchiveTable{
 	{Name: "machines", Place: "removed_at"},
 	{Name: "agent_sessions", Place: "revoked_at"},
-	{Name: "threads", Skip: []string{"search_key"}, Zero: []string{"post_count", "question_posts", "open_questions"}},
+	{Name: "threads", Skip: []string{"search_key", "title_words", "block_words"}, Zero: []string{"post_count", "question_posts", "open_questions"}},
 	{Name: "posts"},
 	{Name: "attachments", ViaPosts: true},
 	{Name: "questions"},

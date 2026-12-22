@@ -104,7 +104,7 @@ func apply(ctx context.Context, db *sql.DB, engine string, m migration) error {
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, string(m.body)); err != nil {
+	if err := run(ctx, tx, engine, m); err != nil {
 		tx.Rollback()
 		return fmt.Errorf("apply %s: %w", m.name, err)
 	}
@@ -113,6 +113,18 @@ func apply(ctx context.Context, db *sql.DB, engine string, m migration) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// run is a migration's Go step, if it has one, and its file.
+func run(ctx context.Context, tx *sql.Tx, engine string, m migration) error {
+	_, name, _ := strings.Cut(m.name, "_")
+	if step := goSteps[name]; step != nil {
+		if err := step(ctx, tx, engine); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, string(m.body))
+	return err
 }
 
 // SchemaDigest is a short hash of every schema file of every engine. It

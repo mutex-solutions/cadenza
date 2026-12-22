@@ -39,7 +39,8 @@ func testLibraryBackfill(t *testing.T, d *sql.DB, engine string) {
 	wantBlocks(t, d, engine, map[string]string{"t_1": "bug-fix root_cause shot.png", "t_2": "plan"})
 
 	// A new title, and new block names as the store writes them, reach the index.
-	exec(t, d, engine, `UPDATE threads SET title = 'Renamed report', block_names = 'plan steps' WHERE id = 't_2'`)
+	exec(t, d, engine, `UPDATE threads SET title = 'Renamed report', title_words = 'renamed report',
+		block_names = 'plan steps', block_words = 'plan steps' WHERE id = 't_2'`)
 
 	for q, want := range map[string][]string{
 		"fix": {"t_1"}, "check": {"t_1"}, "root": {"t_1"}, "shot": {"t_1"}, "png": {"t_1"}, "bug fix": {"t_1"},

@@ -15,13 +15,7 @@ func openTest(t *testing.T) *Store {
 	if url == "" {
 		t.Skip("CADENZA_TEST_POSTGRES not set")
 	}
-	reset(t, url)
-	s, err := Open(context.Background(), url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return s
+	return openReset(t, url)
 }
 
 // An account moves from a Local server on SQLite to a Postgres one, as from
@@ -46,6 +40,17 @@ func TestArchiveAfterDeleteFromSQLite(t *testing.T) {
 	}
 	t.Cleanup(func() { from.Close() })
 	storetest.RoundTripAfterDelete(t, from, to)
+}
+
+// Search finds an imported account's artifacts.
+func TestSearchAfterImport(t *testing.T) {
+	to := openTest(t)
+	from, err := sqlite.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { from.Close() })
+	storetest.SearchAfterImport(t, from, to)
 }
 
 // Every Postgres table is exported or left out on purpose.
