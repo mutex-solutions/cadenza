@@ -73,6 +73,13 @@ type FileSource struct {
 	URL string
 }
 
+// KeyRefused is the error of a host that no longer takes this server's key:
+// the source disconnected this server.
+type KeyRefused struct{ Err error }
+
+func (e *KeyRefused) Error() string { return e.Err.Error() }
+func (e *KeyRefused) Unwrap() error { return e.Err }
+
 // Remote talks to share hosts over their API (incoming-*).
 type Remote interface {
 	// Upload stores the files the host doesn't have yet.

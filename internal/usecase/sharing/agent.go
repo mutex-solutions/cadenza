@@ -37,7 +37,11 @@ func (s *Service) AgentShare(ctx context.Context, a library.Actor, id string, in
 		if err := s.checkHosted(h.URL); err != nil {
 			return AgentShareOutput{}, err
 		}
-		if snap.Own && h.AgentsMayPublish && h.Publishes {
+		if !h.Publishes {
+			return AgentShareOutput{}, kernel.Forbidden("publishing to %s is turned off", h.Name).
+				WithFix("ask the owner to turn it on in Settings → Sharing → %s", h.Name)
+		}
+		if snap.Own && h.AgentsMayPublish {
 			out, err := s.publish(ctx, h, outgoing{owner: a.Owner, artifactID: id, snap: snap, sync: in.Sync, sentBy: accessdomain.AgentLabel(a.Agent), ownWork: true})
 			return AgentShareOutput{Status: sharingdomain.SharePublished, Link: out.Link}, err
 		}

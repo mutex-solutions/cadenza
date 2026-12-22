@@ -93,7 +93,12 @@ function copyStatus(c: SentCopy): string {
   return parts.join(" · ");
 }
 
-function linkRow(copy: SentCopy, name: string, address: string): ShareRow {
+/** What removing a link does when its source is not connected any more: the page itself has to be removed where it is. */
+function goneAsk(name: string): string {
+  return `${name} is not connected any more, so this only takes the link off this list. The page stays public until you open the link signed in to ${name} and press Remove this page.`;
+}
+
+function linkRow(copy: SentCopy, name: string, address: string): ShareRow & { kind: "link" } {
   return {
     kind: "link",
     copy,
@@ -160,7 +165,11 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
     const h = hosts.find((x) => x.id === c.host_id);
     if (here.mode === "local" && h && sameServer(h, here.url)) continue;
     const url = h?.url ?? c.link ?? "";
-    rows.push(linkRow(c, hostName(h ?? { name: c.host ?? "", url }, here) || "another source", addressOf(url)));
+    const name = hostName(h ?? { name: c.host ?? "", url }, here) || "another source";
+    const row = linkRow(c, name, addressOf(url));
+    // A source that was removed can't be asked to take the page down, unless the page is on this source.
+    if (!h && sourceId(url) !== sourceId(here.url)) row.removeAsk = goneAsk(name);
+    rows.push(row);
   }
   const none = rows.length === 1;
   const lead = "Make public links";

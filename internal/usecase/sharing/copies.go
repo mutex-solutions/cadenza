@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -183,17 +184,45 @@ func (s *Service) tellTakenBack(ctx context.Context, r Repo, rec *recorder, sent
 }
 
 // removeRemote removes the copy on its host; one the host no longer has
-// counts as removed.
+// counts as removed. A source that was removed here, or that stopped taking
+// this server's key, can't be asked: a page this server holds is taken down
+// directly, and any other is only forgotten here, since the account that
+// holds it removes it on the page itself.
 func (s *Service) removeRemote(ctx context.Context, sent *sharingdomain.Sent) error {
-	h, err := s.host(ctx, s.d.Store, sent.Owner, sent.HostID)
+	h, err := s.d.Store.GetShareHost(ctx, sent.Owner, sent.HostID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return s.removeHeldHere(ctx, sent)
+	}
 	if err != nil {
 		return err
 	}
-	err = s.remote(Conn{URL: h.URL, Key: h.Key}).Remove(ctx, Conn{URL: h.URL, Key: h.Key}, sent.RemoteID)
+	conn := Conn{URL: h.URL, Key: h.Key}
+	err = s.remote(conn).Remove(ctx, conn, sent.RemoteID)
+	var refused *KeyRefused
+	switch {
+	case kernel.Is(err, kernel.KindNotFound):
+		return nil
+	case kernel.Is(err, kernel.KindUnauthorized), errors.As(err, &refused):
+		return s.removeHeldHere(ctx, sent)
+	}
+	return err
+}
+
+// removeHeldHere takes down the public page of a sent copy when this server
+// holds it for the same account; a page held elsewhere is left alone.
+func (s *Service) removeHeldHere(ctx context.Context, sent *sharingdomain.Sent) error {
+	c, err := s.d.Store.GetCopy(ctx, sent.RemoteID)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if c.Owner != sent.Owner || c.Audience != sharingdomain.AudiencePublic || c.Removed() {
+		return nil
+	}
+	c.Remove(s.d.Clock.Now())
+	return s.d.Store.UpdateCopy(ctx, c)
 }
 
 func (s *Service) sent(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error) {
