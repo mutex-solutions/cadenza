@@ -280,6 +280,20 @@ function Block(props: { b: MdBlock }) {
           ))}
         </View>
       );
+    case "table":
+      return (
+        <View style={[styles.table, { borderColor: colors.lineStrong }]}>
+          {[b.head, ...b.rows].map((row, r) => (
+            <View key={r} style={[styles.tableRow, r === 0 && { backgroundColor: colors.sheet2 }]}>
+              {row.map((cell, k) => (
+                <Text key={k} style={[styles.tableCell, c, { borderColor: colors.lineStrong }, r === 0 && styles.tableHead]}>
+                  <Spans spans={cell} />
+                </Text>
+              ))}
+            </View>
+          ))}
+        </View>
+      );
     case "quote":
       return (
         <Text style={[styles.para, styles.quote, { color: colors.text2, borderLeftColor: colors.lineStrong }]}>
@@ -321,6 +335,10 @@ const styles = StyleSheet.create({
   para: { fontFamily: SANS, fontSize: 16, lineHeight: 26 },
   list: { gap: 4 },
   quote: { borderLeftWidth: 2, paddingLeft: 10 },
+  table: { borderTopWidth: 1, borderLeftWidth: 1 },
+  tableRow: { flexDirection: "row" },
+  tableCell: { flex: 1, fontFamily: SANS, fontSize: 15, lineHeight: 22, padding: 6, borderRightWidth: 1, borderBottomWidth: 1 },
+  tableHead: { fontWeight: "600" },
   code: { fontFamily: MONO, fontSize: 14, lineHeight: 20, padding: 10, borderRadius: 8 },
   files: { gap: 8 },
   lbl: { fontFamily: MONO, fontSize: 13, fontWeight: "600", marginTop: 4 },
