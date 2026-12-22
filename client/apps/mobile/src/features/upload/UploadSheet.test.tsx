@@ -283,6 +283,68 @@ describe("UploadSheet", () => {
     expect(publish).toHaveBeenCalledWith(client("b"), [], "spec.pdf and 1 more", { rule: "owner", hidden: false }, expect.anything());
   });
 
+  it("tries a file one source refused again when the files are to go to another source", async () => {
+    const { shell, client } = shellWith([
+      { id: "a", name: "Home", signedIn: true },
+      { id: "b", name: "Work", signedIn: true },
+    ]);
+    read.mockImplementation(async (files) => files.map((f) => ({ data: new Blob(["x"]), name: f.name, type: f.type })));
+    upload.mockImplementation(async (c) => {
+      if (c === client("a")) throw new ApiError("invalid", "Home takes no drawings", 400);
+      return REFS;
+    });
+    publish.mockResolvedValue({ artifact_id: "n7", rule: "owner", hidden: false });
+    const p = props();
+    const pending = { files: [{ uri: "file:///d", name: "plan.dwg", type: "application/octet-stream", size: 9 }] };
+    await renderInApp(<UploadSheet pending={pending} {...p} />, { shell });
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    expect(await screen.findByText("Home takes no drawings. Not uploaded.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
+    await waitFor(() => expect(screen.queryByText("Home takes no drawings. Not uploaded.")).toBeNull());
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("b", "n7"));
+    expect(publish).toHaveBeenCalledWith(client("b"), REFS, "plan.dwg", expect.anything(), expect.any(String));
+  });
+
+  it("keeps a refusal that is the app's own rule whichever source is picked", async () => {
+    const { shell } = shellWith([
+      { id: "a", name: "Home", signedIn: true },
+      { id: "b", name: "Work", signedIn: true },
+    ]);
+    const pending = { files: [{ uri: "file:///e", name: ".env", type: "text/plain", size: 9 }] };
+    await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
+    expect(screen.getByText("Looks like a secret (.env). Not uploaded.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Work" })).toBeChecked());
+    expect(screen.getByText("Looks like a secret (.env). Not uploaded.")).toBeTruthy();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("takes an uploaded file off the list after the upload could not be finished", async () => {
+    const { shell, client } = shellWith(ONE);
+    read.mockImplementation(async (files) => files.map((f) => ({ data: new Blob(["x"]), name: f.name, type: f.type })));
+    upload.mockImplementation(async (_c, items) => [
+      { sha256: items[0]?.name ?? "", size: 1, type: "text/plain", name: items[0]?.name ?? "" },
+    ]);
+    publish.mockRejectedValueOnce(new Error("Too many files")).mockResolvedValue({ artifact_id: "n8", rule: "owner", hidden: false });
+    const p = props();
+    await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    expect(await screen.findByText("Too many files.")).toBeTruthy();
+    expect(screen.getByLabelText("shot.png uploaded")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Remove shot.png"));
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "n8"));
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(publish).toHaveBeenLastCalledWith(
+      client("a"),
+      [{ sha256: "spec.pdf", size: 1, type: "text/plain", name: "spec.pdf" }],
+      "spec.pdf",
+      expect.anything(),
+      expect.any(String),
+    );
+  });
+
   it("tells two sources with the same name apart by their address", async () => {
     const { shell } = shellWith([
       { id: "192.168.1.5:8080", name: "Cadenza", signedIn: true },

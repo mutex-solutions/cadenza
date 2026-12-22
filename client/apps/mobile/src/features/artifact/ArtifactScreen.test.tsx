@@ -67,6 +67,20 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(await screen.findByText("Not found.")).toBeTruthy();
   });
+  it("shows no error over a saved artifact when opening it can't reach the source", async () => {
+    const s = setup(aView(), []);
+    s.sync.openThread.mockRejectedValue(new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0));
+    await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, s);
+    expect(s.sync.openThread).toHaveBeenCalledWith("t1");
+    expect(screen.getByRole("header", { name: "Login redesign" })).toBeTruthy();
+    expect(screen.queryByText(/Check your connection/)).toBeNull();
+  });
+  it("says the source can't be reached when there is no saved artifact to show", async () => {
+    const s = setup(undefined, []);
+    s.sync.openThread.mockRejectedValue(new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0));
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(await screen.findByText(/Check your connection/)).toBeTruthy();
+  });
   it("leaves loading when a cached thread was evicted after a 404", async () => {
     const s = setup(undefined, [], { t1: new ApiError("not_found", "No such artifact", 404) });
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
