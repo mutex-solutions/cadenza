@@ -4,6 +4,7 @@ import { decisionMessage, expiresIn, grantLabel, openRequestsFor, ruleLabel, typ
 import { answerSummary, artifactCards } from "./cards.ts";
 import { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./heading.ts";
 import { prefixLine, wrapSelection } from "./markdown-edit.ts";
+import secretNames from "../../../../../internal/media/testdata/secretnames.json";
 import { cadenzaFile, looksSecret, uploadProblem, uploadTitle } from "./uploads.ts";
 
 const q = (id: string, extra: Partial<QuestionView> = {}): QuestionView => ({
@@ -196,52 +197,9 @@ describe("uploads", () => {
   });
   it("refuses the same secret file names as the server", () => {
     // The names the server's own test checks (internal/media/secretname_test.go).
-    const secret = [
-      ".env",
-      ".env.production",
-      "deploy/.ENV",
-      "id_ed25519",
-      "server.pem",
-      "signing.KEY",
-      "credentials.json",
-      ".npmrc",
-      ".envrc",
-      "prod.env",
-      "staging.ENV",
-      "id_rsa_work",
-      "id_rsa.old",
-      "server.pem.bak",
-      "key.pem.bak",
-      "tls.key.orig",
-      "kubeconfig",
-      "\u200b.env",
-      ".e\u200dnv",
-      "\uff0eenv",
-      "\uff0e\uff45\uff4e\uff56",
-      ".env.",
-      ".env ",
-      " .env",
-      ".env...",
-      "id_rsa\u200b",
-      "server.pem\u3000",
-      "C:\\keys\\server.pem",
-      "dir/prod.key",
-    ];
-    const plain = [
-      ".env.example",
-      ".env.sample",
-      "env.md",
-      "keys.pdf",
-      "plan.pdf",
-      "screenshot.webp",
-      "credentials.md",
-      "id_rsa.pub",
-      "environment.md",
-      "keynote.pdf",
-      "pemberton.webp",
-      "notes.md",
-      "keys.txt",
-    ];
+    const { secret, plain } = secretNames;
+    expect(secret.length).toBeGreaterThan(40);
+    expect(plain.length).toBeGreaterThan(20);
     expect(secret.filter((n) => !looksSecret(n))).toEqual([]);
     expect(plain.filter((n) => looksSecret(n))).toEqual([]);
   });

@@ -1,6 +1,6 @@
 /**
  * Upload checks before sending: the secret file names the server refuses (internal/media/secretname.go, the same
- * rule and the same test names) and its size limits (internal/media). The server checks again.
+ * rule, tested with the same names) and its size limits (internal/media). The server checks again.
  */
 
 const SECRET_NAMES = new Set([
@@ -17,27 +17,46 @@ const SECRET_NAMES = new Set([
   ".git-credentials",
   ".htpasswd",
   "secrets.json",
+  "secrets.yaml",
+  "secrets.yml",
   "kubeconfig",
 ]);
-/** Refused as an extension anywhere after the first part of the name (server.pem.bak). */
+/** Refused as a name's last extension. */
 const SECRET_EXTS = new Set(["pem", "key", "p12", "pfx", "jks", "keystore", "kdbx"]);
+/** These mark a copy of the file named before them (server.pem.bak, prod.env.txt): the check reads the name without them. */
+const COPY_EXTS = new Set(["bak", "backup", "old", "orig", "save", "tmp", "txt"]);
 /** SSH private keys start with these (id_rsa.old, id_ed25519_work); their .pub halves are public. */
 const SSH_KEYS = ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"];
-const ENV_EXAMPLES = new Set([".env.example", ".env.sample", ".env.template"]);
+/** .env names that end with these hold placeholders, not secrets. */
+const ENV_EXAMPLES = new Set(["example", "sample", "template"]);
 
 const MB = 1 << 20;
 
-/** A file's base name as the check compares it: no format characters, fullwidth forms folded, trimmed, lower case. */
+/**
+ * A file's base name as the check compares it: lower case, no format characters or combining marks, fullwidth
+ * forms and dot look-alikes folded, every kind of space and blank filler read as a space, then trimmed.
+ */
 function normalName(name: string): string {
   const folded = name
-    .replace(/\p{Cf}/gu, "")
+    .toLowerCase()
+    .replace(/[\p{Cf}\p{M}]/gu, "")
     .replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xff01 + 0x21))
-    .replace(/\u3000/g, " ");
-  const base = folded.split(/[\\/]/).pop() ?? folded;
-  return base
-    .trim()
-    .replace(/[. ]+$/, "")
-    .toLowerCase();
+    .replace(/[\u2024\ufe52]/g, ".")
+    .replace(/[\t-\r\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\u115f\u1160\u3164\uffa0\u2800]/g, " ")
+    .replace(/\\/g, "/")
+    .replace(/[. /]+$/, "");
+  return folded.slice(folded.lastIndexOf("/") + 1).replace(/^ +/, "");
+}
+
+/** The name without the endings a copy adds: .bak, .old, .txt and a trailing ~, as often as they repeat. */
+function withoutCopyExts(name: string): string {
+  let n = name;
+  for (;;) {
+    n = n.replace(/[. ~]+$/, "");
+    const dot = n.lastIndexOf(".");
+    if (dot <= 0 || !COPY_EXTS.has(n.slice(dot + 1))) return n;
+    n = n.slice(0, dot);
+  }
 }
 
 /**
@@ -45,15 +64,12 @@ function normalName(name: string): string {
  * @internal Exported for its tests.
  */
 export function looksSecret(name: string): boolean {
-  const n = normalName(name);
-  if (SECRET_NAMES.has(n)) return true;
-  if (ENV_EXAMPLES.has(n)) return false;
-  if (n.startsWith(".env.") || n.endsWith(".env")) return true;
+  const n = withoutCopyExts(normalName(name));
+  if (SECRET_NAMES.has(n) || n.endsWith(".env")) return true;
+  if (/^\.env[._-]/.test(n)) return !ENV_EXAMPLES.has(n.slice(5));
   if (SSH_KEYS.some((k) => n.startsWith(k)) && !n.endsWith(".pub")) return true;
-  return n
-    .split(".")
-    .slice(1)
-    .some((part) => SECRET_EXTS.has(part));
+  const dot = n.lastIndexOf(".");
+  return dot >= 0 && SECRET_EXTS.has(n.slice(dot + 1));
 }
 
 /** The largest file the server stores for a content type. */
