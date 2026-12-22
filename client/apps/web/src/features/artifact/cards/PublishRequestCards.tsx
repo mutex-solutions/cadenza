@@ -1,6 +1,6 @@
 /** An agent asks to publish this artifact or send it to a person; Allow goes out under your name. a allows, n doesn't. */
 import { useCallback, useEffect, useState } from "react";
-import { agentLabel } from "@cadenza/app-state";
+import { agentLabel, publishAnswerLine } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
@@ -23,15 +23,7 @@ export function PublishRequestCards({ artifactId, notify }: { artifactId: string
   }, [load, onChange]);
   const decide = useAction(async (r: PublishRequest, decision: "allow" | "deny") => {
     await client.call("publish-request-decide", { params: { id: r.id }, body: { decision } });
-    const who = agentLabel(r.agent);
-    const send = r.dest !== "host";
-    notify.done(
-      decision === "allow"
-        ? send
-          ? `Allowed. Sent to ${r.to ?? "them"} as from you, sent by ${who}`
-          : `Allowed. Published to ${r.host ?? "the other source"}`
-        : `Not ${send ? "sent" : "published"}. ${who} is told no`,
-    );
+    notify.done(publishAnswerLine(r, decision));
     load();
   });
   return (

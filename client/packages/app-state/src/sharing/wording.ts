@@ -1,5 +1,6 @@
 /** The words sharing screens show that depend on data. */
 import type { Person, PublishRequest, SentCopy, SharedItem } from "@cadenza/app-transport/api";
+import { agentLabel } from "../format.ts";
 
 const COPY_STATES: Record<string, string> = {
   public: "Public",
@@ -54,6 +55,14 @@ export function publishRequestLine(r: PublishRequest): string {
   const what = r.title ? `“${r.title}”` : "an artifact";
   const where = r.dest === "host" ? `publish ${what} to ${r.host || "another source"}` : `send ${what} to ${r.to ?? "a person"}`;
   return `${r.agent} asks to ${where}`;
+}
+
+/** The toast after you answer an agent's publish or send request. */
+export function publishAnswerLine(r: PublishRequest, decision: "allow" | "deny"): string {
+  const who = agentLabel(r.agent);
+  const send = r.dest !== "host";
+  if (decision === "deny") return `Not ${send ? "sent" : "published"}. ${who} is told no`;
+  return send ? `Allowed. Sent to ${r.to ?? "them"} as from you, sent by ${who}` : `Allowed. Published to ${r.host ?? "the other source"}`;
 }
 
 /** What Remove asks before a source (here, by its name) forgets a place it publishes to: its copies there stay. */
