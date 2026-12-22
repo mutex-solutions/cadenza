@@ -55,10 +55,14 @@ No server to run? Use Cadenza Hosted at <https://cadenza.mutex.solutions>.
 
 All user docs: <https://mutex.solutions/docs/cadenza/>.
 
-## Apps
+## Get the mobile app
 
-Web app included with the server. The iPhone app is on TestFlight; the Android app is on the
-[releases page](https://github.com/mutex-solutions/cadenza/releases/latest).
+- **Android:** [download the app](https://github.com/mutex-solutions/cadenza/releases/latest/download/cadenza-android-arm64.apk)
+  and open it to install.
+- **iPhone:** on TestFlight.
+
+Open the app and scan the QR code your server prints, or sign in to Cadenza Hosted. The web app comes with the
+server.
 
 ## Update
 
