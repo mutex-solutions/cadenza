@@ -1,8 +1,8 @@
 // Copies of the files in artifacts opened before (images, their previews, pages and text), so they show without
 // the server. The viewer gets a kept file as a data: link, since its page can't read the phone's files.
-import { ApiError } from "@cadenza/app-transport";
 import type { AttachmentView } from "@cadenza/app-transport/api";
 import type { Disk } from "./disk";
+import { ApiError } from "@cadenza/app-transport";
 import { sizeAt } from "./size";
 
 /** A file bigger than this is not kept: its preview is shown instead. */
