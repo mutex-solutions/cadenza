@@ -9,6 +9,10 @@ import type { Say } from "./Notice.tsx";
 import { PendingDeviceRow } from "./PendingDeviceRow.tsx";
 import { usePendingDevices } from "./usePendingDevices.ts";
 
+/** How often, and for how long, the list is asked again for a device that was just approved. */
+const APPROVED_POLL_MS = 2000;
+const APPROVED_WAIT_MS = 60_000;
+
 /** Settings → Clients (Local mode; Public mode signs people in): waiting devices, then approved Phones and Browsers. */
 export function DevicesSection({ say }: { say: Say }) {
   const { client } = useServices();
@@ -27,9 +31,22 @@ export function DevicesSection({ say }: { say: Say }) {
     );
   }, [client]);
   useEffect(load, [load]);
-  const requests = usePendingDevices((message) => {
+  // An approved device joins the list when it collects its approval, a moment later: ask again until it is there.
+  const [awaited, setAwaited] = useState<string | null>(null);
+  const arrived = !awaited || !!devices?.some((d) => d.id === awaited);
+  useEffect(() => {
+    if (arrived) return;
+    const again = setInterval(load, APPROVED_POLL_MS);
+    const stop = setTimeout(() => setAwaited(null), APPROVED_WAIT_MS);
+    return () => {
+      clearInterval(again);
+      clearTimeout(stop);
+    };
+  }, [arrived, load]);
+  const requests = usePendingDevices((message, approvedId) => {
     setConnecting(false);
     say(message);
+    if (approvedId) setAwaited(approvedId);
     load();
   });
   const listed = !!devices?.some((d) => d.id === mine);
