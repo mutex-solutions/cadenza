@@ -11,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -125,7 +126,7 @@ func resolve(t *testing.T, s Store, f library.Filter) library.Filter {
 	if len(f.Words) > 0 {
 		places, err := s.Library().LibraryPlaces(ctx, owner)
 		must(t, err)
-		f.Places = places.Match(f.Words)
+		f.Places = places.Match(f.Words, searchtext.Name)
 	}
 	return f
 }

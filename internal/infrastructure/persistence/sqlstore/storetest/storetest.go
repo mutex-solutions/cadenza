@@ -55,6 +55,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 	for name, fn := range clientTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
+	Search(t, open)
 }
 
 func storeTests() map[string]func(*testing.T, Store) {
@@ -93,13 +94,9 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"LibrarySharedShares":    testLibrarySharedShares,
 		"LibraryTieOrder":        testLibraryTieOrder,
 		"ReplyTieOrder":          testReplyTieOrder,
-		"LibrarySearch":          testLibrarySearch,
 		"LibraryRows":            testLibraryRows,
 		"LibraryPagesStable":     testLibraryPagesStable,
 		"Stars":                  testStars,
-		"LibraryHostile":         testLibraryHostile,
-		"LibraryHostileWords":    testLibraryHostileWords,
-		"SearchFollowsTitle":     testSearchFollowsTitle,
 		"OwnerArtifacts":         testOwnerArtifacts,
 		"Drafts":                 testDrafts,
 		"DeletedArtifacts":       testDeletedArtifacts,

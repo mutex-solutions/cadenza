@@ -100,16 +100,22 @@ func (q *Queries) RemoveStar(ctx context.Context, arg RemoveStarParams) (int64, 
 }
 
 const setBlockNames = `-- name: SetBlockNames :exec
-UPDATE threads SET block_names = $1 WHERE owner_id = $2 AND id = $3
+UPDATE threads SET block_names = $1, block_words = $2 WHERE owner_id = $3 AND id = $4
 `
 
 type SetBlockNamesParams struct {
 	BlockNames string
+	BlockWords string
 	OwnerID    string
 	ID         string
 }
 
 func (q *Queries) SetBlockNames(ctx context.Context, arg SetBlockNamesParams) error {
-	_, err := q.db.ExecContext(ctx, setBlockNames, arg.BlockNames, arg.OwnerID, arg.ID)
+	_, err := q.db.ExecContext(ctx, setBlockNames,
+		arg.BlockNames,
+		arg.BlockWords,
+		arg.OwnerID,
+		arg.ID,
+	)
 	return err
 }

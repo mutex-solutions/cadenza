@@ -656,6 +656,8 @@ type Thread struct {
 	QuestionPosts int64
 	ClientID      string
 	ClientName    string
+	TitleWords    string
+	BlockWords    string
 }
 
 type TrustedDevice struct {

@@ -41,7 +41,7 @@ func TestRestoreChecksTheSearchIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.Exec(`INSERT INTO threads_search (threads_search, rowid, title, block_names) VALUES ('delete', 1, 'Fix checkout', '')`)
+	_, err = db.Exec(`INSERT INTO threads_search (threads_search, rowid, title_words, block_words) VALUES ('delete', 1, 'fix checkout', '')`)
 	if cerr := db.Close(); err != nil || cerr != nil {
 		t.Fatal(err, cerr)
 	}

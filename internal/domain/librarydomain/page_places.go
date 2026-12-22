@@ -4,8 +4,7 @@ import "strings"
 
 // Places are the owner's machines, agents and repos. Search matches their
 // names here, in Go, rather than in SQL: an owner has few, and Go folds
-// case the same way for every language on both engines (SQLite's lower()
-// folds only ASCII, so "VM-MÜNCHEN" would match differently).
+// case and accents the same way on both engines.
 type Places struct {
 	Machines []Place
 	Agents   []string
@@ -26,26 +25,39 @@ type PlaceMatch struct {
 }
 
 // Match returns, for each word, the machines, agents and repos whose name
-// contains it, ignoring case.
-func (p Places) Match(words []string) []PlaceMatch {
+// contains it. A word is lowercase; lower makes the text of a name it is
+// looked for in (searchtext.Name).
+func (p Places) Match(words []string, lower func(name string) string) []PlaceMatch {
+	machines, agents, repos := make([]string, len(p.Machines)), each(p.Agents, lower), each(p.Repos, lower)
+	for i, m := range p.Machines {
+		machines[i] = lower(m.Name)
+	}
 	out := make([]PlaceMatch, len(words))
 	for i, w := range words {
-		w = strings.ToLower(w)
-		for _, m := range p.Machines {
-			if strings.Contains(strings.ToLower(m.Name), w) {
+		for j, m := range p.Machines {
+			if strings.Contains(machines[j], w) {
 				out[i].MachineIDs = append(out[i].MachineIDs, m.ID)
 			}
 		}
-		out[i].Agents = containing(p.Agents, w)
-		out[i].Repos = containing(p.Repos, w)
+		out[i].Agents = containing(p.Agents, agents, w)
+		out[i].Repos = containing(p.Repos, repos, w)
 	}
 	return out
 }
 
-func containing(names []string, w string) []string {
+func each(names []string, lower func(string) string) []string {
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i] = lower(n)
+	}
+	return out
+}
+
+// containing lists the names whose lowercase text holds w.
+func containing(names, lowered []string, w string) []string {
 	var out []string
-	for _, n := range names {
-		if strings.Contains(strings.ToLower(n), w) {
+	for i, n := range names {
+		if strings.Contains(lowered[i], w) {
 			out = append(out, n)
 		}
 	}

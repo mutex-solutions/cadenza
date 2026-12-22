@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -51,7 +52,7 @@ func (r *repo) CreateThread(ctx context.Context, t *library.Thread) error {
 	return wrap(r.q.CreateThread(ctx, db.CreateThreadParams{ID: t.ID, OwnerID: string(t.Owner), SessionID: t.SessionID,
 		MachineID: t.MachineID, Title: t.Title, Status: t.Status, NextSeq: int64(t.NextSeq), CreatedAt: ms(t.CreatedAt),
 		UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished, Summary: t.Summary,
-		ClientID: t.ClientID, ClientName: t.ClientName}), "create thread")
+		ClientID: t.ClientID, ClientName: t.ClientName, TitleWords: searchtext.Index(t.Title)}), "create thread")
 }
 
 func (r *repo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {
@@ -76,7 +77,7 @@ func (r *repo) GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id 
 
 func (r *repo) UpdateThread(ctx context.Context, t *library.Thread) error {
 	n, err := r.q.UpdateThread(ctx, db.UpdateThreadParams{OwnerID: string(t.Owner), ID: t.ID, SessionID: t.SessionID, Title: t.Title,
-		Status: t.Status, NextSeq: int64(t.NextSeq), UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Unpublished: t.Unpublished, Summary: t.Summary})
+		TitleWords: searchtext.Index(t.Title), Status: t.Status, NextSeq: int64(t.NextSeq), UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Unpublished: t.Unpublished, Summary: t.Summary})
 	return updated(n, err, "artifact", t.ID)
 }
 

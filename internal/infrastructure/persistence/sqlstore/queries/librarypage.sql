@@ -9,7 +9,7 @@ DELETE FROM stars WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg
 SELECT block_names FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: SetBlockNames :exec
-UPDATE threads SET block_names = sqlc.arg(block_names) WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+UPDATE threads SET block_names = sqlc.arg(block_names), block_words = sqlc.arg(block_words) WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: LibraryPlaces :many
 -- The owner's machine names, agents and repos, which search matches in Go.
