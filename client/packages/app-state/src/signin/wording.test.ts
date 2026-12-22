@@ -23,6 +23,8 @@ describe("security log wording", () => {
     [entry("signin_failed", { method: "email" }), "Failed sign-in with an email code or link"],
     [entry("signin", { method: "sso" }), "Signed in with Acme SSO"],
     [entry("signin", { method: "recovery" }), "Signed in with a recovery code"],
+    [entry("signin", { method: "code", detail: "approved by code on iPhone 12" }), "Signed in, approved by code on iPhone 12"],
+    [entry("signin", { method: "code" }), "Signed in with a code from a signed-in device"],
     [entry("signin_failed"), "Failed sign-in"],
     [entry("signin_failed", { method: "password" }), "Failed sign-in with a password"],
     [entry("token_reuse"), "Sign-in used twice: the device was signed out"],
