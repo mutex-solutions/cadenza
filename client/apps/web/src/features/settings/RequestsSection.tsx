@@ -1,6 +1,7 @@
 import { muteName, requestLine, timeAgo, type SettingsState, type SettingsStore } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
+import { sessionWhere } from "./sessionWhere.ts";
 import type { Say } from "./Notice.tsx";
 
 const DECISIONS: Record<string, string> = {
@@ -26,28 +27,33 @@ export function RequestsSection({ store, state, say }: { store: SettingsStore; s
         Requests
       </h2>
       <ul className="set-cells">
-        {state.requests.map((r) => (
-          <li key={r.id} className="set-cell set-request">
-            <span className="set-tx">
-              <span className="set-ink">{requestLine(r, state)}</span>
-              <small>
-                {r.reason ? `Reason (the agent's words): “${r.reason}” · ` : ""}
-                {timeAgo(r.created_at)} · <Link to={`/a/${encodeURIComponent(r.artifact_id)}`}>Open</Link>
-              </small>
-            </span>
-            <span className="set-actions">
-              <button className="btn sm" type="button" disabled={decide.busy} onClick={() => void decide.run(r.id, "deny")}>
-                Don't allow
-              </button>
-              <button className="btn sm" type="button" disabled={decide.busy} onClick={() => void decide.run(r.id, "allow-session")}>
-                This session only
-              </button>
-              <button type="button" className="btn pri sm" disabled={decide.busy} onClick={() => void decide.run(r.id, "allow")}>
-                Allow
-              </button>
-            </span>
-          </li>
-        ))}
+        {state.requests.map((r) => {
+          const session = state.sessions.find((s) => s.id === r.session_id);
+          const where = session && sessionWhere(session);
+          return (
+            <li key={r.id} className="set-cell set-request">
+              <span className="set-tx">
+                <span className="set-ink">{requestLine(r, state)}</span>
+                <small>
+                  {r.reason ? `Reason (the agent's words): “${r.reason}” · ` : ""}
+                  {where ? `${where} · ` : ""}
+                  {timeAgo(r.created_at)} · <Link to={`/a/${encodeURIComponent(r.artifact_id)}`}>Open</Link>
+                </small>
+              </span>
+              <span className="set-actions">
+                <button className="btn sm" type="button" disabled={decide.busy} onClick={() => void decide.run(r.id, "deny")}>
+                  Don't allow
+                </button>
+                <button className="btn sm" type="button" disabled={decide.busy} onClick={() => void decide.run(r.id, "allow-session")}>
+                  This session only
+                </button>
+                <button type="button" className="btn pri sm" disabled={decide.busy} onClick={() => void decide.run(r.id, "allow")}>
+                  Allow
+                </button>
+              </span>
+            </li>
+          );
+        })}
         {state.mutes.map((m) => {
           const name = muteName(m, state);
           return (

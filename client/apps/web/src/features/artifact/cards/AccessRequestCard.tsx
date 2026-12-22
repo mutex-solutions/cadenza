@@ -38,7 +38,7 @@ export function AccessRequestCard({ req, names, notify }: { req: AccessRequest; 
       </p>
       {req.denied_at && (
         <p className="cz-before">
-          You said no to {who} on {new Date(req.denied_at).toLocaleDateString()}.
+          You said no to another session on {machine} on {new Date(req.denied_at).toLocaleDateString()}.
         </p>
       )}
       {req.reason && (

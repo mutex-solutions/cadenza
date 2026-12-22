@@ -107,7 +107,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
         <div className="lib-empty">
           <b>Nothing here yet.</b>
           <span>
-            <Link to="/settings/clients?pair">Pair a CLI</Link>, then its agents add artifacts with{" "}
+            Add a canvas or upload files with +. Or <Link to="/settings/clients?pair">pair a CLI</Link>: its agents add artifacts with{" "}
             <span className="mono">cadenza post</span>.
           </span>
         </div>
