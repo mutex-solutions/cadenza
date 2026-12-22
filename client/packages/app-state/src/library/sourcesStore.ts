@@ -5,6 +5,7 @@ import { timeAgo } from "../format.ts";
 import { HOSTED_URL, sourceId, type Source } from "../sources/sources.ts";
 import { EMPTY_FILTER, toLibraryQuery, type LibraryFilter } from "./sourceFilter.ts";
 import type { LibraryMachine, SourceLibrary } from "./rows.ts";
+import { filterSaved } from "./savedFilter.ts";
 
 const ONLINE_WITHIN_MS = 5 * 60_000;
 const DEFAULT_PAGE = 50;
@@ -241,8 +242,33 @@ export class SourcesLibraryStore {
         void this.kept?.save(id, { items, counts: first.counts, machines: machines.machines, at }).catch(() => undefined);
       this.publish();
     } catch (err) {
-      if (gen === this.gen && seq === this.reloadSeq.get(id)) this.failed(id, this.loaded.get(id) ?? had, err);
+      const current = () => gen === this.gen && seq === this.reloadSeq.get(id);
+      if (!current()) return;
+      const shown = this.loaded.get(id) ?? had;
+      // The rows on screen answer another filter: the saved library answers this one.
+      const other = err instanceof ApiError && err.offline && shown?.query !== queryKey;
+      const base = other ? await this.fromSaved(id, shown, queryKey) : shown;
+      if (current()) this.failed(id, base, err);
     }
+  }
+
+  /** What the current filter keeps of the saved library, or of the rows at hand when none is saved. */
+  private async fromSaved(id: string, had: Loaded | undefined, query: string): Promise<Loaded | undefined> {
+    const kept = await this.kept?.load(id).catch(() => undefined);
+    const rows = kept ? { ...kept, lastOk: kept.at } : had;
+    if (!rows) return undefined;
+    const items = filterSaved(rows.items, this.state.filter);
+    const plain = query === PLAIN;
+    return {
+      items,
+      ...(rows.counts ? { counts: plain ? rows.counts : { ...rows.counts, matching: items.length } } : {}),
+      machines: rows.machines,
+      signedIn: true,
+      reachable: false,
+      ...(rows.lastOk === undefined ? {} : { lastOk: rows.lastOk }),
+      fromKept: true,
+      query,
+    };
   }
 
   /** Shows what was kept from the last run until the server answers; it stays, marked as saved, when the server can't be reached. */
