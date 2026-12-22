@@ -171,7 +171,7 @@ func mint(svc raceServices, p racePair) (bool, error) {
 }
 
 func rename(svc raceServices, p racePair) (bool, error) {
-	return refusedBy(svc.access.RenameMachine(ctx, owner, p.machineID, "renamed"), kernel.KindNotFound)
+	return refusedBy(svc.access.RenameMachine(ctx, owner, p.machineID, "renamed "+p.machineID), kernel.KindNotFound)
 }
 
 // end revokes the pair's session, or removes its machine.
