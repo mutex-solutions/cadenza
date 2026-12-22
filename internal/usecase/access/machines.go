@@ -26,13 +26,23 @@ func (s *Service) Machines(ctx context.Context, owner kernel.OwnerID) (MachineLi
 	return out, nil
 }
 
-// RenameMachine changes a machine's display name.
+// RenameMachine changes a machine's display name. Two computers with one
+// name cannot be told apart in the list, so a name another one has is refused.
 func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, name string) error {
 	name = clip(strings.TrimSpace(name), 64)
 	if name == "" {
 		return kernel.Invalid("the name is empty")
 	}
 	return s.changeMachine(ctx, owner, id, func(r Repo, _ time.Time) ([]EndedAccess, error) {
+		others, err := r.ListMachines(ctx, owner)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range others {
+			if o.ID != id && !o.Removed() && strings.EqualFold(o.Name, name) {
+				return nil, kernel.Conflict("another computer is already called %s", o.Name)
+			}
+		}
 		return nil, r.RenameMachine(ctx, owner, id, name)
 	})
 }
