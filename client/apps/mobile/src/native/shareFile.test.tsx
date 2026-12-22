@@ -1,21 +1,25 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { File } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { downloadToShare, shareFile } from "./shareFile";
+import { downloadToShare, openLocalFile, shareFile } from "./shareFile";
 
 const deleted: string[] = [];
+const mockPreview = jest.fn(async (_uri: string, _options: { title?: string; mimeType?: string }) => undefined);
 
 jest.mock("expo-file-system", () => {
   class FakeFile {
     uri: string;
-    constructor(dir: { uri: string }, name: string) {
-      this.uri = `${dir.uri}/${name}`;
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = parts.map((p) => (typeof p === "string" ? p : p.uri)).join("/");
     }
     get exists() {
       return this.uri.endsWith("old.cadenza");
     }
     delete() {
       deleted.push(this.uri);
+    }
+    preview(options: { title?: string; mimeType?: string }) {
+      return mockPreview(this.uri, options);
     }
     static downloadFileAsync = jest.fn(async (_url: string, dest: { uri: string }) => dest);
   }
@@ -42,5 +46,22 @@ describe("sharing a file from a link", () => {
   it("replaces an earlier export of the same name", async () => {
     await downloadToShare("https://cz.test/dl/y", "old.cadenza");
     expect(deleted).toEqual(["file:///cache/old.cadenza"]);
+  });
+});
+
+describe("opening a file that is on the phone", () => {
+  it("shows it in the system's viewer under its name", async () => {
+    await openLocalFile("file:///cache/open/notes.pdf", "notes.pdf", "application/pdf");
+    expect(mockPreview).toHaveBeenCalledWith("file:///cache/open/notes.pdf", { title: "notes.pdf", mimeType: "application/pdf" });
+    expect(Sharing.shareAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers it to other apps when the system can't show it", async () => {
+    mockPreview.mockRejectedValueOnce(new Error("The file cannot be previewed"));
+    await openLocalFile("file:///cache/open/code.zip", "code.zip", "application/zip");
+    expect(Sharing.shareAsync).toHaveBeenLastCalledWith(
+      "file:///cache/open/code.zip",
+      expect.objectContaining({ mimeType: "application/zip", UTI: "public.data", dialogTitle: "code.zip" }),
+    );
   });
 });

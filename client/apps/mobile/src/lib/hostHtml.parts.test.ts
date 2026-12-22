@@ -3,20 +3,36 @@ import { describe, expect, it } from "vitest";
 import { buildHostHtml } from "./hostHtml";
 
 type Loader = () => Promise<unknown>;
+type Sent = { type: string; name?: string; id?: number; sha256?: string };
+interface Bridge {
+  render: (posts: { id: string; attachments: unknown[] }[]) => void;
+  part: (name: string, text: string | null) => void;
+  resolved: (id: number, answer: string | null) => void;
+}
+interface ViewerOptions {
+  fetchText: (url: string) => Promise<string>;
+}
 
-/** Runs the host page's bridge in this DOM with a viewer that takes lazy loaders; scripts with text run when added. */
+/**
+ * Runs the host page's bridge in this DOM with a viewer that takes lazy loaders and remembers the options a post is
+ * drawn with; scripts with text run when added.
+ */
 function boot() {
   const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k" });
   const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
   document.head.innerHTML = "";
   document.body.innerHTML = '<div id="posts"></div>';
-  const sent: { type: string; name?: string }[] = [];
+  const sent: Sent[] = [];
+  const drawn: ViewerOptions[] = [];
   const w = window as unknown as Record<string, unknown>;
   delete w.CadenzaViewerLazy;
-  w.ReactNativeWebView = { postMessage: (m: string) => sent.push(JSON.parse(m) as { type: string }) };
+  w.ReactNativeWebView = { postMessage: (m: string) => sent.push(JSON.parse(m) as Sent) };
   const loaders: Record<string, Loader> = {};
   w.CadenzaViewer = {
-    renderPost: () => ({ destroy: () => undefined }),
+    renderPost: (_box: unknown, _attachments: unknown, opts: ViewerOptions) => {
+      drawn.push(opts);
+      return { destroy: () => undefined };
+    },
     setLazyLoaders: (l: Record<string, Loader>) => Object.assign(loaders, l),
   };
   const srcs: string[] = [];
@@ -29,7 +45,7 @@ function boot() {
     return add(n);
   };
   new Function(script)();
-  return { cz: w.__cz as { part: (name: string, text: string | null) => void }, sent, loaders, srcs };
+  return { cz: w.__cz as Bridge, sent, loaders, srcs, drawn };
 }
 
 describe("the host page's viewer parts", () => {
@@ -51,5 +67,50 @@ describe("the host page's viewer parts", () => {
     await expect(diagram).rejects.toThrow("diagram did not load");
     expect(srcs).toEqual(["/viewer/viewer-diagram.js"]);
     expect(document.head.querySelector("script[src]")).toBeNull();
+  });
+});
+
+describe("the host page's text of a kept file", () => {
+  const SHA = "a".repeat(64);
+  const options = () => {
+    const page = boot();
+    page.cz.render([{ id: "p1", attachments: [] }]);
+    const opts = page.drawn[0];
+    if (!opts) throw new Error("no post was drawn");
+    return { ...page, opts };
+  };
+
+  it("asks the app for the text of a kept file, an empty one too, and fails when the app has none", async () => {
+    const { cz, sent, opts } = options();
+    const notes = opts.fetchText(`cadenza-kept:${SHA}`);
+    const empty = opts.fetchText(`cadenza-kept:${SHA}`);
+    const gone = opts.fetchText(`cadenza-kept:${SHA}`);
+    const asked = sent.filter((m) => m.type === "read");
+    expect(asked.map((m) => m.sha256)).toEqual([SHA, SHA, SHA]);
+    const [a, b, c] = asked.map((m) => m.id ?? 0);
+    cz.resolved(a ?? 0, "# Notes");
+    cz.resolved(b ?? 0, "");
+    cz.resolved(c ?? 0, null);
+    await expect(notes).resolves.toBe("# Notes");
+    await expect(empty).resolves.toBe("");
+    await expect(gone).rejects.toThrow("file unavailable");
+  });
+
+  it("reads any other link from where it points, and fails on an answer that isn't the file", async () => {
+    const { sent, opts } = options();
+    const asked: string[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (url: string) => {
+      asked.push(url);
+      return url.endsWith("gone") ? new Response("no", { status: 404 }) : new Response("a,b");
+    }) as typeof fetch;
+    try {
+      await expect(opts.fetchText("https://cz.example.com/files/x?sig=1")).resolves.toBe("a,b");
+      await expect(opts.fetchText("https://cz.example.com/files/gone")).rejects.toThrow("404");
+    } finally {
+      globalThis.fetch = real;
+    }
+    expect(asked).toEqual(["https://cz.example.com/files/x?sig=1", "https://cz.example.com/files/gone"]);
+    expect(sent.filter((m) => m.type === "read")).toEqual([]);
   });
 });

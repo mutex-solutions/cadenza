@@ -22,6 +22,7 @@ async function script(res: Response, mark: string): Promise<string | undefined> 
 export class KeptViewer {
   private text: string | undefined;
   private asking: Promise<void> | undefined;
+  /** The parts being read or fetched right now. */
   private parts = new Map<string, Promise<string | undefined>>();
 
   constructor(private readonly o: Options) {}
@@ -45,10 +46,11 @@ export class KeptViewer {
     if (!PART.test(name)) return Promise.resolve(undefined);
     let p = this.parts.get(name);
     if (!p) {
-      p = this.loadPart(name).catch(() => undefined);
-      // Only a part that came is remembered: one the server couldn't give is asked again next time.
-      void p.then((text) => text === undefined && this.parts.delete(name));
-      this.parts.set(name, p);
+      // Shared only by callers asking together: a part is megabytes, too much to hold on to once it is given.
+      const load = this.loadPart(name)
+        .catch(() => undefined)
+        .finally(() => this.parts.get(name) === load && this.parts.delete(name));
+      this.parts.set(name, (p = load));
     }
     return p;
   }

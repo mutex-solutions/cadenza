@@ -187,14 +187,22 @@ describe("ArtifactScreen", () => {
     await act(() => screen.getByTestId("artifact-scroll").props.refreshControl.props.onRefresh());
     expect(screen.queryByText(/Check your connection/)).toBeNull();
   });
-  it("names the files of the version that weren't saved on the phone, while the source can't be reached", async () => {
+  it("names the files of the version that weren't saved for reading offline, with the source in reach or not", async () => {
     const s = setup(aView(), []);
-    (s.sync.getState() as { connection: string }).connection = "offline";
     const files = { notKept: jest.fn(async () => ["demo.mp4", "big.zip"]) };
     await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, { ...s, files });
+    expect(screen.getByTestId("artifact-not-saved")).toHaveTextContent("Not saved for reading offline: demo.mp4, big.zip.");
+    await screen.unmount();
+    (s.sync.getState() as { connection: string }).connection = "offline";
+    await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, { ...s, files });
     expect(screen.getByTestId("artifact-saved")).toHaveTextContent(
-      "Can't reach Home. Showing what was saved. Not saved on this phone: demo.mp4, big.zip.",
+      "Can't reach Home. Showing what was saved. Not saved for reading offline: demo.mp4, big.zip.",
     );
+    expect(screen.queryByTestId("artifact-not-saved")).toBeNull();
+  });
+  it("says nothing about saving when every file of the version was saved", async () => {
+    await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, setup(aView(), []));
+    expect(screen.queryByTestId("artifact-not-saved")).toBeNull();
   });
   it("still says so when a refresh fails for another reason", async () => {
     const s = setup(aView(), []);

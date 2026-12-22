@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AttachmentView } from "@cadenza/app-transport/api";
 import { fakeDisk } from "../../test/disk";
 import { diskKV, forget, keptLibraries } from "./disk";
-import { fileHints, KeptFiles } from "./files";
+import { fileHints, KeptFiles, notSaved, safeName } from "./files";
 import { KeptThumbs } from "./thumbs";
 import { KeptViewer } from "./viewer";
 
@@ -104,6 +104,16 @@ describe("the kept viewer's parts", () => {
     expect(await v.part("chart")).toBe(CHART);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(disk.files.get("viewer-chart.js")).toBe(CHART);
+  });
+
+  it("asks the server once for callers asking together, and reads the phone's copy afterwards", async () => {
+    const { disk, fetch, v } = setup(fakeDisk(), { "https://cz.test/viewer/viewer-chart.js": () => js(CHART) });
+    expect(await Promise.all([v.part("chart"), v.part("chart")])).toEqual([CHART, CHART]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // Nothing is held in memory: what the phone has now is what the next caller gets.
+    disk.files.set("viewer-chart.js", `${CHART};2`);
+    expect(await v.part("chart")).toBe(`${CHART};2`);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("gives the kept part when the server can't be reached", async () => {
@@ -238,9 +248,50 @@ describe("kept files", () => {
     expect(disk.downloads).toEqual([link(A), link(C)]);
     state.offline = true;
     expect(await files.get(A, hints)).toBe(`cadenza-kept:${A}`);
-    expect(await files.uri(A)).toBe(`file:///kept/f-${A}`);
     await expect(files.get(B, hints)).resolves.toBe(link(B));
-    expect(await files.uri(B)).toBeUndefined();
+  });
+
+  it("hands a kept file over under its own name and type, and nothing for a file not kept or not of the version", async () => {
+    const { files, disk } = setup();
+    disk.remote = { [link(A)]: "%PDF-" };
+    const pdf = { type: "application/pdf", size: 5, name: "../Q3 notes.pdf" };
+    const hints = { [A]: pdf, [B]: { type: "application/zip", size: 6, name: "code.zip" } };
+    await files.keep({ [A]: pdf });
+    expect(await files.copy(A, hints)).toEqual({ uri: "file:///kept/open/_Q3 notes.pdf", name: "_Q3 notes.pdf", type: "application/pdf" });
+    expect(await files.copy(B, hints)).toBeUndefined();
+    expect(await files.copy(A, {})).toBeUndefined();
+    expect(await files.copy("../library.json", hints)).toBeUndefined();
+  });
+
+  it("reads a kept download's text for a preview, unless it is too big to draw", async () => {
+    const { files, disk } = setup({ limits: { file: 8, download: 20, total: 100 } });
+    disk.remote = { [link(A)]: "a,b\n1,2", [link(B)]: "x".repeat(12) };
+    const hints = {
+      [A]: { type: "application/octet-stream", size: 7, name: "rows.csv" },
+      [B]: { type: "application/octet-stream", size: 12, name: "long.log" },
+      [C]: { type: "application/octet-stream", size: 3, name: "gone.txt" },
+    };
+    await files.keep(hints);
+    expect(await files.text(A, hints)).toBe("a,b\n1,2");
+    expect(await files.text(B, hints)).toBeUndefined();
+    expect(await files.text(C, hints)).toBeUndefined();
+    expect(await files.text(A, {})).toBeUndefined();
+  });
+
+  it("makes a file's name safe to write on the phone, keeping its ending", () => {
+    expect(safeName("Q3 notes.pdf")).toBe("Q3 notes.pdf");
+    expect(safeName("../../etc/passwd")).toBe("_.._etc_passwd");
+    expect(safeName("a\\b:c\n.txt")).toBe("a_b_c_.txt");
+    expect(safeName(".hidden")).toBe("hidden");
+    expect(safeName(`${"x".repeat(200)}.pdf`)).toBe(`${"x".repeat(116)}.pdf`);
+    expect(safeName("..")).toBe("file");
+    expect(safeName(undefined)).toBe("file");
+  });
+
+  it("says which files weren't saved, counting the ones past the first three", () => {
+    expect(notSaved([])).toBe("");
+    expect(notSaved(["demo.mp4"])).toBe("Not saved for reading offline: demo.mp4.");
+    expect(notSaved(["a.mp4", "b.zip", "c.zip", "d.zip", "e.zip"])).toBe("Not saved for reading offline: a.mp4, b.zip, c.zip and 2 more.");
   });
 
   it("names the files that can't show without the server: not kept, and no preview kept", async () => {
@@ -318,6 +369,9 @@ describe("kept thumbnails", () => {
     state.offline = false;
     await thumbs.keep(signed(A, 1));
     expect(disk.files.size).toBe(0);
+    // Found too big once, it isn't downloaded again when its row shows next.
+    await thumbs.keep(signed(A, 2));
+    expect(disk.downloads).toEqual([signed(A, 1)]);
   });
 
   it("makes room by dropping the thumbnails kept longest ago, never the artifacts' files", async () => {

@@ -47,6 +47,8 @@ describe("parseBridgeMessage", () => {
     expect(parseBridgeMessage(JSON.stringify({ type: "open", url: `cadenza-kept:${SHA}` }))).toEqual({ type: "openKept", sha256: SHA });
     expect(parseBridgeMessage(JSON.stringify({ type: "open", url: `cadenza-kept:${SHA}/../x` }))).toBeNull();
     expect(parseBridgeMessage(JSON.stringify({ type: "part", name: "chart" }))).toEqual({ type: "part", name: "chart" });
+    expect(parseBridgeMessage(JSON.stringify({ type: "read", id: 3, sha256: SHA }))).toEqual({ type: "read", id: 3, sha256: SHA });
+    expect(parseBridgeMessage(JSON.stringify({ type: "read", id: 3, sha256: "../library.json" }))).toBeNull();
     for (const name of ["../x", "Chart", "", 3, "a".repeat(40)])
       expect(parseBridgeMessage(JSON.stringify({ type: "part", name }))).toBeNull();
   });

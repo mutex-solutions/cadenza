@@ -19,7 +19,15 @@ jest.mock("expo-file-system", () => {
       mockFiles.set(`${this.uri}/`, "");
     }
     list() {
-      return [...mockFiles.keys()].filter((k) => k.startsWith(`${this.uri}/`) && k !== `${this.uri}/`).map((k) => new File(k));
+      const inside = [...mockFiles.keys()].filter((k) => k.startsWith(`${this.uri}/`) && k !== `${this.uri}/`);
+      const own = inside.filter(
+        (k) =>
+          !k
+            .slice(this.uri.length + 1)
+            .replace(/\/$/, "")
+            .includes("/"),
+      );
+      return own.map((k) => (k.endsWith("/") ? new Directory(k.slice(0, -1)) : new File(k)));
     }
     delete() {
       for (const k of [...mockFiles.keys()]) if (k.startsWith(`${this.uri}/`)) mockFiles.delete(k);
@@ -53,6 +61,10 @@ jest.mock("expo-file-system", () => {
     }
     delete() {
       mockFiles.delete(this.uri);
+    }
+    async copy(to: File) {
+      if (mockFiles.has(to.uri)) throw new Error("destination already exists");
+      mockFiles.set(to.uri, mockFiles.get(this.uri) ?? "");
     }
     rename(name: string) {
       const to = `${this.uri.slice(0, this.uri.lastIndexOf("/"))}/${name}`;
@@ -104,6 +116,21 @@ describe("a source's kept files on the phone", () => {
     const disk = sourceDisk("cz.test:8443");
     expect(await disk.download("https://files.test/a", "f-a")).toBe(11);
     expect(await disk.read("f-a")).toBe("image bytes");
+  });
+
+  it("copies a file under the name another app should see, one copy at a time, and lists no copy as a kept file", async () => {
+    const disk = sourceDisk("cz.test:8443");
+    expect(await disk.copyAs("f-a", "notes.pdf")).toBeUndefined();
+    await disk.write("f-a", "%PDF-a");
+    await disk.write("f-b", "%PDF-b");
+    expect(await disk.copyAs("f-a", "notes.pdf")).toBe(`${HOME}/open/notes.pdf`);
+    expect(await disk.copyAs("f-b", "notes.pdf")).toBe(`${HOME}/open/notes.pdf`);
+    expect(mockFiles.get(`${HOME}/open/notes.pdf`)).toBe("%PDF-b");
+    expect(await disk.copyAs("f-a", "plan.pdf")).toBe(`${HOME}/open/plan.pdf`);
+    expect([...mockFiles.keys()].filter((k) => k.startsWith(`${HOME}/open/`) && !k.endsWith("/"))).toEqual([`${HOME}/open/plan.pdf`]);
+    expect((await disk.list()).map((e) => e.name)).toEqual(["f-a", "f-b"]);
+    await disk.clear();
+    expect([...mockFiles.keys()].filter((k) => k.startsWith(HOME))).toEqual([]);
   });
 
   it("never shows a download cut short as the file", async () => {

@@ -54,6 +54,15 @@ describe("PostWebView", () => {
     expect(mockInject).toHaveBeenCalledWith(jsCall("part", "chart", "window.CadenzaViewerLazy={chart:{}}"));
     expect(mockInject).toHaveBeenCalledWith(jsCall("part", "diagram", null));
   });
+  it("hands the page the text of a kept file it asks to read, or nothing when it isn't kept", async () => {
+    const readKept = jest.fn(async (sha256: string) => (sha256 === SHA ? "a,b\n1,2" : undefined));
+    await render(<PostWebView {...setup()} readKept={readKept} />);
+    await frames();
+    await send({ type: "read", id: 4, sha256: SHA });
+    await send({ type: "read", id: 5, sha256: "f".repeat(64) });
+    expect(mockInject).toHaveBeenCalledWith(jsCall("resolved", 4, "a,b\n1,2"));
+    expect(mockInject).toHaveBeenCalledWith(jsCall("resolved", 5, null));
+  });
   it("opens a file the phone kept from the phone, not as a link", async () => {
     const openKept = jest.fn();
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);

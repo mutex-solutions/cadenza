@@ -1,6 +1,6 @@
 // Copies of the files in artifacts opened before (images, their previews, pages, text, PDFs and other downloads), so
 // they show without the server. The viewer gets a file it draws as a data: link, since its page can't read the phone's
-// files, and one it opens as a cadenza-kept: link, which the app opens from the phone.
+// files, and one it opens as a cadenza-kept: link, which the app opens, or reads for a preview, from the phone.
 import type { AttachmentView } from "@cadenza/app-transport/api";
 import type { Disk } from "./disk";
 
@@ -21,6 +21,27 @@ export const KEPT_SCHEME = "cadenza-kept:";
 const SHA = /^[0-9a-f]{64}$/;
 const TYPE = /^[\w.+-]+\/[\w.+-]+$/;
 const nameOf = (sha256: string) => `f-${sha256}`;
+
+/**
+ * A file's own name made safe as a file name on the phone: no folders, no hidden file, its ending kept.
+ * @internal Exported for its tests.
+ */
+export function safeName(name: string | undefined): string {
+  const chars = Array.from(name ?? "", (c) => (c < " " || c === "\u007f" || "/\\:".includes(c) ? "_" : c));
+  return (
+    chars
+      .slice(-120)
+      .join("")
+      .replace(/^[.\s]+/, "") || "file"
+  );
+}
+
+/** The sentence naming the files that weren't saved: the first few by name, the rest counted. Empty when all were. */
+export function notSaved(names: string[]): string {
+  if (!names.length) return "";
+  const more = names.length - 3;
+  return `Not saved for reading offline: ${names.slice(0, 3).join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
+}
 
 /** What is known about a file an artifact names. */
 interface FileHint {
@@ -106,9 +127,20 @@ export class KeptFiles {
     }
   }
 
-  /** Where a kept file is on the phone, to open it in another app. */
-  uri(sha256: string): Promise<string | undefined> {
-    return SHA.test(sha256) ? this.o.disk.uri(nameOf(sha256)).catch(() => undefined) : Promise.resolve(undefined);
+  /** A copy of a kept file under its own name, to open it outside the viewer: where it is on the phone and what it is. */
+  async copy(sha256: string, hints: FileHints): Promise<{ uri: string; name: string; type: string } | undefined> {
+    const hint = hints[sha256];
+    if (!hint || !SHA.test(sha256)) return undefined;
+    const name = safeName(hint.name);
+    const uri = await this.o.disk.copyAs(nameOf(sha256), name).catch(() => undefined);
+    return uri ? { uri, name, type: TYPE.test(hint.type) ? hint.type : "application/octet-stream" } : undefined;
+  }
+
+  /** A kept download's text, for the viewer's preview of notes or a table; undefined when it isn't kept or is too big to draw. */
+  async text(sha256: string, hints: FileHints): Promise<string | undefined> {
+    const hint = hints[sha256];
+    if (!hint || !SHA.test(sha256) || (hint.size ?? 0) > this.limits.file) return undefined;
+    return this.o.disk.read(nameOf(sha256)).catch(() => undefined);
   }
 
   /** The names of the files that can't show without the server: neither they nor their preview are kept. */
@@ -172,7 +204,7 @@ export class KeptFiles {
   private async local(sha256: string, hints: FileHints): Promise<string | undefined> {
     const hint = hints[sha256];
     if (!hint || !SHA.test(sha256)) return undefined;
-    if (keptAs(hint, this.limits) === "open") return (await this.uri(sha256)) ? `${KEPT_SCHEME}${sha256}` : undefined;
+    if (keptAs(hint, this.limits) === "open") return (await this.names()).has(nameOf(sha256)) ? `${KEPT_SCHEME}${sha256}` : undefined;
     const bytes = await this.o.disk.base64(nameOf(sha256)).catch(() => undefined);
     if (bytes) return `data:${TYPE.test(hint.type) ? hint.type : "application/octet-stream"};base64,${bytes}`;
     return hint.preview && hint.preview !== sha256 ? this.local(hint.preview, hints) : undefined;

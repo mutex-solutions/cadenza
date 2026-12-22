@@ -9,23 +9,34 @@ import { MONO, useTheme } from "../../theme";
 export type ThumbKeeper = Pick<KeptThumbs, "keep" | "get">;
 
 /**
- * A row's thumbnail (56×44): its first image, a file's type, or a few lines of "text". Decoration only. A picture is
- * kept on the phone when it shows, and the kept copy shows when the source's link fails.
+ * A row's thumbnail (56×44): its first image, a file's type, or a few lines of "text". Decoration only. A picture
+ * shows from the copy kept on the phone, so it is there at once and without the source; one not kept yet comes from
+ * the source and is kept.
  */
 export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
   const { colors } = useTheme();
   const t = rowThumb(props.item as RowItem);
   const url = t.kind === "image" ? t.url : "";
   const { thumbs } = props;
-  const [kept, setKept] = useState<string | undefined>();
+  // The picture to draw; undefined while the phone looks for its kept copy.
+  const [shown, setShown] = useState<string | undefined>(thumbs ? undefined : url);
   useEffect(() => {
-    setKept(undefined);
-    if (url) void thumbs?.keep(url);
+    if (!url || !thumbs) {
+      setShown(url);
+      return;
+    }
+    let live = true;
+    setShown(undefined);
+    const fromSource = () => {
+      if (!live) return;
+      setShown(url);
+      void thumbs.keep(url);
+    };
+    thumbs.get(url).then((kept) => (kept && live ? setShown(kept) : fromSource()), fromSource);
+    return () => {
+      live = false;
+    };
   }, [url, thumbs]);
-  const fallBack = () => {
-    if (!url || kept) return;
-    void thumbs?.get(url).then((uri) => uri && setKept(uri));
-  };
   const label = t.kind === "ext" ? t.label : "";
   const canvas = t.kind === "canvas";
   return (
@@ -35,13 +46,16 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
       importantForAccessibility="no-hide-descendants"
     >
       {t.kind === "image" ? (
-        <Image
-          testID="row-thumb-image"
-          source={{ uri: kept ?? t.url }}
-          onError={fallBack}
-          style={StyleSheet.absoluteFill}
-          resizeMode="cover"
-        />
+        shown ? (
+          <Image
+            testID="row-thumb-image"
+            source={{ uri: shown }}
+            // A kept copy that can't be drawn gives way to the source's.
+            onError={() => setShown(url)}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+          />
+        ) : null
       ) : t.kind === "bars" ? (
         <View style={styles.bars}>
           {[0.45, 0.8, 0.6, 1, 0.7].map((h, i) => (
