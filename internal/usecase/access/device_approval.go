@@ -369,7 +369,7 @@ func accountLabel(a *Account) string {
 }
 
 // addApproved stores a device approved by code from by, logs the sign-in on
-// the account's security log and tells the account's apps.
+// the account's security log as one by code and tells the account's apps.
 func (s *Service) addApproved(ctx context.Context, r Repo, b *eventlog.Batch, dev, by *accessdomain.Device, refresh string) error {
 	if err := r.CreateSigninDevice(ctx, dev); err != nil {
 		return err
@@ -381,7 +381,7 @@ func (s *Service) addApproved(ctx context.Context, r Repo, b *eventlog.Batch, de
 			return err
 		}
 	}
-	entry := &SecurityEntry{ID: kernel.NewID("sl"), Account: dev.Account, At: dev.CreatedAt, Kind: LogSignin, Method: dev.Method,
+	entry := &SecurityEntry{ID: kernel.NewID("sl"), Account: dev.Account, At: dev.CreatedAt, Kind: LogSignin, Method: MethodCode,
 		Device: dev.Name, Where: dev.Where, Detail: "approved by code on " + by.Name}
 	if err := r.AppendSecurity(ctx, entry); err != nil {
 		return err
