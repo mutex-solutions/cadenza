@@ -452,6 +452,56 @@ describe("sign-in page", () => {
     expect(screen.queryByLabelText("Email")).toBeNull();
   });
 
+  it("with SSO only, keeps the owner's own ways in behind Owner sign-in", async () => {
+    const { get } = stubPasskeys();
+    const onDone = vi.fn();
+    const { services, f } = makeServices({
+      // What the server answers with SSO only on: every other way is off for people who are not the owner.
+      "GET /api/v1/auth/methods": () => ({
+        body: { passkey: false, email_link: false, password: false, sso: { name: "Acme SSO" }, sso_only: true },
+      }),
+      "POST /api/v1/auth/email": () => ({ body: sent }),
+      "POST /api/v1/auth/email/code": () => ({ body: { token: "t", expires: 1 } }),
+      "POST /api/v1/auth/login": () => ({ body: { token: "t", expires: 1 } }),
+      "POST /api/v1/auth/recovery": () => ({ body: { token: "t", expires: 1 } }),
+      "POST /api/v1/auth/passkey/start": () => ({ body: { ceremony_id: "c1", options: {} } }),
+      "POST /api/v1/auth/passkey/finish": () => ({ body: { token: "t", expires: 1 } }),
+    });
+    renderWith(<SigninPage onDone={onDone} />, services);
+    await screen.findByRole("button", { name: "Continue with Acme SSO" });
+    expect(screen.queryByLabelText("Email")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Owner sign-in" }));
+    expect(screen.getByText("Only the owner of this server can sign in here. Everyone else uses Acme SSO.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue with a passkey" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(get).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with a password" }));
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByRole("button", { name: "Use a recovery code" }));
+    fireEvent.change(screen.getByLabelText("Recovery code"), { target: { value: "k3vq7-m2zxa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with the code" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(3));
+
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "owner@acme.dev" } });
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
+    fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(4));
+    expect(f.of("POST", "/api/v1/auth/email/code")[0]!.body).toEqual({ attempt: "att1", code: "123456" });
+  });
+
+  it("has no Owner sign-in where the other ways are offered to everyone", async () => {
+    const { services } = makeServices({ "GET /api/v1/auth/methods": () => ({ body: methods }) });
+    renderWith(<SigninPage onDone={() => {}} />, services);
+    await screen.findByRole("button", { name: "Continue with Acme SSO" });
+    expect(screen.queryByRole("button", { name: "Owner sign-in" })).toBeNull();
+  });
+
   it("keeps the app challenge across SSO so consent still appears", async () => {
     history.replaceState(null, "", "/signin?app_challenge=ch&app_redirect=cadenza%3A%2F%2Fsignin");
     const go = vi.fn();

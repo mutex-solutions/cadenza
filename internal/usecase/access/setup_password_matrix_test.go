@@ -101,3 +101,29 @@ func TestPasswordOwnerKeepsThePasswordUntilAPasskey(t *testing.T) {
 	_, _, err := e.sg.PasswordLogin(ctx, browser(), "correct horse battery")
 	wantKind(t, err, kernel.KindForbidden)
 }
+
+// With passwords on and passkeys off, the passkey step after the password is
+// refused, so the sign-in page offers no password to an owner with a passkey.
+func TestPasswordIsNotOfferedWithoutItsPasskeyStep(t *testing.T) {
+	e := newSigninEnv(t)
+	e.addPasskey(t)
+	offered := func(passkeys bool) bool {
+		t.Helper()
+		st, err := e.sg.Settings(ctx)
+		must(t, err)
+		st.Password, st.Passkey = true, passkeys
+		_, err = e.sg.SetSettings(ctx, e.owner, st)
+		must(t, err)
+		m, err := e.sg.Methods(ctx, browser())
+		must(t, err)
+		return m.Password
+	}
+	if !offered(true) {
+		t.Fatal("passwords and passkeys on: the page offers no password")
+	}
+	if offered(false) {
+		t.Fatal("passkeys off: the page offers a password that is always refused")
+	}
+	_, err := e.passkeyLogin(t, browser())
+	wantKind(t, err, kernel.KindForbidden)
+}

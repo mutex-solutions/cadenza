@@ -17,7 +17,8 @@ function read(key: string): string | null {
   }
 }
 
-function makePref<T extends string | boolean>(key: string, fallback: T, valid: (raw: string) => boolean): Pref<T> {
+/** One setting. Those used here load with the app; one only a lazy screen uses belongs beside that screen. */
+export function makePref<T extends string | boolean>(key: string, fallback: T, valid: (raw: string) => boolean): Pref<T> {
   const parse = (raw: string | null): T => {
     if (raw === null || !valid(raw)) return fallback;
     return (typeof fallback === "boolean" ? raw === "1" : raw) as T;
