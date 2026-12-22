@@ -8,7 +8,7 @@ const app = appJson as unknown as {
 
 describe("app.json", () => {
   it("carries the current release version for local builds (CI overrides it per tag)", () => {
-    expect(app.expo.version).toBe("0.3.0");
+    expect(app.expo.version).toBe("0.3.1");
   });
 
   it("does not lock the orientation, so tablets and foldables can rotate", () => {

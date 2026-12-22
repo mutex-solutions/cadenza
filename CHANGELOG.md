@@ -3,6 +3,45 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.1
+
+Fixes from walking every guide against v0.3.0 on a self-hosted server, the web app, Android and iPhone.
+Pre-release for early testers.
+
+### Added
+
+- **Read without a connection on the phone.** The library and the artifacts you opened are kept on the phone, with
+  their pictures, charts, PDFs and downloads, under a line that says what is shown from the phone.
+- **Change your account email** on the web and the phone, with resend and cancel.
+- Phone: Unpublish for your own uploads and canvases, remove a CLI under Clients, a name for a single uploaded file,
+  a pill when new artifacts arrive, and rows that show the file type, the size, the agent and who can read it.
+- Notifications show the artifact's title when private titles are off, and the app badge counts what needs you
+  across all your sources. The phone relay must run this version before a server sends titles.
+- Library groups by Client (your phones, browsers and CLIs); uploads and canvases record where they came from.
+
+### Fixed
+
+- Docker: two Compose folders no longer share one stack and one data volume; the server prints and shows the
+  address you can really open; first-time setup says when it needs the setup token; the team example is one file.
+- Tapping a notification opens its artifact, also when the app was closed; one question gives one notification.
+- An uploaded web page runs its own scripts in a sandboxed frame, and Esc only leaves full screen.
+- Exporting an agent's artifact keeps its template, text and pictures, and exports the version shown.
+- `cadenza share` tells the agent the answer through `cadenza wait` and asks once: a repeat gets the same request,
+  the link already made, or your refusal.
+- A public link can be removed after its source was disconnected or removed, and the delete dialog says when a
+  public copy exists. The owner of a page that was taken down is told, by notice and by email.
+- A revoked agent session stays revoked. An open library catches up after the server restarts.
+- Signing in to another source from a plain `http://` address says why it can't, instead of doing nothing.
+- Secrets files (`.env`, keys, `kubeconfig` and their variants) are refused by name on the phone, in the browser
+  and on the server before anything is stored, also inside a `.cadenza` file.
+- Quiet hours can be turned on from every time zone a browser reports: the server carries its own time zone data.
+- Web: the back arrow returns to the place you left, keys reach draft rows, Needs you counts every source, the
+  line under the title names the version shown, and the canvas Preview draws tables and headings as published.
+- Settings: People lists who you sent to, a source no longer lists itself, renaming a computer refuses a name in
+  use, an approved browser appears without a reload, and removing a CLI says its open requests close.
+- A CLI on a second computer can post a file another computer already uploaded; Don't allow stays refused; a file
+  named like a picture that is not one gets a clear message; `install-server.sh --cli` installs the CLI.
+
 ## v0.3.0
 
 Pre-release for early testers: a new Share, one Clients list, keyboard control, settings sync you choose, and
