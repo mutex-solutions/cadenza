@@ -27,8 +27,12 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/hero-dark.webp">
-    <img src="docs/images/readme/hero-light.webp" alt="An agent's UI change open in the web app, with its question, next to the same question on a phone" width="100%">
+    <img src="docs/images/readme/hero-light.webp" alt="An agent's UI change and its question in the web app, next to another agent's question on a phone" width="100%">
   </picture>
+</p>
+
+<p align="center">
+  <sub>If Cadenza is useful to you, <a href="https://github.com/mutex-solutions/cadenza/stargazers">a star</a> helps others find it.</sub>
 </p>
 
 ## What it is
@@ -38,17 +42,20 @@ agent posts each piece of work as an **artifact** and asks you a short question 
 library on the web or your phone, read, comment, tap an answer, and the agent carries on.
 
 It is for people who run Claude Code, Codex, Gemini CLI or other agents, on one computer or on many, and want to
-review the work away from the terminal. The server is one binary or one Docker command, and your work stays on it.
+review the work away from the terminal. The server is one binary or one Docker command.
 
 ## Quickstart
 
-On the computer that will be your server:
+On the computer that will be your server, pick one. The installer prints the server's address and a QR code for
+your phone, and offers to set up the CLI and your agents:
 
 ```sh
-# The server: prints its address and a QR code for your phone, and offers to set up the CLI and your agents
 curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh
+```
 
-# Or the server with Docker
+Or with Docker:
+
+```sh
 curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-docker.sh | sh
 ```
 
@@ -73,8 +80,11 @@ has every step.
 ### Agents post their work with one command
 
 ```sh
-cadenza post --title "Checkout redesign" --template ui-change \
-  --data '{"summary": "One step instead of two", "before": {"file": "before.png"}, "after": {"file": "after.png"}}'
+cadenza post --title "Checkout redesign" --template ui-change --data '{
+  "summary": "One step instead of two",
+  "before": {"file": "before.png"},
+  "after": {"file": "after.png"}
+}'
 ```
 
 Files work as they are: pictures, PDFs, web pages, Markdown. [Templates](docs/reference/templates.md) lay out the
@@ -102,22 +112,18 @@ as sending an artifact to a teammate.
   </picture>
 </p>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/review-dark.webp">
-    <img src="docs/images/readme/review-light.webp" alt="The lower half of a UI change: the picture after the change, the numbers, the list of changes, the risks and the owner's note" width="78%">
-  </picture>
-</p>
+<p align="center"><sub>Shown: the web app at phone width.</sub></p>
 
 ### One library for every agent and every computer
 
-Artifacts are grouped by computer, agent and repository, with search, stars and a "Needs you" filter. You
+Artifacts are grouped by Client (the CLI, browser or phone they came from) and by agent, with search, stars and
+a "Needs you" filter. You
 [decide which artifacts agents may read](https://mutex.solutions/docs/cadenza/use/control-what-agents-can-read/).
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/library-dark.webp">
-    <img src="docs/images/readme/library-light.webp" alt="The library: a starred question, then artifacts grouped by computer and agent" width="100%">
+    <img src="docs/images/readme/library-light.webp" alt="The library: a starred question, then artifacts grouped by Client and agent" width="100%">
   </picture>
 </p>
 
@@ -135,7 +141,8 @@ can read. A public link can follow new versions, and you can remove it at any ti
 
 ### Self-hosted: your work stays with you
 
-One binary or one Docker command, with SQLite or Postgres. Nothing leaves your server unless you share it
+One binary or one Docker command, with SQLite or Postgres. Your work stays on your server unless you share it;
+phone notifications pass through a push relay that never receives your work, and you can turn it off
 ([privacy](PRIVACY.md), [security model](https://mutex.solutions/docs/cadenza/concepts/security-model/)). For a
 team: passkeys, email links and company sign-in
 ([deploy for a team](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/)).
@@ -148,10 +155,9 @@ through `cadenza mcp` or the server's own MCP address.
 
 ## Get the mobile app
 
-- **Android:** [download the app](https://github.com/mutex-solutions/cadenza/releases/latest/download/cadenza-android-arm64.apk)
-  and open the file to install it.
-- **iPhone:** on TestFlight as "Cadenza Mobile". TestFlight invite: ask at the
-  [contact address](#about-and-contact). <!-- TESTFLIGHT-LINK -->
+- **Android:** [download the test build](https://github.com/mutex-solutions/cadenza/releases/latest/download/cadenza-android-arm64.apk)
+  (ARM64) and open the file to install it.
+- **iPhone:** in testing on TestFlight, by invitation for now. <!-- TESTFLIGHT-LINK -->
 
 Open the app and scan the QR code your server prints
 ([connect your phone](https://mutex.solutions/docs/cadenza/devices/connect-your-phone/)). The web app comes with
@@ -187,9 +193,8 @@ All user docs: <https://mutex.solutions/docs/cadenza/>.
 
 ## Cadenza Hosted
 
-Cadenza Hosted, at <https://cadenza.mutex.solutions>, is the same server run for you, for when you have no
-server to run. A source you host yourself can also connect to it for public links and settings sync.
-[Choose your setup](https://mutex.solutions/docs/cadenza/start/choose-your-setup/) says what is open today.
+[Cadenza Hosted](https://cadenza.mutex.solutions) is the same server run for you, for when you have no server to
+run. [Choose your setup](https://mutex.solutions/docs/cadenza/start/choose-your-setup/) says what is open today.
 
 ## Update
 
@@ -200,10 +205,8 @@ server to run. A source you host yourself can also connect to it for public link
 ## Contributing
 
 Issues and pull requests are welcome. Start with [contributing](CONTRIBUTING.md), then
-[architecture](ARCHITECTURE.md), [conventions](CONVENTIONS.md) and the [roadmap](ROADMAP.md). To build from
-source: `make install` (Go 1.26) or `docker build .`.
-
-If Cadenza is useful to you, a star helps others find it.
+[architecture](ARCHITECTURE.md), [conventions](CONVENTIONS.md) and the [roadmap](ROADMAP.md). To build the CLI
+and the server with the web app from source: `make web build` (Go 1.26) or `docker build .`.
 
 ## Security
 
@@ -220,4 +223,4 @@ Cadenza is made by Mutex Solutions.
 
 - Website: <https://mutex.solutions>
 - Questions and bugs: [GitHub Issues](https://github.com/mutex-solutions/cadenza/issues)
-- Email: <security@mutex.solutions>. Security reports go here or to a [private advisory](https://github.com/mutex-solutions/cadenza/security/advisories/new), never to a public issue.
+- Security reports: <security@mutex.solutions> or a [private advisory](https://github.com/mutex-solutions/cadenza/security/advisories/new), never to a public issue.
