@@ -93,7 +93,7 @@ export const WORDS = {
   open: { help: [lists("Open it"), sets("Open the section")] },
   star: { help: [lists("Star or unstar"), art("Star or unstar")], command: "Star or unstar" },
   menu: { help: [lists("The row's menu, then a letter"), art("Menu, then a letter")] },
-  filters: { help: lists("Filters, then ← →"), command: "Filters" },
+  filters: { help: lists("Filters, then ↑ ↓"), command: "Filters" },
   "sidebar-toggle": { help: lists("Show or hide the sidebar"), command: "Show or hide the sidebar" },
   "sidebar-focus": { help: lists("Go to the sidebar"), command: "Go to the sidebar" },
 
