@@ -25,7 +25,7 @@ import { useKeepFocus } from "./useKeepFocus.ts";
 import { useRememberOpened } from "./useRememberOpened.ts";
 import "./artifact.css";
 
-// The menu's letters that are also keys of the page; the rest (v, u) only work with the menu open.
+// The menu's letters that are also keys of the page; the rest (p, u) only work with the menu open.
 const MENU_KEY_IDS: Record<string, KeyId> = {
   c: "comment",
   e: "edit",
@@ -137,7 +137,7 @@ export default function ArtifactPage({ id }: { id: string }) {
 
   const t = view?.thread;
   const own = !!t && isOwnArtifact(t);
-  const accessText = access.access && ruleLabel(access.access, access.level, access.names);
+  const accessText = access.access && ruleLabel(access.access, access.level, access.names, own);
   const nothingToShare = holdsOnlyQuestions(view?.posts ?? []);
   const menu = artifactMenu(
     {
@@ -240,6 +240,8 @@ export default function ArtifactPage({ id }: { id: string }) {
   const agent = agentLabel(t.agent);
   const crumbs = artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined);
   const round = pickedRound ?? view.posts.length - 1;
+  // Counted back from the latest, so the line under the title names the version on screen.
+  const shownVersion = Math.max(1, t.posts - (view.posts.length - 1 - round));
   return (
     <div className="cz-art">
       <ArtifactHeader crumbs={crumbs} menu={menu} />
@@ -254,7 +256,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           {t.title}
         </h1>
         <div className="cz-tempo">
-          {artifactMeta({ ...t, template: listed?.template, files: listed?.files })}
+          {artifactMeta({ ...t, template: listed?.template, files: listed?.files }, undefined, shownVersion)}
           {own && t.kind === "canvas" && (
             <button type="button" className="cz-link" onClick={() => navigate(base + editPath(id))}>
               Edit

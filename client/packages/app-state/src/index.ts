@@ -75,7 +75,7 @@ export {
   shortSession,
   tabTitle,
 } from "./library/wording.ts";
-export { accessLabel, isOwn, rowNeed, rowThumb, type RowItem } from "./library/rowkind.ts";
+export { accessLabel, isOwn, rowNeed, rowThumb, rowVerdict, type RowItem } from "./library/rowkind.ts";
 export { LibraryStore } from "./library/store.ts";
 export type { LibraryState } from "./library/store.ts";
 export {
@@ -160,12 +160,20 @@ export {
   securityEntryText,
   signinButtons,
 } from "./signin/wording.ts";
-export { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersions } from "./sharing/destinations.ts";
+export { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersions, viaChoice } from "./sharing/destinations.ts";
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
 export { connectSources } from "./sharing/connectSources.ts";
 export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
-export { copyWhere, looksLikeWarning, personLabel, publishRequestLine, removeHostAsk, sharedLine } from "./sharing/wording.ts";
+export {
+  copyWhere,
+  looksLikeWarning,
+  personLabel,
+  publishAnswerLine,
+  publishRequestLine,
+  removeHostAsk,
+  sharedLine,
+} from "./sharing/wording.ts";
 export { shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
 export {
   SYNC_OFF,

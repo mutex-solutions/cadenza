@@ -978,6 +978,7 @@ export interface PeopleSettings {
   who_can_send: string;
   contacts: Person[];
   blocked: Person[];
+  sent_to: Person[];
 }
 
 export interface Person {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cadenzaFile } from "@cadenza/app-state";
 import type { FileRef, OpenFileOutput } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
@@ -12,6 +12,7 @@ export function OpenFileDialog({ onClose }: { onClose: () => void }) {
   const { client, upload } = useServices();
   const [file, setFile] = useState<FileRef | null>(null);
   const [preview, setPreview] = useState<OpenFileOutput | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const open = useAction(async (ref: FileRef, accept: boolean) => {
     const out = await client.call("artifact-file-open", { body: { file: ref, accept } });
     if (out.status === "opened" && out.artifact_id) {
@@ -49,18 +50,23 @@ export function OpenFileDialog({ onClose }: { onClose: () => void }) {
           </div>
         </>
       ) : (
-        <label className="cz-btn wide">
-          {busy ? "Opening…" : "Choose a file"}
+        <>
+          {/* A real button, so Tab reaches it and Enter or Space opens the picker; the hidden input never takes focus. */}
+          <button type="button" className="cz-btn wide" disabled={busy} onClick={() => picker.current?.click()} data-autofocus>
+            {busy ? "Opening…" : "Choose a file"}
+          </button>
           <input
+            ref={picker}
             type="file"
             accept=".cadenza"
             hidden
             disabled={busy}
             onChange={(e) => {
               if (e.target.files?.length) void choose.run(Array.from(e.target.files));
+              e.target.value = "";
             }}
           />
-        </label>
+        </>
       )}
       <ErrorText error={open.error ?? choose.error} />
     </Dialog>

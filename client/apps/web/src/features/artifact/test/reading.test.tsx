@@ -67,13 +67,16 @@ describe("reading an artifact", () => {
   it("steps through versions with h and l, and says which one shows", async () => {
     const v = threadView("t1");
     const p1 = v.posts[0]!;
-    openArtifact({ ...v, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] });
+    openArtifact({ ...v, thread: { ...v.thread, posts: 2 }, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] });
     const tabs = await screen.findByRole("tablist", { name: "Versions" });
     expect(within(tabs).getByRole("tab", { name: "Version 2 · Second" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("viewer with 0 attachment(s)")).toBeTruthy();
+    const line = () => document.querySelector(".cz-tempo")?.textContent ?? "";
+    expect(line()).toMatch(/^Version 2 · /);
     key("h");
     expect(within(tabs).getByRole("tab", { name: "Version 1 · Checkout redesign" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("Version 1 of 2")).toBeTruthy();
+    expect(line()).toMatch(/^Version 1 of 2 · /);
     key("h");
     expect(within(tabs).getByRole("tab", { name: "Version 1 · Checkout redesign" }).getAttribute("aria-selected")).toBe("true");
     key("l");
@@ -192,9 +195,10 @@ describe("reading an artifact", () => {
     expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
   });
 
-  it("always says who can read your own, the level included", async () => {
-    openArtifact(ownView("upload"), {}, { access: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } });
-    expect(await screen.findByRole("button", { name: "Readable by Same computer (your default)" })).toBeTruthy();
+  it("says of your own artifact that follows the level what its library row says", async () => {
+    openArtifact(ownView("canvas"), {}, { access: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } });
+    expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
+    expect(screen.queryByText(/your default/)).toBeNull();
   });
 
   it("shows a retryable error when access fails to load", async () => {

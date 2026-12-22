@@ -73,6 +73,12 @@ describe(".cadenza files", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Open a .cadenza file/ }));
     const dialog = await screen.findByRole("dialog", { name: "Open a .cadenza file" });
     const input = dialog.querySelector("input[type=file]") as HTMLInputElement;
+    // The keyboard reaches Choose a file: it is a button, focused when the window opens, and it opens the picker.
+    const chooseFile = within(dialog).getByRole("button", { name: "Choose a file" });
+    await waitFor(() => expect(document.activeElement).toBe(chooseFile));
+    const picked = vi.spyOn(input, "click").mockImplementation(() => {});
+    fireEvent.click(chooseFile);
+    expect(picked).toHaveBeenCalledTimes(1);
     fireEvent.change(input, { target: { files: [new File(["text"], "notes.txt")] } });
     expect(await within(dialog).findByText("Choose a .cadenza file.")).toBeTruthy();
     expect(f.of("POST", "/api/v1/uploads")).toHaveLength(0);

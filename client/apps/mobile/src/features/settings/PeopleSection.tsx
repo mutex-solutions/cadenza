@@ -75,6 +75,9 @@ export function PeopleSection(props: { title: string }) {
         {people.contacts.map((p) => (
           <Cell key={p.id} title={p.name || p.handle} sub={`Always accept · @${p.handle}`} chevron onPress={() => setOpen(p)} />
         ))}
+        {people.sent_to.map((p) => (
+          <Cell key={p.id} title={p.name || p.handle} sub={`You sent to · @${p.handle}`} chevron onPress={() => setOpen(p)} />
+        ))}
         {people.blocked.map((p) => (
           <Cell
             key={p.id}
@@ -89,7 +92,7 @@ export function PeopleSection(props: { title: string }) {
             }
           />
         ))}
-        {!people.contacts.length && !people.blocked.length ? (
+        {!people.contacts.length && !people.blocked.length && !people.sent_to.length ? (
           <Cell title="No one yet" sub="Choose “Always accept” on a share request." />
         ) : null}
       </CellGroup>

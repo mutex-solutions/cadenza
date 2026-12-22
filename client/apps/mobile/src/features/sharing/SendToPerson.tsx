@@ -1,7 +1,7 @@
 /** Share → Send to a person: by @handle or email, then the copies people have. Via shows only with a choice. */
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { personCopies, personCopy, recipientError, sendVia, type ShareSource } from "@cadenza/app-state";
+import { personCopies, personCopy, recipientError, sendVia, viaChoice, type ShareSource } from "@cadenza/app-state";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { useApp } from "../../context";
@@ -21,9 +21,10 @@ export function SendToPerson(props: { id: string; here: ShareSource; hosts: Shar
   const { toast } = useShell();
   const [issue, setIssue] = useState("");
   const [to, setTo] = useState("");
-  const [hostId, setHostId] = useState("");
+  const [chosen, setHostId] = useState("");
   const act = useAct(props.onDone);
   const via = sendVia(props.here, props.hosts);
+  const { hostId, pick } = viaChoice(via, chosen);
   const who = to.trim();
   async function send() {
     const problem = recipientError(who);
@@ -65,7 +66,7 @@ export function SendToPerson(props: { id: string; here: ShareSource; hosts: Shar
           />
         </View>
         <Text style={[styles.small, { color: colors.muted }]}>They get a read-only copy. Someone new gets a request first.</Text>
-        {via.length > 1 ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} testID="share-via" /> : null}
+        {pick ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} testID="share-via" /> : null}
         {issue || act.error ? (
           <Note tone="error" testID="share-error">
             {issue || act.error}

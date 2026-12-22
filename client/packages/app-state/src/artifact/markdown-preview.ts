@@ -19,6 +19,7 @@ export type MdBlock =
   | { kind: "file"; file: FileRef; alt: string }
   | { kind: "heading"; level: 1 | 2 | 3; spans: Span[] }
   | { kind: "list"; ordered: boolean; items: Span[][] }
+  | { kind: "table"; head: Span[][]; rows: Span[][][] }
   | { kind: "quote"; spans: Span[] }
   | { kind: "code"; text: string }
   | { kind: "paragraph"; spans: Span[] };
@@ -49,10 +50,28 @@ const LIST_ITEM = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const STARTS_BLOCK = /^(#{1,6}\s|```|>)/;
 
+const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** The cells of a table line: split at each | that has no backslash before it. */
+function tableCells(line: string): string[] {
+  const inner = line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/(?<!\\)\|$/, "");
+  return inner.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+}
+
+/** True when line i is a table's header: a line with a | over a rule of dashes with as many cells. */
+function startsTable(lines: string[], i: number): boolean {
+  const head = lines[i] ?? "";
+  const rule = lines[i + 1] ?? "";
+  return head.includes("|") && rule.includes("-") && TABLE_RULE.test(rule) && tableCells(head).length === tableCells(rule).length;
+}
+
 /** The lines from `from` on while `keep` holds. */
-function takeWhile(lines: string[], from: number, keep: (l: string) => boolean): string[] {
+function takeWhile(lines: string[], from: number, keep: (l: string, i: number) => boolean): string[] {
   const out: string[] = [];
-  for (let i = from; i < lines.length && keep(lines[i] ?? ""); i++) out.push(lines[i] ?? "");
+  for (let i = from; i < lines.length && keep(lines[i] ?? "", i); i++) out.push(lines[i] ?? "");
   return out;
 }
 
@@ -62,6 +81,13 @@ function readBlock(lines: string[], i: number): [MdBlock, number] {
   if (line.startsWith("```")) {
     const body = takeWhile(lines, i + 1, (l) => !l.startsWith("```"));
     return [{ kind: "code", text: body.join("\n") }, body.length + 2];
+  }
+  if (startsTable(lines, i)) {
+    const head = tableCells(line);
+    const body = takeWhile(lines, i + 2, (l) => l.trim() !== "" && l.includes("|"));
+    // A row has as many cells as the header: extra ones are dropped, missing ones are empty.
+    const row = (l: string) => head.map((_, k) => inlineSpans(tableCells(l)[k] ?? ""));
+    return [{ kind: "table", head: head.map(inlineSpans), rows: body.map(row) }, body.length + 2];
   }
   const h = HEADING.exec(line);
   if (h) return [{ kind: "heading", level: Math.min(3, h[1]?.length ?? 1) as 1 | 2 | 3, spans: inlineSpans(h[2] ?? "") }, 1];
@@ -76,7 +102,11 @@ function readBlock(lines: string[], i: number): [MdBlock, number] {
     const quote = takeWhile(lines, i, (l) => l.startsWith(">"));
     return [{ kind: "quote", spans: inlineSpans(quote.map((l) => l.replace(/^>\s?/, "")).join(" ")) }, quote.length];
   }
-  const para = takeWhile(lines, i, (l) => l.trim() !== "" && !STARTS_BLOCK.test(l) && !LIST_ITEM.test(l));
+  const para = takeWhile(
+    lines,
+    i,
+    (l, k) => l.trim() !== "" && !STARTS_BLOCK.test(l) && !LIST_ITEM.test(l) && !(k > i && startsTable(lines, k)),
+  );
   return [{ kind: "paragraph", spans: inlineSpans(para.map((l) => l.trim()).join(" ")) }, Math.max(1, para.length)];
 }
 

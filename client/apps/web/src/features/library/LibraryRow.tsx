@@ -7,6 +7,7 @@ import {
   rowLabel,
   rowNeed,
   rowThumb,
+  rowVerdict,
   rowIsNew,
   rowWhat,
   shortAgo,
@@ -85,6 +86,7 @@ function Thumb({ item }: { item: RowItem }) {
 export function LibraryRow({ item, agentInHeading, compact, current, tabbable, now }: LibraryRowProps) {
   const need = rowNeed(item);
   const access = accessLabel(item);
+  const verdict = rowVerdict(item);
   const what = rowWhat(item);
   const place = agentInHeading || isOwn(item) ? "" : item.machine;
   const sharedURL = item.author === "shared" ? item.shared_url : undefined;
@@ -108,6 +110,11 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
           <span className="flag">
             <Icon name={NEED_ICONS[need.icon]} size={14} />
             {need.text}
+          </span>
+        ) : verdict ? (
+          <span className="verdict">
+            <Icon name="check" size={14} />
+            {verdict}
           </span>
         ) : (
           access && (

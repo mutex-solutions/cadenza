@@ -152,8 +152,11 @@ func TestHostErrors(t *testing.T) {
 	h := newHost(t)
 	h.failing = http.StatusUnauthorized
 	err := New(nil, "test").Remove(context.Background(), sharing.Conn{URL: h.URL, Key: "k"}, "c_1")
-	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "bad key") {
+	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "it was disconnected there") {
 		t.Fatalf("refused key: %v", err)
+	}
+	if strings.Contains(err.Error(), "key") {
+		t.Fatalf("a refused key talks about keys: %v", err)
 	}
 	if _, refused := errors.AsType[*sharing.KeyRefused](err); !refused {
 		t.Fatalf("a refused key is not marked as one: %v", err)

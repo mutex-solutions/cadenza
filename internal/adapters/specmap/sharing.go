@@ -116,7 +116,7 @@ func ShareTitleToSpec(v sharing.ShareTitle) spec.ShareTitle {
 // PeopleSettingsToSpec converts the use case's PeopleSettings to the contract's.
 func PeopleSettingsToSpec(v sharing.PeopleSettings) spec.PeopleSettings {
 	return spec.PeopleSettings{Handle: v.Handle, Name: v.Name, Email: v.Email, WhoCanSend: v.WhoCanSend,
-		Contacts: mapSlice(v.Contacts, PersonToSpec), Blocked: mapSlice(v.Blocked, PersonToSpec)}
+		Contacts: mapSlice(v.Contacts, PersonToSpec), Blocked: mapSlice(v.Blocked, PersonToSpec), SentTo: mapSlice(v.SentTo, PersonToSpec)}
 }
 
 // PeopleInputFromSpec converts the contract's PeopleInput to the use case's.

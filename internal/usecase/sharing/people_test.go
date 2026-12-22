@@ -50,3 +50,39 @@ func TestLookAlikeIsFlagged(t *testing.T) {
 		t.Fatalf("look-alike %+v", got[0].From)
 	}
 }
+
+// Settings → People lists who you sent to by handle, so their page is one
+// press away before they send anything back; not someone already listed,
+// reached by email, or whose copy you removed.
+func TestPeopleListsWhoYouSentTo(t *testing.T) {
+	f := setup(t)
+	p, err := f.Sharing.People(ctx, f.ana)
+	must(t, err)
+	if p.SentTo == nil || len(p.SentTo) != 0 {
+		t.Fatalf("before any send %+v", p.SentTo)
+	}
+	toBao := f.send(t, "@bao")
+	f.sendOf(t, f.publish(t, ""), "chi")
+	p, err = f.Sharing.People(ctx, f.ana)
+	must(t, err)
+	got := map[string]bool{}
+	for _, x := range p.SentTo {
+		got[x.Handle] = true
+	}
+	if len(p.SentTo) != 2 || !got["bao"] || !got["chi"] {
+		t.Fatalf("sent to %+v, want bao and chi", p.SentTo)
+	}
+	must(t, f.Sharing.Always(ctx, f.ana, string(f.chi), true))
+	must(t, f.Sharing.RemoveCopy(ctx, f.ana, toBao.ID))
+	p, err = f.Sharing.People(ctx, f.ana)
+	must(t, err)
+	if len(p.SentTo) != 0 || len(p.Contacts) != 1 {
+		t.Fatalf("a contact and a removed copy still listed: %+v", p)
+	}
+	f.sendOf(t, f.publish(t, ""), "bao@example.com")
+	p, err = f.Sharing.People(ctx, f.ana)
+	must(t, err)
+	if len(p.SentTo) != 0 {
+		t.Fatalf("a send by email shows the handle behind it: %+v", p.SentTo)
+	}
+}

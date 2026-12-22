@@ -60,6 +60,14 @@ describe("CanvasScreen", () => {
     expect(screen.getByRole("header", { name: "boldword" })).toBeTruthy();
   });
 
+  it("previews a Markdown table as rows of cells, not as a line of bars", async () => {
+    await renderInApp(<CanvasScreen />, setup());
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "| a | b |\n|---|---|\n| 1 | 2 |");
+    await fireEvent.press(screen.getByRole("tab", { name: "Preview" }));
+    for (const cell of ["a", "b", "1", "2"]) expect(screen.getByText(cell)).toBeTruthy();
+    expect(screen.queryByText(/\|/)).toBeNull();
+  });
+
   it("Cancel saves what was typed and goes back; Discard draft throws it away", async () => {
     const s = setup();
     await renderInApp(<CanvasScreen />, s);

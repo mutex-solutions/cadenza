@@ -232,6 +232,17 @@ describe("SourceRegistry", () => {
     expect(r.getState().sources.map((v) => [v.source.id, v.status])).toEqual([["a.example", "signed-out"]]);
   });
 
+  it("refuses Cadenza Hosted as a source when this server has it turned off", async () => {
+    const { r } = registry();
+    r.setEnabled(true, "team", true);
+    const off = "This server has Cadenza Hosted turned off.";
+    expect(await r.check("cadenza.mutex.solutions")).toEqual({ error: off });
+    expect(r.add("https://cadenza.mutex.solutions")).toEqual({ ok: false, error: off });
+    expect(r.add(A).ok).toBe(true);
+    r.setEnabled(true, "team", false);
+    expect(r.add("https://cadenza.mutex.solutions").ok).toBe(true);
+  });
+
   it("asks an address whether it is a Cadenza server before adding it, so a typo never leaves the tab", async () => {
     const { r } = registry(servers({ down: new Set(["https://hello"]) }));
     r.setEnabled(true);

@@ -252,6 +252,10 @@ describe("the ? list", () => {
     for (const g of rows) expect(g.rows.length).toBeGreaterThan(0);
   });
 
+  it("names the keys that move in the Filter menu, which is a column", () => {
+    expect(group("Library and lists")).toContainEqual({ keys: ["f"], label: "Filters, then ↑ ↓" });
+  });
+
   it("shares a row between actions that go together, first keys first", () => {
     expect(group("Library and lists")[0]).toEqual({ keys: ["j", "k", "↓", "↑"], label: "Move in the list" });
     expect(group("Library and lists").filter((r) => r.label === "First or last")).toEqual([

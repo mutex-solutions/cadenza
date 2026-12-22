@@ -164,7 +164,7 @@ func (e *exporter) finish() error {
 func indexPage(titles []string) string {
 	var b strings.Builder
 	b.WriteString("<!doctype html><meta charset=\"utf-8\"><title>Cadenza export</title>\n<h1>Cadenza export</h1>\n")
-	b.WriteString("<p>Open this file in Cadenza (Settings → Data → Import) to bring everything back. The artifacts:</p>\n<ul>\n")
+	b.WriteString("<p>Open this file in Cadenza (Settings → Account → Export and import → Import an export) to bring everything back. The artifacts:</p>\n<ul>\n")
 	for _, t := range titles {
 		b.WriteString("<li>" + html.EscapeString(t) + "</li>\n")
 	}

@@ -7,7 +7,7 @@ import { useServices } from "../../app/services.tsx";
 /** How often Settings asks for new devices waiting to connect. */
 const PENDING_POLL_MS = 2000;
 
-export function usePendingDevices(onDone: (message: string) => void) {
+export function usePendingDevices(onDone: (message: string, approvedId?: string) => void) {
   const { client } = useServices();
   const [pending, setPending] = useState<PendingDevice[]>([]);
   useEffect(() => {
@@ -29,7 +29,7 @@ export function usePendingDevices(onDone: (message: string) => void) {
   const approve = useAction(async (code: string) => {
     const d = await client.call("trusted-device-approve", { body: { code } });
     settle(code);
-    onDone(`${d.name} is approved`);
+    onDone(`${d.name} is approved`, d.id);
   });
   const deny = useAction(async (code: string, name: string) => {
     await client.call("trusted-device-deny", { body: { code } });

@@ -283,6 +283,16 @@ describe("library rows (U-31 to U-34)", () => {
     expect(container.querySelector(".thumb img")).toBeNull();
     expect(container.querySelector(".thumb.ext b")?.textContent).toBe("PNG");
   });
+
+  it("says a row is approved once you approved it", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([libItem("t1", { title: "Plan", template: "plan", status: "approved" })]),
+    });
+    const { container } = renderWith(<LibraryPage />, services);
+    expect(await screen.findByRole("link", { name: /^Plan, Plan, Approved/ })).toBeTruthy();
+    expect(container.querySelector(".verdict")?.textContent).toBe("Approved");
+  });
 });
 
 describe("empty states (U-39)", () => {

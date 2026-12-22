@@ -46,13 +46,18 @@ export function agoText(ms: number, now: number = Date.now()): string {
   return t === "now" ? "just now" : /^\d{4}-/.test(t) ? t : `${t} ago`;
 }
 
-/** The small line under the title: "Canvas · version 3 · edited 5 min ago", "Version 2 · 4 min ago". */
+/**
+ * The small line under the title: "Canvas · version 3 · edited 5 min ago", "Version 2 · 4 min ago". `shown` is the
+ * version on screen when it is not the latest: "version 1 of 3".
+ */
 export function artifactMeta(
   t: Kinded & Pick<ThreadSummary, "updated_at" | "posts"> & { template?: string; files?: { count: number; ext: string; size: number } },
   now: number = Date.now(),
+  shown: number = t.posts,
 ): string {
   const when = agoText(t.updated_at, now);
-  if (t.kind === "canvas") return `Canvas · version ${t.posts} · edited ${when}`;
+  const older = shown < t.posts;
+  if (t.kind === "canvas") return `Canvas · version ${older ? `${shown} of ${t.posts}` : t.posts} · edited ${when}`;
   if (t.kind === "upload") {
     const f = t.files;
     if (!f) return `Upload · ${when}`;
@@ -60,6 +65,7 @@ export function artifactMeta(
     return `${what} · ${fileSize(f.size)} · uploaded ${when}`;
   }
   const kind = t.template ? templateLabel(t.template) : "";
-  const version = t.posts > 1 ? (kind ? `version ${t.posts} of ${t.posts}` : `Version ${t.posts}`) : "";
+  const version =
+    t.posts > 1 ? (kind ? `version ${shown} of ${t.posts}` : older ? `Version ${shown} of ${t.posts}` : `Version ${t.posts}`) : "";
   return [kind, version, when].filter(Boolean).join(" · ");
 }

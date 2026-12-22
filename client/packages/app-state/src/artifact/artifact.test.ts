@@ -103,6 +103,12 @@ describe("access words", () => {
     expect(ruleLabel({ rule: "machine", machine_id: "m_x" }, 2, names)).toBe("Agents on m_x");
     expect(ruleLabel({ rule: "agents" }, 2, names)).toBe("All my agents");
   });
+  it("says of your own upload or canvas what its library row says", () => {
+    expect(ruleLabel({ rule: "follow" }, 2, names, true)).toBe("Only you");
+    expect(ruleLabel({ rule: "follow" }, 3, names, true)).toBe("Only you");
+    expect(ruleLabel({ rule: "follow" }, 4, names, true)).toBe("All my agents");
+    expect(ruleLabel({ rule: "machine", machine_id: "m_1" }, 2, names, true)).toBe("Agents on vm0");
+  });
 
   it("names grants", () => {
     expect(grantLabel({ scope: "machine", subject_id: "m_1" }, names)).toBe("Agents on vm0");
@@ -184,6 +190,12 @@ describe("heading", () => {
     expect(artifactMeta(t, 3 * 3600_000)).toBe("Version 3 · 3 h ago");
     expect(artifactMeta({ ...t, posts: 1 }, 30 * 86400_000)).toBe("1970-01-01");
     expect(artifactMeta({ ...t, template: "ui-change" }, 3 * 3600_000)).toBe("Before & after · version 3 of 3 · 3 h ago");
+  });
+  it("follows the version shown in the meta line", () => {
+    expect(artifactMeta({ ...t, template: "ui-change" }, 3 * 3600_000, 1)).toBe("Before & after · version 1 of 3 · 3 h ago");
+    expect(artifactMeta(t, 3 * 3600_000, 2)).toBe("Version 2 of 3 · 3 h ago");
+    expect(artifactMeta(t, 3 * 3600_000, 3)).toBe("Version 3 · 3 h ago");
+    expect(artifactMeta({ ...t, kind: "canvas" }, 5 * 60_000, 1)).toBe("Canvas · version 1 of 3 · edited 5 min ago");
   });
 });
 

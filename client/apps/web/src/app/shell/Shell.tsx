@@ -5,7 +5,9 @@ import { ToastView } from "@cadenza/ui-web";
 import { UploadHost } from "../../features/artifact/upload/UploadHost.tsx";
 import { Sidebar } from "../../features/library/Sidebar.tsx";
 import { LazyAddSourceDialog as AddSourceDialog } from "../../features/sources/lazy.tsx";
+import { needsEverywhere } from "../../features/library/allCounts.ts";
 import { useLibrary, useSections } from "../../features/library/useLibrary.ts";
+import { useSources } from "../../features/sources/useSources.ts";
 import { useCommandBar, useKeysHelp } from "../help.ts";
 import { sidebarPref } from "../prefs.ts";
 import { matchRoute, redirectFor } from "../registry.ts";
@@ -87,7 +89,7 @@ export function Shell() {
     if (redirect) navigate(redirect + location.search, { replace: true });
   }, [redirect]);
 
-  const need = state.counts?.needs_you ?? 0;
+  const need = needsEverywhere(state.counts?.needs_you ?? 0, useSources());
   const currentTitle =
     currentId && !onSource ? (state.items.find((it) => it.id === currentId)?.title ?? threads[currentId]?.thread.title) : undefined;
   const pageTitle = match

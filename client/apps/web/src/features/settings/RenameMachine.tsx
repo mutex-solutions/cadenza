@@ -8,6 +8,7 @@ export function RenameMachine({ machine: m, store, say }: { machine: Machine; st
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(m.name);
   const rename = useAction(async () => {
+    if (!name.trim()) throw new Error("Type a name first.");
     await store.renameMachine(m.id, name);
     setEditing(false);
     say(`Renamed to ${name.trim()}`);
@@ -40,7 +41,7 @@ export function RenameMachine({ machine: m, store, say }: { machine: Machine; st
         // eslint-disable-next-line jsx-a11y/no-autofocus -- the person just asked to rename this machine
         autoFocus
       />
-      <button className="btn pri sm" type="submit" disabled={rename.busy || !name.trim()}>
+      <button className="btn pri sm" type="submit" disabled={rename.busy}>
         Save
       </button>
       <button className="btn sm" type="button" onClick={() => setEditing(false)}>

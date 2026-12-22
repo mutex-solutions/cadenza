@@ -4,11 +4,12 @@ import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 import { useKeys } from "../../app/keys.tsx";
 import { useServices } from "../../app/services.tsx";
+import { useAllCounts } from "./allCounts.ts";
 import { FilterMenu } from "./FilterMenu.tsx";
 import { useRecent } from "./useRecent.ts";
 
 /**
- * The filter line: Needs you · ★ · Recent · Filter ▾. Chips count over the whole library;
+ * The filter line: Needs you · ★ · Recent · Filter ▾. Chips count over the whole library, every source shown;
  * a chip with nothing behind it stays hidden unless it is on. Recent shows Recently viewed in place of
  * the library; any other chip goes back to the library.
  */
@@ -17,8 +18,9 @@ export function FilterLine({ state, compact }: { state: LibraryState; compact: b
   const opened = useRecent();
   const [open, setOpen] = useState(false);
   const f = state.filters;
-  const need = state.counts?.needs_you ?? 0;
-  const starred = state.counts?.starred ?? 0;
+  const counts = useAllCounts(state);
+  const need = counts?.needs_you ?? 0;
+  const starred = counts?.starred ?? 0;
   useKeys({ filters: () => setOpen(true) });
 
   return (

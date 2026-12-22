@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { libraryItem } from "@cadenza/app-transport/test/fakes";
-import { accessLabel, rowKind, rowNeed, rowThumb, templateLabel, type RowItem } from "./rowkind.ts";
+import { accessLabel, rowKind, rowNeed, rowThumb, rowVerdict, templateLabel, type RowItem } from "./rowkind.ts";
 
 const item = (over: Partial<RowItem> = {}): RowItem => ({ ...libraryItem("a"), ...over });
 
@@ -70,5 +70,12 @@ describe("what waits for you", () => {
     expect(rowNeed(item({ wants_publish: "claude-code" }))).toEqual({ text: "Claude Code wants to publish", icon: "globe" });
     expect(rowNeed(item({ author: "shared", needs_you: true }))?.text).toBe("Wants to share with you");
     expect(rowNeed(item())).toBeNull();
+  });
+
+  it("says approved once you approved it and nothing waits", () => {
+    expect(rowVerdict(item({ status: "approved" }))).toBe("Approved");
+    expect(rowVerdict(item({ status: "approved", open_questions: 1 }))).toBe("");
+    expect(rowVerdict(item({ status: "changes_requested" }))).toBe("");
+    expect(rowVerdict(item())).toBe("");
   });
 });
