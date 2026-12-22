@@ -32,6 +32,7 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `access-request-wait` | `GET /api/v1/access-requests/{id}/wait` | own-session | Wait for the owner to answer your access request. The server holds the call up to 30 s. |  | `OpenRequestOutput` |
 | `hosts` | `GET /api/v1/hosts` | sources | List the share hosts: name, address, and whether agents may publish there. |  | `AgentHostList` |
 | `share` | `POST /api/v1/artifacts/{id}/share` | artifact | Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. | `AgentShareInput` | `AgentShareOutput` |
+| `share-wait` | `GET /api/v1/publish-requests/{id}/wait` | own-session | Wait for the owner to answer your publish or send request. The server holds the call up to 30 s. |  | `AgentShareOutput` |
 
 ## Agent or owner calls
 

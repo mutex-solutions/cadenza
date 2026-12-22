@@ -649,6 +649,54 @@ func (q *Queries) IsContact(ctx context.Context, arg IsContactParams) (int64, er
 	return count, err
 }
 
+const listArtifactPublishRequests = `-- name: ListArtifactPublishRequests :many
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at FROM publish_requests WHERE owner_id = ?1 AND artifact_id = ?2
+ORDER BY created_at DESC, id DESC
+`
+
+type ListArtifactPublishRequestsParams struct {
+	OwnerID    string
+	ArtifactID string
+}
+
+// Every request about one artifact, newest first, answered ones too.
+func (q *Queries) ListArtifactPublishRequests(ctx context.Context, arg ListArtifactPublishRequestsParams) ([]PublishRequest, error) {
+	rows, err := q.db.QueryContext(ctx, listArtifactPublishRequests, arg.OwnerID, arg.ArtifactID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PublishRequest{}
+	for rows.Next() {
+		var i PublishRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.SessionID,
+			&i.MachineID,
+			&i.Agent,
+			&i.ArtifactID,
+			&i.Dest,
+			&i.HostID,
+			&i.ToPerson,
+			&i.Sync,
+			&i.Status,
+			&i.CreatedAt,
+			&i.DecidedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAutoSync = `-- name: ListAutoSync :many
 SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc.remote_id, sc.copy_id, sc.link,
   sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at

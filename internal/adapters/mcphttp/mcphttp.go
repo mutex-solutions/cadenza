@@ -115,6 +115,17 @@ func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, er
 	deadline := time.Now().Add(d)
 	sub := b.subscribe()
 	defer sub.close()
+	if strings.HasPrefix(id, spec.PublishRequestPrefix) {
+		for {
+			out, err := b.d.Sharing.PublishRequestState(ctx, b.actor(), id)
+			if err != nil || out.Status != spec.ShareWaiting || !time.Now().Before(deadline) {
+				return specmap.AgentShareOutputToSpec(out), err
+			}
+			if !sub.nap(ctx, deadline, spec.EventPublishDecided, id) {
+				return specmap.AgentShareOutputToSpec(out), nil
+			}
+		}
+	}
 	for {
 		out, _, err := b.d.Library.QuestionState(ctx, b.actor(), id)
 		if err == nil && out.Answer != nil {

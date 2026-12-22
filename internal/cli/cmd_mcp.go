@@ -107,6 +107,9 @@ func (b *localBackend) Wait(ctx context.Context, id string, d time.Duration) (an
 	if err != nil {
 		return nil, err
 	}
+	if strings.HasPrefix(id, spec.PublishRequestPrefix) {
+		return c.waitShare(ctx, id, d, false)
+	}
 	return c.waitAnswer(ctx, id, d, false)
 }
 

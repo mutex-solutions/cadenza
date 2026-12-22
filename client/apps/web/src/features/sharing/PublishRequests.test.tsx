@@ -8,6 +8,7 @@ describe("PublishRequests", () => {
     const req = {
       id: "r1",
       artifact_id: "t_1",
+      title: "Plan",
       session_id: "s",
       machine_id: "m",
       agent: "Codex",
@@ -21,7 +22,7 @@ describe("PublishRequests", () => {
       "POST /api/v1/publish-requests/r1/decide": () => ({ body: { status: "published" } }),
     });
     renderWith(<PublishRequests />, services);
-    expect(await screen.findByText("Codex asks to publish it to Mutex")).toBeTruthy();
+    expect(await screen.findByText("Codex asks to publish “Plan” to Mutex")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/publish-requests/r1/decide")[0]?.body).toEqual({ decision: "allow" }));
   });

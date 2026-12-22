@@ -226,3 +226,15 @@ func (r *repo) ListOpenPublishRequests(ctx context.Context, owner kernel.OwnerID
 	}
 	return out, nil
 }
+
+func (r *repo) ListArtifactPublishRequests(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.PublishRequest, error) {
+	rows, err := r.q.ListArtifactPublishRequests(ctx, db.ListArtifactPublishRequestsParams{OwnerID: string(owner), ArtifactID: artifactID})
+	if err != nil {
+		return nil, wrap(err, "list publish requests")
+	}
+	out := make([]sharingdomain.PublishRequest, 0, len(rows))
+	for _, x := range rows {
+		out = append(out, toPublishRequest(x))
+	}
+	return out, nil
+}

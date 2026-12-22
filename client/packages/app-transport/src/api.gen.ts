@@ -1027,6 +1027,7 @@ export interface PublishOutput {
 export interface PublishRequest {
   id: string;
   artifact_id: string;
+  title?: string;
   session_id: string;
   machine_id: string;
   agent: string;
@@ -1781,6 +1782,7 @@ export const endpoints = {
   "admin-status": { method: "GET", path: "/api/v1/admin/status", auth: "owner", summary: "The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas." },
   "hosts": { method: "GET", path: "/api/v1/hosts", auth: "session", summary: "List the share hosts: name, address, and whether agents may publish there." },
   "share": { method: "POST", path: "/api/v1/artifacts/{id}/share", auth: "session", summary: "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK." },
+  "share-wait": { method: "GET", path: "/api/v1/publish-requests/{id}/wait", auth: "session", summary: "Wait for the owner to answer your publish or send request. The server holds the call up to 30 s." },
   "connection-start": { method: "POST", path: "/api/v1/connections", auth: "owner", summary: "Connect this server to a Public source (Cadenza Hosted or another) by code: it returns the code to confirm there." },
   "connection-status": { method: "GET", path: "/api/v1/connections/{id}", auth: "owner", summary: "Whether the source confirmed a connection this server started; connected adds it as a share host." },
   "connection-request": { method: "POST", path: "/api/v1/connections/requests", auth: "none", summary: "Another server asks to publish copies to an account here; returns the code its owner confirms. Public mode only." },
@@ -1975,6 +1977,7 @@ export interface EndpointTypes {
   "admin-status": { input: void; output: ServerStatus };
   "hosts": { input: void; output: AgentHostList };
   "share": { input: AgentShareInput; output: AgentShareOutput };
+  "share-wait": { input: void; output: AgentShareOutput };
   "connection-start": { input: ConnectionStartInput; output: ConnectionStart };
   "connection-status": { input: void; output: ConnectionStart };
   "connection-request": { input: ConnectionRequestInput; output: ConnectionRequest };

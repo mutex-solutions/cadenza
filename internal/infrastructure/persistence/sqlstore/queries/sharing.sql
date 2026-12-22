@@ -220,6 +220,11 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'publishi
 UPDATE publish_requests SET status = 'open', decided_at = 0
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'publishing';
 
+-- name: ListArtifactPublishRequests :many
+-- Every request about one artifact, newest first, answered ones too.
+SELECT * FROM publish_requests WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id)
+ORDER BY created_at DESC, id DESC;
+
 -- name: ListOpenPublishRequests :many
 -- Requests waiting for the owner: open, or claimed by an allow whose copy may
 -- still be carried out after a crash.

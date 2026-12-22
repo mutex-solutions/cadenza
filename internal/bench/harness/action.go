@@ -67,6 +67,7 @@ var Unmeasured = map[string]string{
 	"share-host-here":           "connecting servers by code: once per connection, never on a hot path",
 	"hosts":                     "sharing (v0.2.2): measured once its load model exists",
 	"share":                     "sharing (v0.2.2): measured once its load model exists",
+	"share-wait":                "sharing (v0.2.2): measured once its load model exists",
 	"share-hosts":               "sharing (v0.2.2): measured once its load model exists",
 	"share-host-add":            "sharing (v0.2.2): measured once its load model exists",
 	"share-host-set":            "sharing (v0.2.2): measured once its load model exists",

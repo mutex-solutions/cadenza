@@ -2,6 +2,9 @@ package cli
 
 import (
 	"context"
+	"net/url"
+	"strconv"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
@@ -48,6 +51,51 @@ func cmdShare(ctx context.Context, a *App, args []string) error {
 		return a.exit(out, spec.ExitWaiting)
 	}
 	return a.print(out)
+}
+
+// waitShared is `cadenza wait pr_…`: 0 allowed (a public link is printed),
+// 2 still waiting at the timeout, 3 the owner said no.
+func (a *App) waitShared(ctx context.Context, c *client, id string, limit time.Duration, forever bool) error {
+	out, err := c.waitShare(ctx, id, limit, forever)
+	if err != nil {
+		return err
+	}
+	switch out.Status {
+	case spec.ShareWaiting:
+		return a.exit(out, spec.ExitStillOpen)
+	case spec.ShareDenied:
+		return a.exit(out, spec.ExitDismissed)
+	}
+	return a.print(out)
+}
+
+// waitShare waits until the owner answers publish request id, or limit
+// passes unless forever, one held call at a time, retrying transient poll
+// failures with the same backoff and cap as wait.
+func (c *client) waitShare(ctx context.Context, id string, limit time.Duration, forever bool) (spec.AgentShareOutput, error) {
+	deadline := time.Now().Add(limit)
+	retry := pollRetry{delay: waitRetryInitial}
+	for {
+		hold := serverWait
+		if !forever {
+			hold = min(hold, max(time.Until(deadline), 0))
+		}
+		q := url.Values{"timeout": {strconv.Itoa(int(hold.Round(time.Second) / time.Second))}}
+		var out spec.AgentShareOutput
+		if err := c.call(ctx, "share-wait", map[string]string{"id": id}, q, nil, &out); err != nil {
+			if !kernel.Is(err, kernel.KindUnavailable) {
+				return out, err
+			}
+			if rerr := retry.fail(ctx, c.a, "wait poll", err, deadline, !forever); rerr != nil {
+				return out, rerr
+			}
+			continue
+		}
+		retry.ok()
+		if out.Status != spec.ShareWaiting || (!forever && !time.Now().Before(deadline)) {
+			return out, nil
+		}
+	}
 }
 
 // cliSharer reaches the sharing calls over HTTP as the CLI's session.
