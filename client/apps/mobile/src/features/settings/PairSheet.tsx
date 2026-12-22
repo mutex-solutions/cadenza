@@ -51,7 +51,25 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
   }
 
   return (
-    <Sheet visible={props.visible} title="Pair a CLI" onClose={props.onClose} testID="pair-sheet">
+    <Sheet
+      visible={props.visible}
+      title="Pair a CLI"
+      onClose={props.onClose}
+      testID="pair-sheet"
+      footer={
+        <>
+          {error ? <Note tone="error">{error}</Note> : null}
+          <Button
+            title="Approve"
+            kind="primary"
+            disabled={!codeComplete(code)}
+            busy={busy}
+            onPress={() => void approve()}
+            testID="pair-approve"
+          />
+        </>
+      }
+    >
       <Text style={[styles.hint, { color: colors.text2 }]}>On the computer where your agents work, install the CLI if needed:</Text>
       <View style={styles.line}>
         <Text style={[styles.mono, styles.cmd, { color: colors.text }]} selectable>
@@ -77,15 +95,6 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
         testID="pair-code"
       />
       <Field label="Name (optional)" value={name} onChangeText={setName} autoCapitalize="none" autoCorrect={false} placeholder="vm0" />
-      {error ? <Note tone="error">{error}</Note> : null}
-      <Button
-        title="Approve"
-        kind="primary"
-        disabled={!codeComplete(code)}
-        busy={busy}
-        onPress={() => void approve()}
-        testID="pair-approve"
-      />
     </Sheet>
   );
 }
