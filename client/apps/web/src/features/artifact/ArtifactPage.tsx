@@ -137,7 +137,7 @@ export default function ArtifactPage({ id }: { id: string }) {
 
   const t = view?.thread;
   const own = !!t && isOwnArtifact(t);
-  const accessText = access.access && ruleLabel(access.access, access.level, access.names);
+  const accessText = access.access && ruleLabel(access.access, access.level, access.names, own);
   const nothingToShare = holdsOnlyQuestions(view?.posts ?? []);
   const menu = artifactMenu(
     {

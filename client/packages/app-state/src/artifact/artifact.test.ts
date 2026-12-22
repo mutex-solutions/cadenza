@@ -103,6 +103,12 @@ describe("access words", () => {
     expect(ruleLabel({ rule: "machine", machine_id: "m_x" }, 2, names)).toBe("Agents on m_x");
     expect(ruleLabel({ rule: "agents" }, 2, names)).toBe("All my agents");
   });
+  it("says of your own upload or canvas what its library row says", () => {
+    expect(ruleLabel({ rule: "follow" }, 2, names, true)).toBe("Only you");
+    expect(ruleLabel({ rule: "follow" }, 3, names, true)).toBe("Only you");
+    expect(ruleLabel({ rule: "follow" }, 4, names, true)).toBe("All my agents");
+    expect(ruleLabel({ rule: "machine", machine_id: "m_1" }, 2, names, true)).toBe("Agents on vm0");
+  });
 
   it("names grants", () => {
     expect(grantLabel({ scope: "machine", subject_id: "m_1" }, names)).toBe("Agents on vm0");
