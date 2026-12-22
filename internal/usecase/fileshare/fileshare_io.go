@@ -7,10 +7,11 @@ import (
 // ExportFileNote is said on every export.
 const ExportFileNote = "Whoever receives it can open it in Cadenza, and can pass it on like any file."
 
-// ExportFileInput names the sender the file shows. Empty keeps the name
-// used last time.
+// ExportFileInput names the sender the file shows; empty keeps the name
+// used last time. Version picks the version to save; 0 is the latest.
 type ExportFileInput struct {
 	SenderName string `json:"sender_name,omitempty"`
+	Version    int    `json:"version,omitempty"`
 }
 
 // ExportFileOutput is the stored .cadenza file and a link to download it.
@@ -18,6 +19,7 @@ type ExportFileOutput struct {
 	File       media.FileRef `json:"file"`
 	URL        string        `json:"url"`
 	SenderName string        `json:"sender_name"`
+	Version    int           `json:"version"` // the version the file holds
 	Note       string        `json:"note"`
 }
 

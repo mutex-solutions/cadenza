@@ -28,7 +28,7 @@ type Settings interface {
 
 // Library reads an artifact to export and adds an opened one.
 type Library interface {
-	Export(ctx context.Context, owner kernel.OwnerID, id string) (library.Exported, error)
+	Export(ctx context.Context, owner kernel.OwnerID, id string, version int) (library.Exported, error)
 	Import(ctx context.Context, owner kernel.OwnerID, in library.Imported) (library.PublishOutput, error)
 }
 

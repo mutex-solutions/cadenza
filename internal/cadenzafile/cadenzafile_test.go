@@ -34,7 +34,7 @@ func sample(t testing.TB) ([]byte, media.FileRef) {
 	src := func(_ context.Context, sha string) (io.ReadCloser, error) {
 		return io.NopCloser(bytes.NewReader(data)), nil
 	}
-	if err := Write(ctx, &b, m, "# Plan\n<script>x</script>", key(), src); err != nil {
+	if err := Write(ctx, &b, m, Content{Body: "# Plan\n<script>x</script>"}, key(), src); err != nil {
 		t.Fatal(err)
 	}
 	return b.Bytes(), r
@@ -196,17 +196,60 @@ func TestNewerFormatAsksForUpdate(t *testing.T) {
 	m := Manifest{Format: 0, Artifact: Artifact{Title: "x", Files: []media.FileRef{ref("a.html", data)}}}
 	var b bytes.Buffer
 	src := func(context.Context, string) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil }
-	if err := Write(ctx, &b, m, "", key(), src); err != nil {
+	if err := Write(ctx, &b, m, Content{}, key(), src); err != nil {
 		t.Fatal(err)
 	}
 	// Re-sign a manifest claiming a newer format.
 	newer := rezip(t, b.Bytes(), func(n string, d []byte) (string, []byte) {
 		if n == nameManifest {
-			d = bytes.Replace(d, []byte(`"format": 1`), []byte(`"format": 9`), 1)
+			d = bytes.Replace(d, []byte(`"format": 2`), []byte(`"format": 9`), 1)
 		}
 		return n, d
 	})
 	if _, err := Bytes(newer, DefaultLimits); err == nil || !strings.Contains(err.Error(), "format 9") {
 		t.Fatalf("newer format: %v", err)
+	}
+}
+
+// A filled template travels as its view, with the files it points to; the
+// opened artifact keeps those files and not the view's JSON, and the
+// readable page says the template's words.
+func TestBlocksRoundTrip(t *testing.T) {
+	view, shot := []byte(`{"view":{"template":"note","slots":[]}}`), []byte("webp-bytes")
+	v, s := ref("block-1-note.json", view), ref("shot.webp", shot)
+	m := Manifest{Artifact: Artifact{Title: "Note", Blocks: []Block{{Index: 0, View: v}}, BlockFiles: []media.FileRef{s}},
+		Sender: Sender{Name: "Alex"}, CreatedAt: 1}
+	stored := map[string][]byte{v.SHA256: view, s.SHA256: shot}
+	src := func(_ context.Context, sha string) (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(stored[sha])), nil
+	}
+	var b bytes.Buffer
+	if err := Write(ctx, &b, m, Content{Text: "Summary\nIt <b>works</b>."}, key(), src); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Bytes(b.Bytes(), DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Hashes(); len(got) != 1 || got[0] != s.SHA256 || len(f.Files()) != 1 {
+		t.Fatalf("kept files: %v", got)
+	}
+	got, err := f.View(f.Manifest.Artifact.Blocks[0])
+	if err != nil || !bytes.Equal(got, view) {
+		t.Fatalf("view: %q %v", got, err)
+	}
+	page, _ := Page(f.Manifest, Content{Text: "Summary\nIt <b>works</b>."})
+	if !strings.Contains(string(page), "It &lt;b&gt;works&lt;/b&gt;.") || !strings.Contains(string(page), `href="files/`+s.SHA256+`"`) {
+		t.Fatalf("page: %s", page)
+	}
+	// A manifest naming a view the file does not hold is refused.
+	missing := rezip(t, b.Bytes(), func(n string, d []byte) (string, []byte) {
+		if n == filesDir+v.SHA256 {
+			return "", nil
+		}
+		return n, d
+	})
+	if _, err := Bytes(missing, DefaultLimits); err == nil {
+		t.Error("opened a file without its filled template")
 	}
 }

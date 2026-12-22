@@ -56,6 +56,7 @@ export function ArtifactDialogs({
         <ExportDialog
           id={id}
           title={thread.title}
+          version={post?.seq}
           onClose={onClose}
           onSaved={(name) => {
             onClose();

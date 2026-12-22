@@ -22,7 +22,7 @@ func writeFile(t *testing.T, path string) {
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, 32))
 	m := cadenzafile.Manifest{Artifact: cadenzafile.Artifact{Title: "Launch notes", Kind: "canvas", Version: 2}, Sender: cadenzafile.Sender{Name: "Mai Tran"}}
 	none := func(context.Context, string) (io.ReadCloser, error) { return nil, os.ErrNotExist }
-	if err := cadenzafile.Write(context.Background(), &b, m, "Status page goes live the day before.", key, none); err != nil {
+	if err := cadenzafile.Write(context.Background(), &b, m, cadenzafile.Content{Body: "Status page goes live the day before."}, key, none); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, b.Bytes(), 0o600); err != nil {

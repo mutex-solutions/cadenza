@@ -119,31 +119,6 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
-// An agent's filled templates travel as JSON files.
-func TestExportsTemplateData(t *testing.T) {
-	alex := newSide(t, 1)
-	machine := alex.Machine(t, "vm")
-	_, actor := alex.Session(t, machine, "s1")
-	post, err := alex.Library.Show(ctx, actor, library.ShowInput{NewThread: true, Title: "Notes", RetryID: "r1",
-		Attachments: []library.AttachmentInput{{Template: "progress", Data: []byte(`{"summary":"halfway"}`)}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := alex.share.Export(ctx, alex.owner, post.ThreadID, fileshare.ExportFileInput{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	file, _ := alex.Blobs.Get(out.File.SHA256)
-	opened, err := alex.open(t, file, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	v, _ := alex.Library.ThreadView(ctx, alex.owner, opened.ArtifactID)
-	if f := v.Posts[0].Attachments[0].File; f == nil || !strings.HasPrefix(f.Name, "block-1-progress") {
-		t.Fatalf("block: %+v", v.Posts[0].Attachments)
-	}
-}
-
 // retitle changes the title in a file's manifest, keeping its signature.
 func retitle(t *testing.T, file []byte) []byte {
 	t.Helper()

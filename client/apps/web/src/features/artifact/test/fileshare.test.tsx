@@ -35,6 +35,7 @@ describe(".cadenza files", () => {
           file: { sha256: "a".repeat(64), size: 9, type: "application/octet-stream", name: "copy-rules.cadenza" },
           url: "/f/x",
           sender_name: "Alex",
+          version: 1,
           note: "",
         },
       }),
@@ -44,11 +45,13 @@ describe(".cadenza files", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Export as a file/ }));
     const dialog = screen.getByRole("dialog", { name: "Export as a file" });
     expect(within(dialog).getByText("copy-rules.cadenza")).toBeTruthy();
+    // The dialog names the version on screen, and that is the one saved.
+    expect(within(dialog).getByText(/Version 1 · signed/)).toBeTruthy();
     expect(within(dialog).getByText(/can pass it on like any file/)).toBeTruthy();
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Your name, as the file shows it" }), { target: { value: "Alex" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save file" }));
     expect(await screen.findByText("Saved copy-rules.cadenza")).toBeTruthy();
-    expect(f.of("POST", "/api/v1/artifacts/t1/export")[0]?.body).toEqual({ sender_name: "Alex" });
+    expect(f.of("POST", "/api/v1/artifacts/t1/export")[0]?.body).toEqual({ sender_name: "Alex", version: 1 });
     expect(click).toHaveBeenCalled();
   });
 

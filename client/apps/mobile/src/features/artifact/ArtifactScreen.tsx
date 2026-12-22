@@ -87,6 +87,7 @@ export function ArtifactScreen(props: {
       <ArtifactBar
         {...props.bar}
         view={view}
+        version={shown?.seq}
         onReply={() => setPanel(true)}
         onComment={shown ? () => setPicking(shown.id) : undefined}
         onChanged={() => void refresh()}

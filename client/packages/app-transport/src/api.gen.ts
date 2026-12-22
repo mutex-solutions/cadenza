@@ -518,12 +518,14 @@ export interface EventList {
 
 export interface ExportFileInput {
   sender_name?: string;
+  version?: number;
 }
 
 export interface ExportFileOutput {
   file: FileRef;
   url: string;
   sender_name: string;
+  version: number;
   note: string;
 }
 
@@ -1712,7 +1714,7 @@ export const endpoints = {
   "artifact-rename": { method: "POST", path: "/api/v1/artifacts/{id}/rename", auth: "owner", summary: "Rename one of your uploads or canvases." },
   "artifact-unpublish": { method: "POST", path: "/api/v1/artifacts/{id}/unpublish", auth: "owner", summary: "Take back one of your artifacts: agents see nothing of it until you publish it again." },
   "artifact-publish": { method: "POST", path: "/api/v1/artifacts/{id}/publish", auth: "owner", summary: "Publish an unpublished artifact again, as it was." },
-  "artifact-export": { method: "POST", path: "/api/v1/artifacts/{id}/export", auth: "owner", summary: "Save an artifact's latest version as one signed .cadenza file; returns a download link." },
+  "artifact-export": { method: "POST", path: "/api/v1/artifacts/{id}/export", auth: "owner", summary: "Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link." },
   "artifact-file-open": { method: "POST", path: "/api/v1/artifact-files/open", auth: "owner", summary: "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted." },
   "artifact-delete": { method: "DELETE", path: "/api/v1/artifacts/{id}", auth: "owner", summary: "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days." },
   "retention": { method: "GET", path: "/api/v1/retention", auth: "owner", summary: "How long archived artifacts are kept." },
