@@ -328,6 +328,32 @@ describe("post layout", () => {
     expect(el.querySelector(".cz-webpage")!.classList.contains("cz-fullscreen")).toBe(false);
   });
 
+  it("leaves full screen on Esc and keeps the key from the host, only then", async () => {
+    const host = vi.fn();
+    document.addEventListener("keydown", host);
+    const el = renderAttachment({ index: 0, file: ref("./p.html", "text/html") }, options());
+    const box = el.querySelector(".cz-webpage")!;
+    const btn = el.querySelector<HTMLButtonElement>(".cz-fullscreen-btn")!;
+    const esc = () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    try {
+      esc();
+      expect(host).toHaveBeenCalledOnce();
+      btn.click();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true }));
+      expect(box.classList.contains("cz-fullscreen")).toBe(true);
+      expect(host).toHaveBeenCalledTimes(2);
+      esc();
+      expect(box.classList.contains("cz-fullscreen")).toBe(false);
+      expect(btn.textContent).toBe("Full screen");
+      expect(btn.getAttribute("aria-pressed")).toBe("false");
+      expect(host).toHaveBeenCalledTimes(2);
+      esc();
+      expect(host).toHaveBeenCalledTimes(3);
+    } finally {
+      document.removeEventListener("keydown", host);
+    }
+  });
+
   it("moves the compare slider", () => {
     const el = renderAttachment(templateAttachment(extraBlocks), options());
     const range = el.querySelector<HTMLInputElement>(".cz-compare-range")!;

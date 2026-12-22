@@ -1,7 +1,7 @@
 // The sandbox policy and the only link path from a webpage to the host.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WEBPAGE_CSP, renderAttachment, sandboxSrcdoc } from "./core.ts";
-import { connectPageLinks } from "./sandbox.ts";
+import { connectPageLinks, sendPage } from "./sandbox.ts";
 import { ref } from "./test/fixtures.ts";
 import { ctx, flush, installIO, options } from "./test/setup.ts";
 
@@ -159,6 +159,45 @@ describe("webpage attachments", () => {
     expect(frame.getAttribute("srcdoc")!.startsWith(`<html><head>${META}<script>`)).toBe(true);
     expect(frame.getAttribute("srcdoc")).toContain("<body>hi</body>");
     expect(o.fetchText).toHaveBeenCalledWith(`https://files.test/${f.sha256}`);
+  });
+
+  it("load the host's frame page instead of a srcdoc when the host names one", async () => {
+    const el = renderAttachment({ index: 0, file: ref("./report.html", "text/html") }, options({ pageFrame: "/page-frame.html" }));
+    await flush();
+    await flush();
+    const frame = el.querySelector("iframe")!;
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.getAttribute("src")).toBe("/page-frame.html");
+    expect(frame.hasAttribute("srcdoc")).toBe(false);
+  });
+
+  it("hand the page once, and only to the frame that says it is ready", () => {
+    const c = ctx();
+    const frame = document.createElement("iframe");
+    const inner = { postMessage: vi.fn() };
+    Object.defineProperty(frame, "contentWindow", { value: inner });
+    const say = (source: unknown, origin: string, data: unknown) =>
+      window.dispatchEvent(new MessageEvent("message", { source: source as Window, origin, data }));
+    sendPage(c, frame, "<p>page</p>");
+    say({}, "null", "cz-page-ready");
+    say(inner, location.origin, "cz-page-ready");
+    say(inner, "null", "cz-page-links");
+    expect(inner.postMessage).not.toHaveBeenCalled();
+    say(inner, "null", "cz-page-ready");
+    say(inner, "null", "cz-page-ready");
+    expect(inner.postMessage).toHaveBeenCalledExactlyOnceWith("<p>page</p>", "*");
+    c.cleanups.forEach((cleanup) => cleanup());
+  });
+
+  it("stop waiting for the frame when the reader leaves", () => {
+    const c = ctx();
+    const frame = document.createElement("iframe");
+    const inner = { postMessage: vi.fn() };
+    Object.defineProperty(frame, "contentWindow", { value: inner });
+    sendPage(c, frame, "<p>page</p>");
+    c.cleanups.forEach((cleanup) => cleanup());
+    window.dispatchEvent(new MessageEvent("message", { source: inner as unknown as Window, origin: "null", data: "cz-page-ready" }));
+    expect(inner.postMessage).not.toHaveBeenCalled();
   });
 
   it("show 'unavailable' when the page can't be fetched", async () => {

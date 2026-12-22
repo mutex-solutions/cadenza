@@ -1,7 +1,7 @@
 import { fileSize } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, whenVisible } from "./dom.ts";
-import { connectPageLinks, sandboxSrcdoc } from "./sandbox.ts";
+import { connectPageLinks, sandboxSrcdoc, sendPage } from "./sandbox.ts";
 import { tableFile } from "./table-file.ts";
 import { textFile } from "./text-file.ts";
 import type { Ctx } from "./types.ts";
@@ -117,7 +117,8 @@ export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
 
 /**
  * An agent's webpage in a locked box: sandbox="allow-scripts" without allow-same-origin (no access to the app
- * or its login), a CSP that blocks all network use, and no referrer.
+ * or its login), a CSP that blocks all network use, and no referrer. The page's own inline scripts run under that
+ * CSP: in a srcdoc where the host allows inline scripts, else in the host's empty frame document (pageFrame).
  */
 export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
   const wrap = h(ctx.doc, "div", { class: "cz-frame-wrap cz-pick-area" });
@@ -129,12 +130,21 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
     text: "Full screen",
     attrs: { type: "button", "aria-pressed": "false" },
   });
-  full.addEventListener("click", () => {
-    const on = !box.classList.contains("cz-fullscreen");
+  const setFull = (on: boolean) => {
     box.classList.toggle("cz-fullscreen", on);
     full.textContent = on ? "Exit full screen" : "Full screen";
     full.setAttribute("aria-pressed", String(on));
-  });
+  };
+  full.addEventListener("click", () => setFull(!box.classList.contains("cz-fullscreen")));
+  // Esc only leaves full screen: caught first, so the host's own Esc (back) never sees it.
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || !box.classList.contains("cz-fullscreen")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setFull(false);
+  };
+  ctx.doc.addEventListener("keydown", onKey, true);
+  ctx.cleanups.push(() => ctx.doc.removeEventListener("keydown", onKey, true));
   const box = h(ctx.doc, "div", { class: "cz-webpage" }, h(ctx.doc, "div", { class: "cz-toolbar" }, full), wrap);
   const fetchText =
     ctx.opts.fetchText ?? ((u: string) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))));
@@ -151,7 +161,10 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
         frame.setAttribute("referrerpolicy", "no-referrer");
         frame.setAttribute("loading", "lazy");
         frame.setAttribute("title", title || f.name);
-        frame.setAttribute("srcdoc", sandboxSrcdoc(html));
+        if (ctx.opts.pageFrame) {
+          sendPage(ctx, frame, sandboxSrcdoc(html));
+          frame.setAttribute("src", ctx.opts.pageFrame);
+        } else frame.setAttribute("srcdoc", sandboxSrcdoc(html));
         loading.replaceWith(frame);
       })
       .catch(() => {

@@ -5,8 +5,28 @@ import "net/http"
 // TurnstileOrigin serves Cloudflare Turnstile's script and frame.
 const TurnstileOrigin = "https://challenges.cloudflare.com"
 
-// PageLinksHash allows only the viewer's link handler in srcdoc frames, which inherit the host policy.
-const PageLinksHash = "'sha256-7oI2CxQ4w7XVsGI6AZYWkyViktLVT08zcpLxOI0w3Iw='"
+// PageLinksHash allows only the viewer's link handler in srcdoc frames, which inherit the host policy
+// (the script-free copy pages use it; the app gives a web page the frame below).
+const PageLinksHash = "'sha256-pIk7QTCkk+cxgzJ5H9eXkEDqWNx5WngIVsAw6ka25BI='"
+
+// pageFrame is the empty page the viewer writes an artifact's web page into,
+// inside a sandboxed frame. It is the one response with its own policy, so
+// the page's inline scripts run there and nowhere in the app.
+const pageFrame = "page-frame.html"
+
+// WebPagePolicy is the viewer's policy for an artifact's web page: its own
+// inline scripts and styles, no network at all.
+const WebPagePolicy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:"
+
+// pageFramePolicy adds what only a header can say: the frame never gets the
+// app's origin, however it is opened, and only the app may frame it.
+const pageFramePolicy = WebPagePolicy + "; sandbox allow-scripts; frame-ancestors 'self'"
+
+// setPageFrameHeaders replaces the app's policy on the frame page.
+func setPageFrameHeaders(h http.Header) {
+	h.Set("Content-Security-Policy", pageFramePolicy)
+	h.Set("X-Frame-Options", "SAMEORIGIN")
+}
 
 // ContentSecurityPolicy is the policy the web app runs under, wherever it is
 // served: inside the server or on its own origin (the cadenza-web image).

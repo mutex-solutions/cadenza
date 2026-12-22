@@ -83,7 +83,7 @@ async function serveWebApp(port: number, api: string): Promise<HttpServer> {
     throw new Error(`${webDist} has no index.html: build the web app first (make web)`);
   });
   const csp =
-    "default-src 'self'; script-src 'self' 'sha256-7oI2CxQ4w7XVsGI6AZYWkyViktLVT08zcpLxOI0w3Iw='; style-src 'self' 'unsafe-inline'; " +
+    "default-src 'self'; script-src 'self' 'sha256-pIk7QTCkk+cxgzJ5H9eXkEDqWNx5WngIVsAw6ka25BI='; style-src 'self' 'unsafe-inline'; " +
     `img-src 'self' data: blob: ${api}; media-src 'self' blob: ${api}; connect-src 'self' ${api}; ` +
     "frame-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; " +
     "frame-ancestors 'none'; form-action 'self'";
@@ -94,6 +94,14 @@ async function serveWebApp(port: number, api: string): Promise<HttpServer> {
       res.setHeader("Content-Security-Policy", csp);
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "no-referrer");
+      if (path === "/page-frame.html") {
+        // An artifact's web page is written into this file; it alone runs inline scripts.
+        res.setHeader(
+          "Content-Security-Policy",
+          "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; " +
+            "font-src data:; sandbox allow-scripts; frame-ancestors 'self'",
+        );
+      }
       if (path === "/config.js") {
         res.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-cache" });
         res.end(config);

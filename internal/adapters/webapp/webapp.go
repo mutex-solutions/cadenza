@@ -50,6 +50,9 @@ func handler(files fs.FS) http.Handler {
 		}
 		p := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		if e := catalog[p]; e != nil && p != "index.html" {
+			if p == pageFrame {
+				setPageFrameHeaders(w.Header())
+			}
 			if revalidated(p) {
 				w.Header().Set("Cache-Control", cacheRevalidate)
 			} else {

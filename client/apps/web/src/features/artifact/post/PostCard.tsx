@@ -47,6 +47,7 @@ export function PostCard({
     if (!el) return;
     const v = renderPost(el, shown, {
       resolveFile,
+      pageFrame: "/page-frame.html",
       onMarkerClick: (id) => document.getElementById(`reply-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }),
     });
     viewer.current = v;
