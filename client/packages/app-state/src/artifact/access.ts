@@ -30,8 +30,11 @@ export function sessionName(names: Names, id: string): string {
   return s ? `${agentLabel(s.agent)} · ${short}` : `Session ${short}`;
 }
 
-/** The line under "Who can read this" in menus: "Same computer (your default)", "Only you", "Agents on vm0". */
-export function ruleLabel(access: Pick<ArtifactAccess, "rule" | "machine_id">, level: number, names: Names): string {
+/**
+ * The line under "Who can read this" in menus: "Same computer (your default)", "Only you", "Agents on vm0". The levels
+ * below Everything cover agents' work only, so your own upload or canvas that follows the level is read by you alone.
+ */
+export function ruleLabel(access: Pick<ArtifactAccess, "rule" | "machine_id">, level: number, names: Names, own = false): string {
   switch (access.rule) {
     case "owner":
       return "Only you";
@@ -40,6 +43,7 @@ export function ruleLabel(access: Pick<ArtifactAccess, "rule" | "machine_id">, l
     case "agents":
       return "All my agents";
     default:
+      if (own && level < 4) return "Only you (your default)";
       return `${LEVEL_NAMES[level] ?? "Same computer"} (your default)`;
   }
 }

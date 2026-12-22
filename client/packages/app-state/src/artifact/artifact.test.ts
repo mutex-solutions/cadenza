@@ -104,6 +104,12 @@ describe("access words", () => {
     expect(ruleLabel({ rule: "agents" }, 2, names)).toBe("All my agents");
   });
 
+  it("says only you for your own artifact that follows a level below Everything", () => {
+    expect(ruleLabel({ rule: "follow" }, 2, names, true)).toBe("Only you (your default)");
+    expect(ruleLabel({ rule: "follow" }, 4, names, true)).toBe("Everything (your default)");
+    expect(ruleLabel({ rule: "agents" }, 2, names, true)).toBe("All my agents");
+  });
+
   it("names grants", () => {
     expect(grantLabel({ scope: "machine", subject_id: "m_1" }, names)).toBe("Agents on vm0");
     expect(grantLabel({ scope: "session", subject_id: "s_3f2abc" }, names)).toBe("Claude Code · 3f2a");
