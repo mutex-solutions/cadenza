@@ -59,8 +59,11 @@ describe("several sources in the library", () => {
     expect(
       f.calls.filter((c) => !c.url.startsWith("https://work.example")).every((c) => !new Headers(c.headers).get("Authorization")),
     ).toBe(true);
+    // the Needs you chip counts every source shown
+    await waitFor(() => expect(screen.getByRole("button", { name: "Needs you, 2" })).toBeTruthy());
     fireEvent.click(within(nav).getByRole("button", { name: /^Work/ }));
     expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Needs you, 1" })).toBeTruthy();
     services.sources.stop();
   });
 

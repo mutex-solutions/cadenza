@@ -6,7 +6,12 @@ import type { SourcesState } from "../sources/sourceModel.ts";
 export interface AllCounts {
   total: number;
   matching: number;
+  /** What needs you and what is starred there, for the filter chips. */
+  needs_you: number;
+  starred: number;
 }
+
+const pick = (c: AllCounts): AllCounts => ({ total: c.total, matching: c.matching, needs_you: c.needs_you, starred: c.starred });
 
 /**
  * This server's counts plus each shown source's, so the title and the result line count the whole library.
@@ -15,14 +20,21 @@ export interface AllCounts {
  */
 export function combineCounts(home: AllCounts | undefined, st: SourcesState): AllCounts | undefined {
   if (!home) return undefined;
-  if (!st.enabled || st.sources.length === 0) return { total: home.total, matching: home.matching };
-  const out = st.only === null || st.only === "home" ? { total: home.total, matching: home.matching } : { total: 0, matching: 0 };
+  if (!st.enabled || st.sources.length === 0) return pick(home);
+  const out = st.only === null || st.only === "home" ? pick(home) : { total: 0, matching: 0, needs_you: 0, starred: 0 };
   for (const v of st.sources) {
     if (st.only !== null && st.only !== v.source.id) continue;
     out.total += v.total;
     out.matching += v.matching;
+    out.needs_you += v.needs;
+    out.starred += v.starred;
   }
   return out;
+}
+
+/** What needs you on this server and on every other source, shown or not: the number in the tab title. */
+export function needsEverywhere(home: number, st: SourcesState): number {
+  return st.enabled ? st.sources.reduce((n, v) => n + v.needs, home) : home;
 }
 
 /** The library's counts over every source shown. */
