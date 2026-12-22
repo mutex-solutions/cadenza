@@ -158,7 +158,7 @@ export function MachinesSection(props: { source: string }) {
       <ConfirmSheet
         visible={removing !== null}
         title={`Remove ${removing?.name ?? ""}?`}
-        message="Its keys stop working at once, and its agents lose access to everything you shared. What it showed stays."
+        message="Its keys stop working at once, its agents lose access to everything you shared and its open requests close. What it showed stays."
         confirmLabel="Remove"
         cancelLabel="Keep it"
         danger

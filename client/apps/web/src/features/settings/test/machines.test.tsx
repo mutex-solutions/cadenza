@@ -317,6 +317,7 @@ describe("Settings → Machines", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove vm-01" }));
     expect(f.of("DELETE", "/api/v1/machines/m_1")).toHaveLength(0);
+    expect(within(dialog).getByText(/its open requests close/)).toBeTruthy();
     fireEvent.click(within(screen.getByRole("group", { name: "Remove vm-01" })).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/machines/m_1")).toHaveLength(1));
     expect(await screen.findByText(/Removed vm-01/)).toBeTruthy();
