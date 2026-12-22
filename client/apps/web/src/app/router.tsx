@@ -42,7 +42,7 @@ function cameFromPath(): string | undefined {
  * Goes to a screen as the app's own back arrow does: when it is the one you came from, the browser's Back, which
  * returns to the place you left (its scroll position and search), and otherwise a plain move.
  */
-export function navigateBack(to: string): void {
+function navigateBack(to: string): void {
   if (cameFromPath() === to) history.back();
   else navigate(to);
 }
