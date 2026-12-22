@@ -34,7 +34,7 @@ function show(rows: LibraryRow[]): string[] {
       case "session":
         return `> ${r.agent} ${r.repo} ${r.when}`;
       case "item":
-        return `${r.item.id}${r.showAgent ? " +agent" : ""}${r.showSource ? " +source" : ""}`;
+        return `${r.item.id}${r.showSource ? " +source" : ""}`;
     }
   });
 }
@@ -54,7 +54,7 @@ describe("libraryRows with one source", () => {
       "client",
       [
         "## Yours — canvases and uploads you added",
-        "y1 +agent",
+        "y1",
         "## vm0 — online · 2 sessions",
         "> Claude Code shop-web 2h",
         "a1",
@@ -65,14 +65,11 @@ describe("libraryRows with one source", () => {
         "> Claude Code shop-web 9h",
         "b1",
         "## Shared with you",
-        "sh1 +agent",
+        "sh1",
       ],
     ],
-    [
-      "author",
-      ["## Yours", "y1 +agent", "## From agents", "a1 +agent", "a2 +agent", "a3 +agent", "b1 +agent", "## Shared with you", "sh1 +agent"],
-    ],
-    ["none", ["y1 +agent", "a1 +agent", "a2 +agent", "a3 +agent", "b1 +agent", "sh1 +agent"]],
+    ["author", ["## Yours", "y1", "## From agents", "a1", "a2", "a3", "b1", "## Shared with you", "sh1"]],
+    ["none", ["y1", "a1", "a2", "a3", "b1", "sh1"]],
   ])("groups by %s, with no band", (groupBy, want) => {
     expect(show(libraryRows([lib("home", homeItems)], groupBy, { now: NOW }))).toEqual(want);
   });
@@ -116,11 +113,11 @@ describe("libraryRows with phones and browsers", () => {
     const rows = show(libraryRows([lib("home", [pixel, libItem("a1"), yourItem("y1"), chrome], { counts })], "client", { now: NOW }));
     expect(rows).toEqual([
       "## Yours — canvases and uploads you added",
-      "y1 +agent",
+      "y1",
       "## Chrome on macOS — what you added there",
-      "c1 +agent",
+      "c1",
       "## Pixel 9 — what you added there",
-      "p1 +agent",
+      "p1",
       "## vm0 — online · 1 session",
       "> Claude Code shop-web 9h",
       "a1",
@@ -128,12 +125,8 @@ describe("libraryRows with phones and browsers", () => {
   });
 
   it("names a client from its rows when the counts don't, and keeps them with Yours by author", () => {
-    expect(show(libraryRows([lib("home", [pixel])], "client", { now: NOW }))).toEqual(["## Pixel 9 — what you added there", "p1 +agent"]);
-    expect(show(libraryRows([lib("home", [pixel, yourItem("y1")])], "author", { now: NOW }))).toEqual([
-      "## Yours",
-      "p1 +agent",
-      "y1 +agent",
-    ]);
+    expect(show(libraryRows([lib("home", [pixel])], "client", { now: NOW }))).toEqual(["## Pixel 9 — what you added there", "p1"]);
+    expect(show(libraryRows([lib("home", [pixel, yourItem("y1")])], "author", { now: NOW }))).toEqual(["## Yours", "p1", "y1"]);
   });
 });
 
@@ -145,8 +138,8 @@ describe("libraryRows with several sources", () => {
     const rows = show(libraryRows([lib("home", [yourItem("y1", { starred: true }), libItem("a1")]), mutex], "client", { now: NOW }));
     expect(rows).toEqual([
       "★ Starred",
-      "y1 +agent +source",
-      "x1 +agent +source",
+      "y1 +source",
+      "x1 +source",
       "# Home — home.example · Local",
       "## vm0 — online · 1 session",
       "> Claude Code shop-web 9h",
@@ -159,7 +152,7 @@ describe("libraryRows with several sources", () => {
   });
   it("shows a signed-out source as a band with nothing under it", () => {
     const rows = show(libraryRows([lib("home", [libItem("a1")]), { ...mutex, signedIn: false }], "none", { now: NOW }));
-    expect(rows).toEqual(["# Home — home.example · Local", "a1 +agent", "# Mutex — cadenza.mutex.solutions · Signed out [out]"]);
+    expect(rows).toEqual(["# Home — home.example · Local", "a1", "# Mutex — cadenza.mutex.solutions · Signed out [out]"]);
   });
   it("keeps keys unique", () => {
     const rows = libraryRows([lib("home", homeItems), lib("mutex", homeItems)], "client", { now: NOW });

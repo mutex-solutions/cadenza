@@ -112,6 +112,6 @@ const styles = StyleSheet.create({
   count: { fontFamily: MONO, fontSize: 13 },
   tag: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 8, minHeight: 32, justifyContent: "center" },
   tagText: { fontFamily: MONO, fontSize: 12 },
-  clear: { fontFamily: MONO, fontSize: 13, fontWeight: "700", paddingHorizontal: 8, minHeight: 44, justifyContent: "center" },
-  clearHit: { minHeight: 32, justifyContent: "center" },
+  clear: { fontFamily: MONO, fontSize: 13, fontWeight: "700" },
+  clearHit: { minHeight: 32, paddingHorizontal: 8, justifyContent: "center" },
 });

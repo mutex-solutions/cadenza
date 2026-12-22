@@ -334,6 +334,17 @@ describe("LibraryScreen scrolling", () => {
     expect(to).not.toHaveBeenCalled();
     to.mockRestore();
   });
+  it("stops going back once you touch the list, and renders enough rows at first to reach the kept place", async () => {
+    const to = jest.spyOn(FlatList.prototype, "scrollToOffset").mockImplementation(() => undefined);
+    await setup(undefined, { scroll: { current: 1500 } });
+    const list = screen.getByTestId("library");
+    expect(list.props.initialNumToRender).toBe(37);
+    await fireEvent(list, "layout", layout);
+    await fireEvent(list, "touchStart");
+    await fireEvent(list, "contentSizeChange", 400, 3000);
+    expect(to).not.toHaveBeenCalled();
+    to.mockRestore();
+  });
   it("shows “1 new artifact” when a row arrives while scrolled down, and goes to the top on tap", async () => {
     const to = jest.spyOn(FlatList.prototype, "scrollToOffset").mockImplementation(() => undefined);
     const { library } = await setup();

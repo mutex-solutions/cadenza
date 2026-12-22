@@ -58,14 +58,13 @@ export function rowKind(it: RowItem): string {
 }
 
 /** What a row's thumbnail shows. */
-export type RowThumb =
-  { kind: "image"; url: string } | { kind: "ext"; label: string } | { kind: "bars" } | { kind: "canvas" } | { kind: "text" };
+type RowThumb = { kind: "image"; url: string } | { kind: "ext"; label: string } | { kind: "bars" } | { kind: "canvas" } | { kind: "text" };
 
 const BAR_TEMPLATES = new Set(["data-report", "perf-compare", "experiment"]);
 
-/** The thumbnail on the right of a row. */
-export function rowThumb(it: RowItem): RowThumb {
-  if (it.thumb_url) return { kind: "image", url: it.thumb_url };
+/** The thumbnail on the right of a row. A picture that could not load (its link ran out, offline) gives way to the file's type. */
+export function rowThumb(it: RowItem, failedUrl?: string): RowThumb {
+  if (it.thumb_url && it.thumb_url !== failedUrl) return { kind: "image", url: it.thumb_url };
   const f = it.files;
   if (it.kind === "upload" || (f && !it.template))
     return { kind: "ext", label: f ? (f.count > 1 ? String(f.count) : f.ext.toUpperCase()) : "FILE" };

@@ -44,7 +44,7 @@ export type LibraryRow =
       short: string;
       when: string;
     }
-  | { kind: "item"; key: string; sourceId: string; item: LibraryItem; showAgent: boolean; showSource: boolean };
+  | { kind: "item"; key: string; sourceId: string; item: LibraryItem; showSource: boolean };
 
 export interface LibraryRowOptions {
   now: number;
@@ -61,9 +61,9 @@ interface Ctx {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-function itemRow(c: Ctx, item: LibraryItem, showAgent: boolean, prefix = ""): LibraryRow {
+function itemRow(c: Ctx, item: LibraryItem, prefix = ""): LibraryRow {
   const sourceId = c.lib.source.id;
-  return { kind: "item", key: `${prefix}${sourceId}/${item.id}`, sourceId, item, showAgent, showSource: c.many && prefix !== "" };
+  return { kind: "item", key: `${prefix}${sourceId}/${item.id}`, sourceId, item, showSource: c.many && prefix !== "" };
 }
 
 /**
@@ -91,7 +91,7 @@ function pushSessions(c: Ctx, items: LibraryItem[], keyBase: string): void {
     const inS = items.filter((i) => (i.session_id ?? "") === sid);
     const first = inS[0];
     if (!sid || !first) {
-      for (const i of inS) c.out.push(itemRow(c, i, true));
+      for (const i of inS) c.out.push(itemRow(c, i));
       continue;
     }
     const newest = Math.max(...inS.map((i) => i.updated_at));
@@ -105,7 +105,7 @@ function pushSessions(c: Ctx, items: LibraryItem[], keyBase: string): void {
       short: shortSession(sid),
       when: shortAgo(newest, c.now),
     });
-    for (const i of inS) c.out.push(itemRow(c, i, false));
+    for (const i of inS) c.out.push(itemRow(c, i));
   }
 }
 
@@ -139,7 +139,7 @@ function byClient(c: Ctx, items: LibraryItem[]): void {
   const yours = items.filter((i) => i.groups.client === "yours");
   if (yours.length) {
     group(c, "yours", "Yours", "canvases and uploads you added");
-    for (const i of yours) c.out.push(itemRow(c, i, true));
+    for (const i of yours) c.out.push(itemRow(c, i));
   }
   for (const key of clientOrder(c, items, "c:")) {
     const inC = items.filter((i) => i.groups.client === key);
@@ -147,7 +147,7 @@ function byClient(c: Ctx, items: LibraryItem[]): void {
     if (!first) continue;
     const name = c.lib.counts?.clients.find((x) => x.key === key)?.name || first.client_name || key.slice(2);
     group(c, key, name, "what you added there");
-    for (const i of inC) c.out.push(itemRow(c, i, true));
+    for (const i of inC) c.out.push(itemRow(c, i));
   }
   for (const key of machineOrder(c, items)) {
     const inM = items.filter((i) => i.groups.client === key);
@@ -173,7 +173,7 @@ function byAuthor(c: Ctx, items: LibraryItem[]): void {
     const inG = items.filter((i) => i.groups.author === key);
     if (!inG.length) continue;
     group(c, `a:${key}`, title, "");
-    for (const i of inG) c.out.push(itemRow(c, i, true));
+    for (const i of inG) c.out.push(itemRow(c, i));
   }
 }
 
@@ -185,7 +185,7 @@ export function libraryRows(libs: SourceLibrary[], groupBy: GroupBy, opts: Libra
     out.push({ kind: "starred", key: "starred" });
     for (const lib of shown) {
       const c: Ctx = { lib, now: opts.now, many, out };
-      for (const i of lib.items.filter((x) => x.starred)) out.push(itemRow(c, i, true, "star/"));
+      for (const i of lib.items.filter((x) => x.starred)) out.push(itemRow(c, i, "star/"));
     }
   }
   for (const lib of libs) {
@@ -203,7 +203,7 @@ export function libraryRows(libs: SourceLibrary[], groupBy: GroupBy, opts: Libra
     const rest = lib.items.filter((i) => !i.starred);
     if (groupBy === "client") byClient(c, rest);
     else if (groupBy === "author") byAuthor(c, rest);
-    else for (const i of rest) out.push(itemRow(c, i, true));
+    else for (const i of rest) out.push(itemRow(c, i));
   }
   return out;
 }

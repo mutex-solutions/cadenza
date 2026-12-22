@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { useState, type MouseEvent } from "react";
 import {
   accessLabel,
   agentLabel,
@@ -11,7 +11,6 @@ import {
   rowWhat,
   shortAgo,
   type RowItem,
-  type RowThumb,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
@@ -43,11 +42,14 @@ function openRowMenu(e: MouseEvent<HTMLLIElement>) {
 
 const NEED_ICONS = { needs: "needs", key: "key", globe: "globe", users: "people" } as const;
 
-function Thumb({ t }: { t: RowThumb }) {
+function Thumb({ item }: { item: RowItem }) {
+  // A picture's link runs out: then the row shows the file's type instead of a broken image.
+  const [failed, setFailed] = useState<string>();
+  const t = rowThumb(item, failed);
   if (t.kind === "image")
     return (
       <span className="thumb" aria-hidden="true">
-        <img src={t.url} alt="" loading="lazy" />
+        <img src={t.url} alt="" loading="lazy" onError={() => setFailed(t.url)} />
       </span>
     );
   if (t.kind === "ext")
@@ -149,7 +151,7 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
           aria-current={current ? "page" : undefined}
         >
           <span className="rtx">{body}</span>
-          {!compact && <Thumb t={rowThumb(item)} />}
+          {!compact && <Thumb item={item} />}
         </a>
       ) : (
         <Link
@@ -161,7 +163,7 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
           aria-current={current ? "page" : undefined}
         >
           <span className="rtx">{body}</span>
-          {!compact && <Thumb t={rowThumb(item)} />}
+          {!compact && <Thumb item={item} />}
         </Link>
       )}
       <RowMenu item={item} />
