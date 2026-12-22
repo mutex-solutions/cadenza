@@ -145,8 +145,8 @@ export function NotificationsSection(props: { title: string }) {
           ))}
           {log.slice(0, 10).map((n) => (
             <Text key={n.id} style={[styles.small, { color: n.status === "failed" ? colors.danger : colors.muted }]}>
-              {n.title} · {n.provider} · {n.status === "failed" ? `failed: ${n.error ?? "unknown error"}` : n.status} ·{" "}
-              {timeAgo(n.created_at)}
+              {n.title} · {n.provider ? `${n.provider} · ` : ""}
+              {n.status === "failed" ? `failed: ${n.error ?? "unknown error"}` : n.status} · {timeAgo(n.created_at)}
             </Text>
           ))}
         </View>
