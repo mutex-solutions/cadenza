@@ -35,8 +35,8 @@ beforeEach(() => {
 });
 afterEach(() => singleKeysPref.set(true));
 
-async function page() {
-  const made = makeServices(routes);
+async function page(more: Record<string, () => unknown> = {}) {
+  const made = makeServices({ ...routes, ...more });
   renderWith(
     <KeyProvider>
       <LibraryPage />
@@ -80,6 +80,20 @@ describe("the library from the keyboard", () => {
     press("End");
     press("Home");
     expect(at()).toBe("t1");
+  });
+
+  it("reaches a draft row with the same keys, though it is no artifact", async () => {
+    await page({ "GET /api/v1/drafts": () => ({ body: { drafts: [{ id: "d1", title: "Sketch", updated_at: Date.now() }] } }) });
+    const draft = await screen.findByRole("link", { name: "Sketch, Draft · not published" });
+    press("j");
+    expect(at()).toBe("t1");
+    press("g");
+    press("g");
+    expect(document.activeElement).toBe(draft);
+    press("j");
+    expect(at()).toBe("t1");
+    press("k");
+    expect(document.activeElement).toBe(draft);
   });
 
   it("is one Tab stop: the row the keys last stood on", async () => {

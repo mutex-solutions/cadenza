@@ -62,9 +62,13 @@ export function useListKeys(list: RefObject<HTMLElement | null>, rows: LibraryIt
 
   const inList = () => !!list.current?.contains(document.activeElement);
   const at = () => rows.findIndex((r) => r.id === tabbable);
-  const go = (i: number) => {
-    if (!inList() || !rows.length) return false;
-    rowEl(list.current, rows[Math.max(0, Math.min(rows.length - 1, i))]?.id)?.focus();
+  // Moving goes by the rows the list shows, so a draft (a row that is no artifact) is reached like any other.
+  const go = (to: (at: number, last: number) => number) => {
+    const shown = [...(list.current?.querySelectorAll<HTMLElement>("a.row") ?? [])];
+    if (!inList() || !shown.length) return false;
+    const here = shown.findIndex((el) => el.parentElement?.contains(document.activeElement));
+    const from = here >= 0 ? here : shown.findIndex((el) => el.dataset.row === tabbable);
+    shown[Math.max(0, Math.min(shown.length - 1, to(from, shown.length - 1)))]?.focus();
   };
   const onRow = (f: (row: LibraryItem) => boolean | void) => () => {
     const row = inList() ? rows[at()] : undefined;
@@ -72,12 +76,12 @@ export function useListKeys(list: RefObject<HTMLElement | null>, rows: LibraryIt
   };
 
   useKeys({
-    "list-next": () => go(at() + 1),
-    "list-prev": () => go(at() - 1),
-    "list-first": () => go(0),
-    "list-last": () => go(rows.length - 1),
-    "list-page-down": () => go(at() + PAGE_ROWS),
-    "list-page-up": () => go(at() - PAGE_ROWS),
+    "list-next": () => go((i) => i + 1),
+    "list-prev": () => go((i) => i - 1),
+    "list-first": () => go(() => 0),
+    "list-last": () => go((_, last) => last),
+    "list-page-down": () => go((i) => i + PAGE_ROWS),
+    "list-page-up": () => go((i) => i - PAGE_ROWS),
     star: onRow(star),
     share: onRow((r) => {
       // As in the row's menu: what was shared with you has no Share.
