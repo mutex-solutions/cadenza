@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { NO_FILTERS, type TokenShelf } from "@cadenza/app-state";
 import { SourceRegistry, CALLBACK_PATH } from "./registry.ts";
-import { sourceFilters, statusOf } from "./sourceModel.ts";
+import { signInBlock, sourceFilters, statusOf } from "./sourceModel.ts";
 import { finishSignIn } from "./finish.ts";
 
 interface Sent {
@@ -361,5 +361,63 @@ describe("SourceRegistry", () => {
     expect(statusOf(false, base)).toBe("signed-out");
     expect(statusOf(true, base)).toBe("ok");
     expect(statusOf(true, { ...base, ready: false })).toBe("loading");
+  });
+});
+
+describe("a page opened by plain http on the network", () => {
+  const LAN = "http://192.168.1.20:8080";
+  const said =
+    "A page opened by plain http:// can't sign in to another source. Open Cadenza by its https:// address, or at http://localhost on the computer it runs on.";
+
+  it("can sign in elsewhere only from https or this computer", () => {
+    for (const ok of ["https://cadenza.example", "http://localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080", "not an address"]) {
+      expect(signInBlock(ok)).toBe("");
+    }
+    for (const blocked of [LAN, "http://172.17.0.1:18803", "http://nas.local"]) expect(signInBlock(blocked)).toBe(said);
+  });
+
+  function onLan(s = shelf()) {
+    const opened: string[] = [];
+    const errors: string[] = [];
+    const net = servers();
+    const r = new SourceRegistry({
+      shelf: s,
+      fetch: net.fetch,
+      assign: (url) => opened.push(url),
+      origin: LAN,
+      crypto,
+      onSignInError: (m) => errors.push(m),
+    });
+    r.setAccount("o_1");
+    r.setEnabled(true);
+    return { r, opened, errors, net, shelf: s };
+  }
+
+  it("says what to do instead of adding a source it could never sign in to", async () => {
+    const { r, net } = onLan();
+    expect(r.noSignIn).toBe(said);
+    expect(await r.check(A)).toEqual({ error: said });
+    expect(net.sent).toEqual([]);
+    expect(r.add(A)).toEqual({ ok: false, error: said });
+    expect(r.getState().sources).toEqual([]);
+  });
+
+  it("says so when a source kept here is asked to sign in, and goes nowhere", async () => {
+    const s = shelf();
+    s.setItem("cadenza.sources", JSON.stringify([{ id: "a.example", name: "A", url: A, addedAt: 1 }]));
+    const { r, opened, errors } = onLan(s);
+    await r.signIn("a.example");
+    expect(errors).toEqual([said]);
+    expect(opened).toEqual([]);
+    expect(r.takePending()).toBeNull();
+  });
+
+  it("signs in as before from https", async () => {
+    const { r, opened } = registry();
+    r.setEnabled(true);
+    expect(r.noSignIn).toBe("");
+    r.add(A);
+    await r.signIn("a.example");
+    expect(opened).toHaveLength(1);
   });
 });

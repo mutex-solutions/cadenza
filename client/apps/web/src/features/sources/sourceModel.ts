@@ -97,6 +97,21 @@ export interface RegistryDeps {
   onNeedsYou?: (name: string, needs: number) => void;
 }
 
+/**
+ * Why a page at this address can't sign in to another source, or "" when it can. A source hands a sign-in only to a
+ * web app opened by https or on its own computer, and elsewhere the browser has no SubtleCrypto for the challenge.
+ */
+export function signInBlock(origin: string): string {
+  let u: URL;
+  try {
+    u = new URL(origin);
+  } catch {
+    return "";
+  }
+  if (u.protocol !== "http:" || ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return "";
+  return "A page opened by plain http:// can't sign in to another source. Open Cadenza by its https:// address, or at http://localhost on the computer it runs on.";
+}
+
 export const webCrypto = {
   random: (n: number) => globalThis.crypto.getRandomValues(new Uint8Array(n)),
   sha256: async (d: Uint8Array) => new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", Uint8Array.from(d))),

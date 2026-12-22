@@ -22,12 +22,13 @@ export function SourceBand({ id, name, line, children }: { id: string; name: str
         </h2>
         <span className="src-line">{bandLine(line, Date.now())}</span>
         {line.status === "ok" && <span className="src-online">Online</span>}
-        {out && (
+        {out && !sources.noSignIn && (
           <Button small className="src-in" onClick={() => void sources.signIn(id)}>
             Sign in
           </Button>
         )}
       </div>
+      {out && sources.noSignIn && <p className="src-why">{sources.noSignIn}</p>}
       {!out && !folded && children}
     </section>
   );
