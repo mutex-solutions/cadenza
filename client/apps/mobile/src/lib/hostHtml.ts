@@ -240,11 +240,43 @@ const BRIDGE = `
     markers: function (postId, list) {
       var v = viewers[postId];
       if (v) v.setMarkers(list);
+    },
+    // The height of the app's window: this page's own (vh) follows its content.
+    screen: function (px) { root.style.setProperty("--cz-screen", px + "px"); },
+    leaveFullScreen: function () {
+      var b = root.querySelector(FULL + " .cz-fullscreen-btn");
+      if (b) b.click();
     }
   };
+  // A web page in full screen: the app makes this view as big as its window. Only the reader's own tap on the viewer's
+  // button turns it on. Agent pages run in frames of their own, which can neither reach the button nor sign a message.
+  var FULL = ".cz-webpage.cz-fullscreen";
+  var fullBox = null;
+  function setFull(box) {
+    var was = fullBox;
+    fullBox = box;
+    root.classList.toggle("cz-host-full", !!box);
+    send({ type: "fullscreen", on: !!box });
+    if (box) return;
+    // The attachments swiped sideways start over at the first one: go back to this one.
+    var att = was.closest(".cz-attachment");
+    if (att && att.parentNode) att.parentNode.scrollLeft = att.offsetLeft - att.parentNode.offsetLeft;
+    measure();
+  }
+  root.addEventListener("click", function (e) {
+    if (!e.isTrusted || !e.target.closest(".cz-fullscreen-btn")) return;
+    var box = root.querySelector(FULL);
+    if (box && !fullBox) setFull(box);
+  });
+  // Left by its button, by Esc, or because the post was drawn again.
+  new MutationObserver(function () {
+    if (fullBox && !root.querySelector(FULL)) setFull(null);
+  }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
   // The app shows the page inside its own scroll view: tell it how tall the page is, now and whenever it changes.
   var lastH = 0;
   function measure() {
+    // In full screen the page box is out of the flow, so the height says nothing.
+    if (fullBox) return;
     var h = Math.ceil(document.getElementById("posts").getBoundingClientRect().height);
     if (h !== lastH) { lastH = h; send({ type: "height", px: h }); }
   }
@@ -254,6 +286,24 @@ const BRIDGE = `
   send({ type: "ready" });
 })();
 `;
+
+/** The widest a post's text runs. A web page may use the whole width. */
+const READING_WIDTH = 780;
+const SIDE = 16;
+
+/**
+ * The view is as tall as its content, so the viewer's own vh sizes would follow the content they size and settle far too
+ * small, or grow without end. Here they come from the app's window (--cz-screen, set over the bridge), and leave
+ * some of it free around a web page, to scroll the screen by.
+ */
+const SIZES = [
+  "#posts{--cz-tall:min(var(--cz-screen,640px)*.7,var(--cz-screen,640px) - 180px)}",
+  "#posts .cz-webpage:not(.cz-fullscreen) .cz-frame-wrap{height:var(--cz-tall)}",
+  "#posts .cz-video-wrap video,#posts .cz-code-body{max-height:var(--cz-tall)}",
+  `@media (min-width:${READING_WIDTH + 2 * SIDE + 1}px){#posts .cz-webpage:not(.cz-fullscreen){margin-inline:calc((${READING_WIDTH + 2 * SIDE}px - 100vw)/2)}}`,
+  // Older WebViews place a fixed box inside a size container, not on the whole view.
+  "#posts.cz-host-full .cz-post{container-type:normal}",
+];
 
 /** The app's own colours (lib/palette) when none are given: Terminal · Cadenza. */
 const COLORS: Record<"light" | "dark", HostColors> = {
@@ -295,7 +345,7 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
   const mono = family(t.mono) ? `"${family(t.mono)}",` : "";
   return [
     `html,body{margin:0;background:${c.bg};color:${c.text};font:${px(17, t.scale)}/${px(27, t.scale)} ${sans}system-ui,-apple-system,sans-serif;color-scheme:${theme};-webkit-text-size-adjust:100%}`,
-    `#posts{padding:10px 16px 24px;max-width:780px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-radius:10px;--cz-mono:${mono}ui-monospace,monospace}`,
+    `#posts{padding:10px ${SIDE}px 24px;max-width:${READING_WIDTH}px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-radius:10px;--cz-mono:${mono}ui-monospace,monospace}`,
     ".cz-host-post{margin:0;counter-reset:blk}",
     `.cz-host-summary{color:${c.text};margin:22px 0 4px}`,
     ".cz-host-summary p{margin:0 0 10px}",
@@ -306,6 +356,7 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
     `#posts .cz-slot>h3{font:600 15px/24px ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
     `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";font:600 12px/24px ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
     `.cz-md{font-size:${px(17, t.scale)};line-height:${px(27, t.scale)}}`,
+    ...SIZES,
   ].join("\n");
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import type { ReactElement } from "react";
-import { AppState } from "react-native";
+import { AppState, BackHandler } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { RecentStore } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
@@ -45,6 +45,14 @@ function setup(
 type Files = AppContextValue["files"];
 
 const bar = { onBack: jest.fn() };
+
+jest.mock("../../native/bridgeKey", () => ({ newBridgeKey: () => "test-key" }));
+/** What the WebView loaded: a different page would reload it. */
+const webPage = () => (screen.getByTestId("webview").props.source as { html: string }).html;
+/** The host page says a web page went into full screen, or left it. */
+const pageSays = (on: boolean) =>
+  fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify({ type: "fullscreen", on, k: "test-key" }) } });
+const hidden = { includeHiddenElements: true };
 
 /** Renders, then lets the viewer mount (it waits two frames) so React sees every update. */
 async function show(ui: ReactElement, s: Parameters<typeof renderInApp>[1]) {
@@ -140,6 +148,44 @@ describe("ArtifactScreen", () => {
     await first.unmount();
     await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView(), []));
     expect(screen.queryByTestId("artifact-unpublished")).toBeNull();
+  });
+  it("gives a web page in full screen the whole artifact, and Back leaves it before the artifact", async () => {
+    let back: ((e: never) => boolean | null | undefined) | undefined;
+    const remove = jest.fn(() => (back = undefined));
+    const listen = jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, handler) => {
+      back = handler;
+      return { remove } as never;
+    });
+    const v = aView({ questions: [aQuestion()] });
+    const onFullScreen = jest.fn();
+    await show(<ArtifactScreen id="t1" bar={bar} onFullScreen={onFullScreen} />, setup(v, []));
+    expect(back).toBeUndefined();
+    const page = webPage();
+
+    for (const leave of [() => pageSays(false), () => act(() => expect(back?.({} as never)).toBe(true))]) {
+      await pageSays(true);
+      expect(onFullScreen).toHaveBeenLastCalledWith(true);
+      expect(screen.queryByTestId("ask-card")).toBeNull();
+      expect(screen.getByTestId("artifact-bar", hidden)).toHaveStyle({ display: "none" });
+      // Hidden, not removed: a half-written answer stays.
+      expect(screen.getByTestId("ask-card", hidden)).toBeTruthy();
+      expect(screen.getByTestId("artifact-scroll").props.scrollEnabled).toBe(false);
+      expect(screen.getByTestId("artifact-scroll").props.contentContainerStyle).toEqual({ flexGrow: 1 });
+      expect(screenReaderProblems()).toEqual([]);
+
+      await leave();
+      expect(onFullScreen).toHaveBeenLastCalledWith(false);
+      expect(back).toBeUndefined();
+      expect(screen.getByTestId("ask-card")).toBeTruthy();
+      expect(screen.getByTestId("artifact-bar")).not.toHaveStyle({ display: "none" });
+      expect(screen.getByTestId("artifact-scroll").props.scrollEnabled).toBe(true);
+      expect(webPage()).toBe(page);
+    }
+
+    await pageSays(true);
+    await screen.unmount();
+    expect(onFullScreen).toHaveBeenLastCalledWith(false);
+    listen.mockRestore();
   });
   it("allows a long filename to break at a separator without changing its spoken name", async () => {
     const title = "pricing-prototype.html";

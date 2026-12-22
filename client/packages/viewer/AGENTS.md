@@ -27,5 +27,9 @@ pnpm --filter @cadenza/viewer build   # dist/viewer.js (+ chart, diagram); fails
 
 - The phone calls `CadenzaViewer` from outside the TypeScript graph, so knip
   ignores unused exports of `core.ts`; removing one breaks the phone.
+- A `vh` size works on the web only: the phone's WebView is as tall as its
+  content. Give the phone its own size in `apps/mobile/src/lib/hostHtml.ts`,
+  which also relies on the names `cz-webpage`, `cz-fullscreen`,
+  `cz-fullscreen-btn` and `cz-frame-wrap`.
 - Agent webpages are untrusted: they run only in the frame from `sandbox.ts`.
   Don't widen its sandbox flags or CSP.

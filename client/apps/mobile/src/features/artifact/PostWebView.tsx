@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Linking, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Linking, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
 import type { Spot } from "@cadenza/app-transport/api";
@@ -34,6 +35,20 @@ interface Props {
   /** A post to pick a spot on (Comment on a part); null stops picking. */
   pickFor?: string | null;
   onMarker?: (id: string) => void;
+  /** A web page fills the screen: the view fills its parent instead of being as tall as its content. */
+  full: boolean;
+  /** The reader opened a web page in full screen, or left it, with the page's own button. */
+  onFull: (on: boolean) => void;
+}
+
+/** Drags on the view go to a web page only if this much of the window is free around it, to scroll the screen by. */
+const WEB_PAGE_ROOM = 90;
+
+function hasWebPage(post: HostPost): boolean {
+  return post.attachments.some((a) => {
+    const slots = (a.data as { slots?: { block?: string }[] } | undefined)?.slots;
+    return a.file?.type === "text/html" || (Array.isArray(slots) && slots.some((s) => s?.block === "webpage"));
+  });
 }
 
 /** Is this navigation the host page itself (allowed), rather than a link (opened outside)? */
@@ -43,7 +58,8 @@ function isHostLoad(url: string, serverUrl: string): boolean {
 
 /**
  * Shows posts with the shared viewer, as tall as its content, so the screen's one scroll view scrolls it with everything
- * above it. The WebView is created after the first frame so the screen appears at once.
+ * above it; in full screen it fills the screen instead, without reloading. The WebView is created after the first frame so
+ * the screen appears at once.
  */
 export function PostWebView(props: Props) {
   const { colors, scheme } = useTheme();
@@ -79,7 +95,14 @@ export function PostWebView(props: Props) {
     [props.serverUrl, scheme, key, colors, scale, sans, mono, viewerJs],
   );
 
-  const { viewer } = props;
+  const window = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const screen = Math.round(window.height - insets.top - insets.bottom);
+  useEffect(() => {
+    if (ready) web.current?.injectJavaScript(jsCall("screen", screen));
+  }, [ready, screen]);
+
+  const { viewer, full } = props;
   useEffect(() => {
     let live = true;
     const show = (js?: string) => {
@@ -108,10 +131,18 @@ export function PostWebView(props: Props) {
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (ready && !full) web.current?.injectJavaScript(jsCall("leaveFullScreen"));
+  }, [ready, full]);
+
+  // Drawing again reloads the web page, so what arrives while it fills the screen waits until the reader leaves it.
+  const drawn = useRef<Pick<Props, "posts" | "markers"> | null>(null);
+  useEffect(() => {
+    if (!ready || full) return;
+    if (drawn.current?.posts === props.posts && drawn.current.markers === props.markers) return;
+    drawn.current = { posts: props.posts, markers: props.markers };
     web.current?.injectJavaScript(jsCall("render", props.posts));
     for (const [postId, list] of Object.entries(props.markers)) web.current?.injectJavaScript(jsCall("markers", postId, list));
-  }, [ready, props.posts, props.markers]);
+  }, [ready, full, props.posts, props.markers]);
 
   function onMessage(e: WebViewMessageEvent) {
     const m = fromHost(e.nativeEvent.data, key);
@@ -119,6 +150,8 @@ export function PostWebView(props: Props) {
     switch (m.type) {
       case "ready":
         setReady(true);
+        // A page that just loaded shows nothing in full screen.
+        props.onFull(false);
         break;
       case "resolve":
         props.resolveFile(m.sha256).then(
@@ -153,6 +186,9 @@ export function PostWebView(props: Props) {
       case "height":
         setHeight(m.px);
         break;
+      case "fullscreen":
+        props.onFull(m.on);
+        break;
       case "error":
         break;
     }
@@ -167,13 +203,19 @@ export function PostWebView(props: Props) {
   }
 
   return (
-    <View testID="post-view" style={{ height: Math.max(height, ready ? 1 : 160), backgroundColor: colors.bg }}>
+    <View
+      testID="post-view"
+      style={[full ? StyleSheet.absoluteFill : { height: Math.max(height, ready ? 1 : 160) }, { backgroundColor: colors.bg }]}
+    >
       {!ready ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.muted} /> : null}
       {mounted && viewerJs !== null ? (
         <Web
           ref={web}
           style={{ flex: 1, backgroundColor: colors.bg, opacity: ready ? 1 : 0 }}
           scrollEnabled={false}
+          // Android's scroll view takes every drag otherwise, and the web page would scroll only in full screen. iOS
+          // scrolls the page first by itself.
+          nestedScrollEnabled={full || (height <= screen - WEB_PAGE_ROOM && props.posts.some(hasWebPage))}
           source={{ html, baseUrl: props.serverUrl }}
           originWhitelist={[props.serverUrl, "about:*"]}
           onMessage={onMessage}
