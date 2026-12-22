@@ -186,7 +186,7 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg, _, err := a.loadConfig(f.str("server"))
+	cfg, mk, err := a.loadConfig(f.str("server"))
 	if err != nil {
 		return err
 	}
@@ -201,6 +201,14 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 	}
 	if sess, err := a.resolveSession(f); err == nil {
 		out["agent"], out["agent_session"] = sess.Agent, sess.ID
+		// A session that already has a key asks the server one thing, so a
+		// computer that was removed hears it here and not on its next post.
+		if key := a.loadSessionKey(cfg.Server, sess.Agent, sess.ID); key != "" {
+			c := &client{a: a, server: cfg.Server, machineKey: mk, sess: sess, sessionKey: key}
+			if err := c.call(ctx, "templates", nil, nil, nil, nil); err != nil {
+				return err
+			}
+		}
 	} else {
 		out["agent_session"] = "none: agents have one, you need none"
 	}

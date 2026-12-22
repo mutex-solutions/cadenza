@@ -391,3 +391,21 @@ func TestLoginRequiresRealConfigDir(t *testing.T) {
 		t.Fatalf("login wrote into the cwd: %v", err)
 	}
 }
+
+// status on a computer the person removed fails with the server's words, and
+// on a paired one it still prints the server and the session.
+func TestStatusSaysWhenThisComputerWasRemoved(t *testing.T) {
+	f := newFakeAPI(t)
+	f.answer("GET /api/v1/version", spec.Version{Server: "0.1.0"})
+	f.answer("GET /api/v1/templates", spec.TemplateList{})
+	if r := f.run("", "status"); r.code != spec.ExitOK || !strings.Contains(r.out.String(), `"machine":"vm-03"`) {
+		t.Fatalf("paired status: exit %d %s %s", r.code, r.out.String(), r.errOut.String())
+	}
+	gone, fix := "this machine was removed", "run `cadenza login <server-url>` to pair it again"
+	f.refuse("GET /api/v1/templates", http.StatusUnauthorized, "unauthorized", gone, fix)
+	f.refuse("POST /api/v1/sessions", http.StatusUnauthorized, "unauthorized", gone, fix)
+	r := f.run("", "status")
+	if r.code != spec.ExitError || !strings.Contains(r.errOut.String(), gone) || !strings.Contains(r.errOut.String(), "cadenza login") {
+		t.Fatalf("removed status: exit %d %s %s", r.code, r.out.String(), r.errOut.String())
+	}
+}
