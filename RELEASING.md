@@ -17,6 +17,12 @@ Releases are built by GoReleaser when a version tag is pushed.
 2. Merge through the merge queue and wait until **CI passed** is green on `main`. The release workflow checks
    that the tagged commit is an ancestor of `main` and that CI succeeded on it, so tag only after this.
 
+   macOS and iOS don't run on pushes, and the release needs them on the same commit. Start them and wait for green:
+
+   ```sh
+   gh workflow run macos.yml --ref main
+   ```
+
 3. Tag and push:
 
    ```sh
@@ -26,7 +32,7 @@ Releases are built by GoReleaser when a version tag is pushed.
 
 `.github/workflows/release.yml` then:
 
-- verifies the tag is on `main` and CI passed on that commit,
+- verifies the tag is on `main`, and that CI and the macOS and iOS run passed on that commit,
 - builds the web app and embeds it in the server,
 - builds `cadenza` for linux, darwin and windows and `cadenza-server` for linux and darwin, amd64 and arm64,
   both with `-tags=nodynamic` (never load a system libwebp); combines the two darwin architectures of each program
@@ -132,8 +138,8 @@ yearly upgrade window with the other dependency updates.
 After the Release workflow succeeds for a version tag, `.github/workflows/ios-testflight.yml` builds the signed
 iOS release IPA and uploads it to TestFlight for internal testers (see
 [docs/maintainers/ios-testflight-setup.md](docs/maintainers/ios-testflight-setup.md)). It also runs by hand from Actions for builds that
-are not tied to a release; a rejected tag triggers neither. Pull requests only build the unsigned iOS simulator
-app through `.github/workflows/ios.yml`.
+are not tied to a release; a rejected tag triggers neither. The unsigned iOS simulator
+app builds nightly and before a release (`.github/workflows/macos.yml`).
 
 A build run by hand takes its version from `expo.version` in `client/apps/mobile/app.json`. Set it to the
 next release (for example 0.2.9 while v0.2.8 is out) when work for it starts: TestFlight hides a build whose
