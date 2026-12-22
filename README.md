@@ -14,7 +14,6 @@
   <a href="https://github.com/mutex-solutions/cadenza/releases/latest"><img src="https://img.shields.io/github/v/release/mutex-solutions/cadenza" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
   <a href="https://github.com/mutex-solutions/cadenza/actions/workflows/ci.yml"><img src="https://github.com/mutex-solutions/cadenza/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/mutex-solutions/cadenza"><img src="https://img.shields.io/github/stars/mutex-solutions/cadenza" alt="GitHub stars"></a>
 </p>
 
 <p align="center">
