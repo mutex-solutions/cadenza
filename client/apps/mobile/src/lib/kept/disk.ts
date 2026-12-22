@@ -20,7 +20,7 @@ export interface Disk {
   download(url: string, name: string): Promise<number>;
   remove(name: string): Promise<void>;
   list(): Promise<DiskEntry[]>;
-  /** Deletes everything kept for the source. */
+  /** Deletes everything kept for the source. On the phone, a disk opened before then writes nothing more. */
   clear(): Promise<void>;
 }
 
@@ -42,11 +42,16 @@ export function diskKV(disk: Disk): KV {
   };
 }
 
-/** Each source's last library, in that source's folder. */
-export function keptLibraries(diskOf: (sourceId: string) => Disk): KeptLibraries {
+/**
+ * Each source's last library, in that source's folder. The folders of ids are opened now: a library that finishes
+ * loading after its source's files were cleared is then not written back.
+ */
+export function keptLibraries(diskOf: (sourceId: string) => Disk, ids: string[]): KeptLibraries {
+  const opened = new Map(ids.map((id) => [id, diskOf(id)]));
+  const disk = (id: string) => opened.get(id) ?? diskOf(id);
   return {
-    load: (id) => readJson<KeptLibrary>(diskOf(id), LIBRARY),
-    save: (id, lib) => diskOf(id).write(LIBRARY, JSON.stringify(lib)),
+    load: (id) => readJson<KeptLibrary>(disk(id), LIBRARY),
+    save: (id, lib) => disk(id).write(LIBRARY, JSON.stringify(lib)),
   };
 }
 
