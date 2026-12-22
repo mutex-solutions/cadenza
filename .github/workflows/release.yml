@@ -44,8 +44,8 @@ jobs:
           passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success&per_page=50" \
             --jq '.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success") | .html_url' | head -n 1)
           if [ -z "$passed" ]; then
-            echo "::warning::No successful CI run for $GITHUB_SHA on main."
-            exit 0
+            echo "::error::No successful CI run for $GITHUB_SHA on main. Merge through the queue and wait for CI passed before tagging."
+            exit 1
           fi
           echo "CI passed on main: $passed"
 
