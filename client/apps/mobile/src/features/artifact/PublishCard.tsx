@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, repoName, timeAgo } from "@cadenza/app-state";
+import { agentLabel, agoText, repoName } from "@cadenza/app-state";
 import type { PublishRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -50,7 +50,7 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; onD
       <View style={styles.whoRow}>
         <Icon name="globe" size={15} color={colors.accentInk} />
         <Text style={[styles.head, { color: colors.accentInk }]}>{person ? "Send request" : "Publish request"}</Text>
-        <Text style={[reqStyle.small, { color: colors.muted }]}>{timeAgo(req.created_at)} ago</Text>
+        <Text style={[reqStyle.small, { color: colors.muted }]}>{agoText(req.created_at)}</Text>
       </View>
       <Text style={[reqStyle.body, { color: colors.text }]}>
         <Text style={{ fontWeight: "700" }}>{agent}</Text> on {machine} wants to {publishWhere(req)}
