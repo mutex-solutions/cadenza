@@ -110,3 +110,4 @@ changelog:
 release:
   draft: false
   prerelease: auto
+  make_latest: true
