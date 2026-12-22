@@ -85,6 +85,7 @@ export function createServices(o: ServiceOptions = {}): Services {
       if (gone) toaster.show(gone);
       for (const f of changeListeners) f(e);
     },
+    onResync: () => library.changed(),
   });
   const converter = o.converter ?? browserImageConverter();
   const toaster = new Toaster();

@@ -143,6 +143,7 @@ function useConnections(
           void libraryRef.current?.reload(id);
           changes.notify(id, kind);
         },
+        onResync: (id) => void libraryRef.current?.reload(id),
         disk: diskOf,
       });
     }
