@@ -26,70 +26,14 @@
   <a href="ROADMAP.md">Roadmap</a>
 </p>
 
-<table align="center">
-  <tr>
-    <td align="center" width="150">
-      <a href="https://mutex.solutions/docs/cadenza/start/cadenza-hosted/">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/platforms/hosted-dark.svg">
-          <img src="docs/images/readme/platforms/hosted-light.svg" alt="" width="32" height="32">
-        </picture><br>
-        <b>Cadenza Hosted</b>
-      </a><br>
-      <sub>run by us</sub>
-    </td>
-    <td align="center" width="150">
-      <a href="https://mutex.solutions/docs/cadenza/start/quickstart/">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/platforms/self-hosted-dark.svg">
-          <img src="docs/images/readme/platforms/self-hosted-light.svg" alt="" width="32" height="32">
-        </picture><br>
-        <b>Self-hosted</b>
-      </a><br>
-      <sub>macOS, Linux, Docker</sub>
-    </td>
-    <td align="center" width="150">
-      <a href="https://mutex.solutions/docs/cadenza/devices/connect-a-browser/">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/platforms/web-dark.svg">
-          <img src="docs/images/readme/platforms/web-light.svg" alt="" width="32" height="32">
-        </picture><br>
-        <b>Web</b>
-      </a><br>
-      <sub>any browser</sub>
-    </td>
-    <td align="center" width="150">
-      <a href="https://mutex.solutions/docs/cadenza/devices/get-the-app/#android">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/platforms/android-dark.svg">
-          <img src="docs/images/readme/platforms/android-light.svg" alt="" width="32" height="32">
-        </picture><br>
-        <b>Android</b>
-      </a><br>
-      <sub>APK</sub>
-    </td>
-    <td align="center" width="150">
-      <a href="https://mutex.solutions/docs/cadenza/devices/get-the-app/#iphone">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/platforms/iphone-dark.svg">
-          <img src="docs/images/readme/platforms/iphone-light.svg" alt="" width="32" height="32">
-        </picture><br>
-        <b>iPhone</b>
-      </a><br>
-      <sub>TestFlight</sub>
-    </td>
-    <td align="center" width="150">
-      <a href="https://mutex.solutions/docs/cadenza/devices/pair-a-machine/">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/platforms/cli-dark.svg">
-          <img src="docs/images/readme/platforms/cli-light.svg" alt="" width="32" height="32">
-        </picture><br>
-        <b>CLI</b>
-      </a><br>
-      <sub>macOS, Linux, Windows</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <a href="https://mutex.solutions/docs/cadenza/start/cadenza-hosted/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/platforms/hosted-dark.svg"><img src="docs/images/readme/platforms/hosted-light.svg" alt="Cadenza Hosted: run by us" width="132"></picture></a>
+  <a href="https://mutex.solutions/docs/cadenza/start/quickstart/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/platforms/self-hosted-dark.svg"><img src="docs/images/readme/platforms/self-hosted-light.svg" alt="Self-hosted: macOS, Linux, Docker" width="132"></picture></a>
+  <a href="https://mutex.solutions/docs/cadenza/devices/connect-a-browser/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/platforms/web-dark.svg"><img src="docs/images/readme/platforms/web-light.svg" alt="Web: any browser" width="132"></picture></a>
+  <a href="https://mutex.solutions/docs/cadenza/devices/get-the-app/#android"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/platforms/android-dark.svg"><img src="docs/images/readme/platforms/android-light.svg" alt="Android: APK" width="132"></picture></a>
+  <a href="https://mutex.solutions/docs/cadenza/devices/get-the-app/#iphone"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/platforms/iphone-dark.svg"><img src="docs/images/readme/platforms/iphone-light.svg" alt="iPhone: TestFlight" width="132"></picture></a>
+  <a href="https://mutex.solutions/docs/cadenza/devices/pair-a-machine/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/platforms/cli-dark.svg"><img src="docs/images/readme/platforms/cli-light.svg" alt="CLI: macOS, Linux, Windows" width="132"></picture></a>
+</p>
 
 <p align="center">
   <picture>
