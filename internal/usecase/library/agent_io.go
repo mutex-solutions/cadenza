@@ -28,6 +28,9 @@ type ShowInput struct {
 	// Review asks the owner to approve the post: it adds a review
 	// question, returned as QuestionID. Templates such as plan set it by default.
 	Review bool `json:"review,omitempty" jsonschema:"ask your human to approve this post; wait on the returned question"`
+	// replaces is the open question a decision post's own question closes:
+	// the post leaves it open for that.
+	replaces string
 }
 
 // ReviewQuestion is the text of the review question a post with Review asks;

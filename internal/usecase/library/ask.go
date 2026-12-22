@@ -34,7 +34,7 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 	// A standalone question becomes a version of its own: a decision post
 	// carrying what, why and what happens on each answer. It
 	// goes to the artifact the agent names, else a new one.
-	if in.PostID == "" && in.Replaces == "" && (in.Why != "" || in.RequireContext) {
+	if in.needsDecision() {
 		posted, err := s.postDecision(ctx, a, in)
 		if err != nil {
 			return AskOutput{}, err
@@ -63,6 +63,17 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 		}
 	}
 	return out, err
+}
+
+// needsDecision says whether the question gets a decision version: one with
+// no post behind it. One that replaces another may do without, and then
+// stands beside the version already there; with new reasons it gets its own.
+func (in AskInput) needsDecision() bool {
+	if in.PostID != "" {
+		return false
+	}
+	reasons := in.Why != "" || in.IfYes != "" || in.IfNo != ""
+	return reasons || in.RequireContext && in.Replaces == ""
 }
 
 func isAutoAskRetryID(id string) bool {
@@ -214,6 +225,25 @@ func (s *Service) askTarget(ctx context.Context, r Repo, a Actor, g *gate, in As
 	return threadID, replaced, nil
 }
 
+// replacedThread is the artifact of the question a decision replaces,
+// checked before the decision is posted there so that a refused ask leaves
+// no version behind.
+func (s *Service) replacedThread(ctx context.Context, a Actor, in AskInput) (string, error) {
+	if in.NewThread {
+		return "", kernel.Invalid("a question that replaces another stays in its artifact").WithFix("leave out --new, or leave out --replaces")
+	}
+	var threadID string
+	err := s.checked(ctx, a, "", func(g *gate) error {
+		id, old, err := s.askTarget(ctx, s.store, a, g, in)
+		if err != nil {
+			return err
+		}
+		threadID = id
+		return old.mustBeOpen()
+	})
+	return threadID, err
+}
+
 // named is a question, reply or post an agent named, as loading it went.
 type named struct {
 	what, id string
@@ -349,7 +379,12 @@ func (s *Service) postDecision(ctx context.Context, a Actor, in AskInput) (ShowO
 	if threadID == LatestThread {
 		threadID = ""
 	}
-	return s.Show(ctx, a, ShowInput{ThreadID: threadID, NewThread: threadID == "", Title: title, Notify: in.Notify,
+	if in.Replaces != "" {
+		if threadID, err = s.replacedThread(ctx, a, in); err != nil {
+			return ShowOutput{}, err
+		}
+	}
+	return s.Show(ctx, a, ShowInput{ThreadID: threadID, NewThread: threadID == "", Title: title, Notify: in.Notify, replaces: in.Replaces,
 		RetryID: "decision:" + in.RetryID, Attachments: []AttachmentInput{{Template: DecisionTemplate, Data: raw}}})
 }
 
