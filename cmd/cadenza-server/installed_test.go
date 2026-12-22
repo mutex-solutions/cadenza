@@ -66,6 +66,17 @@ func TestInstalledConsole(t *testing.T) {
 	}
 }
 
+func TestCLIConfigDirDoesNotHideTheInstalledSettings(t *testing.T) {
+	path := consoleHome(t)
+	if err := os.WriteFile(path, []byte("CADENZA_DATA_DIR='/server'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CADENZA_CONFIG_DIR", t.TempDir())
+	if cfg, err := loadConfig("backup"); err != nil || cfg.DataDir != "/server" {
+		t.Errorf("used %q, %v", cfg.DataDir, err)
+	}
+}
+
 func TestResetDoesNotCreateDatabase(t *testing.T) {
 	consoleHome(t)
 	cfg, err := loadConfig("owner")

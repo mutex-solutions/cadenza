@@ -18,24 +18,9 @@ func consoleEnv() (func(string) string, error) {
 	if _, err := os.Stat("data/cadenza.db"); !errors.Is(err, os.ErrNotExist) {
 		return os.Getenv, err
 	}
-	dir := os.Getenv("CADENZA_CONFIG_DIR")
-	if dir == "" {
-		base := os.Getenv("XDG_CONFIG_HOME")
-		if base == "" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return os.Getenv, nil
-			}
-			base = filepath.Join(home, ".config")
-		}
-		dir = filepath.Join(base, "cadenza-server")
-	}
-	f, err := os.OpenInRoot(dir, "env")
-	if errors.Is(err, os.ErrNotExist) {
-		return os.Getenv, nil
-	}
-	if err != nil {
-		return nil, err
+	f, err := openSettings()
+	if f == nil {
+		return os.Getenv, err
 	}
 	defer f.Close()
 	settings, err := readSettings(f)
@@ -48,6 +33,30 @@ func consoleEnv() (func(string) string, error) {
 		}
 		return settings[key]
 	}, nil
+}
+
+// openSettings opens the installer's settings file, nil when there is none.
+// CADENZA_CONFIG_DIR may be set for the CLI alone, so the usual place is
+// tried after it.
+func openSettings() (*os.File, error) {
+	dirs := []string{os.Getenv("CADENZA_CONFIG_DIR")}
+	base := os.Getenv("XDG_CONFIG_HOME")
+	if home, err := os.UserHomeDir(); base == "" && err == nil {
+		base = filepath.Join(home, ".config")
+	}
+	if base != "" {
+		dirs = append(dirs, filepath.Join(base, "cadenza-server"))
+	}
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
+		f, err := os.OpenInRoot(dir, "env")
+		if !errors.Is(err, os.ErrNotExist) {
+			return f, err
+		}
+	}
+	return nil, nil
 }
 
 func readSettings(f *os.File) (map[string]string, error) {
