@@ -51,8 +51,12 @@ export function NotificationsSection({ say }: { say: Say }) {
     load();
   });
   const test = useAction(async () => {
+    // With no device to send to, say what to do first instead of asking the server for nothing.
+    if (!loadError && devices.length === 0) {
+      throw new Error("No device has notifications on yet. Turn them on first, in this browser or in the phone app.");
+    }
     await client.call("notification-test");
-    say("Sent. It should arrive within a few seconds.");
+    say(deviceId ? "Sent. It should arrive within a few seconds." : "Sent to your other devices. This browser has notifications off.");
   });
 
   return (

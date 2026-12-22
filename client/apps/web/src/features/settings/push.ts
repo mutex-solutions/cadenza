@@ -93,7 +93,14 @@ export async function enablePush(client: Client, nav: Navigator = navigator): Pr
       sub = null;
     }
   }
-  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  try {
+    sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  } catch {
+    // A private window, or a browser whose push service is off, refuses in its own raw words.
+    throw new Error(
+      "This browser won't turn notifications on. They don't work in a private window. In a normal window, allow them for this site, then try again.",
+    );
+  }
   const out = await client.call("device-register", { body: { provider: "webpush", token: sub.toJSON(), name: deviceName(nav.userAgent) } });
   try {
     localStorage.setItem(DEVICE_KEY, out.device_id);
