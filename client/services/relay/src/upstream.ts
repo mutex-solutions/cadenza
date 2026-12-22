@@ -1,8 +1,8 @@
 import type { Kind } from "./push.ts";
 import { sign, signer, type Signer } from "./jwt.ts";
 
-/** What goes to Apple or Google: still no text, only kind, id, count and server. */
-export type Delivery = { token: string; kind: Kind; id: string; badge: number; server: string };
+/** What goes to Apple or Google: kind, id, count and server, and a title and body only with private titles off. */
+export type Delivery = { token: string; kind: Kind; id: string; badge: number; server: string; title?: string; body?: string };
 /** @internal Exported for its tests. */
 export type Outcome = "sent" | "gone" | "failed";
 export type Send = (d: Delivery) => Promise<Outcome>;
@@ -10,7 +10,7 @@ type Fetch = typeof fetch;
 
 type ServiceAccount = { project_id: string; client_email: string; private_key: string; token_uri?: string };
 
-/** Fixed wording per kind; it never quotes anything an agent wrote. */
+/** Fixed wording per kind, shown unless the server sent the owner's own title and body. */
 const WORDING: Record<Kind, { title: string; body: string }> = {
   question: { title: "An agent asks a question", body: "Open Cadenza to see it." },
   review: { title: "An agent wants your OK", body: "Open Cadenza to see it." },
@@ -22,8 +22,14 @@ const WORDING: Record<Kind, { title: string; body: string }> = {
   test: { title: "Test notification from Cadenza", body: "Notifications are working." },
 };
 
-function wording(kind: Kind): { title: string; body: string } {
-  return WORDING[kind] ?? { title: "Cadenza", body: "Open Cadenza to see it." };
+function wording(d: Delivery): { title: string; body: string } {
+  if (d.title && d.body) return { title: d.title, body: d.body };
+  return WORDING[d.kind] ?? { title: "Cadenza", body: "Open Cadenza to see it." };
+}
+
+/** The owner's own title and body for the tap data, so the app shows the same text when it draws the alert itself. */
+function shown(d: Delivery): { title?: string; body?: string } {
+  return d.title && d.body ? { title: d.title, body: d.body } : {};
 }
 
 /** FCM HTTP v1, high priority so Android shows it in the background. 404 (UNREGISTERED) or 400 is "gone". */
@@ -58,8 +64,8 @@ export function fcm(accountJSON: string, doFetch: Fetch, now: () => number, base
     return out.access_token;
   };
   return async (d) => {
-    const alert = wording(d.kind);
-    const data = { kind: d.kind, id: d.id, badge: String(d.badge), server: d.server };
+    const alert = wording(d);
+    const data = { kind: d.kind, id: d.id, badge: String(d.badge), server: d.server, ...shown(d) };
     const res = await doFetch(`${base}/v1/projects/${account.project_id}/messages:send`, {
       method: "POST",
       headers: { authorization: `Bearer ${await accessToken()}`, "content-type": "application/json" },
@@ -89,10 +95,10 @@ export function apns(cfg: APNsConfig, doFetch: Fetch, now: () => number): Send {
     return jwt;
   };
   return async (d) => {
-    const alert = wording(d.kind);
+    const alert = wording(d);
     const body = {
       aps: { alert, badge: d.badge, sound: "default", "mutable-content": 1 },
-      body: { kind: d.kind, id: d.id, badge: d.badge, server: d.server },
+      body: { kind: d.kind, id: d.id, badge: d.badge, server: d.server, ...shown(d) },
     };
     const res = await doFetch(`https://${cfg.host ?? "api.push.apple.com"}/3/device/${encodeURIComponent(d.token)}`, {
       method: "POST",

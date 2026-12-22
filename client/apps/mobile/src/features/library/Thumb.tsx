@@ -1,13 +1,44 @@
+import { useEffect, useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { rowThumb, type RowItem } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import type { KeptThumbs } from "../../lib/kept/thumbs";
 import { MONO, useTheme } from "../../theme";
 
-/** A row's thumbnail (56×44): its first image, a file's type, or a few lines of "text". Decoration only. */
-export function Thumb(props: { item: LibraryItem }) {
+export type ThumbKeeper = Pick<KeptThumbs, "keep" | "get">;
+
+/**
+ * A row's thumbnail (56×44): its first image, a file's type, or a few lines of "text". Decoration only. A picture
+ * shows from the copy kept on the phone, so it is there at once and without the source; one not kept yet comes from
+ * the source and is kept.
+ */
+export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
   const { colors } = useTheme();
-  const t = rowThumb(props.item as RowItem);
+  // A link that has run out, with no kept copy, leaves the row showing the file's type.
+  const [failed, setFailed] = useState<string>();
+  const t = rowThumb(props.item as RowItem, failed);
+  const url = t.kind === "image" ? t.url : "";
+  const { thumbs } = props;
+  // The picture to draw; undefined while the phone looks for its kept copy.
+  const [shown, setShown] = useState<string | undefined>(thumbs ? undefined : url);
+  useEffect(() => {
+    if (!url || !thumbs) {
+      setShown(url);
+      return;
+    }
+    let live = true;
+    setShown(undefined);
+    const fromSource = () => {
+      if (!live) return;
+      setShown(url);
+      void thumbs.keep(url);
+    };
+    thumbs.get(url).then((kept) => (kept && live ? setShown(kept) : fromSource()), fromSource);
+    return () => {
+      live = false;
+    };
+  }, [url, thumbs]);
   const label = t.kind === "ext" ? t.label : "";
   const canvas = t.kind === "canvas";
   return (
@@ -17,7 +48,16 @@ export function Thumb(props: { item: LibraryItem }) {
       importantForAccessibility="no-hide-descendants"
     >
       {t.kind === "image" ? (
-        <Image testID="row-thumb-image" source={{ uri: t.url }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        shown ? (
+          <Image
+            testID="row-thumb-image"
+            source={{ uri: shown }}
+            // A kept copy that can't be drawn gives way to the source's.
+            onError={() => (shown === url ? setFailed(url) : setShown(url))}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+          />
+        ) : null
       ) : t.kind === "bars" ? (
         <View style={styles.bars}>
           {[0.45, 0.8, 0.6, 1, 0.7].map((h, i) => (

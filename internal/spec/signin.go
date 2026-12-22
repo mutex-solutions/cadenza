@@ -12,7 +12,8 @@ const (
 	MethodSSO      = "sso"
 	MethodPassword = "password"
 	MethodRecovery = "recovery"
-	MethodApp      = "app" // an app that exchanged a one-time code
+	MethodApp      = "app"  // an app that exchanged a one-time code
+	MethodCode     = "code" // a device approved by its code from a signed-in device
 )
 
 // EventDeviceSignedIn is appended when a new device signs in, so the apps and

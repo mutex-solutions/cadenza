@@ -3,6 +3,7 @@ import type { PushConfig } from "@cadenza/app-transport/api";
 import {
   DEFAULT_NOTIFICATION_SETTINGS as D,
   KIND_SWITCHES,
+  privateTitlesLine,
   quietLine,
   quietTimeError,
   settingsToast,
@@ -15,6 +16,10 @@ describe("notification settings", () => {
     expect(KIND_SWITCHES.every((k) => D[k.key])).toBe(true);
     expect(D.private_titles).toBe(true);
     expect(quietLine(D)).toBe("Off");
+    expect(privateTitlesLine(D)).toBe("Lock screens show “An agent asks a question”, never what it wrote.");
+    expect(privateTitlesLine({ ...D, private_titles: false })).toBe(
+      "Titles show on the lock screen: the agent's short title, never its work.",
+    );
   });
 
   it("allows overnight quiet hours but not invalid or identical times", () => {
@@ -64,7 +69,18 @@ describe("the push relay", () => {
     expect(() => relayDeviceToken({})).toThrow(/handle/);
   });
 
-  it("shows fixed wording for the kind, never text from the push", () => {
+  it("shows the owner's own title and body when the push carries both (private titles off)", () => {
+    const n = relayNotification({
+      kind: "question",
+      id: "t_1",
+      badge: "3",
+      title: "Claude Code · vm2 — Rename the table?",
+      body: "Has a question for you.",
+    });
+    expect(n).toEqual({ title: "Claude Code · vm2 — Rename the table?", body: "Has a question for you.", url: "/a/t_1", badge: 3 });
+  });
+
+  it("shows fixed wording for the kind unless the push carries a title and body", () => {
     const n = relayNotification({ kind: "question", id: "t_1", badge: 2, title: "launch codes" });
     expect(n).toEqual({
       title: "An agent asks a question",

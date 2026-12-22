@@ -7,7 +7,7 @@ import { MONO, useTheme } from "../../theme";
 import { FermataIcon, Icon } from "../../ui/Icon";
 import { haptics } from "../../native/haptics";
 import { useShape } from "../../ui/shape";
-import { Thumb } from "./Thumb";
+import { Thumb, type ThumbKeeper } from "./Thumb";
 
 /** Where a row sits in its group, for the group's rounded ends and the dashed lines between rows. */
 export interface RowPlace {
@@ -18,13 +18,14 @@ export interface RowPlace {
 /** One artifact in the library; tap opens it, long-press opens its menu. */
 export const ItemRow = memo(function ItemRow(props: {
   item: LibraryItem;
-  showAgent: boolean;
   sourceName?: string;
   selected?: boolean;
   /** Changed since you last opened it: a dot before the title. */
   fresh?: boolean;
   place: RowPlace;
   now: number;
+  /** The row's source's kept thumbnails, so its picture shows without the source. */
+  thumbs?: ThumbKeeper;
   onOpen: (item: LibraryItem) => void;
   onMenu: (item: LibraryItem) => void;
 }) {
@@ -34,8 +35,8 @@ export const ItemRow = memo(function ItemRow(props: {
   const r = shape.groupRadius;
   const row = item as RowItem;
   // What waits for you, in the web's words (wants to read / publish too), else the thread's state.
-  const need = rowNeed(row, !props.showAgent);
-  const base = rowStatus(item, { showAgent: props.showAgent });
+  const need = rowNeed(row);
+  const base = rowStatus(item, { showAgent: true });
   const status: typeof base = need ? { ...base, text: need.text, needsYou: true, tone: need.icon === "needs" ? "ask" : "read" } : base;
   const needIcon = need?.icon;
   const what = rowWhat(row);
@@ -137,7 +138,7 @@ export const ItemRow = memo(function ItemRow(props: {
             </View>
           ) : null}
         </View>
-        <Thumb item={item} />
+        <Thumb item={item} thumbs={props.thumbs} />
       </Pressable>
       {place.last ? null : <DashedLine color={colors.line} />}
     </View>

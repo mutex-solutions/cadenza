@@ -187,6 +187,23 @@ describe("ArtifactScreen", () => {
     await act(() => screen.getByTestId("artifact-scroll").props.refreshControl.props.onRefresh());
     expect(screen.queryByText(/Check your connection/)).toBeNull();
   });
+  it("names the files of the version that weren't saved for reading offline, with the source in reach or not", async () => {
+    const s = setup(aView(), []);
+    const files = { notKept: jest.fn(async () => ["demo.mp4", "big.zip"]) };
+    await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, { ...s, files });
+    expect(screen.getByTestId("artifact-not-saved")).toHaveTextContent("Not saved for reading offline: demo.mp4, big.zip.");
+    await screen.unmount();
+    (s.sync.getState() as { connection: string }).connection = "offline";
+    await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, { ...s, files });
+    expect(screen.getByTestId("artifact-saved")).toHaveTextContent(
+      "Can't reach Home. Showing what was saved. Not saved for reading offline: demo.mp4, big.zip.",
+    );
+    expect(screen.queryByTestId("artifact-not-saved")).toBeNull();
+  });
+  it("says nothing about saving when every file of the version was saved", async () => {
+    await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, setup(aView(), []));
+    expect(screen.queryByTestId("artifact-not-saved")).toBeNull();
+  });
   it("still says so when a refresh fails for another reason", async () => {
     const s = setup(aView(), []);
     s.sync.refreshThread.mockRejectedValue(new ApiError("internal", "Something went wrong", 500));
@@ -201,7 +218,7 @@ describe("ArtifactScreen", () => {
     view.posts[0]!.attachments = [{ index: 0, file: { sha256: sha, size: 10, type: "image/png", name: "shot.png" } }];
     const files = { keep: jest.fn<Files["keep"]>(async () => undefined) };
     await show(<ArtifactScreen id="t1" bar={bar} />, { ...setup(view, []), files });
-    expect(files.keep).toHaveBeenCalledWith({ [sha]: { type: "image/png", size: 10 } });
+    expect(files.keep).toHaveBeenCalledWith({ [sha]: { type: "image/png", size: 10, name: "shot.png" } });
   });
   it("puts it in Recently viewed with its source", async () => {
     const recent = new RecentStore({ shelf: { read: async () => null, write: async () => undefined } });

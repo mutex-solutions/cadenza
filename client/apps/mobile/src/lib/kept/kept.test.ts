@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { AttachmentView } from "@cadenza/app-transport/api";
 import { fakeDisk } from "../../test/disk";
 import { diskKV, forget, keptLibraries } from "./disk";
-import { fileHints, KeptFiles } from "./files";
+import { fileHints, KeptFiles, notSaved, safeName } from "./files";
+import { KeptThumbs } from "./thumbs";
 import { KeptViewer } from "./viewer";
 
 const A = "a".repeat(64);
@@ -84,6 +85,77 @@ describe("the kept viewer", () => {
   });
 });
 
+describe("the kept viewer's parts", () => {
+  const CHART = "window.CadenzaViewerLazy={chart:{}}";
+  const js = (text: string, type = "text/javascript") => new Response(text, { status: 200, headers: { "Content-Type": type } });
+  function setup(disk = fakeDisk(), parts: Record<string, () => Response> = {}) {
+    const fetch = vi.fn(async (url: string) => {
+      if (url.endsWith("/viewer.js")) return js(`window.CadenzaViewer={v:${disk.files.size}}`);
+      const answer = parts[url];
+      if (!answer) throw new Error("offline");
+      return answer();
+    });
+    return { disk, fetch, v: new KeptViewer({ disk, url: "https://cz.test/viewer/viewer.js", fetch }) };
+  }
+
+  it("keeps a part the first time the viewer needs it, next to the script", async () => {
+    const { disk, fetch, v } = setup(fakeDisk(), { "https://cz.test/viewer/viewer-chart.js": () => js(CHART) });
+    expect(await v.part("chart")).toBe(CHART);
+    expect(await v.part("chart")).toBe(CHART);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(disk.files.get("viewer-chart.js")).toBe(CHART);
+  });
+
+  it("asks the server once for callers asking together, and reads the phone's copy afterwards", async () => {
+    const { disk, fetch, v } = setup(fakeDisk(), { "https://cz.test/viewer/viewer-chart.js": () => js(CHART) });
+    expect(await Promise.all([v.part("chart"), v.part("chart")])).toEqual([CHART, CHART]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // Nothing is held in memory: what the phone has now is what the next caller gets.
+    disk.files.set("viewer-chart.js", `${CHART};2`);
+    expect(await v.part("chart")).toBe(`${CHART};2`);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the kept part when the server can't be reached", async () => {
+    const { fetch, v } = setup(fakeDisk({ "viewer-diagram.js": "window.CadenzaViewerLazy={diagram:{}}" }));
+    expect(await v.part("diagram")).toBe("window.CadenzaViewerLazy={diagram:{}}");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("has none for a part never kept while the server is out of reach, and asks again later", async () => {
+    const parts: Record<string, () => Response> = {};
+    const { fetch, v } = setup(fakeDisk(), parts);
+    expect(await v.part("chart")).toBeUndefined();
+    parts["https://cz.test/viewer/viewer-chart.js"] = () => js(CHART);
+    expect(await v.part("chart")).toBe(CHART);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["a page that is not a script", () => js("<html>Sign in to Wi-Fi</html>", "text/html")],
+    ["a script that is not a part", () => js("alert(1)")],
+  ])("never keeps %s", async (_name, answer) => {
+    const { disk, v } = setup(fakeDisk(), { "https://cz.test/viewer/viewer-chart.js": answer });
+    expect(await v.part("chart")).toBeUndefined();
+    expect(disk.files.has("viewer-chart.js")).toBe(false);
+  });
+
+  it("asks for nothing but a plain part name", async () => {
+    const { fetch, v } = setup();
+    expect(await v.part("../secret")).toBeUndefined();
+    expect(await v.part("Chart")).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("drops the parts when the server's script changes, so a new script never runs old parts", async () => {
+    const { disk, v } = setup(fakeDisk({ "viewer.js": "old CadenzaViewer", "viewer-chart.js": CHART, "library.json": "{}" }));
+    expect(await v.part("chart")).toBe(CHART);
+    await v.refresh();
+    expect([...disk.files.keys()].sort()).toEqual(["library.json", "viewer.js"]);
+    expect(await v.part("chart")).toBeUndefined();
+  });
+});
+
 describe("the files of an artifact", () => {
   it("finds each attached file, its preview and the files inside a template's data", () => {
     const attachments: AttachmentView[] = [
@@ -92,15 +164,15 @@ describe("the files of an artifact", () => {
       { index: 2, template: "note", data: { text: "no files", sha256: "not a file" } },
     ];
     expect(fileHints(attachments)).toEqual({
-      [A]: { type: "image/png", size: 10, preview: B },
+      [A]: { type: "image/png", size: 10, name: "a.png", preview: B },
       [B]: { type: "image/webp" },
-      [C]: { type: "text/html", size: 5 },
+      [C]: { type: "text/html", size: 5, name: "p.html" },
     });
   });
 });
 
 describe("kept files", () => {
-  function setup(over: { offline?: boolean; limits?: { file: number; total: number } } = {}) {
+  function setup(over: { offline?: boolean; limits?: { file: number; download: number; total: number } } = {}) {
     const disk = fakeDisk();
     const state = { offline: over.offline ?? false, fail: false };
     const url = vi.fn(async (sha: string) => {
@@ -141,7 +213,7 @@ describe("kept files", () => {
   });
 
   it("shows the preview when the image itself was too big to keep", async () => {
-    const { files, disk, state } = setup({ limits: { file: 3, total: 100 } });
+    const { files, disk, state } = setup({ limits: { file: 3, download: 5, total: 100 } });
     disk.remote = { [link(B)]: "pre" };
     await files.keep(HINTS);
     expect(disk.downloads).toEqual([link(B)]);
@@ -156,16 +228,92 @@ describe("kept files", () => {
     await expect(files.get(C)).rejects.toThrow("Can't reach the server");
   });
 
-  it("keeps no video, PDF or download, and nothing while the server is out of reach", async () => {
+  it("keeps no video or sound, and nothing while the server is out of reach", async () => {
     const { files, disk, state } = setup();
-    await files.keep({ [A]: { type: "video/mp4", size: 1 }, [B]: { type: "application/pdf", size: 1 }, [C]: { type: "application/zip" } });
+    await files.keep({ [A]: { type: "video/mp4", size: 1 }, [B]: { type: "audio/mpeg", size: 1 } });
     state.offline = true;
-    await files.keep(HINTS);
+    await files.keep({ [C]: { type: "application/pdf", size: 1 } });
     expect(disk.downloads).toEqual([]);
   });
 
+  it("keeps a PDF or download up to its own limit, and offers it to open from the phone", async () => {
+    const { files, disk, state } = setup({ limits: { file: 3, download: 5, total: 100 } });
+    disk.remote = { [link(A)]: "%PDF-", [link(C)]: "PK..." };
+    const hints = {
+      [A]: { type: "application/pdf", size: 5, name: "notes.pdf" },
+      [B]: { type: "application/zip", size: 6, name: "big.zip" },
+      [C]: { type: "application/zip", size: 4, name: "code.zip" },
+    };
+    await files.keep(hints);
+    expect(disk.downloads).toEqual([link(A), link(C)]);
+    state.offline = true;
+    expect(await files.get(A, hints)).toBe(`cadenza-kept:${A}`);
+    await expect(files.get(B, hints)).resolves.toBe(link(B));
+  });
+
+  it("hands a kept file over under its own name and type, and nothing for a file not kept or not of the version", async () => {
+    const { files, disk } = setup();
+    disk.remote = { [link(A)]: "%PDF-" };
+    const pdf = { type: "application/pdf", size: 5, name: "../Q3 notes.pdf" };
+    const hints = { [A]: pdf, [B]: { type: "application/zip", size: 6, name: "code.zip" } };
+    await files.keep({ [A]: pdf });
+    expect(await files.copy(A, hints)).toEqual({ uri: "file:///kept/open/_Q3 notes.pdf", name: "_Q3 notes.pdf", type: "application/pdf" });
+    expect(await files.copy(B, hints)).toBeUndefined();
+    expect(await files.copy(A, {})).toBeUndefined();
+    expect(await files.copy("../library.json", hints)).toBeUndefined();
+  });
+
+  it("reads a kept download's text for a preview, unless it is too big to draw", async () => {
+    const { files, disk } = setup({ limits: { file: 8, download: 20, total: 100 } });
+    disk.remote = { [link(A)]: "a,b\n1,2", [link(B)]: "x".repeat(12) };
+    const hints = {
+      [A]: { type: "application/octet-stream", size: 7, name: "rows.csv" },
+      [B]: { type: "application/octet-stream", size: 12, name: "long.log" },
+      [C]: { type: "application/octet-stream", size: 3, name: "gone.txt" },
+    };
+    await files.keep(hints);
+    expect(await files.text(A, hints)).toBe("a,b\n1,2");
+    expect(await files.text(B, hints)).toBeUndefined();
+    expect(await files.text(C, hints)).toBeUndefined();
+    expect(await files.text(A, {})).toBeUndefined();
+  });
+
+  it("makes a file's name safe to write on the phone, keeping its ending", () => {
+    expect(safeName("Q3 notes.pdf")).toBe("Q3 notes.pdf");
+    expect(safeName("../../etc/passwd")).toBe("_.._etc_passwd");
+    expect(safeName("a\\b:c\n.txt")).toBe("a_b_c_.txt");
+    expect(safeName(".hidden")).toBe("hidden");
+    expect(safeName(`${"x".repeat(200)}.pdf`)).toBe(`${"x".repeat(116)}.pdf`);
+    expect(safeName("..")).toBe("file");
+    expect(safeName(undefined)).toBe("file");
+  });
+
+  it("says which files weren't saved, counting the ones past the first three", () => {
+    expect(notSaved([])).toBe("");
+    expect(notSaved(["demo.mp4"])).toBe("Not saved for reading offline: demo.mp4.");
+    expect(notSaved(["a.mp4", "b.zip", "c.zip", "d.zip", "e.zip"])).toBe("Not saved for reading offline: a.mp4, b.zip, c.zip and 2 more.");
+  });
+
+  it("names the files that can't show without the server: not kept, and no preview kept", async () => {
+    const { files, disk } = setup({ limits: { file: 3, download: 5, total: 100 } });
+    disk.remote = { [link(B)]: "pre", [link(C)]: "%PDF-" };
+    await files.keep({
+      [A]: { type: "image/png", size: 4, name: "shot.png", preview: B },
+      [B]: { type: "image/webp" },
+      [C]: { type: "application/pdf", size: 5, name: "notes.pdf" },
+    });
+    const hints = {
+      [A]: { type: "image/png", size: 4, name: "shot.png", preview: B },
+      [B]: { type: "image/webp" },
+      [C]: { type: "application/pdf", size: 5, name: "notes.pdf" },
+      ["d".repeat(64)]: { type: "video/mp4", size: 1, name: "demo.mp4" },
+      ["e".repeat(64)]: { type: "application/zip", size: 9, name: "big.zip" },
+    };
+    expect(await files.notKept(hints)).toEqual(["demo.mp4", "big.zip"]);
+  });
+
   it("drops a preview that turns out too big, and goes on after a file that fails", async () => {
-    const { files, disk } = setup({ limits: { file: 3, total: 100 } });
+    const { files, disk } = setup({ limits: { file: 3, download: 5, total: 100 } });
     disk.remote = { [link(B)]: "too big", [link(C)]: "ok" };
     await files.keep({ [A]: { type: "image/png", size: 1 }, [B]: { type: "image/webp" }, [C]: { type: "text/plain", size: 2 } });
     expect(disk.downloads).toEqual([link(A), link(B), link(C)]);
@@ -173,7 +321,7 @@ describe("kept files", () => {
   });
 
   it("makes room by dropping the files kept longest ago, never the library or the viewer", async () => {
-    const { files, disk } = setup({ limits: { file: 10, total: 9 } });
+    const { files, disk } = setup({ limits: { file: 10, download: 10, total: 9 } });
     await disk.write("library.json", "x".repeat(50));
     disk.remote = { [link(A)]: "aaaa", [link(B)]: "bbbb", [link(C)]: "cccc" };
     await files.keep({ [A]: { type: "image/png" }, [B]: { type: "image/png" } });
@@ -185,12 +333,69 @@ describe("kept files", () => {
   });
 });
 
+describe("kept thumbnails", () => {
+  const signed = (sha: string, exp: number) => `https://files.test/files/${sha}?exp=${exp}&sig=x`;
+  function setup(over: { offline?: boolean; limits?: { file: number; total: number } } = {}) {
+    const disk = fakeDisk();
+    const state = { offline: over.offline ?? false };
+    const thumbs = new KeptThumbs({ disk, offline: () => state.offline, ...(over.limits ? { limits: over.limits } : {}) });
+    return { disk, state, thumbs };
+  }
+
+  it("keeps a thumbnail once, under its file, and gives it back after the link expired", async () => {
+    const { disk, thumbs } = setup();
+    disk.remote = { [signed(A, 1)]: "webp" };
+    await thumbs.keep(signed(A, 1));
+    await thumbs.keep(signed(A, 1));
+    expect(disk.downloads).toEqual([signed(A, 1)]);
+    expect(await thumbs.get(signed(A, 2))).toBe(`data:image/webp;base64,${btoa("webp")}`);
+    expect(await thumbs.get(signed(B, 1))).toBeUndefined();
+  });
+
+  it("finds the file in an S3 link's path too, and keeps nothing for a link that names none", async () => {
+    const { disk, thumbs } = setup();
+    disk.remote = { [`https://bucket.s3.test/blobs/aa/${A}?X-Amz-Signature=x`]: "webp" };
+    await thumbs.keep(`https://bucket.s3.test/blobs/aa/${A}?X-Amz-Signature=x`);
+    await thumbs.keep("https://files.test/thumb.png");
+    await thumbs.keep("not a link");
+    expect([...disk.files.keys()]).toEqual([`t-${A}`]);
+  });
+
+  it("keeps nothing while the source is out of reach, or when the thumbnail is too big", async () => {
+    const { disk, state, thumbs } = setup({ offline: true, limits: { file: 3, total: 100 } });
+    disk.remote = { [signed(A, 1)]: "too big" };
+    await thumbs.keep(signed(A, 1));
+    expect(disk.downloads).toEqual([]);
+    state.offline = false;
+    await thumbs.keep(signed(A, 1));
+    expect(disk.files.size).toBe(0);
+    // Found too big once, it isn't downloaded again when its row shows next.
+    await thumbs.keep(signed(A, 2));
+    expect(disk.downloads).toEqual([signed(A, 1)]);
+  });
+
+  it("makes room by dropping the thumbnails kept longest ago, never the artifacts' files", async () => {
+    const { disk, thumbs } = setup({ limits: { file: 10, total: 8 } });
+    await disk.write(`f-${C}`, "x".repeat(50));
+    disk.remote = { [signed(A, 1)]: "aaaa", [signed(B, 1)]: "bbbb", [signed(C, 1)]: "cccc" };
+    for (const sha of [A, B, C]) await thumbs.keep(signed(sha, 1));
+    expect([...disk.files.keys()]).toEqual([`f-${C}`, `t-${B}`, `t-${C}`]);
+  });
+});
+
 describe("forgetting a source", () => {
   it("drops the engine's saved copy first, then everything kept on the phone", async () => {
-    const disk = fakeDisk({ "sync_v1.json": "{}", "library.json": "{}", "viewer.js": "var CadenzaViewer;" });
+    const disk = fakeDisk({
+      "sync_v1.json": "{}",
+      "library.json": "{}",
+      "viewer.js": "var CadenzaViewer;",
+      "viewer-chart.js": "var CadenzaViewerLazy;",
+      [`t-${A}`]: "thumb",
+      [`f-${B}`]: "%PDF-",
+    });
     const seen: number[] = [];
     await forget({ sync: { clear: async () => void seen.push(disk.files.size) } }, disk);
-    expect(seen).toEqual([3]);
+    expect(seen).toEqual([6]);
     expect(disk.files.size).toBe(0);
   });
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Me } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { AccountEmailPanel } from "./AccountEmailPanel.tsx";
@@ -12,12 +12,18 @@ import { SecurityLog } from "./SecurityLog.tsx";
 export function SigninSettings({ passkeys = true }: { passkeys?: boolean }) {
   const { client } = useServices();
   const [me, setMe] = useState<Me | null>(null);
-  useEffect(() => {
+  const load = useCallback(() => {
     client.call("me").then(setMe, () => setMe(null));
   }, [client]);
+  // The emailed link opens in another tab, so look again when this one is back in front.
+  useEffect(() => {
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [load]);
   return (
     <>
-      <AccountEmailPanel me={me} />
+      <AccountEmailPanel me={me} onChanged={load} />
       <PasskeysPanel canAdd={passkeys} />
       <SecurityLog />
     </>

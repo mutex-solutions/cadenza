@@ -2,12 +2,13 @@
 
 Lets self-hosted Cadenza servers notify the official iOS and Android apps. Only the app's
 publisher can send to it through Apple and Google, so servers send the relay a signed signal and the relay
-forwards it. It never sees content: a push is exactly `{v, handle, kind, id, badge, ts}`, and anything else is
-refused. The phone fetches the details from its server.
+forwards it. A push is exactly `{v, handle, kind, id, badge, ts}`, and the relay shows fixed wording for its kind.
+Only when the owner turns private titles off does the server add `title` and `body` (at most 512 bytes each), and
+the relay shows those instead; anything else is refused. The phone fetches the details from its server.
 
 The protocol is described in `internal/infrastructure/push/relaypush/protocol.go`; `test/vector.json` is a push signed by
 the Go server that these tests replay, so both sides agree byte for byte. The shared limits are 512 bytes for a
-native push token at registration, 1024 bytes for a sealed handle and 2048 bytes for a push body.
+native push token at registration, 1024 bytes for a sealed handle and 4096 bytes for a push body.
 
 ## Run it locally
 

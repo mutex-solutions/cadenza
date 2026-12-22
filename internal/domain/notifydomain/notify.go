@@ -21,6 +21,9 @@ type Device struct {
 	// SignIn is the sign-in the device registered from (accessdomain's
 	// Principal.SignIn); notifications stop when it ends. "" for none.
 	SignIn string
+	// BadgeOthers is what needs the owner on the phone's other sources, as
+	// the phone last told this one; a push's badge adds it.
+	BadgeOthers int
 }
 
 // Entry is one logged send (every send is logged), or one
@@ -60,6 +63,9 @@ type Repo interface {
 	GetDevice(ctx context.Context, owner kernel.OwnerID, id string) (*Device, error)
 	GetDeviceByToken(ctx context.Context, owner kernel.OwnerID, provider string, token json.RawMessage) (*Device, error)
 	UpdateDevice(ctx context.Context, d *Device) error
+	// SetDeviceBadgeOthers sets an active device's BadgeOthers; not found
+	// when it has none.
+	SetDeviceBadgeOthers(ctx context.Context, owner kernel.OwnerID, id string, n int) error
 	ListActiveDevices(ctx context.Context, owner kernel.OwnerID) ([]Device, error)
 	CreateNotification(ctx context.Context, e *Entry) error
 	ListNotifications(ctx context.Context, owner kernel.OwnerID, limit int) ([]Entry, error)

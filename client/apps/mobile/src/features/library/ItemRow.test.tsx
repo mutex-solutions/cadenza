@@ -12,7 +12,7 @@ function setup(
   extra: { sourceName?: string; selected?: boolean } = {},
 ) {
   const fns = { onOpen: jest.fn(), onMenu: jest.fn() };
-  return { item, fns, ui: <ItemRow item={item} showAgent now={now} place={{ first: true, last: true }} {...extra} {...fns} /> };
+  return { item, fns, ui: <ItemRow item={item} now={now} place={{ first: true, last: true }} {...extra} {...fns} /> };
 }
 
 describe("ItemRow", () => {
@@ -68,6 +68,14 @@ describe("ItemRow", () => {
     expect(screen.getByTestId("row-thumb-image", { includeHiddenElements: true }).props.source).toEqual({
       uri: "https://s.example/blob/1",
     });
+  });
+  it("shows the file's type when the picture can't load", async () => {
+    const files = { count: 1, ext: "png", type: "image/png", size: 120_000 };
+    const { ui } = setup(libItem("a6", { title: "Walk screenshot", files, thumb_url: "https://s.example/blob/1", updated_at: now }));
+    await render(ui);
+    await fireEvent(screen.getByTestId("row-thumb-image", { includeHiddenElements: true }), "error");
+    expect(screen.queryByTestId("row-thumb-image", { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByText("PNG", { includeHiddenElements: true })).toBeTruthy();
   });
   it("says who can read an agent's row", async () => {
     const { ui } = setup(libItem("a7", { title: "Brief", access: { mode: "creator", grants: 0 }, updated_at: now }));

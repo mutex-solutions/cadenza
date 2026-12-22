@@ -1,6 +1,8 @@
 package notify_test
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -202,4 +205,161 @@ func sharedWith(t *testing.T, e *testkit.Env, owner kernel.OwnerID) string {
 		t.Fatal(err)
 	}
 	return out.ID
+}
+
+// A standalone ask posts its decision and asks: one notification, as the
+// question, so its switch alone decides whether anything arrives.
+func TestAnAskNotifiesOnceAsItsQuestion(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		e, owner, a := setup(t)
+		set := notifydomain.DefaultPreferences()
+		set.Question = on
+		if _, err := e.Notify.SaveSettings(ctx, owner, set); err != nil {
+			t.Fatal(err)
+		}
+		sub := e.Bus.Subscribe(20)
+		if _, err := e.Library.Ask(ctx, a, library.AskInput{Text: "Rename the billing table?", Why: "the name clashes",
+			IfYes: "I rename it", IfNo: "I keep it", RequireContext: true, RetryID: "q1"}); err != nil {
+			t.Fatal(err)
+		}
+		drain(t, e, sub)
+		sub.Close()
+		msgs := e.Push.Messages()
+		if !on && len(msgs) != 0 {
+			t.Fatalf("questions are off, yet the ask sent %+v", msgs)
+		}
+		if on && (len(msgs) != 1 || msgs[0].Kind != notifydomain.KindQuestion) {
+			t.Fatalf("an ask must notify once, as a question: %+v", msgs)
+		}
+	}
+}
+
+// A post whose template asks a question buzzes once. Alone it is the
+// question; with work beside it, it still notifies as work when questions
+// are off.
+func TestAPostThatAsksNotifiesOnce(t *testing.T) {
+	options := library.AttachmentInput{Template: "options",
+		Data: []byte(`{"question":"Which layout?","options":[{"title":"One","text":"a"},{"title":"Two","text":"b"}]}`)}
+	for _, c := range []struct {
+		name     string
+		question bool
+		work     bool
+		want     []string
+	}{
+		{"only a question", true, false, []string{notifydomain.KindQuestion}},
+		{"only a question, questions off", false, false, nil},
+		{"work and a question", true, true, []string{notifydomain.KindQuestion}},
+		{"work and a question, questions off", false, true, []string{notifydomain.KindReview}},
+	} {
+		e, owner, a := setup(t)
+		set := notifydomain.DefaultPreferences()
+		set.Question = c.question
+		if _, err := e.Notify.SaveSettings(ctx, owner, set); err != nil {
+			t.Fatal(err)
+		}
+		atts := []library.AttachmentInput{options}
+		if c.work {
+			atts = append(atts, file(t, e, a))
+		}
+		sub := e.Bus.Subscribe(20)
+		if _, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Layout", RetryID: "r1", Attachments: atts}); err != nil {
+			t.Fatal(err)
+		}
+		drain(t, e, sub)
+		sub.Close()
+		var got []string
+		for _, m := range e.Push.Messages() {
+			got = append(got, m.Kind)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Fatalf("%s: sent %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// With private titles off the message may show its text on a lock screen,
+// and says so, so the relay forwards it; with them on it never does.
+func TestTitledFollowsPrivateTitles(t *testing.T) {
+	for _, private := range []bool{true, false} {
+		e, owner, a := setup(t)
+		set := notifydomain.DefaultPreferences()
+		set.PrivateTitles = private
+		if _, err := e.Notify.SaveSettings(ctx, owner, set); err != nil {
+			t.Fatal(err)
+		}
+		sub := e.Bus.Subscribe(20)
+		if _, err := e.Library.Ask(ctx, a, library.AskInput{Title: "T", Text: "q?", Notify: "rename it?", RetryID: "q1"}); err != nil {
+			t.Fatal(err)
+		}
+		drain(t, e, sub)
+		sub.Close()
+		if m := e.Push.Messages()[0]; m.Titled == private {
+			t.Fatalf("private titles %v: titled %v", private, m.Titled)
+		}
+	}
+	e, owner, _ := setup(t)
+	if _, err := e.Notify.Test(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	if e.Push.Messages()[0].Titled {
+		t.Fatal("a test notification carries no text to show")
+	}
+}
+
+// A push badges the app icon with this source's count plus what the phone
+// said needs the owner on its other sources.
+func TestBadgeAddsThePhonesOtherSources(t *testing.T) {
+	e, owner, a := setup(t)
+	list, _ := e.Notify.Devices(ctx, owner)
+	id := list.Devices[0].ID
+	if err := e.Notify.SetBadgeOthers(ctx, owner, id, 5); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Notify.SetBadgeOthers(ctx, owner, id, -1); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("negative count: %v", err)
+	}
+	if err := e.Notify.SetBadgeOthers(ctx, owner, "d_none", 1); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("unknown device: %v", err)
+	}
+	sub := e.Bus.Subscribe(20)
+	defer sub.Close()
+	if _, err := e.Library.Ask(ctx, a, library.AskInput{Title: "T", Text: "q?", RetryID: "q1"}); err != nil {
+		t.Fatal(err)
+	}
+	drain(t, e, sub)
+	if m := e.Push.Messages()[0]; m.Badge != 6 {
+		t.Fatalf("badge %d, want 1 here + 5 elsewhere", m.Badge)
+	}
+	if err := e.Notify.Remove(ctx, owner, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Notify.SetBadgeOthers(ctx, owner, id, 2); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("a removed device takes no badge: %v", err)
+	}
+}
+
+// A phone registering again (a relay handle is new each time) keeps what it
+// said of its other sources, so the badge stays the total in between.
+func TestBadgeOfOtherSourcesOutlivesANewRegistration(t *testing.T) {
+	e, owner, _ := setup(t)
+	first, err := e.Notify.Register(ctx, owner, "si_phone", notify.DeviceInput{Provider: "webpush", Token: json.RawMessage(`{"endpoint":"https://push.test/a"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Notify.SetBadgeOthers(ctx, owner, first.DeviceID, 5); err != nil {
+		t.Fatal(err)
+	}
+	second, err := e.Notify.Register(ctx, owner, "si_phone", notify.DeviceInput{Provider: "webpush", Token: json.RawMessage(`{"endpoint":"https://push.test/b"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds, err := e.Store.Notify().ListActiveDevices(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range ds {
+		if want := map[bool]int{true: 5}[d.ID == second.DeviceID]; d.BadgeOthers != want {
+			t.Fatalf("device %s (new %v) adds %d, want %d", d.ID, d.ID == second.DeviceID, d.BadgeOthers, want)
+		}
+	}
 }

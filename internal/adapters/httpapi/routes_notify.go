@@ -29,6 +29,13 @@ func (a *API) notifyRoutes() map[string]handler {
 		"device-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Notify.Remove(r.Context(), p.Owner, r.PathValue("id")))
 		},
+		"device-badge": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.DeviceBadgeInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return done(w, a.d.Notify.SetBadgeOthers(r.Context(), p.Owner, r.PathValue("id"), in.Others))
+		},
 		"notification-test": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			n, err := a.d.Notify.Test(r.Context(), p.Owner)
 			if err != nil {
@@ -36,7 +43,7 @@ func (a *API) notifyRoutes() map[string]handler {
 			}
 			if n == 0 {
 				return kernel.Unavailable("no device received the test notification").
-					WithFix("allow notifications in this app, then check the log for errors")
+					WithFix("turn notifications on again on this device; if it still fails, the notification log says why")
 			}
 			return ok(w, nil)
 		},

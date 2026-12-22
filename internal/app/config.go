@@ -104,8 +104,8 @@ type Config struct {
 	Hosted        Hosted // the web app's address, allowed web origins, legal links (hosted.go)
 }
 
-// DefaultPushRelay is the push relay the official apps use. It
-// carries no content: a kind, an id and a count.
+// DefaultPushRelay is the push relay the official apps use. It carries a
+// kind, an id and a count, and a title only with private titles off.
 const DefaultPushRelay = "https://push.mutex.solutions"
 
 // minMetricsToken is the shortest accepted CADENZA_METRICS_TOKEN.

@@ -88,6 +88,30 @@ func TestSendCarriesKindIDAndBadgeOnly(t *testing.T) {
 	}
 }
 
+// With private titles off the push carries the title and body too, cut to
+// the protocol's limit; nothing else of the message leaves the server.
+func TestTitledSendCarriesTitleAndBody(t *testing.T) {
+	relay, s, srv := world(t)
+	tok := register(t, srv, s.ServerID(), "native-1")
+	msg := notify.Message{Kind: notifydomain.KindQuestion, Title: "Claude Code · vm — Rename <billing> & keep?", Body: "Has a question for you.",
+		ThreadID: "t_9", URL: "/a/t_9", Badge: 3, Data: map[string]string{"request": "ar_1"}, Titled: true}
+	if _, err := s.Send(ctx, tok, msg); err != nil {
+		t.Fatal(err)
+	}
+	d := relay.Delivered()
+	if len(d) != 1 || d[0].Title != msg.Title || d[0].Text != msg.Body || bytes.Contains(d[0].Body, []byte("ar_1")) {
+		t.Fatalf("delivered %+v", d)
+	}
+	long := strings.Repeat("é", relaypush.MaxTextBytes)
+	if _, err := s.Send(ctx, tok, notify.Message{Kind: notifydomain.KindQuestion, Title: long, Body: "b", Titled: true}); err != nil {
+		t.Fatal(err)
+	}
+	got := relay.Delivered()[1].Title
+	if len(got) > relaypush.MaxTextBytes || !strings.HasSuffix(got, "…") || !strings.HasPrefix(long, strings.TrimSuffix(got, "…")) {
+		t.Fatalf("a long title is cut at a whole character: %d bytes %q", len(got), got[len(got)-8:])
+	}
+}
+
 // A handle past its expiry answers 410 Gone, even for its own server, so the
 // server disables the device and the app registers a fresh handle.
 func TestExpiredHandleIsGone(t *testing.T) {
@@ -261,16 +285,30 @@ func TestRelayRefusesTextAndBadSignatures(t *testing.T) {
 }
 
 // TestNotificationsThroughTheRelay runs the notification service against the
-// relay stand-in: an agent's question reaches the phone as kind and id only,
-// even with private titles off.
+// relay stand-in: an agent's question reaches the phone as kind and id only
+// with private titles on, and with its title once the owner turns them off.
 func TestNotificationsThroughTheRelay(t *testing.T) {
+	d := askThroughRelay(t, true)
+	if bytes.Contains(d.Body, []byte("launch")) || bytes.Contains(d.Body, []byte("Plan")) {
+		t.Fatalf("the relay saw agent text with private titles on: %s", d.Body)
+	}
+	d = askThroughRelay(t, false)
+	if d.Title != "Claude Code · vm-03 — launch codes?" || d.Text != "Has a question for you." {
+		t.Fatalf("with private titles off the phone shows the title: %+v", d)
+	}
+}
+
+// askThroughRelay has an agent ask a question and returns the one push the
+// relay delivered for it.
+func askThroughRelay(t *testing.T, private bool) relaytest.Delivery {
+	t.Helper()
 	relay, s, srv := world(t)
 	e := testkit.New(t)
 	svc := notify.NewService(notify.Deps{Repo: e.Store.Notify(), Senders: []notify.Sender{s}, Describe: e.Library, Counter: e.Library,
 		Clock: e.Clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	owner, _ := e.Owner(t)
 	set := notifydomain.DefaultPreferences()
-	set.PrivateTitles = false
+	set.PrivateTitles = private
 	if _, err := svc.SaveSettings(ctx, owner, set); err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +330,5 @@ func TestNotificationsThroughTheRelay(t *testing.T) {
 	if len(d) != 1 || d[0].Kind != notifydomain.KindQuestion || !strings.HasPrefix(d[0].ID, "t_") || d[0].Badge != 1 {
 		t.Fatalf("delivered %+v", d)
 	}
-	if bytes.Contains(d[0].Body, []byte("launch")) || bytes.Contains(d[0].Body, []byte("Plan")) {
-		t.Fatalf("the relay saw agent text: %s", d[0].Body)
-	}
+	return d[0]
 }

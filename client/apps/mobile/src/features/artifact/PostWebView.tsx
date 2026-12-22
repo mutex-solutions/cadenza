@@ -24,6 +24,12 @@ interface Props {
   resolveFile: (sha256: string) => Promise<string>;
   /** The viewer's script as the phone kept it, if it did; without one the page loads it from the server. */
   viewer?: () => Promise<string | undefined>;
+  /** A part of the viewer (charts, diagrams) as the phone kept it or the server gives it; without it the page asks the server. */
+  part?: (name: string) => Promise<string | undefined>;
+  /** Opens a PDF or download the phone kept, when the viewer offers it because the server can't be reached. */
+  openKept?: (sha256: string) => void;
+  /** The text of a file the phone kept, for the viewer's preview of notes or a table. */
+  readKept?: (sha256: string) => Promise<string | undefined>;
   onSpot?: (postId: string, spot: Spot | null) => void;
   /** A post to pick a spot on (Comment on a part); null stops picking. */
   pickFor?: string | null;
@@ -123,6 +129,21 @@ export function PostWebView(props: Props) {
       case "open":
         void Linking.openURL(m.url);
         break;
+      case "openKept":
+        props.openKept?.(m.sha256);
+        break;
+      case "read": {
+        const answer = (text?: string) => web.current?.injectJavaScript(jsCall("resolved", m.id, text ?? null));
+        if (props.readKept) props.readKept(m.sha256).then(answer, () => answer());
+        else answer();
+        break;
+      }
+      case "part": {
+        const answer = (text?: string) => web.current?.injectJavaScript(jsCall("part", m.name, text ?? null));
+        if (props.part) props.part(m.name).then(answer, () => answer());
+        else answer();
+        break;
+      }
       case "spot":
         props.onSpot?.(m.postId, m.spot);
         break;

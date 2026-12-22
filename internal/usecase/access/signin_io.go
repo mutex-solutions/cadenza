@@ -11,6 +11,10 @@ const (
 	MethodSSO      = "sso"
 	MethodPassword = "password"
 	MethodRecovery = "recovery"
+	// MethodCode is a device another signed-in device approved by its code.
+	// Only the security log says so: the device itself keeps the approver's
+	// method, whose limits it shares.
+	MethodCode = "code"
 )
 
 // SigninMethods is what the sign-in page offers on this server.

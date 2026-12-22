@@ -1,5 +1,6 @@
 // The folder of files the app keeps for one source, so its library and the artifacts opened before read without
-// the server: the sync engine's saved copy, the last library, the viewer and the files in those artifacts.
+// the server: the sync engine's saved copy, the last library, the viewer and its parts, the library's thumbnails
+// and the files in those artifacts.
 import type { KeptLibraries, KeptLibrary } from "@cadenza/app-state";
 import type { KV } from "@cadenza/app-transport";
 
@@ -16,6 +17,11 @@ export interface Disk {
   write(name: string, text: string): Promise<void>;
   /** A file's bytes as base64; undefined when there is none. */
   base64(name: string): Promise<string | undefined>;
+  /**
+   * Copies a file under the name another app should see, replacing the copy made before; gives where the copy is
+   * on the phone, or undefined when there is no such file.
+   */
+  copyAs(name: string, as: string): Promise<string | undefined>;
   /** Fetches url into name; returns its size in bytes. */
   download(url: string, name: string): Promise<number>;
   remove(name: string): Promise<void>;

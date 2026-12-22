@@ -277,6 +277,11 @@ describe("library rows (U-31 to U-34)", () => {
     expect(container.querySelector(".thumb img")?.getAttribute("src")).toContain("/api/v1/threads/t1/files/abc");
     expect(screen.getByText("Only the agent that made it")).toBeTruthy();
     expect(screen.getByText(/wants your OK/i)).toBeTruthy();
+    // The picture's link ran out: the row shows the file's type, not a broken image.
+    const img = container.querySelector(".thumb img");
+    if (img) fireEvent.error(img);
+    expect(container.querySelector(".thumb img")).toBeNull();
+    expect(container.querySelector(".thumb.ext b")?.textContent).toBe("PNG");
   });
 });
 

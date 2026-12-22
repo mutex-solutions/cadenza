@@ -102,7 +102,8 @@ func TestApprovedPhoneIsListedAndLogged(t *testing.T) {
 	log, _ := e.sg.SecurityLog(ctx, e.owner.Owner)
 	logged := false
 	for _, entry := range log.Entries {
-		logged = logged || entry.Kind == access.LogSignin && entry.Device == "Fold" && strings.HasPrefix(entry.Detail, "approved by code on ")
+		logged = logged || entry.Kind == access.LogSignin && entry.Method == access.MethodCode && entry.Device == "Fold" &&
+			strings.HasPrefix(entry.Detail, "approved by code on ")
 	}
 	if !logged {
 		t.Fatalf("security log: %+v", log.Entries)

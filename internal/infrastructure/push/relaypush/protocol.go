@@ -19,6 +19,9 @@ import (
 //     Ed25519 signature of the exact body bytes. The relay checks the
 //     signature, that the handle was made for this server, the time stamp,
 //     and its rate limits, then forwards kind, id and badge to Apple or Google.
+//     Only when the owner turned private titles off does a push also carry
+//     the notification's title and body; otherwise the relay shows fixed
+//     wording for the kind.
 //   - 410 Gone means the handle's token is no longer registered or the handle
 //     expired; the server disables the device so the app registers again.
 const (
@@ -38,13 +41,16 @@ const (
 	// MaxHandleLength is the longest sealed handle the relay issues and
 	// accepts in a push.
 	MaxHandleLength = 1024
+	// MaxTextBytes bounds a push's title and its body, each in UTF-8 bytes.
+	MaxTextBytes = 512
 	// MaxBodyBytes bounds a push request body: enough for a handle of
-	// MaxHandleLength with every other field at its limit.
-	MaxBodyBytes = 2048
+	// MaxHandleLength and a title and body of MaxTextBytes.
+	MaxBodyBytes = 4096
 )
 
-// Push is the whole body of a push: no title, no text, nothing an agent
-// wrote. The relay refuses any other field.
+// Push is the whole body of a push. Title and Body are set only with
+// private titles off; otherwise nothing an agent wrote leaves the server.
+// The relay refuses any other field.
 type Push struct {
 	V      int    `json:"v"`
 	Handle string `json:"handle"`
@@ -52,6 +58,8 @@ type Push struct {
 	ID     string `json:"id"`    // the artifact to open, or empty
 	Badge  int    `json:"badge"` // how many things need the owner
 	TS     int64  `json:"ts"`    // Unix seconds
+	Title  string `json:"title,omitempty"`
+	Body   string `json:"body,omitempty"`
 }
 
 // Token is what the app registers with the server for the "relay" provider.

@@ -1,34 +1,37 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet } from "react-native";
+import { arrivals } from "@cadenza/app-state";
+import type { LibraryItem } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { Text } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 
 /** How far down the list counts as scrolled away from the top. */
 const SCROLLED = 120;
-const SHOW_MS = 5000;
 
 /**
- * New artifacts arriving while you're scrolled down, counted from the ids at the top of the list.
+ * New artifacts arriving while you're scrolled down. The count stays until you're back at the top or tap the pill,
+ * so a row that arrives while you read is never missed. While the list is settling (a search or a filter loading),
+ * the rows it brings are what you asked for, not arrivals.
  * @internal Exported for its tests.
  */
-export function useNewItems(ids: readonly string[], offset: number): { count: number; clear: () => void } {
-  const seen = useRef<Set<string> | null>(null);
+export function useNewItems(items: readonly LibraryItem[], offset: number, settling = false): { count: number; clear: () => void } {
+  const seen = useRef<{ ids: Set<string>; newest: number } | null>(null);
   const [count, setCount] = useState(0);
   useEffect(() => {
-    if (!seen.current) {
-      seen.current = new Set(ids);
+    const prev = seen.current;
+    const newest = items.reduce((m, it) => Math.max(m, it.updated_at), prev?.newest ?? 0);
+    if (!prev) {
+      if (items.length) seen.current = { ids: new Set(items.map((it) => it.id)), newest };
       return;
     }
-    const fresh = ids.filter((id) => !seen.current?.has(id));
-    ids.forEach((id) => seen.current?.add(id));
-    if (fresh.length && offset > SCROLLED) setCount((n) => n + fresh.length);
-  }, [ids, offset]);
-  useEffect(() => {
-    if (!count) return;
-    const t = setTimeout(() => setCount(0), SHOW_MS);
-    return () => clearTimeout(t);
-  }, [count]);
+    const added = arrivals(prev.ids, prev.newest, items);
+    for (const it of items) prev.ids.add(it.id);
+    prev.newest = newest;
+    if (settling) setCount(0);
+    else if (added.length && offset > SCROLLED) setCount((n) => n + added.length);
+  }, [items, offset, settling]);
   useEffect(() => {
     if (offset <= SCROLLED) setCount(0);
   }, [offset]);
@@ -47,10 +50,8 @@ export function NewPill(props: { count: number; onPress: () => void }) {
       onPress={props.onPress}
       style={[styles.pill, { backgroundColor: colors.ink }]}
     >
-      <Icon name="down" size={16} color={colors.onInk} />
-      <Text style={[styles.text, { color: colors.onInk }]}>
-        {props.count} new {props.count === 1 ? "artifact" : "artifacts"}
-      </Text>
+      <Icon name="up" size={16} color={colors.onInk} />
+      <Text style={[styles.text, { color: colors.onInk }]}>{S.library.newArtifacts(props.count)}</Text>
     </Pressable>
   );
 }

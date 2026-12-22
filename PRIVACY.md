@@ -31,9 +31,11 @@ self-hoster can turn the relay off or run their own.
     an opaque sealed handle, which the app registers with your server instead of the native token. When a
     notification is sent, your server sends the relay a signed message with that handle, the notification kind,
     an artifact id and a badge count; the relay unlocks the handle and forwards the wake-up through Apple or
-    Google. The relay never receives titles, text, names or your work from the server; the phone fetches the
-    details from your server. A self-hoster can turn this off with `CADENZA_PUSH_RELAY=off` or point it at their
-    own relay with their own app build.
+    Google. With private titles on (the default) the relay receives no titles, text or names from the server
+    and shows fixed wording for the kind; with private titles off the server also sends the notification's title
+    and message, which the relay passes to Apple or Google and does not keep. It never receives your work; the
+    phone fetches the details from your server. A self-hoster can turn this off with `CADENZA_PUSH_RELAY=off` or
+    point it at their own relay with their own app build.
   - **Browsers and installed web apps** use the browser vendor's Web Push service (for example Mozilla, Google or
     Apple). The notification content (the agent's short title and the fixed message) is delivered through that
     service.

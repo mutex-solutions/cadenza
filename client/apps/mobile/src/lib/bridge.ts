@@ -2,12 +2,19 @@
 // channel between them, and it carries only these few message shapes. Agent
 // webpages never reach it: they run in a sandboxed iframe inside the viewer.
 import type { AttachmentView, Spot } from "@cadenza/app-transport/api";
+import { KEPT_SCHEME } from "./kept/files";
 
 /** Messages from the WebView to the app. */
 export type BridgeMessage =
   | { type: "ready" }
   | { type: "resolve"; id: number; sha256: string }
   | { type: "open"; url: string }
+  /** A file the phone kept, offered by the viewer as a cadenza-kept: link: it opens from the phone. */
+  | { type: "openKept"; sha256: string }
+  /** The text of a kept file, for the viewer's preview of notes or a table. */
+  | { type: "read"; id: number; sha256: string }
+  /** A part of the viewer it loads when needed, e.g. "chart". */
+  | { type: "part"; name: string }
   | { type: "spot"; postId: string; spot: Spot | null }
   | { type: "marker"; id: string }
   | { type: "height"; px: number }
@@ -20,6 +27,7 @@ export type BridgeMessage =
 export const MAX_MESSAGE = 64 * 1024;
 
 const SHA = /^[0-9a-f]{64}$/;
+const KEPT = new RegExp(`^${KEPT_SCHEME}[0-9a-f]{64}$`);
 const ID = /^[A-Za-z0-9_\-:.]{1,128}$/;
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -99,11 +107,16 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
     case "ready":
       return { type: "ready" };
     case "resolve":
+    case "read":
       if (!isInt(v.id) || typeof v.sha256 !== "string" || !SHA.test(v.sha256)) return null;
-      return { type: "resolve", id: v.id, sha256: v.sha256 };
+      return { type: v.type, id: v.id, sha256: v.sha256 };
     case "open":
+      if (typeof v.url === "string" && KEPT.test(v.url)) return { type: "openKept", sha256: v.url.slice(KEPT_SCHEME.length) };
       if (typeof v.url !== "string" || v.url.length > 4096 || !/^https?:\/\//i.test(v.url)) return null;
       return { type: "open", url: v.url };
+    case "part":
+      if (typeof v.name !== "string" || !/^[a-z][a-z0-9-]{0,30}$/.test(v.name)) return null;
+      return { type: "part", name: v.name };
     case "spot": {
       if (typeof v.postId !== "string" || !ID.test(v.postId)) return null;
       if (v.spot === null) return { type: "spot", postId: v.postId, spot: null };
@@ -139,7 +152,7 @@ export function safeJson(v: unknown): string {
 }
 
 /** Builds a call to one of the host page's window.__cz functions, for injectJavaScript. */
-export function jsCall(fn: "render" | "resolved" | "pick" | "cancelPick" | "markers", ...args: unknown[]): string {
+export function jsCall(fn: "render" | "resolved" | "part" | "pick" | "cancelPick" | "markers", ...args: unknown[]): string {
   return `window.__cz&&window.__cz.${fn}(${args.map(safeJson).join(",")});true;`;
 }
 

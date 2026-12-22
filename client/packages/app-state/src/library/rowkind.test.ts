@@ -42,6 +42,11 @@ describe("row thumbnail", () => {
     expect(rowThumb(item({ files: { count: 1, ext: "csv", type: "text/csv", size: 1 } }))).toEqual({ kind: "ext", label: "CSV" });
     expect(rowThumb(item({ template: "plan", files: { count: 1, ext: "csv", type: "text/csv", size: 1 } }))).toEqual({ kind: "text" });
   });
+  it("shows the file's type when its picture could not load, and the picture again once it has a new link", () => {
+    const png = item({ thumb_url: "/x.png", files: { count: 1, ext: "png", type: "image/png", size: 1 } });
+    expect(rowThumb(png, "/x.png")).toEqual({ kind: "ext", label: "PNG" });
+    expect(rowThumb({ ...png, thumb_url: "/y.png" }, "/x.png")).toEqual({ kind: "image", url: "/y.png" });
+  });
 });
 
 describe("access line", () => {
@@ -58,13 +63,12 @@ describe("access line", () => {
 
 describe("what waits for you", () => {
   it("puts a review before a question, then read and publish requests (U-33)", () => {
-    expect(rowNeed(item({ status: "ready", open_questions: 1 }), false)?.text).toBe("Codex wants your OK");
-    expect(rowNeed(item({ open_questions: 1 }), true)?.text).toBe("Asks a question");
-    expect(rowNeed(item({ open_questions: 1, wants_ok: true }), true)?.text).toBe("Wants your OK");
-    expect(rowNeed(item({ open_questions: 1, wants_ok: true }), false)?.text).toBe("Codex wants your OK");
-    expect(rowNeed(item({ wants_read: "gemini" }), true)).toEqual({ text: "Gemini wants to read", icon: "key" });
-    expect(rowNeed(item({ wants_publish: "claude-code" }), true)).toEqual({ text: "Claude Code wants to publish", icon: "globe" });
-    expect(rowNeed(item({ author: "shared", needs_you: true }), true)?.text).toBe("Wants to share with you");
-    expect(rowNeed(item(), true)).toBeNull();
+    expect(rowNeed(item({ status: "ready", open_questions: 1 }))?.text).toBe("Codex wants your OK");
+    expect(rowNeed(item({ open_questions: 1 }))?.text).toBe("Codex asks a question");
+    expect(rowNeed(item({ open_questions: 1, wants_ok: true }))?.text).toBe("Codex wants your OK");
+    expect(rowNeed(item({ wants_read: "gemini" }))).toEqual({ text: "Gemini wants to read", icon: "key" });
+    expect(rowNeed(item({ wants_publish: "claude-code" }))).toEqual({ text: "Claude Code wants to publish", icon: "globe" });
+    expect(rowNeed(item({ author: "shared", needs_you: true }))?.text).toBe("Wants to share with you");
+    expect(rowNeed(item())).toBeNull();
   });
 });

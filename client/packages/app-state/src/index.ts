@@ -48,7 +48,7 @@ export { serverAdminUrl, visibleSettings } from "./settings/visible.ts";
 export type { VisibleSettings } from "./settings/visible.ts";
 export { capabilitiesOf, signInTitle } from "./sources/capabilities.ts";
 export type { Capabilities } from "./sources/capabilities.ts";
-export { KIND_SWITCHES, quietLine, quietTimeError, settingsToast, withQuietHours } from "./notifications/preferences.ts";
+export { KIND_SWITCHES, privateTitlesLine, quietLine, quietTimeError, settingsToast, withQuietHours } from "./notifications/preferences.ts";
 export {
   RELAY_HANDLE_RENEW_BEFORE_MS,
   RELAY_HANDLE_TTL_MS,
@@ -75,7 +75,7 @@ export {
   shortSession,
   tabTitle,
 } from "./library/wording.ts";
-export { accessLabel, isOwn, rowNeed, rowThumb, type RowItem, type RowThumb } from "./library/rowkind.ts";
+export { accessLabel, isOwn, rowNeed, rowThumb, type RowItem } from "./library/rowkind.ts";
 export { LibraryStore } from "./library/store.ts";
 export type { LibraryState } from "./library/store.ts";
 export {
@@ -89,6 +89,7 @@ export {
   sourceFilterTags,
 } from "./library/sourceFilter.ts";
 export type { FilterNames, LibraryFilter, Where } from "./library/sourceFilter.ts";
+export { arrivals } from "./library/arrivals.ts";
 export { libraryRows } from "./library/rows.ts";
 export type { LibraryRow, SourceLibrary } from "./library/rows.ts";
 export { rowAccessibleLabel, rowStatus } from "./library/status.ts";

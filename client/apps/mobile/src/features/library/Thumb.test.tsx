@@ -1,0 +1,61 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { libItem } from "../../test/library";
+import { Thumb, type ThumbKeeper } from "./Thumb";
+
+const URL = "https://s.example/files/" + "a".repeat(64) + "?sig=1";
+const KEPT = "data:image/webp;base64,AAAA";
+const item = (thumb_url?: string) =>
+  libItem("a1", { title: "Shot", files: { count: 1, ext: "png", type: "image/png", size: 9 }, ...(thumb_url ? { thumb_url } : {}) });
+const keeper = (kept?: string) => ({
+  keep: jest.fn<ThumbKeeper["keep"]>(async () => undefined),
+  get: jest.fn<ThumbKeeper["get"]>(async () => kept),
+});
+const image = () => screen.getByTestId("row-thumb-image", { includeHiddenElements: true });
+
+describe("Thumb", () => {
+  it("shows the source's picture when none is kept, and keeps it, once", async () => {
+    const thumbs = keeper();
+    const { rerender } = await render(<Thumb item={item(URL)} thumbs={thumbs} />);
+    await rerender(<Thumb item={item(URL)} thumbs={thumbs} />);
+    expect(image().props.source).toEqual({ uri: URL });
+    expect(thumbs.keep).toHaveBeenCalledTimes(1);
+    expect(thumbs.keep).toHaveBeenCalledWith(URL);
+  });
+
+  it("shows the kept copy without asking the source for it", async () => {
+    const thumbs = keeper(KEPT);
+    await render(<Thumb item={item(URL)} thumbs={thumbs} />);
+    expect(thumbs.get).toHaveBeenCalledWith(URL);
+    expect(image().props.source).toEqual({ uri: KEPT });
+    expect(thumbs.keep).not.toHaveBeenCalled();
+  });
+
+  it("draws no picture while the phone looks for its copy", async () => {
+    let found = (_kept?: string) => undefined as void;
+    const thumbs = { ...keeper(), get: jest.fn<ThumbKeeper["get"]>(() => new Promise((resolve) => (found = resolve))) };
+    await render(<Thumb item={item(URL)} thumbs={thumbs} />);
+    expect(screen.queryByTestId("row-thumb-image", { includeHiddenElements: true })).toBeNull();
+    await act(async () => found(KEPT));
+    expect(image().props.source).toEqual({ uri: KEPT });
+  });
+
+  it("goes to the source when the kept copy can't be drawn or read", async () => {
+    await render(<Thumb item={item(URL)} thumbs={keeper(KEPT)} />);
+    await act(async () => fireEvent(image(), "error"));
+    expect(image().props.source).toEqual({ uri: URL });
+    await screen.unmount();
+    const broken = { ...keeper(), get: jest.fn<ThumbKeeper["get"]>(async () => Promise.reject(new Error("disk"))) };
+    await render(<Thumb item={item(URL)} thumbs={broken} />);
+    expect(image().props.source).toEqual({ uri: URL });
+  });
+
+  it("shows the source's picture with nowhere to keep it, and keeps nothing for a row with no picture", async () => {
+    await render(<Thumb item={item(URL)} />);
+    expect(image().props.source).toEqual({ uri: URL });
+    const none = keeper();
+    await render(<Thumb item={item()} thumbs={none} />);
+    expect(none.get).not.toHaveBeenCalled();
+    expect(none.keep).not.toHaveBeenCalled();
+  });
+});

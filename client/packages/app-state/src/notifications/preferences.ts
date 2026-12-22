@@ -31,6 +31,13 @@ export function quietLine(s: NotificationSettings): string {
   return s.quiet.on ? `${s.quiet.start} to ${s.quiet.end}. You get one summary when they end.` : "Off";
 }
 
+/** The line under the Private titles switch. */
+export function privateTitlesLine(s: NotificationSettings): string {
+  return s.private_titles
+    ? "Lock screens show “An agent asks a question”, never what it wrote."
+    : "Titles show on the lock screen: the agent's short title, never its work.";
+}
+
 /** Turns quiet hours on or off; turning them on uses this device's time zone, so they follow the owner. */
 export function withQuietHours(s: NotificationSettings, on: boolean, timeZone: string): NotificationSettings {
   return { ...s, quiet: { ...s.quiet, on, tz: on && timeZone ? timeZone : s.quiet.tz } };

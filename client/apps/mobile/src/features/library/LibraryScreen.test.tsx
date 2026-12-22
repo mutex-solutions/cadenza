@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { FlatList } from "react-native";
 import { EMPTY_FILTER, type Source, type SourcesLibraryState } from "@cadenza/app-state";
 import { secureStore } from "../../native/secureStore";
 import { fakeLibrary, libItem, shellWith, sourceLib, yourItem } from "../../test/library";
@@ -54,7 +55,7 @@ describe("LibraryScreen", () => {
     expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "Yours, canvases and uploads you added" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "vm0, online · 1 session" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Checkout, Asks a question/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Checkout, Claude Code asks a question/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Needs you, 1" })).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
   });
@@ -295,5 +296,72 @@ describe("LibraryScreen share requests", () => {
     await withRequests({ shared: new Error("can't reach home") }, false);
     expect(await screen.findByTestId("offline-line")).toBeTruthy();
     expect(screen.queryByText("Can't reach home.")).toBeNull();
+  });
+});
+
+describe("LibraryScreen scrolling", () => {
+  const layout = { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } };
+  const scrolled = (y: number) => ({
+    nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 400, height: 3000 }, layoutMeasurement: { width: 400, height: 800 } },
+  });
+
+  it("says nothing matches a search, with what search looks at, and shows no empty source bands", async () => {
+    await setup({ libs: [sourceLib("home", []), sourceLib("work", [])], filter: { ...EMPTY_FILTER, q: "zzzqq" } });
+    expect(screen.getByText("Nothing matches “zzzqq”.")).toBeTruthy();
+    expect(screen.getByText("Search looks at titles, agents, computers and repos.")).toBeTruthy();
+    expect(screen.queryByRole("header", { name: /^home, / })).toBeNull();
+    expect(screen.queryByRole("header", { name: /^work, / })).toBeNull();
+  });
+  it("comes back where you left it: keeps the offset and scrolls there once the rows are laid out", async () => {
+    const to = jest.spyOn(FlatList.prototype, "scrollToOffset").mockImplementation(() => undefined);
+    const keep = { current: 0 };
+    await setup(undefined, { scroll: keep });
+    await fireEvent.scroll(screen.getByTestId("library"), scrolled(1500));
+    expect(keep.current).toBe(1500);
+    await screen.unmount();
+    await setup(undefined, { scroll: keep });
+    const list = screen.getByTestId("library");
+    await fireEvent(list, "layout", layout);
+    await fireEvent(list, "contentSizeChange", 400, 1800);
+    expect(to).toHaveBeenLastCalledWith({ offset: 1000, animated: false });
+    await fireEvent(list, "contentSizeChange", 400, 3000);
+    expect(to).toHaveBeenLastCalledWith({ offset: 1500, animated: false });
+    await fireEvent(list, "contentSizeChange", 400, 3200);
+    expect(to).toHaveBeenCalledTimes(2);
+    to.mockRestore();
+  });
+  it("stops going back once you scroll yourself", async () => {
+    const to = jest.spyOn(FlatList.prototype, "scrollToOffset").mockImplementation(() => undefined);
+    await setup(undefined, { scroll: { current: 1500 } });
+    const list = screen.getByTestId("library");
+    await fireEvent(list, "layout", layout);
+    await fireEvent(list, "scrollBeginDrag", scrolled(0));
+    await fireEvent(list, "contentSizeChange", 400, 3000);
+    expect(to).not.toHaveBeenCalled();
+    to.mockRestore();
+  });
+  it("stops going back once you touch the list, and renders enough rows at first to reach the kept place", async () => {
+    const to = jest.spyOn(FlatList.prototype, "scrollToOffset").mockImplementation(() => undefined);
+    await setup(undefined, { scroll: { current: 1500 } });
+    const list = screen.getByTestId("library");
+    expect(list.props.initialNumToRender).toBe(37);
+    await fireEvent(list, "layout", layout);
+    await fireEvent(list, "touchStart");
+    await fireEvent(list, "contentSizeChange", 400, 3000);
+    expect(to).not.toHaveBeenCalled();
+    to.mockRestore();
+  });
+  it("shows “1 new artifact” when a row arrives while scrolled down, and goes to the top on tap", async () => {
+    const to = jest.spyOn(FlatList.prototype, "scrollToOffset").mockImplementation(() => undefined);
+    const { library } = await setup();
+    await fireEvent.scroll(screen.getByTestId("library"), scrolled(600));
+    expect(screen.queryByTestId("new-pill")).toBeNull();
+    await act(async () => {
+      library.emit({ libs: [sourceLib("home", [libItem("n1", { title: "Fresh", updated_at: 9_000 }), ...items], { counts })] });
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "1 new artifact" }));
+    expect(to).toHaveBeenCalledWith({ offset: 0, animated: true });
+    expect(screen.queryByTestId("new-pill")).toBeNull();
+    to.mockRestore();
   });
 });

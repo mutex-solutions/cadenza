@@ -38,9 +38,6 @@ func (s *Signin) SetEmail(ctx context.Context, account kernel.OwnerID, email str
 		// through a verification email, so without a mailer it stays unset.
 		return kernel.Unavailable("this server can't send email").WithFix("ask your admin to set up email")
 	}
-	if s.tries.over(verifyKey(account), emailsPerWindow) {
-		return errSlowDown(s.tries.left(verifyKey(account)))
-	}
 	var token string
 	var send bool
 	err = s.d.Store.InTx(ctx, func(r Repo) error {
@@ -48,11 +45,15 @@ func (s *Signin) SetEmail(ctx context.Context, account kernel.OwnerID, email str
 		if err != nil {
 			return err
 		}
+		// Keeping the current address sends nothing, so the email limit never blocks cancelling a change.
 		if acct.Email == addr {
 			if acct.PendingEmail != "" {
 				return r.SetPendingAccountEmail(ctx, account, "")
 			}
 			return nil
+		}
+		if s.tries.over(verifyKey(account), emailsPerWindow) {
+			return errSlowDown(s.tries.left(verifyKey(account)))
 		}
 		if err := s.checkVerifiedFree(ctx, r, account, addr); err != nil {
 			return err

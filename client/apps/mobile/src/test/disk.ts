@@ -26,6 +26,7 @@ export function fakeDisk(files: Record<string, string> = {}): FakeDisk {
       const text = d.files.get(name);
       return text === undefined ? undefined : btoa(text);
     },
+    copyAs: async (name, as) => (d.files.has(name) ? `file:///kept/open/${as}` : undefined),
     async download(url, name) {
       d.downloads.push(url);
       const text = d.remote[url];

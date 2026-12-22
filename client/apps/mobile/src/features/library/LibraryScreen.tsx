@@ -14,7 +14,7 @@ import { FilterLine } from "./FilterLine";
 import { FilterSheet } from "./FilterSheet";
 import { GroupSheet } from "./GroupSheet";
 import { ItemRow, type RowPlace } from "./ItemRow";
-import { emptyMessage } from "./libraryEmpty";
+import { emptyMessage, listedRows } from "./libraryEmpty";
 import { LibraryHeader } from "./LibraryHeader";
 import { NoSources } from "./NoSources";
 import { PullStatus } from "./PullStatus";
@@ -30,6 +30,7 @@ import { useShareRequests } from "./useShareRequests";
 import { ManageSheets, type Managed } from "./ManageSheets";
 import { DraftRows } from "./DraftRows";
 import { NewPill, useNewItems } from "./NewPill";
+import { useScrollKeep, type ScrollKeep } from "./useScrollKeep";
 
 /** What the library asks of the screen around it. */
 export interface LibraryScreenProps {
@@ -37,6 +38,8 @@ export interface LibraryScreenProps {
   selected?: { source: string; id: string } | null;
   /** The sidebar on a Fold or tablet: compact, no title block. */
   sidebar?: boolean;
+  /** Where the list was scrolled, kept while an artifact is open so Back returns there. */
+  scroll?: ScrollKeep;
   onOpen: (source: string, id: string) => void;
   onOpenLink: (text: string) => void;
   onSignIn: (sourceId: string) => void;
@@ -70,8 +73,10 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const shares = useShareRequests();
   const list = useRef<FlatList<LibraryRow>>(null);
   const [offset, setOffset] = useState(0);
+  const kept = useScrollKeep(list, props.scroll);
   const ids = useMemo(() => view.rows.flatMap((r) => (r.kind === "item" ? [r.item.id] : [])), [view.rows]);
-  const fresh = useNewItems(ids, offset);
+  const items = useMemo(() => state.libs.flatMap((l) => (l.signedIn ? l.items : [])), [state.libs]);
+  const fresh = useNewItems(items, offset, state.loading);
   useEaseIn(ids);
   const [managed, setManaged] = useState<Managed | null>(null);
   const [shareOpen, setShareOpen] = useState<{ sourceId: string; item: SharedItem; sourceName: string } | null>(null);
@@ -84,11 +89,11 @@ export function LibraryScreen(props: LibraryScreenProps) {
       return (
         <ItemRow
           item={r.item}
-          showAgent={r.showAgent}
           sourceName={name}
           selected={sel}
           place={placeOf(view.rows, index)}
           now={view.now}
+          thumbs={sources.conns[r.sourceId]?.thumbs}
           fresh={rowIsNew(r.item, opened.entries)}
           onOpen={(it) => {
             if (it.author === "shared" && it.shared_url) {
@@ -101,7 +106,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         />
       );
     },
-    [props, state.libs, view.now, view.rows, opened.entries, recent],
+    [props, state.libs, view.now, view.rows, opened.entries, recent, sources.conns],
   );
   const openRecent = (e: RecentEntry) => {
     if (e.kind === "artifact" && e.source !== undefined && e.id) props.onOpen(e.source, e.id);
@@ -117,6 +122,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const requests = view.query.trim() || showingRecent ? [] : shares.requests;
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
+  const rows = listedRows(view.rows, state.filter);
   const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
   const src = menuItem?.source ?? "";
   const setPublished = (source: string, id: string, on: boolean) => {
@@ -147,10 +153,18 @@ export function LibraryScreen(props: LibraryScreenProps) {
       <FlatList
         ref={list}
         testID="library"
-        onScroll={(e) => setOffset(e.nativeEvent.contentOffset.y)}
+        onScroll={(e) => {
+          setOffset(e.nativeEvent.contentOffset.y);
+          kept.onScroll(e.nativeEvent.contentOffset.y);
+        }}
+        onScrollBeginDrag={kept.stop}
+        onTouchStart={kept.stop}
+        onLayout={(e) => kept.onLayout(e.nativeEvent.layout.height)}
+        onContentSizeChange={(_, h) => kept.onContentSize(h)}
+        initialNumToRender={kept.firstRows}
         scrollEventThrottle={200}
         keyboardShouldPersistTaps="handled"
-        data={showingRecent ? [] : view.rows}
+        data={showingRecent ? [] : rows}
         keyExtractor={(r) => r.key}
         renderItem={renderRow}
         ListHeaderComponent={
@@ -192,7 +206,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
             {state.error && !offline.length && empty.tone !== "offline" ? (
               <Text style={[styles.note, { color: colors.danger }]}>{state.error}</Text>
             ) : null}
-            {offline.length && view.rows.length ? (
+            {offline.length && rows.length ? (
               <Text testID="offline-line" style={[styles.note, { color: colors.muted }]}>
                 Can&apos;t reach {offline.length === 1 && offline[0] ? offline[0].source.name : "some sources"}. Showing what was saved.
               </Text>

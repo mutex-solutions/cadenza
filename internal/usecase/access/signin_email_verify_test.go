@@ -196,6 +196,19 @@ func TestEmailVerificationResend(t *testing.T) {
 	wantKind(t, e.sg.ResendVerification(ctx, e.owner.Owner), kernel.KindInvalid)
 }
 
+// Cancelling a change sends no email, so it still works once the account has used up its verification emails.
+func TestEmailChangeCancelsAfterTheEmailLimit(t *testing.T) {
+	e := newSigninEnv(t)
+	must(t, e.sg.SetEmail(ctx, e.owner.Owner, "old@acme.dev"))
+	must(t, e.sg.VerifyEmail(ctx, e.owner.Owner, verifyToken(t, e.SigninMail)))
+	must(t, e.sg.SetEmail(ctx, e.owner.Owner, "new@acme.dev"))
+	must(t, e.sg.ResendVerification(ctx, e.owner.Owner))
+	wantKind(t, e.sg.ResendVerification(ctx, e.owner.Owner), kernel.KindRateLimited)
+	wantKind(t, e.sg.SetEmail(ctx, e.owner.Owner, "other@acme.dev"), kernel.KindRateLimited)
+	must(t, e.sg.SetEmail(ctx, e.owner.Owner, "old@acme.dev"))
+	wantMe(t, e, "old@acme.dev", "")
+}
+
 // A colleague who opens a verification email sent for someone else's account
 // cannot verify the address on that account, even while signed in themselves.
 func TestVerificationNeedsTheAccountsSession(t *testing.T) {

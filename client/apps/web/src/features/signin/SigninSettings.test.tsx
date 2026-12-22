@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { AccountEmailPanel } from "./AccountEmailPanel.tsx";
 import { DevicesPanel } from "./DevicesPanel.tsx";
 import { PasskeyBanner } from "./PasskeyBanner.tsx";
 import { PasskeysPanel } from "./PasskeysPanel.tsx";
@@ -94,10 +95,95 @@ describe("Settings → Sign-in", () => {
     });
     renderWith(<SigninSettings />, services);
     expect(await screen.findByText(/Waiting for you to verify new@acme.dev/)).toBeTruthy();
-    expect(screen.getByText(/Sign-in email: old@acme.dev/)).toBeTruthy();
+    expect(screen.getByText(/Until then, use old@acme.dev/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Resend verification email" }));
     expect(await screen.findByText("Verification email sent to new@acme.dev")).toBeTruthy();
     expect(f.of("POST", "/api/v1/auth/email/verify/resend")).toHaveLength(1);
+  });
+
+  it("changes the email: a link goes to the new address, which then waits to be verified", async () => {
+    let me: Record<string, string> = { owner_id: "o", role: "member", email: "old@acme.dev" };
+    const { services, f } = makeServices({
+      "GET /api/v1/me": () => ({ body: me }),
+      "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
+      "POST /api/v1/auth/email-address": (c) => {
+        const email = (c.body as { email: string }).email;
+        me = email === me.email ? { ...me, pending_email: "" } : { ...me, pending_email: email };
+        return { body: {} };
+      },
+    });
+    renderWith(<SigninSettings />, services);
+    expect(await screen.findByText("old@acme.dev")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Change email" }));
+    const form = screen.getByRole("form", { name: "Change email" });
+    fireEvent.change(within(form).getByLabelText("New email"), { target: { value: "not an address" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Send verification email" }));
+    expect(await within(form).findByText("Enter an email like you@acme.dev")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/auth/email-address")).toHaveLength(0);
+
+    fireEvent.change(within(form).getByLabelText("New email"), { target: { value: " new@acme.dev " } });
+    fireEvent.click(within(form).getByRole("button", { name: "Send verification email" }));
+    expect(await screen.findByText("Verification email sent to new@acme.dev. Open the link in it to finish.")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/auth/email-address")[0]?.body).toEqual({ email: "new@acme.dev" });
+    expect(await screen.findByText(/Waiting for you to verify new@acme.dev/)).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "Change email" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel change" }));
+    expect(await screen.findByText("Change cancelled. Your email stays old@acme.dev.")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/auth/email-address")[1]?.body).toEqual({ email: "old@acme.dev" });
+    await waitFor(() => expect(screen.queryByText(/Waiting for you to verify/)).toBeNull());
+  });
+
+  it("drops the waiting address once its link was opened in another tab", async () => {
+    let me: Record<string, string> = { owner_id: "o", role: "member", email: "old@acme.dev", pending_email: "new@acme.dev" };
+    const { services } = makeServices({
+      "GET /api/v1/me": () => ({ body: me }),
+      "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
+    });
+    renderWith(<SigninSettings />, services);
+    expect(await screen.findByText(/Waiting for you to verify new@acme.dev/)).toBeTruthy();
+    me = { owner_id: "o", role: "member", email: "new@acme.dev" };
+    fireEvent.focus(window);
+    expect(await screen.findByText("new@acme.dev")).toBeTruthy();
+    expect(screen.queryByText(/Waiting for you to verify/)).toBeNull();
+  });
+
+  it("offers to add an email when the account has none", async () => {
+    const { services } = makeServices({ "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [] } }) });
+    renderWith(
+      <AccountEmailPanel me={{ owner_id: "o", role: "owner", email: "", name: "", mode: "public" }} onChanged={() => undefined} />,
+      services,
+    );
+    expect(screen.getByText("No email yet")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add an email" }));
+    expect(screen.getByRole("form", { name: "Add an email" })).toBeTruthy();
+  });
+
+  it("offers a fresh sign-in when the last one is too old to change the email", async () => {
+    const go = vi.fn();
+    const { services } = makeServices({
+      "GET /api/v1/me": () => ({ body: { owner_id: "o", role: "member", email: "old@acme.dev" } }),
+      "POST /api/v1/auth/email-address": () => ({
+        status: 403,
+        body: { error: { kind: "forbidden", message: "this needs a sign-in from the last 10 minutes" } },
+      }),
+      "POST /api/v1/auth/logout": () => ({ body: {} }),
+    });
+    renderWith(
+      <AccountEmailPanel
+        me={{ owner_id: "o", role: "member", email: "old@acme.dev", name: "", mode: "public" }}
+        onChanged={() => undefined}
+        go={go}
+      />,
+      services,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Change email" }));
+    fireEvent.change(screen.getByLabelText("New email"), { target: { value: "new@acme.dev" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send verification email" }));
+    expect(await screen.findByText(/Changing your email needs a sign-in from the last 10 minutes/)).toBeTruthy();
+    expect(screen.queryByText(/This needs a sign-in/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith(expect.stringMatching(/^\/signin\?return=/)));
   });
 
   it("leaves the server's sign-in methods to /admin, even for admins", async () => {
