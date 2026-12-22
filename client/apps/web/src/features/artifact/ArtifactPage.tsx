@@ -240,6 +240,8 @@ export default function ArtifactPage({ id }: { id: string }) {
   const agent = agentLabel(t.agent);
   const crumbs = artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined);
   const round = pickedRound ?? view.posts.length - 1;
+  // Counted back from the latest, so the line under the title names the version on screen.
+  const shownVersion = Math.max(1, t.posts - (view.posts.length - 1 - round));
   return (
     <div className="cz-art">
       <ArtifactHeader crumbs={crumbs} menu={menu} />
@@ -254,7 +256,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           {t.title}
         </h1>
         <div className="cz-tempo">
-          {artifactMeta({ ...t, template: listed?.template, files: listed?.files })}
+          {artifactMeta({ ...t, template: listed?.template, files: listed?.files }, undefined, shownVersion)}
           {own && t.kind === "canvas" && (
             <button type="button" className="cz-link" onClick={() => navigate(base + editPath(id))}>
               Edit

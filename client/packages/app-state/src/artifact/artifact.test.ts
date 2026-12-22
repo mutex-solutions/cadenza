@@ -191,6 +191,12 @@ describe("heading", () => {
     expect(artifactMeta({ ...t, posts: 1 }, 30 * 86400_000)).toBe("1970-01-01");
     expect(artifactMeta({ ...t, template: "ui-change" }, 3 * 3600_000)).toBe("Before & after · version 3 of 3 · 3 h ago");
   });
+  it("follows the version shown in the meta line", () => {
+    expect(artifactMeta({ ...t, template: "ui-change" }, 3 * 3600_000, 1)).toBe("Before & after · version 1 of 3 · 3 h ago");
+    expect(artifactMeta(t, 3 * 3600_000, 2)).toBe("Version 2 of 3 · 3 h ago");
+    expect(artifactMeta(t, 3 * 3600_000, 3)).toBe("Version 3 · 3 h ago");
+    expect(artifactMeta({ ...t, kind: "canvas" }, 5 * 60_000, 1)).toBe("Canvas · version 1 of 3 · edited 5 min ago");
+  });
 });
 
 describe("uploads", () => {
