@@ -120,6 +120,40 @@ describe("several sources in the library", () => {
   });
 });
 
+describe("a page opened by plain http on the network", () => {
+  const LAN = { origin: "http://192.168.1.20:8080" };
+  const said =
+    /A page opened by plain http:\/\/ can't sign in to another source\. Open Cadenza by its https:\/\/ address, or at http:\/\/localhost/;
+
+  it("says on a signed-out source's band why it can't sign in, in place of the button", async () => {
+    withWork();
+    localStorage.removeItem("cadenza.source-token.work.example");
+    const { services } = makeServices(routes, LAN);
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, services);
+    const work = await screen.findByRole("region", { name: "Work" });
+    expect(within(work).getByText(said)).toBeTruthy();
+    expect(within(work).queryByRole("button", { name: "Sign in" })).toBeNull();
+  });
+
+  it("says in Add a source what to do, before any address is typed", () => {
+    const { services } = makeServices(routes, LAN);
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.setAdding(true);
+    });
+    renderWith(<AddSourceDialog />, services);
+    const dialog = screen.getByRole("dialog", { name: "Add a source" });
+    expect(within(dialog).getByRole("alert").textContent).toMatch(said);
+    expect(within(dialog).queryByLabelText("Address")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+    expect(services.sources.getState().adding).toBe(false);
+  });
+});
+
 describe("Add a source", () => {
   it("says plainly when the address isn't a Cadenza server, and stays on this page", async () => {
     const { services } = makeServices({

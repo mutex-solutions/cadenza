@@ -24,6 +24,7 @@ import {
   allowedUrl,
   emptySources,
   homeNameOf,
+  signInBlock,
   sourceFilters,
   statusOf,
   webCrypto,
@@ -44,6 +45,8 @@ const ACCOUNT_KEY = "cadenza.source-account";
 export class SourceRegistry {
   readonly tokens: SourceTokens;
   private readonly d: RegistryDeps;
+  /** Why this page can't sign in to another source, "" when it can (signInBlock). */
+  readonly noSignIn: string;
   readonly now: () => number;
   private list: Source[];
   private readonly scopes = new Map<string, SourceScope>();
@@ -71,6 +74,7 @@ export class SourceRegistry {
     this.tab = d.tab ?? d.shelf;
     this.now = d.now ?? Date.now;
     this.tokens = new SourceTokens({ shelf: d.shelf, fetch: d.fetch, now: this.now, exclusive: d.exclusive });
+    this.noSignIn = signInBlock(d.origin);
     this.homeName = homeNameOf(this.d.origin);
     this.list = this.readList();
     this.state = emptySources(this.homeName);
@@ -263,6 +267,7 @@ export class SourceRegistry {
 
   private validate(url: string): ReturnType<typeof addSource> {
     if (!this.enabled) return { ok: false, error: "This server doesn't let its web app add other servers." };
+    if (this.noSignIn) return { ok: false, error: this.noSignIn };
     const r = addSource(this.list, url, this.now());
     if (!r.ok) return r;
     const { id, url: address } = r.source;
@@ -318,13 +323,14 @@ export class SourceRegistry {
   async signIn(id: string): Promise<void> {
     const s = this.source(id);
     if (!s || !this.enabled || !this.account) return;
+    if (this.noSignIn) return this.d.onSignInError?.(this.noSignIn);
     try {
       const p = await createPkce(this.d.crypto ?? webCrypto);
       const pending: Pending = { id, url: s.url, verifier: p.verifier, state: p.state, account: this.account, at: this.now() };
       this.tab.setItem(PENDING_KEY, JSON.stringify(pending));
       this.d.assign(signInUrl(s.url, p, this.d.origin + CALLBACK_PATH));
     } catch {
-      this.d.onSignInError?.("Couldn't start sign-in. Open Cadenza over HTTPS and allow browser storage.");
+      this.d.onSignInError?.("Couldn't start sign-in. Allow this site to store data in the browser, then try again.");
     }
   }
 

@@ -56,6 +56,8 @@ export interface ServiceOptions {
   pollMs?: number;
   /** Delay before the library fetches after typing or a change. */
   libraryDebounceMs?: number;
+  /** The page's own address; defaults to the browser's. */
+  origin?: string;
 }
 
 export function createServices(o: ServiceOptions = {}): Services {
@@ -97,7 +99,7 @@ export function createServices(o: ServiceOptions = {}): Services {
     onSignInError: (message) => toaster.show(message),
     fetch: o.fetch ?? ((input, init) => globalThis.fetch(input, init)),
     assign: (url) => location.assign(url),
-    origin: location.origin,
+    origin: o.origin ?? location.origin,
     pollMs: o.pollMs,
     onNeedsYou: (name, n) => notifyNeedsYou(toaster, name, n),
   });
