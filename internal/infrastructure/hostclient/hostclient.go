@@ -82,12 +82,12 @@ func (c *Client) Upload(ctx context.Context, conn sharing.Conn, sources []sharin
 		return err
 	}
 	if len(out.Uploads) > len(refs) {
-		return kernel.Unavailable("the share host asked for more files than were offered")
+		return kernel.Unavailable("the source asked for more files than were offered")
 	}
 	for _, u := range out.Uploads {
 		from, ok := src[u.SHA256]
 		if !ok {
-			return kernel.Unavailable("the share host asked for a file that wasn't offered")
+			return kernel.Unavailable("the source asked for a file that wasn't offered")
 		}
 		if err := c.copyFile(ctx, from, u); err != nil {
 			return err
@@ -126,11 +126,11 @@ func (c *Client) copyFile(ctx context.Context, from string, to files.Upload) err
 	}
 	up, err := c.HTTP.Do(put)
 	if err != nil {
-		return kernel.Unavailable("uploading a file to the share host failed: %v", err)
+		return kernel.Unavailable("uploading a file to the source failed: %v", err)
 	}
 	defer up.Body.Close()
 	if up.StatusCode >= 300 {
-		return kernel.Unavailable("the share host refused a file: %s", up.Status)
+		return kernel.Unavailable("the source refused a file: %s", up.Status)
 	}
 	return nil
 }
@@ -169,7 +169,7 @@ func (c *Client) call(ctx context.Context, conn sharing.Conn, method, path strin
 	}
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(conn.URL, "/")+path, body)
 	if err != nil {
-		return kernel.Invalid("the share host's address is not usable: %v", err)
+		return kernel.Invalid("the source's address is not usable: %v", err)
 	}
 	if conn.Key != "" {
 		req.Header.Set("Authorization", "Bearer "+conn.Key)
@@ -180,7 +180,7 @@ func (c *Client) call(ctx context.Context, conn sharing.Conn, method, path strin
 	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
-		return kernel.Unavailable("can't reach the share host: %v", err).WithFix("check the host is up and its address in Settings → Sharing")
+		return kernel.Unavailable("can't reach the source: %v", err).WithFix("check the source is up and its address in Settings → Sharing")
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 300 {
@@ -191,13 +191,13 @@ func (c *Client) call(ctx context.Context, conn sharing.Conn, method, path strin
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBody+1))
 	if err != nil {
-		return kernel.Unavailable("reading the share host's answer failed: %v", err)
+		return kernel.Unavailable("reading the source's answer failed: %v", err)
 	}
 	if len(raw) > maxResponseBody {
-		return kernel.Unavailable("the share host sent an answer larger than %d MB", maxResponseBody>>20)
+		return kernel.Unavailable("the source sent an answer larger than %d MB", maxResponseBody>>20)
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
-		return kernel.Unavailable("the share host sent an answer that isn't Cadenza's: %v", err)
+		return kernel.Unavailable("the source sent an answer that isn't Cadenza's: %v", err)
 	}
 	return nil
 }
@@ -206,18 +206,20 @@ func (c *Client) call(ctx context.Context, conn sharing.Conn, method, path strin
 func hostError(res *http.Response) error {
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxErrBody))
 	if err != nil {
-		return kernel.Unavailable("the share host answered %s", res.Status)
+		return kernel.Unavailable("the source answered %s", res.Status)
 	}
 	var e errorBody
 	if json.Unmarshal(raw, &e) != nil || e.Error.Kind == "" {
-		return kernel.Unavailable("the share host answered %s", res.Status)
+		return kernel.Unavailable("the source answered %s", res.Status)
 	}
-	msg := fmt.Sprintf("the share host says: %s", e.Error.Message)
+	msg := fmt.Sprintf("the source says: %s", e.Error.Message)
 	ke := &kernel.Error{Kind: kernel.Kind(e.Error.Kind), Msg: msg, Fix: e.Error.Fix, RetryAfter: time.Duration(e.Error.RetryAfter) * time.Second}
 	switch ke.Kind {
 	case kernel.KindUnauthorized:
-		// The host refused this server's key, not the person's sign-in here.
-		ke.Kind, ke.Fix = kernel.KindForbidden, "the source disconnected this server: connect it again in Settings → Sharing"
+		// The host refused this server's key, not the person's sign-in here:
+		// its own words are about keys, which people never see.
+		ke.Kind, ke.Msg = kernel.KindForbidden, "that source no longer takes copies from here: it was disconnected there"
+		ke.Fix = "connect it again in Settings → Sharing"
 		return &sharing.KeyRefused{Err: ke}
 	case kernel.KindInternal, kernel.KindOutdated:
 		ke.Kind = kernel.KindUnavailable
