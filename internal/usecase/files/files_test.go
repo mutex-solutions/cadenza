@@ -656,3 +656,19 @@ func (m *memRepo) FileHolders(_ context.Context, sha string) (int, error) {
 	}
 	return n, nil
 }
+
+func TestRowURL(t *testing.T) {
+	s, _, blobs := newSvc()
+	ctx := context.Background()
+	if _, err := s.RowURL(ctx, media.FileRef{SHA256: "nope"}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatal("bad sha accepted")
+	}
+	u, err := s.RowURL(ctx, ref(shaA, 10))
+	if err != nil || !strings.Contains(u.URL, "type=image/webp") || !strings.Contains(u.URL, "name=a.webp") {
+		t.Fatalf("RowURL = %v, %v", u, err)
+	}
+	blobs.fail = true
+	if _, err := s.RowURL(ctx, ref(shaA, 10)); !kernel.Is(err, kernel.KindUnavailable) {
+		t.Fatal("storage down should be unavailable")
+	}
+}
