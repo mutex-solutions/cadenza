@@ -1,7 +1,5 @@
-/**
- * The other servers this web app shows next to its own, each with its own PKCE tokens, library store and live
- * updates. One failing never touches another.
- */
+// The other servers this web app shows next to its own, each with its own PKCE tokens, library store and live
+// updates. One failing never touches another.
 import {
   addSource,
   createPkce,
@@ -126,8 +124,7 @@ export class SourceRegistry {
     this.publish();
   }
 
-  /**
-   * setAccount follows the signed-in home account. Another account starts with no sources, names or tokens, so
+  /** setAccount follows the signed-in home account. Another account starts with no sources, names or tokens, so
    * it never sees the previous account's servers or uses its sign-ins.
    */
   setAccount(account: string): void {
@@ -175,8 +172,7 @@ export class SourceRegistry {
     }
   }
 
-  /**
-   * The home account signed out: every source's sign-in ends here (and, best effort, on the source), so a
+  /** The home account signed out: every source's sign-in ends here (and, best effort, on the source), so a
    * different home account never inherits them.
    */
   resetSession(): void {
