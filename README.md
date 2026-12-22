@@ -7,7 +7,7 @@
 <p align="center">
   <b>One inbox for everything your coding agents make.</b><br>
   Agents post their work and ask when they need you. You review and answer on the web or your phone.<br>
-  Open source and self-hosted.
+  Open source. Run it yourself, or use <a href="https://cadenza.mutex.solutions">Cadenza Hosted</a>, which we run for you.
 </p>
 
 <p align="center">
@@ -47,6 +47,11 @@ It is for people who run Claude Code, Codex, Gemini CLI or other agents, on one 
 review the work away from the terminal. The server is one binary or one Docker command.
 
 ## Quickstart
+
+No server to run? [Use Cadenza Hosted](https://mutex.solutions/docs/cadenza/start/cadenza-hosted/): we host the same
+server at [cadenza.mutex.solutions](https://cadenza.mutex.solutions), so you only sign in and install the CLI.
+
+To run your own:
 
 On the computer that will be your server, pick one. The installer prints the server's address and a QR code for
 your phone, and offers to set up the CLI and your agents:
