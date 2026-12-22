@@ -1,12 +1,12 @@
 /** Agents' publish and send requests: reading never grants publishing, and what you allow goes out under your name. */
 import { useCallback, useEffect, useState } from "react";
-import { publishRequestLine } from "@cadenza/app-state";
+import { publishAnswerLine, publishRequestLine } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 export function PublishRequests() {
-  const { client } = useServices();
+  const { client, toaster } = useServices();
   const [requests, setRequests] = useState<PublishRequest[]>([]);
   const [loadError, setLoadError] = useState<unknown>(null);
   const load = useCallback(() => {
@@ -17,8 +17,9 @@ export function PublishRequests() {
     );
   }, [client]);
   useEffect(load, [load]);
-  const decide = useAction(async (id: string, decision: string) => {
-    await client.call("publish-request-decide", { params: { id }, body: { decision } });
+  const decide = useAction(async (r: PublishRequest, decision: "allow" | "deny") => {
+    await client.call("publish-request-decide", { params: { id: r.id }, body: { decision } });
+    toaster.show(publishAnswerLine(r, decision));
     load();
   });
   if (requests.length === 0 && !loadError) return null;
@@ -33,11 +34,11 @@ export function PublishRequests() {
           <li key={r.id} className="set-cell">
             <span className="set-tx">{publishRequestLine(r)}</span>
             <span className="pub-acts">
-              <Button small disabled={decide.busy} onClick={() => void decide.run(r.id, "deny")}>
-                Deny
+              <Button small disabled={decide.busy} onClick={() => void decide.run(r, "deny")}>
+                Don't allow
               </Button>
-              <Button small variant="pri" disabled={decide.busy} onClick={() => void decide.run(r.id, "allow")}>
-                Allow
+              <Button small variant="pri" disabled={decide.busy} onClick={() => void decide.run(r, "allow")}>
+                {r.dest === "host" ? "Allow publishing" : "Allow sending"}
               </Button>
             </span>
           </li>

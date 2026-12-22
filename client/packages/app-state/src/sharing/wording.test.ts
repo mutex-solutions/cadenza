@@ -6,6 +6,7 @@ import {
   copyWhere,
   looksLikeWarning,
   personLabel,
+  publishAnswerLine,
   publishRequestLine,
   removeHostAsk,
   sharedLine,
@@ -83,6 +84,10 @@ describe("people and requests", () => {
     expect(publishRequestLine({ ...r, title: "Plan" })).toBe("Codex asks to publish “Plan” to Mutex");
     expect(publishRequestLine({ ...r, title: "Plan", dest: "person", to: "@bao" })).toBe("Codex asks to send “Plan” to @bao");
     expect(publishRequestLine(r)).toBe("Codex asks to publish an artifact to Mutex");
+    expect(publishAnswerLine(r, "allow")).toBe("Allowed. Published to Mutex");
+    expect(publishAnswerLine({ ...r, dest: "person", to: "@bao" }, "allow")).toBe("Allowed. Sent to @bao as from you, sent by Codex");
+    expect(publishAnswerLine(r, "deny")).toBe("Not published. Codex is told no");
+    expect(publishAnswerLine({ ...r, dest: "person", to: "@bao" }, "deny")).toBe("Not sent. Codex is told no");
   });
 });
 
