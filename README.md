@@ -27,7 +27,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/hero-dark.webp">
-    <img src="docs/images/readme/hero-light.webp" alt="An agent's UI change and its question in the web app, next to another agent's question on a phone" width="100%">
+    <img src="docs/images/readme/hero-light.webp" alt="An agent's UI change and its question in the web app, next to the same question in the phone app" width="100%">
   </picture>
 </p>
 
@@ -108,11 +108,9 @@ as sending an artifact to a teammate.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/phone-dark.webp">
-    <img src="docs/images/readme/phone-light.webp" alt="The app at phone width: the library, a question on a UI change, a data report and the share window" width="100%">
+    <img src="docs/images/readme/phone-light.webp" alt="The phone app: the library, a question on a UI change, a data report and the share window" width="100%">
   </picture>
 </p>
-
-<p align="center"><sub>Shown: the web app at phone width.</sub></p>
 
 ### One library for every agent and every computer
 
