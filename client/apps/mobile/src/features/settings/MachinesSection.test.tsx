@@ -91,6 +91,7 @@ describe("MachinesSection", () => {
     expect(screen.getByRole("header", { name: "Studio" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("menuitem", { name: "Remove, Its keys stop working at once" }));
     expect(screen.getByRole("header", { name: "Remove Studio?" })).toBeTruthy();
+    expect(screen.getByText(/its open requests close/)).toBeTruthy();
     expect(call).not.toHaveBeenCalledWith("machine-remove", expect.anything());
     await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Removed Studio. Its agents lost access to everything you shared"));
