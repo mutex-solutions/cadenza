@@ -35,6 +35,8 @@ export interface ConnectDeps {
   onSignedOut: (id: string) => void;
   /** A change on the source, with the event's kind: the library reloads it. */
   onChange: (id: string, kind: string) => void;
+  /** The source was away, or too far behind, and changes were missed: the library reloads it. */
+  onResync: (id: string) => void;
   /** Where what a source showed is kept, to read it when the source can't be reached. */
   disk: (id: string) => Disk;
 }
@@ -63,6 +65,7 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     eventSource: null,
     pollMs: POLL_MS,
     onEvent: (e) => d.onChange(source.id, e.kind),
+    onResync: () => d.onResync(source.id),
   });
   const urls = new FileUrlCache((sha256) => client.call("file-url", { params: { sha256 } }));
   const offline = () => sync.getState().connection === "offline";

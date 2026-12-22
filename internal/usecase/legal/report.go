@@ -134,7 +134,7 @@ func (r *Report) next(action string, now time.Time) (string, error) {
 	case action == ActionRestore && r.Status == ReportCountered:
 		if now.Before(r.Counter.RestoreAfter) {
 			return "", kernel.Conflict("the waiting period after the counter-notice runs until %s",
-				r.Counter.RestoreAfter.Format(time.DateOnly)).
+				DateText(r.Counter.RestoreAfter)).
 				WithFix("restore it after that date, or uphold the takedown if the reporter went to court")
 		}
 		return ReportRestored, nil
@@ -146,6 +146,9 @@ func (r *Report) next(action string, now time.Time) (string, error) {
 	}
 	return "", kernel.Conflict("report %s is %s; it can't be %s", r.ID, r.Status, pastTense(action))
 }
+
+// DateText is a day as every screen and email writes it: 5 Jan 2027, in UTC.
+func DateText(t time.Time) string { return t.UTC().Format("2 Jan 2006") }
 
 // AddBusinessDays is t plus n days, counting only Monday to Friday.
 func AddBusinessDays(t time.Time, n int) time.Time {

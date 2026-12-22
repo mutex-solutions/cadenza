@@ -25,7 +25,7 @@ All commands print short JSON. Pass file paths, never contents.
 - `cadenza ask "Delete tests/legacy.test.js?" --review --why "It tests code removed in v3 and fails every run" --if-yes "I delete it and rerun the suite" --if-no "I mark it skipped"`
   Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. Flags: --choice --about --artifact --title --replaces --notify-title --retry-id --why --if-yes --if-no --waiting --new --review.
 - `cadenza wait q_123 --timeout 30m`
-  Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. Flags: --timeout.
+  Wait for the answer to a question, or to a share request (pr_…): the link when allowed. Flags: --timeout.
 - `cadenza inbox`
   Everything the owner sent since the last acknowledged check: what to do next, then each reply. Flags: --no-ack.
 - `cadenza reply r_123 "fixed in round 2"`
@@ -41,7 +41,7 @@ All commands print short JSON. Pass file paths, never contents.
 - `cadenza hosts`
   Where public copies can go (Sharing); whether agents may publish there.
 - `cadenza share t_123 --to "Cadenza Hosted"`
-  Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK. Flags: --to --to-person --host --sync.
+  Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK: `wait <request id>` gives the answer. Flags: --to --to-person --host --sync.
 - `cadenza templates [name]`
   List templates. With a name: show one template, its slots, guide and example.
 - `cadenza add-template ./my-template.json`
@@ -58,7 +58,7 @@ ffmpeg (the error says how). Secrets are redacted; secret files refused.
 ## Asking, reviews and waiting
 
 `cadenza ask` returns a question id at once: keep working meanwhile, and run `cadenza wait <id>`
-**in the background** (your own `--timeout`, or none). Exit codes: 0 answered (the answer is printed), 2 still open at your timeout (wait again or carry on), 3 dismissed, 4 replaced by a newer question or round.
+**in the background** (your own `--timeout`, or none). Exit codes: 0 answered (the answer is printed), 2 still open at your timeout (wait again or carry on), 3 dismissed or denied, 4 replaced by a newer question or round.
 `--review` on `post` or `ask` asks for your human's OK: they approve or ask for changes (the answer's verdict).
 Without it they get no Approve button. `--replaces <id>` replaces an older open question; `--about <post-id>` ties one to a post.
 

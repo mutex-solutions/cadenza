@@ -7,6 +7,7 @@ const COPY_STATES: Record<string, string> = {
   opened: "Opened",
   invited: "Invited",
   removed: "Removed",
+  taken_down: "Taken down",
 };
 
 /**
@@ -48,9 +49,10 @@ export function sharedLine(it: SharedItem, shownTitle?: string): string {
   return `${it.title ?? "Untitled"} · from ${who}${by}`;
 }
 
-/** What the owner is asked about an agent's publish or send request. */
+/** What the owner is asked about an agent's publish or send request, naming the artifact. */
 export function publishRequestLine(r: PublishRequest): string {
-  const where = r.dest === "host" ? `publish it to ${r.host || "another source"}` : `send it to ${r.to ?? "a person"}`;
+  const what = r.title ? `“${r.title}”` : "an artifact";
+  const where = r.dest === "host" ? `publish ${what} to ${r.host || "another source"}` : `send ${what} to ${r.to ?? "a person"}`;
   return `${r.agent} asks to ${where}`;
 }
 

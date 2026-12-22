@@ -70,23 +70,46 @@ func (a *API) waitForChange(ctx context.Context, w http.ResponseWriter, sub **ev
 // calls it in a loop.
 func (a *API) requestWait(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	id := r.PathValue("id")
+	return a.holdUntilDecided(w, r, spec.EventAccessDecided, id, func(ctx context.Context) (any, bool, error) {
+		out, err := a.d.Library.AccessRequestState(ctx, actor(p), id)
+		return specmap.OpenRequestOutputToSpec(out), out.Status == spec.OpenWaiting, err
+	})
+}
+
+// shareWait holds the call until the owner answers the agent's publish or
+// send request, the timeout passes or the client leaves; `cadenza wait`
+// calls it in a loop.
+func (a *API) shareWait(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	id := r.PathValue("id")
+	return a.holdUntilDecided(w, r, spec.EventPublishDecided, id, func(ctx context.Context) (any, bool, error) {
+		out, err := a.d.Sharing.PublishRequestState(ctx, actor(p), id)
+		return specmap.AgentShareOutputToSpec(out), out.Status == spec.ShareWaiting, err
+	})
+}
+
+// holdUntilDecided answers with a request's state once the owner has
+// decided, and holds the call while it waits: until an event of that kind
+// for the request, the timeout or the client leaving.
+func (a *API) holdUntilDecided(w http.ResponseWriter, r *http.Request, kind, id string,
+	state func(context.Context) (out any, waiting bool, err error)) error {
 	timeout := waitTimeout(r)
+	// Subscribe before reading so an answer between the read and the wait is not missed.
 	sub := a.d.Bus.Subscribe(64)
 	defer func() { sub.Close() }()
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	ctx, stop := a.StreamContext(r.Context())
 	defer stop()
+	changed := func(e eventlogdomain.Event) bool { return e.Kind == kind && e.RefID == id }
 	for {
-		out, err := a.d.Library.AccessRequestState(r.Context(), actor(p), id)
+		out, waiting, err := state(r.Context())
 		if err != nil {
 			return err
 		}
-		if out.Status != spec.OpenWaiting || timeout == 0 {
-			return ok(w, specmap.OpenRequestOutputToSpec(out))
+		if !waiting || timeout == 0 {
+			return ok(w, out)
 		}
-		changed := func(e eventlogdomain.Event) bool { return e.Kind == spec.EventAccessDecided && e.RefID == id }
-		if done, err := a.waitForChange(ctx, w, &sub, deadline.C, changed, specmap.OpenRequestOutputToSpec(out)); done {
+		if done, err := a.waitForChange(ctx, w, &sub, deadline.C, changed, out); done {
 			return err
 		}
 	}

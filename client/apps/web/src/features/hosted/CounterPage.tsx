@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { dayText } from "@cadenza/app-state";
 import type { Input, Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -38,7 +39,7 @@ export default function CounterPage() {
       <AuthPage title="Counter-notice received">
         <p className="auth-lede" role="status">
           We pass it on to the person who reported the content. Unless they tell us they went to court, the content can come back on or
-          after {new Date(sent.restore_after).toLocaleDateString()}.
+          after {dayText(sent.restore_after)}.
         </p>
       </AuthPage>
     );

@@ -22,6 +22,9 @@ const (
 	CopyOpened  = "opened"  // a contact opened it
 	CopyInvited = "invited" // no account yet: an invite went out
 	CopyRemoved = "removed" // removed from the host, or taken back
+	// CopyTakenDown is a public copy on this server an admin took down after
+	// a report; it comes back if the admin restores it.
+	CopyTakenDown = "taken_down"
 )
 
 // Where a copy stands for its recipient.
@@ -51,6 +54,7 @@ const (
 const (
 	SharePublished = "published" // its own work, on a host that lets agents publish
 	ShareWaiting   = "waiting"   // the owner must OK it in the app first
+	ShareDenied    = "denied"    // the owner said no to the request
 )
 
 // The owner's answers to an agent's publish request.

@@ -98,10 +98,10 @@ cadenza ask "Delete tests/legacy.test.js?" --review --why "It tests code removed
 ### wait
 
 ```sh
-cadenza wait <question-id> [--timeout 10m]
+cadenza wait <question-id|request-id> [--timeout 10m]
 ```
 
-Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting.
+Wait for the answer to a question, or to a share request (pr_…): the link when allowed.
 
 Example:
 
@@ -119,7 +119,7 @@ Exit codes of its own:
 |---|---|
 | 0 | answered (the answer is printed) |
 | 2 | still open at your timeout (wait again or carry on) |
-| 3 | dismissed |
+| 3 | dismissed or denied |
 | 4 | replaced by a newer question or round |
 
 ### inbox
@@ -235,7 +235,7 @@ Where public copies can go (Sharing); whether agents may publish there.
 cadenza share <id> --to <host> [--sync] | --to-person <email|@handle>
 ```
 
-Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK.
+Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK: `wait <request id>` gives the answer.
 
 Example:
 

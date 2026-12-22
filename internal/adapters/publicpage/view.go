@@ -32,6 +32,9 @@ type view struct {
 	Link    *link
 	// Report links to the report form about this page; empty hides it.
 	Report string
+	// Remove links to the page that takes this public page down, for the
+	// account it was published to and admins; empty hides it.
+	Remove string
 	// App is Open in Cadenza and Get the app, on a phone's browser only.
 	App *appBar
 }

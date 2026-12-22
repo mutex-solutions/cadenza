@@ -49,6 +49,11 @@ export interface ViewerOptions {
   resolveFile: (sha256: string) => Promise<string>;
   /** Downloads text (webpages). Default: fetch(url).then(r => r.text()). */
   fetchText?: (url: string) => Promise<string>;
+  /**
+   * URL of the host's empty page that webpages are written into, served with the webpage policy. Needed where the
+   * host's own policy blocks inline scripts; default: a srcdoc frame, which inherits the host's policy.
+   */
+  pageFrame?: string;
   /** Opens a link or file. Default: window.open(url, "_blank", "noopener,noreferrer"). */
   openLink?: (url: string) => void;
   /** Called when a comment marker is tapped. */

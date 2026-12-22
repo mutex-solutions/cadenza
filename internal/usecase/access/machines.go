@@ -92,8 +92,8 @@ func (s *Service) RevokeSession(ctx context.Context, owner kernel.OwnerID, id st
 		if err != nil || !revoked {
 			return err // revoked already, and its access ended then
 		}
-		// Revoking is final (minting again starts a new session), and what
-		// the session was given ends with it.
+		// Revoking is final (its agent session id gets no new key on this
+		// machine), and what the session was given ends with it.
 		ended, err := r.EndSessionAccess(ctx, owner, id)
 		if err != nil {
 			return err

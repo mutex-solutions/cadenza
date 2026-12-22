@@ -263,4 +263,18 @@ func testPublishRequests(t *testing.T, s Store) {
 	if open, _ := st.ListOpenPublishRequests(ctx, "o1"); len(open) != 0 {
 		t.Fatalf("still open: %+v", open)
 	}
+	// An artifact's requests are listed newest first, answered ones too.
+	later := &sharingdomain.PublishRequest{ID: "pr_2", Owner: "o1", SessionID: "s1", ArtifactID: "t_1", Dest: sharingdomain.DestPerson, To: "@bao",
+		Status: sharingdomain.RequestOpen, CreatedAt: at.Add(time.Minute)}
+	must(t, st.CreatePublishRequest(ctx, later))
+	must(t, st.CreatePublishRequest(ctx, &sharingdomain.PublishRequest{ID: "pr_3", Owner: "o1", SessionID: "s1", ArtifactID: "t_2",
+		Dest: sharingdomain.DestPerson, To: "@bao", Status: sharingdomain.RequestOpen, CreatedAt: at}))
+	of, err := st.ListArtifactPublishRequests(ctx, "o1", "t_1")
+	must(t, err)
+	if len(of) != 2 || of[0].ID != "pr_2" || of[1].ID != "pr_1" || of[1].Status != sharingdomain.RequestAllowed {
+		t.Fatalf("the artifact's requests: %+v", of)
+	}
+	if other, _ := st.ListArtifactPublishRequests(ctx, "o2", "t_1"); len(other) != 0 {
+		t.Fatalf("another owner's requests: %+v", other)
+	}
 }

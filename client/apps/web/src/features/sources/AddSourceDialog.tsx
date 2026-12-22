@@ -84,6 +84,15 @@ export function AddSourceDialog() {
         </form>
       </Dialog>
     );
+  if (sources.noSignIn)
+    return (
+      <Dialog title="Add a source" onClose={close} className="src-dlg">
+        <p role="alert">{sources.noSignIn}</p>
+        <Button variant="pri" block onClick={close}>
+          OK
+        </Button>
+      </Dialog>
+    );
   return (
     <Dialog title="Add a source" onClose={close} className="src-dlg">
       <form onSubmit={(e) => void check(e)} className="src-add-form">

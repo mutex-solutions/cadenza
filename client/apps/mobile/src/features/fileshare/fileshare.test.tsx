@@ -37,7 +37,8 @@ describe("cadenzaFileName", () => {
 });
 
 describe("ExportSheet", () => {
-  const exported = () => fakeClient({ "artifact-export": () => ({ file: REF, url: "https://cz.test/dl/x", sender_name: "Me", note: "" }) });
+  const exported = () =>
+    fakeClient({ "artifact-export": () => ({ file: REF, url: "https://cz.test/dl/x", sender_name: "Me", version: 1, note: "" }) });
 
   it("exports the latest version and hands the file itself to the share sheet, not a link", async () => {
     const client = exported();
@@ -47,6 +48,15 @@ describe("ExportSheet", () => {
     await waitFor(() => expect(shareFile).toHaveBeenCalledWith("file:///cache/plan.cadenza", "plan.cadenza"));
     expect(downloadToShare).toHaveBeenCalledWith("https://cz.test/dl/x", "plan.cadenza");
     expect(client.call).toHaveBeenCalledWith("artifact-export", { params: { id: "t1" }, body: {} });
+  });
+
+  it("names the version shown and exports that one", async () => {
+    const client = exported();
+    await renderInApp(<ExportSheet id="t1" title="Plan" version={2} onClose={jest.fn()} />, { client, shell: fakeShell() });
+    expect(screen.getByText(/Version 2/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("export-save"));
+    await waitFor(() => expect(shareFile).toHaveBeenCalled());
+    expect(client.call).toHaveBeenCalledWith("artifact-export", { params: { id: "t1" }, body: { version: 2 } });
   });
 
   it("is not busy while the share sheet is up, however long it stays", async () => {
@@ -131,7 +141,9 @@ describe("SaveCopySheet", () => {
   });
 
   it("exports here, uploads and opens it on the other source", async () => {
-    const client = fakeClient({ "artifact-export": () => ({ file: REF, url: "https://cz.test/dl/x", sender_name: "Me", note: "" }) });
+    const client = fakeClient({
+      "artifact-export": () => ({ file: REF, url: "https://cz.test/dl/x", sender_name: "Me", version: 1, note: "" }),
+    });
     const dest = fakeClient({
       "artifact-file-open": () => ({ status: "opened", title: "Plan", version: 1, files: 0, sender: SENDER, artifact_id: "c1" }),
     });

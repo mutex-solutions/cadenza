@@ -54,8 +54,11 @@
 </form>
 {{- end}}
 {{- end}}
-{{- if .Report}}
-<footer><a href="{{.Report}}" rel="nofollow">Report this page</a></footer>
+{{- if or .Report .Remove}}
+<footer>
+{{- if .Report}}<a href="{{.Report}}" rel="nofollow">Report this page</a>{{end}}
+{{- if .Remove}} <a href="{{.Remove}}" rel="nofollow">Remove this page</a>{{end}}
+</footer>
 {{- end}}
 </main>
 </body>

@@ -19,7 +19,59 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 	v := copyView(c, p.d.Sharing.Readable(c), "/p/"+c.Slug, "Public copy · read-only")
 	v.Report = reportLink(p.d.PublicURL, "/p/"+c.Slug)
 	v.App = p.appBar(r)
+	if p.mayRemove(r, c) {
+		v.Remove = "/p/" + c.Slug + "/remove"
+	}
 	p.render(w, http.StatusOK, v)
+}
+
+// mayRemove reports whether the signed-in viewer may take the page down:
+// the account it was published to, or an admin.
+func (p *Pages) mayRemove(r *http.Request, c *sharing.Copy) bool {
+	viewer, err := p.viewer(r.Context(), r)
+	if err != nil {
+		return false
+	}
+	ok, err := p.d.Sharing.MayRemovePublic(r.Context(), viewer, c)
+	if err != nil {
+		p.d.Log.Error("public page", "error", err)
+	}
+	return ok
+}
+
+// removeForm asks before a public page is taken down. It is the one place
+// a page can be removed when the source that sent it is no longer
+// connected, so it is on the server that holds the page.
+func (p *Pages) removeForm(w http.ResponseWriter, r *http.Request) {
+	c, err := p.d.Sharing.PublicCopy(r.Context(), r.PathValue("slug"))
+	if err == nil && !p.mayRemove(r, c) {
+		err = kernel.NotFound("no such page")
+	}
+	if err != nil {
+		p.fail(w, err)
+		return
+	}
+	p.render(w, http.StatusOK, view{Title: "Remove this public page?", Message: "“" + c.Content.Title + "” stops being public: its link " +
+		"stops working for everyone. The original artifact is not changed.",
+		Form: &form{Action: "/p/" + c.Slug + "/remove", CSRF: p.formToken(w, r), Button: "Remove this page"}})
+}
+
+func (p *Pages) remove(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
+	if !p.sameOrigin(r) || r.ParseForm() != nil || !p.validFormToken(r) {
+		p.render(w, http.StatusForbidden, view{Title: "That didn't work", Message: "Open the page again and press Remove this page."})
+		return
+	}
+	viewer, err := p.viewer(r.Context(), r)
+	if err != nil {
+		p.fail(w, kernel.NotFound("no such page"))
+		return
+	}
+	if err := p.d.Sharing.RemovePublic(r.Context(), viewer, r.PathValue("slug")); err != nil {
+		p.fail(w, err)
+		return
+	}
+	p.render(w, http.StatusOK, view{Title: "Page removed", Message: "Its link no longer works. The original artifact is not changed."})
 }
 
 func (p *Pages) publicFile(w http.ResponseWriter, r *http.Request) {

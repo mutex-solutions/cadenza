@@ -138,6 +138,8 @@ func New(d Deps) *Pages {
 		humanCSP: base + "; script-src " + turnstileOrigin + "; frame-src " + turnstileOrigin + "; connect-src " + turnstileOrigin}
 	p.mux.HandleFunc("GET /p/{slug}", p.public)
 	p.mux.HandleFunc("GET /p/{slug}/files/{sha}", p.publicFile)
+	p.mux.HandleFunc("GET /p/{slug}/remove", p.removeForm)
+	p.mux.HandleFunc("POST /p/{slug}/remove", p.remove)
 	p.mux.HandleFunc("GET /s/{slug}", p.person)
 	p.mux.HandleFunc("GET /s/{slug}/files/{sha}", p.personFile)
 	p.mux.HandleFunc("GET /invites/stop", p.stopForm)

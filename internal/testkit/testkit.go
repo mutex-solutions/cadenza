@@ -91,10 +91,11 @@ func New(t testing.TB) *Env {
 		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, Quota: e.Accounts, BaseURL: e.BaseURL})
 	e.wireSharing()
 	legalSvc, err := legal.NewService(context.Background(), legal.Deps{CheckTarget: e.Sharing.CheckReportTarget, Store: st.Legal(), Clock: e.Clock,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Hosts: []string{"cadenza.test"}})
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Hosts: []string{"cadenza.test"}, TellTakenDown: e.Sharing.TellTakenDown})
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.Sharing.UseTakedowns(legalSvc.Down)
 	e.Legal = legalSvc
 	e.FileShare = fileshare.NewService(fileshare.Deps{Library: e.Library, Files: e.Files, Blobs: e.Blobs, Settings: st.Settings(),
 		Clock: e.Clock, Key: ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), TempDir: t.TempDir(), Quota: e.Accounts})

@@ -9,10 +9,11 @@ const (
 	KindRequest  = "request"  // an agent wants to read or publish something of yours
 	KindPublish  = "publish"  // an agent published something
 	KindShared   = "shared"   // an accepted contact shared something with you
+	KindTakedown = "takedown" // an admin took a public link of yours down after a report
 	KindDevice   = "device"   // a new sign-in to your account
 	KindSummary  = "summary"  // what arrived during quiet hours, when they end
 	KindTest     = "test"     // Settings → Send a test notification
 )
 
 // Kinds are every kind a notification can have.
-var Kinds = []string{KindQuestion, KindReview, KindRequest, KindPublish, KindShared, KindDevice, KindSummary, KindTest}
+var Kinds = []string{KindQuestion, KindReview, KindRequest, KindPublish, KindShared, KindTakedown, KindDevice, KindSummary, KindTest}

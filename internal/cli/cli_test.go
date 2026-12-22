@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -502,12 +503,16 @@ func TestSessionKeysAreRenewedAutomatically(t *testing.T) {
 	if len(files) != 1 {
 		t.Fatalf("session key files: %d", len(files))
 	}
-	key, _ := os.ReadFile(filepath.Join(w.dir, "config", "sessions", files[0].Name()))
+	name := filepath.Join(w.dir, "config", "sessions", files[0].Name())
+	key, _ := os.ReadFile(name)
 	p, _ := w.Access.Authenticate(context.Background(), strings.TrimSpace(string(key)))
-	if err := w.Access.RevokeSession(context.Background(), w.owner, p.SessionID); err != nil {
-		t.Fatal(err)
+	w.Clock.Advance(accessdomain.SessionKeyIdleTTL)
+	w.mustRun("artifacts") // renews the expired key, same session
+	renewed, _ := os.ReadFile(name)
+	again, err := w.Access.Authenticate(context.Background(), strings.TrimSpace(string(renewed)))
+	if err != nil || again.SessionID != p.SessionID || string(renewed) == string(key) {
+		t.Fatalf("an expired key is renewed for the same session: %+v %v", again, err)
 	}
-	w.mustRun("artifacts") // renews the revoked key, same session
 	// Another agent session gets its own key.
 	w.env["CLAUDE_CODE_SESSION_ID"] = "sess-2"
 	w.mustRun("artifacts")
@@ -515,6 +520,34 @@ func TestSessionKeysAreRenewedAutomatically(t *testing.T) {
 	if len(files) != 2 {
 		t.Fatalf("want one key per agent session, got %d", len(files))
 	}
+}
+
+// A session the person revoked stays revoked: its next commands fail and say
+// why, and the computer's pairing does not get it a new key. Other sessions
+// on the computer carry on.
+func TestRevokedSessionFailsAndSaysSo(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	w.mustRun("artifacts")
+	files, _ := os.ReadDir(filepath.Join(w.dir, "config", "sessions"))
+	key, _ := os.ReadFile(filepath.Join(w.dir, "config", "sessions", files[0].Name()))
+	p, _ := w.Access.Authenticate(context.Background(), strings.TrimSpace(string(key)))
+	if err := w.Access.RevokeSession(context.Background(), w.owner, p.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"artifacts", "inbox", "list"} {
+		w.stderr.Reset()
+		out, code := w.run(cmd)
+		said := out + w.stderr.String()
+		if code != spec.ExitError || !strings.Contains(said, "revoked") || !strings.Contains(said, "cadenza login") {
+			t.Fatalf("%s after a revoke: exit %d\n%s", cmd, code, said)
+		}
+	}
+	if list, _ := w.Access.Sessions(context.Background(), w.owner); len(list.Sessions) != 0 {
+		t.Fatalf("the revoked session came back: %+v", list.Sessions)
+	}
+	w.env["CLAUDE_CODE_SESSION_ID"] = "sess-2"
+	w.mustRun("artifacts")
 }
 
 func TestNoSessionIDExplainsFix(t *testing.T) {

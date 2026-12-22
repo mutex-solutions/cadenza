@@ -25,22 +25,24 @@ function download(url: string, name: string): void {
   a.click();
 }
 
-/** ⋯ → Export as a file: the latest version as one signed .cadenza file. */
+/** ⋯ → Export as a file: the version shown (the latest when none is given) as one signed .cadenza file. */
 export function ExportDialog({
   id,
   title,
+  version,
   onClose,
   onSaved,
 }: {
   id: string;
   title: string;
+  version?: number;
   onClose: () => void;
   onSaved: (name: string) => void;
 }) {
   const { client } = useServices();
   const [name, setName] = useState("");
   const save = useAction(async () => {
-    const out = await client.call("artifact-export", { params: { id }, body: { sender_name: name.trim() || undefined } });
+    const out = await client.call("artifact-export", { params: { id }, body: { sender_name: name.trim() || undefined, version } });
     download(out.url, out.file.name);
     onSaved(out.file.name);
   });
@@ -53,7 +55,9 @@ export function ExportDialog({
       <form onSubmit={submit}>
         <p className="cz-file-line">
           <b className="mono">{cadenzaFileName(title)}</b>
-          <small>{title} · signed, read-only when opened</small>
+          <small>
+            {title} · {version ? `Version ${version}` : "Latest version"} · signed, read-only when opened
+          </small>
         </p>
         <input
           className="cz-field"

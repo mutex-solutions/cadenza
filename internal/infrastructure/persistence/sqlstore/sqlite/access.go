@@ -199,6 +199,11 @@ func (r *repo) GetAgentSessionByExternal(ctx context.Context, machineID, agent, 
 	return toSession(s), nil
 }
 
+func (r *repo) AgentSessionRevoked(ctx context.Context, machineID, agent, externalID string) (bool, error) {
+	n, err := r.q.CountRevokedAgentSessions(ctx, db.CountRevokedAgentSessionsParams{MachineID: machineID, Agent: agent, ExternalID: externalID})
+	return n > 0, wrap(err, "count revoked agent sessions")
+}
+
 func (r *repo) GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, error) {
 	s, err := r.q.GetAgentSessionByKeyHash(ctx, keyHash)
 	if err := notFound(err, "agent session"); err != nil {

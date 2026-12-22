@@ -1,6 +1,7 @@
 package sharingdomain
 
 import (
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -27,6 +28,18 @@ type PublishRequest struct {
 	Status     string
 	CreatedAt  time.Time
 	DecidedAt  time.Time
+}
+
+// SameAsk says whether o asks for the same thing as r: the same artifact to
+// the same host or person, whichever agent asked.
+func (r *PublishRequest) SameAsk(o *PublishRequest) bool {
+	return r.ArtifactID == o.ArtifactID && r.Dest == o.Dest && r.HostID == o.HostID && strings.EqualFold(r.To, o.To)
+}
+
+// Waiting says whether the owner has not answered yet (an allow whose copy
+// is still going out counts as waiting).
+func (r *PublishRequest) Waiting() bool {
+	return r.Status == RequestOpen || r.Status == RequestPublishing
 }
 
 // CheckDecision validates the owner's answer to a publish request.

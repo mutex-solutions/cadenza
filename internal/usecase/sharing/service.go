@@ -28,6 +28,9 @@ type Service struct {
 	claims    map[string]bool
 	connOnce  sync.Once
 	connState *connections
+	// down tells whether a link on this server was taken down; nil when
+	// nothing here can be.
+	down func(link string) bool
 }
 
 // Deps are the Service's collaborators.

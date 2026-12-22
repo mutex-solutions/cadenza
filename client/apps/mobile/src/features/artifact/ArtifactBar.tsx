@@ -22,6 +22,8 @@ import { SaveCopySheet } from "../fileshare/SaveCopySheet";
 /** The artifact's bar: back to the library (or the sidebar icon on a Fold or tablet) and ⋯. */
 export function ArtifactBar(props: {
   view: ThreadView | undefined;
+  /** The version on screen: Export as a file saves this one. */
+  version?: number;
   onBack: () => void;
   sidebar?: { shown: boolean; toggle: () => void; needsYou: number };
   onReply: () => void;
@@ -153,7 +155,7 @@ export function ArtifactBar(props: {
       </Sheet>
       <AccessSheet id={access} onClose={() => setAccess(null)} />
       <SaveCopySheet from={copying && t ? { source: sourceId, id: t.id, title: t.title } : null} onClose={() => setCopying(false)} />
-      <ExportSheet id={exporting} title={t?.title || "Untitled"} onClose={() => setExporting(null)} />
+      <ExportSheet id={exporting} title={t?.title || "Untitled"} version={props.version} onClose={() => setExporting(null)} />
       <ShareSheet id={share} title={t?.title || "Untitled"} onClose={() => setShare(null)} />
     </View>
   );

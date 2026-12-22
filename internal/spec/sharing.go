@@ -24,6 +24,9 @@ const (
 	CopyOpened  = "opened"  // a contact opened it
 	CopyInvited = "invited" // no account yet: an invite went out
 	CopyRemoved = "removed" // removed from the host, or taken back
+	// CopyTakenDown is a public copy on this server an admin took down after
+	// a report; it comes back if the admin restores it.
+	CopyTakenDown = "taken_down"
 )
 
 // Where a copy sent to you stands.
@@ -53,7 +56,12 @@ const (
 const (
 	SharePublished = "published" // its own work, on a host that lets agents publish
 	ShareWaiting   = "waiting"   // the owner must OK it in the app first
+	ShareDenied    = "denied"    // the owner said no to the request
 )
+
+// PublishRequestPrefix starts the id of an agent's publish or send request,
+// which is how wait tells one from a question.
+const PublishRequestPrefix = "pr_"
 
 // Answers to an agent's publish or send request.
 const (
@@ -86,6 +94,7 @@ const (
 	EventPublishRequested = "publish.requested" // an agent asks to publish or send
 	EventPublishDecided   = "publish.decided"   // you answered it
 	EventCopyTakenBack    = "copy.taken_back"   // the sender took back something in your Shared with you
+	EventCopyTakenDown    = "copy.taken_down"   // an admin took a copy of yours down after a report: it notifies
 )
 
 // ShareHost is a server you publish copies to, as Settings → Sources shows it.
@@ -355,16 +364,18 @@ type AgentShareOutput struct {
 type PublishRequest struct {
 	ID         string `json:"id"`
 	ArtifactID string `json:"artifact_id"`
-	SessionID  string `json:"session_id"`
-	MachineID  string `json:"machine_id"`
-	Agent      string `json:"agent"`
-	Dest       string `json:"dest"`
-	HostID     string `json:"host_id,omitempty"`
-	Host       string `json:"host,omitempty"`
-	To         string `json:"to,omitempty"`
-	Sync       bool   `json:"sync,omitempty"`
-	Status     string `json:"status"`
-	CreatedAt  int64  `json:"created_at"`
+	// Title is the artifact's title, so the owner sees what would go out.
+	Title     string `json:"title,omitempty"`
+	SessionID string `json:"session_id"`
+	MachineID string `json:"machine_id"`
+	Agent     string `json:"agent"`
+	Dest      string `json:"dest"`
+	HostID    string `json:"host_id,omitempty"`
+	Host      string `json:"host,omitempty"`
+	To        string `json:"to,omitempty"`
+	Sync      bool   `json:"sync,omitempty"`
+	Status    string `json:"status"`
+	CreatedAt int64  `json:"created_at"`
 }
 
 // PublishRequestList is the publish and send requests waiting for you.

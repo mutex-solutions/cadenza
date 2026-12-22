@@ -48,3 +48,19 @@ func TestSummaryMessageCounts(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 }
+
+// A takedown opens the artifact its link came from and names it only when
+// private titles are off.
+func TestTakedownNamesTheLinkOnlyWhenNotPrivate(t *testing.T) {
+	n := note{kind: notifydomain.KindTakedown, info: library.EventInfo{ThreadID: "t_3", Title: "Onboarding flow"}}
+	if m := n.message(true); m.Title != "A public link of yours was taken down" || m.URL != "/a/t_3" || m.Body != bodyTakedown || m.Titled {
+		t.Fatalf("private: %+v", m)
+	}
+	if m := n.message(false); m.Title != "Your public link to “Onboarding flow” was taken down" || m.URL != "/a/t_3" || !m.Titled {
+		t.Fatalf("not private: %+v", m)
+	}
+	away := note{kind: notifydomain.KindTakedown, info: library.EventInfo{Title: "Onboarding flow"}}
+	if m := away.message(false); m.URL != "" || m.ThreadID != "" {
+		t.Fatalf("a link whose artifact is on another source opens the app only: %+v", m)
+	}
+}

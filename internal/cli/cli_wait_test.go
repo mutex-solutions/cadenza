@@ -77,6 +77,33 @@ func TestWaitStopsAfterConsecutiveFailures(t *testing.T) {
 	}
 }
 
+// wait with a share request's id gives the owner's answer: the link when
+// allowed, exit 3 when not, exit 2 while it still waits.
+func TestWaitAnswersAShareRequest(t *testing.T) {
+	for _, c := range []struct {
+		out  spec.AgentShareOutput
+		code int
+		want string
+	}{
+		{spec.AgentShareOutput{Status: spec.SharePublished, RequestID: "pr_1", Link: "https://hosted.test/p/abc"}, spec.ExitAnswered, "https://hosted.test/p/abc"},
+		{spec.AgentShareOutput{Status: spec.CopySent, RequestID: "pr_1"}, spec.ExitAnswered, spec.CopySent},
+		{spec.AgentShareOutput{Status: spec.ShareDenied, RequestID: "pr_1"}, spec.ExitDismissed, spec.ShareDenied},
+		{spec.AgentShareOutput{Status: spec.ShareWaiting, RequestID: "pr_1"}, spec.ExitStillOpen, spec.ShareWaiting},
+	} {
+		h := newCLIHarness(t)
+		f := newFakeAPI(t)
+		h.pair(f.srv.URL)
+		f.answer("GET /api/v1/publish-requests/pr_1/wait", c.out)
+		out, errOut, code := h.run("wait", "pr_1", "--timeout", "0s")
+		if code != c.code || !strings.Contains(out, c.want) {
+			t.Fatalf("%s: exit %d, want %d: %q %s", c.out.Status, code, c.code, out, errOut)
+		}
+		if f.called("GET /api/v1/questions/pr_1/wait") != 0 {
+			t.Fatalf("%s: a share request is not a question", c.out.Status)
+		}
+	}
+}
+
 // A permanent error such as an unknown question is returned at once.
 func TestWaitDoesNotRetryPermanentErrors(t *testing.T) {
 	h := newCLIHarness(t)

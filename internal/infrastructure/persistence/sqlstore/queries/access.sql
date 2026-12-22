@@ -90,6 +90,12 @@ WHERE id = sqlc.arg(id) AND status = sqlc.arg(from_status);
 SELECT * FROM agent_sessions
 WHERE machine_id = sqlc.arg(machine_id) AND agent = sqlc.arg(agent) AND external_id = sqlc.arg(external_id) AND revoked_at IS NULL;
 
+-- name: CountRevokedAgentSessions :one
+-- The revoked sessions of one agent session id on a machine: a revoke holds
+-- for that id until the machine is paired again.
+SELECT COUNT(*) FROM agent_sessions
+WHERE machine_id = sqlc.arg(machine_id) AND agent = sqlc.arg(agent) AND external_id = sqlc.arg(external_id) AND revoked_at IS NOT NULL;
+
 -- name: GetAgentSessionByKeyHash :one
 SELECT * FROM agent_sessions WHERE key_hash = sqlc.arg(key_hash);
 

@@ -518,12 +518,14 @@ export interface EventList {
 
 export interface ExportFileInput {
   sender_name?: string;
+  version?: number;
 }
 
 export interface ExportFileOutput {
   file: FileRef;
   url: string;
   sender_name: string;
+  version: number;
   note: string;
 }
 
@@ -1027,6 +1029,7 @@ export interface PublishOutput {
 export interface PublishRequest {
   id: string;
   artifact_id: string;
+  title?: string;
   session_id: string;
   machine_id: string;
   agent: string;
@@ -1712,7 +1715,7 @@ export const endpoints = {
   "artifact-rename": { method: "POST", path: "/api/v1/artifacts/{id}/rename", auth: "owner", summary: "Rename one of your uploads or canvases." },
   "artifact-unpublish": { method: "POST", path: "/api/v1/artifacts/{id}/unpublish", auth: "owner", summary: "Take back one of your artifacts: agents see nothing of it until you publish it again." },
   "artifact-publish": { method: "POST", path: "/api/v1/artifacts/{id}/publish", auth: "owner", summary: "Publish an unpublished artifact again, as it was." },
-  "artifact-export": { method: "POST", path: "/api/v1/artifacts/{id}/export", auth: "owner", summary: "Save an artifact's latest version as one signed .cadenza file; returns a download link." },
+  "artifact-export": { method: "POST", path: "/api/v1/artifacts/{id}/export", auth: "owner", summary: "Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link." },
   "artifact-file-open": { method: "POST", path: "/api/v1/artifact-files/open", auth: "owner", summary: "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted." },
   "artifact-delete": { method: "DELETE", path: "/api/v1/artifacts/{id}", auth: "owner", summary: "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days." },
   "retention": { method: "GET", path: "/api/v1/retention", auth: "owner", summary: "How long archived artifacts are kept." },
@@ -1781,6 +1784,7 @@ export const endpoints = {
   "admin-status": { method: "GET", path: "/api/v1/admin/status", auth: "owner", summary: "The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas." },
   "hosts": { method: "GET", path: "/api/v1/hosts", auth: "session", summary: "List the share hosts: name, address, and whether agents may publish there." },
   "share": { method: "POST", path: "/api/v1/artifacts/{id}/share", auth: "session", summary: "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK." },
+  "share-wait": { method: "GET", path: "/api/v1/publish-requests/{id}/wait", auth: "session", summary: "Wait for the owner to answer your publish or send request. The server holds the call up to 30 s." },
   "connection-start": { method: "POST", path: "/api/v1/connections", auth: "owner", summary: "Connect this server to a Public source (Cadenza Hosted or another) by code: it returns the code to confirm there." },
   "connection-status": { method: "GET", path: "/api/v1/connections/{id}", auth: "owner", summary: "Whether the source confirmed a connection this server started; connected adds it as a share host." },
   "connection-request": { method: "POST", path: "/api/v1/connections/requests", auth: "none", summary: "Another server asks to publish copies to an account here; returns the code its owner confirms. Public mode only." },
@@ -1975,6 +1979,7 @@ export interface EndpointTypes {
   "admin-status": { input: void; output: ServerStatus };
   "hosts": { input: void; output: AgentHostList };
   "share": { input: AgentShareInput; output: AgentShareOutput };
+  "share-wait": { input: void; output: AgentShareOutput };
   "connection-start": { input: ConnectionStartInput; output: ConnectionStart };
   "connection-status": { input: void; output: ConnectionStart };
   "connection-request": { input: ConnectionRequestInput; output: ConnectionRequest };

@@ -104,7 +104,7 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	if len(f.pos) != 1 {
-		return kernel.Invalid("wait needs one question id").WithFix("cadenza wait q_… [--timeout 10m]")
+		return kernel.Invalid("wait needs one question or request id").WithFix("cadenza wait q_… [--timeout 10m]")
 	}
 	limit, forever, err := parseTimeout(f.str("timeout"))
 	if err != nil {
@@ -113,6 +113,9 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 	c, err := a.agentClient(ctx, f)
 	if err != nil {
 		return err
+	}
+	if strings.HasPrefix(f.pos[0], spec.PublishRequestPrefix) {
+		return a.waitShared(ctx, c, f.pos[0], limit, forever)
 	}
 	out, err := c.waitAnswer(ctx, f.pos[0], limit, forever)
 	if err != nil {

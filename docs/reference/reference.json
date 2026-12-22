@@ -129,8 +129,8 @@
     },
     {
       "name": "wait",
-      "usage": "wait \u003cquestion-id\u003e [--timeout 10m]",
-      "summary": "Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting.",
+      "usage": "wait \u003cquestion-id|request-id\u003e [--timeout 10m]",
+      "summary": "Wait for the answer to a question, or to a share request (pr_…): the link when allowed.",
       "agent": true,
       "flags": [
         {
@@ -149,7 +149,7 @@
         },
         {
           "code": 3,
-          "meaning": "dismissed"
+          "meaning": "dismissed or denied"
         },
         {
           "code": 4,
@@ -266,7 +266,7 @@
     {
       "name": "share",
       "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e",
-      "summary": "Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK.",
+      "summary": "Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK: `wait \u003crequest id\u003e` gives the answer.",
       "agent": true,
       "flags": [
         {
@@ -651,7 +651,7 @@
           "name": "question_id",
           "type": "string",
           "required": true,
-          "description": "the id returned by ask"
+          "description": "the id returned by ask, or the request id returned by share"
         },
         {
           "name": "seconds",
@@ -750,7 +750,7 @@
     },
     {
       "name": "share",
-      "description": "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app.",
+      "description": "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app; call wait with the request id for the answer.",
       "remote_only": false,
       "arguments": [
         {
@@ -1602,7 +1602,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Save an artifact's latest version as one signed .cadenza file; returns a download link.",
+      "summary": "Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link.",
       "input": "ExportFileInput",
       "output": "ExportFileOutput"
     },
@@ -2298,6 +2298,16 @@
       "agent": true,
       "summary": "Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK.",
       "input": "AgentShareInput",
+      "output": "AgentShareOutput"
+    },
+    {
+      "name": "share-wait",
+      "method": "GET",
+      "path": "/api/v1/publish-requests/{id}/wait",
+      "auth": "session",
+      "guard": "own-session",
+      "agent": true,
+      "summary": "Wait for the owner to answer your publish or send request. The server holds the call up to 30 s.",
       "output": "AgentShareOutput"
     },
     {

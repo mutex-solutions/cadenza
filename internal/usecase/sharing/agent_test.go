@@ -1,6 +1,7 @@
 package sharing_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -70,10 +71,107 @@ func TestAllowedPublishFailureLeavesTheRequestOpen(t *testing.T) {
 // One session may have only so many requests waiting.
 func TestAgentRequestsPerSession(t *testing.T) {
 	f := setup(t)
-	for range sharingdomain.MaxOpenPerSession {
-		_, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
+	for i := range sharingdomain.MaxOpenPerSession {
+		_, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: fmt.Sprintf("p%d@people.test", i)})
 		must(t, err)
 	}
 	_, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
 	wantKind(t, err, kernel.KindForbidden, "one request too many")
+}
+
+// Asking again for the same thing returns the request already waiting, and
+// the agent that asked reads its answer; the list names the artifact.
+func TestRepeatedAgentShareKeepsOneRequest(t *testing.T) {
+	f := setup(t)
+	first, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
+	must(t, err)
+	again, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@Bao"})
+	must(t, err)
+	reqs, err := f.Sharing.PublishRequests(ctx, f.ana)
+	must(t, err)
+	if again.RequestID != first.RequestID || again.Status != sharingdomain.ShareWaiting || len(reqs.Requests) != 1 {
+		t.Fatalf("again %+v, first %+v, requests %+v", again, first, reqs.Requests)
+	}
+	if reqs.Requests[0].Title != "Plan" {
+		t.Fatalf("title %q, want the artifact's", reqs.Requests[0].Title)
+	}
+	state, err := f.Sharing.PublishRequestState(ctx, f.agent, first.RequestID)
+	must(t, err)
+	if state.Status != sharingdomain.ShareWaiting || state.RequestID != first.RequestID {
+		t.Fatalf("state %+v", state)
+	}
+	_, other := f.Session(t, f.Machine(t, "laptop"), "session-2")
+	_, err = f.Sharing.PublishRequestState(ctx, other, first.RequestID)
+	wantKind(t, err, kernel.KindNotFound, "another session's request")
+	_, err = f.Sharing.PublishRequestState(ctx, f.agent, "pr_missing")
+	wantKind(t, err, kernel.KindNotFound, "a missing request")
+
+	allowed, err := f.Sharing.DecidePublish(ctx, f.ana, first.RequestID, sharingdomain.PublishAllow)
+	must(t, err)
+	state, err = f.Sharing.PublishRequestState(ctx, f.agent, first.RequestID)
+	must(t, err)
+	if state.Status != allowed.Status || state.Status == sharingdomain.ShareWaiting {
+		t.Fatalf("state after allow %+v, allowed %+v", state, allowed)
+	}
+	// The copy is there: sharing once more sends nothing and asks nothing.
+	after, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
+	must(t, err)
+	reqs, err = f.Sharing.PublishRequests(ctx, f.ana)
+	must(t, err)
+	if after.Status != allowed.Status || after.RequestID != "" || len(reqs.Requests) != 0 || len(f.shared(t, f.bao)) != 1 {
+		t.Fatalf("after %+v, requests %+v", after, reqs.Requests)
+	}
+}
+
+// After a no the agent reads denied, and asking again is refused without a
+// new request.
+func TestDeniedAgentShareStaysDenied(t *testing.T) {
+	f := setup(t)
+	out, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@chi"})
+	must(t, err)
+	_, err = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishDeny)
+	must(t, err)
+	state, err := f.Sharing.PublishRequestState(ctx, f.agent, out.RequestID)
+	must(t, err)
+	if state.Status != sharingdomain.ShareDenied {
+		t.Fatalf("state %+v, want denied", state)
+	}
+	_, err = f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@chi"})
+	wantKind(t, err, kernel.KindForbidden, "asking again after a no")
+	reqs, err := f.Sharing.PublishRequests(ctx, f.ana)
+	must(t, err)
+	if len(reqs.Requests) != 0 {
+		t.Fatalf("a new request after a no: %+v", reqs.Requests)
+	}
+	// Somewhere else is a different ask.
+	_, err = f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
+	must(t, err)
+}
+
+// An agent publishing its own work twice to the same host gets the same
+// link: one public copy, not two.
+func TestRepeatedAgentPublishKeepsOneLink(t *testing.T) {
+	f := setup(t)
+	_, err := f.Sharing.AddHost(ctx, f.ana, sharing.ShareHostInput{URL: "https://host.test", Key: sharingdomain.PrefixHostKey + "k"})
+	must(t, err)
+	remote := &countingRemote{}
+	svc := testService(f, f.Store.Sharing(), remote)
+	first, err := svc.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{To: "https://host.test"})
+	must(t, err)
+	again, err := svc.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{To: "https://host.test"})
+	must(t, err)
+	copies, err := svc.Copies(ctx, f.ana, f.artifact)
+	must(t, err)
+	if first.Status != sharingdomain.SharePublished || first.Link == "" || again != first || remote.count() != 1 || len(copies.Copies) != 1 {
+		t.Fatalf("first %+v, again %+v, %d created, copies %+v", first, again, remote.count(), copies.Copies)
+	}
+	// A new version goes into the same copy.
+	f.publish(t, f.artifact)
+	newer, err := svc.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{To: "https://host.test"})
+	must(t, err)
+	copies, err = svc.Copies(ctx, f.ana, f.artifact)
+	must(t, err)
+	if newer != first || remote.count() != 1 || len(copies.Copies) != 1 || copies.Copies[0].Version != 2 {
+		t.Fatalf("newer %+v, %d created, copies %+v", newer, remote.count(), copies.Copies)
+	}
 }

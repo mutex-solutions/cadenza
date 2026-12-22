@@ -22,7 +22,7 @@ export interface ShareSource {
 
 /** What a copy's card says under its name, and the words its controls need. */
 export interface CopyWords {
-  /** "version 2 · 1 version behind", "version 3 · up to date · kept up to date". */
+  /** "version 2 · 1 version behind", "version 3 · up to date · kept up to date", "version 3 · taken down". */
   status: string;
   /** Which copy a control means, after "the copy": "on Cadenza Hosted", "sent to @bao". */
   where: string;
@@ -85,15 +85,26 @@ function livePublic(c: SentCopy): boolean {
   return c.audience === "public" && c.state !== "removed";
 }
 
+/** An admin took the link down after a report: nobody can open it until they restore it. */
+function takenDown(c: SentCopy): boolean {
+  return c.state === "taken_down";
+}
+
 /** "version 2 · 1 version behind" or "version 3 · up to date", then "kept up to date" and the agent that sent it. */
 function copyStatus(c: SentCopy): string {
+  if (takenDown(c)) return `version ${c.version} · taken down`;
   const parts = [`version ${c.version}`, behindLabel(c) || "up to date"];
   if (c.sync === "auto") parts.push("kept up to date");
   if (c.sent_by) parts.push(`sent by ${c.sent_by}`);
   return parts.join(" · ");
 }
 
-function linkRow(copy: SentCopy, name: string, address: string): ShareRow {
+/** What removing a link does when its source is not connected any more: the page itself has to be removed where it is. */
+function goneAsk(name: string): string {
+  return `${name} is not connected any more, so this only takes the link off this list. The page stays public until you open the link signed in to ${name} and press Remove this page.`;
+}
+
+function linkRow(copy: SentCopy, name: string, address: string): ShareRow & { kind: "link" } {
   return {
     kind: "link",
     copy,
@@ -101,7 +112,9 @@ function linkRow(copy: SentCopy, name: string, address: string): ShareRow {
     name,
     address,
     dest: address,
-    line: `A copy lives on ${place(name, address)}. ${ANYONE}`,
+    line: takenDown(copy)
+      ? `An admin took this link down after a report, so nobody can open it. Open the link to see why and to send a counter-notice.`
+      : `A copy lives on ${place(name, address)}. ${ANYONE}`,
     status: copyStatus(copy),
     where: `on ${name}`,
     removeAsk: `Remove the copy from ${name}? The link stops working. People who already opened it may have kept what they saw.`,
@@ -160,7 +173,11 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
     const h = hosts.find((x) => x.id === c.host_id);
     if (here.mode === "local" && h && sameServer(h, here.url)) continue;
     const url = h?.url ?? c.link ?? "";
-    rows.push(linkRow(c, hostName(h ?? { name: c.host ?? "", url }, here) || "another source", addressOf(url)));
+    const name = hostName(h ?? { name: c.host ?? "", url }, here) || "another source";
+    const row = linkRow(c, name, addressOf(url));
+    // A source that was removed can't be asked to take the page down, unless the page is on this source.
+    if (!h && sourceId(url) !== sourceId(here.url)) row.removeAsk = goneAsk(name);
+    rows.push(row);
   }
   const none = rows.length === 1;
   const lead = "Make public links";

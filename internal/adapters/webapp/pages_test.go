@@ -19,6 +19,7 @@ var pagesConfig = SiteConfig{APIURL: "https://api.example.com", FilesURLs: []str
 var pagesBuild = fstest.MapFS{
 	"index.html":                {Data: []byte("<html>app</html>")},
 	"config.js":                 {Data: []byte(`window.cadenzaConfig = { apiUrl: "" };`)},
+	"page-frame.html":           {Data: []byte("frame")},
 	"sw.js":                     {Data: []byte("sw")},
 	"sw.js.br":                  {Data: []byte("br")},
 	"sw.js.gz":                  {Data: []byte("gz")},
@@ -179,7 +180,7 @@ func TestPagesHeadersMatchTheSite(t *testing.T) {
 	site := site(pagesConfig, handler(pagesBuild))
 	compared := []string{"Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy", "X-Frame-Options",
 		"Strict-Transport-Security", "Cache-Control", "Access-Control-Allow-Origin"}
-	for _, p := range []string{"/", "/a/abcd1234", "/config.js", "/sw.js", "/viewer/viewer-chart.js", "/assets/app-1.js",
+	for _, p := range []string{"/", "/a/abcd1234", "/config.js", "/sw.js", "/page-frame.html", "/viewer/viewer-chart.js", "/assets/app-1.js",
 		"/healthz", "/.well-known/assetlinks.json", "/.well-known/apple-app-site-association"} {
 		want := get(site, "GET", p).Header()
 		got := pagesResponse(rules, p)

@@ -317,6 +317,9 @@ func testRevokedSessions(t *testing.T, s Store) {
 	if live, err := s.Permission().SessionLive(ctx, owner, sID); err != nil || !live {
 		t.Fatalf("a new session is live: %v %v", live, err)
 	}
+	if was, err := a.AgentSessionRevoked(ctx, mID, old.Agent, old.ExternalID); err != nil || was {
+		t.Fatalf("a live session is not revoked: %v %v", was, err)
+	}
 	if ok, err := a.RevokeAgentSession(ctx, owner, sID, t0.Add(time.Hour)); err != nil || !ok {
 		t.Fatalf("revoke: %v %v", ok, err)
 	}
@@ -328,6 +331,14 @@ func testRevokedSessions(t *testing.T, s Store) {
 	}
 	_, err = a.GetAgentSessionByExternal(ctx, mID, old.Agent, old.ExternalID)
 	wantNotFound(t, err)
+	if was, err := a.AgentSessionRevoked(ctx, mID, old.Agent, old.ExternalID); err != nil || !was {
+		t.Fatalf("the revoke is recorded for its agent session id: %v %v", was, err)
+	}
+	for _, other := range [][3]string{{"m_other", old.Agent, old.ExternalID}, {mID, "other-agent", old.ExternalID}, {mID, old.Agent, "other-id"}} {
+		if was, err := a.AgentSessionRevoked(ctx, other[0], other[1], other[2]); err != nil || was {
+			t.Fatalf("%v was never revoked: %v %v", other, was, err)
+		}
+	}
 	fresh := *old
 	fresh.ID, fresh.KeyHash, fresh.RevokedAt = kernel.NewID("s"), kernel.NewID("k"), nil
 	must(t, a.CreateAgentSession(ctx, &fresh))

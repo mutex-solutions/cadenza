@@ -181,16 +181,13 @@ func TestSessionKeys(t *testing.T) {
 	if _, err := e.Access.Authenticate(ctx, c.SessionKey); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatal("revoked key accepted")
 	}
-	// Revoking is final: the same agent session id starts a new session.
+	// Revoking is final: the same agent session id gets no new key.
 	d, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "abc"})
-	if err != nil || d.SessionID == c.SessionID {
+	if !kernel.Is(err, kernel.KindUnauthorized) || d.SessionKey != "" {
 		t.Fatalf("a revoked session must never come back: %+v, %v", d, err)
 	}
 	if _, err := e.Access.Authenticate(ctx, c.SessionKey); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatal("the revoked key must stay revoked")
-	}
-	if p, err := e.Access.Authenticate(ctx, d.SessionKey); err != nil || p.SessionID != d.SessionID {
-		t.Fatalf("the new session works: %+v, %v", p, err)
 	}
 }
 

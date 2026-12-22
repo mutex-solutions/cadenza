@@ -117,6 +117,9 @@ func pagesHeaders(c SiteConfig) []byte {
 	b.WriteString("# Written by cadenza-web pages from the same code as the cadenza-web image; do not edit.\n")
 	writeRule(&b, "/*", security, pagesDefaultHeaders...)
 	writeRule(&b, "/"+assetsDir+"/*", http.Header{"Cache-Control": {cacheImmutable}})
+	frame := http.Header{}
+	setPageFrameHeaders(frame)
+	writeRule(&b, "/"+pageFrame, frame)
 	writeRule(&b, "/healthz", http.Header{"Cache-Control": {cacheHealth}, "Content-Type": {healthType}})
 	for _, name := range slices.Sorted(maps.Keys(wellKnownFiles(c))) {
 		writeRule(&b, "/"+name, http.Header{"Cache-Control": {cacheWellKnown}, "Content-Type": {wellKnownType}})

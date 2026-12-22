@@ -10,6 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // guarded is a library where vm0's agent made a thread with a file, a
@@ -110,6 +111,22 @@ var agentCases = map[string]guardCase{
 	// reading never grants publishing, and not reading never lets it ask.
 	"share": denied("POST", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread + "/share" },
 		func(*guarded) any { return spec.AgentShareInput{To: "Mutex"} }, http.StatusForbidden),
+	"share-wait": func(t *testing.T, g *guarded) {
+		// Another session's request is not found, as a missing one is.
+		_, asker := g.Session(t, g.Machine(t, "laptop"), "sharer")
+		ref := g.UploadAs(t, asker, "mine.webp", media.TypeWebP, []byte("mine"))
+		own, err := g.Library.Show(context.Background(), asker, library.ShowInput{Title: "Mine", RetryID: "r-share",
+			Attachments: []library.AttachmentInput{{File: &ref}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := g.Sharing.AgentShare(context.Background(), asker, own.ThreadID, sharing.AgentShareInput{ToPerson: "@someone"})
+		if err != nil || req.RequestID == "" {
+			t.Fatalf("share: %+v %v", req, err)
+		}
+		denied("GET", func(*guarded) string { return "/api/v1/publish-requests/" + req.RequestID + "/wait?timeout=0" }, noBody,
+			http.StatusNotFound)(t, g)
+	},
 	"templates": allowed("GET", "/api/v1/templates", nil),
 	"template":  allowed("GET", "/api/v1/templates/progress", nil),
 	"upload":    allowed("POST", "/api/v1/uploads", spec.UploadRequest{Files: []media.FileRef{{SHA256: sha("new"), Size: 3, Type: media.TypePNG, Name: "a.png"}}}),

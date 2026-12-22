@@ -80,8 +80,9 @@ describe("people and requests", () => {
       status: "open",
       created_at: 0,
     };
-    expect(publishRequestLine(r)).toBe("Codex asks to publish it to Mutex");
-    expect(publishRequestLine({ ...r, dest: "person", to: "@bao" })).toBe("Codex asks to send it to @bao");
+    expect(publishRequestLine({ ...r, title: "Plan" })).toBe("Codex asks to publish “Plan” to Mutex");
+    expect(publishRequestLine({ ...r, title: "Plan", dest: "person", to: "@bao" })).toBe("Codex asks to send “Plan” to @bao");
+    expect(publishRequestLine(r)).toBe("Codex asks to publish an artifact to Mutex");
   });
 });
 

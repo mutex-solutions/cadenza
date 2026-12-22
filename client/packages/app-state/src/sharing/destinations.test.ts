@@ -152,6 +152,14 @@ describe("shareRows", () => {
     const [, link] = shareRows(home, [host()], [copy({ version: 3, sync: "auto", sent_by: "Claude Code" })]);
     expect(link).toMatchObject({ status: "version 3 · up to date · kept up to date · sent by Claude Code" });
   });
+  it("says a link an admin took down is taken down, not up to date", () => {
+    const [, link] = shareRows(home, [host()], [copy({ version: 3, sync: "auto", state: "taken_down" })]);
+    expect(link).toMatchObject({
+      kind: "link",
+      status: "version 3 · taken down",
+      line: "An admin took this link down after a report, so nobody can open it. Open the link to see why and to send a counter-notice.",
+    });
+  });
   it("starts on the first place a public link can be made until one was used on this device", () => {
     const starts = (last?: string) =>
       shareRows(home, [host(), acme], [], last).map((r) =>
@@ -174,6 +182,20 @@ describe("shareRows", () => {
     expect(off[1]).toMatchObject({ title: "Public link on Cadenza Hosted" });
     const gone = shareRows(home, [], [copy({ host_id: "hx", host: "Acme", link: "https://cadenza.acme.com/p/x" })]);
     expect(gone[1]).toMatchObject({ kind: "link", title: "Public link on Acme", address: "cadenza.acme.com" });
+  });
+  it("says a link whose source is gone only leaves the list, unless the page is on this source", () => {
+    const elsewhere = shareRows(home, [], [copy({ host_id: "hx", host: undefined, link: "https://cadenza.acme.com/p/x" })]);
+    expect(elsewhere[1]).toMatchObject({
+      kind: "link",
+      removeAsk:
+        "cadenza.acme.com is not connected any more, so this only takes the link off this list. The page stays public until you open the link signed in to cadenza.acme.com and press Remove this page.",
+    });
+    const onThis = shareRows(hosted, [], [copy({ host_id: "hx", host: undefined })]);
+    expect(onThis.find((r) => r.kind === "link")).toMatchObject({
+      removeAsk: "Remove the copy from Cadenza Hosted? The link stops working. People who already opened it may have kept what they saw.",
+    });
+    const connected = shareRows(home, [host({ publishes: false })], [copy()]);
+    expect(connected[1]).toMatchObject({ removeAsk: expect.stringMatching(/^Remove the copy from Cadenza Hosted\?/) });
   });
   it("leaves out a host that doesn't publish and copies sent to people", () => {
     expect(titles(home, [acme, host({ publishes: false })], [copy({ audience: "person", to: "@bao" })])).toEqual([

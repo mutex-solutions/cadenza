@@ -42,7 +42,7 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 		return OpenFileOutput{}, err
 	}
 	out := OpenFileOutput{Status: OpenFileNeedsOK, Title: m.Artifact.Title, Version: m.Artifact.Version,
-		Files: len(m.Artifact.Files), Sender: FileSender{Name: m.Sender.Name, Fingerprint: m.Sender.Fingerprint(), New: !known}}
+		Files: len(f.Files()), Sender: FileSender{Name: m.Sender.Name, Fingerprint: m.Sender.Fingerprint(), New: !known}}
 	if !known && !in.Accept {
 		return out, nil
 	}
@@ -107,7 +107,11 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 	if err := s.d.Files.Adopt(ctx, owner, ownedFiles(f)); err != nil {
 		return "", err
 	}
-	out, err := s.d.Library.Import(ctx, owner, library.Imported{Title: m.Artifact.Title, Body: f.Body, Files: m.Artifact.Files})
+	blocks, err := importedBlocks(f)
+	if err != nil {
+		return "", err
+	}
+	out, err := s.d.Library.Import(ctx, owner, library.Imported{Title: m.Artifact.Title, Body: f.Body, Files: m.Artifact.Files, Blocks: blocks})
 	if err != nil {
 		return "", err
 	}
@@ -117,6 +121,23 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 		return "", kernel.Internal(err, "encode origin")
 	}
 	return out.ArtifactID, s.d.Settings.SetSetting(ctx, originKey(owner, out.ArtifactID), string(origin))
+}
+
+// importedBlocks reads the file's filled templates.
+func importedBlocks(f *cadenzafile.File) ([]library.ImportedBlock, error) {
+	var out []library.ImportedBlock
+	for _, b := range f.Manifest.Artifact.Blocks {
+		raw, err := f.View(b)
+		if err != nil {
+			return nil, err
+		}
+		var bf blockFile
+		if err := json.Unmarshal(raw, &bf); err != nil {
+			return nil, kernel.Invalid("not a valid Cadenza file: a filled template is unreadable")
+		}
+		out = append(out, library.ImportedBlock{Index: b.Index, Data: bf.Data, View: bf.View})
+	}
+	return out, nil
 }
 
 // charge refuses a file whose contents would take the owner over their
@@ -135,7 +156,7 @@ func (s *Service) charge(ctx context.Context, owner kernel.OwnerID, f *cadenzafi
 // ownedFiles are the refs of every file inside f, named where the manifest
 // names them: the owner holds all of their bytes in the .cadenza file.
 func ownedFiles(f *cadenzafile.File) []media.FileRef {
-	refs := append([]media.FileRef{}, f.Manifest.Artifact.Files...)
+	refs := f.Files()
 	for _, sha := range f.Hashes() {
 		refs = append(refs, media.FileRef{SHA256: sha, Size: f.Size(sha)})
 	}

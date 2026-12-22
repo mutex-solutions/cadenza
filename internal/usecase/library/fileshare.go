@@ -2,14 +2,17 @@ package library
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
-// Exported is one artifact's latest version, as a .cadenza file holds it:
-// its text, its files and its filled templates' data.
+// Exported is one version of an artifact, as a .cadenza file holds it: its
+// text, its files and its filled templates.
 type Exported struct {
 	ID, Title, Kind string
 	Version         int
@@ -18,15 +21,18 @@ type Exported struct {
 	Blocks          []ExportedBlock
 }
 
-// ExportedBlock is one filled template: its name and the data it was sent.
+// ExportedBlock is one filled template: its place among the version's
+// attachments, its data as sent, its view and the files they point to.
 type ExportedBlock struct {
-	Template string
-	Data     []byte
+	Index      int
+	Template   string
+	Data, View json.RawMessage
+	Files      []media.FileRef
 }
 
-// Export reads the latest version of an artifact the owner has, theirs or
-// an agent's, for a .cadenza file.
-func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string) (Exported, error) {
+// Export reads one version of an artifact the owner has, theirs or an
+// agent's, for a .cadenza file; version 0 is the latest.
+func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, version int) (Exported, error) {
 	t, err := s.store.GetThread(ctx, owner, id)
 	if err != nil {
 		return Exported{}, err
@@ -39,12 +45,20 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string) (
 		return Exported{}, kernel.NotFound("%s has nothing published to export", id)
 	}
 	p := posts[len(posts)-1]
+	if version != 0 {
+		i := slices.IndexFunc(posts, func(p Post) bool { return p.Seq == version })
+		if i < 0 {
+			return Exported{}, kernel.NotFound("%s has no version %d", id, version).WithFix("pick one of its versions, or leave the version out for the latest")
+		}
+		p = posts[i]
+	}
 	out := Exported{ID: t.ID, Title: t.Title, Kind: t.Kind, Version: p.Seq, Body: p.Summary}
 	for _, a := range p.Attachments {
 		if a.File != nil {
 			out.Files = append(out.Files, *a.File)
 		} else if a.Template != "" {
-			out.Blocks = append(out.Blocks, ExportedBlock{Template: a.Template, Data: a.Data})
+			out.Blocks = append(out.Blocks, ExportedBlock{Index: a.Index, Template: a.Template, Data: a.Data, View: a.View,
+				Files: blockRefs(a.Data, a.View)})
 		}
 	}
 	return out, nil
@@ -53,13 +67,79 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string) (
 // Imported is an artifact opened from a .cadenza file, its files already
 // stored.
 type Imported struct {
-	Title string
-	Body  string // Markdown
-	Files []media.FileRef
+	Title  string
+	Body   string // Markdown
+	Files  []media.FileRef
+	Blocks []ImportedBlock
+}
+
+// ImportedBlock is one filled template from the file: its place among the
+// artifact's attachments, its data and its view as the sender's server
+// made it.
+type ImportedBlock struct {
+	Index      int
+	Data, View json.RawMessage
+}
+
+// blockRefs are the files a filled template's data and view point to, once
+// each.
+func blockRefs(data, view json.RawMessage) []media.FileRef {
+	out := template.ViewFiles(view)
+	for _, r := range template.ViewFiles(data) {
+		if !slices.ContainsFunc(out, func(o media.FileRef) bool { return o.SHA256 == r.SHA256 }) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// importedBlocks turns the file's filled templates into attachments and
+// lists the files they point to. Each view's HTML is made again here from
+// its Markdown: HTML from the sender's server is never kept.
+func (s *Service) importedBlocks(in Imported) ([]Attachment, []media.FileRef, error) {
+	total := len(in.Files) + len(in.Blocks)
+	if total > MaxAttachments {
+		return nil, nil, kernel.Invalid("at most %d attachments per artifact, got %d", MaxAttachments, total)
+	}
+	var atts []Attachment
+	var refs []media.FileRef
+	taken := map[int]bool{}
+	for _, b := range in.Blocks {
+		if b.Index < 0 || b.Index >= total || taken[b.Index] {
+			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template is out of place")
+		}
+		taken[b.Index] = true
+		view, err := template.Rerender(b.View, s.render)
+		if err != nil {
+			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template is unreadable")
+		}
+		var v template.View
+		if err := json.Unmarshal(view, &v); err != nil || v.Template == "" {
+			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template has no name")
+		}
+		if len(b.Data) > template.MaxDataBytes || !json.Valid(b.Data) {
+			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template's data is unreadable")
+		}
+		atts = append(atts, Attachment{Index: b.Index, Template: v.Template, Version: v.Version, Data: b.Data, View: view})
+		refs = append(refs, blockRefs(b.Data, view)...)
+	}
+	return atts, refs, checkRefs(refs)
+}
+
+// checkRefs requires every file a filled template points to to be well
+// formed.
+func checkRefs(refs []media.FileRef) error {
+	for _, r := range refs {
+		if err := r.Validate(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Import adds an artifact opened from a .cadenza file as the owner's
-// read-only upload: its text rendered like a canvas, its files attached.
+// read-only upload: its text rendered like a canvas, its filled templates
+// and files attached where they were.
 func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported) (PublishOutput, error) {
 	if err := checkFiles(in.Files); err != nil {
 		return PublishOutput{}, err
@@ -67,7 +147,11 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 	if err := checkText("text", in.Body, false, MaxCanvasBody); err != nil {
 		return PublishOutput{}, err
 	}
-	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
+	blocks, blockFiles, err := s.importedBlocks(in)
+	if err != nil {
+		return PublishOutput{}, err
+	}
+	if err := s.files.Confirm(ctx, owner, withPreviews(append(slices.Clone(in.Files), blockFiles...))); err != nil {
 		return PublishOutput{}, err
 	}
 	now := s.clock.Now()
@@ -75,7 +159,8 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 	if err != nil {
 		return PublishOutput{}, err
 	}
-	v := version{title: in.Title, body: in.Body, html: s.renderCanvas(in.Body, in.Files), files: in.Files, at: now}
+	v := version{title: in.Title, body: in.Body, html: s.renderCanvas(in.Body, in.Files), files: in.Files, blocks: blocks,
+		blockFiles: blockFiles, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		out, err = s.publishIn(ctx, r, rec, t, true, v)

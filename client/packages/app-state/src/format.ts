@@ -58,6 +58,14 @@ export function timeAgo(ms: number, now: number = Date.now()): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A day nobody can take for another, e.g. "5 Jan 2027": the server's own day (UTC), as its emails and messages write it. */
+export function dayText(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
 /** Human file size, e.g. "1.2 MB". */
 export function fileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

@@ -28,6 +28,26 @@ func (q *Queries) CountListedPairingsFrom(ctx context.Context, arg CountListedPa
 	return count, err
 }
 
+const countRevokedAgentSessions = `-- name: CountRevokedAgentSessions :one
+SELECT COUNT(*) FROM agent_sessions
+WHERE machine_id = ?1 AND agent = ?2 AND external_id = ?3 AND revoked_at IS NOT NULL
+`
+
+type CountRevokedAgentSessionsParams struct {
+	MachineID  string
+	Agent      string
+	ExternalID string
+}
+
+// The revoked sessions of one agent session id on a machine: a revoke holds
+// for that id until the machine is paired again.
+func (q *Queries) CountRevokedAgentSessions(ctx context.Context, arg CountRevokedAgentSessionsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRevokedAgentSessions, arg.MachineID, arg.Agent, arg.ExternalID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAgentSession = `-- name: CreateAgentSession :exec
 INSERT INTO agent_sessions (id, owner_id, machine_id, agent, external_id, cwd, repo, key_hash, created_at, last_used_at, revoked_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,

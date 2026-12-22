@@ -1,0 +1,91 @@
+package sharing_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
+	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
+)
+
+// An admin taking a public link down tells the account it belongs to, and
+// their copy reads "taken down" until the admin restores it.
+func TestATakenDownLinkTellsItsAccountAndShowsOnTheCopy(t *testing.T) {
+	f := setup(t)
+	h, err := f.Sharing.PublishHere(ctx, f.ana)
+	must(t, err)
+	sent, err := f.Sharing.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID})
+	must(t, err)
+	rep, err := f.Legal.Report(ctx, legal.ReportInput{URL: sent.Link, Reason: legal.ReasonPhishing, Name: "Mallory",
+		Email: "m@example.com", Details: "asks for passwords"})
+	must(t, err)
+	state := func() string {
+		t.Helper()
+		list, err := f.Sharing.Copies(ctx, f.ana, f.artifact)
+		must(t, err)
+		return list.Copies[0].State
+	}
+	if got := state(); got != sharingdomain.CopyPublic {
+		t.Fatalf("a reported link is still up until an admin decides: %q", got)
+	}
+	_, err = f.Legal.Decide(ctx, rep.ID, legal.DecideReportInput{Action: legal.ActionDisable})
+	must(t, err)
+	if got := state(); got != sharingdomain.CopyTakenDown {
+		t.Fatalf("state = %q", got)
+	}
+
+	events, err := f.Store.Events().ListEventsAfter(ctx, 0, 1000)
+	must(t, err)
+	var down []eventlogdomain.Event
+	for _, ev := range events {
+		if ev.Kind == eventlogdomain.EventCopyTakenDown {
+			down = append(down, ev)
+		}
+	}
+	if len(down) != 1 || down[0].Owner != f.ana || down[0].ThreadID != f.artifact {
+		t.Fatalf("events = %+v", down)
+	}
+	info, err := f.Sharing.DescribeTakenDown(ctx, f.ana, down[0].RefID)
+	must(t, err)
+	if info.ThreadID != f.artifact || info.Title == "" {
+		t.Fatalf("info = %+v", info)
+	}
+	_, err = f.Sharing.DescribeTakenDown(ctx, f.bao, down[0].RefID)
+	wantKind(t, err, kernel.KindNotFound, "someone else's takedown")
+
+	_, err = f.Notify.Register(ctx, f.ana, "", notify.DeviceInput{Provider: "webpush",
+		Token: json.RawMessage(`{"endpoint":"https://push.test/1"}`), Name: "Laptop"})
+	must(t, err)
+	must(t, f.Notify.Handle(ctx, down[0]))
+	var told int
+	for _, m := range f.Push.Messages() {
+		if m.Kind == notifydomain.KindTakedown && m.URL == "/a/"+f.artifact {
+			told++
+		}
+	}
+	if told != 1 {
+		t.Fatalf("notifications = %+v", f.Push.Messages())
+	}
+
+	_, err = f.Legal.Decide(ctx, rep.ID, legal.DecideReportInput{Action: legal.ActionRestore})
+	must(t, err)
+	if got := state(); got != sharingdomain.CopyPublic {
+		t.Fatalf("restored: state = %q", got)
+	}
+}
+
+// Nothing to tell when the reported address names no copy.
+func TestTellTakenDownNeedsACopy(t *testing.T) {
+	f := setup(t)
+	for _, path := range []string{"/", "/p", "/p/" + strings.Repeat("0", 32)} {
+		if _, err := f.Sharing.TellTakenDown(ctx, path); !kernel.Is(err, kernel.KindNotFound) {
+			t.Errorf("%q: %v", path, err)
+		}
+	}
+}
