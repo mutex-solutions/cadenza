@@ -12,6 +12,11 @@ import {
 import { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl } from "./relay.ts";
 
 describe("notification settings", () => {
+  it("says that the OK switch also covers work an agent posts", () => {
+    const review = KIND_SWITCHES.find((k) => k.key === "review");
+    expect(review && "note" in review && review.note).toBe("Also when an agent posts work for you to look at.");
+  });
+
   it("default to every kind with private titles on and quiet hours off", () => {
     expect(KIND_SWITCHES.every((k) => D[k.key])).toBe(true);
     expect(D.private_titles).toBe(true);
