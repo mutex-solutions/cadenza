@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
 	"rsc.io/qr"
 )
 
@@ -44,7 +43,7 @@ func qrSVG(text string) ([]byte, error) {
 // server isn't a QR service for strangers.
 func (s *Server) serveQR(w http.ResponseWriter, r *http.Request) {
 	want := r.URL.Query().Get("url")
-	addrs, _ := s.cfg.Addresses(linkbase.FromRequest(r, s.cfg.TrustedProxies))
+	addrs, _ := s.cfg.Addresses(s.cfg.requestOrigin(r))
 	for _, a := range addrs {
 		if a.URL == want {
 			svg, err := qrSVG(AddSourceLink(want))
@@ -111,10 +110,15 @@ func PrintAddresses(w io.Writer, c Config, setupToken string, running bool) {
 	} else {
 		fmt.Fprintln(w, "\nCadenza is not running yet. Once it is, open it at:")
 	}
-	phone := ""
+	phone, vpn := "", ""
 	for _, a := range addrs {
 		fmt.Fprintf(w, "  %-42s %s\n", a.URL, labels[a.Kind])
-		if phone == "" && (a.Kind == "lan" || a.Kind == "public" || a.Kind == "vpn") {
+		switch {
+		case c.Local() && a.Kind == "vpn":
+			if vpn == "" {
+				vpn = a.URL
+			}
+		case phone == "" && (a.Kind == "lan" || a.Kind == "public" || a.Kind == "vpn"):
 			phone = a.URL
 		}
 	}
@@ -129,21 +133,26 @@ func PrintAddresses(w io.Writer, c Config, setupToken string, running bool) {
 		fmt.Fprintln(w, "\nLAN discovery is off.", discovery.Reason)
 	}
 	printSetup(w, c, setupToken, running)
-	printPairing(w, c, phone)
+	printPairing(w, c, phone, vpn)
 	fmt.Fprintln(w)
 }
 
-// printPairing shows the line that pairs a CLI and the QR code for a phone,
-// or, for a container that doesn't know the computer's address, how to tell it.
-func printPairing(w io.Writer, c Config, phone string) {
-	if phone != "" {
-		fmt.Fprintf(w, "\nPair a CLI on another computer (CLI installer: install.sh):\n  cadenza login %s\n", phone)
+func printPairing(w io.Writer, c Config, phone, vpn string) {
+	if phone != "" || vpn != "" {
+		fmt.Fprintln(w, "\nPair a CLI on another computer (CLI installer: install.sh):")
+		if phone != "" {
+			if vpn != "" {
+				fmt.Fprintln(w, "\nOn this network (Wi-Fi or Ethernet):")
+			}
+			printLogin(w, phone, c.Local())
+		}
+		if vpn != "" {
+			fmt.Fprintln(w, "\nOn your VPN (such as Tailscale):")
+			printLogin(w, vpn, true)
+		}
+		return
 	}
-	if phone != "" && c.Local() {
-		fmt.Fprintf(w, "\nOn your phone, scan this to add %s in the Cadenza app:\n", phone)
-		printQR(w, AddSourceLink(phone))
-	}
-	if phone != "" || c.ownInterfaces() {
+	if c.ownInterfaces() {
 		return
 	}
 	port := "<port>"
@@ -153,6 +162,14 @@ func printPairing(w io.Writer, c Config, phone string) {
 	fmt.Fprintf(w, "\nTo see the line that pairs a CLI and the QR code for a phone here, start the container with:\n"+
 		"  -e CADENZA_PUBLIC_URL=http://<this computer's address>:%s\n"+
 		"With Docker Compose, set CADENZA_PUBLIC_URL in .env instead.\n", port)
+}
+
+func printLogin(w io.Writer, address string, showQR bool) {
+	fmt.Fprintf(w, "  cadenza login %s\n", address)
+	if showQR {
+		fmt.Fprintf(w, "\nOn your phone, scan this to add %s in the Cadenza app:\n", address)
+		printQR(w, AddSourceLink(address))
+	}
 }
 
 // printSetup says how a new server gets its password. Without the setup
