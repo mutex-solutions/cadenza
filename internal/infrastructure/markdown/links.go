@@ -7,6 +7,8 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
+
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // External links open in a new tab and pass no referrer or ranking.
@@ -40,7 +42,7 @@ func (linkPolicy) Transform(doc *ast.Document, reader text.Reader, pc parser.Con
 			apply(n, string(n.Destination), func() { unwrap(n) })
 		case *ast.Image:
 			if sha, ok := attached(files, string(n.Destination)); ok {
-				n.Destination = []byte(FileScheme + sha)
+				n.Destination = []byte(library.FileScheme + sha)
 				continue
 			}
 			if safe, _ := classify(string(n.Destination)); !safe {

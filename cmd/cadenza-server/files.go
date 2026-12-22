@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
 )
 
 // withOwner runs fn on a started server as its owner.
@@ -46,16 +48,13 @@ func runExport(cfg app.Config, args []string) error {
 		return fmt.Errorf("usage: cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]")
 	}
 	return withOwner(cfg, func(ctx context.Context, s *app.Server, owner kernel.OwnerID) error {
-		f, err := os.Create(pos[1]) //nolint:gosec // the operator names the file to write on their own server
-		if err != nil {
+		var out fileshare.ExportFileOutput
+		err := replaceFile(pos[1], func(w io.Writer) error {
+			var err error
+			out, err = s.FileShare().ExportTo(ctx, owner, pos[0], specmap.ExportFileInputFromSpec(in), w)
 			return err
-		}
-		out, err := s.FileShare().ExportTo(ctx, owner, pos[0], specmap.ExportFileInputFromSpec(in), f)
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
+		})
 		if err != nil {
-			os.Remove(pos[1]) //nolint:gosec // the file this command just created
 			return err
 		}
 		return report(map[string]any{"file": pos[1], "size": out.File.Size, "sender": out.SenderName, "note": out.Note})

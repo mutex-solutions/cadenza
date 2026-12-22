@@ -1,12 +1,16 @@
 package account
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/template"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // renderImported rebuilds every rendered HTML field from its source data, so
@@ -16,6 +20,7 @@ import (
 // and it stops with ctx.
 func (s *Service) renderImported(ctx context.Context, tables []Table) error {
 	defs := importedTemplateDefs(tables)
+	attached := importedFiles(tables)
 	left := int64(maxRenderedBytes)
 	for i := range tables {
 		col, src := "", ""
@@ -37,7 +42,12 @@ func (s *Service) renderImported(ctx context.Context, tables []Table) error {
 				view, _ := r["view"].(string)
 				left -= int64(len(view))
 			} else {
-				html, err := s.renderSource(tables[i].Name, r[src])
+				id, _ := r["id"].(string)
+				limit := maxImportedText
+				if tables[i].Name == "posts" && ownerPost(r) {
+					limit = library.MaxCanvasBody
+				}
+				html, err := s.renderSource(tables[i].Name, r[src], limit, attached[id])
 				if err != nil {
 					return err
 				}
@@ -52,16 +62,54 @@ func (s *Service) renderImported(ctx context.Context, tables []Table) error {
 	return nil
 }
 
-func (s *Service) renderSource(table string, v any) (string, error) {
+// ownerPost reports whether a posts row is the owner's own (a canvas, or an
+// artifact opened from a file) rather than an agent's.
+func ownerPost(r Row) bool {
+	session, _ := r["session_id"].(string)
+	return session == ""
+}
+
+// importedFiles are the files attached to each post, by post id and in their
+// order, so its text can point at them as it did where it was published.
+func importedFiles(tables []Table) map[string][]media.FileRef {
+	type attached struct {
+		index int
+		file  media.FileRef
+	}
+	byPost := map[string][]attached{}
+	for _, t := range tables {
+		if t.Name != "attachments" {
+			continue
+		}
+		for _, r := range t.Rows {
+			post, _ := r["post_id"].(string)
+			raw, _ := r["file"].(string)
+			var f media.FileRef
+			if json.Unmarshal([]byte(raw), &f) == nil && media.ValidSHA256(f.SHA256) {
+				byPost[post] = append(byPost[post], attached{rowInt(r["idx"]), f})
+			}
+		}
+	}
+	out := make(map[string][]media.FileRef, len(byPost))
+	for post, files := range byPost {
+		slices.SortStableFunc(files, func(a, b attached) int { return cmp.Compare(a.index, b.index) })
+		for _, f := range files {
+			out[post] = append(out[post], f.file)
+		}
+	}
+	return out
+}
+
+func (s *Service) renderSource(table string, v any, limit int, files []media.FileRef) (string, error) {
 	md, _ := v.(string)
 	if s.d.Renderer == nil || md == "" {
 		return "", nil
 	}
-	if len(md) > maxImportedText && utf8.RuneCountInString(md) > maxImportedText {
-		return "", kernel.Invalid("the export is damaged: a %s row has more than %d characters of text", table, maxImportedText).
+	if len(md) > limit && utf8.RuneCountInString(md) > limit {
+		return "", kernel.Invalid("the export is damaged: a %s row has more than %d characters of text", table, limit).
 			WithFix("export it again from the server it came from")
 	}
-	return s.d.Renderer.Render(md), nil
+	return library.RenderWithFiles(s.d.Renderer, md, files), nil
 }
 
 func (s *Service) renderImportedAttachment(r Row, defs map[string]map[int]template.Definition) {

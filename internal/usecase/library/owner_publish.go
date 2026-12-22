@@ -165,7 +165,7 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, id str
 		return PublishOutput{}, err
 	}
 	now := s.clock.Now()
-	v := version{title: d.Title, body: d.Body, html: s.renderCanvas(d.Body, d.Files), files: d.Files, at: now}
+	v := version{title: d.Title, body: d.Body, html: RenderWithFiles(s.render, d.Body, d.Files), files: d.Files, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		t, created, err := s.draftCanvas(ctx, r, d, now)
@@ -317,24 +317,4 @@ func withPreviews(files []media.FileRef) []media.FileRef {
 		c.addFile(f)
 	}
 	return c.refs
-}
-
-// fileRenderer is a Renderer that can point a canvas's images at its
-// attached files (markdown.Renderer.RenderFiles).
-type fileRenderer interface {
-	RenderFiles(markdown string, files map[string]string) string
-}
-
-// renderCanvas renders a canvas body; an image naming one of its files
-// points at that file (cadenza-file:<sha256>), which the apps resolve.
-func (s *Service) renderCanvas(body string, files []media.FileRef) string {
-	fr, ok := s.render.(fileRenderer)
-	if !ok || len(files) == 0 {
-		return s.render.Render(body)
-	}
-	byName := make(map[string]string, len(files))
-	for _, f := range files {
-		byName[f.Name] = f.SHA256
-	}
-	return fr.RenderFiles(body, byName)
 }

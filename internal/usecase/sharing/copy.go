@@ -1,7 +1,7 @@
 package sharing
 
 import (
-	"bytes"
+	"slices"
 	"strings"
 	"time"
 
@@ -9,6 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // Copy is a frozen version held on this server: a public copy another
@@ -82,16 +83,10 @@ func contentOf(snap library.Snapshot) CopyContent {
 }
 
 // HasFile reports whether the copy holds the file: attached, as an
-// attachment's preview, or named in a filled template's data.
+// attachment's preview, or shown by a filled template. A hash that is only
+// text in the data (a chart's row) opens nothing.
 func (c *Copy) HasFile(sha256 string) bool {
-	quoted := []byte(`"` + sha256 + `"`)
-	for _, a := range c.Content.Post.Attachments {
-		if a.File != nil && (a.File.SHA256 == sha256 || a.File.PreviewSHA256 == sha256) {
-			return true
-		}
-		if bytes.Contains(a.Data, quoted) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(copyFiles(c.Content), func(f media.FileRef) bool {
+		return f.SHA256 == sha256 || f.PreviewSHA256 == sha256
+	})
 }

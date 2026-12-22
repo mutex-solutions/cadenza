@@ -125,7 +125,7 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags) (spec.ShowInpu
 			refs[p] = ref
 			hashes = append(hashes, ref.SHA256)
 		}
-		data, err := template.ReplacePaths(tmplData, refs)
+		data, err := def.ReplacePaths(tmplData, refs)
 		if err != nil {
 			return in, nil, cleanup, err
 		}

@@ -30,7 +30,8 @@ const (
 	// file.
 	maxImportEntries = 200_000
 	// maxImportedText is the most characters of Markdown in one rendered
-	// field: the longest any posting limit allows.
+	// field, except the owner's own posts, whose text is a canvas's body
+	// (library.MaxCanvasBody).
 	maxImportedText = 20_000
 	// maxRenderedBytes bounds the HTML an import renders and holds.
 	maxRenderedBytes = 128 << 20

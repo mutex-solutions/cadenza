@@ -67,4 +67,11 @@ func TestExportAndOpenCommands(t *testing.T) {
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Fatalf("a failed export leaves no file: %v", err)
 	}
+	if err := os.WriteFile(out, []byte("precious"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"export", "t_missing", out}); err == nil {
+		t.Fatal("exported a missing artifact")
+	}
+	wantFile(t, out, "precious")
 }

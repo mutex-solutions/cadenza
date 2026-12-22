@@ -4,7 +4,7 @@
 //
 // The same checks run twice. The CLI validates data in Local mode, where
 // files are local paths, uploads those files, swaps the paths for stored
-// references with ReplacePaths, and sends the result. The server validates
+// references with Definition.ReplacePaths, and sends the result. The server validates
 // it again in Remote mode, where every file must be a media.FileRef of the
 // right type, and then calls Render to make the view data the apps show.
 //
