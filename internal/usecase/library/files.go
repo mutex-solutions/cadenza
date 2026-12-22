@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
@@ -87,8 +88,14 @@ func (s *Service) inLatestVersion(ctx context.Context, owner kernel.OwnerID, id,
 		return false, err
 	}
 	for _, a := range posts[len(posts)-1].Attachments {
-		if a.File != nil && (a.File.SHA256 == sha256 || a.File.PreviewSHA256 == sha256) {
-			return true, nil
+		refs := template.ViewFiles(a.View)
+		if a.File != nil {
+			refs = append(refs, *a.File)
+		}
+		for _, f := range refs {
+			if f.SHA256 == sha256 || f.PreviewSHA256 == sha256 {
+				return true, nil
+			}
 		}
 	}
 	return false, nil

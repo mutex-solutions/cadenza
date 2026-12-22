@@ -7,11 +7,14 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // agent is a session of an agent on s's machine.
@@ -154,5 +157,79 @@ func TestExportNamedVersion(t *testing.T) {
 	}
 	if _, err := alex.share.Export(ctx, alex.owner, one.ThreadID, fileshare.ExportFileInput{Version: 9}); !kernel.Is(err, kernel.KindNotFound) {
 		t.Errorf("a version that does not exist: %v", err)
+	}
+}
+
+// Charts hold data, never files: a row that looks like a stored file neither
+// stops the export nor counts as one of its files.
+func TestExportReadsNoFilesFromCharts(t *testing.T) {
+	alex, mai := newSide(t, 1), newSide(t, 2)
+	a := alex.agent(t)
+	for _, sha := range []string{"abc123", strings.Repeat("c", 64)} {
+		data := json.RawMessage(`{"headline":[{"label":"files","value":1}],"findings":["ok"],"chart":{"mark":"bar",` +
+			`"data":{"values":[{"name":"a","size":1,"file":{"sha256":"` + sha + `"}}]}}}`)
+		show, err := alex.Library.Show(ctx, a, library.ShowInput{Title: "Sizes", RetryID: sha,
+			Attachments: []library.AttachmentInput{{Template: "data-report", Data: data}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ex, err := alex.share.Export(ctx, alex.owner, show.ThreadID, fileshare.ExportFileInput{SenderName: "Alex Le"})
+		if err != nil {
+			t.Fatalf("%s: %v", sha, err)
+		}
+		file, _ := alex.Blobs.Get(ex.File.SHA256)
+		if out, err := mai.open(t, file, true); err != nil || out.Files != 0 {
+			t.Fatalf("%s opened: %+v %v", sha, out, err)
+		}
+	}
+}
+
+// A picture only a filled template shows is a file of the opened artifact
+// like any other: an agent that can read the artifact can read it, and it
+// stays when another artifact using it is deleted.
+func TestOpenedTemplatePicturesStayInUse(t *testing.T) {
+	alex, mai := newSide(t, 1), newSide(t, 2)
+	a := alex.agent(t)
+	pixels := []byte("after-bytes")
+	after := alex.UploadAs(t, a, "after.webp", media.TypeWebP, pixels)
+	data, _ := json.Marshal(map[string]any{"summary": "x", "after": map[string]any{"file": after}, "changes": []string{"y"}})
+	show, err := alex.Library.Show(ctx, a, library.ShowInput{Title: "Redesign", RetryID: "r1",
+		Attachments: []library.AttachmentInput{{Template: "ui-change", Data: data}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex, err := alex.share.Export(ctx, alex.owner, show.ThreadID, fileshare.ExportFileInput{SenderName: "Alex Le"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, _ := alex.Blobs.Get(ex.File.SHA256)
+	own, err := mai.Library.Upload(ctx, mai.owner, library.UploadArtifactInput{Title: "Same picture",
+		Files: []media.FileRef{mai.Upload("after.webp", media.TypeWebP, pixels)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := mai.open(t, file, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := mai.agent(t)
+	if err := mai.Library.Delete(ctx, mai.owner, own.ArtifactID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mai.Library.AgentFileURL(ctx, reader, after.SHA256); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("before the agent may read the artifact: %v", err)
+	}
+	if err := mai.Permission.SetArtifactAccess(ctx, mai.owner, out.ArtifactID, permission.ArtifactAccessInput{Rule: permissiondomain.RuleAllAgents}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mai.Library.AgentFileURL(ctx, reader, after.SHA256); err != nil {
+		t.Fatalf("the picture of a readable artifact: %v", err)
+	}
+	mai.Clock.Advance(library.DeleteGrace + time.Hour)
+	if res, err := mai.Library.Sweep(ctx); err != nil || res.Purged != 1 {
+		t.Fatalf("sweep: %+v %v", res, err)
+	}
+	if _, ok := mai.Blobs.Get(after.SHA256); !ok {
+		t.Fatal("the opened artifact's picture was deleted as unused")
 	}
 }

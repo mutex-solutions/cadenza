@@ -463,3 +463,45 @@ func TestConcurrentImportsOfSameFileKeepTheBlob(t *testing.T) {
 		t.Fatal("the failed import deleted the winner's blob")
 	}
 }
+
+// importedCanvas publishes a canvas with files attached, moves the account to
+// a fresh server and returns the canvas's post before and after.
+func importedCanvas(t *testing.T, body string, names ...string) (from, to library.PostView) {
+	t.Helper()
+	src := testkit.New(t)
+	owner, _ := src.Owner(t)
+	files := make([]media.FileRef, 0, len(names))
+	for i, name := range names {
+		files = append(files, src.Upload(name, media.TypePNG, []byte{byte(i)}))
+	}
+	d, err := src.Library.SaveDraft(ctx, owner, library.DraftInput{Title: "Canvas", Body: body, Files: files})
+	must(t, err)
+	pub, err := src.Library.PublishDraft(ctx, owner, d.ID)
+	must(t, err)
+	var buf bytes.Buffer
+	must(t, src.Accounts.Export(ctx, owner, &buf))
+	dst, dest := freshImport(t)
+	must(t, importInto(t, dst, dest, buf.Bytes()))
+	a, err := src.Library.ThreadView(ctx, owner, pub.ArtifactID)
+	must(t, err)
+	b, err := dst.Library.ThreadView(ctx, dest, pub.ArtifactID)
+	must(t, err)
+	return a.Posts[0], b.Posts[0]
+}
+
+// The longest canvas the server takes comes back from its export.
+func TestImportTakesTheLongestCanvas(t *testing.T) {
+	body := strings.Repeat("ữ", library.MaxCanvasBody)
+	if _, got := importedCanvas(t, body); got.Summary != body {
+		t.Fatalf("imported %d bytes of %d", len(got.Summary), len(body))
+	}
+}
+
+// An imported canvas's pictures point at its files as before, also when two
+// share a name.
+func TestImportKeepsInlinePictures(t *testing.T) {
+	from, to := importedCanvas(t, "![red](red.png) ![same](two.png)", "red.png", "two.png", "two.png")
+	if to.SummaryHTML != from.SummaryHTML || strings.Count(to.SummaryHTML, library.FileScheme) != 2 {
+		t.Fatalf("exported %s\nimported %s", from.SummaryHTML, to.SummaryHTML)
+	}
+}

@@ -82,7 +82,7 @@ type DraftOutput struct {
 
 // Draft is a canvas draft: private to the owner, never readable by agents
 // and never copied anywhere. Body is Markdown; files attached inside it are
-// written as ![name](file:<sha256>).
+// written as ![alt](name) or ![alt](file:<sha256>).
 type Draft struct {
 	ID string `json:"id"`
 	// ArtifactID is the canvas this draft changes; empty for a new canvas.

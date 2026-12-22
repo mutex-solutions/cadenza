@@ -4,6 +4,7 @@
  */
 
 import type { FileRef } from "@cadenza/app-transport/api";
+import { attachedFile } from "./attached.ts";
 
 /** A run of text inside a block. */
 export interface Span {
@@ -120,7 +121,7 @@ export function markdownBlocks(md: string, files: readonly FileRef[] = []): MdBl
       continue;
     }
     const image = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(lines[i]?.trim() ?? "");
-    const file = image && files.find((f) => f.name === image[2] || `cadenza-file:${f.sha256}` === image[2]);
+    const file = image && attachedFile(files, image[2] ?? "");
     if (file) {
       blocks.push({ kind: "file", file, alt: image[1] || file.name });
       i++;
