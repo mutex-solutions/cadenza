@@ -12,6 +12,9 @@ describe("sentence", () => {
     ["`cadenza login` again", "`cadenza login` again."],
     ["e-mail sent", "e-mail sent."],
     ["what now?", "What now?"],
+    ["teammate@walk.test already has a copy of this", "teammate@walk.test already has a copy of this."],
+    ["cadenza.example.com can't be reached", "cadenza.example.com can't be reached."],
+    ["sent. try again", "Sent. try again."],
     ["  ", ""],
   ])("%j reads %j", (phrase, want) => {
     expect(sentence(phrase)).toBe(want);
