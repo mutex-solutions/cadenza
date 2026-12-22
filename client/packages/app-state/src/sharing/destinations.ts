@@ -213,10 +213,20 @@ export function newCopySync(wanted: boolean, version?: number, latest?: number):
   return wanted && !(version !== undefined && latest !== undefined && version < latest);
 }
 
-/** Where Send to a person can go: this source, then each connected one. Shown only with more than one. */
+/**
+ * Where Send to a person can go: this source, then each connected one. A Local source has no handles to send
+ * by, so with a connected source it is left out.
+ */
 export function sendVia(here: ShareSource, hosts: readonly ShareHost[]): { value: string; label: string }[] {
-  const others = hosts.filter((h) => !sameServer(h, here.url));
-  return [{ value: "", label: serverName(here.name, here.url) }, ...others.map((h) => ({ value: h.id, label: hostName(h, here) }))];
+  const others = hosts.filter((h) => !sameServer(h, here.url)).map((h) => ({ value: h.id, label: hostName(h, here) }));
+  if (here.mode === "local" && others.length > 0) return others;
+  return [{ value: "", label: serverName(here.name, here.url) }, ...others];
+}
+
+/** The Via choice in effect, starting on the first one, and whether to show the picker: not for this source alone. */
+export function viaChoice(via: readonly { value: string }[], chosen: string): { hostId: string; pick: boolean } {
+  const hostId = via.some((v) => v.value === chosen) ? chosen : (via[0]?.value ?? "");
+  return { hostId, pick: via.length > 1 || hostId !== "" };
 }
 
 /** A copy sent to a person: who, then its state, version and the source it went through. */

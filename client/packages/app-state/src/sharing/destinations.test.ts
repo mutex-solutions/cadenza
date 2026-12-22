@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
-import { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersions, type ShareSource } from "./destinations.ts";
+import { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersions, viaChoice, type ShareSource } from "./destinations.ts";
 
 const home: ShareSource = { name: "Home", url: "http://192.168.100.102:7380", mode: "local" };
 const hosted: ShareSource = { name: "Home", url: "https://cadenza.mutex.solutions", mode: "public" };
@@ -209,12 +209,26 @@ describe("shareRows", () => {
 describe("sending to a person", () => {
   it("names each way, this source first", () => {
     expect(sendVia(home, [])).toEqual([{ value: "", label: "Home" }]);
-    expect(sendVia(home, [host(), acme])).toEqual([
+    expect(sendVia({ ...home, mode: "public" }, [host(), acme])).toEqual([
       { value: "", label: "Home" },
       { value: "h1", label: "Cadenza Hosted" },
       { value: "h2", label: "Acme" },
     ]);
     expect(sendVia(hosted, [host({ name: "This server" })])).toEqual([{ value: "", label: "Cadenza Hosted" }]);
+  });
+  it("leaves a Local source out once another source is connected: it can't send to people", () => {
+    const via = sendVia(home, [host(), acme]);
+    expect(via).toEqual([
+      { value: "h1", label: "Cadenza Hosted" },
+      { value: "h2", label: "Acme" },
+    ]);
+    expect(viaChoice(via, "")).toEqual({ hostId: "h1", pick: true });
+    expect(viaChoice(via, "h2")).toEqual({ hostId: "h2", pick: true });
+    expect(viaChoice(sendVia(home, [acme]), "")).toEqual({ hostId: "h2", pick: true });
+  });
+  it("shows no Via for this source alone", () => {
+    expect(viaChoice(sendVia(home, []), "")).toEqual({ hostId: "", pick: false });
+    expect(viaChoice(sendVia(hosted, [acme]), "gone")).toEqual({ hostId: "", pick: true });
   });
   it("lists the copies people still have, with their state and the source they went through", () => {
     const sent = copy({ id: "p1", audience: "person", to: "@bao", state: "opened", host_id: "h1", behind: 2 });
