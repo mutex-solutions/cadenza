@@ -70,8 +70,9 @@ jobs:
           esac
           go run ./cmd/cadenza-check changes "${args[@]}" > "$RUNNER_TEMP/areas.txt"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/areas.txt"
-          # Server changes also exercise the seeded screens, but only client changes need timings.
-          if ! git diff --quiet "$BASE" HEAD -- client/ ':!*.md'; then
+          # Server changes also exercise the seeded screens, but only client changes need timings
+          # (and changes to how the timings run).
+          if ! git diff --quiet "$BASE" HEAD -- client/ Makefile .github/workflows/ci.yml ':!*.md'; then
             echo 'client=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Quarantined flaky tests
