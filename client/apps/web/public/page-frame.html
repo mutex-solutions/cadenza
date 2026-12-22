@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Page</title>
+<script>
+  // The empty page an artifact's web page is written into. It is served with the web page policy, not the app's.
+  if (parent !== window) {
+    addEventListener("message", function page(event) {
+      if (event.source !== parent || typeof event.data !== "string") return;
+      removeEventListener("message", page);
+      document.open();
+      document.write(event.data);
+      document.close();
+    });
+    parent.postMessage("cz-page-ready", "*");
+  }
+</script>

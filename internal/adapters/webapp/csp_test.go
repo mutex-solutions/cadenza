@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestPageLinksHash(t *testing.T) {
@@ -47,5 +48,50 @@ func TestPolicyAllowsTurnstileOnlyWhenOn(t *testing.T) {
 	}
 	if h := string(pagesHeaders(c)); !strings.Contains(h, TurnstileOrigin) {
 		t.Fatalf("Pages headers without Turnstile: %s", h)
+	}
+}
+
+// The frame page's header and the policy the viewer writes into the page say the same.
+func TestWebPagePolicyMatchesTheViewer(t *testing.T) {
+	source, err := os.ReadFile("../../../client/packages/viewer/src/sandbox.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(source), `"`+WebPagePolicy+`"`) {
+		t.Fatalf("the viewer's web page policy is not %s", WebPagePolicy)
+	}
+	if _, err := os.Stat("../../../client/apps/web/public/" + pageFrame); err != nil {
+		t.Fatalf("the web app has no frame page: %v", err)
+	}
+}
+
+// An artifact's web page runs its inline scripts in the frame page only: the
+// app keeps a policy with no inline scripts and is never framed.
+func TestPageFrameHasItsOwnPolicy(t *testing.T) {
+	build := fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}, pageFrame: {Data: []byte("frame")}}
+	h := site(SiteConfig{APIURL: "https://api.example.com"}, handler(build))
+	frame := get(h, "GET", "/"+pageFrame)
+	if frame.Code != 200 || frame.Body.String() != "frame" {
+		t.Fatalf("frame page: %d %q", frame.Code, frame.Body)
+	}
+	policy := frame.Header().Get("Content-Security-Policy")
+	for _, want := range []string{"default-src 'none'", "script-src 'unsafe-inline'", "sandbox allow-scripts", "frame-ancestors 'self'"} {
+		if !strings.Contains(policy, want) {
+			t.Errorf("frame policy %q lacks %q", policy, want)
+		}
+	}
+	for _, never := range []string{"allow-same-origin", "connect-src", "http", "'self';"} {
+		if strings.Contains(policy, never) {
+			t.Errorf("frame policy %q has %q", policy, never)
+		}
+	}
+	if got := frame.Header().Get("X-Frame-Options"); got != "SAMEORIGIN" {
+		t.Errorf("frame X-Frame-Options %q", got)
+	}
+	app := get(h, "GET", "/a/abcd1234").Header()
+	script, _, _ := strings.Cut(strings.SplitN(app.Get("Content-Security-Policy"), "script-src", 2)[1], ";")
+	if strings.Contains(script, "unsafe-inline") || app.Get("X-Frame-Options") != "DENY" ||
+		!strings.Contains(app.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+		t.Errorf("app headers: %v", app)
 	}
 }
