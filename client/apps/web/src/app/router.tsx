@@ -31,6 +31,22 @@ function depth(): number {
   return typeof at === "number" ? at : 0;
 }
 
+/** The path of the screen `navigate` left to come here, when Back leads to it. */
+function cameFromPath(): string | undefined {
+  const state: unknown = history.state;
+  const from = state && typeof state === "object" && "from" in state ? state.from : undefined;
+  return typeof from === "string" ? from : undefined;
+}
+
+/**
+ * Goes to a screen as the app's own back arrow does: when it is the one you came from, the browser's Back, which
+ * returns to the place you left (its scroll position and search), and otherwise a plain move.
+ */
+export function navigateBack(to: string): void {
+  if (cameFromPath() === to) history.back();
+  else navigate(to);
+}
+
 /** True when the browser's Back stays in the app. */
 export function canGoBack(): boolean {
   return depth() > 0;
@@ -40,7 +56,7 @@ export function canGoBack(): boolean {
 export function navigate(to: string, opts: { replace?: boolean } = {}): void {
   if (to === location.pathname + location.search) return;
   if (opts.replace) history.replaceState(history.state, "", to);
-  else history.pushState({ depth: depth() + 1 }, "", to);
+  else history.pushState({ depth: depth() + 1, from: location.pathname }, "", to);
   window.scrollTo?.(0, 0);
   notify();
 }
@@ -62,14 +78,20 @@ export function useSearch(): string {
 export const PathBase = createContext("");
 
 /** An <a> that navigates without reloading (unless opened in a new tab). */
-export function Link({ to: path, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
+export function Link({
+  to: path,
+  back,
+  onClick,
+  ...rest
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string; /** A back arrow: see navigateBack. */ back?: boolean }) {
   const base = useContext(PathBase);
   const to = base && (path.startsWith("/a/") || path.startsWith("/new/")) ? base + path : path;
   const handle = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e);
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    navigate(to);
+    if (back) navigateBack(to);
+    else navigate(to);
   };
   // eslint-disable-next-line jsx-a11y/anchor-has-content -- the children come in through rest
   return <a href={to} onClick={handle} {...rest} />;

@@ -27,7 +27,7 @@ export function BackBar({
   }, []);
   return (
     <header className={`back-bar${solid ? " solid" : ""}`}>
-      <Link to={to} className="back">
+      <Link to={to} back className="back">
         <Icon name="back" size={24} />
         <span>{label}</span>
       </Link>
