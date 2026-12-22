@@ -19,6 +19,9 @@ type Message struct {
 	URL      string            `json:"url,omitempty"` // path in the app, e.g. /a/t_81
 	Badge    int               `json:"badge"`         // how many things need the owner, for the app icon
 	Data     map[string]string `json:"data,omitempty"`
+	// Titled says Title and Body may show on a lock screen: private titles
+	// are off. Senders that must carry no text unless asked check it.
+	Titled bool `json:"-"`
 }
 
 // Result of one send.

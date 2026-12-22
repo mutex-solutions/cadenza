@@ -93,6 +93,10 @@ UPDATE devices SET name = sqlc.arg(name), last_ok_at = sqlc.arg(last_ok_at), dis
   signin_ref = sqlc.arg(signin_ref)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- name: SetDeviceBadgeOthers :execrows
+UPDATE devices SET badge_others = sqlc.arg(badge_others)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND disabled_at IS NULL;
+
 -- name: ListActiveDevices :many
 SELECT * FROM devices WHERE owner_id = sqlc.arg(owner_id) AND disabled_at IS NULL ORDER BY created_at;
 

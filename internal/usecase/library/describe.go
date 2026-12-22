@@ -5,6 +5,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // EventInfo is what a notification about an event needs: who and where, and
@@ -18,6 +19,8 @@ type EventInfo struct {
 	Waiting      bool   // a question the agent is blocked on
 	Review       bool   // a question that asks for the owner's OK
 	FirstPost    bool
+	Asks         bool // a post that asks a question, which notifies too
+	OnlyAsks     bool // a post that is only its question
 }
 
 // Describe looks up what an event is about. For an access request, the
@@ -48,11 +51,31 @@ func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 			return info, err
 		}
 		info.FirstPost = p.Seq == 1
+		if err := s.describeAsk(ctx, e.Owner, p, &info); err != nil {
+			return info, err
+		}
 		if p.Title != "" {
 			info.Title = p.Title
 		}
 	}
 	return info, nil
+}
+
+// describeAsk fills in the question a post asks: a question post (a
+// standalone ask's decision, whose question follows), or a post whose
+// template asked one.
+func (s *Service) describeAsk(ctx context.Context, owner kernel.OwnerID, p *Post, info *EventInfo) error {
+	info.Asks, info.OnlyAsks = p.Question, p.Question
+	qs, err := s.store.ListQuestions(ctx, owner, p.ThreadID)
+	if err != nil {
+		return err
+	}
+	for _, q := range qs {
+		if q.PostID == p.ID && q.RetryID == "post:"+p.RetryID && q.SessionID == p.SessionID {
+			info.Asks, info.Waiting, info.Review = true, q.Waiting, q.Review
+		}
+	}
+	return nil
 }
 
 // describeRequester is who asked to read an artifact.

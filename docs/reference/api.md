@@ -94,6 +94,7 @@ A signed-in person: the web and phone apps.
 | `devices` | `GET /api/v1/devices` | owner-only | Phones and browsers that receive notifications. |  | `DeviceList` |
 | `device-register` | `POST /api/v1/devices` | owner-only | Register this phone or browser for notifications. | `DeviceInput` | `DeviceOutput` |
 | `device-remove` | `DELETE /api/v1/devices/{id}` | owner-only | Stop notifications to a device. |  |  |
+| `device-badge` | `POST /api/v1/devices/{id}/badge` | owner-only | Tell this source what needs you on the phone's other sources, so its pushes badge the app icon with the total. | `DeviceBadgeInput` |  |
 | `notification-test` | `POST /api/v1/notifications/test` | owner-only | Send a test notification to every device. |  |  |
 | `notifications` | `GET /api/v1/notifications` | owner-only | The log of sent notifications. |  | `NotificationLog` |
 | `notification-settings` | `GET /api/v1/notifications/settings` | owner-only | Which kinds notify, private titles and quiet hours. |  | `NotificationSettings` |

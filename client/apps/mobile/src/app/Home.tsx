@@ -49,7 +49,7 @@ export function Home(props: {
   const insets = useSafeAreaInsets();
   const side = sidebarFor(insets.left, width - insets.left - insets.right, useFolds());
   const needsYou = lib.libs.reduce((n, l) => n + (l.counts?.needs_you ?? 0), 0);
-  const badge = badgeFor(lib.libs);
+  const badge = badgeFor(lib.allLibs);
   useEffect(() => {
     if (badge !== null) setAppBadge(badge);
   }, [badge]);

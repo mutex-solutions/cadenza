@@ -43,7 +43,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 |---|---|---|---|
 | `CADENZA_VAPID_SUBJECT` | `mailto:admin@localhost` | Both | Your contact address for browser push services. |
 | `CADENZA_WEBPUSH_SERVICES` | the browsers' own services | Both | Comma-separated hosts a browser's push subscription may point at; each also allows its subdomains. Unset allows Chrome's, Firefox's, Safari's and Edge's services. |
-| `CADENZA_PUSH_RELAY` | `https://push.mutex.solutions` | Both | The push relay for the official iOS and Android apps. It carries a kind, an id and a count, never content. `off` turns it off. The official apps use only the default relay and ignore any other address; another relay works only with an app build made for it. |
+| `CADENZA_PUSH_RELAY` | `https://push.mutex.solutions` | Both | The push relay for the official iOS and Android apps. It carries a kind, an id and a count, and a title only when the owner turns private titles off; never the work. `off` turns it off. The official apps use only the default relay and ignore any other address; another relay works only with an app build made for it. |
 | `CADENZA_EXPO` |  | Both | `1` sends notifications to your own Android build through Expo. The app prefers the relay while the server offers one, so set `CADENZA_PUSH_RELAY=off` too. |
 | `CADENZA_EXPO_ACCESS_TOKEN` |  | Both | Your own Expo access token. Setting it also turns on Expo. |
 | `CADENZA_FCM_SERVICE_ACCOUNT_FILE` |  | Both | Path to your own Firebase service account JSON, to send to your own Android build directly through FCM. The app prefers the relay while the server offers one, so set `CADENZA_PUSH_RELAY=off` too. |

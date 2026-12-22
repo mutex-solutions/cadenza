@@ -79,9 +79,9 @@ export async function ensureNotifications(client: Client, devices: DeviceRegistr
 }
 
 /**
- * Shows a relay push that arrived as data only (older sends or foreground
- * fallback): the same fixed wording for its kind that the relay sends, since
- * the push carries no text, and the badge count.
+ * Shows a relay push that arrived as data only (foreground fallback): what
+ * the relay would show, the owner's own title with private titles off, else
+ * fixed wording for its kind, and the badge count.
  */
 export function onRelayPush(): () => void {
   const sub = Notifications.addNotificationReceivedListener((n) => {

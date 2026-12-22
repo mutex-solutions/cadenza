@@ -38,6 +38,7 @@ type note struct {
 	info   library.EventInfo
 	phrase string // after the agent's name, with private titles on
 	body   string // with private titles off
+	unless string // a kind whose own notification replaces this one when it is on
 }
 
 // questionNote is a question's notification: a review asks for your OK.
@@ -57,7 +58,7 @@ const SharedPath = "/shared"
 
 func (n note) message(private bool) Message {
 	if n.kind == notifydomain.KindShared {
-		return Message{Kind: n.kind, Title: sharedTitle(n.info, private), Body: bodyPrivate, URL: SharedPath}
+		return Message{Kind: n.kind, Title: sharedTitle(n.info, private), Body: bodyPrivate, URL: SharedPath, Titled: !private}
 	}
 	msg := Message{Kind: n.kind, ThreadID: n.info.ThreadID}
 	if n.info.ThreadID != "" {
@@ -69,7 +70,7 @@ func (n note) message(private bool) Message {
 		return msg
 	}
 	if !private {
-		msg.Title, msg.Body = Title(n.info.Agent, n.info.Machine, n.info.Title), n.body
+		msg.Title, msg.Body, msg.Titled = Title(n.info.Agent, n.info.Machine, n.info.Title), n.body, true
 		return msg
 	}
 	msg.Title, msg.Body = cut(n.info.Agent+" "+n.phrase+" · "+n.info.Machine), bodyPrivate

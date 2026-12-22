@@ -165,7 +165,7 @@ agent has a `kernel` kind and fix text. `ctx` is the first argument of anything 
 | `@cadenza/ui-web` (`client/packages/ui-web`) | Web building blocks: Menu, Dialog, Toast. | app-transport, app-state, tokens, keys, strings |
 | `@cadenza/viewer` (`client/packages/viewer`) | Renders artifacts in the locked-down viewer. | app-transport, app-state, tokens |
 | `apps/web`, `apps/mobile` | Screens and navigation; they compose the packages. | packages, never each other |
-| `services/relay` | The push relay, a Cloudflare Worker: forwards a kind, an id and a count from servers to Apple and Google, never content. `pnpm dev` runs it locally under Node. | nothing in the workspace |
+| `services/relay` | The push relay, a Cloudflare Worker: forwards a kind, an id and a count from servers to Apple and Google, and a title only when the owner turns private titles off; never the work. `pnpm dev` runs it locally under Node. | nothing in the workspace |
 | `tools/bundle-size` | Build tooling: compresses the web build and checks the bundle budgets (CONTRIBUTING.md). It lives here, not in `internal/devtools`, because it reads the web build and uses Node's Brotli. | nothing in the workspace |
 
 - Import a package by its name (`@cadenza/app-state`), never a file inside its `src/`.

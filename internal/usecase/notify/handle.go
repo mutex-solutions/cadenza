@@ -28,7 +28,7 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 		return err
 	}
 	set, err := s.settings(ctx, e.Owner)
-	if err != nil || !set.Wants(n.kind) {
+	if err != nil || !set.Wants(n.kind) || n.unless != "" && set.Wants(n.unless) {
 		return err
 	}
 	first, err := s.repo.ClaimEvent(ctx, e.Owner, e.Seq, s.clock.Now())
@@ -79,8 +79,20 @@ func (s *Service) compose(ctx context.Context, e eventlogdomain.Event) (note, bo
 	case eventlogdomain.EventCopyShared:
 		return note{kind: notifydomain.KindShared, info: info}, true, nil
 	}
+	posted := note{kind: notifydomain.KindReview, info: info, phrase: phrasePosted, body: bodyPosted}
+	if info.Asks {
+		// One post never buzzes twice: its question notifies for it. A post
+		// that is only a question says nothing itself, so the question's
+		// switch alone decides; one that also shows work still notifies as
+		// work when questions are off.
+		asked := questionNote(info).kind
+		if info.OnlyAsks || asked == posted.kind {
+			return note{}, false, nil
+		}
+		posted.unless = asked
+	}
 	quiet, err := s.cooling(ctx, e, info)
-	return note{kind: notifydomain.KindReview, info: info, phrase: phrasePosted, body: bodyPosted}, !quiet, err
+	return posted, !quiet, err
 }
 
 // cooling reports whether a post comes too soon after the thread's last

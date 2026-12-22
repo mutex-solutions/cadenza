@@ -20,6 +20,7 @@ func testNotifySettings(t *testing.T, s Store) {
 	notifyClaims(t, r)
 	notifyHeld(t, r)
 	notifyFailures(t, r)
+	notifyBadge(t, r)
 }
 
 func notifySettings(t *testing.T, r notifydomain.Repo) {
@@ -148,5 +149,27 @@ func notifyFailures(t *testing.T, r notifydomain.Repo) {
 	}
 	if last, err := r.LastFailedForDevice(ctx, "o_2", "d_1", notifydomain.KindSummary); err != nil || !last.IsZero() {
 		t.Fatalf("another owner's failed send: %v %v", last, err)
+	}
+}
+
+// What a phone says its other sources have stays with its device through an
+// update, and only the owner's active device takes it.
+func notifyBadge(t *testing.T, r notifydomain.Repo) {
+	ctx := context.Background()
+	d := &notifydomain.Device{ID: "d_badge", Owner: "o_1", Provider: "relay", Token: json.RawMessage(`"h"`), CreatedAt: notifyNow, LastOKAt: notifyNow}
+	must(t, r.CreateDevice(ctx, d))
+	must(t, r.SetDeviceBadgeOthers(ctx, "o_1", "d_badge", 7))
+	if err := r.SetDeviceBadgeOthers(ctx, "o_2", "d_badge", 9); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("another owner's device badge: %v", err)
+	}
+	d.Name = "Pixel"
+	must(t, r.UpdateDevice(ctx, d))
+	if ds, _ := r.ListActiveDevices(ctx, "o_1"); len(ds) != 1 || ds[0].BadgeOthers != 7 {
+		t.Fatalf("device badge: %+v", ds)
+	}
+	d.DisabledAt = &notifyNow
+	must(t, r.UpdateDevice(ctx, d))
+	if err := r.SetDeviceBadgeOthers(ctx, "o_1", "d_badge", 1); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("a disabled device takes no badge: %v", err)
 	}
 }

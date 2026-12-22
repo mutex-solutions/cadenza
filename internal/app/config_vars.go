@@ -94,7 +94,7 @@ var EnvVars = []EnvVar{
 		About: "Comma-separated hosts a browser's push subscription may point at; each also allows its subdomains. " +
 			"Unset allows Chrome's, Firefox's, Safari's and Edge's services."},
 	{Name: "CADENZA_PUSH_RELAY", Default: DefaultPushRelay, Mode: InAnyMode, Group: GroupPush,
-		About: "The push relay for the official iOS and Android apps. It carries a kind, an id and a count, never content. " +
+		About: "The push relay for the official iOS and Android apps. It carries a kind, an id and a count, and a title only when the owner turns private titles off; never the work. " +
 			"`off` turns it off. The official apps use only the default relay and ignore any other address; " +
 			"another relay works only with an app build made for it."},
 	{Name: "CADENZA_EXPO", Mode: InAnyMode, Group: GroupPush,

@@ -1,6 +1,7 @@
 /**
  * The official phone apps' side of the push relay.
- * A server only ever holds a sealed handle, and a push carries no text, so the app shows a fixed sentence.
+ * A server only ever holds a sealed handle, and a push carries no text unless the owner turned private titles off,
+ * so the app shows a fixed sentence for its kind.
  */
 import type { PushConfig } from "@cadenza/app-transport/api";
 
@@ -55,13 +56,15 @@ const WORDING: Record<string, { title: string; body: string }> = {
 
 /** What a relay push shows and opens. Unknown kinds still open Cadenza; an id only ever opens its artifact. */
 export function relayNotification(data: unknown): { title: string; body: string; url: string; badge: number | null } {
-  const d = (data ?? {}) as { kind?: unknown; id?: unknown; badge?: unknown };
+  const d = (data ?? {}) as { kind?: unknown; id?: unknown; badge?: unknown; title?: unknown; body?: unknown };
   const kind = typeof d.kind === "string" ? d.kind : "";
   const id = typeof d.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(d.id) ? d.id : "";
   const url = kind === "device" ? "/settings" : kind === "shared" ? "/shared" : id ? `/a/${id}` : "/";
   // FCM data values are strings, APNs sends a number.
   const count = typeof d.badge === "string" && /^\d+$/.test(d.badge) ? Number(d.badge) : d.badge;
   const badge = typeof count === "number" && Number.isInteger(count) && count >= 0 ? count : null;
+  // The owner's own title and body arrive only with private titles off.
+  if (typeof d.title === "string" && d.title && typeof d.body === "string" && d.body) return { title: d.title, body: d.body, url, badge };
   const { title, body } = WORDING[kind] ?? { title: "Cadenza", body: "Open Cadenza to see it." };
   return { title, body, url, badge };
 }

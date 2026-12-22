@@ -147,6 +147,12 @@ type DeviceInput struct {
 	Name     string          `json:"name"`
 }
 
+// DeviceBadgeInput is what needs the owner on a phone's other sources, as
+// the phone last counted it.
+type DeviceBadgeInput struct {
+	Others int `json:"others"` // 0 to 99999
+}
+
 // DeviceOutput is the device just registered.
 type DeviceOutput struct {
 	DeviceID string `json:"device_id"`

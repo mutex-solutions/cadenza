@@ -1,6 +1,6 @@
-// The Cadenza push relay as a Cloudflare Worker. Self-hosted servers reach the official apps through it
-// without it ever seeing content: it checks each server's signature, applies limits and forwards a kind,
-// an id and a count to Apple or Google.
+// The Cadenza push relay as a Cloudflare Worker. Self-hosted servers reach the official apps through it: it
+// checks each server's signature, applies limits and forwards a kind, an id and a count to Apple or Google, and
+// a title and body only when the owner turned private titles off.
 import { handleKey } from "./handles.ts";
 import { handle, type Deps, type Limiter } from "./relay.ts";
 import { apns, fcm, type Send } from "./upstream.ts";
