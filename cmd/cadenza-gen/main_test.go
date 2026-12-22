@@ -31,6 +31,12 @@ func TestTypeScriptCoversTheSpec(t *testing.T) {
 			t.Errorf("api.gen.ts lacks %q", want)
 		}
 	}
+	// The web app loads the endpoint table before its first screen: descriptions stay in comments.
+	_, table, _ := strings.Cut(ts, "export const endpoints = {")
+	table, _, _ = strings.Cut(table, "} as const")
+	if !strings.Contains(table, "/** "+spec.Endpoints[0].Summary+" */") || strings.Contains(table, "summary:") {
+		t.Error("the endpoint table should carry each summary as a comment, not as data")
+	}
 }
 
 // The guide, as generated and as committed, covers every agent command, flag
