@@ -1,4 +1,4 @@
-/** Settings → People: your handle, who can send to you, always-accept and blocked lists. */
+/** Settings → People: your handle, who can send to you, the always-accept list, who you sent to, and the blocked list. */
 import { useCallback, useEffect, useState } from "react";
 import { personLabel, validHandle } from "@cadenza/app-state";
 import type { PeopleSettings, Person } from "@cadenza/app-transport/api";
@@ -126,6 +126,21 @@ export function PeopleSection() {
           </li>
         )}
       </ul>
+      {people.sent_to.length > 0 && (
+        <>
+          <h3 className="set-lbl">You sent to</h3>
+          <ul className="set-cells">
+            {people.sent_to.map((p) => (
+              <li key={p.id} className="set-cell">
+                <button type="button" className="set-tx set-open" onClick={() => setOpen(p)}>
+                  {personLabel(p)}
+                  <small>See what you sent, or take it back</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {people.blocked.length > 0 && (
         <>
           <h3 className="set-lbl">Blocked</h3>

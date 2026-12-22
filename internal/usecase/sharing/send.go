@@ -251,7 +251,7 @@ type target struct {
 // gets an invite, never a copy delivered to someone else's account. The
 // account context is read here, outside the transaction that stores the copy.
 func (s *Service) findPerson(ctx context.Context, to string) (target, error) {
-	if !strings.Contains(to, "@") || strings.HasPrefix(to, "@") {
+	if !byEmail(to) {
 		h := strings.TrimPrefix(to, "@")
 		p, err := s.d.Store.ProfileByHandle(ctx, strings.ToLower(h))
 		if kernel.Is(err, kernel.KindNotFound) {

@@ -6,7 +6,7 @@ import { PeopleSection } from "./PeopleSection.tsx";
 
 describe("PeopleSection", () => {
   it("explains an invalid handle and confirms a save with Enter", async () => {
-    const people = { handle: "long", who_can_send: "approve", contacts: [], blocked: [] };
+    const people = { handle: "long", who_can_send: "approve", contacts: [], blocked: [], sent_to: [] };
     const { services, f } = makeServices({
       "GET /api/v1/people": () => ({ body: people }),
       "POST /api/v1/people": () => ({ body: { ...people, handle: "new.name" } }),
@@ -26,7 +26,7 @@ describe("PeopleSection", () => {
   });
 
   it("changes who can send and unblocks someone", async () => {
-    const people = { handle: "long", name: "Long", who_can_send: "approve", contacts: [], blocked: [mai] };
+    const people = { handle: "long", name: "Long", who_can_send: "approve", contacts: [], blocked: [mai], sent_to: [] };
     const { services, f } = makeServices({
       "GET /api/v1/people": () => ({ body: people }),
       "POST /api/v1/people": () => ({ body: { ...people, who_can_send: "nobody" } }),
@@ -38,5 +38,17 @@ describe("PeopleSection", () => {
     expect(screen.getByText(/No one yet/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Unblock" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/people/o_mai/block")).toHaveLength(1));
+  });
+
+  it("lists who you sent to, each opening what you sent them", async () => {
+    const people = { handle: "long", who_can_send: "approve", contacts: [], blocked: [], sent_to: [mai] };
+    const { services, f } = makeServices({
+      "GET /api/v1/people": () => ({ body: people }),
+      "GET /api/v1/people/o_mai": () => ({ body: { person: mai, sent: [], received: [], always: false, blocked: false } }),
+    });
+    renderWith(<PeopleSection />, services);
+    expect(await screen.findByRole("heading", { name: "You sent to" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /See what you sent/ }));
+    await waitFor(() => expect(f.of("GET", "/api/v1/people/o_mai")).toHaveLength(1));
   });
 });

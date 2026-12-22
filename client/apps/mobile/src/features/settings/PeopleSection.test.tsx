@@ -7,6 +7,7 @@ import { screenReaderProblems } from "../../test/a11y";
 
 const MAI = { id: "p1", handle: "mai", name: "Mai Tran", server: "cz.test" };
 const ALEX = { id: "p2", handle: "alex", name: "Alex Le", server: "cz.test" };
+const BAO = { id: "p3", handle: "bao", name: "Bao Vu", server: "cz.test" };
 const copy = (id: string, title: string) => ({
   id,
   artifact_id: "a",
@@ -23,7 +24,7 @@ const copy = (id: string, title: string) => ({
 
 async function show() {
   const { client, call } = fakeClient({
-    people: { handle: "me", name: "Me", who_can_send: "approve", contacts: [MAI], blocked: [ALEX] },
+    people: { handle: "me", name: "Me", who_can_send: "approve", contacts: [MAI], blocked: [ALEX], sent_to: [BAO] },
     "people-set": {},
     "person-unblock": undefined,
     person: { person: MAI, sent: [copy("c1", "Plan"), copy("c2", "Notes")], received: [], always: true, blocked: false },
@@ -64,5 +65,12 @@ describe("PeopleSection", () => {
     await waitFor(() => expect(s.call).toHaveBeenCalledWith("person-always-remove", { params: { id: "p1" } }));
     await fireEvent.press(screen.getByText("Block Mai"));
     await waitFor(() => expect(s.call).toHaveBeenCalledWith("person-block", { params: { id: "p1" } }));
+  });
+
+  it("lists who you sent to, each opening their page", async () => {
+    const s = await show();
+    expect(await screen.findByText("You sent to · @bao")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Bao Vu"));
+    await waitFor(() => expect(s.call).toHaveBeenCalledWith("person", { params: { id: "p3" } }));
   });
 });

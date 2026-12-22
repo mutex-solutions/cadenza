@@ -324,6 +324,9 @@ type PeopleSettings struct {
 	WhoCanSend string   `json:"who_can_send"`
 	Contacts   []Person `json:"contacts"`
 	Blocked    []Person `json:"blocked"`
+	// SentTo is the people here who hold a copy from you and are in neither
+	// list above.
+	SentTo []Person `json:"sent_to"`
 }
 
 // PeopleInput changes your handle, name, email or who can send to you;

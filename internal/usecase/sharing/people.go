@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 
@@ -22,8 +23,43 @@ func (s *Service) People(ctx context.Context, owner kernel.OwnerID) (PeopleSetti
 	if err != nil {
 		return PeopleSettings{}, err
 	}
+	sentTo, err := s.sentTo(ctx, owner, contacts, blocked)
+	if err != nil {
+		return PeopleSettings{}, err
+	}
 	return PeopleSettings{Handle: p.Handle, Name: p.Name, Email: p.Email, WhoCanSend: p.WhoCanSend,
-		Contacts: s.people(contacts, nil), Blocked: s.people(blocked, nil)}, nil
+		Contacts: s.people(contacts, nil), Blocked: s.people(blocked, nil), SentTo: s.people(sentTo, nil)}, nil
+}
+
+// sentTo is the people here who still hold a copy from owner, the one sent
+// to last first, without those already listed: the way to their page before
+// they have sent anything back. Someone reached by email is left out, so a
+// send never shows which handle an address has.
+func (s *Service) sentTo(ctx context.Context, owner kernel.OwnerID, listed ...[]sharingdomain.Profile) ([]sharingdomain.Profile, error) {
+	sent, err := s.d.Store.ListSent(ctx, owner, "")
+	if err != nil {
+		return nil, err
+	}
+	seen := map[kernel.OwnerID]bool{}
+	for _, l := range listed {
+		for _, p := range l {
+			seen[p.Owner] = true
+		}
+	}
+	var out []sharingdomain.Profile
+	for i := range sent {
+		x := &sent[i]
+		if x.Recipient == "" || x.Removed() || seen[x.Recipient] || byEmail(x.To) {
+			continue
+		}
+		seen[x.Recipient] = true
+		p, err := s.d.Store.GetProfile(ctx, x.Recipient)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 func (s *Service) people(ps []sharingdomain.Profile, contacts []sharingdomain.Profile) []Person {
@@ -127,4 +163,10 @@ func (s *Service) known(ctx context.Context, id string) error {
 		return kernel.NotFound("no such person")
 	}
 	return err
+}
+
+// byEmail reports whether a send was addressed to an email, not a handle.
+func byEmail(to string) bool {
+	to = strings.TrimSpace(to)
+	return strings.Contains(to, "@") && !strings.HasPrefix(to, "@")
 }
