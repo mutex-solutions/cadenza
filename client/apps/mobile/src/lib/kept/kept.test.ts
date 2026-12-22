@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "@cadenza/app-transport";
 import type { AttachmentView } from "@cadenza/app-transport/api";
 import { fakeDisk } from "../../test/disk";
 import { diskKV, forget, keptLibraries } from "./disk";
@@ -33,10 +34,26 @@ describe("the saved copy on the phone", () => {
 
   it("keeps each source's library in that source's folder", async () => {
     const disks = { home: fakeDisk(), work: fakeDisk() };
-    const kept = keptLibraries((id) => disks[id as "home" | "work"]);
+    const kept = keptLibraries((id) => disks[id as "home" | "work"], ["home", "work"]);
     await kept.save("home", { items: [], machines: [], at: 7 });
     expect(await kept.load("home")).toEqual({ items: [], machines: [], at: 7 });
     expect(await kept.load("work")).toBeUndefined();
+  });
+
+  it("opens each source's folder once, at the start, so a library that loads after a sign-out isn't written back", async () => {
+    const opened: string[] = [];
+    const disk = fakeDisk();
+    const kept = keptLibraries(
+      (id) => {
+        opened.push(id);
+        return disk;
+      },
+      ["home"],
+    );
+    expect(opened).toEqual(["home"]);
+    await kept.save("home", { items: [], machines: [], at: 7 });
+    await kept.load("home");
+    expect(opened).toEqual(["home"]);
   });
 });
 
@@ -176,11 +193,14 @@ describe("kept files", () => {
     const disk = fakeDisk();
     const state = { offline: over.offline ?? false, fail: false };
     const url = vi.fn(async (sha: string) => {
-      if (state.fail) throw new Error("Can't reach the server");
+      if (state.fail) throw new ApiError("offline", "Can't reach the server", 0);
       return link(sha);
     });
-    const files = new KeptFiles({ url, disk, offline: () => state.offline, ...(over.limits ? { limits: over.limits } : {}) });
-    return { disk, state, url, files };
+    /** What the server says each link's file weighs; it doesn't say for a link not listed. */
+    const sizes: Record<string, number> = {};
+    const size = vi.fn(async (of: string): Promise<number | undefined> => sizes[of]);
+    const files = new KeptFiles({ url, disk, size, offline: () => state.offline, ...(over.limits ? { limits: over.limits } : {}) });
+    return { disk, state, url, files, size, sizes };
   }
   const HINTS = { [A]: { type: "image/png", size: 4, preview: B }, [B]: { type: "image/webp" } };
 
@@ -318,6 +338,73 @@ describe("kept files", () => {
     await files.keep({ [A]: { type: "image/png", size: 1 }, [B]: { type: "image/webp" }, [C]: { type: "text/plain", size: 2 } });
     expect(disk.downloads).toEqual([link(A), link(B), link(C)]);
     expect([...disk.files.keys()]).toEqual([`f-${C}`]);
+  });
+
+  it.each([
+    ["is gone", new ApiError("not_found", "No such file", 404)],
+    ["is no longer allowed", new ApiError("forbidden", "Not shared with you", 403)],
+  ])("drops the kept copy and its preview when the server says the file %s", async (_name, refusal) => {
+    const { files, disk, url, state } = setup();
+    disk.remote = { [link(A)]: "full", [link(B)]: "pre", [link(C)]: "page" };
+    const hints = { ...HINTS, [C]: { type: "text/plain", size: 4 } };
+    await files.keep(hints);
+    url.mockRejectedValueOnce(refusal);
+    await expect(files.get(A, hints)).rejects.toBe(refusal);
+    expect([...disk.files.keys()]).toEqual([`f-${C}`]);
+    // Out of reach later, neither it nor its preview shows; the other files still do.
+    state.offline = true;
+    state.fail = true;
+    await expect(files.get(A, hints)).rejects.toThrow("Can't reach the server");
+    expect(await files.get(C, hints)).toBe(`data:text/plain;base64,${btoa("page")}`);
+  });
+
+  it("gives no kept copy for a server that answers with an error, and keeps the copy", async () => {
+    const { files, disk, url, state } = setup();
+    disk.remote = { [link(A)]: "full", [link(B)]: "pre" };
+    await files.keep(HINTS);
+    const broken = new ApiError("internal", "Something went wrong", 500);
+    url.mockRejectedValueOnce(broken);
+    await expect(files.get(A, HINTS)).rejects.toBe(broken);
+    url.mockRejectedValueOnce(new Error("not an answer at all"));
+    await expect(files.get(A, HINTS)).rejects.toThrow("not an answer at all");
+    state.offline = true;
+    expect(await files.get(A, HINTS)).toBe(`data:image/png;base64,${btoa("full")}`);
+  });
+
+  it("asks the server how big a file is when its artifact doesn't say, and never fetches one over the limit", async () => {
+    const { files, disk, size, sizes } = setup({ limits: { file: 3, total: 100 } });
+    disk.remote = { [link(A)]: "huge file", [link(B)]: "pre", [link(C)]: "pg" };
+    sizes[link(A)] = 500 * 1024 * 1024;
+    sizes[link(B)] = 3;
+    const hints = { [A]: { type: "image/png", size: 0 }, [B]: { type: "image/webp" }, [C]: { type: "text/plain", size: 2 } };
+    await files.keep(hints);
+    await files.keep(hints);
+    expect(disk.downloads).toEqual([link(B), link(C)]);
+    expect(size.mock.calls).toEqual([[link(A)], [link(B)]]);
+  });
+
+  it("fetches a file over the limit once when the server doesn't say how big it is", async () => {
+    const { files, disk, size } = setup({ limits: { file: 3, total: 100 } });
+    disk.remote = { [link(B)]: "too big" };
+    await files.keep({ [B]: { type: "image/webp" } });
+    await files.keep({ [B]: { type: "image/webp" } });
+    await files.keep({ [B]: { type: "image/webp" } });
+    expect(disk.downloads).toEqual([link(B)]);
+    expect(size).toHaveBeenCalledTimes(1);
+    expect(disk.files.size).toBe(0);
+  });
+
+  it("keeps a file again after the system emptied the cache", async () => {
+    const { files, disk, state } = setup();
+    disk.remote = { [link(A)]: "full", [link(B)]: "pre" };
+    await files.keep(HINTS);
+    disk.files.clear();
+    state.offline = true;
+    await expect(files.get(A, HINTS)).resolves.toBe(link(A));
+    state.offline = false;
+    await files.keep(HINTS);
+    expect(disk.downloads).toEqual([link(A), link(B), link(A), link(B)]);
+    expect([...disk.files.keys()]).toEqual([`f-${A}`, `f-${B}`]);
   });
 
   it("makes room by dropping the files kept longest ago, never the library or the viewer", async () => {

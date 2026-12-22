@@ -1,8 +1,10 @@
 // Copies of the files in artifacts opened before (images, their previews, pages, text, PDFs and other downloads), so
 // they show without the server. The viewer gets a file it draws as a data: link, since its page can't read the phone's
 // files, and one it opens as a cadenza-kept: link, which the app opens, or reads for a preview, from the phone.
+import { ApiError } from "@cadenza/app-transport";
 import type { AttachmentView } from "@cadenza/app-transport/api";
 import type { Disk } from "./disk";
+import { sizeAt } from "./size";
 
 /** Size limits in bytes. */
 interface Limits {
@@ -96,6 +98,8 @@ interface Options {
   /** The server's signed link for a file. */
   url: (sha256: string) => Promise<string>;
   disk: Disk;
+  /** How big the file at a signed link is, when the server says; asked of the link itself when not given. */
+  size?: (url: string) => Promise<number | undefined>;
   /** Is the server known to be out of reach right now? */
   offline: () => boolean;
   /** The size limits; the defaults when not given. */
@@ -103,6 +107,8 @@ interface Options {
 }
 
 export class KeptFiles {
+  /** True sizes of files whose artifact gives none, as the server or a download told them. */
+  private readonly sizes = new Map<string, number>();
   private have: Promise<Set<string>> | undefined;
   private queue: Promise<void> = Promise.resolve();
 
@@ -121,7 +127,10 @@ export class KeptFiles {
     try {
       return await this.o.url(sha256);
     } catch (err) {
-      const kept = await this.local(sha256, hints);
+      const status = err instanceof ApiError ? err.status : undefined;
+      // A kept copy stands in only for a server out of reach; a file the server no longer gives is dropped.
+      if (status === 403 || status === 404) await this.drop(sha256, hints);
+      const kept = status === 0 ? await this.local(sha256, hints) : undefined;
       if (kept) return kept;
       throw err;
     }
@@ -160,7 +169,7 @@ export class KeptFiles {
   private async keepNow(hints: FileHints): Promise<void> {
     const have = await this.names();
     let added = false;
-    for (const [sha256, hint] of Object.entries(hints)) {
+    for await (const [sha256, hint] of this.sized(hints, have)) {
       if (this.o.offline()) break;
       const as = keptAs(hint, this.limits);
       if (!SHA.test(sha256) || !as || have.has(nameOf(sha256))) continue;
@@ -173,6 +182,7 @@ export class KeptFiles {
   private async keepOne(sha256: string, max: number, have: Set<string>): Promise<boolean> {
     try {
       const size = await this.o.disk.download(await this.o.url(sha256), nameOf(sha256));
+      this.sizes.set(sha256, size);
       // A preview's size is only known once it is here.
       if (size > max) await this.o.disk.remove(nameOf(sha256));
       else have.add(nameOf(sha256));
@@ -207,6 +217,41 @@ export class KeptFiles {
     if (keptAs(hint, this.limits) === "open") return (await this.names()).has(nameOf(sha256)) ? `${KEPT_SCHEME}${sha256}` : undefined;
     const bytes = await this.o.disk.base64(nameOf(sha256)).catch(() => undefined);
     if (bytes) return `data:${TYPE.test(hint.type) ? hint.type : "application/octet-stream"};base64,${bytes}`;
+    // The system may empty the cache while the app runs: what is left is read again before the next keep.
+    this.have = undefined;
     return hint.preview && hint.preview !== sha256 ? this.local(hint.preview, hints) : undefined;
+  }
+
+  /** Removes the kept copy of a file, and of its preview. */
+  private async drop(sha256: string, hints: FileHints): Promise<void> {
+    const have = await this.names();
+    for (const sha of [sha256, hints[sha256]?.preview]) {
+      if (!sha || !SHA.test(sha)) continue;
+      await this.o.disk.remove(nameOf(sha)).catch(() => undefined);
+      have.delete(nameOf(sha));
+    }
+  }
+
+  /**
+   * The hints, each with its file's true size when its artifact gives none (a preview, or a file posted without its
+   * size) and the file isn't kept yet. The server is asked first, so a file over the limit is not fetched to find
+   * that out, and a size learned once is not asked for again.
+   */
+  private async *sized(hints: FileHints, have: Set<string>): AsyncGenerator<[string, FileHint]> {
+    for (const [sha256, hint] of Object.entries(hints)) {
+      const unknown = !hint.size && SHA.test(sha256) && !have.has(nameOf(sha256));
+      const size = unknown ? (this.sizes.get(sha256) ?? (await this.ask(sha256))) : undefined;
+      yield [sha256, size === undefined ? hint : { ...hint, size }];
+    }
+  }
+
+  private async ask(sha256: string): Promise<number | undefined> {
+    if (this.o.offline()) return undefined;
+    const known = await this.o
+      .url(sha256)
+      .then(this.o.size ?? ((url) => sizeAt(url)))
+      .catch(() => undefined);
+    if (known !== undefined) this.sizes.set(sha256, known);
+    return known;
   }
 }

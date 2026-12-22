@@ -3,11 +3,30 @@
 import { Directory, File, Paths } from "expo-file-system";
 import type { Disk } from "../lib/kept/disk";
 
-const folderOf = (sourceId: string) => `s-${sourceId.replace(/[^A-Za-z0-9._-]/g, "_")}`;
+/** A short number for a source's id (FNV-1a), so two ids that read the same as a folder name get two folders. */
+function hashOf(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+const folderOf = (sourceId: string) => `s-${sourceId.replace(/[^A-Za-z0-9._-]/g, "_")}-${hashOf(sourceId)}`;
+
+/** How many times each source's folder was cleared. */
+const clears = new Map<string, number>();
 
 export function sourceDisk(sourceId: string): Disk {
-  const dir = new Directory(Paths.cache, "offline", folderOf(sourceId));
+  const folder = folderOf(sourceId);
+  const dir = new Directory(Paths.cache, "offline", folder);
   const file = (name: string) => new File(dir, name);
+  // A disk opened before a clear belongs to a sign-in that is over: whatever it was still writing or fetching
+  // then is dropped, so nothing of that sign-in comes back into the folder.
+  const opened = clears.get(folder) ?? 0;
+  const stillOpen = (part?: File) => {
+    if ((clears.get(folder) ?? 0) === opened) return;
+    if (part?.exists) part.delete();
+    throw new Error("These files were cleared");
+  };
   const ready = () => {
     if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
   };
@@ -29,8 +48,10 @@ export function sourceDisk(sourceId: string): Disk {
       return f.exists ? f.text() : undefined;
     },
     async write(name, text) {
+      stillOpen();
       const part = fresh(name);
       await part.write(text);
+      stillOpen(part);
       settle(part, name);
     },
     async base64(name) {
@@ -49,7 +70,10 @@ export function sourceDisk(sourceId: string): Disk {
       return copy.uri;
     },
     async download(url, name) {
-      settle(await File.downloadFileAsync(url, fresh(name)), name);
+      stillOpen();
+      const part = fresh(name);
+      await File.downloadFileAsync(url, part).finally(() => stillOpen(part));
+      settle(part, name);
       return file(name).size;
     },
     async remove(name) {
@@ -62,6 +86,7 @@ export function sourceDisk(sourceId: string): Disk {
       return files.map((f) => ({ name: f.name, size: f.size, at: f.modificationTime ?? 0 }));
     },
     async clear() {
+      clears.set(folder, (clears.get(folder) ?? 0) + 1);
       if (dir.exists) dir.delete();
     },
   };
