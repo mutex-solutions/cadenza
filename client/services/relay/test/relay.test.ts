@@ -65,11 +65,44 @@ describe("push", () => {
     };
     const base = { v: 1, handle: h, kind: "question", id: "t_1", badge: 0, ts: vector.now };
     expect((await signed({ ...base, title: "Claude Code — launch codes?" })).status).toBe(400);
+    expect((await signed({ ...base, body: "Has a question for you." })).status).toBe(400);
+    expect((await signed({ ...base, title: "x", body: "y", text: "z" })).status).toBe(400);
+    expect((await signed({ ...base, title: "", body: "y" })).status).toBe(400);
+    expect((await signed({ ...base, title: "é".repeat(257), body: "y" })).status).toBe(400);
     expect((await signed({ ...base, id: "launch codes?" })).status).toBe(400);
     expect((await signed({ ...base, kind: "anything" })).status).toBe(400);
     expect((await signed({ ...base, ts: vector.now - 3600 })).status).toBe(400);
     expect((await signed(base)).status).toBe(202);
     expect(r.sent).toHaveLength(1);
+  });
+
+  it("forwards a title and body when the owner turned private titles off", async () => {
+    const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+    const r = await relay();
+    const server = await serverId(pub);
+    const h = await seal(await handleKey(vector.handle_key), {
+      p: "apns",
+      t: "tok",
+      s: server,
+      iat: vector.now,
+      exp: vector.now + HANDLE_TTL_SECONDS,
+    });
+    const title = "Claude Code · vm2 — Rename the billing table?";
+    const body = JSON.stringify({
+      v: 1,
+      handle: h,
+      kind: "question",
+      id: "t_1",
+      badge: 9,
+      ts: vector.now,
+      title,
+      body: "Has a question for you.",
+    });
+    const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, utf8(body)));
+    const res = await r.call("/v1/push", body, { "cadenza-key": encode(pub), "cadenza-signature": encode(sig) });
+    expect(res.status).toBe(202);
+    expect(r.sent).toEqual([{ token: "tok", kind: "question", id: "t_1", badge: 9, server, title, body: "Has a question for you." }]);
   });
 
   it("refuses bad signatures and handles made for another server", async () => {

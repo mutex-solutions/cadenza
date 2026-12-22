@@ -73,8 +73,9 @@ the artifact's title nor the agent's reason.
 - **Configured official iOS and Android app builds** use the Cadenza push relay at `https://push.mutex.solutions`,
   run by Mutex Solutions, unless the server turns it off. At registration the app sends the relay its native push
   token, platform and this server's relay id to obtain a sealed handle; the server sends the relay only that
-  handle, the notification kind, an artifact id and a badge count, signed with the server's key. The relay never
-  sees notification titles or text, and the phone fetches details from the server. The release APK attached to
+  handle, the notification kind, an artifact id and a badge count, signed with the server's key. The relay sees
+  a notification's title and text only when the owner turns private titles off; it forwards them and does not
+  store them, and the phone fetches details from the server. The release APK attached to
   releases is built without a Firebase client configuration, so it does not receive push notifications.
   Self-hosters can set `CADENZA_PUSH_RELAY=off` or run their own relay with their own app build.
 - **Android apps built with the self-hoster's own Expo/Firebase project** send through Expo or Firebase using the

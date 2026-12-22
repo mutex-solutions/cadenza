@@ -53,6 +53,7 @@ describe("NotificationPrefs", () => {
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Titles show on the lock screen"));
     expect(s.kept()).toMatchObject({ private_titles: false });
     expect(screen.getByRole("switch", { name: /^Private titles/ })).not.toBeChecked();
+    expect(screen.getByText("Titles show on the lock screen: the agent's short title, never its work.")).toBeTruthy();
   });
 
   it("checks and saves both quiet times", async () => {

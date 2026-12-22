@@ -1,6 +1,6 @@
 /** Settings → Notifications: which kinds notify, private titles and quiet hours. */
 import { useCallback, useEffect, useState } from "react";
-import { KIND_SWITCHES, quietLine, quietTimeError, settingsToast, withQuietHours } from "@cadenza/app-state";
+import { KIND_SWITCHES, privateTitlesLine, quietLine, quietTimeError, settingsToast, withQuietHours } from "@cadenza/app-state";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { ErrorText, Switch, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -52,7 +52,7 @@ export function NotificationPrefs({ say }: { say: Say }) {
         <li className="set-cell">
           <span className="set-tx">
             Private titles
-            <small>Lock screens show “An agent asks a question”, never what it wrote.</small>
+            <small>{privateTitlesLine(prefs)}</small>
           </span>
           <Switch
             on={prefs.private_titles}

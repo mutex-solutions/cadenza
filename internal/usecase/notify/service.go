@@ -121,8 +121,10 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 	}
 	// The same sign-in registering again is the same phone or browser with a
 	// new token (a relay handle is new each time): it replaces the old one,
-	// so one test doesn't arrive twice.
-	if active, err = s.replaceSameSignIn(ctx, active, signIn, in.Provider, now); err != nil {
+	// so one test doesn't arrive twice. It keeps what the phone said of its
+	// other sources, so the badge stays the total until the phone says again.
+	active, others, err := s.replaceSameSignIn(ctx, active, signIn, in.Provider, now)
+	if err != nil {
 		return DeviceOutput{}, err
 	}
 	if len(active) >= MaxDevices {
@@ -131,15 +133,19 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 	}
 	d = &notifydomain.Device{ID: kernel.NewID("d"), Owner: owner, Provider: in.Provider, Token: in.Token, Name: name, CreatedAt: now, LastOKAt: now,
 		SignIn: signIn}
-	return DeviceOutput{DeviceID: d.ID}, s.repo.CreateDevice(ctx, d)
+	if err := s.repo.CreateDevice(ctx, d); err != nil || others == 0 {
+		return DeviceOutput{DeviceID: d.ID}, err
+	}
+	return DeviceOutput{DeviceID: d.ID}, s.repo.SetDeviceBadgeOthers(ctx, owner, d.ID, others)
 }
 
 // replaceSameSignIn turns off the active devices of one sign-in and
-// provider, and returns the ones still active.
-func (s *Service) replaceSameSignIn(ctx context.Context, active []notifydomain.Device, signIn, provider string, now time.Time) ([]notifydomain.Device, error) {
+// provider, and returns the ones still active and the BadgeOthers replaced.
+func (s *Service) replaceSameSignIn(ctx context.Context, active []notifydomain.Device, signIn, provider string, now time.Time) ([]notifydomain.Device, int, error) {
 	if signIn == "" {
-		return active, nil
+		return active, 0, nil
 	}
+	others := 0
 	kept := active[:0:0]
 	for _, d := range active {
 		if d.SignIn != signIn || d.Provider != provider {
@@ -148,11 +154,12 @@ func (s *Service) replaceSameSignIn(ctx context.Context, active []notifydomain.D
 		}
 		off := now
 		d.DisabledAt = &off
+		others = max(others, d.BadgeOthers)
 		if err := s.repo.UpdateDevice(ctx, &d); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
-	return kept, nil
+	return kept, others, nil
 }
 
 // Devices lists active devices, without their tokens.
@@ -178,6 +185,18 @@ func (s *Service) Remove(ctx context.Context, owner kernel.OwnerID, id string) e
 	now := s.clock.Now()
 	d.DisabledAt = &now
 	return s.repo.UpdateDevice(ctx, d)
+}
+
+// MaxBadge is the most a badge counts, as the push relay accepts.
+const MaxBadge = 99999
+
+// SetBadgeOthers records what needs the owner on a phone's other sources,
+// so this source's pushes badge the app icon with the total.
+func (s *Service) SetBadgeOthers(ctx context.Context, owner kernel.OwnerID, id string, n int) error {
+	if n < 0 || n > MaxBadge {
+		return kernel.Invalid("others must be 0 to %d", MaxBadge)
+	}
+	return s.repo.SetDeviceBadgeOthers(ctx, owner, id, n)
 }
 
 // Log returns recent sends, newest first.
@@ -232,7 +251,7 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 		if !live {
 			continue
 		}
-		one, err := s.sendOne(ctx, &devices[i], msg)
+		one, err := s.sendOne(ctx, &devices[i], withBadge(msg, devices[i].BadgeOthers))
 		if one.attempted {
 			out.attempted++
 		}
@@ -248,6 +267,12 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 		}
 	}
 	return out, errors.Join(errs...)
+}
+
+// withBadge adds what needs the owner on the device's other sources.
+func withBadge(msg Message, others int) Message {
+	msg.Badge = min(msg.Badge+others, MaxBadge)
+	return msg
 }
 
 // oneSend is what one device's send did: whether a provider send was tried

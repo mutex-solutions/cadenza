@@ -77,6 +77,17 @@ describe("fcm", () => {
     expect(message.notification).toEqual({ title, body });
   });
 
+  it("shows the owner's own title and body when the push carries them", async () => {
+    const key = await pem("RSA");
+    const account = JSON.stringify({ project_id: "p", client_email: "e", private_key: key.pem });
+    const { calls, f } = fakeFetch([Response.json({ access_token: "at", expires_in: 3600 }), new Response("{}")]);
+    await fcm(account, f, Date.now)({ ...delivery, title: "Claude Code · vm2 — Rename it?", body: "Has a question for you." });
+    const message = (JSON.parse(String(calls[1]!.init.body)) as { message: { notification: unknown; data: Record<string, string> } })
+      .message;
+    expect(message.notification).toEqual({ title: "Claude Code · vm2 — Rename it?", body: "Has a question for you." });
+    expect(message.data.body).toBe("Has a question for you.");
+  });
+
   it("maps an unregistered token to gone and other errors to failed", async () => {
     const key = await pem("RSA");
     const account = JSON.stringify({ project_id: "p", client_email: "e", private_key: key.pem });
@@ -109,6 +120,16 @@ describe("apns", () => {
       },
       body: { kind: "question", id: "t_1", badge: 4, server: "srv" },
     });
+  });
+
+  it("shows the owner's own title and body when the push carries them", async () => {
+    const key = await pem("EC");
+    const { calls, f } = fakeFetch([new Response(null, { status: 200 })]);
+    const send = apns({ key: key.pem, keyId: "K", teamId: "T", topic: "t" }, f, Date.now);
+    await send({ ...delivery, title: "Claude Code · vm2 — Rename it?", body: "Has a question for you." });
+    const body = JSON.parse(String(calls[0]!.init.body)) as { aps: { alert: unknown }; body: Record<string, unknown> };
+    expect(body.aps.alert).toEqual({ title: "Claude Code · vm2 — Rename it?", body: "Has a question for you." });
+    expect(body.body.title).toBe("Claude Code · vm2 — Rename it?");
   });
 
   it("never sends an unshipped loc-key string", async () => {

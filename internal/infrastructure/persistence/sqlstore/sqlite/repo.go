@@ -275,7 +275,8 @@ func (r *repo) ListLatestTemplates(ctx context.Context, owner kernel.OwnerID) ([
 
 func toDevice(d db.Device) notifydomain.Device {
 	return notifydomain.Device{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Provider: d.Provider, Token: raw(d.Token), Name: d.Name,
-		CreatedAt: tm(d.CreatedAt), LastOKAt: tm(d.LastOkAt), DisabledAt: nullTime(d.DisabledAt), SignIn: d.SigninRef}
+		CreatedAt: tm(d.CreatedAt), LastOKAt: tm(d.LastOkAt), DisabledAt: nullTime(d.DisabledAt), SignIn: d.SigninRef,
+		BadgeOthers: int(d.BadgeOthers)}
 }
 
 func (r *repo) CreateDevice(ctx context.Context, d *notifydomain.Device) error {
@@ -304,6 +305,17 @@ func (r *repo) GetDeviceByToken(ctx context.Context, owner kernel.OwnerID, provi
 func (r *repo) UpdateDevice(ctx context.Context, d *notifydomain.Device) error {
 	return wrap(r.q.UpdateDevice(ctx, db.UpdateDeviceParams{OwnerID: string(d.Owner), ID: d.ID, Name: d.Name, LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt),
 		SigninRef: d.SignIn}), "update device")
+}
+
+func (r *repo) SetDeviceBadgeOthers(ctx context.Context, owner kernel.OwnerID, id string, n int) error {
+	rows, err := r.q.SetDeviceBadgeOthers(ctx, db.SetDeviceBadgeOthersParams{OwnerID: string(owner), ID: id, BadgeOthers: int64(n)})
+	if err != nil {
+		return wrap(err, "set device badge")
+	}
+	if rows == 0 {
+		return kernel.NotFound("no device %s", id)
+	}
+	return nil
 }
 
 func (r *repo) ListActiveDevices(ctx context.Context, owner kernel.OwnerID) ([]notifydomain.Device, error) {

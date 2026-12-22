@@ -271,7 +271,7 @@ func (q *Queries) FinishHeldNotifications(ctx context.Context, ownerID string) (
 }
 
 const getDevice = `-- name: GetDevice :one
-SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref FROM devices WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others FROM devices WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetDeviceParams struct {
@@ -292,12 +292,13 @@ func (q *Queries) GetDevice(ctx context.Context, arg GetDeviceParams) (Device, e
 		&i.LastOkAt,
 		&i.DisabledAt,
 		&i.SigninRef,
+		&i.BadgeOthers,
 	)
 	return i, err
 }
 
 const getDeviceByToken = `-- name: GetDeviceByToken :one
-SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref FROM devices WHERE owner_id = ?1 AND provider = ?2 AND token = ?3
+SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others FROM devices WHERE owner_id = ?1 AND provider = ?2 AND token = ?3
 `
 
 type GetDeviceByTokenParams struct {
@@ -319,6 +320,7 @@ func (q *Queries) GetDeviceByToken(ctx context.Context, arg GetDeviceByTokenPara
 		&i.LastOkAt,
 		&i.DisabledAt,
 		&i.SigninRef,
+		&i.BadgeOthers,
 	)
 	return i, err
 }
@@ -528,7 +530,7 @@ func (q *Queries) LatestThreadEventSeq(ctx context.Context, arg LatestThreadEven
 }
 
 const listActiveDevices = `-- name: ListActiveDevices :many
-SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref FROM devices WHERE owner_id = ?1 AND disabled_at IS NULL ORDER BY created_at
+SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others FROM devices WHERE owner_id = ?1 AND disabled_at IS NULL ORDER BY created_at
 `
 
 func (q *Queries) ListActiveDevices(ctx context.Context, ownerID string) ([]Device, error) {
@@ -550,6 +552,7 @@ func (q *Queries) ListActiveDevices(ctx context.Context, ownerID string) ([]Devi
 			&i.LastOkAt,
 			&i.DisabledAt,
 			&i.SigninRef,
+			&i.BadgeOthers,
 		); err != nil {
 			return nil, err
 		}
@@ -848,6 +851,25 @@ type SaveNotifySettingsParams struct {
 func (q *Queries) SaveNotifySettings(ctx context.Context, arg SaveNotifySettingsParams) error {
 	_, err := q.db.ExecContext(ctx, saveNotifySettings, arg.OwnerID, arg.Settings, arg.UpdatedAt)
 	return err
+}
+
+const setDeviceBadgeOthers = `-- name: SetDeviceBadgeOthers :execrows
+UPDATE devices SET badge_others = ?1
+WHERE owner_id = ?2 AND id = ?3 AND disabled_at IS NULL
+`
+
+type SetDeviceBadgeOthersParams struct {
+	BadgeOthers int64
+	OwnerID     string
+	ID          string
+}
+
+func (q *Queries) SetDeviceBadgeOthers(ctx context.Context, arg SetDeviceBadgeOthersParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setDeviceBadgeOthers, arg.BadgeOthers, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setSetting = `-- name: SetSetting :exec

@@ -142,15 +142,16 @@ type DeletedArtifact struct {
 }
 
 type Device struct {
-	ID         string
-	OwnerID    string
-	Provider   string
-	Token      string
-	Name       string
-	CreatedAt  int64
-	LastOkAt   int64
-	DisabledAt sql.NullInt64
-	SigninRef  string
+	ID          string
+	OwnerID     string
+	Provider    string
+	Token       string
+	Name        string
+	CreatedAt   int64
+	LastOkAt    int64
+	DisabledAt  sql.NullInt64
+	SigninRef   string
+	BadgeOthers int64
 }
 
 type DeviceRequest struct {

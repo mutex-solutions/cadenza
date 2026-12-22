@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { KIND_SWITCHES, quietLine, quietTimeError, settingsToast, withQuietHours } from "@cadenza/app-state";
+import { KIND_SWITCHES, privateTitlesLine, quietLine, quietTimeError, settingsToast, withQuietHours } from "@cadenza/app-state";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -72,12 +72,12 @@ export function NotificationPrefs() {
       <CellGroup style={{ marginTop: 12 }}>
         <Cell
           title="Private titles"
-          sub="Lock screens show “An agent asks a question”, never what it wrote."
+          sub={privateTitlesLine(prefs)}
           right={sw(
             "Private titles",
             prefs.private_titles,
             () => ({ ...prefs, private_titles: !prefs.private_titles }),
-            "Lock screens show “An agent asks a question”, never what it wrote.",
+            privateTitlesLine(prefs),
           )}
         />
         <Cell

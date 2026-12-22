@@ -20,6 +20,7 @@ import (
 type Delivery struct {
 	Platform, Token, Server, Kind, ID string
 	Badge                             int
+	Title, Text                       string // set only with private titles off
 	Body                              []byte // the push body as the server sent it
 }
 
@@ -122,7 +123,7 @@ func (r *Relay) push(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	r.delivered = append(r.delivered, Delivery{Platform: sealed.Platform, Token: sealed.Token, Server: server, Kind: p.Kind, ID: p.ID,
-		Badge: p.Badge, Body: body})
+		Badge: p.Badge, Title: p.Title, Text: p.Body, Body: body})
 	w.WriteHeader(http.StatusAccepted)
 }
 
@@ -143,6 +144,9 @@ func (r *Relay) parse(body []byte) (relaypush.Push, bool) {
 	dec.DisallowUnknownFields()
 	if dec.Decode(&p) != nil || p.V != relaypush.ProtocolVersion || len(p.Handle) > relaypush.MaxHandleLength ||
 		!slices.Contains(notifydomain.Kinds, p.Kind) || !idPattern.MatchString(p.ID) || p.Badge < 0 || p.Badge > 99999 {
+		return p, false
+	}
+	if (p.Title == "") != (p.Body == "") || len(p.Title) > relaypush.MaxTextBytes || len(p.Body) > relaypush.MaxTextBytes {
 		return p, false
 	}
 	skew := r.now().Unix() - p.TS

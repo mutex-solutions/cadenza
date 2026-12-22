@@ -32,7 +32,9 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   if (req.method === "POST" && path === "/v1/handles") return handles(req, d);
   if (req.method === "POST" && path === "/v1/push") return push(req, d);
   if (req.method === "GET" && path === "/")
-    return new Response("Cadenza push relay. It carries no content: https://github.com/mutex-solutions/cadenza\n");
+    return new Response(
+      "Cadenza push relay. It carries titles only when an owner turns private titles off: https://github.com/mutex-solutions/cadenza\n",
+    );
   return answer(404, { error: "not found" });
 }
 
@@ -101,7 +103,10 @@ async function push(req: Request, d: Deps): Promise<Response> {
   if (!server) return answer(401, { error: "bad signature" });
   const now = Math.floor(d.now() / 1000);
   const p = parse(body, now);
-  if (!p) return answer(400, { error: "bad push: only v, handle, kind, id, badge and ts are allowed, ts within 5 minutes" });
+  if (!p)
+    return answer(400, {
+      error: "bad push: only v, handle, kind, id, badge, ts and both of title and body are allowed, ts within 5 minutes",
+    });
   const sealed = await open(d.key, p.handle);
   if (!sealed || sealed.s !== server) return answer(403, { error: "handle not made for this server" });
   if (sealed.exp <= now) return answer(410, { error: "handle expired" });
@@ -111,7 +116,8 @@ async function push(req: Request, d: Deps): Promise<Response> {
   for (const key of [`s:${server}`, `t:${await phoneKey(sealed)}`]) {
     if (!(await d.pushLimit.limit({ key })).success) return answer(429, { error: "rate limited" });
   }
-  const outcome = await send({ token: sealed.t, kind: p.kind, id: p.id, badge: p.badge, server });
+  const text = p.title !== undefined && p.body !== undefined ? { title: p.title, body: p.body } : {};
+  const outcome = await send({ token: sealed.t, kind: p.kind, id: p.id, badge: p.badge, server, ...text });
   if (outcome === "gone") return answer(410, { error: "token unregistered" });
   return outcome === "sent" ? answer(202) : answer(502, { error: "push service failed" });
 }

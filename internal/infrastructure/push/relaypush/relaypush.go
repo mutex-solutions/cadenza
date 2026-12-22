@@ -1,7 +1,8 @@
 // Package relaypush sends notifications to the official iOS and Android apps
 // through the Cadenza push relay. It implements notify.Sender for
-// the "relay" provider. What it sends carries no content: the kind of
-// notification, the artifact's id and the badge count (protocol.go).
+// the "relay" provider. What it sends is the kind of notification, the
+// artifact's id and the badge count, and the title and body only when the
+// owner turned private titles off (protocol.go).
 package relaypush
 
 import (
@@ -16,6 +17,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
@@ -86,15 +88,24 @@ func (s *Sender) ValidateToken(token json.RawMessage) error {
 	return err
 }
 
-// Send signs and posts the push. Only msg's Kind, ThreadID and Badge leave
-// the server; its title and body never do.
+// Send signs and posts the push. msg's Kind, ThreadID and Badge leave the
+// server; its title and body only when msg.Titled.
 func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Message) (notify.Result, error) {
 	tok, err := parseToken(token)
 	if err != nil {
 		return notify.Result{}, err
 	}
-	body, err := json.Marshal(Push{V: ProtocolVersion, Handle: tok.Handle, Kind: msg.Kind, ID: msg.ThreadID, Badge: msg.Badge,
-		TS: s.cfg.Now().Unix()})
+	p := Push{V: ProtocolVersion, Handle: tok.Handle, Kind: msg.Kind, ID: msg.ThreadID, Badge: min(msg.Badge, notify.MaxBadge),
+		TS: s.cfg.Now().Unix()}
+	if msg.Titled {
+		p.Title, p.Body = clip(msg.Title), clip(msg.Body)
+	}
+	body, err := encode(p)
+	if err == nil && len(body) > MaxBodyBytes {
+		// Text that escapes past the limit goes without: the relay's wording shows.
+		p.Title, p.Body = "", ""
+		body, err = encode(p)
+	}
 	if err != nil {
 		return notify.Result{}, kernel.Internal(err, "encode push")
 	}
@@ -106,6 +117,29 @@ func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Mes
 	req.Header.Set(HeaderKey, base64.RawURLEncoding.EncodeToString(s.cfg.Key.Public().(ed25519.PublicKey)))
 	req.Header.Set(HeaderSignature, base64.RawURLEncoding.EncodeToString(ed25519.Sign(s.cfg.Key, body)))
 	return s.do(req)
+}
+
+// encode writes p as compact JSON, leaving <, > and & as they are.
+func encode(p Push) ([]byte, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(p); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
+}
+
+// clip keeps t to MaxTextBytes, cut at a whole character.
+func clip(t string) string {
+	if len(t) <= MaxTextBytes {
+		return t
+	}
+	t = t[:MaxTextBytes-len("…")]
+	for !utf8.ValidString(t) {
+		t = t[:len(t)-1]
+	}
+	return t + "…"
 }
 
 // do sends the request and reads the relay's answer.

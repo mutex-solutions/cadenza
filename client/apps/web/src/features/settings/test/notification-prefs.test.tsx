@@ -26,6 +26,7 @@ describe("Settings → Notifications: kinds, private titles and quiet hours", ()
     fireEvent.click(privateTitles);
     expect(await screen.findByText("Titles show on the lock screen")).toBeTruthy();
     expect(saved[0]?.private_titles).toBe(false);
+    expect(screen.getByText("Titles show on the lock screen: the agent's short title, never its work.")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("switch", { name: "Quiet hours" }));
     expect(await screen.findByText("22:00 to 07:00. You get one summary when they end.")).toBeTruthy();

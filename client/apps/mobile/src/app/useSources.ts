@@ -16,6 +16,7 @@ import {
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
 import { connect, type SourceConn } from "./connections";
+import { useBadgeShare } from "./useBadgeShare";
 import { useNotificationRenewal } from "./useNotificationRenewal";
 
 /** The sources, their connections and the merged library, and what changes them. */
@@ -58,6 +59,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk): So
   useFollowChanges(conns, library, filterRef.current);
   useOfflineRetry(library);
   useNotificationRenewal(conns, store);
+  useBadgeShare(conns, library, store);
 
   const persist = useCallback(
     async (sources: Source[]) => {

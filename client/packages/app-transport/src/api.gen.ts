@@ -365,6 +365,10 @@ export interface Device {
   last_ok_at: number;
 }
 
+export interface DeviceBadgeInput {
+  others: number;
+}
+
 export interface DeviceCodeInput {
   code: string;
 }
@@ -1694,6 +1698,7 @@ export const endpoints = {
   "devices": { method: "GET", path: "/api/v1/devices", auth: "owner", summary: "Phones and browsers that receive notifications." },
   "device-register": { method: "POST", path: "/api/v1/devices", auth: "owner", summary: "Register this phone or browser for notifications." },
   "device-remove": { method: "DELETE", path: "/api/v1/devices/{id}", auth: "owner", summary: "Stop notifications to a device." },
+  "device-badge": { method: "POST", path: "/api/v1/devices/{id}/badge", auth: "owner", summary: "Tell this source what needs you on the phone's other sources, so its pushes badge the app icon with the total." },
   "notification-test": { method: "POST", path: "/api/v1/notifications/test", auth: "owner", summary: "Send a test notification to every device." },
   "notifications": { method: "GET", path: "/api/v1/notifications", auth: "owner", summary: "The log of sent notifications." },
   "notification-settings": { method: "GET", path: "/api/v1/notifications/settings", auth: "owner", summary: "Which kinds notify, private titles and quiet hours." },
@@ -1887,6 +1892,7 @@ export interface EndpointTypes {
   "devices": { input: void; output: DeviceList };
   "device-register": { input: DeviceInput; output: DeviceOutput };
   "device-remove": { input: void; output: void };
+  "device-badge": { input: DeviceBadgeInput; output: void };
   "notification-test": { input: void; output: void };
   "notifications": { input: void; output: NotificationLog };
   "notification-settings": { input: void; output: NotificationSettings };
