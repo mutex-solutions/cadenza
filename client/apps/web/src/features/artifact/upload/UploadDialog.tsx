@@ -8,6 +8,8 @@ import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Radio } from "../ui/Radio.tsx";
+// The file list is styled here; the dialog also opens from the library, before any artifact page loaded it.
+import "../artifact.css";
 
 type Who = "owner" | "machine" | "agents";
 
