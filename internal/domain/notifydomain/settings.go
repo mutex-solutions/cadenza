@@ -9,7 +9,7 @@ import (
 )
 
 // Preferences are what the owner chose to be told about, stored
-// as JSON. Shared-with-you and new sign-ins always notify; share requests
+// as JSON. Shared-with-you, takedowns and new sign-ins always notify; share requests
 // from people you haven't accepted never do.
 type Preferences struct {
 	Question bool `json:"question"` // when an agent asks a question

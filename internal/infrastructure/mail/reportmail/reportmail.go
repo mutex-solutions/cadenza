@@ -7,16 +7,20 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
-// Admins lists who hears about reports (account.Service).
+// Admins lists who hears about reports and finds the account a takedown
+// concerns (account.Service).
 type Admins interface {
 	AdminEmails(ctx context.Context) ([]string, error)
+	Get(ctx context.Context, id kernel.OwnerID) (*account.Account, error)
 }
 
-// Notifier emails each admin about a new report.
+// Notifier emails each admin about a new report, the account whose content
+// was taken down, and the reporter and admins about a counter-notice.
 type Notifier struct {
 	mail   account.Mailer
 	admins Admins
@@ -53,9 +57,86 @@ func (n *Notifier) ReportReceived(ctx context.Context, r legal.Report) error {
 	return errors.Join(errs...)
 }
 
+// TakenDown emails the account whose content was taken down: what went
+// down, the report's number and where to send a counter-notice.
+func (n *Notifier) TakenDown(ctx context.Context, r legal.Report, id kernel.OwnerID) error {
+	if n.mail == nil || !n.mail.Enabled() {
+		return nil
+	}
+	a, err := n.admins.Get(ctx, id)
+	if err != nil {
+		return fmt.Errorf("who to tell about the takedown for report %s: %w", r.ID, err)
+	}
+	if a.Email == "" {
+		return nil
+	}
+	return n.mail.Send(ctx, account.Mail{To: a.Email, Subject: "Your link on Cadenza was taken down",
+		Text: "An admin took down something you shared, after a report.\n\n" +
+			"Taken down: " + n.page(r) + "\n" +
+			"Reason: " + reasonLabel(r.Reason) + "\n" +
+			"Report: " + r.ID + "\n\n" +
+			"Nobody can open the link while it is taken down. Your artifact itself is untouched.\n\n" +
+			"If you think this is a mistake, send a counter-notice: " + n.web + "/report/counter?id=" + url.QueryEscape(r.ID) + "\n"})
+}
+
+// CounterReceived passes the counter-notice on to the reporter, as its form
+// promises, and tells every admin it arrived. One failed address doesn't
+// stop the others.
+func (n *Notifier) CounterReceived(ctx context.Context, r legal.Report) error {
+	if n.mail == nil || !n.mail.Enabled() || r.Counter == nil {
+		return nil
+	}
+	var errs []error
+	if err := n.mail.Send(ctx, n.counterForReporter(r)); err != nil {
+		errs = append(errs, fmt.Errorf("counter-notice for report %s to the reporter: %w", r.ID, err))
+	}
+	to, err := n.admins.AdminEmails(ctx)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("who to tell about the counter-notice for report %s: %w", r.ID, err))
+	}
+	for _, addr := range to {
+		if err := n.mail.Send(ctx, n.counterForAdmin(addr, r)); err != nil {
+			errs = append(errs, fmt.Errorf("counter-notice for report %s to %s: %w", r.ID, addr, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// counterForReporter carries the counter-notice itself: its sender was told
+// the reporter sees it. Their words stay out of the subject.
+func (n *Notifier) counterForReporter(r legal.Report) account.Mail {
+	c := r.Counter
+	return account.Mail{To: r.Email, Subject: "A counter-notice answers your report on Cadenza",
+		Text: "You reported content on Cadenza and it was taken down. The person who posted it sent a counter-notice.\n\n" +
+			"Reported: " + n.page(r) + "\n" +
+			"Report: " + r.ID + "\n\n" +
+			"Unless you tell us you went to court over it, the content can come back on or after " + legal.DateText(c.RestoreAfter) + ".\n\n" +
+			"The counter-notice:\n\n" +
+			"Name: " + c.Name + "\n" +
+			"Email: " + c.Email + "\n" +
+			"Postal address: " + c.Address + "\n" +
+			"Signature: " + c.Signature + "\n\n" +
+			c.Details + "\n"}
+}
+
+func (n *Notifier) counterForAdmin(to string, r legal.Report) account.Mail {
+	return account.Mail{To: to, Subject: "Counter-notice received on Cadenza",
+		Text: "A counter-notice arrived for content you took down. It was passed on to the person who reported it.\n\n" +
+			"Taken down: " + n.page(r) + "\n" +
+			"Report: " + r.ID + "\n\n" +
+			"The content can be restored on or after " + legal.DateText(r.Counter.RestoreAfter) +
+			", unless the reporter went to court.\n\n" +
+			"Read it and decide in Settings, Reports: " + n.web + "/settings/reports\n"}
+}
+
+// page is the reported address as people open it.
+func (n *Notifier) page(r legal.Report) string {
+	return n.public + (&url.URL{Path: r.Path}).EscapedPath()
+}
+
 func (n *Notifier) message(to string, r legal.Report) account.Mail {
 	reason := reasonLabel(r.Reason)
-	page := n.public + (&url.URL{Path: r.Path}).EscapedPath()
+	page := n.page(r)
 	return account.Mail{To: to, Subject: "New report on Cadenza: " + reason,
 		Text: "Someone reported content on your Cadenza server.\n\n" +
 			"Reason: " + reason + "\n" +

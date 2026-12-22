@@ -1,0 +1,62 @@
+package sharing
+
+import (
+	"context"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// UseTakedowns sets what tells whether a link on this server was taken down
+// after a report, so a copy you sent shows it. Call it before serving.
+func (s *Service) UseTakedowns(down func(link string) bool) { s.down = down }
+
+// TellTakenDown records that an admin took down the copy at path (/p/<slug>,
+// /s/<slug> or one of its files) and returns the account it belongs to: the
+// event notifies that account's apps.
+func (s *Service) TellTakenDown(ctx context.Context, path string) (kernel.OwnerID, error) {
+	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if len(parts) < 2 {
+		return "", kernel.NotFound("no such page")
+	}
+	c, err := s.d.Store.GetCopyBySlug(ctx, parts[1])
+	if err != nil {
+		return "", err
+	}
+	now := s.d.Clock.Now()
+	return c.Owner, s.tx(ctx, func(_ Repo, rec *recorder) error {
+		return rec.add(ctx, c.Owner, eventlogdomain.EventCopyTakenDown, s.artifactHere(c), c.ID, now)
+	})
+}
+
+// DescribeTakenDown explains a taken-down copy to the account it belongs to.
+func (s *Service) DescribeTakenDown(ctx context.Context, owner kernel.OwnerID, copyID string) (library.EventInfo, error) {
+	c, err := s.d.Store.GetCopy(ctx, copyID)
+	if err == nil && c.Owner != owner {
+		err = kernel.NotFound("no such copy")
+	}
+	if err != nil {
+		return library.EventInfo{}, err
+	}
+	return library.EventInfo{ThreadID: s.artifactHere(c), Title: c.Content.Title}, nil
+}
+
+// artifactHere is the copy's original when it lives on this server; a copy
+// another server published has none here.
+func (s *Service) artifactHere(c *Copy) string {
+	if s.isHere(c.Origin.Source) {
+		return c.Origin.ArtifactID
+	}
+	return ""
+}
+
+// takenDown marks a public copy on this server an admin took down.
+func (s *Service) takenDown(w SentCopy) SentCopy {
+	if s.down != nil && w.State == sharingdomain.CopyPublic && w.Link != "" && s.down(w.Link) {
+		w.State = sharingdomain.CopyTakenDown
+	}
+	return w
+}

@@ -50,10 +50,16 @@ type LegalPorts struct {
 	Log     *slog.Logger
 }
 
-// NewLegal builds reports, takedowns and the terms people accept.
+// NewLegal builds reports, takedowns and the terms people accept. A takedown
+// tells the account it concerns, and the copies they sent show it.
 func NewLegal(ctx context.Context, s Settings, p LegalPorts) (*legal.Service, error) {
-	return legal.NewService(ctx, legal.Deps{Store: p.Store, CheckTarget: p.Sharing.CheckReportTarget, Clock: p.Clock, Log: p.Log,
-		Hosts: s.Hosts, TermsVersion: s.TermsVersion, Notify: p.Notify})
+	svc, err := legal.NewService(ctx, legal.Deps{Store: p.Store, CheckTarget: p.Sharing.CheckReportTarget, Clock: p.Clock, Log: p.Log,
+		Hosts: s.Hosts, TermsVersion: s.TermsVersion, Notify: p.Notify, TellTakenDown: p.Sharing.TellTakenDown})
+	if err != nil {
+		return nil, err
+	}
+	p.Sharing.UseTakedowns(svc.Down)
+	return svc, nil
 }
 
 // FileSharePorts are what .cadenza files are built from.

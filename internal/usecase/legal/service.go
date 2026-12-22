@@ -24,8 +24,12 @@ type Deps struct {
 	// TermsVersion is the version of the terms people must accept; empty
 	// when the server has none.
 	TermsVersion string
-	// Notify, when set, tells the owner and admins about each new report.
+	// Notify, when set, emails the people a report, takedown or
+	// counter-notice concerns.
 	Notify Notifier
+	// TellTakenDown, when set, puts a notice in the apps of the account
+	// whose content at the path was taken down, and returns that account.
+	TellTakenDown func(ctx context.Context, path string) (kernel.OwnerID, error)
 }
 
 // Service runs reports, takedowns and terms acceptance.
@@ -92,6 +96,11 @@ func (s *Service) Counter(ctx context.Context, id string, in CounterInput) (Coun
 		return CounterOutput{}, err
 	}
 	s.d.Log.Warn("counter-notice received", "report", r.ID, "restore_after", r.Counter.RestoreAfter)
+	if s.d.Notify != nil {
+		if err := s.d.Notify.CounterReceived(context.WithoutCancel(ctx), *r); err != nil {
+			s.d.Log.Error("emailing the reporter and the admins about a counter-notice failed", "report", r.ID, "err", err)
+		}
+	}
 	return CounterOutput{ID: r.ID, Status: r.Status, RestoreAfter: kernel.Millis(r.Counter.RestoreAfter)}, nil
 }
 
@@ -110,7 +119,44 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 		return OperatorReport{}, err
 	}
 	s.d.Log.Info("report decided", "report", r.ID, "action", in.Action, "status", r.Status)
-	return toSpec(*r), s.reload(ctx)
+	if err := s.reload(ctx); err != nil {
+		return OperatorReport{}, err
+	}
+	if from == ReportReceived && r.Status == ReportDisabled {
+		s.tellTakenDown(context.WithoutCancel(ctx), *r)
+	}
+	return toSpec(*r), nil
+}
+
+// tellTakenDown tells the account whose content went down: a notice in
+// their apps, and an email when the server can send. The takedown stands
+// whether or not they could be told; the log says when they could not.
+func (s *Service) tellTakenDown(ctx context.Context, r Report) {
+	if s.d.TellTakenDown == nil {
+		return
+	}
+	account, err := s.d.TellTakenDown(ctx, r.Path)
+	if err != nil {
+		s.d.Log.Error("telling the account about a takedown failed", "report", r.ID, "err", err)
+		return
+	}
+	if s.d.Notify == nil {
+		return
+	}
+	if err := s.d.Notify.TakenDown(ctx, r, account); err != nil {
+		s.d.Log.Error("emailing the account about a takedown failed", "report", r.ID, "err", err)
+	}
+}
+
+// Down reports whether the content at link, an address on this server, is
+// taken down.
+func (s *Service) Down(link string) bool {
+	p, err := TargetPath(link, s.d.Hosts)
+	if err != nil {
+		return false
+	}
+	_, down := s.Disabled(p)
+	return down
 }
 
 // List is every report, newest first, for the operator.

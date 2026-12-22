@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { timeAgo } from "@cadenza/app-state";
+import { dayText, timeAgo } from "@cadenza/app-state";
 import type { Report } from "@cadenza/app-transport/api";
 import { Button, Confirm, ErrorText, useAction } from "@cadenza/ui-web";
 import { apiUrl } from "../../app/config.ts";
@@ -42,8 +42,7 @@ export function ContentReportRow({ report: r, decide }: { report: Report; decide
         {r.details && <pre className="set-box snapshot">{r.details}</pre>}
         {r.counter && (
           <small>
-            Counter-notice from {r.counter.name}; it can be restored from {new Date(r.counter.restore_after).toLocaleDateString()}. “
-            {r.counter.details}”
+            Counter-notice from {r.counter.name}; it can be restored from {dayText(r.counter.restore_after)}. “{r.counter.details}”
           </small>
         )}
       </span>

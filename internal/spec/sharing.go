@@ -24,6 +24,9 @@ const (
 	CopyOpened  = "opened"  // a contact opened it
 	CopyInvited = "invited" // no account yet: an invite went out
 	CopyRemoved = "removed" // removed from the host, or taken back
+	// CopyTakenDown is a public copy on this server an admin took down after
+	// a report; it comes back if the admin restores it.
+	CopyTakenDown = "taken_down"
 )
 
 // Where a copy sent to you stands.
@@ -86,6 +89,7 @@ const (
 	EventPublishRequested = "publish.requested" // an agent asks to publish or send
 	EventPublishDecided   = "publish.decided"   // you answered it
 	EventCopyTakenBack    = "copy.taken_back"   // the sender took back something in your Shared with you
+	EventCopyTakenDown    = "copy.taken_down"   // an admin took a copy of yours down after a report: it notifies
 )
 
 // ShareHost is a server you publish copies to, as Settings → Sources shows it.

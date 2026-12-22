@@ -263,5 +263,5 @@ func (s *Service) sentWire(ctx context.Context, sent *sharingdomain.Sent, host s
 	if err != nil {
 		return SentCopy{}, err
 	}
-	return sentView(sent, host, latest, seen), nil
+	return s.takenDown(sentView(sent, host, latest, seen)), nil
 }

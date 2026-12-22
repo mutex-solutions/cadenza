@@ -3,6 +3,8 @@ package legal
 import (
 	"context"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // Repo is the storage the legal context needs. Reports belong to the server,
@@ -31,8 +33,14 @@ type Repo interface {
 	AcceptedTerms(ctx context.Context, subject string) (version string, at time.Time, err error)
 }
 
-// Notifier tells the owner and admins that a report arrived (by email). It
-// is nil when the server has no way to send.
+// Notifier tells people what happens to a report (by email). It is nil when
+// the server has no way to send.
 type Notifier interface {
+	// ReportReceived tells the owner and admins that a report arrived.
 	ReportReceived(ctx context.Context, r Report) error
+	// TakenDown tells the account whose content was taken down.
+	TakenDown(ctx context.Context, r Report, account kernel.OwnerID) error
+	// CounterReceived passes the counter-notice on to the reporter and tells
+	// the owner and admins it arrived.
+	CounterReceived(ctx context.Context, r Report) error
 }

@@ -52,4 +52,5 @@ const (
 	EventCopyShared       = "copy.shared"       // an accepted contact shared something with you
 	EventCopyPublished    = "copy.published"    // an agent published a copy of its own work
 	EventPublishRequested = "publish.requested" // an agent asks to publish or send
+	EventCopyTakenDown    = "copy.taken_down"   // an admin took a copy of yours down after a report
 )
