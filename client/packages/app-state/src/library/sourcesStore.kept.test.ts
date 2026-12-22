@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LibraryItem, LibraryPage } from "@cadenza/app-transport/api";
+import type { LibraryCounts, LibraryItem, LibraryPage, Machine } from "@cadenza/app-transport/api";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { Source } from "../sources/sources.ts";
 import { libItem } from "../test/library.ts";
@@ -74,6 +74,28 @@ describe("the library kept for a start without the server", () => {
     await s.setFilter(EMPTY_FILTER);
     expect(seen).toEqual([["old"], ["new"]]);
     expect(s.getState().libs[0]?.reachable).toBe(true);
+  });
+
+  it("shows the kept rows as saved, with the error, when the server answers with an error", async () => {
+    const kept = keptIn({ home: { items: [libItem("a1")], machines: [], at: NOW - 3 * 3600_000 } });
+    const s = store(client(new ApiError("internal", "Something went wrong", 500)), kept);
+    await s.setFilter(EMPTY_FILTER);
+    const lib = s.getState().libs[0];
+    expect(lib?.items.map((i) => i.id)).toEqual(["a1"]);
+    expect({ reachable: lib?.reachable, staleFor: lib?.staleFor }).toEqual({ reachable: false, staleFor: "3 h" });
+    expect(s.getState().error).toBe("Something went wrong");
+    expect(kept.saved.home?.at).toBe(NOW - 3 * 3600_000);
+  });
+
+  it("shows nothing kept, counts and machines too, once the server says the sign-in is over", async () => {
+    const machine = { id: "m1", name: "laptop", last_seen_at: NOW } as Machine;
+    const counts = { all: 1 } as unknown as LibraryCounts;
+    const kept = keptIn({ home: { items: [libItem("a1")], counts, machines: [machine], at: NOW - 60_000 } });
+    const s = store(client(new ApiError("unauthorized", "Log in", 401)), kept);
+    await s.setFilter(EMPTY_FILTER);
+    const lib = s.getState().libs[0];
+    expect(lib).toMatchObject({ signedIn: false, items: [], machines: [] });
+    expect(lib?.counts).toBeUndefined();
   });
 
   it("does not show kept rows for a filtered view", async () => {
