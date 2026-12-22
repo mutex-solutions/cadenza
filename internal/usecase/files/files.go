@@ -424,6 +424,19 @@ func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 
 	return u, nil
 }
 
+// RowURL signs a link to a file from its stored reference, with no read of
+// the owner's record: a library page signs one per row.
+func (s *Service) RowURL(ctx context.Context, ref media.FileRef) (FileURL, error) {
+	if !media.ValidSHA256(ref.SHA256) {
+		return FileURL{}, kernel.Invalid("bad sha256")
+	}
+	u, err := s.blobs.PresignGet(ctx, ref.SHA256, ref.Type, ref.Name, DownloadTTL)
+	if err != nil {
+		return FileURL{}, kernel.Unavailable("file storage is not reachable")
+	}
+	return u, nil
+}
+
 // DropUnused deletes the bytes of each file no owner keeps a record of any
 // more. A purge forgets the owner's record first, in its transaction; a
 // file another owner still has stays.
