@@ -4,6 +4,7 @@
 import { ApiError } from "@cadenza/app-transport";
 import type { AttachmentView } from "@cadenza/app-transport/api";
 import type { Disk } from "./disk";
+import { KEPT_SCHEME } from "./scheme";
 import { sizeAt } from "./size";
 
 /** Size limits in bytes. */
@@ -16,9 +17,6 @@ interface Limits {
   total: number;
 }
 const LIMITS: Limits = { file: 2 * 1024 * 1024, download: 20 * 1024 * 1024, total: 150 * 1024 * 1024 };
-
-/** The link the viewer opens for a kept PDF or download. */
-export const KEPT_SCHEME = "cadenza-kept:";
 
 const SHA = /^[0-9a-f]{64}$/;
 const TYPE = /^[\w.+-]+\/[\w.+-]+$/;

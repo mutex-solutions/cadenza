@@ -1,5 +1,6 @@
 // The phone's viewer page in a frame that does what the app does with its WebView: as tall as the page says it is, or
 // as big as the window in full screen. No server: the page, the built viewer.js and the agent's page are given to it.
+// Playwright loads the app's files as CommonJS, so bridge.ts and hostHtml.ts must not import a workspace package at run time.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";

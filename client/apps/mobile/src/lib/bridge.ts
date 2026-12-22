@@ -2,7 +2,7 @@
 // channel between them, and it carries only these few message shapes. Agent
 // webpages never reach it: they run in a sandboxed iframe inside the viewer.
 import type { AttachmentView, Spot } from "@cadenza/app-transport/api";
-import { KEPT_SCHEME } from "./kept/files";
+import { KEPT_SCHEME } from "./kept/scheme";
 
 /** Messages from the WebView to the app. */
 export type BridgeMessage =
