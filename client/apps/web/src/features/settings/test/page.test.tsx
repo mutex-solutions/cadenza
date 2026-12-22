@@ -7,13 +7,13 @@ import { settingsRoutes } from "./fixtures.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
-function stubPush() {
+function stubPush(subscribe?: () => Promise<never>) {
   const subscription = {
     toJSON: () => ({ endpoint: "https://push.example/abc", keys: { p256dh: "k", auth: "a" } }),
     options: { applicationServerKey: null },
     unsubscribe: vi.fn(async () => true),
   };
-  const reg = { pushManager: { getSubscription: vi.fn(async () => null), subscribe: vi.fn(async () => subscription) } };
+  const reg = { pushManager: { getSubscription: vi.fn(async () => null), subscribe: vi.fn(subscribe ?? (async () => subscription)) } };
   vi.stubGlobal("navigator", {
     userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/130.0",
     platform: "Linux",
@@ -86,6 +86,43 @@ describe("Settings page", () => {
     fireEvent.click(sw);
     await waitFor(() => expect(sw.getAttribute("aria-checked")).toBe("false"));
     expect(f.of("DELETE", "/api/v1/devices/d_1")).toHaveLength(1);
+  });
+
+  it("says in plain words that a private window can't turn notifications on", async () => {
+    stubPush(async () => {
+      throw new DOMException("Registration failed - permission denied", "NotAllowedError");
+    });
+    const { services, f } = makeServices(
+      settingsRoutes({ "GET /api/v1/push/config": () => ({ body: { providers: ["webpush"], vapid_public_key: "BAEC" } }) }),
+    );
+    renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
+    fireEvent.click(await screen.findByRole("switch", { name: "Browser notifications" }));
+    expect(await screen.findByText(/They don't work in a private window\./)).toBeTruthy();
+    expect(screen.queryByText(/Registration failed/)).toBeNull();
+    expect(f.of("POST", "/api/v1/devices")).toHaveLength(0);
+  });
+
+  it("says what to do first when a test is asked for with no device on, and where a test went when this browser is off", async () => {
+    stubPush();
+    let devices: unknown[] = [];
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/devices": () => ({ body: { devices } }),
+        "POST /api/v1/notifications/test": () => ({}),
+      }),
+    );
+    const { unmount } = renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Send a test notification" }));
+    expect(await screen.findByText(/No device has notifications on yet\./)).toBeTruthy();
+    expect(f.of("POST", "/api/v1/notifications/test")).toHaveLength(0);
+    unmount();
+
+    devices = [{ id: "d_9", provider: "expo", name: "Pixel 6a", created_at: 1, last_ok_at: 0 }];
+    renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
+    await screen.findByText("Android app · nothing delivered yet");
+    fireEvent.click(screen.getByRole("button", { name: "Send a test notification" }));
+    expect(await screen.findByText("Sent to your other devices. This browser has notifications off.")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/notifications/test")).toHaveLength(1);
   });
 
   it("removes another device", async () => {
