@@ -5,7 +5,8 @@ name: CI
 # minutes; a docs-only change in about one. Pushes to main run everything.
 # Branch protection and the merge queue require the one "CI passed" job,
 # which fails when any job that ran did not pass and passes when jobs were skipped
-# because their part did not change.
+# because their part did not change. macOS and iOS run nightly and on demand
+# (macos.yml).
 on:
   push:
     branches: [main]
@@ -40,7 +41,6 @@ jobs:
       client: ${{ steps.areas.outputs.client }}
       android: ${{ steps.areas.outputs.android }}
       e2e: ${{ steps.areas.outputs.e2e }}
-      macos: ${{ steps.areas.outputs.macos }}
       docs: ${{ steps.areas.outputs.docs }}
       flaky: ${{ steps.flaky.outputs.pattern }}
     steps:
@@ -254,33 +254,6 @@ jobs:
       - name: Fuzz the .cadenza file reader
         if: ${{ matrix.shard == 1 }}
         run: go test -run '^$' -fuzz FuzzOpen -fuzztime 30s ./internal/cadenzafile
-
-  # macOS runners are scarce (jobs have waited 15+ minutes for one and been
-  # cancelled), so pull requests run macOS only when they touch code that
-  # behaves differently per operating system (cadenza-check changes: the
-  # agent CLI, its setup and file preparation, OS-specific files, and
-  # dependencies). Pushes to main always run it.
-  go-macos:
-    name: Go test -race (macOS)
-    needs: [changes, lint-repo, lint-go]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.macos == 'true' }}
-    runs-on: macos-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-go
-        with:
-          build-cache: macos
-      - name: go vet
-        run: go vet -tags nodynamic ./...
-      # The slowest packages (library, httpapi) pass Go's default 10 minute
-      # timeout on the macOS runner; 25 minutes leaves room under load.
-      - name: Test
-        env:
-          FLAKY: ${{ needs.changes.outputs.flaky }}
-        run: go test -tags nodynamic -race -timeout 25m ${FLAKY:+-skip "$FLAKY"} ./...
 
   # Quarantined tests run on their own and report, but never fail the build
   # (and "CI passed" does not wait for them). Each has an issue to fix it.
@@ -633,15 +606,15 @@ jobs:
           retention-days: 7
 
   mock-ui:
-    name: ${{ matrix.target == 'ui' && 'Seeded UI (phone and desktop web)' || 'Web interaction budgets' }}
+    name: ${{ matrix.target == 'ui' && 'Seeded UI (phone and desktop web)' || format('Web interaction budgets ({0})', matrix.target) }}
     needs: [changes, lint-repo, lint-go, lint-web]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.ui == 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(needs.changes.outputs.client == 'true' && '["ui","web-perf"]' || '["ui"]') }}
+        target: ${{ fromJSON(needs.changes.outputs.client == 'true' && '["ui","web-perf-desktop","web-perf-phone"]' || '["ui"]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.target == 'ui' && 8 || 25 }}
+    timeout-minutes: ${{ matrix.target == 'ui' && 12 || 20 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -673,13 +646,6 @@ jobs:
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.android == 'true' }}
     uses: ./.github/workflows/android.yml
 
-  # The same phone app, compiled for the iOS simulator.
-  ios:
-    name: iOS
-    needs: [changes, lint-repo, lint-web]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.android == 'true' }}
-    uses: ./.github/workflows/ios.yml
-
   # The phone flow drives the real server and CLI too. Pull requests run it
   # when the phone app, the packages it uses, or the API surface (spec, HTTP
   # API, MCP tools) change; the merge queue also runs it for every Go change,
@@ -696,7 +662,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [changes, lint-repo, lint-go, lint-web, docs, go-test, go-macos, vulncheck, postgres, s3, keycloak, perf, build, docker, web-image, web-pages, web, web-e2e, mock-ui, android-apk, ios, android-e2e]
+    needs: [changes, lint-repo, lint-go, lint-web, docs, go-test, vulncheck, postgres, s3, keycloak, perf, build, docker, web-image, web-pages, web, web-e2e, mock-ui, android-apk, android-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -704,7 +670,7 @@ jobs:
       actions: read
     steps:
       # Anything but success or skipped fails: failure, cancelled, and
-      # "abandoned" (no runner was ever acquired, as happens with macOS).
+      # "abandoned" (no runner was ever acquired).
       - name: Every job that ran passed
         env:
           RESULTS: ${{ toJSON(needs) }}

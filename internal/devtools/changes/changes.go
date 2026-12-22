@@ -19,21 +19,17 @@ const (
 	Web Area = "web"
 	// UI checks seeded screens in Chromium at phone and desktop widths.
 	UI Area = "ui"
-	// Android builds the phone app (the Android release APK and the iOS
-	// simulator build) and runs the Maestro e2e flow.
+	// Android builds the phone app (the Android release APK) and runs the Maestro e2e flow.
 	Android Area = "android"
 	// E2E runs the Maestro flow on the phone against the real server and CLI.
 	E2E Area = "e2e"
-	// MacOS runs the Go tests on macOS: code whose behaviour depends on the
-	// operating system (the agent CLI, its setup and file preparation).
-	MacOS Area = "macos"
 	// Docs checks docs/: links and anchors, the frontmatter and sidebar the
 	// company site reads, and names that match the code.
 	Docs Area = "docs"
 )
 
 // Areas lists every area.
-var Areas = []Area{Go, Web, UI, Android, E2E, MacOS, Docs}
+var Areas = []Area{Go, Web, UI, Android, E2E, Docs}
 
 // rule sets areas for every changed path its pattern matches.
 type rule struct {
@@ -49,7 +45,7 @@ var noCI = regexp.MustCompile(`^(?:` +
 	`.*\.md|LICENSE|NOTICE|\.editorconfig|\.gitleaks\.toml|` +
 	`\.claude-plugin/.*|` +
 	`\.github/ISSUE_TEMPLATE/.*|\.github/dependabot\.yml|` +
-	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|android-release|android-firebase|android-play|ios-testflight|ota)\.yml` +
+	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|android-release|android-firebase|android-play|ios|ios-testflight|macos|ota)\.yml` +
 	`)$`)
 
 // generated matches files cadenza-gen writes: hand edits to them must meet
@@ -83,13 +79,9 @@ var rules = []rule{
 	// The phone app, the packages it uses, and the workspace files at the
 	// root of client/ (lockfile, Node version, shared configs, budgets).
 	{regexp.MustCompile(`^client/apps/mobile/|^client/packages/|^client/tools/bundle-size/|^client/[^/]+$`), []Area{Android, E2E}},
-	{regexp.MustCompile(`^scripts/android-e2e\.sh$|^\.github/workflows/(android(-e2e)?|ios)\.yml$`), []Area{Android, E2E}},
+	{regexp.MustCompile(`^scripts/android-e2e\.sh$|^\.github/workflows/android(-e2e)?\.yml$`), []Area{Android, E2E}},
 	// The API the phone and the agents call.
 	{regexp.MustCompile(`^internal/(spec|adapters/httpapi|mcptools)/`), []Area{E2E}},
-	// Code that behaves differently per operating system, and dependency
-	// changes, which can bring some in.
-	{regexp.MustCompile(`^internal/(cli|bench/harness|infrastructure/blob/diskblob|media|kernel|spec|template|mcptools|guide)/|^cmd/cadenza/|^go\.(mod|sum)$`), []Area{MacOS}},
-	{regexp.MustCompile(`_(darwin|windows|unix|linux|other|bsd)(_test)?\.go$`), []Area{MacOS}},
 }
 
 // Set is the areas a change needs.

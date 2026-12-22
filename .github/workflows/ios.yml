@@ -1,11 +1,10 @@
 name: iOS
 
 # Builds the phone app for the iOS simulator from the same code as Android,
-# without signing, so every change to the app proves it still
-# compiles for iOS: the native project Expo generates, the share extension,
-# the Universal Links and Keychain settings. CI calls it for pull requests
-# that touch the phone app or the packages it uses, and on every push to
-# main (.github/workflows/ci.yml). Signed TestFlight builds are made by
+# without signing, to prove the app still compiles for iOS: the native project
+# Expo generates, the share extension, the Universal Links and Keychain
+# settings. It runs nightly, on demand and before a release
+# (.github/workflows/macos.yml). Signed TestFlight builds are made by
 # .github/workflows/ios-testflight.yml.
 on:
   workflow_call:

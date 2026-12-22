@@ -49,6 +49,19 @@ jobs:
           fi
           echo "CI passed on main: $passed"
 
+      # macOS and iOS don't run on pushes to main, so ask for their run here.
+      - name: macOS and iOS passed on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/macos.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=50" \
+            --jq '.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success") | .html_url' | head -n 1)
+          if [ -z "$passed" ]; then
+            echo "::error::No successful macOS and iOS run for $GITHUB_SHA. Run it on main (gh workflow run macos.yml --ref main), wait for it to pass, then re-run this job."
+            exit 1
+          fi
+          echo "macOS and iOS passed: $passed"
+
   goreleaser:
     needs: verify
     runs-on: ubuntu-latest
