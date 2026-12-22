@@ -183,12 +183,12 @@ describe("shareRows", () => {
     const gone = shareRows(home, [], [copy({ host_id: "hx", host: "Acme", link: "https://cadenza.acme.com/p/x" })]);
     expect(gone[1]).toMatchObject({ kind: "link", title: "Public link on Acme", address: "cadenza.acme.com" });
   });
-  it("says a link whose source is gone only leaves the list, unless the page is on this source", () => {
+  it("says where to remove a page whose source is gone, unless the page is on this source", () => {
     const elsewhere = shareRows(home, [], [copy({ host_id: "hx", host: undefined, link: "https://cadenza.acme.com/p/x" })]);
     expect(elsewhere[1]).toMatchObject({
       kind: "link",
       removeAsk:
-        "cadenza.acme.com is not connected any more, so this only takes the link off this list. The page stays public until you open the link signed in to cadenza.acme.com and press Remove this page.",
+        "cadenza.acme.com is not connected any more, so the page stays public. Open the link signed in to cadenza.acme.com, press Remove this page, then remove the link here.",
     });
     const onThis = shareRows(hosted, [], [copy({ host_id: "hx", host: undefined })]);
     expect(onThis.find((r) => r.kind === "link")).toMatchObject({

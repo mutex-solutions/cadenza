@@ -36,9 +36,16 @@ type Question struct {
 // Open reports whether the question still waits for an answer.
 func (q *Question) Open() bool { return q.Status == librarydomain.QuestionOpen }
 
-func (q *Question) close(status string, now time.Time) error {
+func (q *Question) mustBeOpen() error {
 	if !q.Open() {
 		return kernel.Conflict("question %s is already %s", q.ID, q.Status)
+	}
+	return nil
+}
+
+func (q *Question) close(status string, now time.Time) error {
+	if err := q.mustBeOpen(); err != nil {
+		return err
 	}
 	q.Status = status
 	q.ClosedAt = &now

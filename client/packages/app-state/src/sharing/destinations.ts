@@ -101,7 +101,7 @@ function copyStatus(c: SentCopy): string {
 
 /** What removing a link does when its source is not connected any more: the page itself has to be removed where it is. */
 function goneAsk(name: string): string {
-  return `${name} is not connected any more, so this only takes the link off this list. The page stays public until you open the link signed in to ${name} and press Remove this page.`;
+  return `${name} is not connected any more, so the page stays public. Open the link signed in to ${name}, press Remove this page, then remove the link here.`;
 }
 
 function linkRow(copy: SentCopy, name: string, address: string): ShareRow & { kind: "link" } {

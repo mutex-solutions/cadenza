@@ -16,7 +16,7 @@ import (
 func (e *Env) wireSharing() {
 	hc := hostclient.New(nil, "test")
 	e.Sharing = sharing.NewService(sharing.Deps{Store: e.Store.Sharing(), Artifacts: e.Library, Files: e.Files,
-		Remote: hc, Connector: hc, Renderer: Markdown{}, Mailer: e.Mail, Accounts: e.Accounts, Clock: e.Clock,
+		Remote: hc, Connector: hc, LinkChecker: hc, Renderer: Markdown{}, Mailer: e.Mail, Accounts: e.Accounts, Clock: e.Clock,
 		Publisher: e.Bus, BaseURL: e.BaseURL, Invites: sharingdomain.InviteRules{}, AllowLoopback: true})
 }
 

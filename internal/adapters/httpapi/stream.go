@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
@@ -45,11 +46,15 @@ func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Princ
 
 // waitForChange blocks until an event may have changed what the caller
 // waits on (false) or the request is finished (true), when it answers current.
+// A server that is stopping answers unavailable, so the agent asks again.
 func (a *API) waitForChange(ctx context.Context, w http.ResponseWriter, sub **eventlog.Subscription, deadline <-chan time.Time,
 	changed func(eventlogdomain.Event) bool, current any) (bool, error) {
 	for {
 		select {
 		case <-ctx.Done():
+			if a.streamBase.Err() != nil {
+				return true, kernel.Unavailable("the server is stopping").WithFix("wait again in a moment")
+			}
 			return true, nil
 		case <-deadline:
 			return true, ok(w, current)

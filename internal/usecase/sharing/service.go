@@ -59,6 +59,9 @@ type Deps struct {
 	// Connector talks to another server while connecting to it by code; nil
 	// in tests that don't connect.
 	Connector Connector
+	// LinkChecker checks the link of a copy its source won't remove; without
+	// one, no such copy counts as gone.
+	LinkChecker LinkChecker
 	// WebURL is where this server's web app is, for confirm links; BaseURL
 	// when unset.
 	WebURLFn func() string
