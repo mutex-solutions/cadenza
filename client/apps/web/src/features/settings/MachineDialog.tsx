@@ -48,9 +48,7 @@ export function MachineDialog({ machine: m, store, state, say, onClose }: Props)
       <MuteMachine machine={m} mute={muteFor("machine", m.id, state.mutes)} store={store} say={say} />
       {confirming ? (
         <div className="set-confirm" role="group" aria-label={`Remove ${m.name}`}>
-          <p>
-            Remove {m.name}? Its keys stop working at once and its open requests close. What it showed stays.
-          </p>
+          <p>Remove {m.name}? Its keys stop working at once and its open requests close. What it showed stays.</p>
           <button className="btn sm" type="button" onClick={() => setConfirming(false)}>
             Cancel
           </button>
