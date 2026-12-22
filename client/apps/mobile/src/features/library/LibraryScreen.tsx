@@ -217,7 +217,9 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 <Text style={[styles.shareTitle, { color: colors.text }]}>{S.sharing.requests}</Text>
               </View>
             ) : null}
-            {!view.query.trim() && shares.error ? <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text> : null}
+            {!view.query.trim() && shares.error && !offline.length ? (
+              <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text>
+            ) : null}
             {requests.map((r, i) => (
               <ShareRequestRow
                 key={`${r.sourceId}/${r.item.id}`}
