@@ -7,15 +7,28 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// HostKeys lists the keys other servers publish with.
+// HostKeys lists the keys other servers publish with. The key this server
+// holds to publish on itself is not another server's, so it is left out.
 func (s *Service) HostKeys(ctx context.Context, owner kernel.OwnerID) (HostKeyList, error) {
 	keys, err := s.d.Store.ListHostKeys(ctx, owner)
 	if err != nil {
 		return HostKeyList{}, err
 	}
+	hosts, err := s.d.Store.ListShareHosts(ctx, owner)
+	if err != nil {
+		return HostKeyList{}, err
+	}
+	own := map[string]bool{}
+	for i := range hosts {
+		if s.isHere(hosts[i].URL) {
+			own[kernel.HashSecret(hosts[i].Key)] = true
+		}
+	}
 	out := HostKeyList{Keys: make([]HostKeyView, 0, len(keys))}
 	for _, k := range keys {
-		out.Keys = append(out.Keys, hostKeyView(k))
+		if !own[k.KeyHash] {
+			out.Keys = append(out.Keys, hostKeyView(k))
+		}
 	}
 	return out, nil
 }

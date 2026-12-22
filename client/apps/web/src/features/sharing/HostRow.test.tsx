@@ -40,4 +40,16 @@ describe("HostRow", () => {
     await waitFor(() => expect(f.of("DELETE", "/api/v1/share-hosts/h1")).toHaveLength(1));
     await waitFor(() => expect(changed).toHaveBeenCalled());
   });
+  it("names this source itself, with nothing to rename or remove", () => {
+    const { services } = makeServices({});
+    renderWith(
+      <HostRow host={host({ name: "localhost:18801", url: "http://localhost:18801", here: true })} here="Home" onChanged={vi.fn()} />,
+      services,
+    );
+    expect(screen.getByText("Public links can live on Home itself · 0 copies")).toBeTruthy();
+    expect(screen.queryByText(/localhost/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+    expect(screen.queryByLabelText(/^Name of/)).toBeNull();
+    expect(screen.getByRole("switch", { name: "Agents may publish to Home" })).toBeTruthy();
+  });
 });

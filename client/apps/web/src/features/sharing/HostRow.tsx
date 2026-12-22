@@ -1,4 +1,4 @@
-/** One place this source publishes copies to, in Settings → Sharing: rename it, its two switches, and Remove. */
+/** One place this source publishes copies to, in Settings → Sharing: rename it, its two switches, and Remove. This source itself is named, not renamed or removed. */
 import { useState } from "react";
 import { removeHostAsk } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
@@ -21,38 +21,51 @@ export function HostRow({
     onChanged();
   });
   const [asking, setAsking] = useState(false);
-  const ask = removeHostAsk(host.name || host.url, host.copies.length, here);
+  const name = host.here ? here : host.name || host.url;
+  const ask = removeHostAsk(name, host.copies.length, here);
+  const copies = `${host.copies.length} ${host.copies.length === 1 ? "copy" : "copies"}`;
   return (
     <li className="set-host">
-      <div className="set-cell">
-        <span className="set-tx">
-          <NameField
-            value={host.name}
-            label={`Name of ${host.url}`}
-            save={async (name) => {
-              await client.call("share-host-set", { params: { id: host.id }, body: { name } });
-              onChanged();
-            }}
-          >
-            <small className="mono">
-              {host.url} · {host.copies.length} {host.copies.length === 1 ? "copy" : "copies"}
+      {host.here ? (
+        <div className="set-cell">
+          <span className="set-tx">
+            {here}
+            <small>
+              Public links can live on {here} itself · {copies}
             </small>
-          </NameField>
-        </span>
-        <button type="button" className="set-link bad" onClick={() => setAsking(true)}>
-          Remove
-        </button>
-      </div>
+          </span>
+        </div>
+      ) : (
+        <div className="set-cell">
+          <span className="set-tx">
+            <NameField
+              value={host.name}
+              label={`Name of ${host.url}`}
+              save={async (name) => {
+                await client.call("share-host-set", { params: { id: host.id }, body: { name } });
+                onChanged();
+              }}
+            >
+              <small className="mono">
+                {host.url} · {copies}
+              </small>
+            </NameField>
+          </span>
+          <button type="button" className="set-link bad" onClick={() => setAsking(true)}>
+            Remove
+          </button>
+        </div>
+      )}
       <SwitchRow
         label={`${here} publishes copies here`}
-        switchLabel={`${here} publishes copies to ${host.name || host.url}`}
+        switchLabel={`${here} publishes copies to ${name}`}
         on={host.publishes}
         disabled={set.busy}
         onToggle={() => void set.run({ publishes: !host.publishes })}
       />
       <SwitchRow
         label="Agents may publish here"
-        switchLabel={`Agents may publish to ${host.name || host.url}`}
+        switchLabel={`Agents may publish to ${name}`}
         hint="Agents can publish what they made. Publishing yours always needs your OK first."
         on={host.agents_may_publish}
         disabled={set.busy}

@@ -87,3 +87,18 @@ func TestPublishHereMakesAPublicLinkOnThisServer(t *testing.T) {
 	}
 	must(t, f.Sharing.RemoveCopy(ctx, f.ana, c.ID))
 }
+
+// A server that publishes on itself is not listed among the servers that
+// publish to it: its own key is not another server's.
+func TestPublishHereIsNotAServerThatPublishesHere(t *testing.T) {
+	f := setup(t)
+	_, err := f.Sharing.PublishHere(ctx, f.ana)
+	must(t, err)
+	other, err := f.Sharing.AddHostKey(ctx, f.ana, "Laptop")
+	must(t, err)
+	list, err := f.Sharing.HostKeys(ctx, f.ana)
+	must(t, err)
+	if len(list.Keys) != 1 || list.Keys[0].ID != other.ID {
+		t.Fatalf("keys %+v, want only the other server's", list.Keys)
+	}
+}
