@@ -8,7 +8,7 @@ const HOUR = 3_600_000;
 const now = 10 * HOUR;
 
 function setup(
-  item = libItem("a1", { title: "Checkout", updated_at: now - 2 * HOUR }),
+  item = libItem("a1", { title: "Checkout", template: "plan", updated_at: now - 2 * HOUR }),
   extra: { sourceName?: string; selected?: boolean } = {},
 ) {
   const fns = { onOpen: jest.fn(), onMenu: jest.fn() };
@@ -19,37 +19,62 @@ describe("ItemRow", () => {
   it("shows the title, what it is and when, read as one label, with no 'Working' on an open row", async () => {
     const { ui } = setup();
     await render(ui);
-    const row = screen.getByRole("button", { name: "Checkout, 1 version, 2 h ago" });
+    const row = screen.getByRole("button", { name: "Checkout, Plan, 2 h ago" });
     expect(row.props.accessibilityHint).toBe("Long-press for more");
     expect(row.props.accessibilityState).toEqual({ selected: false });
     expect(screen.getByText("Checkout")).toBeTruthy();
-    expect(screen.getByText("1 version")).toBeTruthy();
+    expect(screen.getByText("Plan")).toBeTruthy();
     expect(screen.getByText("2h")).toBeTruthy();
     expect(screen.queryByText("Working")).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
   });
   it("shows the source name, Untitled and a need in the accent", async () => {
-    const item = libItem("a2", { title: "", starred: true, open_questions: 1, posts: 3, updated_at: now });
+    const item = libItem("a2", { title: "", starred: true, open_questions: 1, posts: 3, template: "plan", updated_at: now });
     const { ui } = setup(item, { sourceName: "home", selected: true });
     await render(ui);
     expect(screen.getByText("Untitled")).toBeTruthy();
-    expect(screen.getByText("3 versions · home").props.numberOfLines).toBeUndefined();
+    expect(screen.getByText("Plan · version 3 · home").props.numberOfLines).toBeUndefined();
     expect(screen.getByText("Claude Code asks a question")).toHaveStyle({ color: "#4C30DB" });
     expect(screen.getByText("now")).toBeTruthy();
     expect(screen.getByTestId("row-a2").props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByRole("button", { name: /^Untitled, .*, home$/ })).toBeTruthy();
   });
   it("calls your upload by its file type, never '1 round · Working' (UP-4)", async () => {
-    const { ui } = setup(libItem("a3", { title: "plan.docx", kind: "upload", author: "yours", updated_at: now }));
+    const files = { count: 1, ext: "docx", type: "application/octet-stream", size: 2048 };
+    const { ui } = setup(libItem("a3", { title: "plan.docx", kind: "upload", author: "yours", files, updated_at: now }));
     await render(ui);
-    expect(screen.getByRole("button", { name: "plan.docx, DOCX, now" })).toBeTruthy();
-    expect(screen.getAllByText("DOCX").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "plan.docx, DOCX · 2.0 KB, now" })).toBeTruthy();
+    expect(screen.getByText("DOCX · 2.0 KB")).toBeTruthy();
     expect(screen.queryByText(/round|Working/)).toBeNull();
   });
   it("says an approval waits for your OK", async () => {
     const { ui } = setup(libItem("a4", { status: "ready", needs_you: true, updated_at: now }));
     await render(ui);
     expect(screen.getByText("Claude Code wants your OK")).toBeTruthy();
+  });
+  it("says a review wants your OK, not that it asks a question", async () => {
+    const { ui } = setup(libItem("a5", { title: "Plan", open_questions: 1, needs_you: true, wants_ok: true, updated_at: now }));
+    await render(ui);
+    expect(screen.getByText("Claude Code wants your OK")).toBeTruthy();
+    expect(screen.queryByText(/asks a question/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Plan, Claude Code wants your OK, now" })).toBeTruthy();
+  });
+  it("shows an image an agent posted small, with its type instead of a version count", async () => {
+    const files = { count: 1, ext: "png", type: "image/png", size: 120_000 };
+    const { ui } = setup(libItem("a6", { title: "Walk screenshot", files, thumb_url: "https://s.example/blob/1", updated_at: now }));
+    await render(ui);
+    expect(screen.getByText("PNG · 117 KB")).toBeTruthy();
+    expect(screen.queryByText(/version/)).toBeNull();
+    expect(screen.getByTestId("row-thumb-image", { includeHiddenElements: true }).props.source).toEqual({
+      uri: "https://s.example/blob/1",
+    });
+  });
+  it("says who can read an agent's row", async () => {
+    const { ui } = setup(libItem("a7", { title: "Brief", access: { mode: "creator", grants: 0 }, updated_at: now }));
+    await render(ui);
+    expect(screen.getByTestId("row-access")).toBeTruthy();
+    expect(screen.getByText("Only the agent that made it")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Brief, now, Only the agent that made it" })).toBeTruthy();
   });
   it("opens on tap and shows its menu on long-press or the More action", async () => {
     const { item, fns, ui } = setup();

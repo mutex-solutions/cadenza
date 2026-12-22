@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cameraUploadTitle, splitMedia } from "./media";
+import { mediaTitle, splitMedia } from "./media";
 
 const deps = {
   toWebP: vi.fn(async (uri: string, width: number, height: number) => ({ uri: `${uri}.webp`, width, height })),
@@ -25,10 +25,26 @@ describe("splitMedia", () => {
     ]);
   });
 
-  it("titles a camera upload by its time (QA F9)", () => {
-    const at = new Date(2026, 11, 20, 14, 5);
-    const photo = { data: new Blob(["x"]), name: "photo-1-1.webp", type: "image/webp" };
-    expect(cameraUploadTitle({ files: [], photos: [photo] }, at)).toBe("Photo, 20 Dec 14:05");
-    expect(cameraUploadTitle({ files: [{ uri: "u", name: "v.mov", type: "x" }], photos: [] }, at)).toBe("Video, 20 Dec 14:05");
+  const at = new Date(2026, 11, 20, 14, 5);
+  const photo = { data: new Blob(["x"]), name: "photo-1-1.webp", type: "image/webp" };
+  const asset = (fileName: string | null) => ({ uri: "u", width: 1, height: 1, fileName });
+
+  it("titles a camera upload by its time", () => {
+    expect(mediaTitle("camera", [asset("IMG_1.jpg")], { files: [], photos: [photo] }, at)).toBe("Photo, 20 Dec 14:05");
+    expect(mediaTitle("camera", [asset(null)], { files: [{ uri: "u", name: "v.mov", type: "x" }], photos: [] }, at)).toBe(
+      "Video, 20 Dec 14:05",
+    );
+  });
+
+  it.each(["1000000027.jpg", null, "  ", "2026-12-20 14.05.11.png", "3F2504E0-4F89-11D3-9A0C-0305E82C3301.heic"])(
+    "titles a library photo the phone only numbered (%j) by the time",
+    (name) => {
+      expect(mediaTitle("library", [asset(name)], { files: [], photos: [photo] }, at)).toBe("Photo, 20 Dec 14:05");
+      expect(mediaTitle("library", [asset(name), asset("b.jpg")], { files: [], photos: [photo, photo] }, at)).toBe("Photos, 20 Dec 14:05");
+    },
+  );
+
+  it.each(["IMG_2041.jpg", "Beach at dusk.png", "Screenshot_20261220-140511.png"])("leaves a library photo named %j its name", (name) => {
+    expect(mediaTitle("library", [asset(name)], { files: [], photos: [photo] }, at)).toBeUndefined();
   });
 });

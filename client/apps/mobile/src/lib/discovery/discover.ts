@@ -32,7 +32,7 @@ export interface DiscoveryHandle {
   stop(): void;
 }
 
-/** Starts discovery and reports the servers heard; each valid announce refreshes that server's 15-second lifetime. */
+/** Starts discovery and reports the servers heard; each valid announce refreshes that server's 30-second lifetime. */
 export function discover(options: DiscoveryOptions): DiscoveryHandle {
   const { native } = options;
   if (!native) {

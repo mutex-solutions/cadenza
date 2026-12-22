@@ -65,6 +65,27 @@ describe("PostWebView", () => {
     expect(mockInject).toHaveBeenCalledWith(jsCall("render", POSTS));
     expect(mockInject).toHaveBeenCalledWith(jsCall("markers", "p1", MARKERS.p1));
   });
+  it("runs the viewer the phone kept, and waits for it before showing the page", async () => {
+    let give: (js: string | undefined) => void = () => undefined;
+    const viewer = jest.fn(() => new Promise<string | undefined>((done) => (give = done)));
+    await render(<PostWebView {...setup()} viewer={viewer} />);
+    await frames();
+    expect(screen.queryByTestId("webview")).toBeNull();
+    await act(async () => give("var CadenzaViewer={kept:1};"));
+    const html = (screen.getByTestId("webview").props.source as { html: string }).html;
+    expect(html).toContain("CadenzaViewer={kept:1}");
+    expect(html).not.toContain('src="/viewer/viewer.js"');
+  });
+  it("loads the viewer from the server when the phone kept none, or can't read it", async () => {
+    const page = () => (screen.getByTestId("webview").props.source as { html: string }).html;
+    const first = await render(<PostWebView {...setup()} viewer={async () => undefined} />);
+    await frames();
+    expect(page()).toContain('<script src="/viewer/viewer.js"></script>');
+    await first.unmount();
+    await render(<PostWebView {...setup()} viewer={() => Promise.reject(new Error("disk"))} />);
+    await frames();
+    expect(page()).toContain('<script src="/viewer/viewer.js"></script>');
+  });
   it("resolves a file link for the viewer, or null when it fails", async () => {
     const p = setup();
     await render(<PostWebView {...p} />);

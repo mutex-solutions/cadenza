@@ -100,9 +100,8 @@ func checkFiles(files []media.FileRef) error {
 		if err := f.Validate(); err != nil {
 			return err
 		}
-		if media.SecretFileName(f.Name) {
-			return kernel.Invalid("%s looks like a secrets file; Cadenza does not store it", f.Name).
-				WithFix("leave it out, or upload a copy with the secrets removed")
+		if err := media.RefuseSecretFile(f.Name); err != nil {
+			return err
 		}
 	}
 	return nil

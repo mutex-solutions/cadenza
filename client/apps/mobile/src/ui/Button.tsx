@@ -33,9 +33,10 @@ export function Button(props: {
     <Pressable
       testID={props.testID}
       accessibilityRole="button"
-      // Named by its title even under the spinner; "busy" only while busy, or screen readers say it when idle.
+      // Named by its title even under the spinner. busy is always sent: Android only drops ", busy" from what it
+      // reads out when the state says busy is false, not when the key is missing.
       accessibilityLabel={props.accessibilityLabel ?? props.title}
-      accessibilityState={props.busy ? { disabled: off, busy: true } : { disabled: off }}
+      accessibilityState={{ disabled: off, busy: !!props.busy }}
       disabled={off}
       onPress={props.onPress}
       style={({ pressed }) => [

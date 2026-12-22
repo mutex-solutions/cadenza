@@ -60,6 +60,8 @@ type RowFacts struct {
 	// it or to publish it.
 	WantsRead    string
 	WantsPublish string
+	// WantsOK is set while a review of it waits for the owner's verdict.
+	WantsOK bool
 }
 
 // Stars are the owner's marks on artifacts.

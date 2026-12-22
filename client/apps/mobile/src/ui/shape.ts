@@ -17,8 +17,6 @@ export interface Shape {
   shadow: boolean;
   chipRadius: number;
   searchRadius: number;
-  /** Terminal writes headings as Markdown, "## Yours". */
-  hashes: boolean;
   /** Studio: a 3pt accent bar on rows that need you. */
   needBar: boolean;
   /** Title weights: the library title and the row titles. */
@@ -41,7 +39,6 @@ export function shapeOf(id: StyleId): Shape {
     shadow: false,
     chipRadius: terminal ? 4 : 10,
     searchRadius: terminal ? 4 : 12,
-    hashes: terminal,
     needBar: false,
     titleWeight: "700",
     rowWeight: "600",

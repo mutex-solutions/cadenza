@@ -77,10 +77,11 @@ type RowExtras struct {
 	ThumbURL      string        `json:"thumb_url,omitempty"`
 	WantsRead     string        `json:"wants_read,omitempty"`
 	WantsPublish  string        `json:"wants_publish,omitempty"`
+	WantsOK       bool          `json:"wants_ok,omitempty"`
 }
 
-// RowFiles sums up an upload's files: how many, the first one's extension
-// and type, and the total size.
+// RowFiles sums up an upload's files, or the files an agent posted as they
+// are: how many, the first one's extension and type, and the total size.
 type RowFiles struct {
 	Count int    `json:"count"`
 	Ext   string `json:"ext"`

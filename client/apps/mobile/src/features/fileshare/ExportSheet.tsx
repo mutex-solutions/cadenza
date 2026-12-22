@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import type { ExportFileOutput } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
-import { shareFileFromUrl } from "../../native/shareFile";
+import { downloadToShare, shareFile } from "../../native/shareFile";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
@@ -37,17 +37,22 @@ export function ExportSheet(props: { id: string | null; title: string; onClose: 
 
   async function save() {
     if (!props.id) return;
+    const name = cadenzaFileName(props.title);
     setBusy(true);
     setError("");
+    let uri: string;
     try {
       const made = out ?? (await client.call("artifact-export", { params: { id: props.id }, body: {} }));
       setOut(made);
-      await shareFileFromUrl(made.url, cadenzaFileName(props.title));
+      uri = await downloadToShare(made.url, name);
     } catch (e) {
       setError(errorText(e));
+      return;
     } finally {
       setBusy(false);
     }
+    // Busy ends before the share sheet opens: the file is ready, and the share sheet stays up as long as you like.
+    shareFile(uri, name).catch((e: unknown) => setError(errorText(e)));
   }
 
   return (

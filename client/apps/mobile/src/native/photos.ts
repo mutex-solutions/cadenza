@@ -1,7 +1,7 @@
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import type { UploadItem } from "@cadenza/app-transport";
-import { cameraUploadTitle, splitMedia, type MediaUpload } from "../lib/media";
+import { mediaTitle, splitMedia, type MediaUpload } from "../lib/media";
 import { preparePhoto, type PhotoDeps, type PickedPhoto } from "../lib/photo";
 
 /** Re-encodes and reads images on the phone. ImageManipulator writes a new file with no EXIF or location. */
@@ -67,5 +67,6 @@ export async function pickMedia(source: "library" | "camera"): Promise<MediaUplo
   }
   if (res.canceled) return { files: [], photos: [] };
   const out = await splitMedia(res.assets, photoDeps);
-  return source === "camera" ? { ...out, title: cameraUploadTitle(out, new Date()) } : out;
+  const title = mediaTitle(source, res.assets, out, new Date());
+  return title ? { ...out, title } : out;
 }

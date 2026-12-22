@@ -61,6 +61,7 @@ export function SourceScope(props: { sourceId: string; children: ReactNode; fall
       sync: conn.sync,
       serverUrl: conn.source.url,
       files: conn.files,
+      viewer: conn.viewer,
       trustedDeviceId: conn.trustedDeviceId,
       nav,
       devices: { get: () => store.getDevice(id), set: (d) => store.setDevice(id, d), clear: () => store.clearDevice(id) },

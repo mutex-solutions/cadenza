@@ -368,6 +368,9 @@ AND ar.expires_at > ` + now,
 		`SELECT 5, artifact_id, CAST(agent AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
 CAST(created_at AS BIGINT), CAST(id AS TEXT) FROM publish_requests
 WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND status = '` + sharingdomain.RequestOpen + `'`,
+		`SELECT 6, thread_id, ` + empty + `, ` + empty + `, ` + empty + `, ` + empty + `,
+CAST(created_at AS BIGINT), CAST(id AS TEXT) FROM questions
+WHERE owner_id = ` + owner + ` AND thread_id IN (` + in + `) AND status = '` + librarydomain.QuestionOpen + `' AND review`,
 	}
 	return strings.Join(branches, "\nUNION ALL\n") + "\nORDER BY 1, 2, 7, 8"
 }
@@ -418,6 +421,10 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 		if f.WantsPublish == "" {
 			f.WantsPublish = c[0]
 		}
+		return nil
+	},
+	func(_ [4]string, f *library.RowFacts) error { // an open review
+		f.WantsOK = true
 		return nil
 	},
 }

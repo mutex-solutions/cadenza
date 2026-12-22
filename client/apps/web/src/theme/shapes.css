@@ -18,9 +18,6 @@
 :root[data-style]:not([data-style="terminal"]) .chip {
   border-radius: 0.625rem;
 }
-:root[data-style]:not([data-style="terminal"]) .mach .fold::before {
-  content: none;
-}
 :root[data-style]:not([data-style="terminal"]) .lt {
   font-size: 2.125rem;
   letter-spacing: -0.02em;

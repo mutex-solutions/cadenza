@@ -13,6 +13,7 @@ import {
   type LibraryFilter,
   type Source,
 } from "@cadenza/app-state";
+import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
 import { connect, type SourceConn } from "./connections";
 import { useNotificationRenewal } from "./useNotificationRenewal";
@@ -38,36 +39,21 @@ export interface Sources {
   onChange(f: (id: string, kind: string) => void): () => void;
 }
 
-/** useSources keeps the sources in secure storage and one connection per source. */
-export function useSources(store: SourceStore): Sources {
-  const { saved, setSaved, tokens, signedOut } = useSavedSources(store);
+/**
+ * useSources keeps the sources in secure storage and one connection per source. diskOf gives each source's kept
+ * files; it must be the same function on every render.
+ */
+export function useSources(store: SourceStore, diskOf: (id: string) => Disk): Sources {
+  const savedSources = useSavedSources(store);
+  const { saved, setSaved, tokens, signedOut } = savedSources;
   const libraryRef = useRef<SourcesLibraryStore | null>(null);
   const filterRef = useRef<LibraryFilter>(EMPTY_FILTER);
   const changes = useChangeListeners();
-
-  const conns = useMemo(() => {
-    const out: Record<string, SourceConn> = {};
-    for (const s of saved?.sources ?? []) {
-      out[s.id] = connect(s, {
-        token: (id) => tokens.current[id] ?? null,
-        saveToken: async (id, t) => {
-          tokens.current[id] = t;
-          await store.setToken(id, t);
-        },
-        onSignedOut: signedOut,
-        onChange: (id, kind) => {
-          void libraryRef.current?.reload(id);
-          changes.notify(id, kind);
-        },
-      });
-    }
-    return out;
-    // saved.tokens changes when a source signs in or out: rebuild then.
-  }, [saved, store, signedOut, tokens, changes]);
+  const conns = useConnections(store, savedSources, { libraryRef, changes, diskOf });
 
   const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
   const about = useSourceModes(list, conns);
-  const library = useLibraryStore(list, conns, about.modes, libraryRef, filterRef);
+  const library = useLibraryStore(list, conns, about.modes, { libraryRef, filterRef, diskOf });
 
   useFollowChanges(conns, library, filterRef.current);
   useOfflineRetry(library);
@@ -92,6 +78,10 @@ export function useSources(store: SourceStore): Sources {
       const existing = current.find((s) => s.id === sourceId(url));
       const added = existing ? { ok: true as const, list: current, source: existing } : addSource(current, url, Date.now());
       if (!added.ok) throw new Error(added.error);
+      // Whoever signs in starts with nothing kept from a sign-in before.
+      await diskOf(added.source.id)
+        .clear()
+        .catch(() => undefined);
       tokens.current[added.source.id] = token;
       await store.setToken(added.source.id, token);
       await persist(added.list);
@@ -110,14 +100,53 @@ export function useSources(store: SourceStore): Sources {
       await conns[id]?.client.call("logout").catch(() => undefined);
       await store.signOut(id);
       delete tokens.current[id];
+      await forget(conns[id], diskOf(id));
       await persist(removeSource(saved?.sources ?? [], id));
     },
     async signOut(id) {
       await conns[id]?.client.call("logout").catch(() => undefined);
       signedOut(id);
+      await forget(conns[id], diskOf(id));
     },
     onChange: changes.onChange,
   };
+}
+
+/** One connection per saved source, rebuilt when a source is added or removed, signs in or signs out. */
+function useConnections(
+  store: SourceStore,
+  savedSources: ReturnType<typeof useSavedSources>,
+  o: {
+    libraryRef: { current: SourcesLibraryStore | null };
+    changes: ReturnType<typeof useChangeListeners>;
+    diskOf: (id: string) => Disk;
+  },
+): Record<string, SourceConn> {
+  const { saved, tokens, signedOut } = savedSources;
+  const { libraryRef, changes, diskOf } = o;
+  return useMemo(() => {
+    const out: Record<string, SourceConn> = {};
+    for (const s of saved?.sources ?? []) {
+      out[s.id] = connect(s, {
+        token: (id) => tokens.current[id] ?? null,
+        saveToken: async (id, t) => {
+          tokens.current[id] = t;
+          await store.setToken(id, t);
+        },
+        onSignedOut: (id) => {
+          signedOut(id);
+          void forget(out[id], diskOf(id));
+        },
+        onChange: (id, kind) => {
+          void libraryRef.current?.reload(id);
+          changes.notify(id, kind);
+        },
+        disk: diskOf,
+      });
+    }
+    return out;
+    // saved.tokens changes when a source signs in or out: rebuild then.
+  }, [saved, store, signedOut, tokens, changes, diskOf, libraryRef]);
 }
 
 /** The merged library over the signed-in sources, rebuilt when they change; it keeps the person's filter. */
@@ -125,12 +154,13 @@ function useLibraryStore(
   list: Source[] | undefined,
   conns: Record<string, SourceConn>,
   modes: Record<string, string>,
-  libraryRef: { current: SourcesLibraryStore | null },
-  filterRef: { current: LibraryFilter },
+  o: { libraryRef: { current: SourcesLibraryStore | null }; filterRef: { current: LibraryFilter }; diskOf: (id: string) => Disk },
 ): SourcesLibraryStore {
+  const { libraryRef, filterRef, diskOf } = o;
   return useMemo(() => {
     filterRef.current = libraryRef.current?.getState().filter ?? filterRef.current;
     const l = new SourcesLibraryStore({
+      kept: keptLibraries(diskOf),
       connections: (list ?? []).map((s) => ({
         source: s,
         client: conns[s.id]?.signedIn ? (conns[s.id]?.client ?? null) : null,
@@ -140,7 +170,7 @@ function useLibraryStore(
     libraryRef.current = l;
     return l;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; rebuild only for new sources, connections or modes
-  }, [list, conns, modes]);
+  }, [list, conns, modes, diskOf]);
 }
 
 function useChangeListeners() {
@@ -222,7 +252,11 @@ function modeLabel(mode: string): string {
 function useFollowChanges(conns: Record<string, SourceConn>, library: SourcesLibraryStore, filter: LibraryFilter): void {
   useEffect(() => {
     const live = Object.values(conns).filter((c) => c.signedIn);
-    const start = () => live.forEach((c) => void c.sync.start());
+    const start = () =>
+      live.forEach((c) => {
+        void c.sync.start();
+        void c.viewer.refresh();
+      });
     const stop = () => live.forEach((c) => c.sync.stop());
     start();
     void library.setFilter(filter);

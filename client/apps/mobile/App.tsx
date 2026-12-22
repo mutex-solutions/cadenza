@@ -20,11 +20,12 @@ import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
-import { navReducer, sourceForNotification } from "./src/lib/nav";
+import { findNotificationSource, navReducer } from "./src/lib/nav";
 import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
 import { createSourceStore } from "./src/lib/sourceStore";
 import { useAppearance, useLook } from "./src/native/appearance";
 import { useSettingsSync } from "./src/app/useSettingsSync";
+import { sourceDisk } from "./src/native/disk";
 import { installMarker } from "./src/native/installMarker";
 import { secureStore } from "./src/native/secureStore";
 import { TEXT_SIZES } from "@cadenza/tokens";
@@ -66,7 +67,7 @@ function Checked() {
 
 function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look" | "setLook">) {
   const { colors, scheme } = useTheme();
-  const sources = useSources(sourceStore);
+  const sources = useSources(sourceStore, sourceDisk);
   const [later, chooseLater] = useWelcomeChoice();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
@@ -154,34 +155,22 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
           nav({ type: "reset", screen: { name: "settings" } });
           return;
         }
-        const open = (s: (typeof list)[number] | undefined) => {
-          if (!s) return;
-          if (t.shared) void WebBrowser.openBrowserAsync(new URL("/shared", s.url).toString());
-          else if (t.id) nav({ type: "open", source: s.id, id: t.id });
-        };
-        if (t.origin || !t.server) {
-          open(sourceForNotification(list, t, new Map()));
-          return;
-        }
-        // A relay push names its server by the relay id this phone stored with the source's push route;
-        // if that id hasn't been backfilled yet, push-config supplies it without re-minting the handle.
-        void Promise.all(
-          list.map(async (s) => {
+        void findNotificationSource(list, t, {
+          saved: (s) => sourceStore.getDevice(s.id),
+          ask: async (s) => {
             const conn = sources.conns[s.id];
-            const devices = {
+            if (!conn) return undefined;
+            return relayServerOf(conn.client, {
               get: () => sourceStore.getDevice(s.id),
               set: (registration: DeviceRegistration) => sourceStore.setDevice(s.id, registration),
               clear: () => sourceStore.clearDevice(s.id),
-            };
-            const server = conn ? await relayServerOf(conn.client, devices).catch(() => undefined) : undefined;
-            return [s.id, server] as const;
-          }),
-        )
-          .then((pairs) => {
-            const map = new Map(pairs.filter((pair): pair is readonly [string, string] => typeof pair[1] === "string"));
-            open(sourceForNotification(list, t, map));
-          })
-          .catch(() => open(undefined));
+            });
+          },
+        }).then((s) => {
+          if (!s) return;
+          if (t.shared) void WebBrowser.openBrowserAsync(new URL("/shared", s.url).toString());
+          else if (t.id) nav({ type: "open", source: s.id, id: t.id });
+        });
       },
     },
   );

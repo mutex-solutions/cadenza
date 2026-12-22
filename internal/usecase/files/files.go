@@ -181,6 +181,10 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []medi
 		if err := ref.Validate(); err != nil {
 			return UploadResponse{}, err
 		}
+		// Refused before any upload link is signed, so the file's bytes never reach storage.
+		if err := media.RefuseSecretFile(ref.Name); err != nil {
+			return UploadResponse{}, err
+		}
 		if seen[ref.SHA256] {
 			continue
 		}
@@ -414,6 +418,19 @@ func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 
 		return FileURL{}, err
 	}
 	u, err := s.blobs.PresignGet(ctx, rec.SHA256, rec.Type, rec.Name, DownloadTTL)
+	if err != nil {
+		return FileURL{}, kernel.Unavailable("file storage is not reachable")
+	}
+	return u, nil
+}
+
+// RowURL signs a link to a file from its stored reference, with no read of
+// the owner's record: a library page signs one per row.
+func (s *Service) RowURL(ctx context.Context, ref media.FileRef) (FileURL, error) {
+	if !media.ValidSHA256(ref.SHA256) {
+		return FileURL{}, kernel.Invalid("bad sha256")
+	}
+	u, err := s.blobs.PresignGet(ctx, ref.SHA256, ref.Type, ref.Name, DownloadTTL)
 	if err != nil {
 		return FileURL{}, kernel.Unavailable("file storage is not reachable")
 	}

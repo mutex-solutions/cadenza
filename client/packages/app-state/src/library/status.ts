@@ -1,6 +1,7 @@
 // What a library row says it needs, and how a screen reader reads the row.
 import type { AccessRequest, LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, statusLabel, timeAgo } from "../format.ts";
+import { rowKind } from "./rowkind.ts";
 import { agentAtWork } from "./wording.ts";
 
 /** The status part of a row. */
@@ -41,29 +42,10 @@ export function rowStatus(item: LibraryItem, opts: RowStatusOptions): RowStatus 
   return { text: quiet ? "" : statusLabel(item.status), needsYou: false, tone: item.status === "approved" ? "done" : "plain" };
 }
 
-/** The file type an upload's name ends with: "CSV", "PDF". */
-function fileType(title: string): string {
-  const dot = title.lastIndexOf(".");
-  const ext = dot > 0 ? title.slice(dot + 1) : "";
-  return /^[A-Za-z0-9]{1,8}$/.test(ext) ? ext.toUpperCase() : "File";
-}
-
-/** The "what it is" line under a row's title: "CSV", "Canvas · version 3", "2 versions". */
-export function kindText(item: LibraryItem): string {
-  if (item.kind === "upload") return item.posts > 1 ? `${fileType(item.title)} · version ${item.posts}` : fileType(item.title);
-  if (item.kind === "canvas") return item.unpublished || item.posts < 1 ? "Canvas · unpublished" : `Canvas · version ${item.posts}`;
-  return item.posts > 1 ? `${item.posts} versions` : "1 version";
-}
-
-/** The short type label on a row's thumbnail: an upload's file type, "" for posts and canvases (drawn as text). */
-export function thumbLabel(item: LibraryItem): string {
-  return item.kind === "upload" ? fileType(item.title) : "";
-}
-
 /** Reads a row as "title, what it is, status, 2 h ago", without decoration. */
 export function rowAccessibleLabel(item: LibraryItem, status: RowStatus, now: number): string {
   const ago = timeAgo(item.updated_at, now);
   // "now" and dates (older than a week) read as they are.
   const when = ago === "now" || ago.includes("-") ? ago : `${ago} ago`;
-  return [item.title, kindText(item), status.text, when].filter(Boolean).join(", ");
+  return [item.title, rowKind(item), status.text, when].filter(Boolean).join(", ");
 }

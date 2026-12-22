@@ -105,6 +105,23 @@ describe("SettingsSyncSection", () => {
     expect(say).toHaveBeenCalledWith("This browser now uses your synced settings");
   });
 
+  it("asks the first time even when the synced settings match this browser's, and not again after the answer", async () => {
+    const { services, f } = server({ appearance: { textSize: { v: "m", t: 5, by: "phone" } } });
+    renderWith(<SettingsSyncSection say={() => {}} />, services);
+    turnOn();
+    const ask = await screen.findByRole("dialog", { name: "Which settings should this browser use?" });
+    expect(ask.textContent).toContain("already has settings from your other devices");
+    expect(f.of("POST", "/api/v1/settings-sync/appearance")).toHaveLength(0);
+    fireEvent.click(within(ask).getByRole("button", { name: "Use the settings from your other devices" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/settings-sync/appearance")).toHaveLength(1));
+    const sw = screen.getByRole("switch", { name: "Sync this browser's settings" });
+    turnOn();
+    await waitFor(() => expect(sw.getAttribute("aria-checked")).toBe("false"));
+    turnOn();
+    await waitFor(() => expect(f.of("POST", "/api/v1/settings-sync/appearance")).toHaveLength(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("can replace the synced settings with this browser's", async () => {
     const { services, f } = server({ appearance: { textSize: { v: "l", t: 5 } } });
     renderWith(<SettingsSyncSection say={() => {}} />, services);

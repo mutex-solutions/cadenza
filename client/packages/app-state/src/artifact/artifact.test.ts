@@ -194,12 +194,60 @@ describe("uploads", () => {
     expect(() => cadenzaFile([text])).toThrow("Choose a .cadenza file.");
     expect(cadenzaFile([text, valid])).toBe(valid);
   });
-  it("refuses secret files like the CLI does", () => {
-    for (const n of [".env", ".env.local", "id_rsa", "server.pem", "dir/prod.key", "credentials.json"]) expect(looksSecret(n)).toBe(true);
-    for (const n of [".env.example", "notes.md", "photo.png", "keys.txt"]) expect(looksSecret(n)).toBe(false);
+  it("refuses the same secret file names as the server", () => {
+    // The names the server's own test checks (internal/media/secretname_test.go).
+    const secret = [
+      ".env",
+      ".env.production",
+      "deploy/.ENV",
+      "id_ed25519",
+      "server.pem",
+      "signing.KEY",
+      "credentials.json",
+      ".npmrc",
+      ".envrc",
+      "prod.env",
+      "staging.ENV",
+      "id_rsa_work",
+      "id_rsa.old",
+      "server.pem.bak",
+      "key.pem.bak",
+      "tls.key.orig",
+      "kubeconfig",
+      "\u200b.env",
+      ".e\u200dnv",
+      "\uff0eenv",
+      "\uff0e\uff45\uff4e\uff56",
+      ".env.",
+      ".env ",
+      " .env",
+      ".env...",
+      "id_rsa\u200b",
+      "server.pem\u3000",
+      "C:\\keys\\server.pem",
+      "dir/prod.key",
+    ];
+    const plain = [
+      ".env.example",
+      ".env.sample",
+      "env.md",
+      "keys.pdf",
+      "plan.pdf",
+      "screenshot.webp",
+      "credentials.md",
+      "id_rsa.pub",
+      "environment.md",
+      "keynote.pdf",
+      "pemberton.webp",
+      "notes.md",
+      "keys.txt",
+    ];
+    expect(secret.filter((n) => !looksSecret(n))).toEqual([]);
+    expect(plain.filter((n) => looksSecret(n))).toEqual([]);
   });
   it("explains why a file can't go", () => {
     expect(uploadProblem({ name: ".env", size: 10, type: "text/plain" })).toMatch(/secret/);
+    expect(uploadProblem({ name: "prod.env", size: 10, type: "text/plain" })).toBe("Looks like a secret (prod.env). Not uploaded.");
     expect(uploadProblem({ name: "a.pdf", size: 26 << 20, type: "application/pdf" })).toMatch(/Over 25 MB/);
     expect(uploadProblem({ name: "a.mp4", size: 26 << 20, type: "video/mp4" })).toBeNull();
     expect(uploadProblem({ name: "a.txt", size: 0, type: "text/plain" })).toMatch(/empty/);

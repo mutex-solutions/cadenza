@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { useState } from "react";
-import { uploadFiles } from "@cadenza/app-transport";
+import { ApiError, uploadFiles } from "@cadenza/app-transport";
 import { readFiles } from "../../native/files";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { ShellContext } from "../../app/shell";
@@ -136,8 +136,89 @@ describe("UploadSheet", () => {
     await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
     expect(read).toHaveBeenCalledWith([pending.files[2]!]);
-    expect(screen.queryByLabelText("Name")).toBeNull();
-    expect(screen.getByText("Who can read them")).toBeTruthy();
+    expect(screen.getByText("Upload 1 file")).toBeTruthy();
+    expect(screen.getByText("Who can read it")).toBeTruthy();
+  });
+
+  it("names one file too, and uses the typed name", async () => {
+    const { shell, client } = shellWith(ONE);
+    read.mockResolvedValue([]);
+    upload.mockResolvedValue(REFS);
+    publish.mockResolvedValue({ artifact_id: "n1", rule: "owner", hidden: false });
+    const p = props();
+    const pending = { files: [{ uri: "file:///a.pdf", name: "scan0001.pdf", type: "application/pdf", size: 10 }] };
+    await renderInApp(<UploadSheet pending={pending} {...p} />, { shell });
+    expect(screen.getByLabelText("Name").props.value).toBe("scan0001.pdf");
+    expect(screen.queryByText(/become one upload/)).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Lease, signed");
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "n1"));
+    expect(publish).toHaveBeenCalledWith(client("a"), REFS, "Lease, signed", expect.anything(), expect.any(String));
+  });
+
+  it("takes a file off the list; the name follows the files left, and the last one closes the sheet", async () => {
+    const { shell } = shellWith(ONE);
+    const p = props();
+    const pending: PendingUpload = {
+      files: [
+        { uri: "file:///e", name: "prod.env", type: "application/octet-stream", size: 9 },
+        { uri: "file:///n", name: "note.txt", type: "text/plain", size: 5 },
+        { uri: "file:///s", name: "spec.pdf", type: "application/pdf", size: 5 },
+      ],
+    };
+    await renderInApp(<UploadSheet pending={pending} {...p} />, { shell });
+    expect(screen.getByText("Looks like a secret (prod.env). Not uploaded.")).toBeTruthy();
+    expect(screen.queryByLabelText("prod.env uploaded")).toBeNull();
+    expect(screen.getByLabelText("Name").props.value).toBe("note.txt and 1 more");
+    await fireEvent.press(screen.getByRole("button", { name: "Remove prod.env" }));
+    expect(screen.queryByText("prod.env")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Remove note.txt" }));
+    expect(screen.getByLabelText("Name").props.value).toBe("spec.pdf");
+    await fireEvent.press(screen.getByRole("button", { name: "Remove spec.pdf" }));
+    expect(p.onClose).toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("marks a file the source refuses, never as uploaded, and still uploads the rest", async () => {
+    const { shell, client } = shellWith(ONE);
+    read.mockImplementation(async (files) => files.map((f) => ({ data: new Blob(["x"]), name: f.name, type: f.type })));
+    upload.mockImplementation(async (_c, items) => {
+      if (items[0]?.name === "deploy.cfg") {
+        throw new ApiError("invalid", "deploy.cfg looks like a secrets file; Cadenza does not store it", 400, "leave it out");
+      }
+      return REFS;
+    });
+    publish.mockResolvedValue({ artifact_id: "n2", rule: "owner", hidden: false });
+    const p = props();
+    const pending: PendingUpload = {
+      files: [
+        { uri: "file:///d", name: "deploy.cfg", type: "application/octet-stream", size: 9 },
+        { uri: "file:///n", name: "note.txt", type: "text/plain", size: 5 },
+      ],
+    };
+    await renderInApp(<UploadSheet pending={pending} {...p} />, { shell });
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "n2"));
+    expect(publish).toHaveBeenCalledWith(client("a"), REFS, "note.txt", expect.anything(), expect.any(String));
+    expect(shell.toast).toHaveBeenCalledWith("File added. Not uploaded: deploy.cfg");
+    expect(screen.getByText("deploy.cfg looks like a secrets file; Cadenza does not store it. Not uploaded.")).toBeTruthy();
+    expect(screen.queryByLabelText("deploy.cfg uploaded")).toBeNull();
+    expect(screen.getByLabelText("note.txt uploaded")).toBeTruthy();
+    expect(screen.getByTestId("upload-done").props.accessibilityState).toMatchObject({ disabled: false, busy: false });
+  });
+
+  it("adds nothing when the source refuses the only file, and Done is not left busy", async () => {
+    const { shell } = shellWith(ONE);
+    read.mockResolvedValue([]);
+    upload.mockRejectedValue(new ApiError("invalid", "deploy.cfg looks like a secrets file; Cadenza does not store it", 400));
+    const p = props();
+    const pending = { files: [{ uri: "file:///d", name: "deploy.cfg", type: "application/octet-stream", size: 9 }] };
+    await renderInApp(<UploadSheet pending={pending} {...p} />, { shell });
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    expect(await screen.findByText("Nothing here can be uploaded.")).toBeTruthy();
+    expect(screen.getByTestId("upload-done")).toHaveTextContent("Close");
+    expect(publish).not.toHaveBeenCalled();
+    expect(shell.toast).not.toHaveBeenCalled();
   });
 
   it("titles a camera photo by its time, not its file name (QA F9)", async () => {

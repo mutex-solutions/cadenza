@@ -9,7 +9,8 @@ describe("Button", () => {
     const onPress = jest.fn();
     await render(<Button title="Save" kind="primary" onPress={onPress} />);
     const btn = screen.getByRole("button", { name: "Save" });
-    expect(btn.props.accessibilityState).toEqual({ disabled: false });
+    // busy is spelled out, so Android stops reading "busy" once a busy button is idle again.
+    expect(btn.props.accessibilityState).toMatchObject({ disabled: false, busy: false });
     await fireEvent.press(btn);
     expect(onPress).toHaveBeenCalledTimes(1);
     expect(screenReaderProblems()).toEqual([]);

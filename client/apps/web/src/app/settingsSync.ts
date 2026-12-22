@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from "react";
 import type { Client } from "@cadenza/app-transport";
 import {
-  differsFrom,
+  asksWhose,
   fetchSynced,
   joinStamps,
   notificationValues,
@@ -138,13 +138,15 @@ async function notifications(home: Client, via: Client) {
 }
 
 /**
- * turnOn turns sync on through via. When that source already holds settings that differ from this browser's it
- * answers true, and nothing syncs until join gets the answer; otherwise it joins at once.
+ * turnOn turns sync on through via. When that source already holds settings (the first time through it), or ones
+ * that differ from this browser's (later), it answers true and nothing syncs until join gets the answer; otherwise
+ * it joins at once.
  */
 export async function turnOn(home: Client, via: Client): Promise<boolean> {
+  const first = !choice.joined;
   setSyncChoice({ ...choice, on: true, joined: false });
   for (const [category, local] of await localValues(home)) {
-    if (differsFrom(local, await fetchSynced(via, category))) return true;
+    if (asksWhose(first, local, await fetchSynced(via, category))) return true;
   }
   await join(home, via, "theirs");
   return false;

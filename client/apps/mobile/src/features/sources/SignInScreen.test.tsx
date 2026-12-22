@@ -243,7 +243,7 @@ describe("SignInScreen: Connect your server", () => {
     // It's a 6-digit code, not a link, and the idle button doesn't read busy.
     expect(screen.getByText(/emails you a 6-digit code/)).toBeTruthy();
     expect(screen.queryByText(/email link/)).toBeNull();
-    expect(screen.getByTestId("signin-browser").props.accessibilityState).toEqual({ disabled: false });
+    expect(screen.getByTestId("signin-browser").props.accessibilityState).toEqual({ disabled: false, busy: false });
   });
 });
 

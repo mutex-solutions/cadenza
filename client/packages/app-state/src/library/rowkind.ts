@@ -37,19 +37,21 @@ export function templateLabel(id: string): string {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : "";
 }
 
+/** Files as a row names them: "PDF · 12 pages · 2.4 MB", "3 files · 8 MB". */
+function filesText(f: NonNullable<RowItem["files"]>): string {
+  if (f.count > 1) return `${f.count} files · ${fileSize(f.size)}`;
+  return [f.ext.toUpperCase(), f.meta, fileSize(f.size)].filter(Boolean).join(" · ");
+}
+
 /** The line under the title: "Before & after · version 2", "PDF · 12 pages · 2.4 MB", "Canvas · version 3". */
 export function rowKind(it: RowItem): string {
-  if (it.kind === "upload") {
-    const f = it.files;
-    if (!f) return "File";
-    if (f.count > 1) return `${f.count} files · ${fileSize(f.size)}`;
-    return [f.ext.toUpperCase(), f.meta, fileSize(f.size)].filter(Boolean).join(" · ");
-  }
+  if (it.kind === "upload") return it.files ? filesText(it.files) : "File";
   if (it.kind === "canvas") {
     if (it.canvas_version === undefined) return "Canvas";
     return `Canvas · ${it.canvas_version > 0 ? `version ${it.canvas_version}` : "unpublished"}`;
   }
-  const parts = [it.template ? templateLabel(it.template) : ""];
+  // Files an agent posted as they are ("cadenza post shot.png") are named like an upload.
+  const parts = [it.template ? templateLabel(it.template) : it.files ? filesText(it.files) : ""];
   if (it.posts > 1) parts.push(`version ${it.posts}`);
   if (it.status === "changes_requested") parts.push("changes requested");
   return parts.filter(Boolean).join(" · ");
@@ -64,10 +66,9 @@ const BAR_TEMPLATES = new Set(["data-report", "perf-compare", "experiment"]);
 /** The thumbnail on the right of a row. */
 export function rowThumb(it: RowItem): RowThumb {
   if (it.thumb_url) return { kind: "image", url: it.thumb_url };
-  if (it.kind === "upload") {
-    const f = it.files;
+  const f = it.files;
+  if (it.kind === "upload" || (f && !it.template))
     return { kind: "ext", label: f ? (f.count > 1 ? String(f.count) : f.ext.toUpperCase()) : "FILE" };
-  }
   if (it.kind === "canvas") return { kind: "canvas" };
   return it.template && BAR_TEMPLATES.has(it.template) ? { kind: "bars" } : { kind: "text" };
 }
@@ -89,9 +90,9 @@ export function accessLabel(it: RowItem): string {
 /** What waits for you on this row, or null: reviews before questions, then requests. */
 export function rowNeed(it: RowItem, agentInHeading: boolean): { text: string; icon: "needs" | "key" | "globe" | "users" } | null {
   const who = agentLabel(it.agent);
-  // A finished thread ("ready", from `cadenza done`) wants your OK only while the server says it needs you;
-  // once you've answered, it's just finished.
-  if (it.status === "ready" && (it.needs_you || it.open_questions > 0))
+  // A review waits for your verdict. A finished thread ("ready", from `cadenza done`) wants your OK only while the
+  // server says it needs you; once you've answered, it's just finished.
+  if (it.wants_ok || (it.status === "ready" && (it.needs_you || it.open_questions > 0)))
     return { text: agentInHeading ? "Wants your OK" : `${who} wants your OK`, icon: "needs" };
   if (it.open_questions > 0) return { text: agentInHeading ? "Asks a question" : `${who} asks a question`, icon: "needs" };
   if (it.wants_read) return { text: `${agentLabel(it.wants_read)} wants to read`, icon: "key" };

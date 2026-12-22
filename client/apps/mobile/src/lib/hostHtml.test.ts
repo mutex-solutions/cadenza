@@ -29,6 +29,20 @@ describe("buildHostHtml", () => {
     expect(html).toContain('<meta name="referrer" content="no-referrer">');
   });
 
+  it("runs the viewer the phone kept instead of asking the server, so an artifact reads with no connection", () => {
+    const js = 'var CadenzaViewer={close:"</script><b>",amp:"a&b"};';
+    const kept = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "dark", key: "k", viewerJs: js });
+    expect(kept).not.toContain('src="/viewer/viewer.js"');
+    expect(kept).not.toContain("</script><b>");
+    const text = /s\.text=(".*?");document\.head/.exec(kept)?.[1];
+    expect(JSON.parse(text ?? "null")).toBe(js);
+    expect(kept.indexOf("s.text=")).toBeLessThan(kept.indexOf("window.__cz ="));
+  });
+
+  it("lets the viewer read a kept page or text file, which comes as a data: link", () => {
+    expect(hostCsp()).toContain("connect-src 'self' https: data:");
+  });
+
   it("fetches a canvas's own images (cadenza-file:<sha256>) through the bridge, like attachments", () => {
     expect(html).toContain(`img[data-file]`);
     expect(html).toContain(`child.removeAttribute("src")`);

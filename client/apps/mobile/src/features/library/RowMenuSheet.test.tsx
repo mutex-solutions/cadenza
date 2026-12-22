@@ -80,4 +80,19 @@ describe("RowMenuSheet", () => {
     expect(screen.queryByTestId("row-rename")).toBeNull();
     expect(screen.getByTestId("row-delete")).toBeTruthy();
   });
+  it("unpublishes your own artifact and publishes an unpublished one again; an agent's has neither", async () => {
+    const a = { ...actions(), publish: jest.fn() };
+    const mine = libItem("u1", { kind: "upload", title: "Plan" });
+    const first = await render(<RowMenuSheet item={mine} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Unpublish, Agents see nothing until you publish again" }));
+    expect(a.publish).toHaveBeenCalledWith(mine, false);
+    await first.unmount();
+    const taken = libItem("u2", { kind: "canvas", title: "Rules", unpublished: true });
+    const second = await render(<RowMenuSheet item={taken} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Publish again, Agents you allowed can read it again" }));
+    expect(a.publish).toHaveBeenCalledWith(taken, true);
+    await second.unmount();
+    await render(<RowMenuSheet item={libItem("a1")} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
+    expect(screen.queryByTestId("row-unpublish")).toBeNull();
+  });
 });

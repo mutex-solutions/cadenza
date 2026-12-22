@@ -30,11 +30,31 @@ export interface SourcesLibraryState {
   filter: LibraryFilter;
 }
 
+/** A source's library as it last loaded, kept on the device so it shows when the source can't be reached. */
+export interface KeptLibrary {
+  items: LibraryItem[];
+  counts?: LibraryCounts;
+  machines: Machine[];
+  /** When it loaded. */
+  at: number;
+}
+
+/** Where each source's last library is kept between runs of the app. */
+export interface KeptLibraries {
+  load(sourceId: string): Promise<KeptLibrary | undefined>;
+  save(sourceId: string, lib: KeptLibrary): Promise<void>;
+}
+
 export interface SourcesLibraryStoreOptions {
   connections: SourceConnection[];
   now?: () => number;
   pageSize?: number;
+  /** Keeps each source's unfiltered library for a start without the server; without it nothing is kept. */
+  kept?: KeptLibraries;
 }
+
+/** The query of the library with no filter: the one view that is kept. */
+const PLAIN = JSON.stringify(toLibraryQuery(EMPTY_FILTER, ""));
 
 interface Loaded {
   items: LibraryItem[];
@@ -64,6 +84,7 @@ export class SourcesLibraryStore {
   private readonly conns: SourceConnection[];
   private readonly now: () => number;
   private readonly pageSize: number;
+  private readonly kept: KeptLibraries | undefined;
   private readonly loaded = new Map<string, Loaded>();
   private readonly listeners = new Set<() => void>();
   private readonly reloadSeq = new Map<string, number>();
@@ -75,6 +96,7 @@ export class SourcesLibraryStore {
     this.conns = opts.connections;
     this.now = opts.now ?? Date.now;
     this.pageSize = opts.pageSize ?? DEFAULT_PAGE;
+    this.kept = opts.kept;
   }
 
   subscribe = (fn: () => void): (() => void) => {
@@ -174,6 +196,7 @@ export class SourcesLibraryStore {
       return this.publish();
     }
     if (!query) return this.publish();
+    if (this.kept && !had && queryKey === PLAIN) await this.showKept(this.kept, id, gen);
     const seq = (this.reloadSeq.get(id) ?? 0) + 1;
     this.reloadSeq.set(id, seq);
     const beforeMore = this.moreVersion.get(id) ?? 0;
@@ -201,6 +224,7 @@ export class SourcesLibraryStore {
       if (current?.query === queryKey && (this.moreVersion.get(id) ?? 0) !== beforeMore && current.items.length > items.length) {
         return; // a page arrived while this reload was in flight; don't shrink the list
       }
+      const at = this.now();
       this.loaded.set(id, {
         items,
         counts: first.counts,
@@ -208,13 +232,24 @@ export class SourcesLibraryStore {
         machines: machines.machines,
         signedIn: true,
         reachable: true,
-        lastOk: this.now(),
+        lastOk: at,
         query: queryKey,
       });
+      if (queryKey === PLAIN)
+        void this.kept?.save(id, { items, counts: first.counts, machines: machines.machines, at }).catch(() => undefined);
       this.publish();
     } catch (err) {
       if (gen === this.gen && seq === this.reloadSeq.get(id)) this.failed(id, this.loaded.get(id) ?? had, err);
     }
+  }
+
+  /** Shows what was kept from the last run until the server answers; it stays, marked as saved, when the server can't be reached. */
+  private async showKept(from: KeptLibraries, id: string, gen: number): Promise<void> {
+    const kept = await from.load(id).catch(() => undefined);
+    if (!kept || gen !== this.gen || this.loaded.has(id)) return;
+    const { at, ...rows } = kept;
+    this.loaded.set(id, { ...rows, signedIn: true, reachable: true, lastOk: at, query: PLAIN });
+    this.publish();
   }
 
   private failed(id: string, had: Loaded | undefined, err: unknown): void {

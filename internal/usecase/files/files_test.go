@@ -525,6 +525,35 @@ func TestPrepareUploadErrors(t *testing.T) {
 	}
 }
 
+// A secrets file is refused by its name before an upload link is signed, for
+// the owner and for an agent, even when the same bytes are already stored.
+func TestPrepareUploadRefusesSecretNames(t *testing.T) {
+	s, repo, blobs := newSvc()
+	ctx := context.Background()
+	uploadAs(t, s, blobs, "o_1", ref(shaB, 5))
+	for _, name := range []string{".env", "prod.env", "server.pem", "id_rsa", ".ENV"} {
+		plain, secret, stored := ref(shaA, 3), ref(strings.Repeat("c", 64), 4), ref(shaB, 5)
+		secret.Name, stored.Name = name, name
+		for _, refs := range [][]media.FileRef{{plain, secret}, {stored}} {
+			_, err := s.PrepareUpload(ctx, "o_1", refs)
+			if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), "looks like a secrets file") {
+				t.Fatalf("%q: owner upload not refused: %v", name, err)
+			}
+			if _, err := s.PrepareAgentUpload(ctx, "o_1", "s_1", refs); !kernel.Is(err, kernel.KindInvalid) {
+				t.Fatalf("%q: agent upload not refused: %v", name, err)
+			}
+		}
+	}
+	if len(repo.grants) != 1 {
+		t.Fatalf("a refused batch must sign no upload: %d grants", len(repo.grants))
+	}
+	plain := ref(shaA, 3)
+	plain.Name = ".env.example"
+	if _, err := s.PrepareUpload(ctx, "o_1", []media.FileRef{plain}); err != nil {
+		t.Fatalf("an example file is not a secret: %v", err)
+	}
+}
+
 func TestConfirm(t *testing.T) {
 	s, _, blobs := newSvc()
 	ctx := context.Background()
@@ -595,4 +624,20 @@ func (m *memRepo) FileHolders(_ context.Context, sha string) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+func TestRowURL(t *testing.T) {
+	s, _, blobs := newSvc()
+	ctx := context.Background()
+	if _, err := s.RowURL(ctx, media.FileRef{SHA256: "nope"}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatal("bad sha accepted")
+	}
+	u, err := s.RowURL(ctx, ref(shaA, 10))
+	if err != nil || !strings.Contains(u.URL, "type=image/webp") || !strings.Contains(u.URL, "name=a.webp") {
+		t.Fatalf("RowURL = %v, %v", u, err)
+	}
+	blobs.fail = true
+	if _, err := s.RowURL(ctx, ref(shaA, 10)); !kernel.Is(err, kernel.KindUnavailable) {
+		t.Fatal("storage down should be unavailable")
+	}
 }

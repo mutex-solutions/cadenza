@@ -43,7 +43,7 @@ describe("ServerStore", () => {
     expect(store.list().map((s) => s.serverId)).toEqual(["late"]);
   });
 
-  it("expires servers not seen for 15 seconds", () => {
+  it("expires servers not seen for 30 seconds", () => {
     const store = new ServerStore();
     store.record(server("home"), 0);
     store.record(server("work"), 5_000);

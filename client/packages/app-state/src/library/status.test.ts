@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AccessRequest } from "@cadenza/app-transport/api";
 import { libItem } from "../test/library.ts";
-import { kindText, rowAccessibleLabel, rowStatus, thumbLabel, type RowStatus } from "./status.ts";
+import { rowAccessibleLabel, rowStatus, type RowStatus } from "./status.ts";
 
 const req = (artifact: string, status = "open"): AccessRequest => ({
   id: "r1",
@@ -42,33 +42,22 @@ describe("rowStatus", () => {
   });
 });
 
-describe("kindText and rowAccessibleLabel", () => {
+describe("rowAccessibleLabel", () => {
   const plain: RowStatus = { text: "Working", needsYou: false, tone: "plain" };
   it.each<[number, string]>([
-    [1, "1 version"],
-    [3, "3 versions"],
-  ])("%d posts → %s", (posts, want) => {
-    expect(kindText(libItem("a", { posts }))).toBe(want);
-  });
-  it.each<[string, Parameters<typeof libItem>[1], string, string]>([
-    ["an upload says its file type, never versions", { kind: "upload", title: "refunds-q4.csv", posts: 1 }, "CSV", "CSV"],
-    ["a replaced upload says its version", { kind: "upload", title: "brand-guide.pdf", posts: 2 }, "PDF · version 2", "PDF"],
-    ["an upload with no extension", { kind: "upload", title: "notes", posts: 1 }, "File", "File"],
-    ["a canvas says its version", { kind: "canvas", title: "Checkout copy rules", posts: 3 }, "Canvas · version 3", ""],
-    ["a canvas taken back", { kind: "canvas", title: "Rules", posts: 3, unpublished: true }, "Canvas · unpublished", ""],
-    ["a post", { kind: "post", posts: 2 }, "2 versions", ""],
-  ])("%s", (_name, over, kind, thumb) => {
-    expect(kindText(libItem("a", over))).toBe(kind);
-    expect(thumbLabel(libItem("a", over))).toBe(thumb);
-  });
-  it.each<[number, string]>([
-    [1_000, "Artifact a, 1 version, Working, now"],
-    [1_000 + 2 * 3600_000, "Artifact a, 1 version, Working, 2 h ago"],
-    [1_000 + 30 * 86400_000, "Artifact a, 1 version, Working, 1970-01-01"],
+    [1_000, "Artifact a, Plan, Working, now"],
+    [1_000 + 2 * 3600_000, "Artifact a, Plan, Working, 2 h ago"],
+    [1_000 + 30 * 86400_000, "Artifact a, Plan, Working, 1970-01-01"],
   ])("at %d → %s", (now, want) => {
-    expect(rowAccessibleLabel(libItem("a"), plain, now)).toBe(want);
+    expect(rowAccessibleLabel(libItem("a", { template: "plan" }), plain, now)).toBe(want);
   });
-  it("leaves out an empty status", () => {
-    expect(rowAccessibleLabel(libItem("a"), { text: "", needsYou: false, tone: "plain" }, 1_000)).toBe("Artifact a, 1 version, now");
+  it("leaves out an empty status, and a kind the row doesn't know", () => {
+    expect(rowAccessibleLabel(libItem("a"), { text: "", needsYou: false, tone: "plain" }, 1_000)).toBe("Artifact a, now");
+  });
+  it("reads a file by its type", () => {
+    const files = { count: 1, ext: "png", type: "image/png", size: 2048 };
+    expect(rowAccessibleLabel(libItem("a", { files }), { text: "", needsYou: false, tone: "plain" }, 1_000)).toBe(
+      "Artifact a, PNG · 2.0 KB, now",
+    );
   });
 });

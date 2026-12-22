@@ -87,7 +87,7 @@ describe("discover", () => {
     handle.stop();
   });
 
-  it("drops servers not seen for 15 seconds, keeping ones that refreshed", () => {
+  it("drops servers not seen for 30 seconds, keeping ones that refreshed", () => {
     const fake = fakeNative();
     const updates: DiscoveredServer[][] = [];
     let now = 0;

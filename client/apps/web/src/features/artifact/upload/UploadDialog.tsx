@@ -8,6 +8,8 @@ import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Radio } from "../ui/Radio.tsx";
+// The file list is styled here; the dialog also opens from the library, before any artifact page loaded it.
+import "../artifact.css";
 
 type Who = "owner" | "machine" | "agents";
 
@@ -89,11 +91,11 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
           </li>
         ))}
       </ul>
-      {ok.length > 1 && (
+      {ok.length > 0 && (
         <label className="cz-lbl">
           Name
           <input className="cz-field" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <small className="cz-hint">These files become one upload, so they stay together.</small>
+          {ok.length > 1 && <small className="cz-hint">These files become one upload, so they stay together.</small>}
         </label>
       )}
       {ok.length > 0 ? (

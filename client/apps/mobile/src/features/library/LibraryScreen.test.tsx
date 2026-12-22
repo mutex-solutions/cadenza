@@ -54,7 +54,7 @@ describe("LibraryScreen", () => {
     expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "Yours, canvases and uploads you added" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "vm0, online · 1 session" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Checkout, 1 version, Asks a question/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Checkout, Asks a question/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Needs you, 1" })).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
   });
@@ -160,6 +160,23 @@ describe("LibraryScreen", () => {
     expect(library.star).toHaveBeenCalledWith("home", "a1", true);
     expect(screen.queryByTestId("row-menu")).toBeNull();
   });
+  it("Unpublish in the row's menu takes your artifact back, reloads its source and offers Undo", async () => {
+    const library = fakeLibrary({ libs: [sourceLib("home", [...items, yourItem("u1", { kind: "upload", title: "Notes" })], { counts })] });
+    const client = fakeClient({ "artifact-unpublish": () => ({}), "artifact-publish": () => ({}) });
+    const { Wrapper, toast } = shellWith(library, undefined, { home: { client } });
+    const props = { onOpen: jest.fn(), onOpenLink: jest.fn(), onSignIn: jest.fn(), menu: { copyLink: jest.fn(), access: jest.fn() } };
+    await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
+    await fireEvent(screen.getByTestId("row-a1"), "longPress");
+    expect(screen.queryByTestId("row-unpublish")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    await fireEvent(screen.getByTestId("row-u1"), "longPress");
+    await fireEvent.press(screen.getByTestId("row-unpublish"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Unpublished", expect.any(Function)));
+    expect(client.call).toHaveBeenCalledWith("artifact-unpublish", { params: { id: "u1" } });
+    expect(library.reload).toHaveBeenCalledWith("home");
+    (toast.mock.calls[0]![1] as () => void)();
+    await waitFor(() => expect(client.call).toHaveBeenCalledWith("artifact-publish", { params: { id: "u1" } }));
+  });
   it("opens a shared row on its copy link and hides Star and sharing actions", async () => {
     const shared = libItem("c_s1", {
       title: "Onboarding flow",
@@ -209,8 +226,8 @@ describe("LibraryScreen share requests", () => {
   const from = { id: "o_alex", handle: "alex", name: "Alex Le", server: "c.test" };
   const request = { id: "c1", from, state: "request", kind: "post", created_at: 0, updated_at: 0 };
 
-  async function withRequests(answers: Record<string, unknown>) {
-    const library = fakeLibrary({ libs: [sourceLib("home", items, { counts })] });
+  async function withRequests(answers: Record<string, unknown>, reachable = true) {
+    const library = fakeLibrary({ libs: [{ ...sourceLib("home", items, { counts }), reachable }] });
     const fake = fakeClient(answers);
     const { Wrapper, toast, change } = shellWith(library, undefined, { home: { signedIn: true, client: fake.client } });
     const props = { onOpen: jest.fn(), onOpenLink: jest.fn(), onSignIn: jest.fn(), menu: { copyLink: jest.fn(), access: jest.fn() } };
@@ -272,5 +289,11 @@ describe("LibraryScreen share requests", () => {
   it("says when the requests didn't load", async () => {
     await withRequests({ shared: new Error("can't reach home") });
     expect(await screen.findByText("Can't reach home.")).toBeTruthy();
+  });
+
+  it("says a source is unreachable once, not again for its requests", async () => {
+    await withRequests({ shared: new Error("can't reach home") }, false);
+    expect(await screen.findByTestId("offline-line")).toBeTruthy();
+    expect(screen.queryByText("Can't reach home.")).toBeNull();
   });
 });

@@ -1,15 +1,18 @@
-import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { uploadFiles } from "@cadenza/app-transport";
 import { pickFiles, readFiles } from "../../native/files";
-import { shareFileFromUrl } from "../../native/shareFile";
+import { downloadToShare, shareFile } from "../../native/shareFile";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { cadenzaFileName, ExportSheet } from "./ExportSheet";
 import { OpenFileSheet } from "./OpenFileSheet";
 import { SaveCopySheet } from "./SaveCopySheet";
 
 jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
-jest.mock("../../native/shareFile", () => ({ shareFileFromUrl: jest.fn(async () => undefined) }));
+jest.mock("../../native/shareFile", () => ({
+  downloadToShare: jest.fn(async () => "file:///cache/plan.cadenza"),
+  shareFile: jest.fn(async () => undefined),
+}));
 jest.mock("@cadenza/app-transport", () => ({
   ...jest.requireActual<typeof import("@cadenza/app-transport")>("@cadenza/app-transport"),
   uploadFiles: jest.fn(),
@@ -17,6 +20,10 @@ jest.mock("@cadenza/app-transport", () => ({
 
 const REF = { sha256: "ab", name: "plan.cadenza", type: "application/octet-stream", size: 10 };
 const SENDER = { name: "Mai Tran", fingerprint: "MT-12", new: true };
+
+beforeEach(() => {
+  jest.clearAllMocks();
+});
 
 afterEach(() => {
   jest.restoreAllMocks();
@@ -30,21 +37,39 @@ describe("cadenzaFileName", () => {
 });
 
 describe("ExportSheet", () => {
+  const exported = () => fakeClient({ "artifact-export": () => ({ file: REF, url: "https://cz.test/dl/x", sender_name: "Me", note: "" }) });
+
   it("exports the latest version and hands the file itself to the share sheet, not a link", async () => {
-    const client = fakeClient({ "artifact-export": () => ({ file: REF, url: "https://cz.test/dl/x", sender_name: "Me", note: "" }) });
+    const client = exported();
     await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: fakeShell() });
     expect(screen.getByText("plan.cadenza")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("export-save"));
-    await waitFor(() => expect(shareFileFromUrl).toHaveBeenCalledWith("https://cz.test/dl/x", "plan.cadenza"));
+    await waitFor(() => expect(shareFile).toHaveBeenCalledWith("file:///cache/plan.cadenza", "plan.cadenza"));
+    expect(downloadToShare).toHaveBeenCalledWith("https://cz.test/dl/x", "plan.cadenza");
     expect(client.call).toHaveBeenCalledWith("artifact-export", { params: { id: "t1" }, body: {} });
   });
 
-  it("says why when the file can't be shared", async () => {
-    jest.mocked(shareFileFromUrl).mockRejectedValueOnce(new Error("Download failed"));
-    const client = fakeClient({ "artifact-export": () => ({ file: REF, url: "https://cz.test/dl/x", sender_name: "Me", note: "" }) });
-    await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: fakeShell() });
+  it("is not busy while the share sheet is up, however long it stays", async () => {
+    jest.mocked(shareFile).mockReturnValueOnce(new Promise<void>(() => undefined));
+    await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
+    await fireEvent.press(screen.getByTestId("export-save"));
+    await waitFor(() => expect(shareFile).toHaveBeenCalled());
+    expect(screen.getByTestId("export-save").props.accessibilityState).toMatchObject({ busy: false, disabled: false });
+  });
+
+  it("says why when the file can't be downloaded", async () => {
+    jest.mocked(downloadToShare).mockRejectedValueOnce(new Error("Download failed"));
+    await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
     await fireEvent.press(screen.getByTestId("export-save"));
     expect(await screen.findByText("Download failed.")).toBeTruthy();
+    expect(shareFile).not.toHaveBeenCalled();
+  });
+
+  it("says why when the file can't be shared", async () => {
+    jest.mocked(shareFile).mockRejectedValueOnce(new Error("Sharing is not available"));
+    await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
+    await fireEvent.press(screen.getByTestId("export-save"));
+    expect(await screen.findByText("Sharing is not available.")).toBeTruthy();
   });
 });
 
@@ -97,33 +122,42 @@ describe("OpenFileSheet", () => {
 });
 
 describe("SaveCopySheet", () => {
-  it("exports here, uploads and opens it on the chosen source", async () => {
-    const client = fakeClient({
-      "artifact-export": () => ({ file: REF, url: "https://cz.test/dl/x", sender_name: "Me", note: "" }),
+  const two = (home: unknown, other: unknown) => ({
+    list: [
+      { id: "home", name: "Home", url: "http://cz.test", addedAt: 0 },
+      { id: "other", name: "Studio", url: "http://studio.test", addedAt: 1 },
+    ],
+    conns: { home, other },
+  });
+
+  it("exports here, uploads and opens it on the other source", async () => {
+    const client = fakeClient({ "artifact-export": () => ({ file: REF, url: "https://cz.test/dl/x", sender_name: "Me", note: "" }) });
+    const dest = fakeClient({
       "artifact-file-open": () => ({ status: "opened", title: "Plan", version: 1, files: 0, sender: SENDER, artifact_id: "c1" }),
     });
     const fetchMock = jest.fn(async (_url: string) => ({ ok: true, blob: async () => new Blob(["x"]) }));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     jest.mocked(uploadFiles).mockResolvedValue([REF]);
-    const conns = { home: { client, signedIn: true, source: { id: "home", name: "Home" } } };
-    const shell = fakeShell({ sources: { list: [{ id: "home", name: "Home", url: "http://cz.test", addedAt: 0 }], conns } as never });
+    const sources = two({ client, signedIn: true, source: { id: "home", name: "Home" } }, { client: dest, signedIn: true });
+    const shell = fakeShell({ sources: sources as never });
     await renderInApp(<SaveCopySheet from={{ source: "home", id: "t1", title: "Plan" }} onClose={jest.fn()} />, { client, shell });
     await fireEvent.press(screen.getByTestId("save-copy"));
-    await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "home", id: "c1" }));
+    await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "other", id: "c1" }));
     expect(fetchMock).toHaveBeenCalledWith("https://cz.test/dl/x");
-    expect(client.call).toHaveBeenCalledWith("artifact-file-open", { body: { file: REF, accept: true } });
+    expect(uploadFiles).toHaveBeenCalledWith(dest, [expect.objectContaining({ name: "plan.cadenza" })]);
+    expect(dest.call).toHaveBeenCalledWith("artifact-file-open", { body: { file: REF, accept: true } });
   });
 
-  it("tells two servers on one computer apart by their address", async () => {
-    const one = { client: fakeClient({}), signedIn: true, source: { id: "192.168.1.5:8080", name: "Cadenza" } };
-    const two = { client: fakeClient({}), signedIn: true, source: { id: "192.168.1.5:9090", name: "Cadenza" } };
-    const list = [
-      { id: "192.168.1.5:8080", name: "Cadenza", url: "http://192.168.1.5:8080", addedAt: 0 },
-      { id: "192.168.1.5:9090", name: "Cadenza", url: "http://192.168.1.5:9090", addedAt: 1 },
-    ];
-    const shell = fakeShell({ sources: { list, conns: { [one.source.id]: one, [two.source.id]: two } } as never });
-    await renderInApp(<SaveCopySheet from={{ source: one.source.id, id: "t1", title: "Plan" }} onClose={jest.fn()} />, { shell });
-    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:8080" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:9090" })).toBeTruthy();
+  it("offers only the other signed-in sources, told apart by their address", async () => {
+    const conn = (id: string, signedIn = true) => ({ client: fakeClient({}), signedIn, source: { id, name: "Cadenza" } });
+    const ids = ["192.168.1.5:8080", "192.168.1.5:9090", "192.168.1.5:7070", "192.168.1.5:6060"];
+    const list = ids.map((id, i) => ({ id, name: "Cadenza", url: `http://${id}`, addedAt: i }));
+    const conns = { [ids[0]!]: conn(ids[0]!), [ids[1]!]: conn(ids[1]!), [ids[2]!]: conn(ids[2]!), [ids[3]!]: conn(ids[3]!, false) };
+    const shell = fakeShell({ sources: { list, conns } as never });
+    await renderInApp(<SaveCopySheet from={{ source: ids[0]!, id: "t1", title: "Plan" }} onClose={jest.fn()} />, { shell });
+    expect(screen.queryByRole("radio", { name: "Cadenza, 192.168.1.5:8080" })).toBeNull();
+    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:9090" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:7070" })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: "Cadenza, 192.168.1.5:6060" })).toBeNull();
   });
 });

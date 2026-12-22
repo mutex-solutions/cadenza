@@ -78,6 +78,7 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
  * Picks the source a notification opens: by its origin when it names one,
  * else by the relay server id recorded on a source's push route, else the
  * first source (a v0.1 push carried no server).
+ * @internal Exported for its tests.
  */
 export function sourceForNotification<T extends { id: string; url: string }>(
   sources: readonly T[],
@@ -91,4 +92,51 @@ export function sourceForNotification<T extends { id: string; url: string }>(
   }
   if (target.server) return sources.find((s) => relayServers.get(s.id) === target.server);
   return sources[0];
+}
+
+/** What finding a relay push's source needs: the relay id this phone saved with a source, and asking the source for it. */
+export interface RelayIds<T> {
+  /** The source's saved push registration, or null when this phone gets no notifications from it. */
+  saved: (source: T) => Promise<{ relayServer?: string } | null>;
+  ask: (source: T) => Promise<string | undefined>;
+}
+
+/**
+ * Finds the source a tapped notification belongs to. A relay push names its server by relay id only: the ids
+ * this phone saved are tried first, so a source that can't be reached never holds the tap up. Sources with none
+ * saved are asked and the first match wins. With no match, the one source that sends this phone notifications
+ * is it.
+ */
+export async function findNotificationSource<T extends { id: string; url: string }>(
+  sources: readonly T[],
+  target: NotificationTarget,
+  ids: RelayIds<T>,
+): Promise<T | undefined> {
+  const want = target.server;
+  if (target.origin || !want) return sourceForNotification(sources, target, new Map());
+  const saved = await Promise.all(sources.map((s) => ids.saved(s).catch(() => null)));
+  const known = sources.find((_, i) => saved[i]?.relayServer === want);
+  if (known) return known;
+  const unknown = sources.filter((_, i) => !saved[i]?.relayServer);
+  const asked = await new Promise<T | undefined>((resolve) => {
+    let left = unknown.length;
+    if (left === 0) resolve(undefined);
+    for (const s of unknown) {
+      ids
+        .ask(s)
+        .then(
+          (id) => id === want,
+          () => false,
+        )
+        .then((hit) => {
+          left -= 1;
+          if (hit) resolve(s);
+          else if (left === 0) resolve(undefined);
+        });
+    }
+  });
+  if (asked) return asked;
+  const registered = sources.filter((_, i) => saved[i]);
+  if (registered.length === 1) return registered[0];
+  return sources.length === 1 ? sources[0] : undefined;
 }

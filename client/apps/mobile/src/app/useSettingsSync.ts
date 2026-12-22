@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import {
-  differsFrom,
+  asksWhose,
   fetchSynced,
   isRemoved,
   joinStamps,
@@ -165,7 +165,7 @@ function useKeptStamps(d: Deps, applying: { current: boolean }) {
   return { kept, key };
 }
 
-/** The first turn-on: asks whose settings to use when the source's differ, and joins with the answer. */
+/** The first turn-on: asks whose settings to use when the source already holds some, and joins with the answer. */
 function useFirstTime(p: {
   choice: SyncChoice;
   setChoice(c: SyncChoice): void;
@@ -200,12 +200,13 @@ function useFirstTime(p: {
 
   const turnOn = useCallback(
     async (through: string, categories: SyncCategory[]) => {
+      const first = !latest.current.joined || latest.current.through !== through;
       latest.current = { ...latest.current, on: true, through, categories, joined: false };
       setChoice(latest.current);
       const c = conn(through);
       if (!c) return false;
       for (const [category, local] of await localValues(c, categories, deps.current, kept.current)) {
-        if (category !== "sources" && differsFrom(local, await fetchSynced(c.client, category))) return true;
+        if (category !== "sources" && asksWhose(first, local, await fetchSynced(c.client, category))) return true;
       }
       await join("theirs");
       return false;

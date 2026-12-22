@@ -17,7 +17,7 @@ export interface PickedMedia {
 export interface MediaUpload {
   files: PendingFile[];
   photos: UploadItem[];
-  /** The upload's title when a file name would say nothing (the camera's). */
+  /** The upload's title when a file name would say nothing. */
   title?: string;
 }
 
@@ -48,10 +48,24 @@ export async function splitMedia(assets: PickedMedia[], deps: PhotoDeps, now: nu
   return { files, photos };
 }
 
-/** The title of what the camera took: "Photo, 20 Dec 14:05", or "Video, …" for a video. */
-export function cameraUploadTitle(m: MediaUpload, at: Date): string {
+/** "Photo, 20 Dec 14:05", or "Video, …" for a video. */
+function timeTitle(m: MediaUpload, at: Date): string {
   if (m.files.length && !m.photos.length) return cameraTitle("Video", at);
   return cameraTitle(m.photos.length + m.files.length > 1 ? "Photos" : "Photo", at);
+}
+
+/** True for a file name the phone made up: no name, a bare number (Android's picker) or an id. */
+function madeUpName(name: string | null | undefined): boolean {
+  const stem = (name ?? "").trim().replace(/\.[A-Za-z0-9]{1,5}$/, "");
+  return !/[A-Za-z]/.test(stem) || /^[0-9a-f]{8}(-[0-9a-f]{4,}){2,}$/i.test(stem);
+}
+
+/**
+ * The upload's title when the file name would say nothing: the time, for what the camera took and for library
+ * photos the phone only numbered. A photo with a name of its own keeps it.
+ */
+export function mediaTitle(source: "library" | "camera", assets: PickedMedia[], m: MediaUpload, at: Date): string | undefined {
+  return source === "camera" || madeUpName(assets[0]?.fileName) ? timeTitle(m, at) : undefined;
 }
 
 /** One picked or shared file as an upload item: a photo re-encoded without its metadata, anything else as it is. */

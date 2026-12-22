@@ -77,6 +77,50 @@ describe("MachinesSection", () => {
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith(expect.stringContaining("can't read anything now")));
   });
 
+  it("removes a CLI: tap it, Remove, then confirm", async () => {
+    const { client, call } = fakeClient({ machines: { machines: [machine] }, "machine-remove": undefined });
+    const { Wrapper, shell } = shellOf([]);
+    await render(
+      <Wrapper>
+        <InSource client={client}>
+          <MachinesSection source="Home" />
+        </InSource>
+      </Wrapper>,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "Studio, 0 sessions · never seen" }));
+    expect(screen.getByRole("header", { name: "Studio" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Remove, Its keys stop working at once" }));
+    expect(screen.getByRole("header", { name: "Remove Studio?" })).toBeTruthy();
+    expect(call).not.toHaveBeenCalledWith("machine-remove", expect.anything());
+    await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Removed Studio. Its agents lost access to everything you shared"));
+    expect(call).toHaveBeenCalledWith("machine-remove", { params: { id: "m1" } });
+    expect(call.mock.calls.filter((c) => c[0] === "machines")).toHaveLength(2);
+    expect(screen.queryByTestId("confirm-sheet")).toBeNull();
+  });
+
+  it("keeps the CLI on Keep it, and says why a removal failed", async () => {
+    const { client, call } = fakeClient({ machines: { machines: [machine] }, "machine-remove": new Error("Offline") });
+    const { Wrapper, shell } = shellOf([]);
+    await render(
+      <Wrapper>
+        <InSource client={client}>
+          <MachinesSection source="Home" />
+        </InSource>
+      </Wrapper>,
+    );
+    await fireEvent.press(await screen.findByTestId("machine-m1"));
+    await fireEvent.press(screen.getByTestId("machine-remove"));
+    await fireEvent.press(screen.getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByTestId("confirm-sheet")).toBeNull();
+    await fireEvent.press(screen.getByTestId("machine-m1"));
+    await fireEvent.press(screen.getByTestId("machine-remove"));
+    await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
+    expect(await screen.findByText("Offline.")).toBeTruthy();
+    expect(shell.toast).not.toHaveBeenCalled();
+    expect(call).toHaveBeenCalledWith("machine-remove", { params: { id: "m1" } });
+  });
+
   it("says how to pair the first CLI", async () => {
     const { client } = fakeClient({ machines: { machines: [] } });
     const { Wrapper } = shellOf([]);

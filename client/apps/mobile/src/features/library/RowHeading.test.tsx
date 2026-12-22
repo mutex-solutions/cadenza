@@ -22,7 +22,7 @@ describe("RowHeading", () => {
     await render(<RowHeading row={row} onSignIn={() => undefined} />);
     expect(screen.queryByRole("button")).toBeNull();
   });
-  it("shows a machine with its online dot, and a plain group with ##", async () => {
+  it("shows a machine with its online dot, and a plain group, with no Markdown marks", async () => {
     const machine = { kind: "group", key: "g", sourceId: "s", title: "vm0", detail: "online · 1 session", online: true } as const;
     const view = await render(<RowHeading row={machine} onSignIn={() => undefined} />);
     expect(screen.getByText("vm0").parent?.props.numberOfLines).toBe(1);
@@ -31,7 +31,8 @@ describe("RowHeading", () => {
     await view.rerender(
       <RowHeading row={{ kind: "group", key: "y", sourceId: "s", title: "Yours", detail: "" }} onSignIn={() => undefined} />,
     );
-    expect(screen.getByText("## ")).toBeTruthy();
+    expect(screen.getByText("Yours")).toBeTruthy();
+    expect(screen.queryByText(/#/)).toBeNull();
   });
   it("reads a session as agent, repo and when, with the agent's badge and short id", async () => {
     const row = {

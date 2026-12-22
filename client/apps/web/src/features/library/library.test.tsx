@@ -257,6 +257,27 @@ describe("library rows (U-31 to U-34)", () => {
     expect(container.querySelector(".thumb.ext b")?.textContent).toBe("PDF");
     expect(screen.queryByText(/still working/)).toBeNull();
   });
+
+  it("shows an agent's image small, says who can read its work, and that a review wants your OK", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () =>
+        libPage([
+          libItem("t1", {
+            title: "Walk screenshot",
+            files: { count: 1, ext: "png", type: "image/png", size: 120000 },
+            thumb_url: "/api/v1/threads/t1/files/abc",
+            access: { mode: "creator", grants: 0 },
+          } as never),
+          libItem("t2", { title: "Plan", template: "plan", wants_ok: true, access: { mode: "all", grants: 0 } } as never),
+        ]),
+    });
+    const { container } = renderWith(<LibraryPage />, services);
+    expect(await screen.findByText("PNG · 117 KB")).toBeTruthy();
+    expect(container.querySelector(".thumb img")?.getAttribute("src")).toContain("/api/v1/threads/t1/files/abc");
+    expect(screen.getByText("Only the agent that made it")).toBeTruthy();
+    expect(screen.getByText(/wants your OK/i)).toBeTruthy();
+  });
 });
 
 describe("empty states (U-39)", () => {

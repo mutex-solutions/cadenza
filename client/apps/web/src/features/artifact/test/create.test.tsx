@@ -72,11 +72,17 @@ describe("uploads", () => {
     act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
     const dialog = await screen.findByRole("dialog", { name: /^Upload(ing)? 1 file$/ });
     expect(within(dialog).getByRole("radio", { name: "Only you, for now" }).getAttribute("aria-checked")).toBe("true");
+    // One file gets a name of its own too.
+    const name = within(dialog).getByRole("textbox", { name: "Name" }) as HTMLInputElement;
+    expect(name.value).toBe("plan.pdf");
+    fireEvent.change(name, { target: { value: "Launch plan" } });
+    expect(within(dialog).queryByText(/become one upload/)).toBeNull();
     const done = within(dialog).getByRole("button", { name: "Done" }) as HTMLButtonElement;
     await waitFor(() => expect(done.disabled).toBe(false));
     fireEvent.click(done);
     await waitFor(() => expect(location.pathname).toBe("/a/t_10"));
-    const body = f.of("POST", "/api/v1/artifacts/uploads")[0]?.body as { rule: string; hidden: boolean };
+    const body = f.of("POST", "/api/v1/artifacts/uploads")[0]?.body as { title: string; rule: string; hidden: boolean };
+    expect(body.title).toBe("Launch plan");
     expect(body.rule).toBe("owner");
     expect(body.hidden).toBe(false);
     expect(f.of("POST", "/api/v1/artifacts/t_10/access")).toHaveLength(0);
@@ -145,7 +151,7 @@ describe("uploads", () => {
     Object.defineProperty(paste, "clipboardData", { value: { files: [new File(["x"], "shot.txt", { type: "text/plain" })] } });
     act(() => void window.dispatchEvent(paste));
     expect(await screen.findByRole("dialog", { name: /^Upload(ing)? 1 file$/ })).toBeTruthy();
-    expect(screen.queryByRole("textbox")).toBeNull();
+    expect((screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("shot.txt");
   });
 
   it("closes when nothing can be uploaded", async () => {

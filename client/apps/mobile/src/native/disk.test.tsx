@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { sourceDisk } from "./disk";
+
+/** The phone's files by path, and the links a download can fetch. */
+const mockFiles = new Map<string, string>();
+const mockRemote: Record<string, string> = {};
+
+jest.mock("expo-file-system", () => {
+  const join = (parts: (string | { uri: string })[]) => parts.map((p) => (typeof p === "string" ? p : p.uri)).join("/");
+  class Directory {
+    uri: string;
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = join(parts);
+    }
+    get exists() {
+      return mockFiles.has(`${this.uri}/`);
+    }
+    create() {
+      mockFiles.set(`${this.uri}/`, "");
+    }
+    list() {
+      return [...mockFiles.keys()].filter((k) => k.startsWith(`${this.uri}/`) && k !== `${this.uri}/`).map((k) => new File(k));
+    }
+    delete() {
+      for (const k of [...mockFiles.keys()]) if (k.startsWith(`${this.uri}/`)) mockFiles.delete(k);
+    }
+  }
+  class File {
+    uri: string;
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = join(parts);
+    }
+    get name() {
+      return this.uri.slice(this.uri.lastIndexOf("/") + 1);
+    }
+    get exists() {
+      return mockFiles.has(this.uri);
+    }
+    get size() {
+      return (mockFiles.get(this.uri) ?? "").length;
+    }
+    get modificationTime() {
+      return 1;
+    }
+    async text() {
+      return mockFiles.get(this.uri) ?? "";
+    }
+    async base64() {
+      return btoa(mockFiles.get(this.uri) ?? "");
+    }
+    async write(text: string) {
+      mockFiles.set(this.uri, text);
+    }
+    delete() {
+      mockFiles.delete(this.uri);
+    }
+    rename(name: string) {
+      const to = `${this.uri.slice(0, this.uri.lastIndexOf("/"))}/${name}`;
+      if (mockFiles.has(to)) throw new Error("destination already exists");
+      mockFiles.set(to, mockFiles.get(this.uri) ?? "");
+      mockFiles.delete(this.uri);
+      this.uri = to;
+    }
+    static async downloadFileAsync(url: string, dest: File) {
+      // As on Android: what arrived before a failure stays in the file.
+      mockFiles.set(dest.uri, (mockRemote[url] ?? "half").slice(0, mockRemote[url] ? undefined : 4));
+      if (mockRemote[url] === undefined) throw new Error("UnableToDownload");
+      return dest;
+    }
+  }
+  return { Directory, File, Paths: { cache: { uri: "file:///cache" } } };
+});
+
+const HOME = "file:///cache/offline/s-cz.test_8443";
+
+describe("a source's kept files on the phone", () => {
+  beforeEach(() => {
+    mockFiles.clear();
+    mockRemote["https://files.test/a"] = "image bytes";
+  });
+
+  it("keeps each source in its own folder of the cache, whatever its address", async () => {
+    await sourceDisk("cz.test:8443").write("library.json", "{}");
+    await sourceDisk("../../etc").write("library.json", "{}");
+    expect([...mockFiles.keys()].filter((k) => !k.endsWith("/"))).toEqual([
+      `${HOME}/library.json`,
+      "file:///cache/offline/s-.._.._etc/library.json",
+    ]);
+  });
+
+  it("reads back what it wrote, as text and as base64, and has nothing for a file never written", async () => {
+    const disk = sourceDisk("cz.test:8443");
+    expect(await disk.read("viewer.js")).toBeUndefined();
+    expect(await disk.base64("viewer.js")).toBeUndefined();
+    expect(await disk.list()).toEqual([]);
+    await disk.write("viewer.js", "v1");
+    await disk.write("viewer.js", "v2");
+    expect(await disk.read("viewer.js")).toBe("v2");
+    expect(await disk.base64("viewer.js")).toBe(btoa("v2"));
+    expect(await disk.list()).toEqual([{ name: "viewer.js", size: 2, at: 1 }]);
+  });
+
+  it("downloads a file under its name and tells its size", async () => {
+    const disk = sourceDisk("cz.test:8443");
+    expect(await disk.download("https://files.test/a", "f-a")).toBe(11);
+    expect(await disk.read("f-a")).toBe("image bytes");
+  });
+
+  it("never shows a download cut short as the file", async () => {
+    const disk = sourceDisk("cz.test:8443");
+    await expect(disk.download("https://files.test/gone", "f-b")).rejects.toThrow("UnableToDownload");
+    expect(await disk.read("f-b")).toBeUndefined();
+    mockRemote["https://files.test/gone"] = "whole";
+    expect(await disk.download("https://files.test/gone", "f-b")).toBe(5);
+    delete mockRemote["https://files.test/gone"];
+  });
+
+  it("removes one file, and everything of the source on clear, leaving other sources alone", async () => {
+    const disk = sourceDisk("cz.test:8443");
+    const other = sourceDisk("other.test");
+    await disk.write("a.json", "1");
+    await disk.write("b.json", "2");
+    await other.write("a.json", "3");
+    await disk.remove("a.json");
+    await disk.remove("never.json");
+    expect((await disk.list()).map((e) => e.name)).toEqual(["b.json"]);
+    await disk.clear();
+    await disk.clear();
+    expect(await disk.list()).toEqual([]);
+    expect(await other.read("a.json")).toBe("3");
+  });
+});

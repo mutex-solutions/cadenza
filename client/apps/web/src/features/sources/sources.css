@@ -1,6 +1,6 @@
 /* Several sources: the bands in the library, the list in the sidebar, Add a source. */
 
-/* A source's band: "# Work  cadenza.acme.dev · Public · 2 need you". */
+/* A source's band: "Work  cadenza.acme.dev · Public · 2 need you". */
 .src-sec + .src-sec {
   margin-top: 1.75rem;
 }
@@ -17,10 +17,6 @@
   flex: none;
   margin: 0;
   font: 700 1.0625rem/1.5rem var(--mono);
-}
-.src-band h2::before {
-  content: "# " / "";
-  color: var(--pencil);
 }
 .src-line {
   min-width: 0;

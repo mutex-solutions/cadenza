@@ -218,11 +218,6 @@
   font-size: 0.9375rem;
   font-weight: 700;
 }
-.mach .fold::before {
-  content: "## " / "";
-  white-space: pre;
-  color: var(--pencil);
-}
 .mach .fold {
   display: inline-flex;
   white-space: nowrap;
@@ -238,9 +233,6 @@
   cursor: pointer;
 }
 @media (max-width: 30rem) {
-  .mach .fold::before {
-    content: none;
-  }
   .mach .fold {
     gap: 0.25rem;
   }
@@ -649,11 +641,6 @@
   content: "· ";
 }
 
-/* The "## " before a machine is the Terminal style's; other styles and the tight sidebar leave it out. */
-:root[data-style]:not([data-style="terminal"]) .mach .fold::before,
-.compact .mach .fold::before {
-  content: none;
-}
 .compact .sess-h,
 .compact .mach {
   overflow: hidden;

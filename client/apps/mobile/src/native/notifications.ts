@@ -102,10 +102,19 @@ export async function disableNotifications(client: Client, devices: DeviceRegist
   await disablePushRegistration({ client, devices });
 }
 
+/** The tap handled last: the one that opened the app stays readable, and must not open its artifact twice. */
+let handledTap: string | undefined;
+
 /** Calls onData when the owner taps a notification, including the one that opened the app. Notifications only open things. */
 export function onNotificationTap(onData: (data: unknown) => void): () => void {
+  const handle = (r: Notifications.NotificationResponse) => {
+    const id = r.notification.request.identifier;
+    if (id && id === handledTap) return;
+    handledTap = id;
+    onData(r.notification.request.content.data);
+  };
   const last = Notifications.getLastNotificationResponse();
-  if (last) onData(last.notification.request.content.data);
-  const sub = Notifications.addNotificationResponseReceivedListener((r) => onData(r.notification.request.content.data));
+  if (last) handle(last);
+  const sub = Notifications.addNotificationResponseReceivedListener(handle);
   return () => sub.remove();
 }

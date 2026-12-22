@@ -11,8 +11,8 @@ UDP IPv4 multicast, stdlib only, no extra npm dependencies.
   `{"cadenza":1,"type":"probe","nonce":"<random base64url>"}`
 - Announce (server → group, and unicast reply after a probe):
   `{"cadenza":1,"type":"announce","server_id":"...","name":"...","mode":"local"|"public","url":"http://host:port","version":"0.2.4"}`
-- **Keep the intervals in sync:** the server announces to the group every **10 seconds**; the phone keeps a server for **15 seconds** without an announce (`ANNOUNCE_TTL_MS`). `10s < 15s` leaves room for one lost announcement. Changing either interval alone can make servers flicker or disappear.
-- No secrets travel on the wire. The app treats every announce as a hint: `src/lib/discovery/protocol.ts` validates `cadenza === 1`, `type === "announce"`, and an `http`/`https` URL on a private, link-local or `.local` host with no userinfo; it strips control and bidi-override characters from the name and caps it at 128 characters; the store dedupes by `server_id` and expires entries not seen for 15 seconds.
+- **Keep the intervals in sync:** the server announces to the group every **10 seconds**; the phone keeps a server for **30 seconds** without an announce (`ANNOUNCE_TTL_MS`), which leaves room for two lost announcements. Changing either interval alone can make servers flicker or disappear.
+- No secrets travel on the wire. The app treats every announce as a hint: `src/lib/discovery/protocol.ts` validates `cadenza === 1`, `type === "announce"`, and an `http`/`https` URL on a private, link-local or `.local` host with no userinfo; it strips control and bidi-override characters from the name and caps it at 128 characters; the store dedupes by `server_id` and expires entries not seen for 30 seconds.
 - Native events: `onAnnounce` with each valid announce object, and `onError` with `{"message": "..."}` when the socket cannot start or fails: on Android also when the phone is on neither Wi-Fi nor Ethernet (never a cellular interface), on iOS also when the group is waiting (no permission, entitlement or Wi-Fi yet; announces still arrive if it becomes ready). Android rebinds only when a Wi-Fi network comes or goes or its interface or addresses change. The UI stops showing "Looking for servers on your network…" on an error or after 25 seconds.
 
 ## Permissions
@@ -48,6 +48,9 @@ The server also advertises itself over multicast DNS as `_cadenza._tcp`, with a 
 `mode` and `version`. Android browses it with `NsdManager` (`NsdBrowser.kt`), iOS with `NWBrowser`
 (`BonjourBrowser.swift`; needs `NSBonjourServices`, not the multicast entitlement). A resolved service becomes the same
 announce map as UDP (`NsdAnnounce.kt`, `BonjourAnnounce.swift`), so the TypeScript side dedupes both by `server_id`.
+mDNS reports a service once, when it appears. Both browsers therefore announce every service still present again each
+5 seconds and stop when it is lost (`PresentServices.kt`, `BonjourBrowser.swift`), so a server found only over mDNS stays
+in the list while it runs and leaves 30 seconds after it goes.
 
 Troubleshooting on Android: `adb logcat -s CadenzaDiscovery` shows the interface probed, the first probe sent, and
 mDNS browsing.

@@ -1,14 +1,11 @@
 /**
- * Upload checks before sending: the secret file names the CLI refuses (internal/cli/prepare/secrets.go) and the
- * server's size limits (internal/media). The server checks again.
+ * Upload checks before sending: the secret file names the server refuses (internal/media/secretname.go, the same
+ * rule and the same test names) and its size limits (internal/media). The server checks again.
  */
 
 const SECRET_NAMES = new Set([
   ".env",
-  "id_rsa",
-  "id_dsa",
-  "id_ecdsa",
-  "id_ed25519",
+  ".envrc",
   "credentials.json",
   "credentials",
   "service-account.json",
@@ -20,21 +17,43 @@ const SECRET_NAMES = new Set([
   ".git-credentials",
   ".htpasswd",
   "secrets.json",
+  "kubeconfig",
 ]);
-const SECRET_EXTS = new Set([".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx"]);
+/** Refused as an extension anywhere after the first part of the name (server.pem.bak). */
+const SECRET_EXTS = new Set(["pem", "key", "p12", "pfx", "jks", "keystore", "kdbx"]);
+/** SSH private keys start with these (id_rsa.old, id_ed25519_work); their .pub halves are public. */
+const SSH_KEYS = ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"];
 const ENV_EXAMPLES = new Set([".env.example", ".env.sample", ".env.template"]);
 
 const MB = 1 << 20;
+
+/** A file's base name as the check compares it: no format characters, fullwidth forms folded, trimmed, lower case. */
+function normalName(name: string): string {
+  const folded = name
+    .replace(/\p{Cf}/gu, "")
+    .replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xff01 + 0x21))
+    .replace(/\u3000/g, " ");
+  const base = folded.split(/[\\/]/).pop() ?? folded;
+  return base
+    .trim()
+    .replace(/[. ]+$/, "")
+    .toLowerCase();
+}
 
 /**
  * True when a file name says it holds secrets.
  * @internal Exported for its tests.
  */
 export function looksSecret(name: string): boolean {
-  const base = (name.split(/[\\/]/).pop() ?? name).toLowerCase();
-  const dot = base.lastIndexOf(".");
-  const ext = dot > 0 ? base.slice(dot) : "";
-  return SECRET_NAMES.has(base) || SECRET_EXTS.has(ext) || (base.startsWith(".env.") && !ENV_EXAMPLES.has(base));
+  const n = normalName(name);
+  if (SECRET_NAMES.has(n)) return true;
+  if (ENV_EXAMPLES.has(n)) return false;
+  if (n.startsWith(".env.") || n.endsWith(".env")) return true;
+  if (SSH_KEYS.some((k) => n.startsWith(k)) && !n.endsWith(".pub")) return true;
+  return n
+    .split(".")
+    .slice(1)
+    .some((part) => SECRET_EXTS.has(part));
 }
 
 /** The largest file the server stores for a content type. */

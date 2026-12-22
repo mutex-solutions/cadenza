@@ -1,6 +1,9 @@
 import { type Source } from "@cadenza/app-state";
-import { createClient, memoryStorage, SyncEngine, type Client } from "@cadenza/app-transport";
+import { createClient, SyncEngine, type Client } from "@cadenza/app-transport";
 import { FileUrlCache } from "../lib/fileUrls";
+import { diskKV, type Disk } from "../lib/kept/disk";
+import { KeptFiles } from "../lib/kept/files";
+import { KeptViewer } from "../lib/kept/viewer";
 import { sourceAuth } from "../lib/sourceAuth";
 import type { SourceToken } from "../lib/sourceStore";
 
@@ -14,7 +17,10 @@ export interface SourceConn {
   client: Client;
   /** Thread data and the change feed (polling: React Native has no EventSource). */
   sync: SyncEngine;
-  files: FileUrlCache;
+  /** File links; the files of an artifact opened before are kept for when the source can't be reached. */
+  files: KeptFiles;
+  /** The viewer's script as the source last served it. */
+  viewer: KeptViewer;
   /** The server's id for this phone when it was approved in Local mode, if known. */
   trustedDeviceId?: string;
 }
@@ -26,6 +32,8 @@ export interface ConnectDeps {
   onSignedOut: (id: string) => void;
   /** A change on the source, with the event's kind: the library reloads it. */
   onChange: (id: string, kind: string) => void;
+  /** Where what a source showed is kept, to read it when the source can't be reached. */
+  disk: (id: string) => Disk;
 }
 
 /** connect builds one source's client, change feed and file links. */
@@ -45,15 +53,22 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     fetch: auth.fetch,
     onUnauthorized: () => d.onSignedOut(source.id),
   });
+  const disk = d.disk(source.id);
   const sync = new SyncEngine({
     client,
-    storage: memoryStorage(),
+    storage: diskKV(disk),
     eventSource: null,
     pollMs: POLL_MS,
     onEvent: (e) => d.onChange(source.id, e.kind),
   });
-  const files = new FileUrlCache((sha256) => client.call("file-url", { params: { sha256 } }));
+  const urls = new FileUrlCache((sha256) => client.call("file-url", { params: { sha256 } }));
+  const files = new KeptFiles({
+    url: (sha256) => urls.get(sha256),
+    disk,
+    offline: () => sync.getState().connection === "offline",
+  });
+  const viewer = new KeptViewer({ disk, url: `${api}/viewer/viewer.js`, fetch: (url) => globalThis.fetch(url) });
   const token = d.token(source.id);
   const trustedDeviceId = token?.kind === "password" ? token.deviceId : undefined;
-  return { source, signedIn: token !== null, client, sync, files, trustedDeviceId };
+  return { source, signedIn: token !== null, client, sync, files, viewer, trustedDeviceId };
 }

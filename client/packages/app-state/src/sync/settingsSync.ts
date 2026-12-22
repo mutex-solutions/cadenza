@@ -76,9 +76,12 @@ export async function fetchSynced(client: Client, category: SyncCategory): Promi
 /** The first-time answer: keep what the other devices synced, or replace it with this device's settings. */
 export type JoinMode = "theirs" | "mine";
 
-/** True when the source already holds a value for one of these settings and it differs from this device's. */
-export function differsFrom(local: Values, remote: SyncedDoc): boolean {
-  return Object.entries(remote).some(([k, m]) => k in local && !same(m.v, local[k]));
+/**
+ * Whether turning sync on must ask whose settings to use: the first time through a source, as soon as it holds one
+ * of these settings; after that, only when one differs from this device's.
+ */
+export function asksWhose(first: boolean, local: Values, remote: SyncedDoc): boolean {
+  return Object.entries(remote).some(([k, m]) => k in local && (first || !same(m.v, local[k])));
 }
 
 /**

@@ -18,6 +18,7 @@ function conn(id: string, signedIn: boolean): SourceConn {
     client: { call: jest.fn() } as unknown as SourceConn["client"],
     sync: {} as SourceConn["sync"],
     files: {} as SourceConn["files"],
+    viewer: {} as SourceConn["viewer"],
   };
 }
 

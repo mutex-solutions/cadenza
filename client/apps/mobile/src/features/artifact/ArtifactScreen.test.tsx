@@ -17,12 +17,14 @@ import {
   fakeSync,
   renderInApp,
 } from "../../test/artifact";
+import type { AppContextValue } from "../../context";
 import { ArtifactScreen } from "./ArtifactScreen";
 import { screenReaderProblems } from "../../test/a11y";
 
 jest.mock("react-native-webview", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { WebView: View };
+  return { WebView: (props: object) => React.createElement(View, { ...props, testID: "webview" }) };
 });
 
 function setup(
@@ -40,10 +42,12 @@ function setup(
   return { client, sync, shell: fakeShell() };
 }
 
+type Files = AppContextValue["files"];
+
 const bar = { onBack: jest.fn() };
 
 /** Renders, then lets the viewer mount (it waits two frames) so React sees every update. */
-async function show(ui: ReactElement, s: ReturnType<typeof setup>) {
+async function show(ui: ReactElement, s: Parameters<typeof renderInApp>[1]) {
   const out = await renderInApp(ui, s);
   await act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   return out;
@@ -115,6 +119,14 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByText(/Finished: Shipped the redesign/)).toBeTruthy();
   });
+  it("says an unpublished artifact is unpublished, and nothing on a published one", async () => {
+    const taken = setup(aView({ thread: aThread({ kind: "canvas", unpublished: true }) }), []);
+    const first = await show(<ArtifactScreen id="t1" bar={bar} />, taken);
+    expect(screen.getByText("Unpublished. Agents you allowed see nothing until you publish again.")).toBeTruthy();
+    await first.unmount();
+    await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView(), []));
+    expect(screen.queryByTestId("artifact-unpublished")).toBeNull();
+  });
   it("allows a long filename to break at a separator without changing its spoken name", async () => {
     const title = "pricing-prototype.html";
     const s = setup(aView({ thread: aThread({ title }) }), []);
@@ -162,6 +174,34 @@ describe("ArtifactScreen", () => {
     } finally {
       Object.defineProperty(AppState, "currentState", before);
     }
+  });
+  it("shows what was saved, with no error, when the source can't be reached", async () => {
+    const s = setup(aView(), []);
+    (s.sync.getState() as { connection: string }).connection = "offline";
+    s.sync.refreshThread.mockRejectedValue(new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0));
+    await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, { ...s, viewerJs: "var CadenzaViewer={kept:1};" });
+    expect(screen.getByTestId("artifact-saved")).toHaveTextContent("Can't reach Home. Showing what was saved.");
+    expect(screen.getByRole("header", { name: "Login redesign" })).toBeTruthy();
+    const page = screen.getByTestId("webview").props.source as { html: string };
+    expect(page.html).toContain("CadenzaViewer={kept:1}");
+    await act(() => screen.getByTestId("artifact-scroll").props.refreshControl.props.onRefresh());
+    expect(screen.queryByText(/Check your connection/)).toBeNull();
+  });
+  it("still says so when a refresh fails for another reason", async () => {
+    const s = setup(aView(), []);
+    s.sync.refreshThread.mockRejectedValue(new ApiError("internal", "Something went wrong", 500));
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.queryByTestId("artifact-saved")).toBeNull();
+    await act(() => screen.getByTestId("artifact-scroll").props.refreshControl.props.onRefresh());
+    expect(screen.getByText("Something went wrong.")).toBeTruthy();
+  });
+  it("keeps the files of the version shown, to read them later with no connection", async () => {
+    const sha = "a".repeat(64);
+    const view = aView();
+    view.posts[0]!.attachments = [{ index: 0, file: { sha256: sha, size: 10, type: "image/png", name: "shot.png" } }];
+    const files = { keep: jest.fn<Files["keep"]>(async () => undefined) };
+    await show(<ArtifactScreen id="t1" bar={bar} />, { ...setup(view, []), files });
+    expect(files.keep).toHaveBeenCalledWith({ [sha]: { type: "image/png", size: 10 } });
   });
   it("puts it in Recently viewed with its source", async () => {
     const recent = new RecentStore({ shelf: { read: async () => null, write: async () => undefined } });

@@ -16,6 +16,8 @@ export interface RowMenuActions {
   share?: (item: LibraryItem) => void;
   /** Rename one of your uploads or canvases. */
   rename?: (item: LibraryItem) => void;
+  /** Unpublish one of your uploads or canvases, or publish it again. */
+  publish?: (item: LibraryItem, on: boolean) => void;
   /** Delete it, yours or an agent's, after a prompt. */
   remove?: (item: LibraryItem) => void;
   toast: (text: string) => void;
@@ -71,6 +73,15 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
           />
           {!shared && props.actions.rename && isOwnArtifact(x) ? (
             <SheetItem icon="pen" testID="row-rename" label="Rename" onPress={run(() => props.actions.rename?.(x))} />
+          ) : null}
+          {!shared && props.actions.publish && isOwnArtifact(x) ? (
+            <SheetItem
+              icon="lock"
+              testID="row-unpublish"
+              label={x.unpublished ? "Publish again" : "Unpublish"}
+              hint={x.unpublished ? "Agents you allowed can read it again" : "Agents see nothing until you publish again"}
+              onPress={run(() => props.actions.publish?.(x, !!x.unpublished))}
+            />
           ) : null}
           {!shared && props.actions.remove ? (
             <SheetItem icon="x" danger testID="row-delete" label="Delete" onPress={run(() => props.actions.remove?.(x))} />

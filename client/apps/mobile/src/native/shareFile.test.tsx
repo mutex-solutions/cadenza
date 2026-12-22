@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { File } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { shareFileFromUrl } from "./shareFile";
+import { downloadToShare, shareFile } from "./shareFile";
 
 const deleted: string[] = [];
 
@@ -23,13 +23,16 @@ jest.mock("expo-file-system", () => {
 });
 jest.mock("expo-sharing", () => ({ shareAsync: jest.fn(async () => undefined) }));
 
-describe("shareFileFromUrl", () => {
+describe("sharing a file from a link", () => {
   it("downloads the file and shares its local copy, not the link", async () => {
-    await shareFileFromUrl("https://cz.test/dl/x", "plan.cadenza");
+    const uri = await downloadToShare("https://cz.test/dl/x", "plan.cadenza");
     expect(File.downloadFileAsync).toHaveBeenCalledWith(
       "https://cz.test/dl/x",
       expect.objectContaining({ uri: "file:///cache/plan.cadenza" }),
     );
+    expect(uri).toBe("file:///cache/plan.cadenza");
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+    await shareFile(uri, "plan.cadenza");
     expect(Sharing.shareAsync).toHaveBeenCalledWith(
       "file:///cache/plan.cadenza",
       expect.objectContaining({ mimeType: "application/octet-stream" }),
@@ -37,7 +40,7 @@ describe("shareFileFromUrl", () => {
   });
 
   it("replaces an earlier export of the same name", async () => {
-    await shareFileFromUrl("https://cz.test/dl/y", "old.cadenza");
+    await downloadToShare("https://cz.test/dl/y", "old.cadenza");
     expect(deleted).toEqual(["file:///cache/old.cadenza"]);
   });
 });

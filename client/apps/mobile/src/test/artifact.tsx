@@ -10,7 +10,6 @@ import type { ApiError, Client, SyncEngine, SyncState } from "@cadenza/app-trans
 import type { AccessRequest, QuestionView, ReplyView, Session, ThreadSummary, ThreadView } from "@cadenza/app-transport/api";
 import { ShellContext, type Shell } from "../app/shell";
 import { AppContext, type AppContextValue } from "../context";
-import type { FileUrlCache } from "../lib/fileUrls";
 
 type Handler = (opts: unknown) => unknown;
 export type CallMock = jest.Mock<(name: string, opts?: unknown) => Promise<unknown>>;
@@ -63,7 +62,7 @@ const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top:
 /** Renders ui inside a shell and one source (client, sync, files). */
 export async function renderInApp(
   ui: ReactElement,
-  opts: { client?: Client; sync?: FakeSync; shell?: Shell; files?: Partial<FileUrlCache> } = {},
+  opts: { client?: Client; sync?: FakeSync; shell?: Shell; files?: Partial<AppContextValue["files"]>; viewerJs?: string } = {},
 ) {
   const shell = opts.shell ?? fakeShell();
   const app: AppContextValue = {
@@ -71,7 +70,8 @@ export async function renderInApp(
     client: opts.client ?? fakeClient(),
     sync: (opts.sync ?? fakeSync()) as unknown as SyncEngine,
     serverUrl: "https://cadenza.test",
-    files: (opts.files ?? { get: jest.fn(async () => "https://files.test/x") }) as FileUrlCache,
+    files: { get: jest.fn(async () => "https://files.test/x"), keep: jest.fn(async () => undefined), ...opts.files },
+    viewer: { get: async () => opts.viewerJs },
     devices: { get: async () => null, set: async () => undefined, clear: async () => undefined },
     nav: jest.fn(),
   };

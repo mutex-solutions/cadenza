@@ -1,9 +1,12 @@
 // The discovered-server list: one row per server id and address, expiring
-// rows not heard for 15 seconds.
+// rows not heard for 30 seconds.
 import type { DiscoveredServer } from "./protocol";
 
-/** @internal Exported for its tests. A server heard longer ago than this disappears from the list. */
-export const ANNOUNCE_TTL_MS = 15_000;
+/**
+ * @internal Exported for its tests. A server heard longer ago than this disappears from the list: three of its
+ * announces, so a lost packet or two never drops a server that is still there.
+ */
+export const ANNOUNCE_TTL_MS = 30_000;
 
 interface SeenServer {
   server: DiscoveredServer;

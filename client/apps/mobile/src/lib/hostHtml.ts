@@ -1,8 +1,9 @@
 // The page the viewer WebView loads. It is given as an HTML string with
 // baseUrl = the server, so "/viewer/viewer.js" (the shared viewer, served by
-// the Cadenza server next to the web app) loads from the server and the HTTP
-// cache keeps it. The page holds no login token: file links are asked from
-// the app over the bridge.
+// the Cadenza server next to the web app) loads from the server; once the
+// phone has kept a copy, the page carries that instead and draws without the
+// server. The page holds no login token: file links are asked from the app
+// over the bridge.
 
 import { safeJson } from "./bridge";
 
@@ -33,6 +34,8 @@ export interface HostOptions {
   key: string;
   /** The reader's type from Settings → Font and Text size; the defaults when not given. */
   type?: HostType;
+  /** The viewer's script as the phone kept it; without it the page loads the script from the server. */
+  viewerJs?: string;
 }
 
 /** The reading type: the Text size scale and the font pair's families. */
@@ -68,7 +71,8 @@ export function hostCsp(): string {
     "img-src 'self' https: data: blob:",
     "media-src 'self' https: data: blob:",
     "font-src 'self' data:",
-    "connect-src 'self' https:",
+    // data: for a kept page or text file, which the viewer reads with fetch.
+    "connect-src 'self' https: data:",
     "frame-src 'self' about: data: blob:",
     "base-uri 'none'",
     "form-action 'none'",
@@ -269,6 +273,12 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
   ].join("\n");
 }
 
+/** The tag that brings the viewer in. A kept copy runs as the text of a new script element, so it needs no escaping for HTML. */
+function viewerTag(js: string | undefined): string {
+  if (js === undefined) return '<script src="/viewer/viewer.js"></script>';
+  return `<script>(function(){var s=document.createElement("script");s.text=${safeJson(js)};document.head.appendChild(s);})();</script>`;
+}
+
 export function buildHostHtml(o: HostOptions): string {
   const theme = o.theme === "dark" ? "dark" : "light";
   const c = o.colors ?? COLORS[theme];
@@ -285,7 +295,7 @@ ${hostStyles(c, theme, o.type)}
 </head>
 <body>
 <main id="posts"></main>
-<script src="/viewer/viewer.js"></script>
+${viewerTag(o.viewerJs)}
 <script>${BRIDGE.replace("__CZ_KEY__", () => safeJson(o.key))}</script>
 </body>
 </html>`;

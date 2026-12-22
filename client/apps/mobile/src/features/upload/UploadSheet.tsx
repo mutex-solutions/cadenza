@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { uploadProblem } from "@cadenza/app-state";
-import { uploadFiles, type UploadItem } from "@cadenza/app-transport";
+import { ApiError, uploadFiles, type UploadItem } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -37,27 +37,36 @@ export interface PendingUpload {
 
 /** One row of the sheet: a file, why it can't go (if so), and how far it got. */
 interface Row {
+  key: number;
   file: PendingFile;
   photo?: UploadItem;
   problem: string | null;
   state: "waiting" | "uploading" | "done";
+  /** Where the file went and what the source stored it as: a second Done does not send it again. */
+  sent?: { to: string; refs: FileRef[] };
 }
 
 function rowsOf(p: PendingUpload | null): Row[] {
   if (!p) return [];
-  const files: Row[] = p.files.map((f) => ({
+  const files: Omit<Row, "key">[] = p.files.map((f) => ({
     file: f,
     // An unknown size (some shares) is left to the server to check; a photo is checked after it shrinks to WebP.
     problem: uploadProblem({ name: f.name, type: f.type, size: f.photo ? 1 : (f.size ?? 1) }),
     state: "waiting",
   }));
-  const photos: Row[] = (p.photos ?? []).map((x) => ({
+  const photos: Omit<Row, "key">[] = (p.photos ?? []).map((x) => ({
     file: { uri: "", name: x.name, type: x.type, size: x.data.size },
     photo: x,
     problem: uploadProblem({ name: x.name, type: x.type, size: x.data.size }),
     state: "waiting",
   }));
-  return [...files, ...photos];
+  return [...files, ...photos].map((r, key) => ({ ...r, key }));
+}
+
+/** The toast after Done: what was added, and any file the source refused. */
+function addedText(added: number, refused: string[]): string {
+  const base = added === 1 ? "File added" : `${added} files added as one upload`;
+  return refused.length ? `${base}. Not uploaded: ${refused.join(", ")}` : base;
 }
 
 /** The mark in a file's tile, e.g. PDF. */
@@ -67,7 +76,8 @@ type Choice = "owner" | "machine" | "agents";
 
 /**
  * The upload sheet: the files, a name, where they go and who can read them. Nothing leaves the phone until Done:
- * then the files go to the chosen source only, become one artifact and open.
+ * then the files go to the chosen source only, become one artifact and open. A file that can't go says why on its
+ * row and can be taken off the list; the others still go.
  */
 export function UploadSheet(props: { pending: PendingUpload | null; onClose: () => void; onDone: (source: string, id: string) => void }) {
   const { colors } = useTheme();
@@ -80,11 +90,10 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     if (!to || !targetIds.split("\n").includes(to)) setTo(targetIds ? targetIds.split("\n")[0] : undefined);
   }, [to, targetIds]);
   const [rows, setRows] = useState<Row[]>(() => rowsOf(props.pending));
-  // Refs of files already sent, per source: a Done that failed after the files went up does not send them again.
-  const sent = useRef(new Map<string, FileRef[]>());
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [title, setTitle] = useState("");
+  // The name the owner typed; null while it still follows the files.
+  const [typed, setTyped] = useState<string | null>(null);
   const [choice, setChoice] = useState<Choice>("owner");
   const [machine, setMachine] = useState<Machine | null>(null);
   const retryId = useRef(uploadRetryId());
@@ -92,15 +101,23 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   const client = conn?.client;
 
   const ok = useMemo(() => rows.filter((r) => !r.problem), [rows]);
+  const nameOf = (list: Row[]) => props.pending?.title ?? uploadTitle(list.map((r) => r.file));
+  const title = typed ?? nameOf(ok);
   useEffect(() => {
-    const r = rowsOf(props.pending);
-    setRows(r);
-    setTitle(props.pending?.title ?? uploadTitle(r.filter((x) => !x.problem).map((x) => x.file)));
+    setRows(rowsOf(props.pending));
+    setTyped(null);
     setChoice("owner");
     setError("");
-    sent.current = new Map();
     retryId.current = uploadRetryId();
   }, [props.pending]);
+
+  function remove(key: number) {
+    const left = rows.filter((r) => r.key !== key);
+    if (!left.length) return props.onClose();
+    setRows(left);
+    // Other files now: not a second try of the same upload.
+    retryId.current = uploadRetryId();
+  }
 
   // "Agents on <machine>": the first machine paired with the source.
   useEffect(() => {
@@ -116,26 +133,27 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   }, [client]);
 
   // The files leave the phone only here, after Done, and only to the source chosen in To.
-  async function send(c: NonNullable<typeof client>, id: string): Promise<FileRef[]> {
-    const have = sent.current.get(id);
-    if (have) return have;
-    const mark = (i: number, state: Row["state"]) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, state } : x)));
-    setRows((rs) => rs.map((x) => ({ ...x, state: "waiting" })));
-    const out: FileRef[] = [];
-    for (const [i, r] of rows.entries()) {
-      if (r.problem) continue;
-      mark(i, "uploading");
+  async function send(c: NonNullable<typeof client>, id: string): Promise<Row[]> {
+    let next = rows.map((r): Row => (r.sent?.to === id ? r : { ...r, state: "waiting", sent: undefined }));
+    const put = (key: number, change: Partial<Row>) => {
+      next = next.map((x) => (x.key === key ? { ...x, ...change } : x));
+      setRows(next);
+    };
+    setRows(next);
+    for (const r of next) {
+      if (r.problem || r.sent) continue;
+      put(r.key, { state: "uploading" });
       try {
         const items = r.photo ? [r.photo] : await readFiles([r.file]);
-        out.push(...(await uploadFiles(c, items)));
+        put(r.key, { state: "done", sent: { to: id, refs: await uploadFiles(c, items) } });
       } catch (err) {
-        mark(i, "waiting");
-        throw err;
+        // The source refused this file itself (its name, type or size): say so on its row and go on with the rest.
+        const refused = err instanceof ApiError && err.kind === "invalid";
+        put(r.key, refused ? { state: "waiting", problem: `${err.message}. Not uploaded.` } : { state: "waiting" });
+        if (!refused) throw err;
       }
-      mark(i, "done");
     }
-    sent.current.set(id, out);
-    return out;
+    return next;
   }
 
   async function done() {
@@ -147,9 +165,18 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     setBusy(true);
     setError("");
     try {
-      const refs = await send(conn.client, to);
-      const fallback = props.pending?.title ?? uploadTitle(ok.map((r) => r.file));
-      const out = await publishUpload(conn.client, refs, ok.length > 1 ? title.trim() || fallback : fallback, audience, retryId.current);
+      const after = await send(conn.client, to);
+      const went = after.filter((r) => r.sent);
+      if (!went.length) return;
+      const tried = new Set(ok.map((r) => r.key));
+      const refused = after.filter((r) => r.problem && tried.has(r.key));
+      const out = await publishUpload(
+        conn.client,
+        went.flatMap((r) => r.sent?.refs ?? []),
+        typed?.trim() || nameOf(went),
+        audience,
+        retryId.current,
+      );
       if (!uploadAudienceApplied(out, audience)) {
         // An older server ignored the audience in the upload call: apply it now.
         try {
@@ -158,7 +185,12 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
           throw new Error("Uploaded, but who can read it was not applied. Try again.");
         }
       }
-      toast(ok.length === 1 ? "File added" : `${ok.length} files added as one upload`);
+      toast(
+        addedText(
+          went.length,
+          refused.map((r) => r.file.name),
+        ),
+      );
       props.onDone(conn.source.id, out.artifact_id);
     } catch (err) {
       setError(errorText(err));
@@ -167,7 +199,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     }
   }
 
-  const n = rows.length;
+  const n = ok.length || rows.length;
   return (
     <Sheet
       visible={props.pending !== null}
@@ -176,8 +208,8 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       testID="upload-sheet"
     >
       <View style={styles.list}>
-        {rows.map((r, i) => (
-          <View key={`${r.file.name}-${i}`} style={[styles.up, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
+        {rows.map((r) => (
+          <View key={r.key} style={[styles.up, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
             <View
               style={[
                 styles.xt,
@@ -202,22 +234,26 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
                 </View>
               ) : null}
             </View>
-            {r.problem ? (
-              <Icon name="x" size={18} color={colors.danger} />
-            ) : r.state === "done" ? (
+            {r.state === "done" && !r.problem ? (
               <View accessibilityLabel={`${r.file.name} uploaded`} style={[styles.ok, { backgroundColor: colors.good }]}>
                 <Icon name="check" size={14} color={colors.bg} strokeWidth={2.8} />
               </View>
+            ) : !busy ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${r.file.name}`}
+                hitSlop={10}
+                onPress={() => remove(r.key)}
+                style={styles.remove}
+              >
+                <Icon name="close" size={18} color={r.problem ? colors.danger : colors.muted} />
+              </Pressable>
             ) : null}
           </View>
         ))}
       </View>
-      {ok.length > 1 ? (
-        <>
-          <Field label="Name" value={title} onChangeText={setTitle} testID="upload-title" />
-          <Note>These files become one upload, so they stay together.</Note>
-        </>
-      ) : null}
+      {ok.length ? <Field label="Name" value={title} onChangeText={setTyped} testID="upload-title" /> : null}
+      {ok.length > 1 ? <Note>These files become one upload, so they stay together.</Note> : null}
       <SourcePicker label="To" sources={targets} value={to} onChange={setTo} />
       {ok.length ? (
         <>
@@ -264,4 +300,5 @@ const styles = StyleSheet.create({
   bar: { height: 3, borderRadius: 2, overflow: "hidden", marginTop: 4 },
   barFill: { height: "100%" },
   ok: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  remove: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
 });

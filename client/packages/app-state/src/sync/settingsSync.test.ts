@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
 import {
-  differsFrom,
+  asksWhose,
   isRemoved,
   joinStamps,
   knowSources,
@@ -64,11 +64,16 @@ describe("settings sync", () => {
     expect(parseSyncChoice(JSON.stringify({ on: true, through: "", joined: false })).joined).toBe(false);
   });
 
-  it("asks the first time only when the source holds a different value for a setting here", () => {
-    expect(differsFrom({ theme: "dark" }, {})).toBe(false);
-    expect(differsFrom({ theme: "dark" }, { theme: { v: "dark", t: 4 } })).toBe(false);
-    expect(differsFrom({ theme: "dark" }, { font: { v: "mono", t: 4 } })).toBe(false);
-    expect(differsFrom({ theme: "dark" }, { theme: { v: "light", t: 4 } })).toBe(true);
+  it("asks the first time when the source already holds a setting kept here, the same or not", () => {
+    expect(asksWhose(true, { theme: "dark" }, {})).toBe(false);
+    expect(asksWhose(true, { theme: "dark" }, { font: { v: "mono", t: 4 } })).toBe(false);
+    expect(asksWhose(true, { theme: "dark" }, { theme: { v: "dark", t: 4 } })).toBe(true);
+    expect(asksWhose(true, { theme: "dark" }, { theme: { v: "light", t: 4 } })).toBe(true);
+  });
+
+  it("asks a device that has answered before only when a setting differs", () => {
+    expect(asksWhose(false, { theme: "dark" }, { theme: { v: "dark", t: 4 } })).toBe(false);
+    expect(asksWhose(false, { theme: "dark" }, { theme: { v: "light", t: 4 } })).toBe(true);
   });
 
   it("joins by letting the source win or by making this device's settings the newest", () => {
