@@ -4,6 +4,7 @@
 
 - [Documentation](https://mutex.solutions/docs/cadenza/) — start here.
 - [Troubleshooting](https://mutex.solutions/docs/cadenza/troubleshooting/) — setup token, pairing, notifications, storage, common errors.
+- [Quickstart](https://mutex.solutions/docs/cadenza/start/quickstart/) — choose Cadenza Hosted or your own server.
 - [Deploy for yourself](https://mutex.solutions/docs/cadenza/self-host/deploy-for-yourself/), [backups](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/), [limits](https://mutex.solutions/docs/cadenza/reference/limits/).
 - [How agents use Cadenza](https://mutex.solutions/docs/cadenza/agents/) and the [agent guide](docs/cadenza.md).
 - [Deploy for a team](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/) and [company sign-in](https://mutex.solutions/docs/cadenza/self-host/company-sign-in/).
@@ -25,8 +26,7 @@ Never paste secrets, API keys, tokens, private artifact content or personal data
 email. Self-hosted support is community best-effort with no service-level agreement; the project does not run any
 self-hosted server for you.
 
-## Hosted service
+## Cadenza Hosted
 
-A hosted service at cadenza.mutex.solutions (run by Mutex Solutions) is **not launched yet**; the deployment
-shape and open launch checklist are in [deploy/hosted](deploy/hosted/README.md). Until launch, use GitHub Issues and Discussions for support. When
-it launches, support will be **support@mutex.solutions**; never send your password or session token.
+[Cadenza Hosted](https://cadenza.mutex.solutions) is run by Mutex Solutions. For help with your account or the
+service, write to **support@mutex.solutions**. Never send your password, a sign-in code or a session token.

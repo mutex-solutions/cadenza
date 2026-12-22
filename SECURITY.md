@@ -4,8 +4,8 @@
 
 | Version | Supported |
 |---|---|
-| v0.2 line (`0.2.x`) | Yes — security fixes are made here |
-| `0.1.x` and earlier | No — upgrade to v0.2 |
+| v0.3 line (`0.3.x`) | Yes — security fixes are made here |
+| `0.2.x` and earlier | No — upgrade to v0.3 |
 
 Only the latest minor release line receives fixes. The server tells older CLIs and phone apps the minimum version
 it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING.md](RELEASING.md#deprecation-policy).

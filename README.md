@@ -57,39 +57,81 @@ review the work away from the terminal. The server is one binary or one Docker c
 
 ## Quickstart
 
-No server to run? [Use Cadenza Hosted](https://mutex.solutions/docs/cadenza/start/cadenza-hosted/): we host the same
-server at [cadenza.mutex.solutions](https://cadenza.mutex.solutions), so you only sign in and install the CLI.
+Cadenza needs one server. Choose who runs it and follow only that block: each one is complete. Not sure? Start with
+Cadenza Hosted; you can add your own server later. Someone invited you to theirs?
+[Join your team](https://mutex.solutions/docs/cadenza/start/join-your-team/).
 
-To run your own:
+### Cadenza Hosted: we run the server
 
-On the computer that will be your server, pick one. The installer prints the server's address and a QR code for
-your phone, and offers to set up the CLI and your agents:
+1. Open [cadenza.mutex.solutions](https://cadenza.mutex.solutions) and sign in with a code we email you. A new
+   address gets a new account.
+2. On each computer where your agents work, install the CLI, pair it and teach your agents to use it:
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh
-```
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
+   cadenza login https://cadenza.mutex.solutions   # opens your browser: check the code and select Approve
+   cadenza setup                                   # Claude Code, Codex and Gemini CLI
+   ```
 
-Or with Docker:
+   On Windows, install the CLI in PowerShell with
+   `irm https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.ps1 | iex`, then run the other two.
+3. Start a new agent session and tell your agent: "post this to Cadenza".
+4. [Get the mobile app](#get-the-mobile-app) and tap **Sign in to Cadenza Hosted**.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-docker.sh | sh
-```
+Every step in detail: [Start on Cadenza Hosted](https://mutex.solutions/docs/cadenza/start/cadenza-hosted/).
 
-On each other computer where agents work:
+### Your own server: on a Mac or Linux computer
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
-cadenza login <server address>
-cadenza setup   # teaches Claude Code, Codex and Gemini CLI to use Cadenza
-```
+1. On the computer that will be your server, run the installer. It starts the server, prints its addresses, and
+   offers to install the CLI and set up your agents:
 
-Then tell your agent: "post this to Cadenza". The [quickstart](https://mutex.solutions/docs/cadenza/start/quickstart/)
-has every step.
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh
+   ```
 
-- **Homebrew:** `brew install mutex-solutions/tap/cadenza mutex-solutions/tap/cadenza-server`
-- **Windows (CLI):** `irm https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.ps1 | iex`
-- **Docker stacks:** SQLite or Postgres, files on a volume or in S3-compatible storage:
-  [which to pick](deploy/compose/README.md)
+2. Open the `http://localhost:…` address it prints and set your password. The installer then pairs the CLI.
+3. Start a new agent session and tell your agent: "post this to Cadenza".
+4. [Get the mobile app](#get-the-mobile-app) and connect it to your server.
+5. On each other computer where your agents work, use the server's network address and approve the code in your
+   browser, under **Settings → Clients → Pair a CLI**:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
+   cadenza login <server address>
+   cadenza setup
+   ```
+
+Every step in detail: [Start on your own server](https://mutex.solutions/docs/cadenza/start/own-server/). With
+Homebrew: `brew install mutex-solutions/tap/cadenza mutex-solutions/tap/cadenza-server`.
+
+### Your own server: with Docker
+
+1. On the computer that will be your server, start it. The script prints the server's address:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-docker.sh | sh
+   ```
+
+2. Open that address and set your password. The page asks for the setup token in the server's log:
+
+   ```sh
+   cd ~/cadenza && docker compose logs cadenza
+   ```
+
+3. On each computer where your agents work, install the CLI, pair it and teach your agents to use it. Approve the
+   code in your browser, under **Settings → Clients → Pair a CLI**:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
+   cadenza login <server address>
+   cadenza setup
+   ```
+
+4. Start a new agent session and tell your agent: "post this to Cadenza".
+5. [Get the mobile app](#get-the-mobile-app) and connect it to your server.
+
+Every step in detail: [Run with Docker](https://mutex.solutions/docs/cadenza/self-host/docker/). To use Postgres or
+S3-compatible storage, see [which stack to pick](deploy/compose/README.md).
 
 ## What you get
 
@@ -171,11 +213,18 @@ through `cadenza mcp` or the server's own MCP address.
 
 - **Android:** [download the test build](https://github.com/mutex-solutions/cadenza/releases/latest/download/cadenza-android-arm64.apk)
   (ARM64) and open the file to install it.
-- **iPhone:** in testing on TestFlight, by invitation for now. <!-- TESTFLIGHT-LINK -->
+- **iPhone:** in testing on TestFlight, by invitation for now. Write to <admin@mutex.solutions> from the email address
+  of your Apple account. <!-- TESTFLIGHT-LINK -->
 
-Open the app and scan the QR code your server prints
-([connect your phone](https://mutex.solutions/docs/cadenza/devices/connect-your-phone/)). The web app comes with
-the server and needs no install.
+Then open the app:
+
+- **Cadenza Hosted:** tap **Sign in to Cadenza Hosted** and sign in with an email code.
+- **Your own server:** in your signed-in browser, open **Settings → Clients → Connect a phone or browser** and scan
+  the QR code with the phone's camera. Then approve the phone under **Settings → Clients**
+  ([connect your phone](https://mutex.solutions/docs/cadenza/devices/connect-your-phone/)). To use it away from home,
+  [reach your server over Tailscale](https://mutex.solutions/docs/cadenza/self-host/tailscale/).
+
+No app? The web app does the same in any browser, with nothing to install.
 
 ## How it works
 
@@ -195,11 +244,11 @@ A server your apps use is a **source**. The phones, browsers and CLIs you let in
 
 | | |
 |---|---|
-| Start | [Quickstart](https://mutex.solutions/docs/cadenza/start/quickstart/), [choose your setup](https://mutex.solutions/docs/cadenza/start/choose-your-setup/) |
-| Use | [Find things in the library](https://mutex.solutions/docs/cadenza/use/find-things-in-the-library/), [answer a question](https://mutex.solutions/docs/cadenza/use/answer-a-question/), [review a plan](https://mutex.solutions/docs/cadenza/use/review-a-plan/), [share an artifact](https://mutex.solutions/docs/cadenza/use/share-an-artifact/) |
+| Start | [Quickstart](https://mutex.solutions/docs/cadenza/start/quickstart/), [Cadenza Hosted](https://mutex.solutions/docs/cadenza/start/cadenza-hosted/), [your own server](https://mutex.solutions/docs/cadenza/start/own-server/), [with Docker](https://mutex.solutions/docs/cadenza/self-host/docker/), [join your team](https://mutex.solutions/docs/cadenza/start/join-your-team/) |
+| Use | [Find things in the library](https://mutex.solutions/docs/cadenza/use/find-things-in-the-library/), [answer a question](https://mutex.solutions/docs/cadenza/use/answer-a-question/), [review a plan](https://mutex.solutions/docs/cadenza/use/review-a-plan/), [share an artifact](https://mutex.solutions/docs/cadenza/use/share-an-artifact/), [hand work to another agent](https://mutex.solutions/docs/cadenza/use/hand-work-to-another-agent/) |
 | Agents | [Set up your agents](https://mutex.solutions/docs/cadenza/agents/), [MCP](https://mutex.solutions/docs/cadenza/agents/mcp/), [custom templates](https://mutex.solutions/docs/cadenza/agents/custom-templates/), the [agent guide](docs/cadenza.md) |
 | Phones and computers | [Connect your phone](https://mutex.solutions/docs/cadenza/devices/connect-your-phone/), [notifications](https://mutex.solutions/docs/cadenza/devices/notifications/), [pair a computer](https://mutex.solutions/docs/cadenza/devices/pair-a-machine/) |
-| Self-hosting | [For yourself](https://mutex.solutions/docs/cadenza/self-host/deploy-for-yourself/), [for a team](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/), [Docker stacks](deploy/compose/README.md), [backups](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/), [upgrading](https://mutex.solutions/docs/cadenza/self-host/upgrading/) |
+| Self-hosting | [For yourself](https://mutex.solutions/docs/cadenza/self-host/deploy-for-yourself/), [for a team](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/), [Docker stacks](deploy/compose/README.md), [Tailscale](https://mutex.solutions/docs/cadenza/self-host/tailscale/), [with Cadenza Hosted](https://mutex.solutions/docs/cadenza/self-host/with-cadenza-hosted/), [backups](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/), [upgrading](https://mutex.solutions/docs/cadenza/self-host/upgrading/) |
 | Reference | [CLI](docs/reference/cli.md), [server commands](docs/reference/server-commands.md), [configuration](docs/reference/configuration.md), [HTTP API](docs/reference/api.md), [MCP tools](docs/reference/mcp-tools.md), [errors](docs/reference/errors.md), [templates](docs/reference/templates.md) |
 | Help | [Troubleshooting](https://mutex.solutions/docs/cadenza/troubleshooting/), [support](SUPPORT.md) |
 
@@ -207,8 +256,11 @@ All user docs: <https://mutex.solutions/docs/cadenza/>.
 
 ## Cadenza Hosted
 
-[Cadenza Hosted](https://cadenza.mutex.solutions) is the same server run for you, for when you have no server to
-run. [Choose your setup](https://mutex.solutions/docs/cadenza/start/choose-your-setup/) says what is open today.
+[Cadenza Hosted](https://cadenza.mutex.solutions) is the same server run by us, for when you have no server to run.
+Anyone can make an account: [start on Cadenza Hosted](https://mutex.solutions/docs/cadenza/start/cadenza-hosted/).
+
+Already run your own server? [Use Cadenza Hosted next to it](https://mutex.solutions/docs/cadenza/self-host/with-cadenza-hosted/)
+to make public links or to see both libraries in one app. Your library stays on your server.
 
 ## Update
 
