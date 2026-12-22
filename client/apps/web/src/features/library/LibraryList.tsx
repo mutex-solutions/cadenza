@@ -113,7 +113,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
         </div>
       );
     const hint = f.q.trim()
-      ? "Search looks at titles, agents, CLIs and repos."
+      ? S.library.searchLooksAt
       : f.need
         ? "Questions, approvals and access requests show up here."
         : f.who === "yours"

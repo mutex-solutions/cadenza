@@ -81,7 +81,7 @@ function Thumb({ t }: { t: RowThumb }) {
 
 /** One artifact: title, what it is, what it needs or who can read it, when, and a thumbnail. */
 export function LibraryRow({ item, agentInHeading, compact, current, tabbable, now }: LibraryRowProps) {
-  const need = rowNeed(item, agentInHeading);
+  const need = rowNeed(item);
   const access = accessLabel(item);
   const what = rowWhat(item);
   const place = agentInHeading || isOwn(item) ? "" : item.machine;

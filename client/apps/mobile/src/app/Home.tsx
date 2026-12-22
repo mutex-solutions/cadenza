@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { setAppBadge } from "../native/badge";
 import { badgeFor } from "./badge";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
@@ -42,6 +42,8 @@ export function Home(props: {
   const [pairing, setPairing] = useState(false);
   const [share, setShare] = useState<{ source: string; id: string; title: string } | null>(null);
   const [shown, setShown] = useState(false);
+  // The full library unmounts while an artifact is open; Back puts it where it was.
+  const libraryScroll = useRef({ current: 0 }).current;
   const links = useLinkOpener();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -71,6 +73,7 @@ export function Home(props: {
   const library = (sidebar: boolean) => (
     <LibraryScreen
       sidebar={sidebar}
+      scroll={sidebar ? undefined : libraryScroll}
       selected={props.open}
       onOpen={(source, id) => nav({ type: "open", source, id })}
       onOpenLink={(t) => void links.open(t)}

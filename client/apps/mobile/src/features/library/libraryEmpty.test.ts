@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_FILTER, type SourceLibrary } from "@cadenza/app-state";
-import { emptyMessage } from "./libraryEmpty";
+import { EMPTY_FILTER, libraryRows, type SourceLibrary } from "@cadenza/app-state";
+import { libItem } from "@cadenza/app-state/test/library";
+import { emptyMessage, listedRows } from "./libraryEmpty";
 
 const names = { source: (id: string) => id, machine: (_s: string, m: string) => m };
 const lib = (over: Partial<SourceLibrary> = {}): SourceLibrary => ({
@@ -29,10 +30,28 @@ describe("emptyMessage", () => {
       body: "Agents add artifacts with cadenza post.",
     });
   });
-  it("says what the search missed", () => {
-    expect(emptyMessage([lib()], { ...EMPTY_FILTER, q: "checkout" }, names).title).toBe("Nothing matches “checkout”.");
+  it("says what the search missed and what search looks at", () => {
+    expect(emptyMessage([lib()], { ...EMPTY_FILTER, q: "checkout" }, names)).toEqual({
+      title: "Nothing matches “checkout”.",
+      body: "Search looks at titles, agents, computers and repos.",
+    });
   });
   it("says what the filter left out", () => {
     expect(emptyMessage([lib()], { ...EMPTY_FILTER, star: true }, names).title).toMatch(/^Nothing starred/);
+  });
+});
+
+describe("listedRows", () => {
+  const two = [lib(), lib({ source: { id: "work", name: "Work", host: "work.lan", mode: "Public" } })];
+  it("drops the empty source bands when a search matches nothing", () => {
+    const rows = libraryRows(two, "none", { now: 0 });
+    expect(rows.map((r) => r.kind)).toEqual(["band", "band"]);
+    expect(listedRows(rows, { ...EMPTY_FILTER, q: "zzzqq" })).toEqual([]);
+  });
+  it("keeps the bands with the rows a search found, and when nothing is filtered", () => {
+    const found = libraryRows([lib({ items: [libItem("a1")] }), two[1] as SourceLibrary], "none", { now: 0 });
+    expect(listedRows(found, { ...EMPTY_FILTER, q: "a" })).toBe(found);
+    const empty = libraryRows(two, "none", { now: 0 });
+    expect(listedRows(empty, EMPTY_FILTER)).toBe(empty);
   });
 });

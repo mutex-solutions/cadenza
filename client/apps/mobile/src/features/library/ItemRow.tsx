@@ -18,7 +18,6 @@ export interface RowPlace {
 /** One artifact in the library; tap opens it, long-press opens its menu. */
 export const ItemRow = memo(function ItemRow(props: {
   item: LibraryItem;
-  showAgent: boolean;
   sourceName?: string;
   selected?: boolean;
   /** Changed since you last opened it: a dot before the title. */
@@ -34,8 +33,8 @@ export const ItemRow = memo(function ItemRow(props: {
   const r = shape.groupRadius;
   const row = item as RowItem;
   // What waits for you, in the web's words (wants to read / publish too), else the thread's state.
-  const need = rowNeed(row, !props.showAgent);
-  const base = rowStatus(item, { showAgent: props.showAgent });
+  const need = rowNeed(row);
+  const base = rowStatus(item, { showAgent: true });
   const status: typeof base = need ? { ...base, text: need.text, needsYou: true, tone: need.icon === "needs" ? "ask" : "read" } : base;
   const needIcon = need?.icon;
   const what = rowWhat(row);

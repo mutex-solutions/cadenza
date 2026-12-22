@@ -24,6 +24,7 @@ export const S = {
     search: "Find an artifact",
     searchHint: "Search",
     clearSearch: "Clear search",
+    searchLooksAt: "Search looks at titles, agents, computers and repos.",
     needsYou: "Needs you",
     starred: "Starred",
     filter: "Filter",

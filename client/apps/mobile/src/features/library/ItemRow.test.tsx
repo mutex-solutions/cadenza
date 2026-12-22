@@ -12,7 +12,7 @@ function setup(
   extra: { sourceName?: string; selected?: boolean } = {},
 ) {
   const fns = { onOpen: jest.fn(), onMenu: jest.fn() };
-  return { item, fns, ui: <ItemRow item={item} showAgent now={now} place={{ first: true, last: true }} {...extra} {...fns} /> };
+  return { item, fns, ui: <ItemRow item={item} now={now} place={{ first: true, last: true }} {...extra} {...fns} /> };
 }
 
 describe("ItemRow", () => {

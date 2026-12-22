@@ -89,6 +89,7 @@ export {
   sourceFilterTags,
 } from "./library/sourceFilter.ts";
 export type { FilterNames, LibraryFilter, Where } from "./library/sourceFilter.ts";
+export { arrivals } from "./library/arrivals.ts";
 export { libraryRows } from "./library/rows.ts";
 export type { LibraryRow, SourceLibrary } from "./library/rows.ts";
 export { rowAccessibleLabel, rowStatus } from "./library/status.ts";

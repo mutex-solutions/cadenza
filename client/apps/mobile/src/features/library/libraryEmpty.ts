@@ -1,4 +1,12 @@
-import { isFiltering, sourceEmptyText, type FilterNames, type LibraryFilter, type SourceLibrary } from "@cadenza/app-state";
+import {
+  isFiltering,
+  sourceEmptyText,
+  type FilterNames,
+  type LibraryFilter,
+  type LibraryRow,
+  type SourceLibrary,
+} from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 
 /** What an empty library says: one message, never "can't reach" and "nothing here" together. */
 export interface EmptyMessage {
@@ -14,7 +22,12 @@ export function emptyMessage(libs: SourceLibrary[], filter: LibraryFilter, names
     const one = signedIn.length === 1 && signedIn[0] ? signedIn[0].source.name : "your sources";
     return { title: `Can't reach ${one}.`, body: "Check your connection. The library updates as soon as it's back.", tone: "offline" };
   }
-  if (filter.q.trim()) return { title: `Nothing matches “${filter.q.trim()}”.`, body: "Search looks at titles, agents, CLIs and repos." };
+  if (filter.q.trim()) return { title: `Nothing matches “${filter.q.trim()}”.`, body: S.library.searchLooksAt };
   if (isFiltering(filter)) return { title: `${sourceEmptyText(filter, names)}.`, body: "Remove a filter above, or clear them all." };
   return { title: "Nothing here yet.", body: "Agents add artifacts with cadenza post." };
+}
+
+/** The rows to list: a search or filter that matches nothing shows the empty message alone, not empty source bands. */
+export function listedRows(rows: LibraryRow[], filter: LibraryFilter): LibraryRow[] {
+  return isFiltering(filter) && !rows.some((r) => r.kind === "item") ? [] : rows;
 }
