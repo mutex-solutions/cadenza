@@ -20,6 +20,7 @@ function conn(id: string, signedIn: boolean): SourceConn {
     sync: {} as SourceConn["sync"],
     files: {} as SourceConn["files"],
     viewer: {} as SourceConn["viewer"],
+    thumbs: {} as SourceConn["thumbs"],
   };
 }
 
