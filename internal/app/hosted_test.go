@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/hostclient"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -198,6 +199,10 @@ func TestTakenDownContentAnswers451(t *testing.T) {
 		if res.StatusCode != http.StatusUnavailableForLegalReasons || !strings.Contains(body, webURL+"/report/counter?id="+rep.ID) {
 			t.Fatalf("%s: %d %s", p, res.StatusCode, body)
 		}
+	}
+	// Another server that sent the page tells it from one that is up or gone.
+	if state, err := hostclient.New(nil, "test").CheckLink(ctx, srv.URL+"/p/abc"); err != nil || state != sharing.LinkTakenDown {
+		t.Fatalf("the taken-down page reads as %d %v", state, err)
 	}
 	if res := do(t, http.MethodGet, srv.URL+"/p/other"); res.StatusCode == http.StatusUnavailableForLegalReasons {
 		t.Fatal("other content is down too")

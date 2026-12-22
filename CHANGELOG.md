@@ -14,8 +14,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - `cadenza mcp`: `post` keeps `review` and `file_refs` when the same content was posted before, and takes a post of
   `file_refs` alone.
 - `cadenza ask --replaces` shows the new `--why`, `--if-yes` and `--if-no` as a version of their own.
-- Remove link says when the page may still be public, and keeps the link listed so you can try again. In v0.3.1 it
-  looked removed after its source disconnected this server, while the page stayed online.
+- Remove link says when the page may still be public, or was taken down by an admin who can restore it, and keeps the
+  link listed so you can try again. In v0.3.1 it looked removed after its source disconnected this server, while the
+  page stayed online.
 
 ## v0.3.1
 

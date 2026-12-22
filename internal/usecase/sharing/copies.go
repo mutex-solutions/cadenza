@@ -213,14 +213,12 @@ func (s *Service) removeWithoutHost(ctx context.Context, sent *sharingdomain.Sen
 	if held || err != nil {
 		return err
 	}
-	if s.d.LinkChecker != nil && sent.Link != "" {
-		gone, err := s.d.LinkChecker.LinkGone(ctx, sent.Link)
-		if err != nil {
-			s.log.Warn("removing a copy: its link could not be checked", "copy", sent.ID, "error", err)
-		}
-		if gone {
-			return nil
-		}
+	switch s.linkState(ctx, sent) {
+	case LinkGone:
+		return nil
+	case LinkTakenDown:
+		return kernel.Conflict("the copy was not removed: an admin of %s took it down after a report. Nobody can open it now, but they can restore it", source).
+			WithFix("keep it listed; if %s works again, try to remove it again", sent.Link)
 	}
 	if sent.Audience == sharingdomain.AudiencePublic {
 		return kernel.Conflict("the link was not removed: this server can't take the page down on %s any more, so it may still be public", source).
@@ -228,6 +226,20 @@ func (s *Service) removeWithoutHost(ctx context.Context, sent *sharingdomain.Sen
 	}
 	return kernel.Conflict("the copy was not removed: this server can't take it back from %s any more, so it may still be readable", source).
 		WithFix("ask an admin of that source to remove %s, then remove the copy here again", sent.Link)
+}
+
+// linkState is what the copy's link answers; one that can't be checked is
+// not known to be gone.
+func (s *Service) linkState(ctx context.Context, sent *sharingdomain.Sent) LinkState {
+	if s.d.LinkChecker == nil || sent.Link == "" {
+		return LinkUnknown
+	}
+	state, err := s.d.LinkChecker.CheckLink(ctx, sent.Link)
+	if err != nil {
+		s.log.Warn("removing a copy: its link could not be checked", "copy", sent.ID, "error", err)
+		return LinkUnknown
+	}
+	return state
 }
 
 // removeHeldHere takes down a sent copy this server holds for the same

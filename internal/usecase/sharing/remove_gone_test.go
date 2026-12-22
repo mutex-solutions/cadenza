@@ -64,13 +64,13 @@ func TestRemoveLinkAfterTheSourceDisconnected(t *testing.T) {
 	wantKind(t, err, kernel.KindNotFound, "the page of a removed link")
 }
 
-// links answers LinkGone for every link.
+// links answers the same for every link.
 type links struct {
-	gone bool
-	err  error
+	state sharing.LinkState
+	err   error
 }
 
-func (l links) LinkGone(context.Context, string) (bool, error) { return l.gone, l.err }
+func (l links) CheckLink(context.Context, string) (sharing.LinkState, error) { return l.state, l.err }
 
 // A page held by a source that is gone here is only off the list once its
 // link stopped working. Nobody else's page is touched.
@@ -98,7 +98,11 @@ func TestRemoveLinkHeldElsewhereNeedsItsPageGone(t *testing.T) {
 					t.Fatalf("%s, %+v: %v, removed %t", audience, l, err, removed)
 				}
 			}
-			if removed, err := remove(links{gone: true}); err != nil || !removed {
+			removed, err := remove(links{state: sharing.LinkTakenDown})
+			if !kernel.Is(err, kernel.KindConflict) || removed || !strings.Contains(err.Error(), "they can restore it") || strings.Contains(err.Error(), "may still be") {
+				t.Fatalf("%s, taken down: %v, removed %t", audience, err, removed)
+			}
+			if removed, err := remove(links{state: sharing.LinkGone}); err != nil || !removed {
 				t.Fatalf("%s: with its page gone: %v, removed %t", audience, err, removed)
 			}
 			if _, err := f.Sharing.PublicCopy(ctx, slug); err != nil {

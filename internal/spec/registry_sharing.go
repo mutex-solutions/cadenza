@@ -55,7 +55,7 @@ var SharingEndpoints = []Endpoint{
 		Input:   CopySyncInput{}, Output: SentCopy{}},
 	{Name: "copy-remove", Method: "DELETE", Path: "/api/v1/copies/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Remove a public copy from its host, or take a copy back from a person. They may have seen it already. " +
-			"On a conflict the page may still be public, so the copy stays listed."},
+			"A conflict means the page is not gone for good, so the copy stays listed."},
 	{Name: "host-keys", Method: "GET", Path: "/api/v1/host-keys", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Keys other servers use to publish copies to your account here.", Output: HostKeyList{}},
 	{Name: "host-key-add", Method: "POST", Path: "/api/v1/host-keys", Auth: AuthOwner, Guard: GuardOwnerOnly,
