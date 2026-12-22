@@ -37,6 +37,12 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 	if err := checkName(m.Sender.Name); err != nil {
 		return OpenFileOutput{}, kernel.Invalid("not a valid Cadenza file: its sender name is not allowed")
 	}
+	// Refused before the owner is asked about the sender and before any of the file's bytes are stored.
+	for _, ref := range m.Artifact.Files {
+		if err := media.RefuseSecretFile(ref.Name); err != nil {
+			return OpenFileOutput{}, err
+		}
+	}
 	known, err := s.known(ctx, owner, m.Sender.Key)
 	if err != nil {
 		return OpenFileOutput{}, err

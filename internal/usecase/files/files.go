@@ -321,6 +321,9 @@ func sizeMatches(want, stored int64) bool {
 // (an export, or the files inside a .cadenza file the owner opened), after
 // checking they are stored at their size.
 func (s *Service) Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error {
+	if err := refuseSecretNames(refs); err != nil {
+		return err
+	}
 	for _, ref := range refs {
 		size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
 		if err != nil {
@@ -359,6 +362,10 @@ func (s *Service) Confirm(ctx context.Context, owner kernel.OwnerID, refs []medi
 // recorded; the error says which ones so the caller knows what is already
 // kept.
 func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, first func(context.Context, media.FileRef) error) error {
+	// The name a file is recorded under is the one given here, which need not be the one its upload was prepared with.
+	if err := refuseSecretNames(refs); err != nil {
+		return err
+	}
 	var kept []string
 	for _, ref := range refs {
 		ok, created, err := s.storedNew(ctx, owner, ref)
@@ -376,6 +383,17 @@ func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, refs []medi
 					return err
 				}
 			}
+		}
+	}
+	return nil
+}
+
+// refuseSecretNames is the error for the first file whose name says it holds
+// secrets, before any file of the batch is recorded.
+func refuseSecretNames(refs []media.FileRef) error {
+	for _, ref := range refs {
+		if err := media.RefuseSecretFile(ref.Name); err != nil {
+			return err
 		}
 	}
 	return nil

@@ -1,24 +1,33 @@
 package media
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
 
+// The names in testdata/secretnames.json are checked here and by the apps'
+// own copy of the rule, so the two cannot drift apart.
 func TestSecretFileName(t *testing.T) {
-	for name, want := range map[string]bool{
-		// The plain names.
-		".env": true, ".env.production": true, "deploy/.ENV": true, "id_ed25519": true, "server.pem": true,
-		"signing.KEY": true, "credentials.json": true, ".npmrc": true,
-		".envrc": true, "prod.env": true, "staging.ENV": true, "id_rsa_work": true, "id_rsa.old": true,
-		"server.pem.bak": true, "key.pem.bak": true, "tls.key.orig": true, "kubeconfig": true,
-		// Look-alikes and padding.
-		"\u200b.env": true, ".e\u200dnv": true, "\uff0eenv": true, "\uff0e\uff45\uff4e\uff56": true, ".env.": true, ".env ": true,
-		" .env": true, ".env...": true, "id_rsa\u200b": true, "server.pem\u3000": true, `C:\keys\server.pem`: true,
-		// Not secrets.
-		".env.example": false, ".env.sample": false, "env.md": false, "keys.pdf": false, "plan.pdf": false,
-		"screenshot.webp": false, "credentials.md": false, "id_rsa.pub": false, "environment.md": false,
-		"keynote.pdf": false, "pemberton.webp": false,
-	} {
-		if got := SecretFileName(name); got != want {
-			t.Errorf("SecretFileName(%q) = %v, want %v", name, got, want)
+	raw, err := os.ReadFile("testdata/secretnames.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names struct{ Secret, Plain []string }
+	if err := json.Unmarshal(raw, &names); err != nil {
+		t.Fatal(err)
+	}
+	if len(names.Secret) == 0 || len(names.Plain) == 0 {
+		t.Fatal("testdata/secretnames.json has no names")
+	}
+	for _, name := range names.Secret {
+		if !SecretFileName(name) {
+			t.Errorf("SecretFileName(%q) = false, want true", name)
+		}
+	}
+	for _, name := range names.Plain {
+		if SecretFileName(name) {
+			t.Errorf("SecretFileName(%q) = true, want false", name)
 		}
 	}
 }
@@ -27,6 +36,7 @@ func TestNormalName(t *testing.T) {
 	for in, want := range map[string]string{
 		"Plan.PDF": "plan.pdf", "\uff21\uff22\uff23.txt": "abc.txt", "a\u200bb\u2060c": "abc", "notes. . ": "notes",
 		"dir/sub/File.md": "file.md", `dir\file.md`: "file.md", "\u3000x\u3000": "x",
+		"a\u00a0.": "a", "x\ufe0f\u0301": "x", "\u2024a\u3164": ".a", "dir/": "dir", "\u0130.md": "i.md",
 	} {
 		if got := NormalName(in); got != want {
 			t.Errorf("NormalName(%q) = %q, want %q", in, got, want)
