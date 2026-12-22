@@ -43,6 +43,27 @@ describe("markdown preview", () => {
     ]);
   });
 
+  it("reads a table: a header over a rule of dashes, then rows as wide as the header", () => {
+    const md = "Results\n| a | **b** |\n|---|:-:|\n| 1 | 2 | 3 |\n| x \\| y |\n\nafter";
+    expect(markdownBlocks(md)).toEqual([
+      { kind: "paragraph", spans: [{ text: "Results" }] },
+      {
+        kind: "table",
+        head: [[{ text: "a" }], [{ text: "b", bold: true }]],
+        rows: [
+          [[{ text: "1" }], [{ text: "2" }]],
+          [[{ text: "x | y" }], []],
+        ],
+      },
+      { kind: "paragraph", spans: [{ text: "after" }] },
+    ]);
+  });
+
+  it("leaves a line with a | as text when no rule of dashes follows", () => {
+    expect(markdownBlocks("a | b\n---")).toEqual([{ kind: "paragraph", spans: [{ text: "a | b ---" }] }]);
+    expect(markdownBlocks("a | b\nc | d")).toEqual([{ kind: "paragraph", spans: [{ text: "a | b c | d" }] }]);
+  });
+
   it("keeps an unclosed code block to the end", () => {
     expect(markdownBlocks("```\nx\ny")).toEqual([{ kind: "code", text: "x\ny" }]);
   });

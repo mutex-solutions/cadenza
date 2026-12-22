@@ -29,7 +29,7 @@ function PreviewFile({ file, alt, resolve }: { file: FileRef; alt: string; resol
   );
 }
 
-/** The Preview tab: the draft's Markdown as text blocks (no HTML, so nothing typed runs). */
+/** The Preview tab: the draft's Markdown as blocks, headings and tables as the published artifact shows them (no HTML, so nothing typed runs). */
 export function MarkdownPreview({ body, files, resolveFile }: { body: string; files?: FileRef[]; resolveFile?: Resolve }) {
   const blocks = markdownBlocks(body, files);
   if (!blocks.length) return <p className="cz-muted">Nothing to preview yet.</p>;
@@ -44,7 +44,7 @@ export function MarkdownPreview({ body, files, resolveFile }: { body: string; fi
               <span key={i}>{b.file.name}</span>
             );
           case "heading": {
-            const H = `h${b.level + 1}` as "h2" | "h3" | "h4";
+            const H = `h${b.level}` as "h1" | "h2" | "h3";
             return (
               <H key={i}>
                 <Spans spans={b.spans} />
@@ -63,6 +63,31 @@ export function MarkdownPreview({ body, files, resolveFile }: { body: string; fi
               </L>
             );
           }
+          case "table":
+            return (
+              <table key={i}>
+                <thead>
+                  <tr>
+                    {b.head.map((cell, k) => (
+                      <th key={k}>
+                        <Spans spans={cell} />
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {b.rows.map((row, r) => (
+                    <tr key={r}>
+                      {row.map((cell, k) => (
+                        <td key={k}>
+                          <Spans spans={cell} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            );
           case "quote":
             return (
               <blockquote key={i}>
