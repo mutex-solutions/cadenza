@@ -2,8 +2,9 @@
 // baseUrl = the server, so "/viewer/viewer.js" (the shared viewer, served by
 // the Cadenza server next to the web app) loads from the server; once the
 // phone has kept a copy, the page carries that instead and draws without the
-// server. The viewer's parts (charts, diagrams) and file links are asked from
-// the app over the bridge. The page holds no login token.
+// server. The viewer's parts (charts, diagrams), file links and the text of
+// kept files are asked from the app over the bridge. The page holds no login
+// token.
 
 import { safeJson } from "./bridge";
 
@@ -157,13 +158,20 @@ const BRIDGE = `
     });
   }
   if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: function () { return part("chart"); }, diagram: function () { return part("diagram"); } });
+  function ask(type, sha256) {
+    var id = nextId++;
+    return new Promise(function (resolve, reject) {
+      pending[id] = { resolve: resolve, reject: reject };
+      send({ type: type, id: id, sha256: sha256 });
+    });
+  }
+  var KEPT = "cadenza-kept:";
   var opts = {
-    resolveFile: function (sha256) {
-      var id = nextId++;
-      return new Promise(function (resolve, reject) {
-        pending[id] = { resolve: resolve, reject: reject };
-        send({ type: "resolve", id: id, sha256: sha256 });
-      });
+    resolveFile: function (sha256) { return ask("resolve", sha256); },
+    // The page can't read the phone's files: the text of a kept one comes from the app.
+    fetchText: function (url) {
+      if (String(url).indexOf(KEPT) === 0) return ask("read", String(url).slice(KEPT.length));
+      return fetch(url).then(function (r) { return r.ok ? r.text() : Promise.reject(new Error(String(r.status))); });
     },
     openLink: function (url) { send({ type: "open", url: String(url) }); },
     onMarkerClick: function (id) { send({ type: "marker", id: String(id) }); }
@@ -211,11 +219,11 @@ const BRIDGE = `
     part: function (name, text) {
       if (parts[name]) parts[name](text);
     },
-    resolved: function (id, url) {
+    resolved: function (id, answer) {
       var p = pending[id];
       if (!p) return;
       delete pending[id];
-      if (url) p.resolve(url); else p.reject(new Error("file unavailable"));
+      if (typeof answer === "string") p.resolve(answer); else p.reject(new Error("file unavailable"));
     },
     pick: function (postId) {
       var v = viewers[postId];

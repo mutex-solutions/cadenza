@@ -10,6 +10,7 @@ import { ReplyPanel } from "./reply/ReplyPanel";
 import { ApiError } from "@cadenza/app-transport";
 import { errorText, useApp, useSync } from "../../context";
 import type { HostPost } from "../../lib/bridge";
+import { notSaved } from "../../lib/kept/files";
 import { MONO, useTheme } from "../../theme";
 import { AccessCard } from "./AccessCard";
 import { PublishCard } from "./PublishCard";
@@ -73,6 +74,7 @@ export function ArtifactScreen(props: {
   const markers = useMemo(() => markersOf(view?.replies ?? []), [view?.replies]);
   const refresh = () => sync.refreshThread(props.id).then(() => setError(""), fail);
   const kept = useKeptFiles(shown?.attachments);
+  const missing = notSaved(kept.notKept);
 
   const t = view?.thread;
   // Cards belong to the version shown; others get a one-line pointer.
@@ -161,10 +163,14 @@ export function ArtifactScreen(props: {
             {offline ? (
               <Text testID="artifact-saved" style={[styles.note, { color: colors.muted }]}>
                 Can&apos;t reach {props.sourceName ?? "the source"}. Showing what was saved.
-                {kept.notKept.length ? ` Not saved on this phone: ${kept.notKept.join(", ")}.` : ""}
+                {missing ? ` ${missing}` : ""}
               </Text>
             ) : error || req.error ? (
               <Text style={[styles.note, { color: colors.danger }]}>{error || req.error}</Text>
+            ) : missing ? (
+              <Text testID="artifact-not-saved" style={[styles.note, { color: colors.muted }]}>
+                {missing}
+              </Text>
             ) : null}
             {open.map((q) => (
               <AskCard key={q.id} q={q} agent={t.agent} latestPostId={latest?.id} onDone={() => void refresh()} />
@@ -201,6 +207,7 @@ export function ArtifactScreen(props: {
               viewer={kept.viewer}
               part={kept.part}
               openKept={(sha256) => void kept.openKept(sha256)}
+              readKept={kept.readKept}
               pickFor={picking}
               onSpot={(postId, spot) => {
                 setPicking(null);

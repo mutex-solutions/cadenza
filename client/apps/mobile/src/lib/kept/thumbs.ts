@@ -31,6 +31,8 @@ interface Options {
 export class KeptThumbs {
   private have: Promise<Set<string>> | undefined;
   private queue: Promise<void> = Promise.resolve();
+  /** Pictures found too big to keep, so they aren't downloaded again each time their row shows. */
+  private tooBig = new Set<string>();
   private readonly limits: Limits;
 
   constructor(private readonly o: Options) {
@@ -54,12 +56,13 @@ export class KeptThumbs {
 
   private async keepNow(url: string): Promise<void> {
     const sha = shaOf(url);
-    if (!sha || this.o.offline()) return;
+    if (!sha || this.tooBig.has(sha) || this.o.offline()) return;
     const have = await this.names();
     if (have.has(nameOf(sha))) return;
     const size = await this.o.disk.download(url, nameOf(sha)).catch(() => undefined);
     if (size === undefined) return;
     if (size > this.limits.file) {
+      this.tooBig.add(sha);
       await this.o.disk.remove(nameOf(sha));
       return;
     }

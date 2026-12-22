@@ -11,7 +11,7 @@ export interface AppContextValue {
   client: Client;
   sync: SyncEngine;
   serverUrl: string;
-  files: Pick<KeptFiles, "get" | "keep" | "uri" | "notKept">;
+  files: Pick<KeptFiles, "get" | "keep" | "copy" | "text" | "notKept">;
   viewer: Pick<KeptViewer, "get" | "part">;
   devices: DeviceRegistrations;
   /** The server's id for this phone in Local mode, when it is known. */

@@ -15,8 +15,15 @@ export async function shareFile(uri: string, name: string): Promise<void> {
   await Sharing.shareAsync(uri, { mimeType: "application/octet-stream", UTI: "public.data", dialogTitle: name });
 }
 
-/** Opens a file kept on the phone in the system's sheet, which shows a PDF and offers the apps that open the rest. */
-export async function openKeptFile(uri: string, type: string): Promise<void> {
-  const pdf = type === "application/pdf";
-  await Sharing.shareAsync(uri, { mimeType: type, UTI: pdf ? "com.adobe.pdf" : "public.data" });
+/**
+ * Opens a file that is on the phone: in the system's viewer when it can show it (a PDF, a picture, text), else in the
+ * share sheet, which offers the apps that take it.
+ */
+export async function openLocalFile(uri: string, name: string, type: string): Promise<void> {
+  try {
+    await new File(uri).preview({ title: name, mimeType: type });
+  } catch {
+    const pdf = type === "application/pdf";
+    await Sharing.shareAsync(uri, { mimeType: type, UTI: pdf ? "com.adobe.pdf" : "public.data", dialogTitle: name });
+  }
 }

@@ -73,7 +73,8 @@ export async function renderInApp(
     files: {
       get: jest.fn(async () => "https://files.test/x"),
       keep: jest.fn(async () => undefined),
-      uri: jest.fn(async () => undefined),
+      copy: jest.fn(async () => undefined),
+      text: jest.fn(async () => undefined),
       notKept: jest.fn(async () => []),
       ...opts.files,
     },

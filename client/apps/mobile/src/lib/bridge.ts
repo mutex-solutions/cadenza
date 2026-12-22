@@ -11,6 +11,8 @@ export type BridgeMessage =
   | { type: "open"; url: string }
   /** A file the phone kept, offered by the viewer as a cadenza-kept: link: it opens from the phone. */
   | { type: "openKept"; sha256: string }
+  /** The text of a kept file, for the viewer's preview of notes or a table. */
+  | { type: "read"; id: number; sha256: string }
   /** A part of the viewer it loads when needed, e.g. "chart". */
   | { type: "part"; name: string }
   | { type: "spot"; postId: string; spot: Spot | null }
@@ -105,8 +107,9 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
     case "ready":
       return { type: "ready" };
     case "resolve":
+    case "read":
       if (!isInt(v.id) || typeof v.sha256 !== "string" || !SHA.test(v.sha256)) return null;
-      return { type: "resolve", id: v.id, sha256: v.sha256 };
+      return { type: v.type, id: v.id, sha256: v.sha256 };
     case "open":
       if (typeof v.url === "string" && KEPT.test(v.url)) return { type: "openKept", sha256: v.url.slice(KEPT_SCHEME.length) };
       if (typeof v.url !== "string" || v.url.length > 4096 || !/^https?:\/\//i.test(v.url)) return null;

@@ -37,9 +37,16 @@ export function sourceDisk(sourceId: string): Disk {
       const f = file(name);
       return f.exists ? f.base64() : undefined;
     },
-    async uri(name) {
+    async copyAs(name, as) {
       const f = file(name);
-      return f.exists ? f.uri : undefined;
+      if (!f.exists) return undefined;
+      // One copy at a time, in the source's folder so it goes when the source's files go.
+      const out = new Directory(dir, "open");
+      if (out.exists) out.delete();
+      out.create({ intermediates: true, idempotent: true });
+      const copy = new File(out, as);
+      await f.copy(copy);
+      return copy.uri;
     },
     async download(url, name) {
       settle(await File.downloadFileAsync(url, fresh(name)), name);
