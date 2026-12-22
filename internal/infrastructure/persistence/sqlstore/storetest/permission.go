@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -339,6 +340,13 @@ func testRevokedSessions(t *testing.T, s Store) {
 			t.Fatalf("%v was never revoked: %v %v", other, was, err)
 		}
 	}
+	testSessionAfterRevoke(t, s, mID, old)
+}
+
+// After a revoke the agent session id starts one new live session; ending
+// that session's access drops its grants and closes its open requests.
+func testSessionAfterRevoke(t *testing.T, s Store, mID string, old *accessdomain.AgentSession) {
+	a := s.Access()
 	fresh := *old
 	fresh.ID, fresh.KeyHash, fresh.RevokedAt = kernel.NewID("s"), kernel.NewID("k"), nil
 	must(t, a.CreateAgentSession(ctx, &fresh))

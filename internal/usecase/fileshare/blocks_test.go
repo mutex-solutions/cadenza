@@ -73,7 +73,24 @@ func TestAgentArtifactRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := mai.Library.ThreadView(ctx, mai.owner, out.ArtifactID)
+	wantOpenedWhole(t, mai, out.ArtifactID, before, after, notes)
+
+	// Opened, it exports again whole.
+	again, err := mai.share.Export(ctx, mai.owner, out.ArtifactID, fileshare.ExportFileInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refile, _ := mai.Blobs.Get(again.File.SHA256)
+	if back, err := alex.open(t, refile, true); err != nil || back.Files != 3 {
+		t.Fatalf("exporting an opened artifact: %+v %v", back, err)
+	}
+}
+
+// The opened artifact has the template in its place with its pictures
+// stored, and the attached file after it.
+func wantOpenedWhole(t *testing.T, mai *side, id string, before, after, notes media.FileRef) {
+	t.Helper()
+	v, err := mai.Library.ThreadView(ctx, mai.owner, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,16 +113,6 @@ func TestAgentArtifactRoundTrips(t *testing.T) {
 		if err := mai.Files.Confirm(ctx, mai.owner, []media.FileRef{f}); err != nil {
 			t.Errorf("%s is not the opener's file: %v", f.Name, err)
 		}
-	}
-
-	// Opened, it exports again whole.
-	again, err := mai.share.Export(ctx, mai.owner, out.ArtifactID, fileshare.ExportFileInput{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	refile, _ := mai.Blobs.Get(again.File.SHA256)
-	if back, err := alex.open(t, refile, true); err != nil || back.Files != 3 {
-		t.Fatalf("exporting an opened artifact: %+v %v", back, err)
 	}
 }
 
