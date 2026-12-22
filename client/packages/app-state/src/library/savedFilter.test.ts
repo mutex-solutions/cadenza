@@ -27,8 +27,30 @@ describe("filterSaved", () => {
     ["the start of a title's word", { q: "REF pl" }, ["refunds"]],
     ["not the middle of one", { q: "funds" }, []],
     ["part of a machine, agent or repo name", { q: "box dex api" }, ["other"]],
+    ["the owner in a repo's address", { q: "acme" }, ["other"]],
     ["filters together", { q: "refunds", who: "yours" }, []],
   ])("%s", (_, f, want) => {
     expect(filterSaved(items, { ...EMPTY_FILTER, ...f }).map((i) => i.id)).toEqual(want);
+  });
+
+  it.each<[string, string[]]>([
+    ["da nang", ["city", "plain"]],
+    ["Đà Nẵng", ["city"]],
+    ["ke ho", ["plan"]],
+    ["kế", ["plan"]],
+    ["munchen", ["plain"]],
+    ["one two three four five six seven eight nine", ["long"]],
+  ])("finds %s as the server does, however the accents were typed", (q, want) => {
+    const saved = [
+      libItem("city", { title: "Đà Nẵng" }),
+      libItem("plain", { title: "Da Nang", machine: "VM-MÜNCHEN" }),
+      libItem("plan", { title: "Kế hoạch" }),
+      libItem("long", { title: "One two three four five six seven eight" }),
+    ];
+    for (const form of ["NFC", "NFD"]) {
+      const typed = saved.map((i) => ({ ...i, title: i.title.normalize(form), machine: i.machine.normalize(form) }));
+      for (const search of [q.normalize("NFC"), q.normalize("NFD")])
+        expect(filterSaved(typed, { ...EMPTY_FILTER, q: search }).map((i) => i.id)).toEqual(want);
+    }
   });
 });
