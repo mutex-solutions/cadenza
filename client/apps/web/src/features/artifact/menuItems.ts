@@ -48,7 +48,8 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
       hint: "s",
       onSelect: a.toggleStar,
     },
-    !!s.elsewhere && { label: "Save a copy", sub: "A frozen copy you own", hint: "v", onSelect: () => a.open("save-copy") },
+    // Not v: on the page that key goes to the versions.
+    !!s.elsewhere && { label: "Save a copy", sub: "A frozen copy you own", hint: "p", onSelect: () => a.open("save-copy") },
     { label: "Export as a file", sub: "One signed .cadenza file to send any way", hint: "x", onSelect: () => a.open("export") },
     { label: "Copy id for agents", sub: `cadenza open ${s.id}`, hint: "i", onSelect: a.copyId },
     s.own && { label: "Rename", hint: "r", onSelect: () => a.open("rename") },
