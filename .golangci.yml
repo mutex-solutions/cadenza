@@ -140,6 +140,16 @@ linters:
               desc: the server never imports the CLI
             - pkg: github.com/mutex-solutions/cadenza/internal/testkit
               desc: testkit is for tests only
+        no-html-template:
+          # text/template (which html/template runs on) finds methods by name
+          # at run time, so the linker keeps every exported method of every
+          # type: about 8 MB of server binary.
+          files: ["**/internal/**", "**/cmd/**", "!$test"]
+          deny:
+            - pkg: html/template
+              desc: it makes the binary about 8 MB bigger; escape with html.EscapeString, as internal/adapters/publicpage/page.go does
+            - pkg: text/template
+              desc: it makes the binary about 8 MB bigger; build the text with fmt
         adapters:
           # HTTP and MCP call the use cases; they never reach storage or other
           # infrastructure, which internal/app wires.

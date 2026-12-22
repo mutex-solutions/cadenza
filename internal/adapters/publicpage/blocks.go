@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
-	"html/template"
 	"net/url"
 	"sort"
 	"strconv"
@@ -41,7 +40,7 @@ type fileValue struct {
 
 // slotsHTML draws a View's slots; base is the page's path, which serves
 // the copy's files under base/files/.
-func slotsHTML(raw json.RawMessage, base string) template.HTML {
+func slotsHTML(raw json.RawMessage, base string) markup {
 	var v viewData
 	if json.Unmarshal(raw, &v) != nil {
 		return ""
@@ -56,7 +55,7 @@ func slotsHTML(raw json.RawMessage, base string) template.HTML {
 		blockHTML(&b, s.Block, s.Value, base)
 		b.WriteString("</div>")
 	}
-	return template.HTML(b.String()) //nolint:gosec // every value escaped; markdown rendered and sanitized here
+	return markup(b.String()) // every value escaped; markdown rendered and sanitized here
 }
 
 // drawer draws one block's value; base is the page's path.
