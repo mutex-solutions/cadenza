@@ -408,6 +408,7 @@ export class SourceRegistry {
       eventSource: null, // an EventSource can't carry a token: poll this source's changes
       pollMs: this.d.pollMs,
       onEvent: () => library.changed(),
+      onResync: () => library.changed(),
     });
     library.subscribe(() => this.libraryChanged(s.id));
     this.scopes.set(s.id, { source: s, client, library, sync });

@@ -45,4 +45,9 @@ export interface SyncOptions {
   maxCachedThreads?: number;
   /** Called for every change, e.g. so the machines page can refresh. */
   onEvent?: (e: ChangeEvent) => void;
+  /**
+   * Called when the engine caught up by reloading instead of reading each change, e.g. after the server
+   * restarted: changes were missed without an onEvent, so whatever follows onEvent should reload too.
+   */
+  onResync?: () => void;
 }

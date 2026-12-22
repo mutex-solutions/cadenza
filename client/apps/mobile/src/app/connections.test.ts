@@ -8,6 +8,7 @@ const deps = (): ConnectDeps => ({
   saveToken: async () => undefined,
   onSignedOut: () => undefined,
   onChange: () => undefined,
+  onResync: () => undefined,
   disk: () => fakeDisk(),
 });
 
@@ -42,5 +43,35 @@ describe("connect", () => {
     const conn = connect({ id: "home.example.com", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
     await conn.client.call("version");
     expect(urls[0]).toMatch(/^https:\/\/home\.example\.com\/api\/v1\//);
+  });
+});
+
+describe("a source that was away", () => {
+  it("has its library reloaded when changes were missed, not for its first load", async () => {
+    vi.useFakeTimers();
+    let last = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const path = new URL(String(input)).pathname;
+        const body = path.endsWith("/events") ? { events: [], last } : { threads: [] };
+        return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+    const onResync = vi.fn();
+    const conn = connect({ id: "home.example.com", name: "Home", url: "https://home.example.com", addedAt: 1 }, { ...deps(), onResync });
+    try {
+      await conn.sync.start();
+      await vi.advanceTimersByTimeAsync(5100);
+      expect(onResync).not.toHaveBeenCalled();
+
+      // The first artifact arrives between two polls: no change is listed, only a newer number.
+      last = 1;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(onResync).toHaveBeenCalledWith("home.example.com");
+    } finally {
+      conn.sync.stop();
+      vi.useRealTimers();
+    }
   });
 });

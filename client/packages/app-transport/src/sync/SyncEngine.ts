@@ -14,7 +14,8 @@ const EMPTY: SyncState = { ready: false, fromCache: false, inbox: [], threads: {
 
 /** Keeps the inbox and open threads current: the saved copy at once, then the change log, live or by polling. */
 export class SyncEngine {
-  private o: Required<Omit<SyncOptions, "eventSource" | "onEvent">> & Pick<SyncOptions, "eventSource" | "onEvent">;
+  private o: Required<Omit<SyncOptions, "eventSource" | "onEvent" | "onResync">> &
+    Pick<SyncOptions, "eventSource" | "onEvent" | "onResync">;
   private state: SyncState = EMPTY;
   /** Cached thread ids, most recently opened first. */
   private order: string[] = [];
@@ -39,6 +40,8 @@ export class SyncEngine {
   private saving: Promise<void> | null = null;
   /** Bumped by clear(), so responses from the previous session are ignored. */
   private gen = 0;
+  /** True once this run has loaded everything from the server: a later full reload means changes were missed. */
+  private loaded = false;
 
   constructor(opts: SyncOptions) {
     // An option passed as undefined keeps its default: setTimeout(poll, undefined) would poll without pause.
@@ -98,6 +101,7 @@ export class SyncEngine {
     this.running = true;
     const gen = this.gen;
     this.epoch++;
+    this.loaded = false;
     this.queue.clear();
     this.threadGeneration.clear();
     this.inboxGeneration = 0;
@@ -257,7 +261,7 @@ export class SyncEngine {
       },
       opened: () => {
         if (gen !== this.gen || !this.running) return;
-        this.queue.schedule("inbox", () => this.reloadAll());
+        this.queue.schedule("inbox", () => this.catchUp());
       },
       change: (e) => {
         if (gen !== this.gen || !this.running) return;
@@ -314,7 +318,11 @@ export class SyncEngine {
         if (!active()) return;
         if (init === "stop") return;
         ok = init === "ok";
-        if (ok) this.set({ cursor: newest });
+        if (ok) {
+          this.set({ cursor: newest });
+          // An empty change log has nothing to miss: stay quiet until its first change.
+          this.caughtUp(newest > 0);
+        }
       } else {
         const outcome = await readChanges(
           this.o.client,
@@ -376,13 +384,30 @@ export class SyncEngine {
 
   /** Too far behind: forget the cursor and reload everything. */
   private async reset(): Promise<void> {
+    this.loaded = true;
     this.epoch++;
     this.queue.clear();
     this.threadGeneration.clear();
     this.inboxGeneration = 0;
     this.set({ cursor: 0 });
     if (!this.o.eventSource) return; // polling finds the newest number itself
-    await this.reloadAll();
+    await this.catchUp();
+  }
+
+  /** Reloads everything after the stream opened, reopened or could not replay what was missed. */
+  private async catchUp(): Promise<RefreshResult> {
+    const result = await this.reloadAll();
+    if (result === "ok") this.caughtUp(true);
+    return result;
+  }
+
+  /**
+   * Everything was reloaded without reading the changes one by one, so onEvent never fired for them.
+   * The first load of a run needs no telling: the screens load themselves.
+   */
+  private caughtUp(tell: boolean): void {
+    if (this.loaded && tell) this.o.onResync?.();
+    this.loaded = true;
   }
 
   private async reloadAll(): Promise<RefreshResult> {
