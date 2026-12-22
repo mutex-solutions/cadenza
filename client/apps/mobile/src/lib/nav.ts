@@ -99,13 +99,15 @@ export interface RelayIds<T> {
   /** The source's saved push registration, or null when this phone gets no notifications from it. */
   saved: (source: T) => Promise<{ relayServer?: string } | null>;
   ask: (source: T) => Promise<string | undefined>;
+  /** Ends when the asking has taken long enough: a source that has not answered by then is not waited for. */
+  patience?: () => Promise<void>;
 }
 
 /**
  * Finds the source a tapped notification belongs to. A relay push names its server by relay id only: the ids
  * this phone saved are tried first, so a source that can't be reached never holds the tap up. Sources with none
  * saved are asked and the first match wins. With no match, the one source that sends this phone notifications
- * is it.
+ * is it, unless its relay id is known to be another: a push from a server this phone doesn't have opens nothing.
  */
 export async function findNotificationSource<T extends { id: string; url: string }>(
   sources: readonly T[],
@@ -118,25 +120,26 @@ export async function findNotificationSource<T extends { id: string; url: string
   const known = sources.find((_, i) => saved[i]?.relayServer === want);
   if (known) return known;
   const unknown = sources.filter((_, i) => !saved[i]?.relayServer);
+  // The sources whose relay id is still not known: one that answers with another id is ruled out.
+  const unsure = new Set(unknown);
   const asked = await new Promise<T | undefined>((resolve) => {
     let left = unknown.length;
     if (left === 0) resolve(undefined);
+    void ids.patience?.().then(() => resolve(undefined));
     for (const s of unknown) {
       ids
         .ask(s)
-        .then(
-          (id) => id === want,
-          () => false,
-        )
-        .then((hit) => {
+        .catch(() => undefined)
+        .then((id) => {
           left -= 1;
-          if (hit) resolve(s);
+          if (id !== undefined && id !== want) unsure.delete(s);
+          if (id === want) resolve(s);
           else if (left === 0) resolve(undefined);
         });
     }
   });
   if (asked) return asked;
-  const registered = sources.filter((_, i) => saved[i]);
+  const registered = sources.filter((s, i) => saved[i] && unsure.has(s));
   if (registered.length === 1) return registered[0];
-  return sources.length === 1 ? sources[0] : undefined;
+  return sources.length === 1 && unsure.size === 1 ? sources[0] : undefined;
 }
