@@ -5,6 +5,7 @@
 import {
   addSource,
   createPkce,
+  isHostedAddress,
   LibraryStore,
   parseSources,
   removeSource,
@@ -274,6 +275,7 @@ export class SourceRegistry {
     if (this.homeIds().includes(id)) {
       return { ok: false, error: "That's this server." };
     }
+    if (this.hostedOff && isHostedAddress(address)) return { ok: false, error: "This server has Cadenza Hosted turned off." };
     const u = new URL(address);
     if (u.pathname !== "/") return { ok: false, error: "Enter the server address without a path." };
     if (!allowedUrl(address, this.homeIds())) return { ok: false, error: "Use an https:// address for this server." };
