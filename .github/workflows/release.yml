@@ -95,6 +95,16 @@ jobs:
           MACOS_NOTARY_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           MACOS_NOTARY_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
 
+      # A stable vX.Y.Z tag is always the Latest release, also when the
+      # release was created or flagged as a pre-release by hand beforehand.
+      - name: Mark a stable release as Latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if printf '%s' "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
+          fi
+
       # A multi-platform push needs the docker-container builder.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 

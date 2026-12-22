@@ -35,7 +35,8 @@ Releases are built by GoReleaser when a version tag is pushed.
 - publishes `cadenza_<os>_<arch>.tar.gz` / `cadenza_darwin_universal.tar.gz` (zip on Windows),
   `cadenza-server_<os>_<arch>.tar.gz` / `cadenza-server_darwin_universal.tar.gz`, `cadenza-compose.tar.gz` (the
   Docker Compose stacks, `up.sh` and their README from `deploy/compose`, which `install-docker.sh` downloads) and
-  `checksums.txt` as a GitHub release,
+  `checksums.txt` as a GitHub release; a stable `vX.Y.Z` tag is marked **Latest**, a tag with a suffix
+  (`v1.2.3-rc.1`) is a pre-release,
 - pushes two images with the release tag, the server for `linux/amd64` and `linux/arm64`, the web app for
   `linux/amd64`; `latest` moves only for stable `vX.Y.Z` tags, prereleases stay pinned to their tag:
   - `ghcr.io/mutex-solutions/cadenza`, the server (`Dockerfile`);
