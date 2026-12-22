@@ -9,6 +9,9 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	// The time zone database is built in: a host may have none, or only the
+	// new names, while browsers still report old ones such as Asia/Saigon.
+	_ "time/tzdata"
 
 	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
