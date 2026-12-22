@@ -119,7 +119,7 @@ Exit codes of its own:
 |---|---|
 | 0 | answered (the answer is printed) |
 | 2 | still open at your timeout (wait again or carry on) |
-| 3 | dismissed or denied |
+| 3 | dismissed, denied or not found |
 | 4 | replaced by a newer question or round |
 
 ### inbox

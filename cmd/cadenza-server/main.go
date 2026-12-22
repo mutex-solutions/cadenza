@@ -150,6 +150,17 @@ func runTool(cfg app.Config, cmd string, args []string) error {
 // commandHelp is each command's --help (device has its own, with the
 // list of codes).
 var commandHelp = map[string]string{
+	"serve": `usage: cadenza-server [serve]
+
+Runs the server until it is stopped. This is what cadenza-server does without
+a command. Settings come from the environment (CADENZA_DATA_DIR, CADENZA_ADDR
+and others).
+`,
+	"health": `usage: cadenza-server health
+
+Exits with 0 when this machine's running server answers /healthz, else with 1.
+Run it with the same settings as the server.
+`,
 	"address": addressHelp,
 	"backup": `usage: cadenza-server backup <file>
 
