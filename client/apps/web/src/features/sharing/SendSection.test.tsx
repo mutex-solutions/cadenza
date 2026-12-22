@@ -39,6 +39,15 @@ describe("SendSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({ to: "@bao", host_id: "h1", version: 2 }));
   });
+  it("starts on the connected source when this one is Local", async () => {
+    const { services, f } = makeServices(route);
+    const hosts = [host({ name: "Team", url: "https://team.test" })];
+    renderWith(<SendSection id="t_1" here={{ ...here, mode: "local" }} hosts={hosts} copies={[]} onDone={() => {}} />, services);
+    expect([...(screen.getByLabelText("Via") as HTMLSelectElement).options].map((o) => o.text)).toEqual(["Team"]);
+    fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value: "@bao" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({ to: "@bao", host_id: "h1" }));
+  });
   it("lists the copies people have, a request never shown as declined", () => {
     const { services } = makeServices({});
     const copies = [

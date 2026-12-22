@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import type { ShareSource } from "@cadenza/app-state";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { SendToPerson } from "./SendToPerson";
@@ -28,7 +29,7 @@ const SENT: SentCopy = {
   updated_at: 0,
 };
 
-function setup(hosts: ShareHost[], copies: SentCopy[] = [], fail = false) {
+function setup(hosts: ShareHost[], copies: SentCopy[] = [], fail = false, here: ShareSource = HERE) {
   const client = fakeClient({
     "copy-send": () => {
       if (fail) throw new Error("No one with that handle");
@@ -37,7 +38,7 @@ function setup(hosts: ShareHost[], copies: SentCopy[] = [], fail = false) {
   });
   const onDone = jest.fn();
   const shell = fakeShell();
-  return { client, shell, onDone, ui: <SendToPerson id="t1" here={HERE} hosts={hosts} copies={copies} onDone={onDone} /> };
+  return { client, shell, onDone, ui: <SendToPerson id="t1" here={here} hosts={hosts} copies={copies} onDone={onDone} /> };
 }
 
 describe("SendToPerson", () => {
@@ -72,6 +73,16 @@ describe("SendToPerson", () => {
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("copy-send", { params: { id: "t1" }, body: { to: "mai@example.com", host_id: "h2" } }),
     );
+  });
+
+  it("starts Via on the connected source when this one is Local", async () => {
+    const s = setup([WORK], [], false, { ...HERE, mode: "local" });
+    await renderInApp(s.ui, s);
+    expect(screen.queryByRole("tab", { name: "Home" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Work" }).props.accessibilityState.selected).toBe(true);
+    await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
+    await fireEvent.press(screen.getByTestId("share-send"));
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-send", { params: { id: "t1" }, body: { to: "@mai", host_id: "h2" } }));
   });
 
   it("says why when it can't send", async () => {
