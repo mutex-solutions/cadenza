@@ -10,6 +10,7 @@
 
 ## Community support
 
+- **Discord**: <https://discord.gg/GqMQXHS8X> for questions and talk with other users.
 - **GitHub Issues**: <https://github.com/mutex-solutions/cadenza/issues> — use the bug report template for bugs
   and the feature template for ideas. Include your Cadenza versions, server mode (Local/Public), database
   (SQLite/Postgres), install method and the `request_id` from an error if there is one.

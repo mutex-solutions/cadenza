@@ -13,6 +13,7 @@
 <p align="center">
   <a href="https://github.com/mutex-solutions/cadenza/releases/latest"><img src="https://img.shields.io/github/v/release/mutex-solutions/cadenza" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
+  <a href="https://discord.gg/GqMQXHS8X"><img src="https://img.shields.io/badge/chat-Discord-5865F2?logo=discord&logoColor=white" alt="Chat on Discord"></a>
   <a href="https://github.com/mutex-solutions/cadenza/actions/workflows/ci.yml"><img src="https://github.com/mutex-solutions/cadenza/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
@@ -20,6 +21,7 @@
   <a href="https://mutex.solutions/docs/cadenza/start/quickstart/">Quickstart</a> ·
   <a href="https://mutex.solutions/docs/cadenza/">Docs</a> ·
   <a href="#get-the-mobile-app">Mobile app</a> ·
+  <a href="https://discord.gg/GqMQXHS8X">Discord</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="ROADMAP.md">Roadmap</a>
 </p>
@@ -222,5 +224,7 @@ issue for one.
 Cadenza is made by Mutex Solutions.
 
 - Website: <https://mutex.solutions>
+- Chat: [Discord](https://discord.gg/GqMQXHS8X)
 - Questions and bugs: [GitHub Issues](https://github.com/mutex-solutions/cadenza/issues)
+- Email: <admin@mutex.solutions>
 - Security reports: <security@mutex.solutions> or a [private advisory](https://github.com/mutex-solutions/cadenza/security/advisories/new), never to a public issue.
