@@ -132,7 +132,7 @@ func TestOpenRefusesSecretFileNames(t *testing.T) {
 	m := cadenzafile.Manifest{Artifact: cadenzafile.Artifact{ID: "t_1", Title: "Launch plan", Kind: "upload", Version: 1,
 		Files: []media.FileRef{inner}}, Sender: cadenzafile.Sender{Name: "Alex Le"}}
 	var file bytes.Buffer
-	err := cadenzafile.Write(ctx, &file, m, "", ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32)),
+	err := cadenzafile.Write(ctx, &file, m, cadenzafile.Content{}, ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32)),
 		func(context.Context, string) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil })
 	if err != nil {
 		t.Fatal(err)
