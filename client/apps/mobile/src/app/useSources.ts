@@ -163,7 +163,10 @@ function useLibraryStore(
   return useMemo(() => {
     filterRef.current = libraryRef.current?.getState().filter ?? filterRef.current;
     const l = new SourcesLibraryStore({
-      kept: keptLibraries(diskOf),
+      kept: keptLibraries(
+        diskOf,
+        (list ?? []).map((s) => s.id),
+      ),
       connections: (list ?? []).map((s) => ({
         source: s,
         client: conns[s.id]?.signedIn ? (conns[s.id]?.client ?? null) : null,

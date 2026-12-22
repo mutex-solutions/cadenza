@@ -4,6 +4,8 @@ import { sourceDisk } from "./disk";
 /** The phone's files by path, and the links a download can fetch. */
 const mockFiles = new Map<string, string>();
 const mockRemote: Record<string, string> = {};
+/** While set, a write or a download waits for it before its bytes land. */
+const mockHold: { until?: Promise<void> } = {};
 
 jest.mock("expo-file-system", () => {
   const join = (parts: (string | { uri: string })[]) => parts.map((p) => (typeof p === "string" ? p : p.uri)).join("/");
@@ -57,6 +59,7 @@ jest.mock("expo-file-system", () => {
       return btoa(mockFiles.get(this.uri) ?? "");
     }
     async write(text: string) {
+      await mockHold.until;
       mockFiles.set(this.uri, text);
     }
     delete() {
@@ -74,6 +77,7 @@ jest.mock("expo-file-system", () => {
       this.uri = to;
     }
     static async downloadFileAsync(url: string, dest: File) {
+      await mockHold.until;
       // As on Android: what arrived before a failure stays in the file.
       mockFiles.set(dest.uri, (mockRemote[url] ?? "half").slice(0, mockRemote[url] ? undefined : 4));
       if (mockRemote[url] === undefined) throw new Error("UnableToDownload");
@@ -83,7 +87,7 @@ jest.mock("expo-file-system", () => {
   return { Directory, File, Paths: { cache: { uri: "file:///cache" } } };
 });
 
-const HOME = "file:///cache/offline/s-cz.test_8443";
+const HOME = "file:///cache/offline/s-cz.test_8443-9b829881";
 
 describe("a source's kept files on the phone", () => {
   beforeEach(() => {
@@ -96,8 +100,15 @@ describe("a source's kept files on the phone", () => {
     await sourceDisk("../../etc").write("library.json", "{}");
     expect([...mockFiles.keys()].filter((k) => !k.endsWith("/"))).toEqual([
       `${HOME}/library.json`,
-      "file:///cache/offline/s-.._.._etc/library.json",
+      "file:///cache/offline/s-.._.._etc-cb7d5d3f/library.json",
     ]);
+  });
+
+  it("gives two sources their own folders when their addresses differ only in what a folder name can't hold", async () => {
+    await sourceDisk("cz.test:8443").write("library.json", "one");
+    await sourceDisk("cz.test_8443").write("library.json", "two");
+    expect(await sourceDisk("cz.test:8443").read("library.json")).toBe("one");
+    expect(await sourceDisk("cz.test_8443").read("library.json")).toBe("two");
   });
 
   it("reads back what it wrote, as text and as base64, and has nothing for a file never written", async () => {
@@ -155,5 +166,37 @@ describe("a source's kept files on the phone", () => {
     await disk.clear();
     expect(await disk.list()).toEqual([]);
     expect(await other.read("a.json")).toBe("3");
+  });
+
+  it("leaves nothing behind when the files are cleared with a write and a download still going", async () => {
+    const disk = sourceDisk("cz.test:8443");
+    await disk.write("viewer.js", "v1");
+    let go = () => {};
+    mockHold.until = new Promise<void>((resolve) => (go = resolve));
+    const write = disk.write("library.json", "{}");
+    const download = disk.download("https://files.test/a", "f-a");
+    const cutShort = disk.download("https://files.test/gone", "f-b");
+    // Another disk of the same source clears, as sign-out does.
+    await sourceDisk("cz.test:8443").clear();
+    go();
+    mockHold.until = undefined;
+    await expect(write).rejects.toThrow("cleared");
+    await expect(download).rejects.toThrow("cleared");
+    await expect(cutShort).rejects.toThrow("cleared");
+    expect([...mockFiles.keys()]).toEqual([]);
+  });
+
+  it("writes nothing more through a disk opened before a clear; one opened after starts empty and keeps", async () => {
+    const before = sourceDisk("cz.test:8443");
+    const other = sourceDisk("other.test");
+    await before.clear();
+    await expect(before.write("library.json", "{}")).rejects.toThrow("cleared");
+    await expect(before.download("https://files.test/a", "f-a")).rejects.toThrow("cleared");
+    expect([...mockFiles.keys()]).toEqual([]);
+    const after = sourceDisk("cz.test:8443");
+    await after.write("library.json", "{}");
+    await other.write("library.json", "{}");
+    expect(await after.read("library.json")).toBe("{}");
+    expect(await other.read("library.json")).toBe("{}");
   });
 });

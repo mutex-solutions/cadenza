@@ -39,7 +39,7 @@ export function ArtifactScreen(props: {
   const syncState = useSync();
   const view: ThreadView | undefined = syncState.threads[props.id];
   const unavailable = syncState.unavailable[props.id];
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<unknown>();
   const [panel, setPanel] = useState(false);
   const [round, setRound] = useState<string | undefined>();
   const [refreshing, setRefreshing] = useState(false);
@@ -55,12 +55,11 @@ export function ArtifactScreen(props: {
   const offline = syncState.connection === "offline";
   const has = view !== undefined;
   // With a saved artifact on screen, the saved line says the source is out of reach: no error to outlast it.
-  const fail = (err: unknown) => {
-    if (!(has && err instanceof ApiError && err.offline)) setError(errorText(err));
-  };
+  const quiet = failure === undefined || (has && failure instanceof ApiError && failure.offline);
+  const error = quiet ? "" : errorText(failure);
 
   useEffect(() => {
-    sync.openThread(props.id).catch((err: unknown) => setError(errorText(err)));
+    sync.openThread(props.id).catch(setFailure);
   }, [sync, props.id]);
 
   const all = view?.posts ?? [];
@@ -72,7 +71,7 @@ export function ArtifactScreen(props: {
     [shown],
   );
   const markers = useMemo(() => markersOf(view?.replies ?? []), [view?.replies]);
-  const refresh = () => sync.refreshThread(props.id).then(() => setError(""), fail);
+  const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);
   const kept = useKeptFiles(shown?.attachments);
   const missing = notSaved(kept.notKept);
 

@@ -64,6 +64,8 @@ interface Loaded {
   signedIn: boolean;
   reachable: boolean;
   lastOk?: number;
+  /** These rows are the kept ones from an earlier run: the server has not answered yet. */
+  fromKept?: boolean;
   /** The filter query these rows were loaded with, so a reload keeps the same rows. */
   query: string;
 }
@@ -248,15 +250,21 @@ export class SourcesLibraryStore {
     const kept = await from.load(id).catch(() => undefined);
     if (!kept || gen !== this.gen || this.loaded.has(id)) return;
     const { at, ...rows } = kept;
-    this.loaded.set(id, { ...rows, signedIn: true, reachable: true, lastOk: at, query: PLAIN });
+    this.loaded.set(id, { ...rows, signedIn: true, reachable: true, lastOk: at, fromKept: true, query: PLAIN });
     this.publish();
   }
 
   private failed(id: string, had: Loaded | undefined, err: unknown): void {
     const base: Loaded = had ?? { items: [], machines: [], signedIn: true, reachable: true, query: "" };
-    if (err instanceof ApiError && err.unauthorized) this.loaded.set(id, { ...base, items: [], signedIn: false });
-    else if (err instanceof ApiError && err.offline) this.loaded.set(id, { ...base, reachable: false });
-    else this.state = { ...this.state, error: errorText(err) };
+    if (err instanceof ApiError && err.unauthorized) {
+      this.loaded.set(id, { items: [], machines: [], signedIn: false, reachable: base.reachable, query: base.query });
+    } else if (err instanceof ApiError && err.offline) {
+      this.loaded.set(id, { ...base, reachable: false });
+    } else {
+      // Rows kept from an earlier run are not today's: they show as saved until the server gives the library.
+      if (base.fromKept) this.loaded.set(id, { ...base, reachable: false });
+      this.state = { ...this.state, error: errorText(err) };
+    }
     this.publish();
   }
 

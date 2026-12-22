@@ -41,6 +41,8 @@ interface Row {
   file: PendingFile;
   photo?: UploadItem;
   problem: string | null;
+  /** The source that refused it, when the problem is that source's answer: another source may take the file. */
+  refusedBy?: string;
   state: "waiting" | "uploading" | "done";
   /** Where the file went and what the source stored it as: a second Done does not send it again. */
   sent?: { to: string; refs: FileRef[] };
@@ -111,6 +113,12 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     retryId.current = uploadRetryId();
   }, [props.pending]);
 
+  // What one source refused is tried again when the files are to go to another.
+  useEffect(() => {
+    const elsewhere = (r: Row) => r.refusedBy !== undefined && r.refusedBy !== to;
+    setRows((all) => (all.some(elsewhere) ? all.map((r) => (elsewhere(r) ? { ...r, problem: null, refusedBy: undefined } : r)) : all));
+  }, [to]);
+
   function remove(key: number) {
     const left = rows.filter((r) => r.key !== key);
     if (!left.length) return props.onClose();
@@ -149,7 +157,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       } catch (err) {
         // The source refused this file itself (its name, type or size): say so on its row and go on with the rest.
         const refused = err instanceof ApiError && err.kind === "invalid";
-        put(r.key, refused ? { state: "waiting", problem: `${err.message}. Not uploaded.` } : { state: "waiting" });
+        put(r.key, refused ? { state: "waiting", problem: `${err.message}. Not uploaded.`, refusedBy: id } : { state: "waiting" });
         if (!refused) throw err;
       }
     }
@@ -238,7 +246,8 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
               <View accessibilityLabel={`${r.file.name} uploaded`} style={[styles.ok, { backgroundColor: colors.good }]}>
                 <Icon name="check" size={14} color={colors.bg} strokeWidth={2.8} />
               </View>
-            ) : !busy ? (
+            ) : null}
+            {!busy ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Remove ${r.file.name}`}

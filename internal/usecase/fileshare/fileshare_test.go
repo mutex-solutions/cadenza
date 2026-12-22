@@ -5,11 +5,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -116,6 +119,35 @@ func TestRefusals(t *testing.T) {
 	ghost := media.FileRef{SHA256: strings.Repeat("a", 64), Size: 10, Type: media.TypeOctetStream, Name: "x.cadenza"}
 	if _, err := mai.share.Open(ctx, mai.owner, fileshare.OpenFileInput{File: ghost}); err == nil {
 		t.Fatal("opened a file that was never uploaded")
+	}
+}
+
+// A .cadenza file that carries a file named like a secrets file is refused
+// before the owner is asked about its sender, and none of it is stored.
+func TestOpenRefusesSecretFileNames(t *testing.T) {
+	mai := newSide(t, 2)
+	data := []byte("KEY=1")
+	sum := sha256.Sum256(data)
+	inner := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: media.TypeHTML, Name: ".env"}
+	m := cadenzafile.Manifest{Artifact: cadenzafile.Artifact{ID: "t_1", Title: "Launch plan", Kind: "upload", Version: 1,
+		Files: []media.FileRef{inner}}, Sender: cadenzafile.Sender{Name: "Alex Le"}}
+	var file bytes.Buffer
+	err := cadenzafile.Write(ctx, &file, m, cadenzafile.Content{}, ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32)),
+		func(context.Context, string) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, accept := range []bool{false, true} {
+		_, err := mai.open(t, file.Bytes(), accept)
+		if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), "looks like a secrets file") {
+			t.Fatalf("accept %v: not refused: %v", accept, err)
+		}
+	}
+	if _, ok := mai.Blobs.Get(inner.SHA256); ok {
+		t.Fatal("the secrets file's bytes were stored")
+	}
+	if list, _ := mai.Library.Inbox(ctx, mai.owner, true); len(list.Threads) != 0 {
+		t.Fatalf("a refused file made an artifact: %+v", list)
 	}
 }
 

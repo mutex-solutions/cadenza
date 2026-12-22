@@ -554,6 +554,37 @@ func TestPrepareUploadRefusesSecretNames(t *testing.T) {
 	}
 }
 
+// A file prepared under a harmless name is not recorded under a secret one:
+// the name given when it is recorded is checked too, for the owner, an agent
+// and a file the server wrote itself, and no file of the batch is recorded.
+func TestRecordingRefusesSecretNames(t *testing.T) {
+	s, repo, blobs := newSvc()
+	ctx := context.Background()
+	plain, renamed := ref(shaA, 3), ref(shaB, 5)
+	uploadAs(t, s, blobs, "o_1", plain)
+	uploadAs(t, s, blobs, "o_1", renamed)
+	for _, name := range []string{".env", "id_rsa", "server.pem", ".env\u00a0."} {
+		renamed.Name = name
+		refs := []media.FileRef{plain, renamed}
+		for how, err := range map[string]error{
+			"owner": s.Confirm(ctx, "o_1", refs),
+			"agent": s.ConfirmAgent(ctx, "o_1", "s_1", refs),
+			"adopt": s.Adopt(ctx, "o_1", refs),
+		} {
+			if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), "looks like a secrets file") {
+				t.Fatalf("%q by %s: not refused: %v", name, how, err)
+			}
+		}
+	}
+	if len(repo.recs) != 0 {
+		t.Fatalf("a refused batch records no file: %+v", repo.recs)
+	}
+	renamed.Name = "notes.webp"
+	if err := s.Confirm(ctx, "o_1", []media.FileRef{plain, renamed}); err != nil || len(repo.recs) != 2 {
+		t.Fatalf("plain names are recorded: %v, %d records", err, len(repo.recs))
+	}
+}
+
 func TestConfirm(t *testing.T) {
 	s, _, blobs := newSvc()
 	ctx := context.Background()
