@@ -226,8 +226,8 @@ describe("LibraryScreen share requests", () => {
   const from = { id: "o_alex", handle: "alex", name: "Alex Le", server: "c.test" };
   const request = { id: "c1", from, state: "request", kind: "post", created_at: 0, updated_at: 0 };
 
-  async function withRequests(answers: Record<string, unknown>) {
-    const library = fakeLibrary({ libs: [sourceLib("home", items, { counts })] });
+  async function withRequests(answers: Record<string, unknown>, reachable = true) {
+    const library = fakeLibrary({ libs: [{ ...sourceLib("home", items, { counts }), reachable }] });
     const fake = fakeClient(answers);
     const { Wrapper, toast, change } = shellWith(library, undefined, { home: { signedIn: true, client: fake.client } });
     const props = { onOpen: jest.fn(), onOpenLink: jest.fn(), onSignIn: jest.fn(), menu: { copyLink: jest.fn(), access: jest.fn() } };
@@ -289,5 +289,11 @@ describe("LibraryScreen share requests", () => {
   it("says when the requests didn't load", async () => {
     await withRequests({ shared: new Error("can't reach home") });
     expect(await screen.findByText("Can't reach home.")).toBeTruthy();
+  });
+
+  it("says a source is unreachable once, not again for its requests", async () => {
+    await withRequests({ shared: new Error("can't reach home") }, false);
+    expect(await screen.findByTestId("offline-line")).toBeTruthy();
+    expect(screen.queryByText("Can't reach home.")).toBeNull();
   });
 });
