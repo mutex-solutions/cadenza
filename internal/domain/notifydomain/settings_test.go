@@ -31,7 +31,7 @@ func TestKindsWithoutASwitchAlwaysNotify(t *testing.T) {
 			t.Fatalf("%s is off", k)
 		}
 	}
-	for _, k := range []string{notifydomain.KindShared, notifydomain.KindDevice, notifydomain.KindSummary, notifydomain.KindTest} {
+	for _, k := range []string{notifydomain.KindShared, notifydomain.KindTakedown, notifydomain.KindDevice, notifydomain.KindSummary, notifydomain.KindTest} {
 		if !set.Wants(k) {
 			t.Fatalf("%s has no switch and always notifies", k)
 		}

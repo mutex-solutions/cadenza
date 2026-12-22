@@ -49,6 +49,7 @@ const WORDING: Record<string, { title: string; body: string }> = {
   request: { title: "An agent wants to read or publish something of yours", body: "Open the request to answer." },
   publish: { title: "An agent published something", body: "Open Cadenza to see it." },
   shared: { title: "Someone shared something with you", body: "Open Cadenza to see it." },
+  takedown: { title: "A public link of yours was taken down", body: "Open the link to see why and to send a counter-notice." },
   device: { title: "New sign-in to your Cadenza account", body: "If this wasn't you, sign that device out in Settings." },
   summary: { title: "Notifications arrived during quiet hours", body: "Open Cadenza to see them." },
   test: { title: "Test notification from Cadenza", body: "Notifications are working." },

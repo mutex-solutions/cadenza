@@ -5,7 +5,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
@@ -32,6 +34,17 @@ type fakeAdmins struct {
 }
 
 func (f fakeAdmins) AdminEmails(context.Context) ([]string, error) { return f.to, f.err }
+
+// Get finds mate@acme.dev as o_mate, o_bare with no address, and nobody else.
+func (f fakeAdmins) Get(_ context.Context, id kernel.OwnerID) (*account.Account, error) {
+	switch id {
+	case "o_mate":
+		return &account.Account{Email: "mate@acme.dev"}, nil
+	case "o_bare":
+		return &account.Account{}, nil
+	}
+	return nil, kernel.NotFound("no such account")
+}
 
 var report = legal.Report{ID: "rp_1", Reason: legal.ReasonPhishing, Path: "/p/abc def",
 	Name: "Mallory\r\nBcc: x@evil.test", Email: "m@evil.test", Details: "click here https://evil.test"}
@@ -101,5 +114,99 @@ func TestOneFailureDoesNotStopTheRest(t *testing.T) {
 	}
 	if err := New(m, fakeAdmins{err: errors.New("db down")}, "https://acme.dev", "").ReportReceived(context.Background(), report); err == nil {
 		t.Fatal("a failed lookup must be reported")
+	}
+}
+
+// The account whose link went down gets what was taken down, the report's
+// number and where to send a counter-notice, and none of the reporter's words.
+func TestTakenDownEmailsTheAccount(t *testing.T) {
+	m := &fakeMailer{enabled: true}
+	n := New(m, fakeAdmins{}, "https://api.acme.dev", "https://app.acme.dev")
+	if err := n.TakenDown(context.Background(), report, "o_mate"); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.sent) != 1 || m.sent[0].To != "mate@acme.dev" || m.sent[0].Subject != "Your link on Cadenza was taken down" {
+		t.Fatalf("sent = %+v", m.sent)
+	}
+	for _, want := range []string{"Taken down: https://api.acme.dev/p/abc%20def", "Reason: Phishing", "Report: rp_1",
+		"https://app.acme.dev/report/counter?id=rp_1"} {
+		if !strings.Contains(m.sent[0].Text, want) {
+			t.Errorf("text lacks %q:\n%s", want, m.sent[0].Text)
+		}
+	}
+	for _, never := range []string{"Mallory", "evil.test", "click here"} {
+		if strings.Contains(m.sent[0].Subject+m.sent[0].Text, never) {
+			t.Errorf("the email carries the reporter's words %q", never)
+		}
+	}
+}
+
+// An account with no address gets no email; one that can't be found is an
+// error; no email set up is a no-op.
+func TestTakenDownWithNobodyToEmail(t *testing.T) {
+	m := &fakeMailer{enabled: true}
+	n := New(m, fakeAdmins{}, "https://acme.dev", "")
+	if err := n.TakenDown(context.Background(), report, "o_bare"); err != nil || len(m.sent) != 0 {
+		t.Fatalf("no address: %v, sent %+v", err, m.sent)
+	}
+	if err := n.TakenDown(context.Background(), report, "o_gone"); err == nil || len(m.sent) != 0 {
+		t.Fatalf("unknown account: %v, sent %+v", err, m.sent)
+	}
+	off := &fakeMailer{}
+	if err := New(off, fakeAdmins{}, "https://acme.dev", "").TakenDown(context.Background(), report, "o_mate"); err != nil || len(off.sent) != 0 {
+		t.Fatalf("email off: %v, sent %+v", err, off.sent)
+	}
+}
+
+func countered() legal.Report {
+	r := report
+	r.Counter = &legal.Counter{Name: "Bo", Email: "bo@example.com", Address: "1 Road, Town", Details: "I wrote it myself",
+		Signature: "Bo Example", RestoreAfter: time.Date(2027, 1, 5, 9, 0, 0, 0, time.UTC)}
+	return r
+}
+
+// The reporter gets the counter-notice itself and the day the content can
+// come back; each admin hears it arrived, without the counter-notice's words.
+func TestCounterReceivedEmailsTheReporterAndAdmins(t *testing.T) {
+	m := &fakeMailer{enabled: true}
+	n := New(m, fakeAdmins{to: []string{"ana@acme.dev", "owner@acme.dev"}}, "https://api.acme.dev", "https://app.acme.dev")
+	if err := n.CounterReceived(context.Background(), countered()); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.sent) != 3 || m.sent[0].To != "m@evil.test" || m.sent[1].To != "ana@acme.dev" || m.sent[2].To != "owner@acme.dev" {
+		t.Fatalf("sent = %+v", m.sent)
+	}
+	for _, want := range []string{"Report: rp_1", "on or after 5 Jan 2027", "Name: Bo", "Email: bo@example.com",
+		"Postal address: 1 Road, Town", "Signature: Bo Example", "I wrote it myself"} {
+		if !strings.Contains(m.sent[0].Text, want) {
+			t.Errorf("the reporter's email lacks %q:\n%s", want, m.sent[0].Text)
+		}
+	}
+	admin := m.sent[1]
+	for _, want := range []string{"Report: rp_1", "on or after 5 Jan 2027", "https://app.acme.dev/settings/reports"} {
+		if !strings.Contains(admin.Text, want) {
+			t.Errorf("the admin's email lacks %q:\n%s", want, admin.Text)
+		}
+	}
+	for _, mail := range m.sent {
+		if strings.Contains(mail.Subject, "Bo") || strings.Contains(mail.Subject, "Mallory") {
+			t.Errorf("subject carries someone's words: %q", mail.Subject)
+		}
+	}
+	if strings.Contains(admin.Text, "I wrote it myself") || strings.Contains(admin.Text, "1 Road") {
+		t.Errorf("the admin's email carries the counter-notice:\n%s", admin.Text)
+	}
+}
+
+// A refused reporter address still tells the admins, and the error names it.
+func TestCounterReceivedKeepsGoingAfterAFailure(t *testing.T) {
+	m := &fakeMailer{enabled: true, fail: map[string]bool{"m@evil.test": true}}
+	n := New(m, fakeAdmins{to: []string{"ana@acme.dev"}}, "https://acme.dev", "")
+	err := n.CounterReceived(context.Background(), countered())
+	if err == nil || !strings.Contains(err.Error(), "to the reporter") || len(m.sent) != 1 || m.sent[0].To != "ana@acme.dev" {
+		t.Fatalf("err = %v, sent = %+v", err, m.sent)
+	}
+	if err := n.CounterReceived(context.Background(), report); err != nil || len(m.sent) != 1 {
+		t.Fatalf("no counter-notice: %v, sent %+v", err, m.sent)
 	}
 }

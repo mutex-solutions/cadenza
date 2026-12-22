@@ -7,6 +7,7 @@ const COPY_STATES: Record<string, string> = {
   opened: "Opened",
   invited: "Invited",
   removed: "Removed",
+  taken_down: "Taken down",
 };
 
 /**

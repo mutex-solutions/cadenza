@@ -152,6 +152,14 @@ describe("shareRows", () => {
     const [, link] = shareRows(home, [host()], [copy({ version: 3, sync: "auto", sent_by: "Claude Code" })]);
     expect(link).toMatchObject({ status: "version 3 · up to date · kept up to date · sent by Claude Code" });
   });
+  it("says a link an admin took down is taken down, not up to date", () => {
+    const [, link] = shareRows(home, [host()], [copy({ version: 3, sync: "auto", state: "taken_down" })]);
+    expect(link).toMatchObject({
+      kind: "link",
+      status: "version 3 · taken down",
+      line: "An admin took this link down after a report, so nobody can open it. Open the link to see why and to send a counter-notice.",
+    });
+  });
   it("starts on the first place a public link can be made until one was used on this device", () => {
     const starts = (last?: string) =>
       shareRows(home, [host(), acme], [], last).map((r) =>

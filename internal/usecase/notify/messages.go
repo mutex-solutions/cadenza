@@ -68,6 +68,9 @@ func (n note) message(private bool) Message {
 	case notifydomain.KindDevice:
 		msg.Title, msg.Body, msg.URL = "New sign-in to your Cadenza account", "If this wasn't you, sign that device out in Settings.", "/settings"
 		return msg
+	case notifydomain.KindTakedown:
+		msg.Title, msg.Body, msg.Titled = takedownTitle(n.info, private), bodyTakedown, !private
+		return msg
 	}
 	if !private {
 		msg.Title, msg.Body, msg.Titled = Title(n.info.Agent, n.info.Machine, n.info.Title), n.body, true
@@ -78,6 +81,18 @@ func (n note) message(private bool) Message {
 		msg.Body = bodyOpenRequest
 	}
 	return msg
+}
+
+// bodyTakedown says where the way to answer is: the link itself.
+const bodyTakedown = "Open the link to see why and to send a counter-notice."
+
+// takedownTitle is "A public link of yours was taken down", naming the copy
+// only when private titles are off.
+func takedownTitle(info library.EventInfo, private bool) string {
+	if private || info.Title == "" {
+		return "A public link of yours was taken down"
+	}
+	return cut("Your public link to “" + info.Title + "” was taken down")
 }
 
 // sharedTitle is "Mai shared something with you", with the title only when

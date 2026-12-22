@@ -51,7 +51,7 @@ func notifies(kind string) bool {
 	switch kind {
 	case eventlogdomain.EventQuestionAsked, eventlogdomain.EventPostAdded, eventlogdomain.EventThreadReady,
 		eventlogdomain.EventAccessRequested, eventlogdomain.EventPublishRequested, eventlogdomain.EventCopyPublished,
-		eventlogdomain.EventCopyShared, eventlogdomain.EventDeviceSignedIn:
+		eventlogdomain.EventCopyShared, eventlogdomain.EventCopyTakenDown, eventlogdomain.EventDeviceSignedIn:
 		return true
 	}
 	return false
@@ -78,6 +78,8 @@ func (s *Service) compose(ctx context.Context, e eventlogdomain.Event) (note, bo
 		return note{kind: notifydomain.KindPublish, info: info, phrase: phrasePublish, body: bodyPublish}, true, nil
 	case eventlogdomain.EventCopyShared:
 		return note{kind: notifydomain.KindShared, info: info}, true, nil
+	case eventlogdomain.EventCopyTakenDown:
+		return note{kind: notifydomain.KindTakedown, info: info}, true, nil
 	}
 	posted := note{kind: notifydomain.KindReview, info: info, phrase: phrasePosted, body: bodyPosted}
 	if info.Asks {

@@ -18,6 +18,19 @@ type fakeNotifier struct {
 	got   []Report
 	fail  error
 	ctxOK bool
+	// down and countered are the takedowns and counter-notices told.
+	down      []kernel.OwnerID
+	countered []Report
+}
+
+func (f *fakeNotifier) TakenDown(_ context.Context, _ Report, account kernel.OwnerID) error {
+	f.down = append(f.down, account)
+	return f.fail
+}
+
+func (f *fakeNotifier) CounterReceived(_ context.Context, r Report) error {
+	f.countered = append(f.countered, r)
+	return f.fail
 }
 
 func (f *fakeNotifier) ReportReceived(ctx context.Context, r Report) error {
@@ -75,5 +88,115 @@ func TestInvalidReportTellsNobody(t *testing.T) {
 	in.Reason = "boredom"
 	if _, err := s.Report(context.Background(), in); err == nil || len(n.got) != 0 {
 		t.Fatalf("err=%v told=%d", err, len(n.got))
+	}
+}
+
+// newTold is a service that records who it told in the apps (told) and by
+// email (the notifier); tell fails with failTell.
+func newTold(t *testing.T, failTell, failMail error) (*Service, *fakeNotifier, *[]string, *bytes.Buffer) {
+	t.Helper()
+	repo, logs, told := newMemRepo(), &bytes.Buffer{}, &[]string{}
+	n := &fakeNotifier{repo: repo, fail: failMail}
+	s, err := NewService(context.Background(), Deps{CheckTarget: liveTarget, Store: repo,
+		Clock: kernel.NewFakeClock(monday), Log: slog.New(slog.NewTextHandler(logs, nil)), Hosts: hosts, Notify: n,
+		TellTakenDown: func(_ context.Context, path string) (kernel.OwnerID, error) {
+			*told = append(*told, path)
+			return "o_mate", failTell
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, n, told, logs
+}
+
+// Taking content down tells its account in the apps and by email, once: no
+// other decision does.
+func TestTakingDownTellsTheAccount(t *testing.T) {
+	s, n, told, _ := newTold(t, nil, nil)
+	ctx := context.Background()
+	out, err := s.Report(ctx, abuse())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Decide(ctx, out.ID, DecideReportInput{Action: ActionDisable}); err != nil {
+		t.Fatal(err)
+	}
+	if len(*told) != 1 || (*told)[0] != "/p/abc" || len(n.down) != 1 || n.down[0] != "o_mate" {
+		t.Fatalf("told = %v emailed = %v", *told, n.down)
+	}
+	if !s.Down("https://cadenza.example.com/p/abc") || s.Down("https://cadenza.example.com/p/other") || s.Down("not a link") {
+		t.Fatal("Down does not follow the takedown")
+	}
+	for _, action := range []string{ActionUphold} {
+		if _, err := s.Decide(ctx, out.ID, DecideReportInput{Action: action}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other, _ := s.Report(ctx, abuse())
+	if _, err := s.Decide(ctx, other.ID, DecideReportInput{Action: ActionReject}); err != nil {
+		t.Fatal(err)
+	}
+	if len(*told) != 1 || len(n.down) != 1 {
+		t.Fatalf("told again: %v %v", *told, n.down)
+	}
+}
+
+// A takedown stands when its account can't be told; the log says so.
+func TestTakedownStandsWhenTellingFails(t *testing.T) {
+	for _, fail := range []struct{ tell, mail error }{{errors.New("no such copy"), nil}, {nil, errors.New("smtp refused")}} {
+		s, n, _, logs := newTold(t, fail.tell, fail.mail)
+		out, _ := s.Report(context.Background(), abuse())
+		got, err := s.Decide(context.Background(), out.ID, DecideReportInput{Action: ActionDisable})
+		if err != nil || got.Status != ReportDisabled {
+			t.Fatalf("decide = %+v, %v", got, err)
+		}
+		if _, down := s.Disabled("/p/abc"); !down {
+			t.Fatal("not taken down")
+		}
+		if fail.tell != nil && len(n.down) != 0 {
+			t.Fatal("emailed an account that was not found")
+		}
+		if !strings.Contains(logs.String(), "about a takedown failed") {
+			t.Fatalf("logs = %s", logs)
+		}
+	}
+}
+
+// A counter-notice is passed on by email with its deadline; a failed email
+// keeps the counter-notice.
+func TestCounterNoticeIsPassedOn(t *testing.T) {
+	for _, fail := range []error{nil, errors.New("smtp refused")} {
+		s, n, _, logs := newTold(t, nil, fail)
+		ctx := context.Background()
+		out, _ := s.Report(ctx, abuse())
+		if _, err := s.Decide(ctx, out.ID, DecideReportInput{Action: ActionDisable}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Counter(ctx, out.ID, counter())
+		if err != nil || got.Status != ReportCountered {
+			t.Fatalf("counter = %+v, %v", got, err)
+		}
+		if len(n.countered) != 1 || n.countered[0].Counter == nil || n.countered[0].Counter.Details != "I wrote it" {
+			t.Fatalf("passed on = %+v", n.countered)
+		}
+		if fail != nil && !strings.Contains(logs.String(), "about a counter-notice failed") {
+			t.Fatalf("logs = %s", logs)
+		}
+	}
+}
+
+// The waiting period's end reads as a day nobody can take for another.
+func TestWaitingPeriodNamesItsLastDayPlainly(t *testing.T) {
+	s, _, _, _ := newTold(t, nil, nil)
+	ctx := context.Background()
+	out, _ := s.Report(ctx, abuse())
+	_, _ = s.Decide(ctx, out.ID, DecideReportInput{Action: ActionDisable})
+	_, _ = s.Counter(ctx, out.ID, counter())
+	_, err := s.Decide(ctx, out.ID, DecideReportInput{Action: ActionRestore})
+	if err == nil || !strings.Contains(err.Error(), "runs until 28 Dec 2026") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := DateText(monday.AddDate(0, 0, 22)); got != "5 Jan 2027" {
+		t.Fatalf("date = %q", got)
 	}
 }
