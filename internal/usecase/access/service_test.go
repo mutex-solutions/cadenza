@@ -210,6 +210,25 @@ func TestSessionsList(t *testing.T) {
 	}
 }
 
+func TestRenameMachineRefusesATakenName(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	m, _ := e.Access.Authenticate(ctx, e.Machine(t, "build-box"))
+	other, _ := e.Access.Authenticate(ctx, e.Machine(t, "old-laptop"))
+	if err := e.Access.RenameMachine(ctx, owner, other.MachineID, "Build-Box"); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatal("a name another computer has was accepted")
+	}
+	if err := e.Access.RenameMachine(ctx, owner, m.MachineID, "build-box"); err != nil {
+		t.Fatal("a computer keeps its own name: ", err)
+	}
+	if err := e.Access.RemoveMachine(ctx, owner, m.MachineID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Access.RenameMachine(ctx, owner, other.MachineID, "build-box"); err != nil {
+		t.Fatal("the name of a removed computer is free: ", err)
+	}
+}
+
 func TestRenameAndRemoveMachine(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)

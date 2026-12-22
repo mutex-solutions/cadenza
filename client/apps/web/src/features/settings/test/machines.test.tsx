@@ -322,6 +322,30 @@ describe("Settings → Machines", () => {
     expect(await screen.findByText(/Removed vm-01/)).toBeTruthy();
   });
 
+  it("says why a rename did not happen: no name, or a name another computer has", async () => {
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/machines": () => ({ body: { machines: [machine("m_1", "vm-01"), machine("m_2", "vm-03")] } }),
+        "POST /api/v1/machines/m_1/rename": () => ({
+          status: 409,
+          body: { error: { kind: "conflict", message: "another computer is already called vm-03" } },
+        }),
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: /^vm-01 / }));
+    const dialog = screen.getByRole("dialog", { name: "vm-01" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+    const field = within(dialog).getByLabelText("New name for vm-01");
+    fireEvent.change(field, { target: { value: "  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Type a name first.")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/machines/m_1/rename")).toHaveLength(0);
+    fireEvent.change(field, { target: { value: "vm-03" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Another computer is already called vm-03.")).toBeTruthy();
+  });
+
   it("loads again when a machine changes on the server", async () => {
     const { services, f } = makeServices(settingsRoutes());
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
