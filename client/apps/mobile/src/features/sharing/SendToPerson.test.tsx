@@ -82,7 +82,9 @@ describe("SendToPerson", () => {
     expect(screen.getByRole("tab", { name: "Work" }).props.accessibilityState.selected).toBe(true);
     await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
     await fireEvent.press(screen.getByTestId("share-send"));
-    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-send", { params: { id: "t1" }, body: { to: "@mai", host_id: "h2" } }));
+    await waitFor(() =>
+      expect(s.client.call).toHaveBeenCalledWith("copy-send", { params: { id: "t1" }, body: { to: "@mai", host_id: "h2" } }),
+    );
   });
 
   it("says why when it can't send", async () => {
