@@ -50,12 +50,12 @@ func TestRemoveLinkAfterItsSourceWasRemoved(t *testing.T) {
 func TestRemoveLinkAfterTheSourceDisconnected(t *testing.T) {
 	f := setup(t)
 	c, _, slug := f.link(t)
-	keys, err := f.Sharing.HostKeys(ctx, f.ana)
+	keys, err := f.Store.Sharing().ListHostKeys(ctx, f.ana)
 	must(t, err)
-	if len(keys.Keys) != 1 {
+	if len(keys) != 1 {
 		t.Fatalf("keys %+v", keys)
 	}
-	must(t, f.Sharing.RemoveHostKey(ctx, f.ana, keys.Keys[0].ID))
+	must(t, f.Sharing.RemoveHostKey(ctx, f.ana, keys[0].ID))
 	must(t, f.Sharing.RemoveCopy(ctx, f.ana, c.ID))
 	f.wantRemoved(t, c.ID)
 	_, err = f.Sharing.PublicCopy(ctx, slug)
