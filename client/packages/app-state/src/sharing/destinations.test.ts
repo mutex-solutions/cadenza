@@ -188,7 +188,7 @@ describe("shareRows", () => {
     expect(elsewhere[1]).toMatchObject({
       kind: "link",
       removeAsk:
-        "cadenza.acme.com is not connected any more, so this source can't take the page down. Open the link signed in to cadenza.acme.com and press Remove this page, then remove the link here.",
+        "cadenza.acme.com is not connected any more, so the page stays public. Open the link signed in to cadenza.acme.com, press Remove this page, then remove the link here.",
     });
     const onThis = shareRows(hosted, [], [copy({ host_id: "hx", host: undefined })]);
     expect(onThis.find((r) => r.kind === "link")).toMatchObject({
