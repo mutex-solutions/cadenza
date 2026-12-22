@@ -2,8 +2,8 @@
 // baseUrl = the server, so "/viewer/viewer.js" (the shared viewer, served by
 // the Cadenza server next to the web app) loads from the server; once the
 // phone has kept a copy, the page carries that instead and draws without the
-// server. The page holds no login token: file links are asked from the app
-// over the bridge.
+// server. The viewer's parts (charts, diagrams) and file links are asked from
+// the app over the bridge. The page holds no login token.
 
 import { safeJson } from "./bridge";
 
@@ -132,6 +132,31 @@ const BRIDGE = `
   var nextId = 1;
   var V = window.CadenzaViewer;
   if (V && V.injectStyles) V.injectStyles();
+  // The viewer's parts come from the app, which keeps them; the server's address is the way back when it has none.
+  var parts = {};
+  function lazy(name) { return (window.CadenzaViewerLazy || {})[name]; }
+  function fromServer(name, resolve, reject) {
+    var s = document.createElement("script");
+    s.src = "/viewer/viewer-" + name + ".js";
+    s.onload = function () { if (lazy(name)) resolve(lazy(name)); else reject(new Error(name + " did not load")); };
+    s.onerror = function () { s.remove(); reject(new Error(name + " did not load")); };
+    document.head.appendChild(s);
+  }
+  function part(name) {
+    if (lazy(name)) return Promise.resolve(lazy(name));
+    return new Promise(function (resolve, reject) {
+      parts[name] = function (text) {
+        delete parts[name];
+        if (typeof text !== "string") { fromServer(name, resolve, reject); return; }
+        var s = document.createElement("script");
+        s.text = text;
+        document.head.appendChild(s);
+        if (lazy(name)) resolve(lazy(name)); else fromServer(name, resolve, reject);
+      };
+      send({ type: "part", name: name });
+    });
+  }
+  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: function () { return part("chart"); }, diagram: function () { return part("diagram"); } });
   var opts = {
     resolveFile: function (sha256) {
       var id = nextId++;
@@ -182,6 +207,9 @@ const BRIDGE = `
         try { viewers[post.id] = V.renderPost(box, post.attachments, opts); }
         catch (e) { box.textContent = "This post could not be shown."; }
       });
+    },
+    part: function (name, text) {
+      if (parts[name]) parts[name](text);
     },
     resolved: function (id, url) {
       var p = pending[id];

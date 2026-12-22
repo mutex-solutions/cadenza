@@ -1,6 +1,7 @@
 package library_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
@@ -78,6 +79,19 @@ func TestLibraryRowsOfFilePostsAndReviews(t *testing.T) {
 	}
 	if tmpl := items[f.postID]; tmpl.Files != nil || tmpl.ThumbURL != "" || tmpl.WantsOK {
 		t.Fatalf("template post: %+v", tmpl.RowExtras)
+	}
+}
+
+// A row shows an image's small preview, not the image itself, when it has one.
+func TestLibraryRowThumbIsThePreview(t *testing.T) {
+	f := newRowsFixture(t)
+	pre := f.Upload("preview.webp", media.TypeWebP, []byte("small"))
+	shot := f.Upload("big.png", media.TypePNG, []byte("big png"))
+	shot.PreviewSHA256 = pre.SHA256
+	show, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Shot", RetryID: "r3", Attachments: []library.AttachmentInput{{File: &shot}}})
+	must(t, err)
+	if got := f.items(t)[show.ThreadID].ThumbURL; !strings.Contains(got, pre.SHA256) || strings.Contains(got, shot.SHA256) {
+		t.Fatalf("thumb %q, want the preview %s", got, pre.SHA256)
 	}
 }
 

@@ -1,13 +1,31 @@
+import { useEffect, useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { rowThumb, type RowItem } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import type { KeptThumbs } from "../../lib/kept/thumbs";
 import { MONO, useTheme } from "../../theme";
 
-/** A row's thumbnail (56×44): its first image, a file's type, or a few lines of "text". Decoration only. */
-export function Thumb(props: { item: LibraryItem }) {
+export type ThumbKeeper = Pick<KeptThumbs, "keep" | "get">;
+
+/**
+ * A row's thumbnail (56×44): its first image, a file's type, or a few lines of "text". Decoration only. A picture is
+ * kept on the phone when it shows, and the kept copy shows when the source's link fails.
+ */
+export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
   const { colors } = useTheme();
   const t = rowThumb(props.item as RowItem);
+  const url = t.kind === "image" ? t.url : "";
+  const { thumbs } = props;
+  const [kept, setKept] = useState<string | undefined>();
+  useEffect(() => {
+    setKept(undefined);
+    if (url) void thumbs?.keep(url);
+  }, [url, thumbs]);
+  const fallBack = () => {
+    if (!url || kept) return;
+    void thumbs?.get(url).then((uri) => uri && setKept(uri));
+  };
   const label = t.kind === "ext" ? t.label : "";
   const canvas = t.kind === "canvas";
   return (
@@ -17,7 +35,13 @@ export function Thumb(props: { item: LibraryItem }) {
       importantForAccessibility="no-hide-descendants"
     >
       {t.kind === "image" ? (
-        <Image testID="row-thumb-image" source={{ uri: t.url }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        <Image
+          testID="row-thumb-image"
+          source={{ uri: kept ?? t.url }}
+          onError={fallBack}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+        />
       ) : t.kind === "bars" ? (
         <View style={styles.bars}>
           {[0.45, 0.8, 0.6, 1, 0.7].map((h, i) => (

@@ -161,6 +161,7 @@ export function ArtifactScreen(props: {
             {offline ? (
               <Text testID="artifact-saved" style={[styles.note, { color: colors.muted }]}>
                 Can&apos;t reach {props.sourceName ?? "the source"}. Showing what was saved.
+                {kept.notKept.length ? ` Not saved on this phone: ${kept.notKept.join(", ")}.` : ""}
               </Text>
             ) : error || req.error ? (
               <Text style={[styles.note, { color: colors.danger }]}>{error || req.error}</Text>
@@ -198,6 +199,8 @@ export function ArtifactScreen(props: {
               markers={markers}
               resolveFile={kept.resolveFile}
               viewer={kept.viewer}
+              part={kept.part}
+              openKept={(sha256) => void kept.openKept(sha256)}
               pickFor={picking}
               onSpot={(postId, spot) => {
                 setPicking(null);

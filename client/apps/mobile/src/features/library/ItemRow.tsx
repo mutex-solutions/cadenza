@@ -7,7 +7,7 @@ import { MONO, useTheme } from "../../theme";
 import { FermataIcon, Icon } from "../../ui/Icon";
 import { haptics } from "../../native/haptics";
 import { useShape } from "../../ui/shape";
-import { Thumb } from "./Thumb";
+import { Thumb, type ThumbKeeper } from "./Thumb";
 
 /** Where a row sits in its group, for the group's rounded ends and the dashed lines between rows. */
 export interface RowPlace {
@@ -25,6 +25,8 @@ export const ItemRow = memo(function ItemRow(props: {
   fresh?: boolean;
   place: RowPlace;
   now: number;
+  /** The row's source's kept thumbnails, so its picture shows without the source. */
+  thumbs?: ThumbKeeper;
   onOpen: (item: LibraryItem) => void;
   onMenu: (item: LibraryItem) => void;
 }) {
@@ -137,7 +139,7 @@ export const ItemRow = memo(function ItemRow(props: {
             </View>
           ) : null}
         </View>
-        <Thumb item={item} />
+        <Thumb item={item} thumbs={props.thumbs} />
       </Pressable>
       {place.last ? null : <DashedLine color={colors.line} />}
     </View>

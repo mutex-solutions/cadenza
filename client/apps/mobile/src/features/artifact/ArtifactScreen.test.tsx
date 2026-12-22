@@ -187,6 +187,15 @@ describe("ArtifactScreen", () => {
     await act(() => screen.getByTestId("artifact-scroll").props.refreshControl.props.onRefresh());
     expect(screen.queryByText(/Check your connection/)).toBeNull();
   });
+  it("names the files of the version that weren't saved on the phone, while the source can't be reached", async () => {
+    const s = setup(aView(), []);
+    (s.sync.getState() as { connection: string }).connection = "offline";
+    const files = { notKept: jest.fn(async () => ["demo.mp4", "big.zip"]) };
+    await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, { ...s, files });
+    expect(screen.getByTestId("artifact-saved")).toHaveTextContent(
+      "Can't reach Home. Showing what was saved. Not saved on this phone: demo.mp4, big.zip.",
+    );
+  });
   it("still says so when a refresh fails for another reason", async () => {
     const s = setup(aView(), []);
     s.sync.refreshThread.mockRejectedValue(new ApiError("internal", "Something went wrong", 500));
@@ -201,7 +210,7 @@ describe("ArtifactScreen", () => {
     view.posts[0]!.attachments = [{ index: 0, file: { sha256: sha, size: 10, type: "image/png", name: "shot.png" } }];
     const files = { keep: jest.fn<Files["keep"]>(async () => undefined) };
     await show(<ArtifactScreen id="t1" bar={bar} />, { ...setup(view, []), files });
-    expect(files.keep).toHaveBeenCalledWith({ [sha]: { type: "image/png", size: 10 } });
+    expect(files.keep).toHaveBeenCalledWith({ [sha]: { type: "image/png", size: 10, name: "shot.png" } });
   });
   it("puts it in Recently viewed with its source", async () => {
     const recent = new RecentStore({ shelf: { read: async () => null, write: async () => undefined } });

@@ -89,6 +89,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
           selected={sel}
           place={placeOf(view.rows, index)}
           now={view.now}
+          thumbs={sources.conns[r.sourceId]?.thumbs}
           fresh={rowIsNew(r.item, opened.entries)}
           onOpen={(it) => {
             if (it.author === "shared" && it.shared_url) {
@@ -101,7 +102,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         />
       );
     },
-    [props, state.libs, view.now, view.rows, opened.entries, recent],
+    [props, state.libs, view.now, view.rows, opened.entries, recent, sources.conns],
   );
   const openRecent = (e: RecentEntry) => {
     if (e.kind === "artifact" && e.source !== undefined && e.id) props.onOpen(e.source, e.id);

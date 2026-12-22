@@ -73,9 +73,9 @@ func (s *Service) items(ctx context.Context, owner kernel.OwnerID, rows []PageRo
 		}
 		f := facts[r.ID]
 		item.RowExtras = rowExtras(r, f)
-		if ref, ok := thumbable(r, f); ok && s.files != nil {
+		if sha, ok := thumbable(r, f); ok && s.files != nil {
 			// A missing or unreachable file only costs the thumbnail.
-			if u, err := s.files.DownloadURL(ctx, owner, ref.SHA256); err == nil {
+			if u, err := s.files.DownloadURL(ctx, owner, sha); err == nil {
 				item.ThumbURL = u.URL
 			}
 		}
