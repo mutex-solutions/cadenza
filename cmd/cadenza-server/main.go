@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // Version is set at build time with -ldflags "-X main.Version=…".
@@ -45,6 +47,8 @@ Usage:
                                          restart its service; Homebrew and Docker installs get their commands
   cadenza-server version                 print the version
 
+Console commands use the installer settings in ~/.config/cadenza-server/env
+unless you set CADENZA_DATA_DIR or CADENZA_DATABASE or have a database in ./data.
 Configuration comes from CADENZA_* environment variables, e.g.
   CADENZA_PUBLIC_URL=https://cadenza.example.com
   CADENZA_DATABASE=postgres://user:pass@db/cadenza   (default: sqlite in CADENZA_DATA_DIR)
@@ -81,7 +85,7 @@ func run(args []string) error {
 		fmt.Print(help)
 		return nil
 	}
-	cfg, err := loadConfig()
+	cfg, err := loadConfig(cmd)
 	if err != nil {
 		return err
 	}
@@ -114,8 +118,16 @@ func run(args []string) error {
 }
 
 // loadConfig reads the environment and notes whether this is a container.
-func loadConfig() (app.Config, error) {
-	cfg, err := app.LoadConfig(os.Getenv)
+func loadConfig(cmd string) (app.Config, error) {
+	getenv := os.Getenv
+	if cmd != "serve" {
+		var err error
+		getenv, err = consoleEnv()
+		if err != nil {
+			return app.Config{}, err
+		}
+	}
+	cfg, err := app.LoadConfig(getenv)
 	if err != nil {
 		return cfg, err
 	}
@@ -130,7 +142,7 @@ func runTool(cfg app.Config, cmd string, args []string) error {
 	case "address":
 		return runAddress(context.Background(), cfg, args, os.Stdout, httpVersion)
 	case "owner":
-		return resetPassword(cfg, args)
+		return resetPassword(cfg, args, os.Stdin)
 	case "backup":
 		return runBackup(cfg, args)
 	case "restore":
@@ -179,22 +191,28 @@ is refused until you check who sent it and run again with --accept.
 `,
 }
 
-func resetPassword(cfg app.Config, args []string) error {
+func resetPassword(cfg app.Config, args []string, stdin io.Reader) error {
 	if len(args) < 1 || args[0] != "reset-password" {
 		return fmt.Errorf("usage: cadenza-server owner reset-password")
 	}
+	if path, ok := strings.CutPrefix(cfg.Database, "sqlite:"); ok {
+		info, err := os.Stat(path)
+		if err != nil {
+			return fmt.Errorf("check the server's CADENZA_DATA_DIR and CADENZA_DATABASE: %w", err)
+		}
+		if info.Size() == 0 {
+			return fmt.Errorf("empty database: check the server's CADENZA_DATA_DIR and CADENZA_DATABASE")
+		}
+	}
 	fmt.Fprint(os.Stderr, "New owner password: ")
-	pw, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	pw, err := bufio.NewReader(stdin).ReadString('\n')
 	if err != nil && pw == "" {
 		return fmt.Errorf("read password: %w", err)
 	}
-	ctx := context.Background()
-	s, err := app.New(ctx, cfg, Version, cfg.Logger(os.Stderr))
+	err = withOwner(cfg, func(ctx context.Context, s *app.Server, _ kernel.OwnerID) error {
+		return s.ResetPassword(ctx, strings.TrimRight(pw, "\r\n"))
+	})
 	if err != nil {
-		return err
-	}
-	defer s.Close()
-	if err := s.ResetPassword(ctx, strings.TrimRight(pw, "\r\n")); err != nil {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, "Owner password set. An owner set up by email (CADENZA_OWNER_EMAIL) can use it only while passwords are on in Settings → Sign-in, together with a passkey.")
