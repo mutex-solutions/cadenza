@@ -13,6 +13,13 @@ export function phoneRecent(store: SecureStoreLike): RecentStore {
   return recent;
 }
 
+/** Drops what was opened on a source removed from this phone: it can't open any more. */
+export function forgetSource(recent: RecentStore, id: string): void {
+  const { entries } = recent.getState();
+  const left = entries.filter((e) => e.source !== id);
+  if (left.length < entries.length) recent.restore(left);
+}
+
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#34": '"', "#39": "'" };
 
 /**

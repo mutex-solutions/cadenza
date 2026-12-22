@@ -10,7 +10,7 @@ import { useIncoming } from "./src/app/useIncoming";
 import { addSourceUrl } from "./src/app/addSourceLink";
 import { useInstallCheck } from "./src/app/useInstallCheck";
 import { useLinkOpener } from "./src/app/useLinkOpener";
-import { phoneRecent } from "./src/app/recent";
+import { forgetSource, phoneRecent } from "./src/app/recent";
 import { publishers, useAlso } from "./src/app/useAlso";
 import { useSources } from "./src/app/useSources";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
@@ -69,14 +69,14 @@ function Checked() {
 
 function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look" | "setLook">) {
   const { colors, scheme } = useTheme();
-  const sources = useSources(sourceStore, sourceDisk);
+  // Made after the install check, which may wipe the store it reads.
+  const [recent] = useState(() => phoneRecent(secureStore));
+  const sources = useSources(sourceStore, sourceDisk, (id) => forgetSource(recent, id));
   const [later, chooseLater] = useWelcomeChoice();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsSync = useSettingsSync({ ...props, sources });
-  // Made after the install check, which may wipe the store it reads.
-  const [recent] = useState(() => phoneRecent(secureStore));
   const showToast = useCallback((text: string, undo?: () => void) => {
     if (timer.current) clearTimeout(timer.current);
     setToast({ text, undo });

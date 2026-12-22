@@ -42,9 +42,9 @@ export interface Sources {
 
 /**
  * useSources keeps the sources in secure storage and one connection per source. diskOf gives each source's kept
- * files; it must be the same function on every render.
+ * files; it must be the same function on every render. onRemoved hears of each source removed from this phone.
  */
-export function useSources(store: SourceStore, diskOf: (id: string) => Disk): Sources {
+export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onRemoved?: (id: string) => void): Sources {
   const savedSources = useSavedSources(store);
   const { saved, setSaved, tokens, signedOut } = savedSources;
   const libraryRef = useRef<SourcesLibraryStore | null>(null);
@@ -104,6 +104,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk): So
       delete tokens.current[id];
       await forget(conns[id], diskOf(id));
       await persist(removeSource(saved?.sources ?? [], id));
+      onRemoved?.(id);
     },
     async signOut(id) {
       await conns[id]?.client.call("logout").catch(() => undefined);
