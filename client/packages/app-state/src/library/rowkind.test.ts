@@ -58,13 +58,12 @@ describe("access line", () => {
 
 describe("what waits for you", () => {
   it("puts a review before a question, then read and publish requests (U-33)", () => {
-    expect(rowNeed(item({ status: "ready", open_questions: 1 }), false)?.text).toBe("Codex wants your OK");
-    expect(rowNeed(item({ open_questions: 1 }), true)?.text).toBe("Asks a question");
-    expect(rowNeed(item({ open_questions: 1, wants_ok: true }), true)?.text).toBe("Wants your OK");
-    expect(rowNeed(item({ open_questions: 1, wants_ok: true }), false)?.text).toBe("Codex wants your OK");
-    expect(rowNeed(item({ wants_read: "gemini" }), true)).toEqual({ text: "Gemini wants to read", icon: "key" });
-    expect(rowNeed(item({ wants_publish: "claude-code" }), true)).toEqual({ text: "Claude Code wants to publish", icon: "globe" });
-    expect(rowNeed(item({ author: "shared", needs_you: true }), true)?.text).toBe("Wants to share with you");
-    expect(rowNeed(item(), true)).toBeNull();
+    expect(rowNeed(item({ status: "ready", open_questions: 1 }))?.text).toBe("Codex wants your OK");
+    expect(rowNeed(item({ open_questions: 1 }))?.text).toBe("Codex asks a question");
+    expect(rowNeed(item({ open_questions: 1, wants_ok: true }))?.text).toBe("Codex wants your OK");
+    expect(rowNeed(item({ wants_read: "gemini" }))).toEqual({ text: "Gemini wants to read", icon: "key" });
+    expect(rowNeed(item({ wants_publish: "claude-code" }))).toEqual({ text: "Claude Code wants to publish", icon: "globe" });
+    expect(rowNeed(item({ author: "shared", needs_you: true }))?.text).toBe("Wants to share with you");
+    expect(rowNeed(item())).toBeNull();
   });
 });

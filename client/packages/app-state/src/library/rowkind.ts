@@ -87,14 +87,17 @@ export function accessLabel(it: RowItem): string {
   return a.grants > 1 ? `${first} + ${a.grants - 1} more` : first;
 }
 
-/** What waits for you on this row, or null: reviews before questions, then requests. */
-export function rowNeed(it: RowItem, agentInHeading: boolean): { text: string; icon: "needs" | "key" | "globe" | "users" } | null {
+/**
+ * What waits for you on this row, or null: reviews before questions, then requests. It names the agent even under a
+ * session heading, so the row reads on its own.
+ */
+export function rowNeed(it: RowItem): { text: string; icon: "needs" | "key" | "globe" | "users" } | null {
   const who = agentLabel(it.agent);
   // A review waits for your verdict. A finished thread ("ready", from `cadenza done`) wants your OK only while the
   // server says it needs you; once you've answered, it's just finished.
   if (it.wants_ok || (it.status === "ready" && (it.needs_you || it.open_questions > 0)))
-    return { text: agentInHeading ? "Wants your OK" : `${who} wants your OK`, icon: "needs" };
-  if (it.open_questions > 0) return { text: agentInHeading ? "Asks a question" : `${who} asks a question`, icon: "needs" };
+    return { text: `${who} wants your OK`, icon: "needs" };
+  if (it.open_questions > 0) return { text: `${who} asks a question`, icon: "needs" };
   if (it.wants_read) return { text: `${agentLabel(it.wants_read)} wants to read`, icon: "key" };
   if (it.wants_publish) return { text: `${agentLabel(it.wants_publish)} wants to publish`, icon: "globe" };
   if (it.needs_you)

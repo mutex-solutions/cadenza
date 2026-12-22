@@ -43,7 +43,7 @@ export function rowWhat(it: RowItem): string {
 /** How a screen reader reads a row: "title, what it is, status, place, 2 hours ago". */
 export function rowLabel(it: RowItem, agentInHeading: boolean, now: number = Date.now()): string {
   const place = agentInHeading ? "" : isOwn(it) ? "" : it.machine;
-  return [it.title, rowWhat(it), rowNeed(it, agentInHeading)?.text, place, spokenAgo(it.updated_at, now)].filter(Boolean).join(", ");
+  return [it.title, rowWhat(it), rowNeed(it)?.text, place, spokenAgo(it.updated_at, now)].filter(Boolean).join(", ");
 }
 
 /** One filter in the result line, with the key that removes it. */

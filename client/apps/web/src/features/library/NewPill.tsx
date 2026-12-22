@@ -1,24 +1,15 @@
 /**
  * The "1 new artifact" pill on the full-page library while you are scrolled down; a click brings the newest into
- * view (under its machine, so not always at the top).
+ * view (under its machine, so not always at the top). It stays until you scroll back up or click it.
  */
 import { useEffect, useRef, useState } from "react";
+import { arrivals } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 
 /** Scrolled further than this (px), arrivals are out of sight. */
 const scrolledDown = 120;
-const showMs = 5000;
-
-/**
- * The ids in `items` that are newer than everything seen before. Older ids
- * (the next page loading) are not arrivals.
- * @internal Exported for its tests.
- */
-export function arrivals(seen: ReadonlySet<string>, newest: number, items: readonly LibraryItem[]): string[] {
-  return items.filter((it) => !seen.has(it.id) && it.updated_at > newest).map((it) => it.id);
-}
 
 export function NewPill({ items }: { items: readonly LibraryItem[] }) {
   const seen = useRef<{ ids: Set<string>; newest: number } | null>(null);
@@ -42,11 +33,7 @@ export function NewPill({ items }: { items: readonly LibraryItem[] }) {
     if (!count) return;
     const atTop = () => window.scrollY <= scrolledDown && setFresh([]);
     window.addEventListener("scroll", atTop, { passive: true });
-    const t = setTimeout(() => setFresh([]), showMs);
-    return () => {
-      window.removeEventListener("scroll", atTop);
-      clearTimeout(t);
-    };
+    return () => window.removeEventListener("scroll", atTop);
   }, [count]);
 
   if (!count) return null;

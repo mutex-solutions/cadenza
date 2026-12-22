@@ -53,6 +53,11 @@ export function fakeLibrary(initial: Partial<SourcesLibraryState> = {}) {
     reload: jest.fn(async (_id?: string) => undefined),
     star: jest.fn(async (_id: string, _artifact: string, _on: boolean) => undefined),
     markSeen: jest.fn((_id: string, _artifact: string) => undefined),
+    /** Changes the state, as a reload or a live update would. */
+    emit: (next: Partial<SourcesLibraryState>) => {
+      state = { ...state, ...next };
+      listeners.forEach((fn) => fn());
+    },
   };
 }
 
