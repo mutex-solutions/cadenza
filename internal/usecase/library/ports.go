@@ -146,6 +146,8 @@ type Files interface {
 	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
 	// DownloadURL signs a link to a stored file.
 	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (files.FileURL, error)
+	// RowURL signs a link to a file named by one of the owner's own posts.
+	RowURL(ctx context.Context, ref media.FileRef) (files.FileURL, error)
 	// PrepareAgentUpload signs uploads for an agent, listing as existing only
 	// the stored files this session uploaded.
 	PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (files.UploadResponse, error)

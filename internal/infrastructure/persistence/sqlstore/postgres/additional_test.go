@@ -24,6 +24,9 @@ func (storedFiles) Confirm(context.Context, kernel.OwnerID, []media.FileRef) err
 func (storedFiles) DownloadURL(context.Context, kernel.OwnerID, string) (files.FileURL, error) {
 	return files.FileURL{}, nil
 }
+func (storedFiles) RowURL(context.Context, media.FileRef) (files.FileURL, error) {
+	return files.FileURL{}, nil
+}
 func (storedFiles) PrepareAgentUpload(context.Context, kernel.OwnerID, string, []media.FileRef) (files.UploadResponse, error) {
 	return files.UploadResponse{}, nil
 }
