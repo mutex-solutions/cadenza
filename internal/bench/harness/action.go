@@ -65,6 +65,7 @@ var Unmeasured = map[string]string{
 	"connection-approve":        "connecting servers by code: once per connection, never on a hot path",
 	"connection-deny":           "connecting servers by code: once per connection, never on a hot path",
 	"share-host-here":           "connecting servers by code: once per connection, never on a hot path",
+	"device-badge":              "one small read per push, on the relay's path, not a person's",
 	"hosts":                     "sharing (v0.2.2): measured once its load model exists",
 	"share":                     "sharing (v0.2.2): measured once its load model exists",
 	"share-wait":                "sharing (v0.2.2): measured once its load model exists",

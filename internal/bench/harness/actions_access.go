@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/mutex-solutions/cadenza/internal/bench/dataset"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -64,13 +65,17 @@ func (w *World) from(endpoint string, perAddr int) string {
 	return addr
 }
 
+// revokeRound keeps session ids new on every setup: a revoked id cannot be started again.
+var revokeRound atomic.Int64
+
 // newSessions starts n agent sessions on the first machine for revoking.
 func newSessions(ctx context.Context, w *World, n int) error {
 	w.queue = w.queue[:0]
+	round := revokeRound.Add(1)
 	for i := range n {
 		var out spec.SessionKeyOutput
 		call := Call{Method: "POST", Path: "/api/v1/sessions", Token: w.machines[0],
-			Body: spec.SessionKeyInput{Agent: "gemini", AgentSessionID: fmt.Sprintf("bench-revoke-%s-%d", w.run, i)}}
+			Body: spec.SessionKeyInput{Agent: "gemini", AgentSessionID: fmt.Sprintf("bench-revoke-%s-%d-%d", w.run, round, i)}}
 		if _, err := w.c.Do(ctx, call, &out); err != nil {
 			return err
 		}
