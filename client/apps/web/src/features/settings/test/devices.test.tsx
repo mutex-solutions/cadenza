@@ -1,5 +1,5 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { trustedDevicePref } from "../../../app/prefs.ts";
 import { makeServices, renderWith, type Routes } from "../../../app/test/helpers.tsx";
 import SettingsPage from "../SettingsPage.tsx";
@@ -88,6 +88,27 @@ describe("Settings → Phones and browsers", () => {
     expect(await screen.findByText("Pixel 9 (Chrome) is approved")).toBeTruthy();
     expect(f.calls.find((c) => c.url.endsWith("/api/v1/trusted-devices/approve"))?.body).toEqual({ code: "KQ7-4XM" });
     await waitFor(() => expect(within(section).queryByText("KQ7-4XM")).toBeNull());
+  });
+
+  it("lists an approved device once it has collected its approval, with no reload", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const first = { id: "td_1", name: "Galaxy Z Fold 8", created_at: 1, last_seen_at: 1 };
+    const approved = { id: "td_2", name: "Pixel 9 (Chrome)", created_at: 2, last_seen_at: 2 };
+    let collected = false;
+    const { services } = makeServices(
+      localRoutes({
+        "GET /api/v1/trusted-devices": () => ({ body: { devices: collected ? [first, approved] : [first] } }),
+        "POST /api/v1/trusted-devices/approve": () => ({ body: approved }),
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Approve Pixel 9 (Chrome)" }));
+    expect(await screen.findByText("Pixel 9 (Chrome) is approved")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove Pixel 9 (Chrome)" })).toBeNull();
+    collected = true;
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(await screen.findByRole("button", { name: "Remove Pixel 9 (Chrome)" })).toBeTruthy();
   });
 
   it("denies a waiting device from Clients", async () => {
