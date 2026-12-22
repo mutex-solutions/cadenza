@@ -38,17 +38,17 @@ describe("Admin → Invites", () => {
     expect(screen.getByRole("alert").textContent).toMatch(/email address/);
   });
 
-  it("shows the link to send yourself when email is off", async () => {
+  it("explains that a copied link still needs email sign-in after a delivery failure", async () => {
     const { services, f } = setup(false);
     renderWith(<InvitesSection owner />, services);
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "mai@acme.dev" } });
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "admin" } });
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
-    expect(await screen.findByText(/Email is off on this server: send this link yourself/)).toBeTruthy();
+    expect((await screen.findByText(/The invite email failed/)).textContent).toContain("Joining still requires a sign-in email");
     expect(f.of("POST", "/api/v1/invites")[0]?.body).toEqual({ email: "mai@acme.dev", role: "admin" });
   });
 
-  it("keeps the replacement link available when email is off", async () => {
+  it("keeps the replacement link available when delivery fails", async () => {
     const { services } = setup(false);
     renderWith(<InvitesSection owner />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
