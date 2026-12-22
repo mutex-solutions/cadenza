@@ -11,6 +11,8 @@ describe("DataSection", () => {
     const link = screen.getByRole("link", { name: "Export everything" });
     expect(link.getAttribute("href")).toBe("/api/v1/account/export");
     expect(link.hasAttribute("download")).toBe(true);
+    // The export holds no list of people, so the line does not promise one.
+    expect(screen.getByText("Artifacts, files, versions, permissions and settings in one file.")).toBeTruthy();
   });
 
   it("says an import replaces the settings before it imports, then reloads what it replaced", async () => {

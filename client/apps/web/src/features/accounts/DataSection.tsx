@@ -58,7 +58,7 @@ export function DataSection({
           >
             <span className="set-tx">
               <span className="set-ink">Export everything</span>
-              <small id="data-export-h">Artifacts, files, versions, permissions, contacts and settings in one file.</small>
+              <small id="data-export-h">Artifacts, files, versions, permissions and settings in one file.</small>
             </span>
             <span className="set-chev" aria-hidden="true">
               <Icon name="chev" size={18} />
