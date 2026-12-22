@@ -19,7 +19,7 @@ url=$(cat "$state/api_url")
 run="$state/smoke/$(date +%s)"
 mkdir -p "$run/code/.git" "$run/home"
 printf '[remote "origin"]\n\turl = https://github.com/acme/smoke.git\n' >"$run/code/.git/config"
-export HOME="$run/home" CADENZA_CONFIG_DIR="$run/config" CADENZA_AGENT=claude-code CADENZA_SESSION="smoke-$(date +%s)"
+export HOME="$run/home" CADENZA_CONFIG_DIR="$run/config" CADENZA_AGENT=claude-code CADENZA_OUTPUT=json CADENZA_SESSION="smoke-$(date +%s)"
 passed=0 failed=0
 
 # check <name> <command...>: runs one step quietly; its output goes to the run's log.
@@ -59,7 +59,8 @@ step_post() {
 }
 
 step_ask() {
-  cli ask "Ship the smoke build?" --choice Ship --choice Hold --thread "$(json_field thread <"$run/post.json")" >"$run/ask.json"
+  cli ask "Ship the smoke build?" --why "The build is ready and needs your approval." \
+    --choice Ship --choice Hold --thread "$(json_field thread <"$run/post.json")" >"$run/ask.json"
   [ -n "$(json_field question <"$run/ask.json")" ]
 }
 

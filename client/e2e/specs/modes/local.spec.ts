@@ -15,7 +15,8 @@ test("a new browser connects once the owner approves its code", async ({ page, c
 
   await page.goto("/settings/clients");
   await page.getByRole("button", { name: /Connect a phone or browser/ }).click();
-  const row = page.getByRole("listitem").filter({ hasText: req.code });
+  const dialog = page.getByRole("dialog", { name: "Connect a phone or browser" });
+  const row = dialog.getByRole("listitem").filter({ hasText: req.code });
   await expect(row).toContainText("Pixel 6a (e2e)");
   await row.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText("Pixel 6a (e2e) is approved")).toBeVisible();
