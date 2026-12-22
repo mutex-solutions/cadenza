@@ -157,7 +157,11 @@ The app follows window size classes (`src/lib/layout.ts`): compact under 600 dp,
 - From 700 dp wide it shows the inbox and the open thread side by side. That covers tablets and a book-style
   foldable's inner screen (Galaxy Z Fold, about 707–830 dp) in both orientations; a phone or the cover screen
   keeps one pane.
-- Forms, settings, the reply panel and posts have maximum widths so nothing stretches across a big screen.
+- Forms, settings, the reply panel and the text of posts have maximum widths so nothing stretches across a big screen.
+  An agent's web page uses the whole width, in a box about 70% as tall as the window.
+- **Full screen** on a web page covers the app's window inside the safe areas, without reloading the page. **Exit full
+  screen** and Android's Back leave it, and it stays through folding and rotating. The viewer page asks for it over the
+  bridge and `ArtifactScreen` hides everything else.
 - Orientation is not locked. Rotation, fold/unfold, split-screen resizing and density changes are handled in
   place (`plugins/large-screens.js` sets `configChanges` and `resizeableActivity`), so the open thread stays open.
 
@@ -175,6 +179,10 @@ places the split there (and leaves a physical hinge gap empty). That also gives 
 narrower than the usual 700 dp. Lying flat, the width rules apply; held sideways (tabletop, horizontal hinge) the
 fold is ignored. Checked on the emulator's 7.6" foldable: book posture split at 884 px on a 1768 px screen (the
 hinge), back to one pane when flat, thread kept open throughout.
+
+Web pages were checked in December 2026 on the same profile (Android 15, WebView 124) at 2448x1848 (a Galaxy Z Fold's
+inner screen), 1080x2520 (its cover screen, also rotated) and 1080x2400 px: the box, full screen, Back, and resizing in
+full screen, with the page never reloading.
 
 Not covered at all without hardware: real performance and a real Galaxy Z Fold's two displays.
 

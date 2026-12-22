@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { Linking } from "react-native";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Dimensions, Linking } from "react-native";
+import { act, fireEvent, render as renderBare, screen } from "@testing-library/react-native";
 import { jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
 import { PostWebView } from "./PostWebView";
 import { screenReaderProblems } from "../../test/a11y";
+import { SafeArea } from "../../test/safeArea";
+
+const render = (ui: Parameters<typeof renderBare>[0]) => renderBare(ui, { wrapper: SafeArea });
 
 const mockInject = jest.fn();
 jest.mock("../../native/bridgeKey", () => ({ newBridgeKey: () => "test-key" }));
@@ -29,10 +32,13 @@ function setup() {
     resolveFile: jest.fn<(sha256: string) => Promise<string>>(async () => "https://files.test/a"),
     onSpot: jest.fn(),
     onMarker: jest.fn(),
+    full: false,
+    onFull: jest.fn(),
   };
   return props;
 }
 
+const webPage = () => (screen.getByTestId("webview").props.source as { html: string }).html;
 /** Lets the WebView mount: it waits two frames. */
 const frames = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 const post = (msg: unknown) => fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify(msg) } });
@@ -79,6 +85,71 @@ describe("PostWebView", () => {
     await send({ type: "height", px: 1234 });
     expect(screen.getByTestId("post-view")).toHaveStyle({ height: 1234 });
     expect(screenReaderProblems()).toEqual([]);
+  });
+  it("tells the page how tall the window is, again when the phone folds or turns", async () => {
+    const before = Dimensions.get("window");
+    const resize = (width: number, height: number) => act(() => Dimensions.set({ window: { ...before, width, height } }));
+    await resize(933, 704);
+    await render(<PostWebView {...setup()} />);
+    await frames();
+    const page = webPage();
+    await send({ type: "ready" });
+    expect(mockInject).toHaveBeenCalledWith(jsCall("screen", 704));
+    await resize(411, 960);
+    expect(mockInject).toHaveBeenCalledWith(jsCall("screen", 960));
+    expect(webPage()).toBe(page);
+    await resize(before.width, before.height);
+  });
+  it("fills its parent in full screen and takes its height back after, in the same WebView", async () => {
+    const p = setup();
+    const { rerender } = await render(<PostWebView {...p} />);
+    await frames();
+    await send({ type: "ready" });
+    await send({ type: "height", px: 500 });
+    const page = webPage();
+    await post({ type: "fullscreen", on: true });
+    expect(p.onFull).not.toHaveBeenCalledWith(true);
+    await send({ type: "fullscreen", on: true });
+    expect(p.onFull).toHaveBeenLastCalledWith(true);
+    mockInject.mockReset();
+    await rerender(<PostWebView {...p} full />);
+    expect(screen.getByTestId("post-view")).toHaveStyle({ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 });
+    expect(screen.getByTestId("post-view")).not.toHaveStyle({ height: 500 });
+    expect(mockInject).not.toHaveBeenCalled();
+    await rerender(<PostWebView {...p} />);
+    expect(screen.getByTestId("post-view")).toHaveStyle({ height: 500 });
+    expect(webPage()).toBe(page);
+    expect(mockInject.mock.calls).toEqual([[jsCall("leaveFullScreen")]]);
+  });
+  it("lets a web page take the drags on it while the screen can still be scrolled around it", async () => {
+    const file = (type: string) => ({ index: 0, file: { sha256: SHA, size: 1, name: "a", type } });
+    const block = { index: 0, template: "x", data: { slots: [{ block: "webpage" }] } };
+    const nested = () => screen.getByTestId("webview").props.nestedScrollEnabled as boolean;
+    const show = async (attachments: HostPost["attachments"], px: number, full = false) => {
+      const view = await render(<PostWebView {...setup()} posts={[{ id: "p1", title: "", attachments }]} full={full} />);
+      await frames();
+      await send({ type: "height", px });
+      const taken = nested();
+      await view.unmount();
+      return taken;
+    };
+    expect(await show([file("text/html")], 700)).toBe(true);
+    expect(await show([block], 700)).toBe(true);
+    expect(await show([file("text/html")], 1300)).toBe(false);
+    expect(await show([file("text/plain")], 700)).toBe(false);
+    expect(await show([file("text/html")], 1300, true)).toBe(true);
+  });
+  it("draws what arrived during full screen only once the reader leaves it", async () => {
+    const p = setup();
+    const { rerender } = await render(<PostWebView {...p} />);
+    await frames();
+    await send({ type: "ready" });
+    await rerender(<PostWebView {...p} full />);
+    const newer: HostPost[] = [{ id: "p2", title: "Second draft", attachments: [] }];
+    await rerender(<PostWebView {...p} posts={newer} full />);
+    expect(mockInject).not.toHaveBeenCalledWith(jsCall("render", newer));
+    await rerender(<PostWebView {...p} posts={newer} />);
+    expect(mockInject).toHaveBeenCalledWith(jsCall("render", newer));
   });
   it("waits a frame, then hands the viewer the posts and markers, scrolling with the screen, not on its own", async () => {
     await render(<PostWebView {...setup()} />);
