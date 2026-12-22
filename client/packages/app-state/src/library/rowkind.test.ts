@@ -42,6 +42,11 @@ describe("row thumbnail", () => {
     expect(rowThumb(item({ files: { count: 1, ext: "csv", type: "text/csv", size: 1 } }))).toEqual({ kind: "ext", label: "CSV" });
     expect(rowThumb(item({ template: "plan", files: { count: 1, ext: "csv", type: "text/csv", size: 1 } }))).toEqual({ kind: "text" });
   });
+  it("shows the file's type when its picture could not load, and the picture again once it has a new link", () => {
+    const png = item({ thumb_url: "/x.png", files: { count: 1, ext: "png", type: "image/png", size: 1 } });
+    expect(rowThumb(png, "/x.png")).toEqual({ kind: "ext", label: "PNG" });
+    expect(rowThumb({ ...png, thumb_url: "/y.png" }, "/x.png")).toEqual({ kind: "image", url: "/y.png" });
+  });
 });
 
 describe("access line", () => {

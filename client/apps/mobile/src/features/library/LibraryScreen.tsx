@@ -76,7 +76,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const kept = useScrollKeep(list, props.scroll);
   const ids = useMemo(() => view.rows.flatMap((r) => (r.kind === "item" ? [r.item.id] : [])), [view.rows]);
   const items = useMemo(() => state.libs.flatMap((l) => (l.signedIn ? l.items : [])), [state.libs]);
-  const fresh = useNewItems(items, offset);
+  const fresh = useNewItems(items, offset, state.loading);
   useEaseIn(ids);
   const [managed, setManaged] = useState<Managed | null>(null);
   const [shareOpen, setShareOpen] = useState<{ sourceId: string; item: SharedItem; sourceName: string } | null>(null);
@@ -156,9 +156,11 @@ export function LibraryScreen(props: LibraryScreenProps) {
           setOffset(e.nativeEvent.contentOffset.y);
           kept.onScroll(e.nativeEvent.contentOffset.y);
         }}
-        onScrollBeginDrag={kept.onDrag}
+        onScrollBeginDrag={kept.stop}
+        onTouchStart={kept.stop}
         onLayout={(e) => kept.onLayout(e.nativeEvent.layout.height)}
         onContentSizeChange={(_, h) => kept.onContentSize(h)}
+        initialNumToRender={kept.firstRows}
         scrollEventThrottle={200}
         keyboardShouldPersistTaps="handled"
         data={showingRecent ? [] : rows}

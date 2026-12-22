@@ -75,7 +75,7 @@ export {
   shortSession,
   tabTitle,
 } from "./library/wording.ts";
-export { accessLabel, isOwn, rowNeed, rowThumb, type RowItem, type RowThumb } from "./library/rowkind.ts";
+export { accessLabel, isOwn, rowNeed, rowThumb, type RowItem } from "./library/rowkind.ts";
 export { LibraryStore } from "./library/store.ts";
 export type { LibraryState } from "./library/store.ts";
 export {

@@ -12,10 +12,11 @@ const SCROLLED = 120;
 
 /**
  * New artifacts arriving while you're scrolled down. The count stays until you're back at the top or tap the pill,
- * so a row that arrives while you read is never missed.
+ * so a row that arrives while you read is never missed. While the list is settling (a search or a filter loading),
+ * the rows it brings are what you asked for, not arrivals.
  * @internal Exported for its tests.
  */
-export function useNewItems(items: readonly LibraryItem[], offset: number): { count: number; clear: () => void } {
+export function useNewItems(items: readonly LibraryItem[], offset: number, settling = false): { count: number; clear: () => void } {
   const seen = useRef<{ ids: Set<string>; newest: number } | null>(null);
   const [count, setCount] = useState(0);
   useEffect(() => {
@@ -28,8 +29,9 @@ export function useNewItems(items: readonly LibraryItem[], offset: number): { co
     const added = arrivals(prev.ids, prev.newest, items);
     for (const it of items) prev.ids.add(it.id);
     prev.newest = newest;
-    if (added.length && offset > SCROLLED) setCount((n) => n + added.length);
-  }, [items, offset]);
+    if (settling) setCount(0);
+    else if (added.length && offset > SCROLLED) setCount((n) => n + added.length);
+  }, [items, offset, settling]);
   useEffect(() => {
     if (offset <= SCROLLED) setCount(0);
   }, [offset]);

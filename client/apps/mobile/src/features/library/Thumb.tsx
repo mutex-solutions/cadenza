@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { rowThumb, type RowItem } from "@cadenza/app-state";
@@ -7,7 +8,9 @@ import { MONO, useTheme } from "../../theme";
 /** A row's thumbnail (56×44): its first image, a file's type, or a few lines of "text". Decoration only. */
 export function Thumb(props: { item: LibraryItem }) {
   const { colors } = useTheme();
-  const t = rowThumb(props.item as RowItem);
+  // A picture's link runs out and a saved row may be read offline: then the row shows the file's type instead.
+  const [failed, setFailed] = useState<string>();
+  const t = rowThumb(props.item as RowItem, failed);
   const label = t.kind === "ext" ? t.label : "";
   const canvas = t.kind === "canvas";
   return (
@@ -17,7 +20,13 @@ export function Thumb(props: { item: LibraryItem }) {
       importantForAccessibility="no-hide-descendants"
     >
       {t.kind === "image" ? (
-        <Image testID="row-thumb-image" source={{ uri: t.url }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        <Image
+          testID="row-thumb-image"
+          source={{ uri: t.url }}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+          onError={() => setFailed(t.url)}
+        />
       ) : t.kind === "bars" ? (
         <View style={styles.bars}>
           {[0.45, 0.8, 0.6, 1, 0.7].map((h, i) => (

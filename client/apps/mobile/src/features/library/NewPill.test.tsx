@@ -33,6 +33,18 @@ describe("useNewItems", () => {
     await rerender({ items: [at("a", 500), at("old1", 100), at("old2", 90)], y: 900 });
     expect(result.current.count).toBe(0);
   });
+  it("does not count the rows a search or a filter brings", async () => {
+    type P = { items: LibraryItem[]; y: number; settling: boolean };
+    const { result, rerender } = await renderHook((p: P) => useNewItems(p.items, p.y, p.settling), {
+      initialProps: { items: [at("a", 100)], y: 400, settling: false },
+    });
+    await rerender({ items: [at("a", 100)], y: 400, settling: true });
+    await rerender({ items: [at("found", 300), at("a", 100)], y: 400, settling: true });
+    await rerender({ items: [at("found", 300), at("a", 100)], y: 400, settling: false });
+    expect(result.current.count).toBe(0);
+    await rerender({ items: [at("live", 400), at("found", 300), at("a", 100)], y: 400, settling: false });
+    expect(result.current.count).toBe(1);
+  });
 });
 
 describe("NewPill", () => {
