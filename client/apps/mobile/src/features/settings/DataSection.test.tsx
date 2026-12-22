@@ -44,6 +44,8 @@ describe("DataSection", () => {
   it("opens Export everything at the web app's origin", async () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await show("member");
+    // The export holds no list of people, so the line does not promise one.
+    expect(screen.getByText("Artifacts, files, versions, permissions and settings in one file. Opens in your browser.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: /^Export everything/ }));
     expect(open).toHaveBeenCalledWith("https://work.example:8443/settings/data");
   });

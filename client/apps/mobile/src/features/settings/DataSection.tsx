@@ -57,7 +57,7 @@ export function DataSection(props: { title: string; webUrl: string; role?: strin
       <CellGroup style={{ marginTop: 10 }}>
         <Cell
           title="Export everything"
-          sub="Artifacts, files, versions, permissions, contacts and settings in one file. Opens in your browser."
+          sub="Artifacts, files, versions, permissions and settings in one file. Opens in your browser."
           chevron
           onPress={exportAll}
         />

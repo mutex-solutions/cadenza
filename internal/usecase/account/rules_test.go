@@ -2,6 +2,7 @@ package account
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -77,5 +78,15 @@ func TestAccountLabelAndRoles(t *testing.T) {
 	a.Name = "Mai"
 	if a.Label() != "Mai" || validRole(RoleOwner) || !validRole(RoleMember) {
 		t.Fatal("name label; the owner role is never given")
+	}
+}
+
+func TestIndexPageNamesTheImportControlAndTheArtifacts(t *testing.T) {
+	page := indexPage([]string{"Plan <draft>"})
+	if !strings.Contains(page, "Settings → Account → Export and import → Import an export") {
+		t.Fatal("the page does not say where the import is: ", page)
+	}
+	if !strings.Contains(page, "<li>Plan &lt;draft&gt;</li>") {
+		t.Fatal("the page does not list the artifact, escaped: ", page)
 	}
 }
