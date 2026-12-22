@@ -7,6 +7,8 @@ describe("format", () => {
     expect(statusLabel("ready")).toBe("Ready to review");
     expect(statusLabel("weird")).toBe("weird");
     expect(agentLabel("claude-code")).toBe("Claude Code");
+    expect(agentLabel("opencode")).toBe("OpenCode");
+    expect(agentLabel("dsh")).toBe("DeepSeek Harness");
     expect(agentLabel("")).toBe("Agent");
     expect(agentLabel("aider")).toBe("aider");
     expect(repoName("https://github.com/acme/shop-web.git")).toBe("shop-web");
