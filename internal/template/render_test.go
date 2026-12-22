@@ -101,7 +101,7 @@ func TestRenderBuiltinExamplesAfterUpload(t *testing.T) {
 			typ := map[media.Kind]string{media.KindImage: media.TypeWebP, media.KindVideo: media.TypeMP4, media.KindWebpage: media.TypeHTML, "": media.TypePDF}[p.Want]
 			refs[p.Path] = media.FileRef{SHA256: sha, Size: 100, Type: typ, Name: "f"}
 		}
-		data, err := ReplacePaths(d.Example, refs)
+		data, err := d.ReplacePaths(d.Example, refs)
 		if err != nil {
 			t.Fatal(err)
 		}

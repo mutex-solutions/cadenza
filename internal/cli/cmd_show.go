@@ -117,7 +117,7 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 			}
 			slots[p] = ref
 		}
-		data, err := template.ReplacePaths(tmplData, slots)
+		data, err := def.ReplacePaths(tmplData, slots)
 		if err != nil {
 			return in, nil, cleanup, err
 		}

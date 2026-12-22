@@ -135,12 +135,18 @@ func copyFiles(c CopyContent) []media.FileRef {
 	return out
 }
 
-// safe renders the summary here, from Markdown: HTML from the server that
-// sent the copy is never kept.
+// safe renders the summary here, from Markdown and the copy's own files:
+// HTML from the server that sent the copy is never kept.
 func (s *Service) safe(c CopyContent) CopyContent {
 	c.Post.SummaryHTML = ""
 	if c.Summary != "" {
-		c.Post.SummaryHTML = s.d.Renderer.Render(c.Summary)
+		var attached []media.FileRef
+		for _, a := range c.Post.Attachments {
+			if a.File != nil {
+				attached = append(attached, *a.File)
+			}
+		}
+		c.Post.SummaryHTML = library.RenderWithFiles(s.d.Renderer, c.Summary, attached)
 	}
 	return c
 }

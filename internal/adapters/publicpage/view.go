@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"html/template"
 	"net/url"
+	"regexp"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -72,21 +74,58 @@ type part struct {
 // copyView lays out a copy from its readable content (sharing.Readable).
 // The summary and every markdown field were rendered on this server. The
 // parts are drawn here without script; Post is the same attachments as
-// JSON for the app's viewer, which draws them as the app does.
+// JSON for the app's viewer, which draws them as the app does. A file the
+// summary already shows is in neither.
 func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) view {
-	v := view{Copy: c, Note: note, By: byLine(c), Summary: template.HTML(content.Post.SummaryHTML), //nolint:gosec // rendered and sanitized here
-		Base: base, Post: content.Post.Attachments}
+	summary, placed := placeFiles(content.Post.SummaryHTML, content.Post.Attachments, base)
+	v := view{Copy: c, Note: note, By: byLine(c), Summary: template.HTML(summary), Base: base} //nolint:gosec // rendered and sanitized here
 	for _, a := range content.Post.Attachments {
+		if a.File != nil && placed[a.File.SHA256] {
+			continue
+		}
+		v.Post = append(v.Post, a)
 		switch {
 		case a.File != nil:
 			v.Parts = append(v.Parts, part{Name: a.File.Name, Href: base + "/files/" + a.File.SHA256,
-				Image: strings.HasPrefix(a.File.Type, "image/")})
+				Image: isImage(*a.File)})
 		case len(a.Data) > 0:
 			v.Parts = append(v.Parts, part{Name: a.Template, Slots: slotsHTML(a.Data, base)})
 		}
 	}
 	return v
 }
+
+// inlineFile is one of the copy's files as this server's renderer writes it.
+var inlineFile = regexp.MustCompile(`<img src="` + library.FileScheme + `([^"]*)" alt="([^"]*)"[^>]*>`)
+
+// placeFiles shows the summary's files from base/files/ and returns the hashes
+// it placed. A file that is not attached to the copy is never linked.
+func placeFiles(summary string, attachments []library.AttachmentView, base string) (string, map[string]bool) {
+	attached := map[string]media.FileRef{}
+	for _, a := range attachments {
+		if a.File != nil {
+			attached[a.File.SHA256] = *a.File
+		}
+	}
+	placed := map[string]bool{}
+	out := inlineFile.ReplaceAllStringFunc(summary, func(img string) string {
+		m := inlineFile.FindStringSubmatch(img)
+		sha, alt := m[1], m[2]
+		f, ok := attached[sha]
+		if !ok {
+			return alt
+		}
+		placed[sha] = true
+		href := base + "/files/" + url.PathEscape(sha)
+		if isImage(f) {
+			return fmt.Sprintf(`<img src="%s" alt="%s">`, esc(href), alt)
+		}
+		return fmt.Sprintf(`<a href="%s" rel="noopener">%s</a>`, esc(href), esc(f.Name))
+	})
+	return out, placed
+}
+
+func isImage(f media.FileRef) bool { return strings.HasPrefix(f.Type, "image/") }
 
 // requestView is a share request's page: who sent it and what kind of
 // thing, never the title, and a link to answer it in the app.

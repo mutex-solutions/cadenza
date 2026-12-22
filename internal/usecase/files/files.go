@@ -321,7 +321,7 @@ func sizeMatches(want, stored int64) bool {
 // (an export, or the files inside a .cadenza file the owner opened), after
 // checking they are stored at their size.
 func (s *Service) Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error {
-	if err := refuseSecretNames(refs); err != nil {
+	if err := checkRefs(refs); err != nil {
 		return err
 	}
 	for _, ref := range refs {
@@ -363,7 +363,7 @@ func (s *Service) Confirm(ctx context.Context, owner kernel.OwnerID, refs []medi
 // kept.
 func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, first func(context.Context, media.FileRef) error) error {
 	// The name a file is recorded under is the one given here, which need not be the one its upload was prepared with.
-	if err := refuseSecretNames(refs); err != nil {
+	if err := checkRefs(refs); err != nil {
 		return err
 	}
 	var kept []string
@@ -388,10 +388,13 @@ func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, refs []medi
 	return nil
 }
 
-// refuseSecretNames is the error for the first file whose name says it holds
-// secrets, before any file of the batch is recorded.
-func refuseSecretNames(refs []media.FileRef) error {
+// checkRefs is the error for the first file whose hash is malformed or whose
+// name says it holds secrets, before any file of the batch is recorded.
+func checkRefs(refs []media.FileRef) error {
 	for _, ref := range refs {
+		if !media.ValidSHA256(ref.SHA256) {
+			return kernel.Invalid("file %q has a bad sha256", ref.Name).WithFix("send the lowercase hex SHA-256 of the file")
+		}
 		if err := media.RefuseSecretFile(ref.Name); err != nil {
 			return err
 		}

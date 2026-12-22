@@ -322,26 +322,27 @@ describe("the canvas editor", () => {
     await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
   });
 
-  it("stays in the editor when Cancel cannot save", async () => {
+  it("leaves when Cancel cannot save, and has the text when the editor reopens", async () => {
     navigate("/new");
-    let n = 0;
+    let down = true;
     const { services, f } = makeServices({
-      "POST /api/v1/drafts": () => {
-        n += 1;
-        return n === 1
-          ? { status: 500, body: { error: { kind: "internal", message: "offline" } } }
-          : { body: { id: "d_9", updated_at: 1 } };
-      },
+      "POST /api/v1/drafts": () =>
+        down ? { status: 500, body: { error: { kind: "internal", message: "offline" } } } : { body: { id: "d_9", updated_at: 1 } },
     });
-    renderWith(<CanvasEditor />, services);
+    const first = renderWith(<CanvasEditor />, services);
     await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
     fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Keep" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(await screen.findByText("Offline.")).toBeTruthy();
-    expect(location.pathname).toBe("/new");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(location.pathname).toBe("/"));
+    first.unmount();
+    await waitFor(() => expect(services.toaster.getState()?.text).toMatch(/not saved/i));
     expect(f.of("POST", "/api/v1/drafts")).toHaveLength(2);
+    renderWith(<CanvasEditor />, services);
+    expect(await screen.findByDisplayValue("Keep")).toBeTruthy();
+    down = false;
+    fireEvent.click(screen.getByRole("button", { name: "retry" }));
+    await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
+    services.toaster.dismiss();
   });
 
   it("keeps a failed save from navigation for retry when the editor reopens", async () => {

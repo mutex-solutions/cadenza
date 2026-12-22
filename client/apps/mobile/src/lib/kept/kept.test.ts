@@ -174,6 +174,16 @@ describe("the kept viewer's parts", () => {
 });
 
 describe("the files of an artifact", () => {
+  it("reads no files from a chart's rows", () => {
+    const row = { name: "app.tar.gz", type: "archive", sha256: "c".repeat(64) };
+    const shot = { sha256: "d".repeat(64), type: "image/webp", size: 1, name: "a.webp" };
+    const slots = [
+      { name: "sizes", block: "chart", value: { data: { values: [row] } } },
+      { name: "after", block: "image", value: { file: shot } },
+    ];
+    expect(Object.keys(fileHints([{ index: 0, template: "data-report", data: { slots } }]))).toEqual([shot.sha256]);
+  });
+
   it("finds each attached file, its preview and the files inside a template's data", () => {
     const attachments: AttachmentView[] = [
       { index: 0, file: { sha256: A, size: 10, type: "image/png", name: "a.png", preview_sha256: B } },

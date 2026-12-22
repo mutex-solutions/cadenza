@@ -111,6 +111,14 @@ type Markdown struct{}
 // Render escapes md into one paragraph.
 func (Markdown) Render(md string) string { return "<p>" + html.EscapeString(md) + "</p>" }
 
+// RenderFiles is Render with the images that name a file pointed at it.
+func (m Markdown) RenderFiles(md string, files map[string]string) string {
+	for name, sha := range files {
+		md = strings.ReplaceAll(md, "("+name+")", "("+library.FileScheme+sha+")")
+	}
+	return m.Render(md)
+}
+
 // Owner sets up the owner and returns their id and a web session token.
 func (e *Env) Owner(t testing.TB) (kernel.OwnerID, string) {
 	t.Helper()

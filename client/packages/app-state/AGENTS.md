@@ -10,7 +10,7 @@ no DOM, no React; imports only `@cadenza/app-transport`.
   one-server `LibraryStore` and the many-sources `SourcesLibraryStore`.
 - `src/settings/`: access levels, machines and sessions, permissions,
   `SettingsStore`.
-- `src/artifact/`: artifact heading, cards, access wording, markdown editing
+- `src/artifact/`: artifact heading, cards, access wording, canvas drafts, attached files, markdown editing
   and preview, upload checks.
 - `src/sources/`: the phone's list of servers and URL checks.
 - `src/links/`: `pastedLink.ts` (web: a link pasted into the app),

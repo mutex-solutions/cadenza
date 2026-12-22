@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -155,17 +156,28 @@ func convertFix(want media.Kind) string {
 	}
 }
 
-// ReplacePaths swaps local paths for stored references after upload: every
-// {"file": "<path>"} whose path is a key of refs becomes
-// {"file": {<ref>}}. Paths not in refs are left alone, so a later Remote
-// validation reports them. Numbers keep their exact text; object keys come
-// out sorted.
-func ReplacePaths(data json.RawMessage, refs map[string]media.FileRef) (json.RawMessage, error) {
+// ReplacePaths swaps local paths for stored references after upload: in every
+// slot but those whose block shows no files, each {"file": "<path>"} whose
+// path is a key of refs becomes {"file": {<ref>}}. Paths not in refs are left
+// alone, so a later Remote validation reports them. Numbers keep their exact
+// text; object keys come out sorted.
+func (d Definition) ReplacePaths(data json.RawMessage, refs map[string]media.FileRef) (json.RawMessage, error) {
 	v, err := decodeJSON(data)
 	if err != nil {
 		return nil, kernel.Invalid("data is not valid JSON: %s", err.Error()).WithFix("pass one JSON object keyed by slot name")
 	}
-	out, err := encode(replace(v, refs))
+	if slots, ok := v.(map[string]any); ok {
+		noFiles := map[string]any{}
+		for _, s := range d.Slots {
+			if val, ok := slots[s.Name]; ok && !s.Block.mayShowFiles() {
+				noFiles[s.Name] = val
+				delete(slots, s.Name)
+			}
+		}
+		replace(slots, refs)
+		maps.Copy(slots, noFiles)
+	}
+	out, err := encode(v)
 	if err != nil {
 		return nil, kernel.Internal(err, "template: encoding data")
 	}

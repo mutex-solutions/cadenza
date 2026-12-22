@@ -17,7 +17,7 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. |
 | `cadenza-server owner reset-password` | Sets the owner password, read from stdin. |
 | `cadenza-server device list \| approve <code> \| deny <code>` | Local mode: lists, approves or denies phones and browsers asking to connect. |
-| `cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]` | Saves an artifact as a signed `.cadenza` file. |
+| `cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]` | Saves an artifact as a signed `.cadenza` file. If it fails, a file already at that path stays as it was. |
 | `cadenza-server open <file.cadenza> [--accept]` | Opens a `.cadenza` file read-only. |
 | `cadenza-server health` | Exits 0 when this machine's running server answers `/healthz`. |
 | `cadenza-server upgrade [--check] [--version V]` | Updates the server; see below. |
