@@ -104,6 +104,10 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, err)
 		return
 	}
+	if c.Slug != slug {
+		toCopy(w, c, "")
+		return
+	}
 	v := copyView(c, p.d.Sharing.Readable(c), "/s/"+c.Slug, "Shared with you · read-only")
 	v.Live = c.ID
 	v.App = p.appBar(r)
@@ -126,7 +130,18 @@ func (p *Pages) request(w http.ResponseWriter, r *http.Request, viewer kernel.Ow
 
 func (p *Pages) personFile(w http.ResponseWriter, r *http.Request) {
 	c, err := p.personCopy(r)
+	if sha := r.PathValue("sha"); err == nil && c.Slug != r.PathValue("slug") && media.ValidSHA256(sha) {
+		toCopy(w, c, "/files/"+sha)
+		return
+	}
 	p.file(w, r, c, err)
+}
+
+// toCopy sends the viewer of a replaced copy to the one in its place. Its
+// content is only served at its own address, where a takedown applies.
+func toCopy(w http.ResponseWriter, c *sharing.Copy, path string) {
+	w.Header().Set("Location", "/s/"+c.Slug+path)
+	w.WriteHeader(http.StatusFound)
 }
 
 // personCopy is the /s/ copy if the signed-in viewer may open it.

@@ -33,6 +33,7 @@ const (
 	ShareAccepted = "accepted" // in Shared with you
 	ShareDeclined = "declined" // removed; the sender isn't told
 	ShareBlocked  = "blocked"  // the sender is blocked; removed and stopped
+	ShareReplaced = "replaced" // another copy of the same original stands in its place; the sender isn't told
 )
 
 // A recipient's answers to a share request.

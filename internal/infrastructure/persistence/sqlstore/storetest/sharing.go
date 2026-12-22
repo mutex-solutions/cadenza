@@ -77,6 +77,7 @@ func testCopies(t *testing.T, s Store) {
 	}
 	must(t, st.CreateCopy(ctx, c))
 	must(t, st.CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, "bao", sharingdomain.AsRequest, false, at)))
+	checkRecipients(t, st, c.ID)
 	sent := createDueSent(t, s, c)
 	rows, err := st.ListShared(ctx, "bao", "")
 	if err != nil || len(rows) != 1 || rows[0].Copy.Content.Title != "Checkout" || rows[0].Recipient.State != sharingdomain.ShareRequest {
@@ -93,6 +94,18 @@ func testCopies(t *testing.T, s Store) {
 		t.Fatalf("sent to: %+v %v", to, err)
 	}
 	removeCopy(t, st, c, sent)
+}
+
+// checkRecipients checks a copy that reached only Bao, as a request.
+func checkRecipients(t *testing.T, st sharing.Store, copyID string) {
+	t.Helper()
+	ctx := context.Background()
+	if to, err := st.ListRecipients(ctx, copyID); err != nil || len(to) != 1 || to[0].Person != "bao" || to[0].State != sharingdomain.ShareRequest {
+		t.Fatalf("recipients: %+v %v", to, err)
+	}
+	if to, err := st.ListRecipients(ctx, "c_missing"); err != nil || len(to) != 0 {
+		t.Fatalf("recipients of a missing copy: %+v %v", to, err)
+	}
 }
 
 // createDueSent stores a sent copy whose original is two posts ahead of it.

@@ -924,6 +924,41 @@ func (q *Queries) ListOpenPublishRequests(ctx context.Context, ownerID string) (
 	return items, nil
 }
 
+const listRecipients = `-- name: ListRecipients :many
+SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at FROM copy_recipients WHERE copy_id = ?1 ORDER BY person_id
+`
+
+func (q *Queries) ListRecipients(ctx context.Context, copyID string) ([]CopyRecipient, error) {
+	rows, err := q.db.QueryContext(ctx, listRecipients, copyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CopyRecipient{}
+	for rows.Next() {
+		var i CopyRecipient
+		if err := rows.Scan(
+			&i.CopyID,
+			&i.PersonID,
+			&i.State,
+			&i.PrevState,
+			&i.OpenedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSent = `-- name: ListSent :many
 SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at FROM sent_copies
 WHERE owner_id = ?1 AND (CAST(?2 AS TEXT) = '' OR artifact_id = ?2)

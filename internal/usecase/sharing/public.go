@@ -85,6 +85,8 @@ func (s *Service) CheckReportTarget(ctx context.Context, path string) error {
 
 // PersonCopy is the copy at /s/<slug> for a signed-in viewer: its
 // recipient, once accepted, or its sender: the server checks who opens it.
+// A recipient whose copy was replaced gets the one that stands in its place,
+// which has another slug.
 func (s *Service) PersonCopy(ctx context.Context, viewer kernel.OwnerID, slug string) (*Copy, error) {
 	c, err := s.bySlug(ctx, slug, sharingdomain.AudiencePerson)
 	if err != nil {
@@ -92,6 +94,9 @@ func (s *Service) PersonCopy(ctx context.Context, viewer kernel.OwnerID, slug st
 	}
 	if c.Owner == viewer {
 		return c, nil
+	}
+	if c, err = s.standing(ctx, viewer, c); err != nil {
+		return nil, err
 	}
 	_, err = s.SharedCopy(ctx, viewer, c.ID)
 	if kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindForbidden) {
@@ -110,6 +115,9 @@ func (s *Service) PersonRequest(ctx context.Context, viewer kernel.OwnerID, slug
 	}
 	if c.Owner == viewer {
 		return SharedItem{}, kernel.NotFound("no such page")
+	}
+	if c, err = s.standing(ctx, viewer, c); err != nil {
+		return SharedItem{}, err
 	}
 	row, err := s.visible(ctx, s.d.Store, viewer, c.ID)
 	if kernel.Is(err, kernel.KindNotFound) || err == nil && row.Recipient.State != sharingdomain.ShareRequest {

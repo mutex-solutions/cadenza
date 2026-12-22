@@ -92,6 +92,16 @@ func (r *Recipient) Unhide(now time.Time) {
 	}
 }
 
+// TakePlace makes r the copy the person sees instead of o, another copy of
+// the same original: r is a request or accepted as o was, and o is hidden.
+func (r *Recipient) TakePlace(o *Recipient, now time.Time) {
+	if r.State != ShareAccepted {
+		r.State, r.Prev = o.State, o.Prev
+	}
+	o.State, o.Prev = ShareReplaced, ""
+	r.UpdatedAt, o.UpdatedAt = now, now
+}
+
 // Open records that the person opened it.
 func (r *Recipient) Open(now time.Time) {
 	if r.OpenedAt.IsZero() {

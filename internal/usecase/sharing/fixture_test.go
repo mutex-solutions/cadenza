@@ -2,6 +2,7 @@ package sharing_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -80,4 +81,13 @@ func wantKind(t *testing.T, err error, k kernel.Kind, what string) {
 	if !kernel.Is(err, k) {
 		t.Fatalf("%s: %v, want %s", what, err, k)
 	}
+}
+
+// kernelFix is the fix text of an error.
+func kernelFix(err error) string {
+	var e *kernel.Error
+	if errors.As(err, &e) {
+		return e.Fix
+	}
+	return ""
 }

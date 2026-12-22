@@ -60,3 +60,19 @@ func TestRecipientAcceptAndUnhide(t *testing.T) {
 		t.Fatal("the first opening counts")
 	}
 }
+
+// Of two copies of one original the person sees one, which stands as the
+// other did; the hidden one can't be brought back by Undo.
+func TestRecipientTakePlace(t *testing.T) {
+	older, latest := NewRecipient("c1", "bao", AsRequest, false, now), NewRecipient("c2", "bao", AsRequest, false, now)
+	older.AcceptRequest(now)
+	latest.TakePlace(older, now)
+	if latest.State != ShareAccepted || latest.Prev != ShareRequest || older.Visible() || older.Undo(now) == nil {
+		t.Fatalf("latest %+v older %+v", latest, older)
+	}
+	waiting, always := NewRecipient("c3", "bao", AsRequest, false, now), NewRecipient("c4", "bao", Accept, false, now)
+	always.TakePlace(waiting, now)
+	if always.State != ShareAccepted {
+		t.Fatalf("a copy already accepted became a request: %+v", always)
+	}
+}

@@ -83,6 +83,8 @@ type CopyRepo interface {
 	CreateRecipient(ctx context.Context, r *sharingdomain.Recipient) error
 	GetRecipient(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)
 	UpdateRecipient(ctx context.Context, r *sharingdomain.Recipient) error
+	// ListRecipients lists everyone here a copy reached.
+	ListRecipients(ctx context.Context, copyID string) ([]sharingdomain.Recipient, error)
 	// ListShared lists the copies sent to person that are not removed,
 	// newest first, from one sender or from anyone ("").
 	ListShared(ctx context.Context, person, from kernel.OwnerID) ([]Shared, error)

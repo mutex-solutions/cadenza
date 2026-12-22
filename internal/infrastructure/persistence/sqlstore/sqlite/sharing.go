@@ -257,8 +257,25 @@ func (r *repo) GetRecipient(ctx context.Context, copyID string, person kernel.Ow
 	if err := notFound(err, "recipient"); err != nil {
 		return nil, err
 	}
-	return &sharingdomain.Recipient{CopyID: rc.CopyID, Person: kernel.OwnerID(rc.PersonID), State: rc.State, Prev: rc.PrevState,
-		OpenedAt: openedAt(rc.OpenedAt), CreatedAt: tm(rc.CreatedAt), UpdatedAt: tm(rc.UpdatedAt)}, nil
+	out := fromRecipient(rc)
+	return &out, nil
+}
+
+func fromRecipient(rc db.CopyRecipient) sharingdomain.Recipient {
+	return sharingdomain.Recipient{CopyID: rc.CopyID, Person: kernel.OwnerID(rc.PersonID), State: rc.State, Prev: rc.PrevState,
+		OpenedAt: openedAt(rc.OpenedAt), CreatedAt: tm(rc.CreatedAt), UpdatedAt: tm(rc.UpdatedAt)}
+}
+
+func (r *repo) ListRecipients(ctx context.Context, copyID string) ([]sharingdomain.Recipient, error) {
+	rows, err := r.q.ListRecipients(ctx, copyID)
+	if err != nil {
+		return nil, wrap(err, "list recipients")
+	}
+	out := make([]sharingdomain.Recipient, 0, len(rows))
+	for _, rc := range rows {
+		out = append(out, fromRecipient(rc))
+	}
+	return out, nil
 }
 
 func (r *repo) UpdateRecipient(ctx context.Context, rc *sharingdomain.Recipient) error {

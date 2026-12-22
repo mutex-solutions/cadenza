@@ -107,6 +107,9 @@ VALUES (sqlc.arg(copy_id), sqlc.arg(person_id), sqlc.arg(state), sqlc.arg(prev_s
 -- name: GetRecipient :one
 SELECT * FROM copy_recipients WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
 
+-- name: ListRecipients :many
+SELECT * FROM copy_recipients WHERE copy_id = sqlc.arg(copy_id) ORDER BY person_id;
+
 -- name: UpdateRecipient :exec
 UPDATE copy_recipients SET state = sqlc.arg(state), prev_state = sqlc.arg(prev_state), opened_at = sqlc.arg(opened_at),
   updated_at = sqlc.arg(updated_at)

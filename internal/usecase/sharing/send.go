@@ -225,8 +225,14 @@ func (s *Service) reach(ctx context.Context, r Repo, rec *recorder, c *Copy, p s
 		return err
 	}
 	d := sharingdomain.Deliver(p, contact, blocked)
-	if err := r.CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, p.Owner, d, blocked, now)); err != nil {
+	rc := sharingdomain.NewRecipient(c.ID, p.Owner, d, blocked, now)
+	if err := r.CreateRecipient(ctx, rc); err != nil {
 		return err
+	}
+	if rc.Visible() {
+		if err := s.showOne(ctx, r, c, rc, now); err != nil || !rc.Visible() {
+			return err
+		}
 	}
 	switch d {
 	case sharingdomain.Accept:

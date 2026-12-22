@@ -116,7 +116,7 @@ func (s *Service) accepted(ctx context.Context, owner kernel.OwnerID, id string)
 		return nil, err
 	}
 	if row.Recipient.State != sharingdomain.ShareAccepted {
-		return nil, kernel.Forbidden("accept this share to open it").WithFix("choose sharingdomain.Accept this time or Always accept")
+		return nil, kernel.Forbidden("accept this share to open it").WithFix("choose Accept this time or Always accept")
 	}
 	return row, nil
 }
