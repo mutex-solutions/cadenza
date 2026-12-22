@@ -19,6 +19,8 @@ export function methodPhrase(method: string | undefined, ssoName = "company SSO"
       return "a recovery code";
     case "app":
       return "the app";
+    case "code":
+      return "a code from a signed-in device";
     default:
       return method || "an unknown method";
   }
@@ -28,6 +30,8 @@ export function methodPhrase(method: string | undefined, ssoName = "company SSO"
 export function securityEntryText(e: SecurityEntry, ssoName?: string): string {
   switch (e.kind) {
     case "signin":
+      // A device approved by code: the log's detail names the device that approved it.
+      if (e.method === "code" && e.detail) return `Signed in, ${e.detail}`;
       return `Signed in with ${methodPhrase(e.method, ssoName)}`;
     case "signin_failed":
       return e.method ? `Failed sign-in with ${methodPhrase(e.method, ssoName)}` : "Failed sign-in";
