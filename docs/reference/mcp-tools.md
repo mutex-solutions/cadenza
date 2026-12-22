@@ -60,7 +60,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `question_id` | string | yes | the id returned by ask |
+| `question_id` | string | yes | the id returned by ask, or the request id returned by share |
 | `seconds` | integer | no | how long to wait in this call, at most 45; call again to keep waiting |
 
 ## inbox
@@ -131,7 +131,7 @@ No arguments.
 
 ## share
 
-Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app.
+Publish a frozen copy to a share host, or send one to a person. Only your own work publishes at once; anything else, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app; call wait with the request id for the answer.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 

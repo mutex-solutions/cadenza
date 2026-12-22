@@ -29,6 +29,9 @@ type Repo interface {
 	// ReleasePublishRequest returns a claimed request to open for a retry.
 	ReleasePublishRequest(ctx context.Context, owner kernel.OwnerID, id string) error
 	ListOpenPublishRequests(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.PublishRequest, error)
+	// ListArtifactPublishRequests lists every request about one artifact,
+	// answered ones too, newest first.
+	ListArtifactPublishRequests(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.PublishRequest, error)
 	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
 }
 

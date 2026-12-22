@@ -19,6 +19,7 @@ type AgentShareOutput struct {
 type PublishRequestView struct {
 	ID         string `json:"id"`
 	ArtifactID string `json:"artifact_id"`
+	Title      string `json:"title,omitempty"`
 	SessionID  string `json:"session_id"`
 	MachineID  string `json:"machine_id"`
 	Agent      string `json:"agent"`

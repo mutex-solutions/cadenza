@@ -68,7 +68,7 @@ type MakeTemplateArgs struct {
 
 // WaitArgs is the wait tool's input.
 type WaitArgs struct {
-	QuestionID string `json:"question_id" jsonschema:"the id returned by ask"`
+	QuestionID string `json:"question_id" jsonschema:"the id returned by ask, or the request id returned by share"`
 	Seconds    int    `json:"seconds,omitempty" jsonschema:"how long to wait in this call, at most 45; call again to keep waiting"`
 }
 
@@ -162,6 +162,7 @@ var Calls = map[string][]string{
 	"list":      {"artifacts"},
 	"artifacts": {"threads"},
 	"open":      {"artifacts", "artifact", "artifact-request", "access-request-wait"},
+	"wait":      {"wait", "share-wait"},
 }
 
 // ToolNames are the tools Register adds, so the agent guide can cover them.
@@ -219,7 +220,7 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 			return b.Open(ctx, in)
 		})
 	add(s, "hosts", desc("hosts", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Hosts(ctx) })
-	add(s, "share", desc("share", " Status waiting: your human decides in the app."), func(ctx context.Context, in ShareArgs) (any, error) {
+	add(s, "share", desc("share", " Status waiting: your human decides in the app; call wait with the request id for the answer."), func(ctx context.Context, in ShareArgs) (any, error) {
 		return b.Share(ctx, in)
 	})
 	add(s, "templates", desc("templates", " With a name: "+desc("template", "")), func(ctx context.Context, in TemplatesArgs) (any, error) {

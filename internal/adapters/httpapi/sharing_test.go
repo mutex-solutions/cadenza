@@ -438,9 +438,16 @@ func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
 	if waiting.Status != spec.ShareWaiting {
 		t.Fatalf("with agents' publishing off it asks: %+v", waiting)
 	}
+	// Asking again is the same request, and the agent reads where it stands.
+	var again spec.AgentShareOutput
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{To: "Mutex"}, &again)
+	if again.RequestID != waiting.RequestID {
+		t.Fatalf("again %+v, want request %s", again, waiting.RequestID)
+	}
+	w.agentReads(t, waiting.RequestID, spec.ShareWaiting)
 	var reqs spec.PublishRequestList
 	w.home.mustCall(t, "GET", "/api/v1/publish-requests", w.owner, nil, &reqs)
-	if len(reqs.Requests) != 2 {
+	if len(reqs.Requests) != 2 || reqs.Requests[0].Title == "" {
 		t.Fatalf("requests: %+v", reqs)
 	}
 	var allowed spec.AgentShareOutput
@@ -453,6 +460,22 @@ func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
 	if code, _ := w.home.call(t, "POST", "/api/v1/publish-requests/"+waiting.RequestID+"/decide", w.owner,
 		spec.PublishDecisionInput{Decision: spec.PublishAllow}, nil); code != http.StatusConflict {
 		t.Fatalf("answered twice: %d", code)
+	}
+	// The agent learns both answers, and a no is not asked again.
+	w.agentReads(t, out.RequestID, spec.CopySent)
+	w.agentReads(t, waiting.RequestID, spec.ShareDenied)
+	if code, _ := w.home.call(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{To: "Mutex"}, nil); code != http.StatusForbidden {
+		t.Fatalf("asking again after a no: %d", code)
+	}
+}
+
+// agentReads checks what the agent is told about its request id.
+func (w *world) agentReads(t *testing.T, id, status string) {
+	t.Helper()
+	var state spec.AgentShareOutput
+	w.home.mustCall(t, "GET", "/api/v1/publish-requests/"+id+"/wait?timeout=0", w.agent, nil, &state)
+	if state.Status != status || state.RequestID != id {
+		t.Fatalf("request %s reads %+v, want %s", id, state, status)
 	}
 }
 

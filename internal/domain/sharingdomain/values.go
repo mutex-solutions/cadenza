@@ -54,6 +54,7 @@ const (
 const (
 	SharePublished = "published" // its own work, on a host that lets agents publish
 	ShareWaiting   = "waiting"   // the owner must OK it in the app first
+	ShareDenied    = "denied"    // the owner said no to the request
 )
 
 // The owner's answers to an agent's publish request.
