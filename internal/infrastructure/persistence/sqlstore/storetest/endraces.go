@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -159,11 +160,14 @@ func authWith(machine bool) func(raceServices, racePair) (bool, error) {
 }
 
 // mint gives the pair's agent session a new key: the same session if the
-// mint came first, a new one after the revoke.
+// mint came first, none after the revoke.
 func mint(svc raceServices, p racePair) (bool, error) {
 	m := &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: owner, MachineID: p.machineID}
 	out, err := svc.access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: p.sessionID, Cwd: "/w"})
-	return out.SessionID == p.sessionID, err
+	if err == nil && out.SessionID != p.sessionID {
+		return false, fmt.Errorf("the mint started session %s beside %s", out.SessionID, p.sessionID)
+	}
+	return refusedBy(err, kernel.KindUnauthorized)
 }
 
 func rename(svc raceServices, p racePair) (bool, error) {

@@ -38,6 +38,10 @@ func (s *mintFakeStore) GetAgentSessionByExternal(context.Context, string, strin
 	return &got, nil
 }
 
+func (s *mintFakeStore) AgentSessionRevoked(context.Context, string, string, string) (bool, error) {
+	return false, nil
+}
+
 func (s *mintFakeStore) CreateAgentSession(_ context.Context, as *accessdomain.AgentSession) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

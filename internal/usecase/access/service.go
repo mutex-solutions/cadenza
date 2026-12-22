@@ -195,8 +195,11 @@ func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.
 		return nil, err
 	}
 	now := s.clock.Now()
+	if as.RevokedAt != nil {
+		return nil, errSessionRevoked()
+	}
 	if !as.Usable(now) {
-		return nil, kernel.Unauthorized("this session key expired or was revoked").WithFix("run the command again; cadenza gets a new key automatically")
+		return nil, kernel.Unauthorized("this session key expired").WithFix("run the command again; cadenza gets a new key automatically")
 	}
 	m, err := s.store.GetMachine(ctx, as.Owner, as.MachineID)
 	if err != nil {
@@ -217,6 +220,13 @@ func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.
 		return nil, err
 	}
 	return &accessdomain.Principal{Role: accessdomain.RoleSession, Owner: as.Owner, MachineID: m.ID, MachineName: m.Name, SessionID: as.ID, Agent: as.Agent}, nil
+}
+
+// errSessionRevoked is a key, or a request for one, of an agent session the
+// person revoked.
+func errSessionRevoked() error {
+	return kernel.Unauthorized("this agent session was revoked, so it is not paired any more").
+		WithFix("stop and tell the person: they revoked it in Clients, and it works again only after `cadenza login <server-url>` pairs this computer again")
 }
 
 // errMachineIdle is a machine key unused for accessdomain.MachineIdleTTL.
@@ -383,7 +393,8 @@ func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (PairPoll
 
 // MintSessionKey gives an agent session a key. The same agent session id
 // always maps to the same session, so resuming an agent keeps its threads; a
-// new key replaces the old one. Concurrent mints for one session share the
+// new key replaces the old one. A session the person revoked gets none until
+// the machine is paired again. Concurrent mints for one session share the
 // first key instead of replacing each other.
 func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Principal, in SessionKeyInput) (SessionKeyOutput, error) {
 	if machine.Role != accessdomain.RoleMachine {
@@ -439,16 +450,25 @@ func (m *mintAttempt) attempt(ctx context.Context, r Repo) error {
 	as, err := r.GetAgentSessionByExternal(ctx, m.machine.MachineID, m.agent, m.external)
 	switch {
 	case err == nil:
-		// A revoke committed since the read leaves nothing to rekey: the
-		// agent gets a new session, as after any revoke.
+		// A revoke committed since the read leaves nothing to rekey.
 		ok, err := r.RekeyAgentSession(ctx, Rekey{SessionID: as.ID, KeyHash: kernel.HashSecret(m.key), Cwd: clip(m.in.Cwd, 512),
 			Repo: clip(m.in.Repo, 512), At: m.now})
 		if err != nil || ok {
 			m.out = SessionKeyOutput{SessionID: as.ID, SessionKey: m.key}
 			return err
 		}
+		return errSessionRevoked()
 	case !kernel.Is(err, kernel.KindNotFound):
 		return err
+	}
+	// The machine key must not undo a revoke: the agent session id stays
+	// refused on this machine, and pairing again gives a new machine.
+	revoked, err := r.AgentSessionRevoked(ctx, m.machine.MachineID, m.agent, m.external)
+	if err != nil {
+		return err
+	}
+	if revoked {
+		return errSessionRevoked()
 	}
 	as = &accessdomain.AgentSession{ID: kernel.NewID("s"), Owner: m.machine.Owner, MachineID: m.machine.MachineID, Agent: m.agent,
 		ExternalID: m.external, Cwd: clip(m.in.Cwd, 512), Repo: clip(m.in.Repo, 512), KeyHash: kernel.HashSecret(m.key),
