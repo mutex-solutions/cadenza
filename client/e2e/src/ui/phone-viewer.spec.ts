@@ -12,7 +12,6 @@ const ORIGIN = "https://cadenza.test";
 const KEY = "test-key";
 const viewerJs = readFileSync(join(e2eDir, "../packages/viewer/dist/viewer.js"), "utf8");
 
-/** Window sizes in dp. */
 const FOLD_OPEN = { width: 933, height: 704 };
 const FOLD_CLOSED = { width: 411, height: 960 };
 const SIZES = {
@@ -22,7 +21,7 @@ const SIZES = {
   "small phone": { width: 360, height: 640 },
 };
 
-// Taller than any screen, and it tries to reach the app the ways a hostile page would.
+// Also tries to reach the app the ways a hostile page would.
 const AGENT_PAGE = `<!doctype html><title>Report</title><body style="margin:0;height:3000px"><h1>Report</h1><script>
   const forged = JSON.stringify({ type: "fullscreen", on: true });
   try { window.ReactNativeWebView.postMessage(forged); } catch {}
@@ -37,7 +36,6 @@ const FILES: Record<string, string> = {
 
 const WEB_PAGE = { file: file(1, "report.html", "text/html") };
 
-/** The app's side of the WebView. */
 class Phone {
   full = false;
   height = 0;
@@ -110,7 +108,6 @@ class Phone {
     return (await this.web.locator(selector).boundingBox())!;
   }
 
-  /** The page box keeps its size once it has settled. */
   async expectPageBox() {
     const { width, height } = this.window;
     await expect
@@ -119,7 +116,6 @@ class Phone {
     const box = await this.box(".cz-webpage");
     expect(box.x).toBeCloseTo(16, 0);
     expect(box.width).toBeCloseTo(width - 32, 0);
-    // The view is as tall as the whole box, so nothing is cut off.
     await expect.poll(async () => (await this.page.locator("#web").boundingBox())!.height).toBeGreaterThan(box.height);
   }
 
@@ -165,7 +161,6 @@ test("folding and rotating resize the box, in full screen too, and Back leaves i
   await phone.expectFullScreen();
   await phone.web.getByRole("button", { name: "Exit full screen" }).click();
   await phone.expectPageBox();
-  // Room is left to scroll the screen by.
   expect(phone.height).toBeLessThanOrEqual(FOLD_CLOSED.width - 90);
   await phone.web.getByRole("button", { name: "Full screen", exact: true }).click();
   await phone.expectFullScreen();

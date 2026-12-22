@@ -35,13 +35,12 @@ interface Props {
   /** A post to pick a spot on (Comment on a part); null stops picking. */
   pickFor?: string | null;
   onMarker?: (id: string) => void;
-  /** A web page fills the screen: the view fills its parent instead of being as tall as its content. */
+  /** A web page fills the screen. */
   full: boolean;
-  /** The reader opened a web page in full screen, or left it, with the page's own button. */
   onFull: (on: boolean) => void;
 }
 
-/** Drags on the view go to a web page only if this much of the window is free around it, to scroll the screen by. */
+/** The window left around the view, to scroll the screen by, before a web page takes the drags on it. */
 const WEB_PAGE_ROOM = 90;
 
 function hasWebPage(post: HostPost): boolean {
@@ -134,7 +133,7 @@ export function PostWebView(props: Props) {
     if (ready && !full) web.current?.injectJavaScript(jsCall("leaveFullScreen"));
   }, [ready, full]);
 
-  // Drawing again reloads the web page, so what arrives while it fills the screen waits until the reader leaves it.
+  // Drawing again reloads the web page, so what arrives in full screen waits.
   const drawn = useRef<Pick<Props, "posts" | "markers"> | null>(null);
   useEffect(() => {
     if (!ready || full) return;
@@ -150,7 +149,6 @@ export function PostWebView(props: Props) {
     switch (m.type) {
       case "ready":
         setReady(true);
-        // A page that just loaded shows nothing in full screen.
         props.onFull(false);
         break;
       case "resolve":
@@ -213,8 +211,7 @@ export function PostWebView(props: Props) {
           ref={web}
           style={{ flex: 1, backgroundColor: colors.bg, opacity: ready ? 1 : 0 }}
           scrollEnabled={false}
-          // Android's scroll view takes every drag otherwise, and the web page would scroll only in full screen. iOS
-          // scrolls the page first by itself.
+          // Otherwise Android's scroll view takes every drag from the web page.
           nestedScrollEnabled={full || (height <= screen - WEB_PAGE_ROOM && props.posts.some(hasWebPage))}
           source={{ html, baseUrl: props.serverUrl }}
           originWhitelist={[props.serverUrl, "about:*"]}

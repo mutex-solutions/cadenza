@@ -241,15 +241,13 @@ const BRIDGE = `
       var v = viewers[postId];
       if (v) v.setMarkers(list);
     },
-    // The height of the app's window: this page's own (vh) follows its content.
     screen: function (px) { root.style.setProperty("--cz-screen", px + "px"); },
     leaveFullScreen: function () {
       var b = root.querySelector(FULL + " .cz-fullscreen-btn");
       if (b) b.click();
     }
   };
-  // A web page in full screen: the app makes this view as big as its window. Only the reader's own tap on the viewer's
-  // button turns it on. Agent pages run in frames of their own, which can neither reach the button nor sign a message.
+  // Only the reader's own tap turns full screen on: an agent's page can neither reach the button nor sign a message.
   var FULL = ".cz-webpage.cz-fullscreen";
   var fullBox = null;
   function setFull(box) {
@@ -258,7 +256,7 @@ const BRIDGE = `
     root.classList.toggle("cz-host-full", !!box);
     send({ type: "fullscreen", on: !!box });
     if (box) return;
-    // The attachments swiped sideways start over at the first one: go back to this one.
+    // Attachments swiped sideways start over at the first one.
     var att = was.closest(".cz-attachment");
     if (att && att.parentNode) att.parentNode.scrollLeft = att.offsetLeft - att.parentNode.offsetLeft;
     measure();
@@ -268,14 +266,12 @@ const BRIDGE = `
     var box = root.querySelector(FULL);
     if (box && !fullBox) setFull(box);
   });
-  // Left by its button, by Esc, or because the post was drawn again.
   new MutationObserver(function () {
     if (fullBox && !root.querySelector(FULL)) setFull(null);
   }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
   // The app shows the page inside its own scroll view: tell it how tall the page is, now and whenever it changes.
   var lastH = 0;
   function measure() {
-    // In full screen the page box is out of the flow, so the height says nothing.
     if (fullBox) return;
     var h = Math.ceil(document.getElementById("posts").getBoundingClientRect().height);
     if (h !== lastH) { lastH = h; send({ type: "height", px: h }); }
@@ -292,9 +288,8 @@ const READING_WIDTH = 780;
 const SIDE = 16;
 
 /**
- * The view is as tall as its content, so the viewer's own vh sizes would follow the content they size and settle far too
- * small, or grow without end. Here they come from the app's window (--cz-screen, set over the bridge), and leave
- * some of it free around a web page, to scroll the screen by.
+ * The view is as tall as its content, so the viewer's vh sizes would follow the content they size. These come from the
+ * app's window (--cz-screen) and leave room around a web page to scroll the screen by.
  */
 const SIZES = [
   "#posts{--cz-tall:min(var(--cz-screen,640px)*.7,var(--cz-screen,640px) - 180px)}",

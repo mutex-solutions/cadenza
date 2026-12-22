@@ -8,7 +8,6 @@ describe("useFullScreen", () => {
     const scrollTo = jest.fn();
     result.current.scroll.current = { scrollTo } as never;
     result.current.onScroll(420);
-    // The artifact growing on its own moves nothing.
     result.current.onContentSizeChange();
     expect(scrollTo).not.toHaveBeenCalled();
 

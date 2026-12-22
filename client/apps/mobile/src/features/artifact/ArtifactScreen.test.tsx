@@ -47,9 +47,7 @@ type Files = AppContextValue["files"];
 const bar = { onBack: jest.fn() };
 
 jest.mock("../../native/bridgeKey", () => ({ newBridgeKey: () => "test-key" }));
-/** What the WebView loaded: a different page would reload it. */
 const webPage = () => (screen.getByTestId("webview").props.source as { html: string }).html;
-/** The host page says a web page went into full screen, or left it. */
 const pageSays = (on: boolean) =>
   fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify({ type: "fullscreen", on, k: "test-key" }) } });
 const hidden = { includeHiddenElements: true };
@@ -167,7 +165,6 @@ describe("ArtifactScreen", () => {
       expect(onFullScreen).toHaveBeenLastCalledWith(true);
       expect(screen.queryByTestId("ask-card")).toBeNull();
       expect(screen.getByTestId("artifact-bar", hidden)).toHaveStyle({ display: "none" });
-      // Hidden, not removed: a half-written answer stays.
       expect(screen.getByTestId("ask-card", hidden)).toBeTruthy();
       expect(screen.getByTestId("artifact-scroll").props.scrollEnabled).toBe(false);
       expect(screen.getByTestId("artifact-scroll").props.contentContainerStyle).toEqual({ flexGrow: 1 });

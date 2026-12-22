@@ -38,7 +38,6 @@ function setup() {
   return props;
 }
 
-/** What the WebView loaded: a different page would reload it. */
 const webPage = () => (screen.getByTestId("webview").props.source as { html: string }).html;
 /** Lets the WebView mount: it waits two frames. */
 const frames = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
@@ -120,7 +119,6 @@ describe("PostWebView", () => {
     await rerender(<PostWebView {...p} />);
     expect(screen.getByTestId("post-view")).toHaveStyle({ height: 500 });
     expect(webPage()).toBe(page);
-    // Left with Back: the page is told. Nothing new came, so it is not drawn again, which would reload it.
     expect(mockInject.mock.calls).toEqual([[jsCall("leaveFullScreen")]]);
   });
   it("lets a web page take the drags on it while the screen can still be scrolled around it", async () => {
@@ -135,7 +133,6 @@ describe("PostWebView", () => {
       await view.unmount();
       return taken;
     };
-    // The test window is 1334 tall.
     expect(await show([file("text/html")], 700)).toBe(true);
     expect(await show([block], 700)).toBe(true);
     expect(await show([file("text/html")], 1300)).toBe(false);

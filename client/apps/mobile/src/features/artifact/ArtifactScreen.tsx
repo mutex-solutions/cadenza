@@ -33,7 +33,7 @@ import { useRememberOpened } from "./useRememberOpened";
 export function ArtifactScreen(props: {
   id: string;
   sourceName?: string;
-  /** A web page fills the screen, or no longer does: hide what is around the artifact. It must keep its identity. */
+  /** A web page fills the screen, or no longer does. It must keep its identity. */
   onFullScreen?: (on: boolean) => void;
   bar: { onBack: () => void; sidebar?: { shown: boolean; toggle: () => void; needsYou: number } };
 }) {
@@ -49,7 +49,7 @@ export function ArtifactScreen(props: {
   const [picking, setPicking] = useState<string | null>(null);
   const [comment, setComment] = useState<CommentTarget | null>(null);
   const full = useFullScreen(props.onFullScreen);
-  // Hidden, not removed: a half-written answer stays, and the WebView keeps its place, so the page does not reload.
+  // Hidden, not removed: a half-written answer stays, and the WebView does not reload.
   const around = full.on && styles.hidden;
   const req = useArtifactRequests(props.id, view);
   // The library row carries what the thread doesn't: the template, the repo and the session.

@@ -42,7 +42,6 @@ export function Home(props: {
   const [pairing, setPairing] = useState(false);
   const [share, setShare] = useState<{ source: string; id: string; title: string } | null>(null);
   const [shown, setShown] = useState(false);
-  // A web page in the artifact fills the screen, over the sidebar too.
   const [full, setFull] = useState(false);
   // The full library unmounts while an artifact is open; Back puts it where it was.
   const libraryScroll = useRef({ current: 0 }).current;
