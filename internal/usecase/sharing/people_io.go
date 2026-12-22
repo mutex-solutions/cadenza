@@ -48,6 +48,9 @@ type PeopleSettings struct {
 	WhoCanSend string   `json:"who_can_send"`
 	Contacts   []Person `json:"contacts"`
 	Blocked    []Person `json:"blocked"`
+	// SentTo is the people here who hold a copy from the owner and are in
+	// neither list above.
+	SentTo []Person `json:"sent_to"`
 }
 
 // PeopleInput changes the owner's profile; nil fields stay as they are.
