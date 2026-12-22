@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Link, navigate, navigateBack } from "./router.tsx";
+import { Link, navigate } from "./router.tsx";
 
 beforeEach(() => history.replaceState(null, "", "/"));
 afterEach(() => vi.restoreAllMocks());
@@ -22,11 +22,16 @@ describe("the app's own back arrow", () => {
   it("moves there plainly when you came from somewhere else, or opened the page directly", () => {
     const back = vi.spyOn(history, "back").mockImplementation(() => undefined);
     history.replaceState(null, "", "/a/t1");
-    navigateBack("/");
+    render(
+      <Link to="/" back>
+        Library
+      </Link>,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Library" }));
     expect(location.pathname).toBe("/");
     navigate("/settings");
     navigate("/a/t2");
-    navigateBack("/");
+    fireEvent.click(screen.getByRole("link", { name: "Library" }));
     expect(location.pathname).toBe("/");
     expect(back).not.toHaveBeenCalled();
   });

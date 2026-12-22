@@ -65,6 +65,7 @@ export function artifactMeta(
     return `${what} · ${fileSize(f.size)} · uploaded ${when}`;
   }
   const kind = t.template ? templateLabel(t.template) : "";
-  const version = t.posts > 1 ? (kind ? `version ${shown} of ${t.posts}` : older ? `Version ${shown} of ${t.posts}` : `Version ${t.posts}`) : "";
+  const version =
+    t.posts > 1 ? (kind ? `version ${shown} of ${t.posts}` : older ? `Version ${shown} of ${t.posts}` : `Version ${t.posts}`) : "";
   return [kind, version, when].filter(Boolean).join(" · ");
 }
