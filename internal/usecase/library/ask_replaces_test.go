@@ -1,6 +1,8 @@
 package library_test
 
 import (
+	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -102,6 +104,80 @@ func TestRefusedReplacingAskPostsNothing(t *testing.T) {
 	for _, id := range []string{first.ThreadID, other.ThreadID} {
 		if n := len(f.thread(t, id).Posts); n != 1 {
 			t.Errorf("artifact %s has %d posts, want 1", id, n)
+		}
+	}
+}
+
+// lateStore runs winner once, right after the first lookup by retry id of a
+// question or a post found nothing: a retry that finishes while this call is
+// on its way.
+type lateStore struct {
+	library.Store
+	afterQuestion, afterPost func()
+}
+
+func runOnce(f *func()) {
+	if run := *f; run != nil {
+		*f = nil
+		run()
+	}
+}
+
+func (s *lateStore) GetQuestionByRetry(ctx context.Context, owner kernel.OwnerID, session, retryID string) (*library.Question, error) {
+	q, err := s.Store.GetQuestionByRetry(ctx, owner, session, retryID)
+	runOnce(&s.afterQuestion)
+	return q, err
+}
+
+func (s *lateStore) GetPostByRetry(ctx context.Context, owner kernel.OwnerID, session, retryID string) (*library.Post, error) {
+	p, err := s.Store.GetPostByRetry(ctx, owner, session, retryID)
+	runOnce(&s.afterPost)
+	return p, err
+}
+
+// Two retries of one ask that run together are one question, wherever the
+// second is when the first finishes. Another ask on the question the first
+// closed is still refused.
+func TestConcurrentRetriesOfAnAskAreOneQuestion(t *testing.T) {
+	for _, late := range []string{"question", "post"} {
+		for _, replaces := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, replaces %t", late, replaces), func(t *testing.T) {
+				f := setup(t)
+				reasons := library.AskInput{Text: "Next?", Why: "A", IfYes: "a", IfNo: "b", RetryID: "q1", RequireContext: true}
+				first, err := f.Library.Ask(ctx, f.a, reasons)
+				if err != nil {
+					t.Fatal(err)
+				}
+				in := reasons
+				in.RetryID = "cli-2"
+				if replaces {
+					in.Replaces = first.QuestionID
+				}
+				var won library.AskOutput
+				winner := func() {
+					if won, err = f.Library.Ask(ctx, f.a, in); err != nil {
+						t.Fatal(err)
+					}
+				}
+				store := &lateStore{Store: f.Store.Library()}
+				if late == "question" {
+					store.afterQuestion = winner
+				} else {
+					store.afterPost = winner
+				}
+				lost, err := serviceWithStore(f, store).Ask(ctx, f.a, in)
+				if err != nil || lost != won || won.QuestionID == "" {
+					t.Fatalf("the second got %+v %v, want %+v", lost, err, won)
+				}
+				if v := f.thread(t, won.ThreadID); replaces && (len(v.Posts) != 2 || len(v.Questions) != 2) {
+					t.Fatalf("%d posts and %d questions, want 2 and 2", len(v.Posts), len(v.Questions))
+				}
+				other := in
+				other.RetryID, other.Replaces = "cli-3", first.QuestionID
+				if _, err := f.Library.Ask(ctx, f.a, other); replaces && !kernel.Is(err, kernel.KindConflict) {
+					t.Fatalf("another ask on a closed question: %v", err)
+				}
+			})
 		}
 	}
 }

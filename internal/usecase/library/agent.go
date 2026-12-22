@@ -49,6 +49,12 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 			return err
 		})
 	})
+	if kernel.Is(err, kernel.KindConflict) {
+		// A concurrent retry with the same retry id won the unique index.
+		if prev, gerr := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, in.RetryID); gerr == nil {
+			return s.showOutput(ctx, a, prev)
+		}
+	}
 	return out, err
 }
 

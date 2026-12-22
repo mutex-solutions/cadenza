@@ -31,6 +31,21 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 		return AskOutput{QuestionID: prev.ID, ThreadID: prev.ThreadID, URL: s.threadURL(prev.ThreadID)}, nil
 	}
 	in.RetryID = retryID
+	out, err := s.askNew(ctx, a, in)
+	if kernel.Is(err, kernel.KindConflict) {
+		// A concurrent retry with the same retry id won: it took the unique
+		// index or closed the question this one replaces. Return its question
+		// as a normal replay.
+		if existing, gerr := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, in.RetryID); gerr == nil {
+			return AskOutput{QuestionID: existing.ID, ThreadID: existing.ThreadID, URL: s.threadURL(existing.ThreadID)}, nil
+		}
+	}
+	return out, err
+}
+
+// askNew asks a question no earlier call asked, with its decision version
+// when it needs one.
+func (s *Service) askNew(ctx context.Context, a Actor, in AskInput) (AskOutput, error) {
 	// A standalone question becomes a version of its own: a decision post
 	// carrying what, why and what happens on each answer. It
 	// goes to the artifact the agent names, else a new one.
@@ -48,20 +63,13 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 		hint = ""
 	}
 	var out AskOutput
-	err = s.checked(ctx, a, hint, func(g *gate) error {
+	err := s.checked(ctx, a, hint, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			var err error
 			out, err = s.askIn(ctx, r, rec, a, g, in)
 			return err
 		})
 	})
-	if kernel.Is(err, kernel.KindConflict) {
-		// A concurrent retry with the same retry id won the unique index;
-		// return its question as a normal replay.
-		if existing, gerr := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, in.RetryID); gerr == nil {
-			return AskOutput{QuestionID: existing.ID, ThreadID: existing.ThreadID, URL: s.threadURL(existing.ThreadID)}, nil
-		}
-	}
 	return out, err
 }
 
