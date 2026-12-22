@@ -159,8 +159,26 @@ describe("navigation", () => {
     });
 
     it("opens nothing when the push is from a relay server no source uses", async () => {
+      const gone = { id: "t_1", server: "relay-gone" };
       const saved = async (s: typeof home) => ({ relayServer: `relay-${s.id}` });
-      expect(await findNotificationSource([home, work], { id: "t_1", server: "relay-gone" }, { saved, ask: never })).toBeUndefined();
+      expect(await findNotificationSource([home, work], gone, { saved, ask: never })).toBeUndefined();
+      // Not the only source either, nor the one registered source, once its relay id is known to be another.
+      expect(await findNotificationSource([home], gone, { saved, ask: never })).toBeUndefined();
+      const answers = (s: typeof home) => Promise.resolve(`relay-${s.id}`);
+      expect(await findNotificationSource([home], gone, { saved: async () => null, ask: answers })).toBeUndefined();
+      const registered = async (s: typeof home) => (s.id === "work" ? {} : null);
+      expect(await findNotificationSource([home, work], gone, { saved: registered, ask: answers })).toBeUndefined();
+    });
+
+    it("stops waiting for sources that don't answer in time, and falls back as if they hadn't", async () => {
+      const saved = async (s: typeof home) => (s.id === "work" ? {} : null);
+      let enough = (): void => undefined;
+      const wait = new Promise<void>((done) => (enough = done));
+      const found = findNotificationSource([home, work], tap, { saved, ask: never, patience: () => wait });
+      const first = await Promise.race([found, Promise.resolve("waiting")]);
+      expect(first).toBe("waiting");
+      enough();
+      expect(await found).toBe(work);
     });
 
     it("needs no relay id for a push that names its source or none", async () => {

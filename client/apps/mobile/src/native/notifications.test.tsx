@@ -84,4 +84,15 @@ describe("notification taps", () => {
     expect(onData).toHaveBeenLastCalledWith({ id: "t_2" });
     stop();
   });
+
+  it("opens a tap once when it is handed over twice, as the activity and Expo both may after a stop", () => {
+    jest.mocked(Notifications.getLastNotificationResponse).mockReturnValue(null);
+    const onData = jest.fn();
+    const stop = onNotificationTap(onData);
+    tapped?.(response("m7", "t_7"));
+    tapped?.(response("m7", "t_7"));
+    expect(onData).toHaveBeenCalledTimes(1);
+    expect(onData).toHaveBeenCalledWith({ id: "t_7" });
+    stop();
+  });
 });

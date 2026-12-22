@@ -1,6 +1,8 @@
 // Expo config plugin: open a tapped notification after Android stopped the app in the background. Android then
 // keeps the task, starts a new activity and hands the tap over as a new intent before React has loaded, and
 // Expo drops intents that arrive that early. The activity passes such a tap to expo-notifications itself.
+// "Before React has loaded" here is not the test Expo makes, so one tap can be handed over twice: the app opens
+// a tap once by its identifier (onNotificationTap in src/native/notifications.ts), and this relies on that.
 const { withMainActivity } = require("expo/config-plugins");
 
 const MARK = "// cadenza: notification tap";

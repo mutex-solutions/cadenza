@@ -38,6 +38,8 @@ import { Toast } from "./src/ui/Toast";
 const sourceStore = createSourceStore(secureStore);
 
 const TOAST_MS = 5000;
+/** How long a tapped notification waits for sources to say which relay server they use. */
+const RELAY_ASK_MS = 4000;
 
 export default function App() {
   // A reinstall on iOS finds the old install's Keychain: clear it before anything reads it.
@@ -166,6 +168,7 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
               clear: () => sourceStore.clearDevice(s.id),
             });
           },
+          patience: () => new Promise((done) => setTimeout(done, RELAY_ASK_MS)),
         }).then((s) => {
           if (!s) return;
           if (t.shared) void WebBrowser.openBrowserAsync(new URL("/shared", s.url).toString());
