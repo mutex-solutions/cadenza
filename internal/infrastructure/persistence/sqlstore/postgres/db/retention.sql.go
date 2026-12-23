@@ -162,6 +162,17 @@ func (q *Queries) FileHolders(ctx context.Context, sha256 string) (int64, error)
 	return column_1, err
 }
 
+const filePending = `-- name: FilePending :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM pending_file_deletions WHERE sha256 = $1
+`
+
+func (q *Queries) FilePending(ctx context.Context, sha256 string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, filePending, sha256)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const fileReferenced = `-- name: FileReferenced :one
 SELECT CAST((SELECT COUNT(*) FROM artifact_files f WHERE f.owner_id = $1 AND f.sha256 = $2)
   + (SELECT COUNT(*) FROM drafts d WHERE d.owner_id = $1 AND d.files LIKE '%' || $2 || '%')
@@ -226,9 +237,12 @@ func (q *Queries) GetRetention(ctx context.Context, ownerID string) (int64, erro
 }
 
 const listPendingFiles = `-- name: ListPendingFiles :many
-SELECT sha256 FROM pending_file_deletions ORDER BY sha256 LIMIT CAST($1 AS BIGINT)
+SELECT sha256 FROM pending_file_deletions WHERE sha256 NOT IN (SELECT f.sha256 FROM files f)
+ORDER BY sha256 LIMIT CAST($1 AS BIGINT)
 `
 
+// A file somebody has again is not to be deleted; its mark says that an
+// earlier delete may still be carried out.
 func (q *Queries) ListPendingFiles(ctx context.Context, rowLimit int64) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listPendingFiles, rowLimit)
 	if err != nil {

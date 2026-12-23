@@ -82,9 +82,15 @@ func TestAccountLabelAndRoles(t *testing.T) {
 }
 
 func TestIndexPageNamesTheImportControlAndTheArtifacts(t *testing.T) {
-	page := indexPage([]string{"Plan <draft>"})
+	page := indexPage([]string{"Plan <draft>"}, []string{"a <b>.png"})
 	if !strings.Contains(page, "Settings → Account → Export and import → Import an export") {
 		t.Fatal("the page does not say where the import is: ", page)
+	}
+	if !strings.Contains(page, "Missing files") || !strings.Contains(page, "<li>a &lt;b&gt;.png</li>") {
+		t.Fatal("the page does not list the missing file, escaped: ", page)
+	}
+	if strings.Contains(indexPage(nil, nil), "Missing") {
+		t.Fatal("a complete export speaks of missing files")
 	}
 	if !strings.Contains(page, "<li>Plan &lt;draft&gt;</li>") {
 		t.Fatal("the page does not list the artifact, escaped: ", page)

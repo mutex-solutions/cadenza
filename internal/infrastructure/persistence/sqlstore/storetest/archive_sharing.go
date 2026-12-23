@@ -28,8 +28,7 @@ func testArchiveSharing(t *testing.T, s Store) {
 		must(t, st.CreateCopy(ctx, c))
 		must(t, st.CreateRecipient(ctx, &sharingdomain.Recipient{CopyID: c.ID, Person: to, State: state, CreatedAt: at, UpdatedAt: at}))
 		if removed {
-			c.Remove(at)
-			must(t, st.UpdateCopy(ctx, c))
+			must(t, st.RemoveCopy(ctx, c.ID, at))
 		}
 		return c.ID
 	}

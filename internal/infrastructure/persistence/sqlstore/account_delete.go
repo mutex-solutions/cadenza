@@ -36,15 +36,20 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 	if err := checkDeletion(ctx, tx, p, del); err != nil {
 		return nil, err
 	}
+	// The machines' request locks first, in the order minting a session
+	// key takes them before the session's row, so the two can't deadlock.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM request_locks WHERE owner_id = "+p, id); err != nil { //nolint:gosec // p is a placeholder
+		return nil, kernel.Internal(err, "delete account rows")
+	}
+	if err := lockArtifacts(ctx, tx, d, id); err != nil {
+		return nil, err
+	}
 	files, err := ownerFiles(ctx, tx, p, id)
 	if err != nil {
 		return nil, err
 	}
 	// Rows that hang off the account's own rows go first.
 	for _, q := range []string{
-		// The machines' request locks first, in the order minting a session
-		// key takes them before the session's row, so the two can't deadlock.
-		"DELETE FROM request_locks WHERE owner_id = " + p,
 		"DELETE FROM attachments WHERE post_id IN (SELECT id FROM posts WHERE owner_id = " + p + ")",
 		"DELETE FROM session_cursors WHERE session_id IN (SELECT id FROM agent_sessions WHERE owner_id = " + p + ")",
 		"DELETE FROM copy_recipients WHERE copy_id IN (SELECT id FROM copies WHERE owner_id = " + p + ")",
@@ -77,10 +82,39 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 			return nil, kernel.Internal(err, "delete account rows in %s", table)
 		}
 	}
+	if err := markForDeletion(ctx, tx, d, files); err != nil {
+		return nil, err
+	}
 	if err := finishDeletion(ctx, tx, d, del); err != nil {
 		return nil, err
 	}
 	return files, nil
+}
+
+// lockArtifacts locks the account's artifacts before their files, in the order
+// every change to an artifact takes the two, so a reply with a photo and the
+// deletion can't wait for each other. SQLite has one writer at a time.
+func lockArtifacts(ctx context.Context, tx *sql.Tx, d Dialect, id string) error {
+	if d != Postgres {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, "SELECT id FROM threads WHERE owner_id = $1 ORDER BY id FOR UPDATE", id)
+	if err != nil {
+		return kernel.Internal(err, "lock the account's artifacts")
+	}
+	return nil
+}
+
+// markForDeletion notes in the deletion's transaction that the files' bytes
+// may have to go, so the sweep deletes what this server doesn't get to.
+func markForDeletion(ctx context.Context, tx *sql.Tx, d Dialect, files []string) error {
+	q := "INSERT INTO pending_file_deletions (sha256) VALUES (" + placeholder(d, 1) + ") ON CONFLICT (sha256) DO NOTHING" //nolint:gosec // only a placeholder is joined
+	for _, sha := range files {
+		if _, err := tx.ExecContext(ctx, q, sha); err != nil {
+			return kernel.Internal(err, "record a pending file deletion")
+		}
+	}
+	return nil
 }
 
 // finishDeletion deletes what the settings table keeps for the account, ends
@@ -145,7 +179,7 @@ func checkDeletion(ctx context.Context, tx *sql.Tx, p string, del account.Deleti
 }
 
 func ownerFiles(ctx context.Context, tx *sql.Tx, p, id string) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT sha256 FROM files WHERE owner_id = "+p, id) //nolint:gosec // p is a placeholder
+	rows, err := tx.QueryContext(ctx, "SELECT sha256 FROM files WHERE owner_id = "+p+" ORDER BY sha256", id) //nolint:gosec // p is a placeholder
 	if err != nil {
 		return nil, kernel.Internal(err, "list account files")
 	}

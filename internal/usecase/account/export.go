@@ -2,6 +2,7 @@ package account
 
 import (
 	"archive/zip"
+	"cmp"
 	"context"
 	"encoding/json"
 	"html"
@@ -52,30 +53,74 @@ type ManifestAccount struct {
 
 // Export writes everything the account owns to w as one ZIP.
 func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, w io.Writer) error {
+	_, err := s.export(ctx, owner, w)
+	return err
+}
+
+// ExportAs is Export for a download the client can ask about by id: a browser
+// that saves the file doesn't tell the page how it went.
+func (s *Service) ExportAs(ctx context.Context, owner kernel.OwnerID, id string, w io.Writer) error {
+	s.setExport(owner, id, ExportStatus{State: ExportRunning})
+	man, err := s.export(ctx, owner, w)
+	if err != nil {
+		s.setExport(owner, id, ExportStatus{State: ExportFailed})
+		return err
+	}
+	s.setExport(owner, id, ExportStatus{State: ExportDone, Files: man.Files, Missing: len(man.Missing)})
+	return nil
+}
+
+// ExportStatus is how the account's download with this id goes. Only the last
+// one is remembered, until the server stops.
+func (s *Service) ExportStatus(owner kernel.OwnerID, id string) ExportStatus {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if last := s.exports[owner]; id != "" && last.id == id {
+		return last.ExportStatus
+	}
+	return ExportStatus{State: ExportUnknown}
+}
+
+type lastExport struct {
+	id string
+	ExportStatus
+}
+
+// setExport remembers a download's status, unless a later one has begun.
+func (s *Service) setExport(owner kernel.OwnerID, id string, st ExportStatus) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if id == "" || st.State != ExportRunning && s.exports[owner].id != id {
+		return
+	}
+	s.exports[owner] = lastExport{id, st}
+}
+
+func (s *Service) export(ctx context.Context, owner kernel.OwnerID, w io.Writer) (Manifest, error) {
 	if s.d.Archive == nil || s.d.Blobs == nil {
-		return kernel.Unavailable("export is not available on this server")
+		return Manifest{}, kernel.Unavailable("export is not available on this server")
 	}
 	a, err := s.d.Store.GetAccount(ctx, owner)
 	if err != nil {
-		return err
+		return Manifest{}, err
 	}
 	zw := zip.NewWriter(w)
 	ex := &exporter{zw: zw, man: Manifest{Format: FormatName, Version: FormatVersion, ExportedAt: kernel.Millis(s.d.Clock.Now()),
 		Account: ManifestAccount{Email: a.Email, Name: a.Name}, Tables: map[string]int{},
 		Notes: []string{"Clients (CLIs, phones and browsers) are not exported: connect them again after moving.", sharingNote}}}
 	if err := s.d.Archive.Export(ctx, owner, ex.row, ex.sharing); err != nil {
-		return err
+		return Manifest{}, err
 	}
 	if err := ex.openSharing(); err != nil {
-		return err
+		return Manifest{}, err
 	}
 	if err := ex.files(ctx, s.d.Blobs); err != nil {
-		return err
+		return Manifest{}, err
 	}
 	if err := ex.finish(); err != nil {
-		return err
+		return Manifest{}, err
 	}
-	return zw.Close()
+	return ex.man, zw.Close()
 }
 
 type exporter struct {
@@ -84,9 +129,12 @@ type exporter struct {
 	table  string
 	cur    io.Writer
 	people *json.Encoder // sharing.jsonl, once open
-	shas   []string
+	stored []exportedFile
+	lost   []string // names of the files that could not be read
 	titles []string
 }
+
+type exportedFile struct{ sha, name string }
 
 func (e *exporter) row(table string, r Row) error {
 	if table != e.table {
@@ -107,7 +155,8 @@ func (e *exporter) row(table string, r Row) error {
 	switch table {
 	case "files":
 		if sha, ok := r["sha256"].(string); ok {
-			e.shas = append(e.shas, sha)
+			name, _ := r["name"].(string)
+			e.stored = append(e.stored, exportedFile{sha, name})
 		}
 	case "threads":
 		if t, ok := r["title"].(string); ok {
@@ -144,10 +193,12 @@ func (e *exporter) openSharing() error {
 
 // files adds each file's bytes; a file missing from storage is listed.
 func (e *exporter) files(ctx context.Context, blobs Blobs) error {
-	for _, sha := range e.shas {
+	for _, f := range e.stored {
+		sha := f.sha
 		rc, err := blobs.ReadBlob(ctx, sha)
 		if kernel.Is(err, kernel.KindNotFound) {
 			e.man.Missing = append(e.man.Missing, sha)
+			e.lost = append(e.lost, cmp.Or(f.name, sha))
 			continue
 		}
 		if err != nil {
@@ -188,19 +239,27 @@ func (e *exporter) finish() error {
 	if err != nil {
 		return kernel.Internal(err, "write export")
 	}
-	_, err = io.WriteString(w, indexPage(e.titles))
+	_, err = io.WriteString(w, indexPage(e.titles, e.lost))
 	return err
 }
 
-// indexPage lists the artifacts for someone reading the ZIP without Cadenza.
-func indexPage(titles []string) string {
+// indexPage lists the artifacts, and the files the export lacks, for someone
+// reading the ZIP without Cadenza.
+func indexPage(titles, lost []string) string {
 	var b strings.Builder
 	b.WriteString("<!doctype html><meta charset=\"utf-8\"><title>Cadenza export</title>\n<h1>Cadenza export</h1>\n")
 	b.WriteString("<p>" + sharingNote + "</p>\n")
 	b.WriteString("<p>Open the ZIP in Cadenza (Settings → Account → Export and import → Import an export) to restore these artifacts:</p>\n<ul>\n")
-	for _, t := range titles {
-		b.WriteString("<li>" + html.EscapeString(t) + "</li>\n")
+	list := func(names []string) {
+		for _, n := range names {
+			b.WriteString("<li>" + html.EscapeString(n) + "</li>\n")
+		}
+		b.WriteString("</ul>\n")
 	}
-	b.WriteString("</ul>\n")
+	list(titles)
+	if len(lost) > 0 {
+		b.WriteString("<h2>Missing files</h2>\n<p>The server could not read these files, so they are not in this export:</p>\n<ul>\n")
+		list(lost)
+	}
 	return b.String()
 }

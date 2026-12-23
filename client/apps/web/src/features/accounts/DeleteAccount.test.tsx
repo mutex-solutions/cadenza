@@ -1,9 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { AccountData } from "./AccountSettings.tsx";
 import { DeleteAccount } from "./DeleteAccount.tsx";
 import { meOwner } from "./fixtures.ts";
+import { EXPORT_POLL_MS } from "./useExportDownload.ts";
 
 const member = { owner_id: "o_2", role: "member", email: "Sam@acme.dev", name: "Sam", mode: "public" };
 const stale = {
@@ -31,7 +32,7 @@ describe("Settings → Data → Delete account", () => {
     const { services, f } = makeServices({ "POST /api/v1/account/delete": () => ({ body: {} }) });
     renderWith(<DeleteAccount me={member} onDeleted={onDeleted} />, services);
     const dlg = open();
-    expect(within(dlg).getByRole("link", { name: "Export everything first" }).getAttribute("href")).toBe("/api/v1/account/export");
+    expect(within(dlg).getByRole("link", { name: "Export everything first" }).getAttribute("href")).toMatch(/^\/api\/v1\/account\/export\?id=/);
     const go = within(dlg).getByRole("button", { name: "Delete account" }) as HTMLButtonElement;
     expect(go.disabled).toBe(true);
     fireEvent.change(within(dlg).getByLabelText("Type Sam@acme.dev to confirm"), { target: { value: "sam@acme.dev " } });
@@ -40,6 +41,23 @@ describe("Settings → Data → Delete account", () => {
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
     expect(f.of("POST", "/api/v1/account/delete")).toHaveLength(1);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says when the export it offers first lacks files", async () => {
+    vi.useFakeTimers();
+    try {
+      const { services } = makeServices({
+        "GET /api/v1/account/export/status": () => ({ body: { state: "done", files: 1, missing_files: 1 } }),
+      });
+      renderWith(<DeleteAccount me={member} onDeleted={() => {}} />, services);
+      const link = within(open()).getByRole("link", { name: "Export everything first" });
+      link.addEventListener("click", (e) => e.preventDefault()); // jsdom can't download
+      fireEvent.click(link);
+      await act(() => vi.advanceTimersByTimeAsync(EXPORT_POLL_MS));
+      expect(screen.getByRole("status").textContent).toContain("Don't delete this account until you have them.");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("offers Sign in again when the sign-in is older than 10 minutes, and comes back to Settings → Data", async () => {

@@ -25,7 +25,7 @@ func (s *system) firstPost(id string) spec.PostView {
 // moveAccount exports the owner's account from s and imports it into to.
 func (s *system) moveAccount(to *system) {
 	s.t.Helper()
-	req, _ := http.NewRequest("GET", s.url+"/api/v1/account/export", nil)
+	req, _ := http.NewRequest("GET", s.url+"/api/v1/account/export?id=move", nil)
 	req.Header.Set("Authorization", "Bearer "+s.owner)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -35,6 +35,10 @@ func (s *system) moveAccount(to *system) {
 	file, err := io.ReadAll(res.Body)
 	if err != nil || res.StatusCode != http.StatusOK {
 		s.t.Fatalf("export: %d %v", res.StatusCode, err)
+	}
+	var st spec.ExportStatus
+	if s.api("GET", "/api/v1/account/export/status?id=move", nil, &st); st.State != "done" || st.Files == 0 || st.Missing != 0 {
+		s.t.Fatalf("export status: %+v", st)
 	}
 	req, _ = http.NewRequest("POST", to.url+"/api/v1/account/import", bytes.NewReader(file))
 	req.Header.Set("Authorization", "Bearer "+to.owner)

@@ -1,6 +1,9 @@
 package files
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // Dropper removes stored bytes no owner keeps a record of any more. Uploads,
 // imports and sweeps share one Dropper so a sweep never deletes bytes while
@@ -27,23 +30,42 @@ func (d *Dropper) LockFiles(sha256s []string) func() {
 }
 
 // DropUnused deletes the bytes of each file no owner keeps a record of any
-// more.
+// more. One that can't be deleted now doesn't stop the others: it stays marked
+// and the sweep tries again.
 func (d *Dropper) DropUnused(ctx context.Context, sha256s []string) error {
+	var errs []error
 	for _, sha := range sha256s {
 		if err := d.dropIfUnused(ctx, sha); err != nil {
-			return err
+			errs = append(errs, err)
+		}
+		if ctx.Err() != nil {
+			break
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // dropIfUnused holds sha's lock so no upload or import records the bytes
-// between the holder check and the delete.
+// between the holder check and the delete. The mark of a file that is in use
+// again stays: it may come from a delete that is still to be carried out, and
+// makes every new use look for the bytes.
 func (d *Dropper) dropIfUnused(ctx context.Context, sha string) error {
 	defer d.locks.lock(sha)()
 	n, err := d.repo.FileHolders(ctx, sha)
 	if err != nil || n > 0 {
 		return err
 	}
-	return d.blobs.Delete(ctx, sha)
+	return d.delete(ctx, sha)
+}
+
+// delete deletes the file's bytes, marked as pending until storage confirms
+// it. The caller holds sha's lock.
+func (d *Dropper) delete(ctx context.Context, sha string) error {
+	if err := d.repo.MarkDeletion(ctx, sha); err != nil {
+		return err
+	}
+	if err := d.blobs.Delete(ctx, sha); err != nil {
+		return err
+	}
+	return d.repo.ClearDeletion(ctx, sha)
 }

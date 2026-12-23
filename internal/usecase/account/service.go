@@ -55,6 +55,7 @@ type Service struct {
 	mu        sync.RWMutex
 	suspended map[kernel.OwnerID]bool
 	quotas    map[kernel.OwnerID]Quota // accounts with their own limits
+	exports   map[kernel.OwnerID]lastExport
 	// onDisable ends a disabled account's sign-ins and keys (OnDisable).
 	onDisable        func(ctx context.Context, id kernel.OwnerID) error
 	canAcceptInvites func(context.Context) (bool, error)
@@ -76,6 +77,7 @@ func NewService(d Deps) *Service {
 		d.Config.InvitesPerDay = DefaultInvitesPerDay
 	}
 	s := &Service{d: d, suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{},
+		exports:   map[kernel.OwnerID]lastExport{},
 		importing: map[kernel.OwnerID]bool{}}
 	s.mode.Store(s.defaultMode())
 	return s

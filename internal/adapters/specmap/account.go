@@ -56,6 +56,11 @@ func AdminLogToSpec(v account.AdminLog) spec.AdminLog {
 	}
 }
 
+// ExportStatusToSpec converts the use case's ExportStatus to the contract's.
+func ExportStatusToSpec(v account.ExportStatus) spec.ExportStatus {
+	return spec.ExportStatus(v)
+}
+
 // ImportOutputToSpec converts the use case's ImportOutput to the contract's.
 func ImportOutputToSpec(v account.ImportOutput) spec.ImportOutput {
 	return spec.ImportOutput(v)

@@ -36,6 +36,16 @@ type DeletedRef struct {
 	ArtifactID string
 }
 
+// ContentFiles is what a search of all of an owner's content found.
+type ContentFiles struct {
+	// Named has the artifacts whose content names each file. A file that was
+	// looked for and not found is there with none.
+	Named map[string][]string
+	// Artifacts are the owner's artifacts when the search began, true for a
+	// deleted one.
+	Artifacts map[string]bool
+}
+
 // Retention stores the retention settings and purges deleted artifacts.
 type Retention interface {
 	// GetRetention is the owner's setting; 0 when never set.
@@ -49,21 +59,19 @@ type Retention interface {
 	// DueDeletions lists artifacts deleted at or before before, oldest first.
 	DueDeletions(ctx context.Context, before time.Time, limit int) ([]DeletedRef, error)
 	// FilesInContent looks for the files the deleted artifacts used in every
-	// version and reply the owner has: for each file, the artifacts that name
-	// it. It reads a lot, so call it outside a transaction.
-	FilesInContent(ctx context.Context, owner kernel.OwnerID, ids []string) (map[string][]string, error)
+	// version and reply the owner has. It reads a lot, so call it outside a
+	// transaction.
+	FilesInContent(ctx context.Context, owner kernel.OwnerID, ids []string) (ContentFiles, error)
 	// PurgeArtifact removes every row left of a deleted artifact and the
 	// owner's records of files nothing else of theirs uses (no artifact, no
-	// draft, no held copy, nothing in named that is still there), and returns
-	// those files. It also records them as pending deletions in the same
-	// transaction. A Conflict means another change is using one of the files
-	// right now.
-	PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id string, named map[string][]string) ([]string, error)
-	// PendingFiles lists files whose bytes still need deleting, oldest key
-	// first, at most limit.
+	// draft, no held copy, no content that names it: what content found and is
+	// still there, and what was added since), and returns those files. It also
+	// records them as pending deletions in the same transaction. A Conflict
+	// means another change is using one of the files right now.
+	PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id string, content ContentFiles) ([]string, error)
+	// PendingFiles lists files nobody has whose bytes still need deleting, in
+	// the order of their hashes, at most limit.
 	PendingFiles(ctx context.Context, limit int) ([]string, error)
-	// ClearPendingFiles forgets files whose deletion storage accepted.
-	ClearPendingFiles(ctx context.Context, sha256s []string) error
 }
 
 // Retention is how long the owner keeps archived artifacts.
@@ -94,14 +102,11 @@ type SweepResult struct {
 // each. The server runs it every hour.
 func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 	var res SweepResult
-	expired, err := s.expireArchived(ctx)
-	res.Expired = expired
-	if err != nil {
-		return res, err
-	}
+	var expireErr, purgeErr error
+	res.Expired, expireErr = s.expireArchived(ctx)
 	pendingErr := s.retryPending(ctx)
-	res.Purged, err = s.purgeDue(ctx)
-	return res, errors.Join(pendingErr, err)
+	res.Purged, purgeErr = s.purgeDue(ctx)
+	return res, errors.Join(expireErr, pendingErr, purgeErr)
 }
 
 func (s *Service) expireArchived(ctx context.Context) (int, error) {
@@ -110,81 +115,102 @@ func (s *Service) expireArchived(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	n := 0
+	var errs []error
 	now := s.clock.Now()
 	for _, p := range policies {
 		ids, err := s.store.ArchivedBefore(ctx, p.Owner, now.Add(-time.Duration(p.ArchivedDays)*24*time.Hour), sweepBatch)
 		if err != nil {
-			return n, err
+			return n, errors.Join(append(errs, err)...)
 		}
 		for _, id := range ids {
 			// Deleted meanwhile, or unarchived: nothing to do.
-			if err := s.deleteIfArchived(ctx, p.Owner, id); err != nil && !kernel.Is(err, kernel.KindNotFound) {
-				return n, err
+			err := s.deleteIfArchived(ctx, p.Owner, id)
+			if ctx.Err() != nil {
+				return n, errors.Join(append(errs, err)...)
+			}
+			if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+				s.log.Warn("deleting an archived artifact failed", "artifact", id, "error", err)
+				errs = append(errs, fmt.Errorf("delete %s: %w", id, err))
+				continue
 			}
 			n++
 		}
 	}
-	return n, nil
+	return n, errors.Join(errs...)
 }
 
+// purgeDue purges what is due. An artifact that can't be purged is logged and
+// tried again by the next sweep; the others go on.
 func (s *Service) purgeDue(ctx context.Context) (int, error) {
 	before := s.clock.Now().Add(-DeleteGrace)
 	due, err := s.store.DueDeletions(ctx, before, sweepBatch)
 	if err != nil {
 		return 0, err
 	}
-	named, err := s.filesInContent(ctx, due)
-	if err != nil {
-		return 0, err
-	}
+	content, errs := s.filesInContent(ctx, due)
 	purged := 0
-	var dropErrs []error
 	for _, d := range due {
-		var unused []string
-		claimed := false
-		err := s.store.InTx(ctx, func(r Repo) error {
-			// The owner may have brought it back since the list was read.
-			due, err := r.ClaimPurge(ctx, d.Owner, d.ArtifactID, before)
-			if err != nil || !due {
-				return err
-			}
-			claimed = true
-			unused, err = r.PurgeArtifact(ctx, d.Owner, d.ArtifactID, named[d.Owner])
-			return err
-		})
-		if kernel.Is(err, kernel.KindConflict) {
-			// One of its files is being used again: the next sweep decides.
-			s.log.Debug("purge put off", "artifact", d.ArtifactID, "error", err)
+		found, ok := content[d.Owner]
+		if !ok {
 			continue
 		}
-		if err == nil && claimed {
+		done, err := s.purge(ctx, d, before, found)
+		if done {
 			purged++
 		}
-		if err != nil {
-			return purged, errors.Join(append(dropErrs, err)...)
+		if ctx.Err() != nil {
+			return purged, errors.Join(append(errs, err)...)
 		}
-		if err := s.dropPending(ctx, unused); err != nil {
-			dropErrs = append(dropErrs, err)
+		if err != nil {
+			s.log.Warn("purging a deleted artifact failed", "artifact", d.ArtifactID, "error", err)
+			errs = append(errs, fmt.Errorf("purge %s: %w", d.ArtifactID, err))
 		}
 	}
-	return purged, errors.Join(dropErrs...)
+	return purged, errors.Join(errs...)
 }
 
-// filesInContent is Retention.FilesInContent for each owner with something due.
-func (s *Service) filesInContent(ctx context.Context, due []DeletedRef) (map[kernel.OwnerID]map[string][]string, error) {
+// purge purges one artifact, unless its owner brought it back or one of its
+// files is being used again, and deletes the bytes of the files that go.
+func (s *Service) purge(ctx context.Context, d DeletedRef, before time.Time, content ContentFiles) (done bool, err error) {
+	var unused []string
+	err = s.store.InTx(ctx, func(r Repo) error {
+		var err error
+		// The owner may have brought it back since the list was read.
+		if done, err = r.ClaimPurge(ctx, d.Owner, d.ArtifactID, before); err != nil || !done {
+			return err
+		}
+		unused, err = r.PurgeArtifact(ctx, d.Owner, d.ArtifactID, content)
+		return err
+	})
+	if kernel.Is(err, kernel.KindConflict) {
+		s.log.Debug("purge put off", "artifact", d.ArtifactID, "error", err)
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return done, s.dropPending(ctx, unused)
+}
+
+// filesInContent is Retention.FilesInContent for each owner with something
+// due. An owner whose content can't be searched is left out.
+func (s *Service) filesInContent(ctx context.Context, due []DeletedRef) (map[kernel.OwnerID]ContentFiles, []error) {
 	ids := map[kernel.OwnerID][]string{}
 	for _, d := range due {
 		ids[d.Owner] = append(ids[d.Owner], d.ArtifactID)
 	}
-	out := make(map[kernel.OwnerID]map[string][]string, len(ids))
+	var errs []error
+	out := make(map[kernel.OwnerID]ContentFiles, len(ids))
 	for owner, list := range ids {
-		named, err := s.store.FilesInContent(ctx, owner, list)
+		found, err := s.store.FilesInContent(ctx, owner, list)
 		if err != nil {
-			return nil, err
+			s.log.Warn("searching an account's content before a purge failed", "account", owner, "error", err)
+			errs = append(errs, err)
+			continue
 		}
-		out[owner] = named
+		out[owner] = found
 	}
-	return out, nil
+	return out, errs
 }
 
 // retryPending deletes files a previous purge could not delete from storage.
@@ -196,20 +222,15 @@ func (s *Service) retryPending(ctx context.Context) error {
 	return s.dropPending(ctx, shas)
 }
 
-// dropPending deletes the bytes of files recorded as pending garbage one at
-// a time and clears each record only once storage accepted that deletion, so
-// a persistently failing file never blocks the others.
+// dropPending deletes the bytes of files marked for deletion one at a time, so
+// a persistently failing file never blocks the others. Its mark stays until
+// storage confirmed the deletion.
 func (s *Service) dropPending(ctx context.Context, shas []string) error {
 	var errs []error
 	for _, sha := range shas {
 		if err := s.files.DropUnused(ctx, []string{sha}); err != nil {
 			s.log.Warn("pending file deletion failed", "sha256", sha, "error", err)
 			errs = append(errs, fmt.Errorf("delete %s: %w", sha, err))
-			continue
-		}
-		if err := s.store.ClearPendingFiles(ctx, []string{sha}); err != nil {
-			s.log.Warn("clearing a pending file deletion failed", "sha256", sha, "error", err)
-			errs = append(errs, fmt.Errorf("clear %s: %w", sha, err))
 		}
 	}
 	return errors.Join(errs...)

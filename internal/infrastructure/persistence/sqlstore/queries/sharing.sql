@@ -46,12 +46,17 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title)
 -- name: GetSent :one
 SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
--- name: UpdateSent :exec
+-- name: UpdateSent :execrows
 -- Version-related columns only: an update in flight must not overwrite a
--- sync setting changed meanwhile (SetSentSync owns sync).
+-- sync setting changed meanwhile (SetSentSync owns sync). 0 rows means the
+-- copy was removed meanwhile, which is final.
 UPDATE sent_copies SET title = sqlc.arg(title), version = sqlc.arg(version), recipient_id = sqlc.arg(recipient_id),
-  updated_at = sqlc.arg(updated_at), removed_at = sqlc.narg(removed_at)
-WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+  updated_at = sqlc.arg(updated_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
+
+-- name: RemoveSent :exec
+UPDATE sent_copies SET removed_at = CAST(sqlc.arg(removed_at) AS BIGINT), updated_at = CAST(sqlc.arg(removed_at) AS BIGINT)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: SetSentSync :execrows
 UPDATE sent_copies SET sync = sqlc.arg(sync), updated_at = sqlc.arg(updated_at)
@@ -102,10 +107,13 @@ SELECT * FROM copies WHERE id = sqlc.arg(id);
 -- name: GetCopyBySlug :one
 SELECT * FROM copies WHERE slug = sqlc.arg(slug);
 
--- name: UpdateCopy :exec
-UPDATE copies SET content = sqlc.arg(content), origin = sqlc.arg(origin), updated_at = sqlc.arg(updated_at),
-  removed_at = sqlc.narg(removed_at)
-WHERE id = sqlc.arg(id);
+-- name: UpdateCopy :execrows
+-- 0 rows means the copy was removed meanwhile, which is final.
+UPDATE copies SET content = sqlc.arg(content), origin = sqlc.arg(origin), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id) AND removed_at IS NULL;
+
+-- name: RemoveCopy :exec
+UPDATE copies SET removed_at = CAST(sqlc.arg(removed_at) AS BIGINT) WHERE id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: CreateRecipient :exec
 INSERT INTO copy_recipients (copy_id, person_id, state, prev_state, opened_at, created_at, updated_at)

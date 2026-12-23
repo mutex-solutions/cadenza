@@ -3,6 +3,7 @@ import { needsFreshSignIn, signInAgain } from "@cadenza/app-state";
 import type { Me } from "@cadenza/app-transport/api";
 import { Button, Dialog, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { useExportDownload } from "./useExportDownload.ts";
 
 /**
  * Settings → Data's "Delete account": type your email to confirm. The server wants a sign-in from the last
@@ -20,6 +21,7 @@ export function DeleteAccount({
   go?: (url: string) => void;
 }) {
   const { client } = useServices();
+  const download = useExportDownload();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [stale, setStale] = useState(false);
@@ -55,9 +57,14 @@ export function DeleteAccount({
           <p className="dlg-hint">
             Everything in your account is removed: artifacts, files, devices, permissions and contacts. Agents lose access at once.
           </p>
-          <a className="btn block" href={`${client.baseUrl}/api/v1/account/export`} download>
+          <a className="btn block" href={download.href} onClick={download.onClick} download>
             Export everything first
           </a>
+          {download.note && (
+            <p className="dlg-hint" role="status">
+              {download.note}
+            </p>
+          )}
           <TextField
             label={`Type ${want} to confirm`}
             value={typed}

@@ -150,7 +150,8 @@ A signed-in person: the web and phone apps.
 | `server-mode-set` | `POST /api/v1/server/mode` | admin | Switch between Local and Public. Refused when CADENZA_MODE locks it. | `ServerModeInput` | `ServerMode` |
 | `usage` | `GET /api/v1/account/usage` | owner-only | What your account stores, against its limits. |  | `Usage` |
 | `account-delete` | `POST /api/v1/account/delete` | owner-only | Delete your account and everything it keeps, after a fresh sign-in; the owner can't. | `AccountDeleteInput` |  |
-| `account-export` | `GET /api/v1/account/export` | owner-only | Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings. |  |  |
+| `account-export` | `GET /api/v1/account/export` | owner-only | Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings. | `ExportQuery` (query) |  |
+| `account-export-status` | `GET /api/v1/account/export/status` | owner-only | How the download of your account's export with this id went, and how many files it lacks. | `ExportQuery` (query) | `ExportStatus` |
 | `account-import` | `POST /api/v1/account/import` | owner-only | Add an export (.zip, sent as the body) to your account. CLIs, phones and browsers connect again. | `ImportQuery` (query) | `ImportOutput` |
 | `accounts` | `GET /api/v1/accounts` | admin | Every account with its role and usage; never its content. |  | `AccountList` |
 | `account-role` | `POST /api/v1/accounts/{id}/role` | admin | Make an account an admin or a member. | `AccountRoleInput` |  |

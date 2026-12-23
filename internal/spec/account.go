@@ -236,4 +236,24 @@ type ImportQuery struct {
 type ImportOutput struct {
 	Artifacts int `json:"artifacts"`
 	Files     int `json:"files"`
+	// Missing is how many files the export lists without their bytes.
+	Missing int `json:"missing_files,omitempty"`
+}
+
+// ExportQuery is the query string of GET /api/v1/account/export and of its
+// status.
+type ExportQuery struct {
+	// ID is any text the client makes up for one download, at most 64
+	// characters. With it, account-export-status says how the download went.
+	ID string `json:"id,omitempty"`
+}
+
+// ExportStatus is how the account's last export went.
+type ExportStatus struct {
+	// State is unknown (not started, or forgotten), running, done or failed
+	// (the file is not complete).
+	State string `json:"state"`
+	Files int    `json:"files"`
+	// Missing is how many files could not be read, so the export lacks them.
+	Missing int `json:"missing_files"`
 }
