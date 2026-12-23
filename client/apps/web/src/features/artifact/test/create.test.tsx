@@ -260,7 +260,7 @@ describe("the canvas editor", () => {
     let count = 0;
     const { services, f } = makeServices({
       "GET /api/v1/access": () => ({ body: { level: 4, new_readers: count } }),
-      "POST /api/v1/drafts": () => ({ body: { id: "d_6", updated_at: 1 } }),
+      "POST /api/v1/drafts": () => ({ body: { id: "d_6", updated_at: 1, revision: 1 } }),
       "POST /api/v1/drafts/d_6/publish": () => ({ body: { artifact_id: "t9", post_id: "p", version: 1 } }),
     });
     renderWith(<CanvasEditor />, services);
