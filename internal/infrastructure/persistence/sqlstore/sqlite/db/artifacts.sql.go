@@ -73,6 +73,42 @@ func (q *Queries) ArtifactOpenRequests(ctx context.Context, arg ArtifactOpenRequ
 	return items, nil
 }
 
+const closeArtifactPublishRequests = `-- name: CloseArtifactPublishRequests :many
+UPDATE publish_requests SET status = 'expired'
+WHERE owner_id = ?1 AND artifact_id = ?2 AND status = 'open'
+RETURNING id
+`
+
+type CloseArtifactPublishRequestsParams struct {
+	OwnerID    string
+	ArtifactID string
+}
+
+// Nothing is left to publish or send. One the owner allowed already
+// ('publishing') is left to finish, or to close when its copy fails.
+func (q *Queries) CloseArtifactPublishRequests(ctx context.Context, arg CloseArtifactPublishRequestsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, closeArtifactPublishRequests, arg.OwnerID, arg.ArtifactID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const closeArtifactRequests = `-- name: CloseArtifactRequests :exec
 UPDATE access_requests SET status = 'expired'
 WHERE owner_id = ?1 AND artifact_id = ?2 AND status = 'open'

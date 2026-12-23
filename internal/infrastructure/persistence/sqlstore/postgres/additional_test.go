@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -116,9 +117,13 @@ func TestConcurrentAskAndShowKeepNextSeq(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	t0 := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	must(t, s.Access().CreateMachine(ctx, &accessdomain.Machine{ID: "m_1", Owner: "o_1", Name: "vm", KeyHash: "k_m", CreatedAt: t0, LastSeenAt: t0}))
+	must(t, s.Access().CreateAgentSession(ctx, &accessdomain.AgentSession{ID: "s_1", Owner: "o_1", MachineID: "m_1", Agent: "claude-code",
+		ExternalID: "x_1", KeyHash: "k_s", CreatedAt: t0, LastUsedAt: t0}))
 	store := &syncBarrierStore{Store: s.Library(), both: make(chan struct{}), showDone: make(chan struct{})}
 	lib := library.NewService(library.Deps{Store: store, Files: storedFiles{}, Renderer: plainText{},
-		Clock: kernel.NewFakeClock(time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)), Publisher: eventlog.NewBus(0)})
+		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
 	actor := library.Actor{Owner: "o_1", SessionID: "s_1", MachineID: "m_1", Agent: "claude-code", MachineName: "vm"}
 	ref := media.FileRef{SHA256: strings.Repeat("a", 64), Size: 3, Type: media.TypePDF, Name: "plan.pdf"}
 	att := []library.AttachmentInput{{File: &ref}}

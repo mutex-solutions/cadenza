@@ -7,11 +7,13 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // AgentShare is `cadenza share`. Reading never grants
@@ -180,6 +182,9 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		return out, err
 	}
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := canAsk(ctx, r, req); err != nil {
+			return err
+		}
 		open, err := r.ListOpenPublishRequests(ctx, req.Owner)
 		if err != nil {
 			return err
@@ -203,6 +208,24 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		return AgentShareOutput{}, err
 	}
 	return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: req.ID}, nil
+}
+
+// canAsk refuses a request whose session ended or whose artifact was deleted
+// since the agent called, and keeps both as they are until the transaction ends.
+func canAsk(ctx context.Context, r Repo, req *sharingdomain.PublishRequest) error {
+	live, err := r.SubjectLive(ctx, req.Owner, permissiondomain.ScopeSession, req.SessionID)
+	if err != nil {
+		return err
+	}
+	if !live {
+		return permission.SessionEnded()
+	}
+	if err := r.HoldArtifact(ctx, req.Owner, req.ArtifactID); kernel.Is(err, kernel.KindNotFound) {
+		return permission.NotFound(req.ArtifactID)
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
 
 // mergeReason gives a waiting request the newer reason of a repeat that its
@@ -315,7 +338,7 @@ func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *s
 	}
 	out, err := s.carryOut(ctx, req)
 	if err != nil {
-		return AgentShareOutput{}, errors.Join(err, s.d.Store.ReleasePublishRequest(ctx, owner, req.ID))
+		return AgentShareOutput{}, errors.Join(err, s.releasePublish(ctx, req))
 	}
 	if err := s.finishAllowed(ctx, owner, req); err != nil {
 		return AgentShareOutput{}, err

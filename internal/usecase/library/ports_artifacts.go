@@ -40,7 +40,8 @@ type Removal interface {
 	RemoveStars(ctx context.Context, artifactID string) error
 	// EndArtifactAccess removes what the permission context holds for the
 	// artifact: its grants, its rule and Hidden flag, and its open access
-	// requests (closed as expired).
+	// requests and agents' open requests to publish or send it (closed as
+	// expired).
 	EndArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]EndedAccess, error)
 }
 

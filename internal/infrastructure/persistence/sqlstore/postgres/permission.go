@@ -444,6 +444,9 @@ func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessi
 // become owner-only (keeping Hidden), in the removal's transaction (which
 // holds the machine's request lock).
 func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machineID string, at time.Time) ([]access.EndedAccess, error) {
+	if err := r.lockMachineArtifacts(ctx, owner, machineID); err != nil {
+		return nil, err
+	}
 	grants, err := r.q.MachineGrants(ctx, db.MachineGrantsParams{OwnerID: string(owner), MachineID: machineID})
 	if err != nil {
 		return nil, wrap(err, "list the machine's grants")

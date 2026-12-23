@@ -24,13 +24,15 @@ const racePairs = raceCalls / 2
 // so that both orders always occur: on SQLite, which runs one write at a
 // time, and where one side is slower (it reads first), a head-on race can
 // end in one order every time.
-func raceSides(act, end func(p int)) {
-	n := racePairs
+func raceSides(act, end func(p int)) { raceSidesOf(racePairs, act, end) }
+
+// raceSidesOf is raceSides for n pairs.
+func raceSidesOf(n int, act, end func(p int)) {
 	done := make([]chan struct{}, n)
 	for p := range done {
 		done[p] = make(chan struct{})
 	}
-	parallel(func(i int) {
+	concurrently(2*n, func(i int) {
 		p, side := i/2, i%2
 		run := act
 		if side == 1 {

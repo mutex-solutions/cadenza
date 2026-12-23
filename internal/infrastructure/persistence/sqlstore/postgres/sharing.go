@@ -181,6 +181,12 @@ func (r *repo) ListActiveSent(ctx context.Context, owner kernel.OwnerID, artifac
 	return toSents(rows), wrap(err, "list active sent copies")
 }
 
+// HoldArtifact locks the artifact's row until the transaction ends.
+func (r *repo) HoldArtifact(ctx context.Context, owner kernel.OwnerID, id string) error {
+	_, err := r.GetThreadForUpdate(ctx, owner, id)
+	return err
+}
+
 func (r *repo) ListSentTo(ctx context.Context, owner, recipient kernel.OwnerID) ([]sharingdomain.Sent, error) {
 	rows, err := r.q.ListSentTo(ctx, db.ListSentToParams{OwnerID: string(owner), RecipientID: string(recipient)})
 	return toSents(rows), wrap(err, "list copies sent to a person")

@@ -223,9 +223,12 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'publishi
 
 -- name: ReleasePublishRequest :execrows
 -- Puts a claimed allow whose copy failed back to open for another try, or
--- closes it when the machine that asked was removed meanwhile.
+-- closes it when the machine that asked was removed or the artifact deleted
+-- meanwhile. The caller holds the locks of both.
 UPDATE publish_requests SET decided_at = 0, status = CASE WHEN EXISTS (
-  SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL) THEN 'expired' ELSE 'open' END
+    SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+  OR NOT EXISTS (SELECT 1 FROM threads t WHERE t.owner_id = publish_requests.owner_id AND t.id = publish_requests.artifact_id)
+  THEN 'expired' ELSE 'open' END
 WHERE publish_requests.owner_id = sqlc.arg(owner_id) AND publish_requests.id = sqlc.arg(id) AND publish_requests.status = 'publishing';
 
 -- name: ReopenPublishRequest :execrows
