@@ -66,3 +66,46 @@ func TestPublishDraftDetectsSameMillisecondSave(t *testing.T) {
 		t.Fatalf("saved draft changed or vanished: %+v", got)
 	}
 }
+
+// Of two editors open on one draft, the one that saves second without having
+// seen the first save is refused, and the first one's text stays.
+func TestSaveDraftRefusesAnOlderRevision(t *testing.T) {
+	f := setup(t)
+	save := func(in library.DraftInput, from int64) (library.DraftOutput, error) {
+		in.Revision = &from
+		return f.Library.SaveDraft(ctx, f.owner, in)
+	}
+	opened, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{Title: "Plan", Body: "v1"})
+	mustOK(t, err)
+	first, err := save(library.DraftInput{ID: opened.ID, Title: "Plan", Body: "from tab one"}, opened.Revision)
+	mustOK(t, err)
+	if _, err := save(library.DraftInput{ID: opened.ID, Title: "Plan", Body: "from tab two"}, opened.Revision); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("save from an older revision: %v, want conflict", err)
+	}
+	got, err := f.Library.Draft(ctx, f.owner, opened.ID)
+	mustOK(t, err)
+	if got.Body != "from tab one" || got.Revision != first.Revision {
+		t.Fatalf("draft %+v, want tab one's at revision %d", got, first.Revision)
+	}
+	if _, err := save(library.DraftInput{ID: opened.ID, Title: "Plan", Body: "after seeing it"}, first.Revision); err != nil {
+		t.Fatalf("save from the newest revision: %v", err)
+	}
+}
+
+// Two editors opened on a published canvas with no draft yet: the second to
+// save finds the first one's draft and is refused.
+func TestSaveDraftRefusesASecondFirstSave(t *testing.T) {
+	f := setup(t)
+	d, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{Title: "Plan", Body: "v1"})
+	mustOK(t, err)
+	pub, err := f.Library.PublishDraft(ctx, f.owner, d.ID)
+	mustOK(t, err)
+	none := int64(0)
+	in := library.DraftInput{ArtifactID: pub.ArtifactID, Title: "Plan", Body: "tab one", Revision: &none}
+	_, err = f.Library.SaveDraft(ctx, f.owner, in)
+	mustOK(t, err)
+	in.Body = "tab two"
+	if _, err := f.Library.SaveDraft(ctx, f.owner, in); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("second first save: %v, want conflict", err)
+	}
+}

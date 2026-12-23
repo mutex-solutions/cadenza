@@ -26,8 +26,9 @@ type Draft struct {
 	Files      []media.FileRef
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
-	// Revision advances on every save; publish compares it to detect a save
-	// that landed in the same millisecond as its own read.
+	// Revision advances on every save. A save based on an older one is
+	// refused, and publish compares it to detect a save that landed in the
+	// same millisecond as its own read.
 	Revision int64
 }
 
@@ -65,6 +66,7 @@ func (d *Draft) Update(c DraftContent, now time.Time) error {
 		return err
 	}
 	d.Title, d.Body, d.Files, d.UpdatedAt = c.Title, c.Body, c.Files, now
+	d.Revision++
 	return nil
 }
 
@@ -87,7 +89,7 @@ func (d *Draft) Wire() DraftView {
 		files = []media.FileRef{}
 	}
 	return DraftView{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title, Body: d.Body, Files: files,
-		CreatedAt: kernel.Millis(d.CreatedAt), UpdatedAt: kernel.Millis(d.UpdatedAt)}
+		CreatedAt: kernel.Millis(d.CreatedAt), UpdatedAt: kernel.Millis(d.UpdatedAt), Revision: d.Revision}
 }
 
 // checkFiles checks the files of an upload or a canvas: at most

@@ -16,7 +16,9 @@ import (
 
 // SaveDraft saves a canvas draft as the owner types: the draft id names an
 // existing draft; without one, a new draft starts, or for a published
-// canvas its draft (one per canvas) is updated.
+// canvas its draft (one per canvas) is updated. A save that names the
+// revision it was made from is refused when the draft has moved on, so two
+// open editors never replace each other's text unseen.
 func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftInput) (DraftOutput, error) {
 	c := DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
 	if err := c.check(); err != nil {
@@ -50,7 +52,7 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 	if err != nil {
 		return DraftOutput{}, err
 	}
-	return DraftOutput{ID: d.ID, UpdatedAt: kernel.Millis(d.UpdatedAt)}, nil
+	return DraftOutput{ID: d.ID, UpdatedAt: kernel.Millis(d.UpdatedAt), Revision: d.Revision}, nil
 }
 
 // draftFor is the draft a save goes to, already holding the new content,
@@ -75,6 +77,10 @@ func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in
 	}
 	if err != nil {
 		return nil, false, err
+	}
+	if in.Revision != nil && *in.Revision != d.Revision {
+		return nil, false, kernel.Conflict("the draft was changed somewhere else since you opened it").
+			WithFix("read the draft again, then save your text with its revision")
 	}
 	return d, false, d.Update(c, now)
 }
