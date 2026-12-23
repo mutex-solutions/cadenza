@@ -68,11 +68,16 @@ type AnswerInput struct {
 	Verdict string `json:"verdict,omitempty"`
 	// PostID names the round the owner reviewed; on a review verdict it must
 	// still be the thread's latest post, or the answer is rejected as stale.
-	PostID string          `json:"post_id,omitempty"`
-	Files  []media.FileRef `json:"files,omitempty"`
+	PostID string `json:"post_id,omitempty"`
+	// Spot is the part of that round a request for changes is about.
+	Spot  *Spot           `json:"spot,omitempty"`
+	Files []media.FileRef `json:"files,omitempty"`
 	// Artifacts are your uploads and canvases to attach: agents on the
 	// asking agent's machine get access to each.
 	Artifacts []string `json:"artifacts,omitempty"`
+	// Again corrects an answer the agent already has: the question stays
+	// answered and the agent gets this one as a correction.
+	Again bool `json:"again,omitempty"`
 }
 
 // ReplyInput is a note, verdict, pinned comment or sketch on a post.

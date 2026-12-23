@@ -12,6 +12,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - A copy saved from another source names that source and says "original now v5" or "original no longer available",
   with Open original. Copies saved before this version don't say it.
 - Phone: an artifact opened from a file says who sent it, as on the web.
+- **Answer again.** Once the agent has your answer you can send a new one, on the web and the phone. The agent gets it
+  marked as a correction, and a review's verdict changes with it while that version is the latest.
+- **Ask for changes on a part.** Pick the block or file that should change: it gets a numbered pin in the document,
+  and the agent is told which part you mean.
+- The canvas editor says how many agent sessions can read what you publish.
 
 ### Fixed
 

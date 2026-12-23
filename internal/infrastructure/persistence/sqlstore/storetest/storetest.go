@@ -66,6 +66,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"Posts":                  testPosts,
 		"Questions":              testQuestions,
 		"Replies":                testReplies,
+		"Corrections":            testCorrections,
 		"Transactions":           testTransactions,
 		"Events":                 testEvents,
 		"MaxSeq":                 testMaxSeq,

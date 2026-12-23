@@ -27,6 +27,7 @@ export interface AccessRequestList {
 
 export interface AccessSettings {
   level: number;
+  new_readers: number;
 }
 
 export interface Account {
@@ -118,8 +119,10 @@ export interface AnswerInput {
   text?: string;
   verdict?: string;
   post_id?: string;
+  spot?: Spot;
   files?: FileRef[];
   artifacts?: string[];
+  again?: boolean;
 }
 
 export interface AppCodeInput {
@@ -153,6 +156,7 @@ export interface ArtifactAccess {
   machine_id?: string;
   hidden: boolean;
   grants: Grant[];
+  readers: number;
 }
 
 export interface ArtifactAccessInput {
@@ -1191,6 +1195,7 @@ export interface Response {
   post?: string;
   question?: string;
   question_text?: string;
+  correction?: boolean;
   choice?: string;
   text?: string;
   verdict?: string;

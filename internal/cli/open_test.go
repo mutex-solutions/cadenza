@@ -204,6 +204,33 @@ func TestWaitIgnoresAnAnswerTakenBack(t *testing.T) {
 	}
 }
 
+// A correction taken back in the same moment leaves the answer it corrected:
+// wait prints that one, and never calls the question open.
+func TestWaitGivesTheAnswerACorrectionLeaves(t *testing.T) {
+	f := newFakeAPI(t)
+	polls := 0
+	f.handle("GET /api/v1/questions/q_1/wait", func(w http.ResponseWriter, _ *http.Request) {
+		ans := spec.Response{ID: "r_2", Kind: spec.ReplyAnswer, Choice: "no", Correction: true}
+		if polls++; polls > 1 {
+			ans = spec.Response{ID: "r_1", Kind: spec.ReplyAnswer, Choice: "yes"}
+		}
+		_ = json.NewEncoder(w).Encode(spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered, Answer: &ans})
+	})
+	f.handle("POST /api/v1/responses/ack", func(w http.ResponseWriter, _ *http.Request) {
+		var in spec.AckInput
+		f.body("POST /api/v1/responses/ack", &in)
+		if in.ReplyIDs[0] == "r_2" {
+			writeFakeError(w, http.StatusNotFound, "not_found", "reply r_2 was taken back", "")
+			return
+		}
+		_, _ = w.Write([]byte("{}"))
+	})
+	r := f.run("", "wait", "q_1", "--timeout", "0")
+	if r.code != spec.ExitAnswered || !strings.Contains(r.out.String(), "yes") {
+		t.Fatalf("exit %d: %s %s", r.code, r.out.String(), r.errOut.String())
+	}
+}
+
 func TestPostFilesWalksTemplateData(t *testing.T) {
 	data := json.RawMessage(`{"template":"t","slots":[{"name":"a","block":"image","value":{"file":{"sha256":"` + shaA + `","name":"x.png"}}},` +
 		`{"name":"b","block":"gallery","value":[{"file":{"sha256":"` + shaB + `","name":"x.png"}}]},` +

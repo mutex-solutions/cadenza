@@ -15,6 +15,7 @@ import (
 type Service struct {
 	store     Store
 	artifacts Artifacts
+	sessions  Sessions
 	clock     kernel.Clock
 	pub       Publisher
 }
@@ -23,13 +24,14 @@ type Service struct {
 type Deps struct {
 	Store     Store
 	Artifacts Artifacts
+	Sessions  Sessions
 	Clock     kernel.Clock
 	Publisher Publisher
 }
 
 // NewService returns the permission service over its ports.
 func NewService(d Deps) *Service {
-	return &Service{store: d.Store, artifacts: d.Artifacts, clock: d.Clock, pub: d.Publisher}
+	return &Service{store: d.Store, artifacts: d.Artifacts, sessions: d.Sessions, clock: d.Clock, pub: d.Publisher}
 }
 
 // Policy loads what decides v's reads, in one query: for one artifact, or

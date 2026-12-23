@@ -47,9 +47,6 @@ export function missing(needs: readonly Screen[]): Screen[] {
  * test guide: fixme with the reason, until the gap is fixed.
  */
 export const knownGaps: Record<string, string> = {
-  "ask-q": "Answer again once the agent has the answer needs a correction reply on the server (#89)",
-  "ask-change": "Ask for changes on a review can't point at a block yet (#90)",
-  "own-edit": "The editor can't say how many agents read the canvas: the server gives no reader count yet (#91)",
   "own-manage": "Delete is immediate on the server, so its message has no Undo yet (#92)",
   "sh-copy": "Remove link is immediate on the host, so it has no Undo yet (#92)",
   "v6-delete-copies": "Delete is immediate on the server, so its message has no Undo yet (#92)",

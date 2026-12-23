@@ -327,6 +327,14 @@ func (r *repo) AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID s
 	return toReply(x)
 }
 
+func (r *repo) AnswerBefore(ctx context.Context, rep *library.Reply) (*library.Reply, error) {
+	x, err := r.q.AnswerBefore(ctx, db.AnswerBeforeParams{OwnerID: string(rep.Owner), QuestionID: rep.QuestionID, BeforeSeq: rep.Seq})
+	if err := notFound(err, "earlier answer"); err != nil {
+		return nil, err
+	}
+	return toReply(x)
+}
+
 func (r *repo) Undelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, after int64, limit int) ([]library.Reply, error) {
 	xs, err := r.q.Undelivered(ctx, db.UndeliveredParams{OwnerID: string(owner), SessionID: sessionID, AfterSeq: after, RowLimit: int64(limit)})
 	if err != nil {

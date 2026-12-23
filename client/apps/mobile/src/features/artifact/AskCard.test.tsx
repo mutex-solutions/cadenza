@@ -51,6 +51,23 @@ describe("AskCard", () => {
     await fireEvent.press(screen.getByTestId("send-answer"));
     expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { choice: undefined, text: "Teal" } });
   });
+
+  it("points a request for changes at a part of the version", async () => {
+    const q = aQuestion({ review: true, choices: undefined, post_id: "p1" });
+    const s = setup(q);
+    const data = { slots: [{ name: "sum", label: "Summary" }] };
+    const posts = [{ id: "p1", seq: 1, title: "x", created_at: 0, attachments: [{ index: 0, template: "x", data }] }];
+    await renderInApp(<AskCard q={q} agent="codex" onDone={s.onDone} posts={posts} />, s);
+    expect(screen.queryByRole("button", { name: "Summary" })).toBeNull();
+    await fireEvent.press(screen.getByTestId("ask-changes"));
+    await fireEvent.press(screen.getByRole("button", { name: "Summary" }));
+    await fireEvent.changeText(screen.getByTestId("ask-note"), "Shorter");
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    expect(s.client.call).toHaveBeenCalledWith("answer", {
+      params: { id: "q1" },
+      body: { verdict: "request_changes", text: "Shorter", post_id: "p1", spot: { attachment: 0, block: "sum" } },
+    });
+  });
   it("answers with the choice and trimmed note, then offers to take it back", async () => {
     const s = setup(aQuestion());
     await renderInApp(s.ui, s);

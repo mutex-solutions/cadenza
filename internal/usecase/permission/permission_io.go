@@ -3,6 +3,9 @@ package permission
 // AccessSettings is the source's access level.
 type AccessSettings struct {
 	Level int `json:"level"`
+	// NewReaders is how many agent sessions could read a new canvas of
+	// yours at this level, counted as ArtifactAccess.Readers.
+	NewReaders int `json:"new_readers"`
 }
 
 // AccessLevelOutput is the new level and every explicit grant, which the
@@ -19,6 +22,9 @@ type ArtifactAccess struct {
 	MachineID  string      `json:"machine_id,omitempty"`
 	Hidden     bool        `json:"hidden"`
 	Grants     []GrantView `json:"grants"`
+	// Readers is how many agent sessions can read it while it is published:
+	// those that have not ended and were used in the last 30 days.
+	Readers int `json:"readers"`
 }
 
 // ArtifactAccessInput sets who can read one artifact and whether agents see

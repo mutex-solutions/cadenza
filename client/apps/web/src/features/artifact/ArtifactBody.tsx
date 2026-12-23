@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { versionTabs, workVersion } from "@cadenza/app-state";
+import { pinnedReplies, versionTabs, workVersion } from "@cadenza/app-state";
 import type { PostView, QuestionView, ReplyView } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useKeys } from "../../app/keys.tsx";
@@ -38,6 +38,8 @@ export function ArtifactBody({
   useKeys(keys && posts.length > 1 ? { "round-prev": step(-1), "round-next": step(1) } : {});
   const post = posts[round];
   if (!post) return <p className="cz-muted">Nothing here yet.</p>;
+  // An answer has its card above; one that names a part of the document also shows here, with its pin.
+  const pinned = new Set(pinnedReplies(replies).map((r) => r.id));
   return (
     <div className="cz-body">
       <p className="sr-only" role="status">
@@ -47,7 +49,7 @@ export function ArtifactBody({
         key={`${post.id}:${attempt}`}
         post={post}
         version={workVersion(posts, post.id)}
-        replies={replies.filter((r) => r.post === post.id && !r.question)}
+        replies={replies.filter((r) => r.post === post.id && (!r.question || pinned.has(r.id)))}
         onViewer={noViewer}
         threadTitle={title}
       />
