@@ -120,6 +120,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"AgentOwnerRaces":        testAgentOwnerRaces,
 		"NothingOutlivesDelete":  testNothingOutlivesADelete,
 		"DeleteRaces":            testDeleteRaces,
+		"DraftsKeepBothTexts":    testDraftsKeepBothTexts,
 		"UploadDoubleSubmit":     testUploadDoubleSubmit,
 		"PickUpTakeBack":         testPickUpAndTakeBack,
 		"ReviewsAndReads":        testReviewsAndReads,

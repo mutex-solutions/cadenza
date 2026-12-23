@@ -10,21 +10,27 @@ import { ownView } from "./setup.tsx";
 
 const gone = (what: string) => ({ status: 404, body: { error: { kind: "not_found", message: `${what} not found` } } });
 
-/** A server that keeps drafts as the real one does: one per canvas, gone once published or discarded. */
+/**
+ * A server that keeps drafts as the real one does: one per canvas, gone once published or discarded. A save that
+ * names only the canvas is kept apart from its draft; `old` servers (before 0.3.2) replace the draft.
+ */
 function draftServer() {
-  const state = { drafts: new Map<string, DraftInput>(), published: ["first"], canvas: true, down: false, next: 1 };
+  const state = { drafts: new Map<string, DraftInput>(), published: ["first"], canvas: true, down: false, old: false, next: 1 };
   const save = (input: DraftInput) => {
     if (state.down) return { status: 503, body: { error: { kind: "unavailable", message: "down" } } };
     let id = input.id;
+    let other_draft: string | undefined;
     if (id && !state.drafts.has(id)) return gone("draft");
     if (!id && input.artifact_id) {
       if (!state.canvas) return gone("canvas");
-      id = [...state.drafts].find(([, d]) => d.artifact_id === input.artifact_id)?.[0];
+      const mine = [...state.drafts].find(([, d]) => d.artifact_id === input.artifact_id)?.[0];
+      if (state.old) id = mine;
+      else other_draft = mine;
     }
-    const artifact_id = id ? state.drafts.get(id)?.artifact_id : input.artifact_id;
+    const artifact_id = other_draft ? undefined : id ? state.drafts.get(id)?.artifact_id : input.artifact_id;
     id ??= `d_${state.next++}`;
     state.drafts.set(id, { ...input, id, artifact_id });
-    return { body: { id, updated_at: 1 } };
+    return { body: { id, updated_at: 1, other_draft } };
   };
   const routes: Routes = {
     "GET /api/v1/drafts": () => ({
@@ -91,8 +97,8 @@ describe("a canvas open in two editors", { timeout: 15_000 }, () => {
   /** Both tabs share one draft, then the first publishes or discards it. */
   async function shared(first: "Publish" | "Discard draft") {
     const a = await open();
-    const b = await open();
     await a.typeSaved("from A");
+    const b = await open();
     await b.typeSaved("from B");
     a.press(first);
     await waitFor(() => expect(location.pathname).toBe("/a/t1"));
@@ -162,5 +168,67 @@ describe("a canvas open in two editors", { timeout: 15_000 }, () => {
     server.state.canvas = false;
     await b.typeSaved("outlives its canvas");
     expect([...server.state.drafts.values()][0]?.artifact_id).toBeUndefined();
+  });
+
+  describe.each([false, true])("with a newer draft made elsewhere (server before 0.3.2: %s)", (old) => {
+    beforeEach(() => {
+      server.state.old = old;
+    });
+
+    /** B still has the first draft open; it was published and the canvas has a newer draft. */
+    async function behind() {
+      const b = await shared("Publish");
+      const c = await open();
+      await c.typeSaved("brand new work");
+      await b.typeSaved("old tab");
+      expect(b.ui.getByRole("alert").textContent).toContain("already has another draft");
+      expect(b.ui.getByDisplayValue("old tab")).toBeTruthy();
+      expect(bodies()).toEqual(["brand new work", "old tab"]);
+      return b;
+    }
+
+    it("keeps both, and publishes only once you chose", async () => {
+      const b = await behind();
+      b.press("Publish");
+      await b.ui.findByText(/then publish/);
+      expect(server.state.published).toHaveLength(2);
+      b.press("Keep as a new canvas");
+      await waitFor(() => expect(b.ui.queryByText(/another draft, from/)).toBeNull());
+      b.press("Publish");
+      await waitFor(() => expect(location.pathname).toBe("/a/t_new"));
+      expect(bodies()).toEqual(["brand new work"]);
+    });
+
+    it("replaces the newer draft when you say so", async () => {
+      const b = await behind();
+      b.press("Replace the other draft");
+      await waitFor(() => expect(bodies()).toEqual(["old tab"]));
+      await waitFor(() => expect(b.ui.queryByRole("alert")).toBeNull());
+      expect([...server.state.drafts.values()][0]?.artifact_id).toBe("t1");
+    });
+
+    it("keeps both when an editor that began without a draft saves later", async () => {
+      const b = await open();
+      const c = await open();
+      await c.typeSaved("brand new work");
+      await b.typeSaved("started from version 1");
+      expect(bodies()).toEqual(["brand new work", "started from version 1"]);
+    });
+
+    it("keeps both when unsaved text is retried after reopening", async () => {
+      const b = await shared("Publish");
+      server.state.down = true;
+      b.type("typed offline");
+      b.press("Cancel");
+      await waitFor(() => expect(location.pathname).toBe("/a/t1"));
+      b.unmount();
+      await waitFor(() => expect(b.services.toaster.getState()?.text).toMatch(/not saved/i));
+      server.state.down = false;
+      server.state.drafts.set("d_8", { artifact_id: "t1", title: "Plan", body: "brand new work" });
+      const again = await open();
+      expect(again.ui.getByDisplayValue("typed offline")).toBeTruthy();
+      again.press("retry");
+      await waitFor(() => expect(bodies()).toEqual(["brand new work", "typed offline"]));
+    });
   });
 });

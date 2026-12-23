@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { prefixLine, wrapSelection, type Edit, readersLine } from "@cadenza/app-state";
+import { OTHER_DRAFT, prefixLine, wrapSelection, type Edit, readersLine } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate, PathBase } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
@@ -82,6 +82,22 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
         </button>
       </header>
       <div className="cz-col">
+        {draft.other && (
+          <div role="alert">
+            <p>{OTHER_DRAFT.text}</p>
+            <button type="button" className="cz-btn" disabled={draft.publishing} onClick={() => void draft.keepAsNew()}>
+              {OTHER_DRAFT.keep}
+            </button>{" "}
+            <button
+              type="button"
+              className="cz-btn"
+              disabled={draft.publishing}
+              onClick={() => void draft.replaceOther().catch(() => undefined)}
+            >
+              {OTHER_DRAFT.replace}
+            </button>
+          </div>
+        )}
         <input
           ref={titleBox}
           className="cz-ed-title"

@@ -6,6 +6,7 @@ import {
   attachFiles,
   canvasReaders,
   markdownBlocks,
+  OTHER_DRAFT,
   prefixLine,
   uploadProblem,
   wrapSelection,
@@ -20,6 +21,7 @@ import { errorText, useApp } from "../../context";
 import { pickFiles, readFiles } from "../../native/files";
 import { pickPhotos } from "../../native/photos";
 import { MONO, SANS, useTheme } from "../../theme";
+import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
@@ -53,6 +55,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const [mode, setMode] = useState<Mode>("write");
   const [sel, setSel] = useState({ start: 0, end: 0 });
   const [busy, setBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   const [attaching, setAttaching] = useState(0);
   const [readers, setReaders] = useState<number>();
   const body = useRef<ComponentRef<typeof TextInput>>(null);
@@ -106,7 +109,12 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   }
 
   async function cancel() {
-    await d.flush().catch(() => undefined);
+    try {
+      await d.flush();
+    } catch {
+      setUnsaved(true);
+      return;
+    }
     if (!d.empty) toast("Draft saved");
     nav({ type: "pop" });
   }
@@ -133,6 +141,13 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.ed} keyboardShouldPersistTaps="handled">
+        {d.other ? (
+          <View testID="canvas-other-draft">
+            <Note tone="strong">{OTHER_DRAFT.text}</Note>
+            <LinkButton label={OTHER_DRAFT.keep} onPress={() => void d.keepAsNew()} />
+            <LinkButton label={OTHER_DRAFT.replace} onPress={() => void d.replaceOther().catch(() => undefined)} />
+          </View>
+        ) : null}
         <TextInput
           testID="canvas-title"
           accessibilityLabel="Title"
@@ -235,6 +250,16 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           <Text style={[styles.navText, { color: colors.text }]}>Attach</Text>
         </Pressable>
       </View>
+      <ConfirmSheet
+        visible={unsaved}
+        title="Leave without saving?"
+        message="Your last changes are not saved. If you leave now, they are lost."
+        confirmLabel="Leave"
+        cancelLabel="Keep editing"
+        danger
+        onConfirm={() => nav({ type: "pop" })}
+        onCancel={() => setUnsaved(false)}
+      />
     </KeyboardAvoidingView>
   );
 }

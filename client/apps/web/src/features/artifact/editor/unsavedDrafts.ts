@@ -1,5 +1,6 @@
 // Canvas edits that failed to save when the editor closed, kept in this page so reopening the editor can retry them.
 // They belong to the person who typed them: an editor still saving when someone else signs in keeps nothing.
+import type { DraftPlace } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 
 /** What the editor holds: the same fields a draft has. */
@@ -10,6 +11,8 @@ export interface DraftContent {
 }
 
 interface UnsavedDraft {
+  /** Where it was being saved: the draft may be another one when the editor reopens. */
+  place: DraftPlace;
   content: DraftContent;
   error: unknown;
 }
