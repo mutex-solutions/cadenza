@@ -22,10 +22,10 @@ COPY --from=web /src/client/apps/web/dist/ internal/adapters/webapp/dist/
 ARG VERSION=dev
 ARG TARGETOS=linux
 ARG TARGETARCH
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -tags nodynamic -ldflags "-s -w -X main.Version=${VERSION#v}" -o /cadenza-server ./cmd/cadenza-server
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -tags nodynamic -ldflags "-s -w -X main.Version=${VERSION#v}" -o /cadenza-server ./cmd/cadenza-server
 # The phone app's update service rides in the same image; run it with the
 # command /cadenza-updates (docs/maintainers/ota-updates.md).
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags "-s -w -X main.Version=${VERSION}" -o /cadenza-updates ./cmd/cadenza-updates
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" -o /cadenza-updates ./cmd/cadenza-updates
 # An empty data folder owned by the distroless "nonroot" user (65532), so a
 # fresh volume mounted at /data is writable.
 RUN mkdir /data
