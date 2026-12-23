@@ -1613,7 +1613,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted.",
+      "summary": "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted, and with check it says when you already have it.",
       "input": "OpenFileInput",
       "output": "OpenFileOutput"
     },

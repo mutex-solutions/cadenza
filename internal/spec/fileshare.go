@@ -26,15 +26,21 @@ type ExportFileOutput struct {
 
 // OpenFileInput is a .cadenza file the owner uploaded, to open. Accept
 // accepts a sender seen for the first time: without it, a file from
-// someone new only shows who sent what.
+// someone new only shows who sent what. Check answers have_it instead of
+// adding the artifact again when the account already has it. Source is set
+// when an app saves a copy from another server: that server's address, kept
+// with the original's id so the apps can say what became of the original.
 type OpenFileInput struct {
 	File   media.FileRef `json:"file"`
 	Accept bool          `json:"accept,omitempty"`
+	Check  bool          `json:"check,omitempty"`
+	Source string        `json:"source,omitempty"`
 }
 
 // Open file statuses.
 const (
 	OpenFileNeedsOK = "needs_ok" // from someone new: shown, not added
+	OpenFileHaveIt  = "have_it"  // the account already has it: not added; only when Check asks
 	OpenFileOpened  = "opened"
 )
 
@@ -53,6 +59,15 @@ type OpenFileOutput struct {
 	Files      int        `json:"files"`
 	Sender     FileSender `json:"sender"`
 	ArtifactID string     `json:"artifact_id,omitempty"`
+	Have       *HaveFile  `json:"have,omitempty"` // with have_it
+}
+
+// HaveFile is the artifact the account already has of a file: the original
+// or one opened before. Version counts as the sender does, like the file's.
+type HaveFile struct {
+	ArtifactID string `json:"artifact_id"`
+	Title      string `json:"title"`
+	Version    int    `json:"version"`
 }
 
 // FileOrigin marks an artifact opened from a file: "From a file · <name>".
@@ -62,4 +77,8 @@ type FileOrigin struct {
 	Title       string `json:"title"`   // as the sender named it
 	Version     int    `json:"version"` // on the sender's side
 	OpenedAt    int64  `json:"opened_at"`
+	// Source and ArtifactID are where the original is, on a copy an app saved
+	// from another server; empty for a file opened by hand.
+	Source     string `json:"source,omitempty"`
+	ArtifactID string `json:"artifact_id,omitempty"`
 }

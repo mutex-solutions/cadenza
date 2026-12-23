@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/url"
 	"os"
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
@@ -12,12 +13,20 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
+// maxSource bounds the address of the server a copy was saved from.
+const maxSource = 300
+
 // Open opens a .cadenza file the owner uploaded. The signature is
 // checked before anything else; a file from someone not accepted before
-// only shows who sent what, until the owner accepts them. Opened, it is a
-// new read-only artifact marked with where it came from.
+// only shows who sent what, until the owner accepts them. When asked to
+// check, a file of an artifact the owner still has names that one instead.
+// Opened, it is a new read-only artifact marked with where it came from.
 func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInput) (OpenFileOutput, error) {
 	if err := in.File.Validate(); err != nil {
+		return OpenFileOutput{}, err
+	}
+	source, err := sourceAddress(in.Source)
+	if err != nil {
 		return OpenFileOutput{}, err
 	}
 	if err := s.d.Files.Confirm(ctx, owner, []media.FileRef{in.File}); err != nil {
@@ -34,14 +43,9 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 		return OpenFileOutput{}, err
 	}
 	m := f.Manifest
-	if err := checkName(m.Sender.Name); err != nil {
-		return OpenFileOutput{}, kernel.Invalid("not a valid Cadenza file: its sender name is not allowed")
-	}
 	// Refused before the owner is asked about the sender and before any of the file's bytes are stored.
-	for _, ref := range m.Artifact.Files {
-		if err := media.RefuseSecretFile(ref.Name); err != nil {
-			return OpenFileOutput{}, err
-		}
+	if err := checkManifest(m); err != nil {
+		return OpenFileOutput{}, err
 	}
 	known, err := s.known(ctx, owner, m.Sender.Key)
 	if err != nil {
@@ -52,16 +56,36 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 	if !known && !in.Accept {
 		return out, nil
 	}
-	if out.ArtifactID, err = s.add(ctx, owner, f); err != nil {
-		return OpenFileOutput{}, err
-	}
-	if !known {
-		if err := s.d.Settings.SetSetting(ctx, acceptedKey(owner, m.Sender.Key), m.Sender.Name); err != nil {
+	if in.Check {
+		if out.Have, err = s.have(ctx, owner, m); err != nil {
 			return OpenFileOutput{}, err
 		}
+		if out.Have != nil {
+			out.Status = OpenFileHaveIt
+			return out, nil
+		}
+	}
+	if out.ArtifactID, err = s.add(ctx, owner, f, source); err != nil {
+		return OpenFileOutput{}, err
 	}
 	out.Status = OpenFileOpened
-	return out, nil
+	if known {
+		return out, nil
+	}
+	return out, s.d.Settings.SetSetting(ctx, acceptedKey(owner, m.Sender.Key), m.Sender.Name)
+}
+
+// checkManifest refuses a sender name that could pose as other text and files named like a secrets file.
+func checkManifest(m cadenzafile.Manifest) error {
+	if err := checkName(m.Sender.Name); err != nil {
+		return kernel.Invalid("not a valid Cadenza file: its sender name is not allowed")
+	}
+	for _, ref := range m.Artifact.Files {
+		if err := media.RefuseSecretFile(ref.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // fetch copies the stored file to a temporary file, which ZIP reading needs.
@@ -100,7 +124,20 @@ func (s *Service) known(ctx context.Context, owner kernel.OwnerID, key string) (
 	return err == nil, err
 }
 
-func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File) (string, error) {
+// sourceAddress checks the address of the server a copy was saved from: a
+// web address, kept without a path. Empty stays empty.
+func sourceAddress(raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || len(raw) > maxSource || u.Host == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return "", kernel.Invalid("the source is not a server address").WithFix("use the address of the server the copy comes from, like https://cadenza.example.com")
+	}
+	return u.Scheme + "://" + u.Host, nil
+}
+
+func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, source string) (string, error) {
 	if err := s.charge(ctx, owner, f); err != nil {
 		return "", err
 	}
@@ -121,12 +158,19 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 	if err != nil {
 		return "", err
 	}
-	origin, err := json.Marshal(library.FileOrigin{Sender: m.Sender.Name, Fingerprint: m.Sender.Fingerprint(), Title: m.Artifact.Title,
-		Version: m.Artifact.Version, OpenedAt: kernel.Millis(s.d.Clock.Now())})
+	from := library.FileOrigin{Sender: m.Sender.Name, Fingerprint: m.Sender.Fingerprint(), Title: m.Artifact.Title,
+		Version: m.Artifact.Version, OpenedAt: kernel.Millis(s.d.Clock.Now())}
+	if source != "" {
+		from.Source, from.ArtifactID = source, m.Artifact.ID
+	}
+	origin, err := json.Marshal(from)
 	if err != nil {
 		return "", kernel.Internal(err, "encode origin")
 	}
-	return out.ArtifactID, s.d.Settings.SetSetting(ctx, originKey(owner, out.ArtifactID), string(origin))
+	if err := s.d.Settings.SetSetting(ctx, originKey(owner, out.ArtifactID), string(origin)); err != nil {
+		return "", err
+	}
+	return out.ArtifactID, s.remember(ctx, owner, m, out.ArtifactID)
 }
 
 // importedBlocks reads the file's filled templates.

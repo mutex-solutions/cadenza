@@ -535,6 +535,8 @@ export interface FileOrigin {
   title: string;
   version: number;
   opened_at: number;
+  source?: string;
+  artifact_id?: string;
 }
 
 export interface FileRef {
@@ -579,6 +581,12 @@ export interface GrantList {
 
 export interface GrantOutput {
   grant: string;
+}
+
+export interface HaveFile {
+  artifact_id: string;
+  title: string;
+  version: number;
 }
 
 export interface HostKey {
@@ -858,6 +866,8 @@ export interface NotificationSettings {
 export interface OpenFileInput {
   file: FileRef;
   accept?: boolean;
+  check?: boolean;
+  source?: string;
 }
 
 export interface OpenFileOutput {
@@ -867,6 +877,7 @@ export interface OpenFileOutput {
   files: number;
   sender: FileSender;
   artifact_id?: string;
+  have?: HaveFile;
 }
 
 export interface OpenRequestInput {
@@ -1717,7 +1728,7 @@ export const endpoints = {
   "artifact-unpublish": { method: "POST", path: "/api/v1/artifacts/{id}/unpublish", auth: "owner", summary: "Take back one of your artifacts: agents see nothing of it until you publish it again." },
   "artifact-publish": { method: "POST", path: "/api/v1/artifacts/{id}/publish", auth: "owner", summary: "Publish an unpublished artifact again, as it was." },
   "artifact-export": { method: "POST", path: "/api/v1/artifacts/{id}/export", auth: "owner", summary: "Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link." },
-  "artifact-file-open": { method: "POST", path: "/api/v1/artifact-files/open", auth: "owner", summary: "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted." },
+  "artifact-file-open": { method: "POST", path: "/api/v1/artifact-files/open", auth: "owner", summary: "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted, and with check it says when you already have it." },
   "artifact-delete": { method: "DELETE", path: "/api/v1/artifacts/{id}", auth: "owner", summary: "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days." },
   "retention": { method: "GET", path: "/api/v1/retention", auth: "owner", summary: "How long archived artifacts are kept." },
   "retention-set": { method: "POST", path: "/api/v1/retention", auth: "owner", summary: "Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving." },
