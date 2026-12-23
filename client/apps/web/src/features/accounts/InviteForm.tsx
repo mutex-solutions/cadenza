@@ -4,10 +4,7 @@ import type { InviteOutput } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Select, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
-/**
- * Invite someone by email; with email off, the link to send yourself. Only the
- * owner may invite an admin (the server refuses the rest).
- */
+/** Invite someone by email. Only the owner may invite an admin. */
 export function InviteForm({ onSent, owner = false }: { onSent: (invite: InviteOutput) => void; owner?: boolean }) {
   const { client } = useServices();
   const [email, setEmail] = useState("");

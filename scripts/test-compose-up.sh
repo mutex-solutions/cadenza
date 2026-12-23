@@ -82,6 +82,12 @@ has "$env" "$project"
 compose up -d --wait" ] || fail "update ran: $(cat "$t/docker.log")"
 has "$t/out" "v0.3.1 is running (was v0.3.0)"
 
+echo v0.2.10 >"$t/latest"
+: >"$t/docker.log"
+if up update; then fail "accepted an older latest release"; fi
+has "$env" "CADENZA_VERSION=v0.3.1"
+[ ! -s "$t/docker.log" ] || fail "downgrade ran docker"
+
 # A failed lookup changes nothing.
 rm "$t/latest"
 : >"$t/docker.log"

@@ -93,14 +93,26 @@ guideCase("pl-send", "Send to a person", ["artifact", "canvas", "people"], async
   await app.undo();
 });
 
-guideCase("pl-link", "Open a link", ["library", "artifact", "people"], async ({ app }) => {
+guideCase("pl-link", "Open a link", ["library", "artifact", "people"], async ({ app, page }) => {
   await app.gotoLibrary();
+  const link = `${new URL(page.url()).origin}/a/${app.id("a1")}`;
   await app.add("Open a link");
-  await app.dialog().getByRole("textbox", { name: "Link" }).fill("cadenza.mutex.solutions/p/team-retro");
-  await app.dialog().getByRole("button", { name: "Open" }).click();
-  await expect(app.button("Save to library")).toBeVisible();
+  const dialog = app.dialog("Open a link");
+  await dialog.getByRole("textbox", { name: "Link" }).fill("https://example.com/p/x");
+  await dialog.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("example.com isn't one of your sources.");
+  await dialog.getByRole("textbox", { name: "Link" }).fill(link);
+  await dialog.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page).toHaveURL(link);
+  await expect(dialog).toBeHidden();
+  await app.gotoLibrary();
   await app.search.fill("example.com/p/x");
-  await expect(app.library).toContainText(/add .* as a source/i);
+  await app.button("Add example.com as a source").click();
+  await expect(app.dialog("Add a source").getByRole("textbox", { name: "Address" })).toHaveValue("example.com");
+  await page.keyboard.press("Escape");
+  await app.search.fill(link);
+  await app.button("Open this link").click();
+  await expect(page).toHaveURL(link);
 });
 
 guideCase("pl-signin", "Sources: sign in and out", ["settings", "library", "people", "sources"], async ({ app }) => {

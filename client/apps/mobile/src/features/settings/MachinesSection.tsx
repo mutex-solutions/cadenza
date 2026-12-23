@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { sessionLabel, sessionLine } from "@cadenza/app-state";
+import { repoName, sessionLine, sessionName, shortPath } from "@cadenza/app-state";
 import type { Machine, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -30,6 +30,12 @@ export function machineSub(m: Machine, now: number): string {
   const mins = Math.floor((now - m.last_seen_at) / 60_000);
   const ago = mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.floor(mins / 60)}h` : `${Math.floor(mins / 1440)}d`;
   return `${n} · offline, seen ${ago} ago`;
+}
+
+/** A session's second line: its CLI, the project it works in and when it was last active. */
+function sessionSub(x: Session, now: number): string {
+  const where = x.repo ? repoName(x.repo) : shortPath(x.cwd ?? "");
+  return [x.machine, where, sessionLine(x, now)].filter(Boolean).join(" · ");
 }
 
 /** Settings → Clients → CLIs: each paired CLI (tap one to remove it), its agent sessions, and Pair a CLI. */
@@ -63,11 +69,13 @@ export function MachinesSection(props: { source: string }) {
   }, [client]);
   useEffect(load, [load]);
 
+  const nameOf = (x: Session) => sessionName({ machines: [], sessions }, x.id);
+
   async function revoke(x: Session) {
     setError("");
     try {
       await client.call("session-revoke", { params: { id: x.id } });
-      toast(`${sessionLabel(x)} can't read anything now`);
+      toast(`${nameOf(x)} can't read anything now`);
       load();
     } catch (e) {
       setError(errorText(e));
@@ -130,9 +138,9 @@ export function MachinesSection(props: { source: string }) {
             {sessions.map((x) => (
               <Cell
                 key={x.id}
-                title={sessionLabel(x)}
-                sub={`${x.machine} · ${sessionLine(x, now)}`}
-                right={<LinkButton label="Revoke" danger accessibilityLabel={`Revoke ${sessionLabel(x)}`} onPress={() => void revoke(x)} />}
+                title={nameOf(x)}
+                sub={sessionSub(x, now)}
+                right={<LinkButton label="Revoke" danger accessibilityLabel={`Revoke ${nameOf(x)}`} onPress={() => void revoke(x)} />}
               />
             ))}
           </CellGroup>

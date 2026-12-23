@@ -1,12 +1,13 @@
 import { lazy, Suspense, useState } from "react";
+import { createPortal } from "react-dom";
 import { navigate } from "../../app/router.tsx";
-import { OPEN_LINK_PATH } from "../links/routes.tsx";
 import { NEW_CANVAS_PATH } from "./paths.ts";
 import { Menu } from "./ui/Menu.tsx";
 import { chooseFilesToUpload } from "./upload/uploadRequests.ts";
 
-// Opening a .cadenza file is rare: its dialog (and the file reader) load on use.
+// Opening a .cadenza file or a link is rare: their dialogs (and the file reader) load on use.
 const OpenFileDialog = lazy(() => import("./fileshare/OpenFileDialog.tsx").then((m) => ({ default: m.OpenFileDialog })));
+const OpenLinkDialog = lazy(() => import("../links/OpenLinkDialog.tsx").then((m) => ({ default: m.OpenLinkDialog })));
 
 /** Phones and tablets: a touch screen is where the browser offers the camera for a file input. */
 function hasCamera(): boolean {
@@ -15,7 +16,7 @@ function hasCamera(): boolean {
 
 /** The + menu: start a canvas, upload files, open a .cadenza file, or open a link. */
 export function AddMenu() {
-  const [opening, setOpening] = useState(false);
+  const [opening, setOpening] = useState<"file" | "link">();
   return (
     <>
       <Menu
@@ -25,15 +26,22 @@ export function AddMenu() {
           { label: "New canvas", hint: "n", onSelect: () => navigate(NEW_CANVAS_PATH) },
           { label: "Upload files", hint: "u", onSelect: () => chooseFilesToUpload() },
           ...(hasCamera() ? [{ label: "Take a photo or video", onSelect: () => chooseFilesToUpload(true) }] : []),
-          { label: "Open a .cadenza file", sub: "An artifact someone exported for you", onSelect: () => setOpening(true) },
-          { label: "Open a link", sub: "A Cadenza link someone sent you.", onSelect: () => navigate(OPEN_LINK_PATH) },
+          { label: "Open a .cadenza file", sub: "An artifact someone exported for you", onSelect: () => setOpening("file") },
+          { label: "Open a link", sub: "A Cadenza link someone sent you.", onSelect: () => setOpening("link") },
         ]}
       />
-      {opening && (
-        <Suspense fallback={null}>
-          <OpenFileDialog onClose={() => setOpening(false)} />
-        </Suspense>
-      )}
+      {/* In <body>: the header's backdrop-filter would pin the dialog to the header instead of the window. */}
+      {opening &&
+        createPortal(
+          <Suspense fallback={null}>
+            {opening === "file" ? (
+              <OpenFileDialog onClose={() => setOpening(undefined)} />
+            ) : (
+              <OpenLinkDialog onClose={() => setOpening(undefined)} />
+            )}
+          </Suspense>,
+          document.body,
+        )}
     </>
   );
 }

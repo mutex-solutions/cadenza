@@ -117,7 +117,7 @@ func (s *Service) importedBlocks(in Imported) ([]Attachment, []media.FileRef, er
 		if err := json.Unmarshal(view, &v); err != nil || v.Template == "" {
 			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template has no name")
 		}
-		if len(b.Data) > template.MaxDataBytes || !json.Valid(b.Data) {
+		if len(b.Data) > template.MaxDocumentBytes || !json.Valid(b.Data) {
 			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template's data is unreadable")
 		}
 		atts = append(atts, Attachment{Index: b.Index, Template: v.Template, Version: v.Version, Data: b.Data, View: view})

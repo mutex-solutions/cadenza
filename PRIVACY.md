@@ -99,6 +99,10 @@ signed links directly from that storage). Whoever operates the server, its datab
 stored there; on a Public-mode server, admin roles in the app never open other people's content, but they do not
 change what the operator can access on the infrastructure.
 
+Your account export includes a read-only file, `sharing.jsonl`, with your handle, contacts, blocks and references
+to copies you sent or received. It does not include other people's email addresses or the contents of copies.
+Cadenza does not import this file. Handles, people and copies belong to the original server.
+
 To delete your data, delete it in the app or on the server, or ask the server's operator. Deleting an artifact in
 Cadenza removes it from view at once; its stored content is purged after 7 days (archived artifacts can be set to
 be deleted after 30 or 90 days). Uninstalling the app removes everything it stored on the device.

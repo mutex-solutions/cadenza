@@ -104,3 +104,15 @@ func TestMCPPostKeepsReviewAndFileRefs(t *testing.T) {
 		t.Errorf("file_refs alone: attachments %+v", sent.Attachments)
 	}
 }
+
+// Ids that look automatic are asked again after an answer, so ask refuses
+// them from the person or agent, before it reaches the server.
+func TestAskRefusesARetryIDThatLooksAutomatic(t *testing.T) {
+	for _, id := range []string{"auto-demo", "cli-demo"} {
+		f := newFakeAPI(t)
+		r := f.run("", "ask", "Ship?", "--why", "w", "--if-yes", "y", "--if-no", "n", "--retry-id", id)
+		if r.code != spec.ExitError || !strings.Contains(r.errOut.String(), "--retry-id my-"+id) || len(f.calls) != 0 {
+			t.Errorf("%s: exit %d after %v: %s", id, r.code, f.calls, r.errOut.String())
+		}
+	}
+}

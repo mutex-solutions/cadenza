@@ -44,6 +44,11 @@ func (a *API) accountHandlers() map[string]handler {
 	return map[string]handler{
 		"me": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Accounts.Me(r.Context(), p.Owner)
+			if err != nil {
+				return err
+			}
+			signin, err := a.d.Signin.Me(r.Context(), p)
+			out.NeedsPasskey = signin.NeedsPasskey
 			me := specmap.MeToSpec(out)
 			if session := a.cookieValue(r, CookieName); session != "" && bearer(r) == "" {
 				me.CSRF = csrfToken(session)

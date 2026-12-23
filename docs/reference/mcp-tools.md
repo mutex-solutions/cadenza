@@ -13,7 +13,7 @@ Every tool returns JSON text. A failed call returns the error text with `isError
 
 ## post
 
-Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. Pass a template with data, or files.
+Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. Pass a template with data, or files. For long text pass template note with data {"body": "…"}: Markdown, up to 100,000 characters.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 

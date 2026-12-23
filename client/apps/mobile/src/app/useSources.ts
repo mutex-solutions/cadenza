@@ -13,6 +13,7 @@ import {
   type LibraryFilter,
   type Source,
 } from "@cadenza/app-state";
+import { createClient } from "@cadenza/app-transport";
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
 import { connect, type SourceConn } from "./connections";
@@ -42,9 +43,9 @@ export interface Sources {
 
 /**
  * useSources keeps the sources in secure storage and one connection per source. diskOf gives each source's kept
- * files; it must be the same function on every render.
+ * files; it must be the same function on every render. onRemoved hears of each source removed from this phone.
  */
-export function useSources(store: SourceStore, diskOf: (id: string) => Disk): Sources {
+export function useSources(store: SourceStore, diskOf: (id: string) => Disk, onRemoved?: (id: string) => void): Sources {
   const savedSources = useSavedSources(store);
   const { saved, setSaved, tokens, signedOut } = savedSources;
   const libraryRef = useRef<SourcesLibraryStore | null>(null);
@@ -84,6 +85,9 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk): So
       await diskOf(added.source.id)
         .clear()
         .catch(() => undefined);
+      const someoneElse = await store.signedInAs(added.source.id, await accountOf(added.source.url, token), !!existing);
+      // What the last person searched for goes too.
+      if (someoneElse) void library.setFilter(EMPTY_FILTER);
       tokens.current[added.source.id] = token;
       await store.setToken(added.source.id, token);
       await persist(added.list);
@@ -104,6 +108,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk): So
       delete tokens.current[id];
       await forget(conns[id], diskOf(id));
       await persist(removeSource(saved?.sources ?? [], id));
+      onRemoved?.(id);
     },
     async signOut(id) {
       await conns[id]?.client.call("logout").catch(() => undefined);
@@ -112,6 +117,15 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk): So
     },
     onChange: changes.onChange,
   };
+}
+
+/** The account a new sign-in is for, or "" when the server doesn't say. */
+async function accountOf(url: string, token: SourceToken): Promise<string> {
+  const client = createClient({ baseUrl: url, token: () => (token.kind === "app" ? token.access : token.token) });
+  return client.call("me").then(
+    (me) => me.owner_id,
+    () => "",
+  );
 }
 
 /** One connection per saved source, rebuilt when a source is added or removed, signs in or signs out. */

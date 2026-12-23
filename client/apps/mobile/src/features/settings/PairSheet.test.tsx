@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { PairSheet } from "./PairSheet";
 
@@ -32,6 +32,15 @@ describe("PairSheet", () => {
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("laptop is paired"));
     expect(local.call).toHaveBeenCalledWith("pair-approve", { body: { code: "AVY-ZDF", name: "" } });
     expect(home.call).not.toHaveBeenCalledWith("pair-approve", expect.anything());
+  });
+
+  it("keeps Approve out of the part that scrolls, so the keyboard can't push it out of sight", async () => {
+    const { home, shell } = twoSources();
+    await renderInApp(<PairSheet visible onClose={jest.fn()} />, { shell, client: home });
+    const scrolls = screen.getByTestId("pair-sheet-scroll");
+    expect(within(scrolls).getByTestId("pair-code")).toBeTruthy();
+    expect(within(scrolls).queryByTestId("pair-approve")).toBeNull();
+    expect(screen.getByTestId("pair-approve")).toBeTruthy();
   });
 
   it("shows the login command with the picked source's address", async () => {

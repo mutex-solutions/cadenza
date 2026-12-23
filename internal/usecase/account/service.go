@@ -56,7 +56,8 @@ type Service struct {
 	suspended map[kernel.OwnerID]bool
 	quotas    map[kernel.OwnerID]Quota // accounts with their own limits
 	// onDisable ends a disabled account's sign-ins and keys (OnDisable).
-	onDisable func(ctx context.Context, id kernel.OwnerID) error
+	onDisable        func(ctx context.Context, id kernel.OwnerID) error
+	canAcceptInvites func(context.Context) (bool, error)
 	// syncMu orders merges of synced settings (settings_sync.go).
 	syncMu sync.Mutex
 	// importing are the accounts with an import running (StartImport).

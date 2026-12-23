@@ -217,7 +217,7 @@ describe("ArtifactScreen", () => {
     const s = setup(aView());
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(await screen.findAllByTestId("access-card")).toHaveLength(1);
-    expect(screen.getByText(/session s1 · cadenza/)).toBeTruthy();
+    expect(screen.getByText("Claude Code · s1")).toBeTruthy();
   });
   it("marks an unread artifact read", async () => {
     // jest's AppState mock has no state; the app is in front here.
@@ -276,6 +276,28 @@ describe("ArtifactScreen", () => {
     const files = { keep: jest.fn<Files["keep"]>(async () => undefined) };
     await show(<ArtifactScreen id="t1" bar={bar} />, { ...setup(view, []), files });
     expect(files.keep).toHaveBeenCalledWith({ [sha]: { type: "image/png", size: 10, name: "shot.png" } });
+  });
+  it("keeps the template and repo when an answer takes its row out of a filtered library", async () => {
+    const row = { id: "t1", template: "before-after", repo: "acme/shop", session_id: "s_ab12cd" };
+    let state = { libs: [{ items: [row] }] };
+    let changed = () => {};
+    const shell = fakeShell();
+    Object.assign(shell.sources.library, {
+      getState: () => state,
+      subscribe: (f: () => void) => {
+        changed = f;
+        return () => undefined;
+      },
+    });
+    await show(<ArtifactScreen id="t1" bar={bar} />, { ...setup(aView(), []), shell });
+    const line = screen.getByTestId("artifact-meta").props.children as string;
+    expect(line).toMatch(/^Before after · 1 version/);
+    await act(async () => {
+      state = { libs: [{ items: [] }] };
+      changed();
+    });
+    expect(screen.getByTestId("artifact-meta").props.children).toBe(line);
+    expect(screen.getByLabelText(/^Where this is: .*shop ab12$/)).toBeTruthy();
   });
   it("puts it in Recently viewed with its source", async () => {
     const recent = new RecentStore({ shelf: { read: async () => null, write: async () => undefined } });

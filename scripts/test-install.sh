@@ -33,7 +33,7 @@ home="$t/home"
 mkdir -p "$home"
 # run installs release $VER (default 9.9.9); $DIR, when set, is CADENZA_INSTALL_DIR.
 run() {
-  env -i PATH="${XPATH:-}/usr/bin:/bin" HOME="$home" \
+  env -i PATH="${XPATH:-}/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
     CADENZA_VERSION="v${VER:-9.9.9}" CADENZA_RELEASE_URL="file://$t/release-${VER:-9.9.9}" \
     ${DIR:+CADENZA_INSTALL_DIR=$DIR} sh "$root/install.sh" </dev/null >"$t/out" 2>&1
 }
@@ -42,6 +42,9 @@ run() {
 VER=0.2.11 DIR="$t/bin" run || { cat "$t/out"; fail "first install"; }
 has "$t/out" "Installed to $t/bin/cadenza"
 has "$t/out" "Next: pair this CLI."
+has "$t/out" "cadenza login https://cadenza.mutex.solutions"
+has "$t/out" "https://mutex.solutions/docs/cadenza/start/quickstart/"
+[ "$(tail -1 "$t/out")" = "    export PATH=\"$t/bin:\$PATH\"" ] || fail "PATH fix must come last"
 has "$t/bin/cadenza" "cadenza 0.2.11"
 
 # 2. A rerun updates it in place, says from which version, and keeps the pairing.
@@ -59,6 +62,7 @@ mkdir -p "$t/other"
 cp "$t/release-0.2.11/pkg/cadenza" "$t/other/cadenza"
 XPATH="$t/other:" run || { cat "$t/out"; fail "update on the PATH"; }
 has "$t/out" "Updated cadenza v0.2.11 → v9.9.9"
+lacks "$t/out" "export PATH="
 has "$t/other/cadenza" '{"cadenza":"9.9.9"}'
 
 # 5. A cadenza Homebrew installed is left to Homebrew.

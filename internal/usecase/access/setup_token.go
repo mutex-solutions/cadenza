@@ -25,8 +25,12 @@ func (s *Service) CheckSetup(token string, loopback bool) error {
 	if loopback {
 		return nil
 	}
-	if hash := s.setupHash.Load(); hash != nil && token != "" && kernel.SecretEqual(*hash, kernel.HashSecret(token)) {
-		return nil
+	if hash := s.setupHash.Load(); hash != nil && token != "" {
+		if kernel.SecretEqual(*hash, kernel.HashSecret(token)) {
+			return nil
+		}
+		return kernel.Forbidden("that setup token is not the current one").
+			WithFix("copy the latest setup token from the server's log")
 	}
 	return kernel.Forbidden("setting up this server needs its setup token").
 		WithFix("copy the setup token from the server's log (it starts with %s), or open the app on the server's own computer", PrefixSetup)

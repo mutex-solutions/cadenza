@@ -13,12 +13,15 @@ type agentSession struct {
 
 // knownSessionVars are environment variables agents set for the commands
 // they run (verified: Claude Code documents CLAUDE_CODE_SESSION_ID; Codex
-// sets CODEX_THREAD_ID; Gemini sets GEMINI_SESSION_ID for hooks).
+// sets CODEX_THREAD_ID; Gemini sets GEMINI_SESSION_ID for hooks; OpenCode
+// and DeepSeek Harness set theirs for every shell command their agent runs).
 var knownSessionVars = []struct{ env, agent string }{
 	{"CLAUDE_CODE_SESSION_ID", "claude-code"},
 	{"CODEX_THREAD_ID", "codex"},
 	{"GEMINI_SESSION_ID", "gemini"},
 	{"HERMES_SESSION_ID", "hermes"},
+	{"OPENCODE_SESSION_ID", "opencode"},
+	{"DSH_SESSION_ID", "dsh"},
 }
 
 // resolveSession finds the agent session: an explicit
@@ -42,7 +45,7 @@ func (a *App) resolveSession(f *flags) (agentSession, error) {
 		}
 	}
 	return agentSession{}, kernel.Invalid("no agent session id found").
-		WithFix("pass --session <your session id>, or set CADENZA_SESSION; Claude Code, Codex and Gemini set one automatically")
+		WithFix("pass --session <your session id>, or set CADENZA_SESSION; Claude Code, Codex, Gemini, OpenCode and DeepSeek Harness set one automatically")
 }
 
 func detectAgent(getenv func(string) string) string {

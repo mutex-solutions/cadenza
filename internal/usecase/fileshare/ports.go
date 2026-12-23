@@ -20,7 +20,8 @@ type Blobs interface {
 }
 
 // Settings is the server's key-value settings, which hold the sender name,
-// the accepted senders and the origins of opened artifacts.
+// the accepted senders, the origins of opened artifacts and what was opened
+// from each original.
 type Settings interface {
 	GetSetting(ctx context.Context, key string) (string, error) // NotFound if unset
 	SetSetting(ctx context.Context, key, value string) error

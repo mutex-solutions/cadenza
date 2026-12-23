@@ -23,14 +23,16 @@ const (
 // Agents `cadenza setup` installs the guide for, and the internal name of
 // the plain copy every setup writes.
 const (
-	agentClaude = "claude-code"
-	agentCodex  = "codex"
-	agentGemini = "gemini"
-	agentPlain  = "plain"
+	agentClaude   = "claude-code"
+	agentCodex    = "codex"
+	agentGemini   = "gemini"
+	agentOpencode = "opencode"
+	agentDSH      = "dsh"
+	agentPlain    = "plain"
 )
 
 // setupAgents are the agents --agent all means, in output order.
-var setupAgents = []string{agentClaude, agentCodex, agentGemini}
+var setupAgents = []string{agentClaude, agentCodex, agentGemini, agentOpencode, agentDSH}
 
 const skillDir = "cadenza"
 
@@ -42,9 +44,10 @@ type placement struct {
 }
 
 // placements are the files setup manages for agent, globally (dir empty) or
-// in the project at dir, as each agent's documentation names them. Codex and
-// Gemini CLI both read skills from .agents/skills (Gemini's alias for
-// .gemini/skills, which it prefers when both exist), so they share one copy.
+// in the project at dir, as each agent's documentation names them. Codex,
+// Gemini CLI, OpenCode and DeepSeek Harness all read skills from
+// .agents/skills (Gemini's alias for .gemini/skills, which it prefers when
+// both exist), so they share one copy.
 func (a *App) placements(agent, dir string) []placement {
 	base, project := a.Home, dir != ""
 	if project {
@@ -74,6 +77,8 @@ func (a *App) placements(agent, dir string) []placement {
 			{Agent: agent, Form: formSkill, Path: agentsSkill},
 			{Agent: agent, Form: formRetired, Path: in(".gemini", "GEMINI.md")},
 		}
+	case agentOpencode, agentDSH:
+		return []placement{{Agent: agent, Form: formSkill, Path: agentsSkill}}
 	case agentPlain:
 		return []placement{{Agent: agent, Form: formFile, Path: a.guidePath()}}
 	}

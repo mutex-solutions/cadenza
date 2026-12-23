@@ -1,6 +1,8 @@
 package searchtext
 
 import (
+	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -9,28 +11,30 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
+// The cases in testdata/words.json are checked here and by the apps' own copy
+// of these rules, so the two cannot drift apart.
+func cases(t *testing.T) (index, name map[string]string) {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/words.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct{ Index, Name map[string]string }
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Index) == 0 || len(c.Name) == 0 {
+		t.Fatal("testdata/words.json has no cases")
+	}
+	return c.Index, c.Name
+}
+
 func TestIndex(t *testing.T) {
-	for in, want := range map[string]string{
-		"":                        "",
-		" -_/ ":                   "",
-		"Fix checkout, fix":       "fix checkout",
-		"build-1 root_cause":      "build 1 root cause",
-		"Kế hoạch":                "kế ke hoạch hoach",
-		"Đà Nẵng":                 "đà da nẵng nang",
-		"Café cafe CAFÉ":          "café cafe",
-		"Łódź smørrebrød ışık":    "łódź lodz smørrebrød smorrebrod ışık isik",
-		"Αθήνα":                   "αθήνα αθηνα",
-		"İstanbul":                "istanbul",
-		"ẹ́kọ́":                   "ẹ́kọ́ eko",
-		"日本語 テスト、ガ":               "日本語 テスト ガ",
-		"がぎ":                      "がぎ",
-		"한국어":                     "한국어",
-		"Йогурт":                  "йогурт",
-		"ที่ดี":                   "ท ด",
-		"a\x00b\xffc":             "a b c",
-		strings.Repeat("é", 70):   strings.Repeat("é", 64) + " " + strings.Repeat("e", 64),
-		strings.Repeat("字", 3000): strings.Repeat("字", 64),
-	} {
+	index, _ := cases(t)
+	index["a\xffb"] = "a b"
+	index[strings.Repeat("é", 70)] = strings.Repeat("é", 64) + " " + strings.Repeat("e", 64)
+	index[strings.Repeat("字", 3000)] = strings.Repeat("字", 64)
+	for in, want := range index {
 		for _, form := range []norm.Form{norm.NFC, norm.NFD} {
 			if got := Index(form.String(in)); got != norm.NFC.String(want) {
 				t.Errorf("Index(%+q) = %q, want %q", form.String(in), got, want)
@@ -40,14 +44,12 @@ func TestIndex(t *testing.T) {
 }
 
 func TestName(t *testing.T) {
-	for in, want := range map[string]string{
-		"VM-01":                        "vm-01",
-		"VM-MÜNCHEN":                   "vm-münchen\nvm-munchen",
-		norm.NFD.String("Máy Đà Nẵng"): "máy đà nẵng\nmay da nang",
-		"が":                            "が",
-	} {
-		if got := Name(in); got != want {
-			t.Errorf("Name(%q) = %q, want %q", in, got, want)
+	_, name := cases(t)
+	for in, want := range name {
+		for _, form := range []norm.Form{norm.NFC, norm.NFD} {
+			if got := Name(form.String(in)); got != norm.NFC.String(want) {
+				t.Errorf("Name(%+q) = %q, want %q", form.String(in), got, want)
+			}
 		}
 	}
 }

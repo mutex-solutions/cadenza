@@ -1,11 +1,15 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { aSession, anAccessRequest, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { AccessCard } from "./AccessCard";
 
-function setup(opts: { fail?: boolean; withSession?: boolean; machine?: string } = {}) {
+function setup(opts: { fail?: boolean; failUndo?: boolean; withSession?: boolean; machine?: string } = {}) {
   const client = fakeClient({
+    "access-request-undo": () => {
+      if (opts.failUndo) throw new Error("The request expired");
+      return undefined;
+    },
     "access-request-decide": () => {
       if (opts.fail) throw new Error("Offline");
       return {};
@@ -15,7 +19,7 @@ function setup(opts: { fail?: boolean; withSession?: boolean; machine?: string }
   const onDone = jest.fn();
   const ui = (
     <AccessCard
-      req={anAccessRequest()}
+      req={anAccessRequest({ session_id: aSession().id })}
       session={opts.withSession === false ? undefined : aSession(opts.machine ? { machine: opts.machine } : {})}
       onDone={onDone}
     />
@@ -28,27 +32,43 @@ describe("AccessCard", () => {
     const s = setup();
     await renderInApp(s.ui, s);
     expect(screen.getByText(/on laptop wants to read this/)).toBeTruthy();
-    expect(screen.getByText("Claude Code")).toBeTruthy();
-    expect(screen.getByText("session s1ab · cadenza")).toBeTruthy();
+    expect(screen.getByText("Claude Code · s1ab")).toBeTruthy();
+    expect(screen.getByText("cadenza")).toBeTruthy();
     expect(screen.getByText("“I need the spec to write tests”")).toBeTruthy();
     expect(screen.getByText(/not checked/)).toBeTruthy();
   });
   it("falls back to the machine id when the session is unknown", async () => {
     const s = setup({ withSession: false });
     await renderInApp(s.ui, s);
-    expect(screen.getByText("An agent")).toBeTruthy();
+    expect(screen.getByText("Session s1ab")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Allow on m1" })).toBeTruthy();
   });
   it.each([
-    ["Allow on laptop", "allow", "Allowed on the CLI"],
-    ["Don't allow", "deny", "Not allowed"],
-    ["Only this session", "allow-session", "Allowed for this session"],
-  ])("%s sends decision %s and confirms", async (label, decision, toast) => {
+    ["Allow on laptop", "allow", "Allowed on the CLI", expect.any(Function)],
+    ["Don't allow", "deny", "Not allowed", undefined],
+    ["Only this session", "allow-session", "Allowed for this session", expect.any(Function)],
+  ])("%s sends decision %s and confirms", async (label, decision, toast, undo) => {
     const s = setup();
     await renderInApp(s.ui, s);
     await fireEvent.press(screen.getByRole("button", { name: label }));
     expect(s.client.call).toHaveBeenCalledWith("access-request-decide", { params: { id: "ar1" }, body: { decision } });
-    expect(s.shell.toast).toHaveBeenCalledWith(toast);
+    expect(s.shell.toast).toHaveBeenCalledWith(toast, undo);
+    expect(s.onDone).toHaveBeenCalledTimes(1);
+  });
+  it("Undo after allowing takes the answer back, and the request loads again", async () => {
+    const s = setup();
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: "Allow on laptop" }));
+    s.shell.toast.mock.lastCall?.[1]?.();
+    await waitFor(() => expect(s.onDone).toHaveBeenCalledTimes(2));
+    expect(s.client.call).toHaveBeenLastCalledWith("access-request-undo", { params: { id: "ar1" } });
+  });
+  it("says why Undo failed", async () => {
+    const s = setup({ failUndo: true });
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: "Allow on laptop" }));
+    s.shell.toast.mock.lastCall?.[1]?.();
+    await waitFor(() => expect(s.shell.toast).toHaveBeenLastCalledWith("The request expired."));
     expect(s.onDone).toHaveBeenCalledTimes(1);
   });
   it("Don't allow and mute offers muting the session or the machine", async () => {
@@ -61,7 +81,7 @@ describe("AccessCard", () => {
       params: { id: "ar1" },
       body: { decision: "deny-mute-machine" },
     });
-    expect(s.shell.toast).toHaveBeenCalledWith("Not allowed, machine muted");
+    expect(s.shell.toast).toHaveBeenCalledWith("Not allowed, machine muted", undefined);
   });
   it("mutes only this session", async () => {
     const s = setup();

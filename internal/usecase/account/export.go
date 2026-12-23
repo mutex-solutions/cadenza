@@ -15,6 +15,7 @@ import (
 // The export format: a ZIP with
 //
 //	manifest.json          what this is: format, version, account, counts
+//	sharing.jsonl          people and copy references, not imported
 //	index.html             a readable list for people without Cadenza
 //	tables/<table>.jsonl   the account's rows, one JSON object per line
 //	files/<sha256>         each file's bytes
@@ -25,6 +26,8 @@ const (
 	FormatName    = "cadenza-export"
 	FormatVersion = 1
 	manifestName  = "manifest.json"
+	sharingName   = "sharing.jsonl"
+	sharingNote   = sharingName + " lists your handle, contacts, blocks and copy references. It is not imported because these belong to the original server."
 	tablesDir     = "tables/"
 	filesDir      = "files/"
 )
@@ -59,8 +62,11 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, w io.Writer)
 	zw := zip.NewWriter(w)
 	ex := &exporter{zw: zw, man: Manifest{Format: FormatName, Version: FormatVersion, ExportedAt: kernel.Millis(s.d.Clock.Now()),
 		Account: ManifestAccount{Email: a.Email, Name: a.Name}, Tables: map[string]int{},
-		Notes: []string{"Clients (CLIs, phones and browsers) are not exported: connect them again after moving."}}}
+		Notes: []string{"Clients (CLIs, phones and browsers) are not exported: connect them again after moving.", sharingNote}}}
 	if err := s.d.Archive.ExportRows(ctx, owner, ex.row); err != nil {
+		return err
+	}
+	if err := ex.sharing(ctx, s.d.Archive, owner); err != nil {
 		return err
 	}
 	if err := ex.files(ctx, s.d.Blobs); err != nil {
@@ -108,6 +114,22 @@ func (e *exporter) row(table string, r Row) error {
 		}
 	}
 	return nil
+}
+
+func (e *exporter) sharing(ctx context.Context, archive Archive, owner kernel.OwnerID) error {
+	header := &zip.FileHeader{Name: sharingName, Method: zip.Deflate}
+	header.SetMode(0444)
+	w, err := e.zw.CreateHeader(header)
+	if err != nil {
+		return kernel.Internal(err, "write sharing records")
+	}
+	enc := json.NewEncoder(w)
+	return archive.ExportSharing(ctx, owner, func(r Row) error {
+		if err := enc.Encode(r); err != nil {
+			return kernel.Internal(err, "write sharing records")
+		}
+		return nil
+	})
 }
 
 // files adds each file's bytes; a file missing from storage is listed.
@@ -164,7 +186,8 @@ func (e *exporter) finish() error {
 func indexPage(titles []string) string {
 	var b strings.Builder
 	b.WriteString("<!doctype html><meta charset=\"utf-8\"><title>Cadenza export</title>\n<h1>Cadenza export</h1>\n")
-	b.WriteString("<p>Open this file in Cadenza (Settings → Account → Export and import → Import an export) to bring everything back. The artifacts:</p>\n<ul>\n")
+	b.WriteString("<p>" + sharingNote + "</p>\n")
+	b.WriteString("<p>Open the ZIP in Cadenza (Settings → Account → Export and import → Import an export) to restore these artifacts:</p>\n<ul>\n")
 	for _, t := range titles {
 		b.WriteString("<li>" + html.EscapeString(t) + "</li>\n")
 	}

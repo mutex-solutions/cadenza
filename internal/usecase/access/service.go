@@ -225,8 +225,8 @@ func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.
 // errSessionRevoked is a key, or a request for one, of an agent session the
 // person revoked.
 func errSessionRevoked() error {
-	return kernel.Unauthorized("this agent session was revoked, so it is not paired any more").
-		WithFix("stop and tell the person: they revoked it in Clients, and it works again only after `cadenza login <server-url>` pairs this computer again")
+	return kernel.Unauthorized("this agent session was revoked").
+		WithFix("stop and tell the person: they revoked it in Clients, and it stays revoked. To carry on, they start a new agent session")
 }
 
 // errMachineIdle is a machine key unused for accessdomain.MachineIdleTTL.

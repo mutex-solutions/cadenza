@@ -1,7 +1,7 @@
 {
   "name": "note",
   "use_for": "Text on its own: a digest, notes, a write-up in Markdown.",
-  "guide": "Use this when the work is text and nothing else: a daily digest, meeting notes, a summary you wrote. `cadenza post notes.md` fills it for you when you pass only text files.\n\n- **body**: the text, in Markdown.",
+  "guide": "Use this when the work is text and nothing else: a daily digest, meeting notes, a summary you wrote. `cadenza post notes.md` fills it for you when you pass only text files. It holds 100,000 characters.\n\n- **body**: the text, in Markdown.",
   "slots": [
     {
       "name": "body",
@@ -9,7 +9,7 @@
       "required": true,
       "label": "Text",
       "hint": "The text, in Markdown",
-      "max": 20000
+      "max": 100000
     }
   ],
   "example": {

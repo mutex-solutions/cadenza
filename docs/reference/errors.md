@@ -47,7 +47,7 @@ The CLI prints the same on stderr as `{"error": …, "kind": …, "fix": …}`. 
 |---|---|---|
 | `cadenza wait` | 0 | answered (the answer is printed) |
 | `cadenza wait` | 2 | still open at your timeout (wait again or carry on) |
-| `cadenza wait` | 3 | dismissed or denied |
+| `cadenza wait` | 3 | dismissed, denied or not found |
 | `cadenza wait` | 4 | replaced by a newer question or round |
 | `cadenza open` | 0 | readable (printed) |
 | `cadenza open` | 2 | waiting for your human's OK |

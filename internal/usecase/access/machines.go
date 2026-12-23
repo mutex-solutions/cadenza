@@ -48,8 +48,9 @@ func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, n
 }
 
 // RemoveMachine stops the machine's keys at once, and ends what it and its
-// sessions were given: their grants go, their open access requests close and
-// artifact rules naming it clear. What it showed stays.
+// sessions were given: their grants go, their open questions, access requests
+// and publish requests close unanswered and artifact rules naming it clear.
+// What it showed stays.
 func (s *Service) RemoveMachine(ctx context.Context, owner kernel.OwnerID, id string) error {
 	return s.changeMachine(ctx, owner, id, func(r Repo, now time.Time) ([]EndedAccess, error) {
 		// Under the machine's request lock, taken first: an owner allowing
@@ -61,7 +62,7 @@ func (s *Service) RemoveMachine(ctx context.Context, owner kernel.OwnerID, id st
 		if err := r.RemoveMachine(ctx, owner, id, now); err != nil {
 			return nil, err
 		}
-		return r.EndMachineAccess(ctx, owner, id)
+		return r.EndMachineAccess(ctx, owner, id, now)
 	})
 }
 

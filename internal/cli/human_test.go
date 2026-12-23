@@ -37,6 +37,22 @@ func TestJSONFlagAnywhere(t *testing.T) {
 	}
 }
 
+// After -- everything is text, --json too.
+func TestJSONFlagStopsAtTheText(t *testing.T) {
+	for _, c := range []struct {
+		in, want string
+		found    bool
+	}{
+		{"ask -- Use --json for output?", "ask -- Use --json for output?", false},
+		{"ask --json -- Use --json", "ask -- Use --json", true},
+	} {
+		args, found := takeJSONFlag(strings.Fields(c.in))
+		if strings.Join(args, " ") != c.want || found != c.found {
+			t.Errorf("%q: %v %v", c.in, args, found)
+		}
+	}
+}
+
 func TestHumanErrors(t *testing.T) {
 	var out, errOut bytes.Buffer
 	a := &App{Stdout: &out, Stderr: &errOut, Getenv: func(string) string { return "" }}

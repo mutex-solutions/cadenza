@@ -20,6 +20,11 @@ func FileSenderToSpec(v fileshare.FileSender) spec.FileSender {
 	return spec.FileSender(v)
 }
 
+// HaveFileToSpec converts the use case's HaveFile to the contract's.
+func HaveFileToSpec(v fileshare.HaveFile) spec.HaveFile {
+	return spec.HaveFile(v)
+}
+
 // OpenFileInputFromSpec converts the contract's OpenFileInput to the use case's.
 func OpenFileInputFromSpec(v spec.OpenFileInput) fileshare.OpenFileInput {
 	return fileshare.OpenFileInput(v)
@@ -34,5 +39,6 @@ func OpenFileOutputToSpec(v fileshare.OpenFileOutput) spec.OpenFileOutput {
 		Files:      v.Files,
 		Sender:     FileSenderToSpec(v.Sender),
 		ArtifactID: v.ArtifactID,
+		Have:       mapPtr(v.Have, HaveFileToSpec),
 	}
 }

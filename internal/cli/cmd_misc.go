@@ -199,18 +199,36 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 	if note := versionNote(a.Version, v); note != "" {
 		out["update"] = note
 	}
-	if sess, err := a.resolveSession(f); err == nil {
+	sessionKey := ""
+	sess, err := a.resolveSession(f)
+	if err == nil {
 		out["agent"], out["agent_session"] = sess.Agent, sess.ID
-		// A session that already has a key asks the server one thing, so a
-		// computer that was removed hears it here and not on its next post.
-		if key := a.loadSessionKey(cfg.Server, sess.Agent, sess.ID); key != "" {
-			c := &client{a: a, server: cfg.Server, machineKey: mk, sess: sess, sessionKey: key}
-			if err := c.call(ctx, "templates", nil, nil, nil, nil); err != nil {
-				return err
-			}
-		}
+		sessionKey = a.loadSessionKey(cfg.Server, sess.Agent, sess.ID)
 	} else {
 		out["agent_session"] = "none: agents have one, you need none"
 	}
+	// Ask the server one thing, so a computer that was removed hears it here
+	// and not on its next post.
+	if sessionKey != "" {
+		c := &client{a: a, server: cfg.Server, machineKey: mk, sess: sess, sessionKey: sessionKey}
+		err = c.call(ctx, "templates", nil, nil, nil, nil)
+	} else {
+		err = a.checkPaired(ctx, cfg.Server, mk)
+	}
+	if err != nil {
+		return err
+	}
 	return a.print(out)
+}
+
+// checkPaired fails when the server no longer takes this computer's key. The
+// key can only ask for a session key, so it asks for one without naming a
+// session: the server checks the key first, then refuses the request as
+// invalid and creates nothing.
+func (a *App) checkPaired(ctx context.Context, server, machineKey string) error {
+	err := a.do(ctx, server, "session-key", nil, nil, machineKey, spec.SessionKeyInput{}, nil)
+	if kernel.Is(err, kernel.KindUnauthorized) {
+		return err
+	}
+	return nil
 }

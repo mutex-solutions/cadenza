@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addSource } from "@cadenza/app-state";
 import type { SecureStoreLike } from "./session";
 import { createSourceStore } from "./sourceStore";
-import { STORE_KEYS } from "./storeKeys";
+import { STORE_KEYS, shareDestKey, syncNewCopiesKey } from "./storeKeys";
 
 const { sources: SOURCES_KEY, legacyServer: SERVER_KEY, legacyToken: TOKEN_KEY, legacyDevice: DEVICE_KEY } = STORE_KEYS;
 
@@ -90,5 +90,46 @@ describe("source store", () => {
       mem.data.set(`cadenza.token.${a.source.id.replace(/[^A-Za-z0-9._-]/g, "_")}`, bad);
       expect((await store.load()).tokens).toEqual({});
     }
+  });
+});
+
+describe("who signs in to a source", () => {
+  function setup() {
+    const mem = memStore({ [shareDestKey("home")]: "links.example", [syncNewCopiesKey("home")]: "1" });
+    const store = createSourceStore(mem);
+    const left: string[] = [];
+    store.onLeft((id) => left.push(id));
+    return { mem, store, left };
+  }
+
+  it("keeps how the same person shares, and forgets it for someone else", async () => {
+    const { mem, store, left } = setup();
+    expect(await store.signedInAs("home", "ana", false)).toBe(false);
+    expect(await store.signedInAs("home", "ana", true)).toBe(false);
+    expect(mem.data.get(shareDestKey("home"))).toBe("links.example");
+    expect(left).toEqual([]);
+    expect(await store.signedInAs("home", "ben", true)).toBe(true);
+    expect(mem.data.has(shareDestKey("home"))).toBe(false);
+    expect(mem.data.has(syncNewCopiesKey("home"))).toBe(false);
+    expect(left).toEqual(["home"]);
+    expect(await store.signedInAs("home", "ben", true)).toBe(false);
+  });
+
+  it("takes a listed source whose last person isn't known, and a sign-in that can't be named, for someone else", async () => {
+    const { store, left } = setup();
+    expect(await store.signedInAs("home", "ana", true)).toBe(true);
+    expect(await store.signedInAs("home", "", true)).toBe(true);
+    expect(left).toEqual(["home", "home"]);
+  });
+
+  it("says when a person signed out, until told to stop", async () => {
+    const { store, left } = setup();
+    const heard: string[] = [];
+    const stop = store.onLeft((id) => heard.push(id));
+    await store.signOut("home");
+    stop();
+    await store.signOut("work");
+    expect(heard).toEqual(["home"]);
+    expect(left).toEqual(["home", "work"]);
   });
 });

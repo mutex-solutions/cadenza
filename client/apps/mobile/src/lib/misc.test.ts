@@ -215,8 +215,8 @@ describe("reading and devices", () => {
       now,
     );
     expect(rows).toEqual([
-      { id: "d_1", name: "Pixel 6a", detail: "Phone app · added 2 d · last delivered 5 min", thisPhone: true },
-      { id: "d_2", name: "webpush", detail: "Browser · added now · nothing delivered yet", thisPhone: false },
+      { id: "d_1", name: "Pixel 6a", detail: "Phone app · added 2 d ago · last delivered 5 min ago", thisPhone: true },
+      { id: "d_2", name: "webpush", detail: "Browser · added just now · nothing delivered yet", thisPhone: false },
     ]);
   });
 });

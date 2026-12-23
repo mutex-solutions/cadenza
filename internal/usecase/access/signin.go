@@ -154,7 +154,7 @@ func (s *Signin) Methods(ctx context.Context, c Client) (SigninMethods, error) {
 		m.Passkey = has
 	}
 	if !m.SSOOnly {
-		usable, err := s.passwordUsable(ctx, m.Password)
+		usable, err := s.passwordUsable(ctx, m.Password && st.Passkey && s.d.Passkeys != nil)
 		if err != nil {
 			return m, err
 		}
@@ -192,8 +192,8 @@ func (s *Signin) ownerHasEmail(ctx context.Context) (bool, error) {
 // passwordUsable reports whether a password can sign anyone in, so the page
 // never shows a form that is always refused (passwordAfterCheck): the owner
 // needs a password, and then either the v0.1 path (no passkey yet) or, with
-// passwords on, a passkey for the second step.
-func (s *Signin) passwordUsable(ctx context.Context, on bool) (bool, error) {
+// passwords and passkeys both on (withPasskey), a passkey for the second step.
+func (s *Signin) passwordUsable(ctx context.Context, withPasskey bool) (bool, error) {
 	o, err := s.d.Store.GetOwner(ctx)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return false, nil
@@ -208,7 +208,7 @@ func (s *Signin) passwordUsable(ctx context.Context, on bool) (bool, error) {
 	if without {
 		return !o.EmailSetup, nil
 	}
-	return on, nil
+	return withPasskey, nil
 }
 
 // passwordOnly reports whether the owner signs in with a v0.1 password and

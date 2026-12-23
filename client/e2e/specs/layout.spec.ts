@@ -52,3 +52,43 @@ test("the sidebar's machine heading is one line, without the ## glyph", async ({
   expect(box!.height).toBeLessThan(28);
   expect(await heading.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
 });
+
+test("a draft row says it is a draft under its title, on one line", async ({ cadenza, page }) => {
+  const { client } = cadenza.owner;
+  const { id } = await client.call("draft-save", { body: { title: "Draft for layout", body: "x" } });
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/");
+    const row = page.locator(".lib-main .lrow", { hasText: "Draft for layout" }).first();
+    await expect(row.locator(".what")).toBeVisible();
+    const [title, what] = await Promise.all([row.locator(".ttl").boundingBox(), row.locator(".what").boundingBox()]);
+    expect(what!.x).toBe(title!.x);
+    expect(what!.height).toBeLessThan(28);
+  } finally {
+    await client.call("draft-discard", { params: { id } });
+  }
+});
+
+test("an access request from a project with a long address fits at 390", async ({ cadenza, page }) => {
+  const { requests } = await cadenza.owner.client.call("access-requests");
+  const asked = requests[0]!;
+  await page.route("**/api/v1/sessions", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { sessions: object[] };
+    const repo = `https://git.example.com/${"averylongteamname".repeat(4)}/shop.git`;
+    await route.fulfill({ response, json: { sessions: body.sessions.map((s) => ({ ...s, repo })) } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/a/${asked.artifact_id}`);
+  await expect(page.getByText(/averylongteamname/).first()).toBeVisible();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+});
+
+test("a pasted link in the search wraps wherever the library repeats it", async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await app.gotoLibrary();
+  await app.search.fill(`https://cadenza.example.com/a/${"t".repeat(60)}`);
+  await expect(app.button("Open this link")).toBeVisible();
+  await expect(page.getByText(/^Nothing matches/)).toBeVisible();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+});

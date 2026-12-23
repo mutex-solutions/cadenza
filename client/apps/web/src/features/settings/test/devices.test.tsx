@@ -44,13 +44,17 @@ describe("Settings → Phones and browsers", () => {
     expect(f.of("GET", "/api/v1/trusted-devices")).toHaveLength(0);
   });
 
-  it("lists approved devices and removes one", async () => {
+  it("lists approved devices and removes one after asking", async () => {
     let removed = false;
     const { services } = makeServices(localRoutes({ "DELETE /api/v1/trusted-devices/td_1": () => ((removed = true), {}) }));
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     const devices = await screen.findByRole("region", { name: "Clients" });
     expect(await within(devices).findByText("Galaxy Z Fold 8")).toBeTruthy();
     fireEvent.click(within(devices).getByRole("button", { name: "Remove Galaxy Z Fold 8" }));
+    const ask = await screen.findByRole("dialog", { name: "Remove Galaxy Z Fold 8?" });
+    expect(ask.textContent).toContain("It is signed out and must be approved again.");
+    expect(removed).toBe(false);
+    fireEvent.click(within(ask).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(removed).toBe(true));
     expect(await screen.findByText("Removed Galaxy Z Fold 8. It's signed out")).toBeTruthy();
   });

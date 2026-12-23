@@ -4,6 +4,7 @@ package app
 
 import (
 	"bytes"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -14,6 +15,50 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
+
+func TestTunnelAddresses(t *testing.T) {
+	var addrs []net.Addr
+	for _, ip := range []string{"10.10.10.1", "100.63.255.255", "100.128.0.1", "fd00::1", "fd7a:115c:a1e0::1", "100.64.0.7"} {
+		addr := netip.MustParseAddr(ip)
+		addrs = append(addrs, &net.IPNet{IP: net.ParseIP(ip), Mask: net.CIDRMask(addr.BitLen(), addr.BitLen())})
+	}
+	want := []netip.Addr{netip.MustParseAddr("100.64.0.7"), netip.MustParseAddr("fd7a:115c:a1e0::1")}
+	got := ifaceIPs("utun4", addrs)
+	if virtualIface("utun4") || !slices.Equal(got, want) || !virtualIface("vmnet1") {
+		t.Fatalf("tunnel addresses = %v, want %v and no VM addresses", got, want)
+	}
+	c := Config{Addr: ":20123", Discovery: true}
+	listed, d := c.addressesFor(got, "20123", "studio", "")
+	if d.On || listed[0].Kind != "vpn" || listed[1] != (spec.ServerAddress{Kind: "vpn", URL: "http://[fd7a:115c:a1e0::1]:20123"}) {
+		t.Fatalf("VPN-only addresses = %v, discovery = %+v", listed, d)
+	}
+}
+
+func TestPairingOnLANAndVPN(t *testing.T) {
+	c := Config{Mode: spec.ModeLocal, Addr: "100.64.0.7:20123", PublicURL: "http://192.168.1.2:20123"}
+	var b bytes.Buffer
+	PrintAddresses(&b, c, "", true)
+	wifi := strings.Index(b.String(), "On this network (Wi-Fi or Ethernet):")
+	if wifi < 0 || strings.Index(b.String(), "On your VPN") <= wifi {
+		t.Fatal("expected separate Wi-Fi and VPN pairing instructions, Wi-Fi first")
+	}
+	for _, address := range []string{c.PublicURL, "http://100.64.0.7:20123"} {
+		var code bytes.Buffer
+		printQR(&code, AddSourceLink(address))
+		if strings.Count(b.String(), "cadenza login "+address+"\n") != 1 || !bytes.Contains(b.Bytes(), code.Bytes()) {
+			t.Errorf("missing login line or QR for %s", address)
+		}
+	}
+}
+
+func TestServeBanner(t *testing.T) {
+	c := Config{Mode: spec.ModeLocal, Addr: "127.0.0.1:20123", PublicURL: "https://studio.tail.ts.net", Discovery: true}
+	var b bytes.Buffer
+	PrintAddresses(&b, c, "", true)
+	if !strings.Contains(b.String(), "on your VPN") || strings.Contains(b.String(), "Only this computer") || strings.Count(b.String(), "cadenza login "+c.PublicURL) != 1 {
+		t.Fatal("expected a VPN address and pairing instructions, not a loopback-only warning")
+	}
+}
 
 func TestLANAddresses(t *testing.T) {
 	c := Config{Addr: ":20123", Discovery: true, PublicURL: "https://home.lan/"}

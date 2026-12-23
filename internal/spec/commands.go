@@ -126,7 +126,7 @@ var Commands = []Command{
 		Exits: []ExitCode{
 			{ExitAnswered, "answered (the answer is printed)"},
 			{ExitStillOpen, "still open at your timeout (wait again or carry on)"},
-			{ExitDismissed, "dismissed or denied"},
+			{ExitDismissed, "dismissed, denied or not found"},
 			{ExitReplaced, "replaced by a newer question or round"},
 		}},
 	{Name: "inbox", Agent: true, Usage: "inbox [--no-ack]", Example: "inbox",
@@ -166,7 +166,7 @@ var Commands = []Command{
 		Flags:   flags(valued("name", "console-key"), switches("no-browser", "no-wait"))},
 	{Name: "logout", Usage: "logout", Help: "Forget every server pairing of this computer and all session keys."},
 	{Name: "setup", Usage: "setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]",
-		Help: "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex or gemini (default all). " +
+		Help: "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex, gemini, opencode or dsh (default all). " +
 			"--plan-check also installs Claude Code's plan-check hook.",
 		Flags: flags(valued("agent"), switches("project", "plan-check", "print", "check", "remove")),
 		Exits: []ExitCode{{ExitError, "with --check: a copy is stale or missing; the output names the fix"}}},

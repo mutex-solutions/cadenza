@@ -110,7 +110,7 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 	d, err := s.repo.GetDeviceByToken(ctx, owner, in.Provider, in.Token)
 	switch {
 	case err == nil:
-		d.Name, d.DisabledAt, d.LastOKAt, d.SignIn = name, nil, now, signIn
+		d.Name, d.DisabledAt, d.SignIn = name, nil, signIn
 		return DeviceOutput{DeviceID: d.ID}, s.repo.UpdateDevice(ctx, d)
 	case !kernel.Is(err, kernel.KindNotFound):
 		return DeviceOutput{}, err
@@ -121,9 +121,10 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 	}
 	// The same sign-in registering again is the same phone or browser with a
 	// new token (a relay handle is new each time): it replaces the old one,
-	// so one test doesn't arrive twice. It keeps what the phone said of its
-	// other sources, so the badge stays the total until the phone says again.
-	active, others, err := s.replaceSameSignIn(ctx, active, signIn, in.Provider, now)
+	// so one test doesn't arrive twice. It keeps when something last arrived,
+	// and what the phone said of its other sources, so the badge stays the
+	// total until the phone says again.
+	active, old, err := s.replaceSameSignIn(ctx, active, signIn, in.Provider, now)
 	if err != nil {
 		return DeviceOutput{}, err
 	}
@@ -131,21 +132,27 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 		return DeviceOutput{}, kernel.Conflict("this account already gets notifications on %d devices", MaxDevices).
 			WithFix("remove a device in Settings → Notifications first")
 	}
-	d = &notifydomain.Device{ID: kernel.NewID("d"), Owner: owner, Provider: in.Provider, Token: in.Token, Name: name, CreatedAt: now, LastOKAt: now,
+	d = &notifydomain.Device{ID: kernel.NewID("d"), Owner: owner, Provider: in.Provider, Token: in.Token, Name: name, CreatedAt: now, LastOKAt: old.lastOK,
 		SignIn: signIn}
-	if err := s.repo.CreateDevice(ctx, d); err != nil || others == 0 {
+	if err := s.repo.CreateDevice(ctx, d); err != nil || old.others == 0 {
 		return DeviceOutput{DeviceID: d.ID}, err
 	}
-	return DeviceOutput{DeviceID: d.ID}, s.repo.SetDeviceBadgeOthers(ctx, owner, d.ID, others)
+	return DeviceOutput{DeviceID: d.ID}, s.repo.SetDeviceBadgeOthers(ctx, owner, d.ID, old.others)
+}
+
+// replaced is what a new device keeps from the ones it replaces.
+type replaced struct {
+	others int
+	lastOK time.Time // the zero of the stored time when nothing arrived yet
 }
 
 // replaceSameSignIn turns off the active devices of one sign-in and
-// provider, and returns the ones still active and the BadgeOthers replaced.
-func (s *Service) replaceSameSignIn(ctx context.Context, active []notifydomain.Device, signIn, provider string, now time.Time) ([]notifydomain.Device, int, error) {
+// provider, and returns the ones still active and what the new one keeps.
+func (s *Service) replaceSameSignIn(ctx context.Context, active []notifydomain.Device, signIn, provider string, now time.Time) ([]notifydomain.Device, replaced, error) {
+	old := replaced{lastOK: kernel.FromMillis(0)}
 	if signIn == "" {
-		return active, 0, nil
+		return active, old, nil
 	}
-	others := 0
 	kept := active[:0:0]
 	for _, d := range active {
 		if d.SignIn != signIn || d.Provider != provider {
@@ -154,12 +161,15 @@ func (s *Service) replaceSameSignIn(ctx context.Context, active []notifydomain.D
 		}
 		off := now
 		d.DisabledAt = &off
-		others = max(others, d.BadgeOthers)
+		old.others = max(old.others, d.BadgeOthers)
+		if d.LastOKAt.After(old.lastOK) {
+			old.lastOK = d.LastOKAt
+		}
 		if err := s.repo.UpdateDevice(ctx, &d); err != nil {
-			return nil, 0, err
+			return nil, replaced{}, err
 		}
 	}
-	return kept, others, nil
+	return kept, old, nil
 }
 
 // Devices lists active devices, without their tokens.

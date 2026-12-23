@@ -5,6 +5,7 @@ import { Text } from "../../ui/Text";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
+import { appVersion } from "../../native/appVersion";
 import { APPEARANCES, MONO, useTheme, type Appearance } from "../../theme";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
@@ -125,6 +126,7 @@ export function SettingsScreen() {
         <SectionLabel>About</SectionLabel>
         <CellGroup>
           <Cell title="Cadenza" sub="A place to read what your agents make, and answer when they ask." />
+          <Cell title="Version" sub={appVersion()} testID="app-version" />
           <Cell title="Made by" sub="Mutex Solutions" />
           <Cell title="License" sub="Open source, Apache 2.0" />
         </CellGroup>

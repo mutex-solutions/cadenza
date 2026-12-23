@@ -9,11 +9,13 @@ export function DraftRow({ draft, compact, now }: { draft: DraftSummary; compact
   return (
     <li className="lrow">
       <Link to={draftPath(draft.id)} className="row" tabIndex={-1} aria-label={`${title}, ${S.library.draftNotPublished}`}>
-        <span className="ttl">{title}</span>
-        {!compact && <span className="what">{S.library.draftNotPublished}</span>}
-        <span className="meta" aria-hidden="true">
-          {compact && <span className="flag">{S.library.draft}</span>}
-          <span className="when">{shortAgo(draft.updated_at, now)}</span>
+        <span className="rtx">
+          <span className="ttl">{title}</span>
+          {!compact && <span className="what">{S.library.draftNotPublished}</span>}
+          <span className="meta" aria-hidden="true">
+            {compact && <span className="flag">{S.library.draft}</span>}
+            <span className="when">{shortAgo(draft.updated_at, now)}</span>
+          </span>
         </span>
       </Link>
     </li>

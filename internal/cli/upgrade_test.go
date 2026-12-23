@@ -123,6 +123,27 @@ func TestUpgradeReplacesTheBinary(t *testing.T) {
 	}
 }
 
+func TestUpgradeNeverDowngrades(t *testing.T) {
+	rel := newRelease(t, "cadenza 0.2.0")
+	for _, args := range [][]string{{"upgrade", "--check"}, {"upgrade"}, {"upgrade", "--version", "v0.2.0"}} {
+		exe := fakeInstall(t)
+		if err := os.WriteFile(exe, []byte("cadenza v0.2.1"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out, errs bytes.Buffer
+		a := upgradeApp(rel, exe, &out, &errs)
+		a.Version = "v0.2.1"
+		code := a.Run(args)
+		var result map[string]any
+		if code != 0 || json.Unmarshal(out.Bytes(), &result) != nil || result["update_available"] != false || result["upgraded"] != false {
+			t.Errorf("%v: %d %s %s", args, code, out.String(), errs.String())
+		}
+		if b, err := os.ReadFile(exe); err != nil || string(b) != "cadenza v0.2.1" {
+			t.Errorf("%v replaced the running CLI: %v", args, err)
+		}
+	}
+}
+
 func TestUpgradeRefusals(t *testing.T) {
 	rel := newRelease(t, "cadenza 0.2.0")
 	t.Run("bad checksum", func(t *testing.T) {
@@ -232,7 +253,7 @@ func TestNewerCLIIsTold(t *testing.T) {
 	if ke.Fix == "" {
 		t.Fatal("the server's own fix must stay")
 	}
-	if note := versionNote("0.3.0", spec.Version{Server: "0.2.4"}); !strings.Contains(note, "cadenza upgrade --version 0.2.4") {
+	if note := versionNote("0.3.0", spec.Version{Server: "0.2.4"}); !strings.Contains(note, "ask whoever runs the server to upgrade it") {
 		t.Fatalf("status note: %q", note)
 	}
 	if note := versionNote("0.2.1", spec.Version{Server: "0.2.4", MinCLIVersion: "0.1.0"}); note != "" {

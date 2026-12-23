@@ -32,6 +32,9 @@ func (c Config) discoveryStatus(hasLAN bool, port string) *spec.Discovery {
 	case !c.Discovery:
 		return &spec.Discovery{Reason: "The server started in Public mode. Set CADENZA_DISCOVERY=on to turn it on."}
 	case discovery.IsLoopbackListen(c.Addr):
+		if c.tailscaleServe() {
+			return &spec.Discovery{Reason: "With Tailscale Serve, use the HTTPS address on your tailnet."}
+		}
 		return &spec.Discovery{Reason: "Only this computer can reach the server. To allow phones on your network, set CADENZA_ADDR=:" + port + "."}
 	case !hasLAN:
 		return &spec.Discovery{Reason: "The server has no local network address."}

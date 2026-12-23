@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
-import { sessionLabel } from "@cadenza/app-state";
+import { grantLabel, sessionName } from "@cadenza/app-state";
 import type { ArtifactAccess, Grant, Machine, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -34,6 +34,7 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
   useEffect(() => {
     if (!props.id) return;
     setAccess(null);
+    setError("");
     const id = props.id;
     Promise.all([
       client.call("artifact-access", { params: { id } }),
@@ -83,11 +84,8 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
       setError(errorText(err));
     }
   }
-  const nameOf = (g: { scope: string; subject_id: string }) => {
-    if (g.scope === "machine") return `Agents on ${machines.find((m) => m.id === g.subject_id)?.name ?? "a CLI"}`;
-    const x = sessions.find((s) => s.id === g.subject_id);
-    return x ? sessionLabel(x) : "A session";
-  };
+  const names = { machines, sessions };
+  const nameOf = (g: Grant) => grantLabel(g, names);
 
   const a = access;
   const others = a
@@ -97,13 +95,13 @@ export function AccessSheet(props: { id: string | null; onClose: () => void }) {
           .map((m) => ({ scope: "machine" as const, id: m.id, name: `All on ${m.name}` })),
         ...sessions
           .filter((x) => !a.grants.some((g) => g.scope === "session" && g.subject_id === x.id))
-          .map((x) => ({ scope: "session" as const, id: x.id, name: sessionLabel(x) })),
+          .map((x) => ({ scope: "session" as const, id: x.id, name: sessionName(names, x.id) })),
       ]
     : [];
   return (
     <Sheet visible={props.id !== null} title="Who can read this" onClose={props.onClose} testID="access-sheet">
       {error ? <Text style={[styles.note, { color: colors.danger }]}>{error}</Text> : null}
-      {!a ? <Text style={[styles.note, { color: colors.muted }]}>Loading…</Text> : null}
+      {!a && !error ? <Text style={[styles.note, { color: colors.muted }]}>Loading…</Text> : null}
       {a ? (
         <CellGroup>
           {RULES.map((r) => (

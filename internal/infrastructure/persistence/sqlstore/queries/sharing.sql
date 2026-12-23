@@ -216,9 +216,11 @@ UPDATE publish_requests SET status = sqlc.arg(status), decided_at = sqlc.arg(dec
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'publishing';
 
 -- name: ReleasePublishRequest :execrows
--- Puts a claimed allow whose copy failed back to open for another try.
-UPDATE publish_requests SET status = 'open', decided_at = 0
-WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'publishing';
+-- Puts a claimed allow whose copy failed back to open for another try, or
+-- closes it when the machine that asked was removed meanwhile.
+UPDATE publish_requests SET decided_at = 0, status = CASE WHEN EXISTS (
+  SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL) THEN 'expired' ELSE 'open' END
+WHERE publish_requests.owner_id = sqlc.arg(owner_id) AND publish_requests.id = sqlc.arg(id) AND publish_requests.status = 'publishing';
 
 -- name: ListArtifactPublishRequests :many
 -- Every request about one artifact, newest first, answered ones too.

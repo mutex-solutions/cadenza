@@ -1,5 +1,5 @@
 import { artifactCards } from "@cadenza/app-state";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { agentLabel, shortAgo, statusLabel, type RowItem } from "@cadenza/app-state";
@@ -19,6 +19,7 @@ import { CommentSheet, type CommentTarget } from "./CommentSheet";
 import { AnsweredCard } from "./AnsweredCard";
 import { AskCard } from "./AskCard";
 import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
+import { OriginLine } from "./OriginLine";
 import { RoundTabs } from "./RoundTabs";
 import { useArtifactRequests } from "./useArtifactRequests";
 import { useFullScreen } from "./useFullScreen";
@@ -54,7 +55,14 @@ export function ArtifactScreen(props: {
   const req = useArtifactRequests(props.id, view);
   // The library row carries what the thread doesn't: the template, the repo and the session.
   const lib = useLibrary();
-  const row = useMemo(() => lib.libs.flatMap((l) => l.items).find((x) => x.id === props.id) as RowItem | undefined, [lib.libs, props.id]);
+  const listed = useMemo(
+    () => lib.libs.flatMap((l) => l.items).find((x) => x.id === props.id) as RowItem | undefined,
+    [lib.libs, props.id],
+  );
+  // Answering can take the row out of a filtered library: what it said still holds.
+  const lastRow = useRef(listed);
+  if (listed) lastRow.current = listed;
+  const row = listed ?? lastRow.current;
   useMarkRead(props.id, view);
   useRememberOpened(props.id, view?.thread.title, row);
 
@@ -160,6 +168,7 @@ export function ArtifactScreen(props: {
                 <Text testID="artifact-meta" style={[styles.meta, { color: colors.muted }]}>
                   {metaLine(t, all, shown?.id, shortAgo(t.updated_at), row)}
                 </Text>
+                {view.origin ? <OriginLine origin={view.origin} /> : null}
                 {t.status === "approved" || t.status === "changes_requested" ? (
                   <Text style={[styles.state, { color: t.status === "approved" ? colors.good : colors.text2 }]}>
                     {statusLabel(t.status)}

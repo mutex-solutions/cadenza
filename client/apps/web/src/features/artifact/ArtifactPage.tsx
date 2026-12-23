@@ -8,6 +8,7 @@ import { requestedAction, type ArtifactAction } from "../../app/actions.ts";
 import { useKeys, type KeyHandlers } from "../../app/keys.tsx";
 import { Link, navigate, PathBase, useSearch } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
+import { useSourceHere } from "../sources/useSources.ts";
 import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
 import { ArtifactBody, RoundTabs } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
@@ -16,6 +17,7 @@ import { copyText } from "../../app/clipboard.ts";
 import { focusAnswers, focusRequest, inReadingPane, pickAnswer, pressRequest } from "./keys.ts";
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
+import { OriginLine } from "./OriginLine.tsx";
 import { artifactPath, editPath } from "./paths.ts";
 import { RequestCards } from "./RequestCards.tsx";
 import { jumpSection } from "./sections.ts";
@@ -84,9 +86,18 @@ function forgetAction(search: string) {
   navigate(location.pathname + (qs ? `?${qs}` : ""), { replace: true });
 }
 
+/** The path without the title, in one line for narrow screens: "Home · vm0 · shop-web". */
+function whereLine(crumbs: ReturnType<typeof artifactCrumbs>): string {
+  return crumbs
+    .slice(0, -1)
+    .map((c) => c.label)
+    .join(" · ");
+}
+
 /** Reading one artifact: header, title, who can read it, the agent's cards, then the body. */
 export default function ArtifactPage({ id }: { id: string }) {
   const { client, library, toaster, source } = useServices();
+  const sourceHere = useSourceHere();
   const base = useContext(PathBase);
   const { view, error, refresh } = useArtifactView(id);
   const listed = useSyncExternalStore(library.subscribe, library.getState).items.find((it) => it.id === id);
@@ -238,7 +249,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   }
 
   const agent = agentLabel(t.agent);
-  const crumbs = artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined);
+  const crumbs = artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined, sourceHere);
   const round = pickedRound ?? view.posts.length - 1;
   // Counted back from the latest, so the line under the title names the version on screen.
   const shownVersion = Math.max(1, t.posts - (view.posts.length - 1 - round));
@@ -246,12 +257,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     <div className="cz-art">
       <ArtifactHeader crumbs={crumbs} menu={menu} />
       <div className="cz-col" ref={column}>
-        <p className="cz-where">
-          {crumbs
-            .slice(0, -1)
-            .map((c) => c.label)
-            .join(" · ")}
-        </p>
+        <p className="cz-where">{whereLine(crumbs)}</p>
         <h1 tabIndex={-1} ref={heading}>
           {t.title}
         </h1>
@@ -264,11 +270,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           )}
         </div>
         {t.summary && <div className="cz-summary">Finished: {t.summary}</div>}
-        {view.origin && (
-          <div className="cz-origin">
-            From a file · <b>{view.origin.sender}</b> · read-only
-          </div>
-        )}
+        {view.origin && <OriginLine origin={view.origin} />}
         {access.access && (own || access.access.rule !== "follow") && (
           <button type="button" className="cz-access-line" onClick={() => setDialog("who")}>
             <Icon name="lock" size={16} />
