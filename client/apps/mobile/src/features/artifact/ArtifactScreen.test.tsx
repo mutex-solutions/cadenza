@@ -217,7 +217,7 @@ describe("ArtifactScreen", () => {
     const s = setup(aView());
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(await screen.findAllByTestId("access-card")).toHaveLength(1);
-    expect(screen.getByText(/session s1 · cadenza/)).toBeTruthy();
+    expect(screen.getByText("Claude Code · s1")).toBeTruthy();
   });
   it("marks an unread artifact read", async () => {
     // jest's AppState mock has no state; the app is in front here.

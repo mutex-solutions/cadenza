@@ -14,7 +14,7 @@ appId: dev.cadenza.app
     visible:
       id: "access-card"
     timeout: 15000
-- assertVisible: "Codex on macbook wants to read this"
+- assertVisible: "Codex · .* on macbook wants to read this"
 - assertVisible: "“${ACCESS_REASON}”"
 - assertVisible: "The agent's own words, not checked.*"
 - assertVisible: "Only this session"

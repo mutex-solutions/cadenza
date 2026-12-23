@@ -19,10 +19,7 @@ export function pairFromLink(search: string): { code: string; name: string } {
   return { code: normalizeCode(q.get("pair") ?? ""), name: (q.get("name") ?? "").trim().slice(0, 64) };
 }
 
-/**
- * A long folder path, cut to its last two parts so it fits one line ("…/cadenza/web").
- * @internal Exported for its tests.
- */
+/** A long folder path, cut to its last two parts so it fits one line ("…/cadenza/web"). */
 export function shortPath(p: string, max = 36): string {
   if (p.length <= max) return p;
   const parts = p.split("/").filter(Boolean);
