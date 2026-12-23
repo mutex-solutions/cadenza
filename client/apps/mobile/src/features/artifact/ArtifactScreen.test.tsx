@@ -115,6 +115,30 @@ describe("ArtifactScreen", () => {
     expect(screen.getByText("just now · Claude Code has it")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Take back your answer" })).toBeNull();
   });
+  it("answers again once the agent has your answer, as a correction", async () => {
+    const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
+    const reply = aReply({ id: "r1", kind: "answer", question: "q1", choice: "Blue", text: "", delivered: true });
+    const s = setup(aView({ questions: [q], replies: [reply] }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
+    expect(screen.getByText("Claude Code already has your answer. A new one goes as a correction.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "1. Red" }));
+    await fireEvent.press(screen.getByTestId("send-answer"));
+    expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { choice: "Red", text: undefined, again: true } });
+    expect(s.shell.toast).toHaveBeenCalledWith("Correction sent to Claude Code", expect.any(Function));
+    expect(screenReaderProblems()).toEqual([]);
+  });
+  it("says a waiting correction is one, and that taking it back leaves the earlier answer", async () => {
+    const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
+    const first = aReply({ id: "r1", kind: "answer", question: "q1", choice: "Blue", text: "", delivered: true });
+    const fix = { ...first, id: "r2", choice: "Red", delivered: false, correction: true };
+    const s = setup(aView({ questions: [q], replies: [first, fix] }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.getByText("You answered Red")).toBeTruthy();
+    expect(screen.getByText("just now · Correction · Not picked up yet")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Take back your answer" }));
+    expect(s.shell.toast).toHaveBeenCalledWith("Taken back. Claude Code keeps your earlier answer");
+  });
   it("shows where it is, its title as a header and its status", async () => {
     const s = setup(aView(), []);
     await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, s);

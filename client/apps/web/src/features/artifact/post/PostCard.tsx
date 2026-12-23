@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { timeAgo } from "@cadenza/app-state";
+import { pinnedReplies, timeAgo } from "@cadenza/app-state";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
 import { useServices } from "../../../app/services.tsx";
@@ -8,13 +8,11 @@ import { inlineNames, placeInlineFiles } from "./inlineFiles.ts";
 import { ReplyItem } from "./ReplyItem.tsx";
 
 /**
- * Numbers pinned comments on a post 1, 2, 3… in the order they were sent.
+ * Numbers the pins on a post 1, 2, 3… in the order they were sent.
  * @internal Exported for its tests.
  */
 export function markersFor(replies: ReplyView[]): Marker[] {
-  return replies
-    .flatMap((r) => (r.kind === "comment" && r.spot ? [{ id: r.id, spot: r.spot }] : []))
-    .map((m, i) => ({ ...m, label: String(i + 1) }));
+  return pinnedReplies(replies).map((r, i) => ({ id: r.id, spot: r.spot, label: String(i + 1) }));
 }
 
 /** One post: its title, summary and attachments (drawn by the shared viewer), then the replies on it. */

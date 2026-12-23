@@ -64,6 +64,9 @@ type Repo interface {
 	ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Reply, error)
 	// AnswerFor is the answer reply to a question.
 	AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID string) (*Reply, error)
+	// AnswerBefore is the answer rep, itself an answer, corrects: the one
+	// sent before it to the same question.
+	AnswerBefore(ctx context.Context, rep *Reply) (*Reply, error)
 	// Undelivered lists the session's replies with Seq > after, oldest first.
 	Undelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, after int64, limit int) ([]Reply, error)
 	// MarkDelivered sets DeliveredAt on the session's replies with Seq <= upTo.

@@ -10,6 +10,45 @@ import (
 	"database/sql"
 )
 
+const answerBefore = `-- name: AnswerBefore :one
+SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies WHERE owner_id = $1 AND question_id = $2 AND kind = 'answer'
+  AND seq < $3
+ORDER BY seq DESC LIMIT 1
+`
+
+type AnswerBeforeParams struct {
+	OwnerID    string
+	QuestionID string
+	BeforeSeq  int64
+}
+
+func (q *Queries) AnswerBefore(ctx context.Context, arg AnswerBeforeParams) (Reply, error) {
+	row := q.db.QueryRowContext(ctx, answerBefore, arg.OwnerID, arg.QuestionID, arg.BeforeSeq)
+	var i Reply
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.ThreadID,
+		&i.PostID,
+		&i.QuestionID,
+		&i.SessionID,
+		&i.Kind,
+		&i.Choice,
+		&i.Text,
+		&i.Verdict,
+		&i.Spot,
+		&i.Files,
+		&i.Extra,
+		&i.Seq,
+		&i.CreatedAt,
+		&i.DeliveredAt,
+		&i.AgentReply,
+		&i.AgentReplyAt,
+		&i.Artifacts,
+	)
+	return i, err
+}
+
 const answerFor = `-- name: AnswerFor :one
 SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies WHERE owner_id = $1 AND question_id = $2 AND kind = 'answer'
 ORDER BY seq DESC LIMIT 1

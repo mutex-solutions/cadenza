@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { prefixLine, wrapSelection, type Edit } from "@cadenza/app-state";
+import { prefixLine, wrapSelection, type Edit, readersLine } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate, PathBase } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
@@ -7,6 +7,7 @@ import { artifactPath } from "../paths.ts";
 import "../artifact.css";
 import { AttachedFiles } from "./AttachedFiles.tsx";
 import { MarkdownPreview } from "./MarkdownPreview.tsx";
+import { useReaders } from "./useReaders.ts";
 import { useDraft, type DraftStatus } from "./useDraft.ts";
 
 const STATUS: Record<DraftStatus, string> = {
@@ -23,6 +24,7 @@ const STATUS: Record<DraftStatus, string> = {
 export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: string }) {
   const base = useContext(PathBase);
   const draft = useDraft(id, draftId);
+  const readers = useReaders(id);
   const [mode, setMode] = useState<"write" | "preview">("write");
   const area = useRef<HTMLTextAreaElement>(null);
   const titleBox = useRef<HTMLInputElement>(null);
@@ -148,6 +150,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
             </button>
           )}
         </p>
+        {readers !== undefined && <p className="cz-hint">{readersLine(readers)}</p>}
         <ErrorText error={publish.error ?? draft.error} />
       </div>
     </div>

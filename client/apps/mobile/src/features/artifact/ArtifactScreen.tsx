@@ -190,10 +190,10 @@ export function ArtifactScreen(props: {
                 </Text>
               ) : null}
               {open.map((q) => (
-                <AskCard key={q.id} q={q} agent={t.agent} latestPostId={latest?.id} onDone={() => void refresh()} />
+                <AskCard key={q.id} q={q} agent={t.agent} latestPostId={latest?.id} posts={all} onDone={() => void refresh()} />
               ))}
               {cards?.answered.map((c) => (
-                <AnsweredCard key={c.reply.id} card={c} agent={t.agent} onDone={() => void refresh()} />
+                <AnsweredCard key={c.reply.id} card={c} agent={t.agent} posts={all} onDone={() => void refresh()} />
               ))}
               {elsewhere.map((q) => {
                 const p = all.find((x) => x.id === q.post_id);

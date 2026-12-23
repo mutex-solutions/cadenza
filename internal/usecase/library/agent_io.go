@@ -127,12 +127,14 @@ type WaitOutput struct {
 
 // Response is one thing the owner sent, as the agent receives it.
 type Response struct {
-	ID         string          `json:"id"`
-	Kind       string          `json:"kind"`
-	ThreadID   string          `json:"thread"`
-	PostID     string          `json:"post,omitempty"`
-	QuestionID string          `json:"question,omitempty"`
-	Question   string          `json:"question_text,omitempty"`
+	ID         string `json:"id"`
+	Kind       string `json:"kind"`
+	ThreadID   string `json:"thread"`
+	PostID     string `json:"post,omitempty"`
+	QuestionID string `json:"question,omitempty"`
+	Question   string `json:"question_text,omitempty"`
+	// Correction: this answer replaces one you already got to the same question.
+	Correction bool            `json:"correction,omitempty"`
 	Choice     string          `json:"choice,omitempty"`
 	Text       string          `json:"text,omitempty"`
 	Verdict    string          `json:"verdict,omitempty"`

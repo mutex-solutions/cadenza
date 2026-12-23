@@ -225,6 +225,29 @@ describe("the canvas editor", () => {
     expect(toast).toHaveBeenCalledWith("Draft discarded");
   });
 
+  it("says how many agent sessions can read it, and nothing on a server that can't say", async () => {
+    let count: number | undefined = 3;
+    const { services } = makeServices({
+      "GET /api/v1/access": () => ({ body: { level: 4, new_readers: count } }),
+      "GET /api/v1/artifacts/t1/access": () => ({ body: { readers: 1 } }),
+      "GET /api/v1/threads/t1": () => ({ body: ownView("canvas") }),
+    });
+    const fresh = renderWith(<CanvasEditor />, services);
+    expect(await screen.findByText("Readable by 3 agent sessions once you publish. Don't paste secrets here.")).toBeTruthy();
+    fresh.unmount();
+    const shared = renderWith(<CanvasEditor id="t1" />, services);
+    expect(await screen.findByText(/Readable by 1 agent session once/)).toBeTruthy();
+    shared.unmount();
+    count = 0;
+    const none = renderWith(<CanvasEditor />, services);
+    expect(await screen.findByText("Readable by 0 agent sessions once you publish.")).toBeTruthy();
+    none.unmount();
+    count = undefined;
+    renderWith(<CanvasEditor />, services);
+    await screen.findByText(/Agents see it only after you publish/);
+    expect(screen.queryByText(/Readable by/)).toBeNull();
+  });
+
   it("picks up your saved draft of a canvas", async () => {
     const { services } = makeServices({
       "GET /api/v1/drafts": () => ({ body: { drafts: [{ id: "d_3", artifact_id: "t1", title: "Rules", updated_at: 1 }] } }),

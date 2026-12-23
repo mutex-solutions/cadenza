@@ -169,6 +169,11 @@ SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.a
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND question_id = sqlc.arg(question_id) AND kind = 'answer'
 ORDER BY seq DESC LIMIT 1;
 
+-- name: AnswerBefore :one
+SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND question_id = sqlc.arg(question_id) AND kind = 'answer'
+  AND seq < sqlc.arg(before_seq)
+ORDER BY seq DESC LIMIT 1;
+
 -- name: Undelivered :many
 SELECT * FROM replies
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND seq > sqlc.arg(after_seq) AND delivered_at IS NULL

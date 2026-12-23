@@ -191,12 +191,12 @@ describe("reading an artifact", () => {
   });
 
   it("shows who can read it when that isn't the level", async () => {
-    openArtifact(undefined, {}, { access: { artifact_id: "t1", rule: "owner", hidden: false, grants: [] } });
+    openArtifact(undefined, {}, { access: { artifact_id: "t1", rule: "owner", hidden: false, grants: [], readers: 0 } });
     expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
   });
 
   it("says of your own artifact that follows the level what its library row says", async () => {
-    openArtifact(ownView("canvas"), {}, { access: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } });
+    openArtifact(ownView("canvas"), {}, { access: { artifact_id: "t1", rule: "follow", hidden: false, grants: [], readers: 0 } });
     expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
     expect(screen.queryByText(/your default/)).toBeNull();
   });
@@ -207,7 +207,7 @@ describe("reading an artifact", () => {
       "GET /api/v1/artifacts/t1/access": () =>
         fail
           ? { status: 500, body: { error: { kind: "internal", message: "access down" } } }
-          : { body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } },
+          : { body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [], readers: 0 } },
     });
     expect(await screen.findByText("Access down.")).toBeTruthy();
     fail = false;
@@ -311,6 +311,43 @@ describe("questions", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/replies/r_1/take-back")).toHaveLength(1));
     expect(await screen.findByText("Taken back. Nothing was sent")).toBeTruthy();
   });
+
+  it("answers again once the agent has the answer, as a correction, with the keys", async () => {
+    const view = threadView("t1", {
+      questions: [question("q_1", { status: "answered" })],
+      replies: [
+        { id: "r_1", kind: "answer", thread: "t1", question: "q_1", choice: "Retry once", delivered: true, created_at: Date.now() },
+      ],
+    });
+    const { f } = openArtifact(view, { "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_2" } }) });
+    const card = await screen.findByRole("region", { name: "Your answer" });
+    expect(within(card).queryByRole("button", { name: "Change" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Answer again" }));
+    expect(card.textContent).toContain("Claude Code already has your answer. A new one goes as a correction.");
+    expect(document.activeElement).toBe(within(card).getByRole("radio", { name: /Retry once/ }));
+    key("2");
+    fireEvent.click(within(card).getByRole("button", { name: /^Send/ }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_1/answer")[0]?.body).toEqual({ choice: "Quarantine both", again: true }));
+    expect(await screen.findByText("Correction sent to Claude Code")).toBeTruthy();
+  });
+
+  it("says a waiting correction is one, and that taking it back leaves the earlier answer", async () => {
+    const at = Date.now();
+    const sent = { kind: "answer", thread: "t1", question: "q_1" };
+    const view = threadView("t1", {
+      questions: [question("q_1", { status: "answered" })],
+      replies: [
+        { ...sent, id: "r_1", choice: "Retry once", delivered: true, created_at: at },
+        { ...sent, id: "r_2", choice: "Quarantine both", correction: true, delivered: false, created_at: at },
+      ],
+    });
+    openArtifact(view, { "POST /api/v1/replies/r_2/take-back": ok });
+    const card = await screen.findByRole("region", { name: "Your answer" });
+    expect(card.textContent).toContain("You answered Quarantine both");
+    expect(card.textContent).toContain("Correction · Not picked up yet");
+    fireEvent.click(within(card).getByRole("button", { name: "Change" }));
+    expect(await screen.findByText("Taken back. Claude Code keeps your earlier answer")).toBeTruthy();
+  });
 });
 
 describe("reviews", () => {
@@ -342,6 +379,104 @@ describe("reviews", () => {
       }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("points the change at a part of the document", async () => {
+    const view = review();
+    const data = {
+      template: "x",
+      title: "",
+      slots: [{ name: "sum", label: "Summary", block: "text", value: { md: "a", html: "<p>a</p>" } }],
+    };
+    const posts = [{ ...view.posts[0]!, attachments: [{ index: 0, template: "x", data }] }];
+    const { f, services, update } = openArtifact(
+      { ...view, posts },
+      { "POST /api/v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }) },
+    );
+    await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    key("c");
+    const dialog = screen.getByRole("dialog", { name: "What should change?" });
+    const part = within(dialog).getByRole("button", { name: "Summary" });
+    fireEvent.click(part);
+    expect(part.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Say Promo code" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
+    const spot = { attachment: 0, block: "sum" };
+    await waitFor(() =>
+      expect(f.of("POST", "/api/v1/questions/q_r/answer")[0]?.body).toEqual({
+        verdict: "request_changes",
+        text: "Say Promo code",
+        post_id: "p_1",
+        spot,
+      }),
+    );
+    update({
+      ...view,
+      posts,
+      questions: [{ ...view.questions[0]!, status: "answered" }],
+      replies: [
+        {
+          id: "r_1",
+          kind: "answer",
+          thread: "t1",
+          question: "q_r",
+          post: "p_1",
+          verdict: "request_changes",
+          text: "Say Promo code",
+          spot,
+          delivered: false,
+          created_at: Date.now(),
+        },
+      ],
+    });
+    await act(async () => {
+      await services.sync.refreshThread("t1");
+    });
+    expect((await screen.findByRole("region", { name: "Your answer" })).textContent).toContain("You asked for changes on Summary");
+    // Once on the page: at its pin in the document, not in the card too.
+    expect(screen.getAllByText(/Say Promo code/)).toHaveLength(1);
+    expect(screen.getByLabelText("Pin 1")).toBeTruthy();
+  });
+
+  it("corrects a verdict the agent has, only on the latest version", async () => {
+    const view = review();
+    const p1 = view.posts[0]!;
+    const answered = {
+      ...view,
+      questions: [{ ...view.questions[0]!, status: "answered" }],
+      replies: [
+        {
+          id: "r_1",
+          kind: "answer",
+          thread: "t1",
+          question: "q_r",
+          post: "p_1",
+          verdict: "approve",
+          delivered: true,
+          created_at: Date.now(),
+        },
+      ],
+    };
+    const { f, services, update } = openArtifact(answered, { "POST /api/v1/questions/q_r/answer": () => ({ body: { reply: "r_2" } }) });
+    const card = await screen.findByRole("region", { name: "Your answer" });
+    fireEvent.click(within(card).getByRole("button", { name: "Answer again" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Ask for changes" }));
+    const dialog = screen.getByRole("dialog", { name: "What should change?" });
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Not yet" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
+    await waitFor(() =>
+      expect(f.of("POST", "/api/v1/questions/q_r/answer")[0]?.body).toEqual({
+        verdict: "request_changes",
+        text: "Not yet",
+        post_id: "p_1",
+        again: true,
+      }),
+    );
+    update({ ...answered, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] });
+    await act(async () => {
+      await services.sync.refreshThread("t1");
+    });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Answer again" })).toBeNull());
   });
 
   it("sends the viewed post id when the review question has none", async () => {
@@ -455,7 +590,7 @@ describe("back online", () => {
     const { f } = openArtifact(threadView("t1"), {
       "GET /api/v1/artifacts/t1/access": () => {
         if (offline) throw new Error("offline");
-        return { body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } };
+        return { body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [], readers: 0 } };
       },
     });
     expect(await screen.findByText(/Can't reach the Cadenza server/)).toBeTruthy();

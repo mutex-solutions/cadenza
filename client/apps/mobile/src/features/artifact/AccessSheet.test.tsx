@@ -13,7 +13,7 @@ function setup(access: Partial<ArtifactAccess> = {}, opts: { failSet?: boolean; 
   const client = fakeClient({
     "artifact-access": () => {
       if (opts.failLoad) throw new Error("Not found");
-      return { artifact_id: "t1", rule: "follow", hidden: false, grants: [], ...access };
+      return { artifact_id: "t1", rule: "follow", hidden: false, grants: [], readers: 0, ...access };
     },
     machines: () => ({ machines: MACHINES }),
     "artifact-access-set": () => {

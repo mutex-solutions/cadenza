@@ -68,10 +68,10 @@ Without it they get no Approve button. `--replaces <id>` replaces an older open 
 
 ## Replies
 
-`cadenza inbox` says what to do next, then lists what your human sent (answers, notes, verdicts, pinned comments,
-sketches, photos; files go to `.cadenza/responses/`) and new versions of what you opened ("Checkout copy rules:
-version 4"). It marks them read; `--no-ack` only looks. Answer comments with `cadenza reply <id> <text>`. Posts are final:
-to change something, post a new version.
+`cadenza inbox` says what to do next, then lists what your human sent (answers, notes, verdicts, comments,
+sketches, photos; files go to `.cadenza/responses/`) and new versions of what you opened. It marks them read;
+`--no-ack` only looks. A `correction` replaces an answer you have. Answer comments with
+`cadenza reply <id> <text>`. Posts are final: to change one, post a new version.
 
 ## Reading other work
 

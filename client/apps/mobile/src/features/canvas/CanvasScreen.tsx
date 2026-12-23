@@ -4,6 +4,7 @@ import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   attachFiles,
+  canvasReaders,
   markdownBlocks,
   prefixLine,
   uploadProblem,
@@ -11,6 +12,7 @@ import {
   type Edit,
   type MdBlock,
   type Span,
+  readersLine,
 } from "@cadenza/app-state";
 import { uploadFiles, type UploadItem } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
@@ -52,7 +54,16 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const [sel, setSel] = useState({ start: 0, end: 0 });
   const [busy, setBusy] = useState(false);
   const [attaching, setAttaching] = useState(0);
+  const [readers, setReaders] = useState<number>();
   const body = useRef<ComponentRef<typeof TextInput>>(null);
+
+  useEffect(() => {
+    let current = true;
+    void canvasReaders(client, props.artifactId).then((n) => current && setReaders(n));
+    return () => {
+      current = false;
+    };
+  }, [client, props.artifactId]);
 
   function tool(edit: (e: Edit) => Edit) {
     const out = edit({ text: d.content.body, start: sel.start, end: sel.end });
@@ -179,6 +190,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             {d.error}
           </Note>
         ) : null}
+        {readers !== undefined ? <Text style={[styles.draft, { color: colors.text2 }]}>{readersLine(readers)}</Text> : null}
         <View style={styles.draftRow}>
           <Text style={[styles.draft, { color: colors.muted }]}>
             {d.published

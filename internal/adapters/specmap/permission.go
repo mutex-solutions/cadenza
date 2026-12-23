@@ -38,6 +38,7 @@ func ArtifactAccessToSpec(v permission.ArtifactAccess) spec.ArtifactAccess {
 		MachineID:  v.MachineID,
 		Hidden:     v.Hidden,
 		Grants:     mapSlice(v.Grants, GrantToSpec),
+		Readers:    v.Readers,
 	}
 }
 

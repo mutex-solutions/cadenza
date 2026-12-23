@@ -180,8 +180,12 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 			if !kernel.Is(err, kernel.KindNotFound) {
 				return out, err
 			}
-			// The owner took the answer back before it was picked up: the
+			// The owner took the answer back before it was picked up. If it
+			// corrected an earlier one, that one stands: ask for it. Else the
 			// question is open again, so keep waiting.
+			if out.Answer.Correction {
+				continue
+			}
 			out = spec.WaitOutput{QuestionID: out.QuestionID, Status: spec.QuestionOpen}
 		}
 		if !forever && !time.Now().Before(deadline) {

@@ -5,6 +5,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ## v0.3.2 (unreleased)
 
+### Added
+
+- **Answer again.** Once the agent has your answer you can send a new one, on the web and the phone. The agent gets it
+  marked as a correction, and a review's verdict changes with it while that version is the latest.
+- **Ask for changes on a part.** Pick the block or file that should change: it gets a numbered pin in the document,
+  and the agent is told which part you mean.
+- The canvas editor says how many agent sessions can read what you publish.
+
 ### Fixed
 
 - `cadenza wait` and `cadenza open --wait` keep waiting when the server restarts. A share request nobody answered no

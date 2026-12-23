@@ -8,6 +8,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
@@ -133,6 +134,22 @@ func (s *Service) Sessions(ctx context.Context, owner kernel.OwnerID) (SessionLi
 	for _, r := range rows {
 		out.Sessions = append(out.Sessions, Session{ID: r.ID, MachineID: r.MachineID, Machine: r.MachineName, Agent: r.Agent,
 			Cwd: r.Cwd, Repo: r.Repo, CreatedAt: kernel.Millis(r.CreatedAt), LastUsedAt: kernel.Millis(r.LastUsedAt)})
+	}
+	return out, nil
+}
+
+// ActiveSessions lists the sessions that have not ended and were used at or
+// after since, as the permission check sees them.
+func (s *Service) ActiveSessions(ctx context.Context, owner kernel.OwnerID, since time.Time) ([]permissiondomain.Viewer, error) {
+	rows, err := s.store.ListAgentSessions(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	var out []permissiondomain.Viewer
+	for _, r := range rows {
+		if !r.LastUsedAt.Before(since) {
+			out = append(out, permissiondomain.Viewer{Owner: r.Owner, MachineID: r.MachineID, SessionID: r.ID})
+		}
 	}
 	return out, nil
 }
