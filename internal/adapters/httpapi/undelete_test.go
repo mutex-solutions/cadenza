@@ -5,6 +5,7 @@ package httpapi_test
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,6 +32,29 @@ func TestUndoDeleteOverHTTP(t *testing.T) {
 	code, body := h.call(t, "POST", "/api/v1/artifacts/t_missing/restore", owner, nil, nil)
 	if code != http.StatusNotFound || !strings.Contains(body.Fix, "7 days") {
 		t.Fatalf("an unknown artifact: %d %+v", code, body)
+	}
+}
+
+// Deleting an artifact with its copies over HTTP: an app learns from the
+// version that the server can, and only the owner may.
+func TestDeleteWithCopiesOverHTTP(t *testing.T) {
+	h, owner, agent, made := libraryHarness(t)
+	var v spec.Version
+	h.mustCall(t, "GET", "/api/v1/version", "", nil, &v)
+	if !slices.Contains(v.Features, spec.FeatureDeleteWithCopies) || !slices.Contains(v.Features, spec.FeatureUndoDeny) {
+		t.Fatalf("the version doesn't name what the server can do: %v", v.Features)
+	}
+	path := "/api/v1/artifacts/" + made[0] + "/delete-with-copies"
+	if code, _ := h.call(t, "POST", path, agent, nil, nil); code != http.StatusForbidden {
+		t.Fatalf("an agent deleted the owner's artifact: %d", code)
+	}
+	var out spec.DeleteArtifactOutput
+	h.mustCall(t, "POST", path, owner, nil, &out)
+	if out.RestoreDays != spec.DeleteGraceDays || out.CopiesRemoved != 0 {
+		t.Fatalf("deleted: %+v", out)
+	}
+	if code, _ := h.call(t, "GET", "/api/v1/threads/"+made[0], owner, nil, nil); code != http.StatusNotFound {
+		t.Fatalf("the artifact is still there: %d", code)
 	}
 }
 

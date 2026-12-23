@@ -185,13 +185,11 @@ const (
 	FeatureDeleteWithCopies = "delete-with-copies"
 	// FeatureUndoDeny: publish-request-undo.
 	FeatureUndoDeny = "undo-deny"
-	// FeatureAnswerSpot: an answer keeps its spot, the part it is about.
-	FeatureAnswerSpot = "answer-spot"
 )
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
-	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAnswerSpot}
+	return []string{FeatureDeleteWithCopies, FeatureUndoDeny}
 }
 
 // Discovery is whether the server announces itself on the local network.
