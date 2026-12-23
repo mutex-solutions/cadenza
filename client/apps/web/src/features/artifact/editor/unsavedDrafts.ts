@@ -1,17 +1,8 @@
-// Canvas edits that failed to save when the editor closed, kept in this page so reopening the editor can retry them;
-// until then the browser asks before the page goes. They belong to the person who typed them: an editor still saving
-// when someone else signs in keeps nothing.
-import type { DraftHold, DraftText } from "@cadenza/app-state";
+// This page's unsaved canvas text (UnsavedDrafts), and the browser's question before the page goes while there is some.
+import { UnsavedDrafts } from "@cadenza/app-state";
+import type { Services } from "../../../app/services.tsx";
 
-interface UnsavedDraft {
-  content: DraftText;
-  error: unknown;
-  /** The editor's hold on its draft: what it last saw of it, so a retry can't replace a newer save unseen. */
-  hold: DraftHold;
-}
-
-const drafts = new Map<string, UnsavedDraft>();
-let person = 0;
+const drafts = new UnsavedDrafts();
 
 /** Asks before the page is left: for a `beforeunload` listener. */
 export function askBeforeLeaving(e: BeforeUnloadEvent): void {
@@ -24,29 +15,26 @@ function watch(): void {
   else window.removeEventListener("beforeunload", askBeforeLeaving);
 }
 
-/** Who is typing now; an editor asks once, when it opens. */
-export function draftOwner(): number {
-  return person;
+/** Who is typing at home, or in another source: there every sign-in, maybe someone else's, has a new client. */
+export function draftOwner({ source, client }: Pick<Services, "source" | "client">): object {
+  return drafts.owner(source ? client : "home");
 }
 
-/** Keeps a draft for its owner; false when someone else is here now. */
-export function keepUnsaved(owner: number, key: string, draft: UnsavedDraft): boolean {
-  if (owner !== person) return false;
-  drafts.set(key, draft);
-  watch();
-  return true;
-}
+export const isHere: UnsavedDrafts["isHere"] = (owner) => drafts.isHere(owner);
 
-/** Takes a kept draft out, to show it again. */
-export function takeUnsaved(key: string): UnsavedDraft | undefined {
-  const d = drafts.get(key);
-  drafts.delete(key);
+export const keepUnsaved: UnsavedDrafts["keep"] = (owner, key, draft) => {
+  const kept = drafts.keep(owner, key, draft);
   watch();
-  return d;
-}
+  return kept;
+};
+
+export const takeUnsaved: UnsavedDrafts["take"] = (owner, key) => {
+  const draft = drafts.take(owner, key);
+  watch();
+  return draft;
+};
 
 export function forgetUnsavedDrafts(): void {
-  person += 1;
-  drafts.clear();
+  drafts.forget();
   watch();
 }

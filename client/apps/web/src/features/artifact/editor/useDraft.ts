@@ -1,22 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
-import { DraftConflict, DraftHold, type DraftChoice, type DraftText } from "@cadenza/app-state";
+import { DraftConflict, DraftHold, draftKey, type DraftChoice, type DraftText } from "@cadenza/app-state";
 import { outlivesPage, type Client } from "@cadenza/app-transport";
 import type { Toaster } from "@cadenza/ui-web";
 import { draftsChanged } from "../../../app/drafts.ts";
 import { useServices } from "../../../app/services.tsx";
-import { askBeforeLeaving, draftOwner, keepUnsaved, takeUnsaved } from "./unsavedDrafts.ts";
+import { askBeforeLeaving, draftOwner, isHere, keepUnsaved, takeUnsaved } from "./unsavedDrafts.ts";
 
 export type DraftStatus = "loading" | "load-error" | "clean" | "restored" | "saving" | "saved" | "error" | "conflict";
 
 const SAVE_AFTER_MS = 800;
 
-/** The canvas comes first: its draft may be another one when the editor reopens. */
-function draftKey(draftId: string | undefined, artifactId: string | undefined): string {
-  return artifactId ? `a:${artifactId}` : draftId ? `d:${draftId}` : "new";
-}
-
 /** What the editor's parts share: the text, how much of it is saved, and its hold on the server's draft. */
 interface Editing {
+  /** Whose text this is (draftOwner). */
+  owner: object;
   hold: MutableRefObject<DraftHold>;
   latest: MutableRefObject<DraftText>;
   /** Counts the edits. */
@@ -56,7 +53,7 @@ function useStartingDraft({ client, artifactId, startDraft, attempt, editing, se
       // After the effect has settled, so a first run undone at once (StrictMode) takes nothing.
       await Promise.resolve();
       if (!live) return;
-      const kept = takeUnsaved(draftKey(startDraft, artifactId));
+      const kept = takeUnsaved(editing.owner, draftKey(startDraft, artifactId));
       if (kept) {
         if (kept.hold.conflict) return show(kept.hold, kept.content, true, "conflict");
         return show(kept.hold, kept.content, true, "error", kept.error);
@@ -76,8 +73,6 @@ function useStartingDraft({ client, artifactId, startDraft, attempt, editing, se
 
 interface SaveContext {
   editing: Editing;
-  /** Whose text this is (draftOwner). */
-  owner: number;
   setStatus: (s: DraftStatus) => void;
   setError: (e: unknown) => void;
   onSaved: () => void;
@@ -88,7 +83,7 @@ async function saveOnce(ctx: SaveContext, force: boolean): Promise<void> {
   const { hold, latest, revision, savedRevision, alive } = ctx.editing;
   if (!force && revision.current <= savedRevision.current) return;
   // Sent now, it would land in the account of whoever signed in since.
-  if (ctx.owner !== draftOwner()) throw new Error("Someone else is signed in now");
+  if (!isHere(ctx.editing.owner)) throw new Error("Someone else is signed in now");
   const rev = revision.current;
   if (alive.current && !hold.current.conflict) ctx.setStatus("saving");
   try {
@@ -131,17 +126,16 @@ function useFlushOnUnmount(flush: () => Promise<void>, onFail: (e: unknown) => v
 
 /**
  * Saves what is left when the page is hidden, reloaded or closed: the request outlives the page. Where it can't be
- * relied on (a save is still under way or has failed, the text is too long, a new canvas would open empty) the
- * browser asks first.
+ * relied on (a save is still under way or has failed, the text is too long, a new canvas would open empty, an old
+ * server has to be asked first) the browser asks.
  */
 function useSaveOnLeaving(
-  { hold, latest, revision, savedRevision }: Editing,
-  owner: number,
+  { owner, hold, latest, revision, savedRevision }: Editing,
   troubled: MutableRefObject<boolean>,
   flush: () => Promise<void>,
 ): void {
   useEffect(() => {
-    const unsaved = () => owner === draftOwner() && revision.current > savedRevision.current;
+    const unsaved = () => isHere(owner) && revision.current > savedRevision.current;
     const save = () => {
       if (unsaved()) void flush().catch(() => undefined);
     };
@@ -149,7 +143,7 @@ function useSaveOnLeaving(
       if (document.visibilityState === "hidden") save();
     };
     const ask = (e: BeforeUnloadEvent) => {
-      if (unsaved() && (troubled.current || !hold.current.id || !outlivesPage(latest.current))) askBeforeLeaving(e);
+      if (unsaved() && (troubled.current || !hold.current.savesAtOnce || !outlivesPage(latest.current))) askBeforeLeaving(e);
       save();
     };
     window.addEventListener("beforeunload", ask);
@@ -164,7 +158,6 @@ function useSaveOnLeaving(
 }
 
 interface SaverArgs {
-  client: Client;
   artifactId?: string;
   editing: Editing;
   pending: Pending;
@@ -175,9 +168,9 @@ interface SaverArgs {
   toaster: Toaster;
 }
 
-type PublishArgs = Pick<SaverArgs, "client" | "editing" | "pending" | "setContent"> & { persist: (force?: boolean) => Promise<void> };
+type PublishArgs = Pick<SaverArgs, "editing" | "pending" | "setContent"> & { persist: (force?: boolean) => Promise<void> };
 
-async function publishDraft({ client, editing, pending, setContent, persist }: PublishArgs) {
+async function publishDraft({ editing, pending, setContent, persist }: PublishArgs) {
   const { hold, latest, revision, alive } = editing;
   if (!latest.current.title.trim()) {
     latest.current = { ...latest.current, title: "Untitled canvas" };
@@ -186,7 +179,7 @@ async function publishDraft({ client, editing, pending, setContent, persist }: P
   }
   cancelPending(pending);
   await persist(true);
-  const out = await client.call("draft-publish", { params: { id: hold.current.id ?? "" } });
+  const out = await hold.current.publish(latest.current);
   draftsChanged();
   return out;
 }
@@ -210,29 +203,26 @@ async function discard(
   draftsChanged();
 }
 
-interface WaysOutArgs extends Pick<SaverArgs, "editing" | "pending" | "settle" | "setStatus"> {
+interface WaysOutArgs extends Pick<SaverArgs, "editing" | "pending" | "settle"> {
   chain: MutableRefObject<Promise<void>>;
   troubled: MutableRefObject<boolean>;
   publishingRef: MutableRefObject<boolean>;
+  metAnother: (e: unknown) => void;
   persist: () => Promise<void>;
 }
 
 /** Throwing the draft away, and the choice when it was changed in two places. */
-function useWaysOut({ editing, pending, chain, troubled, publishingRef, settle, setStatus, persist }: WaysOutArgs) {
+function useWaysOut({ editing, pending, chain, troubled, publishingRef, metAnother, settle, persist }: WaysOutArgs) {
   const { hold, latest, revision, savedRevision } = editing;
   const discardDraft = useCallback(async () => {
     if (publishingRef.current) return;
     try {
       await discard(editing, pending, chain);
     } catch (e) {
-      if (e instanceof DraftConflict) {
-        // Counted as unsaved, so leaving now keeps it.
-        revision.current += 1;
-        setStatus("conflict");
-      }
+      metAnother(e);
       throw e;
     }
-  }, [editing, pending, chain, publishingRef, revision, setStatus]);
+  }, [editing, pending, chain, publishingRef, metAnother]);
   /** Settles a draft changed in two places; returns the id of the new draft when both are kept. */
   const choose = useCallback(
     async (choice: DraftChoice): Promise<string | undefined> => {
@@ -255,29 +245,33 @@ function useWaysOut({ editing, pending, chain, troubled, publishingRef, settle, 
   return { discard: discardDraft, choose };
 }
 
-function useDraftSaver({ client, artifactId, editing, pending, settle, setStatus, setError, setContent, toaster }: SaverArgs) {
-  const { hold, latest, revision, ready, alive } = editing;
-  const [owner] = useState(draftOwner);
+function useDraftSaver({ artifactId, editing, pending, settle, setStatus, setError, setContent, toaster }: SaverArgs) {
+  const { owner, hold, latest, revision, ready, alive } = editing;
   const chain = useRef<Promise<void>>(Promise.resolve());
   /** A save is under way, or the last one failed. */
   const troubled = useRef(false);
   const publishingRef = useRef(false);
   const [publishing, setPublishing] = useState(false);
-  const afterSaved = useCallback(() => {
-    takeUnsaved(draftKey(hold.current.id, artifactId));
-    draftsChanged();
-  }, [artifactId, hold]);
+  /** Publishing or discarding met another text: the person chooses, and this one counts as unsaved until then. */
+  const metAnother = useCallback(
+    (e: unknown) => {
+      if (!(e instanceof DraftConflict)) return;
+      revision.current += 1;
+      setStatus("conflict");
+    },
+    [revision, setStatus],
+  );
   const persist = useCallback(
     (force = false): Promise<void> => {
       const next = chain.current.then(async () => {
         troubled.current = true;
-        await saveOnce({ editing, owner, setStatus, setError, onSaved: afterSaved }, force);
+        await saveOnce({ editing, setStatus, setError, onSaved: draftsChanged }, force);
         troubled.current = false;
       });
       chain.current = next.catch(() => undefined);
       return next;
     },
-    [editing, owner, setStatus, setError, afterSaved],
+    [editing, setStatus, setError],
   );
   const change = useCallback(
     (patch: Partial<DraftText>) => {
@@ -303,13 +297,16 @@ function useDraftSaver({ client, artifactId, editing, pending, settle, setStatus
     publishingRef.current = true;
     setPublishing(true);
     try {
-      return await publishDraft({ client, editing, pending, setContent, persist });
+      return await publishDraft({ editing, pending, setContent, persist });
+    } catch (e) {
+      metAnother(e);
+      throw e;
     } finally {
       publishingRef.current = false;
       if (alive.current) setPublishing(false);
     }
-  }, [client, editing, ready, alive, setContent, pending, persist]);
-  const { discard: discardAll, choose } = useWaysOut({ editing, pending, chain, troubled, publishingRef, settle, setStatus, persist });
+  }, [editing, ready, alive, setContent, pending, persist, metAnother]);
+  const { discard: discardAll, choose } = useWaysOut({ editing, pending, chain, troubled, publishingRef, metAnother, settle, persist });
   const onFail = useCallback(
     (e: unknown) => {
       const kept = keepUnsaved(owner, draftKey(hold.current.id, artifactId), { content: latest.current, error: e, hold: hold.current });
@@ -317,21 +314,24 @@ function useDraftSaver({ client, artifactId, editing, pending, settle, setStatus
     },
     [owner, artifactId, hold, latest, toaster],
   );
-  useSaveOnLeaving(editing, owner, troubled, flush);
+  useSaveOnLeaving(editing, troubled, flush);
   useFlushOnUnmount(flush, onFail, alive);
   return { change, flush, publish, discard: discardAll, choose, publishing };
 }
 
 /** A canvas draft, autosaved; saves run one at a time and flush on leaving, so navigating away never drops work. */
 export function useDraft(artifactId?: string, startDraft?: string) {
-  const { client, toaster } = useServices();
+  const services = useServices();
+  const { client, toaster } = services;
   const [content, setContent] = useState<DraftText>({ title: "", body: "", files: [] });
   const [status, setStatus] = useState<DraftStatus>("loading");
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   const [first] = useState(() => new DraftHold(client, artifactId));
   const pending: Pending = useRef(undefined);
+  const [owner] = useState(() => draftOwner(services));
   const refs = {
+    owner,
     hold: useRef(first),
     latest: useRef(content),
     revision: useRef(0),
@@ -352,6 +352,6 @@ export function useDraft(artifactId?: string, startDraft?: string) {
     setStatus("loading");
     setAttempt((n) => n + 1);
   }, []);
-  const saver = useDraftSaver({ client, artifactId, editing, pending, settle, setStatus, setError, setContent, toaster });
+  const saver = useDraftSaver({ artifactId, editing, pending, settle, setStatus, setError, setContent, toaster });
   return { content, status, error, reload, ...saver, hasDraft: () => !!editing.hold.current.id };
 }

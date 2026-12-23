@@ -46,7 +46,7 @@ func TestPublishDraftDetectsSameMillisecondSave(t *testing.T) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		_, publishErr = lib.PublishDraft(ctx, f.owner, d.ID)
+		_, publishErr = lib.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID})
 		close(published)
 	}()
 	<-store.block
@@ -98,7 +98,7 @@ func TestSaveDraftRefusesASecondFirstSave(t *testing.T) {
 	f := setup(t)
 	d, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{Title: "Plan", Body: "v1"})
 	mustOK(t, err)
-	pub, err := f.Library.PublishDraft(ctx, f.owner, d.ID)
+	pub, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID})
 	mustOK(t, err)
 	none := int64(0)
 	in := library.DraftInput{ArtifactID: pub.ArtifactID, Title: "Plan", Body: "tab one", Revision: &none}
@@ -107,5 +107,32 @@ func TestSaveDraftRefusesASecondFirstSave(t *testing.T) {
 	in.Body = "tab two"
 	if _, err := f.Library.SaveDraft(ctx, f.owner, in); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("second first save: %v, want conflict", err)
+	}
+}
+
+// Setting another app's text aside needs room for one more draft; without
+// it the save is refused, and nothing is lost.
+func TestSaveWithoutARevisionNeedsRoomForTheOtherText(t *testing.T) {
+	f := setup(t)
+	var first library.DraftOutput
+	for i := range library.MaxDrafts {
+		d, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{Title: "Plan", Body: "from the browser", ClientID: "browser"})
+		mustOK(t, err)
+		if i == 0 {
+			first = d
+		}
+	}
+	save := func(body string) error {
+		_, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ID: first.ID, Title: "Plan", Body: body, ClientID: "phone"})
+		return err
+	}
+	if err := save("from the phone"); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("save: %v, want conflict", err)
+	}
+	mustOK(t, save("from the browser"))
+	got, err := f.Library.Draft(ctx, f.owner, first.ID)
+	mustOK(t, err)
+	if got.Body != "from the browser" {
+		t.Fatalf("draft %+v", got)
 	}
 }

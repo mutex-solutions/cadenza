@@ -105,7 +105,7 @@ A signed-in person: the web and phone apps.
 | `draft` | `GET /api/v1/drafts/{id}` | owner-only | One canvas draft. |  | `Draft` |
 | `draft-save` | `POST /api/v1/drafts` | owner-only | Save a canvas draft: a new canvas, or changes to a published one. | `DraftInput` | `DraftOutput` |
 | `draft-discard` | `DELETE /api/v1/drafts/{id}` | owner-only | Discard a canvas draft. The published canvas stays as it is. |  |  |
-| `draft-publish` | `POST /api/v1/drafts/{id}/publish` | owner-only | Publish a draft as the canvas's next version; agents read the latest version. |  | `PublishOutput` |
+| `draft-publish` | `POST /api/v1/drafts/{id}/publish` | owner-only | Publish a draft as the canvas's next version; agents read the latest version. | `PublishDraftQuery` (query) | `PublishOutput` |
 | `artifact-rename` | `POST /api/v1/artifacts/{id}/rename` | owner-only | Rename one of your uploads or canvases. | `RenameArtifactInput` |  |
 | `artifact-unpublish` | `POST /api/v1/artifacts/{id}/unpublish` | owner-only | Take back one of your artifacts: agents see nothing of it until you publish it again. |  |  |
 | `artifact-publish` | `POST /api/v1/artifacts/{id}/publish` | owner-only | Publish an unpublished artifact again, as it was. |  |  |

@@ -2,10 +2,13 @@ package httpapi
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // artifactHandlers serve the owner's uploads and canvases: uploading,
@@ -40,7 +43,16 @@ func (a *API) artifactHandlers() map[string]handler {
 			return done(w, a.d.Library.DiscardDraft(r.Context(), p.Owner, r.PathValue("id")))
 		},
 		"draft-publish": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return created(w)(specmap.Result(specmap.PublishOutputToSpec)(a.d.Library.PublishDraft(r.Context(), p.Owner, r.PathValue("id"))))
+			in := library.PublishDraftInput{ID: r.PathValue("id")}
+			in.ClientID, _ = p.Client()
+			if v := r.URL.Query().Get("revision"); v != "" {
+				n, err := strconv.ParseInt(v, 10, 64)
+				if err != nil {
+					return kernel.Invalid("revision must be a number")
+				}
+				in.Revision = n
+			}
+			return created(w)(specmap.Result(specmap.PublishOutputToSpec)(a.d.Library.PublishDraft(r.Context(), p.Owner, in)))
 		},
 		"artifact-rename": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.RenameArtifactInput

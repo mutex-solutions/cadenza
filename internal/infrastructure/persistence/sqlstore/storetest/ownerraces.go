@@ -167,7 +167,7 @@ func publishDraft(lib *library.Service, id string) error {
 	if err != nil {
 		return err
 	}
-	_, err = lib.PublishDraft(ctx, owner, d.ID)
+	_, err = lib.PublishDraft(ctx, owner, library.PublishDraftInput{ID: d.ID})
 	return err
 }
 

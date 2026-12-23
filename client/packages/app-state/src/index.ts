@@ -19,6 +19,7 @@ export {
 } from "./artifact/access.ts";
 export type { Decision, Names, Rule } from "./artifact/access.ts";
 export { attachFiles } from "./artifact/attached.ts";
+export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { DELETE_TEXT, deleteArtifact, showDeleted } from "./artifact/remove.ts";
 export { DraftConflict, draftConflictWords, DraftHold } from "./artifact/drafts.ts";
 export type { DraftChoice, DraftText } from "./artifact/drafts.ts";

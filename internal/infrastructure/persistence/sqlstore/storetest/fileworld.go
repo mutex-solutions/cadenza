@@ -128,7 +128,7 @@ func (w *fileWorld) canvas(t *testing.T, posted, drafted media.FileRef) (id, dra
 	t.Helper()
 	d, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Notes", Body: "v1", Files: []media.FileRef{posted}})
 	must(t, err)
-	out, err := w.lib.PublishDraft(ctx, owner, d.ID)
+	out, err := w.lib.PublishDraft(ctx, owner, library.PublishDraftInput{ID: d.ID})
 	must(t, err)
 	d, err = w.lib.SaveDraft(ctx, owner, library.DraftInput{ArtifactID: out.ArtifactID, Title: "Notes", Body: "v2",
 		Files: []media.FileRef{drafted}})

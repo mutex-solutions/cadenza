@@ -1,11 +1,13 @@
 import { expect, it, jest } from "@jest/globals";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import * as Notifications from "expo-notifications";
-import { artifactOpened, serializeRecent } from "@cadenza/app-state";
+import { artifactOpened, DraftHold, serializeRecent } from "@cadenza/app-state";
+import { createClient } from "@cadenza/app-transport";
 import type { SecureStoreLike } from "../lib/session";
 import { createSourceStore, type SourceToken } from "../lib/sourceStore";
 import { STORE_KEYS } from "../lib/storeKeys";
 import { fakeDisk } from "../test/disk";
+import { unsavedCanvases } from "../features/canvas/unsavedCanvases";
 import { phoneRecent } from "./recent";
 import { useForgetPeople } from "./useForgetPeople";
 import { useSources } from "./useSources";
@@ -73,6 +75,17 @@ it("someone else signing in over a source gets none of the last person's rows or
   await act(async () => void (await result.current.add(HOME.url, tokenOf("ben"))));
   expect(titles()).toEqual(["Ana's Work plan"]);
   expect(result.current.library.getState().filter.q).toBe("");
+});
+
+it("canvas text that was not saved goes with its person, and stays for the other source's", async () => {
+  const { result } = await phone();
+  const unsaved = { content: { title: "", body: "Ana's words", files: [] }, error: null, hold: new DraftHold(createClient()) };
+  const [home, work] = [unsavedCanvases.owner(HOME.id), unsavedCanvases.owner(WORK.id)];
+  for (const owner of [home, work]) unsavedCanvases.keep(owner, "new", unsaved);
+  await act(async () => void (await result.current.add(HOME.url, tokenOf("ben"))));
+  expect(unsavedCanvases.take(unsavedCanvases.owner(HOME.id), "new")).toBeUndefined();
+  expect(unsavedCanvases.isHere(home)).toBe(false);
+  expect(unsavedCanvases.take(work, "new")).toBe(unsaved);
 });
 
 it("the same person signing in again keeps their rows and search", async () => {

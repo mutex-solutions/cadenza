@@ -1,6 +1,7 @@
 package library
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -68,6 +69,11 @@ func (d *Draft) Update(c DraftContent, now time.Time) error {
 	d.Title, d.Body, d.Files, d.UpdatedAt = c.Title, c.Body, c.Files, now
 	d.Revision++
 	return nil
+}
+
+// holds reports whether the draft already has this content.
+func (d *Draft) holds(c DraftContent) bool {
+	return d.Title == c.Title && d.Body == c.Body && slices.Equal(d.Files, c.Files)
 }
 
 // publishable checks that the draft can become a version: a title, and a

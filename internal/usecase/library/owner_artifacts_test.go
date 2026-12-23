@@ -36,7 +36,7 @@ func (f *fixture) canvas(t *testing.T, title, body string) library.PublishOutput
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := f.Library.PublishDraft(ctx, f.owner, d.ID)
+	out, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestDraftsArePrivate(t *testing.T) {
 	if _, err := f.Library.AgentFileURL(ctx, f.a, img.SHA256); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("a draft's file is not an agent's to download: %v", err)
 	}
-	v1, err := f.Library.PublishDraft(ctx, f.owner, d.ID)
+	v1, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID})
 	if err != nil || v1.Version != 1 {
 		t.Fatalf("%+v %v", v1, err)
 	}
@@ -201,7 +201,7 @@ func TestCanvasVersions(t *testing.T) {
 	if err != nil || len(got.Posts) != 1 || got.Posts[0].SummaryHTML != "<p>Draft one</p>" {
 		t.Fatalf("agents read version 1 while the draft waits: %+v %v", got, err)
 	}
-	v2, err := f.Library.PublishDraft(ctx, f.owner, draft)
+	v2, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: draft})
 	if err != nil || v2.Version != 2 || v2.ArtifactID != v1.ArtifactID {
 		t.Fatalf("%+v %v", v2, err)
 	}
@@ -225,7 +225,7 @@ func (f *fixture) saveTwice(t *testing.T, canvas string) string {
 		t.Fatal(err)
 	}
 	f.Clock.Advance(time.Second)
-	second, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ArtifactID: canvas, Title: "Copy rules v2", Body: "Second"})
+	second, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ID: first.ID, ArtifactID: canvas, Title: "Copy rules v2", Body: "Second"})
 	if err != nil || second.ID != first.ID || second.UpdatedAt <= first.UpdatedAt {
 		t.Fatalf("one draft per canvas: %+v %+v %v", first, second, err)
 	}
@@ -239,7 +239,7 @@ func TestDroppedFilesCloseWithTheVersion(t *testing.T) {
 	f.setLevel(t, permissiondomain.LevelEverything)
 	img := f.Upload("chart.webp", media.TypeWebP, []byte("old chart"))
 	d, _ := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{Title: "Plan", Body: "v1", Files: []media.FileRef{img}})
-	v1, err := f.Library.PublishDraft(ctx, f.owner, d.ID)
+	v1, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestDroppedFilesCloseWithTheVersion(t *testing.T) {
 		t.Fatalf("version 1's file is readable: %v", err)
 	}
 	d, _ = f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ArtifactID: v1.ArtifactID, Title: "Plan", Body: "v2 without the chart"})
-	if _, err := f.Library.PublishDraft(ctx, f.owner, d.ID); err != nil {
+	if _, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.Library.AgentFileURL(ctx, f.a, img.SHA256); !kernel.Is(err, kernel.KindNotFound) {
@@ -326,7 +326,7 @@ func TestDraftRules(t *testing.T) {
 		}
 	}
 	empty, _ := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{})
-	if _, err := f.Library.PublishDraft(ctx, f.owner, empty.ID); !kernel.Is(err, kernel.KindInvalid) {
+	if _, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: empty.ID}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("an empty draft does not publish: %v", err)
 	}
 	c := f.canvas(t, "Plan", "Ship")
@@ -341,7 +341,7 @@ func TestDraftRules(t *testing.T) {
 	if v, err := f.Library.ThreadView(ctx, f.owner, c.ArtifactID); err != nil || len(v.Posts) != 1 {
 		t.Fatalf("discarding leaves the canvas as published: %+v %v", v, err)
 	}
-	if _, err := f.Library.PublishDraft(ctx, f.owner, d.ID); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID}); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("a discarded draft is gone: %v", err)
 	}
 }

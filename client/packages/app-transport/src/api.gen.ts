@@ -454,12 +454,14 @@ export interface DraftInput {
 
 export interface DraftList {
   drafts: DraftSummary[];
+  revisions: boolean;
 }
 
 export interface DraftOutput {
   id: string;
   updated_at: number;
   revision: number;
+  other_draft?: string;
 }
 
 export interface DraftSummary {
@@ -1033,6 +1035,10 @@ export interface PostView {
 
 export interface PublishDecisionInput {
   decision: string;
+}
+
+export interface PublishDraftQuery {
+  revision?: number;
 }
 
 export interface PublishInput {
@@ -2250,6 +2256,7 @@ export interface EndpointTypes {
 export interface EndpointQueries {
   "link-resolve": LinkQuery;
   "library": LibraryQuery;
+  "draft-publish": PublishDraftQuery;
   "account-import": ImportQuery;
   "shared": SharedQuery;
 }

@@ -124,7 +124,7 @@ func TestCopyPageNamesTheSenderOfTheirOwnWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := e.Library.PublishDraft(ctx, ana, d.ID)
+	out, err := e.Library.PublishDraft(ctx, ana, library.PublishDraftInput{ID: d.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

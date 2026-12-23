@@ -260,7 +260,7 @@ func testUndeleteSharedRace(t *testing.T, s Store) {
 // save was told is stored.
 func testUndeleteSaveRace(t *testing.T, s Store) {
 	lib := libraryOver(s.Library())
-	ids, drafts := make([]string, racePairs), make([]string, racePairs)
+	ids, drafts, from := make([]string, racePairs), make([]string, racePairs), int64(1)
 	for i := range ids {
 		ids[i] = ownerCanvas(t, s, fmt.Sprintf("Notes %d", i)).ID
 		out, err := lib.SaveDraft(ctx, owner, library.DraftInput{ArtifactID: ids[i], Title: "Notes", Body: "old"})
@@ -269,7 +269,7 @@ func testUndeleteSaveRace(t *testing.T, s Store) {
 	}
 	saved, deleted := make([]error, racePairs), make([]error, racePairs)
 	raceSides(func(p int) {
-		_, saved[p] = lib.SaveDraft(ctx, owner, library.DraftInput{ID: drafts[p], Title: "Notes", Body: "new"})
+		_, saved[p] = lib.SaveDraft(ctx, owner, library.DraftInput{ID: drafts[p], Title: "Notes", Body: "new", Revision: &from})
 	}, func(p int) { deleted[p] = lib.Delete(ctx, owner, ids[p]) })
 	mustAll(t, deleted)
 	for p, id := range ids {

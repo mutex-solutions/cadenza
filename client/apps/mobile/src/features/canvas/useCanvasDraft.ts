@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { DraftConflict, DraftHold, type DraftChoice, type DraftText } from "@cadenza/app-state";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { AppState } from "react-native";
+import { DraftConflict, DraftHold, draftKey, type DraftChoice, type DraftText } from "@cadenza/app-state";
 import { errorText, useApp } from "../../context";
+import { unsavedCanvases } from "./unsavedCanvases";
 
 const EMPTY: DraftText = { title: "", body: "", files: [] };
 
@@ -14,10 +16,12 @@ export const SAVE_AFTER_MS = 800;
 function useStartContent(
   hold: DraftHold,
   draftId: string | undefined,
+  kept: boolean,
   onLoad: (got: { text: DraftText; version?: number }) => void,
   onError: (text: string) => void,
 ) {
   useEffect(() => {
+    if (kept) return undefined;
     let live = true;
     hold.open(draftId).then(
       (got) => live && onLoad(got),
@@ -27,34 +31,46 @@ function useStartContent(
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onLoad and onError write refs and setters: load again only for another canvas
-  }, [hold, draftId]);
+  }, [hold, draftId, kept]);
 }
 
-/** The text on the screen, and saving it after each pause, one save at a time. */
-function useSaving(hold: DraftHold) {
-  const [content, setContent] = useState<DraftText>(EMPTY);
+/** What the last save, publish or discard came to. */
+function useOutcome(dirty: MutableRefObject<boolean>) {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
-  const latest = useRef(content);
-  /** Typed since the last save that arrived. */
-  const dirty = useRef(false);
-  /** Until the draft is here, typing would be saved over it. */
-  const loaded = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const chain = useRef<Promise<unknown>>(Promise.resolve());
 
-  const failed = useCallback((e: unknown) => {
-    const both = e instanceof DraftConflict;
-    setConflict(both);
-    setError(both ? "" : errorText(e));
-  }, []);
+  const failed = useCallback(
+    (e: unknown) => {
+      const both = e instanceof DraftConflict;
+      // Also after publishing or discarding: until the person has chosen, this text is nowhere else.
+      if (both) dirty.current = true;
+      setConflict(both);
+      setError(both ? "" : errorText(e));
+    },
+    [dirty],
+  );
 
   const succeeded = useCallback((isSaved: boolean) => {
     setSaved(isSaved);
     setConflict(false);
     setError("");
   }, []);
+
+  return { saved, error, setError, conflict, failed, succeeded };
+}
+
+/** The text on the screen, and saving it after each pause, one save at a time. */
+function useSaving(hold: DraftHold, owner: object) {
+  const [content, setContent] = useState<DraftText>(EMPTY);
+  const latest = useRef(content);
+  /** Typed since the last save that arrived. */
+  const dirty = useRef(false);
+  const { saved, error, setError, conflict, failed, succeeded } = useOutcome(dirty);
+  /** Until the draft is here, typing would be saved over it. */
+  const loaded = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
 
   /** Puts a text on the screen that needs no saving. */
   const show = useCallback(
@@ -72,13 +88,15 @@ function useSaving(hold: DraftHold) {
     clearTimeout(timer.current);
     const next = chain.current.then(async () => {
       const text = latest.current;
+      // Sent now, it would land in the account of whoever signed in since.
+      if (!unsavedCanvases.isHere(owner)) throw new Error("Someone else is signed in now");
       await hold.save(text);
       if (latest.current === text) dirty.current = false;
       succeeded(true);
     });
     chain.current = next.catch(failed);
     return next;
-  }, [hold, failed, succeeded]);
+  }, [hold, owner, failed, succeeded]);
 
   const change = useCallback(
     (patch: Partial<DraftText>) => {
@@ -104,36 +122,78 @@ function useSaving(hold: DraftHold) {
     await chain.current;
   }, []);
 
-  return { content, latest, saved, error, setError, conflict, failed, show, save, change, flush, settled };
+  /** Puts text on the screen that an earlier editor could not save. */
+  const showUnsaved = useCallback(
+    (text: DraftText, e: unknown) => {
+      show(text, false);
+      dirty.current = true;
+      failed(e);
+    },
+    [show, failed],
+  );
+
+  return { content, latest, saved, error, setError, conflict, failed, show, showUnsaved, save, change, flush, settled };
 }
 
-/** A canvas's private draft on the server: saved after each pause, then published or discarded. */
-export function useCanvasDraft(start: { artifactId?: string; draftId?: string } = {}) {
-  const { client } = useApp();
-  const [hold] = useState(() => new DraftHold(client, start.artifactId));
+/** Saves when the app goes to the background and when the editor closes; text that can't be saved then is kept. */
+function useSaveOnLeaving(flush: () => Promise<void>, keep: (e: unknown) => void): void {
+  const now = useRef({ flush, keep });
+  now.current = { flush, keep };
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") void now.current.flush().catch(() => undefined);
+    });
+    return () => {
+      sub.remove();
+      void now.current.flush().catch((e: unknown) => now.current.keep(e));
+    };
+  }, []);
+}
+
+/**
+ * A canvas's private draft on the server: saved after each pause, then published or discarded. onKept hears when the
+ * editor closed with text that could not be saved; opening the canvas again shows it.
+ */
+export function useCanvasDraft(start: { artifactId?: string; draftId?: string }, onKept: () => void) {
+  const { client, sourceId } = useApp();
+  const [owner] = useState(() => unsavedCanvases.owner(sourceId));
+  const [kept] = useState(() => unsavedCanvases.take(owner, draftKey(start.draftId, start.artifactId)));
+  const [hold] = useState(() => kept?.hold ?? new DraftHold(client, start.artifactId));
   const [published, setPublished] = useState(0);
-  const { content, latest, saved, error, setError, conflict, failed, show, save, change, flush, settled } = useSaving(hold);
+  const saving = useSaving(hold, owner);
+  const { content, latest, saved, error, setError, conflict, failed, show, showUnsaved, save, change, flush, settled } = saving;
 
   // Where it starts (as on the web): the draft asked for, your draft of this canvas, its published version, or empty.
   useStartContent(
     hold,
     start.draftId,
+    !!kept,
     (got) => {
       show(got.text, !!hold.id);
       setPublished(got.version ?? 0);
     },
     setError,
   );
+  useEffect(() => {
+    if (kept) showUnsaved(kept.content, kept.error);
+  }, [kept, showUnsaved]);
 
-  useEffect(() => () => void flush().catch(() => undefined), [flush]);
+  useSaveOnLeaving(flush, (e) => {
+    const key = draftKey(hold.id, start.artifactId);
+    if (unsavedCanvases.keep(owner, key, { content: latest.current, error: e, hold })) onKept();
+  });
 
   /** Saves what is left and publishes it as the canvas's next version; returns the artifact's id. */
   const publish = useCallback(async (): Promise<string> => {
     if (!latest.current.title.trim()) change({ title: "Untitled canvas" });
     await save();
-    const out = await client.call("draft-publish", { params: { id: hold.id ?? "" } });
-    return out.artifact_id;
-  }, [client, change, save, hold, latest]);
+    try {
+      return (await hold.publish(latest.current)).artifact_id;
+    } catch (e) {
+      failed(e);
+      throw e;
+    }
+  }, [change, save, hold, latest, failed]);
 
   const discard = useCallback(async () => {
     await settled();

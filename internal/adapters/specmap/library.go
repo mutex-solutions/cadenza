@@ -117,7 +117,8 @@ func DraftInputFromSpec(v spec.DraftInput) library.DraftInput {
 // DraftListToSpec converts the use case's DraftList to the contract's.
 func DraftListToSpec(v library.DraftList) spec.DraftList {
 	return spec.DraftList{
-		Drafts: mapSlice(v.Drafts, DraftSummaryToSpec),
+		Drafts:    mapSlice(v.Drafts, DraftSummaryToSpec),
+		Revisions: v.Revisions,
 	}
 }
 

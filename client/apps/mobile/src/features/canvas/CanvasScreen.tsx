@@ -23,6 +23,7 @@ import { errorText, useApp } from "../../context";
 import { pickFiles, readFiles } from "../../native/files";
 import { pickPhotos } from "../../native/photos";
 import { MONO, SANS, useTheme } from "../../theme";
+import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
@@ -53,14 +54,16 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const { client, sourceId } = useApp();
   const { nav, toast } = useShell();
   const insets = useSafeAreaInsets();
-  const d = useCanvasDraft({ artifactId: props.artifactId, draftId: props.draftId });
+  const d = useCanvasDraft({ artifactId: props.artifactId, draftId: props.draftId }, () =>
+    toast("Draft not saved — open the canvas again to retry."),
+  );
   const editing = !!props.artifactId;
   const [mode, setMode] = useState<Mode>("write");
   const [sel, setSel] = useState({ start: 0, end: 0 });
   const [busy, setBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   const [attaching, setAttaching] = useState(0);
   const [readers, setReaders] = useState<number>();
-  const warned = useRef(false);
   const body = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
@@ -111,24 +114,19 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
     }
   }
 
-  // Text that can't be saved is lost on leaving, so the first Cancel says so and stays.
   async function cancel() {
     try {
       await d.flush();
-      if (!d.empty) toast("Draft saved");
     } catch {
-      if (!warned.current) {
-        warned.current = true;
-        d.setError("Your last changes are not saved. Press Cancel again to leave without them.");
-        return;
-      }
+      setUnsaved(true);
+      return;
     }
+    if (!d.empty) toast("Draft saved");
     nav({ type: "pop" });
   }
 
   async function choose(choice: DraftChoice) {
     setBusy(true);
-    warned.current = false;
     try {
       await d.choose(choice);
       if (choice === "both") toast(draftConflictWords.kept);
@@ -271,6 +269,16 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           <Text style={[styles.navText, { color: colors.text }]}>Attach</Text>
         </Pressable>
       </View>
+      <ConfirmSheet
+        visible={unsaved}
+        title="Leave without saving?"
+        message="Your last changes are not saved. This phone keeps them until you close the app: open the canvas again to retry."
+        confirmLabel="Leave"
+        cancelLabel="Keep editing"
+        danger
+        onConfirm={() => nav({ type: "pop" })}
+        onCancel={() => setUnsaved(false)}
+      />
     </KeyboardAvoidingView>
   );
 }

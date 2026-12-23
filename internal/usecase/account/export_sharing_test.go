@@ -23,7 +23,7 @@ func TestExportSharingIsReadOnly(t *testing.T) {
 	must(t, e.Sharing.Block(ctx, owner, string(chi), true))
 	d, err := e.Library.SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "First draft"})
 	must(t, err)
-	pub, err := e.Library.PublishDraft(ctx, owner, d.ID)
+	pub, err := e.Library.PublishDraft(ctx, owner, library.PublishDraftInput{ID: d.ID})
 	must(t, err)
 	sent, err := e.Sharing.Send(ctx, owner, pub.ArtifactID, sharing.SendInput{To: "@bao"})
 	must(t, err)

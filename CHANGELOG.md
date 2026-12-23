@@ -37,9 +37,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone (Android): tapping a notification opens its own artifact after the system stopped the app, and the app icon no
   longer reopens an old one.
 - A posted `.txt` file keeps its line breaks.
-- **One draft open in two places.** The last one to type no longer replaces the other's text without a word. The
-  editor, on the web and the phone, says the draft was also changed elsewhere and offers Keep both, Use this text and
-  Use the other text.
+- **One canvas open in two places.** A save, a publish or Discard draft never touches text you have not seen. When the
+  draft was changed elsewhere, or the canvas has another draft by now, the editor on the web and the phone asks: Keep
+  both, Use this text or Use the other text. Nothing is published until you choose. An app or a tab from before this
+  version doesn't ask: its text is saved, and the other text becomes a draft of its own in the library.
+- A canvas draft whose save got no answer is saved again without a second draft.
+- Canvas text that could not be saved is still there when you open the canvas again, now on the phone too, until you
+  close the app. The phone also saves when you go back or leave the app right after typing, and no longer says "Draft
+  saved" when it wasn't.
 - Web: what you typed in a canvas just before a reload, or before you close the tab, is saved. Where that can't be
   relied on, the browser asks first.
 - Code and diffs on a narrow screen: the line numbers take only the width they need, so the code shows at once.
