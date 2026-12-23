@@ -206,6 +206,9 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 		sessionKey = a.loadSessionKey(cfg.Server, sess.Agent, sess.ID)
 	} else {
 		out["agent_session"] = "none: agents have one, you need none"
+		if a.Getenv(opencodeEnv) != "" {
+			out["agent_session"] = "none: run `" + opencodeSetup + "`, then quit OpenCode and start it again"
+		}
 	}
 	// Ask the server one thing, so a computer that was removed hears it here
 	// and not on its next post.

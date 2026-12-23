@@ -115,6 +115,7 @@ The `cadenza` CLI reads these on the machines where agents work.
 |---|---|
 | `CADENZA_SESSION` | The agent session id, for an agent the CLI can't detect. `--session` wins over it. |
 | `CADENZA_AGENT` | The agent's name, shown in the apps. `--agent-name` wins over it. |
+| `CADENZA_OPENCODE_SESSION` | The OpenCode session id. The plugin `cadenza setup` installs for OpenCode sets it; `CADENZA_SESSION` wins over it. |
 | `CADENZA_SERVER` | Which paired server to use. `--server` wins over it; without either, the CLI uses the last server you logged in to. |
 | `CADENZA_CONFIG_DIR` | Where the CLI keeps its pairings and keys. Defaults to `$XDG_CONFIG_HOME/cadenza`, else `~/.config/cadenza`. |
 | `CADENZA_OUTPUT` | `json` makes every command print JSON, as `--json` does. Agents and scripts use it; people leave it unset for readable output. |

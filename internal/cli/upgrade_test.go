@@ -168,7 +168,7 @@ func TestUpgradeRefusals(t *testing.T) {
 	})
 	t.Run("no such release", func(t *testing.T) {
 		_, e, code := runUpgrade(t, rel, fakeInstall(t), "--version", "9.9.9")
-		if code != spec.ExitError || e["kind"] != string(kernel.KindNotFound) {
+		if code != spec.ExitNotFound || e["kind"] != string(kernel.KindNotFound) {
 			t.Fatalf("%d %v", code, e)
 		}
 	})

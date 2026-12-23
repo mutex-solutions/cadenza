@@ -28,7 +28,8 @@ These work with every command that talks to the server.
 | Code | Meaning |
 |---|---|
 | 0 | done |
-| 1 | error (stderr says the cause and the fix) |
+| 1 | error (stderr says the cause and fix) |
+| 3 | not found |
 | 5 | Cadenza unreachable (decide yourself what to do; Cadenza never decides for you) |
 
 ## Agent commands
@@ -320,7 +321,7 @@ Forget every server pairing of this computer and all session keys.
 cadenza setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]
 ```
 
-Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex, gemini, opencode or dsh (default all). --plan-check also installs Claude Code's plan-check hook.
+Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex, gemini, opencode or dsh (default all). For OpenCode it adds a small plugin that names the session. --plan-check also installs Claude Code's plan-check hook; --remove takes all of it out.
 
 | Flag | Takes a value |
 |---|---|

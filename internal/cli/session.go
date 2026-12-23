@@ -13,14 +13,15 @@ type agentSession struct {
 
 // knownSessionVars are environment variables agents set for the commands
 // they run (verified: Claude Code documents CLAUDE_CODE_SESSION_ID; Codex
-// sets CODEX_THREAD_ID; Gemini sets GEMINI_SESSION_ID for hooks; OpenCode
-// and DeepSeek Harness set theirs for every shell command their agent runs).
+// sets CODEX_THREAD_ID; Gemini sets GEMINI_SESSION_ID for hooks; DeepSeek
+// Harness sets DSH_SESSION_ID for every shell command). OpenCode sets none:
+// the plugin `cadenza setup` installs does.
 var knownSessionVars = []struct{ env, agent string }{
 	{"CLAUDE_CODE_SESSION_ID", "claude-code"},
 	{"CODEX_THREAD_ID", "codex"},
 	{"GEMINI_SESSION_ID", "gemini"},
 	{"HERMES_SESSION_ID", "hermes"},
-	{"OPENCODE_SESSION_ID", "opencode"},
+	{opencodeSessionEnv, "opencode"},
 	{"DSH_SESSION_ID", "dsh"},
 }
 
@@ -44,8 +45,12 @@ func (a *App) resolveSession(f *flags) (agentSession, error) {
 			return agentSession{Agent: orDefault(agent, v.agent), ID: id}, nil
 		}
 	}
+	if a.Getenv(opencodeEnv) != "" {
+		return agentSession{}, kernel.Invalid("OpenCode did not say which session this is: it needs Cadenza's plugin").
+			WithFix("run `" + opencodeSetup + "`, then quit OpenCode and start it again; or pass --session <your session id>")
+	}
 	return agentSession{}, kernel.Invalid("no agent session id found").
-		WithFix("pass --session <your session id>, or set CADENZA_SESSION; Claude Code, Codex, Gemini, OpenCode and DeepSeek Harness set one automatically")
+		WithFix("pass --session <your session id>, or set CADENZA_SESSION; Claude Code, Codex, Gemini and DeepSeek Harness set one automatically, OpenCode after `cadenza setup`")
 }
 
 func detectAgent(getenv func(string) string) string {
@@ -53,6 +58,9 @@ func detectAgent(getenv func(string) string) string {
 		if getenv(v.env) != "" {
 			return v.agent
 		}
+	}
+	if getenv(opencodeEnv) != "" {
+		return agentOpencode
 	}
 	return "other"
 }

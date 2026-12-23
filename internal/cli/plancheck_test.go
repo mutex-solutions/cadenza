@@ -186,6 +186,17 @@ func TestSetupInstallsThePlanCheckHookOnce(t *testing.T) {
 	if strings.Contains(string(b), planHookCommand) || !strings.Contains(string(b), "lint.sh") {
 		t.Fatalf("remove takes only the hook out: %s", b)
 	}
+	w.mustRun("setup", "--agent", "claude-code", "--project", "--plan-check")
+	w.mustRun("setup", "--agent", "codex", "--project", "--remove")
+	if b, _ = os.ReadFile(settings); !strings.Contains(string(b), planHookCommand) {
+		t.Fatalf("removing Codex leaves Claude Code's hook: %s", b)
+	}
+	if out := w.mustRun("setup", "--project", "--remove"); out["plan_check"] != settings {
+		t.Fatalf("remove does not say it took the hook out: %v", out)
+	}
+	if b, _ = os.ReadFile(settings); strings.Contains(string(b), planHookCommand) || !strings.Contains(string(b), "lint.sh") {
+		t.Fatalf("remove without --plan-check left the hook: %s", b)
+	}
 	if _, code := w.run("setup", "--agent", "codex", "--plan-check"); code != spec.ExitError {
 		t.Fatal("the hook is Claude Code's")
 	}
