@@ -10,6 +10,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
+// InboxQuestion holds just what the inbox shows or needs to mark a correction.
+type InboxQuestion struct {
+	Text           string
+	FirstAnswerSeq *int64
+}
+
 // Responses lists what the owner sent since the session's last
 // acknowledgement. Nothing is marked delivered until Ack.
 func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, error) {
@@ -25,16 +31,21 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 	if err != nil {
 		return ResponsesOutput{}, err
 	}
-	out := ResponsesOutput{Items: []Response{}, Cursor: cursor}
+	reps, ids := releasedReplies(reps, upTo)
+	out := ResponsesOutput{Items: make([]Response, 0, len(reps)), Cursor: cursor}
+	questions, err := s.store.InboxQuestions(ctx, a.Owner, ids)
+	if err != nil {
+		return out, err
+	}
 	for i := range reps {
-		if reps[i].Seq > upTo {
-			break
-		}
 		var q *Question
-		if reps[i].QuestionID != "" {
-			if q, err = s.store.GetQuestion(ctx, a.Owner, reps[i].QuestionID); err != nil {
-				return out, err
+		if id := reps[i].QuestionID; id != "" {
+			info, ok := questions[id]
+			if !ok {
+				return out, kernel.NotFound("question not found")
 			}
+			reps[i].inbox = &info
+			q = &Question{Text: info.Text}
 		}
 		resp, err := s.toResponse(ctx, a.Owner, &reps[i], q)
 		if err != nil {
@@ -50,6 +61,20 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 	}
 	out.NextStep = withUpdates(withCorrections(NextStep(out.Items), out.Items), out.Updates)
 	return out, nil
+}
+
+func releasedReplies(reps []Reply, upTo int64) ([]Reply, []string) {
+	var ids []string
+	for i := range reps {
+		if reps[i].Seq > upTo {
+			reps = reps[:i]
+			break
+		}
+		if id := reps[i].QuestionID; id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return reps, ids
 }
 
 // Ack marks responses up to cursor delivered. Acknowledging an older cursor

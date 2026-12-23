@@ -24,6 +24,7 @@ func permissionTests() map[string]func(*testing.T, Store) {
 		"Levels":           testLevelsAndSettings,
 		"Grants":           testGrants,
 		"PolicyFor":        testPolicyFor,
+		"ReaderCounts":     testReaderCounts,
 		"Requests":         testRequests,
 		"RequestDecisions": testRequestDecisions,
 		"RequestDenials":   testRequestDenials,

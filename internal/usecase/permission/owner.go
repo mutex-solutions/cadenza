@@ -17,7 +17,7 @@ func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (AccessSet
 		return AccessSettings{}, err
 	}
 	canvas := permissiondomain.Artifact{ID: "new", Owner: owner, Author: permissiondomain.AuthorOwner}
-	n, err := s.readers(ctx, canvas, l, nil, nil)
+	n, err := s.readers(ctx, canvas, l, permissiondomain.Setting{}, nil)
 	return AccessSettings{Level: int(l), NewReaders: n}, err
 }
 
@@ -67,7 +67,7 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 	if err != nil {
 		return ArtifactAccess{}, err
 	}
-	readers, err := s.readers(ctx, art, level, []permissiondomain.Setting{set}, grants)
+	readers, err := s.readers(ctx, art, level, set, grants)
 	if err != nil {
 		return ArtifactAccess{}, err
 	}
