@@ -539,7 +539,8 @@ func TestRevokedSessionFailsAndSaysSo(t *testing.T) {
 		w.stderr.Reset()
 		out, code := w.run(cmd)
 		said := out + w.stderr.String()
-		if code != spec.ExitError || !strings.Contains(said, "revoked") || !strings.Contains(said, "cadenza login") {
+		if code != spec.ExitError || !strings.Contains(said, "revoked") ||
+			!strings.Contains(said, "start a new agent session") || strings.Contains(said, "cadenza login") {
 			t.Fatalf("%s after a revoke: exit %d\n%s", cmd, code, said)
 		}
 	}

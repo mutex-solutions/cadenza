@@ -409,3 +409,46 @@ func TestStatusSaysWhenThisComputerWasRemoved(t *testing.T) {
 		t.Fatalf("removed status: exit %d %s %s", r.code, r.out.String(), r.errOut.String())
 	}
 }
+
+// logout with anything after it changes nothing: a flag or word it does not
+// know may have meant something narrower than forgetting every server.
+func TestLogoutRefusesArguments(t *testing.T) {
+	h := newCLIHarness(t)
+	a := h.app(io.Discard, io.Discard)
+	must(t, a.saveConfig(&Config{Server: "https://one.example", MachineName: "one"}, "key-one"))
+	for _, args := range [][]string{{"--dry-run"}, {"extra"}, {"--server", "https://one.example"}, {"--server=https://one.example"}, {"--session", "s"}} {
+		out, errOut, code := h.run(append([]string{"logout"}, args...)...)
+		if code != spec.ExitError || out != "" || !strings.Contains(errOut, `"kind":"invalid"`) {
+			t.Errorf("logout %v: exit %d %s %s", args, code, out, errOut)
+		}
+		if _, key, err := a.loadConfig("https://one.example"); err != nil || key != "key-one" {
+			t.Fatalf("logout %v forgot the pairing: %q %v", args, key, err)
+		}
+	}
+}
+
+// Without an agent session, or in one that has no key yet, status still asks
+// the server whether this computer is paired, and starts no session by asking.
+func TestStatusWithoutASessionKeySaysWhenRemoved(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	machines, err := w.Access.Machines(context.Background(), w.owner)
+	must(t, err)
+	check := func(want int) {
+		t.Helper()
+		for _, session := range []string{"", "never-used"} {
+			w.env["CLAUDE_CODE_SESSION_ID"] = session
+			w.stderr.Reset()
+			out, code := w.run("status")
+			if said := out + w.stderr.String(); code != want || strings.Contains(said, "this machine was removed") != (want != 0) {
+				t.Fatalf("session %q: exit %d, want %d: %s", session, code, want, said)
+			}
+		}
+	}
+	check(spec.ExitOK)
+	if list, _ := w.Access.Sessions(context.Background(), w.owner); len(list.Sessions) != 0 {
+		t.Fatalf("status started a session: %+v", list.Sessions)
+	}
+	must(t, w.Access.RemoveMachine(context.Background(), w.owner, machines.Machines[0].ID))
+	check(spec.ExitError)
+}

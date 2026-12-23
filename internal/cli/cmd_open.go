@@ -80,8 +80,8 @@ func openWait(f *flags) (time.Duration, error) {
 	return limit, err
 }
 
-// openFailed ends open with exit 3 when the artifact is not found or not
-// allowed (hidden and missing look the same); other errors as usual.
+// openFailed ends open, share and wait with exit 3 when what they name is not
+// found or not allowed (hidden and missing look the same); other errors as usual.
 func (a *App) openFailed(err error) error {
 	if !kernel.Is(err, kernel.KindNotFound) && !kernel.Is(err, kernel.KindForbidden) {
 		return err

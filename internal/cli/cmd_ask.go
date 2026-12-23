@@ -34,6 +34,9 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 	if strings.TrimSpace(text) == "" {
 		return kernel.Invalid("the question is empty").WithFix(`cadenza ask "your question" [--choice A --choice B]`)
 	}
+	if err := checkRetryID(f.str("retry-id")); err != nil {
+		return err
+	}
 	c, err := a.agentClient(ctx, f)
 	if err != nil {
 		return err
@@ -49,6 +52,19 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	return a.print(map[string]string{"question": out.QuestionID, "thread": out.ThreadID, "url": out.URL, "next": waitNext(out.QuestionID)})
+}
+
+// checkRetryID refuses an ask's own --retry-id that looks like one made
+// automatically: the server asks again under those once the question is
+// answered, so the retry would not return the first question.
+func checkRetryID(id string) error {
+	for _, prefix := range []string{"cli-", "auto-"} {
+		if strings.HasPrefix(id, prefix) {
+			return kernel.Invalid("--retry-id can't start with %s, which marks ids made automatically", prefix).
+				WithFix("use another id, such as --retry-id my-%s", id)
+		}
+	}
+	return nil
 }
 
 // serverWait is how long one wait request is held by the server.
@@ -132,7 +148,7 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 	}
 	out, err := c.waitAnswer(ctx, f.pos[0], limit, forever)
 	if err != nil {
-		return err
+		return a.openFailed(err)
 	}
 	switch out.Status {
 	case spec.QuestionAnswered:

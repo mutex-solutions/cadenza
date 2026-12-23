@@ -126,7 +126,7 @@ var Commands = []Command{
 		Exits: []ExitCode{
 			{ExitAnswered, "answered (the answer is printed)"},
 			{ExitStillOpen, "still open at your timeout (wait again or carry on)"},
-			{ExitDismissed, "dismissed or denied"},
+			{ExitDismissed, "dismissed, denied or not found"},
 			{ExitReplaced, "replaced by a newer question or round"},
 		}},
 	{Name: "inbox", Agent: true, Usage: "inbox [--no-ack]", Example: "inbox",
