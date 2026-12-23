@@ -235,7 +235,7 @@ func TestConcurrentSaveAndPublishDraftDoesNotLoseSave(t *testing.T) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		_, pubErr = lib.PublishDraft(pubCtx, "o_1", d.ID)
+		_, pubErr = lib.PublishDraft(pubCtx, "o_1", library.PublishDraftInput{ID: d.ID})
 	}()
 	select {
 	case <-store.publishRead:

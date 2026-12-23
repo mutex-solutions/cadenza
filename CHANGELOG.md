@@ -44,6 +44,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   its title and says so.
 - Phone: an artifact someone sent you opens in the app. Before, it opened a browser page that asked you to sign in and led
   back to the app.
+- Phone: the menu inside a starred artifact says Unstar.
+- Phone: with the keyboard up, the library and an artifact end above it, so Send can always be scrolled to, and a message
+  with Undo shows above the keyboard.
+- Phone: when the server can't send notifications to phones, Settings says to ask its owner, on Android too. It no
+  longer says "Coming soon".
+- Phone: the library says it is loading after a start, instead of "Library 0" and an empty page.
+- Phone (Android): changing the system's text size keeps you where you were.
+- Phone: rows under Shared with you say who sent them, and allowing an agent to read names the computer you allowed.
 - An answer no longer says "Not picked up yet" after the agent read it in its inbox.
 - Phone (Android): tapping a notification opens its own artifact after the system stopped the app, and the app icon no
   longer reopens an old one.
@@ -58,6 +66,26 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   version arrives the page waits for you; if it can't be sent any more, a "Not sent" card keeps your words to copy.
 - An answered card shows its question, and Answer again says which one it corrects.
 - Parts with the same name say which attachment they are.
+- **One canvas open in two places.** A save, a publish or Discard draft never touches text you have not seen. When the
+  draft was changed elsewhere, or the canvas has another draft by now, the editor on the web and the phone asks: Keep
+  both, Use this text or Use the other text. Nothing is published until you choose. An app or a tab from before this
+  version doesn't ask: its text is saved, and the other text becomes a draft of its own in the library.
+- A canvas draft whose save got no answer is saved again without a second draft.
+- Canvas text that could not be saved is still there when you open the canvas again, now on the phone too, until you
+  close the app. The phone also saves when you go back or leave the app right after typing, and no longer says "Draft
+  saved" when it wasn't.
+- Web: what you typed in a canvas just before a reload, or before you close the tab, is saved. Where that can't be
+  relied on, the browser asks first.
+- Code and diffs on a narrow screen: the line numbers take only the width they need, so the code shows at once.
+- Starred lists every starred artifact at once, up to 200, on the web and the phone. In a library of more than 50,
+  older ones were missing until you scrolled down.
+- Your answer names the files you sent with it.
+- Web: an artifact opened while the server was down opens by itself once the server answers again.
+- Web: Ask for changes and Comment still have your text, and the part you picked, after Esc.
+- A picture that can't be drawn says so and offers its file.
+- Web: a very long word in a title no longer runs out of its box, a message or a public page. Table headings sit over
+  their numbers. A ⋯ menu near the window's lower edge opens upwards. The canvas toolbar keeps its place after a
+  reload. Clear search is centred. Choosing the first password shows one problem at a time.
 - When someone else signs in on the same browser or phone, nothing of the last person is left for them: Recently
   viewed, unsent canvases and answers, settings sync, share choices and notifications. On the web, the same person
   signing in again still finds their unsent text.
@@ -125,10 +153,21 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - `cadenza ask --help` says `--about` takes a post id; `post` on `cadenza mcp` no longer points to a tool that is not
   there; a publish request names the agent the same in every place.
 - When a deleted artifact is removed for good, a file it shares with anything else stays: also with something being
-  published at that moment, and with content from an import. Before, such a file could be deleted while in use. A file
-  that was just removed has to be uploaded again, and the error says so.
-- A file only the draft of a deleted canvas had is removed with the canvas.
-- An account export is of one moment, also when something changes while it runs.
+  published at that moment, and with an import that ends meanwhile. Before, such a file could be deleted while in use.
+  A file that was just removed has to be uploaded again, and the error says so.
+- A file only the draft of a deleted canvas had is removed with the canvas, and so is one only a filled template had.
+- One deleted artifact that can't be removed for good no longer keeps the others: the server logs it and goes on. An
+  artifact with tens of thousands of files can be removed too.
+- When file storage deletes a file later than it was asked to and the file is in use again, the server notices at the
+  next upload or post with that file and asks for it. Before, it took the file for stored.
+- A copy you removed stays removed when an update of it was under way; the update says the copy was removed.
+- Deleting an account while a photo is being added to a reply no longer fails, and files that storage could not delete
+  then are deleted later.
+- An account export lists your artifacts as they were at one moment, also when something changes while it runs. If it
+  could not read some files, the page you download it from says how many, its `index.html` lists them, and the import
+  says how many were missing. An export that stops halfway is a failed download, not a file that looks complete.
+- An artifact with a template this server doesn't have keeps what it showed when its account moves to another server.
+  One that already lost it is no longer exported to a `.cadenza` file that can't be opened: the export says why.
 
 ## v0.3.1
 

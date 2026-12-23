@@ -441,6 +441,7 @@ export interface Draft {
   files: FileRef[];
   created_at: number;
   updated_at: number;
+  revision: number;
 }
 
 export interface DraftInput {
@@ -449,15 +450,18 @@ export interface DraftInput {
   title: string;
   body: string;
   files?: FileRef[];
+  revision?: number;
 }
 
 export interface DraftList {
   drafts: DraftSummary[];
+  revisions: boolean;
 }
 
 export interface DraftOutput {
   id: string;
   updated_at: number;
+  revision: number;
   other_draft?: string;
 }
 
@@ -1043,6 +1047,10 @@ export interface PostView {
 
 export interface PublishDecisionInput {
   decision: string;
+}
+
+export interface PublishDraftQuery {
+  revision?: number;
 }
 
 export interface PublishInput {
@@ -2267,6 +2275,7 @@ export interface EndpointTypes {
 export interface EndpointQueries {
   "link-resolve": LinkQuery;
   "library": LibraryQuery;
+  "draft-publish": PublishDraftQuery;
   "account-export": ExportQuery;
   "account-export-status": ExportQuery;
   "account-import": ImportQuery;

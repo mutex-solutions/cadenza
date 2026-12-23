@@ -2,7 +2,7 @@
  * @packageDocumentation
  * How the apps talk to a Cadenza server: the typed client, file uploads and the sync engine.
  */
-export { ApiError, createClient, csrfFromCookies, errorFromResponse } from "./client.ts";
+export { ApiError, createClient, csrfFromCookies, errorFromResponse, outlivesPage } from "./client.ts";
 export type { Client, Input, Output } from "./client.ts";
 export { errorLine, errorParts } from "./errorText.ts";
 export { uploadFiles } from "./upload.ts";

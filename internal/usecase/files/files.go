@@ -284,21 +284,6 @@ func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, ref media
 	return ok, created, nil
 }
 
-// hasBytes reports whether the bytes of a file on record are there. The record
-// is trusted, except after a delete storage didn't confirm: storage may have
-// carried it out later, when the file was in use again.
-func (s *Service) hasBytes(ctx context.Context, sha256 string) (bool, error) {
-	pending, err := s.repo.DeletionPending(ctx, sha256)
-	if err != nil || !pending {
-		return err == nil, err
-	}
-	_, exists, err := s.blobs.Stat(ctx, sha256)
-	if err != nil {
-		return false, kernel.Unavailable("file storage is not reachable")
-	}
-	return exists, nil
-}
-
 // storedRecord reports whether the owner already has ref, record and bytes,
 // and whether its size matches ref (Size 0 matches any size).
 func (s *Service) storedRecord(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (found, ok bool, err error) {

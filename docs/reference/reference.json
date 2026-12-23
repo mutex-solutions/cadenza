@@ -1589,6 +1589,7 @@
       "guard": "owner-only",
       "agent": false,
       "summary": "Publish a draft as the canvas's next version; agents read the latest version.",
+      "query": "PublishDraftQuery",
       "output": "PublishOutput"
     },
     {

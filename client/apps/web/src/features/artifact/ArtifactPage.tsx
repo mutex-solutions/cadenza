@@ -26,6 +26,7 @@ import { useArtifactView } from "./useArtifactView.ts";
 import { useKeepFocus } from "./useKeepFocus.ts";
 import { useRememberOpened } from "./useRememberOpened.ts";
 import { useShownPost } from "./useShownPost.ts";
+import { useRetryWhenBack } from "./useRetryWhenBack.ts";
 import "./artifact.css";
 
 // The menu's letters that are also keys of the page; the rest (p, u) only work with the menu open.
@@ -101,7 +102,8 @@ export default function ArtifactPage({ id }: { id: string }) {
   const sourceHere = useSourceHere();
   const base = useContext(PathBase);
   const { view, error, refresh } = useArtifactView(id);
-  const listed = useSyncExternalStore(library.subscribe, library.getState).items.find((it) => it.id === id);
+  const { items, starred } = useSyncExternalStore(library.subscribe, library.getState);
+  const listed = [...items, ...starred].find((it) => it.id === id);
   const access = useArtifactAccess(id);
   useRememberOpened(id, view?.thread.title);
   const show = useCallback((text: string, undo?: () => void) => toaster.show(text, undo), [toaster]);
@@ -127,10 +129,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     void reloadAccess();
     setAttempt((n) => n + 1);
   }, [refresh, reloadAccess]);
-  useEffect(() => {
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, [retry]);
+  useRetryWhenBack(!!(error || access.error), retry);
   const notify: Notify = useMemo(() => {
     const changed = () => {
       refresh();

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
+import { personLabel, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { ApiError } from "@cadenza/app-transport";
@@ -21,12 +21,41 @@ export interface ShareActions {
   decide: (item: SharedItem, decision: string, shownTitle?: string) => Promise<void>;
 }
 
+type Conns = NonNullable<ReturnType<typeof useShell>["sources"]["conns"]>;
+
+/** Shows a request's title, and answers it, on the source it came from. */
+function useShareActions(conns: Conns, load: (id: string) => Promise<void>, setError: (id: string, text: string) => void) {
+  const { toast } = useShell();
+  return useCallback(
+    (id: string): ShareActions => ({
+      title: async (shareId) => {
+        const client = conns[id]?.client;
+        if (!client) return "";
+        return (await client.call("shared-title", { params: { id: shareId } })).title;
+      },
+      decide: async (item, decision, shownTitle) => {
+        const client = conns[id]?.client;
+        if (!client) return;
+        const out = await client.call("shared-decide", { params: { id: item.id }, body: { decision } });
+        await load(id);
+        toast(shareAnswerLine({ ...out, title: out.title ?? shownTitle }, decision), () => {
+          client.call("shared-undo", { params: { id: item.id } }).then(
+            () => load(id),
+            (err: unknown) => setError(id, errorText(err)),
+          );
+        });
+      },
+    }),
+    [conns, load, toast, setError],
+  );
+}
+
 /**
  * The share requests on every signed-in source, loaded with the library, on pull and on each share event, and again
- * by itself after a source could not be reached.
+ * by itself after a source could not be reached. The same answer says who sent what you accepted.
  */
 export function useShareRequests() {
-  const { sources, toast } = useShell();
+  const { sources } = useShell();
   const conns = useMemo(() => sources.conns ?? {}, [sources.conns]);
   const [bySource, setBySource] = useState<Record<string, SharedItem[]>>({});
   /** What went wrong, by source: one source answering says nothing about another. */
@@ -53,7 +82,7 @@ export function useShareRequests() {
       clearTimeout(retries.get(id)?.timer);
       try {
         const r = await conn.client.call("shared", { query: {} });
-        setBySource((m) => ({ ...m, [id]: shareRequests(r.items) }));
+        setBySource((m) => ({ ...m, [id]: r.items }));
         setError(id, "");
         retries.delete(id);
       } catch (err) {
@@ -74,32 +103,16 @@ export function useShareRequests() {
     });
   }, [reload, load, sources]);
 
-  const actions = useCallback(
-    (id: string): ShareActions => ({
-      title: async (shareId) => {
-        const client = conns[id]?.client;
-        if (!client) return "";
-        return (await client.call("shared-title", { params: { id: shareId } })).title;
-      },
-      decide: async (item, decision, shownTitle) => {
-        const client = conns[id]?.client;
-        if (!client) return;
-        const out = await client.call("shared-decide", { params: { id: item.id }, body: { decision } });
-        await load(id);
-        toast(shareAnswerLine({ ...out, title: out.title ?? shownTitle }, decision), () => {
-          client.call("shared-undo", { params: { id: item.id } }).then(
-            () => load(id),
-            (err: unknown) => setError(id, errorText(err)),
-          );
-        });
-      },
-    }),
-    [conns, load, toast, setError],
-  );
+  const actions = useShareActions(conns, load, setError);
 
   const requests: PendingShare[] = (sources.list ?? []).flatMap((s) =>
-    (bySource[s.id] ?? []).map((item) => ({ sourceId: s.id, sourceName: s.name, item })),
+    shareRequests(bySource[s.id] ?? []).map((item) => ({ sourceId: s.id, sourceName: s.name, item })),
+  );
+  /** Who sent each shared artifact, by "source/id". */
+  const senders = useMemo(
+    () => Object.fromEntries(Object.entries(bySource).flatMap(([id, items]) => items.map((i) => [`${id}/${i.id}`, personLabel(i.from)]))),
+    [bySource],
   );
   const error = Object.entries(errors).find(([id, text]) => text && conns[id]?.signedIn)?.[1] ?? "";
-  return { requests, error, reload, actions };
+  return { requests, senders, error, reload, actions };
 }

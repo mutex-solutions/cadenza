@@ -224,8 +224,8 @@ async function mintRelayHandle(
       body: JSON.stringify(req.body),
     });
   } catch {
-    // The relay can't be reached (not deployed yet, or no network): say so, not the raw fetch error.
-    throw new Error(S.notifications.comingSoon);
+    // Say so in plain words, not the raw fetch error.
+    throw new Error(S.notifications.relayUnreachable);
   }
   if (!res.ok) throw new Error(`The push relay refused this phone (${res.status}). Try again later.`);
   return { token: relayDeviceToken(await res.json()), mintedAt: d.now() };
@@ -237,22 +237,25 @@ async function removeDevice(client: Client, deviceId: string): Promise<void> {
 }
 
 /**
- * Whether this phone can get notifications from a source at all: false when
- * the source sends through the official relay and the relay can't be
- * reached, so Settings says "Coming soon" instead of offering a switch that
- * fails. Any other route is the server's to judge.
+ * Why this phone can't get notifications from a source, or null when it can: the server has no way to reach this kind
+ * of phone, or the official relay can't be reached. Settings says it instead of offering a switch that fails.
  */
-export async function phonePushAvailable(d: Pick<PushRegistrationDeps, "client" | "fetch">): Promise<boolean> {
-  let url: string | null;
+export async function phonePushProblem(
+  d: Pick<PushRegistrationDeps, "client" | "fetch" | "os" | "hasExpoProject">,
+): Promise<string | null> {
+  let cfg: PushConfig;
   try {
-    url = relayProbeUrl(await d.client.call("push-config"));
+    cfg = await d.client.call("push-config");
   } catch {
-    return true;
+    return null;
   }
-  if (!url) return true;
-  try {
-    return (await d.fetch(url, { method: "GET" })).ok;
-  } catch {
-    return false;
-  }
+  const pick = choosePushRoute(cfg.providers, d.os, d.hasExpoProject);
+  if (pick.route === null) return pick.reason;
+  const url = relayProbeUrl(cfg);
+  if (!url) return null;
+  const ok = await d.fetch(url, { method: "GET" }).then(
+    (res) => res.ok,
+    () => false,
+  );
+  return ok ? null : S.notifications.relayUnreachable;
 }

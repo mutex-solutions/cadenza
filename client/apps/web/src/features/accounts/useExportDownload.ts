@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { exportSummary } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
 
-/** How often the page asks how the export goes. */
+/** How often the page asks how the export goes. @internal exported for tests */
 export const EXPORT_POLL_MS = 2000;
 
 /** How many answers in a row may know nothing of the export (not started, or the server restarted). */

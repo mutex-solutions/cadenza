@@ -64,6 +64,9 @@
   flex-direction: column;
   gap: 0.25rem;
 }
+.lib-empty .linkbtn {
+  align-self: center;
+}
 .lib-empty b {
   color: var(--ink);
 }

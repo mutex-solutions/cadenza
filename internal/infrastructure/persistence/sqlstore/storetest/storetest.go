@@ -52,6 +52,12 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 	for name, fn := range fileLossTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
+	for name, fn := range askEndTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
+	for name, fn := range draftTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
 	for name, fn := range fileKeepingTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
@@ -128,7 +134,6 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"AgentOwnerRaces":        testAgentOwnerRaces,
 		"NothingOutlivesDelete":  testNothingOutlivesADelete,
 		"DeleteRaces":            testDeleteRaces,
-		"DraftsKeepBothTexts":    testDraftsKeepBothTexts,
 		"UploadDoubleSubmit":     testUploadDoubleSubmit,
 		"PickUpTakeBack":         testPickUpAndTakeBack,
 		"ReviewsAndReads":        testReviewsAndReads,
@@ -148,9 +153,6 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ShareInvites":           testShareInvites,
 		"ShareInviteClaimRace":   testShareInviteClaimRace,
 		"PublishRequests":        testPublishRequests,
-		"AskEndRaces":            testAskEndRaces,
-		"AttachBothWays":         testAttachBothWays,
-		"TakeBackAfterRemoval":   testTakeBackAfterRemoval,
 	}
 }
 

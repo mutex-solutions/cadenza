@@ -574,6 +574,31 @@ describe("reviews", () => {
   });
 });
 
+describe("words not sent yet", () => {
+  const box = () => screen.getByRole("textbox", { name: "What should change?" }) as HTMLTextAreaElement;
+
+  it("asking for changes still has the text and the part after Esc, until it is sent", async () => {
+    const view = threadView("t1", { questions: [question("q_r", { review: true, choices: undefined, text_html: "<p>OK?</p>" })] });
+    const post = view.posts[0]!;
+    const file = { name: "plan.pdf", sha256: "s", size: 1, type: "application/pdf" };
+    const withFile = { ...view, posts: [{ ...post, attachments: [{ index: 0, file }] }] };
+    openArtifact(withFile, { "POST /api/v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }) });
+    const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    const open = () => fireEvent.click(within(card).getByRole("button", { name: "Ask for changes" }));
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "plan.pdf" }));
+    fireEvent.change(box(), { target: { value: "Shorter" } });
+    fireEvent.keyDown(box(), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    open();
+    expect(box().value).toBe("Shorter");
+    expect(screen.getByRole("button", { name: "plan.pdf" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(Object.keys(sessionStorage).filter((k) => k.endsWith(".changes"))).toEqual([]);
+  });
+});
+
 describe("single-key shortcuts", () => {
   it("do nothing on the artifact when single-key shortcuts are off", async () => {
     singleKeysPref.set(false);
@@ -641,5 +666,27 @@ describe("back online", () => {
     fireEvent.click(retry);
     expect(await screen.findByRole("heading", { level: 1, name: "Thread t1" })).toBeTruthy();
     expect(f.of("GET", "/api/v1/threads/t1").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("opens by itself once the server answers again", async () => {
+    let down = true;
+    const view = threadView("t1");
+    const answer = (body: unknown) => () => {
+      if (down) throw new Error("down");
+      return { body };
+    };
+    const { services } = openArtifact(view, {
+      "GET /api/v1/threads/t1": answer(view),
+      "GET /api/v1/events": answer({ events: [], last: 1 }),
+      "GET /api/v1/threads": answer({ threads: [] }),
+    });
+    services.sync.start();
+    await screen.findByRole("button", { name: "Try again" });
+    await waitFor(() => expect(services.sync.getState().connection).toBe("offline"));
+    down = false;
+    services.sync.stop();
+    services.sync.start();
+    expect(await screen.findByRole("heading", { level: 1, name: "Thread t1" })).toBeTruthy();
+    services.sync.stop();
   });
 });

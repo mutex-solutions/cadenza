@@ -511,7 +511,7 @@ func importedCanvas(t *testing.T, body string, names ...string) (from, to librar
 	}
 	d, err := src.Library.SaveDraft(ctx, owner, library.DraftInput{Title: "Canvas", Body: body, Files: files})
 	must(t, err)
-	pub, err := src.Library.PublishDraft(ctx, owner, d.ID)
+	pub, err := src.Library.PublishDraft(ctx, owner, library.PublishDraftInput{ID: d.ID})
 	must(t, err)
 	var buf bytes.Buffer
 	must(t, src.Accounts.Export(ctx, owner, &buf))

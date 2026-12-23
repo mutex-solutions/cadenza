@@ -77,7 +77,7 @@ func (s *Service) askNew(ctx context.Context, a Actor, in AskInput) (AskOutput, 
 	var out AskOutput
 	err := s.checked(ctx, a, hint, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
-			asked, err := s.postDecision(ctx, r, rec, a, g, in, decision)
+			asked, err := s.postDecision(ctx, r, rec, a, g, plannedAsk{in, decision})
 			if err != nil {
 				return err
 			}
@@ -372,19 +372,26 @@ func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string)
 	return out, q, nil
 }
 
-// postDecision posts the decision version planned for the question in, if
+// plannedAsk is a question and the decision version it gets, if any.
+type plannedAsk struct {
+	in       AskInput
+	decision *postPlan
+}
+
+// postDecision posts the decision version planned for the question, if
 // any, in the question's own transaction: an ask that is refused, because the
 // owner answered the question it replaces, leaves no version behind. It
 // returns the question as asked about that version.
-func (s *Service) postDecision(ctx context.Context, r Repo, rec *recorder, a Actor, g *gate, in AskInput, decision *postPlan) (AskInput, error) {
-	if decision == nil {
+func (s *Service) postDecision(ctx context.Context, r Repo, rec *recorder, a Actor, g *gate, ask plannedAsk) (AskInput, error) {
+	in := ask.in
+	if ask.decision == nil {
 		return in, nil
 	}
 	threadID, _, err := s.askTarget(ctx, r, a, g, in)
 	if err != nil {
 		return in, err
 	}
-	pl := *decision
+	pl := *ask.decision
 	pl.target.id, pl.target.gate = threadID, g
 	// The question comes next in this transaction, and its machine is locked
 	// before the artifact.

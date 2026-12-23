@@ -258,7 +258,7 @@ func newSentWorld(t *testing.T, s Store) *sentWorld {
 	sent, err := s.Sharing().GetSent(ctx, owner, w.id)
 	must(t, err)
 	w.copyID = sent.CopyID
-	_, err = w.lib.PublishDraft(ctx, owner, draft)
+	_, err = w.lib.PublishDraft(ctx, owner, library.PublishDraftInput{ID: draft})
 	must(t, err)
 	return w
 }

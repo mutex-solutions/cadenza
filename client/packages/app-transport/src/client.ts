@@ -23,6 +23,8 @@ type CallOptions<N extends EndpointName> = ParamsArg<N> &
   BodyArg<N> & {
     query?: Query<N>;
     signal?: AbortSignal;
+    /** Lets the request finish after the page is gone, when it is small enough for the browser to allow it. */
+    keepalive?: boolean;
   };
 
 /** Every option is optional for endpoints with no params and no body. */
@@ -78,6 +80,14 @@ export interface ClientOptions {
   onUnauthorized?: () => void;
   /** Cookie mode: returns the CSRF value from the cadenza_csrf cookie, which every change must carry. */
   csrf?: () => string | null | undefined;
+}
+
+/** Browsers refuse a keepalive request over 64 KB; a UTF-16 unit is at most 3 bytes. */
+const KEEPALIVE_CHARS = 20_000;
+
+/** Whether a request with this JSON body can finish after its page is gone. */
+export function outlivesPage(body: unknown): boolean {
+  return JSON.stringify(body).length <= KEEPALIVE_CHARS;
 }
 
 const CSRF_HEADER = "X-Cadenza-CSRF";
@@ -181,6 +191,7 @@ interface CallParts {
   body?: unknown;
   query?: object;
   signal?: AbortSignal;
+  keepalive?: boolean;
 }
 
 /** One request as sent: the body already encoded, with its content type. */
@@ -236,6 +247,7 @@ export function createClient(opts: ClientOptions = {}): Client {
         headers,
         body,
         signal: o.signal,
+        ...(o.keepalive && typeof body === "string" && body.length <= KEEPALIVE_CHARS ? { keepalive: true } : {}),
         credentials: credentialsFor(baseUrl, opts.token),
       });
     } catch (err) {

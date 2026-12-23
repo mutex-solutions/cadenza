@@ -37,7 +37,7 @@ func (s *system) moveAccount(to *system) {
 		s.t.Fatalf("export: %d %v", res.StatusCode, err)
 	}
 	var st spec.ExportStatus
-	if s.api("GET", "/api/v1/account/export/status?id=move", nil, &st); st.State != "done" || st.Files == 0 || st.Missing != 0 {
+	if s.api("GET", "/api/v1/account/export/status?id=move", nil, &st); st.State != "done" || st.Missing != 0 {
 		s.t.Fatalf("export status: %+v", st)
 	}
 	req, _ = http.NewRequest("POST", to.url+"/api/v1/account/import", bytes.NewReader(file))

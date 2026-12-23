@@ -3,6 +3,8 @@ package files
 import (
 	"context"
 	"errors"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // Dropper removes stored bytes no owner keeps a record of any more. Uploads,
@@ -68,4 +70,19 @@ func (d *Dropper) delete(ctx context.Context, sha string) error {
 		return err
 	}
 	return d.repo.ClearDeletion(ctx, sha)
+}
+
+// hasBytes reports whether the bytes of a file on record are there. The record
+// is trusted, except after a delete storage didn't confirm: storage may have
+// carried it out later, when the file was in use again.
+func (s *Service) hasBytes(ctx context.Context, sha256 string) (bool, error) {
+	pending, err := s.repo.DeletionPending(ctx, sha256)
+	if err != nil || !pending {
+		return err == nil, err
+	}
+	_, exists, err := s.blobs.Stat(ctx, sha256)
+	if err != nil {
+		return false, kernel.Unavailable("file storage is not reachable")
+	}
+	return exists, nil
 }

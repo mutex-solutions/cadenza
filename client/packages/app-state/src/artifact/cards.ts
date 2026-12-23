@@ -55,10 +55,11 @@ function answeredCards(view: ThreadView, shown?: string): AnsweredCard[] {
   return cards.sort((a, b) => b.reply.created_at - a.reply.created_at);
 }
 
-/** What an answered card says you sent: "You approved", "You asked for changes on Summary · “note”". */
+/** What an answered card says you sent: "You approved", "You asked for changes on Summary · “note” · with photo.webp". */
 export function answerSummary(reply: ReplyView, posts: PostView[] = []): string {
   if (reply.verdict === "approve") return "You approved";
-  const note = reply.text ? ` · “${reply.text}”` : "";
+  const names = (reply.files ?? []).map((f) => f.name).join(", ");
+  const note = (reply.text ? ` · “${reply.text}”` : "") + (names ? ` · with ${names}` : "");
   if (reply.verdict === "request_changes") {
     const post = posts.find((p) => p.id === reply.post);
     return `You asked for changes${reply.spot ? ` on ${describeSpot(reply.spot, post)}` : ""}${note}`;
