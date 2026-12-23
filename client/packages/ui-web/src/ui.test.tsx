@@ -143,6 +143,27 @@ describe("Dialog", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
+
+  it("returns focus to its opener also when a field in it takes focus by itself", () => {
+    const page = (open: boolean) => (
+      <>
+        <button>Open a link</button>
+        {open && (
+          <Dialog title="Link" onClose={() => {}}>
+            {/* eslint-disable-next-line jsx-a11y/no-autofocus -- what the test is about */}
+            <input aria-label="Link" autoFocus />
+          </Dialog>
+        )}
+      </>
+    );
+    const { rerender } = render(page(false));
+    const opener = screen.getByRole("button", { name: "Open a link" });
+    opener.focus();
+    rerender(page(true));
+    expect(document.activeElement).toBe(screen.getByRole("textbox"));
+    rerender(page(false));
+    expect(document.activeElement).toBe(opener);
+  });
 });
 
 function ConfirmDemo({ onConfirm }: { onConfirm: () => Promise<void> }) {

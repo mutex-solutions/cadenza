@@ -26,6 +26,8 @@ import { useFullScreen } from "./useFullScreen";
 import { useKeptFiles } from "./useKeptFiles";
 import { useMarkRead } from "./useMarkRead";
 import { useRememberOpened } from "./useRememberOpened";
+import { UnsentCard } from "./UnsentCard";
+import { useShownPost, useUnsent } from "./useWords";
 
 /**
  * One artifact: its header, round tabs, the agent's request cards, then the chosen round in the locked-down viewer.
@@ -45,7 +47,6 @@ export function ArtifactScreen(props: {
   const unavailable = syncState.unavailable[props.id];
   const [failure, setFailure] = useState<unknown>();
   const [panel, setPanel] = useState(false);
-  const [round, setRound] = useState<string | undefined>();
   const [refreshing, setRefreshing] = useState(false);
   const [picking, setPicking] = useState<string | null>(null);
   const [comment, setComment] = useState<CommentTarget | null>(null);
@@ -78,8 +79,9 @@ export function ArtifactScreen(props: {
 
   const all = view?.posts ?? [];
   const latest = all[all.length - 1];
-  // A new round arriving moves the tabs to it unless another round was picked.
-  const shown = all.find((p) => p.id === round) ?? latest;
+  // A new round arriving moves the tabs to it unless another round was picked, or something is being written here.
+  const { shown, pick: setRound } = useShownPost(view, panel || !!picking || !!comment);
+  const unsent = useUnsent(view, shown?.id);
   const posts: HostPost[] = useMemo(
     () => (shown ? [{ id: shown.id, title: shown.title, summary_html: shown.summary_html, attachments: shown.attachments }] : []),
     [shown],
@@ -201,6 +203,9 @@ export function ArtifactScreen(props: {
               {open.map((q) => (
                 <AskCard key={q.id} q={q} agent={t.agent} latestPostId={latest?.id} posts={all} onDone={() => void refresh()} />
               ))}
+              {unsent.map((u) => (
+                <UnsentCard key={u.key} unsent={u} />
+              ))}
               {cards?.answered.map((c) => (
                 <AnsweredCard key={c.reply.id} card={c} agent={t.agent} posts={all} onDone={() => void refresh()} />
               ))}
@@ -244,7 +249,9 @@ export function ArtifactScreen(props: {
               }}
             />
           </ScrollView>
-          {view ? <ReplyPanel view={view} visible={panel} onClose={() => setPanel(false)} onSent={() => void refresh()} /> : null}
+          {view ? (
+            <ReplyPanel view={view} postId={shown?.id} visible={panel} onClose={() => setPanel(false)} onSent={() => void refresh()} />
+          ) : null}
           <CommentSheet
             target={comment}
             agent={t ? agentLabel(t.agent) : "the agent"}

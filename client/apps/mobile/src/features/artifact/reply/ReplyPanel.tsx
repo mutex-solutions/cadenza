@@ -4,17 +4,21 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../../ui/Text";
 import { S } from "@cadenza/strings";
-import { workVersion } from "@cadenza/app-state";
+import { correctedReplies, workVersion } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { FORM_MAX_WIDTH } from "../../../lib/layout";
 import { useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
+import { UnsentCard } from "../UnsentCard";
+import { useUnsent } from "../useWords";
 import { QuestionCard } from "./QuestionCard";
 import { ReplyForm } from "./ReplyForm";
 import { SentReply } from "./SentReply";
 
 interface Props {
   view: ThreadView;
+  /** The version on screen: a note is about it. The latest without one. */
+  postId?: string;
   visible: boolean;
   onClose: () => void;
   onSent: () => void;
@@ -34,11 +38,13 @@ export function ReplyPanel(props: Props) {
       setPostId(null);
       return;
     }
-    setPostId((current) => current ?? lastPost?.id ?? null);
-  }, [props.visible, lastPost?.id]);
-  const targetId = postId ?? lastPost?.id;
+    setPostId((current) => current ?? props.postId ?? lastPost?.id ?? null);
+  }, [props.visible, props.postId, lastPost?.id]);
+  const targetId = postId ?? props.postId ?? lastPost?.id;
   const target = view.posts.find((p) => p.id === targetId);
   const stale = !!target && !!lastPost && target.id !== lastPost.id;
+  const corrected = correctedReplies(view.replies);
+  const unsent = useUnsent(view);
   return (
     <Modal visible={props.visible} animationType="slide" onRequestClose={props.onClose} supportedOrientations={["portrait", "landscape"]}>
       <View
@@ -69,14 +75,31 @@ export function ReplyPanel(props: Props) {
           </View>
           <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
             {open.map((q) => (
-              <QuestionCard key={q.id} q={q} agent={view.thread.agent} latestPostId={lastPost?.id} colors={colors} onSent={props.onSent} />
+              <QuestionCard
+                key={q.id}
+                q={q}
+                agent={view.thread.agent}
+                latestPostId={lastPost?.id}
+                posts={view.posts}
+                colors={colors}
+                onSent={props.onSent}
+              />
+            ))}
+            {unsent.map((u) => (
+              <UnsentCard key={u.key} unsent={u} />
             ))}
             {target ? (
               <ReplyForm post={target} version={workVersion(view.posts, target.id)} stale={stale} onSent={props.onSent} colors={colors} />
             ) : null}
             {view.replies.length ? <Text style={[styles.section, { color: colors.muted }]}>Your replies</Text> : null}
             {view.replies.map((r) => (
-              <SentReply key={r.id} reply={r} colors={colors} />
+              <SentReply
+                key={r.id}
+                reply={r}
+                post={view.posts.find((p) => p.id === r.post)}
+                corrected={corrected.has(r.id)}
+                colors={colors}
+              />
             ))}
           </ScrollView>
         </View>

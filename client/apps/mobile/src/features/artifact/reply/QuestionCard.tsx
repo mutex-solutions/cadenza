@@ -1,8 +1,8 @@
 /** An open question from the agent: pick a choice, write an answer, add photos, or dismiss it. */
-import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { Text, TextInput } from "../../../ui/Text";
-import type { QuestionView } from "@cadenza/app-transport/api";
+import { wordsKey } from "@cadenza/app-state";
+import type { PostView, QuestionView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
 import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
@@ -12,13 +12,20 @@ import { PhotoRow } from "./PhotoRow";
 import { replyStyles as styles } from "./replyStyles";
 import { usePhotoReply } from "./usePhotoReply";
 
-export function QuestionCard(props: { q: QuestionView; agent: string; latestPostId?: string; colors: Colors; onSent: () => void }) {
+export function QuestionCard(props: {
+  q: QuestionView;
+  agent: string;
+  latestPostId?: string;
+  posts: PostView[];
+  colors: Colors;
+  onSent: () => void;
+}) {
   const { q, colors } = props;
-  const [choice, setChoice] = useState<string | undefined>();
-  const { text, setText, busy, error, ph, run, quietly } = usePhotoReply(props.onSent);
+  const { words, keep, text, setText, busy, error, ph, run, quietly } = usePhotoReply(props.onSent, wordsKey.answer(q.id), "note");
+  const choice = words.choice ?? undefined;
 
   if (q.review) {
-    return <AskCard q={q} agent={props.agent} latestPostId={props.latestPostId} onDone={props.onSent} />;
+    return <AskCard q={q} agent={props.agent} latestPostId={props.latestPostId} posts={props.posts} onDone={props.onSent} />;
   }
 
   const send = () =>
@@ -29,7 +36,11 @@ export function QuestionCard(props: { q: QuestionView; agent: string; latestPost
       });
     });
 
-  const dismiss = () => quietly((client) => client.call("dismiss", { params: { id: q.id } }));
+  const dismiss = () =>
+    quietly(async (client) => {
+      await client.call("dismiss", { params: { id: q.id } });
+      keep({});
+    });
 
   return (
     <View style={[styles.card, { borderColor: colors.accent }]}>
@@ -41,7 +52,7 @@ export function QuestionCard(props: { q: QuestionView; agent: string; latestPost
             key={c}
             accessibilityRole="radio"
             accessibilityState={{ checked: choice === c }}
-            onPress={() => setChoice(choice === c ? undefined : c)}
+            onPress={() => keep({ ...words, choice: choice === c ? undefined : c })}
             style={[
               styles.chip,
               {
