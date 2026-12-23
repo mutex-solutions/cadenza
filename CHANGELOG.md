@@ -49,6 +49,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   longer reopens an old one.
 - A posted `.txt` file keeps its line breaks.
 - Folding a group in the library folds it for that source only.
+- A changed answer goes to the session that got the first one, even when another session has taken over the artifact.
+- Taking an answer back changes the artifact's status only if nothing else changed it since. An OK never comes back by
+  guesswork.
+- A question that is refused, because you had just answered the one it replaces, no longer leaves a new version behind.
+- `cadenza wait` stops at its deadline, also when an answer is taken back meanwhile.
 - What you are writing stays with the version and question you started it on, on the web and the phone. When a new
   version arrives the page waits for you; if it can't be sent any more, a "Not sent" card keeps your words to copy.
 - An answered card shows its question, and Answer again says which one it corrects.
