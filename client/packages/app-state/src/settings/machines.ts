@@ -1,6 +1,6 @@
 import type { Machine, Mute, Session } from "@cadenza/app-transport/api";
 import { agoText } from "../artifact/heading.ts";
-import { agentLabel, repoName, timeAgo } from "../format.ts";
+import { timeAgo } from "../format.ts";
 
 /** Pairing codes look like "KQ7-4XM"; accept them typed in any case, with or without the dash. */
 export function normalizeCode(s: string): string {
@@ -46,13 +46,6 @@ export function machineLine(m: Machine, sessions: number, now: number = Date.now
   if (!m.last_seen_at) return `${count} · never seen`;
   if (machineOnline(m, now)) return `${count} · online`;
   return `${count} · offline, seen ${timeAgo(m.last_seen_at, now)} ago`;
-}
-
-/** What a session is called on screen: "Claude Code in …/shop/web". */
-export function sessionLabel(s: Session): string {
-  // A repo reads by its short name ("shop-web"), never its git URL; a folder by its last parts.
-  const where = s.repo ? repoName(s.repo) : s.cwd ? shortPath(s.cwd) : "";
-  return where ? `${agentLabel(s.agent)} in ${where}` : agentLabel(s.agent);
 }
 
 /** A session's second line: "active 5 min ago". */

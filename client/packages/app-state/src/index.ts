@@ -42,7 +42,6 @@ export {
   normalizeCode,
   pairFromLink,
   sessionLine,
-  sessionLabel,
   sessionsOn,
   shortPath,
 } from "./settings/machines.ts";

@@ -84,7 +84,7 @@ An answer covers only its version. Retries are safe (`--retry-id`); `--notify-ti
 
 **Add `--json` to every command**: one line of JSON out, JSON errors on stderr. `--help` lists flags.
 Your session comes from your agent's environment; if none is found, pass `--session <id>` (and `--agent-name <name>`).
-`--server <url>` picks a paired server. `cadenza logout` forgets all server pairings. Every command exits with 0 done, 1 error (stderr says the cause and the fix), 5 Cadenza unreachable (decide yourself what to do; Cadenza never decides for you).
+`--server <url>` picks a paired server; `cadenza logout` forgets them all. Every command exits with 0 done, 1 error (stderr says the cause and the fix), 5 Cadenza unreachable (decide yourself what to do; Cadenza never decides for you).
 Error kind `outdated`: your CLI is too old; tell your human its fix.
 
 ## MCP tools

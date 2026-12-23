@@ -10,7 +10,6 @@ import {
   loginCommands,
   pairFromLink,
   sessionLine,
-  sessionLabel,
   sessionsOn,
   shortPath,
 } from "./machines.ts";
@@ -110,10 +109,7 @@ describe("machines and sessions", () => {
     expect(sessionsOn("m1", ss).map((s) => s.id)).toEqual(["s3", "s1"]);
   });
 
-  it("names a session by agent and where it works", () => {
-    expect(sessionLabel(session("s1", "m1"))).toBe("Claude Code in shop");
-    expect(sessionLabel(session("s1", "m1", { repo: "https://github.com/acme/shop-web.git" }))).toBe("Claude Code in shop-web");
-    expect(sessionLabel(session("s1", "m1", { repo: undefined, cwd: undefined, agent: "codex" }))).toBe("Codex");
+  it("says when a session was last active", () => {
     expect(sessionLine(session("s1", "m1"), NOW)).toBe("active 1 min ago");
     expect(sessionLine(session("s1", "m1", { last_used_at: 0 }), NOW)).toMatch(/^started /);
     expect(sessionLine(session("s1", "m1", { last_used_at: 0, created_at: NOW }), NOW)).toBe("started just now");

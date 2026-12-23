@@ -26,7 +26,10 @@ describe("plain text files (phone QA F7)", () => {
 
 describe("a long text file", () => {
   const shown = async (text: string) => {
-    const el = renderAttachment({ index: 0, file: ref("./notes.md", "application/octet-stream") }, options({ fetchText: async () => text }));
+    const el = renderAttachment(
+      { index: 0, file: ref("./notes.md", "application/octet-stream") },
+      options({ fetchText: async () => text }),
+    );
     document.body.append(el);
     await flush();
     await flush();
