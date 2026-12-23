@@ -87,6 +87,17 @@ describe("CanvasScreen", () => {
     await waitFor(() => expect(s.shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t9" }));
   });
 
+  it("has no text box until the draft is here, and a new one for each text it did not type", async () => {
+    let arrive: (d: object) => void = () => undefined;
+    const client = fakeClient({ draft: () => new Promise((r) => (arrive = r)) });
+    await renderInApp(<CanvasScreen draftId="d1" />, { client });
+    expect(screen.queryByTestId("canvas-body")).toBeNull();
+    expect(screen.queryByTestId("canvas-title")).toBeNull();
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    await act(async () => arrive({ id: "d1", title: "Plan", body: "one", files: [], revision: 1 }));
+    expect(screen.getByTestId("canvas-body").props.value).toBe("one");
+  });
+
   it("wraps and prefixes with the toolbar, and previews the Markdown", async () => {
     await renderInApp(<CanvasScreen />, setup());
     await fireEvent.changeText(screen.getByTestId("canvas-body"), "word");

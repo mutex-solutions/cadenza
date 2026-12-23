@@ -64,6 +64,8 @@ function useOutcome(dirty: MutableRefObject<boolean>) {
 /** The text on the screen, and saving it after each pause, one save at a time. */
 function useSaving(hold: DraftHold, owner: object) {
   const [content, setContent] = useState<DraftText>(EMPTY);
+  /** Counts the texts put on the screen from outside; 0 until the draft is here. */
+  const [shown, setShown] = useState(0);
   const latest = useRef(content);
   /** Typed since the last save that arrived. */
   const dirty = useRef(false);
@@ -80,6 +82,7 @@ function useSaving(hold: DraftHold, owner: object) {
       dirty.current = false;
       latest.current = text;
       setContent(text);
+      setShown((n) => n + 1);
       succeeded(isSaved);
     },
     [succeeded],
@@ -133,7 +136,7 @@ function useSaving(hold: DraftHold, owner: object) {
     [show, failed],
   );
 
-  return { content, latest, dirty, saved, error, setError, conflict, failed, show, showUnsaved, save, change, flush, settled };
+  return { content, shown, latest, dirty, saved, error, setError, conflict, failed, show, showUnsaved, save, change, flush, settled };
 }
 
 /** Saves when the app goes to the background and when the editor closes; text that can't be saved then is kept. */
@@ -162,7 +165,8 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
   const [hold] = useState(() => kept?.hold ?? new DraftHold(client, start.artifactId, randomBytes));
   const [published, setPublished] = useState(0);
   const saving = useSaving(hold, owner);
-  const { content, latest, dirty, saved, error, setError, conflict, failed, show, showUnsaved, save, change, flush, settled } = saving;
+  const { content, shown, latest, dirty, saved, error, setError, conflict, failed, show, showUnsaved, save, change, flush, settled } =
+    saving;
 
   // Where it starts (as on the web): the draft asked for, your draft of this canvas, its published version, or empty.
   useStartContent(
@@ -215,5 +219,20 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
   );
 
   const empty = !content.title.trim() && !content.body.trim() && content.files.length === 0;
-  return { content, change, publish, flush, discard, choose, saved, error, setError, conflict, canvas: hold.canvas, empty, published };
+  return {
+    content,
+    shown,
+    change,
+    publish,
+    flush,
+    discard,
+    choose,
+    saved,
+    error,
+    setError,
+    conflict,
+    canvas: hold.canvas,
+    empty,
+    published,
+  };
 }

@@ -162,18 +162,25 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.ed} keyboardShouldPersistTaps="handled">
-        <TextInput
-          testID="canvas-title"
-          accessibilityLabel="Title"
-          value={d.content.title}
-          onChangeText={(title) => d.change({ title })}
-          placeholder="Untitled canvas"
-          placeholderTextColor={colors.lineStrong}
-          style={[styles.title, { color: colors.text }]}
-        />
-        <Segmented<Mode> label="Write or preview" options={MODES} value={mode} onChange={setMode} testID="canvas-mode" />
-        {mode === "write" ? (
+        {d.shown ? (
           <TextInput
+            key={`title${d.shown}`}
+            testID="canvas-title"
+            accessibilityLabel="Title"
+            value={d.content.title}
+            onChangeText={(title) => d.change({ title })}
+            placeholder="Untitled canvas"
+            placeholderTextColor={colors.lineStrong}
+            style={[styles.title, { color: colors.text }]}
+          />
+        ) : d.error ? null : (
+          <Text style={[styles.para, { color: colors.muted }]}>Loading…</Text>
+        )}
+        <Segmented<Mode> label="Write or preview" options={MODES} value={mode} onChange={setMode} testID="canvas-mode" />
+        {/* A box that is on screen before its text can refuse the text when it comes, and typing would then replace the draft. */}
+        {!d.shown ? null : mode === "write" ? (
+          <TextInput
+            key={`text${d.shown}`}
             ref={body}
             testID="canvas-body"
             accessibilityLabel="Text"
