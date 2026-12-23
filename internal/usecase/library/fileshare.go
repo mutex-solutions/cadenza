@@ -23,11 +23,13 @@ type Exported struct {
 
 // ExportedBlock is one filled template: its place among the version's
 // attachments, its data as sent, its view and the files they point to.
+// Problem is why a file with it could not be opened, "" if it could.
 type ExportedBlock struct {
 	Index      int
 	Template   string
 	Data, View json.RawMessage
 	Files      []media.FileRef
+	Problem    string
 }
 
 // Export reads one version of an artifact the owner has, theirs or an
@@ -62,12 +64,8 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, v
 			if problem == "" && checkRefs(refs) != nil {
 				problem = "points to a file that is not valid"
 			}
-			if problem != "" {
-				return Exported{}, kernel.Invalid("the filled template %q %s, so a file with it could not be opened", a.Template, problem).
-					WithFix("export another version")
-			}
 			// Its place now: a file before it may be gone.
-			out.Blocks = append(out.Blocks, ExportedBlock{Index: i, Template: a.Template, Data: a.Data, View: a.View, Files: refs})
+			out.Blocks = append(out.Blocks, ExportedBlock{Index: i, Template: a.Template, Data: a.Data, View: a.View, Files: refs, Problem: problem})
 		}
 	}
 	return out, nil

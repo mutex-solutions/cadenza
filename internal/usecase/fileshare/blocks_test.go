@@ -368,3 +368,26 @@ func TestExportRefusesATemplateNobodyCouldOpen(t *testing.T) {
 		t.Fatalf("an artifact that can't be opened again was exported: %v", err)
 	}
 }
+
+// Opening the original file again still works when the copy opened from it has
+// lost what its template showed: it is how to get that back.
+func TestOpenAgainAfterATemplateWentBlank(t *testing.T) {
+	mai, alex := newSide(t, 2), newSide(t, 1)
+	file := alex.exportPage(t, "Alex Le")
+	first, err := mai.open(t, file, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mai.Store.Library().CreatePost(ctx, &library.Post{ID: "p_blank", Owner: mai.owner, ThreadID: first.ArtifactID, Seq: 9, RetryID: "blank",
+		CreatedAt: mai.Clock.Now(), Attachments: []library.Attachment{{Template: "weekly-card", Version: 1, Data: json.RawMessage(`{"body":"x"}`)}}}); err != nil {
+		t.Fatal(err)
+	}
+	ref := mai.Upload("in.cadenza", media.TypeOctetStream, file)
+	again, err := mai.share.Open(ctx, mai.owner, fileshare.OpenFileInput{File: ref, Accept: true, Check: true})
+	if err != nil || again.Status != fileshare.OpenFileHaveIt {
+		t.Fatalf("looking at the file again: %+v %v", again, err)
+	}
+	if _, err := mai.share.Open(ctx, mai.owner, fileshare.OpenFileInput{File: ref, Accept: true}); err != nil {
+		t.Fatalf("adding it anyway: %v", err)
+	}
+}
