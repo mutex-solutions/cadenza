@@ -139,6 +139,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 |---|---|---|---|
 | `artifact` | string | yes | the artifact's id |
 | `host` | string | no | send to the person through this share host |
+| `reason` | string | no | why, shown to your human if they must OK it |
 | `sync` | boolean | no | keep the copy up to date with new versions |
 | `to` | string | no | publish to this share host (its name from hosts) |
 | `to_person` | string | no | send to this person: email or @handle; always waits for your human's OK |

@@ -104,6 +104,7 @@ var Unmeasured = map[string]string{
 	"invite-claim":              "sharing (v0.2.2): measured once its load model exists",
 	"publish-requests":          "sharing (v0.2.2): measured once its load model exists",
 	"publish-request-decide":    "sharing (v0.2.2): measured once its load model exists",
+	"publish-request-undo":      "each call needs a request just denied; one conditional update and its event, like access-request-undo",
 	"link-resolve":              "one lookup when someone pastes a link; not on a hot path",
 	"report":                    "public abuse report form; rare and rate limited",
 	"report-counter":            "counter-notice to a takedown; rare",

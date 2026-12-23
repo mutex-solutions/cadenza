@@ -28,6 +28,12 @@ type Repo interface {
 	FinishPublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
 	// ReleasePublishRequest returns a claimed request to open for a retry.
 	ReleasePublishRequest(ctx context.Context, owner kernel.OwnerID, id string) error
+	// ReopenPublishRequest takes back a no; false if the request is not
+	// denied any more or the machine that asked was removed.
+	ReopenPublishRequest(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
+	// SetPublishRequestReason changes an open request's reason; false if it
+	// was answered first.
+	SetPublishRequestReason(ctx context.Context, owner kernel.OwnerID, id, reason string) (bool, error)
 	ListOpenPublishRequests(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.PublishRequest, error)
 	// ListArtifactPublishRequests lists every request about one artifact,
 	// answered ones too, newest first.

@@ -265,8 +265,8 @@
     },
     {
       "name": "share",
-      "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e",
-      "summary": "Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK: `wait \u003crequest id\u003e` gives the answer.",
+      "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e [--reason \"…\"]",
+      "summary": "Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait \u003crequest id\u003e` gives the answer.",
       "agent": true,
       "flags": [
         {
@@ -279,6 +279,10 @@
         },
         {
           "name": "host",
+          "value": true
+        },
+        {
+          "name": "reason",
           "value": true
         },
         {
@@ -764,6 +768,12 @@
           "type": "string",
           "required": false,
           "description": "send to the person through this share host"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": false,
+          "description": "why, shown to your human if they must OK it"
         },
         {
           "name": "sync",
@@ -2749,6 +2759,15 @@
       "summary": "Allow or deny an agent's publish or send request.",
       "input": "PublishDecisionInput",
       "output": "AgentShareOutput"
+    },
+    {
+      "name": "publish-request-undo",
+      "method": "POST",
+      "path": "/api/v1/publish-requests/{id}/undo",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead."
     }
   ],
   "env": {

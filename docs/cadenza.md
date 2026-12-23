@@ -37,7 +37,7 @@ All commands print short JSON. Pass file paths, never contents.
 - `cadenza hosts`
   Where public copies can go (Sharing); whether agents may publish there.
 - `cadenza share t_123 --to "Cadenza Hosted"`
-  Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK: `wait <request id>` gives the answer. Flags: --to --to-person --host --sync.
+  Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait <request id>` gives the answer. Flags: --to --to-person --host --reason --sync.
 - `cadenza templates [name]`
   List templates. With a name: show one template, its slots, guide and example.
 - `cadenza add-template ./my-template.json`

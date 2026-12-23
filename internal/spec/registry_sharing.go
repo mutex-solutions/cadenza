@@ -110,6 +110,8 @@ var SharingEndpoints = []Endpoint{
 	{Name: "publish-request-decide", Method: "POST", Path: "/api/v1/publish-requests/{id}/decide", Auth: AuthOwner,
 		Guard: GuardOwnerOnly, Summary: "Allow or deny an agent's publish or send request.", Input: PublishDecisionInput{},
 		Output: AgentShareOutput{}},
+	{Name: "publish-request-undo", Method: "POST", Path: "/api/v1/publish-requests/{id}/undo", Auth: AuthOwner, Guard: GuardOwnerOnly,
+		Summary: "Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead."},
 }
 
 func init() { Endpoints = append(Endpoints, SharingEndpoints...) }

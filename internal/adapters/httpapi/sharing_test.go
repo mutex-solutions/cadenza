@@ -434,7 +434,7 @@ func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
 	off := false
 	w.home.mustCall(t, "POST", "/api/v1/share-hosts/"+w.hostID, w.owner, spec.ShareHostSettings{AgentsMayPublish: &off}, nil)
 	var waiting spec.AgentShareOutput
-	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{To: "Mutex"}, &waiting)
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{To: "Mutex", Reason: "the finance team asked"}, &waiting)
 	if waiting.Status != spec.ShareWaiting {
 		t.Fatalf("with agents' publishing off it asks: %+v", waiting)
 	}
@@ -450,6 +450,7 @@ func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
 	if len(reqs.Requests) != 2 || reqs.Requests[0].Title == "" {
 		t.Fatalf("requests: %+v", reqs)
 	}
+	wantReasons(t, reqs.Requests, map[string]string{waiting.RequestID: "the finance team asked"})
 	var allowed spec.AgentShareOutput
 	w.home.mustCall(t, "POST", "/api/v1/publish-requests/"+out.RequestID+"/decide", w.owner, spec.PublishDecisionInput{Decision: spec.PublishAllow}, &allowed)
 	items := w.shared(t, w.bao)
@@ -461,12 +462,37 @@ func TestAgentsShareTheirOwnWorkAndAskForTheRest(t *testing.T) {
 		spec.PublishDecisionInput{Decision: spec.PublishAllow}, nil); code != http.StatusConflict {
 		t.Fatalf("answered twice: %d", code)
 	}
+	w.undoTakesBackOnlyANo(t, out.RequestID, waiting.RequestID)
 	// The agent learns both answers, and a no is not asked again.
 	w.agentReads(t, out.RequestID, spec.CopySent)
 	w.agentReads(t, waiting.RequestID, spec.ShareDenied)
 	if code, _ := w.home.call(t, "POST", "/api/v1/artifacts/"+w.thread+"/share", w.agent, spec.AgentShareInput{To: "Mutex"}, nil); code != http.StatusForbidden {
 		t.Fatalf("asking again after a no: %d", code)
 	}
+}
+
+// wantReasons checks each request's reason; one missing from want has none,
+// as every request from an older CLI.
+func wantReasons(t *testing.T, reqs []spec.PublishRequest, want map[string]string) {
+	t.Helper()
+	for _, r := range reqs {
+		if r.Reason != want[r.ID] {
+			t.Fatalf("request %s shows the reason %q, want %q", r.ID, r.Reason, want[r.ID])
+		}
+	}
+}
+
+// undoTakesBackOnlyANo undoes both answers: the allowed request refuses, the
+// denied one waits again. It leaves that one denied.
+func (w *world) undoTakesBackOnlyANo(t *testing.T, allowed, denied string) {
+	t.Helper()
+	const base = "/api/v1/publish-requests/"
+	if code, _ := w.home.call(t, "POST", base+allowed+"/undo", w.owner, nil, nil); code != http.StatusConflict {
+		t.Fatalf("undo an allow: %d", code)
+	}
+	w.home.mustCall(t, "POST", base+denied+"/undo", w.owner, nil, nil)
+	w.agentReads(t, denied, spec.ShareWaiting)
+	w.home.mustCall(t, "POST", base+denied+"/decide", w.owner, spec.PublishDecisionInput{Decision: spec.PublishDeny}, nil)
 }
 
 // agentReads checks what the agent is told about its request id.

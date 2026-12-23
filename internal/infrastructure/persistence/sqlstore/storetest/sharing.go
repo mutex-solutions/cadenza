@@ -307,4 +307,40 @@ func testPublishRequests(t *testing.T, s Store) {
 	if other, _ := st.ListArtifactPublishRequests(ctx, "o2", "t_1"); len(other) != 0 {
 		t.Fatalf("another owner's requests: %+v", other)
 	}
+	testPublishReasonAndUndo(t, st, later)
+}
+
+// testPublishReasonAndUndo: a reason is kept and only an open request's
+// changes; only a denied request reopens.
+func testPublishReasonAndUndo(t *testing.T, st sharing.Repo, r *sharingdomain.PublishRequest) {
+	ctx := context.Background()
+	want := func(what string, ok bool, err error, wantOK bool, status, reason string) {
+		t.Helper()
+		must(t, err)
+		got, err := st.GetPublishRequest(ctx, r.Owner, r.ID)
+		must(t, err)
+		if ok != wantOK || got.Status != status || got.Reason != reason {
+			t.Fatalf("%s: %v, %+v", what, ok, got)
+		}
+	}
+	ok, err := st.ReopenPublishRequest(ctx, r.Owner, r.ID)
+	want("reopen an open one", ok, err, false, sharingdomain.RequestOpen, "")
+	ok, err = st.SetPublishRequestReason(ctx, "o2", r.ID, "x")
+	want("another owner's reason", ok, err, false, sharingdomain.RequestOpen, "")
+	ok, err = st.SetPublishRequestReason(ctx, r.Owner, r.ID, "for finance")
+	want("a new reason", ok, err, true, sharingdomain.RequestOpen, "for finance")
+	must(t, r.Decide(sharingdomain.PublishDeny, at))
+	must(t, st.UpdatePublishRequest(ctx, r))
+	ok, err = st.SetPublishRequestReason(ctx, r.Owner, r.ID, "too late")
+	want("a reason after the answer", ok, err, false, sharingdomain.RequestDenied, "for finance")
+	ok, err = st.ReopenPublishRequest(ctx, "o2", r.ID)
+	want("another owner's undo", ok, err, false, sharingdomain.RequestDenied, "for finance")
+	ok, err = st.ReopenPublishRequest(ctx, r.Owner, r.ID)
+	want("undo a no", ok, err, true, sharingdomain.RequestOpen, "for finance")
+	stored := &sharingdomain.PublishRequest{ID: "pr_4", Owner: "o1", SessionID: "s1", ArtifactID: "t_3", Dest: sharingdomain.DestPerson, To: "@bao",
+		Reason: "<b>why</b>", Status: sharingdomain.RequestOpen, CreatedAt: at}
+	must(t, st.CreatePublishRequest(ctx, stored))
+	if got, err := st.GetPublishRequest(ctx, "o1", "pr_4"); err != nil || got.Reason != stored.Reason {
+		t.Fatalf("stored reason: %+v %v", got, err)
+	}
 }

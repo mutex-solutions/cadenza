@@ -232,10 +232,10 @@ Where public copies can go (Sharing); whether agents may publish there.
 ### share
 
 ```sh
-cadenza share <id> --to <host> [--sync] | --to-person <email|@handle>
+cadenza share <id> --to <host> [--sync] | --to-person <email|@handle> [--reason "…"]
 ```
 
-Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK: `wait <request id>` gives the answer.
+Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait <request id>` gives the answer.
 
 Example:
 
@@ -248,6 +248,7 @@ cadenza share t_123 --to "Cadenza Hosted"
 | `--to` | yes |
 | `--to-person` | yes |
 | `--host` | yes |
+| `--reason` | yes |
 | `--sync` | no |
 
 Exit codes of its own:
