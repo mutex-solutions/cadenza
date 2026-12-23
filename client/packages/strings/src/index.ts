@@ -243,6 +243,12 @@ export const S = {
     version: (n: number, of: number) => `Version ${n} of ${of}`,
     oneVersion: "There is only one version",
   },
+  people: {
+    share: "To send an artifact to someone, open it and choose Share → Send to a person.",
+    handleHint: (handle: string) => `Your name here. People send to you as @${handle || "handle"}.`,
+    handleInvalid: "Use 2–32 lowercase letters, digits, dots, dashes or underscores. Start with a letter or digit.",
+    handleIsEmail: "This is your own name here, not someone to add.",
+  },
   announce: {
     count: (n: number) => (n ? `${n} ${n === 1 ? "artifact" : "artifacts"}` : "Nothing matches"),
   },

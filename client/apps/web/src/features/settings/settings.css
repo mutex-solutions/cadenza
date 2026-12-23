@@ -540,6 +540,11 @@ label.set-cell {
   flex: 0 1 16rem;
   min-height: 2.5rem;
 }
+/* As wide as its longest option. */
+select.set-inline {
+  flex-basis: auto;
+  width: auto;
+}
 .set-cells > .cell + .cell {
   box-shadow: 0 -1px 0 var(--line);
 }
