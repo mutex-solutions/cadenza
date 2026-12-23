@@ -79,3 +79,43 @@ func TestRunWithoutACommandServes(t *testing.T) {
 		t.Fatalf("want the settings read and refused, got %v", err)
 	}
 }
+
+// A word serve or health doesn't know is refused, not ignored.
+func TestServeRefusesUnknownWords(t *testing.T) {
+	consoleHome(t)
+	for _, args := range [][]string{{"serve", "--port", "8080"}, {"serve", "now"}, {"health", "x"}} {
+		err := run(args)
+		if err == nil || !strings.Contains(err.Error(), args[0]+" takes no arguments") || !strings.Contains(err.Error(), "usage: ") {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+}
+
+// Where no server is, a console command says so and leaves no data folder.
+func TestConsoleCommandsMakeNoDataFolder(t *testing.T) {
+	consoleHome(t)
+	dir := filepath.Join(t.TempDir(), "data")
+	t.Setenv("CADENZA_DATA_DIR", dir)
+	file := filepath.Join(t.TempDir(), "x.cadenza")
+	for _, args := range [][]string{{"backup", file}, {"export", "t_1", file}, {"open", file}} {
+		if err := run(args); err == nil || !strings.Contains(err.Error(), "CADENZA_DATA_DIR") {
+			t.Errorf("%v: %v", args, err)
+		}
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Fatalf("%v made the data folder: %v", args, err)
+		}
+	}
+}
+
+// A console command prints its answer without the start-up log; the server
+// logs as before, and CADENZA_LOG_LEVEL counts for both.
+func TestConsoleCommandsAreQuiet(t *testing.T) {
+	consoleHome(t)
+	for _, c := range []struct{ cmd, set, want string }{{"export", "", "warn"}, {"serve", "", "info"}, {"export", "debug", "debug"}} {
+		t.Setenv("CADENZA_LOG_LEVEL", c.set)
+		cfg, err := loadConfig(c.cmd)
+		if err != nil || cfg.LogLevel != c.want {
+			t.Errorf("%s with %q: level %q, %v; want %q", c.cmd, c.set, cfg.LogLevel, err, c.want)
+		}
+	}
+}

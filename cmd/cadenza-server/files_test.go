@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"os"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
+	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // writeFile writes a signed .cadenza file with text only, from someone new.
@@ -20,7 +22,7 @@ func writeFile(t *testing.T, path string) {
 	t.Helper()
 	var b bytes.Buffer
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, 32))
-	m := cadenzafile.Manifest{Artifact: cadenzafile.Artifact{Title: "Launch notes", Kind: "canvas", Version: 2}, Sender: cadenzafile.Sender{Name: "Mai Tran"}}
+	m := cadenzafile.Manifest{Artifact: cadenzafile.Artifact{ID: "t_sender", Title: "Launch notes", Kind: "canvas", Version: 2}, Sender: cadenzafile.Sender{Name: "Mai Tran"}}
 	none := func(context.Context, string) (io.ReadCloser, error) { return nil, os.ErrNotExist }
 	if err := cadenzafile.Write(context.Background(), &b, m, cadenzafile.Content{Body: "Status page goes live the day before."}, key, none); err != nil {
 		t.Fatal(err)
@@ -28,6 +30,33 @@ func writeFile(t *testing.T, path string) {
 	if err := os.WriteFile(path, b.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// printed is the JSON a command prints.
+func printed(t *testing.T, args ...string) map[string]any {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "out")
+	f, err := os.Create(path) //nolint:gosec // a file in the test's temp dir
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout := os.Stdout
+	os.Stdout = f
+	err = run(args)
+	os.Stdout = stdout
+	f.Close()
+	if err != nil {
+		t.Fatalf("%v: %v", args, err)
+	}
+	b, err := os.ReadFile(path) //nolint:gosec // the same file
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v map[string]any
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatalf("%v printed %q", args, b)
+	}
+	return v
 }
 
 func TestExportAndOpenCommands(t *testing.T) {
@@ -39,15 +68,19 @@ func TestExportAndOpenCommands(t *testing.T) {
 	}
 	file := filepath.Join(t.TempDir(), "notes.cadenza")
 	writeFile(t, file)
-	if err := run([]string{"open", file}); err == nil || !strings.Contains(err.Error(), "no owner yet") {
-		t.Fatalf("before setup: %v", err)
-	}
 	cfg, err := app.LoadConfig(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s, err := app.New(context.Background(), cfg, "test", slog.New(slog.DiscardHandler))
 	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if err := run([]string{"open", file}); err == nil || !strings.Contains(err.Error(), "no owner yet") {
+		t.Fatalf("before setup: %v", err)
+	}
+	if s, err = app.New(context.Background(), cfg, "test", slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ResetPassword(context.Background(), "correct horse battery staple"); err != nil {
@@ -59,6 +92,13 @@ func TestExportAndOpenCommands(t *testing.T) {
 	}
 	if err := run([]string{"open", file, "--accept"}); err != nil {
 		t.Fatalf("accepted: %v", err)
+	}
+	have := printed(t, "open", file)
+	if have["status"] != spec.OpenFileHaveIt || have["artifact_id"] == "" || !strings.Contains(have["note"].(string), "--again") {
+		t.Fatalf("a second time: %v", have)
+	}
+	if again := printed(t, "open", file, "--again"); again["status"] != spec.OpenFileOpened || again["artifact_id"] == have["artifact_id"] {
+		t.Fatalf("--again: %v", again)
 	}
 	out := filepath.Join(t.TempDir(), "x.cadenza")
 	if err := run([]string{"export", "t_missing", out, "--name", "Alex"}); err == nil {

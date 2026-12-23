@@ -29,8 +29,8 @@ func (s *Service) ExportTo(ctx context.Context, owner kernel.OwnerID, id string,
 }
 
 // OpenPath stores a .cadenza file from this computer as one of the owner's
-// files, then opens it like Open, for the server console (cadenza-server open).
-func (s *Service) OpenPath(ctx context.Context, owner kernel.OwnerID, path string, accept bool) (OpenFileOutput, error) {
+// files, then opens it as in says, for the server console (cadenza-server open).
+func (s *Service) OpenPath(ctx context.Context, owner kernel.OwnerID, path string, in OpenFileInput) (OpenFileOutput, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return OpenFileOutput{}, err
@@ -54,5 +54,6 @@ func (s *Service) OpenPath(ctx context.Context, owner kernel.OwnerID, path strin
 	if err := s.d.Files.Adopt(ctx, owner, []media.FileRef{ref}); err != nil {
 		return OpenFileOutput{}, err
 	}
-	return s.Open(ctx, owner, OpenFileInput{File: ref, Accept: accept})
+	in.File = ref
+	return s.Open(ctx, owner, in)
 }
