@@ -60,10 +60,10 @@ func main() {
 }
 
 func run(args []string) error {
-	cmd := "serve"
-	if len(args) > 0 {
-		cmd = args[0]
+	if len(args) == 0 {
+		args = []string{"serve"}
 	}
+	cmd := args[0]
 	switch cmd {
 	case "version", "--version", "-v":
 		fmt.Println("cadenza-server", Version)

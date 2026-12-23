@@ -69,3 +69,12 @@ func TestBackupAndRestoreCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Docker and services start the server without a command.
+func TestRunWithoutACommandServes(t *testing.T) {
+	t.Setenv("CADENZA_DATA_DIR", t.TempDir())
+	t.Setenv("CADENZA_MODE", "neither")
+	if err := run(nil); err == nil || !strings.Contains(err.Error(), "CADENZA_MODE") {
+		t.Fatalf("want the settings read and refused, got %v", err)
+	}
+}
