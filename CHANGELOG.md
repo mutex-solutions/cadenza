@@ -34,6 +34,15 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- Phone (Android): a file shared from the Files app is uploaded whole and under its own name. Before, some were stored
+  as the words "File not found". A file the phone can't read is never uploaded, and the app says so.
+- Phone (Android): sharing a `.txt` file opens the upload sheet with the file.
+- Phone (Android): a link or a share that once opened the app doesn't open again after the system stopped the app.
+- Phone: the upload sheet asks again when it couldn't list your computers.
+- Phone: after a start without a connection, share requests load by themselves once the server is back.
+- Phone, offline: an artifact you opened stays read, no computer is called online, and an artifact that isn't saved shows
+  its title and says so.
+- An answer no longer says "Not picked up yet" after the agent read it in its inbox.
 - Phone (Android): tapping a notification opens its own artifact after the system stopped the app, and the app icon no
   longer reopens an old one.
 - A posted `.txt` file keeps its line breaks.
