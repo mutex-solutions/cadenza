@@ -33,6 +33,12 @@ Releases are built by GoReleaser when a version tag is pushed.
 `.github/workflows/release.yml` then:
 
 - verifies the tag is on `main`, and that CI and the macOS and iOS run passed on that commit,
+- pushes two images by digest and signs both with keyless Cosign using GitHub Actions OIDC:
+  - `ghcr.io/mutex-solutions/cadenza`, the server for `linux/amd64` and `linux/arm64` (`Dockerfile`);
+  - `ghcr.io/mutex-solutions/cadenza-web`, the web app alone for `linux/amd64` (`web.Dockerfile`; its settings
+    are in [deploy/hosted](deploy/hosted/README.md)),
+- only after both signatures succeed, tags those digests with the release tag and, for stable `vX.Y.Z` tags,
+  `latest`. See [Verify a container image](SECURITY.md#verify-a-container-image),
 - builds the web app and embeds it in the server,
 - builds `cadenza` for linux, darwin and windows and `cadenza-server` for linux and darwin, amd64 and arm64,
   both with `-tags=nodynamic` (never load a system libwebp); combines the two darwin architectures of each program
@@ -43,11 +49,6 @@ Releases are built by GoReleaser when a version tag is pushed.
   Docker Compose stacks, `up.sh` and their README from `deploy/compose`, which `install-docker.sh` downloads) and
   `checksums.txt` as a GitHub release; a stable `vX.Y.Z` tag is marked **Latest**, a tag with a suffix
   (`v1.2.3-rc.1`) is a pre-release,
-- pushes two images with the release tag, the server for `linux/amd64` and `linux/arm64`, the web app for
-  `linux/amd64`; `latest` moves only for stable `vX.Y.Z` tags, prereleases stay pinned to their tag:
-  - `ghcr.io/mutex-solutions/cadenza`, the server (`Dockerfile`);
-  - `ghcr.io/mutex-solutions/cadenza-web`, the web app alone for a split deployment (`web.Dockerfile`; its settings
-    are in [deploy/hosted](deploy/hosted/README.md)),
 - regenerates `Formula/cadenza.rb` and `Formula/cadenza-server.rb` in `mutex-solutions/homebrew-tap` when the tap deploy key secret is set. The
   workflow updates the tap for **every** tag, prereleases included; only the `latest` image tag is restricted to
   stable `vX.Y.Z`. (If the tap should follow stable tags only, the workflow needs a condition there.)

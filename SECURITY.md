@@ -147,7 +147,28 @@ What the operator of a Public server should know:
 ## Supply chain
 
 Dependencies are pinned and at least 14 days old when adopted; CI runs vulnerability and secret scans. Releases
-publish `checksums.txt`, which `cadenza upgrade` checks. Releases are not signed yet (issue #43).
+publish `checksums.txt`, which `cadenza upgrade` checks. The archives and checksum file are not signed yet.
+
+### Verify a container image
+
+Starting with v0.3.2, the release workflow signs the server and web images with keyless Cosign. To check an
+image before running it, install [Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/)
+and Docker with Buildx. Set `tag` to the exact release you want. For the standalone web app, use
+`ghcr.io/mutex-solutions/cadenza-web` instead.
+
+```sh
+tag=v0.3.2
+image=ghcr.io/mutex-solutions/cadenza
+digest=$(docker buildx imagetools inspect "$image:$tag" --format '{{.Manifest.Digest}}') &&
+cosign verify \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity "https://github.com/mutex-solutions/cadenza/.github/workflows/release.yml@refs/tags/$tag" \
+  "$image@$digest" &&
+printf 'Verified: %s\n' "$image@$digest"
+```
+
+If verification fails, don't run the image. Use the `image@sha256:…` reference printed after `Verified:` in
+`docker run` or as your Compose `image:` so a later tag change can't replace what you checked.
 
 ## Reporting a vulnerability
 
