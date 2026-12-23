@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"net/url"
 	"os"
 	"testing"
@@ -21,7 +20,7 @@ func openCLocale(t *testing.T) (dsn string) {
 	if admin == "" {
 		t.Skip("CADENZA_TEST_POSTGRES not set")
 	}
-	db, err := sql.Open("pgx", admin)
+	db, err := openDB(admin, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +60,7 @@ func TestUpgradeSearch(t *testing.T) {
 				t.Skip("CADENZA_TEST_POSTGRES not set")
 			}
 			reset(t, dsn)
-			db, err := sql.Open("pgx", dsn)
+			db, err := openDB(dsn, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
