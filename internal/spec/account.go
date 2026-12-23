@@ -236,7 +236,8 @@ type ImportQuery struct {
 type ImportOutput struct {
 	Artifacts int `json:"artifacts"`
 	Files     int `json:"files"`
-	// Missing is how many files the export lists without their bytes.
+	// Missing is how many files the export lacks or has damaged; what used
+	// them was added without them.
 	Missing int `json:"missing_files,omitempty"`
 }
 
@@ -250,10 +251,12 @@ type ExportQuery struct {
 
 // ExportStatus is how the account's last export went.
 type ExportStatus struct {
-	// State is unknown (not started, or forgotten), running, done or failed
-	// (the file is not complete).
+	// State is unknown (not started, or forgotten), running, done (the server
+	// sent all of it) or failed (the download stopped halfway).
 	State string `json:"state"`
-	Files int    `json:"files"`
-	// Missing is how many files could not be read, so the export lacks them.
+	// Files is how many files the server put in whole.
+	Files int `json:"files"`
+	// Missing is how many files the server didn't have, or had damaged. An
+	// import leaves them out.
 	Missing int `json:"missing_files"`
 }

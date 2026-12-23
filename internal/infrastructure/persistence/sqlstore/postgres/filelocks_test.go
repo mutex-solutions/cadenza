@@ -168,3 +168,24 @@ func TestReplyDuringAccountDeletion(t *testing.T) {
 	s := openEmpty(t)
 	storetest.ReplyDuringAccountDeletion(t, s, func() { waitForLockWait(context.Background(), t, s) })
 }
+
+// Sending a copy and the deletion of the sender's account don't deadlock.
+func TestSendDuringAccountDeletion(t *testing.T) {
+	s := openEmpty(t)
+	storetest.SendDuringAccountDeletion(t, s, func(ctx context.Context, del account.Deletion) error {
+		_, err := archive{s}.deleteAccount(ctx, del) // DeleteAccount tries again after a deadlock
+		return err
+	}, func() { waitForLockWait(context.Background(), t, s) })
+}
+
+// A file added while its account is being deleted goes too.
+func TestFileDuringAccountDeletion(t *testing.T) {
+	ctx, s := context.Background(), openEmpty(t)
+	storetest.FileDuringAccountDeletion(t, s, func() func() {
+		tx, err := s.p.Write.BeginTx(ctx, nil)
+		must(t, err)
+		_, err = tx.ExecContext(ctx, `SELECT 1 FROM attachments FOR UPDATE`)
+		must(t, err)
+		return func() { must(t, tx.Rollback()) }
+	}, func() { waitForLockWait(ctx, t, s) })
+}
