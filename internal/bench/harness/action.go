@@ -93,6 +93,7 @@ var Unmeasured = map[string]string{
 	"shared-title":              "sharing (v0.2.2): measured once its load model exists",
 	"shared-decide":             "sharing (v0.2.2): measured once its load model exists",
 	"shared-undo":               "sharing (v0.2.2): measured once its load model exists",
+	"shared-report":             "sharing (v0.3.2): rare, one insert",
 	"people":                    "measured separately in BenchmarkSharingReads on a multi-account server",
 	"people-set":                "sharing (v0.2.2): measured once its load model exists",
 	"person":                    "measured separately in BenchmarkSharingReads on a multi-account server",

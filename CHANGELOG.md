@@ -20,6 +20,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Agents say why they want to publish or send.** `cadenza share --reason "…"` (and `reason` on the MCP tool) shows
   on the request, on the web and the phone, marked as the agent's own words and not checked. It is never in a
   notification.
+- Phone: report a copy someone sent you, also after you accepted it, from its menu in the library. The server's
+  admins get what was sent with your reason; the copy stays and the sender isn't blocked.
 - Don't allow on a publish or send request has Undo. Allow has none, since the copy is out; Share removes it.
 
 ### Fixed

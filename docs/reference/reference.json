@@ -2663,6 +2663,16 @@
       "output": "SharedItem"
     },
     {
+      "name": "shared-report",
+      "method": "POST",
+      "path": "/api/v1/shared/{id}/report",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Report a copy sent to you to this server's admins, with what was sent. It stays, and nobody is blocked.",
+      "input": "ShareReportInput"
+    },
+    {
       "name": "people",
       "method": "GET",
       "path": "/api/v1/people",

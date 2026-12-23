@@ -20,11 +20,13 @@ export interface RowMenuActions {
   publish?: (item: LibraryItem, on: boolean) => void;
   /** Delete it, yours or an agent's, after a prompt. */
   remove?: (item: LibraryItem) => void;
+  /** Report a copy someone sent you to the server's admins. */
+  report?: (item: LibraryItem) => void;
   toast: (text: string) => void;
 }
 
 /**
- * A row's menu (long-press). A copy shared with you shows only Copy id: it is someone else's artifact.
+ * A row's menu (long-press). A copy shared with you shows only Copy id and Report: it is someone else's artifact.
  * One that only holds a question has no Share: there is nothing to share yet.
  */
 export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenuActions; onClose: () => void }) {
@@ -71,6 +73,16 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
               void Clipboard.setStringAsync(`cadenza open ${x.id}`).then(() => props.actions.toast(S.toast.copied));
             })}
           />
+          {shared && props.actions.report ? (
+            <SheetItem
+              icon="x"
+              danger
+              testID="row-report"
+              label={S.sharing.report}
+              hint={S.sharing.reportHint}
+              onPress={run(() => props.actions.report?.(x))}
+            />
+          ) : null}
           {!shared && props.actions.rename && isOwnArtifact(x) ? (
             <SheetItem icon="pen" testID="row-rename" label="Rename" onPress={run(() => props.actions.rename?.(x))} />
           ) : null}

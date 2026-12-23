@@ -142,6 +142,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
     share: props.menu.share ? (it) => props.menu.share?.(src, it.id, it.title) : undefined,
     rename: (it) => setManaged({ source: src, item: it, action: "rename" }),
     remove: (it) => setManaged({ source: src, item: it, action: "delete" }),
+    report: (it) => setManaged({ source: src, item: it, action: "report" }),
     publish: (it, on) => setPublished(src, it.id, on),
     star: (it, on) => {
       if (it.author !== "shared" && !it.shared_url) void sources.library.star(src, it.id, on);

@@ -153,6 +153,11 @@ export const S = {
     acceptAlways: "Always accept",
     decline: "Decline",
     block: "Block and report",
+    report: "Report",
+    reportHint: "Tell this server's admins",
+    reportHow: "The server's admins get a report with what was sent. The artifact stays, and the sender isn't told or blocked.",
+    reportWhy: "Why? (optional, the admins read it)",
+    reported: "Reported to the server's admins",
   },
   settings: {
     mutedRequests: "Muted requests",

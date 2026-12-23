@@ -11,7 +11,12 @@ const HOME = aSource("http://cz.local", "Home");
 const ITEM = { id: "u1", title: "Receipts", kind: "upload" } as unknown as LibraryItem;
 
 async function show(action: Managed["action"], answers: Record<string, unknown> = {}) {
-  const { client, call } = fakeClient({ "artifact-rename": undefined, "artifact-delete": undefined, ...answers });
+  const { client, call } = fakeClient({
+    "artifact-rename": undefined,
+    "artifact-delete": undefined,
+    "shared-report": undefined,
+    ...answers,
+  });
   const { shell, sources, Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client });
   const onClose = jest.fn();
   await render(<ManageSheets target={{ source: HOME.id, item: ITEM, action }} onClose={onClose} />, { wrapper: Wrapper });
@@ -53,6 +58,16 @@ describe("ManageSheets", () => {
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalled());
     undoOf(s.shell.toast)();
     await waitFor(() => expect(s.shell.toast).toHaveBeenLastCalledWith("Offline."));
+  });
+
+  it("reports a copy with the reason", async () => {
+    const s = await show("report");
+    await fireEvent.changeText(screen.getByTestId("report-why"), " rude ");
+    await fireEvent.press(screen.getByTestId("report-send"));
+    await waitFor(() => expect(s.onClose).toHaveBeenCalled());
+    expect(s.call).toHaveBeenCalledWith("shared-report", { params: { id: "u1" }, body: { reason: "rude" } });
+    expect(s.shell.toast).toHaveBeenCalledWith("Reported to the server's admins", undefined);
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("asks before deleting, and keeps the sheet with the error when it fails", async () => {

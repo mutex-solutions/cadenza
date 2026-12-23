@@ -317,6 +317,12 @@ type ShareDecisionInput struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+// ShareReportInput is why a person reports a copy sent to them: the admins
+// read it with the report. Optional.
+type ShareReportInput struct {
+	Reason string `json:"reason,omitempty"`
+}
+
 // PeopleSettings is Settings → People.
 type PeopleSettings struct {
 	Handle     string   `json:"handle"`

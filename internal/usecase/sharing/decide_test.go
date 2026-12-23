@@ -176,3 +176,22 @@ func TestBlockAndReportKeepsTheReason(t *testing.T) {
 		t.Fatalf("reports %+v", reports)
 	}
 }
+
+func TestReportShared(t *testing.T) {
+	f := setup(t)
+	f.send(t, "@chi")
+	id := f.shared(t, f.chi)[0].ID
+	_, err := f.Sharing.Decide(ctx, f.chi, id, sharingdomain.ShareAcceptOnce)
+	must(t, err)
+	must(t, f.Sharing.ReportShared(ctx, f.chi, id, " rude "))
+	reports, err := f.Accounts.Reports(ctx)
+	must(t, err)
+	if len(reports.Reports) != 1 || reports.Reports[0].Kind != account.ReportCopy ||
+		reports.Reports[0].Reason != "Reported by the person it was sent to: rude" {
+		t.Fatalf("reports %+v", reports)
+	}
+	if got := f.shared(t, f.chi); len(got) != 1 || got[0].State != sharingdomain.ShareAccepted {
+		t.Fatalf("a report must leave the copy as it was: %+v", got)
+	}
+	wantKind(t, f.Sharing.ReportShared(ctx, f.bao, id, ""), kernel.KindNotFound, "someone else's copy")
+}

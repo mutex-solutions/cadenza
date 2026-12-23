@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { Button } from "../../ui/Button";
@@ -8,23 +9,25 @@ import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 
-/** What a row's Rename or Delete is about: the item and its source. */
+/** What a row's Rename, Delete or Report is about: the item and its source. */
 export interface Managed {
   source: string;
   item: LibraryItem;
-  action: "rename" | "delete";
+  action: "rename" | "delete" | "report";
 }
 
-/** The Rename sheet and Delete prompt from a row's menu; the library reloads after either. */
+/** The Rename and Report sheets and the Delete prompt from a row's menu; the library reloads after each. */
 export function ManageSheets(props: { target: Managed | null; onClose: () => void }) {
   const { sources, toast } = useShell();
   const t = props.target;
   const client = t ? sources.conns[t.source]?.client : undefined;
   const [title, setTitle] = useState("");
+  const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     setTitle(t?.item.title ?? "");
+    setWhy("");
     setError("");
   }, [t]);
 
@@ -71,6 +74,26 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
           disabled={!title.trim() || title.trim() === t?.item.title || !client}
           onPress={rename}
           testID="rename-save"
+        />
+      </Sheet>
+      <Sheet
+        visible={t?.action === "report"}
+        title={`Report “${t?.item.title || "Untitled"}”?`}
+        onClose={props.onClose}
+        testID="report-sheet"
+      >
+        <Note>{S.sharing.reportHow}</Note>
+        <Field label={S.sharing.reportWhy} value={why} onChangeText={setWhy} maxLength={1000} multiline testID="report-why" />
+        {error ? <Note tone="error">{error}</Note> : null}
+        <Button
+          title={S.sharing.report}
+          kind="primary"
+          busy={busy}
+          disabled={!client}
+          onPress={() =>
+            client && void run(() => client.call("shared-report", { params: { id }, body: { reason: why.trim() } }), S.sharing.reported)
+          }
+          testID="report-send"
         />
       </Sheet>
       <ConfirmSheet
