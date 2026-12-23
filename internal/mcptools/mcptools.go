@@ -185,7 +185,7 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		return e.Summary + extra
 	}
 	s.AddReceivingMiddleware(readableArgumentErrors)
-	add(s, "post", desc("post", " Pass a template with data, or files."), func(ctx context.Context, in ShowArgs) (any, error) {
+	add(s, "post", desc("post", " Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters."), func(ctx context.Context, in ShowArgs) (any, error) {
 		if err := in.check(); err != nil {
 			return nil, err
 		}

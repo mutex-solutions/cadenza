@@ -189,6 +189,23 @@ func TestHugeTableStaysText(t *testing.T) {
 	}
 }
 
+// Marks that close nothing are each compared with all before them, so past a
+// limit they stay as typed; the rest of the text is drawn as ever.
+func TestTooManyMarksStayText(t *testing.T) {
+	bad := strings.Repeat("*a_ ", library.MaxCanvasBody/8)
+	out := render(t, "# Title\n\n**bold** [x](https://a.example)\n\n|a_b|\n|-|\n|c|\n\n"+bad)
+	for _, want := range []string{"<h1>Title</h1>", "**bold** <a href=", "<td>c</td>", "*a_ *a_"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in %.200s", want, out)
+		}
+	}
+	// Marks spread over a long text are not too many: each block has few.
+	out = render(t, strings.Repeat("**a** _b_ ~~c~~\n\n", 5_000))
+	if strings.Count(out, "<strong>a</strong> <em>b</em> <del>c</del>") != 5_000 {
+		t.Fatal("marks in a long text were not drawn")
+	}
+}
+
 // The longest canvas the server takes renders to its last word.
 func TestLongestCanvasIsNotCut(t *testing.T) {
 	const end = "THE-END"

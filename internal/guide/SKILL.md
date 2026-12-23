@@ -51,9 +51,9 @@ All commands print short JSON. Pass file paths, never contents.
 
 `cadenza templates` lists them (ui-change, bug-fix, plan, options, …); with a name it shows slots and example;
 fill them with `--data` (JSON or `@file.json`); file slots take `{"file": "<path>"}`. `options` also asks a
-question. None fits? `cadenza add-template`, or post files: `cadenza post --title "Perf" ./report.html ./demo.mp4`.
-Images become WebP, MP4 fast-start; a webpage must be **one self-contained HTML file** (no network). Other video needs
-ffmpeg (the error says how). Secrets are redacted; secret files refused.
+question. None fits? `cadenza add-template`, or post files: `cadenza post --title "Perf" report.html demo.mp4`.
+Text files hold 100,000 characters. Images become WebP; a webpage must be **one self-contained HTML file** (no
+network). Other video needs ffmpeg (errors say how). Secrets are redacted; secret files refused.
 
 ## Asking, reviews and waiting
 

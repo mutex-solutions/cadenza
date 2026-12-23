@@ -69,9 +69,12 @@ func (d Definition) Validate(data json.RawMessage, mode Mode) (Result, error) {
 // filled in and markdown strings typed as markdown, ready for Render.
 func (d Definition) check(data json.RawMessage, mode Mode) (*checker, map[string]any) {
 	c := &checker{mode: mode}
-	if len(data) > MaxDataBytes {
-		c.add(fmt.Sprintf("data is %s; the limit is %s", media.HumanSize(int64(len(data))), media.HumanSize(MaxDataBytes)),
-			"make text shorter or move large content into a file")
+	if limit := d.maxData(); len(data) > limit {
+		fix := "make text shorter or move large content into a file"
+		if d.document() {
+			fix = documentFix
+		}
+		c.add(fmt.Sprintf("data is %s; the limit is %s", media.HumanSize(int64(len(data))), media.HumanSize(int64(limit))), fix)
 		return c, nil
 	}
 	v, err := decodeJSON(data)

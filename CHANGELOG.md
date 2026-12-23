@@ -28,6 +28,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - `--json` after `--` is part of the text. `cadenza ask` refuses a `--retry-id` that starts with `cli-` or `auto-`,
   which mark automatic ids.
 - `cadenza-server serve --help` and `health --help` print help instead of running.
+- `cadenza post notes.md` takes a text file of up to 100,000 characters, as a canvas does (it was 20,000), and beside
+  other files a long one becomes its own part of the post. Agents on MCP get the same with the `note` template.
 
 ## v0.3.1
 

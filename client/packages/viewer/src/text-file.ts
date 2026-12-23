@@ -6,7 +6,7 @@ import type { Ctx } from "./types.ts";
 
 /** Files larger than this only get their card. */
 const MAX_BYTES = 2 * 1024 * 1024;
-const MAX_CHARS = 20_000;
+const MAX_CHARS = 100_000;
 
 /** @internal Exported for its tests. */
 export function isTextName(name: string): boolean {
