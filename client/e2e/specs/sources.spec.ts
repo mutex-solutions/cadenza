@@ -1,19 +1,32 @@
 import { readFile } from "node:fs/promises";
-import { expect, guideCase } from "../src/fixtures.ts";
+import { makeCanvas, newVersion } from "../src/canvas.ts";
+import { expect, guideCase, guideGap, sourcesTest } from "../src/fixtures.ts";
 
-// Test guide group "Sources and copies". Cases with a second source need a
-// second server in the scenario (Mutex); the one-source and filter cases run
-// on Home alone.
+// Test guide group "Sources and copies". Cases with two sources sign in to
+// Mutex, a second server; the one-source and filter cases run on Home alone.
 
-guideCase("src-bands", "Source bands", ["library", "sources"], async ({ app, page }) => {
-  await app.gotoLibrary();
-  await expect(app.heading("Home")).toBeVisible();
-  await expect(app.heading("Mutex")).toBeVisible();
-  await app.button(/^Mutex/).click();
-  await page.reload();
-  await expect(app.row(/Nightly build is red/)).toBeHidden();
-  await app.button(/^Mutex/).click();
-});
+guideCase(
+  "src-bands",
+  "Source bands",
+  ["library", "sources"],
+  async ({ app, page }) => {
+    await app.signInToMutex();
+    const mutex = app.band("Mutex");
+    const nightly = app.row(/Nightly build is red/, mutex);
+    await expect(app.band("Home").getByRole("link", { name: /Checkout redesign/ })).toBeVisible();
+    await expect(nightly).toBeVisible();
+    await expect(mutex).toContainText(/Public · \d+ needs? you/);
+    const fold = mutex.getByRole("button", { name: "Mutex", exact: true });
+    await fold.click();
+    await page.reload();
+    await expect(fold).toHaveAttribute("aria-expanded", "false");
+    await expect(nightly).toBeHidden();
+    await expect(app.band("Home").getByRole("link", { name: /Checkout redesign/ })).toBeVisible();
+    await fold.click();
+    await expect(nightly).toBeVisible();
+  },
+  sourcesTest,
+);
 
 guideCase("src-one", "One source, nothing changes", ["library", "artifact"], async ({ app }) => {
   await app.gotoLibrary();
@@ -43,14 +56,19 @@ guideCase("src-filter", "One filter line", ["library"], async ({ app, page }) =>
   }
 });
 
-guideCase("src-filter-phone", "Filter on the phone", ["library", "phone", "people"], async ({ app, page }) => {
+guideCase("src-filter-phone", "Filter on the phone", ["library", "phone"], async ({ app, page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await app.gotoLibrary();
   await app.filter.click();
-  const sheet = app.dialog(/Filter/);
-  await expect(sheet.getByRole("radio", { name: "Mai Tran" })).toBeHidden();
-  await sheet.getByRole("radio", { name: "Shared with you" }).check();
-  await sheet.getByRole("radio", { name: "Mai Tran" }).check();
+  await app.pickFilter("Yours");
+  // A sheet across the bottom of the screen, not a dropdown under its button.
+  const sheet = (await app.menu.boundingBox())!;
+  expect(sheet.width).toBeGreaterThan(400);
+  expect(sheet.y + sheet.height).toBeGreaterThan(900);
+  await page.keyboard.press("Escape");
+  await expect(app.resultLine).toContainText("Yours");
+  const line = (await page.getByRole("group", { name: "Filter" }).boundingBox())!;
+  expect(line.height).toBeLessThan(60);
 });
 
 guideCase("src-empty", "Empty results say why", ["library"], async ({ app, page }) => {
@@ -63,27 +81,65 @@ guideCase("src-empty", "Empty results say why", ["library"], async ({ app, page 
   await app.resultLine.getByRole("button", { name: "Clear" }).click();
 });
 
-guideCase("src-path", "Source in the path", ["library", "artifact", "sources"], async ({ app, page }) => {
-  await app.open("nb1");
-  await page.keyboard.press("Shift+L");
-  await expect(app.crumbs).toHaveText(/Library › Mutex › build-1 › infra › Nightly build is red/);
-  await app.crumbs.getByRole("link", { name: "Mutex" }).click();
-  await expect(app.resultLine).toContainText("Mutex");
-});
+guideCase(
+  "src-path",
+  "Source in the path",
+  ["library", "artifact", "sources"],
+  async ({ app, page, cadenza }) => {
+    await app.signInToMutex();
+    await app.openOnMutex(cadenza.mutex!.nightly);
+    await page.keyboard.press("Shift+L");
+    await expect(app.crumbs).toHaveText(/^Library\s*›\s*Mutex\s*›\s*build-1\s*›\s*infra\s*›\s*Nightly build is red$/);
+    await app.crumbs.getByRole("button", { name: "Mutex" }).click();
+    await expect(app.heading(/^Library/)).toBeVisible();
+    await expect(app.band("Mutex")).toBeVisible();
+    await expect(app.band("Home")).toBeHidden();
+  },
+  sourcesTest,
+);
 
-guideCase("src-copy", "Save a copy across sources", ["artifact", "sources", "people"], async ({ app }) => {
-  await app.open("x1a");
-  await app.moreMenu("Save a copy");
-  await app.dialog("Save a copy").getByRole("button", { name: "Save" }).click();
-  await expect(app.toast("Saved a copy to Home")).toBeVisible();
-  await app.toast("Saved a copy to Home").getByRole("button", { name: "Open" }).click();
-  await expect(app.artifact).toContainText(/Copy · Mai Tran on Mutex/);
-});
+guideCase(
+  "src-copy",
+  "Save a copy across sources",
+  ["artifact", "sources"],
+  async ({ app, page, cadenza }) => {
+    const { client } = cadenza.mutex!;
+    const original = await makeCanvas(client, "Onboarding flow v2", "# Onboarding\n\nThree steps.");
+    await app.signInToMutex();
+    await app.saveCopyFromMutex(original);
+    await expect(app.crumbs).toContainText("Onboarding flow v2");
+    expect(new URL(page.url()).pathname).toMatch(/^\/a\//);
+    await expect(app.artifact).toContainText("Copy from Mutex · v1");
+    await newVersion(client, original);
+    await page.reload();
+    await expect(app.artifact).toContainText("Copy from Mutex · v1, original now v2");
+    await app.artifact.getByRole("button", { name: "Open original" }).click();
+    await expect(page).toHaveURL(app.mutexPath(original));
+  },
+  sourcesTest,
+);
 
-guideCase("src-copy-gone", "Original goes away", ["artifact", "sources", "people"], async ({ app }) => {
-  await app.open("c0");
-  await expect(app.artifact).toContainText(/original (now v\d|no longer available)/);
-});
+guideCase(
+  "src-copy-gone",
+  "Original goes away",
+  ["artifact", "sources"],
+  async ({ app, page, cadenza }) => {
+    const { client } = cadenza.mutex!;
+    const original = await makeCanvas(client, "Launch checklist", "# Launch\n\n- [ ] First step");
+    await app.signInToMutex();
+    await app.saveCopyFromMutex(original);
+    await expect(app.artifact).toContainText("Copy from Mutex · v1");
+    await client.call("artifact-delete", { params: { id: original } });
+    await page.reload();
+    await expect(app.artifact).toContainText("original no longer available");
+    await expect(app.artifact.getByRole("heading", { name: "Launch", exact: true })).toBeVisible();
+    await app.gotoLibrary();
+    await expect(app.row(/Launch checklist/, app.band("Home"))).toBeVisible();
+    await expect(app.row(/Nightly build is red/, app.band("Mutex"))).toBeVisible();
+    await expect(app.row(/Launch checklist/, app.band("Mutex"))).toBeHidden();
+  },
+  sourcesTest,
+);
 
 guideCase("src-import-dup", "Opening a file you already have", ["library", "files"], async ({ app, page }) => {
   await app.open("a1");
@@ -102,51 +158,124 @@ guideCase("src-import-dup", "Opening a file you already have", ["library", "file
   await expect(app.button("Add anyway")).toBeVisible();
 });
 
-guideCase("src-agent-cross", "Agents don’t cross sources", ["artifact", "sources"], async ({ app }) => {
-  await app.open("u5");
-  await app.moreMenu("Who can read this");
-  const dialog = app.dialog("Who can read this");
-  await expect(dialog).toContainText("Agents on Mutex");
-  await expect(dialog).toContainText("build-1");
-  await expect(dialog).not.toContainText("vm0");
-  await expect(dialog).not.toContainText("macbook");
-});
+guideCase(
+  "src-agent-cross",
+  "Agents don’t cross sources",
+  ["artifact", "sources"],
+  async ({ app }) => {
+    await app.signInToMutex();
+    await app.row(/Hiring plan/, app.band("Mutex")).click();
+    await app.moreMenu("Who can read this");
+    const dialog = app.dialog("Who can read this");
+    await expect(dialog).toContainText("Agents on Mutex");
+    // Only the CLIs paired there can be picked, never Home's vm0 or macbook.
+    await app.choose(dialog.getByRole("radio", { name: /^Agents on one CLI/ }));
+    await expect(dialog.getByRole("combobox", { name: "Machine" }).getByRole("option")).toHaveText(["build-1"]);
+    await app.choose(dialog.getByRole("radio", { name: /^Follow the level/ }));
+  },
+  sourcesTest,
+);
 
-guideCase("src-signout", "A source signed out", ["library", "sources"], async ({ app }) => {
-  await app.gotoLibrary();
-  await app.moreMenu(/Mutex/);
-  await app.button("Sign out").click();
-  await expect(app.heading(/Mutex · Signed out/)).toBeVisible();
-  await app.button("Sign in").first().click();
-});
+guideCase(
+  "src-signout",
+  "A source signed out",
+  ["library", "settings", "sources"],
+  async ({ app, page }) => {
+    await app.signInToMutex();
+    const mutex = app.band("Mutex");
+    const total = page.getByRole("heading", { level: 1, name: /^Library/ });
+    const count = async () => Number(/\d+/.exec((await total.textContent()) ?? "")?.[0]);
+    await expect(app.row(/Nightly build is red/, mutex)).toBeVisible();
+    const both = await count();
+    await app.settings("web-sources");
+    await app.button(/^Mutex/).click();
+    await app.dialog("Mutex").getByRole("button", { name: "Sign out" }).click();
+    await expect(app.toast("Signed out of Mutex")).toBeVisible();
+    await app.gotoLibrary();
+    await expect(mutex).toContainText("Signed out");
+    await expect(mutex.getByRole("link")).toHaveCount(0);
+    await expect.poll(count).toBeLessThan(both);
+    await mutex.getByRole("button", { name: "Sign in" }).click();
+    await app.confirmMutex();
+    await expect(app.row(/Nightly build is red/, mutex)).toBeVisible();
+    await expect.poll(count).toBe(both);
+  },
+  sourcesTest,
+);
 
-guideCase("src-share", "Share says where", ["artifact", "canvas", "sources"], async ({ app }) => {
-  await app.open("u1");
-  await app.moreMenu("Share");
-  await expect(app.dialog(/^Share/)).toContainText(/Link on Home/);
-});
+guideCase(
+  "src-share",
+  "Share says where",
+  ["artifact", "canvas", "sources"],
+  async ({ app, page, cadenza }) => {
+    await app.signInToMutex();
+    await app.row(/Hiring plan/, app.band("Mutex")).click();
+    await app.moreMenu("Share");
+    await expect(app.dialog(/^Share/)).toContainText(`Link on Mutex${cadenza.mutex!.id}`);
+    await app.open("u1");
+    await app.moreMenu("Share");
+    await expect(app.dialog(/^Share/)).toContainText(`Link on Home${new URL(page.url()).host}`);
+  },
+  sourcesTest,
+);
 
-guideCase("src-settings", "Settings → Sources", ["settings", "sources"], async ({ app, page }) => {
-  await app.settings("sources");
-  await page.getByRole("button", { name: /Mutex/ }).click();
-  await expect(page.getByText("Copies you sent")).toBeVisible();
-  const name = page.getByRole("textbox", { name: "Name" });
-  await name.fill("Home");
-  await expect(page.getByText(/already/)).toBeVisible();
-  await name.fill("Mutex HQ");
-  await app.gotoLibrary();
-  await expect(app.heading("Mutex HQ")).toBeVisible();
-});
+guideCase(
+  "src-settings",
+  "Settings → Sources",
+  ["settings", "sources"],
+  async ({ app, cadenza }) => {
+    await app.signInToMutex();
+    await app.settings("web-sources");
+    await app.button(/^Mutex/).click();
+    const dialog = app.dialog("Mutex");
+    await expect(dialog).toContainText("Signed in");
+    await expect(dialog).toContainText("build-1");
+    const name = dialog.getByRole("textbox", { name: "Name" });
+    await name.fill("Home");
+    await dialog.getByRole("button", { name: "Rename" }).click();
+    await expect(dialog).toContainText("Another source is already called Home");
+    await name.fill("Mutex HQ");
+    await dialog.getByRole("button", { name: "Rename" }).click();
+    await expect(app.toast("Renamed to Mutex HQ")).toBeVisible();
+    await app.gotoLibrary();
+    await expect(app.row(/Nightly build is red/, app.band("Mutex HQ"))).toBeVisible();
+    await app.openOnMutex(cadenza.mutex!.nightly);
+    await expect(app.crumbs).toContainText("Mutex HQ");
+  },
+  sourcesTest,
+);
 
-guideCase("src-notify", "Messages name the source", ["library", "sources"], async ({ app }) => {
-  await app.gotoLibrary();
-  await app.arrive("src-notify", { session: "s1", title: "Source toast check", template: "release-notes" });
-  await expect(app.toast(/Source toast check.*· Home/)).toBeVisible({ timeout: 15_000 });
-});
+guideGap(
+  "src-settings",
+  "Copies you sent, per source",
+  "A source's page in Settings lists its sign-in and CLIs, not the copies you sent there",
+);
 
-guideCase("src-address", "Addresses", ["artifact", "sources"], async ({ app, page }) => {
-  await app.open("a1");
-  expect(page.url()).toMatch(new RegExp(`/t/${app.id("a1")}$`));
-  await app.open("nb1");
-  expect(page.url()).toContain("cadenza.mutex.solutions");
-});
+guideCase(
+  "src-notify",
+  "Messages name the source",
+  ["library", "sources"],
+  async ({ app, cadenza }) => {
+    await app.signInToMutex();
+    await expect(app.row(/Nightly build is red/, app.band("Mutex"))).toBeVisible();
+    await cadenza.mutex!.needsYou("Deploy is waiting");
+    await expect(app.toast(/^\d+ needs? you on Mutex$/)).toBeVisible({ timeout: 15_000 });
+    await expect(app.row(/Deploy is waiting/, app.band("Mutex"))).toBeVisible();
+  },
+  sourcesTest,
+);
+
+guideCase(
+  "src-address",
+  "Addresses",
+  ["artifact", "sources"],
+  async ({ app, page, cadenza }) => {
+    await app.signInToMutex();
+    await app.row(/Nightly build is red/, app.band("Mutex")).click();
+    await expect(page).toHaveURL(app.mutexPath(cadenza.mutex!.nightly));
+    await app.gotoLibrary();
+    await app.row(/Checkout redesign/, app.band("Home")).click();
+    await expect(page).toHaveURL(`/a/${app.id("a1")}`);
+  },
+  sourcesTest,
+);

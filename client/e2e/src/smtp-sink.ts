@@ -13,8 +13,11 @@ interface SentMail {
 export interface SmtpSink {
   readonly url: string;
   readonly mail: SentMail[];
-  /** The newest 6-digit code sent to address, waiting up to 10 s for it (the server sends from an outbox). */
-  codeFor(address: string): Promise<string>;
+  /**
+   * The newest 6-digit code sent to address, waiting up to 10 s for it (the server sends from an outbox). after skips
+   * the emails already caught by then (mail.length).
+   */
+  codeFor(address: string, after?: number): Promise<string>;
   stop(): Promise<void>;
 }
 
@@ -66,11 +69,11 @@ export async function startSmtpSink(): Promise<SmtpSink> {
   return {
     url: `smtp://127.0.0.1:${port}`,
     mail,
-    async codeFor(address) {
+    async codeFor(address, after = 0) {
       const want = address.toLowerCase();
       const deadline = Date.now() + 10_000;
       while (Date.now() < deadline) {
-        for (let i = mail.length - 1; i >= 0; i--) {
+        for (let i = mail.length - 1; i >= after; i--) {
           const m = mail[i]!;
           if (!m.to.includes(want)) continue;
           const code = /\b(\d{6})\b/.exec(m.data.replace(/=\r?\n/g, ""))?.[1];

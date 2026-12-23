@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { CliResult } from "./agent.ts";
 import type { Cadenza } from "./fixtures.ts";
+import { sessionCookie } from "./owner.ts";
 import { sessions, type MachineName, type OwnKey, type SessionKey } from "./scenario.ts";
 import { fileFromSomeoneElse } from "./seed-share.ts";
 
@@ -35,6 +36,48 @@ export class App {
   async open(key: string): Promise<void> {
     await this.page.goto(paths.artifact(this.id(key)));
     await this.page.getByRole("heading", { level: 1 }).first().waitFor();
+  }
+
+  /** Opens an artifact on Mutex, the second source, once signed in there. */
+  async openOnMutex(id: string): Promise<void> {
+    await this.page.goto(this.mutexPath(id));
+    await this.page.getByRole("heading", { level: 1 }).first().waitFor();
+  }
+
+  /** The address here of an artifact on Mutex. */
+  mutexPath(id: string): string {
+    return `/sources/${encodeURIComponent(this.cadenza.mutex!.id)}/a/${encodeURIComponent(id)}`;
+  }
+
+  /** Signs in to Mutex from its band in the library: its own page asks first, then comes back here. */
+  async signInToMutex(): Promise<void> {
+    await this.gotoLibrary();
+    await this.band("Mutex").getByRole("button", { name: "Sign in" }).click();
+    await this.confirmMutex();
+  }
+
+  /** Mutex's question before it lets this web app in, and the way back to the library. */
+  async confirmMutex(): Promise<void> {
+    await this.page.getByRole("button", { name: "Sign in the app" }).click();
+    await expect(this.band("Mutex")).toContainText("Online");
+  }
+
+  /** Saves a copy of an artifact on Mutex to Home, which opens the copy. */
+  async saveCopyFromMutex(id: string): Promise<void> {
+    await this.openOnMutex(id);
+    await this.moreMenu("Save a copy");
+    await this.dialog("Save a copy").getByRole("button", { name: "Save" }).click();
+    await expect(this.toast("Saved a copy to Home")).toBeVisible();
+  }
+
+  /** One source's part of the library: its band and rows. */
+  band(name: string): Locator {
+    return this.page.getByRole("region", { name, exact: true });
+  }
+
+  /** Uses the app as someone else: the browser gets their session. */
+  async become(token: string): Promise<void> {
+    await this.page.context().addCookies([{ name: sessionCookie, value: token, url: this.cadenza.server.url }]);
   }
 
   async settings(section?: string): Promise<void> {

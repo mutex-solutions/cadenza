@@ -1,14 +1,39 @@
-import { expect, guideCase } from "../src/fixtures.ts";
+import { createClient } from "@cadenza/app-transport";
+import { bareTest, expect, guideCase, peopleTest } from "../src/fixtures.ts";
+import { sendCanvas } from "../src/seed-people.ts";
 
 // Test guide group "Settings".
 
-guideCase("v6-device", "Connect a phone (Local mode)", ["settings", "devices"], async ({ app, page }) => {
-  await app.settings("devices");
-  await page.getByRole("button", { name: "Connect a phone or browser" }).click();
-  const dialog = app.dialog();
-  await expect(dialog.getByRole("img", { name: /QR/ })).toBeVisible();
-  await expect(dialog).toContainText(/\d{3} \d{3}/);
-});
+guideCase(
+  "v6-device",
+  "Connect a phone (Local mode)",
+  ["settings", "devices"],
+  async ({ app, page, cadenza }) => {
+    await app.settings("devices");
+    await page.getByRole("button", { name: "Connect a phone or browser" }).click();
+    const dialog = app.dialog("Connect a phone or browser");
+    await expect(dialog.getByRole("img", { name: "QR code that adds http://192.168.1.5:7380 in the Cadenza app" })).toBeVisible();
+    await expect(dialog).toContainText("Waiting for the new device…");
+    // The phone asks, and shows the code to compare.
+    const phone = createClient({ baseUrl: cadenza.server.url });
+    const asked = await phone.call("trusted-device-request", {
+      body: { name: "Pixel 9", kind: "phone", install_id: "e2e-pixel-9-install" },
+    });
+    const row = dialog.getByRole("listitem").filter({ hasText: "Pixel 9 wants to connect" });
+    await expect(row).toContainText(asked.code, { timeout: 15_000 });
+    await row.getByRole("button", { name: "Approve Pixel 9" }).click();
+    await phone.call("trusted-device-poll", { params: { id: asked.request_id }, body: { secret: asked.secret } });
+    const phones = page.getByRole("list", { name: "Phones" });
+    await expect(phones).toContainText("Pixel 9", { timeout: 10_000 });
+    await phones.getByRole("button", { name: /^Remove/ }).click();
+    await app
+      .dialog()
+      .getByRole("button", { name: /^Remove/ })
+      .click();
+    await expect(phones).toContainText("No phone yet");
+  },
+  bareTest,
+);
 
 guideCase("v6-level-review", "Narrowing the level", ["settings"], async ({ app, page }) => {
   const revoke = await app.grant("a2", "macbook");
@@ -41,29 +66,68 @@ guideCase("v6-notify", "Notification settings", ["settings", "notifyPrefs"], asy
   await expect(page.getByText(/share requests .* never notify/i)).toBeVisible();
 });
 
-guideCase("v6-data", "Data", ["settings", "canvas"], async ({ app, page }) => {
-  await app.settings("data");
-  const keep = page.getByRole("radiogroup", { name: "Keep archived artifacts" });
-  await app.choose(keep.getByRole("radio", { name: "90 days" }));
-  await page.reload();
-  await expect(keep.getByRole("radio", { name: "90 days" })).toBeChecked();
-  await app.choose(keep.getByRole("radio", { name: "Keep archived forever" }));
-  await page.getByRole("button", { name: "Delete account" }).click();
-  const dialog = app.dialog();
-  await expect(dialog.getByRole("button", { name: "Delete" })).toBeDisabled();
-  await expect(dialog).toContainText(/public copies stay/i);
-  await dialog.getByRole("textbox").fill("delete");
-  await expect(dialog.getByRole("button", { name: "Delete" })).toBeEnabled();
-  await page.keyboard.press("Escape");
-});
+guideCase(
+  "v6-data",
+  "Data",
+  ["settings", "canvas"],
+  async ({ app, page, cadenza }) => {
+    // The server's owner can't delete their account, so this is someone else's.
+    const kai = await cadenza.people!.join("kai", "Kai Mori");
+    await app.become(kai.token);
+    await app.settings("data");
+    const keep = page.getByRole("radiogroup", { name: "Keep archived artifacts" });
+    await app.choose(keep.getByRole("radio", { name: "90 days" }));
+    await page.reload();
+    await expect(keep.getByRole("radio", { name: "90 days" })).toBeChecked();
+    await app.choose(keep.getByRole("radio", { name: "Keep archived forever" }));
+    await expect(page.getByText("Public copies on other sources stay.")).toBeVisible();
+    await page.getByRole("button", { name: "Delete account" }).click();
+    const dialog = app.dialog("Delete your account?");
+    const remove = dialog.getByRole("button", { name: "Delete account" });
+    await expect(dialog.getByRole("link", { name: "Export everything first" })).toBeVisible();
+    await expect(remove).toBeDisabled();
+    await dialog.getByRole("textbox", { name: "Type kai@acme.dev to confirm" }).fill("kai@acme.dev");
+    await expect(remove).toBeEnabled();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+  },
+  peopleTest,
+);
 
-guideCase("v6-roles", "Roles and reports (Public mode)", ["settings", "publicMode"], async ({ app, page }) => {
-  await app.settings("accounts");
-  await expect(page.getByText(/never see content/i)).toBeVisible();
-  await page.getByRole("button", { name: /Reports/ }).click();
-  await page.getByRole("button", { name: "Remove the page" }).click();
-  await expect(app.toast(/./)).toBeVisible();
-});
+guideCase(
+  "v6-roles",
+  "Roles and reports (Public mode)",
+  ["settings", "publicMode"],
+  async ({ app, page, cadenza }) => {
+    // Someone sends you a page, and you block and report them.
+    const rio = await cadenza.people!.join("rio", "Rio Sato");
+    await sendCanvas(rio.client, "Free prizes");
+    const { client } = cadenza.owner;
+    const sent = (await client.call("shared", {})).items.find((it) => it.from.name === "Rio Sato")!;
+    await client.call("shared-decide", { params: { id: sent.id }, body: { decision: "block", reason: "Spam" } });
+
+    await page.goto("/admin/users");
+    await expect(page.getByText(/Admins never see anyone's content/)).toBeVisible();
+    await page.getByRole("button", { name: "rio@acme.dev, member" }).click();
+    await app.dialog("rio@acme.dev").getByRole("button", { name: "Make admin" }).click();
+    await expect(page.getByText("rio@acme.dev is now an admin")).toBeVisible();
+    await page.getByRole("button", { name: "rio@acme.dev, admin" }).click();
+    await app.dialog("rio@acme.dev").getByRole("button", { name: "Make member" }).click();
+    await expect(page.getByText("rio@acme.dev is now a member")).toBeVisible();
+
+    await page.getByRole("link", { name: /reports/i }).click();
+    const reports = page.getByRole("list", { name: "Open reports" });
+    const report = reports.getByRole("listitem").filter({ hasText: "Free prizes" });
+    await report.getByRole("button", { name: "Open" }).click();
+    await expect(report).toContainText("You see only this snapshot, not their other content.");
+    await expect(report).toContainText("Blocked and reported by the person it was sent to: Spam");
+    await report.getByRole("button", { name: "Remove the page" }).click();
+    await app.dialog("Remove the page?").getByRole("button", { name: "Remove the page" }).click();
+    await expect(page.getByText("Page removed")).toBeVisible();
+    await expect(report).toBeHidden();
+  },
+  peopleTest,
+);
 
 guideCase("v6-mute", "Mute a CLI", ["settings"], async ({ app, page }) => {
   await app.settings("clients");

@@ -2,9 +2,10 @@ import { test as base, expect } from "@playwright/test";
 import { App } from "./app.ts";
 import { signInOwner, sessionCookie, type Owner } from "./owner.ts";
 import { knownGaps, missing, type Screen } from "./screens.ts";
-import { seedScenario, type Seeded } from "./seed.ts";
+import { emptySeed, seedScenario, type Seeded } from "./seed.ts";
+import { mutexInBrowser, startMutex, type Mutex } from "./seed-mutex.ts";
 import { seedShareHost } from "./seed-share.ts";
-import { startPeopleServer } from "./seed-people.ts";
+import { startPeopleServer, type PeopleServer } from "./seed-people.ts";
 import { startServer, type RunningServer } from "./server.ts";
 import { loadStack, stackMode, stackOwner, stackSeed, type Stack } from "./modes/stack.ts";
 
@@ -15,6 +16,10 @@ export interface Cadenza {
   readonly seed: Seeded;
   /** Set when the suite runs against a mode stack (CADENZA_E2E_MODE). */
   readonly stack?: Stack;
+  /** The people server's accounts (peopleTest only). */
+  readonly people?: PeopleServer;
+  /** The second source (sourcesTest only). */
+  readonly mutex?: Mutex;
 }
 
 interface WorkerFixtures {
@@ -89,9 +94,68 @@ export const peopleTest = test.extend<object, WorkerFixtures>({
     async ({}, use) => {
       const people = await startPeopleServer();
       try {
-        await use({ server: people.server, owner: people.owner, seed: people.seed });
+        await use({ server: people.server, owner: people.owner, seed: people.seed, people });
       } finally {
         await people.stop();
+      }
+    },
+    { scope: "worker", timeout: 60_000 },
+  ],
+});
+
+/**
+ * The cases with two sources: the Local scenario server as Home, and Mutex
+ * (seed-mutex.ts), which the browser has in its list and signs in to with
+ * app.signInToMutex().
+ */
+export const sourcesTest = test.extend<object, WorkerFixtures>({
+  cadenza: [
+    async ({}, use) => {
+      const server = await startServer();
+      let mutex: Mutex | undefined;
+      try {
+        const owner = await signInOwner(server.url);
+        const seed = await seedScenario(server.url, owner, server.dir);
+        mutex = await startMutex();
+        await use({ server, owner, seed, mutex });
+      } finally {
+        await mutex?.server.stop();
+        await server.stop();
+      }
+    },
+    { scope: "worker", timeout: 60_000 },
+  ],
+  storageState: async ({ cadenza }, use) =>
+    use({
+      cookies: [
+        {
+          name: sessionCookie,
+          value: cadenza.mutex!.token,
+          domain: "localhost",
+          path: "/",
+          expires: -1,
+          httpOnly: true,
+          secure: false,
+          sameSite: "Lax",
+        },
+      ],
+      origins: [{ origin: cadenza.server.url, localStorage: mutexInBrowser(cadenza.mutex!) }],
+    }),
+});
+
+/**
+ * A server of its own with nothing on it, for cases that change the server
+ * itself: its mode is not locked. It says phones reach it at a home-network
+ * address, though it only listens on this computer.
+ */
+export const bareTest = test.extend<object, WorkerFixtures>({
+  cadenza: [
+    async ({}, use) => {
+      const server = await startServer({ CADENZA_MODE: "", CADENZA_PUBLIC_URL: "http://192.168.1.5:7380" });
+      try {
+        await use({ server, owner: await signInOwner(server.url), seed: emptySeed });
+      } finally {
+        await server.stop();
       }
     },
     { scope: "worker", timeout: 60_000 },
@@ -113,6 +177,11 @@ export function guideCase(id: string, title: string, needs: readonly Screen[], b
   const details = { tag: needs.map((s) => `@${s}`), annotation };
   if (gaps.length > 0 || gap) on.fixme(name, details, body);
   else on(name, details, body);
+}
+
+/** The part of a case that runs which the app doesn't have: listed as fixme, so it isn't taken for covered. */
+export function guideGap(id: string, what: string, reason: string): void {
+  test.fixme(`${id}, not built: ${what}`, { annotation: [{ type: "gap", description: reason }] }, () => {});
 }
 
 /** A case only a person or the native app can check; listed in the report with the reason. */
