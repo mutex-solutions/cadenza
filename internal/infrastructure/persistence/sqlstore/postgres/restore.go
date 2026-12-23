@@ -47,6 +47,7 @@ func Restore(ctx context.Context, url string, in RestoreInput) (err error) {
 		return fmt.Errorf("connect to postgres: %w", err)
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
+	registerParameters(conn.TypeMap())
 	if err := emptyDatabase(ctx, conn, in.Force); err != nil {
 		return err
 	}

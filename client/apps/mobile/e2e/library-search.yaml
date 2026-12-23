@@ -30,4 +30,4 @@ appId: dev.cadenza.app
 - assertVisible: "0 of \\d+ match “zzzz-nothing”"
 - tapOn: "Clear"
 - assertNotVisible: "0 of \\d+ match .*"
-- assertVisible: "Filter ▾"
+- assertVisible: "Filter"

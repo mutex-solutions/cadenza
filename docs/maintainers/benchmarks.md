@@ -19,8 +19,8 @@ lives in `internal/bench` and runs through `cmd/cadenza-bench`.
 - **Health**: startup time, goroutines and database connections back to
   their baseline after load, the slow-query log (statements over 25 ms),
   binary and image size. The binary is the release build (`make web build`:
-  web app embedded, `-tags nodynamic`, `-s -w`), built in a parallel job on a
-  pull request and taken out of the image in the full tier.
+  web app embedded, `-tags nodynamic,nopgxregisterdefaulttypes`, `-s -w`),
+  built in a parallel job on a pull request and taken out of the image in the full tier.
 - **Full tier only** (nightly, on demand from the Actions tab, and on every
   push to a pull request labelled `bench-full`; SQLite and Postgres): the highest
   request rate the server sustains with every action within its p99 budget,
