@@ -84,7 +84,6 @@ export const knownGaps: Record<string, string> = {
   "pl-mode": "Switching Local ↔ Public in Settings would change the worker's shared server; it is locked by CADENZA_MODE there (#98)",
   "au-devices": "Signing a device out has no Undo yet, and the seed has no second signed-in device (#92)",
   "v6-device": "Connect a phone shows no QR code of this server's address (#99)",
-  "src-import-dup": "Opening a .cadenza file you already have doesn't say so, and has no Add anyway (#100)",
   ...Object.fromEntries(
     ["ph-basics", "ph-long", "ph-fold", "src-filter-phone"].map((id) => [
       id,

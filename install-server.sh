@@ -41,6 +41,7 @@ set -eu
 
 REPO="mutex-solutions/cadenza"
 BINARY="cadenza-server"
+SETUP_AGENTS="Claude Code, Codex, Gemini, OpenCode, DeepSeek Harness"
 LAUNCHD_LABEL="solutions.mutex.cadenza-server"
 AUTO_PORT_NOTE="# CADENZA_ADDR is left unset: the server picks a free port once and keeps it."
 
@@ -589,7 +590,7 @@ pair_cli() {
     return 0
   fi
 
-  ans=$(ask "Teach your agents (Claude Code, Codex, Gemini) to use Cadenza now? Runs cadenza setup. [Y/n]" "y")
+  ans=$(ask "Teach your agents ($SETUP_AGENTS) to use Cadenza now? Runs cadenza setup. [Y/n]" "y")
   case "$ans" in
     [Nn]*) info "Skipped. Run cadenza setup when you want it." ;;
     *) "$cli" setup || info "cadenza setup did not finish; run it again later." ;;
@@ -629,7 +630,7 @@ pair_later() {
   fi
   printf '\n'
   info "The cadenza CLI is not paired yet: $1"
-  info "Once the server runs, pair the CLI and teach your agents (Claude Code, Codex, Gemini) with:"
+  info "Once the server runs, pair the CLI and teach your agents ($SETUP_AGENTS) with:"
   printf '    %s login http://localhost:%s --console-key "%s/console.key"\n    %s setup\n' \
     "$cli" "${later_port:-<port>}" "$later_dir" "$cli"
   [ -n "$later_port" ] || info "<port> is in the address the server prints when it starts."

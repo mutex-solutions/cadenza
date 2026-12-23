@@ -20,7 +20,9 @@ export function SaveCopyDialog({ id, title, onClose }: { id: string; title: stri
     const file = new File([await res.blob()], out.file.name, { type: "application/octet-stream" });
     const [ref] = (await home.upload([file])) as (FileRef | undefined)[];
     if (!ref) throw new Error("Couldn't save the copy here. Try again.");
-    const opened = await home.client.call("artifact-file-open", { body: { file: ref, accept: true } });
+    const opened = await home.client.call("artifact-file-open", {
+      body: { file: ref, accept: true, source: services.source?.url },
+    });
     onClose();
     home.toaster.show(`Saved a copy to ${homeName}`);
     if (opened.artifact_id) navigate(`/a/${encodeURIComponent(opened.artifact_id)}`);

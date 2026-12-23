@@ -3,7 +3,6 @@
 import {
   addSource,
   createPkce,
-  isHostedAddress,
   LibraryStore,
   parseSources,
   removeSource,
@@ -19,6 +18,7 @@ import {
 } from "@cadenza/app-state";
 import { createClient, memoryStorage, SyncEngine } from "@cadenza/app-transport";
 import { reachSource, type Reached } from "./reachSource.ts";
+import { refuseAddress } from "./refuseAddress.ts";
 import {
   allowedUrl,
   emptySources,
@@ -88,7 +88,7 @@ export class SourceRegistry {
 
   getState = (): SourcesState => this.state;
 
-  private homeIds(): string[] {
+  homeIds(): string[] {
     return ["home", sourceId(this.d.origin), sourceId(this.d.homeApi || this.d.origin)];
   }
 
@@ -269,16 +269,8 @@ export class SourceRegistry {
     if (!this.enabled) return { ok: false, error: "This server doesn't let its web app add other servers." };
     if (this.noSignIn) return { ok: false, error: this.noSignIn };
     const r = addSource(this.list, url, this.now());
-    if (!r.ok) return r;
-    const { id, url: address } = r.source;
-    if (this.homeIds().includes(id)) {
-      return { ok: false, error: "That's this server." };
-    }
-    if (this.hostedOff && isHostedAddress(address)) return { ok: false, error: "This server has Cadenza Hosted turned off." };
-    const u = new URL(address);
-    if (u.pathname !== "/") return { ok: false, error: "Enter the server address without a path." };
-    if (!allowedUrl(address, this.homeIds())) return { ok: false, error: "Use an https:// address for this server." };
-    return r;
+    const error = r.ok ? refuseAddress(r.source, this.homeIds(), this.hostedOff) : undefined;
+    return error ? { ok: false, error } : r;
   }
 
   /** check asks the address whether it is a Cadenza server before anything is added or the tab leaves: an error, or its mode. */

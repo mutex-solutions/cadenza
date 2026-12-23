@@ -17,6 +17,7 @@ import { copyText } from "../../app/clipboard.ts";
 import { focusAnswers, focusRequest, inReadingPane, pickAnswer, pressRequest } from "./keys.ts";
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
+import { OriginLine } from "./OriginLine.tsx";
 import { artifactPath, editPath } from "./paths.ts";
 import { RequestCards } from "./RequestCards.tsx";
 import { jumpSection } from "./sections.ts";
@@ -83,6 +84,14 @@ function forgetAction(search: string) {
   rest.delete("do");
   const qs = rest.toString();
   navigate(location.pathname + (qs ? `?${qs}` : ""), { replace: true });
+}
+
+/** The path without the title, in one line for narrow screens: "Home · vm0 · shop-web". */
+function whereLine(crumbs: ReturnType<typeof artifactCrumbs>): string {
+  return crumbs
+    .slice(0, -1)
+    .map((c) => c.label)
+    .join(" · ");
 }
 
 /** Reading one artifact: header, title, who can read it, the agent's cards, then the body. */
@@ -248,12 +257,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     <div className="cz-art">
       <ArtifactHeader crumbs={crumbs} menu={menu} />
       <div className="cz-col" ref={column}>
-        <p className="cz-where">
-          {crumbs
-            .slice(0, -1)
-            .map((c) => c.label)
-            .join(" · ")}
-        </p>
+        <p className="cz-where">{whereLine(crumbs)}</p>
         <h1 tabIndex={-1} ref={heading}>
           {t.title}
         </h1>
@@ -266,11 +270,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           )}
         </div>
         {t.summary && <div className="cz-summary">Finished: {t.summary}</div>}
-        {view.origin && (
-          <div className="cz-origin">
-            From a file · <b>{view.origin.sender}</b> · read-only
-          </div>
-        )}
+        {view.origin && <OriginLine origin={view.origin} />}
         {access.access && (own || access.access.rule !== "follow") && (
           <button type="button" className="cz-access-line" onClick={() => setDialog("who")}>
             <Icon name="lock" size={16} />
