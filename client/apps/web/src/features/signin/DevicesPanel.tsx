@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { byClientKind, deviceSubtitle } from "@cadenza/app-state";
 import type { SigninDevice } from "@cadenza/app-transport/api";
-import { Confirm, ErrorText, Icon, useAction } from "@cadenza/ui-web";
+import { Confirm, ErrorText, Icon } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { ApproveDevice } from "./ApproveDevice.tsx";
 
@@ -18,7 +18,7 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
   const [error, setError] = useState<unknown>(null);
   const [all, setAll] = useState(false);
   const [approving, setApproving] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<SigninDevice | "others">();
   const load = useCallback(() => {
     setError(null);
     client.call("signin-devices").then(
@@ -36,11 +36,11 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
       if (e.kind === "device.signed_in") load();
     });
   }, [load, onChange]);
-  const end = useAction(async (d: SigninDevice) => {
+  const end = async (d: SigninDevice) => {
     await client.call("signin-device-end", { params: { id: d.id } });
     say(`Signed out ${d.name}`);
     load();
-  });
+  };
   const endOthers = async () => {
     await client.call("signin-devices-end-others");
     say("Signed out everywhere else");
@@ -66,13 +66,7 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
         </small>
       </span>
       {!d.current && (
-        <button
-          type="button"
-          className="set-link bad"
-          disabled={end.busy}
-          onClick={() => void end.run(d)}
-          aria-label={`Sign out ${d.name}`}
-        >
+        <button type="button" className="set-link bad" onClick={() => setConfirm(d)} aria-label={`Sign out ${d.name}`}>
           Sign out
         </button>
       )}
@@ -111,17 +105,22 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
         </li>
         {others > 0 && !byCode && (
           <li>
-            <button type="button" className="set-cell set-danger" onClick={() => setConfirm(true)}>
+            <button type="button" className="set-cell set-danger" onClick={() => setConfirm("others")}>
               Sign out everywhere else
             </button>
           </li>
         )}
       </ul>
-      <ErrorText error={end.error} />
       <p className="set-note">Each one is signed in to your account. A new phone or browser shows a code: approve it here.</p>
       {confirm && (
-        <Confirm danger title="Sign out everywhere else?" confirmLabel="Sign out" onConfirm={endOthers} onClose={() => setConfirm(false)}>
-          Only this browser will stay signed in.
+        <Confirm
+          danger
+          title={confirm === "others" ? "Sign out everywhere else?" : `Sign out ${confirm.name}?`}
+          confirmLabel="Sign out"
+          onConfirm={() => (confirm === "others" ? endOthers() : end(confirm))}
+          onClose={() => setConfirm(undefined)}
+        >
+          {confirm === "others" ? "Only this browser will stay signed in." : "It must sign in again to open your library."}
         </Confirm>
       )}
       {approving && (

@@ -46,7 +46,7 @@ describe("SignedInDevices", () => {
     expect(screen.queryByRole("button", { name: "Sign out everywhere else" })).toBeNull();
   });
 
-  it("groups phones and browsers and signs out another one, not this one", async () => {
+  it("groups phones and browsers and signs out another one after asking, not this one", async () => {
     const { call, toast } = await show({ "signin-devices": { devices: [phone, other] }, "signin-device-end": undefined });
     const phones = await screen.findByTestId("clients-phones");
     expect(within(phones).getByText("This phone")).toBeTruthy();
@@ -54,6 +54,9 @@ describe("SignedInDevices", () => {
     expect(within(screen.getByTestId("clients-browsers")).getByText("Firefox")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Sign out Pixel" })).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Sign out Firefox" }));
+    expect(screen.getByRole("header", { name: "Sign out Firefox?" })).toBeTruthy();
+    expect(call).not.toHaveBeenCalledWith("signin-device-end", expect.anything());
+    await fireEvent.press(screen.getByTestId("confirm-action"));
     expect(call).toHaveBeenCalledWith("signin-device-end", { params: { id: "d2" } });
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Firefox is signed out"));
   });

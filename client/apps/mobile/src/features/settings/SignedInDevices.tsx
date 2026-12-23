@@ -24,8 +24,14 @@ export function SignedInDevices() {
   const { client } = useApp();
   const fetchDevices = useCallback(async () => (await client.call("signin-devices")).devices, [client]);
   const { data: devices, ownError, busy, error, setError, act } = useSectionData<SigninDevice[]>("signin-devices", fetchDevices);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<SigninDevice | "others">();
   const [approving, setApproving] = useState(false);
+
+  const ask = (what: SigninDevice | "others") => {
+    setError("");
+    setConfirm(what);
+  };
+  const one = confirm !== "others" ? confirm : undefined;
 
   if (!devices) return ownError ? <Note tone="error">{ownError}</Note> : null;
   const row = (d: SigninDevice) => (
@@ -37,13 +43,7 @@ export function SignedInDevices() {
         d.current ? (
           <Text style={[styles.mono, { color: colors.muted }]}>this one</Text>
         ) : (
-          <LinkButton
-            label="Sign out"
-            danger
-            disabled={busy}
-            accessibilityLabel={`Sign out ${d.name}`}
-            onPress={() => void act(() => client.call("signin-device-end", { params: { id: d.id } }), `${d.name} is signed out`)}
-          />
+          <LinkButton label="Sign out" danger disabled={busy} accessibilityLabel={`Sign out ${d.name}`} onPress={() => ask(d)} />
         )
       }
     />
@@ -69,21 +69,13 @@ export function SignedInDevices() {
       {/* A device approved by code can't sign the others out: the server refuses it. */}
       {devices.some((d) => !d.current) && !devices.find((d) => d.current)?.approved_by ? (
         <CellGroup style={styles.gap}>
-          <Cell
-            tone="danger"
-            title="Sign out everywhere else"
-            disabled={busy}
-            onPress={() => {
-              setError("");
-              setConfirm(true);
-            }}
-          />
+          <Cell tone="danger" title="Sign out everywhere else" disabled={busy} onPress={() => ask("others")} />
         </CellGroup>
       ) : null}
       <ConfirmSheet
-        visible={confirm}
-        title="Sign out everywhere else?"
-        message="Only this phone will stay signed in."
+        visible={!!confirm}
+        title={one ? `Sign out ${one.name || "this device"}?` : confirm ? "Sign out everywhere else?" : ""}
+        message={one ? "It must sign in again to open your library." : "Only this phone will stay signed in."}
         danger
         confirmLabel="Sign out"
         cancelLabel="Cancel"
@@ -91,15 +83,19 @@ export function SignedInDevices() {
         error={error}
         onCancel={() => {
           if (!busy) {
-            setConfirm(false);
+            setConfirm(undefined);
             setError("");
           }
         }}
         onConfirm={() =>
-          void act(async () => {
-            await client.call("signin-devices-end-others");
-            setConfirm(false);
-          }, "Signed out everywhere else")
+          void act(
+            async () => {
+              if (one) await client.call("signin-device-end", { params: { id: one.id } });
+              else await client.call("signin-devices-end-others");
+              setConfirm(undefined);
+            },
+            one ? `${one.name || "The device"} is signed out` : "Signed out everywhere else",
+          )
         }
       />
       {!confirm && error ? <Note tone="error">{error}</Note> : null}
