@@ -68,7 +68,7 @@ func TestSetupLeavesAnotherOpencodePluginAlone(t *testing.T) {
 	m := newMachine(t)
 	m.write(opencodePluginFile, theirs)
 	out := m.mustRun("1.2.3", "setup")
-	if p, _ := out["problems"].([]any); len(p) != 1 || !strings.Contains(p[0].(string), "did not write this file") {
+	if p, _ := out["problems"].([]any); len(p) != 1 || !strings.Contains(p[0].(string), "not one Cadenza wrote") {
 		t.Fatalf("setup: %v", out)
 	}
 	check, _, code := m.run("1.2.3", "setup", "--check")

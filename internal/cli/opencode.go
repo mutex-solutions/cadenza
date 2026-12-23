@@ -29,7 +29,7 @@ var opencodePlugin string
 const opencodePluginMark = "// cadenza setup wrote this file"
 
 // errNotOurs keeps setup away from a file of the same name it did not write.
-var errNotOurs = errors.New("Cadenza did not write this file, so it was left alone")
+var errNotOurs = errors.New("this file is not one Cadenza wrote, so it was left alone")
 
 // opencodeConfig is OpenCode's own folder: the user's, or the project's.
 func (a *App) opencodeConfig(dir string) string {

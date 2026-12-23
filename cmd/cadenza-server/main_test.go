@@ -83,6 +83,7 @@ func TestRunWithoutACommandServes(t *testing.T) {
 // A word serve or health doesn't know is refused, not ignored.
 func TestServeRefusesUnknownWords(t *testing.T) {
 	consoleHome(t)
+	t.Setenv("CADENZA_MODE", "neither") // so no server starts if they are ignored
 	for _, args := range [][]string{{"serve", "--port", "8080"}, {"serve", "now"}, {"health", "x"}} {
 		err := run(args)
 		if err == nil || !strings.Contains(err.Error(), args[0]+" takes no arguments") || !strings.Contains(err.Error(), "usage: ") {

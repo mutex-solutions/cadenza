@@ -36,7 +36,7 @@ func writeFile(t *testing.T, path string) {
 func printed(t *testing.T, args ...string) map[string]any {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "out")
-	f, err := os.Create(path) //nolint:gosec // a file in the test's temp dir
+	f, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func printed(t *testing.T, args ...string) map[string]any {
 	if err != nil {
 		t.Fatalf("%v: %v", args, err)
 	}
-	b, err := os.ReadFile(path) //nolint:gosec // the same file
+	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,6 +93,13 @@ func TestExportAndOpenCommands(t *testing.T) {
 	if err := run([]string{"open", file, "--accept"}); err != nil {
 		t.Fatalf("accepted: %v", err)
 	}
+	openAgain(t, file)
+	exportMissing(t)
+}
+
+// openAgain opens a file the owner already has.
+func openAgain(t *testing.T, file string) {
+	t.Helper()
 	have := printed(t, "open", file)
 	if have["status"] != spec.OpenFileHaveIt || have["artifact_id"] == "" || !strings.Contains(have["note"].(string), "--again") {
 		t.Fatalf("a second time: %v", have)
@@ -100,6 +107,11 @@ func TestExportAndOpenCommands(t *testing.T) {
 	if again := printed(t, "open", file, "--again"); again["status"] != spec.OpenFileOpened || again["artifact_id"] == have["artifact_id"] {
 		t.Fatalf("--again: %v", again)
 	}
+}
+
+// exportMissing fails to export and leaves no file, or the one that was there.
+func exportMissing(t *testing.T) {
+	t.Helper()
 	out := filepath.Join(t.TempDir(), "x.cadenza")
 	if err := run([]string{"export", "t_missing", out, "--name", "Alex"}); err == nil {
 		t.Fatal("exported a missing artifact")

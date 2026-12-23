@@ -103,6 +103,11 @@ func run(args []string) error {
 		cfg.SavedListen()
 		return runTool(cfg, cmd, args[1:])
 	}
+	return serve(cfg)
+}
+
+// serve runs the server until it is told to stop.
+func serve(cfg app.Config) error {
 	note, err := cfg.ResolveListen()
 	if err != nil {
 		return err
