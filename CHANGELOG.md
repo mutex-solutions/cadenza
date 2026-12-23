@@ -17,6 +17,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Ask for changes on a part.** Pick the block or file that should change: it gets a numbered pin in the document,
   and the agent is told which part you mean.
 - The canvas editor says how many agent sessions can read what you publish.
+- **Agents say why they want to publish or send.** `cadenza share --reason "…"` (and `reason` on the MCP tool) shows
+  on the request, on the web and the phone, marked as the agent's own words and not checked. It is never in a
+  notification.
+- Don't allow on a publish or send request has Undo. Allow has none, since the copy is out; Share removes it.
 
 ### Fixed
 
@@ -33,6 +37,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Remove link says when the page may still be public, or was taken down by an admin who can restore it, and keeps the
   link listed so you can try again. In v0.3.1 it looked removed after its source disconnected this server, while the
   page stayed online.
+- Web: one very long word in an agent's reason no longer makes the page scroll sideways.
 - Removing a CLI closes the questions and the publish and send requests it left open. Nothing is answered or sent.
 - `cadenza logout` refuses flags and extra words instead of ignoring them and forgetting every server.
 - `cadenza wait` on an id that does not exist ends with exit code 3, like `cadenza open` and `cadenza share`.
