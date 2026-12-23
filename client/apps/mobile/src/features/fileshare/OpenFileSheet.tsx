@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { cadenzaFile } from "@cadenza/app-state";
+import { cadenzaFile, haveLine } from "@cadenza/app-state";
 import { uploadFiles } from "@cadenza/app-transport";
 import type { FileRef, OpenFileOutput } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -12,7 +12,7 @@ import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
 
-/** Add → Open a .cadenza file, read-only. From someone new it first says who sent what, and opens only if you say so. */
+/** Add → Open a .cadenza file, read-only. From someone new it first says who sent what, and it says when you already have it. */
 export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
   const { client, sourceId } = useApp();
@@ -28,13 +28,14 @@ export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) 
     setError("");
   }, [props.visible]);
 
-  async function open(ref: FileRef, accept: boolean) {
-    const out = await client.call("artifact-file-open", { body: { file: ref, accept } });
-    if (out.status === "opened" && out.artifact_id) {
-      props.onClose();
-      nav({ type: "open", source: sourceId, id: out.artifact_id });
-      return;
-    }
+  function show(id: string) {
+    props.onClose();
+    nav({ type: "open", source: sourceId, id });
+  }
+
+  async function open(ref: FileRef, accept: boolean, check: boolean) {
+    const out = await client.call("artifact-file-open", { body: { file: ref, accept, check } });
+    if (out.status === "opened" && out.artifact_id) return show(out.artifact_id);
     setFile(ref);
     setPreview(out);
   }
@@ -55,12 +56,27 @@ export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) 
     const first = cadenzaFile(await pickFiles());
     if (!first) return;
     const [ref] = await uploadFiles(client, await readFiles([first]));
-    if (ref) await open(ref, false);
+    if (ref) await open(ref, false, true);
   }
 
+  const have = preview?.have;
   return (
     <Sheet visible={props.visible} title="Open a .cadenza file" onClose={props.onClose} testID="open-file-sheet">
-      {preview && file ? (
+      {have && file ? (
+        <>
+          <Text accessibilityLiveRegion="polite" style={[styles.hint, { color: colors.text }]}>
+            {haveLine(have, preview.version)}
+          </Text>
+          <View style={styles.two}>
+            <View style={styles.fill}>
+              <Button title="Add anyway" busy={busy} onPress={() => void run(() => open(file, true, false))} testID="open-file-add" />
+            </View>
+            <View style={styles.fill}>
+              <Button title="Open" kind="primary" onPress={() => show(have.artifact_id)} testID="open-file-have" />
+            </View>
+          </View>
+        </>
+      ) : preview && file ? (
         <>
           <Text style={[styles.hint, { color: colors.text }]}>
             <Text style={{ fontWeight: "700" }}>{preview.sender.name}</Text> ({preview.sender.fingerprint}) is new to you. They sent “
@@ -76,7 +92,7 @@ export function OpenFileSheet(props: { visible: boolean; onClose: () => void }) 
                 title="Open it"
                 kind="primary"
                 busy={busy}
-                onPress={() => void run(() => open(file, true))}
+                onPress={() => void run(() => open(file, true, true))}
                 testID="open-file-accept"
               />
             </View>

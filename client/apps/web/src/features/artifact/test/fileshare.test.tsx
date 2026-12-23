@@ -72,6 +72,8 @@ describe(".cadenza files", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Open a .cadenza file/ }));
     const dialog = await screen.findByRole("dialog", { name: "Open a .cadenza file" });
+    // Over the whole window, not inside the library's header that opened it.
+    expect(dialog.closest(".cz-scrim")?.parentElement).toBe(document.body);
     const input = dialog.querySelector("input[type=file]") as HTMLInputElement;
     // The keyboard reaches Choose a file: it is a button, focused when the window opens, and it opens the picker.
     const chooseFile = within(dialog).getByRole("button", { name: "Choose a file" });
@@ -89,5 +91,41 @@ describe(".cadenza files", () => {
     await waitFor(() => expect(location.pathname).toBe("/a/t_7"));
     const bodies = f.of("POST", "/api/v1/artifact-files/open").map((c) => (c.body as { accept: boolean }).accept);
     expect(bodies).toEqual([false, true]);
+  });
+
+  /** Picks a file the account already has as t_3, at the same version. */
+  async function pickOneYouHave() {
+    const have = { artifact_id: "t_3", title: "Launch notes, mine", version: 3 };
+    const made = makeServices({
+      "POST /api/v1/uploads": noNewFiles,
+      "POST /api/v1/artifact-files/open": (c) => ({
+        body: (c.body as { check: boolean }).check
+          ? { ...preview, status: "have_it", have }
+          : { ...preview, status: "opened", artifact_id: "t_8" },
+      }),
+    });
+    renderWith(<AddMenu />, made.services);
+    fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Open a .cadenza file/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Open a .cadenza file" });
+    fireEvent.change(dialog.querySelector("input[type=file]") as HTMLInputElement, {
+      target: { files: [new File(["PK"], "notes.cadenza")] },
+    });
+    expect(await within(dialog).findByText("You already have this: Launch notes, mine (v3).")).toBeTruthy();
+    return { dialog, opens: () => made.f.of("POST", "/api/v1/artifact-files/open") };
+  }
+
+  it("a file you already have opens the one you have, and adds nothing", async () => {
+    const { dialog, opens } = await pickOneYouHave();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open" }));
+    expect(location.pathname).toBe("/a/t_3");
+    expect(opens()).toHaveLength(1);
+  });
+
+  it("Add anyway opens a file you already have as a new artifact", async () => {
+    const { dialog, opens } = await pickOneYouHave();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add anyway" }));
+    await waitFor(() => expect(location.pathname).toBe("/a/t_8"));
+    expect(opens()[1]?.body).toMatchObject({ accept: true, check: false });
   });
 });

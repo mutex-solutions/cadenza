@@ -5,6 +5,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ## v0.3.2 (unreleased)
 
+### Added
+
+- Opening a `.cadenza` file of an artifact you already have says so, and offers Open and Add anyway. Files opened
+  before this version are not recognised; your own originals are.
+- A copy saved from another source names that source and says "original now v5" or "original no longer available",
+  with Open original. Copies saved before this version don't say it.
+- Phone: an artifact opened from a file says who sent it, as on the web.
+
 ### Fixed
 
 - When someone else signs in on the same browser or phone, nothing of the last person is left for them: Recently

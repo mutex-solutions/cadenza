@@ -23,6 +23,8 @@ export { discardDraft, isGone, saveDraft } from "./artifact/drafts.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
 export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";
+export { copyLine, haveLine, isSavedCopy, watchOriginal } from "./artifact/origin.ts";
+export type { Original } from "./artifact/origin.ts";
 export { versionTabs, workVersion } from "./artifact/versions.ts";
 export type { Crumb } from "./artifact/heading.ts";
 export { prefixLine, wrapSelection } from "./artifact/markdown-edit.ts";
