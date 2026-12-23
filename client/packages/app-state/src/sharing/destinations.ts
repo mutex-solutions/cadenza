@@ -2,7 +2,7 @@
 import type { PostView, SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { HOSTED_LINK_HOST, isHostedAddress as isHosted, sourceId } from "../sources/sources.ts";
 import { isQuestion } from "./questions.ts";
-import { behindLabel, copyStateLabel } from "./wording.ts";
+import { behindLabel, copyStateLabel, goneAsk } from "./wording.ts";
 
 const HOSTED_NAME = "Cadenza Hosted";
 
@@ -28,6 +28,8 @@ export interface CopyWords {
   where: string;
   /** The question before it is removed. */
   removeAsk: string;
+  /** Its source is not connected any more: the copy can't be updated from here, only removed. */
+  disconnected?: boolean;
 }
 
 /** What a row that holds a link carries besides its words. */
@@ -91,20 +93,16 @@ function takenDown(c: SentCopy): boolean {
 }
 
 /** "version 2 · 1 version behind" or "version 3 · up to date", then "kept up to date" and the agent that sent it. */
-function copyStatus(c: SentCopy): string {
+function copyStatus(c: SentCopy, disconnected: boolean): string {
   if (takenDown(c)) return `version ${c.version} · taken down`;
+  if (disconnected) return `version ${c.version} · source not connected any more`;
   const parts = [`version ${c.version}`, behindLabel(c) || "up to date"];
   if (c.sync === "auto") parts.push("kept up to date");
   if (c.sent_by) parts.push(`sent by ${c.sent_by}`);
   return parts.join(" · ");
 }
 
-/** What removing a link does when its source is not connected any more: the page itself has to be removed where it is. */
-function goneAsk(name: string): string {
-  return `${name} is not connected any more, so the page stays public. Open the link signed in to ${name}, press Remove this page, then remove the link here.`;
-}
-
-function linkRow(copy: SentCopy, name: string, address: string): ShareRow & { kind: "link" } {
+function linkRow(copy: SentCopy, name: string, address: string, disconnected = false): ShareRow & { kind: "link" } {
   return {
     kind: "link",
     copy,
@@ -115,7 +113,8 @@ function linkRow(copy: SentCopy, name: string, address: string): ShareRow & { ki
     line: takenDown(copy)
       ? `An admin took this link down after a report, so nobody can open it. Open the link to see why and to send a counter-notice.`
       : `A copy lives on ${place(name, address)}. ${ANYONE}`,
-    status: copyStatus(copy),
+    status: copyStatus(copy, disconnected),
+    ...(disconnected ? { disconnected } : {}),
     where: `on ${name}`,
     removeAsk: `Remove the copy from ${name}? The link stops working. People who already opened it may have kept what they saw.`,
   };
@@ -159,7 +158,7 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
       rows.push({ kind: "create", hostId, title: `Public link on ${name}`, name, address, dest: address, line });
     }
   };
-  const publishing = hosts.filter((h) => h.publishes);
+  const publishing = hosts.filter((h) => h.publishes && !h.disconnected);
   // On a Public source, links can live on the source itself: first, before any connected one.
   const hereHost = publishing.find((h) => sameServer(h, here.url));
   if (here.mode === "public") add(hereHost?.id ?? "", hereName, hereHost ? addressOf(hereHost.url) : hereAddress);
@@ -167,21 +166,21 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
     if (sameServer(h, here.url)) continue;
     add(h.id, hostName(h, here), addressOf(h.url));
   }
-  // Links on a source that no longer takes new ones still show, so they can be copied and removed.
+  // Links on a source that no longer takes new ones, or that disconnected this one, still show: they can be copied and removed.
   for (const c of links) {
     if (shown.has(c.id)) continue;
     const h = hosts.find((x) => x.id === c.host_id);
     if (here.mode === "local" && h && sameServer(h, here.url)) continue;
     const url = h?.url ?? c.link ?? "";
     const name = hostName(h ?? { name: c.host ?? "", url }, here) || "another source";
-    const row = linkRow(c, name, addressOf(url));
-    // A source that was removed can't be asked to take the page down, unless the page is on this source.
-    if (!h && sourceId(url) !== sourceId(here.url)) row.removeAsk = goneAsk(name);
+    const row = linkRow(c, name, addressOf(url), !h || h.disconnected);
+    // A source that is not connected can't be asked to take the page down, unless the page is on this source.
+    if (row.disconnected && sourceId(url) !== sourceId(here.url)) row.removeAsk = goneAsk(name);
     rows.push(row);
   }
   const none = rows.length === 1;
   const lead = "Make public links";
-  const offerHosted = !here.hostedOff && !isHosted(here.url) && !hosts.some((h) => isHosted(h.url));
+  const offerHosted = !here.hostedOff && !isHosted(here.url) && !hosts.some((h) => isHosted(h.url) && !h.disconnected);
   if (offerHosted) {
     rows.push({
       kind: "connect",
@@ -214,11 +213,11 @@ export function newCopySync(wanted: boolean, version?: number, latest?: number):
 }
 
 /**
- * Where Send to a person can go: this source, then each connected one. A Local source has no handles to send
+ * Where Send to a person can go: this source, then each one still connected. A Local source has no handles to send
  * by, so with a connected source it is left out.
  */
 export function sendVia(here: ShareSource, hosts: readonly ShareHost[]): { value: string; label: string }[] {
-  const others = hosts.filter((h) => !sameServer(h, here.url)).map((h) => ({ value: h.id, label: hostName(h, here) }));
+  const others = hosts.filter((h) => !h.disconnected && !sameServer(h, here.url)).map((h) => ({ value: h.id, label: hostName(h, here) }));
   if (here.mode === "local" && others.length > 0) return others;
   return [{ value: "", label: serverName(here.name, here.url) }, ...others];
 }
@@ -235,11 +234,19 @@ export function personCopy(c: SentCopy, here: ShareSource, hosts: readonly Share
   const via = h ? hostName(h, here) : c.host && c.host !== "This server" ? c.host : "";
   // The row is already titled with the person: a request needs no second "to …".
   const parts = [c.state === "pending" ? "Sent as a request" : copyStateLabel(c), `version ${c.version}`];
-  if (c.behind > 0) parts.push(behindLabel(c));
+  const disconnected = !!c.host_id && (!h || !!h.disconnected);
+  if (disconnected) parts.push("source not connected any more");
+  else if (c.behind > 0) parts.push(behindLabel(c));
   if (via) parts.push(`via ${via}`);
   if (c.sent_by) parts.push(`sent by ${c.sent_by}`);
   const title = c.to || "A person";
-  return { title, status: parts.join(" · "), where: `sent to ${title}`, removeAsk: `Remove the copy sent to ${title}?` };
+  return {
+    title,
+    status: parts.join(" · "),
+    where: `sent to ${title}`,
+    removeAsk: `Remove the copy sent to ${title}?`,
+    ...(disconnected ? { disconnected } : {}),
+  };
 }
 
 /** The copies sent to people that still stand. */

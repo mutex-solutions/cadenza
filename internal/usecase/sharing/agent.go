@@ -55,17 +55,23 @@ func (s *Service) AgentShare(ctx context.Context, a library.Actor, id string, in
 			return AgentShareOutput{Status: sharingdomain.SharePublished, Link: out.Link}, err
 		}
 		req.Dest, req.HostID, req.To = sharingdomain.DestHost, h.ID, ""
-	} else if in.Host != "" {
-		h, err := s.hostNamed(ctx, a.Owner, in.Host)
-		if err != nil {
-			return AgentShareOutput{}, err
-		}
-		if err := s.checkHosted(h.URL); err != nil {
-			return AgentShareOutput{}, err
-		}
-		req.HostID = h.ID
+	} else if req.HostID, err = s.personHost(ctx, a.Owner, in.Host); err != nil {
+		return AgentShareOutput{}, err
 	}
 	return s.request(ctx, req, snap.Version)
+}
+
+// personHost is the id of the source an agent's send goes through: the one
+// it named, else the one sendsThrough finds.
+func (s *Service) personHost(ctx context.Context, owner kernel.OwnerID, name string) (string, error) {
+	if name == "" {
+		return s.sendsThrough(ctx, owner)
+	}
+	h, err := s.hostNamed(ctx, owner, name)
+	if err != nil {
+		return "", err
+	}
+	return h.ID, s.checkHosted(h.URL)
 }
 
 // publicLink is the link of the artifact's public copy already on a host,

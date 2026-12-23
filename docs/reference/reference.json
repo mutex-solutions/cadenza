@@ -269,7 +269,7 @@
     },
     {
       "name": "share",
-      "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e [--reason \"…\"]",
+      "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e [--host \u003csource\u003e] [--reason \"…\"]",
       "summary": "Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait \u003crequest id\u003e` gives the answer.",
       "agent": true,
       "flags": [
@@ -519,7 +519,7 @@
           "name": "file_refs",
           "type": "array of object",
           "required": false,
-          "description": "already uploaded files to show (see the upload tool)"
+          "description": "refs of files already uploaded, to show"
         },
         {
           "name": "files",
