@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -29,6 +30,12 @@ func (a *App) claudeSettings(dir string) string {
 	return filepath.Join(a.Home, ".claude", "settings.json")
 }
 
+// hasPlanHook reports whether the settings file at path names the hook.
+func hasPlanHook(path string) bool {
+	text, err := readIfExists(path)
+	return err == nil && strings.Contains(text, planHookCommand)
+}
+
 // setPlanHook adds (on) or removes the plan-check hook in the settings file
 // at path, and reports whether the file changed.
 func setPlanHook(path string, on bool) (bool, error) {
@@ -39,7 +46,7 @@ func setPlanHook(path string, on bool) (bool, error) {
 	settings := map[string]any{}
 	if old != "" {
 		if err := json.Unmarshal([]byte(old), &settings); err != nil {
-			return false, fmt.Errorf("%s is not valid JSON, so the hook was not added: %w", path, err)
+			return false, fmt.Errorf("%s is not valid JSON, so its hooks were left alone: %w", path, err)
 		}
 	}
 	hooks, _ := settings["hooks"].(map[string]any)

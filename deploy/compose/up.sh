@@ -11,20 +11,24 @@
 # links phones open, the latest release's image tag, and random passwords and
 # keys. Later runs keep .env, so the name, secrets and ports never change
 # under your data; edit it to change them.
+# Every other setting of your own goes in compose.override.yml, which the first
+# run also writes and updates never touch.
 # Then it runs `docker compose up -d --wait` with the chosen stack.
 # .env pins the release, so `docker compose pull` alone keeps it; `update`
 # moves the pin.
 set -eu
 
+own=compose.override.yml
+
 main() {
   case "${1:-}" in
-    -h|--help) sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
+    -h|--help) sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
   esac
   cd "$(dirname "$0")"
   touch .env
   chmod 600 .env
   # No argument: the stack this folder already runs, else sqlite.
-  stack="${1:-$(get COMPOSE_FILE | sed 's/\.yml$//')}"
+  stack="${1:-$(stack_file | sed 's/\.yml$//')}"
   stack="${stack:-sqlite}"
   case "$stack" in
     sqlite|postgres|sqlite-rustfs|postgres-rustfs) ;;
@@ -36,12 +40,15 @@ main() {
   # Compose names containers and volumes after the project: a name of this
   # folder's own keeps `down -v` here away from another folder's data.
   set_default COMPOSE_PROJECT_NAME "cadenza-$stack-$(secret | cut -c1-6)"
-  set_default COMPOSE_FILE "$stack.yml"
-  current=$(get COMPOSE_FILE)
+  # Off Linux and macOS, Compose would expect ; between the files.
+  grep -q '^COMPOSE_FILE=' .env || set_default COMPOSE_PATH_SEPARATOR ":"
+  set_default COMPOSE_FILE "$stack.yml:$own"
+  current=$(stack_file)
   if [ "$current" != "$stack.yml" ]; then
     echo "error: this folder already runs $current; edit COMPOSE_FILE in .env to switch (the data does not move)" >&2
     exit 1
   fi
+  own_settings
   grep -q '^CADENZA_VERSION=' .env || set_default CADENZA_VERSION "$(latest_version)"
   set_default CADENZA_PORT "$(free_port)"
   ip=$(lan_ip)
@@ -87,6 +94,39 @@ update() {
   docker compose up -d --wait
   printf '\nCadenza %s is running (was %s): %s\n' "$v" "${old:-unpinned}" "$(get CADENZA_PUBLIC_URL)"
 }
+
+# own_settings makes the file for a person's own settings, and adds it to the
+# .env of a folder from before it. A file of that name Compose did not read so
+# far could change the server, so that one is only pointed out.
+own_settings() {
+  if [ "$(get COMPOSE_FILE)" = "$stack.yml" ]; then
+    if [ -e "$own" ]; then
+      echo "note: $own is not in use; to use it, set COMPOSE_FILE=$stack.yml:$own in .env"
+      return 0
+    fi
+    set_default COMPOSE_PATH_SEPARATOR ":"
+    sed "s/^COMPOSE_FILE=.*/COMPOSE_FILE=$stack.yml:$own/" .env >.env.new && cat .env.new >.env && rm -f .env.new
+  fi
+  case "$(get COMPOSE_FILE)" in *":$own"*) ;; *) return 0 ;; esac
+  [ ! -e "$own" ] || return 0
+  cat >"$own" <<'YML'
+# Your own settings for this server. Updates never touch this file.
+# After a change: docker compose up -d --wait
+# Every setting: https://github.com/mutex-solutions/cadenza/blob/main/docs/reference/configuration.md
+services:
+  cadenza:
+    # Only this computer may connect:
+    # ports: !override ["127.0.0.1:${CADENZA_PORT}:8080"]
+    environment:
+      # CADENZA_MODE: public
+      # CADENZA_SMTP_URL: smtps://user:password@smtp.example.com:465
+      # CADENZA_SMTP_FROM: Cadenza <cadenza@example.com>
+YML
+  chmod 600 "$own" # it may hold passwords
+}
+
+# stack_file is the stack's own file: the first in COMPOSE_FILE.
+stack_file() { get COMPOSE_FILE | sed 's/[:;].*//'; }
 
 # get prints a value from .env.
 get() { sed -n "s/^$1=//p" .env | tail -1; }

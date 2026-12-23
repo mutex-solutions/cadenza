@@ -25,6 +25,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   Agents get back only the access that still holds: not a revoked session's, not a removed CLI's.
 - Delete can also remove the copies you published or sent ("Also remove the copies", off by default). Undo doesn't
   bring removed copies back.
+- **OpenCode and DeepSeek Harness.** `cadenza setup` writes the guide for both. DeepSeek Harness names its session by
+  itself; OpenCode doesn't, so where OpenCode is set up `cadenza setup` also installs a small plugin that does
+  (`plugins/cadenza.js` in OpenCode's config folder). Quit OpenCode and start it again afterwards;
+  the first start takes a minute or two while OpenCode gets its plugin package.
+- **Docker: a file for your own settings.** Put your ports, mail and other changes in `compose.override.yml` beside the
+  stack. `up.sh` and the installer use it, and updates never touch it.
 
 ### Fixed
 
@@ -61,6 +67,19 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - When two agent sessions ask for the same share, `cadenza wait` works for both. The second one got "not found".
 - An agent that finishes, answers a reply or replaces a question no longer undoes a rename, archive or answer you made
   at the same moment.
+- Docker: running the install script again keeps a stack file you edited. Your file stays in use, the new one is put
+  beside it as `<name>.yml.new`, and the script says so. Before, your ports, mode or mail settings were replaced.
+- `install-server.sh` no longer replaces a server or CLI with an older version, and its `--uninstall` says when there
+  was nothing to uninstall. `cadenza-server upgrade --check` in a container no longer offers an older version.
+- A server that listens on one address (`CADENZA_ADDR=100.64.0.7:8080`) prints that address, not `localhost`.
+- `cadenza` ends with exit code 3 whenever what you named does not exist. `done`, `reply`, `post` and others used 1.
+- `cadenza setup --remove` also takes out the plan-check hook it installed for Claude Code.
+- `cadenza-server serve` and `health` refuse words they don't know instead of ignoring them.
+- `cadenza-server open` says when you already have the artifact in a file; `--again` adds another copy.
+- `cadenza-server` commands print their answer without the start-up log, and `backup`, `export` and `open` no longer
+  make a data folder where there is no server.
+- `cadenza` without `--json` prints lists as tables, times as dates and the text of a post instead of its JSON.
+- Errors over MCP name the tool and its arguments, not `cadenza` commands and flags.
 - Discarding a draft that was just published says the draft is gone, instead of reporting it discarded.
 - The preview of a photo in a reply is stored, so the photo no longer opens without one.
 
