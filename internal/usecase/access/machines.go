@@ -48,19 +48,23 @@ func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, n
 	})
 }
 
-// RemoveMachine stops the machine's keys at once, and ends what it and its
-// sessions were given: their grants go, their open questions, access requests
+// RemoveMachine stops the machine's keys at once, revokes its sessions and
+// ends what it and they were given: their grants go, their open questions, access requests
 // and publish requests close unanswered and artifact rules naming it clear.
 // What it showed stays.
 func (s *Service) RemoveMachine(ctx context.Context, owner kernel.OwnerID, id string) error {
 	return s.changeMachine(ctx, owner, id, func(r Repo, now time.Time) ([]EndedAccess, error) {
 		// Under the machine's request lock, taken first: an owner allowing
-		// its request, or one of its sessions asking, at the same moment
-		// either sees it removed or commits first and is ended here.
+		// its request, one of its sessions asking, or a new session key at
+		// the same moment either sees it removed or commits first and is
+		// ended here.
 		if err := r.LockRequests(ctx, owner, id); err != nil {
 			return nil, err
 		}
 		if err := r.RemoveMachine(ctx, owner, id, now); err != nil {
+			return nil, err
+		}
+		if err := r.RevokeMachineSessions(ctx, owner, id, now); err != nil {
 			return nil, err
 		}
 		return r.EndMachineAccess(ctx, owner, id, now)
@@ -96,7 +100,13 @@ func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id st
 func (s *Service) RevokeSession(ctx context.Context, owner kernel.OwnerID, id string) error {
 	batch := s.pub.Batch()
 	return eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
-		if _, err := r.GetAgentSession(ctx, owner, id); err != nil {
+		as, err := r.GetAgentSession(ctx, owner, id)
+		if err != nil {
+			return err
+		}
+		// Before the session's row, in the order minting and removing the
+		// machine take them, so they can't deadlock.
+		if err := r.LockRequests(ctx, owner, as.MachineID); err != nil {
 			return err
 		}
 		now := s.clock.Now()

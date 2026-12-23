@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -169,7 +168,7 @@ func (s *Service) authMachine(ctx context.Context, token string) (*accessdomain.
 		return nil, err
 	}
 	if m.Removed() {
-		return nil, kernel.Unauthorized("this machine was removed").WithFix("run `cadenza login <server-url>` to pair it again")
+		return nil, errMachineRemoved()
 	}
 	if err := s.checkGate(m.Owner); err != nil {
 		return nil, err
@@ -194,19 +193,20 @@ func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.
 	if err := s.checkGate(as.Owner); err != nil {
 		return nil, err
 	}
+	m, err := s.store.GetMachine(ctx, as.Owner, as.MachineID)
+	if err != nil {
+		return nil, err
+	}
+	// Removing a machine revokes its sessions: say what to do about that.
+	if m.Removed() {
+		return nil, errMachineRemoved()
+	}
 	now := s.clock.Now()
 	if as.RevokedAt != nil {
 		return nil, errSessionRevoked()
 	}
 	if !as.Usable(now) {
 		return nil, kernel.Unauthorized("this session key expired").WithFix("run the command again; cadenza gets a new key automatically")
-	}
-	m, err := s.store.GetMachine(ctx, as.Owner, as.MachineID)
-	if err != nil {
-		return nil, err
-	}
-	if m.Removed() {
-		return nil, kernel.Unauthorized("this machine was removed").WithFix("run `cadenza login <server-url>` to pair it again")
 	}
 	if m.Idle(now) {
 		return nil, errMachineIdle()
@@ -227,6 +227,12 @@ func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.
 func errSessionRevoked() error {
 	return kernel.Unauthorized("this agent session was revoked").
 		WithFix("stop and tell the person: they revoked it in Clients, and it stays revoked. To carry on, they start a new agent session")
+}
+
+// errMachineRemoved is a key of a machine the person removed, or of one of
+// its sessions.
+func errMachineRemoved() error {
+	return kernel.Unauthorized("this machine was removed").WithFix("run `cadenza login <server-url>` to pair it again")
 }
 
 // errMachineIdle is a machine key unused for accessdomain.MachineIdleTTL.
@@ -389,92 +395,6 @@ func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (PairPoll
 		return nil
 	})
 	return out, err
-}
-
-// MintSessionKey gives an agent session a key. The same agent session id
-// always maps to the same session, so resuming an agent keeps its threads; a
-// new key replaces the old one. A session the person revoked gets none until
-// the machine is paired again. Concurrent mints for one session share the
-// first key instead of replacing each other.
-func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Principal, in SessionKeyInput) (SessionKeyOutput, error) {
-	if machine.Role != accessdomain.RoleMachine {
-		return SessionKeyOutput{}, kernel.Forbidden("only a machine key can create session keys")
-	}
-	agent := strings.ToLower(clip(strings.TrimSpace(in.Agent), 32))
-	ext := clip(strings.TrimSpace(in.AgentSessionID), 128)
-	if agent == "" || ext == "" {
-		return SessionKeyOutput{}, kernel.Invalid("agent and agent_session_id are required").
-			WithFix("pass --session <id>, or run cadenza inside an agent that sets its session id")
-	}
-	group := mintKey{owner: machine.Owner, machineID: machine.MachineID, agent: agent, external: ext}
-	call, leader := s.mints.join(group)
-	if !leader {
-		select {
-		case <-call.done:
-			return call.out, call.err
-		case <-ctx.Done():
-			return SessionKeyOutput{}, ctx.Err()
-		}
-	}
-	defer s.mints.leave(group, call)
-	key := kernel.NewSecret(accessdomain.PrefixSession)
-	now := s.clock.Now()
-	m := mintAttempt{machine: machine, in: in, agent: agent, external: ext, key: key, now: now}
-	err := s.store.InTx(ctx, func(r Repo) error { return m.attempt(ctx, r) })
-	if kernel.Is(err, kernel.KindConflict) {
-		err = kernel.Conflict("another request minted a session key for this agent session at the same time").
-			WithFix("run the command again")
-	}
-	out := m.out
-	if err != nil {
-		out = SessionKeyOutput{}
-	}
-	call.out, call.err = out, err
-	close(call.done)
-	return out, err
-}
-
-// mintAttempt is one MintSessionKey transaction; its out is the session it
-// returned.
-type mintAttempt struct {
-	machine  *accessdomain.Principal
-	in       SessionKeyInput
-	agent    string
-	external string
-	key      string
-	now      time.Time
-	out      SessionKeyOutput
-}
-
-func (m *mintAttempt) attempt(ctx context.Context, r Repo) error {
-	as, err := r.GetAgentSessionByExternal(ctx, m.machine.MachineID, m.agent, m.external)
-	switch {
-	case err == nil:
-		// A revoke committed since the read leaves nothing to rekey.
-		ok, err := r.RekeyAgentSession(ctx, Rekey{SessionID: as.ID, KeyHash: kernel.HashSecret(m.key), Cwd: clip(m.in.Cwd, 512),
-			Repo: clip(m.in.Repo, 512), At: m.now})
-		if err != nil || ok {
-			m.out = SessionKeyOutput{SessionID: as.ID, SessionKey: m.key}
-			return err
-		}
-		return errSessionRevoked()
-	case !kernel.Is(err, kernel.KindNotFound):
-		return err
-	}
-	// The machine key must not undo a revoke: the agent session id stays
-	// refused on this machine, and pairing again gives a new machine.
-	revoked, err := r.AgentSessionRevoked(ctx, m.machine.MachineID, m.agent, m.external)
-	if err != nil {
-		return err
-	}
-	if revoked {
-		return errSessionRevoked()
-	}
-	as = &accessdomain.AgentSession{ID: kernel.NewID("s"), Owner: m.machine.Owner, MachineID: m.machine.MachineID, Agent: m.agent,
-		ExternalID: m.external, Cwd: clip(m.in.Cwd, 512), Repo: clip(m.in.Repo, 512), KeyHash: kernel.HashSecret(m.key),
-		CreatedAt: m.now, LastUsedAt: m.now}
-	m.out = SessionKeyOutput{SessionID: as.ID, SessionKey: m.key}
-	return r.CreateAgentSession(ctx, as)
 }
 
 func clip(s string, n int) string {

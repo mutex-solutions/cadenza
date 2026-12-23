@@ -177,7 +177,7 @@ func (b *localBackend) Open(ctx context.Context, in mcptools.OpenArgs) (any, err
 	if err != nil || res.Status != spec.OpenReadable {
 		return res, err
 	}
-	return b.a.showOpened(ctx, c, res)
+	return b.a.showOpened(ctx, c, res, in.HTML)
 }
 
 func (b *localBackend) Templates(ctx context.Context, name string) (any, error) {

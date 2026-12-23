@@ -23,7 +23,5 @@ func (s *Service) stillSignedIn(ctx context.Context, d *notifydomain.Device) (bo
 	if err != nil || live {
 		return live, err
 	}
-	now := s.clock.Now()
-	d.DisabledAt = &now
-	return false, s.repo.UpdateDevice(ctx, d)
+	return false, s.repo.DisableSignInDevice(ctx, d.Owner, d.ID, d.SignIn, s.clock.Now())
 }

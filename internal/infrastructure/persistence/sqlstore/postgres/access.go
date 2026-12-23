@@ -101,6 +101,11 @@ func (r *repo) RemoveMachine(ctx context.Context, owner kernel.OwnerID, id strin
 	return liveMachine(n, err, id, "remove machine")
 }
 
+func (r *repo) RevokeMachineSessions(ctx context.Context, owner kernel.OwnerID, machineID string, at time.Time) error {
+	return wrap(r.q.RevokeMachineSessions(ctx, db.RevokeMachineSessionsParams{OwnerID: string(owner), MachineID: machineID,
+		RevokedAt: nullMS(&at)}), "revoke the machine's sessions")
+}
+
 // liveMachine is the error of a change to a machine that isn't removed: n
 // rows changed, NotFound if none.
 func liveMachine(n int64, err error, id, what string) error {

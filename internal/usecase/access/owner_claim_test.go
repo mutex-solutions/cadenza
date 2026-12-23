@@ -65,11 +65,14 @@ func TestOnlyTheOwnerAddressClaims(t *testing.T) {
 
 	must(t, emailLink(sg, browser(), ownerAddr))
 	_, other := claimEnvFrom(t, e)
-	_, err := other.EmailLinkFinish(ctx, browser(), mailToken(t, e.SigninMail, access.EmailLinkPath))
-	wantKind(t, err, kernel.KindForbidden)
+	token := mailToken(t, e.SigninMail, access.EmailLinkPath)
+	_, err := other.EmailLinkFinish(ctx, browser(), token)
+	wantKind(t, err, kernel.KindUnauthorized)
 	if _, err := e.Store.Access().GetOwner(ctx); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("an old claim made an owner: %v", err)
 	}
+	_, err = sg.EmailLinkFinish(ctx, browser(), token)
+	must(t, err)
 }
 
 // Two first sign-ins at once (two browsers) end in one owner, both signed in.

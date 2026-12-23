@@ -79,7 +79,21 @@ func TestRecoveryCodesObeySSOOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = e.sg.RecoverySignin(ctx, browser(), codes.Codes[0])
-	wantKind(t, err, kernel.KindForbidden)
+	_, unknown := e.sg.RecoverySignin(ctx, browser(), "")
+	sameRefusal(t, err, unknown)
+	if roleOf(t, e, mai.Owner) != access.AccountAdmin {
+		t.Fatal("a refused recovery changed the provider role")
+	}
+	s.SSO.Only = false
+	_, err = e.sg.SetSettings(ctx, e.owner, s)
+	must(t, err)
+	g, err := e.sg.RecoverySignin(ctx, browser(), codes.Codes[0])
+	must(t, err)
+	if g.Device.Account != mai.Owner || !g.NeedsPasskey {
+		t.Fatal("the unused code did not recover the account")
+	}
+	_, err = e.sg.RecoverySignin(ctx, browser(), codes.Codes[0])
+	sameRefusal(t, err, unknown)
 }
 
 func TestRecoveryDropsTheProvidersAdminRole(t *testing.T) {

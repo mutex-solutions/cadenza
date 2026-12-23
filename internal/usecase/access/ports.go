@@ -43,10 +43,13 @@ type Repo interface {
 	RenameMachine(ctx context.Context, owner kernel.OwnerID, id, name string) error
 	SetMachineKey(ctx context.Context, owner kernel.OwnerID, id, keyHash string) error
 	RemoveMachine(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
+	// RevokeMachineSessions revokes every live session of a machine.
+	RevokeMachineSessions(ctx context.Context, owner kernel.OwnerID, machineID string, at time.Time) error
 	// LockRequests holds the machine's access-request lock until the
 	// transaction ends. Removing a machine takes it, as the permission
 	// context does to check a machine before granting to it, so no grant
-	// names a machine removed meanwhile.
+	// names a machine removed meanwhile. Minting a session key and revoking
+	// a session take it too, always before they write the session.
 	LockRequests(ctx context.Context, owner kernel.OwnerID, machineID string) error
 	ListMachines(ctx context.Context, owner kernel.OwnerID) ([]MachineRow, error)
 

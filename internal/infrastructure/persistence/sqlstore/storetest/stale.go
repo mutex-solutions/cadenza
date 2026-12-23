@@ -52,6 +52,24 @@ func (s staleAccess) GetMachineByKeyHash(ctx context.Context, h string) (*access
 	return m, err
 }
 
+// testMintStale mints with a machine key checked just before the owner
+// removed the machine: no key comes out and no session is left live.
+func testMintStale(t *testing.T, s Store) {
+	svc := access.NewService(s.Access(), kernel.NewFakeClock(t0), eventlog.NewBus(0))
+	mID, mKey, sID, _ := keyed(t, s)
+	machine, err := svc.Authenticate(ctx, mKey)
+	must(t, err)
+	must(t, svc.RemoveMachine(ctx, owner, mID))
+	for _, ext := range []string{sID, "new-session"} {
+		out, err := svc.MintSessionKey(ctx, machine, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: ext})
+		if !kernel.Is(err, kernel.KindUnauthorized) || out.SessionKey != "" {
+			t.Fatalf("a removed machine minted for %s: %+v %v", ext, out, err)
+		}
+		_, err = s.Access().GetAgentSessionByExternal(ctx, mID, "claude-code", ext)
+		wantNotFound(t, err)
+	}
+}
+
 // keyed stores a machine and a claude-code session, both last used at t0,
 // with keys, and returns the machine's and the session's ids and keys. The
 // session's agent session id is its id.
@@ -106,8 +124,8 @@ func testTouchKeepsEnds(t *testing.T, s Store) {
 	}
 }
 
-// wantEnded checks that the machine is removed (remove) or the session
-// revoked (else).
+// wantEnded checks that the session is revoked, and with remove that its
+// machine is removed.
 func wantEnded(t *testing.T, s Store, mID, sID string, remove bool) {
 	t.Helper()
 	if remove {
@@ -115,7 +133,6 @@ func wantEnded(t *testing.T, s Store, mID, sID string, remove bool) {
 		if err != nil || !m.Removed() {
 			t.Fatalf("machine %s came back: %+v %v", mID, m, err)
 		}
-		return
 	}
 	as, err := s.Access().GetAgentSession(ctx, owner, sID)
 	if err != nil || as.RevokedAt == nil {
@@ -144,8 +161,12 @@ func (r staleRequests) GetRequest(ctx context.Context, owner kernel.OwnerID, id 
 
 // A decision that read the request before another decision or a revoke
 // closed it gets a Conflict and leaves no grant: an allow after a deny, and
-// an allow for the machine after the session's revoke closed the request.
+// an allow for the machine or a deny after the session's revoke closed the
+// request.
 func testDecideStale(t *testing.T, s Store) {
+	revoke := func(_ *permission.Service, a *access.Service, _, sID string) error {
+		return a.RevokeSession(ctx, owner, sID)
+	}
 	for _, c := range []struct {
 		name, decision, status string
 		first                  func(perms *permission.Service, acc *access.Service, reqID, sID string) error
@@ -154,10 +175,8 @@ func testDecideStale(t *testing.T, s Store) {
 			func(p *permission.Service, _ *access.Service, reqID, _ string) error {
 				return p.DecideRequest(ctx, owner, reqID, permissiondomain.DecisionDeny)
 			}},
-		{"allow machine after revoke", permissiondomain.DecisionAllow, permissiondomain.RequestExpired,
-			func(_ *permission.Service, a *access.Service, _, sID string) error {
-				return a.RevokeSession(ctx, owner, sID)
-			}},
+		{"allow machine after revoke", permissiondomain.DecisionAllow, permissiondomain.RequestExpired, revoke},
+		{"deny after revoke", permissiondomain.DecisionDeny, permissiondomain.RequestExpired, revoke},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			clock, bus := kernel.NewFakeClock(t0), eventlog.NewBus(0)

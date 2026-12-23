@@ -63,13 +63,13 @@ func (m *memRepo) ListReports(_ context.Context, limit int) ([]Report, error) {
 	return out[:min(limit, len(out))], nil
 }
 
-func (m *memRepo) DisablingReports(context.Context) (map[string]string, error) {
+func (m *memRepo) DisablingReports(context.Context) ([]Takedown, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := map[string]string{}
+	var out []Takedown
 	for _, r := range m.reports {
 		if r.Disables() {
-			out[r.ID] = r.Path
+			out = append(out, Takedown{ReportID: r.ID, Path: r.Path, Status: r.Status})
 		}
 	}
 	return out, nil

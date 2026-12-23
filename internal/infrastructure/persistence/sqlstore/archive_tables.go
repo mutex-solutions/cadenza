@@ -66,7 +66,7 @@ var NotArchived = map[string]string{
 	"artifact_reads":         "which versions agents read; sessions start again",
 	"session_cursors":        "agent inbox positions; sessions start again",
 	"search_keys":            "the search index, rebuilt on import",
-	"settings":               "the server's own settings, not an account's",
+	"settings":               "the server's own settings; what an account keeps there belongs to this server",
 	"accounts":               "the account is made by signing up on the new server",
 	"invites":                "the server's invitations",
 	"invite_stops":           "the server's invitations",

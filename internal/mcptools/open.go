@@ -8,6 +8,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // Opening an artifact is one flow for `cadenza open`, `cadenza mcp` and the
@@ -122,6 +123,27 @@ func Acknowledgement(out spec.ResponsesOutput) spec.AckInput {
 		in.Versions = append(in.Versions, u.ArtifactVersion)
 	}
 	return in
+}
+
+// OmitHTML removes rendered copies only where the post also has Markdown.
+func OmitHTML(posts []spec.PostView) error {
+	for i := range posts {
+		p := &posts[i]
+		if p.Summary != "" {
+			p.SummaryHTML = ""
+		}
+		for j, a := range p.Attachments {
+			if len(a.Data) == 0 {
+				continue
+			}
+			data, err := template.WithoutHTML(a.Data)
+			if err != nil {
+				return kernel.Internal(err, "open: reading template %q", a.Template)
+			}
+			p.Attachments[j].Data = data
+		}
+	}
+	return nil
 }
 
 // OpenedVersion acknowledges the version of an artifact the agent opened,

@@ -18,7 +18,7 @@ WHERE id = sqlc.arg(id) AND status = sqlc.arg(from_status);
 SELECT * FROM reports ORDER BY created_at DESC, id DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: DisablingReports :many
-SELECT id, path FROM reports WHERE status IN ('disabled', 'countered', 'upheld');
+SELECT id, path, status FROM reports WHERE status IN ('disabled', 'countered', 'upheld');
 
 -- name: CountReports :one
 SELECT
