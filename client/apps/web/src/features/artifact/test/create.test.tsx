@@ -195,7 +195,13 @@ describe("the canvas editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Bold" }));
     expect(body.value).toBe("make it **bold**");
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(f.of("POST", "/api/v1/drafts")[0]?.body).toEqual({ title: "", body: "make it **bold**", files: [] });
+    expect(f.of("POST", "/api/v1/drafts")[0]?.body).toEqual({
+      new_id: expect.stringMatching(/^d_/),
+      title: "",
+      body: "make it **bold**",
+      files: [],
+      revision: 0,
+    });
     expect(screen.getByText(/Draft saved/)).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
     expect(screen.getByText("bold").tagName).toBe("STRONG");

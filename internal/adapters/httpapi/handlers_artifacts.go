@@ -40,18 +40,19 @@ func (a *API) artifactHandlers() map[string]handler {
 			return respond(w)(specmap.Result(specmap.DraftOutputToSpec)(a.d.Library.SaveDraft(r.Context(), p.Owner, draft)))
 		},
 		"draft-discard": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return done(w, a.d.Library.DiscardDraft(r.Context(), p.Owner, r.PathValue("id")))
+			revision, err := draftRevision(r)
+			if err != nil {
+				return err
+			}
+			return done(w, a.d.Library.DiscardDraft(r.Context(), p.Owner, r.PathValue("id"), revision))
 		},
 		"draft-publish": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			in := library.PublishDraftInput{ID: r.PathValue("id")}
-			in.ClientID, _ = p.Client()
-			if v := r.URL.Query().Get("revision"); v != "" {
-				n, err := strconv.ParseInt(v, 10, 64)
-				if err != nil {
-					return kernel.Invalid("revision must be a number")
-				}
-				in.Revision = n
+			revision, err := draftRevision(r)
+			if err != nil {
+				return err
 			}
+			in := library.PublishDraftInput{ID: r.PathValue("id"), Revision: revision}
+			in.ClientID, _ = p.Client()
 			return created(w)(specmap.Result(specmap.PublishOutputToSpec)(a.d.Library.PublishDraft(r.Context(), p.Owner, in)))
 		},
 		"artifact-rename": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
@@ -88,4 +89,17 @@ func (a *API) artifactHandlers() map[string]handler {
 			return respond(w)(specmap.Result(specmap.RetentionToSpec)(a.d.Library.SetRetention(r.Context(), p.Owner, in.ArchivedDays)))
 		},
 	}
+}
+
+// draftRevision is the saved draft a request names, 0 for none.
+func draftRevision(r *http.Request) (int64, error) {
+	v := r.URL.Query().Get("revision")
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return 0, kernel.Invalid("revision must be a number")
+	}
+	return n, nil
 }

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -73,7 +74,7 @@ func TestOwnerArtifactsOverHTTP(t *testing.T) {
 	}
 }
 
-// Publishing a draft names its revision in the query; apps before 0.3.2 name none.
+// Publishing or discarding a draft names its revision in the query; apps before 0.3.2 name none.
 func TestDraftRevisionsOverHTTP(t *testing.T) {
 	h, owner, _, _ := libraryHarness(t)
 	var d spec.DraftOutput
@@ -89,9 +90,17 @@ func TestDraftRevisionsOverHTTP(t *testing.T) {
 		if code, e := h.call(t, "POST", "/api/v1/drafts/"+d.ID+"/publish?revision="+query, owner, nil, nil); code != want {
 			t.Fatalf("publish revision %s: %d %+v", query, code, e)
 		}
+		if code, e := h.call(t, "DELETE", "/api/v1/drafts/"+d.ID+"?revision="+query, owner, nil, nil); code != want {
+			t.Fatalf("discard revision %s: %d %+v", query, code, e)
+		}
 	}
 	if code, e := h.call(t, "POST", fmt.Sprintf("/api/v1/drafts/%s/publish?revision=%d", d.ID, d.Revision), owner, nil, nil); code != http.StatusCreated {
 		t.Fatalf("publish its revision: %d %+v", code, e)
+	}
+	first := spec.DraftInput{NewID: kernel.NewID("d"), Title: "Copy rules", Body: "One step"}
+	h.mustCall(t, "POST", "/api/v1/drafts", owner, first, &d)
+	if code, e := h.call(t, "POST", "/api/v1/drafts", owner, first, nil); d.ID != first.NewID || code != http.StatusConflict {
+		t.Fatalf("a first save sent twice: %s, then %d %+v", d.ID, code, e)
 	}
 }
 

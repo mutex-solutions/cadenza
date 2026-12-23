@@ -5,7 +5,6 @@ import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 /**
  * How many agent sessions can read a canvas once it's published: the server counts them by its own access rules.
  * undefined when it can't say, as on an older server or offline.
- * @internal Exported for its tests.
  */
 export async function canvasReaders(client: Pick<Client, "call">, artifactId?: string): Promise<number | undefined> {
   try {

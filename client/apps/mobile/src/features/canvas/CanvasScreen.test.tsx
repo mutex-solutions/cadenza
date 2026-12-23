@@ -44,7 +44,7 @@ describe("CanvasScreen", () => {
     });
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("draft-save", {
-        body: { id: undefined, artifact_id: undefined, title: "Plan", body: "Hello", files: [] },
+        body: { id: undefined, new_id: expect.any(String), artifact_id: undefined, title: "Plan", body: "Hello", files: [], revision: 0 },
         keepalive: true,
       }),
     );
@@ -116,7 +116,7 @@ describe("CanvasScreen", () => {
     expect(s.client.call).toHaveBeenCalledWith("draft-save", expect.anything());
     expect(s.shell.toast).toHaveBeenCalledWith("Draft saved");
     await fireEvent.press(screen.getByText("Discard draft"));
-    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("draft-discard", { params: { id: "d1" } }));
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("draft-discard", { params: { id: "d1" }, query: { revision: 1 } }));
     expect(screen.getByTestId("canvas-title").props.value).toBe("");
   });
 
@@ -142,13 +142,21 @@ describe("CanvasScreen", () => {
     });
     await waitFor(() =>
       expect(client.call).toHaveBeenLastCalledWith("draft-save", {
-        body: { id: undefined, artifact_id: undefined, title: "Plan", body: "typed after", files: [] },
+        body: {
+          id: undefined,
+          new_id: expect.any(String),
+          artifact_id: undefined,
+          title: "Plan",
+          body: "typed after",
+          files: [],
+          revision: 0,
+        },
         keepalive: true,
       }),
     );
     expect(screen.queryByTestId("canvas-error")).toBeNull();
     await fireEvent.press(screen.getByText("Discard draft"));
-    await waitFor(() => expect(client.call).toHaveBeenLastCalledWith("draft-discard", { params: { id: "d2" } }));
+    await waitFor(() => expect(client.call).toHaveBeenLastCalledWith("draft-discard", { params: { id: "d2" }, query: { revision: 1 } }));
     await waitFor(() => expect(screen.getByTestId("canvas-body").props.value).toBe(""));
   });
 
@@ -281,10 +289,33 @@ describe("CanvasScreen", () => {
     await fireEvent.press(screen.getByTestId("canvas-publish"));
     await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" }));
     expect(client.call).toHaveBeenCalledWith("draft-save", {
-      body: { id: undefined, artifact_id: "t1", title: "Plan", body: "v3", files: [], revision: 0 },
+      body: { id: undefined, new_id: expect.any(String), artifact_id: "t1", title: "Plan", body: "v3", files: [], revision: 0 },
       keepalive: true,
     });
     expect(shell.toast).toHaveBeenCalledWith("Published a new version");
+  });
+
+  it("stops when the canvas was deleted meanwhile, says it is a new one now, and publishes it when asked again", async () => {
+    const client = fakeClient({
+      access: () => ({ level: 4, new_readers: 5 }),
+      "artifact-access": () => ({ readers: 1 }),
+      draft: () => ({ id: "d1", artifact_id: "t1", title: "Plan", body: "v2", files: [], revision: 1 }),
+      "draft-save": (o) => {
+        const { body } = o as { body: { id?: string; artifact_id?: string } };
+        if (body.id === "d1" || body.artifact_id) throw new ApiError("not_found", "not found", 404);
+        return { id: "d2", updated_at: 1, revision: 1 };
+      },
+      "draft-publish": () => ({ artifact_id: "t2", post_id: "p1", version: 1 }),
+    });
+    const shell = fakeShell();
+    await renderInApp(<CanvasScreen artifactId="t1" draftId="d1" />, { client, shell });
+    await screen.findByDisplayValue("v2");
+    await fireEvent.press(screen.getByTestId("canvas-publish"));
+    expect(await screen.findByText(/saved as a new canvas, not published yet.*Readable by 5 agent sessions/)).toBeTruthy();
+    expect(client.call).not.toHaveBeenCalledWith("draft-publish", expect.anything());
+    expect(screen.getByRole("header", { name: "New canvas" })).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("canvas-publish"));
+    await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t2" }));
   });
 
   /** A draft open here and in a browser, where it was saved again after this screen loaded it. */

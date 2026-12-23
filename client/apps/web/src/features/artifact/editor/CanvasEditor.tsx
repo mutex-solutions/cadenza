@@ -27,7 +27,7 @@ const STATUS: Record<DraftStatus, string> = {
 export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: string }) {
   const base = useContext(PathBase);
   const draft = useDraft(id, draftId);
-  // Kept as a new canvas, it gets a new canvas's readers, not those of the one it began as.
+  // Once it is a new canvas, it gets a new canvas's readers, not those of the one it began as.
   const { readers, confirm } = useReaders(draft.canvas);
   const [mode, setMode] = useState<"write" | "preview">("write");
   const area = useRef<HTMLTextAreaElement>(null);
@@ -90,7 +90,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
         <button type="button" className="cz-link" disabled={draft.publishing} onClick={() => void close()}>
           Cancel
         </button>
-        <span className="cz-mid">{id ? "Edit canvas" : "New canvas"}</span>
+        <span className="cz-mid">{draft.canvas ? "Edit canvas" : "New canvas"}</span>
         <button
           type="button"
           className="cz-btn primary"

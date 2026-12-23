@@ -48,7 +48,10 @@ type PublishOutput struct {
 // most one draft. No save replaces text its sender may not have seen: see
 // Revision.
 type DraftInput struct {
-	ID         string          `json:"id,omitempty"`
+	ID string `json:"id,omitempty"`
+	// NewID is the id a new draft gets, made up by its editor and sent with
+	// every try, so that a repeated save is refused rather than stored twice.
+	NewID      string          `json:"new_id,omitempty"`
 	ArtifactID string          `json:"artifact_id,omitempty"`
 	Title      string          `json:"title"`
 	Body       string          `json:"body"`
@@ -80,7 +83,8 @@ type DraftOutput struct {
 type PublishDraftInput struct {
 	ID string
 	// Revision is the saved draft the person saw: when it was saved again
-	// since, nothing is published. 0 when the app doesn't say.
+	// since, nothing is published. 0 when the app doesn't say: then the
+	// client must have saved it last itself.
 	Revision int64
 	// ClientID is the phone or browser that publishes, "" when not known.
 	ClientID string

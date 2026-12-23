@@ -21,8 +21,7 @@ import (
 // when the draft has moved on. One that names none (apps before 0.3.2) is
 // taken, and the other text is kept beside it: OtherDraft names its draft.
 func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftInput) (DraftOutput, error) {
-	c := DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
-	if err := c.check(); err != nil {
+	if err := in.check(); err != nil {
 		return DraftOutput{}, err
 	}
 	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
@@ -60,9 +59,16 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 	}
 	d := to.draft
 	if in.Revision == nil {
-		s.unversioned.note(d, in.ClientID)
+		s.unversioned.note(d, in.ClientID, to.moved(in))
 	}
 	return DraftOutput{ID: d.ID, UpdatedAt: kernel.Millis(d.UpdatedAt), Revision: d.Revision, OtherDraft: to.other}, nil
+}
+
+func (in DraftInput) check() error {
+	if in.NewID != "" && !kernel.HasPrefix(in.NewID, "d") {
+		return kernel.Invalid("new_id is not a draft id").WithFix("leave it out: the server then makes one")
+	}
+	return DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}.check()
 }
 
 func createDraft(ctx context.Context, r Repo, rec *recorder, d *Draft, now time.Time) error {
@@ -83,6 +89,11 @@ type draftSave struct {
 	aside *Draft
 	// other is the draft that holds another editor's text, if there is one.
 	other string
+}
+
+// moved reports whether the save went to another draft or canvas than in named.
+func (to draftSave) moved(in DraftInput) bool {
+	return (to.created && in.ID != "") || (in.ArtifactID != "" && in.ArtifactID != to.draft.ArtifactID)
 }
 
 // draftFor decides where a save goes. A save that names a revision hears
@@ -112,8 +123,29 @@ func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in
 	if err != nil {
 		return draftSave{}, err
 	}
+	if in.NewID != "" {
+		if err := d.nameAs(ctx, r, in.NewID); err != nil {
+			return draftSave{}, err
+		}
+	}
 	d.ClientID, d.ClientName = in.ClientID, in.ClientName
 	return draftSave{draft: d, created: true, other: other}, nil
+}
+
+// nameAs gives a new draft the id its editor made up. The id is taken when an
+// earlier try of the same save arrived: that draft is left as it is, and the
+// editor reads it before it goes on.
+func (d *Draft) nameAs(ctx context.Context, r Repo, id string) error {
+	switch _, err := r.GetDraft(ctx, d.Owner, id); {
+	case err == nil:
+		return draftMovedOn()
+	case !kernel.Is(err, kernel.KindNotFound):
+		return err
+	}
+	// The time, not 1: should the id come again after its draft was
+	// discarded, an editor of the first one must not match the second.
+	d.ID, d.Revision = id, max(kernel.Millis(d.CreatedAt), 1)
+	return nil
 }
 
 // canvasDraft is the id of the draft the owner's canvas has, "" for none.
@@ -212,13 +244,18 @@ func (s *Service) Drafts(ctx context.Context, owner kernel.OwnerID) (DraftList, 
 }
 
 // DiscardDraft throws a draft away; a published canvas stays as it is.
-func (s *Service) DiscardDraft(ctx context.Context, owner kernel.OwnerID, id string) error {
+// revision is the saved draft the person saw: one saved again since stays. It
+// is 0 when the app doesn't say.
+func (s *Service) DiscardDraft(ctx context.Context, owner kernel.OwnerID, id string, revision int64) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		// Under the row lock: a draft published meanwhile is gone by now.
 		d, err := r.GetDraftForUpdate(ctx, owner, id)
 		if err != nil {
 			return err
+		}
+		if revision != 0 && revision != d.Revision {
+			return draftMovedOn()
 		}
 		return s.removeDraft(ctx, r, rec, d, d.ArtifactID, now)
 	})
