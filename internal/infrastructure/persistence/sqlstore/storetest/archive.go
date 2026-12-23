@@ -212,6 +212,7 @@ func testArchiveSameServer(t *testing.T, s Store) {
 // archiveTests are the export and import cases Run adds to storeTests.
 func archiveTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
+		"ArchiveSharing":        testArchiveSharing,
 		"ArchiveSameServer":     testArchiveSameServer,
 		"ArchiveImportSettings": testArchiveImportSetsSettings,
 	}
