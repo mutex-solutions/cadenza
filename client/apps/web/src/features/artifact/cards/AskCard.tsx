@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { agoText } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ANSWER_PREFIX } from "./answers.ts";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
 import type { Notify } from "../notify.ts";
@@ -28,7 +29,7 @@ function writeDraft(key: string, choice: string | null, note: string): void {
 export function AskCard({ q, agent, notify }: { q: QuestionView; agent: string; notify: Notify }) {
   const { client } = useServices();
   // A half-written answer survives a reload: kept in this tab until it's sent.
-  const key = `cadenza.answer.${q.id}`;
+  const key = ANSWER_PREFIX + q.id;
   const [choice, setChoiceState] = useState<string | null>(() => readDraft(key).choice);
   const [note, setNoteState] = useState(() => readDraft(key).note);
   const keep = (c: string | null, n: string) => writeDraft(key, c, n);

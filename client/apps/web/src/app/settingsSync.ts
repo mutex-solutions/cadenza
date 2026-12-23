@@ -219,6 +219,20 @@ export function setSyncChoice(next: SyncChoice) {
   changed();
 }
 
+/** Someone else uses this browser now: sync is off, and nothing the last person's settings said is left to send. */
+export function forgetSync() {
+  for (const k of [CHOICE, STAMPS, LAST, NOTIFY_STAMPS, NOTIFY_SEEN]) {
+    try {
+      localStorage.removeItem(k);
+    } catch {
+      // storage blocked: nothing kept
+    }
+  }
+  choice = parseSyncChoice(null);
+  last = 0;
+  changed();
+}
+
 const subscribe = (f: () => void) => {
   listeners.add(f);
   return () => listeners.delete(f);

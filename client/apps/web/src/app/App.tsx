@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { appRequest } from "@cadenza/app-state";
-import { ApiError, type Output } from "@cadenza/app-transport";
+import { ApiError, csrfFromCookies, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
 
@@ -18,6 +18,8 @@ const VerifyEmailPage = lazy(() => signin().then((m) => ({ default: m.VerifyEmai
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={null}>{children}</Suspense>;
 }
+import { enterAccount } from "./account.ts";
+import { OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
 import { KeyProvider } from "./keys.tsx";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
@@ -26,44 +28,12 @@ import { useServices } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
 import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
 
+// Loaded once someone is signed in, so it is at hand when they sign out offline.
+const signedOut = () => import("./signedOut.ts");
+
 type Auth = "checking" | "setup" | "login" | "app" | "in" | "error";
-const SIGNED_IN = "cadenza.signedIn";
 
-function remember(on: boolean) {
-  try {
-    if (on) localStorage.setItem(SIGNED_IN, "1");
-    else localStorage.removeItem(SIGNED_IN);
-  } catch {
-    /* private mode */
-  }
-}
-
-function remembered(): boolean {
-  try {
-    return localStorage.getItem(SIGNED_IN) === "1";
-  } catch {
-    return false;
-  }
-}
-
-/** Drops the offline shell from this page, even when the API is on another origin or logout failed. */
-function clearPrivateCaches(): void {
-  try {
-    if ("serviceWorker" in navigator) navigator.serviceWorker?.controller?.postMessage({ type: "clear-private-caches" });
-  } catch {
-    /* no service worker in this browser */
-  }
-  try {
-    if (typeof caches !== "undefined" && typeof caches.keys === "function") {
-      void caches
-        .keys()
-        .then((keys) => Promise.all(keys.filter((k) => k.startsWith("cadenza-")).map((k) => caches.delete(k))))
-        .catch(() => undefined);
-    }
-  } catch {
-    /* Cache Storage unavailable, e.g. an insecure context */
-  }
-}
+const remember = (on: boolean) => write(SIGNED_IN, on ? "1" : null);
 
 export function App() {
   const path = usePath();
@@ -102,12 +72,39 @@ function SignedIn() {
 
   const resetSession = useCallback(async () => {
     remember(false);
-    clearPrivateCaches();
+    signedOut().then(
+      (m) => m.dropTraces(),
+      () => undefined,
+    );
     services.sources.resetSession();
     services.library.stop();
     await sync.clear();
     setAuth("login");
+    // The tab still named what was open.
+    document.title = "Cadenza";
   }, [services, sync]);
+
+  /** Learns who is signed in; what the browser keeps of anyone else is gone when it resolves. */
+  const enter = useCallback(async () => {
+    const me = await client.call("me");
+    await enterAccount(services, me.owner_id);
+    remember(true);
+  }, [client, services]);
+
+  const open = useCallback(() => {
+    if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
+    setAuth("in");
+  }, []);
+
+  const failed = useCallback(
+    async (e: unknown) => {
+      if (e instanceof ApiError && e.unauthorized) return await resetSession();
+      if (e instanceof ApiError && e.offline && read(SIGNED_IN)) return setAuth("in"); // offline: show the saved copy
+      setError(e);
+      setAuth("error");
+    },
+    [resetSession],
+  );
 
   const check = useCallback(async () => {
     setAuth("checking");
@@ -118,25 +115,17 @@ function SignedIn() {
       setSetupTokenNeeded(v.setup_token_needed ?? false);
       services.sources.setEnabled(v.web_sources ?? false, v.mode, v.hosted_off ?? false);
       if (v.setup_needed) return setAuth("setup");
-      const me = await client.call("me");
-      services.sources.setAccount(me.owner_id);
-      remember(true);
+      if (read(OWED_KEY) && !(await (await signedOut()).endOwedSession(client, csrfFromCookies(document.cookie))))
+        return await resetSession();
+      await enter();
       // An app opened this sign-in in a browser that is signed in already:
       // ask first, since any link can carry an app's challenge.
       if (location.pathname.startsWith("/signin") && appRequest(location.search)) return setAuth("app");
-      if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
-      setAuth("in");
+      open();
     } catch (e) {
-      if (e instanceof ApiError && e.unauthorized) {
-        await resetSession();
-      } else if (e instanceof ApiError && e.offline && remembered()) {
-        setAuth("in"); // offline: show the saved copy
-      } else {
-        setError(e);
-        setAuth("error");
-      }
+      await failed(e);
     }
-  }, [client, resetSession, services]);
+  }, [client, enter, failed, open, resetSession, services]);
 
   useEffect(() => {
     services.unauthorized.handler = () => {
@@ -144,6 +133,16 @@ function SignedIn() {
     };
     void check();
   }, [check, resetSession, services]);
+
+  useEffect(() => {
+    const elsewhere = (e: StorageEvent) => void signedOut().then((m) => m.changedElsewhere(e, sync, resetSession));
+    window.addEventListener("storage", elsewhere);
+    return () => window.removeEventListener("storage", elsewhere);
+  }, [resetSession, sync]);
+
+  useEffect(() => {
+    if (auth === "in") signedOut().catch(() => undefined);
+  }, [auth]);
 
   // Settings sync (when this browser turned it on) runs while signed in; it
   // loads after the library, outside the first bundle.
@@ -183,29 +182,28 @@ function SignedIn() {
     };
   }, [auth, sync, services]);
 
-  const signedIn = useCallback(() => {
-    remember(true);
-    client.call("me").then(
-      (me) => services.sources.setAccount(me.owner_id),
-      () => undefined,
-    );
-    if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
-    setAuth("in");
-  }, [client, services]);
+  const signedIn = useCallback(() => void enter().then(open).catch(failed), [enter, failed, open]);
 
-  const session = useMemo(
-    () => ({
-      logout: async () => {
-        try {
-          await client.call("logout");
-        } catch {
-          // Signed out here either way; the server forgets the session when it expires.
-        }
-        await resetSession();
+  const session = useMemo(() => {
+    const logout = async () => {
+      // Without the module (out of reach before it loaded) the server is still asked.
+      await signedOut()
+        .then(
+          (m) => m.signOut(client, csrfFromCookies(document.cookie)),
+          () => client.call("logout"),
+        )
+        .catch(() => undefined);
+      await resetSession();
+    };
+    return {
+      logout,
+      accountDeleted: async () => {
+        await logout();
+        // When it can't load what forgets, the account stays named and goes when the next person signs in.
+        await import("./forgetAccount.ts").then((m) => m.forgetDeletedAccount(services)).catch(() => undefined);
       },
-    }),
-    [client, resetSession],
-  );
+    };
+  }, [client, resetSession, services]);
 
   switch (auth) {
     case "checking":

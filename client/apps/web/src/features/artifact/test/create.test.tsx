@@ -4,7 +4,7 @@ import { useDraftsVersion } from "../../../app/drafts.ts";
 import { navigate } from "../../../app/router.tsx";
 import { makeServices, renderWith, type Routes } from "../../../app/test/helpers.tsx";
 import CanvasEditor from "../editor/CanvasEditor.tsx";
-import { forgetUnsavedDrafts } from "../editor/useDraft.ts";
+import { forgetUnsavedDrafts } from "../editor/unsavedDrafts.ts";
 import { requestUpload } from "../upload/uploadRequests.ts";
 import { uploadDialogTitle } from "../upload/UploadDialog.tsx";
 import { UploadHost } from "../upload/UploadHost.tsx";
@@ -256,6 +256,17 @@ describe("the canvas editor", () => {
     renderWith(<CanvasEditor draftId="d_4" />, services);
     expect(await screen.findByDisplayValue("first lines")).toBeTruthy();
     expect((screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe("Launch notes");
+  });
+
+  it("never saves into the account of someone who signed in since", async () => {
+    const { services, f } = makeServices({ "POST /api/v1/drafts": () => ({ body: { draft_id: "d1", updated_at: 1 } }) });
+    const view = renderWith(<CanvasEditor />, services);
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Ana's plan" } });
+    forgetUnsavedDrafts();
+    await act(async () => view.unmount());
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(0);
+    renderWith(<CanvasEditor />, services);
+    expect(((await screen.findByRole("textbox", { name: "Title" })) as HTMLInputElement).value).toBe("");
   });
 
   it("flushes a pending change when the editor unmounts for navigation", async () => {

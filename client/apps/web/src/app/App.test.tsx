@@ -104,6 +104,7 @@ describe("first run and login", () => {
     const { services, f } = makeServices({
       "GET /api/v1/version": () => version(true),
       "POST /api/v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /api/v1/me": () => ({ body: { owner_id: "o" } }),
       "GET /api/v1/threads": () => ({ body: { threads: [] } }),
       "GET /api/v1/library": () => libPage([]),
     });

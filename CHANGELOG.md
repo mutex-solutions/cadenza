@@ -7,6 +7,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- When someone else signs in on the same browser or phone, nothing of the last person is left for them: Recently
+  viewed, unsent canvases and answers, settings sync, share choices and notifications. On the web, the same person
+  signing in again still finds their unsent text.
 - `cadenza wait` and `cadenza open --wait` keep waiting when the server restarts. A share request nobody answered no
   longer ends with exit code 0.
 - Two `cadenza ask` with the same text but other reasons, title or flags are two questions, and `cadenza post` with
