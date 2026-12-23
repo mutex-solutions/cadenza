@@ -21,6 +21,7 @@ func testSignin(t *testing.T, a access.Store) {
 	testSteps(t, a)
 	testSSOAndLog(t, a)
 	testRecoveryRace(t, a)
+	t.Run("SigninProofs", func(t *testing.T) { testSigninProofs(t, a) })
 }
 
 func testRecoveryRace(t *testing.T, a access.Store) {

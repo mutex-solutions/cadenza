@@ -39,6 +39,7 @@ func (s *Signin) PasskeyLoginFinish(ctx context.Context, c Client, in CeremonyIn
 		return Grant{}, errNoPasskeys()
 	}
 	var failed *Account
+	var answered error // the passkey's own refusal, which says nothing of the account
 	g, err := s.openWith(ctx, c, MethodPasskey, func(r Repo) (*Account, error) {
 		var state []byte
 		if _, err := s.takeStep(ctx, r, StepPasskeyLogin, in.CeremonyID, "", &state); err != nil {
@@ -51,7 +52,7 @@ func (s *Signin) PasskeyLoginFinish(ctx context.Context, c Client, in CeremonyIn
 			return u, err
 		})
 		if err != nil {
-			failed = acct
+			failed, answered = acct, err
 			return nil, err
 		}
 		if err := s.allowed(ctx, r, acct, MethodPasskey); err != nil {
@@ -60,11 +61,13 @@ func (s *Signin) PasskeyLoginFinish(ctx context.Context, c Client, in CeremonyIn
 		used.LastUsedAt = s.d.Clock.Now()
 		return acct, r.UsePasskey(ctx, used)
 	})
-	err = signinStepError(err)
 	if failed != nil {
 		return Grant{}, s.fail(ctx, failed, c, MethodPasskey, err)
 	}
-	return g, err
+	if answered != nil {
+		return Grant{}, answered
+	}
+	return g, signinStepError(err)
 }
 
 // passkeyOwner finds the account a passkey belongs to, checking that the

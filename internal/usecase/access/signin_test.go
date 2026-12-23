@@ -46,12 +46,10 @@ func TestPasskeyRefusals(t *testing.T) {
 	if _, err := e.passkeyLogin(t, browser()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.passkeyLogin(t, browser(), softauthn.WithCounter(0)); !kernel.Is(err, kernel.KindUnauthorized) {
-		t.Fatalf("a counter that went back (a cloned passkey) must be refused: %v", err)
-	}
-	if _, err := e.passkeyLogin(t, browser(), softauthn.WithChallenge([]byte("another challenge"))); err == nil {
-		t.Fatal("an answer to another challenge must be refused")
-	}
+	_, err := e.passkeyLogin(t, browser(), softauthn.WithCounter(0))
+	wantSigninMessage(t, err, kernel.KindUnauthorized, "may have been copied", "sign in another way, then remove this passkey")
+	_, err = e.passkeyLogin(t, browser(), softauthn.WithChallenge([]byte("another challenge")))
+	wantSigninMessage(t, err, kernel.KindUnauthorized, "could not be verified", "sign in another way")
 	start, _ := e.sg.PasskeyLoginStart(ctx)
 	resp, _ := e.dev.Get(start.Options, origin)
 	in := access.CeremonyInput{CeremonyID: start.CeremonyID, Response: resp}

@@ -188,8 +188,8 @@ func (s *Signin) emailSignInAllowed(ctx context.Context) error {
 func (s *Signin) EmailLinkFinish(ctx context.Context, c Client, token string) (Grant, error) {
 	var g Grant
 	finish := s.emailBrowser(ctx, c, &g)
-	_, err := s.takeEmailLink(ctx, c, CodeSignin, token, finish)
-	if kernel.Is(err, kernel.KindUnauthorized) {
+	row, err := s.takeEmailLink(ctx, c, CodeSignin, token, finish)
+	if row == nil && kernel.Is(err, kernel.KindUnauthorized) {
 		_, err = s.takeEmailLink(ctx, c, CodeInvite, token, finish)
 	}
 	return s.finishBrowser(c, g, err)

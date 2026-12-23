@@ -34,6 +34,7 @@ func emailLockFor(lockouts int) time.Duration {
 type codeCheck struct {
 	row    *EmailCode
 	right  bool
+	spent  bool // the proof committed, so later errors are not proof refusals
 	locked time.Time
 }
 
@@ -54,14 +55,14 @@ func (s *Signin) checkEmailCode(ctx context.Context, c Client, t codeTry, finish
 		return s.tryEmailCode(ctx, r, c, t)
 	})
 	switch {
+	case res.spent:
+		return res.row, err
 	case res.right && (kernel.Is(err, kernel.KindForbidden) || kernel.Is(err, kernel.KindNotFound)):
 		return nil, errWrongEmailCode(EmailCodeTries - res.row.Tries)
 	case kernel.Is(err, kernel.KindNotFound):
 		return nil, errEmailCodeEnded()
 	case err != nil:
 		return nil, err
-	case res.right:
-		return res.row, nil
 	case !res.locked.IsZero():
 		return nil, errEmailCodesLocked(res.locked.Sub(s.d.Clock.Now()), t.appKey != "")
 	}
@@ -95,7 +96,8 @@ func (s *Signin) tryEmailCode(ctx context.Context, r Repo, c Client, t codeTry) 
 		want = appBindingHash(t.appKey)
 	}
 	if !kernel.SecretEqual(row.BindingHash, want) {
-		return res, errEmailCodeEnded()
+		return res, kernel.Unauthorized("this code was asked for somewhere else").
+			WithFix("enter it where you asked for it, or ask for a new code")
 	}
 	if kernel.SecretEqual(row.CodeHash, emailCodeHash(t.attempt, purpose, t.code)) {
 		used, err := r.UseEmailCode(ctx, h, now)
@@ -147,7 +149,7 @@ func (s *Signin) takeEmailLink(ctx context.Context, c Client, purpose, token str
 		}
 		return codeCheck{row: row, right: true}, r.ClearEmailCodeFailures(ctx, row.Email, purpose)
 	})
-	if kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindForbidden) {
+	if !res.spent && (kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindForbidden)) {
 		return nil, kernel.Unauthorized("this link doesn't work here: it was already used, replaced by a newer email, expired, or asked for in another browser").
 			WithFix("open it in the browser where you asked, or type the code there")
 	}

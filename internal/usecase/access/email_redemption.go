@@ -40,7 +40,8 @@ func (s *Signin) redeemEmail(ctx context.Context, finish emailFinish, check func
 			break
 		}
 	}
-	if err != nil || !res.right || res.row.Account != "" || finish == nil {
+	res.spent = err == nil && res.right
+	if !res.spent || res.row.Account != "" || finish == nil {
 		return res, err
 	}
 	// Account creation owns its own transaction. Only the winner of the
