@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -63,6 +64,18 @@ func TestAskAndAnswerTakeLocksInTheSameOrder(t *testing.T) {
 	if err := <-answered; err != nil {
 		t.Fatalf("answer: %v", err)
 	}
+}
+
+// Removing a CLI and every change to what it asked the owner, each paused in
+// the middle of the other, both go through.
+func TestRemovalAndAsksTakeLocksInTheSameOrder(t *testing.T) {
+	url := os.Getenv("CADENZA_TEST_POSTGRES")
+	if url == "" {
+		t.Skip("CADENZA_TEST_POSTGRES not set")
+	}
+	reset(t, url)
+	s := openForTest(t, url)
+	storetest.LockOrder(t, s, func() { waitForLockWait(context.Background(), t, s) })
 }
 
 // waitForLockWait waits until a session of the test database waits for a

@@ -83,17 +83,28 @@ func (pl postPlan) onlyAsks() bool {
 	return questionPost(pl.post.Attachments, pl.question != nil && !pl.question.Review)
 }
 
+// postThread is the thread the post goes to, whether it is new, and whether
+// this session took it over from another.
+func (s *Service) postThread(ctx context.Context, r Repo, a Actor, pl postPlan) (t *Thread, created, adopted bool, err error) {
+	if pl.question != nil {
+		if err := holdAsker(ctx, r, a, pl.target.id == ""); err != nil {
+			return nil, false, false, err
+		}
+	}
+	t, created, err = s.resolveThread(ctx, r, a, pl.target)
+	if err != nil {
+		return nil, false, false, err
+	}
+	return t, created, !created && t.Adopt(a), nil
+}
+
 // postIn stores the post inside the transaction: its thread, the post, and
 // the question a template asks.
 func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl postPlan) (ShowOutput, error) {
 	now, post := pl.post.CreatedAt, pl.post
-	t, created, err := s.resolveThread(ctx, r, a, pl.target)
+	t, created, adopted, err := s.postThread(ctx, r, a, pl)
 	if err != nil {
 		return ShowOutput{}, err
-	}
-	adopted := false
-	if !created {
-		adopted = t.Adopt(a)
 	}
 	if post.Seq, err = t.AddPost(now); err != nil {
 		return ShowOutput{}, err

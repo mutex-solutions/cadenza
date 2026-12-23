@@ -35,8 +35,10 @@ Releases are built by GoReleaser when a version tag is pushed.
 - verifies the tag is on `main`, and that CI and the macOS and iOS run passed on that commit,
 - builds the web app and embeds it in the server,
 - builds `cadenza` for linux, darwin and windows and `cadenza-server` for linux and darwin, amd64 and arm64,
-  both with `-tags=nodynamic` (never load a system libwebp); combines the two darwin architectures of each program
-  into one universal (fat) binary, signs it with the Developer ID Application certificate and notarizes it with
+  both with `nodynamic` (never load a system libwebp). The server also uses `nopgxregisterdefaulttypes`:
+  the Postgres store registers only the parameter types it uses,
+- combines the two darwin architectures of each program into one universal (fat) binary,
+  signs it with the Developer ID Application certificate and notarizes it with
   Apple when the signing secrets are set,
 - publishes `cadenza_<os>_<arch>.tar.gz` / `cadenza_darwin_universal.tar.gz` (zip on Windows),
   `cadenza-server_<os>_<arch>.tar.gz` / `cadenza-server_darwin_universal.tar.gz`, `cadenza-compose.tar.gz` (the

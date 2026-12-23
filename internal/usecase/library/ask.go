@@ -150,7 +150,11 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 	if err != nil {
 		return AskOutput{}, err
 	}
-	t, created, err := s.resolveThread(ctx, r, a, askThread(in, threadID, g))
+	to := askThread(in, threadID, g)
+	if err := holdAsker(ctx, r, a, to.id == ""); err != nil {
+		return AskOutput{}, err
+	}
+	t, created, err := s.resolveThread(ctx, r, a, to)
 	if err != nil {
 		return AskOutput{}, err
 	}
@@ -382,6 +386,11 @@ func (s *Service) postDecision(ctx context.Context, r Repo, rec *recorder, a Act
 	}
 	pl := *decision
 	pl.target.id, pl.target.gate = threadID, g
+	// The question comes next in this transaction, and its machine is locked
+	// before the artifact.
+	if err := holdAsker(ctx, r, a, threadID == ""); err != nil {
+		return in, err
+	}
 	posted, err := s.postIn(ctx, r, rec, a, pl)
 	if err != nil {
 		return in, err

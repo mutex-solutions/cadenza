@@ -98,6 +98,12 @@ func bringBack(ctx context.Context, r Repo, rec *recorder, d *Removed, now time.
 		_, err := rec.add(ctx, ownerEvent(t.Owner, kind, t, ref, now))
 		return err
 	}
+	if t.MachineID != "" {
+		// RestoreThread locks the questions, which removing the machine closes.
+		if _, err := r.SubjectLive(ctx, t.Owner, permissiondomain.ScopeMachine, t.MachineID); err != nil {
+			return err
+		}
+	}
 	if err := restoreAccess(ctx, r, d, record); err != nil {
 		return err
 	}
