@@ -138,9 +138,6 @@ func restoreDraft(ctx context.Context, r Repo, d *Draft, record func(kind, ref s
 		return kernel.Conflict("this canvas has a draft, and you have %d drafts, the most Cadenza keeps", n).
 			WithFix("publish or discard a draft, then undo again")
 	}
-	if err := holdFiles(ctx, r, d.Owner, d.Files); err != nil {
-		return err
-	}
 	if err := r.CreateDraft(ctx, d); err != nil {
 		return err
 	}
