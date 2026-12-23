@@ -30,7 +30,8 @@ const (
 const (
 	pathUploads = "/api/v1/incoming/uploads"
 	pathCopies  = "/api/v1/incoming/copies"
-	// counterPath is the counter-notice form a taken-down page links to.
+	// counterPath is the counter-notice form every taken-down page names,
+	// also one that no longer links to it.
 	counterPath = "/report/counter?id=rp_"
 )
 
@@ -162,7 +163,7 @@ func (c *Client) Remove(ctx context.Context, conn sharing.Conn, id string) error
 // CheckLink reads a copy's link signed out. A proxy answers 404 too while the
 // server behind it is down, and 451 for its own reasons, so only Cadenza's
 // pages count: they carry X-Robots-Tag (publicpage), and a taken-down one
-// links to the counter-notice form.
+// names the counter-notice form.
 func (c *Client) CheckLink(ctx context.Context, link string) (sharing.LinkState, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

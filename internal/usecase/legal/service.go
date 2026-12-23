@@ -35,9 +35,9 @@ type Deps struct {
 // Service runs reports, takedowns and terms acceptance.
 type Service struct {
 	d Deps
-	// down maps each taken-down path to its report id. The server is the
-	// database's only writer, so the copy here stays current.
-	down atomic.Pointer[map[string]string]
+	// down holds what is down, by path. The server is the database's only
+	// writer, so the copy here stays current.
+	down atomic.Pointer[map[string]Takedown]
 }
 
 // NewService loads which content is down, so Disabled answers from memory.
@@ -96,6 +96,10 @@ func (s *Service) Counter(ctx context.Context, id string, in CounterInput) (Coun
 		return CounterOutput{}, err
 	}
 	s.d.Log.Warn("counter-notice received", "report", r.ID, "restore_after", r.Counter.RestoreAfter)
+	// The notice is stored: a failure here only leaves the page offering one.
+	if err := s.reload(context.WithoutCancel(ctx)); err != nil {
+		s.d.Log.Error("reloading what is taken down failed", "report", r.ID, "err", err)
+	}
 	if s.d.Notify != nil {
 		if err := s.d.Notify.CounterReceived(context.WithoutCancel(ctx), *r); err != nil {
 			s.d.Log.Error("emailing the reporter and the admins about a counter-notice failed", "report", r.ID, "err", err)
@@ -180,17 +184,17 @@ func (s *Service) Counts(ctx context.Context) (open, restoreDue int, err error) 
 
 // Disabled reports whether p, or a path it is under, was taken down, and by
 // which report.
-func (s *Service) Disabled(p string) (reportID string, down bool) {
+func (s *Service) Disabled(p string) (t Takedown, down bool) {
 	m := *s.down.Load()
 	if len(m) == 0 {
-		return "", false
+		return Takedown{}, false
 	}
 	for p = path.Clean("/" + p); p != "/"; p = path.Dir(p) {
-		if id, ok := m[p]; ok {
-			return id, true
+		if t, ok := m[p]; ok {
+			return t, true
 		}
 	}
-	return "", false
+	return Takedown{}, false
 }
 
 func (s *Service) get(ctx context.Context, id string) (*Report, error) {
@@ -205,13 +209,16 @@ func (s *Service) get(ctx context.Context, id string) (*Report, error) {
 }
 
 func (s *Service) reload(ctx context.Context) error {
-	byID, err := s.d.Store.DisablingReports(ctx)
+	downs, err := s.d.Store.DisablingReports(ctx)
 	if err != nil {
 		return err
 	}
-	byPath := make(map[string]string, len(byID))
-	for id, p := range byID {
-		byPath[p] = id
+	byPath := make(map[string]Takedown, len(downs))
+	for _, t := range downs {
+		// Of several reports about one path, one that can still be countered counts.
+		if old, ok := byPath[t.Path]; !ok || !old.TakesCounter() {
+			byPath[t.Path] = t
+		}
 	}
 	s.down.Store(&byPath)
 	return nil
