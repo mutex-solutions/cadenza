@@ -2020,7 +2020,7 @@ export const endpoints = {
   "person-block": { method: "POST", path: "/api/v1/people/{id}/block", auth: "owner" },
   /** Unblock a person. */
   "person-unblock": { method: "DELETE", path: "/api/v1/people/{id}/block", auth: "owner" },
-  /** Take back everything you sent this person. */
+  /** Take back everything you sent this person by handle. */
   "person-take-back": { method: "DELETE", path: "/api/v1/people/{id}/copies", auth: "owner" },
   /** Collect what an invite brought, after signing up from its link. */
   "invite-claim": { method: "POST", path: "/api/v1/invites/claim", auth: "owner" },

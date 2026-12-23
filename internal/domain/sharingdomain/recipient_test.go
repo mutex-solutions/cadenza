@@ -60,3 +60,22 @@ func TestRecipientAcceptAndUnhide(t *testing.T) {
 		t.Fatal("the first opening counts")
 	}
 }
+
+// The latest answer counts, a decline when two came at once. A request, a
+// block and a copy dropped on arrival are no answer.
+func TestLastDecision(t *testing.T) {
+	answered := func(state, prev string, at time.Time) Recipient {
+		return Recipient{State: state, Prev: prev, UpdatedAt: at}
+	}
+	later := now.Add(time.Minute)
+	none := []Recipient{answered(ShareRequest, "", now), answered(ShareBlocked, ShareRequest, now), answered(ShareDeclined, "", now)}
+	for want, rs := range map[string][]Recipient{
+		"":              none,
+		ShareAcceptOnce: append(none, answered(ShareDeclined, ShareRequest, now), answered(ShareAccepted, "", later)),
+		ShareDecline:    append(none, answered(ShareAccepted, ShareRequest, now), answered(ShareDeclined, ShareRequest, now)),
+	} {
+		if got := LastDecision(rs); got != want {
+			t.Errorf("%+v: %q, want %q", rs, got, want)
+		}
+	}
+}

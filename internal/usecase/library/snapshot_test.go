@@ -167,3 +167,14 @@ func TestSnapshotRefusesAStandaloneDecision(t *testing.T) {
 		t.Fatalf("decision snapshot: %v", err)
 	}
 }
+
+// A copy says what the artifact is, so a request to share a canvas is not
+// called a post.
+func TestSnapshotKeepsTheKind(t *testing.T) {
+	f := setup(t)
+	c := f.canvas(t, "Notes", "one")
+	snap, err := f.Library.Snapshot(ctx, f.owner, c.ArtifactID, 0)
+	if err != nil || snap.Kind != librarydomain.KindCanvas {
+		t.Fatalf("canvas snapshot %+v %v", snap, err)
+	}
+}

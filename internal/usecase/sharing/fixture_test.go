@@ -2,6 +2,7 @@ package sharing_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -68,6 +69,16 @@ func (f *fixture) shared(t *testing.T, who kernel.OwnerID) []sharing.SharedItem 
 	return out.Items
 }
 
+// sharedFor sends who another of Ana's artifacts by handle and returns its
+// id in their list.
+func (f *fixture) sharedFor(t *testing.T, who kernel.OwnerID) string {
+	t.Helper()
+	p, err := f.Store.Sharing().GetProfile(ctx, who)
+	must(t, err)
+	f.sendOf(t, f.publish(t, ""), "@"+p.Handle)
+	return f.shared(t, who)[0].ID
+}
+
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -80,4 +91,13 @@ func wantKind(t *testing.T, err error, k kernel.Kind, what string) {
 	if !kernel.Is(err, k) {
 		t.Fatalf("%s: %v, want %s", what, err, k)
 	}
+}
+
+// kernelFix is the fix text of an error.
+func kernelFix(err error) string {
+	var e *kernel.Error
+	if errors.As(err, &e) {
+		return e.Fix
+	}
+	return ""
 }

@@ -156,6 +156,27 @@ button.set-cell {
 .set-link.bad {
   color: var(--bad);
 }
+.set-copies {
+  padding: 0 0.875rem;
+}
+.set-copies ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.set-copies .set-cell {
+  padding-inline: 0.125rem 0;
+}
+.set-copies summary::before {
+  content: "▸" / "";
+  width: 1.25rem;
+}
+.set-copies[open] summary::before {
+  content: "▾" / "";
+}
+.set-copies a {
+  overflow-wrap: anywhere;
+}
 .set-note,
 .set-hint,
 .set-never {

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -231,5 +232,40 @@ func TestOpenedTemplatePicturesStayInUse(t *testing.T) {
 	}
 	if _, ok := mai.Blobs.Get(after.SHA256); !ok {
 		t.Fatal("the opened artifact's picture was deleted as unused")
+	}
+}
+
+// An artifact made with the sender's own template can be shared by whoever
+// opened it, pictures included: its view came with the file.
+func TestOpenedCustomTemplateCanBeShared(t *testing.T) {
+	alex, mai := newSide(t, 1), newSide(t, 2)
+	a := alex.agent(t)
+	def := json.RawMessage(`{"name":"weekly-card","use_for":"r","guide":"g","slots":[{"name":"body","block":"text","required":true},` +
+		`{"name":"shot","block":"image"}],"example":{"body":"Hello"}}`)
+	if _, err := alex.Catalog.Make(ctx, alex.owner, catalogdomain.SourceAgent, def); err != nil {
+		t.Fatal(err)
+	}
+	shot := alex.UploadAs(t, a, "shot.webp", media.TypeWebP, []byte("shot-bytes"))
+	data, _ := json.Marshal(map[string]any{"body": "Hello", "shot": map[string]any{"file": shot}})
+	show, err := alex.Library.Show(ctx, a, library.ShowInput{Title: "Weekly", RetryID: "r1",
+		Attachments: []library.AttachmentInput{{Template: "weekly-card", Data: data}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex, err := alex.share.Export(ctx, alex.owner, show.ThreadID, fileshare.ExportFileInput{SenderName: "Alex Le"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, _ := alex.Blobs.Get(ex.File.SHA256)
+	out, err := mai.open(t, file, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := mai.Library.Snapshot(ctx, mai.owner, out.ArtifactID, 0)
+	if err != nil {
+		t.Fatalf("sharing it: %v", err)
+	}
+	if len(snap.Files) != 1 || snap.Files[0].SHA256 != shot.SHA256 {
+		t.Fatalf("files to copy along: %+v", snap.Files)
 	}
 }

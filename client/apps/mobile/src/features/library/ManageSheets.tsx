@@ -76,7 +76,7 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
       <ConfirmSheet
         visible={t?.action === "delete"}
         title={`Delete “${t?.item.title || "Untitled"}”?`}
-        message="It's gone everywhere at once: agents can't read it, and its content and files are removed for good after 7 days. Public copies stay until you remove them in Share."
+        message="It's gone everywhere at once: agents can't read it, and its content and files are removed for good after 7 days. Public copies stay until you remove them, in Share now or in Settings → Sharing later."
         confirmLabel="Delete"
         cancelLabel="Keep it"
         danger

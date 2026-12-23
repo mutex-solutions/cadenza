@@ -8,6 +8,7 @@ import {
   personLabel,
   publishAnswerLine,
   publishRequestLine,
+  removeCopyAsk,
   removeHostAsk,
   sharedLine,
 } from "./wording.ts";
@@ -100,5 +101,21 @@ describe("removeHostAsk", () => {
     expect(removeHostAsk("Acme", 3, "Home").message).toBe(
       "Home stops publishing there. The 3 copies already on Acme stay until you remove them there.",
     );
+  });
+});
+
+describe("removing one copy", () => {
+  it("says what happens to a public link and to a copy sent to a person", () => {
+    expect(removeCopyAsk(sent({ audience: "public" }), "Mutex")).toMatch(
+      /^Remove the copy of “Plan” from Mutex\? The link stops working\./,
+    );
+    expect(removeCopyAsk(sent({ to: "@bao" }), "Mutex")).toBe("Take “Plan” back from @bao? They may have seen it.");
+  });
+});
+
+describe("a share request", () => {
+  it("names the kind of thing with the right article", () => {
+    expect(sharedLine(item({ kind: "canvas" }))).toBe("Mai wants to share a canvas");
+    expect(sharedLine(item({ kind: "upload" }))).toBe("Mai wants to share an upload");
   });
 });

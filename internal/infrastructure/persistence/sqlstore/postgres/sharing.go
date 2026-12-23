@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -175,6 +176,11 @@ func (r *repo) ListSent(ctx context.Context, owner kernel.OwnerID, artifactID st
 	return toSents(rows), wrap(err, "list sent copies")
 }
 
+func (r *repo) ListActiveSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error) {
+	rows, err := r.q.ListActiveSent(ctx, db.ListActiveSentParams{OwnerID: string(owner), ArtifactID: artifactID})
+	return toSents(rows), wrap(err, "list active sent copies")
+}
+
 func (r *repo) ListSentTo(ctx context.Context, owner, recipient kernel.OwnerID) ([]sharingdomain.Sent, error) {
 	rows, err := r.q.ListSentTo(ctx, db.ListSentToParams{OwnerID: string(owner), RecipientID: string(recipient)})
 	return toSents(rows), wrap(err, "list copies sent to a person")
@@ -256,8 +262,25 @@ func (r *repo) GetRecipient(ctx context.Context, copyID string, person kernel.Ow
 	if err := notFound(err, "recipient"); err != nil {
 		return nil, err
 	}
-	return &sharingdomain.Recipient{CopyID: rc.CopyID, Person: kernel.OwnerID(rc.PersonID), State: rc.State, Prev: rc.PrevState,
-		OpenedAt: openedAt(rc.OpenedAt), CreatedAt: tm(rc.CreatedAt), UpdatedAt: tm(rc.UpdatedAt)}, nil
+	out := fromRecipient(rc)
+	return &out, nil
+}
+
+func fromRecipient(rc db.CopyRecipient) sharingdomain.Recipient {
+	return sharingdomain.Recipient{CopyID: rc.CopyID, Person: kernel.OwnerID(rc.PersonID), State: rc.State, Prev: rc.PrevState,
+		OpenedAt: openedAt(rc.OpenedAt), CreatedAt: tm(rc.CreatedAt), UpdatedAt: tm(rc.UpdatedAt)}
+}
+
+func (r *repo) ListRecipients(ctx context.Context, copyID string) ([]sharingdomain.Recipient, error) {
+	rows, err := r.q.ListRecipients(ctx, copyID)
+	if err != nil {
+		return nil, wrap(err, "list recipients")
+	}
+	out := make([]sharingdomain.Recipient, 0, len(rows))
+	for _, rc := range rows {
+		out = append(out, fromRecipient(rc))
+	}
+	return out, nil
 }
 
 func (r *repo) UpdateRecipient(ctx context.Context, rc *sharingdomain.Recipient) error {
@@ -265,20 +288,45 @@ func (r *repo) UpdateRecipient(ctx context.Context, rc *sharingdomain.Recipient)
 		UpdatedAt: ms(rc.UpdatedAt), CopyID: rc.CopyID, PersonID: string(rc.Person)}), "update recipient")
 }
 
-func (r *repo) ListShared(ctx context.Context, person, from kernel.OwnerID) ([]sharing.Shared, error) {
-	rows, err := r.q.ListShared(ctx, db.ListSharedParams{PersonID: string(person), FromID: string(from)})
+func (r *repo) ListReceived(ctx context.Context, person, sender kernel.OwnerID) ([]sharing.Received, error) {
+	rows, err := r.q.ListReceived(ctx, db.ListReceivedParams{PersonID: string(person), OwnerID: string(sender)})
+	if err != nil {
+		return nil, wrap(err, "list copies received from a person")
+	}
+	out := make([]sharing.Received, 0, len(rows))
+	for _, x := range rows {
+		o, err := fromJSON[sharing.CopyOrigin](x.Origin)
+		if err != nil {
+			return nil, kernel.Internal(err, "read copy %s", x.CopyID)
+		}
+		out = append(out, sharing.Received{KeyID: x.KeyID, Origin: o, Recipient: fromRecipient(db.CopyRecipient{CopyID: x.CopyID, PersonID: x.PersonID,
+			State: x.State, PrevState: x.PrevState, OpenedAt: x.OpenedAt, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt})})
+	}
+	return out, nil
+}
+
+// ListShared reads on the read pool, outside any transaction.
+func (a sharingStore) ListShared(ctx context.Context, person, from kernel.OwnerID, after *sharing.SharedCursor, limit int) ([]sharing.Shared, error) {
+	query, args := sqlstore.SharedInboxSQL(dialect, string(person), string(from), after, limit)
+	rows, err := a.s.p.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, wrap(err, "list shared with you")
 	}
-	out := make([]sharing.Shared, 0, len(rows))
-	for _, x := range rows {
-		c, err := fromCopy(db.Copy{ID: x.ID, OwnerID: x.OwnerID, Slug: x.Slug, Audience: x.Audience, Content: x.Content, Origin: x.Origin,
-			SentBy: x.SentBy, KeyID: x.KeyID, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, RemovedAt: x.RemovedAt})
+	defer rows.Close()
+	var out []sharing.Shared
+	for rows.Next() {
+		var c db.Copy
+		rc := db.CopyRecipient{PersonID: string(person)}
+		if err := rows.Scan(&c.ID, &c.OwnerID, &c.Slug, &c.Audience, &c.Content, &c.Origin, &c.SentBy, &c.KeyID, &c.CreatedAt, &c.UpdatedAt,
+			&rc.State, &rc.PrevState, &rc.OpenedAt, &rc.CreatedAt, &rc.UpdatedAt); err != nil {
+			return nil, wrap(err, "read shared with you")
+		}
+		rc.CopyID = c.ID
+		held, err := fromCopy(c)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, sharing.Shared{Copy: c, Recipient: sharingdomain.Recipient{CopyID: x.ID, Person: person, State: x.State, Prev: x.PrevState,
-			OpenedAt: openedAt(x.OpenedAt), CreatedAt: tm(x.ReceivedAt), UpdatedAt: tm(x.AnsweredAt)}})
+		out = append(out, sharing.Shared{Copy: held, Recipient: fromRecipient(rc)})
 	}
-	return out, nil
+	return out, wrap(rows.Err(), "list shared with you")
 }

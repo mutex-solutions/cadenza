@@ -176,6 +176,7 @@ export {
   personLabel,
   publishAnswerLine,
   publishRequestLine,
+  removeCopyAsk,
   removeHostAsk,
   sharedLine,
 } from "./sharing/wording.ts";

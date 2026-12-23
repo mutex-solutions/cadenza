@@ -77,12 +77,14 @@ func testCopies(t *testing.T, s Store) {
 	}
 	must(t, st.CreateCopy(ctx, c))
 	must(t, st.CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, "bao", sharingdomain.AsRequest, false, at)))
+	checkRecipients(t, st, c.ID)
 	sent := createDueSent(t, s, c)
-	rows, err := st.ListShared(ctx, "bao", "")
+	checkSent(t, st, sent, 1)
+	rows, err := st.ListShared(ctx, "bao", "", nil, 10)
 	if err != nil || len(rows) != 1 || rows[0].Copy.Content.Title != "Checkout" || rows[0].Recipient.State != sharingdomain.ShareRequest {
 		t.Fatalf("shared: %+v %v", rows, err)
 	}
-	if rows, _ := st.ListShared(ctx, "bao", "someone-else"); len(rows) != 0 {
+	if rows, _ := st.ListShared(ctx, "bao", "someone-else", nil, 10); len(rows) != 0 {
 		t.Fatalf("filtered by another sender: %+v", rows)
 	}
 	checkDueCursor(t, st, sent)
@@ -93,6 +95,33 @@ func testCopies(t *testing.T, s Store) {
 		t.Fatalf("sent to: %+v %v", to, err)
 	}
 	removeCopy(t, st, c, sent)
+}
+
+// checkSent checks the copies owner sent: the history of the artifact, which
+// keeps removed ones, and those still out there.
+func checkSent(t *testing.T, st sharing.Store, sent *sharingdomain.Sent, active int) {
+	t.Helper()
+	ctx := context.Background()
+	if all, err := st.ListSent(ctx, owner, sent.ArtifactID); err != nil || len(all) != 1 {
+		t.Fatalf("history: %+v %v", all, err)
+	}
+	for artifact, want := range map[string]int{"": active, sent.ArtifactID: active, "t_other": 0} {
+		if got, err := st.ListActiveSent(ctx, owner, artifact); err != nil || len(got) != want {
+			t.Fatalf("active copies of %q: %+v %v, want %d", artifact, got, err, want)
+		}
+	}
+}
+
+// checkRecipients checks a copy that reached only Bao, as a request.
+func checkRecipients(t *testing.T, st sharing.Store, copyID string) {
+	t.Helper()
+	ctx := context.Background()
+	if to, err := st.ListRecipients(ctx, copyID); err != nil || len(to) != 1 || to[0].Person != "bao" || to[0].State != sharingdomain.ShareRequest {
+		t.Fatalf("recipients: %+v %v", to, err)
+	}
+	if to, err := st.ListRecipients(ctx, "c_missing"); err != nil || len(to) != 0 {
+		t.Fatalf("recipients of a missing copy: %+v %v", to, err)
+	}
 }
 
 // createDueSent stores a sent copy whose original is two posts ahead of it.
@@ -129,11 +158,12 @@ func removeCopy(t *testing.T, st sharing.Store, c *sharing.Copy, sent *sharingdo
 	ctx := context.Background()
 	c.Remove(at)
 	must(t, st.UpdateCopy(ctx, c))
-	if rows, _ := st.ListShared(ctx, "bao", ""); len(rows) != 0 {
+	if rows, _ := st.ListShared(ctx, "bao", "", nil, 10); len(rows) != 0 {
 		t.Fatalf("a removed copy is still shared: %+v", rows)
 	}
 	sent.Remove(at)
 	must(t, st.UpdateSent(ctx, sent))
+	checkSent(t, st, sent, 0)
 	if auto, _ := st.ListAutoSync(ctx, time.Time{}, "", 10); len(auto) != 0 {
 		t.Fatalf("a removed copy still syncs: %+v", auto)
 	}

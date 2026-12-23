@@ -58,10 +58,18 @@ UPDATE sent_copies SET sync = sqlc.arg(sync), updated_at = sqlc.arg(updated_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: ListSent :many
-SELECT * FROM sent_copies
-WHERE owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR artifact_id = sqlc.arg(artifact_id))
+-- One artifact's history: copies that were removed too.
+SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id)
 ORDER BY created_at DESC, id DESC
 LIMIT 1000;
+
+-- name: ListActiveSent :many
+-- The copies still out there, of one artifact or of all: no limit, so none
+-- that can still be removed is left out.
+SELECT * FROM sent_copies
+WHERE owner_id = sqlc.arg(owner_id) AND removed_at IS NULL
+  AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR artifact_id = sqlc.arg(artifact_id))
+ORDER BY created_at DESC, id DESC;
 
 -- name: ListSentTo :many
 SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND recipient_id = sqlc.arg(recipient_id)
@@ -107,24 +115,21 @@ VALUES (sqlc.arg(copy_id), sqlc.arg(person_id), sqlc.arg(state), sqlc.arg(prev_s
 -- name: GetRecipient :one
 SELECT * FROM copy_recipients WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
 
+-- name: ListRecipients :many
+SELECT * FROM copy_recipients WHERE copy_id = sqlc.arg(copy_id) ORDER BY person_id;
+
 -- name: UpdateRecipient :exec
 UPDATE copy_recipients SET state = sqlc.arg(state), prev_state = sqlc.arg(prev_state), opened_at = sqlc.arg(opened_at),
   updated_at = sqlc.arg(updated_at)
 WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
 
--- name: ListShared :many
-SELECT c.id, c.owner_id, c.slug, c.audience, c.content, c.origin, c.sent_by, c.key_id, c.created_at, c.updated_at, c.removed_at,
-  r.state, r.prev_state, r.opened_at, r.created_at AS received_at, r.updated_at AS answered_at
+-- name: ListReceived :many
+-- Every copy a sender sent person that is not removed, whatever the answer,
+-- without its content.
+SELECT c.key_id, c.origin, r.copy_id, r.person_id, r.state, r.prev_state, r.opened_at, r.created_at, r.updated_at
 FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
-WHERE r.person_id = sqlc.arg(person_id) AND c.removed_at IS NULL
-  AND (CAST(sqlc.arg(from_id) AS TEXT) = '' OR c.owner_id = sqlc.arg(from_id))
-ORDER BY r.created_at DESC, c.id DESC
-LIMIT 1000;
-
--- name: CountAcceptedShares :one
--- Copies accepted by person, for the library's Shared with you counts.
-SELECT CAST(COUNT(*) AS BIGINT) FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
-WHERE r.person_id = sqlc.arg(person_id) AND r.state = 'accepted' AND c.removed_at IS NULL;
+WHERE r.person_id = sqlc.arg(person_id) AND c.owner_id = sqlc.arg(owner_id) AND c.removed_at IS NULL
+ORDER BY r.created_at, c.id;
 
 -- name: GetProfile :one
 SELECT * FROM share_profiles WHERE owner_id = sqlc.arg(owner_id);

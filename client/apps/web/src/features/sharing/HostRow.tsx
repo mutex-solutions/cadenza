@@ -1,9 +1,10 @@
-/** One place this source publishes copies to, in Settings → Sharing: rename it, its two switches, and Remove. This source itself is named, not renamed or removed. */
+/** One place this source publishes copies to, in Settings → Sharing: rename it, its two switches, the copies on it, and Remove. This source itself is named, not renamed or removed. */
 import { useState } from "react";
 import { removeHostAsk } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { Confirm, ErrorText, SwitchRow, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { HostCopies } from "./HostCopies.tsx";
 import { NameField } from "./NameField.tsx";
 
 export function HostRow({
@@ -71,6 +72,7 @@ export function HostRow({
         disabled={set.busy}
         onToggle={() => void set.run({ agents_may_publish: !host.agents_may_publish })}
       />
+      <HostCopies copies={host.copies} name={name} onChanged={onChanged} />
       <ErrorText error={set.error} />
       {asking && (
         <Confirm
