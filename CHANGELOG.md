@@ -17,6 +17,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Ask for changes on a part.** Pick the block or file that should change: it gets a numbered pin in the document,
   and the agent is told which part you mean.
 - The canvas editor says how many agent sessions can read what you publish.
+- **Undo after Delete**, on the web and the phone. The artifact comes back with its versions, answers, star and draft.
+  Agents get back only the access that still holds: not a revoked session's, not a removed CLI's.
+- Delete can also remove the copies you published or sent ("Also remove the copies", off by default). Undo doesn't
+  bring removed copies back.
 
 ### Fixed
 

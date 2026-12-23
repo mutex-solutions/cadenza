@@ -47,9 +47,7 @@ export function missing(needs: readonly Screen[]): Screen[] {
  * test guide: fixme with the reason, until the gap is fixed.
  */
 export const knownGaps: Record<string, string> = {
-  "own-manage": "Delete is immediate on the server, so its message has no Undo yet (#92)",
   "sh-copy": "Remove link is immediate on the host, so it has no Undo yet (#92)",
-  "v6-delete-copies": "Delete is immediate on the server, so its message has no Undo yet (#92)",
   "ask-pub": "An agent's publish request shows only on the Shared page: no card on the artifact, and no reason from the agent (#93)",
   "pl-shared": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
   "pl-notify": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
