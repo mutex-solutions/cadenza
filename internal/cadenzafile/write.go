@@ -39,7 +39,10 @@ func Write(ctx context.Context, w io.Writer, m Manifest, c Content, key ed25519.
 		return fmt.Errorf("cadenzafile: encode manifest: %w", err)
 	}
 	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(key, manifest))
-	page := Page(m, c)
+	page, err := Page(m, c)
+	if err != nil {
+		return err
+	}
 	files := hashes(m.Artifact.packed())
 	if n := len(files) + 4; n > DefaultLimits.MaxEntries {
 		return kernel.Invalid("the file would hold %d files; the limit is %d", len(files), DefaultLimits.MaxEntries-4).

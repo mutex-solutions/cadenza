@@ -1,6 +1,7 @@
 package publicpage
 
 import (
+	"html/template"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -18,7 +19,8 @@ type GetApp struct {
 // Cadenza hands the page to the app, which a link from a server other than
 // the app's own can't do by itself.
 type appBar struct {
-	Open, Get string
+	Open template.URL
+	Get  string
 }
 
 var (
@@ -42,7 +44,8 @@ func (p *Pages) appBar(r *http.Request) *appBar {
 		get = ""
 	}
 	page := p.pageURL(r)
-	return &appBar{Open: "cadenza://open?url=" + url.QueryEscape(page), Get: get}
+	//nolint:gosec // a fixed scheme with the page's own address escaped into its query
+	return &appBar{Open: template.URL("cadenza://open?url=" + url.QueryEscape(page)), Get: get}
 }
 
 // pageURL is the page's full address: on this server's public address when

@@ -3,8 +3,10 @@ package publicpage
 import (
 	"context"
 	"crypto/sha256"
+	_ "embed" // the page template
 	"encoding/base64"
 	"fmt"
+	"html/template"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -17,6 +19,11 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
+
+//go:embed page.html
+var pageHTML string
+
+var page = template.Must(template.New("page").Parse(pageHTML))
 
 // style is the pages' only CSS, allowed by its hash. Its colours are the
 // app's default scheme (Cadenza, light and dark), set as the --cz-*
@@ -56,7 +63,7 @@ const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c
 	`border:1px solid var(--line);border-radius:.6rem;background:var(--sheet);font-size:.9375rem}` +
 	`.app .open{font-weight:600}.app .get{color:var(--muted);font-size:.875rem}`
 
-// referrerPolicy is the pages' header and meta tag.
+// referrerPolicy must match page.html's meta tag.
 const referrerPolicy = "same-origin"
 
 // Deps are what the pages need.

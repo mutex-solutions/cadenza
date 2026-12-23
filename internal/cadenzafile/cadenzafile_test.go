@@ -238,7 +238,7 @@ func TestBlocksRoundTrip(t *testing.T) {
 	if err != nil || !bytes.Equal(got, view) {
 		t.Fatalf("view: %q %v", got, err)
 	}
-	page := Page(f.Manifest, Content{Text: "Summary\nIt <b>works</b>."})
+	page, _ := Page(f.Manifest, Content{Text: "Summary\nIt <b>works</b>."})
 	if !strings.Contains(string(page), "It &lt;b&gt;works&lt;/b&gt;.") || !strings.Contains(string(page), `href="files/`+s.SHA256+`"`) {
 		t.Fatalf("page: %s", page)
 	}
