@@ -531,12 +531,12 @@
 .cz-ed-title:focus {
   outline: none;
 }
-.cz-toolbar {
+.cz-ed-tools {
   display: flex;
   gap: 0.25rem;
   margin-bottom: 0.5rem;
 }
-.cz-toolbar button {
+.cz-ed-tools button {
   padding: 0.25rem 0.625rem;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
@@ -545,6 +545,16 @@
   font: inherit;
   font-size: 0.8125rem;
   cursor: pointer;
+}
+/* The draft was changed in two places: said in full ink, with the ways out under it. */
+.cz-ed-conflict {
+  color: var(--ink);
+}
+.cz-ed-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0.75rem;
 }
 .cz-ed-body {
   box-sizing: border-box;

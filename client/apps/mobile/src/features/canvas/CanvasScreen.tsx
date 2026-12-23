@@ -5,10 +5,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   attachFiles,
   canvasReaders,
+  DraftConflict,
+  draftConflictWords,
   markdownBlocks,
   prefixLine,
   uploadProblem,
   wrapSelection,
+  type DraftChoice,
   type Edit,
   type MdBlock,
   type Span,
@@ -31,6 +34,8 @@ const MODES = [
   { value: "write", label: "Write" },
   { value: "preview", label: "Preview" },
 ] as const;
+
+const CHOICES: DraftChoice[] = ["both", "mine", "theirs"];
 
 /** The toolbar's Markdown buttons: what each puts around the selection or at the line's start. */
 const TOOLS: { label: string; mark: string; edit: (e: Edit) => Edit }[] = [
@@ -55,6 +60,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const [busy, setBusy] = useState(false);
   const [attaching, setAttaching] = useState(0);
   const [readers, setReaders] = useState<number>();
+  const warned = useRef(false);
   const body = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
@@ -99,19 +105,41 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
       toast(editing ? "Published a new version" : "Published. Only you can see it until you allow an agent");
       nav({ type: "open", source: sourceId, id });
     } catch (e) {
-      d.setError(errorText(e));
+      if (!(e instanceof DraftConflict)) d.setError(errorText(e));
     } finally {
       setBusy(false);
     }
   }
 
+  // Text that can't be saved is lost on leaving, so the first Cancel says so and stays.
   async function cancel() {
-    await d.flush().catch(() => undefined);
-    if (!d.empty) toast("Draft saved");
+    try {
+      await d.flush();
+      if (!d.empty) toast("Draft saved");
+    } catch {
+      if (!warned.current) {
+        warned.current = true;
+        d.setError("Your last changes are not saved. Press Cancel again to leave without them.");
+        return;
+      }
+    }
     nav({ type: "pop" });
   }
 
-  const disabled = d.empty || busy || attaching > 0;
+  async function choose(choice: DraftChoice) {
+    setBusy(true);
+    warned.current = false;
+    try {
+      await d.choose(choice);
+      if (choice === "both") toast(draftConflictWords.kept);
+    } catch {
+      // The save's error is on the screen already.
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const disabled = d.empty || busy || d.conflict || attaching > 0;
   return (
     <KeyboardAvoidingView style={[styles.fill, { backgroundColor: colors.bg }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={[styles.nav, { borderBottomColor: colors.line }]}>
@@ -185,6 +213,16 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             {attaching ? <Text style={[styles.draft, { color: colors.muted }]}>Uploading {attaching}…</Text> : null}
           </View>
         ) : null}
+        {d.conflict ? (
+          <View testID="canvas-conflict">
+            <Note tone="strong">{draftConflictWords.what}</Note>
+            <View style={styles.choices}>
+              {CHOICES.map((c) => (
+                <LinkButton key={c} label={draftConflictWords[c]} disabled={busy} onPress={() => void choose(c)} />
+              ))}
+            </View>
+          </View>
+        ) : null}
         {d.error ? (
           <Note tone="error" testID="canvas-error">
             {d.error}
@@ -197,9 +235,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
               ? `Published version ${d.published}. Changes are a private draft until you publish.`
               : "Private draft. Agents see it only after you publish."}
           </Text>
-          {d.saved ? (
-            <LinkButton label="Discard draft" danger onPress={() => void d.discard().catch((e: unknown) => d.setError(errorText(e)))} />
-          ) : null}
+          {d.saved && !d.conflict ? <LinkButton label="Discard draft" danger onPress={() => void d.discard()} /> : null}
         </View>
       </ScrollView>
       <View style={[styles.edbar, { backgroundColor: colors.sheet, borderTopColor: colors.line, paddingBottom: 8 + insets.bottom }]}>
@@ -374,6 +410,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   fileName: { flex: 1, fontFamily: MONO, fontSize: 14, fontWeight: "600" },
+  choices: { flexDirection: "row", flexWrap: "wrap", columnGap: 20, paddingHorizontal: 2 },
   draftRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   draft: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   edbar: {

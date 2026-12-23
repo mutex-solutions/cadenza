@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { prefixLine, wrapSelection, type Edit, readersLine } from "@cadenza/app-state";
-import { ErrorText, useAction } from "@cadenza/ui-web";
-import { navigate, PathBase } from "../../../app/router.tsx";
+import { DraftConflict, draftConflictWords, prefixLine, wrapSelection, type DraftChoice, type Edit, readersLine } from "@cadenza/app-state";
+import { Button, ErrorText, useAction } from "@cadenza/ui-web";
+import { draftPath, navigate, PathBase } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
 import "../artifact.css";
@@ -9,6 +9,8 @@ import { AttachedFiles } from "./AttachedFiles.tsx";
 import { MarkdownPreview } from "./MarkdownPreview.tsx";
 import { useReaders } from "./useReaders.ts";
 import { useDraft, type DraftStatus } from "./useDraft.ts";
+
+const CHOICES: DraftChoice[] = ["both", "mine", "theirs"];
 
 const STATUS: Record<DraftStatus, string> = {
   loading: "Loading…",
@@ -18,6 +20,7 @@ const STATUS: Record<DraftStatus, string> = {
   saving: "Saving…",
   saved: "Draft saved. Agents see it only after you publish.",
   error: "Not saved —",
+  conflict: draftConflictWords.what,
 };
 
 /** The canvas editor: an autosaved private draft, and Publish, which makes the next version agents can read. */
@@ -31,6 +34,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   const { title, body } = draft.content;
   const ready = draft.status !== "loading" && draft.status !== "load-error";
   const locked = !ready || draft.publishing;
+  const conflict = draft.status === "conflict";
 
   useLayoutEffect(() => {
     if (!id && ready) titleBox.current?.focus();
@@ -63,10 +67,18 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     try {
       await draft.discard();
       toaster.show("Draft discarded");
-    } catch {
+    } catch (e) {
+      // Changed elsewhere: the editor stays open to choose.
+      if (e instanceof DraftConflict) return;
       toaster.show("Draft not discarded — open the editor to retry.");
     }
     leave();
+  });
+  const choose = useAction(async (choice: DraftChoice) => {
+    const kept = await draft.choose(choice);
+    if (!kept) return;
+    toaster.show(draftConflictWords.kept);
+    navigate(base + draftPath(kept));
   });
   const empty = !title.trim() && !body.trim() && draft.content.files.length === 0;
 
@@ -77,7 +89,12 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
           Cancel
         </button>
         <span className="cz-mid">{id ? "Edit canvas" : "New canvas"}</span>
-        <button type="button" className="cz-btn primary" disabled={empty || publish.busy || locked} onClick={() => void publish.run()}>
+        <button
+          type="button"
+          className="cz-btn primary"
+          disabled={empty || publish.busy || locked || conflict}
+          onClick={() => void publish.run()}
+        >
           Publish
         </button>
       </header>
@@ -101,7 +118,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
         </div>
         {mode === "write" ? (
           <>
-            <div className="cz-toolbar" role="toolbar" aria-label="Formatting">
+            <div className="cz-ed-tools" role="toolbar" aria-label="Formatting">
               <button type="button" disabled={locked} onClick={() => apply((e) => prefixLine(e, "## "))}>
                 Heading
               </button>
@@ -126,7 +143,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
           <MarkdownPreview body={body} files={draft.content.files} resolveFile={resolveFile} />
         )}
         <AttachedFiles files={draft.content.files} onChange={(files) => draft.change({ files })} disabled={locked} />
-        <p className="cz-hint" role="status">
+        <p className={conflict ? "cz-hint cz-ed-conflict" : "cz-hint"} role="status">
           {STATUS[draft.status]}
           {draft.status === "error" && (
             <>
@@ -144,14 +161,23 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
               </button>
             </>
           )}{" "}
-          {ready && draft.hasDraft() && (
+          {ready && !conflict && draft.hasDraft() && (
             <button type="button" className="cz-link" disabled={draft.publishing} onClick={() => void discard.run()}>
               Discard draft
             </button>
           )}
         </p>
+        {conflict && (
+          <div className="cz-ed-choices" role="group" aria-label={draftConflictWords.what}>
+            {CHOICES.map((c) => (
+              <Button key={c} disabled={choose.busy} onClick={() => void choose.run(c)}>
+                {draftConflictWords[c]}
+              </Button>
+            ))}
+          </div>
+        )}
         {readers !== undefined && <p className="cz-hint">{readersLine(readers)}</p>}
-        <ErrorText error={publish.error ?? draft.error} />
+        <ErrorText error={publish.error instanceof DraftConflict ? null : (publish.error ?? draft.error)} />
       </div>
     </div>
   );
