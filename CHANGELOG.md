@@ -20,6 +20,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Agents say why they want to publish or send.** `cadenza share --reason "…"` (and `reason` on the MCP tool) shows
   on the request, on the web and the phone, marked as the agent's own words and not checked. It is never in a
   notification.
+- Phone: the privacy policy opens from the welcome screen and from Settings → About. The policy now covers app
+  updates, videos and files, sound in videos, email addresses and a private contact.
 - Don't allow on a publish or send request has Undo. Allow has none, since the copy is out; Share removes it.
 
 ### Fixed

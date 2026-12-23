@@ -1,5 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Linking } from "react-native";
+import { PRIVACY_URL } from "../../lib/privacy";
 import { WelcomeScreen } from "./WelcomeScreen";
 import { screenReaderProblems } from "../../test/a11y";
 
@@ -16,6 +18,14 @@ describe("WelcomeScreen", () => {
     expect(on.onHosted).toHaveBeenCalledTimes(1);
     expect(on.onLater).toHaveBeenCalledTimes(1);
     expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it("opens the privacy policy before anyone signs in", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await render(<WelcomeScreen onConnect={() => undefined} onHosted={() => undefined} onLater={() => undefined} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Privacy policy" }));
+    expect(open).toHaveBeenCalledWith(PRIVACY_URL);
+    open.mockRestore();
   });
 
   it("shows the hosted option busy and an error under the cards", async () => {

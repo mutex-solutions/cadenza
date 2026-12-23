@@ -1,5 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Linking } from "react-native";
+import { PRIVACY_URL } from "../../lib/privacy";
 import { aSource, shellOf } from "../../test/shellSources";
 import { SettingsScreen } from "./SettingsScreen";
 import { SourceSettingsScreen } from "./SourceSettingsScreen";
@@ -43,6 +45,15 @@ const HOME = aSource("http://cz.local", "Home");
 const WORK = aSource("https://cadenza.work.example", "Work");
 
 describe("SettingsScreen", () => {
+  it("opens the privacy policy from About", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const { Wrapper } = shellOf([HOME]);
+    await render(<SettingsScreen />, { wrapper: Wrapper });
+    await fireEvent.press(screen.getByTestId("privacy-policy"));
+    expect(open).toHaveBeenCalledWith(PRIVACY_URL);
+    open.mockRestore();
+  });
+
   it("picks a Style, and shows Colours only under Terminal", async () => {
     const { shell, Wrapper } = shellOf([HOME]);
     const { rerender } = await render(<SettingsScreen />, { wrapper: Wrapper });
