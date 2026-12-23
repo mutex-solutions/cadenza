@@ -76,6 +76,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"Catalog":                testCatalog,
 		"Notify":                 testNotify,
 		"Settings":               testSettings,
+		"AccountSettings":        testAccountSettings,
 		"ArtifactFiles":          testArtifactFiles,
 		"RevokedSessions":        testRevokedSessions,
 		"SetupRace":              testSetupRace,
