@@ -203,7 +203,16 @@ export {
 } from "./sync/settingsSync.ts";
 export type { JoinMode, Stamps, SyncCategory, SyncChoice, SyncedSource, Values } from "./sync/settingsSync.ts";
 export { forgetSource } from "./recent/forgetSource.ts";
-export { RECENT_KEY, artifactOpened, linkOpened, parseRecent, rememberOpened, rowIsNew, serializeRecent } from "./recent/recent.ts";
+export {
+  RECENT_KEY,
+  artifactOpened,
+  linkOpened,
+  parseRecent,
+  rememberOpened,
+  rowIsNew,
+  serializeRecent,
+  sharedKey,
+} from "./recent/recent.ts";
 export { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./recent/wording.ts";
 export type { RecentEntry } from "./recent/recent.ts";
 export { RecentStore } from "./recent/store.ts";

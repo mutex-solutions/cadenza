@@ -42,6 +42,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: after a start without a connection, share requests load by themselves once the server is back.
 - Phone, offline: an artifact you opened stays read, no computer is called online, and an artifact that isn't saved shows
   its title and says so.
+- Phone: an artifact someone sent you opens in the app. Before, it opened a browser page that asked you to sign in and led
+  back to the app.
 - An answer no longer says "Not picked up yet" after the agent read it in its inbox.
 - Phone (Android): tapping a notification opens its own artifact after the system stopped the app, and the app icon no
   longer reopens an old one.

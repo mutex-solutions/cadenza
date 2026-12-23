@@ -8,7 +8,7 @@ signing are in `README.md`.
 - `index.ts`, `App.tsx`: entry. `src/app/`: the shell, sources and their
   connections, incoming shares and links.
 - `src/features/<feature>/`: library, artifact, settings, sources (sign-in,
-  device approval), upload, links.
+  device approval), upload, links, shared (a copy someone sent you).
   `features/artifact/` holds `PostWebView` (the viewer in a WebView),
   `useFullScreen` (a web page over the whole window) and `reply/` (the reply
   sheet).
