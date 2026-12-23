@@ -19,6 +19,7 @@ import { CommentSheet, type CommentTarget } from "./CommentSheet";
 import { AnsweredCard } from "./AnsweredCard";
 import { AskCard } from "./AskCard";
 import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
+import { OriginLine } from "./OriginLine";
 import { RoundTabs } from "./RoundTabs";
 import { useArtifactRequests } from "./useArtifactRequests";
 import { useFullScreen } from "./useFullScreen";
@@ -160,6 +161,7 @@ export function ArtifactScreen(props: {
                 <Text testID="artifact-meta" style={[styles.meta, { color: colors.muted }]}>
                   {metaLine(t, all, shown?.id, shortAgo(t.updated_at), row)}
                 </Text>
+                {view.origin ? <OriginLine origin={view.origin} /> : null}
                 {t.status === "approved" || t.status === "changes_requested" ? (
                   <Text style={[styles.state, { color: t.status === "approved" ? colors.good : colors.text2 }]}>
                     {statusLabel(t.status)}

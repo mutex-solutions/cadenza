@@ -87,7 +87,7 @@ export class SourceRegistry {
 
   getState = (): SourcesState => this.state;
 
-  private homeIds(): string[] {
+  homeIds(): string[] {
     return ["home", sourceId(this.d.origin), sourceId(this.d.homeApi || this.d.origin)];
   }
 

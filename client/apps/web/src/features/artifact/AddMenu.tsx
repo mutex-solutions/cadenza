@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from "react";
+import { createPortal } from "react-dom";
 import { navigate } from "../../app/router.tsx";
 import { OPEN_LINK_PATH } from "../links/routes.tsx";
 import { NEW_CANVAS_PATH } from "./paths.ts";
@@ -29,11 +30,14 @@ export function AddMenu() {
           { label: "Open a link", sub: "A Cadenza link someone sent you.", onSelect: () => navigate(OPEN_LINK_PATH) },
         ]}
       />
-      {opening && (
-        <Suspense fallback={null}>
-          <OpenFileDialog onClose={() => setOpening(false)} />
-        </Suspense>
-      )}
+      {/* In <body>: the header's backdrop-filter would pin the dialog to the header instead of the window. */}
+      {opening &&
+        createPortal(
+          <Suspense fallback={null}>
+            <OpenFileDialog onClose={() => setOpening(false)} />
+          </Suspense>,
+          document.body,
+        )}
     </>
   );
 }

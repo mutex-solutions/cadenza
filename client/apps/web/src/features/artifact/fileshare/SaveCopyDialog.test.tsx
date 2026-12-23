@@ -6,7 +6,7 @@ import { SaveCopyDialog } from "./SaveCopyDialog.tsx";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Save a copy", () => {
-  it("exports from the source, uploads here, and opens the frozen copy", async () => {
+  it("exports from the source, uploads here, and opens the frozen copy, which keeps where it came from", async () => {
     const { services, f } = makeServices({
       "POST /api/v1/artifacts/t_1/export": () => ({ body: { url: "https://work.example/f/x", file: { name: "plan.cadenza" } } }),
       "POST /api/v1/artifact-files/open": () => ({ body: { status: "opened", artifact_id: "t_9" } }),
@@ -17,11 +17,16 @@ describe("Save a copy", () => {
       vi.fn(async () => new Response("PK")),
     );
     const close = vi.fn();
+    services.source = { id: "work.example", name: "Work", url: "https://work.example", addedAt: 1 };
     renderWith(<SaveCopyDialog id="t_1" title="Plan" onClose={close} />, services);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(close).toHaveBeenCalled());
     expect(upload).toHaveBeenCalledTimes(1);
-    expect(f.of("POST", "/api/v1/artifact-files/open")[0]?.body).toMatchObject({ accept: true });
+    expect(f.of("POST", "/api/v1/artifact-files/open")[0]?.body).toEqual({
+      file: { sha256: "abc", name: "plan.cadenza", size: 2, type: "" },
+      accept: true,
+      source: "https://work.example",
+    });
     expect(location.pathname).toBe("/a/t_9");
   });
 });

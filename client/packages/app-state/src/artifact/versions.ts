@@ -16,7 +16,7 @@ const SHORT = 22;
 const TITLE = 30;
 
 /** Whether a post is a question to you (a decision, or options an agent asks about) rather than a version of the work. */
-function isDecisionPost(p: VersionPost): boolean {
+export function isDecisionPost(p: VersionPost): boolean {
   return isQuestion({ question_only: p.question_only, attachments: p.attachments ?? [] });
 }
 

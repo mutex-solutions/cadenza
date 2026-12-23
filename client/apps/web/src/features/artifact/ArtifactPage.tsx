@@ -16,6 +16,7 @@ import { copyText } from "../../app/clipboard.ts";
 import { focusAnswers, focusRequest, inReadingPane, pickAnswer, pressRequest } from "./keys.ts";
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
+import { OriginLine } from "./OriginLine.tsx";
 import { artifactPath, editPath } from "./paths.ts";
 import { RequestCards } from "./RequestCards.tsx";
 import { jumpSection } from "./sections.ts";
@@ -264,11 +265,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           )}
         </div>
         {t.summary && <div className="cz-summary">Finished: {t.summary}</div>}
-        {view.origin && (
-          <div className="cz-origin">
-            From a file · <b>{view.origin.sender}</b> · read-only
-          </div>
-        )}
+        {view.origin && <OriginLine origin={view.origin} />}
         {access.access && (own || access.access.rule !== "follow") && (
           <button type="button" className="cz-access-line" onClick={() => setDialog("who")}>
             <Icon name="lock" size={16} />

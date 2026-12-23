@@ -1,25 +1,26 @@
 import { useRef, useState } from "react";
-import { cadenzaFile } from "@cadenza/app-state";
+import { cadenzaFile, haveLine } from "@cadenza/app-state";
 import type { FileRef, OpenFileOutput } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
 import { Dialog } from "../ui/Dialog.tsx";
+import "../artifact.css";
 
-/** + → Open a .cadenza file, read-only; from someone new it shows who sent what and asks first. */
+/** + → Open a .cadenza file, read-only; from someone new it shows who sent what and asks first, and it says when you already have it. */
 export function OpenFileDialog({ onClose }: { onClose: () => void }) {
   const { client, upload } = useServices();
   const [file, setFile] = useState<FileRef | null>(null);
   const [preview, setPreview] = useState<OpenFileOutput | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const open = useAction(async (ref: FileRef, accept: boolean) => {
-    const out = await client.call("artifact-file-open", { body: { file: ref, accept } });
-    if (out.status === "opened" && out.artifact_id) {
-      onClose();
-      navigate(artifactPath(out.artifact_id));
-      return;
-    }
+  const show = (id: string) => {
+    onClose();
+    navigate(artifactPath(id));
+  };
+  const open = useAction(async (ref: FileRef, accept: boolean, check: boolean) => {
+    const out = await client.call("artifact-file-open", { body: { file: ref, accept, check } });
+    if (out.status === "opened" && out.artifact_id) return show(out.artifact_id);
     setFile(ref);
     setPreview(out);
   });
@@ -28,12 +29,27 @@ export function OpenFileDialog({ onClose }: { onClose: () => void }) {
     const picked = cadenzaFile(files);
     if (!picked) return;
     const [ref] = await upload([picked]);
-    if (ref) await open.run(ref, false);
+    if (ref) await open.run(ref, false, true);
   });
   const busy = open.busy || choose.busy;
+  const have = preview?.have;
   return (
     <Dialog title="Open a .cadenza file" onClose={onClose}>
-      {preview && file ? (
+      {have && file ? (
+        <>
+          <p className="cz-hint" role="alert">
+            {haveLine(have, preview.version)}
+          </p>
+          <div className="cz-send two">
+            <button type="button" className="cz-btn" disabled={busy} onClick={() => void open.run(file, true, false)}>
+              Add anyway
+            </button>
+            <button type="button" className="cz-btn primary" onClick={() => show(have.artifact_id)} data-autofocus>
+              Open
+            </button>
+          </div>
+        </>
+      ) : preview && file ? (
         <>
           <p className="cz-hint" role="alert">
             <b>{preview.sender.name}</b> <span className="mono">({preview.sender.fingerprint})</span> is new to you. They sent “
@@ -44,7 +60,7 @@ export function OpenFileDialog({ onClose }: { onClose: () => void }) {
             <button type="button" className="cz-btn" onClick={onClose} data-autofocus>
               Don't open
             </button>
-            <button type="button" className="cz-btn primary" disabled={busy} onClick={() => void open.run(file, true)}>
+            <button type="button" className="cz-btn primary" disabled={busy} onClick={() => void open.run(file, true, true)}>
               Open it
             </button>
           </div>

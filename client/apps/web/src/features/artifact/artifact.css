@@ -489,6 +489,11 @@
   font-size: 0.9em;
   margin-top: 4px;
 }
+.cz-origin.copy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
 .cz-file-line {
   display: flex;
   flex-direction: column;
