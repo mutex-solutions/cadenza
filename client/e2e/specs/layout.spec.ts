@@ -131,8 +131,14 @@ test("Clear search sits in the middle under its message", async ({ app, page }) 
   await app.search.fill("zzzznothing");
   const [message, clear] = [page.getByText(/^Nothing matches/), page.locator(".lib-empty .linkbtn")];
   await expect(clear).toBeVisible();
-  const [m, c] = await Promise.all([message.boundingBox(), clear.boundingBox()]);
-  expect(Math.abs(m!.x + m!.width / 2 - (c!.x + c!.width / 2))).toBeLessThan(2);
+  // Where the words are: either box can be wider than its text.
+  const middle = (el: Element) => {
+    const words = document.createRange();
+    words.selectNodeContents(el);
+    const { left, right } = words.getBoundingClientRect();
+    return (left + right) / 2;
+  };
+  expect(Math.abs((await message.evaluate(middle)) - (await clear.evaluate(middle)))).toBeLessThan(2);
 });
 
 test("a title of one long word wraps in Shared with you, and its empty box keeps a gap", async ({ page }) => {
