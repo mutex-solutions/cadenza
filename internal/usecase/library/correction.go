@@ -36,17 +36,26 @@ func correctable(ctx context.Context, r Repo, t *Thread, q *Question, in AnswerI
 	return prev, nil
 }
 
-// earlierAnswer is the answer rep corrects, or nil when rep isn't a
-// correction.
-func earlierAnswer(ctx context.Context, r Repo, rep *Reply) (*Reply, error) {
+// earlierAnswer returns the sequence of an earlier answer, if any. The
+// inbox already has the first sequence; a single wait looks it up instead.
+func earlierAnswer(ctx context.Context, r Repo, rep *Reply) (*int64, error) {
 	if rep.Kind != librarydomain.ReplyAnswer || rep.QuestionID == "" {
+		return nil, nil
+	}
+	if q := rep.inbox; q != nil {
+		if q.FirstAnswerSeq != nil && *q.FirstAnswerSeq < rep.Seq {
+			return q.FirstAnswerSeq, nil
+		}
 		return nil, nil
 	}
 	prev, err := r.AnswerBefore(ctx, rep)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, nil
 	}
-	return prev, err
+	if err != nil {
+		return nil, err
+	}
+	return &prev.Seq, nil
 }
 
 // checkAnswerSpot checks the part an answer points at: only a request for
