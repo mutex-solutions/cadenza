@@ -234,7 +234,7 @@ Where public copies can go (Sharing); whether agents may publish there.
 ### share
 
 ```sh
-cadenza share <id> --to <host> [--sync] | --to-person <email|@handle> [--reason "…"]
+cadenza share <id> --to <host> [--sync] | --to-person <email|@handle> [--host <source>] [--reason "…"]
 ```
 
 Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait <request id>` gives the answer.

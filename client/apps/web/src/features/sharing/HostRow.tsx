@@ -57,22 +57,30 @@ export function HostRow({
           </button>
         </div>
       )}
-      <SwitchRow
-        label={`${here} publishes copies here`}
-        switchLabel={`${here} publishes copies to ${name}`}
-        on={host.publishes}
-        disabled={set.busy}
-        onToggle={() => void set.run({ publishes: !host.publishes })}
-      />
-      <SwitchRow
-        label="Agents may publish here"
-        switchLabel={`Agents may publish to ${name}`}
-        hint="Agents can publish what they made. Publishing yours always needs your OK first."
-        on={host.agents_may_publish}
-        disabled={set.busy}
-        onToggle={() => void set.run({ agents_may_publish: !host.agents_may_publish })}
-      />
-      <HostCopies copies={host.copies} name={name} onChanged={onChanged} />
+      {host.disconnected ? (
+        <p className="set-hint">
+          {name} disconnected {here}, so nothing goes there any more. Connect it again, or remove it here.
+        </p>
+      ) : (
+        <>
+          <SwitchRow
+            label={`${here} publishes copies here`}
+            switchLabel={`${here} publishes copies to ${name}`}
+            on={host.publishes}
+            disabled={set.busy}
+            onToggle={() => void set.run({ publishes: !host.publishes })}
+          />
+          <SwitchRow
+            label="Agents may publish here"
+            switchLabel={`Agents may publish to ${name}`}
+            hint="Agents can publish what they made. Publishing yours always needs your OK first."
+            on={host.agents_may_publish}
+            disabled={set.busy}
+            onToggle={() => void set.run({ agents_may_publish: !host.agents_may_publish })}
+          />
+        </>
+      )}
+      <HostCopies copies={host.copies} name={name} disconnected={host.disconnected} onChanged={onChanged} />
       <ErrorText error={set.error} />
       {asking && (
         <Confirm

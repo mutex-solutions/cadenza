@@ -82,6 +82,16 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Errors over MCP name the tool and its arguments, not `cadenza` commands and flags.
 - Discarding a draft that was just published says the draft is gone, instead of reporting it discarded.
 - The preview of a photo in a reply is stored, so the photo no longer opens without one.
+- `cadenza share --to-person` on a Local server goes through the connected source when there is one. With none or
+  several it says so at once, instead of failing after you allowed it; so does a Public server whose owner has no
+  handle yet.
+- A source that disconnected this server says so in Settings and Share once this server notices, comes last, and
+  offers only Remove. Its copies no longer read "up to date". Two accounts on one source stay two entries.
+- A canvas or upload of your own names you, not "owner", on the page of the person you sent it to.
+- "A public link of yours was taken down" reaches the phone. The push relay refused that kind of notification; it now
+  also delivers kinds newer than itself, with a neutral sentence.
+- `cadenza ask --help` says `--about` takes a post id; `post` on `cadenza mcp` no longer points to a tool that is not
+  there; a publish request names the agent the same in every place.
 
 ## v0.3.1
 

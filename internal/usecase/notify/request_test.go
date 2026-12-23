@@ -72,6 +72,10 @@ func TestPublishRequestNotifiesOnceWithoutItsReason(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A Local server sends through a source; nothing reaches it before an allow.
+	if _, err := e.Sharing.AddHost(ctx, owner, sharing.ShareHostInput{URL: "https://team.test", Key: sharingdomain.PrefixHostKey + "k"}); err != nil {
+		t.Fatal(err)
+	}
 	sub := e.Bus.Subscribe(20)
 	defer sub.Close()
 	share := func(reason string) string {

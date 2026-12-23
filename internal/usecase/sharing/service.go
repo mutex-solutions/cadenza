@@ -31,6 +31,8 @@ type Service struct {
 	// down tells whether a link on this server was taken down; nil when
 	// nothing here can be.
 	down func(link string) bool
+	// refused are the sources that disconnected this server.
+	refused *refusals
 }
 
 // Deps are the Service's collaborators.
@@ -81,7 +83,7 @@ func NewService(d Deps) *Service {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Service{d: d, log: log, claims: map[string]bool{}}
+	return &Service{d: d, log: log, claims: map[string]bool{}, refused: newRefusals()}
 }
 
 // server is this server's host name, shown with every handle.

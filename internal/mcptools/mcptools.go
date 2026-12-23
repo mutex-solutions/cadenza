@@ -27,7 +27,7 @@ type ShowArgs struct {
 	Template    string          `json:"template,omitempty" jsonschema:"built-in or custom template name, e.g. ui-change; see the templates tool"`
 	Data        map[string]any  `json:"data,omitempty" jsonschema:"the template's slots as a JSON object"`
 	Files       []string        `json:"files,omitempty" jsonschema:"local file paths to show as attachments (local server only)"`
-	FileRefs    []media.FileRef `json:"file_refs,omitempty" jsonschema:"already uploaded files to show (see the upload tool)"`
+	FileRefs    []media.FileRef `json:"file_refs,omitempty" jsonschema:"refs of files already uploaded, to show"`
 	ThreadID    string          `json:"thread_id,omitempty" jsonschema:"add a version to this artifact"`
 	NewThread   bool            `json:"new_thread,omitempty" jsonschema:"start a new artifact"`
 	NotifyTitle string          `json:"notify_title,omitempty" jsonschema:"short title for the notification"`

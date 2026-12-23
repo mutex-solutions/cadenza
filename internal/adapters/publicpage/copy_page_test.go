@@ -112,3 +112,34 @@ func TestCopyPagePolicy(t *testing.T) {
 		t.Errorf("policy %q", csp)
 	}
 }
+
+// Your own canvas says who it is from on the page of the person you sent it
+// to: "owner" would read as them.
+func TestCopyPageNamesTheSenderOfTheirOwnWork(t *testing.T) {
+	e := testkit.New(t)
+	ctx := context.Background()
+	ana, anaToken := e.Public(t)
+	e.Handle(t, ana, "ana")
+	d, err := e.Library.SaveDraft(ctx, ana, library.DraftInput{Title: "Offsite", Body: "Bring a coat."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.Library.PublishDraft(ctx, ana, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Person(t, "bao")
+	sent, err := e.Sharing.Send(ctx, ana, out.ArtifactID, sharing.SendInput{To: "@bao"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := New(Deps{Sharing: e.Sharing, Access: e.Access, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cookie: "cadenza_session"})
+	_, slug, _ := strings.Cut(sent.Link, "/s/")
+	r := httptest.NewRequest("GET", "https://cadenza.test/s/"+slug, nil)
+	r.AddCookie(&http.Cookie{Name: "cadenza_session", Value: anaToken, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	w := httptest.NewRecorder()
+	pages.ServeHTTP(w, r)
+	if body := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(body, `<p class="by">ana (@ana on `) {
+		t.Fatalf("page %d %s", w.Code, body)
+	}
+}

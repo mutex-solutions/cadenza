@@ -1381,6 +1381,7 @@ export interface ShareHost {
   url: string;
   agents_may_publish: boolean;
   publishes: boolean;
+  disconnected?: boolean;
   copies: SentCopy[];
   created_at: number;
 }
