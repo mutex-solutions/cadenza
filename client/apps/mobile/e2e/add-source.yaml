@@ -8,7 +8,8 @@ appId: dev.cadenza.app
 - runFlow: steps/sign-in.yaml
 - tapOn:
     id: "library-more"
-- tapOn: "Sources.*"
+# A source in the menu opens Sources.
+- tapOn: "10.0.2.2:.* · Local"
 - assertVisible: ".* · Signed in"
 - tapOn: "Add a source"
 - extendedWaitUntil:
@@ -39,10 +40,19 @@ appId: dev.cadenza.app
 - assertVisible: "10.0.2.2:.* · Signed in"
 - tapOn:
     id: "back"
-# The library has a band for each source.
+# The library has a band for each source: the first with its work, the second still empty.
 - extendedWaitUntil:
-    visible: "# .*"
+    visible: "10.0.2.2.* · Local · \\d+ needs? you"
     timeout: 10000
+- scrollUntilVisible:
+    element: "10.0.2.2.* · Local · nothing yet"
+    direction: DOWN
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "chip-filter"
+    direction: UP
+    timeout: 60000
 - tapOn:
     id: "chip-filter"
 - assertVisible: "Where"
@@ -51,7 +61,9 @@ appId: dev.cadenza.app
 # Remove the second source again.
 - tapOn:
     id: "library-more"
-- tapOn: "Sources.*"
+- tapOn:
+    text: "10.0.2.2:.* · Local"
+    index: 0
 - scrollUntilVisible:
     element: "Remove"
     direction: DOWN
