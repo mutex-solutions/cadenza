@@ -74,7 +74,8 @@ function addedText(added: number, refused: string[]): string {
 /** The mark in a file's tile, e.g. PDF. */
 const extOf = (name: string) => (/\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1] ?? "FILE").toUpperCase().slice(0, 4);
 
-type Choice = "owner" | "machine" | "agents";
+/** Who reads the upload: only you, all your agents, or the agents on one CLI (its id). */
+type Choice = "owner" | "agents" | { machine: string };
 
 /**
  * The upload sheet: the files, a name, where they go and who can read them. Nothing leaves the phone until Done:
@@ -97,7 +98,9 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   // The name the owner typed; null while it still follows the files.
   const [typed, setTyped] = useState<string | null>(null);
   const [choice, setChoice] = useState<Choice>("owner");
-  const [machine, setMachine] = useState<Machine | null>(null);
+  const [machines, setMachines] = useState<Machine[]>([]);
+  // A CLI is paired with one source: when the files go to another, they are for you only until you pick again.
+  const who = typeof choice === "string" || machines.some((m) => m.id === choice.machine) ? choice : "owner";
   const retryId = useRef(uploadRetryId());
   const conn = to ? sources.conns[to] : undefined;
   const client = conn?.client;
@@ -127,12 +130,12 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     retryId.current = uploadRetryId();
   }
 
-  // "Agents on <machine>": the first machine paired with the source.
+  // "Agents on <CLI>": every CLI paired with the source.
   useEffect(() => {
     let live = true;
-    setMachine(null);
+    setMachines([]);
     client?.call("machines").then(
-      (m) => live && setMachine(m?.machines?.[0] ?? null),
+      (m) => live && setMachines(m?.machines ?? []),
       () => undefined,
     );
     return () => {
@@ -167,9 +170,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   async function done() {
     if (!conn || !to) return;
     const audience: UploadAudience =
-      choice === "machine" && machine
-        ? { rule: "machine", machine_id: machine.id, hidden: false }
-        : { rule: choice === "agents" ? "agents" : "owner", hidden: false };
+      typeof who === "string" ? { rule: who, hidden: false } : { rule: "machine", machine_id: who.machine, hidden: false };
     setBusy(true);
     setError("");
     try {
@@ -268,16 +269,17 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
         <>
           <SectionLabel inSheet>{`Who can read ${n > 1 ? "them" : "it"}`}</SectionLabel>
           <CellGroup>
-            <SheetItem kind="radio" label="Only you, for now" checked={choice === "owner"} onPress={() => setChoice("owner")} />
-            {machine ? (
+            <SheetItem kind="radio" label="Only you, for now" checked={who === "owner"} onPress={() => setChoice("owner")} />
+            {machines.map((m) => (
               <SheetItem
+                key={m.id}
                 kind="radio"
-                label={`Agents on ${machine.name}`}
-                checked={choice === "machine"}
-                onPress={() => setChoice("machine")}
+                label={`Agents on ${m.name}`}
+                checked={typeof who === "object" && who.machine === m.id}
+                onPress={() => setChoice({ machine: m.id })}
               />
-            ) : null}
-            <SheetItem kind="radio" label="All my agents" checked={choice === "agents"} onPress={() => setChoice("agents")} />
+            ))}
+            <SheetItem kind="radio" label="All my agents" checked={who === "agents"} onPress={() => setChoice("agents")} />
           </CellGroup>
         </>
       ) : (
