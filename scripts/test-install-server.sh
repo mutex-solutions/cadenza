@@ -363,6 +363,7 @@ cd "$root"
 for script in install-server.sh install-docker.sh deploy/compose/up.sh; do
   sed -n '/^newer_than() {/,/^}/p; /^check_version() {/,/^}/p' "$root/$script" >"$t/order.sh"
   while read -r old new; do
+    # shellcheck source=/dev/null
     order() { (. "$t/order.sh"; "$@") 2>/dev/null; }
     order newer_than "v$new" "v$old" || fail "$script: $new is not newer than $old"
     if order newer_than "v$old" "v$new"; then fail "$script: $old is newer than $new"; fi
