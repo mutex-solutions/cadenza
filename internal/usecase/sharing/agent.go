@@ -118,13 +118,10 @@ func (s *Service) settled(ctx context.Context, req *sharingdomain.PublishRequest
 	return AgentShareOutput{}, false, nil
 }
 
-// PublishRequestState is where the agent's own publish or send request
-// stands: waiting, denied, or what allowing it made.
+// PublishRequestState is where a publish or send request the agent asked
+// for stands: waiting, denied, or what allowing it made.
 func (s *Service) PublishRequestState(ctx context.Context, a library.Actor, id string) (AgentShareOutput, error) {
-	req, err := s.d.Store.GetPublishRequest(ctx, a.Owner, id)
-	if kernel.Is(err, kernel.KindNotFound) || (err == nil && req.SessionID != a.SessionID) {
-		return AgentShareOutput{}, kernel.NotFound("request %s not found", id)
-	}
+	req, err := s.askedRequest(ctx, a, id)
 	if err != nil {
 		return AgentShareOutput{}, err
 	}
@@ -145,6 +142,26 @@ func (s *Service) PublishRequestState(ctx context.Context, a library.Actor, id s
 	}
 	out.RequestID = id
 	return out, nil
+}
+
+// askedRequest is a request the agent may follow. Sessions that ask for the
+// same share get one request, which names only the first of them, so any
+// session that may read the artifact follows it too: asking for the same
+// share would tell it no less. To every other session it doesn't exist.
+func (s *Service) askedRequest(ctx context.Context, a library.Actor, id string) (*sharingdomain.PublishRequest, error) {
+	missing := kernel.NotFound("request %s not found", id)
+	req, err := s.d.Store.GetPublishRequest(ctx, a.Owner, id)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, missing
+	}
+	if err != nil || req.SessionID == a.SessionID {
+		return req, err
+	}
+	_, err = s.d.Artifacts.AgentSnapshot(ctx, a, req.ArtifactID)
+	if kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindForbidden) {
+		return nil, missing
+	}
+	return req, err
 }
 
 func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest, version int) (AgentShareOutput, error) {
