@@ -181,6 +181,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   check, before you delete the account. An export that stops halfway is a failed download, not a file that looks whole.
 - An artifact with a template this server doesn't have keeps what it showed when its account moves to another server.
   One that already lost it is no longer exported to a `.cadenza` file that can't be opened: the export says why.
+- Block and report on a share request emails the admins, as the public report form does, and counts in
+  `cadenza_reports_open`. One person's reports cause at most five emails a minute; every report is still stored.
+- Settings → People says where to send an artifact to someone, on the web and the phone. On the web, Your handle says
+  that it is your own name, an email address typed there gets that explained, and Who can send to you shows its whole
+  value.
 
 ## v0.3.1
 

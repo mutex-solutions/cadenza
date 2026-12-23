@@ -38,6 +38,8 @@ type Service struct {
 	// down holds what is down, by path. The server is the database's only
 	// writer, so the copy here stays current.
 	down atomic.Pointer[map[string]Takedown]
+	// mails limits the emails about reports people make while signed in.
+	mails mailLimit
 }
 
 // NewService loads which content is down, so Disabled answers from memory.
@@ -77,8 +79,12 @@ func (s *Service) notify(ctx context.Context, r Report) {
 	if s.d.Notify == nil {
 		return
 	}
-	if err := s.d.Notify.ReportReceived(context.WithoutCancel(ctx), r); err != nil {
-		s.d.Log.Error("emailing the admins about a report failed", "report", r.ID, "err", err)
+	s.logUnsent(r.ID, s.d.Notify.ReportReceived(context.WithoutCancel(ctx), r))
+}
+
+func (s *Service) logUnsent(report string, err error) {
+	if err != nil {
+		s.d.Log.Error("emailing the admins about a report failed", "report", report, "err", err)
 	}
 }
 

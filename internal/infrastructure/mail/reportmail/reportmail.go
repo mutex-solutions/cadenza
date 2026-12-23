@@ -41,17 +41,33 @@ func New(m account.Mailer, admins Admins, publicURL, webURL string) *Notifier {
 // ReportReceived emails every admin; one failed address doesn't stop the
 // others, and the error names each failure.
 func (n *Notifier) ReportReceived(ctx context.Context, r legal.Report) error {
+	return n.tellAdmins(ctx, r.ID, n.message(r))
+}
+
+// AccountReported emails every admin that someone reported what another
+// person sent them. It says nothing about either person or the content.
+func (n *Notifier) AccountReported(ctx context.Context, id string) error {
+	return n.tellAdmins(ctx, id, account.Mail{Subject: "New report on Cadenza: Sent to a person",
+		Text: "Someone reported what another person sent them on your Cadenza server.\n\n" +
+			"Report: " + id + "\n\n" +
+			"Read it and decide in Admin, Content reports: " + n.web + "/admin/reports\n\n" +
+			"Nothing is removed until you decide.\n"})
+}
+
+// tellAdmins sends m to every admin.
+func (n *Notifier) tellAdmins(ctx context.Context, report string, m account.Mail) error {
 	if n.mail == nil || !n.mail.Enabled() {
 		return nil
 	}
 	to, err := n.admins.AdminEmails(ctx)
 	if err != nil {
-		return fmt.Errorf("who to tell about report %s: %w", r.ID, err)
+		return fmt.Errorf("who to tell about report %s: %w", report, err)
 	}
 	var errs []error
 	for _, addr := range to {
-		if err := n.mail.Send(ctx, n.message(addr, r)); err != nil {
-			errs = append(errs, fmt.Errorf("report %s to %s: %w", r.ID, addr, err))
+		m.To = addr
+		if err := n.mail.Send(ctx, m); err != nil {
+			errs = append(errs, fmt.Errorf("report %s to %s: %w", report, addr, err))
 		}
 	}
 	return errors.Join(errs...)
@@ -134,10 +150,10 @@ func (n *Notifier) page(r legal.Report) string {
 	return n.public + (&url.URL{Path: r.Path}).EscapedPath()
 }
 
-func (n *Notifier) message(to string, r legal.Report) account.Mail {
+func (n *Notifier) message(r legal.Report) account.Mail {
 	reason := reasonLabel(r.Reason)
 	page := n.page(r)
-	return account.Mail{To: to, Subject: "New report on Cadenza: " + reason,
+	return account.Mail{Subject: "New report on Cadenza: " + reason,
 		Text: "Someone reported content on your Cadenza server.\n\n" +
 			"Reason: " + reason + "\n" +
 			"Reported: " + page + "\n" +

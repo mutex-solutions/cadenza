@@ -238,6 +238,17 @@ func (q *Queries) CountMachinesByAccount(ctx context.Context) ([]CountMachinesBy
 	return items, nil
 }
 
+const countOpenAccountReports = `-- name: CountOpenAccountReports :one
+SELECT COUNT(*) FROM account_reports WHERE status = 'open'
+`
+
+func (q *Queries) CountOpenAccountReports(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOpenAccountReports)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAccount = `-- name: CreateAccount :exec
 
 INSERT INTO accounts (id, email, pending_email, name, role, role_from_sso, created_at, suspended_at)

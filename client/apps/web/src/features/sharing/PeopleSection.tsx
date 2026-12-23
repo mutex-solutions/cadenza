@@ -1,7 +1,8 @@
 /** Settings → People: your handle, who can send to you, the always-accept list, who you sent to, and the blocked list. */
 import { useCallback, useEffect, useState } from "react";
-import { personLabel, validHandle } from "@cadenza/app-state";
+import { personLabel, validEmail, validHandle } from "@cadenza/app-state";
 import type { PeopleSettings, Person } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { PersonDialog } from "./PersonDialog.tsx";
@@ -54,12 +55,13 @@ export function PeopleSection() {
       <h2 id="set-people" className="set-lbl">
         People
       </h2>
+      <p className="set-note set-before">{S.people.share}</p>
       <ul className="set-cells">
         <li className="set-cell set-request">
           <label className="set-tx" htmlFor="people-handle">
-            Your handle<small>People send to you as @{people.handle || "handle"}.</small>
+            Your handle<small>{S.people.handleHint(people.handle)}</small>
             {invalid && (
-              <small role="alert">Use 2–32 lowercase letters, digits, dots, dashes or underscores. Start with a letter or digit.</small>
+              <small role="alert">{validEmail(handle) ? `${S.people.handleIsEmail} ${S.people.share}` : S.people.handleInvalid}</small>
             )}
             {saved && <small role="status">Handle saved</small>}
           </label>
