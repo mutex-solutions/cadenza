@@ -164,9 +164,16 @@ export class SourcesLibraryStore {
 
   /** Opening an artifact read it: its row loses the new mark now, without waiting for the next reload. */
   markSeen(id: string, artifactId: string): void {
+    const isNew = (i: LibraryItem) => i.id === artifactId && !!i.unread;
+    const seen = (items: LibraryItem[]) => items.map((i) => (isNew(i) ? { ...i, unread: false } : i));
+    // The kept copy too: offline, the next filter or start of the app shows that one.
+    void this.kept
+      ?.load(id)
+      .then((k) => (k?.items.some(isNew) ? this.kept?.save(id, { ...k, items: seen(k.items) }) : undefined))
+      .catch(() => undefined);
     const had = this.loaded.get(id);
-    if (!had?.items.some((i) => i.id === artifactId && i.unread)) return;
-    this.loaded.set(id, { ...had, items: had.items.map((i) => (i.id === artifactId && i.unread ? { ...i, unread: false } : i)) });
+    if (!had?.items.some(isNew)) return;
+    this.loaded.set(id, { ...had, items: seen(had.items) });
     this.publish();
   }
 
@@ -297,7 +304,8 @@ export class SourcesLibraryStore {
   private toLib(conn: SourceConnection, l: Loaded): SourceLibrary {
     const now = this.now();
     const machines: LibraryMachine[] = l.machines.map((m) => {
-      const online = m.last_seen_at > 0 && now - m.last_seen_at < ONLINE_WITHIN_MS;
+      // Out of reach, nobody can say who is online now: only when each was last seen.
+      const online = l.reachable && m.last_seen_at > 0 && now - m.last_seen_at < ONLINE_WITHIN_MS;
       return { id: m.id, name: m.name, online, ...(online || !m.last_seen_at ? {} : { seenAgo: timeAgo(m.last_seen_at, now) }) };
     });
     const mode = conn.mode ?? (conn.source.id === sourceId(HOSTED_URL) ? "Hosted" : "Local");

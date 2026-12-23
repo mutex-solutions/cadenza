@@ -145,6 +145,32 @@ describe("the library kept for a start without the server", () => {
     });
   });
 
+  it("an artifact opened offline stays read through a filter and the next start", async () => {
+    const kept = keptIn({ home: { items: [libItem("a1", { unread: true }), libItem("a2", { unread: true })], machines: [], at: NOW } });
+    const s = store(client(OFFLINE), kept);
+    await s.setFilter(EMPTY_FILTER);
+    s.markSeen("home", "a1");
+    const unread = (x: SourcesLibraryStore) =>
+      x
+        .getState()
+        .libs[0]?.items.filter((i) => i.unread)
+        .map((i) => i.id);
+    expect(unread(s)).toEqual(["a2"]);
+    await s.setFilter({ ...EMPTY_FILTER, q: "a" });
+    await s.setFilter(EMPTY_FILTER);
+    expect(unread(s)).toEqual(["a2"]);
+    const next = store(client(OFFLINE), kept);
+    await next.setFilter(EMPTY_FILTER);
+    expect(unread(next)).toEqual(["a2"]);
+  });
+
+  it("calls no computer online while the source can't be reached, only when each was seen", async () => {
+    const machine = { id: "m1", name: "laptop", last_seen_at: NOW - 60_000 } as Machine;
+    const s = store(client(OFFLINE), keptIn({ home: { items: [libItem("a1")], machines: [machine], at: NOW } }));
+    await s.setFilter(EMPTY_FILTER);
+    expect(s.getState().libs[0]?.machines).toEqual([{ id: "m1", name: "laptop", online: false, seenAgo: "1 min" }]);
+  });
+
   it("a kept copy that can't be read is the same as none", async () => {
     const kept: KeptLibraries = { load: () => Promise.reject(new Error("disk")), save: () => Promise.reject(new Error("disk")) };
     const s = store(client(page([libItem("a1")])), kept);

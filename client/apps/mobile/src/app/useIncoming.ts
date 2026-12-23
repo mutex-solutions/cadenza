@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 import * as Linking from "expo-linking";
-import { useShareIntent } from "expo-share-intent";
 import { sharedAction } from "../features/upload/shared";
 import type { PendingFile } from "../features/upload/uploads";
 import { notificationTarget, type NotificationTarget } from "../lib/nav";
 import { onNotificationTap, onRelayPush } from "../native/notifications";
+import { useSharedIn } from "../native/sharedIn";
 
 /** What arrives from outside the app. */
 export interface IncomingHandlers {
@@ -37,12 +37,14 @@ export function useIncoming(ready: IncomingReady, h: IncomingHandlers): void {
   readyRef.current = ready.links;
   const lastUrl = useRef<string | null>(null);
   const url = Linking.useLinkingURL();
-  const { hasShareIntent, shareIntent, resetShareIntent, error: shareError } = useShareIntent();
+  const { shared, failed, reset } = useSharedIn();
   const { links, sources } = ready;
 
   useEffect(() => {
     if (!links || !url) return;
     lastUrl.current = url;
+    // Expo keeps the link that opened the app while the app runs, and would give it again to the next screen that asks.
+    Linking.clearInitialURL();
     handlers.current.onLink(url);
   }, [links, url]);
 
@@ -58,22 +60,21 @@ export function useIncoming(ready: IncomingReady, h: IncomingHandlers): void {
   }, []);
 
   useEffect(() => {
-    if (!links || !hasShareIntent) return;
-    const a = sharedAction(shareIntent);
+    if (!links || !shared) return;
+    const a = sharedAction(shared);
     // Files keep until there is a source to upload them to.
     if (a.kind === "files" && !sources) return;
     if (a.kind === "link") handlers.current.onLink(a.text);
     if (a.kind === "files") handlers.current.onFiles(a.files);
     if (a.kind === "none") handlers.current.onShareProblem(SHARE_UNUSABLE);
-    resetShareIntent();
-  }, [links, sources, hasShareIntent, shareIntent, resetShareIntent]);
+    reset();
+  }, [links, sources, shared, reset]);
 
   useEffect(() => {
-    // Android can report a problem and still hand over the files: those are taken above, not dropped here.
-    if (!links || !shareError || hasShareIntent) return;
+    if (!links || !failed) return;
     handlers.current.onShareProblem(SHARE_UNREADABLE);
-    resetShareIntent();
-  }, [links, shareError, hasShareIntent, resetShareIntent]);
+    reset();
+  }, [links, failed, reset]);
 
   useEffect(onRelayPush, []);
 

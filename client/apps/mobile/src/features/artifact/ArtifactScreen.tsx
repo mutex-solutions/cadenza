@@ -75,6 +75,11 @@ export function ArtifactScreen(props: {
   useEffect(() => {
     sync.openThread(props.id).catch(setFailure);
   }, [sync, props.id]);
+  // One that wasn't saved loads by itself once the source is back.
+  const unreached = !has && failure instanceof ApiError && failure.offline;
+  useEffect(() => {
+    if (unreached && !offline) sync.openThread(props.id).then(() => setFailure(undefined), setFailure);
+  }, [sync, props.id, unreached, offline]);
 
   const all = view?.posts ?? [];
   const latest = all[all.length - 1];
@@ -118,7 +123,19 @@ export function ArtifactScreen(props: {
           <Text style={[styles.note, { color: colors.accentInk }]}>Tap the part you want to comment on · Cancel</Text>
         </Pressable>
       ) : null}
-      {!t ? (
+      {!t && unreached ? (
+        <View testID="artifact-unreached" style={styles.head}>
+          {row?.title ? (
+            <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+              {row.title}
+            </Text>
+          ) : null}
+          <Text style={[styles.meta, { color: colors.muted }]}>
+            Can&apos;t reach {props.sourceName ?? "the source"}, and this isn&apos;t saved on this phone. It opens here once the source is
+            back.
+          </Text>
+        </View>
+      ) : !t ? (
         <Text style={[styles.note, { color: error || unavailable ? colors.danger : colors.muted }]}>
           {error || (unavailable ? errorText(unavailable) : "Loading…")}
         </Text>

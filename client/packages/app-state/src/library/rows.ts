@@ -132,7 +132,10 @@ function machineHeading(c: Ctx, key: string, items: LibraryItem[]): void {
   const id = key.slice(2);
   const m = c.lib.machines.find((x) => x.id === id);
   const name = m?.name ?? c.lib.counts?.clients.find((x) => x.key === key)?.name ?? id;
-  const state = m?.online ? "online" : m?.seenAgo ? `offline · seen ${m.seenAgo} ago` : "offline";
+  const seen = m?.seenAgo ? `seen ${m.seenAgo === "now" ? "a moment" : m.seenAgo} ago` : "";
+  // Without the server nobody knows whether it is offline, only when it was last seen.
+  const away = c.lib.reachable && seen ? `offline · ${seen}` : seen || "offline";
+  const state = m?.online ? "online" : away;
   const sessions = new Set(items.map((i) => i.session_id).filter(Boolean)).size;
   group(c, key, name, `${state} · ${plural(sessions, "session", "sessions")}`, m?.online ?? false);
 }
