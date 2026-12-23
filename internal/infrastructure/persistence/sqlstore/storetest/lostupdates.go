@@ -1,0 +1,273 @@
+package storetest
+
+// Changes to an artifact, its questions and its replies made while an agent
+// or the owner changes the same rows: neither may write back what it read
+// before the other. The first half puts the other change exactly between the
+// read and the write, on both engines; the second lets both run at once.
+
+import (
+	"context"
+	"fmt"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// meanwhile runs change once, inside a transaction of the service, at the
+// last moment another transaction could still commit one: right after a plain
+// read of what it names, or just before the read that takes the row lock.
+type meanwhile struct {
+	library.Store
+	on     string // "thread", "question" or "reply"
+	change func(library.Repo) error
+}
+
+func (m *meanwhile) InTx(ctx context.Context, fn func(library.Repo) error) error {
+	return m.Store.InTx(ctx, func(r library.Repo) error { return fn(&meanwhileRepo{Repo: r, m: m}) })
+}
+
+func (m *meanwhile) fire(r library.Repo, what string) error {
+	if m.on != what || m.change == nil {
+		return nil
+	}
+	change := m.change
+	m.change = nil
+	return change(r)
+}
+
+type meanwhileRepo struct {
+	library.Repo
+	m *meanwhile
+}
+
+func (r *meanwhileRepo) GetThread(ctx context.Context, o kernel.OwnerID, id string) (*library.Thread, error) {
+	t, err := r.Repo.GetThread(ctx, o, id)
+	return t, firstErr(err, r.m.fire(r.Repo, "thread"))
+}
+
+func (r *meanwhileRepo) LatestOpenThread(ctx context.Context, o kernel.OwnerID, sessionID string) (*library.Thread, error) {
+	t, err := r.Repo.LatestOpenThread(ctx, o, sessionID)
+	return t, firstErr(err, r.m.fire(r.Repo, "thread"))
+}
+
+func (r *meanwhileRepo) GetThreadForUpdate(ctx context.Context, o kernel.OwnerID, id string) (*library.Thread, error) {
+	if err := r.m.fire(r.Repo, "thread"); err != nil {
+		return nil, err
+	}
+	return r.Repo.GetThreadForUpdate(ctx, o, id)
+}
+
+func (r *meanwhileRepo) GetQuestion(ctx context.Context, o kernel.OwnerID, id string) (*library.Question, error) {
+	q, err := r.Repo.GetQuestion(ctx, o, id)
+	return q, firstErr(err, r.m.fire(r.Repo, "question"))
+}
+
+func (r *meanwhileRepo) GetReply(ctx context.Context, o kernel.OwnerID, id string) (*library.Reply, error) {
+	rep, err := r.Repo.GetReply(ctx, o, id)
+	return rep, firstErr(err, r.m.fire(r.Repo, "reply"))
+}
+
+func libraryOver(store library.Store) *library.Service {
+	return library.NewService(library.Deps{Store: store, Files: storedFiles{}, Renderer: plainText{},
+		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
+}
+
+// agentWork is an agent's artifact with one version, a review of it when
+// asked for, and an open plain question.
+type agentWork struct {
+	a                          library.Actor
+	thread, post, review, open string
+}
+
+func newAgentWork(t *testing.T, s Store, name string, review bool) agentWork {
+	t.Helper()
+	mID, sID := seed(t, s)
+	w := agentWork{a: library.Actor{Owner: owner, SessionID: sID, MachineID: mID, Agent: "claude-code"}}
+	th := library.NewThread(w.a, name, t0)
+	seq, err := th.AddPost(t0)
+	must(t, err)
+	must(t, s.Library().CreateThread(ctx, th))
+	w.thread, w.post = th.ID, kernel.NewID("p")
+	must(t, s.Library().CreatePost(ctx, &library.Post{ID: w.post, Owner: owner, ThreadID: th.ID, Seq: seq, Title: name, SessionID: sID,
+		RetryID: "r1", CreatedAt: t0}))
+	lib := libraryOver(s.Library())
+	if review {
+		out, err := lib.Ask(ctx, w.a, library.AskInput{Text: "ok?", PostID: w.post, Review: true, RetryID: "review"})
+		must(t, err)
+		w.review = out.QuestionID
+	}
+	out, err := lib.Ask(ctx, w.a, library.AskInput{Text: "keep?", PostID: w.post, RetryID: "open"})
+	must(t, err)
+	w.open = out.QuestionID
+	return w
+}
+
+func testLostUpdates(t *testing.T, s Store) {
+	for name, fn := range map[string]func(*testing.T, Store){
+		"done, by id":            func(t *testing.T, s Store) { doneKeepsARename(t, s, false) },
+		"done, the latest":       func(t *testing.T, s Store) { doneKeepsARename(t, s, true) },
+		"done, archived":         doneKeepsAnArchive,
+		"answer taken back":      takeBackKeepsARename,
+		"agent reply":            agentReplyKeepsDelivery,
+		"replace an answered":    replaceKeepsAnAnswer,
+		"agent reply taken back": agentReplyToAReplyThatIsGone,
+	} {
+		t.Run(name, func(t *testing.T) { fn(t, s) })
+	}
+}
+
+// renameAndCount stores a new title and a version number taken meanwhile.
+func renameAndCount(id string) func(library.Repo) error {
+	return func(r library.Repo) error {
+		th, err := r.GetThread(ctx, owner, id)
+		if err != nil {
+			return err
+		}
+		th.Title = "Renamed"
+		th.NextSeq++
+		return r.UpdateThread(ctx, th)
+	}
+}
+
+func wantRenamed(t *testing.T, s Store, id string) *library.Thread {
+	t.Helper()
+	th, err := s.Library().GetThread(ctx, owner, id)
+	must(t, err)
+	if th.Title != "Renamed" || th.NextSeq != 3 {
+		t.Fatalf("the other change was undone: title %q, next_seq %d", th.Title, th.NextSeq)
+	}
+	return th
+}
+
+func doneKeepsARename(t *testing.T, s Store, latest bool) {
+	w := newAgentWork(t, s, "Plan", false)
+	id := w.thread
+	if latest {
+		id = ""
+	}
+	lib := libraryOver(&meanwhile{Store: s.Library(), on: "thread", change: renameAndCount(w.thread)})
+	must(t, lib.Done(ctx, w.a, id, "finished"))
+	if th := wantRenamed(t, s, w.thread); th.Status != librarydomain.ThreadReady || th.Summary != "finished" {
+		t.Fatalf("done was not saved: %+v", th)
+	}
+}
+
+// An artifact the owner archives while the agent says it is done stays
+// archived: done is refused.
+func doneKeepsAnArchive(t *testing.T, s Store) {
+	w := newAgentWork(t, s, "Plan", false)
+	lib := libraryOver(&meanwhile{Store: s.Library(), on: "thread", change: func(r library.Repo) error {
+		th, err := r.GetThread(ctx, owner, w.thread)
+		if err != nil {
+			return err
+		}
+		return firstErr(th.SetStatus(librarydomain.ThreadArchived, t0), r.UpdateThread(ctx, th))
+	}})
+	if err := lib.Done(ctx, w.a, w.thread, "finished"); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("done on an artifact archived meanwhile: %v, want a conflict", err)
+	}
+}
+
+func takeBackKeepsARename(t *testing.T, s Store) {
+	w := newAgentWork(t, s, "Plan", true)
+	rep, err := libraryOver(s.Library()).Answer(ctx, owner, w.review, library.AnswerInput{Verdict: librarydomain.VerdictApprove, PostID: w.post})
+	must(t, err)
+	lib := libraryOver(&meanwhile{Store: s.Library(), on: "thread", change: renameAndCount(w.thread)})
+	must(t, lib.TakeBack(ctx, owner, rep.ReplyID))
+	if th := wantRenamed(t, s, w.thread); th.Status != librarydomain.ThreadActive {
+		t.Fatalf("the verdict was not undone: %s", th.Status)
+	}
+}
+
+func agentReplyKeepsDelivery(t *testing.T, s Store) {
+	w := newAgentWork(t, s, "Plan", false)
+	note, err := libraryOver(s.Library()).AddReply(ctx, owner, library.ReplyInput{PostID: w.post, Kind: librarydomain.ReplyNote, Text: "hi"})
+	must(t, err)
+	lib := libraryOver(&meanwhile{Store: s.Library(), on: "reply", change: func(r library.Repo) error {
+		_, err := r.MarkReplyDelivered(ctx, owner, note.ReplyID, t0)
+		return err
+	}})
+	must(t, lib.AgentReply(ctx, w.a, note.ReplyID, "answer"))
+	rep, err := s.Library().GetReply(ctx, owner, note.ReplyID)
+	must(t, err)
+	if rep.DeliveredAt == nil || rep.AgentReply != "answer" {
+		t.Fatalf("delivered %v, answer %q: the agent's answer undid the delivery", rep.DeliveredAt, rep.AgentReply)
+	}
+}
+
+func agentReplyToAReplyThatIsGone(t *testing.T, s Store) {
+	w := newAgentWork(t, s, "Plan", false)
+	note, err := libraryOver(s.Library()).AddReply(ctx, owner, library.ReplyInput{PostID: w.post, Kind: librarydomain.ReplyNote, Text: "hi"})
+	must(t, err)
+	lib := libraryOver(&meanwhile{Store: s.Library(), on: "reply", change: func(r library.Repo) error {
+		_, err := r.TakeBackReply(ctx, owner, note.ReplyID)
+		return err
+	}})
+	wantNotFound(t, lib.AgentReply(ctx, w.a, note.ReplyID, "answer"))
+}
+
+func replaceKeepsAnAnswer(t *testing.T, s Store) {
+	w := newAgentWork(t, s, "Plan", false)
+	lib := libraryOver(&meanwhile{Store: s.Library(), on: "question", change: func(r library.Repo) error {
+		q, err := r.GetQuestion(ctx, owner, w.open)
+		if err != nil {
+			return err
+		}
+		return firstErr(q.Answer("", "yes", t0), r.CloseQuestion(ctx, q))
+	}})
+	if _, err := lib.Ask(ctx, w.a, library.AskInput{Text: "better?", Replaces: w.open, RetryID: "q2"}); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("replacing a question answered meanwhile: %v, want a conflict", err)
+	}
+	if q, err := s.Library().GetQuestion(ctx, owner, w.open); err != nil || q.Status == librarydomain.QuestionReplaced {
+		t.Fatalf("the question was replaced: %+v %v", q, err)
+	}
+}
+
+// testAgentOwnerRaces runs an agent's done and replacing question against
+// the owner's archive and answer at the same moment. The owner's change
+// always stands.
+func testAgentOwnerRaces(t *testing.T, s Store) {
+	lib := libraryOver(s.Library())
+	works := make([]agentWork, racePairs)
+	for i := range works {
+		works[i] = newAgentWork(t, s, fmt.Sprintf("Plan %d", i), false)
+	}
+	asks, answers := make([]error, racePairs), make([]error, racePairs)
+	raceSides(func(p int) {
+		_, asks[p] = lib.Ask(ctx, works[p].a, library.AskInput{Text: "better?", Replaces: works[p].open, RetryID: "q2"})
+	}, func(p int) {
+		_, answers[p] = lib.Answer(ctx, owner, works[p].open, library.AnswerInput{Text: "yes"})
+	})
+	for p, w := range works {
+		q, err := s.Library().GetQuestion(ctx, owner, w.open)
+		must(t, err)
+		if (asks[p] == nil) == (answers[p] == nil) || !kernel.Is(orNil(asks[p], answers[p]), kernel.KindConflict) {
+			t.Fatalf("pair %d: replace %v, answer %v; want one to win and one conflict", p, asks[p], answers[p])
+		}
+		want := librarydomain.QuestionReplaced
+		if answers[p] == nil {
+			want = librarydomain.QuestionAnswered
+		}
+		if q.Status != want {
+			t.Fatalf("pair %d: the question is %s, want %s", p, q.Status, want)
+		}
+	}
+	dones, archives := make([]error, racePairs), make([]error, racePairs)
+	raceSides(func(p int) { dones[p] = lib.Done(ctx, works[p].a, works[p].thread, "finished") }, func(p int) {
+		archives[p] = lib.SetThreadStatus(ctx, owner, works[p].thread, library.ThreadStatusInput{Status: librarydomain.ThreadArchived})
+	})
+	for p, w := range works {
+		must(t, archives[p])
+		if dones[p] != nil && !kernel.Is(dones[p], kernel.KindConflict) {
+			t.Fatalf("pair %d: done: %v", p, dones[p])
+		}
+		th, err := s.Library().GetThread(ctx, owner, w.thread)
+		must(t, err)
+		if th.Status != librarydomain.ThreadArchived {
+			t.Fatalf("pair %d: done undid the archive: %s", p, th.Status)
+		}
+	}
+}

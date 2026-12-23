@@ -305,10 +305,9 @@ func (r *repo) GetReply(ctx context.Context, owner kernel.OwnerID, id string) (*
 	return toReply(x)
 }
 
-func (r *repo) UpdateReply(ctx context.Context, x *library.Reply) error {
-	n, err := r.q.UpdateReply(ctx, db.UpdateReplyParams{OwnerID: string(x.Owner), ID: x.ID, DeliveredAt: nullMS(x.DeliveredAt),
-		AgentReply: x.AgentReply, AgentReplyAt: nullMS(x.AgentReplyAt)})
-	return updated(n, err, "reply", x.ID)
+func (r *repo) SetAgentReply(ctx context.Context, owner kernel.OwnerID, id, text string, at time.Time) error {
+	n, err := r.q.SetAgentReply(ctx, db.SetAgentReplyParams{OwnerID: string(owner), ID: id, AgentReply: text, AgentReplyAt: nullMS(&at)})
+	return updated(n, err, "reply", id)
 }
 
 func (r *repo) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Reply, error) {
