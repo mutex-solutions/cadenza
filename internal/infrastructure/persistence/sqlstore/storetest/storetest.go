@@ -46,6 +46,9 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 	for name, fn := range storeTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
+	for name, fn := range fileKeepingTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
 	for name, fn := range permissionTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}

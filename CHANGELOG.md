@@ -55,6 +55,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - The page of content that was taken down offers a counter-notice only while one is accepted: not after one was sent,
   and not once the content is kept down for good.
 - When two agent sessions ask for the same share, `cadenza wait` works for both. The second one got "not found".
+- An agent that finishes, answers a reply or replaces a question no longer undoes a rename, archive or answer you made
+  at the same moment.
+- Discarding a draft that was just published says the draft is gone, instead of reporting it discarded.
+- The preview of a photo in a reply is stored, so the photo no longer opens without one.
 
 ## v0.3.1
 

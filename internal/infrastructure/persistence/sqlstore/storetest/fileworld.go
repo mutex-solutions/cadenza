@@ -1,0 +1,114 @@
+package storetest
+
+// fileWorld: the library and file services over one store, with file storage
+// in memory, for the tests of what keeps a stored file.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// memBlobs is file storage in memory, for one goroutine. It lists the
+// deletes it was asked for.
+type memBlobs struct {
+	objs    map[string]int64
+	proofs  map[string]string
+	signed  map[string]string
+	deleted []string
+}
+
+func (b *memBlobs) VerifiesHash() bool { return true }
+
+func (b *memBlobs) PresignPut(_ context.Context, uploadID string, ref media.FileRef, _ time.Duration) (files.Upload, error) {
+	b.signed[ref.SHA256] = uploadID
+	return files.Upload{SHA256: ref.SHA256}, nil
+}
+
+func (b *memBlobs) PresignGet(context.Context, string, string, string, time.Duration) (files.FileURL, error) {
+	return files.FileURL{}, nil
+}
+
+func (b *memBlobs) Stat(_ context.Context, sha string) (int64, bool, error) {
+	n, ok := b.objs[sha]
+	return n, ok, nil
+}
+
+func (b *memBlobs) UploadProof(_ context.Context, sha string) (int64, string, bool, error) {
+	n, ok := b.objs[sha]
+	return n, b.proofs[sha], ok, nil
+}
+
+func (b *memBlobs) Delete(_ context.Context, sha string) error {
+	b.deleted = append(b.deleted, sha)
+	delete(b.objs, sha)
+	return nil
+}
+
+type fileWorld struct {
+	s     Store
+	clock *kernel.FakeClock
+	blobs *memBlobs
+	files *files.Service
+	lib   *library.Service
+}
+
+func newFileWorld(s Store) *fileWorld {
+	w := &fileWorld{s: s, clock: kernel.NewFakeClock(t0),
+		blobs: &memBlobs{objs: map[string]int64{}, proofs: map[string]string{}, signed: map[string]string{}}}
+	w.files = files.NewService(s.Files(), w.blobs, w.clock)
+	w.lib = library.NewService(library.Deps{Store: s.Library(), Files: w.files, Renderer: plainText{}, Clock: w.clock,
+		Publisher: eventlog.NewBus(0)})
+	return w
+}
+
+// picture is a picture no one has stored.
+func picture(name string) media.FileRef {
+	sum := sha256.Sum256([]byte(name))
+	return media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: 9, Type: media.TypePNG, Name: name + ".png"}
+}
+
+// uploaded stores a picture's bytes for owner, not yet confirmed by a use.
+func (w *fileWorld) uploaded(t *testing.T, name string) media.FileRef {
+	t.Helper()
+	ref := picture(name)
+	_, err := w.files.PrepareUpload(ctx, owner, []media.FileRef{ref})
+	must(t, err)
+	w.blobs.objs[ref.SHA256], w.blobs.proofs[ref.SHA256] = ref.Size, w.blobs.signed[ref.SHA256]
+	return ref
+}
+
+// stored is uploaded and confirmed: owner has the file and nothing uses it.
+func (w *fileWorld) stored(t *testing.T, name string) media.FileRef {
+	t.Helper()
+	ref := w.uploaded(t, name)
+	must(t, w.files.Confirm(ctx, owner, []media.FileRef{ref}))
+	return ref
+}
+
+// artifact publishes refs and returns the artifact's id and its version's.
+func (w *fileWorld) artifact(t *testing.T, refs ...media.FileRef) (id, postID string) {
+	t.Helper()
+	out, err := w.lib.Upload(ctx, owner, library.UploadArtifactInput{Title: "Files", Files: refs})
+	must(t, err)
+	posts, err := w.s.Library().ListPosts(ctx, owner, out.ArtifactID)
+	must(t, err)
+	return out.ArtifactID, posts[0].ID
+}
+
+func (w *fileWorld) recorded(t *testing.T, ref media.FileRef) bool {
+	t.Helper()
+	_, err := w.s.Files().GetFile(ctx, owner, ref.SHA256)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
