@@ -34,41 +34,46 @@ func (s *Signin) PasskeyLoginStart(ctx context.Context) (CeremonyOutput, error) 
 }
 
 // PasskeyLoginFinish checks the browser's answer and signs its account in.
-// The ceremony is used up whether or not the answer is right.
 func (s *Signin) PasskeyLoginFinish(ctx context.Context, c Client, in CeremonyInput) (Grant, error) {
 	if s.d.Passkeys == nil {
 		return Grant{}, errNoPasskeys()
 	}
-	var state []byte
-	if _, err := s.takeStep(ctx, s.d.Store, StepPasskeyLogin, in.CeremonyID, "", &state); err != nil {
-		return Grant{}, err
-	}
-	var acct *Account
-	used, err := s.d.Passkeys.FinishLogin(state, in.Response, func(handle, credID []byte) (PasskeyUser, error) {
-		u, a, err := s.passkeyOwner(ctx, c.IP, handle, credID)
-		acct = a
-		return u, err
-	})
-	if err != nil {
-		if acct != nil {
-			return Grant{}, s.fail(ctx, acct, c, MethodPasskey, err)
+	var failed *Account
+	var answered error // the passkey's own refusal, which says nothing of the account
+	g, err := s.openWith(ctx, c, MethodPasskey, func(r Repo) (*Account, error) {
+		var state []byte
+		if _, err := s.takeStep(ctx, r, StepPasskeyLogin, in.CeremonyID, "", &state); err != nil {
+			return nil, err
 		}
-		return Grant{}, err
+		var acct *Account
+		used, err := s.d.Passkeys.FinishLogin(state, in.Response, func(handle, credID []byte) (PasskeyUser, error) {
+			u, a, err := s.passkeyOwner(ctx, r, c.IP, handle, credID)
+			acct = a
+			return u, err
+		})
+		if err != nil {
+			failed, answered = acct, err
+			return nil, err
+		}
+		if err := s.allowed(ctx, r, acct, MethodPasskey); err != nil {
+			return nil, err
+		}
+		used.LastUsedAt = s.d.Clock.Now()
+		return acct, r.UsePasskey(ctx, used)
+	})
+	if failed != nil {
+		return Grant{}, s.fail(ctx, failed, c, MethodPasskey, err)
 	}
-	if err := s.allowed(ctx, acct, MethodPasskey); err != nil {
-		return Grant{}, err
+	if answered != nil {
+		return Grant{}, answered
 	}
-	used.LastUsedAt = s.d.Clock.Now()
-	if err := s.d.Store.UsePasskey(ctx, used); err != nil {
-		return Grant{}, err
-	}
-	return s.open(ctx, c, acct, MethodPasskey)
+	return g, signinStepError(err)
 }
 
 // passkeyOwner finds the account a passkey belongs to, checking that the
 // browser's user handle names the same account.
-func (s *Signin) passkeyOwner(ctx context.Context, ip string, handle, credID []byte) (PasskeyUser, *Account, error) {
-	pk, err := s.d.Store.GetPasskey(ctx, credID)
+func (s *Signin) passkeyOwner(ctx context.Context, r Repo, ip string, handle, credID []byte) (PasskeyUser, *Account, error) {
+	pk, err := r.GetPasskey(ctx, credID)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return PasskeyUser{}, nil, kernel.Unauthorized("this passkey is not known here").WithFix("sign in another way, then add this passkey in Settings")
 	}
@@ -78,19 +83,19 @@ func (s *Signin) passkeyOwner(ctx context.Context, ip string, handle, credID []b
 	if len(handle) > 0 && !bytes.Equal(handle, []byte(pk.Account)) {
 		return PasskeyUser{}, nil, kernel.Unauthorized("this passkey belongs to another account")
 	}
-	acct, err := s.account(ctx, pk.Account)
+	acct, err := r.Account(ctx, pk.Account)
 	if err != nil {
 		return PasskeyUser{}, nil, err
 	}
 	if wait := s.addressSlowed(acct.ID, ip); wait > 0 {
 		return PasskeyUser{}, nil, errSlowDown(wait)
 	}
-	u, err := s.passkeyUser(ctx, acct)
+	u, err := passkeyUser(ctx, r, acct)
 	return u, acct, err
 }
 
-func (s *Signin) passkeyUser(ctx context.Context, acct *Account) (PasskeyUser, error) {
-	pks, err := s.d.Store.ListPasskeys(ctx, acct.ID)
+func passkeyUser(ctx context.Context, r Repo, acct *Account) (PasskeyUser, error) {
+	pks, err := r.ListPasskeys(ctx, acct.ID)
 	name := acct.Email
 	if name == "" {
 		name = acct.Name
@@ -99,19 +104,6 @@ func (s *Signin) passkeyUser(ctx context.Context, acct *Account) (PasskeyUser, e
 		name = string(acct.Role)
 	}
 	return PasskeyUser{Account: acct.ID, Handle: []byte(acct.ID), Name: name, Credentials: pks}, err
-}
-
-// allowed checks the server lets this account sign in this way, and drops an
-// admin role the provider gave: only an SSO sign-in can confirm it again.
-func (s *Signin) allowed(ctx context.Context, acct *Account, method string) error {
-	st, err := s.settings(ctx, s.d.Store)
-	if err != nil {
-		return err
-	}
-	if !st.Allows(method, acct.Role) {
-		return kernel.Forbidden("this server does not allow signing in this way").WithFix("use the sign-in your admin set up")
-	}
-	return s.dropProviderRole(ctx, acct)
 }
 
 // AddPasskeyStart begins adding a passkey to the signed-in account.
@@ -123,7 +115,7 @@ func (s *Signin) AddPasskeyStart(ctx context.Context, p *accessdomain.Principal,
 	if err != nil {
 		return CeremonyOutput{}, err
 	}
-	u, err := s.passkeyUser(ctx, acct)
+	u, err := passkeyUser(ctx, s.d.Store, acct)
 	if err != nil {
 		return CeremonyOutput{}, err
 	}
@@ -153,7 +145,7 @@ func (s *Signin) AddPasskeyFinish(ctx context.Context, p *accessdomain.Principal
 	if err != nil {
 		return PasskeyAdded{}, err
 	}
-	u, err := s.passkeyUser(ctx, acct)
+	u, err := passkeyUser(ctx, s.d.Store, acct)
 	if err != nil {
 		return PasskeyAdded{}, err
 	}

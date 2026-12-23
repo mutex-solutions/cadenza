@@ -125,5 +125,5 @@ func TestPasswordIsNotOfferedWithoutItsPasskeyStep(t *testing.T) {
 		t.Fatal("passkeys off: the page offers a password that is always refused")
 	}
 	_, err := e.passkeyLogin(t, browser())
-	wantKind(t, err, kernel.KindForbidden)
+	wantKind(t, err, kernel.KindUnauthorized)
 }

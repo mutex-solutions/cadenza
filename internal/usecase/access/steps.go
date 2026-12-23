@@ -57,6 +57,17 @@ func (s *Signin) takeStep(ctx context.Context, r Repo, kind, secret, binding str
 	return st, nil
 }
 
+func signinStepError(err error) error {
+	if kernel.Is(err, kernel.KindForbidden) || kernel.Is(err, kernel.KindUnauthorized) || kernel.Is(err, kernel.KindNotFound) {
+		return errSigninStep()
+	}
+	return err
+}
+
+func errSigninStep() error {
+	return kernel.Unauthorized("this sign-in didn't work").WithFix("start signing in again")
+}
+
 // bindingHash is the stored form of a browser's sign-in cookie; "" for none.
 func bindingHash(binding string) string {
 	if binding == "" {
