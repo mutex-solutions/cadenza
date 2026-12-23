@@ -252,7 +252,7 @@ func add[In any](s *mcp.Server, name, description string, fn func(context.Contex
 // Result turns a value or error into a tool result with JSON text.
 func Result(v any, err error) *mcp.CallToolResult {
 	if err != nil {
-		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}
+		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: errorText(err)}}}
 	}
 	b, merr := json.Marshal(v)
 	if merr != nil {
