@@ -1,4 +1,4 @@
-import { timeAgo } from "@cadenza/app-state";
+import { agoText } from "@cadenza/app-state";
 import type { Device } from "@cadenza/app-transport/api";
 
 /**
@@ -23,8 +23,8 @@ export function deviceRows(devices: Device[], thisId: string | null, now: number
   return devices.map((d) => ({
     id: d.id,
     name: d.name || d.provider,
-    detail: `${providerLabel(d.provider)} · added ${timeAgo(d.created_at, now)} · ${
-      d.last_ok_at ? `last delivered ${timeAgo(d.last_ok_at, now)}` : "nothing delivered yet"
+    detail: `${providerLabel(d.provider)} · added ${agoText(d.created_at, now)} · ${
+      d.last_ok_at ? `last delivered ${agoText(d.last_ok_at, now)}` : "nothing delivered yet"
     }`,
     thisPhone: d.id === thisId,
   }));

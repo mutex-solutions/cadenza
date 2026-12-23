@@ -375,6 +375,67 @@ describe("UploadSheet", () => {
     expect(screen.getByTestId("upload-done")).not.toBeDisabled();
   });
 
+  it("moves to another source when the chosen one signs out while the sheet is open", async () => {
+    const both = (a: boolean) =>
+      shellWith([
+        { id: "a", name: "Home", signedIn: a },
+        { id: "b", name: "Work", signedIn: true },
+      ]);
+    const before = both(true);
+    const after = both(false);
+    let signOut = () => undefined as void;
+    const p = props();
+    function Harness() {
+      const [shell, setShell] = useState(before.shell);
+      signOut = () => setShell(after.shell);
+      return (
+        <ShellContext.Provider value={shell}>
+          <UploadSheet pending={PENDING} {...p} />
+        </ShellContext.Provider>
+      );
+    }
+    read.mockResolvedValue([]);
+    upload.mockResolvedValue(REFS);
+    publish.mockResolvedValue({ artifact_id: "new9", rule: "owner", hidden: false });
+    await renderInApp(<Harness />, { shell: before.shell });
+    expect(screen.getByRole("radio", { name: "Home" })).toBeChecked();
+    await act(async () => signOut());
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("b", "new9"));
+    expect(upload).toHaveBeenCalledWith(after.client("b"), expect.anything());
+  });
+
+  it("offers every CLI paired with the source, and sends the one picked", async () => {
+    const machine = (id: string, name: string) => ({ id, name, created_at: 0, last_seen_at: 0, sessions: 0 });
+    const { shell } = shellWith(ONE, { machines: () => ({ machines: [machine("m1", "vm0"), machine("m2", "studio-mac")] }) });
+    read.mockResolvedValue([]);
+    upload.mockResolvedValue(REFS);
+    publish.mockResolvedValue({ artifact_id: "n", rule: "machine", machine_id: "m2", hidden: false });
+    const p = props();
+    await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+    await fireEvent.press(await screen.findByRole("radio", { name: "Agents on studio-mac" }));
+    expect(screen.getByRole("radio", { name: "Agents on studio-mac" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Agents on vm0" })).not.toBeChecked();
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalled());
+    const audience = { rule: "machine" as const, machine_id: "m2", hidden: false };
+    expect(publish).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), audience, expect.anything());
+  });
+
+  it("goes back to only you when the files go to a source the picked CLI isn't paired with", async () => {
+    const { shell, client } = shellWith([
+      { id: "a", name: "Home", signedIn: true },
+      { id: "b", name: "Work", signedIn: true },
+    ]);
+    const work = { machines: [{ id: "m9", name: "work-pc", created_at: 0, last_seen_at: 0, sessions: 0 }] };
+    client("b").call.mockImplementation(async () => work);
+    await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
+    await fireEvent.press(await screen.findByRole("radio", { name: "Agents on vm0" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
+    expect(await screen.findByRole("radio", { name: "Agents on work-pc" })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: "Only you, for now" })).toBeChecked();
+  });
+
   it("asks to sign in when no source is signed in", async () => {
     const { shell } = shellWith([{ id: "a", name: "Home", signedIn: false }]);
     await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });

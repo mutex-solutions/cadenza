@@ -43,6 +43,7 @@ export {
   sessionLine,
   sessionLabel,
   sessionsOn,
+  shortPath,
 } from "./settings/machines.ts";
 export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine } from "./settings/permissions.ts";
 export { SettingsStore, settingsEvent } from "./settings/store.ts";
