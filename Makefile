@@ -5,6 +5,8 @@ LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
 SQLC    ?= sqlc
 # nodynamic: never load a system libwebp; the binary stays self-contained.
 GOTAGS  := -tags nodynamic
+# No build-machine paths in the binaries.
+TRIM    := -trimpath
 # Pinned linter; set GOLANGCI_LINT=golangci-lint to use an installed binary.
 GOLANGCI_VERSION ?= v2.15.0
 GOLANGCI_LINT    ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
@@ -12,8 +14,8 @@ GOLANGCI_LINT    ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lin
 WIRE ?= go run github.com/google/wire/cmd/wire@v0.7.0
 
 build:
-	CGO_ENABLED=0 go build $(GOTAGS) $(LDFLAGS) -o bin/cadenza ./cmd/cadenza/
-	CGO_ENABLED=0 go build $(GOTAGS) $(LDFLAGS) -o bin/cadenza-server ./cmd/cadenza-server/
+	CGO_ENABLED=0 go build $(TRIM) $(GOTAGS) $(LDFLAGS) -o bin/cadenza ./cmd/cadenza/
+	CGO_ENABLED=0 go build $(TRIM) $(GOTAGS) $(LDFLAGS) -o bin/cadenza-server ./cmd/cadenza-server/
 
 install: build
 	mkdir -p ~/.local/bin
