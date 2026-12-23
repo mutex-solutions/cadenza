@@ -70,6 +70,12 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
   }
 
   const text = note.trim() || undefined;
+  // Without choices the text is the answer, not a note to one.
+  const noteField = q.review
+    ? { placeholder: "What should change?", label: "What should change" }
+    : q.choices?.length
+      ? { placeholder: "Add a note (optional)", label: "Note, optional" }
+      : { placeholder: "Your answer", label: "Your answer" };
   const selectedPostId = q.post_id || openedRound || props.latestPostId;
   const stale = !!q.review && !!selectedPostId && !!props.latestPostId && selectedPostId !== props.latestPostId;
   const round = selectedPostId ? { post_id: selectedPostId } : {};
@@ -116,9 +122,9 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
           testID="ask-note"
           value={note}
           onChangeText={setNote}
-          placeholder={q.review ? "What should change?" : "Add a note (optional)"}
+          placeholder={noteField.placeholder}
           placeholderTextColor={colors.muted}
-          accessibilityLabel={q.review ? "What should change" : "Note, optional"}
+          accessibilityLabel={noteField.label}
           selectionColor={colors.accent}
           multiline
           style={[styles.note, { color: colors.text, borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}
@@ -165,7 +171,9 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
         </View>
       ) : (
         <View style={styles.sendRow}>
-          <Text style={[styles.later, styles.laterText, { color: colors.muted }]}>{choice || note ? "" : "Optional"}</Text>
+          <Text style={[styles.later, styles.laterText, { color: colors.muted }]}>
+            {choice || note || !q.choices?.length ? "" : "Optional"}
+          </Text>
           <Button
             testID="send-answer"
             title={S.artifact.send}

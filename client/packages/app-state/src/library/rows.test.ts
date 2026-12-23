@@ -166,6 +166,7 @@ describe("bandDetail", () => {
     [{ items: [libItem("a")] }, "home.example · Local"],
     [{ items: [libItem("a", { needs_you: true }), libItem("b", { needs_you: true })] }, "home.example · Local · 2 need you"],
     [{ reachable: false, staleFor: "2 h" }, "home.example · can't reach it · showing 2 h old"],
+    [{ reachable: false, staleFor: "now" }, "home.example · can't reach it · showing a moment old"],
     [{ reachable: false }, "home.example · can't reach it · showing what was saved"],
     [{ signedIn: false }, "home.example · Signed out"],
   ])("%o → %s", (over, want) => {

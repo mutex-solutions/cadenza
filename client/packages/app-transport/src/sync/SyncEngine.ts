@@ -38,6 +38,8 @@ export class SyncEngine {
   private inboxGeneration = 0;
   private threadGeneration = new Map<string, number>();
   private saving: Promise<void> | null = null;
+  /** How many starts are still reading the saved copy; nothing is written meanwhile, or it would replace what is being read. */
+  private reading = 0;
   /** Bumped by clear(), so responses from the previous session are ignored. */
   private gen = 0;
   /** True once this run has loaded everything from the server: a later full reload means changes were missed. */
@@ -105,17 +107,23 @@ export class SyncEngine {
     this.queue.clear();
     this.threadGeneration.clear();
     this.inboxGeneration = 0;
+    this.reading++;
     const saved = await loadSavedCopy(this.o.storage);
+    this.reading--;
     if (gen !== this.gen) return;
     if (saved) {
-      this.order = saved.order ?? [];
+      // A thread opened meanwhile (a tapped notification) may have its answer already: the older copy must not
+      // undo it, or its screen waits forever.
+      const { threads, unavailable } = this.state;
+      const copied = Object.entries(saved.threads).filter(([id]) => !unavailable[id]);
+      this.order = [...new Set([...this.order, ...(saved.order ?? [])])].filter((id) => !unavailable[id]);
       this.checkpoint = saved.cursor;
       this.set({
         ready: true,
         fromCache: true,
         inbox: saved.inbox,
-        threads: saved.threads,
-        unavailable: {},
+        threads: { ...Object.fromEntries(copied), ...threads },
+        unavailable,
         cursor: saved.cursor,
       });
     } else {
@@ -438,6 +446,7 @@ export class SyncEngine {
   }
 
   private writeCopy(): void {
+    if (this.reading > 0) return;
     const s = this.state;
     const saving = writeSavedCopy(this.o.storage, {
       v: 1,

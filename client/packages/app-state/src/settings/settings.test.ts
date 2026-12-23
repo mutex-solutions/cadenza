@@ -116,6 +116,7 @@ describe("machines and sessions", () => {
     expect(sessionLabel(session("s1", "m1", { repo: undefined, cwd: undefined, agent: "codex" }))).toBe("Codex");
     expect(sessionLine(session("s1", "m1"), NOW)).toBe("active 1 min ago");
     expect(sessionLine(session("s1", "m1", { last_used_at: 0 }), NOW)).toMatch(/^started /);
+    expect(sessionLine(session("s1", "m1", { last_used_at: 0, created_at: NOW }), NOW)).toBe("started just now");
   });
 
   it("finds a mute by scope and subject", () => {

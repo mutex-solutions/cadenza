@@ -124,6 +124,22 @@ describe("waitForApproval", () => {
     });
     expect(call).toHaveBeenCalledTimes(1);
   });
+  it("asks again when an answer is lost, then gives up once the server stays out of reach", async () => {
+    const lost = () => new ApiError("offline", "Can't reach the Cadenza server.", 0);
+    let n = 0;
+    const call = vi.fn(async () => {
+      if (++n === 2) throw lost();
+      return n < 4 ? { status: "pending" } : { status: "approved", token: "tok", device_id: "d1" };
+    });
+    expect(await waitForApproval({ call } as unknown as Client, REQ, { sleep, now: () => 0 })).toEqual({ token: "tok", deviceId: "d1" });
+    const always = vi.fn(async () => {
+      throw lost();
+    });
+    await expect(waitForApproval({ call: always } as unknown as Client, REQ, { sleep, now: () => 0 })).rejects.toMatchObject({
+      offline: true,
+    });
+    expect(always).toHaveBeenCalledTimes(6);
+  });
   it("waits out a rate limit as long as the server asks, then gives up after a run of them", async () => {
     const limit = () => new ApiError("rate_limited", "too many attempts", 429, "try again in 30 s", undefined, 30);
     const waits: number[] = [];

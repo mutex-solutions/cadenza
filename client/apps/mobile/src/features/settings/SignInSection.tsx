@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { securityEntryDetail, securityEntryText, timeAgo } from "@cadenza/app-state";
+import { agoText, securityEntryDetail, securityEntryText, timeAgo } from "@cadenza/app-state";
 import type { PasskeyView, SecurityEntry } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -38,7 +38,7 @@ export function SignInSection(props: { title: string }) {
               key={k.id}
               icon="key"
               title={k.name || "Passkey"}
-              sub={`${k.synced ? "Synced" : "This device only"} · added ${timeAgo(k.created_at)} ago`}
+              sub={`${k.synced ? "Synced" : "This device only"} · added ${agoText(k.created_at)}`}
               right={
                 <LinkButton
                   label="Remove"

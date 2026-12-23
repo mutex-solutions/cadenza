@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RECENT_KEY, artifactOpened, parseRecent, serializeRecent } from "@cadenza/app-state";
 import LibraryPage from "../library/LibraryPage.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { SourcesSettings } from "./SourcesSettings.tsx";
@@ -104,8 +105,13 @@ describe("several sources in the library", () => {
     expect(localStorage.getItem("cadenza.source-token.work.example")).toBeNull();
   });
 
-  it("signs out of and removes a source from Settings", async () => {
+  it("signs out of and removes a source from Settings, and drops its rows from Recently viewed", async () => {
     withWork();
+    const at = (source: string, origin: string) => ({
+      ...artifactOpened({ source, origin, where: source, id: "t1", title: source || "home" }),
+      openedAt: 1,
+    });
+    localStorage.setItem(RECENT_KEY, serializeRecent([at("work.example", "https://work.example"), at("", location.origin)]));
     const { services } = makeServices(routes);
     act(() => {
       services.sources.setEnabled(true, "local");
@@ -119,7 +125,7 @@ describe("several sources in the library", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove from this device" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     await waitFor(() => expect(JSON.parse(localStorage.getItem("cadenza.sources") ?? "[]")).toEqual([]));
-    expect(JSON.parse(localStorage.getItem("cadenza.sources") ?? "[]")).toEqual([]);
+    await waitFor(() => expect(parseRecent(localStorage.getItem(RECENT_KEY)).map((e) => e.title)).toEqual(["home"]));
   });
 });
 

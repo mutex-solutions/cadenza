@@ -3,6 +3,7 @@ import { BackHandler, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
+import { forgetSource } from "@cadenza/app-state";
 import { Home } from "./src/app/Home";
 import { ScreenBoundary } from "./src/app/ScreenBoundary";
 import { ShellContext, SourceScope, useShell, type Shell } from "./src/app/shell";
@@ -69,14 +70,14 @@ function Checked() {
 
 function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look" | "setLook">) {
   const { colors, scheme } = useTheme();
-  const sources = useSources(sourceStore, sourceDisk);
+  // Made after the install check, which may wipe the store it reads.
+  const [recent] = useState(() => phoneRecent(secureStore));
+  const sources = useSources(sourceStore, sourceDisk, (id) => forgetSource(recent, id));
   const [later, chooseLater] = useWelcomeChoice();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsSync = useSettingsSync({ ...props, sources });
-  // Made after the install check, which may wipe the store it reads.
-  const [recent] = useState(() => phoneRecent(secureStore));
   const showToast = useCallback((text: string, undo?: () => void) => {
     if (timer.current) clearTimeout(timer.current);
     setToast({ text, undo });

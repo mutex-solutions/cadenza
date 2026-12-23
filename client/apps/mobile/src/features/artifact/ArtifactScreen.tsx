@@ -1,5 +1,5 @@
 import { artifactCards } from "@cadenza/app-state";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { agentLabel, shortAgo, statusLabel, type RowItem } from "@cadenza/app-state";
@@ -54,7 +54,14 @@ export function ArtifactScreen(props: {
   const req = useArtifactRequests(props.id, view);
   // The library row carries what the thread doesn't: the template, the repo and the session.
   const lib = useLibrary();
-  const row = useMemo(() => lib.libs.flatMap((l) => l.items).find((x) => x.id === props.id) as RowItem | undefined, [lib.libs, props.id]);
+  const listed = useMemo(
+    () => lib.libs.flatMap((l) => l.items).find((x) => x.id === props.id) as RowItem | undefined,
+    [lib.libs, props.id],
+  );
+  // Answering can take the row out of a filtered library: what it said still holds.
+  const lastRow = useRef(listed);
+  if (listed) lastRow.current = listed;
+  const row = listed ?? lastRow.current;
   useMarkRead(props.id, view);
   useRememberOpened(props.id, view?.thread.title, row);
 

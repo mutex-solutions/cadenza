@@ -1,4 +1,5 @@
 import type { Machine, Mute, Session } from "@cadenza/app-transport/api";
+import { agoText } from "../artifact/heading.ts";
 import { agentLabel, repoName, timeAgo } from "../format.ts";
 
 /** Pairing codes look like "KQ7-4XM"; accept them typed in any case, with or without the dash. */
@@ -59,7 +60,7 @@ export function sessionLabel(s: Session): string {
 
 /** A session's second line: "active 5 min ago". */
 export function sessionLine(s: Session, now: number = Date.now()): string {
-  if (!s.last_used_at) return `started ${timeAgo(s.created_at, now)} ago`;
+  if (!s.last_used_at) return `started ${agoText(s.created_at, now)}`;
   const ago = timeAgo(s.last_used_at, now);
   return ago === "now" ? "active just now" : `active ${ago} ago`;
 }

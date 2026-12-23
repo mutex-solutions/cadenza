@@ -8,9 +8,17 @@ import { useKeyboardHeight } from "./useKeyboardHeight";
 
 /**
  * A bottom sheet: every menu and dialog on phones and tablets. The scrim, ×
- * and Android Back close it; screen readers stay inside it.
+ * and Android Back close it; screen readers stay inside it. The footer stays in sight under what scrolls, for the
+ * button of a sheet too tall to show it beside the keyboard.
  */
-export function Sheet(props: { visible: boolean; title: string; onClose: () => void; children: ReactNode; testID?: string }) {
+export function Sheet(props: {
+  visible: boolean;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+  testID?: string;
+}) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   // Inside a Modal the provider can report no top inset on iOS: fall back to the window's own,
@@ -52,9 +60,14 @@ export function Sheet(props: { visible: boolean; title: string; onClose: () => v
               <Icon name="close" size={22} color={colors.text} />
             </Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+          <ScrollView
+            testID={props.testID ? `${props.testID}-scroll` : undefined}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.body}
+          >
             {props.children}
           </ScrollView>
+          {props.footer ? <View style={styles.footer}>{props.footer}</View> : null}
         </View>
       </View>
     </Modal>
@@ -81,5 +94,6 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 20, paddingRight: 16, paddingBottom: 10 },
   title: { flex: 1, fontFamily: MONO, fontSize: 20, lineHeight: 26, fontWeight: "700", letterSpacing: -0.2 },
   x: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  footer: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, gap: 10 },
   body: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 16, gap: 14 },
 });

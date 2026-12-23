@@ -7,6 +7,8 @@ import { timeAgo } from "../format.ts";
 export const DEVICE_POLL_MS = 2000;
 
 const MAX_LIMITED_POLLS = 5;
+/** A phone's browser drops the poll it had in flight while another app is in front: one lost answer is not the end. */
+const MAX_OFFLINE_POLLS = 5;
 
 /** Why waiting for approval ended without a sign-in. */
 export type DeviceRefusal = "denied" | "expired" | "cancelled";
@@ -107,6 +109,7 @@ export async function waitForApproval(client: Client, req: DeviceRequestOutput, 
   const sleep = o.sleep ?? realSleep;
   const now = o.now ?? Date.now;
   let limited = 0;
+  let offline = 0;
   for (;;) {
     if (o.cancelled?.()) throw new DeviceRefusedError("cancelled");
     if (req.expires && now() >= req.expires) throw new DeviceRefusedError("expired");
@@ -114,7 +117,12 @@ export async function waitForApproval(client: Client, req: DeviceRequestOutput, 
     try {
       out = await client.call("trusted-device-poll", { params: { id: req.request_id }, body: { secret: req.secret } });
       limited = 0;
+      offline = 0;
     } catch (err) {
+      if (err instanceof ApiError && err.offline && ++offline <= MAX_OFFLINE_POLLS) {
+        await sleep(o.intervalMs ?? DEVICE_POLL_MS);
+        continue;
+      }
       // Wait out a rate limit as long as the server asks, a few times in a row at most.
       if (!(err instanceof ApiError) || !err.rateLimited || ++limited > MAX_LIMITED_POLLS) throw err;
       await sleep(Math.max((err.retryAfter ?? 60) * 1000, o.intervalMs ?? DEVICE_POLL_MS));
