@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { aThread, aView, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { fakeLibrary, libItem, sourceLib } from "../../test/library";
 import { ArtifactBar } from "./ArtifactBar";
 
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -86,6 +87,17 @@ describe("ArtifactBar", () => {
     await fireEvent.press(screen.getByRole("menuitem", { name: "Star, Keep it at the top" }));
     expect(s.shell.sources.library.star).toHaveBeenCalledWith("src1", "t1", true);
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Starred"));
+  });
+  it("Unstar takes the star off a starred one", async () => {
+    const s = setup(aView());
+    const library = fakeLibrary({ libs: [sourceLib("src1", [libItem("t1", { starred: true })])] });
+    s.shell.sources = { ...s.shell.sources, library } as never;
+    await renderInApp(s.ui, s);
+    await openMenu();
+    expect(screen.queryByRole("menuitem", { name: /^Star/ })).toBeNull();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Unstar, Remove from Starred" }));
+    expect(library.star).toHaveBeenCalledWith("src1", "t1", false);
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Unstarred"));
   });
   it("Copy id copies the cadenza open command", async () => {
     const s = setup(aView());

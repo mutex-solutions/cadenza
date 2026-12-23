@@ -8,7 +8,7 @@ import {
   disablePushRegistration,
   enablePushNotifications,
   ensurePushRegistration,
-  phonePushAvailable,
+  phonePushProblem,
   type DeviceRegistrations,
   type PushRegistrationDeps,
 } from "../lib/pushRegistration";
@@ -68,9 +68,9 @@ export async function enableNotifications(client: Client, devices: DeviceRegistr
   await enablePushNotifications(deps(client, devices));
 }
 
-/** Whether notifications can reach this phone from this source (false while the official relay can't be reached). */
-export function pushAvailable(client: Client): Promise<boolean> {
-  return phonePushAvailable({ client, fetch: (input, init) => globalThis.fetch(input, init) });
+/** Why notifications can't reach this phone from this source, or null when they can. */
+export function pushProblem(client: Client): Promise<string | null> {
+  return phonePushProblem({ client, os: OS, hasExpoProject: projectId() !== "", fetch: (input, init) => globalThis.fetch(input, init) });
 }
 
 /** Renews this source's saved registration without prompting when its relay handle is due or the server lost it. */

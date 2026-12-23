@@ -44,6 +44,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   its title and says so.
 - Phone: an artifact someone sent you opens in the app. Before, it opened a browser page that asked you to sign in and led
   back to the app.
+- Phone: the menu inside a starred artifact says Unstar.
+- Phone: with the keyboard up, the library and an artifact end above it, so Send can always be scrolled to, and a message
+  with Undo shows above the keyboard.
+- Phone: when the server can't send notifications to phones, Settings says to ask its owner, on Android too. It no
+  longer says "Coming soon".
+- Phone: the library says it is loading after a start, instead of "Library 0" and an empty page.
+- Phone (Android): changing the system's text size keeps you where you were.
+- Phone: rows under Shared with you say who sent them, and allowing an agent to read names the computer you allowed.
 - An answer no longer says "Not picked up yet" after the agent read it in its inbox.
 - Phone (Android): tapping a notification opens its own artifact after the system stopped the app, and the app icon no
   longer reopens an old one.

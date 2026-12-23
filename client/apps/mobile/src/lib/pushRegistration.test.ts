@@ -6,7 +6,7 @@ import {
   enablePushNotifications,
   ensurePushRegistration,
   needsRenewal,
-  phonePushAvailable,
+  phonePushProblem,
   relayServerOf,
   type DeviceRegistration,
   type PushRegistrationDeps,
@@ -448,25 +448,34 @@ describe("overlapping push operations", () => {
   });
 });
 
-describe("phone push while the relay isn't deployed (QA F1, F3)", () => {
+describe("why a phone can't get notifications", () => {
   const nxdomain = vi.fn(async () => Promise.reject(new TypeError("A server with the specified hostname could not be found.")));
+  const unreachable = { fetch: nxdomain as unknown as typeof fetch };
 
-  it("is unavailable when the official relay can't be reached", async () => {
+  it("asks for the server's owner when the relay is off there, on Android as on iPhone", async () => {
+    const { d, fetchMock } = setup({ answers: { "push-config": { providers: ["webpush"] } } });
+    expect(await phonePushProblem(d)).toBe("This server can't send to phones yet. Ask its owner to turn on the push relay or Firebase.");
+    expect(await phonePushProblem({ ...d, os: "ios" })).toBe(
+      "This server can't send to iPhones yet. Ask its owner to turn on the push relay.",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("says the official relay can't be reached", async () => {
     const { d } = setup({ answers: registrationAnswers() });
-    expect(await phonePushAvailable({ client: d.client, fetch: nxdomain as unknown as typeof fetch })).toBe(false);
+    expect(await phonePushProblem({ ...d, ...unreachable })).toMatch(/^Can't reach the push relay/);
     expect(nxdomain).toHaveBeenCalledWith("https://push.mutex.solutions/", { method: "GET" });
   });
 
-  it("is available when the relay answers, or when the server doesn't use it", async () => {
-    const ok = vi.fn(async () => new Response("relay", { status: 200 }));
+  it("is nothing when the relay answers, or when the server doesn't use it", async () => {
     const { d } = setup({ answers: registrationAnswers() });
-    expect(await phonePushAvailable({ client: d.client, fetch: ok as unknown as typeof fetch })).toBe(true);
+    expect(await phonePushProblem(d)).toBeNull();
     const fcm = setup({ answers: { "push-config": { providers: ["fcm"] } } });
-    expect(await phonePushAvailable({ client: fcm.d.client, fetch: nxdomain as unknown as typeof fetch })).toBe(true);
+    expect(await phonePushProblem({ ...fcm.d, ...unreachable })).toBeNull();
   });
 
-  it("turning it on says Coming soon, never the raw fetch error", async () => {
+  it("turning it on says the relay can't be reached, never the raw fetch error", async () => {
     const { d } = setup({ answers: registrationAnswers() });
-    await expect(enablePushNotifications({ ...d, fetch: nxdomain as unknown as typeof fetch })).rejects.toThrow(/^Coming soon/);
+    await expect(enablePushNotifications({ ...d, ...unreachable })).rejects.toThrow(/^Can't reach the push relay/);
   });
 });

@@ -24,7 +24,9 @@ export function SentReply(props: {
       {r.spot ? <Text style={{ color: colors.muted }}>On {describeSpot(r.spot, props.post)}</Text> : null}
       {r.question_text ? <Text style={{ color: colors.muted }}>{htmlToText(r.question_text)}</Text> : null}
       {r.text ? <Text style={{ color: colors.text, marginTop: 4 }}>{r.text}</Text> : null}
-      {r.files?.length ? <Text style={{ color: colors.muted }}>{r.files.length} photo(s)</Text> : null}
+      {r.files?.length ? (
+        <Text style={{ color: colors.muted }}>{r.files.length === 1 ? "1 photo" : `${r.files.length} photos`}</Text>
+      ) : null}
       {r.agent_reply ? <Text style={{ color: colors.good, marginTop: 6 }}>Agent: {r.agent_reply}</Text> : null}
       <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>
         {[r.correction ? answerWords.correction : "", picked, props.corrected ? answerWords.corrected : ""].filter(Boolean).join(" · ")}

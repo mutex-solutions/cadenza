@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
+import { personLabel, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { ApiError } from "@cadenza/app-transport";
@@ -23,7 +23,7 @@ export interface ShareActions {
 
 /**
  * The share requests on every signed-in source, loaded with the library, on pull and on each share event, and again
- * by itself after a source could not be reached.
+ * by itself after a source could not be reached. The same answer says who sent what you accepted.
  */
 export function useShareRequests() {
   const { sources, toast } = useShell();
@@ -53,7 +53,7 @@ export function useShareRequests() {
       clearTimeout(retries.get(id)?.timer);
       try {
         const r = await conn.client.call("shared", { query: {} });
-        setBySource((m) => ({ ...m, [id]: shareRequests(r.items) }));
+        setBySource((m) => ({ ...m, [id]: r.items }));
         setError(id, "");
         retries.delete(id);
       } catch (err) {
@@ -98,8 +98,13 @@ export function useShareRequests() {
   );
 
   const requests: PendingShare[] = (sources.list ?? []).flatMap((s) =>
-    (bySource[s.id] ?? []).map((item) => ({ sourceId: s.id, sourceName: s.name, item })),
+    shareRequests(bySource[s.id] ?? []).map((item) => ({ sourceId: s.id, sourceName: s.name, item })),
+  );
+  /** Who sent each shared artifact, by "source/id". */
+  const senders = useMemo(
+    () => Object.fromEntries(Object.entries(bySource).flatMap(([id, items]) => items.map((i) => [`${id}/${i.id}`, personLabel(i.from)]))),
+    [bySource],
   );
   const error = Object.entries(errors).find(([id, text]) => text && conns[id]?.signedIn)?.[1] ?? "";
-  return { requests, error, reload, actions };
+  return { requests, senders, error, reload, actions };
 }
