@@ -66,12 +66,16 @@ describe("ManageSheets", () => {
   });
 
   it("deletes with Undo and leaves the copies alone", async () => {
-    const s = await show("delete", { "artifact-delete": { restore_days: 7 }, "artifact-restore": undefined });
+    const s = await show("delete", {
+      version: { features: ["delete-with-copies"] },
+      "artifact-delete": { restore_days: 7 },
+      "artifact-restore": undefined,
+    });
     expect(screen.getByRole("switch", { name: /^Also remove the copies/ }).props.accessibilityState.checked).toBe(false);
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(s.onClose).toHaveBeenCalled());
-    expect(s.call.mock.calls.map((c) => c[0])).toEqual(["artifact-delete"]);
+    expect(s.call.mock.calls.map((c) => c[0])).toEqual(["version", "artifact-delete"]);
     expect(s.shell.toast).toHaveBeenCalledWith("Deleted “Receipts”. Copies elsewhere stay.", expect.any(Function));
     s.sources.library.reload.mockClear();
     undoOf(s.shell.toast)();
@@ -82,14 +86,21 @@ describe("ManageSheets", () => {
 
   it("removes the copies too when switched on", async () => {
     const s = await show("delete", {
-      "artifact-copies": { copies: [{ id: "sc_1", state: "ok" }] },
-      "copy-remove": undefined,
-      "artifact-delete": { restore_days: 7 },
+      version: { features: ["delete-with-copies"] },
+      "artifact-delete-copies": { restore_days: 7, copies_removed: 1 },
     });
-    await fireEvent.press(screen.getByRole("switch", { name: /^Also remove the copies/ }));
+    const copies = () => screen.getByRole("switch", { name: /^Also remove the copies/ });
+    await waitFor(() => expect(copies().props.accessibilityState.disabled).toBe(false));
+    await fireEvent.press(copies());
     await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(s.onClose).toHaveBeenCalled());
-    expect(s.call.mock.calls.map((c) => c[0])).toEqual(["artifact-copies", "copy-remove", "artifact-delete"]);
+    expect(s.call.mock.calls.map((c) => c[0])).toEqual(["version", "artifact-delete-copies"]);
     expect(s.shell.toast).toHaveBeenCalledWith("Deleted “Receipts” and its copies", expect.any(Function));
+  });
+
+  it("offers no removing of copies on a server that can't, and says where to", async () => {
+    await show("delete", { version: { server: "0.3.1" } });
+    await waitFor(() => expect(screen.queryByRole("switch")).toBeNull());
+    expect(screen.getByText(/stay too, unless you remove them in Settings → Sharing\./)).toBeTruthy();
   });
 });

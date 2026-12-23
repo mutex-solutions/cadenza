@@ -46,6 +46,10 @@ type failingArtifacts struct {
 	order  []string
 }
 
+func (*failingArtifacts) DeleteUncopied(context.Context, kernel.OwnerID, string) (bool, error) {
+	return false, nil
+}
+
 func (a *failingArtifacts) LatestVersion(_ context.Context, _ kernel.OwnerID, id string) (int, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -155,6 +159,10 @@ func (s *mutatingStore) AppendEvent(_ context.Context, e *eventlogdomain.Event) 
 
 // dueArtifacts has a newer published version for every copy.
 type dueArtifacts struct{}
+
+func (dueArtifacts) DeleteUncopied(context.Context, kernel.OwnerID, string) (bool, error) {
+	return false, nil
+}
 
 func (dueArtifacts) LatestVersion(context.Context, kernel.OwnerID, string) (int, error) {
 	return 2, nil

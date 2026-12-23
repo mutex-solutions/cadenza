@@ -4,13 +4,14 @@ import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   attachFiles,
-  canvasReaders,
   markdownBlocks,
   prefixLine,
   uploadProblem,
+  watchReaders,
   wrapSelection,
   type Edit,
   type MdBlock,
+  type ReadersWatch,
   type Span,
   readersLine,
 } from "@cadenza/app-state";
@@ -45,7 +46,7 @@ const TOOLS: { label: string; mark: string; edit: (e: Edit) => Edit }[] = [
 /** New canvas: Markdown with Write and Preview, and a private draft saved as you type. Publish makes it version 1. */
 export function CanvasScreen(props: { artifactId?: string; draftId?: string } = {}) {
   const { colors } = useTheme();
-  const { client, sourceId } = useApp();
+  const { client, sourceId, sync } = useApp();
   const { nav, toast } = useShell();
   const insets = useSafeAreaInsets();
   const d = useCanvasDraft({ artifactId: props.artifactId, draftId: props.draftId });
@@ -55,15 +56,14 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const [busy, setBusy] = useState(false);
   const [attaching, setAttaching] = useState(0);
   const [readers, setReaders] = useState<number>();
+  const watch = useRef<ReadersWatch>(undefined);
   const body = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
-    let current = true;
-    void canvasReaders(client, props.artifactId).then((n) => current && setReaders(n));
-    return () => {
-      current = false;
-    };
-  }, [client, props.artifactId]);
+    const w = watchReaders({ client, onChange: sync.onChange, artifactId: props.artifactId }, setReaders);
+    watch.current = w;
+    return w.stop;
+  }, [client, sync, props.artifactId]);
 
   function tool(edit: (e: Edit) => Edit) {
     const out = edit({ text: d.content.body, start: sel.start, end: sel.end });
@@ -95,6 +95,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   async function publish() {
     setBusy(true);
     try {
+      await watch.current?.confirm();
       const id = await d.publish();
       toast(editing ? "Published a new version" : "Published. Only you can see it until you allow an agent");
       nav({ type: "open", source: sourceId, id });

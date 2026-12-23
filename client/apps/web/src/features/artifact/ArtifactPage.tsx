@@ -25,6 +25,7 @@ import { useArtifactAccess } from "./useArtifactAccess.ts";
 import { useArtifactView } from "./useArtifactView.ts";
 import { useKeepFocus } from "./useKeepFocus.ts";
 import { useRememberOpened } from "./useRememberOpened.ts";
+import { useShownPost } from "./useShownPost.ts";
 import "./artifact.css";
 
 // The menu's letters that are also keys of the page; the rest (p, u) only work with the menu open.
@@ -105,7 +106,8 @@ export default function ArtifactPage({ id }: { id: string }) {
   useRememberOpened(id, view?.thread.title);
   const show = useCallback((text: string, undo?: () => void) => toaster.show(text, undo), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
-  const [pickedRound, setRound] = useState<number | null>(null);
+  const { round, pick } = useShownPost(view, dialog !== null);
+  const setRound = (at: number) => pick(view?.posts[at]?.id);
   const heading = useRef<HTMLHeadingElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const search = useSearch();
@@ -250,7 +252,6 @@ export default function ArtifactPage({ id }: { id: string }) {
 
   const agent = agentLabel(t.agent);
   const crumbs = artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined, sourceHere);
-  const round = pickedRound ?? view.posts.length - 1;
   // Counted back from the latest, so the line under the title names the version on screen.
   const shownVersion = Math.max(1, t.posts - (view.posts.length - 1 - round));
   return (
@@ -303,17 +304,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         {t.kind !== "canvas" && (
           <RoundTabs posts={view.posts} questions={view.questions} title={t.title} round={round} onRound={setRound} />
         )}
-        <RequestCards
-          view={view}
-          postId={view.posts[round]?.id}
-          onShowPost={(id) => {
-            const i = view.posts.findIndex((p) => p.id === id);
-            if (i >= 0) setRound(i);
-          }}
-          access={access}
-          agent={agent}
-          notify={notify}
-        />
+        <RequestCards view={view} postId={view.posts[round]?.id} onShowPost={pick} access={access} agent={agent} notify={notify} />
         <ArtifactBody
           title={t.title}
           posts={view.posts}

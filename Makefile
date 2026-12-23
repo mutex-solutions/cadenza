@@ -5,6 +5,8 @@ LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
 SQLC    ?= sqlc
 # nodynamic: never load a system libwebp; the binary stays self-contained.
 GOTAGS  := -tags nodynamic
+# The Postgres store registers its query parameters instead of every pgx array variant.
+SERVERTAGS := $(GOTAGS),nopgxregisterdefaulttypes
 # No build-machine paths in the binaries.
 TRIM    := -trimpath
 # Pinned linter; set GOLANGCI_LINT=golangci-lint to use an installed binary.
@@ -15,7 +17,7 @@ WIRE ?= go run github.com/google/wire/cmd/wire@v0.7.0
 
 build:
 	CGO_ENABLED=0 go build $(TRIM) $(GOTAGS) $(LDFLAGS) -o bin/cadenza ./cmd/cadenza/
-	CGO_ENABLED=0 go build $(TRIM) $(GOTAGS) $(LDFLAGS) -o bin/cadenza-server ./cmd/cadenza-server/
+	CGO_ENABLED=0 go build $(TRIM) $(SERVERTAGS) $(LDFLAGS) -o bin/cadenza-server ./cmd/cadenza-server/
 
 install: build
 	mkdir -p ~/.local/bin
@@ -31,7 +33,7 @@ test:
 # Runs the store tests against a real Postgres too, e.g.
 #   make test-postgres CADENZA_TEST_POSTGRES='postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable'
 test-postgres:
-	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test -race ./internal/infrastructure/persistence/sqlstore/... ./internal/infrastructure/backup/...
+	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test $(SERVERTAGS) -race ./internal/infrastructure/persistence/sqlstore/... ./internal/infrastructure/backup/...
 
 # Every check of the code guidelines (CONTRIBUTING.md). CI runs the same in
 # its first job. The web part needs `cd client && pnpm install` once.

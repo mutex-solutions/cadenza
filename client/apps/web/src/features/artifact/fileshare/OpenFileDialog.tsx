@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cadenzaFile, haveLine } from "@cadenza/app-state";
 import type { FileRef, OpenFileOutput } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
@@ -33,6 +33,11 @@ export function OpenFileDialog({ onClose }: { onClose: () => void }) {
   });
   const busy = open.busy || choose.busy;
   const have = preview?.have;
+  // The button that had focus goes away, or turns off, as the file is read: the safe one takes it.
+  const safe = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!busy && (!document.activeElement || document.activeElement === document.body)) safe.current?.focus();
+  }, [busy, preview]);
   return (
     <Dialog title="Open a .cadenza file" onClose={onClose}>
       {have && file ? (
@@ -44,7 +49,7 @@ export function OpenFileDialog({ onClose }: { onClose: () => void }) {
             <button type="button" className="cz-btn" disabled={busy} onClick={() => void open.run(file, true, false)}>
               Add anyway
             </button>
-            <button type="button" className="cz-btn primary" onClick={() => show(have.artifact_id)} data-autofocus>
+            <button type="button" className="cz-btn primary" onClick={() => show(have.artifact_id)} ref={safe}>
               Open
             </button>
           </div>
@@ -57,7 +62,7 @@ export function OpenFileDialog({ onClose }: { onClose: () => void }) {
             {preview.version}, {preview.files} {preview.files === 1 ? "file" : "files"}).
           </p>
           <div className="cz-send two">
-            <button type="button" className="cz-btn" onClick={onClose} data-autofocus>
+            <button type="button" className="cz-btn" onClick={onClose} ref={safe}>
               Don't open
             </button>
             <button type="button" className="cz-btn primary" disabled={busy} onClick={() => void open.run(file, true, true)}>
@@ -68,7 +73,7 @@ export function OpenFileDialog({ onClose }: { onClose: () => void }) {
       ) : (
         <>
           {/* A real button, so Tab reaches it and Enter or Space opens the picker; the hidden input never takes focus. */}
-          <button type="button" className="cz-btn wide" disabled={busy} onClick={() => picker.current?.click()} data-autofocus>
+          <button type="button" className="cz-btn wide" disabled={busy} onClick={() => picker.current?.click()} ref={safe} data-autofocus>
             {busy ? "Opening…" : "Choose a file"}
           </button>
           <input

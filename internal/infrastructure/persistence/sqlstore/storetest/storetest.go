@@ -139,6 +139,9 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ShareInvites":           testShareInvites,
 		"ShareInviteClaimRace":   testShareInviteClaimRace,
 		"PublishRequests":        testPublishRequests,
+		"AskEndRaces":            testAskEndRaces,
+		"AttachBothWays":         testAttachBothWays,
+		"TakeBackAfterRemoval":   testTakeBackAfterRemoval,
 	}
 }
 

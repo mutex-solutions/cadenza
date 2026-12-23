@@ -154,6 +154,32 @@
   gap: 0.625rem;
   font-size: 0.9375rem;
 }
+/* What you answered: two lines, all of it while you answer again. */
+.cz-asked {
+  flex: 1 1 100%;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.cz-ask.again .cz-asked {
+  display: block;
+}
+.cz-asked p {
+  margin: 0;
+}
+/* The question over the box where you say what should change. */
+.cz-about {
+  max-height: 7.5rem;
+  margin-bottom: 0.75rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.cz-about p {
+  margin: 0;
+}
 /* Answering again: the form under what you said before. */
 .cz-ask.again > form,
 .cz-ask.again > .cz-hint,

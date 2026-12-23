@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -25,6 +26,9 @@ func consoleEnv() (func(string) string, error) {
 	defer f.Close()
 	settings, err := readSettings(f)
 	if err != nil {
+		return nil, err
+	}
+	if err := absoluteData(settings, f.Name()); err != nil {
 		return nil, err
 	}
 	return func(key string) string {
@@ -87,4 +91,44 @@ func readSettings(f *os.File) (map[string]string, error) {
 		return nil, fmt.Errorf("%s: missing CADENZA_DATA_DIR", f.Name())
 	}
 	return settings, nil
+}
+
+// absoluteData resolves a relative data folder or SQLite path in the settings
+// as the running service does, never from the folder the command runs in:
+// that could hold another server's data.
+func absoluteData(settings map[string]string, file string) error {
+	for key, prefix := range map[string]string{"CADENZA_DATA_DIR": "", "CADENZA_DATABASE": "sqlite:"} {
+		path, ok := strings.CutPrefix(settings[key], prefix)
+		if !ok || path == "" || filepath.IsAbs(path) {
+			continue
+		}
+		base, err := serviceDir(runtime.GOOS)
+		if err != nil {
+			return err
+		}
+		if base == "" {
+			return fmt.Errorf("%s has a relative path in %s (%s), so this command can't tell which data to open; write the full path there", file, key, path)
+		}
+		settings[key] = prefix + filepath.Join(base, path)
+	}
+	return nil
+}
+
+// serviceDir is the folder the service install-server.sh set up runs in: home
+// for a systemd user service, / for a launchd agent. It is "" without one.
+func serviceDir(goos string) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	dir := home
+	if goos == "darwin" {
+		dir = "/"
+	}
+	if _, err := os.Stat(serviceFile(goos, home)); errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	} else if err != nil {
+		return "", err
+	}
+	return dir, nil
 }

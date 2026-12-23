@@ -142,7 +142,6 @@ export const S = {
     askedForChanges: "Asked for changes",
     staleReview:
       "A new version arrived. This review is for an earlier version; review the latest version before approving or asking for changes.",
-    staleNote: "A new version arrived. Close this and open the latest version to review it.",
   },
   sharing: {
     requests: "Share requests",

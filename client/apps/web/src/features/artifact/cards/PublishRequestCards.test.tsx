@@ -30,6 +30,7 @@ describe("publish and send request cards", () => {
     fireEvent.click(screen.getByRole("button", { name: "Allow sending" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/publish-requests/pr1/decide")[0]?.body).toEqual({ decision: "allow" }));
     // The copy is out: an allow has no Undo. A request without a reason shows no quote.
+    await waitFor(() => expect(notify.done).toHaveBeenCalled());
     expect(notify.done).toHaveBeenCalledWith("Allowed. Sent to mai@acme.dev as from you, sent by Claude Code", undefined);
     expect(screen.queryByText(/own words/)).toBeNull();
   });
@@ -47,6 +48,7 @@ describe("publish and send request cards", () => {
   it("Undo after Don't allow brings the request back", async () => {
     let requests = [req({ dest: "host", host: "Mutex" })];
     const { services, f } = makeServices({
+      "GET /api/v1/version": () => ({ body: { features: ["undo-deny"] } }),
       "GET /api/v1/publish-requests": () => ({ body: { requests } }),
       "POST /api/v1/publish-requests/pr1/decide": () => {
         requests = [];
@@ -61,7 +63,7 @@ describe("publish and send request cards", () => {
     renderWith(<PublishRequestCards artifactId="t_1" notify={notify} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Don't allow" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Don't allow" })).toBeNull());
-    expect(notify.done).toHaveBeenCalledWith("Not published. Claude Code is told no", expect.any(Function));
+    await waitFor(() => expect(notify.done).toHaveBeenCalledWith("Not published. Claude Code is told no", expect.any(Function)));
     await act(async () => notify.done.mock.lastCall?.[1]?.());
     expect(f.of("POST", "/api/v1/publish-requests/pr1/undo")).toHaveLength(1);
     expect(await screen.findByRole("button", { name: "Don't allow" })).toBeTruthy();

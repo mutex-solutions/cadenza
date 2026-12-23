@@ -18,6 +18,11 @@ type Repo interface {
 	HostRepo
 	CopyRepo
 	PeopleRepo
+	// SubjectLive takes the request lock of the machine (or the session's
+	// machine) and reports whether it is still there. Removing a machine takes
+	// the same lock and closes its requests, so one opened under it never
+	// outlives the machine. It comes before HoldArtifact in a transaction.
+	SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error)
 	CreatePublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
 	GetPublishRequest(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.PublishRequest, error)
 	UpdatePublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
@@ -26,7 +31,9 @@ type Repo interface {
 	ClaimPublishRequest(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
 	// FinishPublishRequest stores the answer of a claimed request.
 	FinishPublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
-	// ReleasePublishRequest returns a claimed request to open for a retry.
+	// ReleasePublishRequest returns a claimed request to open for a
+	// retry, or closes it when its machine or artifact is gone. The caller
+	// holds the locks of both.
 	ReleasePublishRequest(ctx context.Context, owner kernel.OwnerID, id string) error
 	// ReopenPublishRequest takes back a no; false if the request is not
 	// denied any more or the machine that asked was removed.
@@ -63,6 +70,9 @@ type HostRepo interface {
 // CopyRepo stores copies sent out (Sent), copies held here (Copy) and who
 // they were sent to (Recipient).
 type CopyRepo interface {
+	// HoldArtifact keeps the original from being deleted until the
+	// transaction ends; a NotFound error if it is gone.
+	HoldArtifact(ctx context.Context, owner kernel.OwnerID, id string) error
 	CreateSent(ctx context.Context, s *sharingdomain.Sent) error
 	GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error)
 	// UpdateSent updates the version-related columns of a sent copy; it never

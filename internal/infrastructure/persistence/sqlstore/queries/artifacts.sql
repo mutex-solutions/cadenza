@@ -56,6 +56,13 @@ DELETE FROM grants WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.ar
 -- name: ArtifactOpenRequests :many
 SELECT id FROM access_requests WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'open';
 
+-- name: CloseArtifactPublishRequests :many
+-- Nothing is left to publish or send. One the owner allowed already
+-- ('publishing') is left to finish, or to close when its copy fails.
+UPDATE publish_requests SET status = 'expired'
+WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'open'
+RETURNING id;
+
 -- name: CloseArtifactRequests :exec
 UPDATE access_requests SET status = 'expired'
 WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'open';

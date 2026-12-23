@@ -75,6 +75,14 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(await screen.findByText("Not found.")).toBeTruthy();
   });
+  it("drops the error of an artifact that was gone once it is back", async () => {
+    const s = setup(aView());
+    s.sync.openThread.mockRejectedValue(new ApiError("not_found", "No such artifact", 404));
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(s.sync.openThread).toHaveBeenCalledWith("t1");
+    expect(screen.queryByText(/No such artifact/)).toBeNull();
+  });
+
   it("shows no error over a saved artifact when opening it can't reach the source", async () => {
     const s = setup(aView(), []);
     s.sync.openThread.mockRejectedValue(new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0));
