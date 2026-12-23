@@ -91,7 +91,9 @@ export function Shell() {
 
   const need = needsEverywhere(state.counts?.needs_you ?? 0, useSources());
   const currentTitle =
-    currentId && !onSource ? (state.items.find((it) => it.id === currentId)?.title ?? threads[currentId]?.thread.title) : undefined;
+    currentId && !onSource
+      ? ([...state.items, ...state.starred].find((it) => it.id === currentId)?.title ?? threads[currentId]?.thread.title)
+      : undefined;
   const pageTitle = match
     ? match.route.name === "artifact"
       ? (currentTitle ?? "Artifact")

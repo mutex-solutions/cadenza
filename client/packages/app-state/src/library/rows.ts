@@ -4,6 +4,7 @@ import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, repoName } from "../format.ts";
 import { shortAgo, shortSession } from "./wording.ts";
 import type { GroupBy } from "./filters.ts";
+import { starredRows } from "./starred.ts";
 
 /** A paired CLI, as the headings show it. */
 export interface LibraryMachine {
@@ -22,6 +23,8 @@ export interface SourceLibrary {
   /** How old the shown items are when the source can't be reached, e.g. "2 h". */
   staleFor?: string;
   items: LibraryItem[];
+  /** Starred rows further down than `items` goes. */
+  starred?: LibraryItem[];
   counts?: LibraryCounts;
   machines: LibraryMachine[];
 }
@@ -184,11 +187,11 @@ export function libraryRows(libs: SourceLibrary[], groupBy: GroupBy, opts: Libra
   const many = opts.sourceNames ?? libs.length >= 2;
   const out: LibraryRow[] = [];
   const shown = libs.filter((l) => l.signedIn);
-  if (shown.some((l) => l.items.some((i) => i.starred))) {
+  if (shown.some((l) => starredRows(l.items, l.starred).length > 0)) {
     out.push({ kind: "starred", key: "starred" });
     for (const lib of shown) {
       const c: Ctx = { lib, now: opts.now, many, out };
-      for (const i of lib.items.filter((x) => x.starred)) out.push(itemRow(c, i, "star/"));
+      for (const i of starredRows(lib.items, lib.starred)) out.push(itemRow(c, i, "star/"));
     }
   }
   for (const lib of libs) {
