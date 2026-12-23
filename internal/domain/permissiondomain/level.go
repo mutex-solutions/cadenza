@@ -21,22 +21,19 @@ func ParseLevel(n int) (Level, error) {
 	return l, nil
 }
 
-// covers reports whether the level alone lets v read a. Anything it doesn't
-// recognise (another owner, an unknown author) is not covered.
-func (l Level) covers(v Viewer, a Artifact) bool {
-	if a.Owner != v.Owner {
-		return false
+// readRule resolves the level only when the owner left the choice to it.
+// A session always reads its own work, independently of this rule.
+func (s Setting) readRule(l Level, a Artifact) Rule {
+	if !s.Rule.Follows() {
+		return s.Rule
 	}
-	agentWork := a.Author == AuthorAgent
-	switch l {
-	case LevelOwnWork:
-		return a.ownWorkOf(v)
-	case LevelSameMachine:
-		return agentWork && a.MachineID != "" && a.MachineID == v.MachineID
-	case LevelAllAgents:
-		return agentWork
-	case LevelEverything:
-		return true
+	if !s.Hidden {
+		switch {
+		case l == LevelEverything || l == LevelAllAgents && a.Author == AuthorAgent:
+			return Rule{kind: RuleAllAgents}
+		case l == LevelSameMachine && a.Author == AuthorAgent && a.MachineID != "":
+			return Rule{kind: RuleMachine, machineID: a.MachineID}
+		}
 	}
-	return false
+	return Rule{kind: RuleOwnerOnly}
 }
