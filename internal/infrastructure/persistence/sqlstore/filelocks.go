@@ -71,7 +71,7 @@ func lockFiles(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID,
 	var held []string
 	for batch := range slices.Chunk(slices.Compact(slices.Sorted(slices.Values(sha256s))), lockBatch) {
 		args := []any{string(owner)}
-		q := "SELECT sha256 FROM files WHERE owner_id = " + placeholder(d, 1) + " AND sha256 IN (" + marks(d, &args, batch) + ") ORDER BY sha256" + lock //nolint:gosec // only placeholders are joined; values are bound
+		q := "SELECT sha256 FROM files WHERE owner_id = " + placeholder(d, 1) + " AND sha256 IN (" + marks(d, &args, batch) + ") ORDER BY sha256" + lock
 		err := eachRow(ctx, tx, q, args, func(rows *sql.Rows) error {
 			var sha string
 			if err := rows.Scan(&sha); err != nil {

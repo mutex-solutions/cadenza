@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -378,19 +379,21 @@ func PurgePastABadOne(t *testing.T, s Store, spoil func(id string) error) {
 // ReplyDuringAccountDeletion checks that a reply with a photo and the deletion
 // of its account, each waiting for the other's rows, both end: wait returns
 // once the deletion waits.
-func ReplyDuringAccountDeletion(ctx context.Context, t *testing.T, s Store, wait func()) {
+func ReplyDuringAccountDeletion(t *testing.T, s Store, wait func()) {
 	w := newFileWorld(s)
 	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: owner, Email: "ana@example.com", Role: account.RoleMember, CreatedAt: t0}))
 	accounts := w.accounts(s.Archive())
 	ref := w.stored(t, "photo")
 	_, post := w.artifact(t, ref)
+	limited, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	deleted := make(chan error, 1)
 	held := &heldThread{Store: s.Library(), then: func() {
-		go func() { deleted <- accounts.DeleteSelf(ctx, owner, "ana@example.com") }()
+		go func() { deleted <- accounts.DeleteSelf(limited, owner, "ana@example.com") }()
 		wait()
 	}}
 	lib := library.NewService(library.Deps{Store: held, Clock: w.clock, Renderer: plainText{}, Publisher: eventlog.NewBus(0), Files: w.files})
-	_, err := lib.AddReply(ctx, owner, library.ReplyInput{PostID: post, Kind: "note", Text: "see", Files: []media.FileRef{ref}})
+	_, err := lib.AddReply(limited, owner, library.ReplyInput{PostID: post, Kind: "note", Text: "see", Files: []media.FileRef{ref}})
 	if held.then != nil {
 		t.Fatalf("the reply never held the artifact: %v", err)
 	}

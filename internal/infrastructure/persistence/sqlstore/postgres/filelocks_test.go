@@ -166,7 +166,5 @@ func TestRemoveDuringUpdate(t *testing.T) { storetest.RemoveDuringUpdate(t, open
 // A reply with a photo and the deletion of its account don't deadlock.
 func TestReplyDuringAccountDeletion(t *testing.T) {
 	s := openEmpty(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	storetest.ReplyDuringAccountDeletion(ctx, t, s, func() { waitForLockWait(ctx, t, s) })
+	storetest.ReplyDuringAccountDeletion(t, s, func() { waitForLockWait(context.Background(), t, s) })
 }
