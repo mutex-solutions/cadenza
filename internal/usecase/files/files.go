@@ -40,6 +40,13 @@ type Grant struct {
 	UploadID string
 }
 
+// ExpiredUpload is a grant nobody confirmed in time.
+type ExpiredUpload struct {
+	Owner    kernel.OwnerID
+	SHA256   string
+	UploadID string
+}
+
 // Repo stores file records.
 type Repo interface {
 	GetFile(ctx context.Context, owner kernel.OwnerID, sha256 string) (*Record, error)
@@ -52,10 +59,19 @@ type Repo interface {
 	FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (Use, error)
 	// FileHolders is how many owners keep a record of the file.
 	FileHolders(ctx context.Context, sha256 string) (int, error)
+	// AddPendingFile notes that the file's bytes are to be deleted once
+	// nothing holds them; already noted, nothing changes.
+	AddPendingFile(ctx context.Context, sha256 string) error
+	// ClearPendingFile drops AddPendingFile's note.
+	ClearPendingFile(ctx context.Context, sha256 string) error
 	// GrantUpload notes that the owner was handed an upload of the file at
-	// this size under g.UploadID (replacing an earlier grant) and drops the
-	// owner's grants made before expired.
-	GrantUpload(ctx context.Context, owner kernel.OwnerID, sha256 string, g Grant, at, expired time.Time) error
+	// this size under g.UploadID (replacing an earlier grant).
+	GrantUpload(ctx context.Context, owner kernel.OwnerID, sha256 string, g Grant, at time.Time) error
+	// UploadExpected reports whether anyone holds a grant for the file made at
+	// or after since, so its bytes may still be confirmed.
+	UploadExpected(ctx context.Context, sha256 string, since time.Time) (bool, error)
+	// ExpiredUploads lists grants made before before, oldest first.
+	ExpiredUploads(ctx context.Context, before time.Time, limit int) ([]ExpiredUpload, error)
 	// UploadGrant is the owner's upload grant for the file made at or after
 	// since; a NotFound error if there is none.
 	UploadGrant(ctx context.Context, owner kernel.OwnerID, sha256 string, since time.Time) (Grant, error)
@@ -82,7 +98,7 @@ type Service struct {
 
 // NewService returns the files service over its ports.
 func NewService(repo Repo, blobs BlobStore, clock kernel.Clock) *Service {
-	return &Service{repo: repo, blobs: blobs, clock: clock, dropper: NewDropper(repo, blobs)}
+	return &Service{repo: repo, blobs: blobs, clock: clock, dropper: NewDropper(repo, blobs, clock)}
 }
 
 // UseDropper shares a dropper, and its locks, with another context's blob
@@ -217,13 +233,15 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, refs []medi
 // grantUpload signs an upload of ref and notes it for owner, so confirming
 // the file later records it as the owner's.
 func (s *Service) grantUpload(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (Upload, error) {
+	if err := s.dropReplacedUpload(ctx, owner, ref.SHA256); err != nil {
+		return Upload{}, err
+	}
 	uploadID := kernel.NewID("u")
 	up, err := s.presignPut(ctx, uploadID, ref)
 	if err != nil {
 		return Upload{}, kernel.Unavailable("file storage is not reachable").WithFix("check the server's storage settings")
 	}
-	now := s.clock.Now()
-	return up, s.repo.GrantUpload(ctx, owner, ref.SHA256, Grant{Size: ref.Size, UploadID: uploadID}, now, now.Add(-UploadGrantTTL))
+	return up, s.repo.GrantUpload(ctx, owner, ref.SHA256, Grant{Size: ref.Size, UploadID: uploadID}, s.clock.Now())
 }
 
 // storedNew reports whether the owner has ref's bytes, recording them if
@@ -325,18 +343,26 @@ func (s *Service) Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.
 		return err
 	}
 	for _, ref := range refs {
-		size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
-		if err != nil {
-			return kernel.Unavailable("file storage is not reachable")
-		}
-		if !exists || (ref.Size != 0 && size != ref.Size) {
-			return kernel.Invalid("file %s is not stored", ref.SHA256[:12])
-		}
-		if _, _, err := s.record(ctx, owner, ref, size); err != nil {
+		if err := s.adopt(ctx, owner, ref); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// adopt holds the file's lock so a sweep can't delete the bytes between the
+// check and the record.
+func (s *Service) adopt(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) error {
+	defer s.dropper.Lock(ref.SHA256)()
+	size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
+	if err != nil {
+		return kernel.Unavailable("file storage is not reachable")
+	}
+	if !exists || (ref.Size != 0 && size != ref.Size) {
+		return kernel.Invalid("file %s is not stored", ref.SHA256[:12])
+	}
+	_, _, err = s.record(ctx, owner, ref, size)
+	return err
 }
 
 func (s *Service) record(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, size int64) (ok, created bool, err error) {
@@ -458,9 +484,9 @@ func (s *Service) RowURL(ctx context.Context, ref media.FileRef) (FileURL, error
 	return u, nil
 }
 
-// DropUnused deletes the bytes of each file no owner keeps a record of any
-// more. A purge forgets the owner's record first, in its transaction; a
-// file another owner still has stays.
+// DropUnused deletes the bytes of each file nothing holds any more (see
+// Dropper.DropUnused). A purge forgets the owner's record first, in its
+// transaction; a file another owner still has stays.
 func (s *Service) DropUnused(ctx context.Context, sha256s []string) error {
 	return s.dropper.DropUnused(ctx, sha256s)
 }

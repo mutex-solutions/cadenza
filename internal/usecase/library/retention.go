@@ -53,11 +53,9 @@ type Retention interface {
 	// draft, no held copy), and returns those files. It also records them as
 	// pending deletions in the same transaction.
 	PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id string) ([]string, error)
-	// PendingFiles lists files whose bytes still need deleting, oldest key
-	// first, at most limit.
-	PendingFiles(ctx context.Context, limit int) ([]string, error)
-	// ClearPendingFiles forgets files whose deletion storage accepted.
-	ClearPendingFiles(ctx context.Context, sha256s []string) error
+	// PendingFiles lists files whose bytes still need deleting, by hash after
+	// after ("" for the first page), at most limit.
+	PendingFiles(ctx context.Context, after string, limit int) ([]string, error)
 }
 
 // Retention is how long the owner keeps archived artifacts.
@@ -83,9 +81,10 @@ type SweepResult struct {
 	Purged  int // deleted artifacts removed for good
 }
 
-// Sweep deletes archived artifacts past their owner's retention, then
-// purges artifacts deleted more than DeleteGrace ago, at most sweepBatch of
-// each. The server runs it every hour.
+// Sweep deletes archived artifacts past their owner's retention, then the
+// bytes of uploads nobody confirmed and of files let go earlier, purges
+// artifacts deleted more than DeleteGrace ago, and lets go of files nothing
+// uses. The server runs it every hour.
 func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 	var res SweepResult
 	expired, err := s.expireArchived(ctx)
@@ -93,9 +92,12 @@ func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 	if err != nil {
 		return res, err
 	}
+	expireErr := s.files.ExpireUploads(ctx)
 	pendingErr := s.retryPending(ctx)
 	res.Purged, err = s.purgeDue(ctx)
-	return res, errors.Join(pendingErr, err)
+	// Last, so the bytes stay until the next sweep: a link signed just before
+	// runs out by then.
+	return res, errors.Join(expireErr, pendingErr, err, s.forgetUnusedFiles(ctx))
 }
 
 func (s *Service) expireArchived(ctx context.Context) (int, error) {
@@ -137,37 +139,41 @@ func (s *Service) purgeDue(ctx context.Context) (int, error) {
 		if err != nil {
 			return i, errors.Join(append(dropErrs, err)...)
 		}
-		if err := s.dropPending(ctx, unused); err != nil {
-			dropErrs = append(dropErrs, err)
-		}
+		dropErrs = append(dropErrs, s.dropPending(ctx, unused)...)
 	}
 	return len(due), errors.Join(dropErrs...)
 }
 
-// retryPending deletes files a previous purge could not delete from storage.
+// retryPending deletes the files recorded as pending garbage. It stops after
+// a page where every delete failed: storage is down, and the next sweep tries
+// again.
 func (s *Service) retryPending(ctx context.Context) error {
-	shas, err := s.store.PendingFiles(ctx, sweepBatch)
-	if err != nil || len(shas) == 0 {
-		return err
+	var errs []error
+	after := ""
+	for {
+		shas, err := s.store.PendingFiles(ctx, after, sweepBatch)
+		if err != nil {
+			return errors.Join(append(errs, err)...)
+		}
+		failed := s.dropPending(ctx, shas)
+		errs = append(errs, failed...)
+		if len(shas) < sweepBatch || len(failed) == len(shas) {
+			return errors.Join(errs...)
+		}
+		after = shas[len(shas)-1]
 	}
-	return s.dropPending(ctx, shas)
 }
 
 // dropPending deletes the bytes of files recorded as pending garbage one at
-// a time and clears each record only once storage accepted that deletion, so
-// a persistently failing file never blocks the others.
-func (s *Service) dropPending(ctx context.Context, shas []string) error {
+// a time, so a persistently failing file never blocks the others. It returns
+// an error for each file that failed.
+func (s *Service) dropPending(ctx context.Context, shas []string) []error {
 	var errs []error
 	for _, sha := range shas {
 		if err := s.files.DropUnused(ctx, []string{sha}); err != nil {
 			s.log.Warn("pending file deletion failed", "sha256", sha, "error", err)
 			errs = append(errs, fmt.Errorf("delete %s: %w", sha, err))
-			continue
-		}
-		if err := s.store.ClearPendingFiles(ctx, []string{sha}); err != nil {
-			s.log.Warn("clearing a pending file deletion failed", "sha256", sha, "error", err)
-			errs = append(errs, fmt.Errorf("clear %s: %w", sha, err))
 		}
 	}
-	return errors.Join(errs...)
+	return errs
 }

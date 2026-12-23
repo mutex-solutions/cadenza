@@ -46,6 +46,9 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 	for name, fn := range storeTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
+	for name, fn := range fileUseTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
 	for name, fn := range permissionTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
@@ -110,6 +113,8 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ReplyGrantIndependence": testReplyGrantIndependence,
 		"ReplyGrantLeavesDirect": testReplyGrantLeavesDirectGrant,
 		"OwnerChangeRaces":       testOwnerChangeRaces,
+		"LostUpdates":            testLostUpdates,
+		"AgentOwnerRaces":        testAgentOwnerRaces,
 		"NothingOutlivesDelete":  testNothingOutlivesADelete,
 		"DeleteRaces":            testDeleteRaces,
 		"UploadDoubleSubmit":     testUploadDoubleSubmit,
@@ -378,10 +383,7 @@ func testReplies(t *testing.T, s Store) {
 	if len(und) != 1 || und[0].Seq < 1 {
 		t.Fatalf("MoveUndelivered did not move the undelivered reply with a fresh sequence: %+v", und)
 	}
-	gc.AgentReply = "fixed"
-	at := t0.Add(time.Hour)
-	gc.AgentReplyAt = &at
-	must(t, r.UpdateReply(ctx, gc))
+	must(t, r.SetAgentReply(ctx, owner, gc.ID, "fixed", t0.Add(time.Hour)))
 	reps, err := r.ListReplies(ctx, owner, th.ID)
 	must(t, err)
 	if len(reps) != 3 || reps[1].AgentReply != "fixed" || reps[0].DeliveredAt == nil {

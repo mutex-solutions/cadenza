@@ -51,7 +51,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	archive := infrastructure.AccountArchive(database)
 	blobStore := infrastructure.BlobStore(blobs)
 	repo := infrastructure.FilesRepo(database)
-	dropper := files.NewDropper(repo, blobStore)
+	dropper := files.NewDropper(repo, blobStore, clock)
 	sharingStore := infrastructure.SharingStore(database)
 	sharingTakedowns := usecase.NewTakedowns(sharingStore, clock)
 	renderer := markdown.New()

@@ -77,6 +77,10 @@ func (s *Service) putFiles(ctx context.Context, blobs map[string]*zip.File) ([]s
 			return written, kernel.Invalid("the export is damaged: %s", f.Name)
 		}
 		if !exists {
+			if err := s.d.Sweeper.Expect(ctx, sha); err != nil {
+				rc.Close()
+				return written, err
+			}
 			written = append(written, sha)
 		}
 		reader := &zipHashReader{r: rc, h: sha256.New(), size: size, sha: sha}
@@ -97,7 +101,8 @@ func (s *Service) putFiles(ctx context.Context, blobs map[string]*zip.File) ([]s
 
 // dropBlobs removes the bytes an import wrote when its rows did not go in,
 // but only those no owner holds any more: blobs are content-addressed and
-// shared across accounts, so another account may keep the same file.
+// shared across accounts, so another account may keep the same file. The
+// storage sweep deletes any this can't.
 func (s *Service) dropBlobs(ctx context.Context, shas []string) error {
 	if len(shas) == 0 {
 		return nil

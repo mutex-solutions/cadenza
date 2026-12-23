@@ -23,9 +23,17 @@ func (r *racingBlobs) Delete(ctx context.Context, sha string) error {
 	return r.fakeBlobs.Delete(ctx, sha)
 }
 
+// endedGrants says no upload can be confirmed any more, as when one ends at
+// the very moment it is confirmed.
+type endedGrants struct{ *memRepo }
+
+func (endedGrants) UploadExpected(context.Context, string, time.Time) (bool, error) {
+	return false, nil
+}
+
 func TestASweepNeverLeavesAnUploadWithoutBytes(t *testing.T) {
 	ctx := context.Background()
-	repo := &memRepo{recs: map[string]Record{}}
+	repo := endedGrants{&memRepo{recs: map[string]Record{}}}
 	blobs := &racingBlobs{fakeBlobs: &fakeBlobs{objects: map[string]int64{}}}
 	s := NewService(repo, blobs, kernel.NewFakeClock(time.Now()))
 	uploadAs(t, s, blobs.fakeBlobs, "o_1", ref(shaA, 10))

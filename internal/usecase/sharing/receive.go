@@ -52,6 +52,9 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	state := sharingdomain.CopyPublic
 	var mail *account.Mail
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := r.HoldFiles(ctx, k.Owner, fileHashes(copyFiles(in.Content))); err != nil {
+			return err
+		}
 		if c.Audience == sharingdomain.AudiencePublic {
 			return r.CreateCopy(ctx, c)
 		}
@@ -92,6 +95,9 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 		}
 		// Read again: it may have been taken back while its files were checked.
 		if c, err = s.keyCopy(ctx, r, k, id); err != nil {
+			return err
+		}
+		if err := r.HoldFiles(ctx, k.Owner, fileHashes(copyFiles(in.Content))); err != nil {
 			return err
 		}
 		if err := c.Replace(s.safe(in.Content), in.Origin, s.d.Clock.Now()); err != nil {
@@ -145,6 +151,14 @@ func copyFiles(c CopyContent) []media.FileRef {
 		} else if len(a.Data) > 0 {
 			out = append(out, template.ViewFiles(a.Data)...)
 		}
+	}
+	return out
+}
+
+func fileHashes(refs []media.FileRef) []string {
+	out := make([]string, 0, len(refs))
+	for _, f := range refs {
+		out = append(out, f.SHA256)
 	}
 	return out
 }

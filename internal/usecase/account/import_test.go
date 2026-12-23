@@ -332,7 +332,7 @@ func TestFailedImportKeepsABlobAnotherAccountHolds(t *testing.T) {
 	dst := testkit.New(t)
 	owner, _ := dst.Public(t)
 	bob, _ := dst.Member(t, "bob@example.com", account.RoleMember)
-	dropper := files.NewDropper(dst.Store.Files(), dst.Blobs)
+	dropper := files.NewDropper(dst.Store.Files(), dst.Blobs, dst.Clock)
 	held := false
 	archive := archiveHook{Archive: dst.Store.Archive(), onFail: func() error {
 		if err := dst.Store.Files().SaveFile(ctx, &files.Record{Owner: bob, SHA256: sha, Size: int64(len(data)),
@@ -503,5 +503,34 @@ func TestImportKeepsInlinePictures(t *testing.T) {
 	from, to := importedCanvas(t, "![red](red.png) ![same](two.png)", "red.png", "two.png", "two.png")
 	if to.SummaryHTML != from.SummaryHTML || strings.Count(to.SummaryHTML, library.FileScheme) != 2 {
 		t.Fatalf("exported %s\nimported %s", from.SummaryHTML, to.SummaryHTML)
+	}
+}
+
+// Storage goes down after an import wrote its files and its rows don't go
+// in: the sweep deletes them once storage is back.
+func TestFailedImportsFilesGoOnceStorageIsBack(t *testing.T) {
+	file := exportWithFile(t)
+	dst := testkit.New(t)
+	owner, _ := dst.Owner(t)
+	archive := archiveHook{Archive: dst.Store.Archive(), onFail: func() error {
+		dst.Blobs.Down = true
+		return kernel.Conflict("rows do not fit")
+	}}
+	svc := account.NewService(account.Deps{Store: dst.Store.Account(), Settings: dst.Store.Settings(), Archive: archive,
+		Blobs: dst.Blobs, Sweeper: files.NewDropper(dst.Store.Files(), dst.Blobs, dst.Clock), Renderer: testkit.Markdown{}, Clock: dst.Clock})
+	must(t, svc.Load(ctx))
+	if _, err := svc.Import(ctx, owner, "", bytes.NewReader(file), int64(len(file))); err == nil {
+		t.Fatal("the import went in")
+	}
+	dst.Blobs.Down = false
+	sum := sha256.Sum256(bytes.Repeat([]byte{9}, 2<<20))
+	sha := hex.EncodeToString(sum[:])
+	if _, ok := dst.Blobs.Get(sha); !ok {
+		t.Fatal("the import wrote nothing, so this test checks nothing")
+	}
+	_, err := dst.Library.Sweep(ctx)
+	must(t, err)
+	if _, ok := dst.Blobs.Get(sha); ok {
+		t.Fatal("a failed import's file stayed after storage came back")
 	}
 }

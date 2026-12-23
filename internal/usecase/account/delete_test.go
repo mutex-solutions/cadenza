@@ -152,3 +152,21 @@ func TestDeletionRechecksTheActorAndClosesItsInvites(t *testing.T) {
 		t.Fatalf("the deleted admin's invites stay: %+v", inv.Invites)
 	}
 }
+
+// Storage that is down while an account is deleted: the next sweep deletes
+// the bytes nobody else has.
+func TestDeletedAccountsFilesGoOnceStorageIsBack(t *testing.T) {
+	e := testkit.New(t)
+	b := newBusyMember(t, e)
+	e.Blobs.Down = true
+	must(t, e.Accounts.DeleteSelf(ctx, b.id, "mai@example.com"))
+	e.Blobs.Down = false
+	_, err := e.Library.Sweep(ctx)
+	must(t, err)
+	if _, ok := e.Blobs.Get(b.ownFile.SHA256); ok {
+		t.Fatal("a deleted account's file stayed after storage came back")
+	}
+	if _, ok := e.Blobs.Get(b.sharedFile.SHA256); !ok {
+		t.Fatal("a file the owner has too was deleted")
+	}
+}

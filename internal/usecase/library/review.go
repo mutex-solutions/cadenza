@@ -37,7 +37,7 @@ func answerQuestion(q *Question, in AnswerInput, now time.Time) error {
 func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		rep, err := r.GetReply(ctx, owner, id)
+		rep, t, err := replyForUpdate(ctx, r, owner, id)
 		if err != nil {
 			return err
 		}
@@ -47,12 +47,6 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 		case rep.DeliveredAt != nil:
 			return pickedUp()
 		}
-		t, err := r.GetThread(ctx, owner, rep.ThreadID)
-		if err != nil {
-			return err
-		}
-		// The question first: it locks the thread, the order adopting a
-		// thread takes too.
 		prev, err := s.reopen(ctx, r, rec, t, rep, now)
 		if err != nil {
 			return err
@@ -83,8 +77,24 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 	})
 }
 
+// replyForUpdate is a reply and its thread, both read under the thread's
+// row lock. The reply is read first only to learn which thread that is.
+func replyForUpdate(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Reply, *Thread, error) {
+	rep, err := r.GetReply(ctx, owner, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	t, err := r.GetThreadForUpdate(ctx, owner, rep.ThreadID)
+	if err != nil {
+		return nil, nil, err
+	}
+	rep, err = r.GetReply(ctx, owner, id)
+	return rep, t, err
+}
+
 // reopen opens the question an answer answered, if rep is one. A correction
-// reopens nothing: the answer it corrected, returned here, stands again.
+// reopens nothing: the answer it corrected, returned here, stands again. t is
+// locked.
 func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, rep *Reply, now time.Time) (*Reply, error) {
 	if rep.Kind != librarydomain.ReplyAnswer || rep.QuestionID == "" {
 		return nil, nil
@@ -94,13 +104,6 @@ func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, 
 		return nil, err
 	}
 	if prev != nil {
-		// No question changes, so nothing else has locked the thread whose
-		// status goes back.
-		locked, err := r.GetThreadForUpdate(ctx, rep.Owner, t.ID)
-		if err != nil {
-			return nil, err
-		}
-		*t = *locked
 		return prev, nil
 	}
 	q, err := r.GetQuestion(ctx, rep.Owner, rep.QuestionID)

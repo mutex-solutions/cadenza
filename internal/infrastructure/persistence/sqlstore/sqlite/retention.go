@@ -5,6 +5,7 @@ package sqlite
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
@@ -95,16 +96,28 @@ func (r *repo) PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id strin
 	return r.forgetUnused(ctx, o, shas)
 }
 
+// sortedHashes is each hash once, in order: file rows are always locked in
+// this order, so two transactions sharing files can't deadlock.
+func sortedHashes(shas []string) []string {
+	out := slices.DeleteFunc(slices.Clone(shas), func(s string) bool { return s == "" })
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // forgetUnused drops the owner's record of each file no artifact, draft or
-// held copy uses any more, and returns those files.
+// held copy uses any more, and returns those files. It locks the record
+// before it looks for uses, so it sees the use of whoever held it.
 func (r *repo) forgetUnused(ctx context.Context, owner string, shas []string) ([]string, error) {
 	var gone []string
-	for _, sha := range shas {
-		n, err := r.q.FileReferenced(ctx, db.FileReferencedParams{OwnerID: owner, Sha256: sha})
-		if err != nil {
-			return nil, wrap(err, "check a file's uses")
+	for _, sha := range sortedHashes(shas) {
+		if _, err := r.q.LockFile(ctx, db.LockFileParams{OwnerID: owner, Sha256: sha}); err != nil {
+			return nil, wrap(err, "lock a file")
 		}
-		if n > 0 {
+		used, err := r.FileUsed(ctx, library.OwnedFile{Owner: kernel.OwnerID(owner), SHA256: sha})
+		if err != nil {
+			return nil, err
+		}
+		if used {
 			continue
 		}
 		if err := r.q.ForgetFile(ctx, db.ForgetFileParams{OwnerID: owner, Sha256: sha}); err != nil {
@@ -113,12 +126,53 @@ func (r *repo) forgetUnused(ctx context.Context, owner string, shas []string) ([
 		if err := r.q.ForgetFileUploads(ctx, db.ForgetFileUploadsParams{OwnerID: owner, Sha256: sha}); err != nil {
 			return nil, wrap(err, "forget a file's uploader")
 		}
-		if err := r.q.AddPendingFile(ctx, sha); err != nil {
-			return nil, wrap(err, "record a pending file deletion")
+		if err := r.AddPendingFile(ctx, sha); err != nil {
+			return nil, err
 		}
 		gone = append(gone, sha)
 	}
 	return gone, nil
+}
+
+// FileUsed reports whether an artifact, draft or held copy uses the file.
+func (r *repo) FileUsed(ctx context.Context, f library.OwnedFile) (bool, error) {
+	n, err := r.q.FileReferenced(ctx, db.FileReferencedParams{OwnerID: string(f.Owner), Sha256: f.SHA256})
+	return n > 0, wrap(err, "check a file's uses")
+}
+
+// ForgetUnused is forgetUnused for one file the sweep found.
+func (r *repo) ForgetUnused(ctx context.Context, f library.OwnedFile) error {
+	_, err := r.forgetUnused(ctx, string(f.Owner), []string{f.SHA256})
+	return err
+}
+
+// HoldFiles locks the owner's records of the files, which must all be there.
+func (r *repo) HoldFiles(ctx context.Context, owner kernel.OwnerID, sha256s []string) error {
+	for _, sha := range sortedHashes(sha256s) {
+		n, err := r.q.LockFile(ctx, db.LockFileParams{OwnerID: string(owner), Sha256: sha})
+		if err != nil {
+			return wrap(err, "lock a file")
+		}
+		if n == 0 {
+			return kernel.Conflict("file %.12s was just removed because nothing used it", sha).
+				WithFix("upload the file again and retry")
+		}
+	}
+	return nil
+}
+
+// UnpostedFiles lists stored files no artifact has.
+func (r *repo) UnpostedFiles(ctx context.Context, before time.Time, from, below string, limit int) ([]library.OwnedFile, error) {
+	rows, err := r.q.ListUnpostedFiles(ctx, db.ListUnpostedFilesParams{Before: ms(before), FromSha256: from, BelowSha256: below,
+		MaxRows: int64(limit)})
+	if err != nil {
+		return nil, wrap(err, "list files no artifact has")
+	}
+	out := make([]library.OwnedFile, 0, len(rows))
+	for _, x := range rows {
+		out = append(out, library.OwnedFile{Owner: kernel.OwnerID(x.OwnerID), SHA256: x.Sha256})
+	}
+	return out, nil
 }
 
 // FileHolders is how many owners still keep a record of the file.
@@ -128,17 +182,7 @@ func (r *repo) FileHolders(ctx context.Context, sha256 string) (int, error) {
 }
 
 // PendingFiles lists the files whose bytes still need deleting.
-func (r *repo) PendingFiles(ctx context.Context, limit int) ([]string, error) {
-	shas, err := r.q.ListPendingFiles(ctx, int64(limit))
+func (r *repo) PendingFiles(ctx context.Context, after string, limit int) ([]string, error) {
+	shas, err := r.q.ListPendingFiles(ctx, db.ListPendingFilesParams{After: after, RowLimit: int64(limit)})
 	return shas, wrap(err, "list pending file deletions")
-}
-
-// ClearPendingFiles forgets files whose deletion storage accepted.
-func (r *repo) ClearPendingFiles(ctx context.Context, sha256s []string) error {
-	for _, sha := range sha256s {
-		if err := r.q.ClearPendingFile(ctx, sha); err != nil {
-			return wrap(err, "clear a pending file deletion")
-		}
-	}
-	return nil
 }

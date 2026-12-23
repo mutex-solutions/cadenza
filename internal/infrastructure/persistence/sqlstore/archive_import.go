@@ -153,7 +153,13 @@ func insertRow(ctx context.Context, tx *sql.Tx, d Dialect, t ArchiveTable, cols 
 		}
 		args[i] = v
 	}
-	q := "INSERT INTO " + t.Name + " (" + strings.Join(names, ", ") + ") VALUES (" + strings.Join(marks, ", ") + ") ON CONFLICT DO NOTHING" //nolint:gosec // table and column names come from the fixed archive table list; values are bound
+	onConflict := " ON CONFLICT DO NOTHING"
+	if t.Name == "files" {
+		// A file the account has already is locked, not skipped: a sweep
+		// can't forget it before the rows that use it are in.
+		onConflict = " ON CONFLICT (owner_id, sha256) DO UPDATE SET size = files.size"
+	}
+	q := "INSERT INTO " + t.Name + " (" + strings.Join(names, ", ") + ") VALUES (" + strings.Join(marks, ", ") + ")" + onConflict //nolint:gosec // table and column names come from the fixed archive table list; values are bound
 	if _, err := tx.ExecContext(ctx, q, args...); err != nil {
 		return kernel.Invalid("the export doesn't fit this server: %s: %v", t.Name, err)
 	}

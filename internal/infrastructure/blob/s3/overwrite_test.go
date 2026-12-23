@@ -33,6 +33,17 @@ func (m *memRecords) GetFile(_ context.Context, owner kernel.OwnerID, sha string
 
 func (m *memRecords) FileHolders(context.Context, string) (int, error) { return 0, nil }
 
+func (m *memRecords) AddPendingFile(context.Context, string) error   { return nil }
+func (m *memRecords) ClearPendingFile(context.Context, string) error { return nil }
+
+func (m *memRecords) UploadExpected(context.Context, string, time.Time) (bool, error) {
+	return false, nil
+}
+
+func (m *memRecords) ExpiredUploads(context.Context, time.Time, int) ([]files.ExpiredUpload, error) {
+	return nil, nil
+}
+
 func (m *memRecords) SaveFile(_ context.Context, r *files.Record) error {
 	if m.recs == nil {
 		m.recs = map[string]files.Record{}
@@ -51,7 +62,7 @@ func (m *memRecords) RecordUpload(_ context.Context, owner kernel.OwnerID, sha, 
 	return nil
 }
 
-func (m *memRecords) GrantUpload(_ context.Context, owner kernel.OwnerID, sha string, g files.Grant, _, _ time.Time) error {
+func (m *memRecords) GrantUpload(_ context.Context, owner kernel.OwnerID, sha string, g files.Grant, _ time.Time) error {
 	if m.grants == nil {
 		m.grants = map[string]files.Grant{}
 	}

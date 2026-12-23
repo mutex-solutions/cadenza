@@ -87,22 +87,25 @@ func (q *Queries) AnswerFor(ctx context.Context, arg AnswerForParams) (Reply, er
 }
 
 const closeQuestion = `-- name: CloseQuestion :execrows
-UPDATE questions SET status = $1, closed_at = $2
-WHERE owner_id = $3 AND id = $4 AND status = 'open'
+UPDATE questions SET status = $1, replaced_by = $2, closed_at = $3
+WHERE owner_id = $4 AND id = $5 AND status = 'open'
 `
 
 type CloseQuestionParams struct {
-	Status   string
-	ClosedAt sql.NullInt64
-	OwnerID  string
-	ID       string
+	Status     string
+	ReplacedBy string
+	ClosedAt   sql.NullInt64
+	OwnerID    string
+	ID         string
 }
 
 // Closes a question only while it is still open, so two devices answering at
-// once can't overwrite each other's answer: the loser sees zero rows.
+// once, or an agent replacing it, can't overwrite an answer: the loser sees
+// zero rows.
 func (q *Queries) CloseQuestion(ctx context.Context, arg CloseQuestionParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, closeQuestion,
 		arg.Status,
+		arg.ReplacedBy,
 		arg.ClosedAt,
 		arg.OwnerID,
 		arg.ID,
@@ -1350,6 +1353,31 @@ func (q *Queries) OpenReviewQuestions(ctx context.Context, arg OpenReviewQuestio
 	return items, nil
 }
 
+const setAgentReply = `-- name: SetAgentReply :execrows
+UPDATE replies SET agent_reply = $1, agent_reply_at = $2
+WHERE owner_id = $3 AND id = $4
+`
+
+type SetAgentReplyParams struct {
+	AgentReply   string
+	AgentReplyAt sql.NullInt64
+	OwnerID      string
+	ID           string
+}
+
+func (q *Queries) SetAgentReply(ctx context.Context, arg SetAgentReplyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAgentReply,
+		arg.AgentReply,
+		arg.AgentReplyAt,
+		arg.OwnerID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setCursor = `-- name: SetCursor :exec
 INSERT INTO session_cursors (session_id, acked_seq) VALUES ($1, $2)
 ON CONFLICT (session_id) DO UPDATE SET acked_seq = excluded.acked_seq
@@ -1445,34 +1473,6 @@ func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) 
 		arg.Status,
 		arg.ReplacedBy,
 		arg.ClosedAt,
-		arg.OwnerID,
-		arg.ID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const updateReply = `-- name: UpdateReply :execrows
-UPDATE replies SET delivered_at = $1, agent_reply = $2,
-  agent_reply_at = $3
-WHERE owner_id = $4 AND id = $5
-`
-
-type UpdateReplyParams struct {
-	DeliveredAt  sql.NullInt64
-	AgentReply   string
-	AgentReplyAt sql.NullInt64
-	OwnerID      string
-	ID           string
-}
-
-func (q *Queries) UpdateReply(ctx context.Context, arg UpdateReplyParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateReply,
-		arg.DeliveredAt,
-		arg.AgentReply,
-		arg.AgentReplyAt,
 		arg.OwnerID,
 		arg.ID,
 	)

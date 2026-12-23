@@ -40,6 +40,7 @@ func (storedFiles) ConfirmAgent(context.Context, kernel.OwnerID, string, []media
 	return nil
 }
 func (storedFiles) DropUnused(context.Context, []string) error { return nil }
+func (storedFiles) ExpireUploads(context.Context) error        { return nil }
 
 type plainText struct{}
 
@@ -122,6 +123,9 @@ func TestConcurrentAskAndShowKeepNextSeq(t *testing.T) {
 	actor := library.Actor{Owner: "o_1", SessionID: "s_1", MachineID: "m_1", Agent: "claude-code", MachineName: "vm"}
 	ref := media.FileRef{SHA256: strings.Repeat("a", 64), Size: 3, Type: media.TypePDF, Name: "plan.pdf"}
 	att := []library.AttachmentInput{{File: &ref}}
+	if err := s.Files().SaveFile(ctx, &files.Record{Owner: actor.Owner, SHA256: ref.SHA256, Size: ref.Size, Type: ref.Type, Name: ref.Name}); err != nil {
+		t.Fatal(err)
+	}
 	first, err := lib.Show(ctx, actor, library.ShowInput{Title: "first", RetryID: "r1", Attachments: att})
 	if err != nil {
 		t.Fatal(err)

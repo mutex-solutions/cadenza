@@ -39,9 +39,8 @@ func (s *Service) agentReplyIn(ctx context.Context, r Repo, rec *recorder, a Act
 	if rep.Kind == librarydomain.ReplyAnswer {
 		return kernel.Invalid("reply %s is an answer to your question", in.replyID).WithFix("answer comments and notes only")
 	}
-	rep.AgentReply, rep.AgentReplyAt = in.text, &in.at
-	if err := r.UpdateReply(ctx, rep); err != nil {
-		return err
+	if err := r.SetAgentReply(ctx, a.Owner, rep.ID, in.text, in.at); err != nil {
+		return orTakenBack(err, rep.ID)
 	}
 	_, err = rec.add(ctx, s.event(a, eventlogdomain.EventAgentReplied, rep.ThreadID, rep.ID, in.at))
 	return err
@@ -74,16 +73,17 @@ func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) e
 }
 
 // doneThread is the thread `cadenza done` names: the session's latest open
-// thread, or one it may continue.
+// thread, or one it may continue, under its row lock: done writes the whole
+// row back.
 func (s *Service) doneThread(ctx context.Context, r Repo, a Actor, g *gate, threadID string) (*Thread, error) {
 	if threadID == "" || threadID == LatestThread {
-		t, err := r.LatestOpenThread(ctx, a.Owner, a.SessionID)
+		t, err := latestOpenForUpdate(ctx, r, a)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return nil, kernel.NotFound("this session has no open artifact").WithFix("pass the artifact's id; see `cadenza artifacts`")
 		}
 		return t, err
 	}
-	t, err := getThread(ctx, r, a, threadID)
+	t, err := getThreadForUpdate(ctx, r, a, threadID)
 	if err != nil {
 		return nil, err
 	}

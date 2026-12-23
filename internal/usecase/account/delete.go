@@ -54,8 +54,9 @@ func confirmed(a *Account, confirm string) error {
 }
 
 // remove deletes the rows and logs it in one transaction that re-checks the
-// account and the actor, then drops file bytes nobody else holds (best
-// effort; the sweeper retries). The admin log keeps the actor by id only.
+// account and the actor, then drops file bytes nobody else holds. The same
+// transaction notes them as pending, so the storage sweep tries again when
+// this fails. The admin log keeps the actor by id only.
 func (s *Service) remove(ctx context.Context, actor kernel.OwnerID, a *Account, id kernel.OwnerID, action string) error {
 	if s.d.Archive == nil {
 		return kernel.Unavailable("deleting accounts is not available on this server")
@@ -79,8 +80,8 @@ func (s *Service) remove(ctx context.Context, actor kernel.OwnerID, a *Account, 
 	delete(s.quotas, id)
 	s.mu.Unlock()
 	if s.d.Sweeper != nil && len(files) > 0 {
-		// The account is gone either way; bytes a failure leaves are no
-		// one's and the storage sweep reclaims them.
+		// The account is gone either way; the storage sweep deletes bytes a
+		// failure leaves.
 		_ = s.d.Sweeper.DropUnused(context.WithoutCancel(ctx), files)
 	}
 	return nil

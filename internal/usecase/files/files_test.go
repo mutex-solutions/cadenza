@@ -19,6 +19,8 @@ type memRepo struct {
 	recs    map[string]Record
 	uploads map[string]bool // owner+sha+session
 	grants  map[string]grant
+	pending map[string]bool
+	onClear func() // runs, locked, when a pending deletion is cleared
 }
 
 type grant struct {
@@ -26,7 +28,7 @@ type grant struct {
 	at time.Time
 }
 
-func (m *memRepo) GrantUpload(_ context.Context, owner kernel.OwnerID, sha string, g Grant, at, _ time.Time) error {
+func (m *memRepo) GrantUpload(_ context.Context, owner kernel.OwnerID, sha string, g Grant, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.grants == nil {
@@ -54,6 +56,50 @@ func (m *memRepo) ConsumeUploadGrant(_ context.Context, owner kernel.OwnerID, sh
 		delete(m.grants, key)
 	}
 	return nil
+}
+
+func (m *memRepo) AddPendingFile(_ context.Context, sha string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.pending == nil {
+		m.pending = map[string]bool{}
+	}
+	m.pending[sha] = true
+	return nil
+}
+
+func (m *memRepo) ClearPendingFile(_ context.Context, sha string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.pending, sha)
+	if m.onClear != nil {
+		m.onClear()
+	}
+	return nil
+}
+
+func (m *memRepo) UploadExpected(_ context.Context, sha string, since time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for key, g := range m.grants {
+		if strings.HasSuffix(key, sha) && !g.at.Before(since) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *memRepo) ExpiredUploads(_ context.Context, before time.Time, limit int) ([]ExpiredUpload, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []ExpiredUpload
+	for key, g := range m.grants {
+		if g.at.Before(before) && len(out) < limit {
+			cut := len(key) - len(shaA)
+			out = append(out, ExpiredUpload{Owner: kernel.OwnerID(key[:cut]), SHA256: key[cut:], UploadID: g.UploadID})
+		}
+	}
+	return out, nil
 }
 
 func (m *memRepo) RecordUpload(_ context.Context, owner kernel.OwnerID, sha, session string, _ time.Time) error {

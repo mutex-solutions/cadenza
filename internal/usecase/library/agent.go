@@ -91,7 +91,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
 		return ShowOutput{}, err
 	}
-	if err := r.CreatePost(ctx, post); err != nil {
+	if err := createPost(ctx, r, post); err != nil {
 		return ShowOutput{}, err
 	}
 	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventPostAdded, t.ID, post.ID, now)); err != nil {
@@ -160,7 +160,7 @@ func (s *Service) closeEarlierReviews(ctx context.Context, r Repo, rec *recorder
 		if err := q.ReplaceWith(in.replacedBy, in.now); err != nil {
 			return err
 		}
-		if err := r.UpdateQuestion(ctx, q); err != nil {
+		if err := r.CloseQuestion(ctx, q); err != nil {
 			return err
 		}
 		if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, t.ID, q.ID, in.now)); err != nil {
