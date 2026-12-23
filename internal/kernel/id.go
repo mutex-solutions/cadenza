@@ -2,9 +2,9 @@ package kernel
 
 import (
 	"crypto/rand"
-	"encoding/binary"
 	"crypto/sha256"
 	"encoding/base32"
+	"encoding/binary"
 	"strings"
 )
 
@@ -62,5 +62,5 @@ func RandomStart() int64 {
 	if _, err := rand.Read(b[:]); err != nil {
 		panic("kernel: crypto/rand failed: " + err.Error())
 	}
-	return int64(binary.BigEndian.Uint64(b[:])>>12) + 1 //nolint:gosec // 52 bits fit
+	return int64(binary.BigEndian.Uint64(b[:])>>12) + 1
 }

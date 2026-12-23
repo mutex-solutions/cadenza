@@ -3,6 +3,7 @@ package publicpage
 import (
 	"context"
 	"net/http"
+	"net/url"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -87,8 +88,9 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 			p.fail(w, err)
 			return
 		}
+		back := url.QueryEscape("/s/" + r.PathValue("slug"))
 		p.render(w, http.StatusUnauthorized, view{Title: "Sign in to see this", Message: "This was shared with one person. " +
-			"Sign in to Cadenza on this server as them, then open the link again.", App: p.appBar(r)})
+			"Sign in to Cadenza here as them, and it opens.", Link: &link{"/signin?return=" + back, "Sign in"}, App: p.appBar(r)})
 		return
 	}
 	if err != nil {

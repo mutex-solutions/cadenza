@@ -57,6 +57,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   longer reopens an old one.
 - A posted `.txt` file keeps its line breaks.
 - Folding a group in the library folds it for that source only.
+- The web page of an artifact sent to you has a Sign in link when you are signed out, and opens the artifact afterwards.
 - A changed answer goes to the session that got the first one, even when another session has taken over the artifact.
 - Taking an answer back changes the artifact's status only if nothing else changed it since. An OK never comes back by
   guesswork.
