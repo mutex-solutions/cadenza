@@ -100,6 +100,11 @@ func (s *Service) PersonCopy(ctx context.Context, viewer kernel.OwnerID, slug st
 	return c, err
 }
 
+// Sender is who sent a copy, as others see them.
+func (s *Service) Sender(ctx context.Context, c *Copy) (Person, error) {
+	return s.person(ctx, c.Owner, nil)
+}
+
 // PersonRequest is the share request at /s/<slug> while it waits for
 // viewer to answer: who sent it and what kind of thing it is, never its
 // title or content. Anything else is "not found".
