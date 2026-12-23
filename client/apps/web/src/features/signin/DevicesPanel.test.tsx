@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { DevicesPanel } from "./DevicesPanel.tsx";
@@ -35,6 +35,32 @@ describe("Settings → Clients on a source people sign in to", () => {
     expect(within(phones).getByRole("button", { name: "Sign out Pixel 9 (Cadenza app)" })).toBeTruthy();
   });
 
+  it("lists every phone, however many browsers signed in after it", async () => {
+    const phone = { ...device(9), name: "Pixel 9", kind: "app" };
+    const devices = [...Array.from({ length: 6 }, (_, i) => device(i, i === 0)), phone];
+    const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
+    renderWith(<DevicesPanel say={say} />, services);
+    expect(await screen.findByText("Pixel 9")).toBeTruthy();
+    expect(screen.queryByText("No phone yet")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Show / })).toBeNull();
+  });
+
+  it("lists an approved phone once it collects its sign-in", async () => {
+    let devices: object[] = [device(0, true)];
+    const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
+    let changed = (_: { kind: string }) => {};
+    const onChange: typeof services.onChange = (f) => {
+      changed = f as typeof changed;
+      return () => {};
+    };
+    renderWith(<DevicesPanel say={say} />, { ...services, onChange });
+    expect(await screen.findByText("No phone yet")).toBeTruthy();
+    devices = [...devices, { ...device(1), name: "Pixel 9", kind: "app" }];
+    act(() => changed({ kind: "device.signed_in" }));
+    expect(await screen.findByText("Pixel 9")).toBeTruthy();
+    expect(screen.queryByText("No phone yet")).toBeNull();
+  });
+
   it("says when no phone is signed in", async () => {
     const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices: [device(0, true)] } }) });
     renderWith(<DevicesPanel say={say} />, services);
@@ -58,6 +84,27 @@ describe("Settings → Clients on a source people sign in to", () => {
     expect(within(list).getByText(/^Browser 0 · /)).toBeTruthy();
     fireEvent.click(more);
     expect(screen.getByText("Browser 9")).toBeTruthy();
+  });
+
+  it("asks before it signs out one device, and before everywhere else", async () => {
+    const { services, f } = makeServices({
+      "GET /api/v1/auth/devices": () => ({ body: { devices: [device(0, true), device(1)] } }),
+      "DELETE /api/v1/auth/devices/d1": () => ({ body: {} }),
+    });
+    renderWith(<DevicesPanel say={say} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out Browser 1" }));
+    const ask = screen.getByRole("dialog", { name: "Sign out Browser 1?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(f.of("DELETE", "/api/v1/auth/devices/d1")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Sign out Browser 1" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(say).toHaveBeenCalledWith("Signed out Browser 1"));
+    expect(f.of("DELETE", "/api/v1/auth/devices/d1")).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Sign out everywhere else" }));
+    expect(screen.getByRole("dialog", { name: "Sign out everywhere else?" }).textContent).toContain(
+      "Only this browser will stay signed in.",
+    );
   });
 
   it("approves a new phone by the code it shows, after showing what asked", async () => {

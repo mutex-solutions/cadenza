@@ -3,6 +3,7 @@ import "./signin.css";
 export { Login } from "./Login.tsx";
 export { OwnerSetup } from "./OwnerSetup.tsx";
 export { SigninPage } from "./SigninPage.tsx";
+export { SigninPreview } from "./SigninPreview.tsx";
 export { EmailLinkPage } from "./EmailLinkPage.tsx";
 export { VerifyEmailPage } from "./VerifyEmailPage.tsx";
 export { SecurityEntries } from "./SecurityEntries.tsx";

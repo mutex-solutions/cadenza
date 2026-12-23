@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { agentLabel, sessionLine, sessionLabel, type SettingsStore } from "@cadenza/app-state";
+import { agentLabel, sessionLine, sessionName, type SettingsStore } from "@cadenza/app-state";
 import type { Session } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { Dialog } from "./Dialog.tsx";
+import { sessionWhere } from "./sessionWhere.ts";
 import type { Say } from "./Notice.tsx";
 
 /** One live agent session; revoking stops its key without removing the machine. */
 export function SessionRow({ session: s, store, say }: { session: Session; store: SettingsStore; say: Say }) {
-  const name = sessionLabel(s);
+  const name = sessionName({ machines: [], sessions: [s] }, s.id);
   const [confirming, setConfirming] = useState(false);
   const revoke = useAction(async () => {
     await store.revokeSession(s.id);
@@ -20,7 +21,7 @@ export function SessionRow({ session: s, store, say }: { session: Session; store
         <span className="set-ink" title={s.repo || s.cwd}>
           {name}
         </span>
-        <small>{sessionLine(s)}</small>
+        <small>{[sessionWhere(s), sessionLine(s)].filter(Boolean).join(" · ")}</small>
       </span>
       <button type="button" className="set-link bad" onClick={() => setConfirming(true)} aria-label={`Revoke ${name}`}>
         Revoke
@@ -32,7 +33,7 @@ export function SessionRow({ session: s, store, say }: { session: Session; store
             hosts stay public.
           </p>
           <ErrorText error={revoke.error} />
-          <div className="row">
+          <div className="dlg-actions">
             <button className="btn sm" type="button" onClick={() => setConfirming(false)}>
               Cancel
             </button>

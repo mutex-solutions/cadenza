@@ -93,7 +93,16 @@ export function emptyText(f: LibraryFilters, machineName: (id: string) => string
   return t;
 }
 
-const INITIALS: Record<string, string> = { "claude-code": "CC", claude: "CC", codex: "CX", gemini: "GM", cursor: "CU", hermes: "HE" };
+const INITIALS: Record<string, string> = {
+  "claude-code": "CC",
+  claude: "CC",
+  codex: "CX",
+  gemini: "GM",
+  cursor: "CU",
+  hermes: "HE",
+  opencode: "OC",
+  dsh: "DS",
+};
 
 /** The two letters on an agent's badge in a session heading: "CC", "CX". */
 export function agentInitials(agent: string): string {

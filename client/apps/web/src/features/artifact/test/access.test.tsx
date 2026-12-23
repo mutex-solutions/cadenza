@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { access, key, openArtifact, request } from "./setup.tsx";
+import { access, key, openArtifact, ownView, request } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
   renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
@@ -43,7 +43,7 @@ describe("access requests", () => {
       { requests: [request("ar_1", { denied_at: Date.UTC(2026, 11, 12) })] },
     );
     const card = await screen.findByRole("region", { name: /wants to read this/ });
-    expect(card.textContent).toContain("You said no to Codex · 3f2a on");
+    expect(card.textContent).toContain("You said no to another session on vm0 on");
     for (const name of ["Only this session", "Don't allow and mute this session", "Mute vm0", "Don't allow"]) {
       fireEvent.click(within(card).getByRole("button", { name }));
       await waitFor(() => expect((within(card).getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(false));
@@ -65,6 +65,16 @@ describe("access requests", () => {
 });
 
 describe("the ⋯ menu and Who can read this", () => {
+  it("counts the agents you allowed in the line and the menu", async () => {
+    const grant = { id: "g1", artifact_id: "t1", scope: "machine", subject_id: "m_1", origin: "request", created_at: 1 };
+    openArtifact(ownView("canvas"), {}, { access: access({ grants: [grant] }) });
+    expect((await screen.findByText(/^Readable by/)).textContent).toBe("Readable by Agents on vm0");
+    key(".");
+    const menu = screen.getByRole("menu", { name: "More" });
+    expect(menu.textContent).toContain("Agents on vm0");
+    expect(menu.textContent).not.toContain("Only you");
+  });
+
   it("drops the menu down, picks by letter, and Esc closes it", async () => {
     openArtifact();
     await screen.findByRole("heading", { level: 1 });

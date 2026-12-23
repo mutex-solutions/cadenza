@@ -125,6 +125,15 @@ func (s *Signin) signUpAddressee(ctx context.Context, a *emailAttempt) error {
 	return nil
 }
 
+// CanAcceptInvites checks the same email policy as the invite page.
+func (s *Signin) CanAcceptInvites(ctx context.Context) (bool, error) {
+	if !s.mailReady() {
+		return false, nil
+	}
+	st, err := s.settings(ctx, s.d.Store)
+	return st.Allows(MethodEmail, AccountMember), err
+}
+
 // InviteEmailLink emails the invited address a one-time link that finishes
 // making its account. The link is bound to this browser like a sign-in link;
 // the click proves the address, so the account is verified when it is made.

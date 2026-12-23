@@ -7,6 +7,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- When someone else signs in on the same browser or phone, nothing of the last person is left for them: Recently
+  viewed, unsent canvases and answers, settings sync, share choices and notifications. On the web, the same person
+  signing in again still finds their unsent text.
 - `cadenza wait` and `cadenza open --wait` keep waiting when the server restarts. A share request nobody answered no
   longer ends with exit code 0.
 - Two `cadenza ask` with the same text but other reasons, title or flags are two questions, and `cadenza post` with
@@ -17,6 +20,16 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Remove link says when the page may still be public, or was taken down by an admin who can restore it, and keeps the
   link listed so you can try again. In v0.3.1 it looked removed after its source disconnected this server, while the
   page stayed online.
+- Removing a CLI closes the questions and the publish and send requests it left open. Nothing is answered or sent.
+- `cadenza logout` refuses flags and extra words instead of ignoring them and forgetting every server.
+- `cadenza wait` on an id that does not exist ends with exit code 3, like `cadenza open` and `cadenza share`.
+- `cadenza status` says when this computer was removed, outside an agent session too.
+- The error for a revoked session says to start a new agent session, not to log in again.
+- `--json` after `--` is part of the text. `cadenza ask` refuses a `--retry-id` that starts with `cli-` or `auto-`,
+  which mark automatic ids.
+- `cadenza-server serve --help` and `health --help` print help instead of running.
+- `cadenza post notes.md` takes a text file of up to 100,000 characters, as a canvas does (it was 20,000), and beside
+  other files a long one becomes its own part of the post. Agents on MCP get the same with the `note` template.
 
 ## v0.3.1
 

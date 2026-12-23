@@ -1,5 +1,6 @@
 // A source's device-local name, server mode and account actions.
 import { useState } from "react";
+import { forgetSource } from "@cadenza/app-state";
 import { Button, Confirm, Dialog, TextField } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import type { SourceStatus } from "./sourceModel.ts";
@@ -15,7 +16,7 @@ interface Props {
 }
 
 export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
-  const { sources, toaster, homeLibrary } = useServices();
+  const { sources, toaster, homeLibrary, recent } = useServices();
   const [value, setValue] = useState(name);
   const [error, setError] = useState<string>();
   const [confirm, setConfirm] = useState(false);
@@ -32,6 +33,7 @@ export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
         onClose={() => setConfirm(false)}
         onConfirm={async () => {
           await sources.remove(id);
+          forgetSource(recent, id);
           toaster.show(`Removed ${name} from this device`);
           onClose();
         }}

@@ -21,6 +21,7 @@ const answers = (devices: unknown[]) => ({
     items: [
       { id: "n1", device: "d1", provider: "expo", title: "Pick a colour", body: "", status: "sent", created_at: NOW },
       { id: "n2", device: "d1", provider: "expo", title: "Review", body: "", status: "failed", error: "bad token", created_at: NOW },
+      { id: "n3", device: "", provider: "", title: "Question · laptop", body: "", status: "held", created_at: NOW },
     ],
   },
   "notification-test": {},
@@ -79,9 +80,10 @@ describe("NotificationsSection", () => {
       </InSourceWithDevices>,
     );
     await fireEvent.press(await screen.findByRole("button", { name: /^Delivery log/ }));
-    expect(await screen.findByText(/Pixel 9 \(this phone\) · Phone app · added 1 d · nothing delivered yet/)).toBeTruthy();
+    expect(await screen.findByText(/Pixel 9 \(this phone\) · Phone app · added 1 d ago · nothing delivered yet/)).toBeTruthy();
     expect(screen.getByText(/Pick a colour · expo · sent/)).toBeTruthy();
     expect(screen.getByText(/Review · expo · failed: bad token/)).toBeTruthy();
+    expect(screen.getByText(/Question · laptop · held ·/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("switch", { name: "Notifications on this phone" }));
     expect(await screen.findByText("Notifications are off.")).toBeTruthy();
     expect(ids.current()).toBeNull();

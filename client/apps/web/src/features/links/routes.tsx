@@ -2,9 +2,6 @@ import { lazy } from "react";
 import { useSearch } from "../../app/router.tsx";
 import type { FeatureRoutes } from "../../app/registry.ts";
 
-/** The path of the Open a link screen; ?url= fills in the link. */
-export const OPEN_LINK_PATH = "/open";
-
 const OpenLinkScreen = lazy(() =>
   import("./OpenLink.tsx").then(({ default: Page }) => ({
     default: function OpenLinkRoute() {
@@ -14,7 +11,7 @@ const OpenLinkScreen = lazy(() =>
   })),
 );
 
-/** The links feature's screen: `/open` asks the server what a pasted link points at. */
+/** The links feature's screen: `/open?url=<link>`, for links that arrive from outside; + → Open a link is a dialog. */
 export const linksRoutes: FeatureRoutes = {
-  routes: [{ name: "open-link", pattern: OPEN_LINK_PATH, frame: "sidebar", component: OpenLinkScreen }],
+  routes: [{ name: "open-link", pattern: "/open", frame: "sidebar", component: OpenLinkScreen }],
 };

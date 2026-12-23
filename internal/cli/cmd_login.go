@@ -192,7 +192,11 @@ func withScheme(addr string) string {
 	if i := strings.IndexAny(host, "/?#"); i >= 0 {
 		host = host[:i]
 	}
-	if h, _, err := net.SplitHostPort(host); err == nil {
+	if h, port, err := net.SplitHostPort(host); err == nil {
+		// A direct Tailscale port speaks HTTP. Serve normally uses HTTPS on 443.
+		if port != "" && port != "443" && strings.HasSuffix(strings.ToLower(h), ".ts.net") {
+			return "http://" + addr
+		}
 		host = h
 	}
 	if localHost(strings.Trim(host, "[]")) {
@@ -218,7 +222,21 @@ func onThisComputer(server string) bool {
 	return err == nil && isLoopback(u.Hostname())
 }
 
-func cmdLogout(_ context.Context, a *App, _ []string) error {
+func cmdLogout(_ context.Context, a *App, args []string) error {
+	f, err := parseCommandFlags("logout", args)
+	if err != nil {
+		return err
+	}
+	// --server or --session would read as "only this one", and logout
+	// forgets them all.
+	for name := range f.values {
+		return kernel.Invalid("logout takes no --%s: it forgets every server and session at once", name).
+			WithFix("run `cadenza logout` alone to forget them all")
+	}
+	if len(f.pos) > 0 {
+		return kernel.Invalid("logout takes no arguments, got %q", f.pos[0]).
+			WithFix("run `cadenza logout` alone to forget every server")
+	}
 	dir, err := a.configDir()
 	if err != nil {
 		return err

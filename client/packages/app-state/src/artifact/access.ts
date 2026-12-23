@@ -33,18 +33,35 @@ export function sessionName(names: Names, id: string): string {
 /**
  * The line under "Who can read this" in menus: "Same computer (your default)", "Only you", "Agents on vm0".
  * Your own upload or canvas that follows the level reads as its library row does: agents read your own work
- * without asking only at Everything.
+ * without asking only at Everything. Permissions you gave count too: "Agents on vm0 + 1 more".
  */
-export function ruleLabel(access: Pick<ArtifactAccess, "rule" | "machine_id">, level: number, names: Names, own = false): string {
+export function ruleLabel(
+  access: Pick<ArtifactAccess, "rule" | "machine_id"> & { grants?: ArtifactAccess["grants"] },
+  level: number,
+  names: Names,
+  own = false,
+): string {
+  const rule = ruleOnly(access, level, names, own);
+  const [first, ...rest] = access.grants ?? [];
+  if (!first || rule === ALL_AGENTS) return rule;
+  // "Only you" plus somebody is no longer only you: the first one allowed stands in for it.
+  if (rule === ONLY_YOU) return grantLabel(first, names) + (rest.length ? ` + ${rest.length} more` : "");
+  return `${rule} + ${rest.length + 1} more`;
+}
+
+const ONLY_YOU = "Only you";
+const ALL_AGENTS = "All my agents";
+
+function ruleOnly(access: Pick<ArtifactAccess, "rule" | "machine_id">, level: number, names: Names, own: boolean): string {
   switch (access.rule) {
     case "owner":
-      return "Only you";
+      return ONLY_YOU;
     case "machine":
       return `Agents on ${machineName(names, access.machine_id)}`;
     case "agents":
-      return "All my agents";
+      return ALL_AGENTS;
     default:
-      if (own) return level >= 4 ? "All my agents" : "Only you";
+      if (own) return level >= 4 ? ALL_AGENTS : ONLY_YOU;
       return `${LEVEL_NAMES[level] ?? "Same computer"} (your default)`;
   }
 }

@@ -104,14 +104,15 @@ func TestWaitAnswersAShareRequest(t *testing.T) {
 	}
 }
 
-// A permanent error such as an unknown question is returned at once.
+// A permanent error such as an unknown question is returned at once, with the
+// exit code for what is not found.
 func TestWaitDoesNotRetryPermanentErrors(t *testing.T) {
 	h := newCLIHarness(t)
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
 	f.refuse("GET /api/v1/questions/q_missing/wait", http.StatusNotFound, "not_found", "question q_missing not found", "check the id")
 	_, errOut, code := h.run("wait", "q_missing", "--timeout", "10s")
-	if code != spec.ExitError || !strings.Contains(errOut, "not_found") || f.called("GET /api/v1/questions/q_missing/wait") != 1 || len(h.sleeps) != 0 {
+	if code != spec.ExitNotAllowed || !strings.Contains(errOut, "not_found") || f.called("GET /api/v1/questions/q_missing/wait") != 1 || len(h.sleeps) != 0 {
 		t.Fatalf("permanent error retried: exit %d calls %d sleeps %v %s", code, f.called("GET /api/v1/questions/q_missing/wait"), h.sleeps, errOut)
 	}
 }
@@ -248,4 +249,16 @@ func (d *deadlineRecorder) RoundTrip(req *http.Request) (*http.Response, error) 
 	d.deadlines = append(d.deadlines, ok)
 	return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header),
 		Body: io.NopCloser(strings.NewReader(d.body)), Request: req}, nil
+}
+
+// A share request that is not there, or not this session's, ends wait like
+// a question that is not there.
+func TestWaitOnAnUnknownShareRequest(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	f.refuse("GET /api/v1/publish-requests/pr_missing/wait", http.StatusNotFound, "not_found", "request pr_missing not found", "")
+	if _, errOut, code := h.run("wait", "pr_missing"); code != spec.ExitNotAllowed || !strings.Contains(errOut, "not_found") {
+		t.Fatalf("exit %d, want %d: %s", code, spec.ExitNotAllowed, errOut)
+	}
 }

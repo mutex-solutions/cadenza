@@ -5,6 +5,7 @@
 export { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, browserImageConverter, fitWithin, withExtension } from "./image.ts";
 export type { ImageConverter } from "./image.ts";
 export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links/pastedLink.ts";
+export { typedAddress } from "./links/typedAddress.ts";
 export { agentLabel, clock, dayText, fileSize, repoName, statusLabel, timeAgo } from "./format.ts";
 export {
   LEVEL_NAMES,
@@ -41,8 +42,8 @@ export {
   normalizeCode,
   pairFromLink,
   sessionLine,
-  sessionLabel,
   sessionsOn,
+  shortPath,
 } from "./settings/machines.ts";
 export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine } from "./settings/permissions.ts";
 export { SettingsStore, settingsEvent } from "./settings/store.ts";
@@ -192,8 +193,10 @@ export {
   syncNotifications,
 } from "./sync/settingsSync.ts";
 export type { JoinMode, Stamps, SyncCategory, SyncChoice, SyncedSource, Values } from "./sync/settingsSync.ts";
+export { forgetSource } from "./recent/forgetSource.ts";
 export { RECENT_KEY, artifactOpened, linkOpened, parseRecent, rememberOpened, rowIsNew, serializeRecent } from "./recent/recent.ts";
 export { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./recent/wording.ts";
 export type { RecentEntry } from "./recent/recent.ts";
 export { RecentStore } from "./recent/store.ts";
+export { forgetPerson } from "./recent/forgetPerson.ts";
 export type { RecentState } from "./recent/store.ts";

@@ -126,13 +126,18 @@ func TestWriteConsoleKey(t *testing.T) {
 func TestRequestBaseFollowsTheClientsAddressInLocalMode(t *testing.T) {
 	proxies := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
 	cases := []struct {
-		name    string
-		local   bool
-		host    string
-		remote  string
-		fwdHost string
-		want    string
+		name     string
+		local    bool
+		host     string
+		remote   string
+		fwdHost  string
+		fwdProto string
+		want     string
 	}{
+		{name: "Serve without trusted proxies", local: true, host: "studio.tail.ts.net", remote: "127.0.0.1:5000", fwdHost: "other.ts.net", fwdProto: "http", want: "https://studio.tail.ts.net"},
+		{name: "Serve without headers", local: true, host: "studio.tail.ts.net", remote: "127.0.0.1:5000", want: "https://studio.tail.ts.net"},
+		{name: "direct tailnet port", local: true, host: "studio.tail.ts.net:8080", remote: "100.64.0.7:5000", want: "http://studio.tail.ts.net:8080"},
+		{name: "untrusted forwarded origin", local: true, host: "box.lan", remote: "127.0.0.1:5000", fwdHost: "studio.tail.ts.net", fwdProto: "https", want: "http://box.lan"},
 		{name: "LAN address", local: true, host: "192.168.100.102:18580", remote: "192.168.100.7:5000", want: "http://192.168.100.102:18580"},
 		{name: "trusted proxy", local: true, host: "127.0.0.1:8080", remote: "10.0.0.2:5000", fwdHost: "box.lan", want: "http://box.lan"},
 		{name: "untrusted forwarded host", local: true, host: "192.168.1.5:8080", remote: "192.168.1.9:5000", fwdHost: "evil.test",
@@ -144,9 +149,13 @@ func TestRequestBaseFollowsTheClientsAddressInLocalMode(t *testing.T) {
 			var got string
 			inner := http.NewServeMux()
 			inner.HandleFunc("GET /api/v1/files/{sha}/url", func(_ http.ResponseWriter, r *http.Request) { got = linkbase.From(r.Context()) })
-			h := requestBase(inner, func() bool { return c.local }, proxies)
+			cfg := Config{TrustedProxies: proxies, PublicURL: "https://studio.tail.ts.net"}
+			h := cfg.requestBase(inner, func() bool { return c.local })
 			r := httptest.NewRequest("GET", "/api/v1/files/x/url", nil)
 			r.Host, r.RemoteAddr = c.host, c.remote
+			if c.fwdProto != "" {
+				r.Header.Set("X-Forwarded-Proto", c.fwdProto)
+			}
 			if c.fwdHost != "" {
 				r.Header.Set("X-Forwarded-Host", c.fwdHost)
 			}

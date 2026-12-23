@@ -55,7 +55,7 @@ describe("Settings → Access", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Review all permissions" }));
     const dialog = screen.getByRole("dialog", { name: "All permissions" });
     await within(dialog).findByText("Agents on vm-01");
-    expect(within(dialog).getByText("Codex in /srv/api")).toBeTruthy();
+    expect(within(dialog).getByText("Codex · 1 on vm-01")).toBeTruthy();
     expect(within(dialog).getByText("Allowed once")).toBeTruthy();
     expect(within(dialog).getAllByRole("link", { name: "Checkout plan" })[0]!.getAttribute("href")).toBe("/a/a1");
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove Agents on vm-01 from Checkout plan" }));
@@ -113,8 +113,8 @@ describe("Settings → Requests", () => {
       }),
     );
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
-    expect(await screen.findByText("Claude Code in shop wants to read “Checkout plan”")).toBeTruthy();
-    expect(screen.getByText(/Reason \(the agent's words\): “to compare”/)).toBeTruthy();
+    expect(await screen.findByText("Claude Code · 1 on vm-01 wants to read “Checkout plan”")).toBeTruthy();
+    expect(screen.getByText(/Reason \(the agent's words\): “to compare” · shop · /)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "This session only" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/access-requests/r1/decide")[0]?.body).toEqual({ decision: "allow-session" }));
     expect(await screen.findByText("Allowed for that session only")).toBeTruthy();

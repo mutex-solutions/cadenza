@@ -1,6 +1,7 @@
 package access_test
 
 import (
+	"errors"
 	"net/url"
 	"slices"
 	"strings"
@@ -73,6 +74,23 @@ func TestSSOFirstSignInMakesAMember(t *testing.T) {
 	}
 }
 
+func TestSSOExplainsUnverifiedEmailOnAnAllowedDomain(t *testing.T) {
+	e := newSigninEnv(t)
+	withSSO(t, e)
+	for _, verified := range []bool{false, true, false} {
+		e.sso.claims.EmailVerified = verified
+		_, _, err := ssoRound(t, e, browser(), "", "good-code")
+		if verified {
+			must(t, err)
+			continue
+		}
+		wantKind(t, err, kernel.KindForbidden)
+		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.Contains(refusal.Msg, "Ask your admin to verify your email") {
+			t.Errorf("unverified email refusal: %v", err)
+		}
+	}
+}
+
 func TestSSORefusals(t *testing.T) {
 	e := newSigninEnv(t)
 	withSSO(t, e)
@@ -99,6 +117,9 @@ func TestSSORefusals(t *testing.T) {
 	e.sso.claims.Email, e.sso.claims.Subject = "eve@other.dev", "sub-eve"
 	_, _, err = ssoRound(t, e, browser(), "", "good-code")
 	wantKind(t, err, kernel.KindForbidden)
+	if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.HasPrefix(refusal.Msg, "Your company account may not join") {
+		t.Errorf("domain refusal: %v", err)
+	}
 
 	if err := e.sg.SetEmail(ctx, e.owner.Owner, "boss@acme.dev"); err != nil {
 		t.Fatal(err)

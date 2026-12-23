@@ -8,7 +8,7 @@ describe("Toast", () => {
   it("is a polite alert with its text and no Undo by default", async () => {
     await render(<Toast text="Copied" />, { wrapper: SafeArea });
     const toast = screen.getByTestId("toast");
-    expect(toast.props.accessibilityRole).toBe("alert");
+    expect(screen.getByRole("alert", { name: "Copied" })).toBeTruthy();
     expect(toast.props.accessibilityLiveRegion).toBe("polite");
     expect(screen.getByText("Copied")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();

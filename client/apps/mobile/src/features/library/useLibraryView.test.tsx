@@ -48,3 +48,24 @@ describe("useLibraryView search", () => {
     expect(view.result.current.query).toBe("");
   });
 });
+
+describe("useLibraryView rows", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("keeps the rows between renders, and moves their times on once a minute", async () => {
+    const state = stateWith("");
+    const view = await renderHook(() => useLibraryView(state, "client", jest.fn()));
+    const { rows, now } = view.result.current;
+    await act(() => jest.advanceTimersByTime(5_000));
+    await view.rerender(undefined);
+    expect(view.result.current.rows).toBe(rows);
+    await act(() => jest.advanceTimersByTime(55_000));
+    expect(view.result.current.now).toBe(now + 60_000);
+    expect(view.result.current.rows).not.toBe(rows);
+  });
+});

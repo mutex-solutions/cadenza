@@ -8,6 +8,7 @@ import { requestedAction, type ArtifactAction } from "../../app/actions.ts";
 import { useKeys, type KeyHandlers } from "../../app/keys.tsx";
 import { Link, navigate, PathBase, useSearch } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
+import { useSourceHere } from "../sources/useSources.ts";
 import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
 import { ArtifactBody, RoundTabs } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
@@ -87,6 +88,7 @@ function forgetAction(search: string) {
 /** Reading one artifact: header, title, who can read it, the agent's cards, then the body. */
 export default function ArtifactPage({ id }: { id: string }) {
   const { client, library, toaster, source } = useServices();
+  const sourceHere = useSourceHere();
   const base = useContext(PathBase);
   const { view, error, refresh } = useArtifactView(id);
   const listed = useSyncExternalStore(library.subscribe, library.getState).items.find((it) => it.id === id);
@@ -238,7 +240,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   }
 
   const agent = agentLabel(t.agent);
-  const crumbs = artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined);
+  const crumbs = artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined, sourceHere);
   const round = pickedRound ?? view.posts.length - 1;
   // Counted back from the latest, so the line under the title names the version on screen.
   const shownVersion = Math.max(1, t.posts - (view.posts.length - 1 - round));

@@ -77,7 +77,10 @@ export function bandDetail(lib: SourceLibrary): string {
     lib.source.host === name ? "" : lib.source.host.startsWith(`${name}:`) ? lib.source.host.slice(name.length) : lib.source.host;
   const at = (...parts: string[]) => [host, ...parts].filter(Boolean).join(" · ");
   if (!lib.signedIn) return at("Signed out");
-  if (!lib.reachable) return at("can't reach it", lib.staleFor ? `showing ${lib.staleFor} old` : "showing what was saved");
+  if (!lib.reachable) {
+    const age = lib.staleFor === "now" ? "a moment" : lib.staleFor;
+    return at("can't reach it", age ? `showing ${age} old` : "showing what was saved");
+  }
   const total = lib.counts?.total ?? lib.items.length;
   const need = lib.counts?.needs_you ?? lib.items.filter((i) => i.needs_you).length;
   if (need) return at(mode, `${need} need${need === 1 ? "s" : ""} you`);

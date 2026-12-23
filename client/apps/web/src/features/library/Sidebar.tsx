@@ -3,6 +3,7 @@ import { Icon } from "@cadenza/ui-web";
 import { sidebarPref } from "../../app/prefs.ts";
 import { Link } from "../../app/router.tsx";
 import { LazyAddMenu as AddMenu } from "../artifact/LazyAddMenu.tsx";
+import { AddressHint } from "./AddressHint.tsx";
 import { FilterLine } from "./FilterLine.tsx";
 import { GroupByMenu } from "./GroupByMenu.tsx";
 import { LibraryList } from "./LibraryList.tsx";
@@ -48,6 +49,7 @@ export function Sidebar({ currentId, currentSource }: { currentId?: string; curr
           <SearchBox q={state.filters.q} loading={state.loading} />
           <GroupByMenu groupBy={state.groupBy} compact />
         </div>
+        <AddressHint q={state.filters.q} />
         <FilterLine state={state} compact />
         {!recent.showing && <ResultLine state={state} />}
       </div>

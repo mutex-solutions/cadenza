@@ -13,12 +13,16 @@ import (
 // the plan-check hook answers Claude Code, mcp speaks the MCP protocol.
 var jsonOnly = map[string]bool{"plan-check": true, "mcp": true}
 
-// takeJSONFlag removes --json from args wherever it is and reports whether it
-// was there. Agents add it to every command; people leave it out.
+// takeJSONFlag removes --json from args wherever it is before a --, after which
+// everything is text, and reports whether it was there. Agents add it to every
+// command; people leave it out.
 func takeJSONFlag(args []string) ([]string, bool) {
 	out := args[:0:0]
 	found := false
-	for _, a := range args {
+	for i, a := range args {
+		if a == "--" {
+			return append(out, args[i:]...), found
+		}
 		if a == "--json" {
 			found = true
 			continue

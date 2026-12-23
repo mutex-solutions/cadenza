@@ -42,6 +42,15 @@ describe("AskCard", () => {
     await fireEvent.changeText(screen.getByLabelText("Note, optional"), "   ");
     expect(send().props.accessibilityState.disabled).toBe(true);
   });
+  it("asks for an answer, not an optional note, when there are no choices", async () => {
+    const s = setup(aQuestion({ choices: undefined }));
+    await renderInApp(s.ui, s);
+    expect(screen.getByPlaceholderText("Your answer")).toBeTruthy();
+    expect(screen.queryByText("Optional")).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Your answer"), "Teal");
+    await fireEvent.press(screen.getByTestId("send-answer"));
+    expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { choice: undefined, text: "Teal" } });
+  });
   it("answers with the choice and trimmed note, then offers to take it back", async () => {
     const s = setup(aQuestion());
     await renderInApp(s.ui, s);

@@ -133,6 +133,8 @@ func (s *Service) PublishRequestState(ctx context.Context, a library.Actor, id s
 		return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: id}, nil
 	case req.Status == sharingdomain.RequestDenied:
 		return AgentShareOutput{Status: sharingdomain.ShareDenied, RequestID: id}, nil
+	case req.Status == sharingdomain.RequestExpired:
+		return AgentShareOutput{}, kernel.NotFound("request %s was closed without an answer", id).WithFix("share it again to ask again")
 	}
 	out, found, err := s.recordedOutput(ctx, req)
 	if err != nil {

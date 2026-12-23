@@ -49,9 +49,26 @@ describe("linkOutcome", () => {
     expect(linkOutcome(r("open", "shared"))).toEqual({ visit: "https://h.io/a/t_1" });
     expect(linkOutcome(r("read_only", "public"))).toEqual({ visit: "https://h.io/a/t_1" });
   });
+  it("never goes where a hostile server points: only to a Cadenza web link", () => {
+    const gone = { message: "Not found, or not on this server" };
+    for (const url of [
+      "javascript:alert(1)//https://h.io/p/t_1",
+      "data:text/html,x",
+      "https://h.io/anything/else",
+      "https://me@h.io/p/t_1",
+      "",
+    ]) {
+      expect(linkOutcome({ ...r("open", "public"), url })).toEqual(gone);
+      expect(linkOutcome({ ...r("read_only", "public"), url })).toEqual(gone);
+    }
+    expect(linkOutcome({ ...r("open"), id: "../../settings" })).toEqual(gone);
+  });
   it("explains the rest in plain words", () => {
     expect(linkOutcome(r("sign_in"))).toEqual({ message: "Sign in to h.io to open this", signIn: true });
-    expect(linkOutcome(r("other_host"))).toEqual({ message: "h.io isn't one of your sources. Add it in Settings → Sources" });
+    expect(linkOutcome(r("other_host"))).toEqual({
+      message: "h.io isn't one of your sources. Add it in Settings → Sources",
+      otherHost: "h.io",
+    });
     expect(linkOutcome(r("not_found"))).toEqual({ message: "Not found, or not on this server" });
   });
 

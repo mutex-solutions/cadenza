@@ -52,10 +52,11 @@ func TypeScript() string {
 	}
 
 	b.WriteString("export type Auth = \"none\" | \"machine\" | \"session\" | \"owner\" | \"any\" | \"host-key\";\n\n")
-	b.WriteString("export interface Endpoint {\n  method: \"GET\" | \"POST\" | \"DELETE\";\n  path: string;\n  auth: Auth;\n  summary: string;\n}\n\n")
+	b.WriteString("export interface Endpoint {\n  method: \"GET\" | \"POST\" | \"DELETE\";\n  path: string;\n  auth: Auth;\n}\n\n")
 	b.WriteString("export const endpoints = {\n")
 	for _, e := range spec.Endpoints {
-		fmt.Fprintf(&b, "  %q: { method: %q, path: %q, auth: %q, summary: %s },\n", e.Name, e.Method, e.Path, e.Auth, jsString(e.Summary))
+		// The summary is a comment, not a field: the web app loads this table before its first screen.
+		fmt.Fprintf(&b, "  /** %s */\n  %q: { method: %q, path: %q, auth: %q },\n", e.Summary, e.Name, e.Method, e.Path, e.Auth)
 	}
 	b.WriteString("} as const satisfies Record<string, Endpoint>;\n\n")
 	b.WriteString("export type EndpointName = keyof typeof endpoints;\n\n")
@@ -86,11 +87,6 @@ func tsName(v any) string {
 		return "void"
 	}
 	return reflect.TypeOf(v).Name()
-}
-
-func jsString(s string) string {
-	b, _ := json.Marshal(s)
-	return string(b)
 }
 
 func writeInterface(b *strings.Builder, t reflect.Type) {

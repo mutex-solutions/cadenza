@@ -13,6 +13,10 @@ fail() { printf 'FAIL: %s\n' "$1" >&2; fails=$((fails + 1)); }
 has() { grep -qF -- "$2" "$1" || fail "$1 lacks: $2"; }
 lacks() { if grep -qF -- "$2" "$1"; then fail "$1 has: $2"; fi; }
 
+# Docker builds get the tag (v1.2.3); GoReleaser gives both binaries the version (1.2.3).
+# shellcheck disable=SC2016 # check the build expression, not the test environment
+has "$root/Dockerfile" 'main.Version=${VERSION#v}" -o /cadenza-server'
+
 # A release holds the stacks as the release workflow archives them.
 make_release() {
   rel="$t/release-$1"
@@ -58,6 +62,11 @@ has "$t/docker.log" "compose up -d --wait"
 has "$t/out" "Checksum verified."
 has "$t/out" "Cadenza is running: http://"
 has "$t/out" "docker compose logs cadenza"
+has "$t/out" "Next:"
+has "$t/out" "curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh"
+has "$t/out" "cadenza login $(get CADENZA_PUBLIC_URL)"
+has "$t/out" "https://mutex.solutions/docs/cadenza/self-host/docker/"
+lacks "$t/out" "login <address>"
 
 # 2. A rerun updates: the new release's image and stacks, the same port and
 # stack, and no first-run steps.
@@ -78,8 +87,13 @@ VER=9.9.10 run || fail "rerun"
 has "$t/out" "Cadenza v9.9.10 was already installed"
 
 # 3. Another stack on a folder that runs one is refused; the data does not move.
-if VER=9.9.10 run postgres; then fail "switching the stack must fail"; fi
+printf '%s\n' '# local changes' >>"$dir/sqlite.yml"
+cp -R "$dir" "$t/before"
+if run postgres; then fail "switching the stack must fail"; fi
 has "$t/out" "this folder already runs sqlite.yml"
+diff -qr "$t/before" "$dir" || fail "refused stack changed the install"
+if run; then fail "downgrade must fail"; fi
+diff -qr "$t/before" "$dir" || fail "downgrade changed the install"
 
 # 4. A stack by name, in a folder of your choosing: its secrets are made and never printed.
 DIR="$t/team" run postgres-rustfs || { cat "$t/out"; fail "postgres-rustfs install"; }

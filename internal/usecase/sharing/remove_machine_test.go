@@ -1,0 +1,63 @@
+package sharing_test
+
+// What removing a machine does to the publish and send requests its agents
+// left waiting: they close, and nothing goes out.
+
+import (
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
+)
+
+func TestRemoveMachineClosesItsSendRequests(t *testing.T) {
+	f := setup(t)
+	_, err := f.Permission.SetLevel(ctx, f.ana, permissiondomain.LevelAllAgents)
+	must(t, err)
+	_, other := f.Session(t, f.Machine(t, "vm2"), "session-2")
+	toBao, toChi := sharing.AgentShareInput{ToPerson: "@bao"}, sharing.AgentShareInput{ToPerson: "@chi"}
+	gone, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, toBao)
+	must(t, err)
+	stays, err := f.Sharing.AgentShare(ctx, other, f.artifact, toChi)
+	must(t, err)
+	must(t, f.Access.RemoveMachine(ctx, f.ana, f.agent.MachineID))
+
+	reqs, err := f.Sharing.PublishRequests(ctx, f.ana)
+	must(t, err)
+	if len(reqs.Requests) != 1 || reqs.Requests[0].ID != stays.RequestID {
+		t.Fatalf("only the other machine's request stays: %+v", reqs.Requests)
+	}
+	_, err = f.Sharing.DecidePublish(ctx, f.ana, gone.RequestID, sharingdomain.PublishAllow)
+	wantKind(t, err, kernel.KindConflict, "allowing a closed request")
+	if n := len(f.shared(t, f.bao)); n != 0 {
+		t.Fatalf("closing sent %d copies", n)
+	}
+	// The owner said nothing, so another agent may still ask for the same.
+	again, err := f.Sharing.AgentShare(ctx, other, f.artifact, toBao)
+	must(t, err)
+	if again.Status != sharingdomain.ShareWaiting || again.RequestID == gone.RequestID {
+		t.Fatalf("asking again: %+v", again)
+	}
+}
+
+// An allow under way when the machine is removed is the owner's own yes and
+// carries on; if its copy fails, the request closes instead of reopening.
+func TestRemoveMachineDuringAnAllow(t *testing.T) {
+	f := setup(t)
+	st := f.Store.Sharing()
+	out, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
+	must(t, err)
+	if ok, err := st.ClaimPublishRequest(ctx, f.ana, out.RequestID, f.Clock.Now()); err != nil || !ok {
+		t.Fatalf("claim: %v %v", ok, err)
+	}
+	must(t, f.Access.RemoveMachine(ctx, f.ana, f.agent.MachineID))
+	if req, err := st.GetPublishRequest(ctx, f.ana, out.RequestID); err != nil || req.Status != sharingdomain.RequestPublishing {
+		t.Fatalf("under way: %+v %v", req, err)
+	}
+	must(t, st.ReleasePublishRequest(ctx, f.ana, out.RequestID))
+	if req, err := st.GetPublishRequest(ctx, f.ana, out.RequestID); err != nil || req.Status != sharingdomain.RequestExpired {
+		t.Fatalf("after its copy failed: %+v %v", req, err)
+	}
+}

@@ -55,6 +55,10 @@
   text-align: center;
   color: var(--muted);
 }
+.lib-empty,
+.lt-sub {
+  overflow-wrap: anywhere; /* they repeat the search, which can be a pasted link */
+}
 .lib-empty {
   display: flex;
   flex-direction: column;
@@ -318,7 +322,7 @@
 .lrow + .lrow .row {
   border-top: 1px dashed var(--line);
 }
-.row {
+.lrow > .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 3.5rem;
   gap: 0.875rem;
@@ -328,10 +332,10 @@
   text-decoration: none;
   border-radius: 0.25rem;
 }
-.row:hover {
+.lrow > .row:hover {
   background: var(--sheet2);
 }
-.row:focus-visible {
+.lrow > .row:focus-visible {
   outline-offset: -2px;
 }
 .ttl {

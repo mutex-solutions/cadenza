@@ -56,7 +56,8 @@ cat >"$t/fakebin/systemctl" <<EOF
 echo "\$*" >>"$t/systemctl.log"
 [ ! -e "$t/no-session" ]
 EOF
-chmod +x "$t/fakebin/systemctl"
+printf '#!/bin/sh\nexit 0\n' >"$t/fakebin/loginctl"
+chmod +x "$t/fakebin/systemctl" "$t/fakebin/loginctl"
 
 home="$t/home"
 mkdir -p "$home"
@@ -79,6 +80,7 @@ lacks "$envf" "CADENZA_ADDR="
 # Without a service it still shows the addresses, with the server's settings and no wait.
 has "$t/out" "fake address address --wait 0 data=$home/.local/share/cadenza-server"
 has "$t/out" "cadenza-server address"
+[ "$(tail -1 "$t/out")" = "    export PATH=\"$t/bin:\$PATH\"" ] || fail "PATH fix must come last"
 
 # 2. Postgres + S3, keys from the environment; the old file is kept as .bak.
 S3_KEYS=1 run --yes --no-service --db postgres --postgres-url 'postgres://u:p@db:5432/c?sslmode=disable&x=1' \
@@ -95,6 +97,29 @@ got=$(sh -c 'set -a; . "$1"; printf %s "$CADENZA_DATABASE"' sh "$envf")
 cp "$envf" "$t/before"
 run --yes --no-service || fail "upgrade"
 cmp -s "$envf" "$t/before" || fail "upgrade rewrote the settings"
+
+printf '%s\n' '# hand written' 'CADENZA_LOG_LEVEL=debug' >>"$envf"
+cp "$envf" "$t/before"
+run --yes --no-service --public-url https://example.org || fail "change only public URL"
+cmp -s "$envf.bak" "$t/before" || fail "backup lost settings"
+run --yes --no-service --data-dir "$home/new data" || fail "change only data directory"
+has "$envf" "CADENZA_PUBLIC_URL='https://example.org'"
+has "$envf" "CADENZA_DATA_DIR='$home/new data'"
+[ "$(grep -c '^CADENZA_DATA_DIR=' "$envf")" = 1 ] || fail "duplicate data directory"
+has "$envf" "CADENZA_DATABASE='postgres://u:p@db:5432/c?sslmode=disable&x=1'"
+has "$envf" "CADENZA_S3_BUCKET='cadenza'"
+has "$envf" "CADENZA_S3_SECRET_KEY='s3-secret-42'"
+has "$envf" "# hand written"
+has "$envf" "CADENZA_LOG_LEVEL=debug"
+run --yes --no-service --s3-region eu-west-1 || fail "change only region"
+has "$envf" "CADENZA_S3_REGION='eu-west-1'"
+has "$envf" "CADENZA_S3_ENDPOINT='http://localhost:9000'"
+lacks "$t/out" "s3-secret-42"
+run --yes --no-service --db sqlite --storage disk --data-dir "$home/.local/share/cadenza-server" || fail "switch storage"
+has "$envf" "CADENZA_LOG_LEVEL=debug"
+lacks "$envf" "CADENZA_DATABASE="
+lacks "$envf" "CADENZA_S3_BUCKET="
+lacks "$envf" "CADENZA_S3_SECRET_KEY="
 
 # 4. Missing values fail instead of guessing, before anything is downloaded.
 if run --yes --no-service --db postgres; then fail "postgres without a URL must fail"; fi
@@ -138,6 +163,11 @@ run --yes --service || { cat "$t/out"; fail "install with the CLI"; }
 has "$t/cadenza.log" "login http://localhost:24411 --console-key $data/console.key"
 has "$t/cadenza.log" "setup"
 has "$t/out" "Paired: agents on this computer can use this server now."
+has "$t/out" "Next:"
+has "$t/out" "Ask your agent:"
+has "$t/out" "https://mutex.solutions/docs/cadenza/self-host/tailscale/"
+has "$t/out" "https://mutex.solutions/docs/cadenza/start/own-server/"
+has "$t/out" "Other computers:"
 lacks "$t/out" "cz_ck_test"
 
 # 8. A failed pairing doesn't fail the install: it says how to pair later,

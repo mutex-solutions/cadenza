@@ -41,6 +41,18 @@ main() {
     err "$dir has other files in it; set CADENZA_COMPOSE_DIR to a new or empty folder"
   fi
 
+  old=""
+  if [ -f "$dir/.env" ]; then
+    current=$(get COMPOSE_FILE)
+    case "$current" in
+      ""|sqlite.yml|postgres.yml|sqlite-rustfs.yml|postgres-rustfs.yml) ;;
+      *) err "check COMPOSE_FILE in $dir/.env before updating" ;;
+    esac
+    if [ -n "$stack" ] && [ -n "$current" ] && [ "$current" != "$stack.yml" ]; then
+      err "this folder already runs $current; keep it or use a new folder"
+    fi
+    old=$(get CADENZA_VERSION)
+  fi
   version="${CADENZA_VERSION:-}"
   if [ -z "$version" ]; then
     info "Finding the latest release…"
@@ -48,6 +60,7 @@ main() {
       | grep '"tag_name":' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
     [ -n "$version" ] || err "could not determine latest version (is a release published?)"
   fi
+  check_version "$old" "$version"
   base="${CADENZA_RELEASE_URL:-https://github.com/$REPO/releases/download/$version}"
 
   tmp=$(mktemp -d)
@@ -61,8 +74,6 @@ main() {
   [ -f "$tmp/stacks/up.sh" ] || err "up.sh not found in $ARCHIVE"
 
   mkdir -p "$dir"
-  old=""
-  [ ! -f "$dir/.env" ] || old=$(sed -n 's/^CADENZA_VERSION=//p' "$dir/.env" | tail -1)
   # Only the stacks' own files are copied: .env and anything else in the folder stay.
   for f in "$tmp/stacks"/*; do
     [ ! -f "$f" ] || cp "$f" "$dir/"
@@ -80,10 +91,17 @@ main() {
   # up.sh fills in the rest of .env and runs docker compose up.
   if [ -n "$stack" ]; then sh "$dir/up.sh" "$stack"; else sh "$dir/up.sh"; fi
   [ -z "$old" ] || return 0
-  printf '\n  New server: open the address above and choose a password. It asks for the setup token in the log:\n'
+  printf '\n  Next:\n  New server: open the address above and choose a password. It asks for the setup token in the log:\n'
   printf '    cd "%s" && docker compose logs cadenza\n' "$dir"
-  printf '  Then pair agents with: cadenza login <address>   (CLI installer: install.sh)\n'
+  info "On each computer where you use agents, install the CLI:"
+  info "  curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh"
+  info "Follow any PATH instructions, then run:"
+  info "  cadenza login $(get CADENZA_PUBLIC_URL)"
+  info "  cadenza setup"
+  info "Guide: https://mutex.solutions/docs/cadenza/self-host/docker/"
 }
+
+get() { sed -n "s/^$1=//p" "$dir/.env" | tail -1; }
 
 usage() {
   cat <<'USAGE'
@@ -128,6 +146,21 @@ verify_checksum() {
   actual=$(sha256_of "$tmp/$ARCHIVE") || err "need sha256sum or shasum to verify the download (or set CADENZA_SKIP_CHECKSUM=1)"
   [ "$actual" = "$expected" ] || err "checksum mismatch for $ARCHIVE: expected $expected, got $actual"
   info "Checksum verified."
+}
+
+check_version() {
+  case "$1" in ""|latest|"$2") return 0 ;; esac
+  # Both scripts run standalone, including on macOS without sort -V.
+  if ! awk -v old="${1#v}" -v new="${2#v}" 'BEGIN {
+    split(old, a, /[.-]/); split(new, b, /[.-]/)
+    for (i = 1; i <= 3; i++) {
+      if (a[i] + 0 != b[i] + 0) exit (a[i] + 0 > b[i] + 0)
+    }
+    exit (new ~ /-/)
+  }'; then
+    printf 'error: keeping %s; refusing to downgrade to %s\n' "$1" "$2" >&2
+    exit 1
+  fi
 }
 
 main "$@"

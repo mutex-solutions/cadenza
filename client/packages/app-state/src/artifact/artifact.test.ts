@@ -110,6 +110,25 @@ describe("access words", () => {
     expect(ruleLabel({ rule: "machine", machine_id: "m_1" }, 2, names, true)).toBe("Agents on vm0");
   });
 
+  it("counts the permissions you gave", () => {
+    const g = (id: string, scope: string, subject_id: string) => ({
+      id,
+      artifact_id: "t1",
+      scope,
+      subject_id,
+      origin: "request",
+      created_at: 1,
+    });
+    const vm0 = g("g1", "machine", "m_1");
+    const session = g("g2", "session", "s_3f2abc");
+    expect(ruleLabel({ rule: "owner", grants: [] }, 2, names, true)).toBe("Only you");
+    expect(ruleLabel({ rule: "owner", grants: [vm0] }, 2, names, true)).toBe("Agents on vm0");
+    expect(ruleLabel({ rule: "follow", grants: [session, vm0] }, 2, names, true)).toBe("Claude Code · 3f2a + 1 more");
+    expect(ruleLabel({ rule: "machine", machine_id: "m_1", grants: [session] }, 2, names)).toBe("Agents on vm0 + 1 more");
+    expect(ruleLabel({ rule: "follow", grants: [session] }, 2, names)).toBe("Same computer (your default) + 1 more");
+    expect(ruleLabel({ rule: "agents", grants: [vm0] }, 2, names)).toBe("All my agents");
+  });
+
   it("names grants", () => {
     expect(grantLabel({ scope: "machine", subject_id: "m_1" }, names)).toBe("Agents on vm0");
     expect(grantLabel({ scope: "session", subject_id: "s_3f2abc" }, names)).toBe("Claude Code · 3f2a");
@@ -169,6 +188,10 @@ describe("heading", () => {
   it("builds the path", () => {
     expect(artifactCrumbs(t)).toEqual([{ label: "vm0" }, { label: "Claude Code" }, { label: "Nightly", current: true }]);
     expect(artifactCrumbs({ ...t, kind: "canvas" })).toEqual([{ label: "Yours" }, { label: "Nightly", current: true }]);
+    const work = { id: "work.example", name: "Work" };
+    const from = { label: "Work", source: "work.example" };
+    expect(artifactCrumbs(t, undefined, work)).toEqual([from, ...artifactCrumbs(t)]);
+    expect(artifactCrumbs({ ...t, kind: "canvas" }, undefined, work)[0]).toEqual(from);
   });
   it("names the repo of the session when the library knows it", () => {
     expect(artifactCrumbs(t, { id: "s1", repo: "https://github.com/acme/shop-web.git" })).toEqual([

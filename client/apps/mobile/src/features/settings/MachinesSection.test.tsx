@@ -71,10 +71,26 @@ describe("MachinesSection", () => {
         </InSource>
       </Wrapper>,
     );
-    const revoke = await screen.findByRole("button", { name: /^Revoke / });
+    expect(await screen.findByText("Claude Code · s1")).toBeTruthy();
+    expect(screen.getByText(/^Studio · shop-web · started /)).toBeTruthy();
+    const revoke = screen.getByRole("button", { name: "Revoke Claude Code · s1" });
     await fireEvent.press(revoke);
     expect(call).toHaveBeenCalledWith("session-revoke", { params: { id: "s1" } });
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith(expect.stringContaining("can't read anything now")));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Claude Code · s1 can't read anything now"));
+  });
+
+  it("says where a session without a repo works, by its folder", async () => {
+    const sess = { id: "s2", machine_id: "m1", machine: "Studio", agent: "codex", cwd: "/srv/api", created_at: 1, last_used_at: 0 };
+    const { client } = fakeClient({ machines: { machines: [machine] }, sessions: { sessions: [sess] } });
+    const { Wrapper } = shellOf([]);
+    await render(
+      <Wrapper>
+        <InSource client={client}>
+          <MachinesSection source="Home" />
+        </InSource>
+      </Wrapper>,
+    );
+    expect(await screen.findByText(/^Studio · \/srv\/api · started /)).toBeTruthy();
   });
 
   it("removes a CLI: tap it, Remove, then confirm", async () => {

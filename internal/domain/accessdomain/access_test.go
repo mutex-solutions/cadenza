@@ -72,7 +72,7 @@ func TestPairingExpired(t *testing.T) {
 }
 
 func TestAgentLabel(t *testing.T) {
-	if AgentLabel("claude-code") != "Claude Code" || AgentLabel("aider") != "aider" || AgentLabel("") != "Agent" {
+	if AgentLabel("claude-code") != "Claude Code" || AgentLabel("opencode") != "OpenCode" || AgentLabel("dsh") != "DeepSeek Harness" || AgentLabel("aider") != "aider" || AgentLabel("") != "Agent" {
 		t.Fatal("AgentLabel wrong")
 	}
 }

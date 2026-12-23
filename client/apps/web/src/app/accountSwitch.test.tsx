@@ -1,0 +1,243 @@
+// What one person leaves in the browser must not reach the next one, and must still be there for the same person.
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { RECENT_KEY, artifactOpened, parseSyncChoice, serializeRecent } from "@cadenza/app-state";
+import { memoryStorage } from "@cadenza/app-transport";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.ts";
+import { App } from "./App.tsx";
+import { shareDestPref } from "./prefs.ts";
+import { setSyncChoice } from "./settingsSync.ts";
+import { libPage, makeServices, renderWith, thread, type Routes } from "./test/helpers.tsx";
+
+const refused = { status: 401, body: { error: { kind: "unauthorized", message: "no credentials" } } };
+const offline = () => {
+  throw new TypeError("no network");
+};
+
+/** One server with a session: who is signed in, and what happens when they sign out or in. */
+function world(account: string, extra: Routes = {}) {
+  const at = { account, next: account };
+  const as = (reply: () => { body: unknown }) => () => (at.account ? reply() : refused);
+  const routes: Routes = {
+    "GET /api/v1/version": () => ({ body: { server: "1.0.0", api: 1, min_cli_version: "1.0.0", setup_needed: false } }),
+    "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }),
+    "GET /api/v1/me": as(() => ({ body: { owner_id: at.account, email: `${at.account}@acme.dev`, role: "member" } })),
+    "GET /api/v1/threads": as(() => ({ body: { threads: [] } })),
+    "GET /api/v1/library": as(() => libPage([])),
+    "GET /api/v1/drafts": as(() => ({ body: { drafts: [] } })),
+    "GET /api/v1/notifications": as(() => ({ body: { items: [] } })),
+    "POST /api/v1/auth/logout": () => {
+      at.account = "";
+      return { body: {} };
+    },
+    "POST /api/v1/auth/login": () => {
+      at.account = at.next;
+      return { body: { token: "t", expires: 1 } };
+    },
+    ...extra,
+  };
+  return { at, routes };
+}
+
+const opened = (title: string) => ({
+  ...artifactOpened({ source: "", origin: location.origin, where: "Home", id: "t1", title }),
+  openedAt: Date.now(),
+});
+
+async function signIn() {
+  fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "pw" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
+}
+
+const go = (path: string) =>
+  act(() => {
+    history.pushState(null, "", path);
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+
+beforeEach(() => history.replaceState(null, "", "/"));
+afterEach(() => {
+  sessionStorage.clear();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  document.cookie = "cadenza_csrf=; Max-Age=0";
+  forgetUnsavedDrafts();
+});
+
+/** Shows the app signed in as ana, with a session that can end by itself. */
+function start(extra: Routes = {}) {
+  const w = world("ana", extra);
+  const storage = memoryStorage();
+  const made = makeServices(w.routes, { storage });
+  renderWith(<App />, made.services);
+  const expire = async () => {
+    w.at.account = "";
+    await act(() => made.services.library.reload());
+    await screen.findByLabelText("Password");
+  };
+  return { ...w, ...made, storage, expire };
+}
+
+async function openCanvas(title?: string) {
+  go("/new");
+  const field = (await screen.findByRole("textbox", { name: "Title" })) as HTMLInputElement;
+  if (title) fireEvent.change(field, { target: { value: title } });
+  return field;
+}
+
+describe("someone else signs in on this browser", () => {
+  it("does not show them what the last person opened", async () => {
+    localStorage.setItem(RECENT_KEY, serializeRecent([opened("Ana's salary review")]));
+    const { at, expire, services } = start();
+    expect(await screen.findByRole("button", { name: "Recently viewed, 1" })).toBeTruthy();
+    await expire();
+    at.next = "ben";
+    await signIn();
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
+    expect(services.recent.getState().entries).toEqual([]);
+    expect(localStorage.getItem(RECENT_KEY) ?? "").not.toContain("salary");
+  });
+
+  it("does not open the last person's unsaved canvas or half-written answers", async () => {
+    sessionStorage.setItem("cadenza.answer.q1", JSON.stringify({ choice: null, note: "Ana's note" }));
+    const { at, expire } = start();
+    await screen.findByText(/Nothing here yet/);
+    await openCanvas("Ana's plan");
+    await expire();
+    at.next = "ben";
+    await signIn();
+    go("/");
+    await screen.findByText(/Nothing here yet/);
+    expect((await openCanvas()).value).toBe("");
+    expect(sessionStorage.getItem("cadenza.answer.q1")).toBeNull();
+  });
+
+  it("turns settings sync off, so the last person's choices never reach their account", async () => {
+    const choice = { on: true, joined: true, through: "https://ana.example", categories: ["notifications"] };
+    setSyncChoice(parseSyncChoice(JSON.stringify(choice)));
+    localStorage.setItem("cadenza.settings-sync.notifications.seen", JSON.stringify({ question: false }));
+    shareDestPref.set("links.ana.example");
+    const { at, expire } = start();
+    await screen.findByText(/Nothing here yet/);
+    await expire();
+    at.next = "ben";
+    await signIn();
+    await screen.findByText(/Nothing here yet/);
+    const kept = Object.keys(localStorage).map((k) => localStorage.getItem(k));
+    expect(kept.join()).not.toContain("ana");
+    expect(localStorage.getItem("cadenza.settings-sync.notifications.seen")).toBeNull();
+    expect(shareDestPref.get()).toBe("");
+  });
+
+  it("drops the offline copy even when the last person never signed out", async () => {
+    localStorage.setItem("cadenza.source-account", "ana"); // a browser last used before accounts were noted
+    localStorage.setItem(RECENT_KEY, serializeRecent([opened("Ana's salary review")]));
+    const storage = memoryStorage({
+      "sync:v1": { v: 1, inbox: [thread("ana-only")], threads: {}, order: [], cursor: 1 },
+    });
+    const { services } = makeServices(world("ben").routes, { storage });
+    const seen: string[] = [];
+    services.sync.subscribe((s) => seen.push(...s.inbox.map((t) => t.id)));
+    renderWith(<App />, services);
+    await screen.findByText(/Nothing here yet/);
+    await waitFor(() => expect(services.sync.getState().ready).toBe(true));
+    expect(seen).toEqual([]);
+    expect(services.recent.getState().entries).toEqual([]);
+  });
+});
+
+it("keeps what the same person opened and had not sent", async () => {
+  localStorage.setItem(RECENT_KEY, serializeRecent([opened("Ana's salary review")]));
+  sessionStorage.setItem("cadenza.answer.q1", JSON.stringify({ choice: null, note: "Ana's note" }));
+  const { expire } = start();
+  await screen.findByRole("button", { name: "Recently viewed, 1" });
+  await openCanvas("Ana's plan");
+  await expire();
+  await signIn();
+  go("/");
+  expect(await screen.findByRole("button", { name: "Recently viewed, 1" })).toBeTruthy();
+  expect((await openCanvas()).value).toBe("Ana's plan");
+  expect(sessionStorage.getItem("cadenza.answer.q1")).toContain("Ana's note");
+});
+
+it("forgets a deleted account at once", async () => {
+  localStorage.setItem(RECENT_KEY, serializeRecent([opened("Ana's salary review")]));
+  history.replaceState(null, "", "/settings/server");
+  start({ "POST /api/v1/account/delete": () => ({ body: {} }) });
+  fireEvent.click(await screen.findByRole("button", { name: "Delete account" }));
+  fireEvent.change(await screen.findByLabelText(/^Type ana@acme.dev/), { target: { value: "ana@acme.dev" } });
+  const buttons = screen.getAllByRole("button", { name: "Delete account" });
+  fireEvent.click(buttons[buttons.length - 1]!);
+  await screen.findByLabelText("Password");
+  await waitFor(() => expect(localStorage.getItem("cadenza.account")).toBeNull());
+  expect(localStorage.getItem(RECENT_KEY)).toBe("[]");
+});
+
+describe("signing out", () => {
+  const settings = () => history.replaceState(null, "", "/settings/server");
+
+  it("takes this browser's notifications down and clears the tab's title", async () => {
+    const close = vi.fn();
+    const unsubscribe = vi.fn(async () => true);
+    const reg = { getNotifications: async () => [{ close }], pushManager: { getSubscription: async () => ({ unsubscribe }) } };
+    vi.stubGlobal("navigator", Object.create(navigator, { serviceWorker: { value: { getRegistration: async () => reg } } }));
+    settings();
+    start();
+    await waitFor(() => expect(document.title).toContain("Settings"));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await screen.findByLabelText("Password");
+    await waitFor(() => expect(unsubscribe).toHaveBeenCalled());
+    expect(close).toHaveBeenCalled();
+    expect(document.title).toBe("Cadenza");
+  });
+
+  it("without a connection, ends the session on the next visit instead of opening the account again", async () => {
+    document.cookie = "cadenza_csrf=ana-session";
+    settings();
+    let online = false;
+    const w = world("ana");
+    const logout = w.routes["POST /api/v1/auth/logout"]!;
+    w.routes["POST /api/v1/auth/logout"] = (c) => (online ? logout(c) : offline());
+    const first = renderWith(<App />, makeServices(w.routes).services);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await screen.findByLabelText("Password");
+    first.unmount();
+    online = true;
+    renderWith(<App />, makeServices(w.routes).services);
+    expect(await screen.findByLabelText("Password")).toBeTruthy();
+    expect(w.at.account).toBe("");
+  });
+
+  it("without a connection, leaves a session started since alone", async () => {
+    document.cookie = "cadenza_csrf=ana-session";
+    localStorage.setItem("cadenza.signout-owed", "older-session");
+    const { f } = start();
+    await screen.findByText(/Nothing here yet/);
+    expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(0);
+    expect(localStorage.getItem("cadenza.signout-owed")).toBeNull();
+  });
+});
+
+describe("another tab", () => {
+  const tell = (key: string, oldValue: string | null, newValue: string | null) =>
+    act(async () => void window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue })));
+
+  it("signing out signs this one out", async () => {
+    start();
+    await screen.findByText(/Nothing here yet/);
+    await tell("cadenza.signedIn", "1", null);
+    expect(await screen.findByLabelText("Password")).toBeTruthy();
+  });
+
+  it("letting someone else in starts this one over, without the offline copy or half-written answers", async () => {
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => undefined);
+    const { storage } = start();
+    await screen.findByText(/Nothing here yet/);
+    sessionStorage.setItem("cadenza.answer.q1", "x");
+    await waitFor(() => expect(storage.dump()["sync:v1"]).toBeDefined());
+    await tell("cadenza.account", "ana", "ben");
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(storage.dump()["sync:v1"]).toBeUndefined();
+    expect(sessionStorage.getItem("cadenza.answer.q1")).toBeNull();
+  });
+});

@@ -83,21 +83,27 @@ type Repo interface {
 	// in the revoke's transaction, so a revoked session keeps nothing.
 	EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessionID string) ([]EndedAccess, error)
 	// EndMachineAccess does the same for a machine being removed: the grants
-	// to it and to its sessions go, and its sessions' open requests close.
-	EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machineID string) ([]EndedAccess, error)
+	// to it and to its sessions go, and its sessions' open access requests
+	// close. What else they still asked closes unanswered too: questions, and
+	// requests to publish or send.
+	EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machineID string, at time.Time) ([]EndedAccess, error)
 
 	DeviceRepo
 
 	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
 }
 
-// EndedAccess is a grant removed, a request closed or a rule cleared when its
-// session or machine ended.
+// EndedAccess is a grant removed, a request or question closed or a rule
+// cleared when its session or machine ended.
 type EndedAccess struct {
-	Kind string // spec.EventAccessRevoked for a grant, spec.EventAccessDecided for a request, spec.EventAccessChanged for a rule
+	// Kind is the event: spec.EventAccessRevoked for a grant,
+	// spec.EventAccessDecided for an access request, spec.EventAccessChanged
+	// for a rule, spec.EventQuestionChanged for a question and
+	// spec.EventPublishDecided for a publish request.
+	Kind string
 	// ArtifactID is the artifact whose access changed (ThreadID in the event).
 	ArtifactID string
-	RefID      string // the grant or request; the artifact for a rule
+	RefID      string // the grant, request or question; the artifact for a rule
 	SessionID  string // the session it was for; "" for a grant to a machine or a rule
 }
 

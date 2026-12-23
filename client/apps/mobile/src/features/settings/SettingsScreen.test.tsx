@@ -37,6 +37,8 @@ jest.mock("./SignInSection", () => jest.requireActual<Stub>("../../test/sectionS
 jest.mock("./PeopleSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PeopleSection"));
 jest.mock("./PublicCopiesSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PublicCopiesSection"));
 
+jest.mock("expo-application", () => ({ nativeApplicationVersion: "0.3.1", nativeBuildVersion: "1000032" }));
+
 const HOME = aSource("http://cz.local", "Home");
 const WORK = aSource("https://cadenza.work.example", "Work");
 
@@ -57,6 +59,12 @@ describe("SettingsScreen", () => {
     await rerender(<SettingsScreen />);
     expect(screen.queryByRole("header", { name: "Colours" })).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it("says which version and build of the app this is", async () => {
+    const { Wrapper } = shellOf([HOME]);
+    await render(<SettingsScreen />, { wrapper: Wrapper });
+    expect(screen.getByTestId("app-version")).toHaveTextContent(/Version.*0\.3\.1 \(1000032\)/);
   });
 
   it("picks an appearance, and goes back and to sources", async () => {

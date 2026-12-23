@@ -54,11 +54,12 @@ func cmdShare(ctx context.Context, a *App, args []string) error {
 }
 
 // waitShared is `cadenza wait pr_…`: 0 allowed (a public link is printed),
-// 2 still waiting at the timeout, 3 the owner said no.
+// 2 still waiting at the timeout, 3 the owner said no or there is no such
+// request.
 func (a *App) waitShared(ctx context.Context, c *client, id string, limit time.Duration, forever bool) error {
 	out, err := c.waitShare(ctx, id, limit, forever)
 	if err != nil {
-		return err
+		return a.openFailed(err)
 	}
 	switch out.Status {
 	case spec.ShareWaiting:

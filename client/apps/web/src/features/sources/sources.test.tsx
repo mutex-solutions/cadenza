@@ -1,7 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RECENT_KEY, artifactOpened, parseRecent, serializeRecent } from "@cadenza/app-state";
 import LibraryPage from "../library/LibraryPage.tsx";
-import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { libItem, libPage, makeServices, renderWith, thread, threadView } from "../../app/test/helpers.tsx";
+import SourceArtifact from "./SourceArtifact.tsx";
 import { SourcesSettings } from "./SourcesSettings.tsx";
 import { AddSourceDialog } from "./AddSourceDialog.tsx";
 import { welcomePref } from "../../app/prefs.ts";
@@ -67,6 +69,61 @@ describe("several sources in the library", () => {
     services.sources.stop();
   });
 
+  it("keeps a source folded after a reload, apart from the others", async () => {
+    withWork();
+    const { services } = makeServices(routes);
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    const page = renderWith(<LibraryPage />, services);
+    const work = () => screen.findByRole("region", { name: "Work" });
+    await within(await work()).findByRole("link", { name: /^Checkout redesign/ });
+    fireEvent.click(within(await work()).getByRole("button", { name: "Work" }));
+    expect(localStorage.getItem("cadenza.folded")).toBe("source:work.example");
+    page.unmount();
+    renderWith(<LibraryPage />, services);
+    const heading = within(await work()).getByRole("button", { name: "Work" });
+    expect(heading.getAttribute("aria-expanded")).toBe("false");
+    expect(within(await work()).queryByRole("link")).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Home" })).getByRole("link", { name: /^Checkout redesign/ })).toBeTruthy();
+    fireEvent.click(heading);
+    expect(localStorage.getItem("cadenza.folded")).toBe("");
+    services.sources.stop();
+  });
+
+  it("names the source in an artifact's path and in Who can read, and shows only that source from the path", async () => {
+    withWork();
+    history.replaceState(null, "", "/sources/work.example/a/t1");
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/threads/t1": () => ({ body: threadView("t1", { thread: thread("t1", { title: "Nightly", machine: "build-1" }) }) }),
+      "POST /api/v1/threads/t1/read": () => ({ body: {} }),
+      "GET /api/v1/artifacts/t1/access": () => ({ body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [] } }),
+      "GET /api/v1/access": () => ({ body: { level: 2 } }),
+      "GET /api/v1/access-requests": () => ({ body: { requests: [] } }),
+      "GET /api/v1/machines": () => ({ body: { machines: [] } }),
+      "GET /api/v1/sessions": () => ({ body: { sessions: [] } }),
+    });
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+      services.sources.rename("work.example", "Acme");
+    });
+    renderWith(<SourceArtifact params={{ source: "work.example", id: "t1" }} />, services);
+    const path = await screen.findByRole("navigation", { name: "Where this is" });
+    await waitFor(() => expect(path.textContent).toContain("Acme›build-1›shop-web›Nightly"));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Who can read this/ }));
+    const who = await screen.findByRole("dialog", { name: "Who can read this" });
+    expect(within(who).getByText("Agents on Acme")).toBeTruthy();
+    fireEvent.click(within(who).getByRole("button", { name: "Close" }));
+    fireEvent.click(within(path).getByRole("button", { name: "Acme" }));
+    expect(services.sources.getState().only).toBe("work.example");
+    expect(location.pathname).toBe("/");
+    services.sources.stop();
+  });
+
   it("shows a signed-out source with Sign in, and nothing else of it", async () => {
     withWork();
     localStorage.removeItem("cadenza.source-token.work.example");
@@ -104,8 +161,13 @@ describe("several sources in the library", () => {
     expect(localStorage.getItem("cadenza.source-token.work.example")).toBeNull();
   });
 
-  it("signs out of and removes a source from Settings", async () => {
+  it("signs out of and removes a source from Settings, and drops its rows from Recently viewed", async () => {
     withWork();
+    const at = (source: string, origin: string) => ({
+      ...artifactOpened({ source, origin, where: source, id: "t1", title: source || "home" }),
+      openedAt: 1,
+    });
+    localStorage.setItem(RECENT_KEY, serializeRecent([at("work.example", "https://work.example"), at("", location.origin)]));
     const { services } = makeServices(routes);
     act(() => {
       services.sources.setEnabled(true, "local");
@@ -119,7 +181,7 @@ describe("several sources in the library", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove from this device" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     await waitFor(() => expect(JSON.parse(localStorage.getItem("cadenza.sources") ?? "[]")).toEqual([]));
-    expect(JSON.parse(localStorage.getItem("cadenza.sources") ?? "[]")).toEqual([]);
+    await waitFor(() => expect(parseRecent(localStorage.getItem(RECENT_KEY)).map((e) => e.title)).toEqual(["home"]));
   });
 });
 
@@ -158,6 +220,16 @@ describe("a page opened by plain http on the network", () => {
 });
 
 describe("Add a source", () => {
+  it("opens with the address it was asked to add", () => {
+    const { services } = makeServices(routes);
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.setAdding(true, "work.example");
+    });
+    renderWith(<AddSourceDialog />, services);
+    expect(screen.getByLabelText<HTMLInputElement>("Address").value).toBe("work.example");
+  });
+
   it("says plainly when the address isn't a Cadenza server, and stays on this page", async () => {
     const { services } = makeServices({
       ...routes,

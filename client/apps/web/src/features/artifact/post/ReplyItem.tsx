@@ -31,7 +31,7 @@ export function ReplyItem({ reply: r, post, marker }: { reply: ReplyView; post?:
   const labels = (r.extra as { labels?: unknown } | undefined)?.labels;
   return (
     <div className="reply" id={`reply-${r.id}`}>
-      <div className="row" style={{ gap: 6 }}>
+      <div className="reply-head">
         {marker && (
           <span className="marker-label" aria-label={`Pin ${marker}`}>
             {marker}

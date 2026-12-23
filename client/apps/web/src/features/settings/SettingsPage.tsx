@@ -37,7 +37,7 @@ import "./settings.css";
  */
 export default function SettingsPage({ params }: RouteProps) {
   const key = (params["*"] || "").split("/")[0];
-  const { logout } = useSession();
+  const { logout, accountDeleted } = useSession();
   const { store, state } = useSettings();
   const { me } = useMe();
   const { version, show } = useServerCaps();
@@ -117,7 +117,7 @@ export default function SettingsPage({ params }: RouteProps) {
         return (
           <>
             {show?.signin && <SigninSettings passkeys={show.passkeys} />}
-            {me && <AccountData me={me} onImported={imported} onDeleted={logout} />}
+            {me && <AccountData me={me} onImported={imported} onDeleted={accountDeleted} />}
             <DataSection key={imports} say={notice.say} />
             {isAdmin(me) && <AdminLink />}
             <AboutSection version={version} onLogout={logout} />

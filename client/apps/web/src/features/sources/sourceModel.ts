@@ -59,6 +59,8 @@ export interface SourcesState {
   /** The one source shown, "home" for this server, or null for all. */
   only: string | null;
   adding: boolean;
+  /** The address Add a source opens with. */
+  addingUrl: string;
   session: string;
 }
 
@@ -69,7 +71,7 @@ export function homeNameOf(origin: string): string {
 
 /** The state before anything is known: no other source, this server under its name. */
 export function emptySources(homeName: string): SourcesState {
-  return { enabled: false, sources: [], homeMode: "", homeName, hostedOff: false, session: "", only: null, adding: false };
+  return { enabled: false, sources: [], homeMode: "", homeName, hostedOff: false, session: "", only: null, adding: false, addingUrl: "" };
 }
 
 export interface SourceScope {

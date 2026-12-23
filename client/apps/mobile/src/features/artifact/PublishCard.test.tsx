@@ -38,6 +38,12 @@ describe("PublishCard", () => {
     expect(shell.toast).toHaveBeenCalledWith("Public on share.example");
   });
 
+  it("says just now for a request made this minute", async () => {
+    const client = fakeClient({});
+    await renderInApp(<PublishCard req={{ ...REQ, created_at: Date.now() }} onDone={jest.fn()} />, { client, shell: fakeShell() });
+    expect(screen.getByText("just now")).toBeTruthy();
+  });
+
   it("denies, and shows an error when the answer fails", async () => {
     const client = fakeClient({
       "publish-request-decide": () => {

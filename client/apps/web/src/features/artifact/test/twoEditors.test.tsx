@@ -5,7 +5,7 @@ import type { DraftInput } from "@cadenza/app-transport/api";
 import { navigate } from "../../../app/router.tsx";
 import { makeServices, renderWith, type Routes } from "../../../app/test/helpers.tsx";
 import CanvasEditor from "../editor/CanvasEditor.tsx";
-import { forgetUnsavedDrafts } from "../editor/useDraft.ts";
+import { forgetUnsavedDrafts } from "../editor/unsavedDrafts.ts";
 import { ownView } from "./setup.tsx";
 
 const gone = (what: string) => ({ status: 404, body: { error: { kind: "not_found", message: `${what} not found` } } });

@@ -1,5 +1,6 @@
 import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig } from "vite";
+import { woff2Only } from "./scripts/woff2-only.mjs";
 
 // BUNDLE_MAP=1 also writes bundle-map.html (outside dist/, so it is never
 // served): what each chunk is made of. CI keeps it as an artifact.
@@ -13,6 +14,7 @@ const api = process.env.CADENZA_API ?? "http://localhost:8080";
 // CONTRIBUTING.md "Bundle size" asks.
 export default defineConfig({
   plugins: bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : [],
+  css: { postcss: { plugins: [woff2Only()] } },
   server: {
     proxy: {
       "/api/v1": { target: api, ws: false },

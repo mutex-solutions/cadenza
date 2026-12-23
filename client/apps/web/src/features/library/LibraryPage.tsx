@@ -3,6 +3,7 @@ import { S } from "@cadenza/strings";
 import { Logo } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
 import { useEnterList } from "../../app/rowKeys.ts";
+import { AddressHint } from "./AddressHint.tsx";
 import { FilterLine } from "./FilterLine.tsx";
 import { GroupByMenu } from "./GroupByMenu.tsx";
 import { LibraryList } from "./LibraryList.tsx";
@@ -50,6 +51,7 @@ export default function LibraryPage() {
           <SearchBox q={state.filters.q} loading={state.loading} />
           <GroupByMenu groupBy={state.groupBy} compact={false} />
         </div>
+        <AddressHint q={state.filters.q} />
         <FilterLine state={state} compact={false} />
         {recent.showing ? (
           <RecentList compact={false} q={state.filters.q} />

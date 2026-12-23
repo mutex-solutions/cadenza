@@ -36,6 +36,9 @@ func TestEnvVarsAreWhatLoadConfigReads(t *testing.T) {
 // Every CADENZA_* name the server's code spells out is in EnvVars, so a
 // variable read outside LoadConfig's happy path is listed too.
 func TestEveryVariableInTheCodeIsListed(t *testing.T) {
+	// Not a server setting: it says where the installer put the settings
+	// file, and the reference lists it with the CLI's variables.
+	const installer = "CADENZA_CONFIG_DIR"
 	literal := regexp.MustCompile(`"(CADENZA_[A-Z0-9_]+)"`)
 	for _, dir := range []string{".", filepath.Join("..", "..", "cmd", "cadenza-server")} {
 		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
@@ -51,7 +54,7 @@ func TestEveryVariableInTheCodeIsListed(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, m := range literal.FindAllStringSubmatch(string(src), -1) {
-				if !slices.ContainsFunc(EnvVars, func(v EnvVar) bool { return v.Name == m[1] }) {
+				if m[1] != installer && !slices.ContainsFunc(EnvVars, func(v EnvVar) bool { return v.Name == m[1] }) {
 					t.Errorf("%s reads %s, which is not in EnvVars", f, m[1])
 				}
 			}

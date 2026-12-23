@@ -106,18 +106,19 @@ else
   info "Installed to $install_dir/$BINARY"
 fi
 
+if [ -z "$old" ]; then
+  printf '\n  Next: pair this CLI.\n'
+  info "Cadenza Hosted: cadenza login https://cadenza.mutex.solutions"
+  info "Your own server: cadenza login <address> (use the address your server prints)"
+  info "After pairing, run: cadenza setup"
+  info "Guide: https://mutex.solutions/docs/cadenza/start/quickstart/"
+fi
+
 # shellcheck disable=SC2016 # $PATH is printed for the user to paste
 case ":$PATH:" in
   *":$install_dir:"*) ;;
-  *) printf '\n  Add %s to your PATH:\n    export PATH="%s:$PATH"\n' "$install_dir" "$install_dir" ;;
+  *) printf '\n  To use cadenza in this terminal, run this first:\n    export PATH="%s:$PATH"\n' "$install_dir" ;;
 esac
-
-# An update keeps this computer's pairing.
-[ -z "$old" ] || return 0
-printf '\n  Next: pair this CLI.\n'
-printf '    cadenza login cadenza.mutex.solutions    with Cadenza Hosted\n'
-printf '    cadenza login <address>                  with your own server (it prints its address when it starts)\n'
-printf '  Guide: https://github.com/mutex-solutions/cadenza#readme\n'
 }
 
 # installed_version prints the version the cadenza at $1 reports, from the

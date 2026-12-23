@@ -149,12 +149,12 @@ func TestSetupGoldenForEachAgent(t *testing.T) {
 	m.write("home/.codex/AGENTS.md", userAgents+oldBlock)
 	m.write("home/.gemini/GEMINI.md", userGemini+oldBlock)
 	out := m.mustRun("1.2.3", "setup")
-	if len(out["installed"].(map[string]any)) != 3 {
+	if len(out["installed"].(map[string]any)) != 5 {
 		t.Fatalf("setup: %v", out)
 	}
 	golden(t, "claude-code.SKILL.md", m.read(claudeSkill))
-	// Codex and Gemini CLI both read ~/.agents/skills.
-	golden(t, "codex-and-gemini.SKILL.md", m.read(agentsSkill))
+	// Codex, Gemini CLI, OpenCode and DeepSeek Harness all read ~/.agents/skills.
+	golden(t, "agents-skills.SKILL.md", m.read(agentsSkill))
 	golden(t, "plain.cadenza.md", m.read("config/cadenza.md"))
 	// The skills replace the old blocks; the user's own lines stay as they were.
 	for rel, want := range map[string]string{"home/.claude/CLAUDE.md": userClaude, "home/.codex/AGENTS.md": userAgents,
@@ -182,6 +182,26 @@ func TestSetupProjectInstallsInTheWorkingDirectory(t *testing.T) {
 	}
 	if m.exists("home/.claude") {
 		t.Error("--project must not touch the home folder")
+	}
+}
+
+func TestSetupForOpencodeAndDSHUsesTheSharedSkill(t *testing.T) {
+	for _, agent := range []string{"opencode", "dsh"} {
+		m := newMachine(t)
+		out := m.mustRun("1.2.3", "setup", "--agent", agent)
+		if got := out["installed"].(map[string]any)[agent]; got != m.path(agentsSkill) {
+			t.Errorf("%s: installed at %v", agent, got)
+		}
+		if m.read(agentsSkill) != guide.SkillFile("1.2.3") || m.exists(claudeSkill) {
+			t.Errorf("%s: setup must write the shared skill and nothing for Claude Code", agent)
+		}
+		if err := os.Remove(m.path(agentsSkill)); err != nil {
+			t.Fatal(err)
+		}
+		check, _, code := m.run("1.2.3", "setup", "--check")
+		if code != spec.ExitError || !strings.Contains(check, `"status":"missing","fix":"cadenza setup --agent `+agent+`"`) {
+			t.Errorf("%s: check: exit %d %s", agent, code, check)
+		}
 	}
 }
 
@@ -286,7 +306,7 @@ func TestSetupModesAreExclusiveAndAgentsKnown(t *testing.T) {
 			t.Errorf("setup %v: exit %d %s", args, code, errOut)
 		}
 	}
-	if _, errOut, code := m.run("1.2.3", "setup", "--agent", "vim"); code != spec.ExitError || !strings.Contains(errOut, "claude-code, codex, gemini") {
+	if _, errOut, code := m.run("1.2.3", "setup", "--agent", "vim"); code != spec.ExitError || !strings.Contains(errOut, "claude-code, codex, gemini, opencode, dsh or all") {
 		t.Errorf("unknown agent: %d %s", code, errOut)
 	}
 }

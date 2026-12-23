@@ -75,10 +75,7 @@ func OutdatedCLI(cli, server, minimum string) (msg, fix string) {
 // server: calls the server does not know yet fail until one side moves.
 func NewerCLI(cli, server string) (msg, fix string) {
 	msg = fmt.Sprintf("this cadenza (%s) is newer than the server (%s)", shown(cli), shown(server))
-	if !ValidVersion(server) {
-		return msg, "ask whoever runs the server to upgrade it"
-	}
-	return msg, fmt.Sprintf("ask whoever runs the server to upgrade it, or match it: %s --version %s", UpgradeCommand, strings.TrimPrefix(server, "v"))
+	return msg, "ask whoever runs the server to upgrade it"
 }
 
 // VersionOlder reports whether dotted version v ("0.3.1", "v0.3.1") is older

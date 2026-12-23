@@ -44,8 +44,39 @@ func TestTextBlock(t *testing.T) {
 		{"unicode counts characters", BlockText, 0, `"` + strings.Repeat("é", MaxTextChars) + `"`, nil},
 		{"number", BlockText, 0, `12`, []string{`slot "x" needs markdown text`, `fix: pass "Some **markdown**"`}},
 		{"blank", BlockText, 0, `"  "`, []string{`slot "x" is empty`, "write some text"}},
-		{"too long", BlockText, 0, long, []string{"20001 characters; the limit is 20000", "shorten it"}},
+		{"too long", BlockText, 0, long, []string{"20001 characters; the limit is 20000", "shorten it", "a Markdown file"}},
 	})
+}
+
+// A template that is one text holds as much as a canvas when it asks for it,
+// in any script and however its JSON is escaped; beside other slots it can't.
+func TestDocumentText(t *testing.T) {
+	note, _ := Builtin("note")
+	body := func(char string, n int) []byte { return []byte(`{"body": "` + strings.Repeat(char, n) + `"}`) }
+	for _, char := range []string{"a", "ữ", "語", `\u1eef`} {
+		if _, err := note.Validate(body(char, MaxDocumentChars), Remote); err != nil {
+			t.Errorf("%d of %q: %v", MaxDocumentChars, char, err)
+		}
+	}
+	for _, n := range []int{MaxDocumentChars + 1, 2 * MaxDocumentBytes} {
+		_, err := note.Validate(body("a", n), Remote)
+		mustContain(t, kerr(t, err).Error(), "the limit is", "split it into parts of at most 100000 characters", "PDF")
+	}
+
+	def := func(slots string) error {
+		_, err := ParseDefinition([]byte(`{"name": "doc", "use_for": "x", "guide": "x", "slots": [` + slots + `], "example": {"a": "x"}}`))
+		return err
+	}
+	long := `{"name": "a", "block": "text", "required": true, "max": 100000}`
+	if err := def(long); err != nil {
+		t.Errorf("a template of one long text: %v", err)
+	}
+	if err := def(long + `, {"name": "b", "block": "text"}`); err == nil {
+		t.Error("a long text beside another slot was accepted")
+	}
+	if err := def(strings.Replace(long, "100000", "100001", 1)); err == nil {
+		t.Error("a text over the document limit was accepted")
+	}
 }
 
 func TestCalloutBlock(t *testing.T) {
@@ -186,7 +217,7 @@ func TestCodeDiffDiagramBlocks(t *testing.T) {
 		{"diagram ok", BlockDiagram, 0, `{"mermaid": "graph TD; A-->B"}`, nil},
 		{"diagram string", BlockDiagram, 0, `"graph TD"`, []string{"needs a Mermaid diagram", `{"mermaid": "graph TD; A-->B"}`}},
 		{"diagram missing", BlockDiagram, 0, `{}`, []string{`needs field "mermaid"`}},
-		{"diagram long", BlockDiagram, 0, `{"mermaid": "` + strings.Repeat("a", MaxMermaidChars+1) + `"}`, []string{"20001 characters"}},
+		{"diagram long", BlockDiagram, 0, `{"mermaid": "` + strings.Repeat("a", MaxMermaidChars+1) + `"}`, []string{"20001 characters", "smaller diagrams"}},
 	})
 }
 

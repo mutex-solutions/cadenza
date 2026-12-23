@@ -64,7 +64,7 @@ type PendingPairingList struct {
 // the same agent session returns a new key for the same session, so a lost
 // local key file does not lose the session's threads.
 type SessionKeyInput struct {
-	Agent          string `json:"agent"`            // claude-code, codex, gemini, hermes, other
+	Agent          string `json:"agent"`            // claude-code, codex, gemini, hermes, opencode, dsh, other
 	AgentSessionID string `json:"agent_session_id"` // the agent's own session id
 	Cwd            string `json:"cwd,omitempty"`
 	Repo           string `json:"repo,omitempty"`

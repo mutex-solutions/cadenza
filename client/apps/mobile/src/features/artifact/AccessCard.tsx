@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, repoName, timeAgo } from "@cadenza/app-state";
+import { agoText, repoName, sessionName } from "@cadenza/app-state";
 import type { AccessRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -29,7 +29,7 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
   const [mute, setMute] = useState(false);
   const [error, setError] = useState("");
   const { req, session } = props;
-  const agent = session ? agentLabel(session.agent) : "An agent";
+  const agent = sessionName({ machines: [], sessions: session ? [session] : [] }, req.session_id);
   const machine = session?.machine ?? req.machine_id;
 
   async function decide(decision: Decision) {
@@ -37,12 +37,23 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
     setError("");
     try {
       await client.call("access-request-decide", { params: { id: req.id }, body: { decision } });
-      toast(DONE[decision]);
+      // As on the web, only allowing has Undo: undoing a mute's answer would leave the mute.
+      toast(DONE[decision], decision.startsWith("allow") ? () => void reopen() : undefined);
       props.onDone();
     } catch (err) {
       setError(errorText(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  // Undo takes the permission back and the request waits here again.
+  async function reopen() {
+    try {
+      await client.call("access-request-undo", { params: { id: req.id } });
+      props.onDone();
+    } catch (err) {
+      toast(errorText(err));
     }
   }
 
@@ -54,16 +65,12 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
   return (
     <View testID="access-card" style={[reqStyle.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <Text style={[styles.head, { color: colors.accentInk }]}>
-        Access request <Text style={{ color: colors.muted }}>· {timeAgo(req.created_at)}</Text>
+        Access request <Text style={{ color: colors.muted }}>· {agoText(req.created_at)}</Text>
       </Text>
       <Text style={[reqStyle.body, { color: colors.text }]}>
         <Text style={{ fontWeight: "700" }}>{agent}</Text> on {machine} wants to read this
       </Text>
-      {session?.repo ? (
-        <Text style={[reqStyle.small, { color: colors.muted }]}>
-          session {session.id.replace(/^s_/, "").slice(0, 4)} · {repoName(session.repo)}
-        </Text>
-      ) : null}
+      {session?.repo ? <Text style={[reqStyle.small, { color: colors.muted }]}>{repoName(session.repo)}</Text> : null}
       <Text style={[reqStyle.small, { color: colors.muted }]}>It can&apos;t see the name or contents until you allow.</Text>
       {req.reason ? (
         <View style={[styles.why, { borderLeftColor: colors.lineStrong }]}>
