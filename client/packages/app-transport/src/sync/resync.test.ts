@@ -182,4 +182,29 @@ describe("SyncEngine catching up", () => {
     expect(onResync).not.toHaveBeenCalled();
     sync.stop();
   });
+
+  it("hands each change, and each catching up without them, to who asked for changes, until they stop", async () => {
+    const f = fakeFetch(threads);
+    const sync = new SyncEngine({
+      client: createClient({ fetch: f.fetch }),
+      storage: memoryStorage(),
+      eventSource: (u) => new FakeES(u),
+    });
+    const seen: (string | undefined)[] = [];
+    const stop = sync.onChange((e) => seen.push(e?.kind));
+    await sync.start();
+    const es = FakeES.last!;
+    es.emit("ready");
+    await flush();
+    es.emit("change", ev(2, "access.changed"));
+    expect(seen).toEqual(["access.changed"]);
+    es.emit("open");
+    es.emit("ready");
+    await flush();
+    expect(seen).toEqual(["access.changed", undefined]);
+    stop();
+    es.emit("change", ev(3, "access.changed"));
+    expect(seen).toHaveLength(2);
+    sync.stop();
+  });
 });

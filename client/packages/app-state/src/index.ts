@@ -20,10 +20,12 @@ export {
 export type { Decision, Names, Rule } from "./artifact/access.ts";
 export { attachFiles } from "./artifact/attached.ts";
 export { discardDraft, isGone, saveDraft } from "./artifact/drafts.ts";
-export { DELETE_TEXT, deleteArtifact, showDeleted } from "./artifact/remove.ts";
+export { DELETE_TEXT, canDeleteCopies, deleteArtifact, showDeleted } from "./artifact/remove.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
-export { canvasReaders } from "./artifact/readers.ts";
+export { watchReaders } from "./artifact/readers.ts";
+export type { ReadersWatch } from "./artifact/readers.ts";
+export { serverHas } from "./serverFeatures.ts";
 export { describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
 export type { PostPart } from "./artifact/spots.ts";
 export { answerWords, readersLine } from "./artifact/wording.ts";

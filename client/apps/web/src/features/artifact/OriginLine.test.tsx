@@ -6,7 +6,11 @@ import { OriginLine } from "./OriginLine.tsx";
 const WORK = "https://work.example";
 const ORIGINAL = `${WORK}/api/v1/threads/t_o`;
 const copy = { sender: "Me", fingerprint: "f", title: "Plan", version: 3, opened_at: 1, source: WORK, artifact_id: "t_o" };
-const at = (seq: number) => ({ body: threadView("t_o", { posts: [{ id: "p", seq, title: "", attachments: [], created_at: 1 }] }) });
+const post = (seq: number, question_only = false) => ({ id: `p${seq}`, seq, title: "", attachments: [], created_at: 1, question_only });
+/** The original with n posts; `asked` is a question between its versions. */
+const at = (n: number, asked = 0) => ({
+  body: threadView("t_o", { posts: Array.from({ length: n }, (_, i) => post(i + 1, i + 1 === asked)) }),
+});
 
 /** Shows the line with Work and Other in the list, Other signed in and Work signed in or not. */
 function show(origin: Parameters<typeof OriginLine>[0]["origin"], routes: Routes = {}, signedIn = true) {
@@ -35,8 +39,9 @@ beforeEach(() => {
 
 describe("where an opened artifact came from", () => {
   it("says the original's version now, asked on its own source with that source's sign-in only", async () => {
-    const { asked } = show(copy, { [`GET ${ORIGINAL}`]: () => at(5) });
-    expect(await screen.findByText(/Copy from Work · v3, original now v5/)).toBeTruthy();
+    const { asked } = show(copy, { [`GET ${ORIGINAL}`]: () => at(5, 2) });
+    // Numbered like the original's own tabs: the question is no version.
+    expect(await screen.findByText(/Copy from Work · v2, original now v4/)).toBeTruthy();
     expect(asked().map((c) => c.url)).toEqual([ORIGINAL]);
     expect(new Headers(asked()[0]?.headers).get("Authorization")).toBe("Bearer for-work");
     fireEvent.click(screen.getByRole("button", { name: "Open original" }));

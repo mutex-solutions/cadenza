@@ -1,12 +1,15 @@
+import { useEffect } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RECENT_KEY, artifactOpened, parseRecent, serializeRecent } from "@cadenza/app-state";
 import LibraryPage from "../library/LibraryPage.tsx";
 import { libItem, libPage, makeServices, renderWith, thread, threadView } from "../../app/test/helpers.tsx";
+import { useServices } from "../../app/services.tsx";
+import { SourceServices } from "./SourceServices.tsx";
 import SourceArtifact from "./SourceArtifact.tsx";
 import { SourcesSettings } from "./SourcesSettings.tsx";
 import { AddSourceDialog } from "./AddSourceDialog.tsx";
-import { welcomePref } from "../../app/prefs.ts";
+import { foldedPref, welcomePref } from "../../app/prefs.ts";
 
 const routes = {
   "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 })]),
@@ -80,7 +83,7 @@ describe("several sources in the library", () => {
     const work = () => screen.findByRole("region", { name: "Work" });
     await within(await work()).findByRole("link", { name: /^Checkout redesign/ });
     fireEvent.click(within(await work()).getByRole("button", { name: "Work" }));
-    expect(localStorage.getItem("cadenza.folded")).toBe("source:work.example");
+    expect(localStorage.getItem("cadenza.folded")).toBe('["source:work.example"]');
     page.unmount();
     renderWith(<LibraryPage />, services);
     const heading = within(await work()).getByRole("button", { name: "Work" });
@@ -88,7 +91,58 @@ describe("several sources in the library", () => {
     expect(within(await work()).queryByRole("link")).toBeNull();
     expect(within(screen.getByRole("region", { name: "Home" })).getByRole("link", { name: /^Checkout redesign/ })).toBeTruthy();
     fireEvent.click(heading);
-    expect(localStorage.getItem("cadenza.folded")).toBe("");
+    expect(localStorage.getItem("cadenza.folded")).toBe("[]");
+    services.sources.stop();
+  });
+
+  it("folds a group in one source only, and keeps what an earlier version folded", async () => {
+    withWork();
+    foldedPref.set("source:gone.example,m:old");
+    const { services } = makeServices(routes);
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, services);
+    const work = await screen.findByRole("region", { name: "Work" });
+    await within(work).findByRole("link", { name: /^Checkout redesign/ });
+    const group = work.querySelector<HTMLElement>("button.fold")!;
+    fireEvent.click(group);
+    await waitFor(() => expect(within(work).queryByRole("link")).toBeNull());
+    expect(within(screen.getByRole("region", { name: "Home" })).getByRole("link", { name: /^Checkout redesign/ })).toBeTruthy();
+    expect(JSON.parse(foldedPref.get())).toEqual(["source:gone.example", "m:old", "source:work.example/m:m1"]);
+    foldedPref.set("");
+    services.sources.stop();
+  });
+
+  it("passes a source's own changes to what its screens show", async () => {
+    withWork();
+    const { services } = makeServices(routes);
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    const scope = services.sources.scope("work.example")!;
+    const told: string[] = [];
+    let tell: Parameters<typeof scope.sync.onChange>[0] = () => undefined;
+    scope.sync.onChange = (f) => {
+      tell = f;
+      return () => undefined;
+    };
+    function Listener() {
+      const { onChange } = useServices();
+      useEffect(() => onChange((e) => told.push(e.kind)), [onChange]);
+      return null;
+    }
+    renderWith(
+      <SourceServices scope={scope}>
+        <Listener />
+      </SourceServices>,
+      services,
+    );
+    tell({ seq: 1, at: 1, kind: "access.changed" });
+    tell();
+    expect(told).toEqual(["access.changed"]);
     services.sources.stop();
   });
 

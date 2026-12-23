@@ -68,8 +68,9 @@ export function ArtifactScreen(props: {
 
   const offline = syncState.connection === "offline";
   const has = view !== undefined;
-  // With a saved artifact on screen, the saved line says the source is out of reach: no error to outlast it.
-  const quiet = failure === undefined || (has && failure instanceof ApiError && failure.offline);
+  // With a saved artifact on screen, the saved line says the source is out of reach: no error to outlast it. One that
+  // was gone and is back has none either.
+  const quiet = failure === undefined || (has && failure instanceof ApiError && (failure.offline || failure.kind === "not_found"));
   const error = quiet ? "" : errorText(failure);
 
   useEffect(() => {
