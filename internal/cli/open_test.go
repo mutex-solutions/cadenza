@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -250,6 +251,52 @@ func TestWaitGivesTheAnswerACorrectionLeaves(t *testing.T) {
 	r := f.run("", "wait", "q_1", "--timeout", "0")
 	if r.code != spec.ExitAnswered || !strings.Contains(r.out.String(), "yes") {
 		t.Fatalf("exit %d: %s %s", r.code, r.out.String(), r.errOut.String())
+	}
+}
+
+// An answer the server keeps giving but never lets this session acknowledge
+// ends the wait with the server's reason, with or without a deadline.
+func TestWaitStopsAtAnAnswerThatIsNotForThisSession(t *testing.T) {
+	for _, correction := range []bool{true, false} {
+		for _, args := range [][]string{{"wait", "q_1", "--timeout", "0"}, {"wait", "q_1"}} {
+			f := newFakeAPI(t)
+			polls := 0
+			f.handle("GET /api/v1/questions/q_1/wait", func(w http.ResponseWriter, _ *http.Request) {
+				if polls++; polls > 4 {
+					writeFakeError(w, http.StatusConflict, "conflict", "the wait did not stop", "")
+					return
+				}
+				ans := spec.Response{ID: "r_2", Kind: spec.ReplyAnswer, Choice: "no", Correction: correction}
+				_ = json.NewEncoder(w).Encode(spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered, Answer: &ans})
+			})
+			f.refuse("POST /api/v1/responses/ack", http.StatusNotFound, "not_found", "reply r_2 is not for this session", "")
+			r := f.run("", args...)
+			if polls > 2 || strings.Contains(r.out.String(), `"choice"`) {
+				t.Fatalf("%v, correction %t: %d polls, exit %d: %s %s", args, correction, polls, r.code, r.out.String(), r.errOut.String())
+			}
+			if len(args) == 2 && !strings.Contains(r.errOut.String(), "not for this session") {
+				t.Fatalf("the reason is missing: %s", r.errOut.String())
+			}
+		}
+	}
+}
+
+// Corrections sent and taken back one after another can't hold a wait past
+// its deadline.
+func TestWaitStopsAtItsDeadlineWhileCorrectionsComeAndGo(t *testing.T) {
+	f := newFakeAPI(t)
+	polls := 0
+	f.handle("GET /api/v1/questions/q_1/wait", func(w http.ResponseWriter, _ *http.Request) {
+		if polls++; polls > 4 {
+			writeFakeError(w, http.StatusConflict, "conflict", "the wait did not stop", "")
+			return
+		}
+		ans := spec.Response{ID: "r_" + strconv.Itoa(polls), Kind: spec.ReplyAnswer, Choice: "no", Correction: true}
+		_ = json.NewEncoder(w).Encode(spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered, Answer: &ans})
+	})
+	f.refuse("POST /api/v1/responses/ack", http.StatusNotFound, "not_found", "taken back", "")
+	if r := f.run("", "wait", "q_1", "--timeout", "0"); r.code != spec.ExitStillOpen || polls != 2 {
+		t.Fatalf("%d polls, exit %d: %s", polls, r.code, r.errOut.String())
 	}
 }
 

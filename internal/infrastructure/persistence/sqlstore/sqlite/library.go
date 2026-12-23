@@ -349,6 +349,12 @@ func (r *repo) MarkDelivered(ctx context.Context, owner kernel.OwnerID, sessionI
 	return int(n), wrap(err, "mark delivered")
 }
 
+func (r *repo) StatusChangesBetween(ctx context.Context, earlier, later *library.Reply) (int, error) {
+	n, err := r.q.StatusChangesBetween(ctx, db.StatusChangesBetweenParams{OwnerID: string(later.Owner), ThreadID: later.ThreadID,
+		EarlierID: earlier.ID, LaterID: later.ID})
+	return int(n), wrap(err, "count status changes")
+}
+
 // MoveUndelivered hands a thread's undelivered replies to toSessionID with
 // a fresh delivery sequence: the latest event of the thread (or the
 // destination cursor, when it is ahead), so a session already acknowledging

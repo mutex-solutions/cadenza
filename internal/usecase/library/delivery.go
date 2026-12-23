@@ -133,13 +133,19 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 func markDelivered(ctx context.Context, r Repo, a Actor, replyIDs []string, now time.Time) ([]string, error) {
 	var marked []string
 	for _, id := range replyIDs {
-		// Only replies addressed to this session; any other id, existing or
-		// not, gets the same answer.
+		// Only replies addressed to this session, or that it may read as
+		// history; any other id, existing or not, gets the same answer.
 		rep, err := r.GetReply(ctx, a.Owner, id)
 		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 			return marked, err
 		}
-		if err != nil || rep.SessionID != a.SessionID {
+		mine := err == nil && rep.SessionID == a.SessionID
+		if err == nil && !mine {
+			if mine, err = isHistory(ctx, r, a, rep); err != nil {
+				return marked, err
+			}
+		}
+		if !mine {
 			return marked, kernel.NotFound("reply %s is not for this session", id)
 		}
 		if rep.DeliveredAt != nil {

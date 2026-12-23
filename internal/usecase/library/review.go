@@ -47,11 +47,10 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 		case rep.DeliveredAt != nil:
 			return pickedUp()
 		}
-		prev, err := s.reopen(ctx, r, rec, t, rep, now)
-		if err != nil {
+		if err := s.reopen(ctx, r, rec, t, rep, now); err != nil {
 			return err
 		}
-		if err := s.undoVerdict(ctx, r, rec, t, takenBack{rep, prev}, now); err != nil {
+		if err := s.undoVerdict(ctx, r, rec, t, rep, now); err != nil {
 			return err
 		}
 		taken, err := r.TakeBackReply(ctx, owner, id)
@@ -93,28 +92,26 @@ func replyForUpdate(ctx context.Context, r Repo, owner kernel.OwnerID, id string
 }
 
 // reopen opens the question an answer answered, if rep is one. A correction
-// reopens nothing: the answer it corrected, returned here, stands again. t is
-// locked.
-func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, rep *Reply, now time.Time) (*Reply, error) {
+// reopens nothing: the answer it corrected stands again. t is locked.
+func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, rep *Reply, now time.Time) error {
 	if rep.Kind != librarydomain.ReplyAnswer || rep.QuestionID == "" {
-		return nil, nil
+		return nil
 	}
-	prev, err := r.AnswerBefore(ctx, rep)
-	if !kernel.Is(err, kernel.KindNotFound) {
-		return prev, err
+	if _, err := r.AnswerBefore(ctx, rep); !kernel.Is(err, kernel.KindNotFound) {
+		return err
 	}
 	q, err := r.GetQuestion(ctx, rep.Owner, rep.QuestionID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := q.Reopen(); err != nil {
-		return nil, err
+		return err
 	}
 	if err := r.UpdateQuestion(ctx, q); err != nil {
-		return nil, err
+		return err
 	}
 	_, err = rec.add(ctx, ownerEvent(rep.Owner, eventlogdomain.EventQuestionChanged, t, q.ID, now))
-	return nil, err
+	return err
 }
 
 // reviewed is the owner's verdict on the version a review asked about.
@@ -138,34 +135,65 @@ func (s *Service) applyReview(ctx context.Context, r Repo, rec *recorder, t *Thr
 	return s.setVerdict(ctx, r, rec, t, v.verdict, now)
 }
 
-// takenBack is a reply the owner took back, and the answer it corrected, if
-// it was a correction.
-type takenBack struct {
-	rep, prev *Reply
-}
-
-// undoVerdict undoes what the verdict of a reply taken back did to the
-// thread's status. Taking back a correction brings back the earlier verdict,
-// but only while the version both were given on is the latest: an old verdict
-// never applies to work the owner hasn't reviewed.
-func (s *Service) undoVerdict(ctx context.Context, r Repo, rec *recorder, t *Thread, back takenBack, now time.Time) error {
-	rep, prev := back.rep, back.prev
-	if rep.Verdict == "" {
+// undoVerdict undoes what the verdict of rep, a reply taken back, did to the
+// thread's status, if that status is still rep's: rep is the newest verdict,
+// on the latest version, and the status is the one it set. The verdict before
+// it stands again when nothing else changed the status in between; else the
+// thread is active, so an OK never comes back by guesswork.
+func (s *Service) undoVerdict(ctx context.Context, r Repo, rec *recorder, t *Thread, rep *Reply, now time.Time) error {
+	if rep.Verdict == "" || t.Status != verdictStatus(rep.Verdict) {
 		return nil
 	}
-	if prev != nil {
-		latest, err := s.isLatestPost(ctx, r, rep.Owner, t, rep.PostID)
-		if err != nil || !latest {
-			return err
-		}
+	if latest, err := s.isLatestPost(ctx, r, rep.Owner, t, rep.PostID); err != nil || !latest {
+		return err
 	}
-	if !t.UndoVerdict(now) {
+	reps, err := r.ListReplies(ctx, rep.Owner, t.ID)
+	if err != nil {
+		return err
+	}
+	prev := newestVerdict(reps, rep.ID)
+	if prev != nil && sentBefore(rep, prev) {
 		return nil
 	}
-	if prev != nil {
+	stands, err := s.stoodBefore(ctx, r, t, prev, rep)
+	if err != nil {
+		return err
+	}
+	if stands {
 		return s.setVerdict(ctx, r, rec, t, prev.Verdict, now)
 	}
+	t.UndoVerdict(now)
 	return s.saveStatus(ctx, r, rec, t, now)
+}
+
+// stoodBefore says whether prev's verdict was the thread's status when rep
+// changed it: on the same version, with no other change between the two.
+func (s *Service) stoodBefore(ctx context.Context, r Repo, t *Thread, prev, rep *Reply) (bool, error) {
+	if prev == nil {
+		return false, nil
+	}
+	if latest, err := s.isLatestPost(ctx, r, rep.Owner, t, prev.PostID); err != nil || !latest {
+		return false, err
+	}
+	n, err := r.StatusChangesBetween(ctx, prev, rep)
+	return n == 1, err // rep's own
+}
+
+// newestVerdict is the last verdict among reps but the reply except.
+func newestVerdict(reps []Reply, except string) *Reply {
+	var last *Reply
+	for i := range reps {
+		if rep := &reps[i]; rep.Verdict != "" && rep.ID != except && (last == nil || sentBefore(last, rep)) {
+			last = rep
+		}
+	}
+	return last
+}
+
+// sentBefore orders two replies by when the owner sent them. Seq alone does
+// not: a reply handed to another session gets a new one.
+func sentBefore(a, b *Reply) bool {
+	return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.Seq, b.Seq)) < 0
 }
 
 // checkReviewRound rejects a review verdict for a round that is no longer

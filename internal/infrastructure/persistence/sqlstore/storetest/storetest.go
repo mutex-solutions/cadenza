@@ -117,6 +117,8 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ReplyGrantLeavesDirect": testReplyGrantLeavesDirectGrant,
 		"OwnerChangeRaces":       testOwnerChangeRaces,
 		"LostUpdates":            testLostUpdates,
+		"StatusChangesBetween":   testStatusChangesBetween,
+		"ReplaceVsAnswer":        testReplaceVsAnswer,
 		"AgentOwnerRaces":        testAgentOwnerRaces,
 		"NothingOutlivesDelete":  testNothingOutlivesADelete,
 		"DeleteRaces":            testDeleteRaces,
