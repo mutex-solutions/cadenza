@@ -323,6 +323,65 @@ has "$t/out" "$t/bin/cadenza login http://localhost:8123 --console-key \"$data/c
 run --yes --no-service --db sqlite || { cat "$t/out"; fail "--no-service alone"; }
 lacks "$t/out" "not paired yet"
 
+# 18. A relative --data-dir is stored in full: the service and the console
+# commands start in other folders.
+rm -rf "${home:?}" "${t:?}/bin"
+mkdir -p "$home" "$t/here"
+cd "$t/here"
+run --yes --no-service --data-dir './my data' || { cat "$t/out"; fail "a relative data folder"; }
+has "$envf" "CADENZA_DATA_DIR='$t/here/my data'"
+# shellcheck disable=SC2088 # the script expands this one
+run --yes --no-service --data-dir '~/data' || { cat "$t/out"; fail "a data folder under ~"; }
+has "$envf" "CADENZA_DATA_DIR='$home/data'"
+
+# 19. Settings an older installer left relative: with the service, a rerun
+# writes the folder the service uses; without one it stops before it changes
+# anything. --purge never deletes a folder of that name where it runs.
+relative() { sed "s|^CADENZA_DATA_DIR=.*|CADENZA_DATA_DIR='data'|" "$envf" >"$t/env" && cat "$t/env" >"$envf"; }
+mkdir -p "$t/here/data" "$home/data"
+relative
+cp "$envf" "$t/before"
+if run --port 9001; then fail "a relative data folder with no service must stop the update"; fi
+has "$t/out" "run this again with --data-dir and the full path"
+cmp -s "$envf" "$t/before" || fail "a stopped update changed the settings"
+if run --uninstall --purge; then fail "--purge of a relative folder with no service must fail"; fi
+[ -x "$t/bin/cadenza-server" ] || fail "a refused --purge removed the server"
+[ -d "$t/here/data" ] || fail "--purge deleted a folder of the same name"
+run --yes --service --no-cli --data-dir "$home/data" || { cat "$t/out"; fail "service with a data folder"; }
+relative
+run || { cat "$t/out"; fail "update with a relative data folder"; }
+has "$envf" "CADENZA_DATA_DIR='$home/data'"
+has "$t/out" "Your data folder is $home/data"
+[ "$(stat -c %a "$envf")" = 600 ] || fail "env file is not private after the data folder"
+relative
+run --uninstall --purge || { cat "$t/out"; fail "--purge of a relative folder"; }
+[ ! -e "$home/data" ] || fail "--purge kept the service's data"
+[ -d "$t/here/data" ] || fail "--purge deleted the folder of the same name"
+cd "$root"
+
+# 20. All three installers put versions in the same order, pre-releases too.
+for script in install-server.sh install-docker.sh deploy/compose/up.sh; do
+  sed -n '/^newer_than() {/,/^}/p; /^check_version() {/,/^}/p' "$root/$script" >"$t/order.sh"
+  while read -r old new; do
+    order() { (. "$t/order.sh"; "$@") 2>/dev/null; }
+    order newer_than "v$new" "v$old" || fail "$script: $new is not newer than $old"
+    if order newer_than "v$old" "v$new"; then fail "$script: $old is newer than $new"; fi
+    if order newer_than "v$old" "v$old"; then fail "$script: $old is newer than itself"; fi
+    grep -q '^check_version' "$t/order.sh" || continue
+    order check_version "v$old" "v$new" || fail "$script refuses $old to $new"
+    if order check_version "v$new" "v$old"; then fail "$script takes $new back to $old"; fi
+  done <<EOF
+0.3.9 0.4.0-rc.1
+0.4.0-alpha 0.4.0-alpha.1
+0.4.0-alpha.1 0.4.0-beta
+0.4.0-rc.1 0.4.0-rc.2
+0.4.0-rc.9 0.4.0-rc.10
+0.4.0-rc.2 0.4.0
+0.4.0 0.4.1-rc.1
+0.9.0 0.10.0
+EOF
+done
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails install-server.sh test(s) failed" >&2
   exit 1
