@@ -1,9 +1,12 @@
 import { expect, guideCase } from "../src/fixtures.ts";
+import { artifacts } from "../src/scenario.ts";
 
 // Test guide group "When an agent asks".
 
 guideCase("ask-q", "Answer a question", ["artifact"], async ({ app, page, cadenza }) => {
-  await app.open("a3");
+  // Its own question: the agent picks the answer up, so it can't be taken back for other cases.
+  await app.arrive("ask-q", { ...artifacts.a3, title: "Queue for refunds" });
+  await app.open("ask-q");
   await page.keyboard.press("r");
   await page.keyboard.press("2");
   await page.getByRole("textbox", { name: /note/i }).fill("Redis is already on the roadmap");
@@ -11,7 +14,7 @@ guideCase("ask-q", "Answer a question", ["artifact"], async ({ app, page, cadenz
   await page.keyboard.press("Control+Enter");
   const card = app.card(/You answered/);
   await expect(card).toContainText(/You answered.*Asynq \(Redis\)/);
-  const got = await app.agent("s3").json<{ status: string }>(["wait", cadenza.seed.questions.a3!, "--timeout", "5s"]);
+  const got = await app.agent("s3").json<{ status: string }>(["wait", cadenza.seed.questions["ask-q"]!, "--timeout", "5s"]);
   expect(got.status).toBe("answered");
   await expect(card).toContainText(/Codex has it/);
   await card.getByRole("button", { name: "Answer again" }).click();
@@ -63,9 +66,17 @@ guideCase("ask-read", "Access request", ["artifact", "library"], async ({ app })
 });
 
 guideCase("ask-pub", "Publish request", ["artifact", "sharing", "canvas"], async ({ app }) => {
+  await app.asksToShare("u2", "s1", ["--to", "Mutex share"], "The finance team wants the Q4 refunds as a link.");
   await app.open("u2");
-  const card = app.card(/wants to publish/);
-  await expect(card).toContainText("finance team");
+  const card = app.card(/Claude Code wants to publish/);
+  await expect(card).toContainText("A public copy on Mutex share. Anyone with the link can read it.");
+  await expect(card).toContainText("The finance team wants the Q4 refunds as a link.");
+  await expect(card).toContainText("The agent's own words, not checked.");
   await card.getByRole("button", { name: "Don't allow" }).click();
-  await expect(app.toast(/Nothing leaves your server/)).toBeVisible();
+  await expect(app.toast("Not published. Claude Code is told no")).toBeVisible();
+  await expect(card).toBeHidden();
+  await app.undo();
+  await expect(card.getByRole("button", { name: "Allow publishing" })).toBeVisible();
+  await card.getByRole("button", { name: "Don't allow" }).click();
+  await expect(card).toBeHidden();
 });
