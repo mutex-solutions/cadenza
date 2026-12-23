@@ -48,45 +48,11 @@ export function missing(needs: readonly Screen[]): Screen[] {
  */
 export const knownGaps: Record<string, string> = {
   "own-manage": "Delete is immediate on the server, so its message has no Undo yet (#92)",
-  "sh-copy": "Remove link is immediate on the host, so it has no Undo yet (#92)",
   "v6-delete-copies": "Delete is immediate on the server, so its message has no Undo yet (#92)",
   "ask-pub": "An agent's publish request shows only on the Shared page: no card on the artifact, and no reason from the agent (#93)",
-  "pl-shared": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
-  "pl-notify": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
-  "pl-people": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
-  "perm-person": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
-  "pl-send": "Needs a Public-mode source in the seed where Alex Le has an account to send to (#94)",
+  "pl-notify": "The web app shows no message when someone you always accept shares something with you",
   "v6-send": "An agent's send request shows only on the Shared page: no card on the artifact (#93)",
   ...Object.fromEntries(
-    [
-      "acct",
-      "pl-signin",
-      "src-bands",
-      "src-path",
-      "src-copy",
-      "src-copy-gone",
-      "src-agent-cross",
-      "src-signout",
-      "src-share",
-      "src-settings",
-      "src-notify",
-      "src-address",
-    ].map((id) => [
-      id,
-      "The web app has one source: more than one (bands, the source in paths and messages, Save a copy) is phone-only (#96)",
-    ]),
+    ["ph-basics", "ph-fold"].map((id) => [id, "The web app at phone and Fold widths has no edge swipe or pull to check yet (#97)"]),
   ),
-  "au-page": "The sign-in page in Public mode needs a Public-mode server; each worker runs a Local one (#98)",
-  "v6-roles": "Accounts and reports need a Public-mode server with a second account and a report (#98)",
-  "pl-mode": "Switching Local ↔ Public in Settings would change the worker's shared server; it is locked by CADENZA_MODE there (#98)",
-  "au-devices": "Signing a device out has no Undo yet, and the seed has no second signed-in device (#92)",
-  "v6-device": "Connect a phone shows no QR code of this server's address (#99)",
-  ...Object.fromEntries(
-    ["ph-basics", "ph-long", "ph-fold", "src-filter-phone"].map((id) => [
-      id,
-      "The web app at phone and Fold widths has no touch layer yet: edge swipe, pull to check, long-press and filter sheets (#97)",
-    ]),
-  ),
-  "v6-data": "Settings → Data has no Delete account yet (#83)",
-  "ask-read": "Undo after answering an access request removes the grant but doesn't reopen the request (#92)",
 };

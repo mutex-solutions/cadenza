@@ -19,12 +19,13 @@ const startTimeoutMs = 15_000;
 /**
  * Starts a server in Local mode on SQLite in a fresh temp folder and waits
  * until it is healthy. env adds or overrides settings; a value of "" unsets
- * one (CADENZA_MODE: "" leaves the mode switchable).
+ * one (CADENZA_MODE: "" leaves the mode switchable). host is the name it is
+ * opened by; it listens on 127.0.0.1 either way.
  */
-export async function startServer(env: Record<string, string> = {}): Promise<RunningServer> {
+export async function startServer(env: Record<string, string> = {}, host = "127.0.0.1"): Promise<RunningServer> {
   const dir = await mkdtemp(join(scratchDir, "server-"));
   const port = await freePort();
-  const url = `http://127.0.0.1:${port}`;
+  const url = `http://${host}:${port}`;
   const proc = spawn(serverBin(), ["serve"], {
     env: {
       ...process.env,

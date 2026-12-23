@@ -1,7 +1,8 @@
 import { createClient, type Client } from "@cadenza/app-transport";
+import { makeCanvas } from "./canvas.ts";
 import type { Owner } from "./owner.ts";
 import { signInOwner } from "./owner.ts";
-import type { Seeded } from "./seed.ts";
+import { emptySeed, type Seeded } from "./seed.ts";
 import { startServer, type RunningServer } from "./server.ts";
 import { startSmtpSink, type SmtpSink } from "./smtp-sink.ts";
 
@@ -14,12 +15,24 @@ const people = {
   alex: { name: "Alex Le", email: "alex@acme.dev" },
 } as const;
 
+/** An account on the people server, signed in. */
+export interface Person {
+  readonly client: Client;
+  /** The web session token the browser holds as its cookie. */
+  readonly token: string;
+}
+
 /** A Public-mode server with other people on it, and its mail sink. */
 export interface PeopleServer {
   readonly server: RunningServer;
   readonly owner: Owner;
   readonly seed: Seeded;
   readonly sink: SmtpSink;
+  /**
+   * Someone new with an account here, whose email is <handle>@acme.dev. A test that signs people out, blocks them or
+   * changes their role does it to one of its own; joining again is another sign-in to the same account.
+   */
+  join(handle: string, name: string): Promise<Person>;
   stop(): Promise<void>;
 }
 
@@ -31,14 +44,16 @@ export interface PeopleServer {
  */
 export async function startPeopleServer(): Promise<PeopleServer> {
   const sink = await startSmtpSink();
-  const server = await startServer({
+  // By name, not number: passkeys need a domain.
+  const env = {
     CADENZA_MODE: "",
     CADENZA_SMTP_URL: sink.url,
     CADENZA_SMTP_FROM: "Cadenza <cadenza@e2e.test>",
     CADENZA_SIGNUP: "open",
     // A Public server's own web app shows no other servers (no welcome dialog).
     CADENZA_WEB_SOURCES: "off",
-  });
+  };
+  const server = await startServer(env, "localhost");
   const stop = async () => {
     await server.stop();
     await sink.stop();
@@ -47,21 +62,17 @@ export async function startPeopleServer(): Promise<PeopleServer> {
     const owner = await signInOwner(server.url);
     await owner.client.call("server-mode-set", { body: { mode: "public" } });
     await owner.client.call("people-set", { body: { handle: ownerHandle, name: "You" } });
-    const alex = await signUp(server.url, sink, "alex", people.alex);
-    const mai = await signUp(server.url, sink, "mai", people.mai);
+    const { client: alex } = await signUpPerson(server.url, sink, "alex", people.alex);
+    const { client: mai } = await signUpPerson(server.url, sink, "mai", people.mai);
     await sendCanvas(alex, "Launch checklist");
     await sendCanvas(mai, "Onboarding flow v2");
     const shared = await owner.client.call("shared", {});
     const fromMai = shared.items.find((it) => it.from.name === people.mai.name);
     if (fromMai) await owner.client.call("shared-decide", { params: { id: fromMai.id }, body: { decision: "always" } });
-    const seed: Seeded = {
-      machines: {} as Seeded["machines"],
-      ids: {},
-      questions: {},
-      own: {},
-      post: () => Promise.reject(new Error("the people server has no agent sessions")),
-    };
-    return { server, owner, seed, sink, stop };
+    const u1 = await makeCanvas(owner.client, "Checkout copy rules", "# Checkout copy rules\n\nSay **Promo code**, never Coupon.");
+    const seed: Seeded = { ...emptySeed, own: { u1 } };
+    const join = (handle: string, name: string) => signUpPerson(server.url, sink, handle, { name, email: `${handle}@acme.dev` });
+    return { server, owner, seed, sink, join, stop };
   } catch (e) {
     await stop();
     throw e;
@@ -69,20 +80,12 @@ export async function startPeopleServer(): Promise<PeopleServer> {
 }
 
 /**
- * Makes an account through open sign-up, as a browser does: ask for a code,
- * then send the code the sink caught with the same browser's binding cookie.
+ * Signs in by emailed code, which makes the account the first time, as a
+ * browser does: ask for a code, then send the code the sink caught with the
+ * same browser's binding cookie.
  */
-async function signUp(url: string, sink: SmtpSink, handle: string, who: { name: string; email: string }): Promise<Client> {
-  return (await signUpPerson(url, sink, handle, who)).client;
-}
-
-/** signUp, with the web session token the browser holds as its cookie. */
-export async function signUpPerson(
-  url: string,
-  sink: SmtpSink,
-  handle: string,
-  who: { name: string; email: string },
-): Promise<{ client: Client; token: string }> {
+export async function signUpPerson(url: string, sink: SmtpSink, handle: string, who: { name: string; email: string }): Promise<Person> {
+  const before = sink.mail.length;
   const asked = await fetch(`${url}/api/v1/auth/email`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -97,7 +100,7 @@ export async function signUpPerson(
   const signedIn = await fetch(`${url}/api/v1/auth/email/code`, {
     method: "POST",
     headers: { "content-type": "application/json", cookie },
-    body: JSON.stringify({ attempt, code: await sink.codeFor(who.email) }),
+    body: JSON.stringify({ attempt, code: await sink.codeFor(who.email, before) }),
   });
   if (!signedIn.ok) throw new Error(`email-code for ${who.email}: ${signedIn.status} ${await signedIn.text()}`);
   const { token } = (await signedIn.json()) as { token: string };
@@ -107,8 +110,7 @@ export async function signUpPerson(
 }
 
 /** Writes a canvas and sends it to you by handle. */
-async function sendCanvas(client: Client, title: string): Promise<void> {
-  const draft = await client.call("draft-save", { body: { title, body: `# ${title}\n\n- [ ] First step` } });
-  const made = await client.call("draft-publish", { params: { id: draft.id } });
-  await client.call("copy-send", { params: { id: made.artifact_id }, body: { to: `@${ownerHandle}` } });
+export async function sendCanvas(client: Client, title: string): Promise<void> {
+  const id = await makeCanvas(client, title, `# ${title}\n\n- [ ] First step`);
+  await client.call("copy-send", { params: { id }, body: { to: `@${ownerHandle}` } });
 }
