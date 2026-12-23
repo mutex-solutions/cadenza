@@ -23,13 +23,14 @@ import (
 
 func fileLossTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
-		"PurgeLeavesUnheldFiles":  testPurgeLeavesUnheldFiles,
-		"PurgeDuringImport":       testPurgeDuringImport,
-		"PurgeUnrecordedLastUse":  testPurgeUnrecordedLastUse,
-		"PurgeManyFiles":          testPurgeManyFiles,
-		"LateDelete":              testLateDelete,
-		"DeletedAccountFilesGo":   testDeletedAccountFilesGo,
-		"RemovedCopyStaysRemoved": testRemovedCopyStaysRemoved,
+		"PurgeLeavesUnheldFiles":      testPurgeLeavesUnheldFiles,
+		"PurgeDuringImport":           testPurgeDuringImport,
+		"PurgeUnrecordedLastUse":      testPurgeUnrecordedLastUse,
+		"PurgeManyFiles":              testPurgeManyFiles,
+		"LateDelete":                  testLateDelete,
+		"DeletedAccountFilesGo":       testDeletedAccountFilesGo,
+		"RemovedCopyStaysRemoved":     testRemovedCopyStaysRemoved,
+		"RemovedCopyRefusesOldWrites": testRemovedCopyRefusesOldWrites,
 	}
 }
 
@@ -188,21 +189,32 @@ func testLateDelete(t *testing.T, s Store) {
 	w.wantKept(t, ref)
 }
 
-// Files a deleted account leaves in storage that can't be reached are deleted
-// by a later sweep.
+// Files a deleted account leaves behind are deleted by a later sweep, whether
+// storage couldn't be reached or the server stopped right after the deletion.
 func testDeletedAccountFilesGo(t *testing.T, s Store) {
 	w := newFileWorld(s)
-	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: owner, Email: "ana@example.com", Role: account.RoleMember, CreatedAt: t0}))
-	ref := w.stored(t, "left behind")
-	w.artifact(t, ref)
 	svc := account.NewService(account.Deps{Store: s.Account(), Clock: w.clock, Archive: s.Archive(), Blobs: readBlobs{w.blobs},
 		Sweeper: files.NewDropper(s.Files(), lateBlobs{w.blobs}), Renderer: plainText{}})
-	_ = svc.DeleteSelf(ctx, owner, "ana@example.com") // whether it reports the storage is its own matter
-	if w.recorded(t, ref) {
-		t.Fatal("the account was not deleted")
+	for name, remove := range map[string]func() error{
+		"storage out of reach": func() error {
+			_ = svc.DeleteSelf(ctx, owner, "ana@example.com") // whether it reports the storage is its own matter
+			return nil
+		},
+		"server stopped": func() error {
+			_, err := s.Archive().DeleteAccount(ctx, account.Deletion{Owner: owner, Email: "ana@example.com", Role: account.RoleMember, Actor: owner})
+			return err
+		},
+	} {
+		must(t, s.Account().CreateAccount(ctx, &account.Account{ID: owner, Email: "ana@example.com", Role: account.RoleMember, CreatedAt: t0}))
+		ref := w.stored(t, name)
+		w.artifact(t, ref)
+		must(t, remove())
+		if w.recorded(t, ref) {
+			t.Fatalf("%s: the account was not deleted", name)
+		}
+		w.sweep(t, 0)
+		w.wantGone(t, ref)
 	}
-	w.sweep(t, 0)
-	w.wantGone(t, ref)
 }
 
 // beforeTx runs fn once, before the next transaction over sharing.
@@ -287,6 +299,24 @@ func testRemovedCopyStaysRemoved(t *testing.T, s Store) {
 	late := w.sharing(&beforeTx{s.Sharing(), func() { w.removeAll(t) }})
 	if _, err := late.UpdateCopy(ctx, owner, w.id); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("an update of a copy removed meanwhile: %v", err)
+	}
+	w.wantRemoved(t)
+}
+
+// Writing a copy, or the record of a sent one, that was read before it was
+// removed changes nothing. A copy on another server has only that record here.
+func testRemovedCopyRefusesOldWrites(t *testing.T, s Store) {
+	w := newSentWorld(t, s)
+	c, err := s.Sharing().GetCopy(ctx, w.copyID)
+	must(t, err)
+	sent, err := s.Sharing().GetSent(ctx, owner, w.id)
+	must(t, err)
+	w.removeAll(t)
+	if err := s.Sharing().UpdateCopy(ctx, c); !kernel.Is(err, kernel.KindNotFound) {
+		t.Errorf("writing a removed copy: %v", err)
+	}
+	if err := s.Sharing().UpdateSent(ctx, sent); !kernel.Is(err, kernel.KindNotFound) {
+		t.Errorf("writing a removed copy's record: %v", err)
 	}
 	w.wantRemoved(t)
 }

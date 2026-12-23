@@ -148,7 +148,16 @@ export {
   waitForApproval,
 } from "./devices/approval.ts";
 export type { DeviceSignIn } from "./devices/approval.ts";
-export { accountActions, accountName, exportSummary, firstName, importExport, importSummary, isAdmin, roleLabel } from "./accounts/accounts.ts";
+export {
+  accountActions,
+  accountName,
+  exportSummary,
+  firstName,
+  importExport,
+  importSummary,
+  isAdmin,
+  roleLabel,
+} from "./accounts/accounts.ts";
 export {
   adminSection,
   adminSections,

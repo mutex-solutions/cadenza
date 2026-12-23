@@ -32,7 +32,9 @@ describe("Settings → Data → Delete account", () => {
     const { services, f } = makeServices({ "POST /api/v1/account/delete": () => ({ body: {} }) });
     renderWith(<DeleteAccount me={member} onDeleted={onDeleted} />, services);
     const dlg = open();
-    expect(within(dlg).getByRole("link", { name: "Export everything first" }).getAttribute("href")).toMatch(/^\/api\/v1\/account\/export\?id=/);
+    expect(within(dlg).getByRole("link", { name: "Export everything first" }).getAttribute("href")).toMatch(
+      /^\/api\/v1\/account\/export\?id=/,
+    );
     const go = within(dlg).getByRole("button", { name: "Delete account" }) as HTMLButtonElement;
     expect(go.disabled).toBe(true);
     fireEvent.change(within(dlg).getByLabelText("Type Sam@acme.dev to confirm"), { target: { value: "sam@acme.dev " } });
