@@ -340,7 +340,7 @@ func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string)
 	if err := s.checked(ctx, a, q.threadOf(), func(g *gate) error {
 		return s.inThread(ctx, s.store, a, g, n)
 	}); err != nil {
-		return WaitOutput{}, nil, err
+		return WaitOutput{}, nil, s.askedInDeleted(ctx, a, q, err)
 	}
 	out := WaitOutput{QuestionID: q.ID, Status: q.Status, ReplacedBy: q.ReplacedBy}
 	if q.Status != librarydomain.QuestionAnswered {
@@ -410,4 +410,19 @@ func askThread(in AskInput, threadID string, g *gate) target {
 		title = firstLine(in.Text, MaxTitle)
 	}
 	return target{id: threadID, forceNew: in.NewThread, title: title, gate: g, anyLatest: !in.RequireContext && in.Why == ""}
+}
+
+// askedInDeleted is err, or for the session's own question in an artifact the
+// owner deleted what happened to it: "not found" alone reads as a wrong id.
+// It doesn't say to ask again: the same words would find the same question.
+func (s *Service) askedInDeleted(ctx context.Context, a Actor, q *Question, err error) error {
+	if q == nil || q.SessionID != a.SessionID || !kernel.Is(err, kernel.KindNotFound) {
+		return err
+	}
+	deleted, derr := s.store.WasDeleted(ctx, a.Owner, q.ThreadID)
+	if derr != nil || !deleted {
+		return err
+	}
+	return kernel.NotFound("the owner deleted the artifact question %s is in, so no answer will come", q.ID).
+		WithFix("go on without the answer; if the owner brings the artifact back within %d days, you can wait for it again", DeleteGraceDays)
 }

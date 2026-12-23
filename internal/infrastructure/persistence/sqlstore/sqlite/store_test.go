@@ -169,3 +169,13 @@ func TestDSN(t *testing.T) {
 		}
 	}
 }
+
+// An artifact deleted before the server kept what an undo needs can't be
+// brought back, and is still purged.
+func TestDeletedBeforeUndo(t *testing.T) {
+	ctx, s := context.Background(), openMemory(t)
+	storetest.DeletedBeforeUndo(t, s, func() error {
+		_, err := s.p.ExecContext(ctx, `UPDATE deleted_artifacts SET snapshot = ''`)
+		return err
+	})
+}

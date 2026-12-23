@@ -111,7 +111,8 @@ A signed-in person: the web and phone apps.
 | `artifact-publish` | `POST /api/v1/artifacts/{id}/publish` | owner-only | Publish an unpublished artifact again, as it was. |  |  |
 | `artifact-export` | `POST /api/v1/artifacts/{id}/export` | owner-only | Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link. | `ExportFileInput` | `ExportFileOutput` |
 | `artifact-file-open` | `POST /api/v1/artifact-files/open` | owner-only | Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted, and with check it says when you already have it. | `OpenFileInput` | `OpenFileOutput` |
-| `artifact-delete` | `DELETE /api/v1/artifacts/{id}` | owner-only | Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days. |  |  |
+| `artifact-delete` | `DELETE /api/v1/artifacts/{id}` | owner-only | Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days. |  | `DeleteArtifactOutput` |
+| `artifact-restore` | `POST /api/v1/artifacts/{id}/restore` | owner-only | Undo a delete within 7 days: the artifact comes back as it was, without access that ended meanwhile. |  |  |
 | `retention` | `GET /api/v1/retention` | owner-only | How long archived artifacts are kept. |  | `Retention` |
 | `retention-set` | `POST /api/v1/retention` | owner-only | Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving. | `RetentionInput` | `Retention` |
 | `reports` | `GET /api/v1/reports` | admin | Every report, newest first. |  | `ReportList` |

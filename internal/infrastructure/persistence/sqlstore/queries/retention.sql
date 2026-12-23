@@ -50,9 +50,11 @@ DELETE FROM deleted_artifacts WHERE artifact_id = sqlc.arg(artifact_id) AND owne
 
 -- name: FileReferenced :one
 -- Whether any artifact, canvas draft or live held copy of the owner still
--- uses the owner's file: a copy is frozen and keeps its files.
+-- uses the owner's file: a copy is frozen and keeps its files, and a deleted
+-- artifact keeps its draft's files while it can be brought back.
 SELECT CAST((SELECT COUNT(*) FROM artifact_files f WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256))
   + (SELECT COUNT(*) FROM drafts d WHERE d.owner_id = sqlc.arg(owner_id) AND d.files LIKE '%' || sqlc.arg(sha256) || '%')
+  + (SELECT COUNT(*) FROM deleted_artifacts x WHERE x.owner_id = sqlc.arg(owner_id) AND x.snapshot LIKE '%' || sqlc.arg(sha256) || '%')
   + (SELECT COUNT(*) FROM copies c WHERE c.owner_id = sqlc.arg(owner_id) AND c.removed_at IS NULL
       AND c.content LIKE '%' || sqlc.arg(sha256) || '%')
   AS BIGINT);

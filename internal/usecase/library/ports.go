@@ -112,6 +112,7 @@ type Repo interface {
 	Stars
 	Drafts
 	Removal
+	Restoring
 	Retention
 	ArtifactSettings
 	ReplyGrants

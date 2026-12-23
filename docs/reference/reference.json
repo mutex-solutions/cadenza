@@ -1644,7 +1644,17 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days."
+      "summary": "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days.",
+      "output": "DeleteArtifactOutput"
+    },
+    {
+      "name": "artifact-restore",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/restore",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Undo a delete within 7 days: the artifact comes back as it was, without access that ended meanwhile."
     },
     {
       "name": "retention",

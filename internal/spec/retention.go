@@ -8,6 +8,13 @@ var RetentionChoices = []int{0, 30, 90}
 // stay before they are removed for good.
 const DeleteGraceDays = 7
 
+// DeleteArtifactOutput answers a delete.
+type DeleteArtifactOutput struct {
+	// RestoreDays is how many days artifact-restore can undo it; a server
+	// from before that call leaves it out.
+	RestoreDays int `json:"restore_days,omitempty"`
+}
+
 // Retention is how long archived artifacts are kept.
 type Retention struct {
 	// ArchivedDays: an artifact archived this many days ago is deleted; 0
