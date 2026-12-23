@@ -186,6 +186,9 @@ run --uninstall || fail "uninstall"
 run --uninstall --purge || fail "purge"
 [ ! -e "$envf" ] || fail "purge kept the settings"
 [ ! -e "$home/.local/share/cadenza-server" ] || fail "purge kept the data"
+run --uninstall || fail "uninstall with nothing installed"
+has "$t/out" "Nothing to uninstall"
+lacks "$t/out" "Kept your settings"
 
 # 10. A rerun over an older install updates the server and the CLI in place,
 # says so, reminds about backups, keeps the settings and the pairing, and
@@ -209,6 +212,25 @@ cmp -s "$envf" "$t/before" || fail "the update rewrote the settings"
 # The same version again is a reinstall, said as such.
 run || { cat "$t/out"; fail "rerun 9.9.9"; }
 has "$t/out" "cadenza-server v9.9.9 was already installed"
+
+# An older release is refused before anything changes; so is a prerelease of
+# the version installed.
+make_release 9.9.9-rc.1 '{"cadenza":"9.9.9-rc.1"}'
+rm -f "$t/systemctl.log"
+for older in 0.2.11 9.9.9-rc.1; do
+  if VER=$older run --yes --port 8123; then fail "the downgrade to $older must fail"; fi
+  has "$t/out" "keeping cadenza-server v9.9.9; refusing to downgrade to v$older"
+  lacks "$t/out" "Downloading"
+done
+has "$t/bin/cadenza-server" "cadenza-server 9.9.9"
+cmp -s "$envf" "$t/before" || fail "a refused downgrade changed the settings"
+[ ! -e "$t/systemctl.log" ] || fail "a refused downgrade restarted the service"
+# A newer CLI stays when the server beside it is updated.
+cp "$t/release-0.2.11/pkg/cadenza-server" "$t/bin/"
+printf '#!/bin/sh\necho cadenza 10.0.0\n' >"$t/bin/cadenza"
+run || { cat "$t/out"; fail "update beside a newer CLI"; }
+has "$t/out" "Keeping cadenza v10.0.0: it is newer than v9.9.9."
+has "$t/bin/cadenza" "10.0.0"
 
 # 11. A server Homebrew installed is left to Homebrew.
 mkdir -p "$t/opt/homebrew/bin"

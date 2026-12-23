@@ -3,6 +3,7 @@
 # writes its settings and, if you want, runs it as a user service (systemd on
 # Linux, launchd on macOS). Run it again to update: it replaces the binary (and
 # the cadenza CLI next to it), keeps your settings and restarts the service.
+# It never installs a release older than the one you have.
 #
 #   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh -s -- --yes
@@ -282,6 +283,13 @@ install_binary() {
       | grep '"tag_name":' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
     [ -n "$version" ] || err "could not determine latest version (is a release published?)"
   fi
+  if newer_than "$old" "$version"; then
+    if [ "$bin" = "$BINARY" ]; then
+      err "keeping $bin v${old#v}; refusing to downgrade to v${version#v}, which may not open the database v${old#v} updated"
+    fi
+    info "Keeping $bin v${old#v}: it is newer than v${version#v}."
+    return 0
+  fi
   base="${CADENZA_RELEASE_URL:-https://github.com/$REPO/releases/download/$version}"
   archive="${bin}_${os}_${arch}.tar.gz"
   if [ "$os" = darwin ]; then
@@ -308,6 +316,19 @@ install_binary() {
   else
     info "Installed $install_dir/$bin"
   fi
+}
+
+# newer_than reports whether version $1 is newer than $2; an unknown $1 is not.
+newer_than() {
+  [ -n "$1" ] || return 1
+  # This script runs standalone, including on macOS without sort -V.
+  awk -v old="${1#v}" -v new="${2#v}" 'BEGIN {
+    split(old, a, /[.-]/); split(new, b, /[.-]/)
+    for (i = 1; i <= 3; i++) {
+      if (a[i] + 0 != b[i] + 0) exit !(a[i] + 0 > b[i] + 0)
+    }
+    exit !(new ~ /-/ && old !~ /-/)
+  }'
 }
 
 sha256_of() {
@@ -645,11 +666,13 @@ print_address() {
 }
 
 do_uninstall() {
+  found=0
   if [ "$os" = darwin ]; then
     plist=$(launchd_plist)
     if [ -f "$plist" ]; then
       launchctl bootout "gui/$(id -u)/$LAUNCHD_LABEL" >/dev/null 2>&1 || true
       rm -f "$plist"
+      found=1
       info "Removed the launchd agent."
     fi
   else
@@ -657,17 +680,21 @@ do_uninstall() {
     if [ -f "$unit" ]; then
       systemctl --user disable --now cadenza-server.service >/dev/null 2>&1 || true
       rm -f "$unit"
+      found=1
       systemctl --user daemon-reload >/dev/null 2>&1 || true
       info "Removed the systemd user service."
     fi
   fi
   if [ -f "$install_dir/$BINARY" ]; then
     rm -f "$install_dir/$BINARY"
+    found=1
     info "Removed $install_dir/$BINARY"
   fi
   dir=""
   [ -f "$env_file" ] && dir=$(sed -n "s/^CADENZA_DATA_DIR='\(.*\)'$/\1/p" "$env_file")
-  if [ "$purge" = 1 ]; then
+  if [ ! -f "$env_file" ]; then
+    [ "$found" = 1 ] || info "Nothing to uninstall: no cadenza-server in $install_dir and no settings in $config_dir."
+  elif [ "$purge" = 1 ]; then
     case "$dir" in
       ""|/|"$HOME"|"$HOME/") ;;
       *) rm -rf "$dir"; info "Deleted the data folder $dir" ;;
