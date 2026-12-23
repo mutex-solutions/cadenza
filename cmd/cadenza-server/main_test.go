@@ -12,6 +12,7 @@ import (
 )
 
 func TestRunCommands(t *testing.T) {
+	consoleHome(t)
 	if err := run([]string{"version"}); err != nil {
 		t.Fatal(err)
 	}

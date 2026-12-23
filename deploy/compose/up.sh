@@ -77,6 +77,7 @@ update() {
     exit 1
   fi
   old=$(get CADENZA_VERSION)
+  check_version "$old" "$v"
   if grep -q '^CADENZA_VERSION=' .env; then
     sed "s/^CADENZA_VERSION=.*/CADENZA_VERSION=$v/" .env >.env.new && cat .env.new >.env && rm -f .env.new
   else
@@ -145,6 +146,21 @@ lan_ip() {
     ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
   fi
   printf '%s' "${ip:-localhost}"
+}
+
+check_version() {
+  case "$1" in ""|latest|"$2") return 0 ;; esac
+  # Both scripts run standalone, including on macOS without sort -V.
+  if ! awk -v old="${1#v}" -v new="${2#v}" 'BEGIN {
+    split(old, a, /[.-]/); split(new, b, /[.-]/)
+    for (i = 1; i <= 3; i++) {
+      if (a[i] + 0 != b[i] + 0) exit (a[i] + 0 > b[i] + 0)
+    }
+    exit (new ~ /-/)
+  }'; then
+    printf 'error: keeping %s; refusing to downgrade to %s\n' "$1" "$2" >&2
+    exit 1
+  fi
 }
 
 main "$@"
