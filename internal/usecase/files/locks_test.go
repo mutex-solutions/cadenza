@@ -47,7 +47,7 @@ func TestLockFilesCollidingStripes(t *testing.T) {
 	if second == "" {
 		t.Fatal("no colliding hashes found")
 	}
-	d := NewDropper(nil, nil)
+	d := NewDropper(nil, nil, nil)
 	unlock := lockFilesTimes(t, d, []string{first, second})
 	unlock()
 }
@@ -55,7 +55,7 @@ func TestLockFilesCollidingStripes(t *testing.T) {
 // More distinct hashes than stripes repeat stripes; each stripe is locked
 // once and the call returns.
 func TestLockFilesMoreThanStripes(t *testing.T) {
-	d := NewDropper(nil, nil)
+	d := NewDropper(nil, nil, nil)
 	shas := validShas(shaStripeCount*2 + 1)
 	unlock := lockFilesTimes(t, d, shas)
 	unlock()
@@ -64,7 +64,7 @@ func TestLockFilesMoreThanStripes(t *testing.T) {
 // Concurrent LockFiles calls on overlapping hashes in different input
 // orders all finish: stripes are always locked in the same order.
 func TestLockFilesConcurrentCallsDoNotDeadlock(t *testing.T) {
-	d := NewDropper(nil, nil)
+	d := NewDropper(nil, nil, nil)
 	shas := validShas(shaStripeCount + 10)
 	reversed := make([]string, len(shas))
 	for i := range shas {
@@ -108,7 +108,7 @@ func TestLockFilesHoldsCollidingStripe(t *testing.T) {
 			break
 		}
 	}
-	d := NewDropper(nil, nil)
+	d := NewDropper(nil, nil, nil)
 	unlock := lockFilesTimes(t, d, []string{first, second})
 	locked := make(chan func(), 1)
 	go func() { locked <- d.Lock(second) }()

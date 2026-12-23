@@ -52,6 +52,9 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	state := sharingdomain.CopyPublic
 	var mail *account.Mail
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := r.HoldFiles(ctx, k.Owner, fileHashes(copyFiles(in.Content))); err != nil {
+			return err
+		}
 		if c.Audience == sharingdomain.AudiencePublic {
 			return r.CreateCopy(ctx, c)
 		}
@@ -89,7 +92,13 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 	if err := c.Replace(s.safe(in.Content), in.Origin, s.d.Clock.Now()); err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	if err := s.d.Store.UpdateCopy(ctx, c); err != nil {
+	err = s.d.Store.InTx(ctx, func(r Repo) error {
+		if err := r.HoldFiles(ctx, k.Owner, fileHashes(copyFiles(in.Content))); err != nil {
+			return err
+		}
+		return r.UpdateCopy(ctx, c)
+	})
+	if err != nil {
 		return IncomingCopyOutput{}, err
 	}
 	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: sharingdomain.CopySent}, nil
@@ -131,6 +140,14 @@ func copyFiles(c CopyContent) []media.FileRef {
 		} else if len(a.Data) > 0 {
 			out = append(out, template.ViewFiles(a.Data)...)
 		}
+	}
+	return out
+}
+
+func fileHashes(refs []media.FileRef) []string {
+	out := make([]string, 0, len(refs))
+	for _, f := range refs {
+		out = append(out, f.SHA256)
 	}
 	return out
 }

@@ -75,6 +75,10 @@ type CopyRepo interface {
 	// CountPersonCopiesSince counts the copies an owner sent to people here since a time.
 	CountPersonCopiesSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (int, error)
 
+	// HoldFiles takes the row locks of the owner's records of these files
+	// until the transaction ends, so a sweep can't forget them before the copy
+	// that uses them is stored. A Conflict error if a record is gone.
+	HoldFiles(ctx context.Context, owner kernel.OwnerID, sha256s []string) error
 	CreateCopy(ctx context.Context, c *Copy) error
 	GetCopy(ctx context.Context, id string) (*Copy, error)
 	GetCopyBySlug(ctx context.Context, slug string) (*Copy, error)

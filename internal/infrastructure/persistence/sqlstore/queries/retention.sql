@@ -66,11 +66,29 @@ DELETE FROM file_uploads WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.a
 -- name: FileHolders :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM files WHERE sha256 = sqlc.arg(sha256);
 
+-- name: LockFile :execrows
+-- Takes the row lock of the owner's record of a file until the transaction
+-- ends, as LockThread does. Whatever starts to use the file and whatever
+-- forgets it both take it first.
+UPDATE files SET size = size WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.arg(sha256);
+
+-- name: ListUnpostedFiles :many
+-- Files no artifact has, of owners whose drafts have been left alone since
+-- before: discarding a draft leaves only its event.
+SELECT f.owner_id, f.sha256 FROM files f
+WHERE f.created_at < sqlc.arg(before) AND f.sha256 >= sqlc.arg(from_sha256) AND f.sha256 < sqlc.arg(below_sha256)
+  AND NOT EXISTS (SELECT 1 FROM artifact_files a WHERE a.owner_id = f.owner_id AND a.sha256 = f.sha256)
+  AND NOT EXISTS (SELECT 1 FROM events e WHERE e.owner_id = f.owner_id AND e.kind = 'draft.changed' AND e.at >= sqlc.arg(before))
+ORDER BY f.sha256, f.owner_id LIMIT CAST(sqlc.arg(max_rows) AS BIGINT);
+
 -- name: AddPendingFile :exec
-INSERT INTO pending_file_deletions (sha256) VALUES (sqlc.arg(sha256)) ON CONFLICT (sha256) DO NOTHING;
+-- Writes the row even when it is there: clearing it then waits for this
+-- transaction and can't lose the note.
+INSERT INTO pending_file_deletions (sha256) VALUES (sqlc.arg(sha256))
+ON CONFLICT (sha256) DO UPDATE SET sha256 = excluded.sha256;
 
 -- name: ListPendingFiles :many
-SELECT sha256 FROM pending_file_deletions ORDER BY sha256 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+SELECT sha256 FROM pending_file_deletions WHERE sha256 > sqlc.arg(after) ORDER BY sha256 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: ClearPendingFile :exec
 DELETE FROM pending_file_deletions WHERE sha256 = sqlc.arg(sha256);

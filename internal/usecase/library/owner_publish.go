@@ -264,7 +264,7 @@ func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Threa
 		post.RetryID = ownerRetryKey(t.Owner, v.retryID)
 	}
 	post.Attachments = v.attachments()
-	if err := r.CreatePost(ctx, post); err != nil {
+	if err := createPost(ctx, r, post); err != nil {
 		return PublishOutput{}, err
 	}
 	if _, err := rec.add(ctx, ownerEvent(t.Owner, eventlogdomain.EventArtifactPublished, t, post.ID, now)); err != nil {

@@ -41,7 +41,7 @@ func TestSweepRetriesFailedBlobDeletion(t *testing.T) {
 	if _, err := f.Store.Files().GetFile(ctx, f.owner, own.SHA256); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("the file record should be forgotten: %v", err)
 	}
-	pending, err := f.Store.Library().PendingFiles(ctx, 10)
+	pending, err := f.Store.Library().PendingFiles(ctx, "", 10)
 	if err != nil || !slices.Contains(pending, own.SHA256) {
 		t.Fatalf("pending deletions after failure: %v %v", pending, err)
 	}
@@ -52,7 +52,7 @@ func TestSweepRetriesFailedBlobDeletion(t *testing.T) {
 	if _, ok := f.Blobs.Get(own.SHA256); ok {
 		t.Fatal("the pending blob delete was not retried")
 	}
-	if pending, err := f.Store.Library().PendingFiles(ctx, 10); err != nil || len(pending) != 0 {
+	if pending, err := f.Store.Library().PendingFiles(ctx, "", 10); err != nil || len(pending) != 0 {
 		t.Fatalf("pending deletions after retry: %v %v", pending, err)
 	}
 }
@@ -122,7 +122,7 @@ func (s *failingSweep) assertBlob(t *testing.T, sha string, want bool) {
 
 func (s *failingSweep) assertPending(t *testing.T, want ...string) {
 	t.Helper()
-	pending, err := s.f.Store.Library().PendingFiles(ctx, 10)
+	pending, err := s.f.Store.Library().PendingFiles(ctx, "", 10)
 	if err != nil || !slices.Equal(pending, want) {
 		t.Fatalf("pending deletions: got %v, want %v (%v)", pending, want, err)
 	}

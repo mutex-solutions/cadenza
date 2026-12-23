@@ -17,6 +17,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Remove link says when the page may still be public, or was taken down by an admin who can restore it, and keeps the
   link listed so you can try again. In v0.3.1 it looked removed after its source disconnected this server, while the
   page stayed online.
+- An agent that finishes, answers a reply or replaces a question no longer undoes a rename, archive or answer you made
+  at the same moment.
+- Files nothing uses are deleted about a day later: those of discarded drafts and of uploads that were never used.
+  The files of a deleted account or a failed import are deleted even if file storage was down at the time.
+- The preview of a photo in a reply is stored, so the photo no longer opens without one.
 
 ## v0.3.1
 

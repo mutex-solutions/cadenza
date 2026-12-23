@@ -27,17 +27,14 @@ var otherParty = []string{
 
 // DeleteAccountRows removes everything account owner keeps in the database,
 // in tx, and returns the hashes of the files it held so the caller can drop
-// bytes nobody holds any more. Records others keep about it stay anonymous:
-// a copy sent to it keeps no recipient, and the admin log and abuse reports
-// keep only the id.
+// bytes nobody holds any more; they are noted as pending deletions too, for
+// the sweep to retry. Records others keep about it stay anonymous: a copy
+// sent to it keeps no recipient, and the admin log and abuse reports keep
+// only the id.
 func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion) ([]string, error) {
 	p := placeholder(d, 1)
 	id := string(del.Owner)
 	if err := checkDeletion(ctx, tx, p, del); err != nil {
-		return nil, err
-	}
-	files, err := ownerFiles(ctx, tx, p, id)
-	if err != nil {
 		return nil, err
 	}
 	// Rows that hang off the account's own rows go first.
@@ -55,6 +52,14 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 		}
 	}
 	for _, table := range ownerTables() {
+		switch table {
+		case "files": // last, in dropFileRecords
+			continue
+		case "upload_grants":
+			// The only record of uploads in progress: they stay until they
+			// expire, when the sweep deletes their bytes.
+			continue
+		}
 		cols, err := Columns(ctx, tx, d, table)
 		if err != nil {
 			return nil, err
@@ -73,6 +78,10 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 		if _, err := tx.ExecContext(ctx, del, id); err != nil {
 			return nil, kernel.Internal(err, "delete account rows in %s", table)
 		}
+	}
+	files, err := dropFileRecords(ctx, tx, d, id)
+	if err != nil {
+		return nil, err
 	}
 	if err := finishDeletion(ctx, tx, d, del); err != nil {
 		return nil, err
@@ -138,8 +147,35 @@ func checkDeletion(ctx context.Context, tx *sql.Tx, p string, del account.Deleti
 	return nil
 }
 
-func ownerFiles(ctx context.Context, tx *sql.Tx, p, id string) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT sha256 FROM files WHERE owner_id = "+p, id) //nolint:gosec // p is a placeholder
+// dropFileRecords deletes the account's file records, notes their bytes as
+// pending deletions and returns their hashes. It runs after everything that
+// uses the files is gone and locks the records in hash order, as a purge
+// does, so the two can't deadlock.
+func dropFileRecords(ctx context.Context, tx *sql.Tx, d Dialect, id string) ([]string, error) {
+	files, err := ownerFiles(ctx, tx, d, id)
+	if err != nil {
+		return nil, err
+	}
+	p := placeholder(d, 1)
+	for _, q := range []string{
+		// Written even when it is there, as AddPendingFile does.
+		"INSERT INTO pending_file_deletions (sha256) SELECT sha256 FROM files WHERE owner_id = " + p +
+			" ORDER BY sha256 ON CONFLICT (sha256) DO UPDATE SET sha256 = excluded.sha256",
+		"DELETE FROM files WHERE owner_id = " + p,
+	} {
+		if _, err := tx.ExecContext(ctx, q, id); err != nil {
+			return nil, kernel.Internal(err, "delete the account's files")
+		}
+	}
+	return files, nil
+}
+
+func ownerFiles(ctx context.Context, tx *sql.Tx, d Dialect, id string) ([]string, error) {
+	q := "SELECT sha256 FROM files WHERE owner_id = " + placeholder(d, 1) + " ORDER BY sha256" //nolint:gosec // only a placeholder is concatenated
+	if d == Postgres {
+		q += " FOR UPDATE"
+	}
+	rows, err := tx.QueryContext(ctx, q, id)
 	if err != nil {
 		return nil, kernel.Internal(err, "list account files")
 	}

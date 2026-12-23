@@ -302,7 +302,7 @@ func (s *Service) checkReplyBody(ctx context.Context, owner kernel.OwnerID, text
 			return err
 		}
 	}
-	return s.files.Confirm(ctx, owner, files)
+	return s.files.Confirm(ctx, owner, withPreviews(files))
 }
 
 // saveReply numbers a reply with its event and stores it, giving access to
@@ -313,6 +313,9 @@ func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, t *Threa
 		return err
 	}
 	rep.Seq = seq
+	if err := holdFiles(ctx, r, rep.Owner, rep.Files); err != nil {
+		return err
+	}
 	if err := r.CreateReply(ctx, rep); err != nil {
 		return err
 	}

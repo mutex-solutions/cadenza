@@ -110,6 +110,7 @@ type Repo interface {
 	Drafts
 	Removal
 	Retention
+	FileUses
 	ArtifactSettings
 	ReplyGrants
 }
@@ -164,8 +165,11 @@ type Files interface {
 	// ConfirmAgent is Confirm for an agent's post, recording the session as
 	// the uploader of files confirmed for the first time.
 	ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) error
+	// ExpireUploads ends uploads nobody confirmed in time and notes their
+	// files as pending deletions.
+	ExpireUploads(ctx context.Context) error
 	// DropUnused deletes the bytes of files no owner keeps a record of any
-	// more (after a purge forgot them).
+	// more (after a purge forgot them) and settles their pending deletions.
 	DropUnused(ctx context.Context, sha256s []string) error
 }
 

@@ -10,9 +10,12 @@ import (
 )
 
 const addPendingFile = `-- name: AddPendingFile :exec
-INSERT INTO pending_file_deletions (sha256) VALUES ($1) ON CONFLICT (sha256) DO NOTHING
+INSERT INTO pending_file_deletions (sha256) VALUES ($1)
+ON CONFLICT (sha256) DO UPDATE SET sha256 = excluded.sha256
 `
 
+// Writes the row even when it is there: clearing it then waits for this
+// transaction and can't lose the note.
 func (q *Queries) AddPendingFile(ctx context.Context, sha256 string) error {
 	_, err := q.db.ExecContext(ctx, addPendingFile, sha256)
 	return err
@@ -205,11 +208,16 @@ func (q *Queries) GetRetention(ctx context.Context, ownerID string) (int64, erro
 }
 
 const listPendingFiles = `-- name: ListPendingFiles :many
-SELECT sha256 FROM pending_file_deletions ORDER BY sha256 LIMIT CAST($1 AS BIGINT)
+SELECT sha256 FROM pending_file_deletions WHERE sha256 > $1 ORDER BY sha256 LIMIT CAST($2 AS BIGINT)
 `
 
-func (q *Queries) ListPendingFiles(ctx context.Context, rowLimit int64) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listPendingFiles, rowLimit)
+type ListPendingFilesParams struct {
+	After    string
+	RowLimit int64
+}
+
+func (q *Queries) ListPendingFiles(ctx context.Context, arg ListPendingFilesParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingFiles, arg.After, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -229,6 +237,76 @@ func (q *Queries) ListPendingFiles(ctx context.Context, rowLimit int64) ([]strin
 		return nil, err
 	}
 	return items, nil
+}
+
+const listUnpostedFiles = `-- name: ListUnpostedFiles :many
+SELECT f.owner_id, f.sha256 FROM files f
+WHERE f.created_at < $1 AND f.sha256 >= $2 AND f.sha256 < $3
+  AND NOT EXISTS (SELECT 1 FROM artifact_files a WHERE a.owner_id = f.owner_id AND a.sha256 = f.sha256)
+  AND NOT EXISTS (SELECT 1 FROM events e WHERE e.owner_id = f.owner_id AND e.kind = 'draft.changed' AND e.at >= $1)
+ORDER BY f.sha256, f.owner_id LIMIT CAST($4 AS BIGINT)
+`
+
+type ListUnpostedFilesParams struct {
+	Before      int64
+	FromSha256  string
+	BelowSha256 string
+	MaxRows     int64
+}
+
+type ListUnpostedFilesRow struct {
+	OwnerID string
+	Sha256  string
+}
+
+// Files no artifact has, of owners whose drafts have been left alone since
+// before: discarding a draft leaves only its event.
+func (q *Queries) ListUnpostedFiles(ctx context.Context, arg ListUnpostedFilesParams) ([]ListUnpostedFilesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUnpostedFiles,
+		arg.Before,
+		arg.FromSha256,
+		arg.BelowSha256,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUnpostedFilesRow{}
+	for rows.Next() {
+		var i ListUnpostedFilesRow
+		if err := rows.Scan(&i.OwnerID, &i.Sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockFile = `-- name: LockFile :execrows
+UPDATE files SET size = size WHERE owner_id = $1 AND sha256 = $2
+`
+
+type LockFileParams struct {
+	OwnerID string
+	Sha256  string
+}
+
+// Takes the row lock of the owner's record of a file until the transaction
+// ends, as LockThread does. Whatever starts to use the file and whatever
+// forgets it both take it first.
+func (q *Queries) LockFile(ctx context.Context, arg LockFileParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, lockFile, arg.OwnerID, arg.Sha256)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const purgeArtifactFiles = `-- name: PurgeArtifactFiles :exec

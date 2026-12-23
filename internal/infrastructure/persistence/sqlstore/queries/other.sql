@@ -50,8 +50,12 @@ VALUES (sqlc.arg(owner_id), sqlc.arg(sha256), sqlc.arg(size), sqlc.arg(upload_id
 ON CONFLICT (owner_id, sha256) DO UPDATE SET size = excluded.size, upload_id = excluded.upload_id,
   created_at = excluded.created_at;
 
--- name: DeleteUploadGrantsBefore :exec
-DELETE FROM upload_grants WHERE owner_id = sqlc.arg(owner_id) AND created_at < sqlc.arg(before);
+-- name: ListExpiredUploads :many
+SELECT owner_id, sha256, upload_id FROM upload_grants WHERE created_at < sqlc.arg(before)
+ORDER BY created_at, owner_id, sha256 LIMIT CAST(sqlc.arg(max_rows) AS BIGINT);
+
+-- name: CountLiveUploads :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM upload_grants WHERE sha256 = sqlc.arg(sha256) AND created_at >= sqlc.arg(since);
 
 -- name: GetUploadGrant :one
 SELECT size, upload_id FROM upload_grants

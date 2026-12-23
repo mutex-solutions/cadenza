@@ -73,7 +73,7 @@ func New(t testing.TB) *Env {
 	e := &Env{Store: st, Clock: kernel.NewFakeClock(Start), Bus: eventlog.NewBus(0), Blobs: NewBlobs(), Push: &Push{Name: "webpush"},
 		BaseURL: "https://cadenza.test"}
 	e.Mail = &Mails{}
-	dropper := files.NewDropper(st.Files(), e.Blobs)
+	dropper := files.NewDropper(st.Files(), e.Blobs, e.Clock)
 	e.Accounts = e.newAccounts(t, account.Config{PublicURL: e.BaseURL}, dropper)
 	e.Access = access.NewService(st.Access(), e.Clock, e.Bus)
 	e.SigninMail = &Mail{}

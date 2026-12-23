@@ -36,6 +36,9 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 		if d, created, err = s.draftFor(ctx, r, owner, in, now); err != nil {
 			return err
 		}
+		if err := holdFiles(ctx, r, owner, d.Files); err != nil {
+			return err
+		}
 		if created {
 			d.ClientID, d.ClientName = in.ClientID, in.ClientName
 			if err := r.CreateDraft(ctx, d); err != nil {
@@ -133,11 +136,13 @@ func (s *Service) Drafts(ctx context.Context, owner kernel.OwnerID) (DraftList, 
 	return out, nil
 }
 
-// DiscardDraft throws a draft away; a published canvas stays as it is.
+// DiscardDraft throws a draft away; a published canvas stays as it is. The
+// sweep deletes files only the draft used (see unusedAfter).
 func (s *Service) DiscardDraft(ctx context.Context, owner kernel.OwnerID, id string) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		d, err := r.GetDraft(ctx, owner, id)
+		// Under the row lock: a draft published meanwhile is gone by now.
+		d, err := r.GetDraftForUpdate(ctx, owner, id)
 		if err != nil {
 			return err
 		}

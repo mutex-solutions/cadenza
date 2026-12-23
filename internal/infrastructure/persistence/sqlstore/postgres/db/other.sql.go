@@ -97,6 +97,22 @@ func (q *Queries) CountHeldNotifications(ctx context.Context, ownerID string) (i
 	return column_1, err
 }
 
+const countLiveUploads = `-- name: CountLiveUploads :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM upload_grants WHERE sha256 = $1 AND created_at >= $2
+`
+
+type CountLiveUploadsParams struct {
+	Sha256 string
+	Since  int64
+}
+
+func (q *Queries) CountLiveUploads(ctx context.Context, arg CountLiveUploadsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countLiveUploads, arg.Sha256, arg.Since)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createDevice = `-- name: CreateDevice :exec
 INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref)
 VALUES ($1, $2, $3, $4, $5, $6,
@@ -203,20 +219,6 @@ func (q *Queries) DeleteEventsBefore(ctx context.Context, before int64) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const deleteUploadGrantsBefore = `-- name: DeleteUploadGrantsBefore :exec
-DELETE FROM upload_grants WHERE owner_id = $1 AND created_at < $2
-`
-
-type DeleteUploadGrantsBeforeParams struct {
-	OwnerID string
-	Before  int64
-}
-
-func (q *Queries) DeleteUploadGrantsBefore(ctx context.Context, arg DeleteUploadGrantsBeforeParams) error {
-	_, err := q.db.ExecContext(ctx, deleteUploadGrantsBefore, arg.OwnerID, arg.Before)
-	return err
 }
 
 const deliverHeldNotifications = `-- name: DeliverHeldNotifications :execrows
@@ -635,6 +637,45 @@ func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams
 			&i.SessionID,
 			&i.At,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExpiredUploads = `-- name: ListExpiredUploads :many
+SELECT owner_id, sha256, upload_id FROM upload_grants WHERE created_at < $1
+ORDER BY created_at, owner_id, sha256 LIMIT CAST($2 AS BIGINT)
+`
+
+type ListExpiredUploadsParams struct {
+	Before  int64
+	MaxRows int64
+}
+
+type ListExpiredUploadsRow struct {
+	OwnerID  string
+	Sha256   string
+	UploadID string
+}
+
+func (q *Queries) ListExpiredUploads(ctx context.Context, arg ListExpiredUploadsParams) ([]ListExpiredUploadsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listExpiredUploads, arg.Before, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListExpiredUploadsRow{}
+	for rows.Next() {
+		var i ListExpiredUploadsRow
+		if err := rows.Scan(&i.OwnerID, &i.Sha256, &i.UploadID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

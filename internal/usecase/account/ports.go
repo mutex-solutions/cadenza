@@ -147,6 +147,9 @@ type Blobs interface {
 // other imports, and removes bytes no owner holds any more.
 type BlobSweeper interface {
 	LockFiles(sha256s []string) func()
+	// Expect notes bytes about to be written that no record holds yet, so a
+	// sweep deletes them if the import never records them.
+	Expect(ctx context.Context, sha256 string) error
 	// DropUnused deletes the bytes of each file no owner keeps a record of.
 	DropUnused(ctx context.Context, sha256s []string) error
 }
