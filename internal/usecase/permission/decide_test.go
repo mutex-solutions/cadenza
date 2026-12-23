@@ -129,3 +129,23 @@ func TestUndoDecisionReopensTheRequest(t *testing.T) {
 		}
 	}
 }
+
+// The delete closed the artifact's requests; an answer given before it can't
+// be undone into a request for an artifact that is gone.
+func TestUndoDecisionOnADeletedArtifact(t *testing.T) {
+	f := newFixture()
+	out, err := f.svc.Request(ctx, s3, canvas, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.DecideRequest(ctx, owner, out.RequestID, permissiondomain.DecisionDeny); err != nil {
+		t.Fatal(err)
+	}
+	f.store.deleted = map[string]bool{canvas.ID: true}
+	if err := f.svc.UndoDecision(ctx, owner, out.RequestID); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("undo: %v", err)
+	}
+	if list, err := f.svc.Requests(ctx, owner); err != nil || len(list.Requests) != 0 {
+		t.Fatalf("requests %+v %v", list.Requests, err)
+	}
+}

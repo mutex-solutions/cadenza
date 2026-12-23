@@ -73,14 +73,16 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-code{border:1px solid var(--_line);border-radius:var(--_r);overflow:hidden;background:var(--_surface)}
 .cz-code-head{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-bottom:1px solid var(--_line);font-size:12px;color:var(--_muted);font-family:var(--_mono)}
 .cz-code-body{overflow-x:auto;max-height:70vh}
-.cz-lines{display:table;min-width:100%;font-family:var(--_mono);font-size:12.5px;line-height:1.6}
-.cz-line,.cz-diff-sep{display:table-row;position:relative}
-.cz-line>span{display:table-cell;white-space:pre;padding:0 8px}
-.cz-ln{text-align:right;color:var(--_muted);user-select:none;width:1%}.cz-diff-add .cz-ln,.cz-diff-del .cz-ln{color:color-mix(in srgb,var(--_muted) 60%,var(--_text))}
-.cz-sign{width:1%;padding:0 2px!important;user-select:none}
-.cz-line-text{width:100%;position:relative}
+.cz-lines{width:max-content;min-width:100%;tab-size:4;font-family:var(--_mono);font-size:12.5px;line-height:1.6}
+.cz-line{display:flex;position:relative}
+.cz-line>span{white-space:pre;padding:0 8px}
+.cz-line>.cz-ln{flex:none;box-sizing:content-box;width:calc(var(--cz-digits,3)*1ch);padding:0 4px 0 8px}
+.cz-ln{text-align:right;color:var(--_muted);user-select:none}.cz-diff-add .cz-ln,.cz-diff-del .cz-ln{color:color-mix(in srgb,var(--_muted) 60%,var(--_text))}
+.cz-line>.cz-sign{flex:none;padding:0 0 0 4px;user-select:none}
+.cz-line-text{flex:1 0 auto;position:relative}
+@container (max-width:719px){.cz-lines{tab-size:2}}
 .cz-diff-add{background:var(--_add)}.cz-diff-del{background:var(--_del)}
-.cz-diff-sep{display:block;padding:2px 10px;color:var(--_muted);background:var(--_bg);white-space:pre;font-family:var(--_mono);font-size:12px}
+.cz-diff-sep{padding:2px 10px;color:var(--_muted);background:var(--_bg);white-space:pre;font-family:var(--_mono);font-size:12px}
 .cz-file{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--_line);border-radius:var(--_r);padding:10px 12px;background:var(--_surface)}
 .cz-file-icon{font:600 11px var(--_mono);border:1px solid var(--_line);border-radius:6px;padding:8px 6px;color:var(--_muted)}
 .cz-file-info{display:flex;flex-direction:column;min-width:0;flex:1}

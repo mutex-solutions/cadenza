@@ -26,6 +26,13 @@ make_release() {
 }
 make_release 9.9.9
 make_release 9.9.10
+# 9.9.11 changes every file, so what a rerun does with yours shows.
+mkdir "$t/changed"
+cp "$root"/deploy/compose/*.yml "$root/deploy/compose/up.sh" "$root/deploy/compose/README.md" "$t/changed/"
+for f in "$t/changed"/*; do echo "# from 9.9.11" >>"$f"; done
+mkdir "$t/release-9.9.11"
+tar -czf "$t/release-9.9.11/cadenza-compose.tar.gz" -C "$t/changed" .
+(cd "$t/release-9.9.11" && sha256sum cadenza-compose.tar.gz >checksums.txt)
 
 mkdir -p "$t/fakebin" "$t/empty"
 cat >"$t/fakebin/docker" <<EOF
@@ -56,7 +63,7 @@ for f in sqlite.yml postgres.yml sqlite-rustfs.yml postgres-rustfs.yml up.sh REA
 done
 [ -x "$dir/up.sh" ] || fail "up.sh is not executable"
 [ "$(get CADENZA_VERSION)" = v9.9.9 ] || fail "the image is not pinned to the release"
-[ "$(get COMPOSE_FILE)" = sqlite.yml ] || fail "the default stack is not sqlite"
+[ "$(get COMPOSE_FILE)" = sqlite.yml:compose.override.yml ] || fail "the default stack is not sqlite with your own settings"
 [ "$(stat -c %a "$dir/.env")" = 600 ] || fail ".env is not private"
 has "$t/docker.log" "compose up -d --wait"
 has "$t/out" "Checksum verified."
@@ -71,16 +78,17 @@ lacks "$t/out" "login <address>"
 # 2. A rerun updates: the new release's image and stacks, the same port and
 # stack, and no first-run steps.
 port=$(get CADENZA_PORT)
-echo "# mine" >>"$dir/sqlite.yml"
+echo "# mine" >>"$dir/compose.override.yml"
 : >"$t/docker.log"
 VER=9.9.10 run || { cat "$t/out"; fail "update"; }
 has "$t/out" "Updating Cadenza v9.9.9 → v9.9.10"
 [ "$(get CADENZA_VERSION)" = v9.9.10 ] || fail "the update did not move the image"
 [ "$(grep -c '^CADENZA_VERSION=' "$dir/.env")" = 1 ] || fail "the update left two versions in .env"
 [ "$(get CADENZA_PORT)" = "$port" ] || fail "the update changed the port"
-[ "$(get COMPOSE_FILE)" = sqlite.yml ] || fail "the update changed the stack"
+[ "$(get COMPOSE_FILE)" = sqlite.yml:compose.override.yml ] || fail "the update changed the stack"
 [ "$(stat -c %a "$dir/.env")" = 600 ] || fail ".env is not private after an update"
-lacks "$dir/sqlite.yml" "# mine"
+has "$dir/compose.override.yml" "# mine"
+lacks "$t/out" "You edited"
 has "$t/docker.log" "compose up -d --wait"
 lacks "$t/out" "New server"
 VER=9.9.10 run || fail "rerun"
@@ -127,6 +135,80 @@ has "$t/out" "Docker is not installed"
 if FAKE_NO_COMPOSE=1 DIR="$t/none" run; then fail "no Compose must fail"; fi
 has "$t/out" "has no Compose"
 lacks "$t/out" "Downloading"
+
+# 8. Files you did not edit move to the new release; the ones you did stay in
+# use or are kept, and the script says so, on this update and on the next.
+up9="$t/edited"
+VER=9.9.10 DIR="$up9" run || fail "install to edit"
+echo "# my port" >>"$up9/sqlite.yml"
+echo "# my script" >>"$up9/up.sh"
+cp "$up9/sqlite.yml" "$t/mine.yml"
+for again in 1 2; do
+  VER=9.9.11 DIR="$up9" run || { cat "$t/out"; fail "update $again over edited files"; }
+  cmp -s "$up9/sqlite.yml" "$t/mine.yml" || fail "update $again changed the edited stack file"
+  has "$t/out" "You edited sqlite.yml, so yours stays in use. The new release's is sqlite.yml.new."
+  has "$up9/sqlite.yml.new" "# from 9.9.11"
+  has "$up9/postgres.yml" "# from 9.9.11"
+  has "$up9/up.sh" "# from 9.9.11"
+  has "$up9/up.sh.old" "# my script"
+  [ "$(find "$up9" -name '*.old*' | wc -l)" = 1 ] || fail "update $again kept an unedited file"
+done
+echo "# my second change" >>"$up9/up.sh"
+VER=9.9.11 DIR="$up9" run || fail "update over a script edited again"
+has "$up9/up.sh.old" "# my script"
+has "$up9/up.sh.old2" "# my second change"
+mv "$up9/sqlite.yml.new" "$up9/sqlite.yml"
+VER=9.9.11 DIR="$up9" run || fail "update after taking the new file"
+lacks "$t/out" "You edited"
+
+# 9. A folder from v0.3.1, which kept no list of its files: an untouched stack
+# file is replaced, one with a local port, Public mode and mail stays in use,
+# and .env gains the file for your own settings.
+old="$t/old"
+mkdir "$old"
+cat >"$old/sqlite.yml" <<'YML'
+# Cadenza with SQLite and files on disk: one container, one volume.
+# The simplest stack; fine for one person or a small team.
+#   ./up.sh sqlite        (or: docker compose -f sqlite.yml up -d)
+# See README.md for the other stacks and every variable.
+
+services:
+  cadenza:
+    image: ${CADENZA_IMAGE:-ghcr.io/mutex-solutions/cadenza}:${CADENZA_VERSION:-latest}
+    restart: unless-stopped
+    ports: ["${CADENZA_PORT:-24680}:8080"]
+    environment:
+      CADENZA_PUBLIC_URL: ${CADENZA_PUBLIC_URL:-http://localhost:${CADENZA_PORT:-24680}}
+    volumes: ["cadenza-data:/data"]
+    healthcheck:
+      test: ["CMD", "/cadenza-server", "health"]
+      interval: 10s
+      timeout: 6s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  cadenza-data:
+YML
+cp "$old/sqlite.yml" "$t/v0.3.1.yml"
+printf '#!/bin/sh\n' >"$old/up.sh"
+printf '%s\n' COMPOSE_PROJECT_NAME=cadenza-sqlite-abc123 COMPOSE_FILE=sqlite.yml CADENZA_VERSION=v0.3.1 CADENZA_PORT=24999 \
+  CADENZA_PUBLIC_URL=https://cadenza.example.com >"$old/.env"
+cp -R "$old" "$t/old-edited"
+VER=9.9.11 DIR="$old" run || { cat "$t/out"; fail "update from v0.3.1"; }
+has "$old/sqlite.yml" "# from 9.9.11"
+[ ! -e "$old/sqlite.yml.new" ] || fail "an untouched v0.3.1 file counted as edited"
+has "$old/.env" "COMPOSE_FILE=sqlite.yml:compose.override.yml"
+has "$old/.env" "COMPOSE_PROJECT_NAME=cadenza-sqlite-abc123"
+has "$old/.env" "CADENZA_PORT=24999"
+[ -f "$old/compose.override.yml" ] || fail "no file for your own settings"
+old="$t/old-edited"
+sed -e 's/ports: .*/ports: ["127.0.0.1:24999:8080"]/' -e 's/^    environment:/&\n      CADENZA_MODE: public\n      CADENZA_SMTP_URL: smtp:\/\/mail/' \
+  "$t/v0.3.1.yml" >"$old/sqlite.yml"
+cp "$old/sqlite.yml" "$t/mine.yml"
+VER=9.9.11 DIR="$old" run || { cat "$t/out"; fail "update from an edited v0.3.1"; }
+cmp -s "$old/sqlite.yml" "$t/mine.yml" || fail "the update lost the port, mode or mail of a v0.3.1 server"
+has "$t/out" "You edited sqlite.yml, so yours stays in use."
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails install-docker.sh test(s) failed" >&2

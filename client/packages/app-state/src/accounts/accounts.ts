@@ -1,4 +1,4 @@
-import type { Account, ImportOutput, Me } from "@cadenza/app-transport/api";
+import type { Account, ExportStatus, ImportOutput, Me } from "@cadenza/app-transport/api";
 import type { Client } from "@cadenza/app-transport";
 
 /** The line under an account's name in Settings → Accounts. */
@@ -52,10 +52,23 @@ export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] || name;
 }
 
+const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+
+/** How an export's download ended, in words: only what the server knows, not whether the file arrived or imports. */
+export function exportSummary(s: Pick<ExportStatus, "state" | "files" | "missing_files">): string {
+  if (s.state !== "done") return "The export stopped before it was complete. Download it again.";
+  const missing = s.missing_files
+    ? `${n(s.missing_files, "file is", "files are")} missing or damaged: the index.html in it lists them.`
+    : "It found no file missing.";
+  return `The server put your artifacts and ${n(s.files, "file", "files")} in the export. ${missing} Before you delete this account, import the export or open it, and check that what you need is there.`;
+}
+
 /** What an import added, in words. */
 export function importSummary(out: ImportOutput): string {
-  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
-  return `Added ${n(out.artifacts, "artifact", "artifacts")} and ${n(out.files, "file", "files")}`;
+  const added = `Added ${n(out.artifacts, "artifact", "artifacts")} and ${n(out.files, "file", "files")}`;
+  const missing = out.missing_files ?? 0;
+  if (!missing) return added;
+  return `${added}. ${n(missing, "file was", "files were")} missing or damaged in the export, so what used ${missing === 1 ? "it" : "them"} is here without. Keep the original account.`;
 }
 
 /**

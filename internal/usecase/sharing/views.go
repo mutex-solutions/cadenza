@@ -11,7 +11,7 @@ func (s *Service) hostView(h *sharingdomain.Host, copies []SentCopy) ShareHost {
 		copies = []SentCopy{}
 	}
 	return ShareHost{Here: s.isHere(h.URL), ID: h.ID, Name: h.Name, URL: h.URL, AgentsMayPublish: h.AgentsMayPublish, Publishes: h.Publishes,
-		Copies: copies, CreatedAt: kernel.Millis(h.CreatedAt)}
+		Disconnected: s.refused.has(h.Key), Copies: copies, CreatedAt: kernel.Millis(h.CreatedAt)}
 }
 
 // sentView is a sent copy as the apps show it, with latest the original's

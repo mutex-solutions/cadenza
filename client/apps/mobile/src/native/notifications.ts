@@ -8,7 +8,7 @@ import {
   disablePushRegistration,
   enablePushNotifications,
   ensurePushRegistration,
-  phonePushAvailable,
+  phonePushProblem,
   type DeviceRegistrations,
   type PushRegistrationDeps,
 } from "../lib/pushRegistration";
@@ -68,9 +68,9 @@ export async function enableNotifications(client: Client, devices: DeviceRegistr
   await enablePushNotifications(deps(client, devices));
 }
 
-/** Whether notifications can reach this phone from this source (false while the official relay can't be reached). */
-export function pushAvailable(client: Client): Promise<boolean> {
-  return phonePushAvailable({ client, fetch: (input, init) => globalThis.fetch(input, init) });
+/** Why notifications can't reach this phone from this source, or null when they can. */
+export function pushProblem(client: Client): Promise<string | null> {
+  return phonePushProblem({ client, os: OS, hasExpoProject: projectId() !== "", fetch: (input, init) => globalThis.fetch(input, init) });
 }
 
 /** Renews this source's saved registration without prompting when its relay handle is due or the server lost it. */
@@ -102,15 +102,21 @@ export async function disableNotifications(client: Client, devices: DeviceRegist
   await disablePushRegistration({ client, devices });
 }
 
-/** The tap handled last: the one that opened the app stays readable, and must not open its artifact twice. */
-let handledTap: string | undefined;
+/** How soon the same tap can be handed over a second time (by the activity and Expo, or as an event and the last response). */
+const SAME_TAP_MS = 2000;
+
+/** The tap handled last and when: handed over twice it opens once, tapped again later it opens again. */
+let handled: { id: string; at: number } | undefined;
 
 /** Calls onData when the owner taps a notification, including the one that opened the app. Notifications only open things. */
 export function onNotificationTap(onData: (data: unknown) => void): () => void {
   const handle = (r: Notifications.NotificationResponse) => {
+    // Expo keeps the last response until it is cleared, and would give it again to the next subscriber.
+    Notifications.clearLastNotificationResponse();
     const id = r.notification.request.identifier;
-    if (id && id === handledTap) return;
-    handledTap = id;
+    const at = Date.now();
+    if (id && id === handled?.id && at - handled.at < SAME_TAP_MS) return;
+    handled = { id, at };
     onData(r.notification.request.content.data);
   };
   const last = Notifications.getLastNotificationResponse();

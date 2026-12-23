@@ -31,7 +31,10 @@ func (m *memRecords) GetFile(_ context.Context, owner kernel.OwnerID, sha string
 	return &r, nil
 }
 
-func (m *memRecords) FileHolders(context.Context, string) (int, error) { return 0, nil }
+func (m *memRecords) FileHolders(context.Context, string) (int, error)      { return 0, nil }
+func (m *memRecords) MarkDeletion(context.Context, string) error            { return nil }
+func (m *memRecords) ClearDeletion(context.Context, string) error           { return nil }
+func (m *memRecords) DeletionPending(context.Context, string) (bool, error) { return false, nil }
 
 func (m *memRecords) SaveFile(_ context.Context, r *files.Record) error {
 	if m.recs == nil {

@@ -149,20 +149,12 @@ func (s *Service) Sessions(ctx context.Context, owner kernel.OwnerID) (SessionLi
 	return out, nil
 }
 
-// ActiveSessions lists the sessions that have not ended and were used at or
-// after since, as the permission check sees them.
-func (s *Service) ActiveSessions(ctx context.Context, owner kernel.OwnerID, since time.Time) ([]permissiondomain.Viewer, error) {
-	rows, err := s.store.ListAgentSessions(ctx, owner)
-	if err != nil {
-		return nil, err
+// CountActiveSessions counts matching sessions used at or after since that have not ended.
+func (s *Service) CountActiveSessions(ctx context.Context, owner kernel.OwnerID, since time.Time, readers permissiondomain.ReaderSet) (int, error) {
+	if !readers.All && len(readers.Machines) == 0 && len(readers.Sessions) == 0 {
+		return 0, nil
 	}
-	var out []permissiondomain.Viewer
-	for _, r := range rows {
-		if !r.LastUsedAt.Before(since) {
-			out = append(out, permissiondomain.Viewer{Owner: r.Owner, MachineID: r.MachineID, SessionID: r.ID})
-		}
-	}
-	return out, nil
+	return s.store.CountActiveSessions(ctx, owner, since, readers)
 }
 
 // Session returns an agent session (for display and checks).

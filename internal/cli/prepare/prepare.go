@@ -9,9 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // Defaults used when the matching Options field is zero.
@@ -245,7 +247,27 @@ func prepareInline(path string, size, limit int64) (*Prepared, error) {
 		p.Text = media.Redact(p.Text)
 		p.Warnings = append(p.Warnings, redactedWarning(filepath.Base(path), found))
 	}
+	if strings.EqualFold(filepath.Ext(path), ".txt") {
+		p.Text = keepLines(p.Text)
+	}
 	return p, nil
+}
+
+// keepLines ends each line of a plain text file as Markdown's line break
+// (two spaces): text is shown as Markdown, which joins lines without one.
+// Text the added spaces would push over the limit stays as it is.
+func keepLines(text string) string {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	for i := range len(lines) - 1 {
+		if strings.TrimSpace(lines[i]) != "" && strings.TrimSpace(lines[i+1]) != "" {
+			lines[i] = strings.TrimRight(lines[i], " \t") + "  "
+		}
+	}
+	kept := strings.Join(lines, "\n")
+	if utf8.RuneCountInString(kept) > template.MaxTextChars {
+		return text
+	}
+	return kept
 }
 
 func redactedWarning(name string, found []media.Finding) string {

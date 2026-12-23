@@ -138,6 +138,9 @@ func testReportsAndLog(t *testing.T, s Store) {
 	if len(list) != 1 || list[0].Snapshot != "" || list[0].Title != "Airdrop" {
 		t.Fatalf("reports list = %+v (never the snapshot)", list)
 	}
+	if n, err := r.CountOpenAccountReports(ctx); err != nil || n != 1 {
+		t.Fatalf("open reports = %d, %v", n, err)
+	}
 	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_admin"))
 	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_other"))
 	got, err := r.GetAccountReport(ctx, "rp_1")
@@ -150,6 +153,9 @@ func testReportsAndLog(t *testing.T, s Store) {
 	}
 	if ok, _ := r.CloseAccountReport(ctx, "rp_1", account.ReportSuspended, "", t0); ok {
 		t.Fatal("a report closes once")
+	}
+	if n, err := r.CountOpenAccountReports(ctx); err != nil || n != 0 {
+		t.Fatalf("open reports after closing = %d, %v", n, err)
 	}
 	must(t, r.AddAction(ctx, &account.Action{ID: "al_1", At: t0, Actor: owner, Action: "role", Target: "o_2", Detail: "admin"}))
 	must(t, r.AddAction(ctx, &account.Action{ID: "al_2", At: t0.Add(time.Second), Actor: owner, Action: "mode", Detail: "public"}))

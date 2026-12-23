@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { agoText, postParts, answerWords } from "@cadenza/app-state";
+import { agoText, answerWords, changesBody, postParts, sendWords, wordsKey, type PostPart } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import type { PostView, QuestionView, Spot } from "@cadenza/app-transport/api";
+import type { PostView, QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
+import { keepAnswer, readAnswer } from "./answers.ts";
 import type { Notify } from "../notify.ts";
 import { WriteDialog } from "../WriteDialog.tsx";
 
@@ -29,11 +30,23 @@ export function Verdict({
 }) {
   const { client } = useServices();
   const [changing, setChanging] = useState(false);
-  const submit = async (verdict: "approve" | "request_changes", text?: string, spot?: Spot) => {
-    const out = await client.call("answer", {
-      params: { id: q.id },
-      body: { verdict, text, spot, ...(postId ? { post_id: postId } : {}), ...(again ? { again } : {}) },
-    });
+  const kept = again ? wordsKey.again(q.id) : wordsKey.changes(q.id);
+  const submit = async (verdict: "approve" | "request_changes", text?: string, part?: PostPart) => {
+    // Approving drops a request for changes written before it.
+    const out = await sendWords(
+      (w) => keepAnswer(kept, w),
+      readAnswer(kept),
+      async () =>
+        client.call("answer", {
+          params: { id: q.id },
+          body: {
+            verdict,
+            ...(text ? await changesBody(client, text, part) : {}),
+            ...(postId ? { post_id: postId } : {}),
+            ...(again ? { again } : {}),
+          },
+        }),
+    );
     const sent = verdict === "approve" ? `Approved. Sent to ${agent}` : "Sent: what should change";
     notify.done(again ? answerWords.correctionSent(agent) : sent, async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
@@ -62,15 +75,18 @@ export function Verdict({
       <ErrorText error={answer.error} />
       {changing && (
         <WriteDialog
+          keepAs={kept}
+          about={<Html className="cz-about" html={q.text_html} />}
           title="What should change?"
           placeholder="What should change?"
           hint={`${agent} reads it the next time it checks, and answers with a new version.`}
           action="Send"
           disabled={stale}
+          warning={stale ? S.artifact.staleReview : undefined}
           parts={postParts(post)}
           onClose={() => setChanging(false)}
-          onSend={async (text, spot) => {
-            await submit("request_changes", text, spot);
+          onSend={async (text, part) => {
+            await submit("request_changes", text, part);
             setChanging(false);
           }}
         />

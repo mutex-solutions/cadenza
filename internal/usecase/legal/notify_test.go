@@ -21,6 +21,14 @@ type fakeNotifier struct {
 	// down and countered are the takedowns and counter-notices told.
 	down      []kernel.OwnerID
 	countered []Report
+	// accounts are the reports about what a person was sent.
+	accounts []string
+}
+
+func (f *fakeNotifier) AccountReported(ctx context.Context, id string) error {
+	f.ctxOK = ctx.Err() == nil
+	f.accounts = append(f.accounts, id)
+	return f.fail
 }
 
 func (f *fakeNotifier) TakenDown(_ context.Context, _ Report, account kernel.OwnerID) error {

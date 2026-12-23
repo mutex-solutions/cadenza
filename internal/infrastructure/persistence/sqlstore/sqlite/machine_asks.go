@@ -13,6 +13,23 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
+// lockMachineArtifacts locks every artifact the removal changes something of.
+// Answering, asking and deleting lock an artifact before its questions,
+// grants and requests; changing those first here would deadlock with them.
+// The machine's request lock, held already, keeps new ones from appearing.
+func (r *repo) lockMachineArtifacts(ctx context.Context, owner kernel.OwnerID, machineID string) error {
+	ids, err := r.q.MachineArtifacts(ctx, db.MachineArtifactsParams{OwnerID: string(owner), MachineID: machineID})
+	if err != nil {
+		return wrap(err, "list the machine's artifacts")
+	}
+	for _, id := range ids {
+		if _, err := r.q.LockThread(ctx, db.LockThreadParams{OwnerID: string(owner), ID: id}); err != nil {
+			return wrap(err, "lock the machine's artifacts")
+		}
+	}
+	return nil
+}
+
 // closeMachineAsks closes what a removed machine's sessions still asked the
 // owner: their questions, and their requests to publish or send.
 func (r *repo) closeMachineAsks(ctx context.Context, owner kernel.OwnerID, machineID string, at time.Time) ([]access.EndedAccess, error) {

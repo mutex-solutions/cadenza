@@ -78,7 +78,7 @@ type part struct {
 // summary already shows is in neither.
 func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) view {
 	summary, placed := placeFiles(content.Post.SummaryHTML, content.Post.Attachments, base)
-	v := view{Copy: c, Note: note, By: byLine(c), Summary: template.HTML(summary), Base: base} //nolint:gosec // rendered and sanitized here
+	v := view{Copy: c, Note: note, By: byLine(c.Content.Author, c.SentBy), Summary: template.HTML(summary), Base: base} //nolint:gosec // rendered and sanitized here
 	for _, a := range content.Post.Attachments {
 		if a.File != nil && placed[a.File.SHA256] {
 			continue
@@ -163,10 +163,10 @@ func article(kind string) string {
 	return "a " + kind
 }
 
-func byLine(c *sharing.Copy) string {
-	by := c.Content.Author
-	if c.SentBy != "" && c.SentBy != by {
-		by += ", sent by " + c.SentBy
+// byLine is a copy's author, and the agent that sent it when that is another.
+func byLine(author, sentBy string) string {
+	if sentBy != "" && sentBy != author {
+		return author + ", sent by " + sentBy
 	}
-	return by
+	return author
 }

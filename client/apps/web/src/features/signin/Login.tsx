@@ -98,12 +98,13 @@ export function Login({ setup, tokenNeeded = false, legal, onDone }: LoginProps)
           />
         )}
         {terms && <TermsCheck legal={legal} checked={accepted} onChange={setAccepted} />}
-        {problem && (
+        {problem ? (
           <p className="error" role="alert">
             {problem}
           </p>
+        ) : (
+          <ErrorText error={action.error} />
         )}
-        <ErrorText error={action.error} />
         <Button variant="pri" block type="submit" busy={action.busy}>
           {setup ? "Save password" : S.signin.submit}
         </Button>

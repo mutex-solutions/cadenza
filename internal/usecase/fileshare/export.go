@@ -110,6 +110,10 @@ func blockFiles(bs []library.ExportedBlock) (blocks, error) {
 	out := blocks{bytes: map[string][]byte{}}
 	var text []string
 	for _, b := range bs {
+		if b.Problem != "" {
+			return out, kernel.Invalid("the filled template %q %s, so a file with it could not be opened", b.Template, b.Problem).
+				WithFix("export another version")
+		}
 		data, err := json.Marshal(blockFile{Template: b.Template, Data: b.Data, View: b.View})
 		if err != nil {
 			return out, kernel.Internal(err, "encode block %d", b.Index+1)

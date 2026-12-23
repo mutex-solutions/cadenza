@@ -20,29 +20,14 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return ShowOutput{}, err
 	}
-	c, err := s.checkAttachments(ctx, a, in.Attachments)
+	plan, err := s.planPost(ctx, a, in)
 	if err != nil {
 		return ShowOutput{}, err
 	}
-	if err := c.withReview(in.Review); err != nil {
-		return ShowOutput{}, err
-	}
-	if err := s.fileUse(a).checkUse(ctx, c.refs); err != nil {
-		return ShowOutput{}, err
-	}
-	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
-		return ShowOutput{}, err
-	}
-	now := s.clock.Now()
-	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, Title: in.Title, Summary: in.Summary, SessionID: a.SessionID,
-		RetryID: in.RetryID, CreatedAt: now, Attachments: c.atts, Files: hashes(c.refs)}
-	if in.Summary != "" {
-		post.SummaryHTML = s.render.Render(in.Summary)
-	}
 	var out ShowOutput
 	err = s.checked(ctx, a, in.ThreadID, func(g *gate) error {
-		pl := postPlan{in: in, post: post, question: c.question, target: target{id: in.ThreadID, forceNew: in.NewThread,
-			title: in.Title, gate: g}}
+		pl := *plan
+		pl.target.gate = g
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			var err error
 			out, err = s.postIn(ctx, r, rec, a, pl)
@@ -58,10 +43,38 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 	return out, err
 }
 
+// planPost checks a post's content and files, before any transaction opens.
+func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPlan, error) {
+	if err := checkShow(in); err != nil {
+		return nil, err
+	}
+	c, err := s.checkAttachments(ctx, a, in.Attachments)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.withReview(in.Review); err != nil {
+		return nil, err
+	}
+	if err := s.fileUse(a).checkUse(ctx, c.refs); err != nil {
+		return nil, err
+	}
+	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
+		return nil, err
+	}
+	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, Title: in.Title, Summary: in.Summary, SessionID: a.SessionID,
+		RetryID: in.RetryID, CreatedAt: s.clock.Now(), Attachments: c.atts, Files: hashes(c.refs)}
+	if in.Summary != "" {
+		post.SummaryHTML = s.render.Render(in.Summary)
+	}
+	return &postPlan{in: in, post: post, files: c.refs, question: c.question,
+		target: target{id: in.ThreadID, forceNew: in.NewThread, title: in.Title}}, nil
+}
+
 // postPlan is a checked post, ready to store.
 type postPlan struct {
 	in       ShowInput
 	post     *Post
+	files    []media.FileRef
 	question *TemplateQuestion
 	target   target
 }
@@ -71,17 +84,36 @@ func (pl postPlan) onlyAsks() bool {
 	return questionPost(pl.post.Attachments, pl.question != nil && !pl.question.Review)
 }
 
+// savePost stores the post, and keeps its files from a purge.
+func (pl postPlan) savePost(ctx context.Context, r Repo) error {
+	if err := keepFiles(ctx, r, pl.post.Owner, pl.files); err != nil {
+		return err
+	}
+	return r.CreatePost(ctx, pl.post)
+}
+
+// postThread is the thread the post goes to, whether it is new, and whether
+// this session took it over from another.
+func (s *Service) postThread(ctx context.Context, r Repo, a Actor, pl postPlan) (t *Thread, created, adopted bool, err error) {
+	if pl.question != nil {
+		if err := holdAsker(ctx, r, a, pl.target.id == ""); err != nil {
+			return nil, false, false, err
+		}
+	}
+	t, created, err = s.resolveThread(ctx, r, a, pl.target)
+	if err != nil {
+		return nil, false, false, err
+	}
+	return t, created, !created && t.Adopt(a), nil
+}
+
 // postIn stores the post inside the transaction: its thread, the post, and
 // the question a template asks.
 func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl postPlan) (ShowOutput, error) {
 	now, post := pl.post.CreatedAt, pl.post
-	t, created, err := s.resolveThread(ctx, r, a, pl.target)
+	t, created, adopted, err := s.postThread(ctx, r, a, pl)
 	if err != nil {
 		return ShowOutput{}, err
-	}
-	adopted := false
-	if !created {
-		adopted = t.Adopt(a)
 	}
 	if post.Seq, err = t.AddPost(now); err != nil {
 		return ShowOutput{}, err
@@ -91,7 +123,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
 		return ShowOutput{}, err
 	}
-	if err := r.CreatePost(ctx, post); err != nil {
+	if err := pl.savePost(ctx, r); err != nil {
 		return ShowOutput{}, err
 	}
 	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventPostAdded, t.ID, post.ID, now)); err != nil {

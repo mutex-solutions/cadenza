@@ -189,10 +189,13 @@ WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND se
 -- sequence is at or behind the destination's acknowledged cursor get a
 -- fresh delivery sequence (the adopting post or question's event number,
 -- or above the cursor), so the session still receives them; newer ones
--- keep their place.
+-- keep their place. A correction stays: only the session that got the
+-- answer it corrects can redo what relied on it.
 UPDATE replies SET session_id = sqlc.arg(to_session_id),
-  seq = CASE WHEN seq <= sqlc.arg(cursor) THEN sqlc.arg(seq) ELSE seq END
-WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) AND delivered_at IS NULL;
+  seq = CASE WHEN replies.seq <= sqlc.arg(cursor) THEN sqlc.arg(seq) ELSE replies.seq END
+WHERE replies.owner_id = sqlc.arg(owner_id) AND replies.thread_id = sqlc.arg(thread_id) AND replies.delivered_at IS NULL
+  AND NOT (replies.kind = 'answer' AND EXISTS (SELECT 1 FROM replies earlier WHERE earlier.owner_id = replies.owner_id
+    AND earlier.question_id = replies.question_id AND earlier.kind = 'answer' AND earlier.delivered_at IS NOT NULL));
 
 -- name: GetCursor :one
 SELECT acked_seq FROM session_cursors WHERE session_id = sqlc.arg(session_id);

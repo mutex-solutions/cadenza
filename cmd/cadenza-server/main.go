@@ -39,8 +39,9 @@ Usage:
                                          its CADENZA_DATA_DIR and CADENZA_ADDR; see device --help)
   cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]
                                          save an artifact as a signed .cadenza file; whoever receives it can pass it on
-  cadenza-server open <file.cadenza> [--accept]
-                                         open a .cadenza file read-only; from someone new, shows the sender until --accept
+  cadenza-server open <file.cadenza> [--accept] [--again]
+                                         open a .cadenza file read-only; from someone new, shows the sender until --accept;
+                                         one you already have is added again only with --again
   cadenza-server health                  exit 0 when this machine's running server answers /healthz
   cadenza-server upgrade [--check] [--version V]
                                          replace this binary with the latest release (checksum checked) and
@@ -85,6 +86,9 @@ func run(args []string) error {
 		fmt.Print(help)
 		return nil
 	}
+	if (cmd == "serve" || cmd == "health") && len(args) > 1 {
+		return fmt.Errorf("%s takes no arguments, got %q\n\n%s", cmd, strings.Join(args[1:], " "), commandHelp[cmd])
+	}
 	cfg, err := loadConfig(cmd)
 	if err != nil {
 		return err
@@ -99,6 +103,11 @@ func run(args []string) error {
 		cfg.SavedListen()
 		return runTool(cfg, cmd, args[1:])
 	}
+	return serve(cfg)
+}
+
+// serve runs the server until it is told to stop.
+func serve(cfg app.Config) error {
 	note, err := cfg.ResolveListen()
 	if err != nil {
 		return err
@@ -130,6 +139,9 @@ func loadConfig(cmd string) (app.Config, error) {
 	cfg, err := app.LoadConfig(getenv)
 	if err != nil {
 		return cfg, err
+	}
+	if cmd != "serve" && getenv("CADENZA_LOG_LEVEL") == "" {
+		cfg.LogLevel = "warn" // a command prints its answer, not the start-up log
 	}
 	if exe, _ := os.Executable(); inContainer(exe) {
 		cfg.InContainer()
@@ -195,10 +207,11 @@ computer with the same settings as the server.
 
 Writes one artifact as a .cadenza file, named as sent by <sender>.
 `,
-	"open": `usage: cadenza-server open <file.cadenza> [--accept]
+	"open": `usage: cadenza-server open <file.cadenza> [--accept] [--again]
 
 Adds a .cadenza file to the owner's library. A file from a sender new to you
-is refused until you check who sent it and run again with --accept.
+is refused until you check who sent it and run again with --accept. For a file
+of an artifact you already have it names that one; --again adds another copy.
 `,
 }
 
@@ -206,14 +219,8 @@ func resetPassword(cfg app.Config, args []string, stdin io.Reader) error {
 	if len(args) < 1 || args[0] != "reset-password" {
 		return fmt.Errorf("usage: cadenza-server owner reset-password")
 	}
-	if path, ok := strings.CutPrefix(cfg.Database, "sqlite:"); ok {
-		info, err := os.Stat(path)
-		if err != nil {
-			return fmt.Errorf("check the server's CADENZA_DATA_DIR and CADENZA_DATABASE: %w", err)
-		}
-		if info.Size() == 0 {
-			return fmt.Errorf("empty database: check the server's CADENZA_DATA_DIR and CADENZA_DATABASE")
-		}
+	if err := checkDatabase(cfg); err != nil {
+		return err
 	}
 	fmt.Fprint(os.Stderr, "New owner password: ")
 	pw, err := bufio.NewReader(stdin).ReadString('\n')
@@ -230,6 +237,23 @@ func resetPassword(cfg app.Config, args []string, stdin io.Reader) error {
 	return nil
 }
 
+// checkDatabase fails when there is no SQLite database to work on, before a
+// command makes a data folder where no server is.
+func checkDatabase(cfg app.Config) error {
+	path, ok := strings.CutPrefix(cfg.Database, "sqlite:")
+	if !ok {
+		return nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("no server's data here; check the server's CADENZA_DATA_DIR and CADENZA_DATABASE: %w", err)
+	}
+	if info.Size() == 0 {
+		return fmt.Errorf("empty database: check the server's CADENZA_DATA_DIR and CADENZA_DATABASE")
+	}
+	return nil
+}
+
 // target is the configured server as backup and restore see it.
 func target(cfg app.Config) (backup.Target, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -241,6 +265,9 @@ func target(cfg app.Config) (backup.Target, error) {
 func runBackup(cfg app.Config, args []string) error {
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
 		return fmt.Errorf("usage: cadenza-server backup <file>")
+	}
+	if err := checkDatabase(cfg); err != nil {
+		return err
 	}
 	t, err := target(cfg)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 func TestMissingFile(t *testing.T) {
@@ -93,6 +94,24 @@ func TestInlineSources(t *testing.T) {
 		}
 		if _, err := p.Open(); err == nil {
 			t.Fatalf("%s: Open must fail for inline text", name)
+		}
+	}
+}
+
+func TestPlainTextKeepsItsLines(t *testing.T) {
+	long := strings.Repeat("a\n", template.MaxTextChars/2-1) + "a"
+	for _, c := range []struct{ name, in, want string }{
+		{"notes.txt", "Meeting notes\nBuy paint\n\nCall back\n", "Meeting notes  \nBuy paint\n\nCall back\n"},
+		{"NOTES.TXT", "one  \r\ntwo\r\n", "one  \ntwo\n"},
+		{"notes.md", "one\ntwo\n", "one\ntwo\n"},
+		{"long.txt", long, long},
+	} {
+		p, err := File(context.Background(), writeFile(t, c.name, []byte(c.in)), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Text != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, p.Text, c.want)
 		}
 	}
 }

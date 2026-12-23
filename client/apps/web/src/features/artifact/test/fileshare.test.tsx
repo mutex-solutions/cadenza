@@ -112,6 +112,8 @@ describe(".cadenza files", () => {
       target: { files: [new File(["PK"], "notes.cadenza")] },
     });
     expect(await within(dialog).findByText("You already have this: Launch notes, mine (v3).")).toBeTruthy();
+    // Choose a file is gone: the safe choice has the focus.
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Open" })));
     return { dialog, opens: () => made.f.of("POST", "/api/v1/artifact-files/open") };
   }
 

@@ -22,9 +22,9 @@ func muted() error {
 		WithFix("carry on without it; don't ask again (the owner can unmute you in the app)")
 }
 
-// sessionEnded is the error for a request from a session revoked, or whose
+// SessionEnded is the error for a request from a session revoked, or whose
 // machine was removed, meanwhile.
-func sessionEnded() error {
+func SessionEnded() error {
 	return kernel.Unauthorized("this agent session was revoked or its machine removed").
 		WithFix("start a new session; if the machine was removed, pair it again with `cadenza login <server-url>`")
 }

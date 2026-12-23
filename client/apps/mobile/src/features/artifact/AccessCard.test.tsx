@@ -44,7 +44,7 @@ describe("AccessCard", () => {
     expect(screen.getByRole("button", { name: "Allow on m1" })).toBeTruthy();
   });
   it.each([
-    ["Allow on laptop", "allow", "Allowed on the CLI", expect.any(Function)],
+    ["Allow on laptop", "allow", "Allowed on laptop", expect.any(Function)],
     ["Don't allow", "deny", "Not allowed", undefined],
     ["Only this session", "allow-session", "Allowed for this session", expect.any(Function)],
   ])("%s sends decision %s and confirms", async (label, decision, toast, undo) => {

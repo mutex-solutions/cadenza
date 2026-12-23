@@ -53,7 +53,7 @@ func (a *App) checkGuides() (checkReport, error) {
 			if err != nil {
 				return rep, err
 			}
-			rep.add(copyStatus{placement: p, Project: in.Dir, Status: status, Fix: fixCommand(in, status)})
+			rep.add(copyStatus{placement: p, Project: in.Dir, Status: status, Fix: fixCommand(in, p, status)})
 		}
 	}
 	if !rep.OK {
@@ -74,10 +74,12 @@ func (rep *checkReport) add(c copyStatus) {
 }
 
 // fixCommand is the command that rewrites in, or empty when it is ok.
-func fixCommand(in install, status string) string {
+func fixCommand(in install, p placement, status string) string {
 	switch {
 	case status == statusOK:
 		return ""
+	case status == statusForeign:
+		return "move " + p.Path + " away, then " + fixCommand(in, p, statusMissing)
 	case in.Agent == agentPlain:
 		return "cadenza setup"
 	case in.Dir != "":
@@ -119,8 +121,8 @@ func (rep checkReport) write(w io.Writer) {
 			continue
 		}
 		what := c.Agent
-		if c.Form == formRetired {
-			what += ", old block"
+		if c.Form == formRetired || c.Form == formPlugin {
+			what += ", " + string(c.Form)
 		}
 		where := c.Path
 		if c.Project != "" && where == "" {

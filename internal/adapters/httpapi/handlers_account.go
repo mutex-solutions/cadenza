@@ -25,6 +25,9 @@ const (
 	importMaxTimeout = time.Duration(maxImport/importMinRate)*time.Second + importGrace
 )
 
+// maxExportID is the longest id of an export's download.
+const maxExportID = 64
+
 func importTimeout(size int64) time.Duration {
 	if size < 0 {
 		size = maxImport
@@ -71,6 +74,9 @@ func (a *API) accountHandlers() map[string]handler {
 			return reply(w, specmap.UsageToSpec(out), err)
 		},
 		"account-export": a.export,
+		"account-export-status": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return ok(w, specmap.ExportStatusToSpec(a.d.Accounts.ExportStatus(p.Owner, r.URL.Query().Get("id"))))
+		},
 		"account-import": a.importAccount,
 		"accounts": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			out, err := a.d.Accounts.Accounts(r.Context())
@@ -188,11 +194,18 @@ func reply(w http.ResponseWriter, out any, err error) error {
 // export streams the caller's account as a ZIP download. An error once
 // bytes are out can only cut the download short; it is logged.
 func (a *API) export(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	id := r.URL.Query().Get("id")
+	if len(id) > maxExportID {
+		return kernel.Invalid("an export's id has at most %d characters", maxExportID)
+	}
 	name := "cadenza-export-" + time.Now().UTC().Format("2006-01-02") + ".zip"
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	if err := a.d.Accounts.Export(r.Context(), p.Owner, w); err != nil {
+	if err := a.d.Accounts.ExportAs(r.Context(), p.Owner, id, w); err != nil {
 		a.d.Log.Error("export failed", "error", err, "request_id", w.Header().Get(spec.HeaderRequestID))
+		// Part of the file may be out already: break the connection, so the
+		// browser doesn't take what it has for the whole export.
+		panic(http.ErrAbortHandler)
 	}
 	return nil
 }

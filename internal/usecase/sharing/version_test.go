@@ -233,7 +233,7 @@ func TestPublishRenamedCanvasUsesCurrentTitle(t *testing.T) {
 	f := setup(t)
 	d, err := f.Library.SaveDraft(ctx, f.ana, library.DraftInput{Title: "Secret codename", Body: "one"})
 	must(t, err)
-	canvas, err := f.Library.PublishDraft(ctx, f.ana, d.ID)
+	canvas, err := f.Library.PublishDraft(ctx, f.ana, library.PublishDraftInput{ID: d.ID})
 	must(t, err)
 	if err := f.Library.Rename(ctx, f.ana, canvas.ArtifactID, "Public name"); err != nil {
 		t.Fatal(err)

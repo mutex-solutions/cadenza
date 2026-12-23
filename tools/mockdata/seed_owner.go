@@ -88,7 +88,7 @@ func (s *seeder) canvas(ctx context.Context, c Canvas) error {
 			return err
 		}
 		var pub spec.PublishOutput
-		if err := s.owner.do(ctx, request{"POST", "/drafts/" + d.ID + "/publish", nil}, &pub); err != nil {
+		if err := owner.do(ctx, request{"POST", "/drafts/" + d.ID + "/publish", nil}, &pub); err != nil {
 			return err
 		}
 		id = pub.ArtifactID

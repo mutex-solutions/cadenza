@@ -1,6 +1,7 @@
 /** The reply form on the selected post: a note, with photos. */
 import { View } from "react-native";
 import { Text, TextInput } from "../../../ui/Text";
+import { answerWords, wordsKey } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
@@ -22,7 +23,7 @@ export interface ReplyFormProps {
 
 export function ReplyForm(props: ReplyFormProps) {
   const { colors } = props;
-  const { text, setText, busy, error, ph, run } = usePhotoReply(props.onSent);
+  const { text, setText, busy, error, ph, run } = usePhotoReply(props.onSent, wordsKey.comment(props.post.id), "text");
 
   const send = () =>
     run(async (client, files, trimmed) => {
@@ -37,7 +38,7 @@ export function ReplyForm(props: ReplyFormProps) {
       <Text style={{ color: colors.text, fontWeight: "600" }}>
         {props.version ? `About version ${props.version}` : "About"}: {props.post.title || "Untitled"}
       </Text>
-      {props.stale ? <Message kind="error">{S.artifact.staleNote}</Message> : null}
+      {props.stale ? <Message kind="error">{answerWords.olderVersion(props.version)}</Message> : null}
       <TextInput
         accessibilityLabel="Your note"
         placeholder={S.artifact.writeNote}

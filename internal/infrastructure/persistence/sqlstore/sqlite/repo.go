@@ -51,9 +51,11 @@ func (s *Store) Ping(ctx context.Context) error { return s.p.Ping(ctx) }
 type repo struct {
 	q  *db.Queries
 	tx *sql.Tx // set inside InTx, so engine-specific locks run in the transaction
+	// read runs the queries sqlc can't write: in the transaction inside InTx.
+	read sqlstore.Querier
 }
 
-func (s *Store) base() *repo { return &repo{q: s.q} }
+func (s *Store) base() *repo { return &repo{q: s.q, read: s.p} }
 
 func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
 	tx, done, err := s.p.Begin(ctx)
@@ -61,7 +63,7 @@ func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
 		return kernel.Internal(err, "begin transaction")
 	}
 	defer done()
-	if err := fn(&repo{q: s.q.WithTx(tx), tx: tx}); err != nil {
+	if err := fn(&repo{q: s.q.WithTx(tx), tx: tx, read: tx}); err != nil {
 		tx.Rollback()
 		return retryable(err)
 	}

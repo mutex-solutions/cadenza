@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, agoText, answerSummary, type AnsweredCard as Answered, answerWords } from "@cadenza/app-state";
+import { agentLabel, agoText, answerSummary, type AnsweredCard as Answered, answerWords, wordsKey } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -10,10 +10,11 @@ import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
 import { AskCard } from "./AskCard";
+import { useWords } from "./useWords";
 
 /**
  * An answer you sent, kept on the version it was given on: what was asked, what you said, when, and whether the agent
- * has it. Once it does, Answer again opens the question below and sends a correction.
+ * has it. Once it does, Answer again opens the question below and sends a correction; one half written is open again.
  */
 export function AnsweredCard(props: { card: Answered; agent: string; posts: PostView[]; onDone: () => void }) {
   const { colors } = useTheme();
@@ -21,8 +22,9 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
   const { toast } = useShell();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [opened, setOpened] = useState(false);
   const { question, reply, canTakeBack, canAnswerAgain } = props.card;
+  const [words] = useWords(wordsKey.again(question.id));
+  const [opened, setOpened] = useState(!words.sending && Object.values(words).some(Boolean));
   const again = opened && canAnswerAgain;
   const agent = agentLabel(props.agent);
   const picked = reply.delivered ? `${agent} has it` : "Not picked up yet";

@@ -104,9 +104,12 @@ describe("your own artifacts", () => {
     expect(item.textContent).toContain("Library ⋯ → Archived finds it");
   });
 
-  it("deletes after asking, then goes to the library", async () => {
+  it("deletes after asking, then goes to the library, with Undo", async () => {
     navigate("/a/t1");
-    const { f } = openArtifact(ownView("upload"), { "DELETE /api/v1/artifacts/t1": ok });
+    const { f } = openArtifact(ownView("upload"), {
+      "DELETE /api/v1/artifacts/t1": () => ({ body: { restore_days: 7 } }),
+      "POST /api/v1/artifacts/t1/restore": ok,
+    });
     await screen.findByRole("heading", { level: 1 });
     key("d");
     const dialog = screen.getByRole("dialog", { name: "Delete “Copy rules”?" });
@@ -114,6 +117,10 @@ describe("your own artifacts", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/artifacts/t1")).toHaveLength(1));
     await waitFor(() => expect(location.pathname).toBe("/"));
+    expect(screen.getByText("Deleted “Copy rules”. Copies elsewhere stay.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("“Copy rules” is back")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/artifacts/t1/restore")).toHaveLength(1);
   });
 });
 

@@ -1,4 +1,5 @@
 import { createClient } from "@cadenza/app-transport";
+import { makeCanvas } from "../src/canvas.ts";
 import { bareTest, expect, guideCase, peopleTest } from "../src/fixtures.ts";
 import { sendCanvas } from "../src/seed-people.ts";
 
@@ -142,20 +143,32 @@ guideCase("v6-mute", "Mute a CLI", ["settings"], async ({ app, page }) => {
 });
 
 guideCase("v6-send", "An agent asks to send yours", ["artifact", "canvas", "people"], async ({ app }) => {
+  await app.asksToShare("u3", "s1", ["--to-person", "mai@acme.dev"], "Mai needs the logo rules for the new page.");
   await app.open("u3");
-  const card = app.card(/wants to send this to/);
-  await expect(card).toContainText(/from Long, sent by Claude Code/);
+  const card = app.card(/Claude Code wants to send it/);
+  await expect(card).toContainText("To mai@acme.dev, as from you. They get a read-only copy.");
+  await expect(card).toContainText("Mai needs the logo rules for the new page.");
   await card.getByRole("button", { name: "Don't allow" }).click();
+  await expect(app.toast("Not sent. Claude Code is told no")).toBeVisible();
+  await expect(card).toBeHidden();
   await app.undo();
+  await expect(card.getByRole("button", { name: "Allow sending" })).toBeVisible();
+  await card.getByRole("button", { name: "Don't allow" }).click();
+  await expect(card).toBeHidden();
 });
 
-guideCase("v6-delete-copies", "Delete with or without copies", ["artifact", "canvas", "sharing"], async ({ app }) => {
-  await app.open("u1");
+guideCase("v6-delete-copies", "Delete with or without copies", ["artifact", "canvas", "sharing"], async ({ app, page, cadenza }) => {
+  // Its own artifact: removing the copy of a seeded one would take it from other cases.
+  const { client } = cadenza.owner;
+  const id = await makeCanvas(client, "Old copy rules", "# Old copy rules");
+  await client.call("copy-publish", { params: { id }, body: { host_id: cadenza.seed.host!.id } });
+  await page.goto(`/a/${id}`);
   await app.moreMenu("Delete");
   await app.dialog().getByRole("button", { name: "Delete" }).click();
   await expect(app.toast(/Copies elsewhere stay/)).toBeVisible();
   await app.undo();
-  await app.open("u1");
+  await expect(app.row(/Old copy rules/)).toBeVisible();
+  await page.goto(`/a/${id}`);
   await app.moreMenu("Delete");
   await app.dialog().getByRole("checkbox", { name: "Also remove the copies" }).check();
   await app.dialog().getByRole("button", { name: "Delete" }).click();

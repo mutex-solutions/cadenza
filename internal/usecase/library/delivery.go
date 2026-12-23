@@ -10,6 +10,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
+// InboxQuestion holds just what the inbox shows or needs to mark a correction.
+type InboxQuestion struct {
+	Text           string
+	FirstAnswerSeq *int64
+}
+
 // Responses lists what the owner sent since the session's last
 // acknowledgement. Nothing is marked delivered until Ack.
 func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, error) {
@@ -25,16 +31,21 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 	if err != nil {
 		return ResponsesOutput{}, err
 	}
-	out := ResponsesOutput{Items: []Response{}, Cursor: cursor}
+	reps, ids := releasedReplies(reps, upTo)
+	out := ResponsesOutput{Items: make([]Response, 0, len(reps)), Cursor: cursor}
+	questions, err := s.store.InboxQuestions(ctx, a.Owner, ids)
+	if err != nil {
+		return out, err
+	}
 	for i := range reps {
-		if reps[i].Seq > upTo {
-			break
-		}
 		var q *Question
-		if reps[i].QuestionID != "" {
-			if q, err = s.store.GetQuestion(ctx, a.Owner, reps[i].QuestionID); err != nil {
-				return out, err
+		if id := reps[i].QuestionID; id != "" {
+			info, ok := questions[id]
+			if !ok {
+				return out, kernel.NotFound("question not found")
 			}
+			reps[i].inbox = &info
+			q = &Question{Text: info.Text}
 		}
 		resp, err := s.toResponse(ctx, a.Owner, &reps[i], q)
 		if err != nil {
@@ -50,6 +61,20 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 	}
 	out.NextStep = withUpdates(withCorrections(NextStep(out.Items), out.Items), out.Updates)
 	return out, nil
+}
+
+func releasedReplies(reps []Reply, upTo int64) ([]Reply, []string) {
+	var ids []string
+	for i := range reps {
+		if reps[i].Seq > upTo {
+			reps = reps[:i]
+			break
+		}
+		if id := reps[i].QuestionID; id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return reps, ids
 }
 
 // Ack marks responses up to cursor delivered. Acknowledging an older cursor
@@ -87,6 +112,10 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 		if cursor <= cur {
 			return nil
 		}
+		unread, err := r.Undelivered(ctx, a.Owner, a.SessionID, 0, 200)
+		if err != nil {
+			return err
+		}
 		n, err := r.MarkDelivered(ctx, a.Owner, a.SessionID, cursor, now)
 		if err != nil {
 			return err
@@ -94,11 +123,28 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 		if err := r.SetCursor(ctx, a.SessionID, cursor); err != nil {
 			return err
 		}
-		if n > 0 {
-			_, err = rec.add(ctx, s.event(a, eventlogdomain.EventReplyDelivered, "", fmt.Sprint(cursor), now))
+		if n == 0 {
+			return nil
 		}
-		return err
+		for _, thread := range threadsUpTo(unread, cursor) {
+			if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventReplyDelivered, thread, fmt.Sprint(cursor), now)); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
+}
+
+// threadsUpTo returns the threads of the replies numbered up to cursor, each
+// once: an app showing one of them follows only events that name it.
+func threadsUpTo(reps []Reply, cursor int64) []string {
+	var threads []string
+	for i := range reps {
+		if reps[i].Seq <= cursor && !slices.Contains(threads, reps[i].ThreadID) {
+			threads = append(threads, reps[i].ThreadID)
+		}
+	}
+	return threads
 }
 
 // markDelivered marks the listed replies delivered and returns the threads of
@@ -108,13 +154,19 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 func markDelivered(ctx context.Context, r Repo, a Actor, replyIDs []string, now time.Time) ([]string, error) {
 	var marked []string
 	for _, id := range replyIDs {
-		// Only replies addressed to this session; any other id, existing or
-		// not, gets the same answer.
+		// Only replies addressed to this session, or that it may read as
+		// history; any other id, existing or not, gets the same answer.
 		rep, err := r.GetReply(ctx, a.Owner, id)
 		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 			return marked, err
 		}
-		if err != nil || rep.SessionID != a.SessionID {
+		mine := err == nil && rep.SessionID == a.SessionID
+		if err == nil && !mine {
+			if mine, err = isHistory(ctx, r, a, rep); err != nil {
+				return marked, err
+			}
+		}
+		if !mine {
 			return marked, kernel.NotFound("reply %s is not for this session", id)
 		}
 		if rep.DeliveredAt != nil {

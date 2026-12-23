@@ -61,28 +61,40 @@ func (s *Service) ownerChange(ctx context.Context, owner kernel.OwnerID, id, kin
 // requests, stars and draft go in the same transaction, so nothing opens it
 // again. Its posts and files stay until the sweep removes them after
 // DeleteGrace, starting from the deleted list RemoveArtifact
-// records.
+// records; until then Restore brings it back.
 func (s *Service) Delete(ctx context.Context, owner kernel.OwnerID, id string) error {
-	return s.remove(ctx, owner, id, func(*Thread) bool { return true })
+	_, err := s.remove(ctx, owner, id, func(Repo, *Thread) (bool, error) { return true, nil })
+	return err
+}
+
+// DeleteUncopied is Delete unless a copy of the artifact is still out there,
+// and reports whether it deleted. A copy is recorded under the lock this
+// holds, and only while its artifact exists, so none can appear afterwards.
+func (s *Service) DeleteUncopied(ctx context.Context, owner kernel.OwnerID, id string) (bool, error) {
+	return s.remove(ctx, owner, id, func(r Repo, _ *Thread) (bool, error) {
+		copied, err := r.HasActiveCopies(ctx, owner, id)
+		return !copied, err
+	})
 }
 
 // deleteIfArchived is Delete for retention: only if the artifact is still
 // archived when the transaction reads it.
 func (s *Service) deleteIfArchived(ctx context.Context, owner kernel.OwnerID, id string) error {
-	return s.remove(ctx, owner, id, (*Thread).Archived)
+	_, err := s.remove(ctx, owner, id, func(_ Repo, t *Thread) (bool, error) { return t.Archived(), nil })
+	return err
 }
 
 // remove deletes the artifact if ok says so of it as read in the
-// transaction; it is left alone, without an error, otherwise.
-func (s *Service) remove(ctx context.Context, owner kernel.OwnerID, id string, ok func(*Thread) bool) error {
+// transaction, and reports whether it did.
+func (s *Service) remove(ctx context.Context, owner kernel.OwnerID, id string, ok func(Repo, *Thread) (bool, error)) (removed bool, err error) {
 	now := s.clock.Now()
-	return s.tx(ctx, func(r Repo, rec *recorder) error {
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		t, err := r.GetThreadForUpdate(ctx, owner, id)
 		if err != nil {
 			return err
 		}
-		if !ok(t) {
-			return nil
+		if removed, err = ok(r, t); err != nil || !removed {
+			return err
 		}
 		if err := r.RemoveArtifact(ctx, t, now); err != nil {
 			return err
@@ -105,6 +117,7 @@ func (s *Service) remove(ctx context.Context, owner kernel.OwnerID, id string, o
 		_, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventArtifactDeleted, t, t.ID, now))
 		return err
 	})
+	return removed && err == nil, err
 }
 
 // removeArtifactDraft removes the draft of a canvas being deleted, if any.

@@ -72,13 +72,18 @@ type Repo interface {
 	// AnswerBefore is the answer rep, itself an answer, corrects: the one
 	// sent before it to the same question.
 	AnswerBefore(ctx context.Context, rep *Reply) (*Reply, error)
+	// StatusChangesBetween counts the thread's status changes between two of
+	// its replies, the later one's own included; 0 when the event log no
+	// longer reaches back to them.
+	StatusChangesBetween(ctx context.Context, earlier, later *Reply) (int, error)
 	// Undelivered lists the session's replies with Seq > after, oldest first.
 	Undelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, after int64, limit int) ([]Reply, error)
 	// MarkDelivered sets DeliveredAt on the session's replies with Seq <= upTo.
 	MarkDelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, upTo int64, at time.Time) (int, error)
 	// MoveUndelivered hands a thread's undelivered replies to another session
 	// with a fresh delivery sequence, so a session already past the old
-	// numbers still receives them.
+	// numbers still receives them. A correction stays with the session that
+	// got the answer it corrects.
 	MoveUndelivered(ctx context.Context, owner kernel.OwnerID, threadID, toSessionID string) error
 	// TakeBackReply deletes a reply the agent has not picked up; false if
 	// it has (or the reply is gone).
@@ -99,6 +104,11 @@ type Repo interface {
 	// ArtifactUpdatesPage is ArtifactUpdates skipping offset rows.
 	ArtifactUpdatesPage(ctx context.Context, owner kernel.OwnerID, sessionID string, offset, limit int) ([]UpdateRow, error)
 
+	// KeepFiles holds the owner's records of the files until the transaction
+	// ends, so no purge forgets them before the use being stored shows, and
+	// returns the files the owner has no record of. Call it right before
+	// storing the use.
+	KeepFiles(ctx context.Context, owner kernel.OwnerID, sha256s []string) (missing []string, err error)
 	// FileThreads lists the threads a stored file belongs to (with what the
 	// permission check needs of each), by id: at most limit of them after the
 	// thread id after ("" for the first page).
@@ -112,6 +122,7 @@ type Repo interface {
 	Stars
 	Drafts
 	Removal
+	Restoring
 	Retention
 	ArtifactSettings
 	ReplyGrants

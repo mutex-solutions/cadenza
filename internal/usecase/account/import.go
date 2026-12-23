@@ -44,7 +44,7 @@ func (s *Service) Import(ctx context.Context, owner, expected kernel.OwnerID, ra
 	if s.d.Archive == nil || s.d.Blobs == nil || s.d.Sweeper == nil {
 		return ImportOutput{}, kernel.Unavailable("import is not available on this server")
 	}
-	tables, blobs, err := s.checkExport(ctx, owner, ra, size)
+	tables, blobs, missing, err := s.checkExport(ctx, owner, ra, size)
 	if err != nil {
 		return ImportOutput{}, err
 	}
@@ -61,41 +61,42 @@ func (s *Service) Import(ctx context.Context, owner, expected kernel.OwnerID, ra
 	if err := errors.Join(putErr, rowsErr); err != nil {
 		return ImportOutput{}, errors.Join(err, s.dropBlobs(ctx, written))
 	}
-	return ImportOutput{Artifacts: len(rowsOf(tables, "threads")), Files: len(rowsOf(tables, "files"))}, nil
+	return ImportOutput{Artifacts: len(rowsOf(tables, "threads")), Files: len(rowsOf(tables, "files")), Missing: missing}, nil
 }
 
 // checkExport reads, checks and renders an export within importCheckTime:
 // its directory and declared sizes first, then the account's storage, and
-// only then its rows.
-func (s *Service) checkExport(ctx context.Context, owner kernel.OwnerID, ra io.ReaderAt, size int64) ([]Table, map[string]*zip.File, error) {
+// only then its rows. missing is how many files the export lacks.
+func (s *Service) checkExport(ctx context.Context, owner kernel.OwnerID, ra io.ReaderAt, size int64) (tables []Table, blobs map[string]*zip.File, missing int, err error) {
 	ctx, cancel := s.checking(ctx)
 	defer cancel()
 	zr, fileBytes, err := openExport(ra, size)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	if err := s.AllowBytes(ctx, owner, fileBytes); err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
-	tables, blobs, err := readExport(ctx, zr)
+	tables, blobs, err = readExport(ctx, zr)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
-	tables = keepFilesWithBytes(tables, blobs)
+	tables, missing = keepFilesWithBytes(tables, blobs)
 	blobs, err = sizeFromBytes(tables, blobs)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	if err := CheckRefs(tables); err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
+	renameDrafts(tables)
 	if err := s.renderImported(ctx, tables); err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	if err := s.checkImportQuota(ctx, owner, tables); err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
-	return tables, blobs, nil
+	return tables, blobs, missing, nil
 }
 
 // readExport reads an export's tables and file entries, refusing one whose
@@ -113,6 +114,9 @@ func readExport(ctx context.Context, zr *zip.Reader) ([]Table, map[string]*zip.F
 	blobs, err := fileEntries(zr)
 	if err != nil {
 		return nil, nil, err
+	}
+	for _, sha := range man.Damaged {
+		delete(blobs, sha)
 	}
 	if err := checkCounts(man, tables, blobs); err != nil {
 		return nil, nil, err
@@ -135,7 +139,7 @@ func readManifest(zr *zip.Reader) (Manifest, error) {
 	}
 	defer f.Close()
 	var m Manifest
-	if err := json.NewDecoder(io.LimitReader(f, 1<<20)).Decode(&m); err != nil || m.Format != FormatName {
+	if err := json.NewDecoder(io.LimitReader(f, maxManifestBytes)).Decode(&m); err != nil || m.Format != FormatName {
 		return Manifest{}, kernel.Invalid("this is not a Cadenza export")
 	}
 	if m.Version > FormatVersion {
@@ -237,11 +241,12 @@ func fileEntries(zr *zip.Reader) (map[string]*zip.File, error) {
 }
 
 // keepFilesWithBytes drops file rows whose bytes the export lacks and every
-// reference to those files, so an export whose storage was missing a file
-// (its manifest lists it) still imports what is left. Owning a file means
-// bringing it, never just naming its hash.
-func keepFilesWithBytes(tables []Table, blobs map[string]*zip.File) []Table {
-	missing := map[string]bool{}
+// reference to a file it doesn't bring, so an export whose storage was missing
+// a file (its manifest lists it) still imports what is left. Owning a file
+// means bringing it, never just naming its hash. It also returns how many files
+// that were.
+func keepFilesWithBytes(tables []Table, blobs map[string]*zip.File) ([]Table, int) {
+	missing, brought := map[string]bool{}, map[string]bool{}
 	for i := range tables {
 		if tables[i].Name != "files" {
 			continue
@@ -250,14 +255,24 @@ func keepFilesWithBytes(tables []Table, blobs map[string]*zip.File) []Table {
 		for _, r := range tables[i].Rows {
 			if sha, _ := r["sha256"].(string); blobs[sha] != nil {
 				kept = append(kept, r)
+				brought[sha] = true
 			} else if sha != "" {
 				missing[sha] = true
 			}
 		}
 		tables[i].Rows = kept
 	}
+	for _, t := range tables {
+		for _, r := range t.Rows {
+			for _, f := range rowFiles(t.Name, r) {
+				if !brought[f.SHA256] {
+					missing[f.SHA256] = true
+				}
+			}
+		}
+	}
 	if len(missing) == 0 {
-		return tables
+		return tables, 0
 	}
 	for i := range tables {
 		switch tables[i].Name {
@@ -272,7 +287,7 @@ func keepFilesWithBytes(tables []Table, blobs map[string]*zip.File) []Table {
 			tables[i].Rows = pruneFileLists(tables[i].Rows, missing)
 		}
 	}
-	return tables
+	return tables, len(missing)
 }
 
 func pruneRows(rows []Row, drop func(Row) bool) []Row {

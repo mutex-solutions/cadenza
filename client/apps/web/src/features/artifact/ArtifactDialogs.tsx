@@ -1,4 +1,4 @@
-import { shareVersions } from "@cadenza/app-state";
+import { answerWords, deleteArtifact, shareVersions, showDeleted, wordsKey, workVersion } from "@cadenza/app-state";
 import type { PostView, ThreadSummary } from "@cadenza/app-transport/api";
 import { navigate } from "../../app/router.tsx";
 import { ShareDialog } from "../sharing/index.ts";
@@ -34,8 +34,9 @@ export function ArtifactDialogs({
   agent: string;
   notify: Notify;
 }) {
-  const { client, source } = useServices();
+  const { client, source, library, toaster } = useServices();
   const id = thread.id;
+  const version = workVersion(posts, post?.id);
   switch (open) {
     case null:
       return null;
@@ -77,7 +78,10 @@ export function ArtifactDialogs({
     case "comment":
       return post ? (
         <WriteDialog
+          keepAs={wordsKey.comment(post.id)}
           title="Comment"
+          about={posts.length > 1 && version ? <p className="cz-hint">About version {version}</p> : undefined}
+          warning={post.id === posts[posts.length - 1]?.id ? undefined : answerWords.olderVersion(version)}
           placeholder="What should change?"
           hint={`${agent} reads it the next time it checks.`}
           action="Add comment"
@@ -107,9 +111,14 @@ export function ArtifactDialogs({
         <DeleteDialog
           title={thread.title}
           onClose={onClose}
-          onDelete={async () => {
-            await client.call("artifact-delete", { params: { id } });
+          onDelete={async (withCopies) => {
+            const deleted = await deleteArtifact(client, id, thread.title, withCopies);
             navigate("/");
+            showDeleted(
+              deleted,
+              (text, undo) => toaster.show(text, undo),
+              () => library.changed(),
+            );
           }}
         />
       );

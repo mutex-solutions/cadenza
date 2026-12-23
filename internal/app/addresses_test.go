@@ -135,3 +135,30 @@ func TestQRForAdvertisedNameOnly(t *testing.T) {
 	}
 	t.Fatal("no mDNS address")
 }
+
+// A server that listens on one address doesn't answer on localhost, so nothing
+// it prints says so.
+func TestBoundToOneAddress(t *testing.T) {
+	for _, tc := range []struct{ addr, want string }{
+		{"100.64.0.7:20123", "http://100.64.0.7:20123"},
+		{"192.168.1.20:20123", "http://192.168.1.20:20123"},
+		{"[fd7a:115c:a1e0::1]:20123", "http://[fd7a:115c:a1e0::1]:20123"},
+		{"0.0.0.0:20123", "http://localhost:20123"},
+		{"127.0.0.1:20123", "http://localhost:20123"},
+	} {
+		c, err := LoadConfig(func(k string) string {
+			return map[string]string{"CADENZA_ADDR": tc.addr, "CADENZA_DATA_DIR": t.TempDir()}[k]
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.PublicURL != tc.want || c.thisComputer("20123") != tc.want {
+			t.Errorf("%s: public URL %s, this computer %s, want %s", tc.addr, c.PublicURL, c.thisComputer("20123"), tc.want)
+		}
+		var b bytes.Buffer
+		PrintAddresses(&b, c, "cz_setup_abc", true)
+		if got := strings.Contains(b.String(), "localhost"); got != strings.Contains(tc.want, "localhost") {
+			t.Errorf("%s: localhost printed: %v\n%s", tc.addr, got, b.String())
+		}
+	}
+}

@@ -49,12 +49,24 @@ func (s *Service) askNew(ctx context.Context, a Actor, in AskInput) (AskOutput, 
 	// A standalone question becomes a version of its own: a decision post
 	// carrying what, why and what happens on each answer. It
 	// goes to the artifact the agent names, else a new one.
+	var decision *postPlan
 	if in.needsDecision() {
-		posted, err := s.postDecision(ctx, a, in)
+		show, err := decisionPost(in)
 		if err != nil {
 			return AskOutput{}, err
 		}
-		in.ThreadID, in.PostID, in.NewThread = posted.ThreadID, posted.PostID, false
+		posted, err := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, show.RetryID)
+		switch {
+		case err == nil:
+			in.ThreadID, in.PostID, in.NewThread = posted.ThreadID, posted.ID, false
+		case !kernel.Is(err, kernel.KindNotFound):
+			return AskOutput{}, err
+		default:
+			if decision, err = s.planPost(ctx, a, show); err != nil {
+				return AskOutput{}, err
+			}
+			in.ThreadID, in.NewThread = show.ThreadID, show.NewThread
+		}
 	}
 	// A question or post the ask names decides the thread, so then the
 	// policy covers every artifact.
@@ -65,8 +77,11 @@ func (s *Service) askNew(ctx context.Context, a Actor, in AskInput) (AskOutput, 
 	var out AskOutput
 	err := s.checked(ctx, a, hint, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
-			var err error
-			out, err = s.askIn(ctx, r, rec, a, g, in)
+			asked, err := s.postDecision(ctx, r, rec, a, g, plannedAsk{in, decision})
+			if err != nil {
+				return err
+			}
+			out, err = s.askIn(ctx, r, rec, a, g, asked)
 			return err
 		})
 	})
@@ -135,7 +150,11 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 	if err != nil {
 		return AskOutput{}, err
 	}
-	t, created, err := s.resolveThread(ctx, r, a, askThread(in, threadID, g))
+	to := askThread(in, threadID, g)
+	if err := holdAsker(ctx, r, a, to.id == ""); err != nil {
+		return AskOutput{}, err
+	}
+	t, created, err := s.resolveThread(ctx, r, a, to)
 	if err != nil {
 		return AskOutput{}, err
 	}
@@ -233,25 +252,6 @@ func (s *Service) askTarget(ctx context.Context, r Repo, a Actor, g *gate, in As
 	return threadID, replaced, nil
 }
 
-// replacedThread is the artifact of the question a decision replaces,
-// checked before the decision is posted there so that a refused ask leaves
-// no version behind.
-func (s *Service) replacedThread(ctx context.Context, a Actor, in AskInput) (string, error) {
-	if in.NewThread {
-		return "", kernel.Invalid("a question that replaces another stays in its artifact").WithFix("leave out --new, or leave out --replaces")
-	}
-	var threadID string
-	err := s.checked(ctx, a, "", func(g *gate) error {
-		id, old, err := s.askTarget(ctx, s.store, a, g, in)
-		if err != nil {
-			return err
-		}
-		threadID = id
-		return old.mustBeOpen()
-	})
-	return threadID, err
-}
-
 // named is a question, reply or post an agent named, as loading it went.
 type named struct {
 	what, id string
@@ -336,41 +336,87 @@ func (s *Service) QuestionState(ctx context.Context, a Actor, questionID string)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return WaitOutput{}, nil, err
 	}
-	n := named{what: "question", id: questionID, threadID: q.threadOf(), loadErr: err, holderOnly: true}
-	if err := s.checked(ctx, a, q.threadOf(), func(g *gate) error {
-		return s.inThread(ctx, s.store, a, g, n)
-	}); err != nil {
-		return WaitOutput{}, nil, err
+	rep, aerr := s.currentAnswer(ctx, q)
+	if aerr != nil {
+		return WaitOutput{}, nil, aerr
+	}
+	// An answer for this session is its own to read, as in its inbox.
+	mine := rep != nil && rep.SessionID == a.SessionID
+	if !mine {
+		n := named{what: "question", id: questionID, threadID: q.threadOf(), loadErr: err, holderOnly: true}
+		if err := s.checked(ctx, a, q.threadOf(), func(g *gate) error {
+			return s.inThread(ctx, s.store, a, g, n)
+		}); err != nil {
+			return WaitOutput{}, nil, s.askedInDeleted(ctx, a, q, err)
+		}
+		if rep, err = s.answerAsHistory(ctx, rep); err != nil {
+			return WaitOutput{}, nil, err
+		}
 	}
 	out := WaitOutput{QuestionID: q.ID, Status: q.Status, ReplacedBy: q.ReplacedBy}
 	if q.Status != librarydomain.QuestionAnswered {
 		return out, q, nil
 	}
-	rep, err := s.store.AnswerFor(ctx, a.Owner, q.ID)
-	if kernel.Is(err, kernel.KindNotFound) {
+	if rep == nil {
 		// Taken back between the two reads: the question is open again.
 		out.Status = librarydomain.QuestionOpen
 		return out, q, nil
-	}
-	if err != nil {
-		return out, q, err
 	}
 	resp, err := s.toResponse(ctx, a.Owner, rep, q)
 	if err != nil {
 		return out, q, err
 	}
+	// Only a session that got the first answer has something to redo.
+	resp.Correction = resp.Correction && mine
 	out.Answer = &resp
 	return out, q, nil
 }
 
-// postDecision posts a standalone question's decision version.
-func (s *Service) postDecision(ctx context.Context, a Actor, in AskInput) (ShowOutput, error) {
+// plannedAsk is a question and the decision version it gets, if any.
+type plannedAsk struct {
+	in       AskInput
+	decision *postPlan
+}
+
+// postDecision posts the decision version planned for the question, if
+// any, in the question's own transaction: an ask that is refused, because the
+// owner answered the question it replaces, leaves no version behind. It
+// returns the question as asked about that version.
+func (s *Service) postDecision(ctx context.Context, r Repo, rec *recorder, a Actor, g *gate, ask plannedAsk) (AskInput, error) {
+	in := ask.in
+	if ask.decision == nil {
+		return in, nil
+	}
+	threadID, _, err := s.askTarget(ctx, r, a, g, in)
+	if err != nil {
+		return in, err
+	}
+	pl := *ask.decision
+	pl.target.id, pl.target.gate = threadID, g
+	// The question comes next in this transaction, and its machine is locked
+	// before the artifact.
+	if err := holdAsker(ctx, r, a, threadID == ""); err != nil {
+		return in, err
+	}
+	posted, err := s.postIn(ctx, r, rec, a, pl)
+	if err != nil {
+		return in, err
+	}
+	in.ThreadID, in.PostID, in.NewThread = posted.ThreadID, posted.PostID, false
+	return in, nil
+}
+
+// decisionPost is a standalone question's decision version.
+func decisionPost(in AskInput) (ShowInput, error) {
+	if in.Replaces != "" && in.NewThread {
+		return ShowInput{}, kernel.Invalid("a question that replaces another stays in its artifact").WithFix("leave out --new, or leave out --replaces")
+	}
 	if strings.TrimSpace(in.Why) == "" {
-		return ShowOutput{}, kernel.Invalid("a question on its own needs its context: why you ask").
+		return ShowInput{}, kernel.Invalid("a question on its own needs its context: why you ask").
 			WithFix(`add --why "<the reason and facts that matter>" (and --if-yes/--if-no: what you do on each answer), or ask --about <post id> for a question about work you posted`)
 	}
 	if (in.Review || len(in.Choices) == 0) && (strings.TrimSpace(in.IfYes) == "" || strings.TrimSpace(in.IfNo) == "") {
-		return ShowOutput{}, kernel.Invalid("a yes/no question needs what happens on each answer").
+		return ShowInput{}, kernel.Invalid("a yes/no question needs what happens on each answer").
 			WithFix(`add --if-yes "<what you do on yes>" and --if-no "<what you do on no>"`)
 	}
 	data := map[string]string{"what": firstLine(in.Text, 500), "why": in.Why}
@@ -382,7 +428,7 @@ func (s *Service) postDecision(ctx context.Context, a Actor, in AskInput) (ShowO
 	}
 	raw, err := json.Marshal(data)
 	if err != nil {
-		return ShowOutput{}, err
+		return ShowInput{}, err
 	}
 	title := in.Title
 	if title == "" {
@@ -392,13 +438,8 @@ func (s *Service) postDecision(ctx context.Context, a Actor, in AskInput) (ShowO
 	if threadID == LatestThread {
 		threadID = ""
 	}
-	if in.Replaces != "" {
-		if threadID, err = s.replacedThread(ctx, a, in); err != nil {
-			return ShowOutput{}, err
-		}
-	}
-	return s.Show(ctx, a, ShowInput{ThreadID: threadID, NewThread: threadID == "", Title: title, Notify: in.Notify, replaces: in.Replaces,
-		RetryID: "decision:" + in.RetryID, Attachments: []AttachmentInput{{Template: DecisionTemplate, Data: raw}}})
+	return ShowInput{ThreadID: threadID, NewThread: threadID == "" && in.Replaces == "", Title: title, Notify: in.Notify, replaces: in.Replaces,
+		RetryID: "decision:" + in.RetryID, Attachments: []AttachmentInput{{Template: DecisionTemplate, Data: raw}}}, nil
 }
 
 // askThread is where a question goes: the artifact it names, else (from
@@ -410,4 +451,19 @@ func askThread(in AskInput, threadID string, g *gate) target {
 		title = firstLine(in.Text, MaxTitle)
 	}
 	return target{id: threadID, forceNew: in.NewThread, title: title, gate: g, anyLatest: !in.RequireContext && in.Why == ""}
+}
+
+// askedInDeleted is err, or for the session's own question in an artifact the
+// owner deleted what happened to it: "not found" alone reads as a wrong id.
+// It doesn't say to ask again: the same words would find the same question.
+func (s *Service) askedInDeleted(ctx context.Context, a Actor, q *Question, err error) error {
+	if q == nil || q.SessionID != a.SessionID || !kernel.Is(err, kernel.KindNotFound) {
+		return err
+	}
+	deleted, derr := s.store.WasDeleted(ctx, a.Owner, q.ThreadID)
+	if derr != nil || !deleted {
+		return err
+	}
+	return kernel.NotFound("the owner deleted the artifact question %s is in, so no answer will come", q.ID).
+		WithFix("go on without the answer; if the owner brings the artifact back within %d days, you can wait for it again", DeleteGraceDays)
 }

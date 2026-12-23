@@ -1,0 +1,8 @@
+{
+  "name": "cadenza-share",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hands what another Android app shares into Cadenza to JavaScript, files as whole copies.",
+  "main": "index.ts",
+  "license": "Apache-2.0"
+}

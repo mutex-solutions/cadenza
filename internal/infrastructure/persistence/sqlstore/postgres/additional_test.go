@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -116,11 +117,16 @@ func TestConcurrentAskAndShowKeepNextSeq(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	t0 := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	must(t, s.Access().CreateMachine(ctx, &accessdomain.Machine{ID: "m_1", Owner: "o_1", Name: "vm", KeyHash: "k_m", CreatedAt: t0, LastSeenAt: t0}))
+	must(t, s.Access().CreateAgentSession(ctx, &accessdomain.AgentSession{ID: "s_1", Owner: "o_1", MachineID: "m_1", Agent: "claude-code",
+		ExternalID: "x_1", KeyHash: "k_s", CreatedAt: t0, LastUsedAt: t0}))
 	store := &syncBarrierStore{Store: s.Library(), both: make(chan struct{}), showDone: make(chan struct{})}
 	lib := library.NewService(library.Deps{Store: store, Files: storedFiles{}, Renderer: plainText{},
-		Clock: kernel.NewFakeClock(time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)), Publisher: eventlog.NewBus(0)})
+		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
 	actor := library.Actor{Owner: "o_1", SessionID: "s_1", MachineID: "m_1", Agent: "claude-code", MachineName: "vm"}
 	ref := media.FileRef{SHA256: strings.Repeat("a", 64), Size: 3, Type: media.TypePDF, Name: "plan.pdf"}
+	must(t, s.Files().SaveFile(ctx, &files.Record{Owner: actor.Owner, SHA256: ref.SHA256, Size: ref.Size, Type: ref.Type, Name: ref.Name, CreatedAt: time.UnixMilli(1)}))
 	att := []library.AttachmentInput{{File: &ref}}
 	first, err := lib.Show(ctx, actor, library.ShowInput{Title: "first", RetryID: "r1", Attachments: att})
 	if err != nil {
@@ -226,10 +232,11 @@ func TestConcurrentSaveAndPublishDraftDoesNotLoseSave(t *testing.T) {
 	saveCtx := context.WithValue(ctx, roleKey{}, "save")
 	var wg sync.WaitGroup
 	var pubErr, saveErr error
+	var saved library.DraftOutput
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		_, pubErr = lib.PublishDraft(pubCtx, "o_1", d.ID)
+		_, pubErr = lib.PublishDraft(pubCtx, "o_1", library.PublishDraftInput{ID: d.ID})
 	}()
 	select {
 	case <-store.publishRead:
@@ -239,11 +246,19 @@ func TestConcurrentSaveAndPublishDraftDoesNotLoseSave(t *testing.T) {
 	clock.Advance(time.Second)
 	go func() {
 		defer wg.Done()
-		_, saveErr = lib.SaveDraft(saveCtx, "o_1", library.DraftInput{ID: d.ID, Title: "v2", Body: "two"})
+		saved, saveErr = lib.SaveDraft(saveCtx, "o_1", library.DraftInput{ID: d.ID, Title: "v2", Body: "two"})
 	}()
 	wg.Wait()
-	if pubErr == nil && saveErr == nil {
-		t.Fatal("a successful save was silently deleted by publication")
+	if pubErr != nil && saveErr != nil {
+		t.Fatalf("neither went through: publish %v, save %v", pubErr, saveErr)
+	}
+	if saveErr != nil {
+		return // the editor still has the text and says it is not saved
+	}
+	// Saved after the publish, the text is in a draft of its own.
+	kept, err := lib.Draft(ctx, "o_1", saved.ID)
+	if err != nil || kept.Body != "two" {
+		t.Fatalf("a successful save was lost to the publication: %+v %v", kept, err)
 	}
 }
 

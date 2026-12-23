@@ -1,6 +1,7 @@
 package sharing_test
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -50,23 +51,54 @@ func TestAgentSendsWaitForTheOwner(t *testing.T) {
 // so it can be tried again instead of being marked allowed for nothing.
 func TestAllowedPublishFailureLeavesTheRequestOpen(t *testing.T) {
 	f := setup(t)
-	out, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
-	must(t, err)
-	if err := f.Library.Delete(ctx, f.ana, f.artifact); err != nil {
-		t.Fatal(err)
+	out := f.ask(t, f.agent, "")
+	failing := sharing.NewService(sharing.Deps{Store: f.Store.Sharing(), Artifacts: noCopies{f.Library}, Accounts: f.Accounts,
+		Clock: f.Clock, Publisher: f.Bus, BaseURL: f.BaseURL})
+	_, err := failing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow)
+	wantKind(t, err, kernel.KindUnavailable, "an allow whose copy fails")
+	if got := f.waiting(t); got.ID != out.RequestID {
+		t.Fatalf("the failed request was marked answered: %+v", got)
 	}
 	_, err = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow)
-	wantKind(t, err, kernel.KindNotFound, "publishing a deleted original")
-	reqs, err := f.Sharing.PublishRequests(ctx, f.ana)
 	must(t, err)
-	found := false
-	for _, req := range reqs.Requests {
-		if req.ID == out.RequestID {
-			found = true
+}
+
+// noCopies can't read an original to copy it.
+type noCopies struct{ sharing.Artifacts }
+
+func (noCopies) Snapshot(context.Context, kernel.OwnerID, string, int) (library.Snapshot, error) {
+	return library.Snapshot{}, kernel.Unavailable("no copy today")
+}
+
+// Deleting an artifact closes the requests to share it, and undoing a no
+// can't bring one back: the owner could neither see nor share what it asks
+// for. The same holds once the deleted artifact is purged.
+func TestDeletedOriginalLeavesNoRequest(t *testing.T) {
+	for _, denied := range []bool{false, true} {
+		for _, purged := range []bool{false, true} {
+			t.Run(fmt.Sprintf("denied %v, purged %v", denied, purged), func(t *testing.T) {
+				f := setup(t)
+				out := f.ask(t, f.agent, "")
+				if denied {
+					_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishDeny)
+					must(t, err)
+				}
+				must(t, f.Library.Delete(ctx, f.ana, f.artifact))
+				if purged {
+					f.Clock.Advance(library.DeleteGrace)
+					_, err := f.Library.Sweep(ctx)
+					must(t, err)
+				}
+				wantKind(t, f.Sharing.UndoPublishDecision(ctx, f.ana, out.RequestID), kernel.KindConflict, "undo without the original")
+				_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow)
+				wantKind(t, err, kernel.KindConflict, "allowing it")
+				reqs, err := f.Sharing.PublishRequests(ctx, f.ana)
+				must(t, err)
+				if len(reqs.Requests) != 0 {
+					t.Fatalf("still waiting: %+v", reqs.Requests)
+				}
+			})
 		}
-	}
-	if !found {
-		t.Fatalf("the failed request was marked answered: %+v", reqs.Requests)
 	}
 }
 

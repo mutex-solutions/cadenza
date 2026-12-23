@@ -1,35 +1,53 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { answerWords, type PostPart } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
+import { keepAnswer, readAnswer } from "./cards/answers.ts";
 import { Dialog } from "./ui/Dialog.tsx";
 
 /**
  * A dialog with one text box and a send button: a comment, or what should change, and on which part when it lists
- * some. Ctrl Enter sends.
+ * some. Ctrl Enter sends. Closed without sending, it still has the text when it opens again.
  */
 export function WriteDialog({
+  keepAs,
   title,
   placeholder,
   hint,
   action,
+  about,
+  warning,
   disabled = false,
   parts = [],
   onClose,
   onSend,
 }: {
+  /** What the unsent text belongs to: a question or a version. */
+  keepAs: string;
   title: string;
   placeholder: string;
   hint: string;
   action: string;
+  /** What the words are about: the question, or the version. */
+  about?: ReactNode;
+  /** What changed since it opened. */
+  warning?: string;
   disabled?: boolean;
   /** The parts of the version the text can point at; a second press on the picked one lets go of it. */
   parts?: PostPart[];
   onClose: () => void;
-  onSend: (text: string, spot?: PostPart["spot"]) => Promise<void>;
+  onSend: (text: string, part?: PostPart) => Promise<void>;
 }) {
-  const [text, setText] = useState("");
-  const [part, setPart] = useState<PostPart>();
-  const send = useAction(() => onSend(text.trim(), part?.spot));
+  const [text, setText] = useState(() => readAnswer(keepAs).text ?? "");
+  const [part, setPart] = useState(() => parts.find((p) => p.key === readAnswer(keepAs).part));
+  const change = (t: string, p: PostPart | undefined) => {
+    setText(t);
+    setPart(p);
+    keepAnswer(keepAs, { text: t, part: p?.key });
+  };
+  const send = useAction(async () => {
+    await onSend(text.trim(), part);
+    keepAnswer(keepAs, {});
+  });
   const ok = !!text.trim() && !send.busy && !disabled;
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -38,6 +56,7 @@ export function WriteDialog({
   return (
     <Dialog title={title} onClose={onClose}>
       <form onSubmit={submit}>
+        {about}
         {parts.length > 0 && (
           <div className="cz-parts" role="group" aria-label={answerWords.whichPart}>
             <span className="cz-hint">{answerWords.whichPart}</span>
@@ -47,7 +66,7 @@ export function WriteDialog({
                 type="button"
                 className="cz-part"
                 aria-pressed={part?.key === p.key}
-                onClick={() => setPart(part?.key === p.key ? undefined : p)}
+                onClick={() => change(text, part?.key === p.key ? undefined : p)}
               >
                 {p.label}
               </button>
@@ -61,12 +80,17 @@ export function WriteDialog({
           placeholder={placeholder}
           value={text}
           data-autofocus
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => change(e.target.value, part)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && ok) void send.run();
           }}
         />
         <p className="cz-hint">{hint}</p>
+        {warning && (
+          <p className="cz-hint" role="status">
+            {warning}
+          </p>
+        )}
         <ErrorText error={send.error} />
         <button type="submit" className="cz-btn primary wide" disabled={!ok}>
           {action}

@@ -1,0 +1,79 @@
+// Errors as an MCP agent reads them: the server and the CLI word a fix for the
+// command line, so the commands and flags in it become tools and arguments.
+
+package mcptools
+
+import (
+	"errors"
+	"regexp"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// toolPhrases are fixes that read differently with tools, longest first.
+var toolPhrases = strings.NewReplacer(
+	"post without --artifact, which starts a new artifact", `call post with "new_thread": true to start a new artifact`,
+	"post without --artifact to start a new one", `call post with "new_thread": true to start a new one`,
+	"ask --about <post id>", `pass "post_id": the post's id,`,
+	"--to <host>", `"to": a name from hosts`,
+	"--to-person <email|@handle>", `"to_person": an email or @handle`,
+	"add --", "pass --",
+)
+
+var (
+	// openCommand is `cadenza open <id>`, with a reason or without.
+	openCommand = regexp.MustCompile("run `cadenza open ([^` ]+)( --reason \"…\")?`")
+	// toolCommand is a command that is a tool of the same name.
+	toolCommand = regexp.MustCompile("(run )?`cadenza (" + strings.Join(localTools, "|") + ")`")
+	flagName    = regexp.MustCompile(`--[a-z][a-z-]*`)
+)
+
+// flagArguments are the arguments that go by another name than their flag.
+var flagArguments = map[string]string{"--artifact": "thread_id", "--about": "post_id", "--choice": "choices", "--new": "new_thread"}
+
+// argumentFlags are the flags whose argument has the same name, with
+// underscores.
+var argumentFlags = map[string]bool{"--title": true, "--summary": true, "--template": true, "--data": true, "--review": true,
+	"--notify-title": true, "--replaces": true, "--waiting": true, "--why": true, "--if-yes": true, "--if-no": true,
+	"--to": true, "--to-person": true, "--host": true, "--sync": true, "--reason": true}
+
+// toolFix is a fix with its commands and flags named as tools and arguments.
+// `cadenza login`, setup and mcp stay: a person runs those.
+func toolFix(fix string) string {
+	fix = toolPhrases.Replace(fix)
+	fix = openCommand.ReplaceAllStringFunc(fix, func(s string) string {
+		m := openCommand.FindStringSubmatch(s)
+		out := `call open with "artifact": "` + m[1] + `"`
+		if m[2] != "" {
+			out += ` and "reason": "…"`
+		}
+		return out
+	})
+	fix = toolCommand.ReplaceAllStringFunc(fix, func(s string) string {
+		m := toolCommand.FindStringSubmatch(s)
+		if m[1] != "" {
+			return "call " + m[2]
+		}
+		return m[2]
+	})
+	return flagName.ReplaceAllStringFunc(fix, func(flag string) string {
+		if arg, ok := flagArguments[flag]; ok {
+			return `"` + arg + `"`
+		}
+		if argumentFlags[flag] {
+			return `"` + strings.ReplaceAll(flag[2:], "-", "_") + `"`
+		}
+		return flag
+	})
+}
+
+// errorText is err as a tool answers it.
+func errorText(err error) string {
+	text := err.Error()
+	var e *kernel.Error
+	if errors.As(err, &e) && e.Fix != "" {
+		text = strings.Replace(text, e.Fix, toolFix(e.Fix), 1)
+	}
+	return text
+}

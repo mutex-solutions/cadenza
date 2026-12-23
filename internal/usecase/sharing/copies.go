@@ -41,7 +41,7 @@ func (s *Service) UpdateCopy(ctx context.Context, owner kernel.OwnerID, id strin
 
 func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent) error {
 	if sent.Removed() {
-		return kernel.Conflict("this copy was removed").WithFix("publish or send a new copy")
+		return errCopyRemoved()
 	}
 	snap, err := s.d.Artifacts.Snapshot(ctx, sent.Owner, sent.ArtifactID, 0)
 	if err != nil {
@@ -54,7 +54,7 @@ func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent) error {
 	}
 	now := s.d.Clock.Now()
 	sent.Updated(snap.Version, snap.Title, now)
-	return s.tx(ctx, func(r Repo, rec *recorder) error {
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if sent.CopyID != "" {
 			if err := s.replaceHeld(ctx, r, sent, snap, now); err != nil {
 				return err
@@ -65,6 +65,14 @@ func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent) error {
 		}
 		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, now)
 	})
+	if kernel.Is(err, kernel.KindNotFound) {
+		return errCopyRemoved() // while its files were checked
+	}
+	return err
+}
+
+func errCopyRemoved() error {
+	return kernel.Conflict("this copy was removed").WithFix("publish or send a new copy")
 }
 
 func (s *Service) updateRemote(ctx context.Context, sent *sharingdomain.Sent, snap library.Snapshot) error {
@@ -89,6 +97,9 @@ func (s *Service) replaceHeld(ctx context.Context, r Repo, sent *sharingdomain.S
 		return err
 	}
 	if err := c.Replace(s.safe(contentOf(snap)), s.incoming("", "", "", sent.ArtifactID, snap).Origin, now); err != nil {
+		return err
+	}
+	if err := keepFiles(ctx, r, c); err != nil {
 		return err
 	}
 	return r.UpdateCopy(ctx, c)
@@ -152,7 +163,7 @@ func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent) error {
 				return err
 			}
 		}
-		if err := r.UpdateSent(ctx, sent); err != nil {
+		if err := r.RemoveSent(ctx, sent.Owner, sent.ID, now); err != nil {
 			return err
 		}
 		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, now)

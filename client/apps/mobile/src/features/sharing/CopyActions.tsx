@@ -29,18 +29,20 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
   };
   return (
     <>
-      <View style={styles.row}>
-        <View style={styles.tx}>
-          <Text style={[styles.name, { color: colors.text }]}>Keep up to date</Text>
-          <Text style={[styles.small, { color: colors.muted }]}>New versions go to the copy on their own.</Text>
+      {words.disconnected ? null : (
+        <View style={styles.row}>
+          <View style={styles.tx}>
+            <Text style={[styles.name, { color: colors.text }]}>Keep up to date</Text>
+            <Text style={[styles.small, { color: colors.muted }]}>New versions go to the copy on their own.</Text>
+          </View>
+          <Switch
+            value={copy.sync === "auto"}
+            disabled={act.busy}
+            label={`Keep the copy ${words.where} up to date`}
+            onChange={(on) => (on && copy.behind > 0 ? setAsking("sync") : sync(on))}
+          />
         </View>
-        <Switch
-          value={copy.sync === "auto"}
-          disabled={act.busy}
-          label={`Keep the copy ${words.where} up to date`}
-          onChange={(on) => (on && copy.behind > 0 ? setAsking("sync") : sync(on))}
-        />
-      </View>
+      )}
       {asking ? (
         <View>
           <Text style={[styles.small, { color: colors.text2 }]}>
@@ -57,7 +59,7 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
         </View>
       ) : (
         <View style={styles.acts}>
-          {copy.behind > 0 ? (
+          {copy.behind > 0 && !words.disconnected ? (
             <LinkButton
               label={`Update to version ${newest}`}
               disabled={act.busy}
