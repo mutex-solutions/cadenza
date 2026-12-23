@@ -50,13 +50,13 @@ export const knownGaps: Record<string, string> = {
   "own-manage": "Delete is immediate on the server, so its message has no Undo yet (#92)",
   "sh-copy": "Remove link is immediate on the host, so it has no Undo yet (#92)",
   "v6-delete-copies": "Delete is immediate on the server, so its message has no Undo yet (#92)",
-  "ask-pub": "An agent's publish request shows only on the Shared page: no card on the artifact, and no reason from the agent (#93)",
+  "ask-pub": "Needs an agent's publish request with its reason for u2 in the seed (#93)",
   "pl-shared": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
   "pl-notify": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
   "pl-people": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
   "perm-person": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
   "pl-send": "Needs a Public-mode source in the seed where Alex Le has an account to send to (#94)",
-  "v6-send": "An agent's send request shows only on the Shared page: no card on the artifact (#93)",
+  "v6-send": "Needs an agent's send request for u3 in the seed (#93)",
   ...Object.fromEntries(
     [
       "acct",
