@@ -244,7 +244,7 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 func TestWebAppCodeWorksOnlyFromItsOrigin(t *testing.T) {
 	e := newSigninEnv(t)
 	out, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"),
-		Redirect: "https://app.example.com/sources/callback"})
+		Redirect: "https://APP.example.com/sources/callback"})
 	must(t, err)
 	u, _ := url.Parse(out.URL)
 	code := u.Query().Get("code")
@@ -253,22 +253,11 @@ func TestWebAppCodeWorksOnlyFromItsOrigin(t *testing.T) {
 	for _, origin := range []string{"", "https://evil.example.com", "https://app.example.com.evil.test", "http://app.example.com"} {
 		_, err := e.sg.AppToken(ctx, from(origin), in)
 		wantKind(t, err, kernel.KindUnauthorized)
-		// A refused try uses the code up, like any other.
-		out, err = e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"),
-			Redirect: "https://app.example.com/sources/callback"})
-		must(t, err)
-		u, _ = url.Parse(out.URL)
-		in.Code = u.Query().Get("code")
 	}
 	bad := in
 	bad.Verifier = "w"
 	_, err = e.sg.AppToken(ctx, from("https://app.example.com"), bad)
 	wantKind(t, err, kernel.KindUnauthorized)
-	out, err = e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"),
-		Redirect: "https://APP.example.com/sources/callback"})
-	must(t, err)
-	u, _ = url.Parse(out.URL)
-	in.Code = u.Query().Get("code")
 	tok, err := e.sg.AppToken(ctx, from("https://app.example.com"), in)
 	if err != nil || tok.AccessToken == "" {
 		t.Fatalf("from its origin: %v", err)

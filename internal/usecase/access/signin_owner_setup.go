@@ -138,13 +138,9 @@ func (s *Signin) TakeSetupEmail(ctx context.Context, c Client, token string) (st
 	if err := s.setupEmailNeeded(token); err != nil {
 		return "", err
 	}
-	row, err := s.takeEmailLink(ctx, c, CodeOwnerSetup, token)
+	row, err := s.takeEmailLink(ctx, c, CodeOwnerSetup, token, nil)
 	if err != nil {
 		return "", err
-	}
-	// The configured address may have changed since the link was sent.
-	if row.Email != s.d.OwnerEmail {
-		return "", errNotOwnerEmail()
 	}
 	return row.Email, nil
 }
@@ -157,12 +153,9 @@ func (s *Signin) TakeSetupCode(ctx context.Context, c Client, attempt, code stri
 	if err := s.setupEmailNeeded(attempt); err != nil {
 		return "", err
 	}
-	row, err := s.checkEmailCode(ctx, c, CodeOwnerSetup, attempt, code, "")
+	row, err := s.checkEmailCode(ctx, c, codeTry{purpose: CodeOwnerSetup, attempt: attempt, code: code}, nil)
 	if err != nil {
 		return "", err
-	}
-	if row.Email != s.d.OwnerEmail {
-		return "", errWrongEmailCode(EmailCodeTries - row.Tries)
 	}
 	return row.Email, nil
 }

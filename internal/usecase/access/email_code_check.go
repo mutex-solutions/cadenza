@@ -32,11 +32,9 @@ func emailLockFor(lockouts int) time.Duration {
 
 // codeCheck is what one checked code came to.
 type codeCheck struct {
-	row      *EmailCode
-	right    bool
-	lost     bool      // the right code, but another request used the attempt first
-	locked   time.Time // the address's codes are locked until then
-	mismatch bool      // finished from another client than the one that asked
+	row    *EmailCode
+	right  bool
+	locked time.Time
 }
 
 // checkEmailCode uses up an attempt with its code. The attempt must be live,
@@ -47,29 +45,25 @@ type codeCheck struct {
 // arrive at once; a wrong code also counts against the address, whose codes
 // lock after emailFailuresBeforeLock. The work is the same whether or not
 // the address has an account.
-func (s *Signin) checkEmailCode(ctx context.Context, c Client, purpose, attempt, code, appKey string) (*EmailCode, error) {
-	n := normalizeEmailCode(code)
-	if n == "" || attempt == "" {
+func (s *Signin) checkEmailCode(ctx context.Context, c Client, t codeTry, finish emailFinish) (*EmailCode, error) {
+	t.code = normalizeEmailCode(t.code)
+	if t.code == "" || t.attempt == "" {
 		return nil, kernel.Invalid("enter the 6-digit code from the email").WithFix("type or paste the code exactly as the email shows it")
 	}
-	var res codeCheck
-	err := s.retryBusy(ctx, func(r Repo) error {
-		var err error
-		res, err = s.tryEmailCode(ctx, r, c, codeTry{purpose: purpose, attempt: attempt, code: n, appKey: appKey})
-		return err
+	res, err := s.redeemEmail(ctx, finish, func(r Repo) (codeCheck, error) {
+		return s.tryEmailCode(ctx, r, c, t)
 	})
 	switch {
-	case kernel.Is(err, kernel.KindNotFound) || res.lost:
+	case res.right && (kernel.Is(err, kernel.KindForbidden) || kernel.Is(err, kernel.KindNotFound)):
+		return nil, errWrongEmailCode(EmailCodeTries - res.row.Tries)
+	case kernel.Is(err, kernel.KindNotFound):
 		return nil, errEmailCodeEnded()
 	case err != nil:
 		return nil, err
 	case res.right:
 		return res.row, nil
 	case !res.locked.IsZero():
-		return nil, errEmailCodesLocked(res.locked.Sub(s.d.Clock.Now()), appKey != "")
-	case res.mismatch:
-		return nil, kernel.Unauthorized("this code was asked for somewhere else").
-			WithFix("enter it where you asked for it, or ask for a new code")
+		return nil, errEmailCodesLocked(res.locked.Sub(s.d.Clock.Now()), t.appKey != "")
 	}
 	return nil, errWrongEmailCode(EmailCodeTries - res.row.Tries)
 }
@@ -90,22 +84,26 @@ func (s *Signin) tryEmailCode(ctx context.Context, r Repo, c Client, t codeTry) 
 	}
 	res := codeCheck{row: row}
 	until, err := r.EmailCodeLockedUntil(ctx, row.Email, purpose)
-	if err != nil || now.Before(until) {
-		res.locked = until
+	if err != nil {
 		return res, err
+	}
+	if now.Before(until) {
+		return res, errEmailCodesLocked(until.Sub(now), t.appKey != "")
 	}
 	want := bindingHash(c.Binding)
 	if t.appKey != "" {
 		want = appBindingHash(t.appKey)
 	}
-	if res.mismatch = !kernel.SecretEqual(row.BindingHash, want); res.mismatch {
-		return res, nil
+	if !kernel.SecretEqual(row.BindingHash, want) {
+		return res, errEmailCodeEnded()
 	}
 	if kernel.SecretEqual(row.CodeHash, emailCodeHash(t.attempt, purpose, t.code)) {
 		used, err := r.UseEmailCode(ctx, h, now)
-		if err != nil || !used {
-			res.lost = !used
+		if err != nil {
 			return res, err
+		}
+		if !used {
+			return res, errEmailCodeEnded()
 		}
 		res.right = true
 		return res, r.ClearEmailCodeFailures(ctx, row.Email, purpose)
@@ -141,34 +139,19 @@ func (s *Signin) wrongEmailCode(ctx context.Context, r Repo, c Client, row *Emai
 // opened anywhere else, the attempt and its code are left alone. Like the
 // code, it works once and not after the attempt was tried too often; unlike
 // the code, it works while the address's codes are locked.
-func (s *Signin) takeEmailLink(ctx context.Context, c Client, purpose, token string) (*EmailCode, error) {
-	var row *EmailCode
-	err := s.retryBusy(ctx, func(r Repo) error {
-		var err error
-		row, err = r.TakeEmailLink(ctx, kernel.HashSecret(token), purpose, bindingHash(c.Binding), s.d.Clock.Now(), EmailCodeTries)
+func (s *Signin) takeEmailLink(ctx context.Context, c Client, purpose, token string, finish emailFinish) (*EmailCode, error) {
+	res, err := s.redeemEmail(ctx, finish, func(r Repo) (codeCheck, error) {
+		row, err := r.TakeEmailLink(ctx, kernel.HashSecret(token), purpose, bindingHash(c.Binding), s.d.Clock.Now(), EmailCodeTries)
 		if err != nil {
-			return err
+			return codeCheck{}, err
 		}
-		return r.ClearEmailCodeFailures(ctx, row.Email, purpose)
+		return codeCheck{row: row, right: true}, r.ClearEmailCodeFailures(ctx, row.Email, purpose)
 	})
-	if kernel.Is(err, kernel.KindNotFound) {
+	if kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindForbidden) {
 		return nil, kernel.Unauthorized("this link doesn't work here: it was already used, replaced by a newer email, expired, or asked for in another browser").
 			WithFix("open it in the browser where you asked, or type the code there")
 	}
-	return row, err
-}
-
-// retryBusy runs an email-code transaction, again up to twice when the
-// store reports a conflict: a deadlock or serialization failure the store
-// rolled back (nothing in fn has side effects outside the transaction).
-func (s *Signin) retryBusy(ctx context.Context, fn func(Repo) error) error {
-	var err error
-	for range 3 {
-		if err = s.d.Store.InTx(ctx, fn); !kernel.Is(err, kernel.KindConflict) {
-			return err
-		}
-	}
-	return err
+	return res.row, err
 }
 
 func errEmailCodeEnded() error {

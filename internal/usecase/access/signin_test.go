@@ -303,7 +303,7 @@ func TestInviteSignUpRechecksSettingsBeforeAccepting(t *testing.T) {
 	if _, err := e.Signin.SetSettings(ctx, owner, access.SigninSettings{Passkey: true, EmailLink: false}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.Signin.EmailLinkFinish(ctx, c, stepToken); !kernel.Is(err, kernel.KindForbidden) {
+	if _, err := e.Signin.EmailLinkFinish(ctx, c, stepToken); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatalf("email link finish after email sign-in turned off: %v", err)
 	}
 	if _, err := e.Accounts.ByEmail(ctx, "mai@acme.dev"); !kernel.Is(err, kernel.KindNotFound) {
@@ -312,6 +312,10 @@ func TestInviteSignUpRechecksSettingsBeforeAccepting(t *testing.T) {
 	if _, err := e.Accounts.CheckInvite(ctx, inviteToken); err != nil {
 		t.Fatalf("the invite must stay open: %v", err)
 	}
+	_, err = e.Signin.SetSettings(ctx, owner, access.SigninSettings{Passkey: true, EmailLink: true})
+	must(t, err)
+	_, err = e.Signin.EmailLinkFinish(ctx, c, stepToken)
+	must(t, err)
 }
 
 func TestSettingsChecks(t *testing.T) {
