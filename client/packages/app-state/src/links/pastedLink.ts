@@ -42,6 +42,8 @@ export type LinkOutcome =
   | { open: string }
   | { visit: string }
   | { message: string; signIn?: boolean }
+  /** The link is on a server that isn't this one: the app may know it as another source, or offer to add it. */
+  | { message: string; otherHost: string }
   /** A /s link sent to you that you haven't accepted: answer the share request (shared-decide) with this id. */
   | { pending: string; title?: string };
 
@@ -57,7 +59,7 @@ export function linkOutcome(r: LinkResolution): LinkOutcome {
     case "sign_in":
       return { message: `Sign in to ${r.host} to open this`, signIn: true };
     case "other_host":
-      return { message: `${r.host} isn't one of your sources. Add it in Settings → Sources` };
+      return { message: `${r.host} isn't one of your sources. Add it in Settings → Sources`, otherHost: r.host };
     default:
       return { message: "Not found, or not on this server" };
   }

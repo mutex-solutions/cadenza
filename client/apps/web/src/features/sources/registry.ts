@@ -66,6 +66,7 @@ export class SourceRegistry {
   private groupBy: GroupBy = "client";
   private readonly tab: TokenShelf;
   private adding = false;
+  private addingUrl = "";
   private state: SourcesState;
 
   constructor(d: RegistryDeps) {
@@ -243,8 +244,10 @@ export class SourceRegistry {
     }
   }
 
-  setAdding(on: boolean): void {
+  /** setAdding opens or closes Add a source, with its address filled in when one is given. */
+  setAdding(on: boolean, url = ""): void {
     this.adding = on && this.enabled;
+    this.addingUrl = url;
     this.publish();
   }
 
@@ -494,6 +497,7 @@ export class SourceRegistry {
       session: this.session,
       only: this.enabled ? this.only : null,
       adding: this.adding,
+      addingUrl: this.addingUrl,
     };
     for (const f of this.listeners) f();
   }

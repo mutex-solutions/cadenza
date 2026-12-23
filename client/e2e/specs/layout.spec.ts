@@ -83,3 +83,12 @@ test("an access request from a project with a long address fits at 390", async (
   await expect(page.getByText(/averylongteamname/).first()).toBeVisible();
   expect(await sideways(page)).toBeLessThanOrEqual(0);
 });
+
+test("a pasted link in the search wraps wherever the library repeats it", async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await app.gotoLibrary();
+  await app.search.fill(`https://cadenza.example.com/a/${"t".repeat(60)}`);
+  await expect(app.button("Open this link")).toBeVisible();
+  await expect(page.getByText(/^Nothing matches/)).toBeVisible();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+});

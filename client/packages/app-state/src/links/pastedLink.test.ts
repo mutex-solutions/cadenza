@@ -51,7 +51,10 @@ describe("linkOutcome", () => {
   });
   it("explains the rest in plain words", () => {
     expect(linkOutcome(r("sign_in"))).toEqual({ message: "Sign in to h.io to open this", signIn: true });
-    expect(linkOutcome(r("other_host"))).toEqual({ message: "h.io isn't one of your sources. Add it in Settings → Sources" });
+    expect(linkOutcome(r("other_host"))).toEqual({
+      message: "h.io isn't one of your sources. Add it in Settings → Sources",
+      otherHost: "h.io",
+    });
     expect(linkOutcome(r("not_found"))).toEqual({ message: "Not found, or not on this server" });
   });
 
