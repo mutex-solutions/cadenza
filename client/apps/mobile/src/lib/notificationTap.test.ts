@@ -28,6 +28,16 @@ describe("notification tap config plugin", () => {
     expect(out.indexOf("package dev.cadenza.app")).toBe(0);
   });
 
+  it("drops the tap a restored activity was first started with, before Expo reads the intent", () => {
+    const out = setNotificationTap(ACTIVITY);
+    const guard = out.indexOf(
+      "if (savedInstanceState != null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {\n" +
+        '      intent.removeExtra("google.message_id")\n    }',
+    );
+    expect(guard).toBeGreaterThan(out.indexOf("override fun onCreate("));
+    expect(guard).toBeLessThan(out.indexOf("super.onCreate(null)"));
+  });
+
   it("changes the file once", () => {
     const once = setNotificationTap(ACTIVITY);
     expect(setNotificationTap(once)).toBe(once);
@@ -36,5 +46,6 @@ describe("notification tap config plugin", () => {
   it("fails loudly on an activity it can't change", () => {
     expect(() => setNotificationTap("class MainActivity")).toThrow(/not a Kotlin class file/);
     expect(() => setNotificationTap(ACTIVITY.replace("onCreate(saved", "onNewIntent(saved"))).toThrow(/already has onNewIntent/);
+    expect(() => setNotificationTap(ACTIVITY.replace("super.onCreate(null)", ""))).toThrow(/no onCreate/);
   });
 });
