@@ -6,11 +6,13 @@ import type { FileRef } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
+import { useSources } from "../../sources/useSources.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 
 export function SaveCopyDialog({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
   const services = useServices();
   const home = services.home ?? services;
+  const { homeName } = useSources();
   const save = useAction(async () => {
     const out = await services.client.call("artifact-export", { params: { id }, body: {} });
     const res = await fetch(out.url);
@@ -20,7 +22,7 @@ export function SaveCopyDialog({ id, title, onClose }: { id: string; title: stri
     if (!ref) throw new Error("Couldn't save the copy here. Try again.");
     const opened = await home.client.call("artifact-file-open", { body: { file: ref, accept: true } });
     onClose();
-    home.toaster.show(`Saved a copy of “${title}”`);
+    home.toaster.show(`Saved a copy to ${homeName}`);
     if (opened.artifact_id) navigate(`/a/${encodeURIComponent(opened.artifact_id)}`);
   });
   return (
@@ -28,7 +30,7 @@ export function SaveCopyDialog({ id, title, onClose }: { id: string; title: stri
       <p className="cz-hint">
         <b>{title}</b>
       </p>
-      <p className="cz-hint">A frozen copy you own. It won't follow changes to the original.</p>
+      <p className="cz-hint">A frozen copy you own, saved to {homeName}. It won't follow changes to the original.</p>
       <div className="cz-send two">
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="pri" busy={save.busy} onClick={() => void save.run()} data-autofocus>

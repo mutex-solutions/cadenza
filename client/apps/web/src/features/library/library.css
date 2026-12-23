@@ -55,6 +55,10 @@
   text-align: center;
   color: var(--muted);
 }
+.lib-empty,
+.lt-sub {
+  overflow-wrap: anywhere; /* they repeat the search, which can be a pasted link */
+}
 .lib-empty {
   display: flex;
   flex-direction: column;

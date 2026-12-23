@@ -2,6 +2,7 @@ import { LEVEL_NAMES, type Names, type Rule } from "@cadenza/app-state";
 import type { ArtifactAccess } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { useSourceHere } from "../sources/useSources.ts";
 import { GrantList } from "./GrantList.tsx";
 import { Dialog } from "./ui/Dialog.tsx";
 import { Radio } from "./ui/Radio.tsx";
@@ -32,6 +33,7 @@ export function WhoCanReadDialog({
   onChanged: () => void;
 }) {
   const { client } = useServices();
+  const source = useSourceHere();
   const set = useAction(async (next: Partial<Pick<ArtifactAccess, "rule" | "machine_id" | "hidden">>) => {
     const merged = { rule: access.rule, machine_id: access.machine_id, hidden: access.hidden, ...next };
     if (merged.rule !== "machine") merged.machine_id = undefined;
@@ -42,6 +44,11 @@ export function WhoCanReadDialog({
 
   return (
     <Dialog title="Who can read this" onClose={onClose}>
+      {source && (
+        <p className="cz-hint">
+          <b>Agents on {source.name}</b>
+        </p>
+      )}
       <p className="cz-hint">
         Agents see what exists. Without asking they read: <b>{LEVEL_NAMES[level] ?? "Same computer"}</b> (Settings → Access). Anything else
         needs your OK.

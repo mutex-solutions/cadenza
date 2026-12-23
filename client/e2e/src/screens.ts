@@ -59,7 +59,6 @@ export const knownGaps: Record<string, string> = {
   "pl-people": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
   "perm-person": "Needs a Public-mode source in the seed where Mai Tran and Alex Le share with you (#94)",
   "pl-send": "Needs a Public-mode source in the seed where Alex Le has an account to send to (#94)",
-  "pl-link": "Open a link is a page, not a dialog, and a public link has no Save to library (#95)",
   "v6-send": "An agent's send request shows only on the Shared page: no card on the artifact (#93)",
   ...Object.fromEntries(
     [

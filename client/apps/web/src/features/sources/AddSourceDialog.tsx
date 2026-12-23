@@ -12,8 +12,8 @@ import { modeName } from "./wording.ts";
  */
 export function AddSourceDialog() {
   const { sources, toaster } = useServices();
-  const { adding, homeName, homeMode } = useSources();
-  const [url, setUrl] = useState("");
+  const { adding, addingUrl, homeName, homeMode } = useSources();
+  const [url, setUrl] = useState(addingUrl);
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
   const [found, setFound] = useState<{ host: string; mode: string }>();

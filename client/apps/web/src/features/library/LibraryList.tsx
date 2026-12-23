@@ -3,13 +3,13 @@ import { emptyText, isFiltered, type GroupBy, type LibraryState } from "@cadenza
 import type { DraftSummary } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon } from "@cadenza/ui-web";
-import { foldedPref } from "../../app/prefs.ts";
 import { Link } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { DraftRow } from "./DraftRow.tsx";
 import { LibraryRow } from "./LibraryRow.tsx";
 import { SessionHead } from "./SessionHead.tsx";
 import { useDrafts } from "./useDrafts.ts";
+import { useFolded } from "./useFolded.ts";
 import { useListKeys } from "./useListKeys.ts";
 import { useMachineName, useSections } from "./useLibrary.ts";
 import { machineState, useMachineStates } from "./useMachineStates.ts";
@@ -37,18 +37,6 @@ function useLoadMore(more: boolean) {
     return () => io.disconnect();
   }, [more, library]);
   return end;
-}
-
-/** The groups you folded by clicking their heading, kept on this device. */
-function useFolded(): [Set<string>, (key: string) => void] {
-  const raw = foldedPref.use();
-  const folded = new Set(raw.split(",").filter(Boolean));
-  const toggle = (key: string) => {
-    const next = new Set(folded);
-    if (!next.delete(key)) next.add(key);
-    foldedPref.set([...next].join(","));
-  };
-  return [folded, toggle];
 }
 
 /** The group a draft sits in: the phone or browser it was started on when grouping by client, else Yours. */

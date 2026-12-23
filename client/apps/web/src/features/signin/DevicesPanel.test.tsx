@@ -86,6 +86,27 @@ describe("Settings → Clients on a source people sign in to", () => {
     expect(screen.getByText("Browser 9")).toBeTruthy();
   });
 
+  it("asks before it signs out one device, and before everywhere else", async () => {
+    const { services, f } = makeServices({
+      "GET /api/v1/auth/devices": () => ({ body: { devices: [device(0, true), device(1)] } }),
+      "DELETE /api/v1/auth/devices/d1": () => ({ body: {} }),
+    });
+    renderWith(<DevicesPanel say={say} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out Browser 1" }));
+    const ask = screen.getByRole("dialog", { name: "Sign out Browser 1?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(f.of("DELETE", "/api/v1/auth/devices/d1")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Sign out Browser 1" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(say).toHaveBeenCalledWith("Signed out Browser 1"));
+    expect(f.of("DELETE", "/api/v1/auth/devices/d1")).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Sign out everywhere else" }));
+    expect(screen.getByRole("dialog", { name: "Sign out everywhere else?" }).textContent).toContain(
+      "Only this browser will stay signed in.",
+    );
+  });
+
   it("approves a new phone by the code it shows, after showing what asked", async () => {
     const found = { id: "r1", name: "Fold", code: "KQ7-4XM", kind: "phone", where: "203.0.113.7", created_at: Date.now(), expires: 0 };
     const { services, f } = makeServices({

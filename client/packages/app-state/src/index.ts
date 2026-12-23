@@ -5,6 +5,7 @@
 export { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, browserImageConverter, fitWithin, withExtension } from "./image.ts";
 export type { ImageConverter } from "./image.ts";
 export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links/pastedLink.ts";
+export { typedAddress } from "./links/typedAddress.ts";
 export { agentLabel, clock, dayText, fileSize, repoName, statusLabel, timeAgo } from "./format.ts";
 export {
   LEVEL_NAMES,

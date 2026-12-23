@@ -188,6 +188,10 @@ describe("heading", () => {
   it("builds the path", () => {
     expect(artifactCrumbs(t)).toEqual([{ label: "vm0" }, { label: "Claude Code" }, { label: "Nightly", current: true }]);
     expect(artifactCrumbs({ ...t, kind: "canvas" })).toEqual([{ label: "Yours" }, { label: "Nightly", current: true }]);
+    const work = { id: "work.example", name: "Work" };
+    const from = { label: "Work", source: "work.example" };
+    expect(artifactCrumbs(t, undefined, work)).toEqual([from, ...artifactCrumbs(t)]);
+    expect(artifactCrumbs({ ...t, kind: "canvas" }, undefined, work)[0]).toEqual(from);
   });
   it("names the repo of the session when the library knows it", () => {
     expect(artifactCrumbs(t, { id: "s1", repo: "https://github.com/acme/shop-web.git" })).toEqual([

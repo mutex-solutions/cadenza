@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { byClientKind, timeAgo } from "@cadenza/app-state";
 import type { TrustedDevice } from "@cadenza/app-transport/api";
-import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
+import { S } from "@cadenza/strings";
+import { Confirm, ErrorText, Icon } from "@cadenza/ui-web";
 import { trustedDevicePref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 import { ConnectDevice } from "./ConnectDevice.tsx";
@@ -111,14 +112,15 @@ export function DevicesSection({ say }: { say: Say }) {
   );
 }
 
-/** One approved phone or browser, with Remove (it is signed out); this browser's own row says so. */
+/** One approved phone or browser, with Remove (it is signed out, so it asks first); this browser's own row says so. */
 function TrustedRow({ device: d, mine, onRemoved, say }: { device: TrustedDevice; mine: boolean; onRemoved: () => void; say: Say }) {
   const { client } = useServices();
-  const remove = useAction(async () => {
+  const [confirm, setConfirm] = useState(false);
+  const remove = async () => {
     await client.call("trusted-device-remove", { params: { id: d.id } });
     say(`Removed ${d.name}. It's signed out`);
     onRemoved();
-  });
+  };
   return (
     <li className="set-cell">
       <span className="set-tx">
@@ -126,17 +128,21 @@ function TrustedRow({ device: d, mine, onRemoved, say }: { device: TrustedDevice
         <small>
           {mine && `${d.name} · `}Approved {timeAgo(d.created_at)} · last seen {timeAgo(d.last_seen_at)}
         </small>
-        <ErrorText error={remove.error} />
       </span>
-      <button
-        type="button"
-        className="set-link bad"
-        disabled={remove.busy}
-        onClick={() => void remove.run()}
-        aria-label={`Remove ${d.name}`}
-      >
+      <button type="button" className="set-link bad" onClick={() => setConfirm(true)} aria-label={`Remove ${d.name}`}>
         Remove
       </button>
+      {confirm && (
+        <Confirm
+          danger
+          title={S.settings.removeDeviceQuestion(d.name)}
+          confirmLabel="Remove"
+          onConfirm={remove}
+          onClose={() => setConfirm(false)}
+        >
+          {S.settings.removeDeviceNote}
+        </Confirm>
+      )}
     </li>
   );
 }

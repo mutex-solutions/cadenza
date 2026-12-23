@@ -1,12 +1,15 @@
-// Each source folds independently, even when two servers have identical machine ids.
-import { useState, type ReactNode } from "react";
+// A source's heading over its rows. Each source folds on its own and stays folded after a reload.
+import type { ReactNode } from "react";
 import { Button } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { useFolded } from "../library/useFolded.ts";
 import { bandLine, type SourceLine } from "./wording.ts";
 
 export function SourceBand({ id, name, line, children }: { id: string; name: string; line: SourceLine; children: ReactNode }) {
   const { sources } = useServices();
-  const [folded, setFolded] = useState(false);
+  const [keys, toggle] = useFolded();
+  const key = `source:${id}`;
+  const folded = keys.has(key);
   const out = line.status === "signed-out";
   return (
     <section className="src-sec" aria-label={name}>
@@ -15,7 +18,7 @@ export function SourceBand({ id, name, line, children }: { id: string; name: str
           {out ? (
             name
           ) : (
-            <button type="button" aria-expanded={!folded} onClick={() => setFolded(!folded)}>
+            <button type="button" aria-expanded={!folded} onClick={() => toggle(key)}>
               {name}
             </button>
           )}
