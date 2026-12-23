@@ -15,5 +15,16 @@
   "push": {
     "id": "t_abc",
     "kind": "review"
-  }
+  },
+  "kinds": [
+    "question",
+    "review",
+    "request",
+    "publish",
+    "shared",
+    "takedown",
+    "device",
+    "summary",
+    "test"
+  ]
 }

@@ -1,11 +1,13 @@
 import { decode, encode } from "./b64.ts";
 
-/** Kinds of notification (spec.NotifyKinds in the server). */
-const KINDS = ["question", "review", "request", "publish", "shared", "device", "summary", "test"] as const;
-export type Kind = (typeof KINDS)[number];
+/**
+ * What a kind of notification looks like. The server's list is notifydomain.Kinds; upstream.ts words each one.
+ * A server newer than this relay may send one it doesn't know: that is delivered with neutral wording, not refused.
+ */
+const KIND = /^[a-z][a-z_-]{0,31}$/;
 
 /** A push as the server signs it. Title and body come only when the owner turned private titles off. */
-export type Push = { v: 1; handle: string; kind: Kind; id: string; badge: number; ts: number; title?: string; body?: string };
+export type Push = { v: 1; handle: string; kind: string; id: string; badge: number; ts: number; title?: string; body?: string };
 
 /** Protocol limits, shared with internal/infrastructure/push/relaypush/protocol.go. */
 export const MAX_TOKEN = 512;
@@ -59,7 +61,8 @@ export function parse(raw: Uint8Array, nowSeconds: number): Push | null {
   if (keys !== FIELDS.join() && keys !== WITH_TEXT) return null;
   const { v, handle, kind, id, badge, ts } = p;
   if (!text(p.title) || !text(p.body)) return null;
-  if (v !== 1 || typeof handle !== "string" || handle.length > MAX_HANDLE || !KINDS.includes(kind as Kind)) return null;
+  if (v !== 1 || typeof handle !== "string" || handle.length > MAX_HANDLE) return null;
+  if (typeof kind !== "string" || !KIND.test(kind)) return null;
   if (typeof id !== "string" || !ID.test(id) || !Number.isInteger(badge) || (badge as number) < 0 || (badge as number) > 99999) return null;
   if (!Number.isInteger(ts) || Math.abs(nowSeconds - (ts as number)) > MAX_SKEW_SECONDS) return null;
   return p as Push;
