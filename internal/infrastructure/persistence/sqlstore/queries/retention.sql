@@ -59,6 +59,12 @@ SELECT CAST((SELECT COUNT(*) FROM artifact_files f WHERE f.owner_id = sqlc.arg(o
       AND c.content LIKE '%' || sqlc.arg(sha256) || '%')
   AS BIGINT);
 
+-- name: ArtifactContent :one
+-- How many versions and replies are stored of an artifact.
+SELECT CAST((SELECT COUNT(*) FROM posts p WHERE p.owner_id = sqlc.arg(owner_id) AND p.thread_id = sqlc.arg(thread_id))
+  + (SELECT COUNT(*) FROM replies r WHERE r.owner_id = sqlc.arg(owner_id) AND r.thread_id = sqlc.arg(thread_id))
+  AS BIGINT);
+
 -- name: ForgetFile :exec
 DELETE FROM files WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.arg(sha256);
 

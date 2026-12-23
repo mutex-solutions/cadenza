@@ -327,6 +327,9 @@ func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, t *Threa
 		return err
 	}
 	rep.Seq = seq
+	if err := keepFiles(ctx, r, rep.Owner, withPreviews(rep.Files)); err != nil {
+		return err
+	}
 	if err := r.CreateReply(ctx, rep); err != nil {
 		return err
 	}

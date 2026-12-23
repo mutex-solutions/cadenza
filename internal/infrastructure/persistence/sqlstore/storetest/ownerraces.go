@@ -121,6 +121,7 @@ func testUploadDoubleSubmit(t *testing.T, s Store) {
 	lib := library.NewService(library.Deps{Store: s.Library(), Files: storedFiles{}, Renderer: plainText{},
 		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
 	ref := media.FileRef{SHA256: sha('e'), Size: 3, Type: media.TypePDF, Name: "plan.pdf"}
+	must(t, s.Files().SaveFile(ctx, fileRecord(ref.SHA256, ref.Size)))
 	outs := make([]library.PublishOutput, raceCalls)
 	errs := make([]error, raceCalls)
 	parallel(func(i int) {

@@ -95,6 +95,10 @@ type CopyRepo interface {
 	CountPersonCopiesSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (int, error)
 
 	CreateCopy(ctx context.Context, c *Copy) error
+	// KeepFiles holds the owner's records of the files until the transaction
+	// ends, so no purge forgets them before the copy shows, and returns the
+	// files the owner has no record of.
+	KeepFiles(ctx context.Context, owner kernel.OwnerID, sha256s []string) (missing []string, err error)
 	GetCopy(ctx context.Context, id string) (*Copy, error)
 	GetCopyBySlug(ctx context.Context, slug string) (*Copy, error)
 	UpdateCopy(ctx context.Context, c *Copy) error

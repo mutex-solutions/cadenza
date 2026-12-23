@@ -26,6 +26,8 @@ part (`store.go`, `repositories.go`, `blobs.go`, `push.go`, `mail.go`, `signin.g
 - A new store method gets a `storetest` case, so both engines are checked the same way.
 - Migrations are numbered and forward-only, tested from the previous release's schema. What SQL can't do the same
   way on both engines is a Go step that runs just before the file, in its transaction (`sqlstore/makewords.go`).
+- A transaction that stores a use of a file calls `KeepFiles` right before it. A purge takes the same records with
+  `ClaimFiles`, last and without waiting; it must take no lock on an artifact after that (`sqlstore/filelocks.go`).
 - Library search never asks the database what a letter is: `internal/pkg/searchtext` makes the words, and the store
   writes them (`title_words`, `block_words`) wherever it writes a title or block names. `make test-postgres` also
   runs the search tests on a database with the C locale, which it creates.

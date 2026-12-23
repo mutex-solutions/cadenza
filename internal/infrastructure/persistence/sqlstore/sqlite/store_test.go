@@ -179,3 +179,15 @@ func TestDeletedBeforeUndo(t *testing.T) {
 		return err
 	})
 }
+
+// An export is of one moment, on a file, where writes go on beside it.
+func TestExportSnapshot(t *testing.T) {
+	storetest.ExportSnapshot(t, func(t *testing.T) storetest.Store {
+		s, err := Open(t.Context(), t.TempDir()+"/server.db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		return s
+	})
+}

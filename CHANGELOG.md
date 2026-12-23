@@ -108,6 +108,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   also delivers kinds newer than itself, with a neutral sentence.
 - `cadenza ask --help` says `--about` takes a post id; `post` on `cadenza mcp` no longer points to a tool that is not
   there; a publish request names the agent the same in every place.
+- When a deleted artifact is removed for good, a file it shares with anything else stays: also with something being
+  published at that moment, and with content from an import. Before, such a file could be deleted while in use. A file
+  that was just removed has to be uploaded again, and the error says so.
+- A file only the draft of a deleted canvas had is removed with the canvas.
+- An account export is of one moment, also when something changes while it runs.
 
 ## v0.3.1
 
