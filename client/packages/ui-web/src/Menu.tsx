@@ -12,6 +12,9 @@ import {
 import { createPortal } from "react-dom";
 import { menuItems, moveFocus } from "./focus.ts";
 
+/** What a menu keeps free between itself, its button and the window's edge, in px. */
+const EDGE = 12;
+
 const SHEET = "(max-width: 40rem)";
 
 function onSheetChange(f: () => void): () => void {
@@ -41,8 +44,8 @@ export interface MenuProps {
 }
 
 /**
- * A button that drops a menu down under itself, or a sheet from the bottom on a phone. A letter runs the item
- * that shows it; Esc closes and returns focus to the button.
+ * A button that drops a menu down under itself (above it near the window's lower edge), or a sheet from the bottom on
+ * a phone. A letter runs the item that shows it; Esc closes and returns focus to the button.
  */
 export function Menu({ label, button, children, buttonClass, open: openProp, onOpenChange, title, tabIndex }: MenuProps) {
   const [own, setOwn] = useState(false);
@@ -51,6 +54,8 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
   const btn = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const [flip, setFlip] = useState(false);
+  const [up, setUp] = useState(false);
+  const [room, setRoom] = useState<number>();
   const sheet = useSyncExternalStore(onSheetChange, isSheet);
 
   const setOpen = useCallback(
@@ -69,7 +74,19 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
     if (!open || !pop.current) return;
     const r = pop.current.getBoundingClientRect();
     setFlip(r.right > window.innerWidth);
-  }, [open]);
+    if (sheet || !btn.current) return;
+    const b = btn.current.getBoundingClientRect();
+    const below = window.innerHeight - b.bottom - EDGE;
+    const above = b.top - EDGE;
+    const opensUp = r.height > below && above > below;
+    setUp(opensUp);
+    // Taller than either side: it scrolls inside the larger one.
+    setRoom(r.height > Math.max(below, above) ? Math.max(below, above) : undefined);
+    return () => {
+      setUp(false);
+      setRoom(undefined);
+    };
+  }, [open, sheet]);
 
   // On opening, and when the content changes under focus (a sub-page), focus the first item.
   useLayoutEffect(() => {
@@ -112,7 +129,16 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
     <>
       <span className="menu-scrim" aria-hidden="true" />
       {/* The popup handles arrow keys for the items inside it (WAI-ARIA menu pattern). */}
-      <div ref={pop} id={id} role="menu" aria-label={label} tabIndex={-1} className={`menu${flip ? " menu-end" : ""}`} onKeyDown={onKey}>
+      <div
+        ref={pop}
+        id={id}
+        role="menu"
+        aria-label={label}
+        tabIndex={-1}
+        className={`menu${flip ? " menu-end" : ""}${up ? " menu-up" : ""}`}
+        style={sheet ? undefined : { maxHeight: room }}
+        onKeyDown={onKey}
+      >
         {children(close)}
       </div>
     </>

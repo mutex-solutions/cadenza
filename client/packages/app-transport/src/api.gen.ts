@@ -440,6 +440,7 @@ export interface Draft {
   files: FileRef[];
   created_at: number;
   updated_at: number;
+  revision: number;
 }
 
 export interface DraftInput {
@@ -448,6 +449,7 @@ export interface DraftInput {
   title: string;
   body: string;
   files?: FileRef[];
+  revision?: number;
 }
 
 export interface DraftList {
@@ -457,6 +459,7 @@ export interface DraftList {
 export interface DraftOutput {
   id: string;
   updated_at: number;
+  revision: number;
 }
 
 export interface DraftSummary {

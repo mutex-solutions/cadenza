@@ -24,12 +24,23 @@ export function isFileRef(v: unknown): v is FileRef {
   return typeof v === "object" && v !== null && typeof (v as FileRef).sha256 === "string";
 }
 
-/** An image, preview first when there is one; a tap opens the full size. */
+/** An image, preview first when there is one; a tap opens the full size. One that can't be drawn shows as its file. */
 export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
   const area = h(ctx.doc, "div", { class: "cz-pick-area cz-image" });
   const img = h(ctx.doc, "img", { attrs: { alt: alt || f.name, loading: "lazy", decoding: "async" } });
   area.appendChild(img);
   let full = "";
+  const broken = () => {
+    const note = h(ctx.doc, "p", {
+      class: "cz-unavailable",
+      text: "This picture can't be shown. Its file may be damaged or not a picture.",
+    });
+    area.replaceChildren(note, fileCard(ctx, f));
+  };
+  // Only the full picture counts: it replaces a preview that fails.
+  img.addEventListener("error", () => {
+    if (full && img.getAttribute("src") === full) broken();
+  });
   img.addEventListener("click", () => {
     if (full && !area.closest(".cz-picking")) openLink(ctx, full);
   });
@@ -56,6 +67,9 @@ export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
         const pre = new (ctx.doc.defaultView?.Image ?? Image)();
         pre.onload = () => {
           img.src = u;
+        };
+        pre.onerror = () => {
+          if (!img.naturalWidth) broken();
         };
         pre.src = u;
       })

@@ -12,7 +12,7 @@ const gone = (what: string) => ({ status: 404, body: { error: { kind: "not_found
 
 /** A server that keeps drafts as the real one does: one per canvas, gone once published or discarded. */
 function draftServer() {
-  const state = { drafts: new Map<string, DraftInput>(), published: ["first"], canvas: true, down: false, next: 1 };
+  const state = { drafts: new Map<string, DraftInput & { revision: number }>(), published: ["first"], canvas: true, down: false, next: 1 };
   const save = (input: DraftInput) => {
     if (state.down) return { status: 503, body: { error: { kind: "unavailable", message: "down" } } };
     let id = input.id;
@@ -21,10 +21,13 @@ function draftServer() {
       if (!state.canvas) return gone("canvas");
       id = [...state.drafts].find(([, d]) => d.artifact_id === input.artifact_id)?.[0];
     }
+    const revision = (id && state.drafts.get(id)?.revision) || 0;
+    if (id && input.revision !== undefined && input.revision !== revision)
+      return { status: 409, body: { error: { kind: "conflict", message: "changed somewhere else" } } };
     const artifact_id = id ? state.drafts.get(id)?.artifact_id : input.artifact_id;
     id ??= `d_${state.next++}`;
-    state.drafts.set(id, { ...input, id, artifact_id });
-    return { body: { id, updated_at: 1 } };
+    state.drafts.set(id, { ...input, id, artifact_id, revision: revision + 1 });
+    return { body: { id, updated_at: 1, revision: revision + 1 } };
   };
   const routes: Routes = {
     "GET /api/v1/drafts": () => ({
@@ -47,7 +50,7 @@ function draftServer() {
     };
     routes[`GET ${path}`] = () => {
       const d = state.drafts.get(`d_${n}`);
-      return d ? { body: d } : gone("draft");
+      return d ? { body: { files: [], ...d } } : gone("draft");
     };
     routes[`DELETE ${path}`] = () =>
       state.down ? { status: 503, body: { error: { kind: "unavailable", message: "down" } } } : take() ? { body: {} } : gone("draft");
@@ -91,9 +94,13 @@ describe("a canvas open in two editors", { timeout: 15_000 }, () => {
   /** Both tabs share one draft, then the first publishes or discards it. */
   async function shared(first: "Publish" | "Discard draft") {
     const a = await open();
-    const b = await open();
     await a.typeSaved("from A");
+    const b = await open();
     await b.typeSaved("from B");
+    a.press("Heading");
+    await a.ui.findByRole("group", { name: /changed in another tab/ });
+    a.press("Use the other text");
+    await a.ui.findByDisplayValue("from B");
     a.press(first);
     await waitFor(() => expect(location.pathname).toBe("/a/t1"));
     expect(server.state.drafts.size).toBe(0);
@@ -162,5 +169,103 @@ describe("a canvas open in two editors", { timeout: 15_000 }, () => {
     server.state.canvas = false;
     await b.typeSaved("outlives its canvas");
     expect([...server.state.drafts.values()][0]?.artifact_id).toBeUndefined();
+  });
+
+  /** Tab A saved after tab B opened; B then typed. */
+  async function changedInBoth() {
+    const a = await open();
+    const b = await open();
+    await a.typeSaved("from A");
+    b.type("from B");
+    await b.ui.findByRole("group", { name: /changed in another tab/ }, { timeout: 3000 });
+    expect(bodies()).toEqual(["from A"]);
+    return { a, b };
+  }
+
+  it("asks before replacing what the other tab saved", async () => {
+    const { b } = await changedInBoth();
+    expect(b.ui.getByRole<HTMLButtonElement>("button", { name: "Publish" }).disabled).toBe(true);
+    expect(b.ui.getByRole("status").textContent).toContain("Your text here is not saved");
+    b.press("Use this text");
+    await waitFor(() => expect(bodies()).toEqual(["from B"]));
+    await waitFor(() => expect(b.ui.getByRole("status").textContent).toContain("Draft saved"));
+  });
+
+  it("keeps both texts, this one as a draft of its own", async () => {
+    const { b } = await changedInBoth();
+    b.press("Keep both");
+    await waitFor(() => expect(bodies()).toEqual(["from A", "from B"]));
+    await waitFor(() => expect(location.pathname).toBe("/new/d_2"));
+    expect(server.state.drafts.get("d_2")?.artifact_id).toBeUndefined();
+  });
+
+  it("goes on with the other text", async () => {
+    const { b } = await changedInBoth();
+    b.press("Use the other text");
+    expect(await b.ui.findByDisplayValue("from A")).toBeTruthy();
+    await b.typeSaved("from A, then B");
+    expect(bodies()).toEqual(["from A, then B"]);
+  });
+
+  it("still asks when the editor was closed and opened again", async () => {
+    const { b } = await changedInBoth();
+    b.press("Cancel");
+    await waitFor(() => expect(location.pathname).toBe("/a/t1"));
+    b.unmount();
+    await waitFor(() => expect(b.services.toaster.getState()?.text).toMatch(/not saved/i));
+    const again = await open();
+    expect(again.ui.getByDisplayValue("from B")).toBeTruthy();
+    expect(again.ui.getByRole("button", { name: "Keep both" })).toBeTruthy();
+    expect(bodies()).toEqual(["from A"]);
+  });
+
+  it("does not discard what the other tab saved since", async () => {
+    const a = await open();
+    await a.typeSaved("one");
+    const b = await open();
+    await b.typeSaved("two");
+    a.press("Discard draft");
+    await a.ui.findByRole("button", { name: "Keep both" });
+    expect(bodies()).toEqual(["two"]);
+  });
+
+  describe("when the page is left", () => {
+    const leave = () => {
+      const e = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(e);
+      window.dispatchEvent(new Event("pagehide"));
+      return e.defaultPrevented;
+    };
+
+    it("saves the last words with a request that outlives the page", async () => {
+      const a = await open();
+      await a.typeSaved("one");
+      a.type("one and the last words");
+      expect(leave()).toBe(false);
+      await waitFor(() => expect(bodies()).toEqual(["one and the last words"]));
+    });
+
+    it("asks first when the text can't be saved, also after the editor closed", async () => {
+      const a = await open();
+      await a.typeSaved("one");
+      expect(leave()).toBe(false);
+      server.state.down = true;
+      a.type("two");
+      await a.ui.findByRole("button", { name: "retry" }, { timeout: 3000 });
+      expect(leave()).toBe(true);
+      a.press("Cancel");
+      await waitFor(() => expect(location.pathname).toBe("/a/t1"));
+      a.unmount();
+      await waitFor(() => expect(leave()).toBe(true));
+    });
+
+    it("neither asks nor saves once someone else is signed in", async () => {
+      const a = await open();
+      await a.typeSaved("one");
+      a.type("the last person's words");
+      forgetUnsavedDrafts();
+      expect(leave()).toBe(false);
+      expect(bodies()).toEqual(["one"]);
+    });
   });
 });

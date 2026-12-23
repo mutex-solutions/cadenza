@@ -74,12 +74,18 @@ type DraftInput struct {
 	Title      string          `json:"title"`
 	Body       string          `json:"body"`
 	Files      []media.FileRef `json:"files,omitempty"`
+	// Revision is the saved draft this text was made from: 0 when there was
+	// none. The save is refused when another one came in between; without it
+	// the save replaces whatever is there.
+	Revision *int64 `json:"revision,omitempty"`
 }
 
 // DraftOutput is the draft just saved.
 type DraftOutput struct {
 	ID        string `json:"id"`
 	UpdatedAt int64  `json:"updated_at"`
+	// Revision advances on every save; send it with the next one.
+	Revision int64 `json:"revision"`
 }
 
 // Draft is a canvas draft: private to the owner, never readable by agents
@@ -94,6 +100,8 @@ type Draft struct {
 	Files      []media.FileRef `json:"files"`
 	CreatedAt  int64           `json:"created_at"`
 	UpdatedAt  int64           `json:"updated_at"`
+	// Revision advances on every save; send it with yours.
+	Revision int64 `json:"revision"`
 }
 
 // DraftSummary is a draft as the library lists it: what it is called and

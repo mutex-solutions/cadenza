@@ -62,6 +62,7 @@ export function Verdict({
       <ErrorText error={answer.error} />
       {changing && (
         <WriteDialog
+          keepAs={`${q.id}.changes`}
           title="What should change?"
           placeholder="What should change?"
           hint={`${agent} reads it the next time it checks, and answers with a new version.`}

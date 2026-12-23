@@ -87,6 +87,11 @@ describe("answerSummary", () => {
     expect(answerSummary(reply("r", "q", { verdict: "request_changes" }))).toBe("You asked for changes");
     expect(answerSummary(reply("r", "q", { choice: "Retry", text: "once" }))).toBe("You answered Retry · “once”");
     expect(answerSummary(reply("r", "q", {}))).toBe("You answered with files");
+    const files = [{ name: "shelf.webp", sha256: "s", size: 1, type: "image/webp" }];
+    expect(answerSummary(reply("r", "q", { text: "this one", files }))).toBe("You answered · “this one” · with shelf.webp");
+    expect(answerSummary(reply("r", "q", { choice: "Retry", files: [...files, { ...files[0]!, name: "b.pdf" }] }))).toBe(
+      "You answered Retry · with shelf.webp, b.pdf",
+    );
   });
 });
 

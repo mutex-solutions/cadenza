@@ -40,6 +40,7 @@ describe("CanvasScreen", () => {
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("draft-save", {
         body: { id: undefined, artifact_id: undefined, title: "Plan", body: "Hello", files: [] },
+        keepalive: true,
       }),
     );
     expect(await screen.findByText("Discard draft")).toBeTruthy();
@@ -110,6 +111,7 @@ describe("CanvasScreen", () => {
     await waitFor(() =>
       expect(client.call).toHaveBeenLastCalledWith("draft-save", {
         body: { id: undefined, artifact_id: undefined, title: "Plan", body: "typed after", files: [] },
+        keepalive: true,
       }),
     );
     expect(screen.queryByTestId("canvas-error")).toBeNull();
@@ -149,8 +151,65 @@ describe("CanvasScreen", () => {
     await fireEvent.press(screen.getByTestId("canvas-publish"));
     await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" }));
     expect(client.call).toHaveBeenCalledWith("draft-save", {
-      body: { id: undefined, artifact_id: "t1", title: "Plan", body: "v3", files: [] },
+      body: { id: undefined, artifact_id: "t1", title: "Plan", body: "v3", files: [], revision: 0 },
+      keepalive: true,
     });
     expect(shell.toast).toHaveBeenCalledWith("Published a new version");
+  });
+
+  /** A draft open here and in a browser, where it was saved again after this screen loaded it. */
+  async function changedElsewhere() {
+    const theirs = { id: "d1", title: "Plan", body: "from the browser", files: [], revision: 2 };
+    const saves: { id?: string; body: string; revision?: number }[] = [];
+    let opened = false;
+    const client = fakeClient({
+      draft: () => {
+        if (opened) return theirs;
+        opened = true;
+        return { ...theirs, body: "one", revision: 1 };
+      },
+      "draft-save": (o) => {
+        const { body } = o as { body: (typeof saves)[number] };
+        if (body.id && body.revision !== 2) throw new ApiError("conflict", "changed somewhere else", 409);
+        saves.push(body);
+        return { id: body.id ?? "d2", updated_at: 2, revision: 3 };
+      },
+    });
+    const shell = fakeShell();
+    await renderInApp(<CanvasScreen draftId="d1" />, { client, shell });
+    await screen.findByDisplayValue("one");
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "from the phone");
+    await act(async () => {
+      jest.advanceTimersByTime(SAVE_AFTER_MS);
+    });
+    await screen.findByTestId("canvas-conflict");
+    expect(saves).toEqual([]);
+    return { saves, shell };
+  }
+
+  it("asks which text to keep when the draft was changed elsewhere, and replaces nothing before that", async () => {
+    const { saves } = await changedElsewhere();
+    expect(screen.getByTestId("canvas-publish").props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByText("Keep both"));
+    await waitFor(() => expect(saves).toMatchObject([{ body: "from the phone" }]));
+    expect(saves[0]?.id).toBeUndefined();
+    await waitFor(() => expect(screen.queryByTestId("canvas-conflict")).toBeNull());
+  });
+
+  it("shows the other text on request", async () => {
+    const { saves } = await changedElsewhere();
+    await fireEvent.press(screen.getByText("Use the other text"));
+    expect(await screen.findByDisplayValue("from the browser")).toBeTruthy();
+    expect(saves).toEqual([]);
+  });
+
+  it("stays on the first Cancel when the text can't be saved, and says so", async () => {
+    const { shell } = await changedElsewhere();
+    await fireEvent.press(screen.getByTestId("canvas-cancel"));
+    expect(await screen.findByText(/not saved\. Press Cancel again/)).toBeTruthy();
+    expect(shell.nav).not.toHaveBeenCalled();
+    expect(shell.toast).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("canvas-cancel"));
+    await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "pop" }));
   });
 });
