@@ -38,6 +38,9 @@ type Repo interface {
 type Notifier interface {
 	// ReportReceived tells the owner and admins that a report arrived.
 	ReportReceived(ctx context.Context, r Report) error
+	// AccountReported tells the owner and admins that someone reported what
+	// another person sent them.
+	AccountReported(ctx context.Context, id string) error
 	// TakenDown tells the account whose content was taken down.
 	TakenDown(ctx context.Context, r Report, account kernel.OwnerID) error
 	// CounterReceived passes the counter-notice on to the reporter and tells
