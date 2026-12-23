@@ -399,41 +399,6 @@ func TestTakeBackAndWhoCanSend(t *testing.T) {
 	}
 }
 
-// Two copies for one person: the link of the first leads to the one they
-// see, at its own address, and so do its files. Nobody else is led anywhere.
-func TestLinkOfAReplacedCopyRedirects(t *testing.T) {
-	w := newWorld(t)
-	w.send(t, "@bao")
-	old := w.shared(t, w.bao)[0]
-	w.host.mustCall(t, "POST", "/api/v1/shared/"+old.ID+"/decide", w.bao, spec.ShareDecisionInput{Decision: spec.ShareAcceptOnce}, nil)
-	old = w.shared(t, w.bao)[0]
-	a, err := w.host.Accounts.Get(context.Background(), w.baoID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.send(t, a.Email)
-	items := w.shared(t, w.bao)
-	if len(items) != 1 || items[0].ID == old.ID || items[0].Title == "" {
-		t.Fatalf("shared %+v", items)
-	}
-	hc := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	for _, path := range []string{"", "/files/" + w.file.SHA256} {
-		for who, want := range map[string]int{w.bao: http.StatusFound, w.chi: http.StatusNotFound} {
-			req, _ := http.NewRequest("GET", w.host.srv.URL+strings.TrimPrefix(old.Link, w.host.BaseURL)+path, nil)
-			req.AddCookie(&http.Cookie{Name: httpapi.CookieName, Value: who, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-			res, err := hc.Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			res.Body.Close()
-			to := res.Header.Get("Location")
-			if res.StatusCode != want || want == http.StatusFound && to != strings.TrimPrefix(items[0].Link, w.host.BaseURL)+path {
-				t.Fatalf("%q: %d to %q, want %d", path, res.StatusCode, to, want)
-			}
-		}
-	}
-}
-
 // agentPublishesOwnWork lists the hosts as the agent and publishes its own
 // work there at once, which tells the owner (copy.published).
 func (w *world) agentPublishesOwnWork(t *testing.T) {

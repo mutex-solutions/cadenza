@@ -86,12 +86,12 @@ func TestPendingEmailDoesNotReceiveShares(t *testing.T) {
 	}
 }
 
-// A person holds one copy of an artifact, by handle or email alike: a second
-// send is refused, and once it is taken back it can go again.
-func TestOnePersonOneCopy(t *testing.T) {
+// An address holds one copy of an artifact: a second send to it is refused,
+// and once it is taken back it can go again.
+func TestOneAddressOneCopy(t *testing.T) {
 	f := setup(t)
 	first := f.send(t, "@bao")
-	for _, to := range []string{"@bao", "@BAO", "bao@example.com"} {
+	for _, to := range []string{"@bao", "@BAO", " bao "} {
 		_, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: to})
 		wantKind(t, err, kernel.KindConflict, "a second copy for "+to)
 	}
@@ -128,18 +128,67 @@ func TestSendsPerHour(t *testing.T) {
 	f.send(t, "@bao")
 }
 
+// Taking back from a person takes back what their page lists: what went to
+// their handle. A copy sent to their email is not listed or taken back there,
+// as that would show whose email it is.
 func TestTakeBackFrom(t *testing.T) {
 	f := setup(t)
 	f.send(t, "@bao")
-	f.sendOf(t, f.publish(t, ""), "bao@example.com")
+	f.sendOf(t, f.publish(t, ""), "@bao")
+	byEmail := f.sendOf(t, f.publish(t, ""), "bao@example.com")
 	must(t, f.Sharing.TakeBackFrom(ctx, f.ana, string(f.bao)))
-	if left := f.shared(t, f.bao); len(left) != 0 {
-		t.Fatalf("left %+v", left)
+	if left := f.shared(t, f.bao); len(left) != 1 {
+		t.Fatalf("left %+v, want the copy sent by email", left)
 	}
 	page, err := f.Sharing.Person(ctx, f.ana, string(f.bao))
 	must(t, err)
-	if len(page.Sent) != 2 || page.Sent[0].State != sharingdomain.CopyRemoved {
+	if len(page.Sent) != 2 || page.Sent[0].State != sharingdomain.CopyRemoved || page.Sent[1].State != sharingdomain.CopyRemoved {
 		t.Fatalf("person page %+v", page)
+	}
+	must(t, f.Sharing.RemoveCopy(ctx, f.ana, byEmail.ID))
+}
+
+// A handle and an email of one person answer a direct send as those of two
+// people do, whatever the person decides. The person has one row.
+func TestADirectSendDoesNotTellWhoseAnEmailIs(t *testing.T) {
+	for _, answer := range []string{"", sharingdomain.ShareAcceptOnce, sharingdomain.ShareAcceptAlways, sharingdomain.ShareDecline, sharingdomain.ShareBlock} {
+		t.Run("answer "+answer, func(t *testing.T) {
+			f := setup(t)
+			first := f.send(t, "@bao")
+			if answer != "" {
+				_, err := f.Sharing.Decide(ctx, f.bao, f.shared(t, f.bao)[0].ID, answer)
+				must(t, err)
+				// Someone else at another address, who answered the same before this send.
+				_, err = f.Sharing.Decide(ctx, f.chi, f.sharedFor(t, f.chi), answer)
+				must(t, err)
+			}
+			f.Clock.Advance(time.Minute)
+			same, other := f.send(t, "bao@example.com"), f.send(t, "chi@example.com")
+			if same.ID == first.ID || same.Link == first.Link || same.State != other.State {
+				t.Fatalf("the sender can tell: %+v, someone else %+v", same, other)
+			}
+			list, err := f.Sharing.Copies(ctx, f.ana, f.artifact)
+			must(t, err)
+			states := map[string]string{}
+			for _, c := range list.Copies {
+				states[c.To] = c.State
+			}
+			if len(list.Copies) != 3 || states["bao@example.com"] != states["chi@example.com"] {
+				t.Fatalf("the list of copies tells: %v", states)
+			}
+			want := 1
+			if answer == sharingdomain.ShareDecline || answer == sharingdomain.ShareBlock {
+				want = 0
+			}
+			if got := f.shared(t, f.bao); len(got) != want {
+				t.Fatalf("%d rows, want %d: %+v", len(got), want, got)
+			}
+			page, err := f.Sharing.Person(ctx, f.ana, string(f.bao))
+			must(t, err)
+			if len(page.Sent) != 1 || page.Sent[0].To != "@bao" {
+				t.Fatalf("their page shows the email: %+v", page.Sent)
+			}
+		})
 	}
 }
 

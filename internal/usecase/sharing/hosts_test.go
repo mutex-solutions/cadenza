@@ -2,6 +2,7 @@ package sharing_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -51,4 +52,31 @@ func TestPublishNeedsAPublishingHost(t *testing.T) {
 	wantKind(t, err, kernel.KindForbidden, "a host this server doesn't publish to")
 	_, err = f.Sharing.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: "h_missing"})
 	wantKind(t, err, kernel.KindNotFound, "a missing host")
+}
+
+// Settings lists every copy that can still be removed and everyone who still
+// holds one, however many newer ones were removed since.
+func TestSettingsFindOldActiveCopies(t *testing.T) {
+	f := setup(t)
+	c, host, _ := f.link(t)
+	f.send(t, "@bao")
+	must(t, f.Library.Delete(ctx, f.ana, f.artifact))
+	f.Clock.Advance(time.Minute)
+	for range 1000 {
+		s := sharingdomain.NewSent(sharingdomain.Original{Owner: f.ana, ArtifactID: f.artifact, Title: "Other", Version: 1},
+			sharingdomain.AudiencePublic, false, f.Clock.Now())
+		s.HostID, s.RemoteID = host.ID, kernel.NewID("c")
+		s.Remove(f.Clock.Now())
+		must(t, f.Store.Sharing().CreateSent(ctx, s))
+	}
+	list, err := f.Sharing.Hosts(ctx, f.ana)
+	must(t, err)
+	if got := list.Hosts[0].Copies; len(got) != 1 || got[0].ID != c.ID {
+		t.Fatalf("the source lists %d copies, want the active one", len(got))
+	}
+	people, err := f.Sharing.People(ctx, f.ana)
+	must(t, err)
+	if len(people.SentTo) != 1 || people.SentTo[0].Handle != "bao" {
+		t.Fatalf("sent to %+v, want Bao", people.SentTo)
+	}
 }

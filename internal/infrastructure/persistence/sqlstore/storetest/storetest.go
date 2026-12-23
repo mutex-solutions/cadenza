@@ -92,6 +92,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ThreadPages":            testThreadPages,
 		"LibraryFilters":         testLibraryFilters,
 		"LibrarySharedShares":    testLibrarySharedShares,
+		"OneRowPerOriginal":      testOneRowPerOriginal,
 		"LibraryTieOrder":        testLibraryTieOrder,
 		"ReplyTieOrder":          testReplyTieOrder,
 		"LibraryRows":            testLibraryRows,

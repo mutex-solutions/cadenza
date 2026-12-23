@@ -102,7 +102,7 @@ var SharingEndpoints = []Endpoint{
 	{Name: "person-unblock", Method: "DELETE", Path: "/api/v1/people/{id}/block", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Unblock a person."},
 	{Name: "person-take-back", Method: "DELETE", Path: "/api/v1/people/{id}/copies", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Take back everything you sent this person."},
+		Summary: "Take back everything you sent this person by handle."},
 	{Name: "invite-claim", Method: "POST", Path: "/api/v1/invites/claim", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Collect what an invite brought, after signing up from its link.", Input: InviteTokenInput{}, Output: SharedList{}},
 	{Name: "publish-requests", Method: "GET", Path: "/api/v1/publish-requests", Auth: AuthOwner, Guard: GuardOwnerOnly,

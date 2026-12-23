@@ -8,89 +8,97 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// One copy per person through a share host. Only the host knows that a
-// handle and an email are one person, and the sender must not learn it: every
-// send is answered alike and gets a copy of its own to update and take back.
-// The person sees only the one sent or updated last.
+// Several copies of one original can reach one person: sent to their handle
+// and to their email. The sender must not learn that these are one person,
+// so each send makes a copy of its own, to update and take back. ListShared
+// shows the person one of them; the rules here make their answer hold for
+// all of them.
 
-// sameOriginal reports whether one host key made both copies from one
-// artifact. That key may replace the content of either, so one can stand
-// where the person accepted the other: the sender gains nothing by it.
-func (c *Copy) sameOriginal(o *Copy) bool {
-	return c.KeyID != "" && c.KeyID == o.KeyID && c.Origin.ArtifactID != "" &&
-		c.Origin.Source == o.Origin.Source && c.Origin.ArtifactID == o.Origin.ArtifactID
+// sameOriginal reports whether o came from the same artifact with the same
+// host key as c did. That key may change the content of either copy, so an
+// answer to one is an answer to the other. The sender is the caller's to
+// check: ListReceived reads one sender's copies.
+func (c *Copy) sameOriginal(o *Received) bool {
+	return c.KeyID == o.KeyID && c.Origin.ArtifactID != "" && c.Origin.Source == o.Origin.Source && c.Origin.ArtifactID == o.Origin.ArtifactID
 }
 
-// otherCopies are the person's other copies of c's original.
-func (s *Service) otherCopies(ctx context.Context, r Repo, person kernel.OwnerID, c *Copy) ([]Shared, error) {
-	if c.KeyID == "" {
-		return nil, nil
-	}
-	rows, err := r.ListShared(ctx, person, c.Owner)
+// others are the person's other copies of c's original that are not removed.
+func others(ctx context.Context, r Repo, person kernel.OwnerID, c *Copy) ([]sharingdomain.Recipient, error) {
+	rows, err := r.ListReceived(ctx, person, c.Owner)
 	if err != nil {
 		return nil, err
 	}
-	var out []Shared
+	var out []sharingdomain.Recipient
 	for i := range rows {
-		if rows[i].Copy.ID != c.ID && c.sameOriginal(&rows[i].Copy) {
-			out = append(out, rows[i])
+		if rows[i].Recipient.CopyID != c.ID && c.sameOriginal(&rows[i]) {
+			out = append(out, rows[i].Recipient)
 		}
 	}
 	return out, nil
 }
 
-// showOne leaves the person one copy of c's original: the latest of c and
-// the ones they see.
-func (s *Service) showOne(ctx context.Context, r Repo, c *Copy, rc *sharingdomain.Recipient, now time.Time) error {
-	others, err := s.otherCopies(ctx, r, rc.Person, c)
+// answerAsBefore gives a request that has just arrived the answer the person
+// last gave to another copy of the same original, so a second address can't
+// ask again about what they declined.
+func answerAsBefore(ctx context.Context, r Repo, c *Copy, rc *sharingdomain.Recipient, now time.Time) error {
+	if rc.State != sharingdomain.ShareRequest {
+		return nil
+	}
+	rows, err := others(ctx, r, rc.Person, c)
 	if err != nil {
 		return err
 	}
-	for i := range others {
-		o := &others[i]
-		if !o.Recipient.Visible() {
+	if d := sharingdomain.LastDecision(rows); d != "" {
+		return rc.Decide(d, now)
+	}
+	return nil
+}
+
+// answerOthers gives the same answer to the person's other requests for the
+// same original.
+func answerOthers(ctx context.Context, r Repo, row *Shared, decision string, now time.Time) error {
+	rows, err := others(ctx, r, row.Recipient.Person, &row.Copy)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		if rows[i].State != sharingdomain.ShareRequest {
 			continue
 		}
-		latest, older := rc, &o.Recipient
-		// An invite can bring a copy made before the one they already have.
-		if o.Copy.UpdatedAt.After(c.UpdatedAt) {
-			latest, older = older, latest
+		if err := rows[i].Decide(decision, now); err != nil {
+			return err
 		}
-		if err := takePlace(ctx, r, latest, older, now); err != nil {
+		if err := r.UpdateRecipient(ctx, &rows[i]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func takePlace(ctx context.Context, r Repo, latest, older *sharingdomain.Recipient, now time.Time) error {
-	latest.TakePlace(older, now)
-	if err := r.UpdateRecipient(ctx, latest); err != nil {
-		return err
-	}
-	return r.UpdateRecipient(ctx, older)
-}
-
-// showUpdated shows an updated copy to those who see it or a copy that
-// replaced it. One they declined or blocked stays hidden.
-func (s *Service) showUpdated(ctx context.Context, r Repo, c *Copy, now time.Time) error {
-	rcs, err := r.ListRecipients(ctx, c.ID)
+// undoOthers takes the same answer back on the person's other copies of the
+// same original; was is the answer.
+func undoOthers(ctx context.Context, r Repo, row *Shared, was string, now time.Time) error {
+	rows, err := others(ctx, r, row.Recipient.Person, &row.Copy)
 	if err != nil {
 		return err
 	}
-	for i := range rcs {
-		if rcs[i].Visible() || rcs[i].State == sharingdomain.ShareReplaced {
-			if err := s.showOne(ctx, r, c, &rcs[i], now); err != nil {
-				return err
-			}
+	for i := range rows {
+		if rows[i].State != was || rows[i].Prev == "" {
+			continue
+		}
+		if err := rows[i].Undo(now); err != nil {
+			return err
+		}
+		if err := r.UpdateRecipient(ctx, &rows[i]); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
 // takeBack ends a copy and tells those who had accepted it, so a page that
-// still shows it drops it; a pending request just disappears. Another copy of
-// the same original that it had replaced is shown again.
+// still shows it drops it; a pending request just disappears. Other copies
+// of the same original stay as they are.
 func (s *Service) takeBack(ctx context.Context, r Repo, rec *recorder, c *Copy, now time.Time) error {
 	c.Remove(now)
 	if err := r.UpdateCopy(ctx, c); err != nil {
@@ -101,67 +109,12 @@ func (s *Service) takeBack(ctx context.Context, r Repo, rec *recorder, c *Copy, 
 		return err
 	}
 	for i := range rcs {
-		rc := &rcs[i]
-		others, err := s.otherCopies(ctx, r, rc.Person, c)
-		if err != nil {
-			return err
-		}
-		accepted := rc.State == sharingdomain.ShareAccepted
-		if rc.State == sharingdomain.ShareReplaced {
-			// They may have opened it before it was replaced.
-			live := visibleOf(others)
-			accepted = live != nil && live.Recipient.State == sharingdomain.ShareAccepted
-		} else if next := latestReplaced(others); next != nil && rc.Visible() {
-			if err := takePlace(ctx, r, &next.Recipient, rc, now); err != nil {
-				return err
-			}
-		}
-		if !accepted {
+		if rcs[i].State != sharingdomain.ShareAccepted {
 			continue
 		}
-		if err := rec.add(ctx, rc.Person, sharingdomain.EventCopyTakenBack, "", c.ID, now); err != nil {
+		if err := rec.add(ctx, rcs[i].Person, sharingdomain.EventCopyTakenBack, "", c.ID, now); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func visibleOf(rows []Shared) *Shared {
-	for i := range rows {
-		if rows[i].Recipient.Visible() {
-			return &rows[i]
-		}
-	}
-	return nil
-}
-
-func latestReplaced(rows []Shared) *Shared {
-	var out *Shared
-	for i := range rows {
-		x := &rows[i]
-		if x.Recipient.State == sharingdomain.ShareReplaced && (out == nil || x.Copy.UpdatedAt.After(out.Copy.UpdatedAt)) {
-			out = x
-		}
-	}
-	return out
-}
-
-// standing is the copy the person sees in place of c when c was replaced,
-// else c itself. It decides nothing about access: the caller checks that.
-func (s *Service) standing(ctx context.Context, person kernel.OwnerID, c *Copy) (*Copy, error) {
-	rc, err := s.d.Store.GetRecipient(ctx, c.ID, person)
-	if kernel.Is(err, kernel.KindNotFound) || err == nil && rc.State != sharingdomain.ShareReplaced {
-		return c, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	others, err := s.otherCopies(ctx, s.d.Store, person, c)
-	if err != nil {
-		return nil, err
-	}
-	if live := visibleOf(others); live != nil {
-		return &live.Copy, nil
-	}
-	return c, nil
 }

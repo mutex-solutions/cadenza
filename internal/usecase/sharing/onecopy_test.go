@@ -65,6 +65,35 @@ func (h *hostSide) only(t *testing.T, id, state, when string) {
 	}
 }
 
+// none checks Bao sees nothing.
+func (h *hostSide) none(t *testing.T, when string) {
+	t.Helper()
+	if items := h.shared(t, h.bao); len(items) != 0 {
+		t.Fatalf("%s: %+v shows", when, items)
+	}
+}
+
+// held stores a request for Bao as an older server left it, a minute after
+// the last, and heldBy one with any key and state.
+func (h *hostSide) held(t *testing.T, artifact string, version int) string {
+	t.Helper()
+	return h.heldBy(t, h.key, artifact, version, sharingdomain.ShareRequest)
+}
+
+func (h *hostSide) heldBy(t *testing.T, k *sharingdomain.HostKey, artifact string, version int, state string) string {
+	t.Helper()
+	h.Clock.Advance(time.Minute)
+	now, r := h.Clock.Now(), h.Store.Sharing()
+	in := h.copyOf("@bao", version)
+	in.Origin.ArtifactID = artifact
+	c, err := sharing.NewCopy(k.Owner, in.Audience, in.Content, in.Origin, now)
+	must(t, err)
+	c.KeyID = k.ID
+	must(t, r.CreateCopy(ctx, c))
+	must(t, r.CreateRecipient(ctx, &sharingdomain.Recipient{CopyID: c.ID, Person: h.bao, State: state, CreatedAt: now, UpdatedAt: now}))
+	return c.ID
+}
+
 func (h *hostSide) takenBack(t *testing.T) []string {
 	t.Helper()
 	evs, err := h.Store.Events().ListEvents(ctx, h.bao, 0, 100)
@@ -123,33 +152,101 @@ func TestOneCopyPerPersonThroughAShareHost(t *testing.T) {
 	}
 }
 
-// A second copy never gets further than the first: a request stays a
-// request, a declined one is asked again, a blocked sender's stays hidden.
-func TestASecondCopyNeedsTheSameConsent(t *testing.T) {
+// Two requests for one original are one request, the first that came. An
+// answer to it answers both, and nothing the sender does with either brings
+// back what was declined: not an update, not taking one back, not another
+// send. Only when both are gone can it be asked again, as with one address.
+func TestADeclineHoldsForEveryCopy(t *testing.T) {
 	h := newHostSide(t)
-	h.receive(t, "@bao", 1)
-	second := h.receive(t, h.email(t, h.bao), 1)
-	h.only(t, second.ID, sharingdomain.ShareRequest, "two requests")
-	_, err := h.Sharing.SharedCopy(ctx, h.bao, second.ID)
+	first := h.receive(t, "@bao", 1)
+	second := h.receive(t, h.email(t, h.bao), 2)
+	h.only(t, first.ID, sharingdomain.ShareRequest, "two requests")
+	_, err := h.Sharing.SharedCopy(ctx, h.bao, first.ID)
 	wantKind(t, err, kernel.KindForbidden, "opening a request")
 	if msg := kernelFix(err); msg != "choose Accept this time or Always accept" {
 		t.Fatalf("fix %q", msg)
 	}
 
-	h.decide(t, second.ID, sharingdomain.ShareDecline)
-	if left := h.shared(t, h.bao); len(left) != 0 {
-		t.Fatalf("declined, the other copy came up: %+v", left)
+	h.decide(t, first.ID, sharingdomain.ShareDecline)
+	h.none(t, "declined")
+	_, err = h.Sharing.ReceiveUpdate(ctx, h.key, second.ID, h.copyOf("@bao", 3))
+	must(t, err)
+	h.none(t, "the other copy updated")
+	must(t, h.Sharing.ReceiveRemove(ctx, h.key, first.ID))
+	h.none(t, "the declined copy taken back")
+	third := h.receive(t, "@bao", 4)
+	h.none(t, "sent again to the first address")
+	if third.State != second.State {
+		t.Fatalf("the sender can tell: %+v", third)
 	}
 	must(t, h.Sharing.ReceiveRemove(ctx, h.key, second.ID))
-	if left, told := h.shared(t, h.bao), h.takenBack(t); len(left) != 0 || len(told) != 0 {
-		t.Fatalf("a declined copy taken back: shows %+v, told %v", left, told)
+	must(t, h.Sharing.ReceiveRemove(ctx, h.key, third.ID))
+	if told := h.takenBack(t); len(told) != 0 {
+		t.Fatalf("told about copies they declined: %v", told)
 	}
-	third := h.receive(t, "@bao", 2)
-	h.only(t, third.ID, sharingdomain.ShareRequest, "sent again after a decline")
-	h.decide(t, third.ID, sharingdomain.ShareBlock)
-	h.receive(t, h.email(t, h.bao), 3)
-	if left := h.shared(t, h.bao); len(left) != 0 {
-		t.Fatalf("a blocked sender got through: %+v", left)
+	fourth := h.receive(t, "@bao", 4)
+	h.only(t, fourth.ID, sharingdomain.ShareRequest, "sent again after every copy was taken back")
+}
+
+// Undo takes the answer back on every copy it was given to, one that came
+// after the answer too.
+func TestUndoHoldsForEveryCopy(t *testing.T) {
+	for _, answer := range []string{sharingdomain.ShareDecline, sharingdomain.ShareAcceptOnce, sharingdomain.ShareBlock} {
+		t.Run(answer, func(t *testing.T) {
+			h := newHostSide(t)
+			first := h.receive(t, "@bao", 1)
+			second := h.receive(t, h.email(t, h.bao), 1)
+			h.decide(t, first.ID, answer)
+			h.receive(t, "@bao", 2)
+			_, err := h.Sharing.Undo(ctx, h.bao, first.ID)
+			must(t, err)
+			h.only(t, first.ID, sharingdomain.ShareRequest, "undone")
+			_, err = h.Sharing.SharedCopy(ctx, h.bao, second.ID)
+			wantKind(t, err, kernel.KindForbidden, "the other copy after Undo")
+		})
+	}
+}
+
+// Blocking hides every copy, and what is sent, updated or taken back while
+// the block stands shows nothing. Lifting it in Settings brings back none of
+// them.
+func TestABlockHoldsForEveryCopy(t *testing.T) {
+	h := newHostSide(t)
+	first := h.receive(t, "@bao", 1)
+	second := h.receive(t, h.email(t, h.bao), 1)
+	h.decide(t, first.ID, sharingdomain.ShareBlock)
+	h.receive(t, h.email(t, h.bao), 2)
+	_, err := h.Sharing.ReceiveUpdate(ctx, h.key, second.ID, h.copyOf("@bao", 3))
+	must(t, err)
+	must(t, h.Sharing.ReceiveRemove(ctx, h.key, first.ID))
+	h.none(t, "blocked")
+	must(t, h.Sharing.Block(ctx, h.bao, string(h.ana), false))
+	h.none(t, "unblocked")
+	again := h.receive(t, "@bao", 4)
+	h.only(t, again.ID, sharingdomain.ShareRequest, "sent after the block was lifted")
+}
+
+// A copy taken back is gone at its own link and id, whatever other copy the
+// person still has, and an update can't bring it back.
+func TestATakenBackCopyStaysGone(t *testing.T) {
+	h := newHostSide(t)
+	first := h.receive(t, "@bao", 1)
+	h.decide(t, first.ID, sharingdomain.ShareAcceptOnce)
+	second := h.receive(t, h.email(t, h.bao), 2)
+	must(t, h.Sharing.ReceiveRemove(ctx, h.key, second.ID))
+	h.only(t, first.ID, sharingdomain.ShareAccepted, "the newer one taken back")
+	got, err := h.Sharing.SharedCopy(ctx, h.bao, first.ID)
+	must(t, err)
+	if got.Content.Version != 1 {
+		t.Fatalf("version %d of a copy taken back still shows", got.Content.Version)
+	}
+	_, err = h.Sharing.SharedCopy(ctx, h.bao, second.ID)
+	wantKind(t, err, kernel.KindNotFound, "the copy taken back")
+	_, err = h.Sharing.ReceiveUpdate(ctx, h.key, second.ID, h.copyOf("@bao", 3))
+	wantKind(t, err, kernel.KindNotFound, "updating it")
+	h.only(t, first.ID, sharingdomain.ShareAccepted, "after the refused update")
+	if told := h.takenBack(t); len(told) != 1 || told[0] != second.ID {
+		t.Fatalf("taken back events %v, want [%s]", told, second.ID)
 	}
 }
 
@@ -181,34 +278,99 @@ func TestOnlyTheSameKeyReplacesACopy(t *testing.T) {
 	}
 }
 
-// The link of a replaced copy leads its person to the one they see, and
-// nobody else anywhere.
-func TestLinkOfAReplacedCopy(t *testing.T) {
+// Each copy's link opens that copy, for its person once accepted and for the
+// sender, and for nobody else.
+func TestEachCopyKeepsItsLink(t *testing.T) {
 	h := newHostSide(t)
 	first := h.receive(t, "@bao", 1)
-	second := h.receive(t, h.email(t, h.bao), 1)
+	second := h.receive(t, h.email(t, h.bao), 2)
 	slug := func(o sharing.IncomingCopyOutput) string { _, s, _ := strings.Cut(o.Link, "/s/"); return s }
-	req, err := h.Sharing.PersonRequest(ctx, h.bao, slug(first))
-	must(t, err)
-	if req.ID != second.ID {
-		t.Fatalf("request %+v", req)
+	for _, o := range []sharing.IncomingCopyOutput{first, second} {
+		req, err := h.Sharing.PersonRequest(ctx, h.bao, slug(o))
+		must(t, err)
+		if req.ID != o.ID {
+			t.Fatalf("request %+v, want %s", req, o.ID)
+		}
+		_, err = h.Sharing.PersonCopy(ctx, h.bao, slug(o))
+		wantKind(t, err, kernel.KindNotFound, "before accepting")
 	}
-	_, err = h.Sharing.PersonCopy(ctx, h.bao, slug(first))
-	wantKind(t, err, kernel.KindNotFound, "before accepting")
 	h.decide(t, second.ID, sharingdomain.ShareAcceptOnce)
-	c, err := h.Sharing.PersonCopy(ctx, h.bao, slug(first))
-	must(t, err)
-	if c.ID != second.ID {
-		t.Fatalf("copy %s, want %s", c.ID, second.ID)
-	}
-	_, err = h.Sharing.PersonCopy(ctx, h.chi, slug(first))
-	wantKind(t, err, kernel.KindNotFound, "someone else")
-	if c, err = h.Sharing.PersonCopy(ctx, h.ana, slug(first)); err != nil || c.ID != first.ID {
-		t.Fatalf("the sender sees what they sent: %+v %v", c, err)
+	for _, o := range []sharing.IncomingCopyOutput{first, second} {
+		for _, who := range []kernel.OwnerID{h.bao, h.ana} {
+			c, err := h.Sharing.PersonCopy(ctx, who, slug(o))
+			must(t, err)
+			if c.ID != o.ID {
+				t.Fatalf("copy %s, want %s", c.ID, o.ID)
+			}
+		}
+		_, err := h.Sharing.PersonCopy(ctx, h.chi, slug(o))
+		wantKind(t, err, kernel.KindNotFound, "someone else")
 	}
 	must(t, h.Sharing.ReceiveRemove(ctx, h.key, first.ID))
-	_, err = h.Sharing.PersonCopy(ctx, h.bao, slug(first))
+	_, err := h.Sharing.PersonCopy(ctx, h.bao, slug(first))
 	wantKind(t, err, kernel.KindNotFound, "a copy taken back")
+}
+
+// A request card someone has open keeps its id when another copy is sent or
+// updated, and an answer to the other copy's id counts for it too.
+func TestARequestKeepsItsID(t *testing.T) {
+	h := newHostSide(t)
+	first := h.receive(t, "@bao", 1)
+	second := h.receive(t, h.email(t, h.bao), 2)
+	h.only(t, first.ID, sharingdomain.ShareRequest, "another copy sent")
+	for _, id := range []string{second.ID, first.ID} {
+		_, err := h.Sharing.ReceiveUpdate(ctx, h.key, id, h.copyOf("@bao", 3))
+		must(t, err)
+		h.only(t, first.ID, sharingdomain.ShareRequest, "a copy updated")
+	}
+	_, err := h.Sharing.SharedTitle(ctx, h.bao, second.ID)
+	must(t, err)
+	h.decide(t, second.ID, sharingdomain.ShareDecline)
+	h.none(t, "the other id declined")
+}
+
+// Rows from before one answer covered every copy still show as one.
+func TestOlderCopiesShowAsOne(t *testing.T) {
+	h := newHostSide(t)
+	first := h.held(t, "t_1", 1)
+	h.held(t, "t_1", 2)
+	h.only(t, first, sharingdomain.ShareRequest, "two old requests")
+}
+
+// The row for an original is chosen before the list is cut to its longest,
+// so a full list loses the oldest row and never one it chose.
+func TestAFullListKeepsOneRowPerOriginal(t *testing.T) {
+	h := newHostSide(t)
+	first := h.held(t, "t_1", 1)
+	for range 999 {
+		h.held(t, kernel.NewID("t"), 1)
+	}
+	h.Clock.Advance(time.Hour) // past the hourly limit on sends
+	second := h.receive(t, h.email(t, h.bao), 2)
+	for _, id := range []string{first, second.ID} {
+		_, err := h.Sharing.ReceiveUpdate(ctx, h.key, id, h.copyOf("@bao", 3))
+		must(t, err)
+		rows := h.shared(t, h.bao)
+		if len(rows) != 1000 || rows[len(rows)-1].ID != first {
+			t.Fatalf("%d rows, want 1000 with %s", len(rows), first)
+		}
+	}
+}
+
+// What a list leaves out never takes the place of what it shows: answered
+// copies, and those of a suspended sender.
+func TestHiddenCopiesTakeNoPlaceInTheList(t *testing.T) {
+	h := newHostSide(t)
+	oldest := h.held(t, "t_1", 1)
+	chis := h.hostKey(t, h.chi)
+	for i := range 1000 {
+		h.heldBy(t, chis, kernel.NewID("t"), 1, sharingdomain.ShareRequest)
+		if i%2 == 0 {
+			h.heldBy(t, h.key, kernel.NewID("t"), 1, sharingdomain.ShareDeclined)
+		}
+	}
+	must(t, h.Accounts.Suspend(ctx, h.ana, h.chi, account.SuspendInput{Suspended: true, Reason: "spam"}))
+	h.only(t, oldest, sharingdomain.ShareRequest, "a thousand hidden rows")
 }
 
 // A copy sent through a share host and taken back tells the person who had
@@ -281,13 +443,14 @@ func TestTakingBackAClaimedInviteTellsTheRecipient(t *testing.T) {
 }
 
 // An invite collected late brings an older copy than the one the person was
-// sent since: they keep the newer one.
+// sent since: they keep the one they have, accepted or not.
 func TestAnInviteDoesNotBringBackAnOlderCopy(t *testing.T) {
 	h := newHostSide(t)
 	h.receive(t, "new@acme.dev", 1)
 	token := tokenIn(t, h.Mail.Last().Text)
 	dan, _ := h.Person(t, "dan")
 	newer := h.receive(t, "@dan", 2)
+	h.Clock.Advance(time.Minute)
 	got, err := h.Sharing.ClaimInvite(ctx, dan, token)
 	must(t, err)
 	if len(got.Items) != 1 || got.Items[0].ID != newer.ID {

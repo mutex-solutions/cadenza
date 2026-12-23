@@ -72,6 +72,9 @@ func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token s
 		if err != nil || !inv.Open(now) {
 			return kernel.NotFound("this invite is no longer open").WithFix("ask the sender to send it again")
 		}
+		if err := r.LockOwner(ctx, inv.Sender); err != nil {
+			return err
+		}
 		inv.ClaimedAt = &now
 		if err := r.UpdateShareInvite(ctx, inv); err != nil {
 			return err

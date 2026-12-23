@@ -67,13 +67,13 @@ func (s *Service) AgentShare(ctx context.Context, a library.Actor, id string, in
 // publicLink is the link of the artifact's public copy already on a host,
 // brought up to version first, so a repeated share does not make a second one.
 func (s *Service) publicLink(ctx context.Context, owner kernel.OwnerID, artifactID, hostID string, version int) (string, bool, error) {
-	sent, err := s.d.Store.ListSent(ctx, owner, artifactID)
+	sent, err := s.d.Store.ListActiveSent(ctx, owner, artifactID)
 	if err != nil {
 		return "", false, err
 	}
 	for i := range sent {
 		c := &sent[i]
-		if c.Removed() || c.Audience != sharingdomain.AudiencePublic || c.HostID != hostID {
+		if c.Audience != sharingdomain.AudiencePublic || c.HostID != hostID {
 			continue
 		}
 		if c.Version < version {

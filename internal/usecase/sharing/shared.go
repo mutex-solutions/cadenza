@@ -13,7 +13,7 @@ import (
 // everyone. A request shows who sent it and what kind of
 // thing it is, never its title or content.
 func (s *Service) Shared(ctx context.Context, owner kernel.OwnerID, from string) (SharedList, error) {
-	rows, err := s.d.Store.ListShared(ctx, owner, kernel.OwnerID(from))
+	rows, err := s.inbox(ctx, owner, kernel.OwnerID(from))
 	if err != nil {
 		return SharedList{}, err
 	}
@@ -23,9 +23,6 @@ func (s *Service) Shared(ctx context.Context, owner kernel.OwnerID, from string)
 	}
 	out := SharedList{Items: make([]SharedItem, 0, len(rows))}
 	for i := range rows {
-		if !rows[i].Recipient.Visible() || s.suspended(rows[i].Copy.Owner) {
-			continue
-		}
 		item, err := s.item(ctx, &rows[i], contacts)
 		if err != nil {
 			return SharedList{}, err
@@ -33,6 +30,35 @@ func (s *Service) Shared(ctx context.Context, owner kernel.OwnerID, from string)
 		out.Items = append(out.Items, item)
 	}
 	return out, nil
+}
+
+// maxShared is the most rows Shared with you lists.
+const maxShared = 1000
+
+// inbox reads up to maxShared rows, on past those of suspended senders, so
+// they never take the place of one that shows.
+func (s *Service) inbox(ctx context.Context, owner, from kernel.OwnerID) ([]Shared, error) {
+	var out []Shared
+	var after *SharedCursor
+	for {
+		rows, err := s.d.Store.ListShared(ctx, owner, from, after, maxShared)
+		if err != nil {
+			return nil, err
+		}
+		for i := range rows {
+			if s.suspended(rows[i].Copy.Owner) {
+				continue
+			}
+			if out = append(out, rows[i]); len(out) == maxShared {
+				return out, nil
+			}
+		}
+		if len(rows) < maxShared {
+			return out, nil
+		}
+		last := &rows[len(rows)-1]
+		after = &SharedCursor{ReceivedAt: last.Recipient.CreatedAt, ID: last.Copy.ID}
+	}
 }
 
 func (s *Service) item(ctx context.Context, row *Shared, contacts []sharingdomain.Profile) (SharedItem, error) {

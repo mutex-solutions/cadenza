@@ -2716,7 +2716,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Take back everything you sent this person."
+      "summary": "Take back everything you sent this person by handle."
     },
     {
       "name": "invite-claim",

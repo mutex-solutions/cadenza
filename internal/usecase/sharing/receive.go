@@ -86,7 +86,6 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 	if err := s.d.Files.Confirm(ctx, k.Owner, copyFiles(in.Content)); err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	now := s.d.Clock.Now()
 	err = s.tx(ctx, func(r Repo, _ *recorder) error {
 		if err := r.LockOwner(ctx, k.Owner); err != nil {
 			return err
@@ -95,13 +94,10 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 		if c, err = s.keyCopy(ctx, r, k, id); err != nil {
 			return err
 		}
-		if err := c.Replace(s.safe(in.Content), in.Origin, now); err != nil {
+		if err := c.Replace(s.safe(in.Content), in.Origin, s.d.Clock.Now()); err != nil {
 			return err
 		}
-		if err := r.UpdateCopy(ctx, c); err != nil {
-			return err
-		}
-		return s.showUpdated(ctx, r, c, now)
+		return r.UpdateCopy(ctx, c)
 	})
 	if err != nil {
 		return IncomingCopyOutput{}, err

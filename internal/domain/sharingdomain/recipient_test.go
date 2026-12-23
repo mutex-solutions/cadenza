@@ -61,18 +61,21 @@ func TestRecipientAcceptAndUnhide(t *testing.T) {
 	}
 }
 
-// Of two copies of one original the person sees one, which stands as the
-// other did; the hidden one can't be brought back by Undo.
-func TestRecipientTakePlace(t *testing.T) {
-	older, latest := NewRecipient("c1", "bao", AsRequest, false, now), NewRecipient("c2", "bao", AsRequest, false, now)
-	older.AcceptRequest(now)
-	latest.TakePlace(older, now)
-	if latest.State != ShareAccepted || latest.Prev != ShareRequest || older.Visible() || older.Undo(now) == nil {
-		t.Fatalf("latest %+v older %+v", latest, older)
+// The latest answer counts, a decline when two came at once. A request, a
+// block and a copy dropped on arrival are no answer.
+func TestLastDecision(t *testing.T) {
+	answered := func(state, prev string, at time.Time) Recipient {
+		return Recipient{State: state, Prev: prev, UpdatedAt: at}
 	}
-	waiting, always := NewRecipient("c3", "bao", AsRequest, false, now), NewRecipient("c4", "bao", Accept, false, now)
-	always.TakePlace(waiting, now)
-	if always.State != ShareAccepted {
-		t.Fatalf("a copy already accepted became a request: %+v", always)
+	later := now.Add(time.Minute)
+	none := []Recipient{answered(ShareRequest, "", now), answered(ShareBlocked, ShareRequest, now), answered(ShareDeclined, "", now)}
+	for want, rs := range map[string][]Recipient{
+		"":              none,
+		ShareAcceptOnce: append(none, answered(ShareDeclined, ShareRequest, now), answered(ShareAccepted, "", later)),
+		ShareDecline:    append(none, answered(ShareAccepted, ShareRequest, now), answered(ShareDeclined, ShareRequest, now)),
+	} {
+		if got := LastDecision(rs); got != want {
+			t.Errorf("%+v: %q, want %q", rs, got, want)
+		}
 	}
 }

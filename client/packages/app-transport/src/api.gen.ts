@@ -1825,7 +1825,7 @@ export const endpoints = {
   "person-always-remove": { method: "DELETE", path: "/api/v1/people/{id}/always", auth: "owner", summary: "Ask first again for this person's shares." },
   "person-block": { method: "POST", path: "/api/v1/people/{id}/block", auth: "owner", summary: "Block a person: what they sent you disappears and they can't send to you again." },
   "person-unblock": { method: "DELETE", path: "/api/v1/people/{id}/block", auth: "owner", summary: "Unblock a person." },
-  "person-take-back": { method: "DELETE", path: "/api/v1/people/{id}/copies", auth: "owner", summary: "Take back everything you sent this person." },
+  "person-take-back": { method: "DELETE", path: "/api/v1/people/{id}/copies", auth: "owner", summary: "Take back everything you sent this person by handle." },
   "invite-claim": { method: "POST", path: "/api/v1/invites/claim", auth: "owner", summary: "Collect what an invite brought, after signing up from its link." },
   "publish-requests": { method: "GET", path: "/api/v1/publish-requests", auth: "owner", summary: "Agents' publish and send requests waiting for your OK." },
   "publish-request-decide": { method: "POST", path: "/api/v1/publish-requests/{id}/decide", auth: "owner", summary: "Allow or deny an agent's publish or send request." },

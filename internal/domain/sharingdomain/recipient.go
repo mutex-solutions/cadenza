@@ -92,14 +92,27 @@ func (r *Recipient) Unhide(now time.Time) {
 	}
 }
 
-// TakePlace makes r the copy the person sees instead of o, another copy of
-// the same original: r is a request or accepted as o was, and o is hidden.
-func (r *Recipient) TakePlace(o *Recipient, now time.Time) {
-	if r.State != ShareAccepted {
-		r.State, r.Prev = o.State, o.Prev
+// LastDecision is the decision that repeats the person's latest answer among
+// rs: accept once, decline, or "" when they gave none. A block says nothing
+// here: it holds for the sender, for as long as it stands.
+func LastDecision(rs []Recipient) string {
+	decision, last := "", time.Time{}
+	for i := range rs {
+		r := &rs[i]
+		var d string
+		switch {
+		case r.State == ShareAccepted:
+			d = ShareAcceptOnce
+		case r.State == ShareDeclined && r.Prev != "": // not one dropped on arrival
+			d = ShareDecline
+		default:
+			continue
+		}
+		if decision == "" || r.UpdatedAt.After(last) || r.UpdatedAt.Equal(last) && d == ShareDecline {
+			decision, last = d, r.UpdatedAt
+		}
 	}
-	o.State, o.Prev = ShareReplaced, ""
-	r.UpdatedAt, o.UpdatedAt = now, now
+	return decision
 }
 
 // Open records that the person opened it.
