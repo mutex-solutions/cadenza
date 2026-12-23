@@ -109,8 +109,9 @@ type Renderer interface {
 // Import adds the tables in one transaction and refuses rows whose ids are
 // taken.
 type Archive interface {
-	ExportRows(ctx context.Context, owner kernel.OwnerID, emit func(table string, r Row) error) error
-	ExportSharing(ctx context.Context, owner kernel.OwnerID, emit func(Row) error) error
+	// Export passes every row the account has to row, a table at a time, then
+	// its sharing records to sharing, all as they were at one moment.
+	Export(ctx context.Context, owner kernel.OwnerID, row func(table string, r Row) error, sharing func(Row) error) error
 	ImportRows(ctx context.Context, owner kernel.OwnerID, tables []Table) error
 	// DeleteAccount removes every row of the account and the account itself,
 	// at once, and returns the hashes of the files it held. In the same

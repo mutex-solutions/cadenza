@@ -41,7 +41,7 @@ export function fakeSync(threads: Record<string, ThreadView> = {}, unavailable: 
   };
 }
 
-export type FakeSync = ReturnType<typeof fakeSync>;
+type FakeSync = ReturnType<typeof fakeSync>;
 
 /** An empty merged library, one object so useSyncExternalStore sees it unchanged. */
 const NO_LIBS = { libs: [] };
@@ -64,11 +64,16 @@ export function fakeShell(over: Partial<Shell> = {}): Shell & { toast: jest.Mock
 
 const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 
-/** Renders ui inside a shell and one source (client, sync, files). */
-export async function renderInApp(
-  ui: ReactElement,
-  opts: { client?: Client; sync?: FakeSync; shell?: Shell; files?: Partial<AppContextValue["files"]>; viewerJs?: string } = {},
-) {
+interface AppParts {
+  client?: Client;
+  sync?: FakeSync;
+  shell?: Shell;
+  files?: Partial<AppContextValue["files"]>;
+  viewerJs?: string;
+}
+
+/** ui inside a shell and one source (client, sync, files), to render or to render again. */
+export function inApp(ui: ReactElement, opts: AppParts = {}): ReactElement {
   const shell = opts.shell ?? fakeShell();
   const app: AppContextValue = {
     sourceId: "src1",
@@ -87,13 +92,18 @@ export async function renderInApp(
     devices: { get: async () => null, set: async () => undefined, clear: async () => undefined },
     nav: jest.fn(),
   };
-  return render(
+  return (
     <SafeAreaProvider initialMetrics={METRICS}>
       <ShellContext.Provider value={shell}>
         <AppContext.Provider value={app}>{ui}</AppContext.Provider>
       </ShellContext.Provider>
-    </SafeAreaProvider>,
+    </SafeAreaProvider>
   );
+}
+
+/** Renders ui as inApp gives it. */
+export async function renderInApp(ui: ReactElement, opts: AppParts = {}) {
+  return render(inApp(ui, opts));
 }
 
 const NOW = Date.now();

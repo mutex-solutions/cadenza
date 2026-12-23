@@ -116,7 +116,7 @@ jobs:
         working-directory: client/apps/mobile/android
         env:
           CADENZA_ALLOW_DEBUG_SIGNING: "1"
-        run: ./gradlew :cadenza-discovery:testDebugUnitTest --no-daemon --build-cache
+        run: ./gradlew :cadenza-discovery:testDebugUnitTest :cadenza-share:testDebugUnitTest --no-daemon --build-cache
 
       - name: Build (arm64, the Pixel 6a's architecture)
         working-directory: client/apps/mobile/android

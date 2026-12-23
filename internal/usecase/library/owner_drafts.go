@@ -38,6 +38,9 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 		if d, other, created, err = s.draftFor(ctx, r, owner, in, now); err != nil {
 			return err
 		}
+		if err := keepFiles(ctx, r, owner, withPreviews(in.Files)); err != nil {
+			return err
+		}
 		if created {
 			d.ClientID, d.ClientName = in.ClientID, in.ClientName
 			if err := r.CreateDraft(ctx, d); err != nil {

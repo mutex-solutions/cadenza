@@ -66,7 +66,7 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	if in.Summary != "" {
 		post.SummaryHTML = s.render.Render(in.Summary)
 	}
-	return &postPlan{in: in, post: post, question: c.question,
+	return &postPlan{in: in, post: post, files: c.refs, question: c.question,
 		target: target{id: in.ThreadID, forceNew: in.NewThread, title: in.Title}}, nil
 }
 
@@ -74,6 +74,7 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 type postPlan struct {
 	in       ShowInput
 	post     *Post
+	files    []media.FileRef
 	question *TemplateQuestion
 	target   target
 }
@@ -81,6 +82,14 @@ type postPlan struct {
 // onlyAsks says whether the post is only a question (questionPost).
 func (pl postPlan) onlyAsks() bool {
 	return questionPost(pl.post.Attachments, pl.question != nil && !pl.question.Review)
+}
+
+// savePost stores the post, and keeps its files from a purge.
+func (pl postPlan) savePost(ctx context.Context, r Repo) error {
+	if err := keepFiles(ctx, r, pl.post.Owner, pl.files); err != nil {
+		return err
+	}
+	return r.CreatePost(ctx, pl.post)
 }
 
 // postThread is the thread the post goes to, whether it is new, and whether
@@ -114,7 +123,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
 		return ShowOutput{}, err
 	}
-	if err := r.CreatePost(ctx, post); err != nil {
+	if err := pl.savePost(ctx, r); err != nil {
 		return ShowOutput{}, err
 	}
 	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventPostAdded, t.ID, post.ID, now)); err != nil {

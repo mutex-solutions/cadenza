@@ -112,6 +112,10 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 		if cursor <= cur {
 			return nil
 		}
+		unread, err := r.Undelivered(ctx, a.Owner, a.SessionID, 0, 200)
+		if err != nil {
+			return err
+		}
 		n, err := r.MarkDelivered(ctx, a.Owner, a.SessionID, cursor, now)
 		if err != nil {
 			return err
@@ -119,11 +123,28 @@ func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyID
 		if err := r.SetCursor(ctx, a.SessionID, cursor); err != nil {
 			return err
 		}
-		if n > 0 {
-			_, err = rec.add(ctx, s.event(a, eventlogdomain.EventReplyDelivered, "", fmt.Sprint(cursor), now))
+		if n == 0 {
+			return nil
 		}
-		return err
+		for _, thread := range threadsUpTo(unread, cursor) {
+			if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventReplyDelivered, thread, fmt.Sprint(cursor), now)); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
+}
+
+// threadsUpTo returns the threads of the replies numbered up to cursor, each
+// once: an app showing one of them follows only events that name it.
+func threadsUpTo(reps []Reply, cursor int64) []string {
+	var threads []string
+	for i := range reps {
+		if reps[i].Seq <= cursor && !slices.Contains(threads, reps[i].ThreadID) {
+			threads = append(threads, reps[i].ThreadID)
+		}
+	}
+	return threads
 }
 
 // markDelivered marks the listed replies delivered and returns the threads of

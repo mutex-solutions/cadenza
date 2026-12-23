@@ -259,6 +259,9 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 	if p.Owner == c.Owner {
 		return delivered{}, kernel.Invalid("that's you").WithFix("save a copy for yourself instead")
 	}
+	if err := keepFiles(ctx, r, c); err != nil {
+		return delivered{}, err
+	}
 	if err := r.CreateCopy(ctx, c); err != nil {
 		return delivered{}, err
 	}

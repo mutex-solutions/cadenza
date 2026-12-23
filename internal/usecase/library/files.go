@@ -121,6 +121,22 @@ func (u *fileUse) checkUse(ctx context.Context, refs []media.FileRef) error {
 	return nil
 }
 
+// keepFiles makes sure the files a transaction is about to store a use of are
+// still there, and stay: Confirm ran before it, and a purge may have forgotten
+// one since. The upload has to be made again then.
+func keepFiles(ctx context.Context, r Repo, owner kernel.OwnerID, refs []media.FileRef) error {
+	missing, err := r.KeepFiles(ctx, owner, hashes(refs))
+	if err != nil || len(missing) == 0 {
+		return err
+	}
+	for _, ref := range refs {
+		if ref.SHA256 == missing[0] {
+			return notUploaded(ref)
+		}
+	}
+	return nil
+}
+
 // notUploaded is files.Confirm's error for a file whose bytes aren't stored.
 func notUploaded(ref media.FileRef) error {
 	return kernel.Invalid("file %q (%s) is not uploaded", ref.Name, ref.SHA256[:12]).

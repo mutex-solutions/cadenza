@@ -399,7 +399,7 @@
       ],
       "./plugins/cleartext.js",
       "./plugins/large-screens.js",
-      "./plugins/notification-tap.js",
+      "./plugins/incoming-intents.js",
       "./plugins/release-signing.js"
     ],
     "extra": {

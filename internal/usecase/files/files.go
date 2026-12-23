@@ -325,18 +325,26 @@ func (s *Service) Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.
 		return err
 	}
 	for _, ref := range refs {
-		size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
-		if err != nil {
-			return kernel.Unavailable("file storage is not reachable")
-		}
-		if !exists || (ref.Size != 0 && size != ref.Size) {
-			return kernel.Invalid("file %s is not stored", ref.SHA256[:12])
-		}
-		if _, _, err := s.record(ctx, owner, ref, size); err != nil {
+		if err := s.adopt(ctx, owner, ref); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// adopt holds the file's lock so its bytes aren't dropped as unused between
+// finding them and recording them.
+func (s *Service) adopt(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) error {
+	defer s.dropper.Lock(ref.SHA256)()
+	size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
+	if err != nil {
+		return kernel.Unavailable("file storage is not reachable")
+	}
+	if !exists || (ref.Size != 0 && size != ref.Size) {
+		return kernel.Invalid("file %s is not stored", ref.SHA256[:12])
+	}
+	_, _, err = s.record(ctx, owner, ref, size)
+	return err
 }
 
 func (s *Service) record(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, size int64) (ok, created bool, err error) {

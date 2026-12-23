@@ -145,6 +145,48 @@ describe("the library kept for a start without the server", () => {
     });
   });
 
+  it("an artifact opened offline stays read through a filter and the next start", async () => {
+    const kept = keptIn({ home: { items: [libItem("a1", { unread: true }), libItem("a2", { unread: true })], machines: [], at: NOW } });
+    const s = store(client(OFFLINE), kept);
+    await s.setFilter(EMPTY_FILTER);
+    s.markSeen("home", "a1");
+    const unread = (x: SourcesLibraryStore) =>
+      x
+        .getState()
+        .libs[0]?.items.filter((i) => i.unread)
+        .map((i) => i.id);
+    expect(unread(s)).toEqual(["a2"]);
+    await s.setFilter({ ...EMPTY_FILTER, q: "a" });
+    await s.setFilter(EMPTY_FILTER);
+    expect(unread(s)).toEqual(["a2"]);
+    const next = store(client(OFFLINE), kept);
+    await next.setFilter(EMPTY_FILTER);
+    expect(unread(next)).toEqual(["a2"]);
+  });
+
+  it("an artifact opened from a search stays read when the whole library shows again offline", async () => {
+    let up = true;
+    const call = async (name: string) => {
+      if (!up) throw OFFLINE;
+      return name === "library" ? page([libItem("a1", { unread: true })]) : { machines: [] };
+    };
+    const c = { baseUrl: "", call, url: () => "", authHeaders: () => ({}) } as unknown as Client;
+    const s = store(c, keptIn());
+    await s.setFilter(EMPTY_FILTER);
+    await s.setFilter({ ...EMPTY_FILTER, q: "a" });
+    s.markSeen("home", "a1");
+    up = false;
+    await s.setFilter(EMPTY_FILTER);
+    expect(s.getState().libs[0]?.items.map((i) => !!i.unread)).toEqual([false]);
+  });
+
+  it("calls no computer online while the source can't be reached, only when each was seen", async () => {
+    const machine = { id: "m1", name: "laptop", last_seen_at: NOW - 60_000 } as Machine;
+    const s = store(client(OFFLINE), keptIn({ home: { items: [libItem("a1")], machines: [machine], at: NOW } }));
+    await s.setFilter(EMPTY_FILTER);
+    expect(s.getState().libs[0]?.machines).toEqual([{ id: "m1", name: "laptop", online: false, seenAgo: "1 min" }]);
+  });
+
   describe("a library of more than one page, when the server goes away", () => {
     const rows = [libItem("a1"), libItem("a2"), libItem("b1", { title: "Refunds" })];
     async function setup() {

@@ -1,0 +1,88 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { ApiError } from "@cadenza/app-transport";
+import { screenReaderProblems } from "../../test/a11y";
+import { fakeClient, renderInApp } from "../../test/artifact";
+import { SharedCopyScreen } from "./SharedCopyScreen";
+
+const mockInject = jest.fn();
+jest.mock("react-native-webview", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  return {
+    WebView: (props: { ref?: React.Ref<unknown> }) => {
+      React.useImperativeHandle(props.ref, () => ({ injectJavaScript: mockInject }));
+      return React.createElement(View, { ...props, ref: undefined, testID: "webview" });
+    },
+  };
+});
+jest.mock("../../native/bridgeKey", () => ({ newBridgeKey: () => "test-key" }));
+
+const SHA = "a".repeat(64);
+const item = {
+  id: "c1",
+  from: { id: "o1", handle: "mai", name: "Mai" },
+  state: "accepted",
+  kind: "document",
+  title: "Đà Nẵng team trip",
+  version: 2,
+  link: "https://cadenza.test/s/trip1234",
+};
+const copy = {
+  item,
+  content: {
+    title: "Đà Nẵng team trip",
+    kind: "document",
+    author: "owner",
+    version: 2,
+    post: { id: "p1", seq: 1, title: "Trip", summary_html: "<p>Three days</p>", attachments: [], created_at: 1 },
+  },
+};
+const says = (m: object) =>
+  fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify({ ...m, k: "test-key" }) } });
+
+describe("SharedCopyScreen", () => {
+  it("shows the copy its link names, and gets its files, with the phone's own sign-in", async () => {
+    const client = fakeClient({
+      shared: () => ({ items: [{ ...item, id: "c0", link: "https://cadenza.test/s/other123" }, item] }),
+      "shared-copy": () => copy,
+      "shared-file": () => ({ url: "https://files.test/pic", expires: 1 }),
+    });
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client });
+    expect(await screen.findByRole("header", { name: "Đà Nẵng team trip" })).toBeTruthy();
+    expect(client.call).toHaveBeenCalledWith("shared-copy", { params: { id: "c1" } });
+    expect(screen.getByText("From Mai · Read-only · v2")).toBeTruthy();
+    expect(screenReaderProblems()).toEqual([]);
+    await act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    await says({ type: "ready" });
+    expect(mockInject.mock.calls.some(([js]) => String(js).includes("Three days"))).toBe(true);
+    await says({ type: "resolve", id: 7, sha256: SHA });
+    expect(client.call).toHaveBeenCalledWith("shared-file", { params: { id: "c1", sha256: SHA } });
+    await waitFor(() => expect(mockInject.mock.calls.some(([js]) => String(js).includes("https://files.test/pic"))).toBe(true));
+  });
+
+  it("says when nothing at the link is shared with you", async () => {
+    const client = fakeClient({ shared: () => ({ items: [{ ...item, state: "request", title: undefined, link: undefined }] }) });
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client });
+    expect(await screen.findByText(/accept it in your library first/)).toBeTruthy();
+  });
+
+  it("offers to try again when the source can't be reached, and Back leaves", async () => {
+    let up = false;
+    const client = fakeClient({
+      shared: () => {
+        if (!up) throw new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0);
+        return { items: [item] };
+      },
+      "shared-copy": () => copy,
+    });
+    const onBack = jest.fn();
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={onBack} />, { client });
+    expect(await screen.findByText(/Can't reach the Cadenza server/)).toBeTruthy();
+    up = true;
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("header", { name: "Đà Nẵng team trip" })).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("back"));
+    expect(onBack).toHaveBeenCalled();
+  });
+});

@@ -64,7 +64,8 @@ func TestDeleteSelfRemovesEverything(t *testing.T) {
 		}
 	}
 	rows := 0
-	must(t, e.Store.Archive().ExportRows(ctx, b.id, func(string, account.Row) error { rows++; return nil }))
+	must(t, e.Store.Archive().Export(ctx, b.id, func(string, account.Row) error { rows++; return nil },
+		func(account.Row) error { return nil }))
 	if rows != 0 {
 		t.Fatalf("%d rows of the account are left", rows)
 	}

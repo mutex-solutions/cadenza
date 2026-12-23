@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 	"sync"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // Pools routes statements to two connection pools: transactions and writes
@@ -102,6 +104,40 @@ func (p *Pools) Begin(ctx context.Context) (tx *sql.Tx, done func(), err error) 
 		return nil, nil, err
 	}
 	return tx, unlock, nil
+}
+
+// ReadSnapshot runs fn's reads on the database as it is at one moment,
+// whatever is written meanwhile.
+func (p *Pools) ReadSnapshot(ctx context.Context, d Dialect, fn func(Querier) error) error {
+	opts := &sql.TxOptions{ReadOnly: true}
+	if d == Postgres {
+		opts.Isolation = sql.LevelRepeatableRead
+	}
+	tx, err := p.beginRead(ctx, opts)
+	if err != nil {
+		return kernel.Internal(err, "begin reading")
+	}
+	defer func() { _ = tx.Rollback() }()
+	return fn(tx)
+}
+
+// beginRead starts a read transaction. The moment it sees is that of its
+// first query, so it makes one while it holds the right to start a read.
+func (p *Pools) beginRead(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error) {
+	done, err := p.startRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	tx, err := p.Read.BeginTx(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil {
+		return nil, errors.Join(err, tx.Rollback())
+	}
+	return tx, nil
 }
 
 // ExecContext runs a write outside a transaction.

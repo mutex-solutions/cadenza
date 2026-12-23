@@ -13,7 +13,10 @@ export const photoDeps: PhotoDeps = {
   },
   async readBlob(uri) {
     const res = await fetch(uri);
-    return res.blob();
+    // A file that isn't there answers 404 with an error text as its body: that is not the file.
+    const blob = res.ok ? await res.blob() : undefined;
+    if (!blob?.size) throw new Error("That file couldn't be read, so it wasn't added. Try adding it again.");
+    return blob;
   },
   async measure(uri) {
     const ref = await ImageManipulator.manipulate(uri).renderAsync();

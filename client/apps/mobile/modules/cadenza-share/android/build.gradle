@@ -1,0 +1,17 @@
+// Local Expo module: what other apps share into Cadenza. Autolinked from
+// client/apps/mobile/modules; the activity hands it each intent
+// (plugins/incoming-intents.js).
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'dev.cadenza.share'
+version = '0.1.0'
+
+android {
+  namespace "dev.cadenza.share"
+}
+
+dependencies {
+  testImplementation 'junit:junit:4.13.2'
+}

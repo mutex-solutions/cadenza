@@ -63,10 +63,10 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, w io.Writer)
 	ex := &exporter{zw: zw, man: Manifest{Format: FormatName, Version: FormatVersion, ExportedAt: kernel.Millis(s.d.Clock.Now()),
 		Account: ManifestAccount{Email: a.Email, Name: a.Name}, Tables: map[string]int{},
 		Notes: []string{"Clients (CLIs, phones and browsers) are not exported: connect them again after moving.", sharingNote}}}
-	if err := s.d.Archive.ExportRows(ctx, owner, ex.row); err != nil {
+	if err := s.d.Archive.Export(ctx, owner, ex.row, ex.sharing); err != nil {
 		return err
 	}
-	if err := ex.sharing(ctx, s.d.Archive, owner); err != nil {
+	if err := ex.openSharing(); err != nil {
 		return err
 	}
 	if err := ex.files(ctx, s.d.Blobs); err != nil {
@@ -83,6 +83,7 @@ type exporter struct {
 	man    Manifest
 	table  string
 	cur    io.Writer
+	people *json.Encoder // sharing.jsonl, once open
 	shas   []string
 	titles []string
 }
@@ -116,20 +117,29 @@ func (e *exporter) row(table string, r Row) error {
 	return nil
 }
 
-func (e *exporter) sharing(ctx context.Context, archive Archive, owner kernel.OwnerID) error {
+func (e *exporter) sharing(r Row) error {
+	if err := e.openSharing(); err != nil {
+		return err
+	}
+	if err := e.people.Encode(r); err != nil {
+		return kernel.Internal(err, "write sharing records")
+	}
+	return nil
+}
+
+// openSharing starts sharing.jsonl, which is there even when it is empty.
+func (e *exporter) openSharing() error {
+	if e.people != nil {
+		return nil
+	}
 	header := &zip.FileHeader{Name: sharingName, Method: zip.Deflate}
 	header.SetMode(0444)
 	w, err := e.zw.CreateHeader(header)
 	if err != nil {
 		return kernel.Internal(err, "write sharing records")
 	}
-	enc := json.NewEncoder(w)
-	return archive.ExportSharing(ctx, owner, func(r Row) error {
-		if err := enc.Encode(r); err != nil {
-			return kernel.Internal(err, "write sharing records")
-		}
-		return nil
-	})
+	e.people = json.NewEncoder(w)
+	return nil
 }
 
 // files adds each file's bytes; a file missing from storage is listed.

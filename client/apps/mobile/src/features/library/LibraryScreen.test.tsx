@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { FlatList } from "react-native";
 import { EMPTY_FILTER, type Source, type SourcesLibraryState } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import { secureStore } from "../../native/secureStore";
 import { fakeLibrary, libItem, shellWith, sourceLib, yourItem } from "../../test/library";
 import { fakeClient } from "../../test/source";
@@ -290,6 +291,32 @@ describe("LibraryScreen share requests", () => {
   it("says when the requests didn't load", async () => {
     await withRequests({ shared: new Error("can't reach home") });
     expect(await screen.findByText("Can't reach home.")).toBeTruthy();
+  });
+
+  it("loads the requests by itself after a start without the server", async () => {
+    jest.useFakeTimers();
+    try {
+      let up = false;
+      const { call } = await withRequests({
+        shared: () => {
+          if (!up) throw new ApiError("offline", "Can't reach the Cadenza server.", 0);
+          return { items: [request] };
+        },
+      });
+      const asked = () => call.mock.calls.filter((c) => c[0] === "shared").length;
+      await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
+      expect(screen.getByText("Can't reach the Cadenza server.")).toBeTruthy();
+      await act(async () => void (await jest.advanceTimersByTimeAsync(2000)));
+      expect(asked()).toBe(2);
+      up = true;
+      await act(async () => void (await jest.advanceTimersByTimeAsync(4000)));
+      expect(screen.getByTestId("share-row-c1")).toBeTruthy();
+      expect(screen.queryByText("Can't reach the Cadenza server.")).toBeNull();
+      await act(async () => void (await jest.advanceTimersByTimeAsync(120_000)));
+      expect(asked()).toBe(3);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("says a source is unreachable once, not again for its requests", async () => {

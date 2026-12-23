@@ -6,6 +6,7 @@ import { ApiError, uploadFiles, type UploadItem } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
+import { retryDelay } from "../../lib/retry";
 import { readFiles } from "../../native/files";
 import { Button } from "../../ui/Button";
 import { CellGroup } from "../../ui/CellGroup";
@@ -53,7 +54,7 @@ function rowsOf(p: PendingUpload | null): Row[] {
   const files: Omit<Row, "key">[] = p.files.map((f) => ({
     file: f,
     // An unknown size (some shares) is left to the server to check; a photo is checked after it shrinks to WebP.
-    problem: uploadProblem({ name: f.name, type: f.type, size: f.photo ? 1 : (f.size ?? 1) }),
+    problem: f.problem ?? uploadProblem({ name: f.name, type: f.type, size: f.photo ? 1 : (f.size ?? 1) }),
     state: "waiting",
   }));
   const photos: Omit<Row, "key">[] = (p.photos ?? []).map((x) => ({
@@ -99,6 +100,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   const [typed, setTyped] = useState<string | null>(null);
   const [choice, setChoice] = useState<Choice>("owner");
   const [machines, setMachines] = useState<Machine[]>([]);
+  const [noMachines, setNoMachines] = useState(false);
   // A CLI is paired with one source: when the files go to another, they are for you only until you pick again.
   const who = typeof choice === "string" || machines.some((m) => m.id === choice.machine) ? choice : "owner";
   const retryId = useRef(uploadRetryId());
@@ -130,18 +132,32 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     retryId.current = uploadRetryId();
   }
 
-  // "Agents on <CLI>": every CLI paired with the source.
+  // "Agents on <CLI>": every CLI paired with the source, asked for each time the sheet opens and again until it answers.
+  const open = props.pending !== null;
   useEffect(() => {
     let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setMachines([]);
-    client?.call("machines").then(
-      (m) => live && setMachines(m?.machines ?? []),
-      () => undefined,
-    );
+    setNoMachines(false);
+    const load = (attempt: number) =>
+      client?.call("machines").then(
+        (m) => {
+          if (!live) return;
+          setMachines(m?.machines ?? []);
+          setNoMachines(false);
+        },
+        () => {
+          if (!live) return;
+          setNoMachines(true);
+          timer = setTimeout(() => void load(attempt + 1), retryDelay(attempt));
+        },
+      );
+    if (open) void load(0);
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [client]);
+  }, [client, open]);
 
   // The files leave the phone only here, after Done, and only to the source chosen in To.
   async function send(c: NonNullable<typeof client>, id: string): Promise<Row[]> {
@@ -281,6 +297,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
             ))}
             <SheetItem kind="radio" label="All my agents" checked={who === "agents"} onPress={() => setChoice("agents")} />
           </CellGroup>
+          {noMachines ? <Note testID="upload-no-machines">Couldn&apos;t list your computers. Trying again…</Note> : null}
         </>
       ) : (
         <Note>Nothing here can be uploaded.</Note>

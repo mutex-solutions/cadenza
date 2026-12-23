@@ -53,6 +53,25 @@ func (q *Queries) ArchivedBefore(ctx context.Context, arg ArchivedBeforeParams) 
 	return items, nil
 }
 
+const artifactContent = `-- name: ArtifactContent :one
+SELECT CAST((SELECT COUNT(*) FROM posts p WHERE p.owner_id = $1 AND p.thread_id = $2)
+  + (SELECT COUNT(*) FROM replies r WHERE r.owner_id = $1 AND r.thread_id = $2)
+  AS BIGINT)
+`
+
+type ArtifactContentParams struct {
+	OwnerID  string
+	ThreadID string
+}
+
+// How many versions and replies are stored of an artifact.
+func (q *Queries) ArtifactContent(ctx context.Context, arg ArtifactContentParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, artifactContent, arg.OwnerID, arg.ThreadID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const artifactFileRefs = `-- name: ArtifactFileRefs :many
 SELECT sha256 FROM artifact_files WHERE owner_id = $1 AND thread_id = $2
 `

@@ -34,6 +34,17 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- Phone (Android): a file shared from the Files app is uploaded whole and under its own name. Before, some were stored
+  as the words "File not found". A file the phone can't read is never uploaded, and the app says so.
+- Phone (Android): sharing a `.txt` file opens the upload sheet with the file.
+- Phone (Android): a link or a share that once opened the app doesn't open again after the system stopped the app.
+- Phone: the upload sheet asks again when it couldn't list your computers.
+- Phone: after a start without a connection, share requests load by themselves once the server is back.
+- Phone, offline: an artifact you opened stays read, no computer is called online, and an artifact that isn't saved shows
+  its title and says so.
+- Phone: an artifact someone sent you opens in the app. Before, it opened a browser page that asked you to sign in and led
+  back to the app.
+- An answer no longer says "Not picked up yet" after the agent read it in its inbox.
 - Phone (Android): tapping a notification opens its own artifact after the system stopped the app, and the app icon no
   longer reopens an old one.
 - A posted `.txt` file keeps its line breaks.
@@ -108,6 +119,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   also delivers kinds newer than itself, with a neutral sentence.
 - `cadenza ask --help` says `--about` takes a post id; `post` on `cadenza mcp` no longer points to a tool that is not
   there; a publish request names the agent the same in every place.
+- When a deleted artifact is removed for good, a file it shares with anything else stays: also with something being
+  published at that moment, and with content from an import. Before, such a file could be deleted while in use. A file
+  that was just removed has to be uploaded again, and the error says so.
+- A file only the draft of a deleted canvas had is removed with the canvas.
+- An account export is of one moment, also when something changes while it runs.
 
 ## v0.3.1
 

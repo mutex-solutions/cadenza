@@ -13,6 +13,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -62,6 +63,13 @@ func (b *memBlobs) Delete(_ context.Context, sha string) error {
 	return nil
 }
 
+// put stores a file's bytes through the upload signed last for it.
+func (b *memBlobs) put(ref media.FileRef) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.objs[ref.SHA256], b.proofs[ref.SHA256] = ref.Size, b.signed[ref.SHA256]
+}
+
 type fileWorld struct {
 	s     Store
 	clock *kernel.FakeClock
@@ -74,9 +82,21 @@ func newFileWorld(s Store) *fileWorld {
 	w := &fileWorld{s: s, clock: kernel.NewFakeClock(t0),
 		blobs: &memBlobs{objs: map[string]int64{}, proofs: map[string]string{}, signed: map[string]string{}}}
 	w.files = files.NewService(s.Files(), w.blobs, w.clock)
-	w.lib = library.NewService(library.Deps{Store: s.Library(), Files: w.files, Renderer: plainText{}, Clock: w.clock,
-		Publisher: eventlog.NewBus(0)})
+	w.lib = w.library(w.files)
 	return w
+}
+
+func (w *fileWorld) library(f library.Files) *library.Service {
+	return library.NewService(library.Deps{Store: w.s.Library(), Files: f, Renderer: plainText{}, Clock: w.clock,
+		Publisher: eventlog.NewBus(0)})
+}
+
+// accounts exports and imports through a, sharing the world's file locks.
+func (w *fileWorld) accounts(a account.Archive) *account.Service {
+	b := readBlobs{w.blobs}
+	d := files.NewDropper(w.s.Files(), b)
+	w.files.UseDropper(d)
+	return account.NewService(account.Deps{Store: w.s.Account(), Clock: w.clock, Archive: a, Blobs: b, Sweeper: d, Renderer: plainText{}})
 }
 
 // picture is a picture no one has stored.
@@ -91,7 +111,7 @@ func (w *fileWorld) uploaded(t *testing.T, name string) media.FileRef {
 	ref := picture(name)
 	_, err := w.files.PrepareUpload(ctx, owner, []media.FileRef{ref})
 	must(t, err)
-	w.blobs.objs[ref.SHA256], w.blobs.proofs[ref.SHA256] = ref.Size, w.blobs.signed[ref.SHA256]
+	w.blobs.put(ref)
 	return ref
 }
 
@@ -143,6 +163,17 @@ func (w *fileWorld) sweep(t *testing.T, n int) {
 	must(t, err)
 	if want := (library.SweepResult{Purged: n}); res != want {
 		t.Fatalf("sweep did %+v, want %+v", res, want)
+	}
+}
+
+func (w *fileWorld) wantGone(t *testing.T, refs ...media.FileRef) {
+	t.Helper()
+	for _, ref := range refs {
+		_, bytes, err := w.blobs.Stat(ctx, ref.SHA256)
+		must(t, err)
+		if rec := w.recorded(t, ref); rec || bytes {
+			t.Fatalf("nothing uses %s: record left %v, bytes left %v", ref.Name, rec, bytes)
+		}
 	}
 }
 
