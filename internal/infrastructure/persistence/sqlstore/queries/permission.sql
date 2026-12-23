@@ -213,6 +213,25 @@ WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND st
 UPDATE access_requests SET status = 'expired'
 WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND status = 'open';
 
+-- name: MachineArtifacts :many
+-- The artifacts whose rows change when a machine is removed. Removal locks
+-- them, in this order, before it changes anything of theirs.
+SELECT t.id FROM threads t
+WHERE t.owner_id = sqlc.arg(owner_id) AND t.id IN (
+  SELECT q.thread_id FROM questions q JOIN agent_sessions s ON s.owner_id = q.owner_id AND s.id = q.session_id
+  WHERE q.owner_id = sqlc.arg(owner_id) AND q.status = 'open' AND s.machine_id = sqlc.arg(machine_id)
+  UNION SELECT g.artifact_id FROM grants g
+  WHERE g.owner_id = sqlc.arg(owner_id) AND ((g.scope = 'machine' AND g.subject_id = sqlc.arg(machine_id))
+    OR (g.scope = 'session' AND g.subject_id IN
+      (SELECT s.id FROM agent_sessions s WHERE s.owner_id = g.owner_id AND s.machine_id = sqlc.arg(machine_id))))
+  UNION SELECT r.artifact_id FROM access_requests r
+  WHERE r.owner_id = sqlc.arg(owner_id) AND r.machine_id = sqlc.arg(machine_id) AND r.status = 'open'
+  UNION SELECT p.artifact_id FROM publish_requests p
+  WHERE p.owner_id = sqlc.arg(owner_id) AND p.machine_id = sqlc.arg(machine_id) AND p.status = 'open'
+  UNION SELECT a.artifact_id FROM artifact_access a
+  WHERE a.owner_id = sqlc.arg(owner_id) AND a.rule = 'machine' AND a.machine_id = sqlc.arg(machine_id))
+ORDER BY t.id;
+
 -- name: MachineGrants :many
 -- The grants that end with a machine: its own and its sessions'.
 SELECT g.id, g.artifact_id, g.scope, g.subject_id FROM grants g

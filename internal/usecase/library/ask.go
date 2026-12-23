@@ -135,7 +135,11 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 	if err != nil {
 		return AskOutput{}, err
 	}
-	t, created, err := s.resolveThread(ctx, r, a, askThread(in, threadID, g))
+	to := askThread(in, threadID, g)
+	if err := holdAsker(ctx, r, a, to.id == ""); err != nil {
+		return AskOutput{}, err
+	}
+	t, created, err := s.resolveThread(ctx, r, a, to)
 	if err != nil {
 		return AskOutput{}, err
 	}
