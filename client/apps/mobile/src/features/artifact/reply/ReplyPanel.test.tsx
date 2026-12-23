@@ -16,8 +16,13 @@ jest.mock("../../../native/photos", () => ({ pickPhotos: jest.fn() }));
 const upload = jest.mocked(uploadFiles);
 const pick = jest.mocked(pickPhotos);
 
-function setup(view: ThreadView) {
-  const client = fakeClient({ answer: () => ({ reply: "r9" }), dismiss: () => ({}), "add-reply": () => ({}) });
+function setup(view: ThreadView, server = "0.3.1") {
+  const client = fakeClient({
+    version: () => ({ server }),
+    answer: () => ({ reply: "r9" }),
+    dismiss: () => ({}),
+    "add-reply": () => ({}),
+  });
   const props = { onClose: jest.fn(), onSent: jest.fn() };
   return { client, props, ui: <ReplyPanel view={view} visible {...props} /> };
 }
@@ -113,7 +118,7 @@ describe("ReplyPanel", () => {
     await renderInApp(<Harness first={first} next={next} />, { client: s.client });
     expect(screen.getByText("About version 1: First draft")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("arrive"));
-    expect(screen.getByText(/A new version arrived/)).toBeTruthy();
+    expect(screen.getByText("There's a newer version. This goes with version 1, the one you were reading.")).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Your note"), "For round 1");
     await fireEvent.press(btn("Send note"));
     expect(s.client.call).toHaveBeenCalledWith("add-reply", {
@@ -216,6 +221,43 @@ describe("ReplyPanel", () => {
     expect(screen.getByText("Delivered to the agent")).toBeTruthy();
     expect(screen.getByText("Approved")).toBeTruthy();
     expect(screen.getByText("Not picked up yet")).toBeTruthy();
+  });
+  it("points a request for changes at a part, as the card on the artifact does", async () => {
+    const file = { sha256: "s", size: 3, type: "image/webp", name: "shot.webp" };
+    const posts = [{ ...aView().posts[0]!, attachments: [{ index: 0, file }] }];
+    const s = setup(aView({ posts, questions: [aQuestion({ review: true, choices: undefined, post_id: "p1" })] }), "0.3.2");
+    await renderInApp(s.ui, s);
+    await fireEvent.press(btn("Ask for changes"));
+    await fireEvent.press(btn("shot.webp"));
+    await fireEvent.changeText(screen.getByLabelText("What should change"), "Crop it");
+    await fireEvent.press(btn("Send"));
+    expect(s.client.call).toHaveBeenCalledWith("answer", {
+      params: { id: "q1" },
+      body: { verdict: "request_changes", text: "Crop it", post_id: "p1", spot: { attachment: 0 } },
+    });
+  });
+  it("says which verdict corrected which", async () => {
+    const said = { kind: "answer", question: "q1", delivered: true } as const;
+    const replies = [
+      aReply({ ...said, id: "r1", verdict: "approve", text: undefined }),
+      aReply({ ...said, id: "r2", verdict: "request_changes", text: "Not yet", correction: true }),
+    ];
+    const s = setup(aView({ replies }));
+    await renderInApp(s.ui, s);
+    expect(screen.getByText("Delivered to the agent · You corrected this since")).toBeTruthy();
+    expect(screen.getByText("Correction · Delivered to the agent")).toBeTruthy();
+  });
+  it("writes on the version on screen, and keeps an unsent note for it", async () => {
+    const [p1] = aView().posts;
+    const s = setup(aView({ posts: [p1!, { ...p1!, id: "p2", seq: 2, title: "Second draft" }] }));
+    const panel = <ReplyPanel view={aView({ posts: [p1!, { ...p1!, id: "p2", seq: 2 }] })} postId="p1" visible {...s.props} />;
+    const first = await renderInApp(panel, s);
+    await fireEvent.changeText(screen.getByLabelText("Your note"), "Tighter");
+    await first.unmount();
+    await renderInApp(panel, s);
+    expect(screen.getByLabelText("Your note").props.value).toBe("Tighter");
+    await fireEvent.press(btn("Send note"));
+    expect(s.client.call).toHaveBeenCalledWith("add-reply", { body: expect.objectContaining({ post_id: "p1", text: "Tighter" }) });
   });
   it("has no reply form before the first post", async () => {
     const s = setup(aView({ posts: [] }));

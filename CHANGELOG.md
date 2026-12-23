@@ -38,6 +38,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   longer reopens an old one.
 - A posted `.txt` file keeps its line breaks.
 - Folding a group in the library folds it for that source only.
+- What you are writing stays with the version and question you started it on, on the web and the phone. When a new
+  version arrives the page waits for you; if it can't be sent any more, a "Not sent" card keeps your words to copy.
+- An answered card shows its question, and Answer again says which one it corrects.
+- Parts with the same name say which attachment they are.
 - When someone else signs in on the same browser or phone, nothing of the last person is left for them: Recently
   viewed, unsent canvases and answers, settings sync, share choices and notifications. On the web, the same person
   signing in again still finds their unsent text.

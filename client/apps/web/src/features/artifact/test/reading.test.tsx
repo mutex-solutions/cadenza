@@ -320,7 +320,7 @@ describe("questions", () => {
       ],
     });
     const { f } = openArtifact(view, { "POST /api/v1/replies/r_1/take-back": ok });
-    const card = await screen.findByRole("region", { name: "Your answer" });
+    const card = await screen.findByRole("region", { name: /^Your answer/ });
     expect(card.textContent).toContain("You answered Retry once");
     expect(card.textContent).toContain("Not picked up yet");
     fireEvent.click(within(card).getByRole("button", { name: "Change" }));
@@ -336,7 +336,7 @@ describe("questions", () => {
       ],
     });
     const { f } = openArtifact(view, { "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_2" } }) });
-    const card = await screen.findByRole("region", { name: "Your answer" });
+    const card = await screen.findByRole("region", { name: /^Your answer/ });
     expect(within(card).queryByRole("button", { name: "Change" })).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Answer again" }));
     expect(card.textContent).toContain("Claude Code already has your answer. A new one goes as a correction.");
@@ -358,7 +358,7 @@ describe("questions", () => {
       ],
     });
     openArtifact(view, { "POST /api/v1/replies/r_2/take-back": ok });
-    const card = await screen.findByRole("region", { name: "Your answer" });
+    const card = await screen.findByRole("region", { name: /^Your answer/ });
     expect(card.textContent).toContain("You answered Quarantine both");
     expect(card.textContent).toContain("Correction · Not picked up yet");
     fireEvent.click(within(card).getByRole("button", { name: "Change" }));
@@ -407,7 +407,10 @@ describe("reviews", () => {
     const posts = [{ ...view.posts[0]!, attachments: [{ index: 0, template: "x", data }] }];
     const { f, services, update } = openArtifact(
       { ...view, posts },
-      { "POST /api/v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }) },
+      {
+        "POST /api/v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }),
+        "GET /api/v1/version": () => ({ body: { server: "0.3.2" } }),
+      },
     );
     await screen.findByRole("region", { name: "Claude Code wants your OK" });
     key("c");
@@ -448,7 +451,7 @@ describe("reviews", () => {
     await act(async () => {
       await services.sync.refreshThread("t1");
     });
-    expect((await screen.findByRole("region", { name: "Your answer" })).textContent).toContain("You asked for changes on Summary");
+    expect((await screen.findByRole("region", { name: /^Your answer/ })).textContent).toContain("You asked for changes on Summary");
     // Once on the page: at its pin in the document, not in the card too.
     expect(screen.getAllByText(/Say Promo code/)).toHaveLength(1);
     expect(screen.getByLabelText("Pin 1")).toBeTruthy();
@@ -474,7 +477,7 @@ describe("reviews", () => {
       ],
     };
     const { f, services, update } = openArtifact(answered, { "POST /api/v1/questions/q_r/answer": () => ({ body: { reply: "r_2" } }) });
-    const card = await screen.findByRole("region", { name: "Your answer" });
+    const card = await screen.findByRole("region", { name: /^Your answer/ });
     fireEvent.click(within(card).getByRole("button", { name: "Answer again" }));
     fireEvent.click(within(card).getByRole("button", { name: "Ask for changes" }));
     const dialog = screen.getByRole("dialog", { name: "What should change?" });
@@ -519,11 +522,18 @@ describe("reviews", () => {
     await act(async () => {
       await services.sync.refreshThread("t1");
     });
-    // The review belongs to version 1: version 2 shows a pointer to it, never its card.
+    // Version 1 stays on screen while its dialog is open; the words stay in it.
+    expect(within(dialog).getByRole("status").textContent).toContain("A new version arrived");
+    expect((box as HTMLTextAreaElement).value).toBe("Keep the old copy");
+    expect((within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(box, { key: "Escape" });
+    const kept = await screen.findByRole("region", { name: /^Not sent/ });
+    expect((within(kept).getByRole("textbox") as HTMLTextAreaElement).value).toBe("Keep the old copy");
+    fireEvent.click(within(kept).getByRole("button", { name: "Discard" }));
+    // Nothing is written on it any more: the page follows the latest version again.
     expect(await screen.findByText(/A review waits on version 1/)).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Claude Code wants your OK" })).toBeNull();
     expect(f.of("POST", "/api/v1/questions/q_r/answer")).toHaveLength(0);
-    void box;
   });
 
   it("disables verdicts and allows dismissing a review for an older round", async () => {

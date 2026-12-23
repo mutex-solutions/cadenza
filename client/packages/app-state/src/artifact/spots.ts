@@ -1,5 +1,6 @@
 // Where a reply points on a version, in plain words, the parts a request for changes can name, and which replies
 // show as numbered pins: the same on the web and the phone.
+import type { Client } from "@cadenza/app-transport";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
 import { clock } from "../format.ts";
 
@@ -22,9 +23,8 @@ function pct(n: number): string {
 /** Where a reply points, in plain words, e.g. "line 12 of Fix". */
 export function describeSpot(spot: Spot, post?: SpotPost): string {
   const att = post?.attachments.find((a) => a.index === spot.attachment);
-  const part = spot.block
-    ? slotsOf(att?.data).find((s) => s.name === spot.block)?.label || spot.block
-    : (att?.file?.name ?? `attachment ${spot.attachment + 1}`);
+  const key = spot.block ? `${spot.attachment}:${spot.block}` : `${spot.attachment}`;
+  const part = postParts(post).find((p) => p.key === key)?.label || spot.block || (att?.file?.name ?? `attachment ${spot.attachment + 1}`);
   if (spot.line !== undefined) return `line ${spot.line}${spot.side === "old" ? " (old)" : ""} of ${part}`;
   if (spot.time_ms !== undefined) return `${clock(spot.time_ms)} in ${part}`;
   if (spot.x !== undefined && spot.y !== undefined) {
@@ -42,15 +42,39 @@ export interface PostPart {
   spot: Spot;
 }
 
-/** The parts of a version, in the order they show. */
+/** The parts of a version, in the order they show. Two with the same name say which attachment, or block, each is. */
 export function postParts(post?: SpotPost): PostPart[] {
-  return (post?.attachments ?? []).flatMap((a) => {
+  const parts = (post?.attachments ?? []).flatMap((a): PostPart[] => {
     const slots = slotsOf(a.data);
     if (slots.length) {
       return slots.map((s) => ({ key: `${a.index}:${s.name}`, label: s.label || s.name, spot: { attachment: a.index, block: s.name } }));
     }
     return a.file ? [{ key: `${a.index}`, label: a.file.name, spot: { attachment: a.index } }] : [];
   });
+  return parts.map((p) => {
+    const same = parts.filter((o) => o !== p && o.label === p.label);
+    const which = [
+      same.some((o) => o.spot.attachment === p.spot.attachment) && p.spot.block,
+      same.some((o) => o.spot.attachment !== p.spot.attachment) && `attachment ${p.spot.attachment + 1}`,
+    ].filter(Boolean);
+    return which.length ? { ...p, label: `${p.label} (${which.join(", ")})` } : p;
+  });
+}
+
+/** Whether a server keeps the part an answer points at: servers before 0.3.2 drop it without a word. */
+function keepsPart(server: string | undefined): boolean {
+  if (!server) return false;
+  const v = /^v?(\d+)\.(\d+)\.(\d+)/.exec(server);
+  if (!v) return true; // built from source
+  const [major = 0, minor = 0, patch = 0] = v.slice(1).map(Number);
+  return major > 0 || minor > 3 || (minor === 3 && patch >= 2);
+}
+
+/** What a request for changes sends. A server that would drop the part gets its name in the words instead. */
+export async function changesBody(client: Pick<Client, "call">, text: string, part?: PostPart): Promise<{ text: string; spot?: Spot }> {
+  if (!part) return { text };
+  const version = await client.call("version").catch(() => undefined);
+  return keepsPart(version?.server) ? { text, spot: part.spot } : { text: `On ${part.label}: ${text}` };
 }
 
 /**
@@ -60,10 +84,16 @@ export function postParts(post?: SpotPost): PostPart[] {
 export function pinnedReplies<R extends Pick<ReplyView, "id" | "kind" | "question" | "verdict" | "spot">>(
   replies: R[],
 ): (R & { spot: Spot })[] {
-  const last = new Map<string, string>();
-  for (const r of replies) if (r.question) last.set(r.question, r.id);
+  const old = correctedReplies(replies);
   return replies.filter(
     (r): r is R & { spot: Spot } =>
-      !!r.spot && (r.kind === "comment" || (r.verdict === "request_changes" && !!r.question && last.get(r.question) === r.id)),
+      !!r.spot && (r.kind === "comment" || (r.verdict === "request_changes" && !!r.question && !old.has(r.id))),
   );
+}
+
+/** The ids of answers a later answer to the same question corrected. */
+export function correctedReplies(replies: readonly Pick<ReplyView, "id" | "question">[]): Set<string> {
+  const last = new Map<string, string>();
+  for (const r of replies) if (r.question) last.set(r.question, r.id);
+  return new Set(replies.filter((r) => r.question && last.get(r.question) !== r.id).map((r) => r.id));
 }

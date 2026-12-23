@@ -12,6 +12,7 @@ function setup(q: QuestionView, fail = false, latestPostId?: string) {
     },
     "reply-take-back": () => ({}),
     dismiss: () => ({}),
+    version: () => ({ server: "0.3.2" }),
   });
   const shell = fakeShell();
   const onDone = jest.fn();
