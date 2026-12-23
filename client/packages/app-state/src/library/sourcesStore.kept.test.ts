@@ -171,6 +171,7 @@ describe("the library kept for a start without the server", () => {
     await s.setFilter(EMPTY_FILTER);
     s.markSeen("home", "old");
     expect(s.getState().libs[0]?.starred?.map((i) => i.unread)).toEqual([false]);
+    await s.setFilter(EMPTY_FILTER);
     const next = store(client(OFFLINE), kept);
     await next.setFilter(EMPTY_FILTER);
     expect(next.getState().libs[0]?.starred?.map((i) => i.unread)).toEqual([false]);
