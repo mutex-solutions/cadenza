@@ -56,7 +56,8 @@ describe("Settings → Data → Delete account", () => {
       link.addEventListener("click", (e) => e.preventDefault()); // jsdom can't download
       fireEvent.click(link);
       await act(() => vi.advanceTimersByTimeAsync(EXPORT_POLL_MS));
-      expect(screen.getByRole("status").textContent).toContain("Don't delete this account until you have them.");
+      expect(screen.getByRole("status").textContent).toContain("1 file is missing or damaged");
+      expect(screen.getByRole("status").textContent).toContain("Before you delete this account, import the export or open it");
     } finally {
       vi.useRealTimers();
     }
