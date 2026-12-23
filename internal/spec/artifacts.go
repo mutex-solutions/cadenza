@@ -70,7 +70,11 @@ type PublishOutput struct {
 // most one draft. No save replaces text its sender may not have seen: see
 // Revision.
 type DraftInput struct {
-	ID         string          `json:"id,omitempty"`
+	ID string `json:"id,omitempty"`
+	// NewID is the id to give a new draft: "d_" and 26 random characters of
+	// a-z and 2-7, sent again with every try of its first save. The save is
+	// refused when the draft exists already. Without it the server makes one.
+	NewID      string          `json:"new_id,omitempty"`
 	ArtifactID string          `json:"artifact_id,omitempty"`
 	Title      string          `json:"title"`
 	Body       string          `json:"body"`
@@ -98,7 +102,15 @@ type DraftOutput struct {
 // apps before 0.3.2, which publish without a body, keep working.
 type PublishDraftQuery struct {
 	// Revision is the saved draft the person saw: when it was saved again
-	// since, nothing is published.
+	// since, nothing is published. Without it the draft is published only if
+	// the same app saved it last.
+	Revision int64 `json:"revision,omitempty"`
+}
+
+// DiscardDraftQuery names the draft's text to discard.
+type DiscardDraftQuery struct {
+	// Revision is the saved draft the person saw: when it was saved again
+	// since, it stays.
 	Revision int64 `json:"revision,omitempty"`
 }
 

@@ -15,6 +15,11 @@ func draftTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"DraftsKeepBothTexts": testDraftsKeepBothTexts,
 		"DraftsOldAndNewApps": testDraftsOfOldAndNewApps,
+		"DraftFirstSaveAgain": testDraftFirstSaveAgain,
+		"DraftOldAppPublish":  testDraftOldAppPublish,
+		"DraftOldAppMoved":    testDraftOldAppMoved,
+		"DraftDiscardUnseen":  testDraftDiscardUnseen,
+		"DraftImportedAgain":  testDraftImportedAgain,
 	}
 }
 

@@ -423,6 +423,10 @@ export interface DeviceRequestOutput {
   expires: number;
 }
 
+export interface DiscardDraftQuery {
+  revision?: number;
+}
+
 export interface Discovery {
   on: boolean;
   reason?: string;
@@ -446,6 +450,7 @@ export interface Draft {
 
 export interface DraftInput {
   id?: string;
+  new_id?: string;
   artifact_id?: string;
   title: string;
   body: string;
@@ -2275,6 +2280,7 @@ export interface EndpointTypes {
 export interface EndpointQueries {
   "link-resolve": LinkQuery;
   "library": LibraryQuery;
+  "draft-discard": DiscardDraftQuery;
   "draft-publish": PublishDraftQuery;
   "account-export": ExportQuery;
   "account-export-status": ExportQuery;

@@ -308,7 +308,7 @@ func TestDraftCap(t *testing.T) {
 	if _, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ID: ds.Drafts[0].ID, Title: "Still saves"}); err != nil {
 		t.Fatalf("saving into an existing draft: %v", err)
 	}
-	if err := f.Library.DiscardDraft(ctx, f.owner, ds.Drafts[1].ID); err != nil {
+	if err := f.Library.DiscardDraft(ctx, f.owner, ds.Drafts[1].ID, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{Title: "Room again"}); err != nil {
@@ -335,7 +335,7 @@ func TestDraftRules(t *testing.T) {
 	if len(ds.Drafts) != 2 || ds.Drafts[0].ID != d.ID || ds.Drafts[0].ArtifactID != c.ArtifactID {
 		t.Fatalf("drafts, newest first: %+v", ds)
 	}
-	if err := f.Library.DiscardDraft(ctx, f.owner, d.ID); err != nil {
+	if err := f.Library.DiscardDraft(ctx, f.owner, d.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 	if v, err := f.Library.ThreadView(ctx, f.owner, c.ArtifactID); err != nil || len(v.Posts) != 1 {

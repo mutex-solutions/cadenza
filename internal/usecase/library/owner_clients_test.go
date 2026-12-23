@@ -69,7 +69,7 @@ func TestDraftsKeepTheirClient(t *testing.T) {
 			t.Fatalf("draft %q: client %q %q, want %q %q", s.Title, s.ClientID, s.ClientName, wantID, wantName)
 		}
 	}
-	out, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID})
+	out, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID, Revision: d.Revision + 1})
 	if err != nil {
 		t.Fatal(err)
 	}

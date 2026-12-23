@@ -58,7 +58,8 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const d = useCanvasDraft({ artifactId: props.artifactId, draftId: props.draftId }, () =>
     toast("Draft not saved — open the canvas again to retry."),
   );
-  const editing = !!props.artifactId;
+  // Once it is a new canvas, it is not the one it began as, nor has it that one's readers.
+  const editing = !!d.canvas;
   const [mode, setMode] = useState<Mode>("write");
   const [sel, setSel] = useState({ start: 0, end: 0 });
   const [busy, setBusy] = useState(false);
@@ -66,7 +67,6 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const [attaching, setAttaching] = useState(0);
   const [readers, setReaders] = useState<number>();
   const watch = useRef<ReadersWatch>(undefined);
-  // Kept as a new canvas, it gets a new canvas's readers, not those of the one it began as.
   const readOf = d.canvas;
   const body = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -232,7 +232,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
         {readers !== undefined ? <Text style={[styles.draft, { color: colors.text2 }]}>{readersLine(readers)}</Text> : null}
         <View style={styles.draftRow}>
           <Text style={[styles.draft, { color: colors.muted }]}>
-            {d.published
+            {editing && d.published
               ? `Published version ${d.published}. Changes are a private draft until you publish.`
               : "Private draft. Agents see it only after you publish."}
           </Text>

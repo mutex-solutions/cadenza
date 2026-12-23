@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { AppState } from "react-native";
 import { DraftConflict, DraftHold, draftKey, type DraftChoice, type DraftText } from "@cadenza/app-state";
 import { errorText, useApp } from "../../context";
+import { randomBytes } from "../../native/randomBytes";
 import { unsavedCanvases } from "./unsavedCanvases";
 
 const EMPTY: DraftText = { title: "", body: "", files: [] };
@@ -132,7 +133,7 @@ function useSaving(hold: DraftHold, owner: object) {
     [show, failed],
   );
 
-  return { content, latest, saved, error, setError, conflict, failed, show, showUnsaved, save, change, flush, settled };
+  return { content, latest, dirty, saved, error, setError, conflict, failed, show, showUnsaved, save, change, flush, settled };
 }
 
 /** Saves when the app goes to the background and when the editor closes; text that can't be saved then is kept. */
@@ -158,10 +159,10 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
   const { client, sourceId } = useApp();
   const [owner] = useState(() => unsavedCanvases.owner(sourceId));
   const [kept] = useState(() => unsavedCanvases.take(owner, draftKey(start.draftId, start.artifactId)));
-  const [hold] = useState(() => kept?.hold ?? new DraftHold(client, start.artifactId));
+  const [hold] = useState(() => kept?.hold ?? new DraftHold(client, start.artifactId, randomBytes));
   const [published, setPublished] = useState(0);
   const saving = useSaving(hold, owner);
-  const { content, latest, saved, error, setError, conflict, failed, show, showUnsaved, save, change, flush, settled } = saving;
+  const { content, latest, dirty, saved, error, setError, conflict, failed, show, showUnsaved, save, change, flush, settled } = saving;
 
   // Where it starts (as on the web): the draft asked for, your draft of this canvas, its published version, or empty.
   useStartContent(
@@ -190,10 +191,12 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
     try {
       return (await hold.publish(latest.current)).artifact_id;
     } catch (e) {
+      // The draft was gone, and saving the text again failed.
+      if (!hold.has(latest.current)) dirty.current = true;
       failed(e);
       throw e;
     }
-  }, [change, save, hold, latest, failed]);
+  }, [change, save, hold, latest, dirty, failed]);
 
   const discard = useCallback(async () => {
     await settled();

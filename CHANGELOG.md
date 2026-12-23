@@ -66,16 +66,25 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   version arrives the page waits for you; if it can't be sent any more, a "Not sent" card keeps your words to copy.
 - An answered card shows its question, and Answer again says which one it corrects.
 - Parts with the same name say which attachment they are.
-- **One canvas open in two places.** A save, a publish or Discard draft never touches text you have not seen. When the
-  draft was changed elsewhere, or the canvas has another draft by now, the editor on the web and the phone asks: Keep
-  both, Use this text or Use the other text. Nothing is published until you choose. An app or a tab from before this
-  version doesn't ask: its text is saved, and the other text becomes a draft of its own in the library.
-- A canvas draft whose save got no answer is saved again without a second draft.
+- **One canvas open in two places.** When the draft was changed elsewhere, or the canvas has another draft by now, the
+  editor on the web and the phone doesn't save over it, publish or discard it. It asks: Keep both, Use this text or Use
+  the other text. Update all your open tabs and phones: an app or a tab from before this version doesn't ask. Its text
+  is saved and the other text becomes a draft of its own in the library, but its Discard draft still discards what is
+  there.
+- When the draft you are editing, or its canvas, was published, discarded or deleted elsewhere, your text is saved as a
+  new draft and Publish stops once. It says whether your text is now a new canvas and how many agent sessions can read
+  it. Press Publish again to go on.
+- An app or a tab from before this version publishes only text the server knows it saved last. After a change elsewhere
+  or a server restart it shows an error instead; pressing Publish again saves your text and publishes it. Two old tabs
+  in one browser count as one.
+- A canvas draft whose save got no answer is saved again without a second draft, and never into another draft that has
+  the same text. With a server from before this version, a new canvas can get a second draft.
+- A draft that comes back with an account import is a new draft: a tab still open on the old one can't save over it.
 - Canvas text that could not be saved is still there when you open the canvas again, now on the phone too, until you
   close the app. The phone also saves when you go back or leave the app right after typing, and no longer says "Draft
   saved" when it wasn't.
-- Web: what you typed in a canvas just before a reload, or before you close the tab, is saved. Where that can't be
-  relied on, the browser asks first.
+- Web: when you reload or close the tab before your last words in a canvas are saved, the browser asks first, and they
+  are sent to be saved. Stay until it says "Draft saved" to be sure.
 - Code and diffs on a narrow screen: the line numbers take only the width they need, so the code shows at once.
 - Starred lists every starred artifact at once, up to 200, on the web and the phone. In a library of more than 50,
   older ones were missing until you scrolled down.

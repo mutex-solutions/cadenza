@@ -6,9 +6,11 @@ import { DraftConflict, DraftHold } from "./drafts.ts";
 const text = { title: "T", body: "typed", files: [] };
 const error = (status: number, kind: string) => ({ status, body: { error: { kind, message: kind } } });
 const gone = error(404, "not_found");
+const madeUp: unknown = expect.stringMatching(/^d_[a-z2-7]{26}$/);
 
 interface Sent {
   id?: string;
+  new_id?: string;
   artifact_id?: string;
   body: string;
   revision?: number;
@@ -49,7 +51,7 @@ describe("saving a draft", () => {
     expect(h.id).toBe("d_2");
     expect(saved).toEqual([
       { id: "d_1", artifact_id: "t_1", ...text, revision: 1 },
-      { artifact_id: "t_1", ...text, revision: 0 },
+      { new_id: madeUp, artifact_id: "t_1", ...text, revision: 0 },
     ]);
   });
 
@@ -57,7 +59,9 @@ describe("saving a draft", () => {
     const { h, saved } = await hold((b) => (b.id || b.artifact_id ? gone : ok("d_new")), { artifact: true });
     await h.save(text);
     expect(h.id).toBe("d_new");
-    expect(saved.at(-1)).toEqual(text);
+    expect(saved.at(-1)).toEqual({ new_id: madeUp, ...text, revision: 0 });
+    // A draft an undo brings back must not meet the new one's id.
+    expect(saved.at(-1)?.new_id).not.toBe(saved.at(-2)?.new_id);
   });
 
   it("does not try elsewhere for any other failure", async () => {
@@ -90,7 +94,7 @@ describe("a draft changed in two places", () => {
   it("keeps both, mine as a new draft", async () => {
     const { h, saved } = await conflicted();
     await h.save(h.settle("both", text));
-    expect(saved.at(-1)).toEqual(text);
+    expect(saved.at(-1)).toEqual({ new_id: madeUp, ...text, revision: 0 });
     expect(h.id).toBe("d_2");
   });
 
@@ -143,59 +147,85 @@ it("discards a draft that is already gone, and reports other failures", async ()
   await expect((await hold(() => gone, { discard: error(500, "internal") })).h.discard()).rejects.toThrow();
 });
 
+type Routes = Parameters<typeof fakeFetch>[0];
+
 /** A server's drafts, checking revisions as 0.3.2 does or, when old, replacing whatever a save meets as 0.3.1 did. */
 function draftServer(old: boolean) {
   const drafts = new Map<string, Sent & { title: string; revision: number }>();
-  const state = { drafts, down: false, loseAnswers: false, published: [] as string[], saves: 0 };
+  const state = {
+    drafts,
+    down: false,
+    loseAnswers: false,
+    canvas: true,
+    published: [] as { canvas?: string; body: string }[],
+    saves: 0,
+    /** What happens elsewhere just before the next discard or publish arrives. */
+    before: undefined as (() => void) | undefined,
+  };
+  const elsewhere = () => {
+    const act = state.before;
+    state.before = undefined;
+    act?.();
+  };
   const seen = <T extends { revision: number }>({ revision, ...d }: T) => (old ? d : { ...d, revision });
   const ofCanvas = (id?: string) => (id ? [...drafts].find(([, d]) => d.artifact_id === id)?.[0] : undefined);
-  const answers = (id: string) => ({
+  const answers = (id: string): Routes => ({
     [`GET /api/v1/drafts/${id}`]: () => {
       const d = drafts.get(id);
       return d ? { body: { files: [], ...seen(d), id } } : gone;
     },
-    [`DELETE /api/v1/drafts/${id}`]: () => (drafts.delete(id) ? { body: {} } : gone),
-    [`POST /api/v1/drafts/${id}/publish`]: (c: { url: string }) => {
+    [`DELETE /api/v1/drafts/${id}`]: (c) => {
+      elsewhere();
+      if (!old && Number(new URL(c.url, "http://x").searchParams.get("revision")) !== drafts.get(id)?.revision)
+        return error(409, "conflict");
+      return drafts.delete(id) ? { body: {} } : gone;
+    },
+    [`POST /api/v1/drafts/${id}/publish`]: (c) => {
+      elsewhere();
       const d = drafts.get(id);
       if (!d) return gone;
       const from = new URL(c.url, "http://x").searchParams.get("revision");
       if (!old && from && Number(from) !== d.revision) return error(409, "conflict");
       drafts.delete(id);
-      state.published.push(d.body);
+      state.published.push({ canvas: d.artifact_id, body: d.body });
       return { body: { artifact_id: "t_1", post_id: "p", version: 2 } };
     },
   });
-  const f = fakeFetch({
+  const routes: Routes = {
     "GET /api/v1/drafts": () => ({
       body: {
         drafts: [...drafts].map(([id, d]) => ({ id, artifact_id: d.artifact_id, title: d.title })),
         ...(old ? {} : { revisions: true }),
       },
     }),
+    "GET /api/v1/access": () => ({ body: { level: 4, new_readers: 5 } }),
+    "GET /api/v1/artifacts/t_1/access": () => ({ body: { readers: 1 } }),
     "GET /api/v1/threads/t_1": () => ({ body: { thread: { title: "T" }, posts: [{ seq: 1, summary: "v1" }] } }),
     "POST /api/v1/drafts": (c) => {
       if (state.down) throw new TypeError("network");
       const b = c.body as Sent & { title: string };
-      if (b.id && !drafts.has(b.id)) return gone;
+      if (b.id ? !drafts.has(b.id) : b.artifact_id && !state.canvas) return gone;
+      if (!old && !b.id && b.new_id && drafts.has(b.new_id)) return error(409, "conflict");
       const at = b.id ?? ofCanvas(b.artifact_id);
       const was = at ? drafts.get(at) : undefined;
       if (!old && b.revision !== undefined && b.revision !== (was?.revision ?? 0)) return error(409, "conflict");
       state.saves += 1;
-      const id = at ?? `d_${state.saves}`;
+      const id = at ?? ((!old && b.new_id) || `d_${state.saves}`);
+      Object.assign(routes, answers(id));
       const revision = (was?.revision ?? 0) + 1;
       drafts.set(id, { ...b, artifact_id: was ? was.artifact_id : b.artifact_id, revision });
       if (state.loseAnswers) throw new TypeError("network");
       return { body: seen({ id, updated_at: 1, revision }) };
     },
-    ...Object.assign({}, ...Array.from({ length: 9 }, (_, n) => answers(`d_${n}`))),
-  });
+  };
+  const f = fakeFetch(routes);
   const editor = async (artifactId?: string, draftId?: string) => {
     const h = new DraftHold(createClient({ fetch: f.fetch }), artifactId);
     await h.open(draftId);
     return h;
   };
   const bodies = () => [...drafts.values()].map((d) => d.body);
-  return { state, editor, bodies };
+  return { state, editor, bodies, fetch: f.fetch };
 }
 
 const say = (body: string) => ({ ...text, body });
@@ -253,7 +283,7 @@ describe.each([false, true])("two editors (server before 0.3.2: %s)", (old) => {
     expect(s.state.published).toEqual([]);
     await a.save(a.settle("mine", say("from A")));
     await a.publish(say("from A"));
-    expect(s.state.published).toEqual(["from A"]);
+    expect(s.state.published).toEqual([{ canvas: "t_1", body: "from A" }]);
   });
 
   it("does not discard another text", async () => {
@@ -272,7 +302,7 @@ describe.each([false, true])("lost answers (server before 0.3.2: %s)", (old) => 
   });
 
   it.each([undefined, "t_1"])(
-    "repeats a first save whose answer was lost without a second draft or a question (canvas %s)",
+    "repeats a first save whose answer was lost without a question or touching another draft (canvas %s)",
     async (canvas) => {
       const a = await s.editor(canvas);
       s.state.loseAnswers = true;
@@ -282,7 +312,8 @@ describe.each([false, true])("lost answers (server before 0.3.2: %s)", (old) => 
       await expect(a.save(say("one two"))).rejects.toMatchObject({ offline: true });
       s.state.down = false;
       await a.save(say("one two three"));
-      expect(s.bodies()).toEqual(["one two three"]);
+      // An old server can't say whose a new canvas's draft is: there it is a second one.
+      expect(s.bodies()).toEqual(old && !canvas ? ["one", "one two three"] : ["one two three"]);
     },
   );
 
@@ -309,10 +340,92 @@ describe.each([false, true])("lost answers (server before 0.3.2: %s)", (old) => 
     expect(s.bodies()).toEqual(["another canvas", "one"]);
   });
 
-  it("can save with one request only where the server refuses what it must", async () => {
-    const a = await s.editor("t_1");
-    expect(a.savesAtOnce).toBe(false);
-    await a.save(say("one"));
-    expect(a.savesAtOnce).toBe(!old);
+  it("never takes over another draft with the same text", async () => {
+    const other = await s.editor();
+    await other.save(say("same start"));
+    const a = await s.editor();
+    s.state.down = true;
+    await expect(a.save(say("same start"))).rejects.toMatchObject({ offline: true });
+    s.state.down = false;
+    await a.save(say("different work"));
+    expect(s.bodies()).toEqual(["same start", "different work"]);
+    await a.discard();
+    expect(s.bodies()).toEqual(["same start"]);
   });
+});
+
+describe.each([false, true])("a draft that is gone (server before 0.3.2: %s)", (old) => {
+  let s: ReturnType<typeof draftServer>;
+  let a: DraftHold;
+  beforeEach(async () => {
+    s = draftServer(old);
+    a = await s.editor("t_1");
+    await a.save(say("mine"));
+  });
+  const deleted = () => {
+    s.state.canvas = false;
+    s.state.drafts.clear();
+  };
+
+  it("stops once when the canvas went before the save, and says who can read the new one", async () => {
+    deleted();
+    await a.save(say("mine"));
+    await expect(a.publish(say("mine"))).rejects.toThrow(/saved as a new canvas, not published yet.*Readable by 5 agent sessions/);
+    expect(s.state.published).toEqual([]);
+    expect(s.bodies()).toEqual(["mine"]);
+    expect([a.canvas, a.has(say("mine"))]).toEqual([undefined, true]);
+    await a.publish(say("mine"));
+    expect(s.state.published).toEqual([{ canvas: undefined, body: "mine" }]);
+  });
+
+  it("saves the text and stops when the canvas went before the publish", async () => {
+    s.state.before = deleted;
+    await expect(a.publish(say("mine"))).rejects.toThrow(/new canvas/);
+    expect(s.bodies()).toEqual(["mine"]);
+    expect(s.state.published).toEqual([]);
+  });
+
+  it("knows the text is nowhere when saving it again fails", async () => {
+    s.state.before = () => {
+      deleted();
+      s.state.down = true;
+    };
+    await expect(a.publish(say("mine"))).rejects.toMatchObject({ offline: true });
+    expect(a.has(say("mine"))).toBe(false);
+  });
+
+  it("stops once when only the draft went, and says it is a new draft of the canvas", async () => {
+    s.state.before = () => s.state.drafts.clear();
+    await expect(a.publish(say("mine"))).rejects.toThrow(/new draft of this canvas.*Readable by 1 agent session /);
+    await a.publish(say("mine"));
+    expect(s.state.published).toEqual([{ canvas: "t_1", body: "mine" }]);
+  });
+});
+
+it("discards nothing saved between its look and the discard", async () => {
+  const s = draftServer(false);
+  const a = await s.editor("t_1");
+  await a.save(say("mine"));
+  s.state.before = () => {
+    for (const d of s.state.drafts.values()) Object.assign(d, { body: "theirs", revision: d.revision + 1 });
+  };
+  await expect(a.discard()).rejects.toBeInstanceOf(DraftConflict);
+  expect(s.bodies()).toEqual(["theirs"]);
+});
+
+it.each(["", "{"])("knows its own draft after half an answer (%s)", async (half) => {
+  const s = draftServer(false);
+  let cut = true;
+  const client = createClient({
+    fetch: async (url, init) => {
+      const res = await s.fetch(url, init);
+      if (init?.method !== "POST" || !cut) return res;
+      cut = false;
+      return new Response(half);
+    },
+  });
+  const a = new DraftHold(client);
+  await expect(a.save(say("one"))).rejects.toThrow();
+  await a.save(say("one two"));
+  expect(s.bodies()).toEqual(["one two"]);
 });

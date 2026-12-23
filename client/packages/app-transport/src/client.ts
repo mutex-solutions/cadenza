@@ -85,11 +85,6 @@ export interface ClientOptions {
 /** Browsers refuse a keepalive request over 64 KB; a UTF-16 unit is at most 3 bytes. */
 const KEEPALIVE_CHARS = 20_000;
 
-/** Whether a request with this JSON body can finish after its page is gone. */
-export function outlivesPage(body: unknown): boolean {
-  return JSON.stringify(body).length <= KEEPALIVE_CHARS;
-}
-
 const CSRF_HEADER = "X-Cadenza-CSRF";
 
 /** Reads the CSRF value from a document.cookie string; either cookie name works. */

@@ -25,21 +25,25 @@ function draftServer() {
     /** What another tab saves right after the next save. */
     then: undefined as string | undefined,
     next: 1,
+    /** The ids editors made up, and what this server calls those drafts to keep its routes few. */
+    made: new Map<string, string>(),
   };
+  const changed = { status: 409, body: { error: { kind: "conflict", message: "changed somewhere else" } } };
   const down = { status: 503, body: { error: { kind: "unavailable", message: "down" } } };
   const save = (input: DraftInput) => {
     if (state.down) return down;
     let id = input.id;
     if (id && !state.drafts.has(id)) return gone("draft");
+    if (!id && !state.old && input.new_id && state.made.get(input.new_id)) return changed;
     if (!id && input.artifact_id) {
       if (!state.canvas) return gone("canvas");
       id = [...state.drafts].find(([, d]) => d.artifact_id === input.artifact_id)?.[0];
     }
     const revision = (id && state.drafts.get(id)?.revision) || 0;
-    if (!state.old && id && input.revision !== undefined && input.revision !== revision)
-      return { status: 409, body: { error: { kind: "conflict", message: "changed somewhere else" } } };
+    if (!state.old && id && input.revision !== undefined && input.revision !== revision) return changed;
     const artifact_id = id ? state.drafts.get(id)?.artifact_id : input.artifact_id;
     id ??= `d_${state.next++}`;
+    if (input.new_id) state.made.set(input.new_id, id);
     state.drafts.set(id, { ...input, id, artifact_id, revision: revision + 1 });
     if (state.then) state.drafts.set(id, { ...input, id, artifact_id, body: state.then, revision: revision + 2 });
     state.then = undefined;
@@ -78,8 +82,7 @@ function draftServer() {
     routes[`POST ${path}/publish`] = (c) => {
       const from = new URL(c.url, "http://x").searchParams.get("revision");
       const now = state.drafts.get(`d_${n}`)?.revision;
-      if (!state.old && now && from && Number(from) !== now)
-        return { status: 409, body: { error: { kind: "conflict", message: "changed somewhere else" } } };
+      if (!state.old && now && from && Number(from) !== now) return changed;
       const d = take();
       if (!d) return gone("draft");
       state.published.push(d.body);
@@ -156,6 +159,9 @@ editors("a draft published or discarded in another editor (server before 0.3.2: 
     const b = await shared(first);
     await b.typeSaved("LONG WORK typed after");
     b.press("Publish");
+    expect((await b.ui.findByRole("alert")).textContent).toMatch(/new draft of this canvas.*Readable by 1 agent session/);
+    expect(server.state.published).not.toContain("LONG WORK typed after");
+    b.press("Publish");
     await waitFor(() => expect(location.pathname).toBe("/a/t1"));
     expect(server.state.published.at(-1)).toBe("LONG WORK typed after");
   });
@@ -212,6 +218,13 @@ editors("a draft published or discarded in another editor (server before 0.3.2: 
     server.state.canvas = false;
     await b.typeSaved("outlives its canvas");
     expect([...server.state.drafts.values()][0]?.artifact_id).toBeUndefined();
+    const before = server.state.published.length;
+    b.press("Publish");
+    expect((await b.ui.findByRole("alert")).textContent).toMatch(/saved as a new canvas, not published yet.*Readable by 5 agent sessions/);
+    expect(server.state.published).toHaveLength(before);
+    expect(b.ui.getByText("New canvas")).toBeTruthy();
+    b.press("Publish");
+    await waitFor(() => expect(location.pathname).toBe("/a/t_new"));
   });
 });
 
@@ -367,12 +380,12 @@ editors("leaving the page (server before 0.3.2: %s)", { timeout: 15_000 }, (old)
     return e.defaultPrevented;
   };
 
-  it("saves the last words with a request that outlives the page", async () => {
+  it("asks, and saves the last words with a request that outlives the page", async () => {
     const a = await open();
     await a.typeSaved("one");
     a.type("one and the last words");
-    // An old server is asked what is there before the save, so the browser asks to stay for it.
-    expect(leave()).toBe(old);
+    // Another tab may have saved since: the save could be refused with no page left to say so.
+    expect(leave()).toBe(true);
     await waitFor(() => expect(bodies()).toEqual(["one and the last words"]));
   });
 

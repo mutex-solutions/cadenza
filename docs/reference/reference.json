@@ -1579,7 +1579,8 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Discard a canvas draft. The published canvas stays as it is."
+      "summary": "Discard a canvas draft. The published canvas stays as it is.",
+      "query": "DiscardDraftQuery"
     },
     {
       "name": "draft-publish",
