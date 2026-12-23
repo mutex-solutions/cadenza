@@ -1,4 +1,5 @@
 // Email proofs and the devices they authorize share a transaction.
+
 package access
 
 import (

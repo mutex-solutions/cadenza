@@ -1,4 +1,5 @@
 // A refused sign-in must neither identify nor spend the credential.
+
 package access_test
 
 import (
