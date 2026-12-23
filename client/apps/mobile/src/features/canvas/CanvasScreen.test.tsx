@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
-import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { CanvasScreen } from "./CanvasScreen";
 import { SAVE_AFTER_MS } from "./useCanvasDraft";
 import { screenReaderProblems } from "../../test/a11y";
@@ -57,6 +57,28 @@ describe("CanvasScreen", () => {
     await first.unmount();
     await renderInApp(<CanvasScreen />, { client: fakeClient({ access: () => ({ level: 4 }) }), shell: fakeShell() });
     expect(screen.queryByText(/Readable by/)).toBeNull();
+  });
+
+  it("follows access while open, and asks once more when more can read it than it said", async () => {
+    let count = 0;
+    const client = fakeClient({
+      access: () => ({ level: 4, new_readers: count }),
+      "draft-save": () => ({ id: "d1", updated_at: 1 }),
+      "draft-publish": () => ({ artifact_id: "t9", post_id: "p1", version: 1 }),
+    });
+    const s = { client, sync: fakeSync(), shell: fakeShell() };
+    await renderInApp(<CanvasScreen />, s);
+    expect(await screen.findByText("Readable by 0 agent sessions once you publish.")).toBeTruthy();
+    count = 1;
+    await act(async () => s.sync.onChange.mock.lastCall?.[0]({ seq: 1, at: 1, kind: "access.changed" }));
+    expect(await screen.findByText(/Readable by 1 agent session once/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "Hello");
+    count = 3;
+    await fireEvent.press(screen.getByTestId("canvas-publish"));
+    expect(await screen.findByText(/3 agent sessions can read this now, not 1\./)).toBeTruthy();
+    expect(client.call).not.toHaveBeenCalledWith("draft-publish", expect.anything());
+    await fireEvent.press(screen.getByTestId("canvas-publish"));
+    await waitFor(() => expect(s.shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t9" }));
   });
 
   it("wraps and prefixes with the toolbar, and previews the Markdown", async () => {
@@ -122,6 +144,8 @@ describe("CanvasScreen", () => {
   function behind() {
     const saved: Record<string, string> = {};
     const client = fakeClient({
+      access: () => ({ level: 4, new_readers: 5 }),
+      "artifact-access": () => ({ readers: 1 }),
       drafts: () => ({ drafts: [{ id: "d9", artifact_id: "t1", title: "Plan" }] }),
       draft: () => ({ id: "d1", title: "Plan", body: "one", files: [] }),
       "draft-save": (o) => {
@@ -155,8 +179,10 @@ describe("CanvasScreen", () => {
     await fireEvent.press(screen.getByTestId("canvas-publish"));
     expect(await screen.findByText("Choose what to do with the other draft, then publish.")).toBeTruthy();
     expect(s.client.call).not.toHaveBeenCalledWith("draft-publish", expect.anything());
+    expect(screen.getByText(/Readable by 1 agent session once/)).toBeTruthy();
     await fireEvent.press(screen.getByText("Keep as a new canvas"));
     await waitFor(() => expect(screen.queryByTestId("canvas-other-draft")).toBeNull());
+    expect(await screen.findByText(/Readable by 5 agent sessions once/)).toBeTruthy(); // a new canvas's, not t1's
     await fireEvent.press(screen.getByTestId("canvas-publish"));
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("draft-publish", { params: { id: "d2" } }));
     expect(s.saved).toEqual({ d2: "old phone" });

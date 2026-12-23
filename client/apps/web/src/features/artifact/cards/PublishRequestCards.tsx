@@ -1,35 +1,15 @@
 /** An agent asks to publish this artifact or send it to a person; Allow goes out under your name. Only Don't allow has Undo: an allowed copy is out already. a allows, n doesn't. */
-import { useCallback, useEffect, useState } from "react";
 import { agentLabel, agentReasonNote, publishAnswerLine } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
-import { useServices } from "../../../app/services.tsx";
+import { usePublishRequests } from "../../sharing/usePublishRequests.ts";
 import type { Notify } from "../notify.ts";
 
 export function PublishRequestCards({ artifactId, notify }: { artifactId: string; notify: Notify }) {
-  const { client, onChange } = useServices();
-  const [requests, setRequests] = useState<PublishRequest[]>([]);
-  const load = useCallback(() => {
-    client.call("publish-requests").then(
-      (r) => setRequests(r.requests.filter((x) => x.artifact_id === artifactId)),
-      () => setRequests([]),
-    );
-  }, [client, artifactId]);
-  useEffect(() => {
-    load();
-    return onChange((e) => {
-      if (e.kind.startsWith("publish.")) load();
-    });
-  }, [load, onChange]);
+  const { requests, answer } = usePublishRequests(artifactId);
   const decide = useAction(async (r: PublishRequest, decision: "allow" | "deny") => {
-    await client.call("publish-request-decide", { params: { id: r.id }, body: { decision } });
-    notify.done(publishAnswerLine(r, decision), decision === "deny" ? () => reopen(r) : undefined);
-    load();
+    notify.done(publishAnswerLine(r, decision), await answer(r, decision));
   });
-  const reopen = async (r: PublishRequest) => {
-    await client.call("publish-request-undo", { params: { id: r.id } });
-    load();
-  };
   return (
     <>
       {requests.map((r) => {

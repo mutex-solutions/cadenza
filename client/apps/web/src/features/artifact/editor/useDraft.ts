@@ -156,6 +156,7 @@ interface SaverArgs {
   setError: (e: unknown) => void;
   setContent: (c: DraftContent) => void;
   setOther: (other: boolean) => void;
+  setAsNew: (asNew: boolean) => void;
   toaster: Toaster;
 }
 
@@ -205,7 +206,22 @@ async function discard(
 }
 
 function useDraftSaver(a: SaverArgs) {
-  const { client, place, pending, latest, revision, savedRevision, ready, alive, setStatus, setError, setContent, setOther, toaster } = a;
+  const {
+    client,
+    place,
+    pending,
+    latest,
+    revision,
+    savedRevision,
+    ready,
+    alive,
+    setStatus,
+    setError,
+    setContent,
+    setOther,
+    setAsNew,
+    toaster,
+  } = a;
   const [owner] = useState(draftOwner);
   const chain = useRef<Promise<void>>(Promise.resolve());
   const publishingRef = useRef(false);
@@ -273,7 +289,8 @@ function useDraftSaver(a: SaverArgs) {
     await chain.current;
     place.current = { draftId: place.current.draftId };
     setOther(false);
-  }, [place, setOther]);
+    setAsNew(true);
+  }, [place, setOther, setAsNew]);
   const replaceOther = useCallback(async () => {
     cancelPending(pending);
     await persist(true, replaceOtherDraft);
@@ -297,6 +314,7 @@ export function useDraft(artifactId?: string, startDraft?: string) {
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   const [other, setOther] = useState(false);
+  const [asNew, setAsNew] = useState(false);
   const place = useRef<DraftPlace>({ artifactId });
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latest = useRef(content);
@@ -308,6 +326,7 @@ export function useDraft(artifactId?: string, startDraft?: string) {
     setError(e ?? null);
     setContent(c);
     setOther(!!place.current.other);
+    setAsNew(!place.current.artifactId && !place.current.other);
     setStatus(next);
   }, []);
   useStartingDraft({ client, artifactId, startDraft, attempt, place, latest, revision, savedRevision, ready, settle });
@@ -329,7 +348,8 @@ export function useDraft(artifactId?: string, startDraft?: string) {
     setError,
     setContent,
     setOther,
+    setAsNew,
     toaster,
   });
-  return { content, status, error, reload, ...saver, other, hasDraft: () => !!place.current.draftId };
+  return { content, status, error, reload, ...saver, other, asNew, hasDraft: () => !!place.current.draftId };
 }

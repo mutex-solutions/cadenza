@@ -2,8 +2,8 @@
  * Markdown a server rendered (summary_html, text_html). Other servers' posts show here too, so it is never
  * trusted: only Markdown's tags and attributes are kept, and links and images only with safe addresses.
  */
-export function Html({ html, className }: { html: string; className?: string }) {
-  return <div className={className} dangerouslySetInnerHTML={{ __html: safeHtml(html) }} />;
+export function Html({ html, className, id }: { html: string; className?: string; id?: string }) {
+  return <div id={id} className={className} dangerouslySetInnerHTML={{ __html: safeHtml(html) }} />;
 }
 
 const TAGS = new Set(

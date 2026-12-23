@@ -24,7 +24,8 @@ const STATUS: Record<DraftStatus, string> = {
 export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: string }) {
   const base = useContext(PathBase);
   const draft = useDraft(id, draftId);
-  const readers = useReaders(id);
+  // Kept as a new canvas, it gets a new canvas's readers, not those of the one it began as.
+  const { readers, confirm } = useReaders(draft.asNew ? undefined : id);
   const [mode, setMode] = useState<"write" | "preview">("write");
   const area = useRef<HTMLTextAreaElement>(null);
   const titleBox = useRef<HTMLInputElement>(null);
@@ -48,6 +49,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   };
 
   const publish = useAction(async () => {
+    await confirm();
     const out = await draft.publish();
     navigate(base + artifactPath(out.artifact_id));
   });

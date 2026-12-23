@@ -22,7 +22,7 @@ export function SourceServices({ scope, children }: { scope: SourceScope; childr
       library: scope.library,
       resolveFile: fileResolver(scope.client),
       upload: async (files) => (files.length ? uploadFiles(scope.client, await toUploadItems(files, home.converter)) : []),
-      onChange: () => () => undefined,
+      onChange: (f) => scope.sync.onChange((e) => e && f(e)),
       unauthorized: { handler: () => {} },
     }),
     [home, scope],

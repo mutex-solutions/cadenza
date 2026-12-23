@@ -38,8 +38,11 @@ describe("where an opened artifact came from", () => {
   });
 
   it("says the original's version now, asked only on its own source, and opens it there", async () => {
-    const { home, studio, shell } = await show(copy, () => ({ posts: [{ id: "p", seq: 5, title: "", attachments: [], created_at: 1 }] }));
-    expect(await screen.findByText("Copy from Studio · v3, original now v5")).toBeTruthy();
+    const { home, studio, shell } = await show(copy, () => ({
+      posts: [1, 2, 3, 4, 5].map((seq) => ({ id: `p${seq}`, seq, title: "", attachments: [], created_at: 1, question_only: seq === 2 })),
+    }));
+    // Numbered like the original's own tabs: the question is no version.
+    expect(await screen.findByText("Copy from Studio · v2, original now v4")).toBeTruthy();
     expect(studio.call).toHaveBeenCalledWith("thread-view", { params: { id: "t_o" } });
     expect(home.call).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Open original" }));

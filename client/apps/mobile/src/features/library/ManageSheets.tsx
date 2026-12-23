@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { DELETE_TEXT, deleteArtifact, showDeleted } from "@cadenza/app-state";
+import { canDeleteCopies, DELETE_TEXT, deleteArtifact, showDeleted } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -25,6 +25,7 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
   const client = t ? sources.conns[t.source]?.client : undefined;
   const [title, setTitle] = useState("");
   const [withCopies, setWithCopies] = useState(false);
+  const [canCopies, setCanCopies] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -32,6 +33,16 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
     setWithCopies(false);
     setError("");
   }, [t]);
+  const deleting = t?.action === "delete";
+  useEffect(() => {
+    setCanCopies(undefined);
+    if (!deleting || !client) return;
+    let current = true;
+    void canDeleteCopies(client).then((can) => current && setCanCopies(can));
+    return () => {
+      current = false;
+    };
+  }, [deleting, client]);
 
   /** Runs what a sheet does, then says so, closes and reloads the library. */
   async function run<T>(f: () => Promise<T>, done: (out: T) => void) {
@@ -89,9 +100,9 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
         />
       </Sheet>
       <ConfirmSheet
-        visible={t?.action === "delete"}
+        visible={deleting}
         title={`Delete “${t?.item.title || "Untitled"}”?`}
-        message={DELETE_TEXT.message}
+        message={canCopies === false ? DELETE_TEXT.messageOnly : DELETE_TEXT.message}
         confirmLabel="Delete"
         cancelLabel="Keep it"
         danger
@@ -100,17 +111,19 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
         onConfirm={remove}
         onCancel={props.onClose}
       >
-        <CellGroup>
-          <SheetItem
-            kind="switch"
-            label={DELETE_TEXT.copies}
-            hint={DELETE_TEXT.copiesHint}
-            checked={withCopies}
-            disabled={busy}
-            onPress={() => setWithCopies((on) => !on)}
-            testID="delete-copies"
-          />
-        </CellGroup>
+        {canCopies === false ? null : (
+          <CellGroup>
+            <SheetItem
+              kind="switch"
+              label={DELETE_TEXT.copies}
+              hint={DELETE_TEXT.copiesHint}
+              checked={withCopies}
+              disabled={busy || !canCopies}
+              onPress={() => setWithCopies((on) => !on)}
+              testID="delete-copies"
+            />
+          </CellGroup>
+        )}
       </ConfirmSheet>
     </>
   );

@@ -36,6 +36,8 @@ function draftServer() {
     "GET /api/v1/drafts": () => ({
       body: { drafts: [...state.drafts].map(([id, d]) => ({ id, artifact_id: d.artifact_id, title: d.title })) },
     }),
+    "GET /api/v1/access": () => ({ body: { level: 4, new_readers: 5 } }),
+    "GET /api/v1/artifacts/t1/access": () => ({ body: { readers: 1 } }),
     "POST /api/v1/drafts": (c) => save(c.body as DraftInput),
     "GET /api/v1/threads/t1": () => {
       if (!state.canvas) return gone("canvas");
@@ -192,8 +194,10 @@ describe("a canvas open in two editors", { timeout: 15_000 }, () => {
       b.press("Publish");
       await b.ui.findByText(/then publish/);
       expect(server.state.published).toHaveLength(2);
+      await b.ui.findByText(/Readable by 1 agent session once/);
       b.press("Keep as a new canvas");
       await waitFor(() => expect(b.ui.queryByText(/another draft, from/)).toBeNull());
+      await b.ui.findByText(/Readable by 5 agent sessions once/); // a new canvas's readers, not t1's
       b.press("Publish");
       await waitFor(() => expect(location.pathname).toBe("/a/t_new"));
       expect(bodies()).toEqual(["brand new work"]);

@@ -73,6 +73,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string } 
   const latest = useRef(content);
   const place = useRef<DraftPlace>({ artifactId: start.artifactId });
   const [other, setOther] = useState(false);
+  const [asNew, setAsNew] = useState(false);
   const unsaved = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
@@ -150,6 +151,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string } 
     await chain.current;
     place.current = { draftId: place.current.draftId };
     setOther(false);
+    setAsNew(true);
   }, []);
   const replaceOther = useCallback(() => save(replaceOtherDraft), [save]);
 
@@ -160,11 +162,12 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string } 
     place.current = { artifactId };
     unsaved.current = false;
     setOther(false);
+    setAsNew(false);
     latest.current = { title: "", body: "", files: [] };
     setContent(latest.current);
     setSaved(false);
   }, [client, artifactId]);
 
   const empty = !content.title.trim() && !content.body.trim() && content.files.length === 0;
-  return { content, change, publish, flush, discard, other, keepAsNew, replaceOther, saved, error, setError, empty, published };
+  return { content, change, publish, flush, discard, other, asNew, keepAsNew, replaceOther, saved, error, setError, empty, published };
 }

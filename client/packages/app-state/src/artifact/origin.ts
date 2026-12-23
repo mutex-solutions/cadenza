@@ -1,11 +1,15 @@
 // Where an artifact opened from a .cadenza file came from, and what became of the original of a copy saved from
 // another source.
 import { ApiError, type Client } from "@cadenza/app-transport";
-import type { FileOrigin, OpenFileOutput } from "@cadenza/app-transport/api";
-import { isDecisionPost } from "./versions.ts";
+import type { FileOrigin, OpenFileOutput, PostView } from "@cadenza/app-transport/api";
+import { isDecisionPost, workVersion } from "./versions.ts";
 
-/** What became of a copy's original; "unknown" when its source didn't say. */
-export type Original = { is: "unknown" } | { is: "same" } | { is: "newer"; version: number } | { is: "gone" };
+/**
+ * What became of a copy's original; "unknown" when its source didn't say. `copied` and `version` are the numbers the
+ * original's own page shows, which skip questions; a copied question has none.
+ */
+export type Original =
+  { is: "unknown" } | { is: "same"; copied?: number } | { is: "newer"; copied?: number; version: number } | { is: "gone" };
 
 /** True for a copy saved from another source: its original can be asked after. */
 export function isSavedCopy(o: FileOrigin): o is FileOrigin & { source: string; artifact_id: string } {
@@ -20,8 +24,10 @@ export function isSavedCopy(o: FileOrigin): o is FileOrigin & { source: string; 
 export async function checkOriginal(client: Pick<Client, "call">, id: string, version: number): Promise<Original> {
   try {
     const { posts } = await client.call("thread-view", { params: { id } });
-    const latest = Math.max(0, ...posts.filter((p) => !isDecisionPost(p)).map((p) => p.seq));
-    return latest > version ? { is: "newer", version: latest } : { is: "same" };
+    const copied = workVersion(posts, posts.find((p) => p.seq === version)?.id);
+    const latest = posts.filter((p) => !isDecisionPost(p)).reduce<PostView | undefined>((a, p) => (a && a.seq > p.seq ? a : p), undefined);
+    const newer = latest && latest.seq > version ? workVersion(posts, latest.id) : undefined;
+    return newer === undefined ? { is: "same", copied } : { is: "newer", copied, version: newer };
   } catch (e) {
     return { is: e instanceof ApiError && e.kind === "not_found" ? "gone" : "unknown" };
   }
@@ -47,7 +53,9 @@ export function watchOriginal(
 
 /** "Copy from Mutex · v3, original now v5", or "… · original no longer available". */
 export function copyLine(o: Pick<FileOrigin, "version">, source: string, original: Original): string {
-  const line = `Copy from ${source} · v${o.version}`;
+  // Without the original at hand, the number the file carries is all there is.
+  const n = original.is === "same" || original.is === "newer" ? original.copied : o.version;
+  const line = `Copy from ${source}${n === undefined ? "" : ` · v${n}`}`;
   if (original.is === "newer") return `${line}, original now v${original.version}`;
   return original.is === "gone" ? `${line} · original no longer available` : line;
 }

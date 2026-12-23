@@ -364,6 +364,7 @@ export interface DecideReportInput {
 
 export interface DeleteArtifactOutput {
   restore_days?: number;
+  copies_removed?: number;
 }
 
 export interface Device {
@@ -1645,6 +1646,7 @@ export interface Version {
   signin_methods: string[];
   share_hosts: string[];
   push: PushCapability;
+  features?: string[];
 }
 
 export interface WaitOutput {
@@ -1821,6 +1823,8 @@ export const endpoints = {
   "artifact-file-open": { method: "POST", path: "/api/v1/artifact-files/open", auth: "owner" },
   /** Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days. */
   "artifact-delete": { method: "DELETE", path: "/api/v1/artifacts/{id}", auth: "owner" },
+  /** Remove every copy of an artifact you published or sent, then delete it; if one can't be removed, the artifact stays. */
+  "artifact-delete-copies": { method: "POST", path: "/api/v1/artifacts/{id}/delete-with-copies", auth: "owner" },
   /** Undo a delete within 7 days: the artifact comes back as it was, without access that ended meanwhile. */
   "artifact-restore": { method: "POST", path: "/api/v1/artifacts/{id}/restore", auth: "owner" },
   /** How long archived artifacts are kept. */
@@ -2130,6 +2134,7 @@ export interface EndpointTypes {
   "artifact-export": { input: ExportFileInput; output: ExportFileOutput };
   "artifact-file-open": { input: OpenFileInput; output: OpenFileOutput };
   "artifact-delete": { input: void; output: DeleteArtifactOutput };
+  "artifact-delete-copies": { input: void; output: DeleteArtifactOutput };
   "artifact-restore": { input: void; output: void };
   "retention": { input: void; output: Retention };
   "retention-set": { input: RetentionInput; output: Retention };

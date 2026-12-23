@@ -145,6 +145,49 @@ describe("the library kept for a start without the server", () => {
     });
   });
 
+  describe("a library of more than one page, when the server goes away", () => {
+    const rows = [libItem("a1"), libItem("a2"), libItem("b1", { title: "Refunds" })];
+    async function setup() {
+      let up = true;
+      const kept = keptIn();
+      const call = async (name: string, o?: { query?: { q?: string; cursor?: string } }) => {
+        if (!up) throw OFFLINE;
+        if (name !== "library") return { machines: [] };
+        if (o?.query?.q) return page([]);
+        return o?.query?.cursor ? page(rows.slice(2)) : { ...page(rows.slice(0, 2)), next: "2" };
+      };
+      const c = { baseUrl: "", call, url: () => "", authHeaders: () => ({}) } as unknown as Client;
+      const s = new SourcesLibraryStore({ connections: [{ source: src("home"), client: c }], now: () => NOW, kept, pageSize: 2 });
+      await s.setFilter(EMPTY_FILTER);
+      await s.loadMore("home");
+      const ids = () => s.getState().libs[0]?.items.map((i) => i.id);
+      return { s, kept, ids, down: () => (up = false) };
+    }
+
+    it("searches every page that was loaded, and shows them all again", async () => {
+      const { s, ids, down } = await setup();
+      down();
+      await s.setFilter({ ...EMPTY_FILTER, q: "refunds" });
+      expect(ids()).toEqual(["b1"]);
+      await s.setFilter({ ...EMPTY_FILTER, q: "nothing like it" });
+      await s.setFilter(EMPTY_FILTER);
+      expect(ids()).toEqual(["a1", "a2", "b1"]);
+    });
+
+    it("still has every page after a search the server answered", async () => {
+      const { s, ids, down } = await setup();
+      await s.setFilter({ ...EMPTY_FILTER, q: "plan" });
+      down();
+      await s.setFilter({ ...EMPTY_FILTER, q: "refunds" });
+      expect(ids()).toEqual(["b1"]);
+    });
+
+    it("keeps the later pages for the next start too", async () => {
+      const { kept } = await setup();
+      expect(kept.saved.home?.items.map((i) => i.id)).toEqual(["a1", "a2", "b1"]);
+    });
+  });
+
   it("a kept copy that can't be read is the same as none", async () => {
     const kept: KeptLibraries = { load: () => Promise.reject(new Error("disk")), save: () => Promise.reject(new Error("disk")) };
     const s = store(client(page([libItem("a1")])), kept);

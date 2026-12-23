@@ -2,7 +2,7 @@
 // whose `call` is a jest.fn answering from a table, a shell with a jest.fn
 // toast, a sync engine holding fixed thread views, and builders for the
 // server's shapes. Nothing here touches the network.
-import { jest } from "@jest/globals";
+import { afterEach, jest } from "@jest/globals";
 import type { ReactElement } from "react";
 import { render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -10,6 +10,10 @@ import type { ApiError, Client, SyncEngine, SyncState } from "@cadenza/app-trans
 import type { AccessRequest, QuestionView, ReplyView, Session, ThreadSummary, ThreadView } from "@cadenza/app-transport/api";
 import { ShellContext, type Shell } from "../app/shell";
 import { AppContext, type AppContextValue } from "../context";
+import { unsent } from "../lib/unsent";
+
+// What one test wrote and didn't send isn't there in the next.
+afterEach(() => unsent.forget("src1"));
 
 type Handler = (opts: unknown) => unknown;
 export type CallMock = jest.Mock<(name: string, opts?: unknown) => Promise<unknown>>;
@@ -29,6 +33,7 @@ export function fakeSync(threads: Record<string, ThreadView> = {}, unavailable: 
   const state = { ready: true, fromCache: false, inbox: [], threads, unavailable, cursor: 0, connection: "live" } as unknown as SyncState;
   return {
     subscribe: () => () => undefined,
+    onChange: jest.fn<SyncEngine["onChange"]>(() => () => undefined),
     getState: () => state,
     openThread: jest.fn<(id: string) => Promise<void>>(async () => undefined),
     refreshThread: jest.fn<(id: string) => Promise<void>>(async () => undefined),
