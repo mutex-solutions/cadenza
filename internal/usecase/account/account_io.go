@@ -176,7 +176,7 @@ type AdminLog struct {
 type ImportOutput struct {
 	Artifacts int `json:"artifacts"`
 	Files     int `json:"files"`
-	// Missing is how many files the export lists without their bytes.
+	// Missing is how many files the export lacks or has damaged.
 	Missing int `json:"missing_files,omitempty"`
 }
 
@@ -192,6 +192,6 @@ const (
 type ExportStatus struct {
 	State string `json:"state"`
 	Files int    `json:"files"`
-	// Missing is how many files could not be read, so the export lacks them.
+	// Missing is how many files the server didn't have, or had damaged.
 	Missing int `json:"missing_files"`
 }

@@ -31,6 +31,10 @@ part (`store.go`, `repositories.go`, `blobs.go`, `push.go`, `mail.go`, `signin.g
   It forgets only the files `ClaimFiles` returned: one without a record can't be held, and may be stored right then.
 - A purge searches the owner's content before its transaction, and in it only the artifacts added since
   (`sqlstore/filecontent.go`). Content that appears any other way than in a new artifact must call `KeepFiles`.
+  The search reads text as it is written and as JSON decodes it, and keeps a file when in doubt. That is about keeping
+  only: which files an agent may download comes from `artifact_files`, which leaves a template's data out.
+- Locks are taken in one order: the account (`LockOwner`), the artifact, then its files. An account deletion also takes
+  the artifacts before the files.
 - Bytes are deleted only by `files.Dropper`, which marks the file in `pending_file_deletions` first. The mark goes only
   when storage confirms the delete; while it is there, no use trusts the file's record without looking for the bytes.
 - Library search never asks the database what a letter is: `internal/pkg/searchtext` makes the words, and the store

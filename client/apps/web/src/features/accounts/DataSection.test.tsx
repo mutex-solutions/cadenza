@@ -41,7 +41,7 @@ describe("DataSection", () => {
       const id = click();
       expect(screen.getByRole("status").textContent).toContain("Keep this page open");
       await tick(3);
-      expect(screen.getByRole("status").textContent).toContain("The export is not complete: 2 files could not be read.");
+      expect(screen.getByRole("status").textContent).toContain("3 files in the export. 2 files are missing or damaged");
       await tick(3);
       expect(asked()).toHaveLength(3);
       expect(new URL(asked()[0]!.url, "http://x").searchParams.get("id")).toBe(id);
@@ -52,7 +52,27 @@ describe("DataSection", () => {
       renderWith(<DataSection account="o_1" />, services);
       click();
       await tick(20);
-      expect(screen.getByRole("status").textContent).toContain("can't tell whether the export is complete");
+      expect(screen.getByRole("status").textContent).toContain("can't tell how the export went");
+    });
+
+    it("gives each download its own id, and tells only of the last", async () => {
+      const waiting: ((state: string) => void)[] = [];
+      const { services, f } = makeServices({
+        "GET /api/v1/account/export/status": () =>
+          new Promise((r) => waiting.push((state) => r({ body: { state, files: 9, missing_files: 0 } }))),
+      });
+      renderWith(<DataSection account="o_1" />, services);
+      const first = click();
+      await tick();
+      const second = click();
+      await tick();
+      expect(second).not.toBe(first);
+      const asked = f.of("GET", "/api/v1/account/export/status").map((r) => new URL(r.url, "http://x").searchParams.get("id"));
+      expect(asked).toEqual([first, second]);
+      await act(async () => waiting[0]!("done"));
+      expect(screen.getByRole("status").textContent).toContain("Exporting.");
+      await act(async () => waiting[1]!("done"));
+      expect(screen.getByRole("status").textContent).toContain("9 files in the export");
     });
   });
 

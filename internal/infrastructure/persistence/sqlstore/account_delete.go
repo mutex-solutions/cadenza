@@ -44,10 +44,6 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 	if err := lockArtifacts(ctx, tx, d, id); err != nil {
 		return nil, err
 	}
-	files, err := ownerFiles(ctx, tx, p, id)
-	if err != nil {
-		return nil, err
-	}
 	// Rows that hang off the account's own rows go first.
 	for _, q := range []string{
 		"DELETE FROM attachments WHERE post_id IN (SELECT id FROM posts WHERE owner_id = " + p + ")",
@@ -62,18 +58,9 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 			return nil, kernel.Internal(err, "delete account rows")
 		}
 	}
-	for _, table := range ownerTables() {
-		cols, err := Columns(ctx, tx, d, table)
-		if err != nil {
-			return nil, err
-		}
-		if !slices.ContainsFunc(cols, func(c Column) bool { return c.Name == "owner_id" }) {
-			continue
-		}
-		del := "DELETE FROM " + table + " WHERE owner_id = " + p //nolint:gosec // table comes from the fixed table lists
-		if _, err := tx.ExecContext(ctx, del, id); err != nil {
-			return nil, kernel.Internal(err, "delete account rows in %s", table)
-		}
+	files, err := deleteOwnerRows(ctx, tx, d, p, id)
+	if err != nil {
+		return nil, err
 	}
 	for _, tc := range otherParty {
 		table, col := splitColumn(tc)
@@ -87,6 +74,33 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 	}
 	if err := finishDeletion(ctx, tx, d, del); err != nil {
 		return nil, err
+	}
+	return files, nil
+}
+
+// deleteOwnerRows deletes the account's own rows, table by table, and returns
+// the hashes of its files.
+func deleteOwnerRows(ctx context.Context, tx *sql.Tx, d Dialect, p, id string) ([]string, error) {
+	var files []string
+	for _, table := range ownerTables() {
+		if table == "files" {
+			var err error
+			if files, err = deleteFiles(ctx, tx, p, id); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		cols, err := Columns(ctx, tx, d, table)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(cols, func(c Column) bool { return c.Name == "owner_id" }) {
+			continue
+		}
+		del := "DELETE FROM " + table + " WHERE owner_id = " + p //nolint:gosec // table comes from the fixed table lists
+		if _, err := tx.ExecContext(ctx, del, id); err != nil {
+			return nil, kernel.Internal(err, "delete account rows in %s", table)
+		}
 	}
 	return files, nil
 }
@@ -178,21 +192,21 @@ func checkDeletion(ctx context.Context, tx *sql.Tx, p string, del account.Deleti
 	return nil
 }
 
-func ownerFiles(ctx context.Context, tx *sql.Tx, p, id string) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT sha256 FROM files WHERE owner_id = "+p+" ORDER BY sha256", id) //nolint:gosec // p is a placeholder
-	if err != nil {
-		return nil, kernel.Internal(err, "list account files")
-	}
-	defer rows.Close()
+// deleteFiles deletes the account's file records and returns their hashes. The
+// deletion itself lists them, so a file added a moment before isn't missed.
+func deleteFiles(ctx context.Context, tx *sql.Tx, p, id string) ([]string, error) {
 	var out []string
-	for rows.Next() {
+	err := eachRow(ctx, tx, "DELETE FROM files WHERE owner_id = "+p+" RETURNING sha256", []any{id}, func(rows *sql.Rows) error {
 		var sha string
-		if err := rows.Scan(&sha); err != nil {
-			return nil, kernel.Internal(err, "list account files")
-		}
+		err := rows.Scan(&sha)
 		out = append(out, sha)
+		return err
+	})
+	if err != nil {
+		return nil, kernel.Internal(err, "delete account files")
 	}
-	return out, rows.Err()
+	slices.Sort(out)
+	return out, nil
 }
 
 // ownerTables are the tables an account's rows may be in, children before

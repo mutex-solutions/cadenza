@@ -159,13 +159,16 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - One deleted artifact that can't be removed for good no longer keeps the others: the server logs it and goes on. An
   artifact with tens of thousands of files can be removed too.
 - When file storage deletes a file later than it was asked to and the file is in use again, the server notices at the
-  next upload or post with that file and asks for it. Before, it took the file for stored.
+  next upload or post with that file and asks for it, unless storage has confirmed another delete of it since. Before,
+  it took the file for stored.
 - A copy you removed stays removed when an update of it was under way; the update says the copy was removed.
 - Deleting an account while a photo is being added to a reply no longer fails, and files that storage could not delete
   then are deleted later.
-- An account export lists your artifacts as they were at one moment, also when something changes while it runs. If it
-  could not read some files, the page you download it from says how many, its `index.html` lists them, and the import
-  says how many were missing. An export that stops halfway is a failed download, not a file that looks complete.
+- An account export lists your artifacts as they were at one moment, also when something changes while it runs, and then
+  copies their files and checks each one. A file that is missing or damaged no longer keeps the rest from being
+  imported: the page you download it from says how many there are, its `index.html` lists them, and the import leaves
+  them out and says how many. That page can't tell whether your browser saved the export, so import it or open it, and
+  check, before you delete the account. An export that stops halfway is a failed download, not a file that looks whole.
 - An artifact with a template this server doesn't have keeps what it showed when its account moves to another server.
   One that already lost it is no longer exported to a `.cadenza` file that can't be opened: the export says why.
 

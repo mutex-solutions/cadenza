@@ -27,6 +27,9 @@ const (
 	// maxDirectoryBytes bounds the ZIP directory read into memory, and so
 	// the entries it can name (at least 46 bytes each).
 	maxDirectoryBytes = 32 << 20
+	// maxManifestBytes fits a manifest that lists as many missing files as an
+	// export may have.
+	maxManifestBytes = 16 << 20
 	// maxImportEntries is entries in one export: a few tables and one per
 	// file.
 	maxImportEntries = 200_000

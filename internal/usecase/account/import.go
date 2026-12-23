@@ -114,6 +114,9 @@ func readExport(ctx context.Context, zr *zip.Reader) ([]Table, map[string]*zip.F
 	if err != nil {
 		return nil, nil, err
 	}
+	for _, sha := range man.Damaged {
+		delete(blobs, sha)
+	}
 	if err := checkCounts(man, tables, blobs); err != nil {
 		return nil, nil, err
 	}
@@ -135,7 +138,7 @@ func readManifest(zr *zip.Reader) (Manifest, error) {
 	}
 	defer f.Close()
 	var m Manifest
-	if err := json.NewDecoder(io.LimitReader(f, 1<<20)).Decode(&m); err != nil || m.Format != FormatName {
+	if err := json.NewDecoder(io.LimitReader(f, maxManifestBytes)).Decode(&m); err != nil || m.Format != FormatName {
 		return Manifest{}, kernel.Invalid("this is not a Cadenza export")
 	}
 	if m.Version > FormatVersion {
@@ -237,12 +240,12 @@ func fileEntries(zr *zip.Reader) (map[string]*zip.File, error) {
 }
 
 // keepFilesWithBytes drops file rows whose bytes the export lacks and every
-// reference to those files, so an export whose storage was missing a file
-// (its manifest lists it) still imports what is left. Owning a file means
-// bringing it, never just naming its hash. It also returns how many files that
-// were.
+// reference to a file it doesn't bring, so an export whose storage was missing
+// a file (its manifest lists it) still imports what is left. Owning a file
+// means bringing it, never just naming its hash. It also returns how many files
+// that were.
 func keepFilesWithBytes(tables []Table, blobs map[string]*zip.File) ([]Table, int) {
-	missing := map[string]bool{}
+	missing, brought := map[string]bool{}, map[string]bool{}
 	for i := range tables {
 		if tables[i].Name != "files" {
 			continue
@@ -251,11 +254,21 @@ func keepFilesWithBytes(tables []Table, blobs map[string]*zip.File) ([]Table, in
 		for _, r := range tables[i].Rows {
 			if sha, _ := r["sha256"].(string); blobs[sha] != nil {
 				kept = append(kept, r)
+				brought[sha] = true
 			} else if sha != "" {
 				missing[sha] = true
 			}
 		}
 		tables[i].Rows = kept
+	}
+	for _, t := range tables {
+		for _, r := range t.Rows {
+			for _, f := range rowFiles(t.Name, r) {
+				if !brought[f.SHA256] {
+					missing[f.SHA256] = true
+				}
+			}
+		}
 	}
 	if len(missing) == 0 {
 		return tables, 0

@@ -73,14 +73,19 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 			return err
 		}
 		c.SentBy = m.sentBy
+		// The account, the artifact, then the copy's files: the order every
+		// change to an artifact takes them, and an account deletion too.
+		if err := r.LockOwner(ctx, m.owner); err != nil {
+			return err
+		}
+		if err := r.HoldArtifact(ctx, m.owner, m.artifactID); err != nil {
+			return err
+		}
 		d, err := s.deliver(ctx, r, rec, c, target)
 		if err != nil {
 			return err
 		}
 		sent.CopyID, sent.Recipient, sent.Link, mail = c.ID, d.person, s.link(ctx, c), d.mail
-		if err := r.HoldArtifact(ctx, m.owner, m.artifactID); err != nil {
-			return err
-		}
 		if err := r.CreateSent(ctx, sent); err != nil {
 			return err
 		}
