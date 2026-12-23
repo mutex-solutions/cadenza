@@ -232,6 +232,7 @@ func TestConcurrentSaveAndPublishDraftDoesNotLoseSave(t *testing.T) {
 	saveCtx := context.WithValue(ctx, roleKey{}, "save")
 	var wg sync.WaitGroup
 	var pubErr, saveErr error
+	var saved library.DraftOutput
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
@@ -245,11 +246,19 @@ func TestConcurrentSaveAndPublishDraftDoesNotLoseSave(t *testing.T) {
 	clock.Advance(time.Second)
 	go func() {
 		defer wg.Done()
-		_, saveErr = lib.SaveDraft(saveCtx, "o_1", library.DraftInput{ID: d.ID, Title: "v2", Body: "two"})
+		saved, saveErr = lib.SaveDraft(saveCtx, "o_1", library.DraftInput{ID: d.ID, Title: "v2", Body: "two"})
 	}()
 	wg.Wait()
-	if pubErr == nil && saveErr == nil {
-		t.Fatal("a successful save was silently deleted by publication")
+	if pubErr != nil && saveErr != nil {
+		t.Fatalf("neither went through: publish %v, save %v", pubErr, saveErr)
+	}
+	if saveErr != nil {
+		return // the editor still has the text and says it is not saved
+	}
+	// Saved after the publish, the text is in a draft of its own.
+	kept, err := lib.Draft(ctx, "o_1", saved.ID)
+	if err != nil || kept.Body != "two" {
+		t.Fatalf("a successful save was lost to the publication: %+v %v", kept, err)
 	}
 }
 
