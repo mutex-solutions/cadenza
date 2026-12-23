@@ -29,10 +29,7 @@ func testOwnerScopedWrites(t *testing.T, s Store) {
 	fq := *q
 	fq.Owner, fq.Status = thief, librarydomain.QuestionDismissed
 	wantNotFound(t, r.UpdateQuestion(ctx, &fq))
-	fr := *rep
-	at := t0.Add(time.Hour)
-	fr.Owner, fr.DeliveredAt = thief, &at
-	wantNotFound(t, r.UpdateReply(ctx, &fr))
+	wantNotFound(t, r.SetAgentReply(ctx, thief, rep.ID, "taken", t0.Add(time.Hour)))
 
 	if got, _ := r.GetThread(ctx, owner, th.ID); got.Title != "mine" {
 		t.Fatalf("another owner renamed the thread: %q", got.Title)
@@ -40,7 +37,7 @@ func testOwnerScopedWrites(t *testing.T, s Store) {
 	if got, _ := r.GetQuestion(ctx, owner, q.ID); got.Status != librarydomain.QuestionOpen {
 		t.Fatalf("another owner closed the question: %s", got.Status)
 	}
-	if got, _ := r.GetReply(ctx, owner, rep.ID); got.DeliveredAt != nil {
-		t.Fatal("another owner marked the reply delivered")
+	if got, _ := r.GetReply(ctx, owner, rep.ID); got.AgentReply != "" {
+		t.Fatal("another owner answered the reply")
 	}
 }

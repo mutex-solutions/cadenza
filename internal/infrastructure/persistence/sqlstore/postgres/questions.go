@@ -66,7 +66,7 @@ func (r *repo) CloseQuestion(ctx context.Context, q *library.Question) error {
 		return wrap(err, "lock thread")
 	}
 	n, err := r.q.CloseQuestion(ctx, db.CloseQuestionParams{OwnerID: string(q.Owner), ID: q.ID, Status: q.Status,
-		ClosedAt: nullMS(q.ClosedAt)})
+		ReplacedBy: q.ReplacedBy, ClosedAt: nullMS(q.ClosedAt)})
 	if err != nil {
 		return wrap(err, "close question")
 	}

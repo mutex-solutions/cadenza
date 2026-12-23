@@ -36,7 +36,7 @@ func answerQuestion(q *Question, in AnswerInput, now time.Time) error {
 func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		rep, err := r.GetReply(ctx, owner, id)
+		rep, t, err := replyForUpdate(ctx, r, owner, id)
 		if err != nil {
 			return err
 		}
@@ -46,12 +46,6 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 		case rep.DeliveredAt != nil:
 			return pickedUp()
 		}
-		t, err := r.GetThread(ctx, owner, rep.ThreadID)
-		if err != nil {
-			return err
-		}
-		// The question first: it locks the thread, the order adopting a
-		// thread takes too.
 		if err := s.reopen(ctx, r, rec, t, rep, now); err != nil {
 			return err
 		}
@@ -81,6 +75,21 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 		_, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventReplyTakenBack, t, rep.ID, now))
 		return err
 	})
+}
+
+// replyForUpdate is a reply and its thread, both read under the thread's
+// row lock. The reply is read first only to learn which thread that is.
+func replyForUpdate(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Reply, *Thread, error) {
+	rep, err := r.GetReply(ctx, owner, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	t, err := r.GetThreadForUpdate(ctx, owner, rep.ThreadID)
+	if err != nil {
+		return nil, nil, err
+	}
+	rep, err = r.GetReply(ctx, owner, id)
+	return rep, t, err
 }
 
 // reopen opens the question an answer answered, if rep is one.
