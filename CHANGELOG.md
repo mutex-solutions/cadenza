@@ -34,6 +34,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- Phone (Android): tapping a notification opens its own artifact after the system stopped the app, and the app icon no
+  longer reopens an old one.
+- A posted `.txt` file keeps its line breaks.
 - When someone else signs in on the same browser or phone, nothing of the last person is left for them: Recently
   viewed, unsent canvases and answers, settings sync, share choices and notifications. On the web, the same person
   signing in again still finds their unsent text.
