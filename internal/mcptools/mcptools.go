@@ -86,6 +86,7 @@ type DoneArgs struct {
 
 // OpenArgs is the open tool's input.
 type OpenArgs struct {
+	HTML     bool   `json:"html,omitempty" jsonschema:"include rendered HTML alongside Markdown"`
 	Artifact string `json:"artifact" jsonschema:"the artifact's id from list, or its title"`
 	Reason   string `json:"reason,omitempty" jsonschema:"why you need it, shown to your human if you must ask"`
 	Seconds  int    `json:"seconds,omitempty" jsonschema:"if you must ask, wait this long for the answer in this call, at most 45"`

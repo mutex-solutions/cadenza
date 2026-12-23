@@ -223,8 +223,8 @@
     },
     {
       "name": "open",
-      "usage": "open \u003cid|title\u003e [--reason \"…\"] [--wait --timeout 30m]",
-      "summary": "Print an artifact's latest version; files go to .cadenza/artifacts/\u003cid\u003e/. Not readable yet: asks your human.",
+      "usage": "open \u003cid|title\u003e [--html] [--reason \"…\"] [--wait --timeout 30m]",
+      "summary": "Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/\u003cid\u003e/. Asks if needed.",
       "agent": true,
       "flags": [
         {
@@ -237,6 +237,10 @@
         },
         {
           "name": "wait",
+          "value": false
+        },
+        {
+          "name": "html",
           "value": false
         }
       ],
@@ -727,6 +731,12 @@
           "type": "string",
           "required": true,
           "description": "the artifact's id from list, or its title"
+        },
+        {
+          "name": "html",
+          "type": "boolean",
+          "required": false,
+          "description": "include rendered HTML alongside Markdown"
         },
         {
           "name": "reason",

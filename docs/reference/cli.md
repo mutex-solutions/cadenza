@@ -196,10 +196,10 @@ What exists at your access level, each marked read or ask. Never content.
 ### open
 
 ```sh
-cadenza open <id|title> [--reason "…"] [--wait --timeout 30m]
+cadenza open <id|title> [--html] [--reason "…"] [--wait --timeout 30m]
 ```
 
-Print an artifact's latest version; files go to .cadenza/artifacts/<id>/. Not readable yet: asks your human.
+Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/<id>/. Asks if needed.
 
 Example:
 
@@ -212,6 +212,7 @@ cadenza open t_123 --reason "need the checkout copy rules"
 | `--reason` | yes |
 | `--timeout` | yes |
 | `--wait` | no |
+| `--html` | no |
 
 Exit codes of its own:
 

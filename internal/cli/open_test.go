@@ -2,12 +2,14 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
@@ -72,6 +74,26 @@ func TestOpenReadablePrintsAndSavesFiles(t *testing.T) {
 	f.body("POST /api/v1/responses/ack", &ack)
 	if len(ack.Versions) != 1 || ack.Versions[0] != (spec.ArtifactVersion{ArtifactID: openID, Version: 2}) {
 		t.Fatalf("the version read is acknowledged once files are saved: %+v", ack)
+	}
+}
+
+func TestLocalMCPOpenHTML(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	f.answer("GET "+openPath, spec.ArtifactContent{Artifact: spec.ArtifactEntry{ID: openID}, Version: 1,
+		Posts: []spec.PostView{{Summary: "Hi", SummaryHTML: "<p>Hi</p>"}}})
+	f.answer("POST /api/v1/responses/ack", map[string]bool{"ok": true})
+	b := &localBackend{a: h.app(io.Discard, io.Discard), f: &flags{}}
+	for _, html := range []bool{false, true} {
+		out, err := b.Open(t.Context(), mcptools.OpenArgs{Artifact: openID, HTML: html})
+		if err != nil {
+			t.Fatal(err)
+		}
+		post := out.(opened).Post
+		if post.Summary != "Hi" || (post.SummaryHTML != "") != html {
+			t.Fatalf("html=%t: %+v", html, post)
+		}
 	}
 }
 

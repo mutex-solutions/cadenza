@@ -136,10 +136,10 @@ var Commands = []Command{
 		Flags: flags(valued("artifact", "summary"), []Flag{{Name: "thread", Value: true, RenamedTo: "artifact"}})},
 	{Name: "artifacts", Agent: true, Usage: "artifacts", Help: "The open artifacts you can continue with --artifact."},
 	{Name: "list", Agent: true, Usage: "list", Help: "What exists at your access level, each marked read or ask. Never content."},
-	{Name: "open", Agent: true, Usage: `open <id|title> [--reason "…"] [--wait --timeout 30m]`,
+	{Name: "open", Agent: true, Usage: `open <id|title> [--html] [--reason "…"] [--wait --timeout 30m]`,
 		Example: `open t_123 --reason "need the checkout copy rules"`,
-		Help:    "Print an artifact's latest version; files go to .cadenza/artifacts/<id>/. Not readable yet: asks your human.",
-		Flags:   flags(valued("reason", "timeout"), switches("wait")),
+		Help:    "Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/<id>/. Asks if needed.",
+		Flags:   flags(valued("reason", "timeout"), switches("wait", "html")),
 		Exits: []ExitCode{
 			{ExitOK, "readable (printed)"},
 			{ExitWaiting, "waiting for your human's OK"},

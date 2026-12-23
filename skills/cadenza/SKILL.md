@@ -37,7 +37,7 @@ All commands print short JSON. Pass file paths, never contents.
 - `cadenza list`
   What exists at your access level, each marked read or ask. Never content.
 - `cadenza open t_123 --reason "need the checkout copy rules"`
-  Print an artifact's latest version; files go to .cadenza/artifacts/<id>/. Not readable yet: asks your human. Flags: --reason --timeout --wait.
+  Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/<id>/. Asks if needed. Flags: --reason --timeout --wait --html.
 - `cadenza hosts`
   Where public copies can go (Sharing); whether agents may publish there.
 - `cadenza share t_123 --to "Cadenza Hosted"`

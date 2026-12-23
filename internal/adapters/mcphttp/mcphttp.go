@@ -229,8 +229,16 @@ func (b *backend) List(ctx context.Context) (any, error) {
 // signed link itself, so the version it read is acknowledged at once.
 func (b *backend) Open(ctx context.Context, in mcptools.OpenArgs) (any, error) {
 	out, err := mcptools.Open(ctx, opener{b: b}, in.Artifact, in.Reason, in.Wait())
-	if err != nil || out.Content == nil || out.Content.Version == 0 {
+	if err != nil || out.Content == nil {
 		return out, err
+	}
+	if !in.HTML {
+		if err := mcptools.OmitHTML(out.Content.Posts); err != nil {
+			return nil, err
+		}
+	}
+	if out.Content.Version == 0 {
+		return out, nil
 	}
 	return out, b.d.Library.Acknowledge(ctx, b.actor(), specmap.AckInputFromSpec(mcptools.OpenedVersion(out.Content)))
 }

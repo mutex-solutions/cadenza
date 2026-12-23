@@ -1,6 +1,9 @@
+// Transform only Markdown fields in stored template views, never arbitrary chart or file data.
+
 package template
 
 import (
+	"bytes"
 	"encoding/json"
 )
 
@@ -18,34 +21,65 @@ func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 		if !s.Block.Valid() {
 			continue
 		}
-		s.Value = rerenderValue(s.Block, s.Value, r)
+		s.Value = mapMarkdown(s.Block, s.Value, func(v any) any { return markdownField(v, r) })
 		slots = append(slots, s)
 	}
 	v.Slots = slots
 	return encode(v)
 }
 
-// rerenderValue remakes the markdown fields of one block's value (see View).
-func rerenderValue(b Block, v any, r Renderer) any {
+// WithoutHTML leaves the Markdown source in each slot, without its rendered copy.
+func WithoutHTML(view json.RawMessage) (json.RawMessage, error) {
+	var v map[string]any
+	dec := json.NewDecoder(bytes.NewReader(view))
+	dec.UseNumber() // Chart data can contain integers larger than float64 represents exactly.
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	changed := false
+	strip := func(value any) any {
+		m, _ := value.(map[string]any)
+		if _, ok := m["md"].(string); ok {
+			delete(m, "html")
+			changed = true
+		}
+		return value
+	}
+	slots, _ := v["slots"].([]any)
+	for _, slot := range slots {
+		s, _ := slot.(map[string]any)
+		block, _ := s["block"].(string)
+		mapMarkdown(Block(block), s["value"], strip)
+	}
+	if !changed {
+		return view, nil
+	}
+	return encode(v)
+}
+
+func mapMarkdown(b Block, v any, field func(any) any) any {
+	mapText := func(item any) {
+		if m, ok := item.(map[string]any); ok {
+			if text := field(m["text"]); text != nil {
+				m["text"] = text
+			}
+		}
+	}
 	switch b {
 	case BlockText:
-		return markdownField(v, r)
+		return field(v)
 	case BlockCallout:
-		if m, ok := v.(map[string]any); ok {
-			m["text"] = markdownField(m["text"], r)
-		}
+		mapText(v)
 	case BlockList:
 		if items, ok := v.([]any); ok {
 			for i := range items {
-				items[i] = markdownField(items[i], r)
+				items[i] = field(items[i])
 			}
 		}
 	case BlockChecklist, BlockChoices:
 		if items, ok := v.([]any); ok {
 			for _, it := range items {
-				if m, ok := it.(map[string]any); ok {
-					m["text"] = markdownField(m["text"], r)
-				}
+				mapText(it)
 			}
 		}
 	}
