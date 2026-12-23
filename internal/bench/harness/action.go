@@ -135,6 +135,7 @@ var Unmeasured = map[string]string{
 		"like grant-remove",
 	"server-mode-set":         "an admin's rare switch; one count and one settings write",
 	"account-export":          "streams the whole account once; its cost is the account's size, not a request's",
+	"account-export-status":   "asked while an export downloads; one read from memory",
 	"account-import":          "once per move between servers; each call needs a fresh export",
 	"account-role":            "needs a second account; one conditional update and a log row",
 	"account-suspend":         "needs a second account; one conditional update and a log row",

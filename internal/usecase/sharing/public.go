@@ -48,8 +48,7 @@ func (s *Service) RemovePublic(ctx context.Context, viewer kernel.OwnerID, slug 
 	if !ok {
 		return kernel.NotFound("no such page")
 	}
-	c.Remove(s.d.Clock.Now())
-	return s.d.Store.UpdateCopy(ctx, c)
+	return s.d.Store.RemoveCopy(ctx, c.ID, s.d.Clock.Now())
 }
 
 // CheckPersonLink checks the link before asking someone to sign in, without returning the copy.

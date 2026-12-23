@@ -269,3 +269,125 @@ func TestOpenedCustomTemplateCanBeShared(t *testing.T) {
 		t.Fatalf("files to copy along: %+v", snap.Files)
 	}
 }
+
+// weekly is an artifact mai opened from a file, filled from a template only
+// alex's server has, with the picture shot after an attached file.
+func weekly(t *testing.T, mai *side) (id string, notes, shot media.FileRef) {
+	t.Helper()
+	alex := newSide(t, 1)
+	a := alex.agent(t)
+	def := json.RawMessage(`{"name":"weekly-card","use_for":"r","guide":"g","slots":[{"name":"body","block":"text","required":true},` +
+		`{"name":"shot","block":"image"}],"example":{"body":"Hello"}}`)
+	if _, err := alex.Catalog.Make(ctx, alex.owner, catalogdomain.SourceAgent, def); err != nil {
+		t.Fatal(err)
+	}
+	notes = alex.UploadAs(t, a, "notes.pdf", media.TypePDF, []byte("%PDF-notes"))
+	shot = alex.UploadAs(t, a, "shot.webp", media.TypeWebP, []byte("shot-bytes"))
+	data, _ := json.Marshal(map[string]any{"body": "Hello **there**", "shot": map[string]any{"file": shot}})
+	show, err := alex.Library.Show(ctx, a, library.ShowInput{Title: "Weekly", RetryID: "r1",
+		Attachments: []library.AttachmentInput{{File: &notes}, {Template: "weekly-card", Data: data}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex, err := alex.share.Export(ctx, alex.owner, show.ThreadID, fileshare.ExportFileInput{SenderName: "Alex Le"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, _ := alex.Blobs.Get(ex.File.SHA256)
+	out, err := mai.open(t, file, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.ArtifactID, notes, shot
+}
+
+// moved exports mai's account into a new server.
+func moved(t *testing.T, mai *side) *side {
+	t.Helper()
+	var z bytes.Buffer
+	if err := mai.Accounts.Export(ctx, mai.owner, &z); err != nil {
+		t.Fatal(err)
+	}
+	to := newSide(t, 3)
+	if _, err := to.Accounts.Import(ctx, to.owner, "", bytes.NewReader(z.Bytes()), int64(z.Len())); err != nil {
+		t.Fatal(err)
+	}
+	return to
+}
+
+// A filled template this server doesn't have moves with the account as it was
+// shown, and exports to a file that opens, also when the file before it was
+// lost on the way.
+func TestUnknownTemplateMovesWithTheAccount(t *testing.T) {
+	for _, lost := range []bool{false, true} {
+		mai := newSide(t, 2)
+		id, notes, shot := weekly(t, mai)
+		if lost {
+			if err := mai.Blobs.Delete(ctx, notes.SHA256); err != nil {
+				t.Fatal(err)
+			}
+		}
+		to := moved(t, mai)
+		ex, err := to.share.Export(ctx, to.owner, id, fileshare.ExportFileInput{SenderName: "Mai"})
+		if err != nil {
+			t.Fatalf("exporting it again (file lost %v): %v", lost, err)
+		}
+		file, _ := to.Blobs.Get(ex.File.SHA256)
+		next := newSide(t, 4)
+		out, err := next.open(t, file, true)
+		if err != nil {
+			t.Fatalf("the exported file can't be opened (file lost %v): %v", lost, err)
+		}
+		snap, err := next.Library.Snapshot(ctx, next.owner, out.ArtifactID, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		atts := snap.Post.Attachments
+		if view := string(atts[len(atts)-1].Data); !strings.Contains(view, "Hello **there**") || !strings.Contains(view, shot.SHA256) {
+			t.Fatalf("the template lost what it showed (file lost %v): %s", lost, view)
+		}
+	}
+}
+
+// A filled template that can't be read is refused at once: the file would be
+// one nobody can open.
+func TestExportRefusesATemplateNobodyCouldOpen(t *testing.T) {
+	alex := newSide(t, 1)
+	page := alex.Upload("plan.html", media.TypeHTML, []byte("<p>launch</p>"))
+	up, err := alex.Library.Upload(ctx, alex.owner, library.UploadArtifactInput{Title: "Plan", Files: []media.FileRef{page}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := up.ArtifactID
+	if err := alex.Store.Library().CreatePost(ctx, &library.Post{ID: "p_blank", Owner: alex.owner, ThreadID: out, Seq: 9, RetryID: "blank",
+		CreatedAt: alex.Clock.Now(), Attachments: []library.Attachment{{Template: "weekly-card", Version: 1, Data: json.RawMessage(`{"body":"x"}`)}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := alex.share.Export(ctx, alex.owner, out, fileshare.ExportFileInput{SenderName: "Alex Le"}); !kernel.Is(err, kernel.KindInvalid) ||
+		!strings.Contains(err.Error(), "weekly-card") {
+		t.Fatalf("an artifact that can't be opened again was exported: %v", err)
+	}
+}
+
+// Opening the original file again still works when the copy opened from it has
+// lost what its template showed: it is how to get that back.
+func TestOpenAgainAfterATemplateWentBlank(t *testing.T) {
+	mai, alex := newSide(t, 2), newSide(t, 1)
+	file := alex.exportPage(t, "Alex Le")
+	first, err := mai.open(t, file, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mai.Store.Library().CreatePost(ctx, &library.Post{ID: "p_blank", Owner: mai.owner, ThreadID: first.ArtifactID, Seq: 9, RetryID: "blank",
+		CreatedAt: mai.Clock.Now(), Attachments: []library.Attachment{{Template: "weekly-card", Version: 1, Data: json.RawMessage(`{"body":"x"}`)}}}); err != nil {
+		t.Fatal(err)
+	}
+	ref := mai.Upload("in.cadenza", media.TypeOctetStream, file)
+	again, err := mai.share.Open(ctx, mai.owner, fileshare.OpenFileInput{File: ref, Accept: true, Check: true})
+	if err != nil || again.Status != fileshare.OpenFileHaveIt {
+		t.Fatalf("looking at the file again: %+v %v", again, err)
+	}
+	if _, err := mai.share.Open(ctx, mai.owner, fileshare.OpenFileInput{File: ref, Accept: true}); err != nil {
+		t.Fatalf("adding it anyway: %v", err)
+	}
+}

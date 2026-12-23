@@ -78,7 +78,13 @@ SELECT CAST(COUNT(*) AS BIGINT) FROM files WHERE sha256 = sqlc.arg(sha256);
 INSERT INTO pending_file_deletions (sha256) VALUES (sqlc.arg(sha256)) ON CONFLICT (sha256) DO NOTHING;
 
 -- name: ListPendingFiles :many
-SELECT sha256 FROM pending_file_deletions ORDER BY sha256 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+-- A file somebody has again is not to be deleted; its mark says that an
+-- earlier delete may still be carried out.
+SELECT sha256 FROM pending_file_deletions WHERE sha256 NOT IN (SELECT f.sha256 FROM files f)
+ORDER BY sha256 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+
+-- name: FilePending :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM pending_file_deletions WHERE sha256 = sqlc.arg(sha256);
 
 -- name: ClearPendingFile :exec
 DELETE FROM pending_file_deletions WHERE sha256 = sqlc.arg(sha256);

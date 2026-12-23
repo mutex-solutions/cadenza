@@ -52,6 +52,12 @@ type Repo interface {
 	FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string) (Use, error)
 	// FileHolders is how many owners keep a record of the file.
 	FileHolders(ctx context.Context, sha256 string) (int, error)
+	// MarkDeletion notes that the file's bytes are about to be deleted, and
+	// ClearDeletion that storage confirmed it. DeletionPending is whether a
+	// mark is left: a delete that wasn't confirmed may still be carried out.
+	MarkDeletion(ctx context.Context, sha256 string) error
+	ClearDeletion(ctx context.Context, sha256 string) error
+	DeletionPending(ctx context.Context, sha256 string) (bool, error)
 	// GrantUpload notes that the owner was handed an upload of the file at
 	// this size under g.UploadID (replacing an earlier grant) and drops the
 	// owner's grants made before expired.
@@ -105,7 +111,10 @@ func (s *Service) PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs 
 		if kernel.Is(err, kernel.KindNotFound) {
 			return false, nil
 		}
-		return err == nil && rec.Size == ref.Size, err
+		if err != nil || rec.Size != ref.Size {
+			return false, err
+		}
+		return s.hasBytes(ctx, ref.SHA256)
 	})
 }
 
@@ -130,10 +139,10 @@ func (s *Service) FileUse(ctx context.Context, owner kernel.OwnerID, sha256, ses
 func (s *Service) PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (UploadResponse, error) {
 	return s.prepare(ctx, owner, refs, func(ctx context.Context, ref media.FileRef) (bool, error) {
 		u, err := s.repo.FileUse(ctx, owner, ref.SHA256, sessionID)
-		if err != nil {
+		if err != nil || !u.Mine || !sizeMatches(ref.Size, u.Size) {
 			return false, err
 		}
-		return u.Mine && (ref.Size == 0 || ref.Size == u.Size), nil
+		return s.hasBytes(ctx, ref.SHA256)
 	})
 }
 
@@ -275,14 +284,17 @@ func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, ref media
 	return ok, created, nil
 }
 
-// storedRecord reports whether the owner already has ref's record and
-// whether its size matches ref (Size 0 matches any size).
+// storedRecord reports whether the owner already has ref, record and bytes,
+// and whether its size matches ref (Size 0 matches any size).
 func (s *Service) storedRecord(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (found, ok bool, err error) {
 	rec, err := s.repo.GetFile(ctx, owner, ref.SHA256)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return false, false, nil
 	}
 	if err != nil {
+		return false, false, err
+	}
+	if there, err := s.hasBytes(ctx, ref.SHA256); err != nil || !there {
 		return false, false, err
 	}
 	return true, sizeMatches(ref.Size, rec.Size), nil

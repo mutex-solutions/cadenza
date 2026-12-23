@@ -159,9 +159,13 @@ func (r *repo) GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*s
 }
 
 func (r *repo) UpdateSent(ctx context.Context, s *sharingdomain.Sent) error {
-	return wrap(r.q.UpdateSent(ctx, db.UpdateSentParams{Title: s.Title, Version: int64(s.Version),
-		RecipientID: string(s.Recipient), UpdatedAt: ms(s.UpdatedAt), RemovedAt: nullMS(s.RemovedAt), OwnerID: string(s.Owner), ID: s.ID}),
-		"update sent copy")
+	n, err := r.q.UpdateSent(ctx, db.UpdateSentParams{Title: s.Title, Version: int64(s.Version),
+		RecipientID: string(s.Recipient), UpdatedAt: ms(s.UpdatedAt), OwnerID: string(s.Owner), ID: s.ID})
+	return updated(n, err, "copy", s.ID)
+}
+
+func (r *repo) RemoveSent(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error {
+	return wrap(r.q.RemoveSent(ctx, db.RemoveSentParams{RemovedAt: ms(at), OwnerID: string(owner), ID: id}), "remove sent copy")
 }
 
 // SetSentSync changes only the copy's sync setting and update time, so an
@@ -245,8 +249,12 @@ func (r *repo) GetCopyBySlug(ctx context.Context, slug string) (*sharing.Copy, e
 }
 
 func (r *repo) UpdateCopy(ctx context.Context, c *sharing.Copy) error {
-	return wrap(r.q.UpdateCopy(ctx, db.UpdateCopyParams{Content: toJSON(c.Content), Origin: toJSON(c.Origin), UpdatedAt: ms(c.UpdatedAt),
-		RemovedAt: nullMS(c.RemovedAt), ID: c.ID}), "update copy")
+	n, err := r.q.UpdateCopy(ctx, db.UpdateCopyParams{Content: toJSON(c.Content), Origin: toJSON(c.Origin), UpdatedAt: ms(c.UpdatedAt), ID: c.ID})
+	return updated(n, err, "copy", c.ID)
+}
+
+func (r *repo) RemoveCopy(ctx context.Context, id string, at time.Time) error {
+	return wrap(r.q.RemoveCopy(ctx, db.RemoveCopyParams{RemovedAt: ms(at), ID: id}), "remove copy")
 }
 
 func openedMS(t time.Time) int64 {

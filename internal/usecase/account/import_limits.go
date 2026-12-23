@@ -11,6 +11,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // Limits on one import beyond the row budget in import.go. An export is
@@ -33,6 +34,9 @@ const (
 	// field, except the owner's own posts, whose text is a canvas's body
 	// (library.MaxCanvasBody).
 	maxImportedText = 20_000
+	// maxViewSource is the largest view without its HTML that is rendered
+	// again: the most data a template takes, with room for its labels.
+	maxViewSource = 2 * template.MaxDocumentBytes
 	// maxRenderedBytes bounds the HTML an import renders and holds.
 	maxRenderedBytes = 128 << 20
 	// importCheckTime bounds reading, checking and rendering an export,

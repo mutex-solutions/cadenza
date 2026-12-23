@@ -61,7 +61,7 @@ func deletedWithFile(t *testing.T) (s *Store, sha string) {
 
 func purge(ctx context.Context, s *Store) (gone []string, err error) {
 	err = s.Library().InTx(ctx, func(r library.Repo) error {
-		gone, err = r.PurgeArtifact(ctx, lockOwner, "t_gone", nil)
+		gone, err = r.PurgeArtifact(ctx, lockOwner, "t_gone", library.ContentFiles{})
 		return err
 	})
 	return gone, err
@@ -103,7 +103,7 @@ func TestUseWaitsForAPurge(t *testing.T) {
 	}
 	kept := make(chan result, 1)
 	must(t, s.Library().InTx(ctx, func(r library.Repo) error {
-		gone, err := r.PurgeArtifact(ctx, lockOwner, "t_gone", nil)
+		gone, err := r.PurgeArtifact(ctx, lockOwner, "t_gone", library.ContentFiles{})
 		if err != nil || len(gone) != 1 {
 			t.Errorf("purge: %v, %v", gone, err)
 		}
@@ -139,4 +139,32 @@ func TestPurgeIsPutOffByAnImport(t *testing.T) {
 		t.Fatalf("a purge during an import: %v, want a conflict", err)
 	}
 	must(t, tx.Commit())
+}
+
+func openEmpty(t *testing.T) *Store {
+	t.Helper()
+	url := os.Getenv("CADENZA_TEST_POSTGRES")
+	if url == "" {
+		t.Skip("CADENZA_TEST_POSTGRES not set")
+	}
+	reset(t, url)
+	return openForTest(t, url)
+}
+
+// An artifact that can't be purged doesn't keep the others.
+func TestPurgePastABadOne(t *testing.T) {
+	s := openEmpty(t)
+	storetest.PurgePastABadOne(t, s, func(id string) error {
+		_, err := s.p.Write.ExecContext(context.Background(), `UPDATE deleted_artifacts SET snapshot = '{' WHERE artifact_id = $1`, id)
+		return err
+	})
+}
+
+// A copy removed inside an update's transaction stays removed.
+func TestRemoveDuringUpdate(t *testing.T) { storetest.RemoveDuringUpdate(t, openEmpty(t)) }
+
+// A reply with a photo and the deletion of its account don't deadlock.
+func TestReplyDuringAccountDeletion(t *testing.T) {
+	s := openEmpty(t)
+	storetest.ReplyDuringAccountDeletion(t, s, func() { waitForLockWait(context.Background(), t, s) })
 }

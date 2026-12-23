@@ -3,6 +3,7 @@ import { importExport, importSummary } from "@cadenza/app-state";
 import type { ImportOutput } from "@cadenza/app-transport/api";
 import { Confirm, Icon } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { useExportDownload } from "./useExportDownload.ts";
 
 /** An export chosen for import, bound to the account that chose it. */
 interface Picked {
@@ -28,6 +29,7 @@ export function DataSection({
   onImported?: () => void;
 }) {
   const { client, library } = useServices();
+  const download = useExportDownload();
   const [result, setResult] = useState("");
   const [picked, setPicked] = useState<Picked | null>(null);
   const send = upload ?? ((file: File, to: string) => importExport(client, file, to));
@@ -51,7 +53,8 @@ export function DataSection({
         <li>
           <a
             className="set-cell"
-            href={`${client.baseUrl}/api/v1/account/export`}
+            href={download.href}
+            onClick={download.onClick}
             download
             aria-label="Export everything"
             aria-describedby="data-export-h"
@@ -90,6 +93,11 @@ export function DataSection({
         </li>
         {danger && <li>{danger}</li>}
       </ul>
+      {download.note && (
+        <p className="set-note" role="status">
+          {download.note}
+        </p>
+      )}
       {result && (
         <p className="set-note" role="status">
           {result}

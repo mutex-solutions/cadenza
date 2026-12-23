@@ -544,6 +544,16 @@ export interface ExportFileOutput {
   note: string;
 }
 
+export interface ExportQuery {
+  id?: string;
+}
+
+export interface ExportStatus {
+  state: string;
+  files: number;
+  missing_files: number;
+}
+
 export interface FileOrigin {
   sender: string;
   fingerprint: string;
@@ -627,6 +637,7 @@ export interface HostKeyOutput {
 export interface ImportOutput {
   artifacts: number;
   files: number;
+  missing_files?: number;
 }
 
 export interface ImportQuery {
@@ -1931,6 +1942,8 @@ export const endpoints = {
   "account-delete": { method: "POST", path: "/api/v1/account/delete", auth: "owner" },
   /** Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings. */
   "account-export": { method: "GET", path: "/api/v1/account/export", auth: "owner" },
+  /** How the download of your account's export with this id went, and how many files it lacks. */
+  "account-export-status": { method: "GET", path: "/api/v1/account/export/status", auth: "owner" },
   /** Add an export (.zip, sent as the body) to your account. CLIs, phones and browsers connect again. */
   "account-import": { method: "POST", path: "/api/v1/account/import", auth: "owner" },
   /** Every account with its role and usage; never its content. */
@@ -2192,6 +2205,7 @@ export interface EndpointTypes {
   "usage": { input: void; output: Usage };
   "account-delete": { input: AccountDeleteInput; output: void };
   "account-export": { input: void; output: void };
+  "account-export-status": { input: void; output: ExportStatus };
   "account-import": { input: void; output: ImportOutput };
   "accounts": { input: void; output: AccountList };
   "account-role": { input: AccountRoleInput; output: void };
@@ -2262,6 +2276,8 @@ export interface EndpointQueries {
   "link-resolve": LinkQuery;
   "library": LibraryQuery;
   "draft-publish": PublishDraftQuery;
+  "account-export": ExportQuery;
+  "account-export-status": ExportQuery;
   "account-import": ImportQuery;
   "shared": SharedQuery;
 }

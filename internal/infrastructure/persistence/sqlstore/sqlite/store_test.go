@@ -191,3 +191,12 @@ func TestExportSnapshot(t *testing.T) {
 		return s
 	})
 }
+
+// An artifact that can't be purged doesn't keep the others.
+func TestPurgePastABadOne(t *testing.T) {
+	ctx, s := context.Background(), openMemory(t)
+	storetest.PurgePastABadOne(t, s, func(id string) error {
+		_, err := s.p.ExecContext(ctx, `UPDATE deleted_artifacts SET snapshot = '{' WHERE artifact_id = ?`, id)
+		return err
+	})
+}

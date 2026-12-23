@@ -31,6 +31,5 @@ func (t *Takedowns) RemoveReported(ctx context.Context, r account.Report) error 
 	if err != nil {
 		return err
 	}
-	c.Remove(t.clock.Now())
-	return t.store.UpdateCopy(ctx, c)
+	return t.store.RemoveCopy(ctx, c.ID, t.clock.Now())
 }

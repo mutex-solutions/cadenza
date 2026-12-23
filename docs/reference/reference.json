@@ -2160,7 +2160,19 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings."
+      "summary": "Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings.",
+      "query": "ExportQuery"
+    },
+    {
+      "name": "account-export-status",
+      "method": "GET",
+      "path": "/api/v1/account/export/status",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "How the download of your account's export with this id went, and how many files it lacks.",
+      "query": "ExportQuery",
+      "output": "ExportStatus"
     },
     {
       "name": "account-import",
