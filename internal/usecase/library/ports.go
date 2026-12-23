@@ -99,6 +99,11 @@ type Repo interface {
 	// ArtifactUpdatesPage is ArtifactUpdates skipping offset rows.
 	ArtifactUpdatesPage(ctx context.Context, owner kernel.OwnerID, sessionID string, offset, limit int) ([]UpdateRow, error)
 
+	// KeepFiles holds the owner's records of the files until the transaction
+	// ends, so no purge forgets them before the use being stored shows, and
+	// returns the files the owner has no record of. Call it right before
+	// storing the use.
+	KeepFiles(ctx context.Context, owner kernel.OwnerID, sha256s []string) (missing []string, err error)
 	// FileThreads lists the threads a stored file belongs to (with what the
 	// permission check needs of each), by id: at most limit of them after the
 	// thread id after ("" for the first page).

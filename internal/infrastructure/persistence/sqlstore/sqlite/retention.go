@@ -5,8 +5,10 @@ package sqlite
 
 import (
 	"context"
+	"slices"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -57,11 +59,11 @@ func (r *repo) DueDeletions(ctx context.Context, before time.Time, limit int) ([
 
 // PurgeArtifact removes every row left of a deleted artifact, then the
 // owner's records of the files it used that nothing else uses.
-func (r *repo) PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id string) ([]string, error) {
+func (r *repo) PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id string, named map[string][]string) ([]string, error) {
 	o := string(owner)
-	shas, err := r.q.ArtifactFileRefs(ctx, db.ArtifactFileRefsParams{OwnerID: o, ThreadID: id})
+	shas, err := r.deletedFiles(ctx, owner, id)
 	if err != nil {
-		return nil, wrap(err, "list the artifact's files")
+		return nil, err
 	}
 	steps := []struct {
 		what string
@@ -92,12 +94,80 @@ func (r *repo) PurgeArtifact(ctx context.Context, owner kernel.OwnerID, id strin
 			return nil, wrap(err, "purge the artifact's "+s.what)
 		}
 	}
-	return r.forgetUnused(ctx, o, shas)
+	// Last, and without waiting: whoever is storing a use of one of the files
+	// holds its record until that use can be seen here.
+	if err := sqlstore.ClaimFiles(ctx, r.tx, dialect, owner, shas); err != nil {
+		return nil, err
+	}
+	return r.forgetUnused(ctx, o, shas, named)
+}
+
+// deletedFiles are the files a deleted artifact used, those only its draft had
+// included, once each and in order.
+func (r *repo) deletedFiles(ctx context.Context, owner kernel.OwnerID, id string) ([]string, error) {
+	shas, err := r.q.ArtifactFileRefs(ctx, db.ArtifactFileRefsParams{OwnerID: string(owner), ThreadID: id})
+	if err != nil {
+		return nil, wrap(err, "list the artifact's files")
+	}
+	row, err := r.q.GetDeletedArtifact(ctx, db.GetDeletedArtifactParams{OwnerID: string(owner), ArtifactID: id})
+	if err := notFound(err, "deleted artifact"); err != nil {
+		return nil, err
+	}
+	x, err := fromJSON[removedArtifact](row.Snapshot)
+	if err != nil {
+		return nil, kernel.Internal(err, "decode the deleted artifact")
+	}
+	if x.Draft != nil {
+		for _, f := range x.Draft.Files {
+			shas = append(shas, f.SHA256)
+			if f.PreviewSHA256 != "" {
+				shas = append(shas, f.PreviewSHA256)
+			}
+		}
+	}
+	slices.Sort(shas)
+	return slices.Compact(shas), nil
+}
+
+// FilesInContent looks for the deleted artifacts' files in all the owner has.
+func (r *repo) FilesInContent(ctx context.Context, owner kernel.OwnerID, ids []string) (map[string][]string, error) {
+	var shas []string
+	for _, id := range ids {
+		used, err := r.deletedFiles(ctx, owner, id)
+		if kernel.Is(err, kernel.KindNotFound) {
+			continue // brought back meanwhile
+		}
+		if err != nil {
+			return nil, err
+		}
+		shas = append(shas, used...)
+	}
+	return sqlstore.FilesInContent(ctx, r.read, dialect, owner, shas)
+}
+
+// anyContent reports whether one of the artifacts still has content.
+func (r *repo) anyContent(ctx context.Context, owner string, ids []string) (bool, error) {
+	for _, id := range ids {
+		n, err := r.q.ArtifactContent(ctx, db.ArtifactContentParams{OwnerID: owner, ThreadID: id})
+		if err != nil {
+			return false, wrap(err, "check an artifact's content")
+		}
+		if n > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// KeepFiles holds the files' records until the transaction ends.
+func (r *repo) KeepFiles(ctx context.Context, owner kernel.OwnerID, sha256s []string) ([]string, error) {
+	return sqlstore.KeepFiles(ctx, r.tx, dialect, owner, sha256s)
 }
 
 // forgetUnused drops the owner's record of each file no artifact, draft or
-// held copy uses any more, and returns those files.
-func (r *repo) forgetUnused(ctx context.Context, owner string, shas []string) ([]string, error) {
+// held copy uses any more, and returns those files. named are the artifacts
+// whose content names each file, whatever is on record.
+func (r *repo) forgetUnused(ctx context.Context, owner string, shas []string, named map[string][]string) ([]string, error) {
 	var gone []string
 	for _, sha := range shas {
 		n, err := r.q.FileReferenced(ctx, db.FileReferencedParams{OwnerID: owner, Sha256: sha})
@@ -105,6 +175,12 @@ func (r *repo) forgetUnused(ctx context.Context, owner string, shas []string) ([
 			return nil, wrap(err, "check a file's uses")
 		}
 		if n > 0 {
+			continue
+		}
+		if used, err := r.anyContent(ctx, owner, named[sha]); err != nil || used {
+			if err != nil {
+				return nil, err
+			}
 			continue
 		}
 		if err := r.q.ForgetFile(ctx, db.ForgetFileParams{OwnerID: owner, Sha256: sha}); err != nil {

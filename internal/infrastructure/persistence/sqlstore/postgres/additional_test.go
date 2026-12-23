@@ -121,6 +121,7 @@ func TestConcurrentAskAndShowKeepNextSeq(t *testing.T) {
 		Clock: kernel.NewFakeClock(time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)), Publisher: eventlog.NewBus(0)})
 	actor := library.Actor{Owner: "o_1", SessionID: "s_1", MachineID: "m_1", Agent: "claude-code", MachineName: "vm"}
 	ref := media.FileRef{SHA256: strings.Repeat("a", 64), Size: 3, Type: media.TypePDF, Name: "plan.pdf"}
+	must(t, s.Files().SaveFile(ctx, &files.Record{Owner: actor.Owner, SHA256: ref.SHA256, Size: ref.Size, Type: ref.Type, Name: ref.Name, CreatedAt: time.UnixMilli(1)}))
 	att := []library.AttachmentInput{{File: &ref}}
 	first, err := lib.Show(ctx, actor, library.ShowInput{Title: "first", RetryID: "r1", Attachments: att})
 	if err != nil {

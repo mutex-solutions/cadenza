@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -30,6 +31,7 @@ func ImportRows(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID
 		}
 		byName[t.Name] = append(byName[t.Name], t.Rows...)
 	}
+	indexImport(byName)
 	for _, t := range ArchiveTables {
 		rows := byName[t.Name]
 		if len(rows) == 0 {
@@ -96,6 +98,10 @@ func importTable(ctx context.Context, in importTarget, t ArchiveTable, rows []ac
 	if t.Name == "threads" {
 		cols["title_words"], cols["block_words"] = Column{Name: "title_words"}, Column{Name: "block_words"}
 	}
+	if t.Name == "files" {
+		// In one order, so that two imports can't wait for each other.
+		slices.SortFunc(rows, func(a, b account.Row) int { return strings.Compare(text(a, "sha256"), text(b, "sha256")) })
+	}
 	for _, r := range rows {
 		if err := insertRow(ctx, tx, d, t, cols, prepareRow(t, cols, r, owner, now)); err != nil {
 			return err
@@ -153,11 +159,21 @@ func insertRow(ctx context.Context, tx *sql.Tx, d Dialect, t ArchiveTable, cols 
 		}
 		args[i] = v
 	}
-	q := "INSERT INTO " + t.Name + " (" + strings.Join(names, ", ") + ") VALUES (" + strings.Join(marks, ", ") + ") ON CONFLICT DO NOTHING" //nolint:gosec // table and column names come from the fixed archive table list; values are bound
+	q := "INSERT INTO " + t.Name + " (" + strings.Join(names, ", ") + ") VALUES (" + strings.Join(marks, ", ") + ") ON CONFLICT " + onConflict(t) //nolint:gosec // table and column names come from the fixed archive table list; values are bound
 	if _, err := tx.ExecContext(ctx, q, args...); err != nil {
 		return kernel.Invalid("the export doesn't fit this server: %s: %v", t.Name, err)
 	}
 	return nil
+}
+
+// onConflict is what an import does with a row the account has already. A file
+// record it has is held until the import ends, so a purge can't forget it
+// before the import's use of it shows.
+func onConflict(t ArchiveTable) string {
+	if t.Name == "files" {
+		return "(owner_id, sha256) DO UPDATE SET size = files.size"
+	}
+	return "DO NOTHING"
 }
 
 // importValue turns a decoded JSON value into what the engine stores.

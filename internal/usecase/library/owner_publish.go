@@ -257,8 +257,12 @@ func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Threa
 	if err := s.saveOwnerArtifact(ctx, r, rec, t, created); err != nil {
 		return PublishOutput{}, err
 	}
+	used := withPreviews(append(slices.Clone(v.files), v.blockFiles...))
+	if err := keepFiles(ctx, r, t.Owner, used); err != nil {
+		return PublishOutput{}, err
+	}
 	post := &Post{ID: kernel.NewID("p"), Owner: t.Owner, ThreadID: t.ID, Seq: seq, Title: v.title, Summary: v.body,
-		SummaryHTML: v.html, CreatedAt: now, Files: hashes(withPreviews(append(slices.Clone(v.files), v.blockFiles...)))}
+		SummaryHTML: v.html, CreatedAt: now, Files: hashes(used)}
 	post.RetryID = ownerRetryKey(t.Owner, post.ID)
 	if v.retryID != "" {
 		post.RetryID = ownerRetryKey(t.Owner, v.retryID)
