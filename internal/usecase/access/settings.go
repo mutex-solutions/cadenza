@@ -54,17 +54,20 @@ func (s Settings) Allows(method string, role AccountRole) bool {
 	return true
 }
 
-// MayJoin reports whether a person the provider vouched for may have an
-// account: their verified email's domain is allowed, and they are in the
-// required group, when those are set.
-func (s SSOSettings) MayJoin(c *SSOClaims) bool {
+func (s SSOSettings) checkJoin(c *SSOClaims) error {
 	if len(s.Domains) > 0 {
+		if !c.EmailVerified || c.Email == "" {
+			return errNoVerifiedEmail()
+		}
 		_, domain, ok := strings.Cut(strings.ToLower(c.Email), "@")
-		if !ok || !c.EmailVerified || !slices.Contains(s.Domains, domain) {
-			return false
+		if !ok || !slices.Contains(s.Domains, domain) {
+			return errMayNotJoin()
 		}
 	}
-	return s.Group == "" || slices.Contains(c.Groups, s.Group)
+	if s.Group != "" && !slices.Contains(c.Groups, s.Group) {
+		return errMayNotJoin()
+	}
+	return nil
 }
 
 // RoleFor is the role the provider's groups give, re-read at every sign-in.

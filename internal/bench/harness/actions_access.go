@@ -24,16 +24,18 @@ const (
 
 func accessActions() []Action {
 	return []Action{
-		{Name: "session-key", Endpoint: "session-key", Rate: 0.1, Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/api/v1/sessions", Token: w.machines[i%len(w.machines)],
-				Body: spec.SessionKeyInput{Agent: "codex", AgentSessionID: "bench-key-probe"}}
+		// Profile warms one session. Rotating machines here would measure more first mints in larger libraries.
+		{Name: "session-key", Endpoint: "session-key", Rate: 0.1, Call: func(w *World, _ int) Call {
+			return sessionKeyCall(w.machines[0], "bench-key-probe")
+		}, Background: func(w *World, i int) Call {
+			return sessionKeyCall(w.machines[i%len(w.machines)], "bench-key-load")
 		}},
 		{Name: "session-revoke", Endpoint: "session-revoke", Setup: newSessions, Call: func(w *World, i int) Call {
 			return Call{Method: "DELETE", Path: "/api/v1/sessions/" + w.queue[i], Token: w.owner}
 		}},
 		{Name: "machine-rename", Endpoint: "machine-rename", Setup: machineIDs, Call: func(w *World, i int) Call {
 			return Call{Method: "POST", Path: "/api/v1/machines/" + w.queue[i%len(w.queue)] + "/rename", Token: w.owner,
-				Body: spec.RenameMachineInput{Name: fmt.Sprintf("renamed-%d", i%len(w.queue))}}
+				Body: spec.RenameMachineInput{Name: fmt.Sprintf("renamed-%d", w.seq.Add(1))}}
 		}},
 		{Name: "pair-start", Endpoint: "pair-start", Rotates: true, MaxSamples: pairSamples, Call: func(w *World, _ int) Call {
 			return Call{Method: "POST", Path: "/api/v1/pair", From: w.from("pair-start", pairStartsPerAddr),
@@ -52,6 +54,11 @@ func accessActions() []Action {
 				Body: spec.LoginInput{Password: dataset.Password}}
 		}},
 	}
+}
+
+func sessionKeyCall(machine, external string) Call {
+	return Call{Method: "POST", Path: "/api/v1/sessions", Token: machine,
+		Body: spec.SessionKeyInput{Agent: "codex", AgentSessionID: external}}
 }
 
 // from is the next source address for a rate-limited endpoint. When the pool
