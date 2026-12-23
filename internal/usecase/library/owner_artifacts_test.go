@@ -225,7 +225,7 @@ func (f *fixture) saveTwice(t *testing.T, canvas string) string {
 		t.Fatal(err)
 	}
 	f.Clock.Advance(time.Second)
-	second, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ArtifactID: canvas, Title: "Copy rules v2", Body: "Second"})
+	second, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ID: first.ID, ArtifactID: canvas, Title: "Copy rules v2", Body: "Second"})
 	if err != nil || second.ID != first.ID || second.UpdatedAt <= first.UpdatedAt {
 		t.Fatalf("one draft per canvas: %+v %+v %v", first, second, err)
 	}

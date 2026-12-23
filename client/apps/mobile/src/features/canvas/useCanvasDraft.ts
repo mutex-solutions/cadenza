@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { discardDraft, saveDraft } from "@cadenza/app-state";
+import { discardDraft, OTHER_DRAFT, replaceOtherDraft, saveDraft, type DraftPlace } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 
@@ -71,7 +71,10 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string } 
   const [published, setPublished] = useState(0);
   const [error, setError] = useState("");
   const latest = useRef(content);
-  const draftId = useRef<string | undefined>(undefined);
+  const place = useRef<DraftPlace>({ artifactId: start.artifactId });
+  const [other, setOther] = useState(false);
+  const [asNew, setAsNew] = useState(false);
+  const unsaved = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const artifactId = start.artifactId;
@@ -82,7 +85,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string } 
     artifactId,
     start.draftId,
     (got) => {
-      draftId.current = got.id;
+      place.current = { draftId: got.id, artifactId };
       latest.current = got.c;
       setContent(got.c);
       setSaved(!!got.id);
@@ -91,21 +94,27 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string } 
     setError,
   );
 
-  const save = useCallback((): Promise<void> => {
-    clearTimeout(timer.current);
-    timer.current = undefined;
-    const next = chain.current.then(async () => {
-      draftId.current = await saveDraft(client, { draftId: draftId.current, artifactId }, latest.current);
-      setSaved(true);
-      setError("");
-    });
-    chain.current = next.catch((e: unknown) => setError(errorText(e)));
-    return next;
-  }, [client, artifactId]);
+  const save = useCallback(
+    (send = saveDraft): Promise<void> => {
+      clearTimeout(timer.current);
+      const next = chain.current.then(async () => {
+        const sent = latest.current;
+        place.current = await send(client, place.current, sent);
+        if (sent === latest.current) unsaved.current = false;
+        setOther(!!place.current.other);
+        setSaved(true);
+        setError("");
+      });
+      chain.current = next.catch((e: unknown) => setError(errorText(e)));
+      return next;
+    },
+    [client],
+  );
 
   const change = useCallback(
     (patch: Partial<CanvasContent>) => {
       latest.current = { ...latest.current, ...patch };
+      unsaved.current = true;
       setContent(latest.current);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => void save().catch(() => undefined), SAVE_AFTER_MS);
@@ -113,31 +122,52 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string } 
     [save],
   );
 
-  useEffect(() => () => clearTimeout(timer.current), []);
-
   /** Saves what is left and publishes it as the canvas's first version; returns the new artifact's id. */
   const publish = useCallback(async (): Promise<string> => {
     if (!latest.current.title.trim()) change({ title: "Untitled canvas" });
     await save();
-    const out = await client.call("draft-publish", { params: { id: draftId.current ?? "" } });
+    if (place.current.other) throw new Error(OTHER_DRAFT.first);
+    const out = await client.call("draft-publish", { params: { id: place.current.draftId ?? "" } });
     return out.artifact_id;
   }, [client, change, save]);
 
-  /** Saves a pending change now (Cancel keeps the draft). */
+  /** Saves what is not saved yet (Cancel keeps the draft). */
   const flush = useCallback(async () => {
-    if (timer.current) await save();
+    if (unsaved.current) await save();
   }, [save]);
+
+  // The back button and the swipe leave without Cancel.
+  const onLeave = useRef(flush);
+  onLeave.current = flush;
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      void onLeave.current().catch(() => undefined);
+    },
+    [],
+  );
+
+  const keepAsNew = useCallback(async () => {
+    await chain.current;
+    place.current = { draftId: place.current.draftId };
+    setOther(false);
+    setAsNew(true);
+  }, []);
+  const replaceOther = useCallback(() => save(replaceOtherDraft), [save]);
 
   const discard = useCallback(async () => {
     clearTimeout(timer.current);
     await chain.current;
-    if (draftId.current) await discardDraft(client, draftId.current);
-    draftId.current = undefined;
+    if (place.current.draftId) await discardDraft(client, place.current.draftId);
+    place.current = { artifactId };
+    unsaved.current = false;
+    setOther(false);
+    setAsNew(false);
     latest.current = { title: "", body: "", files: [] };
     setContent(latest.current);
     setSaved(false);
-  }, [client]);
+  }, [client, artifactId]);
 
   const empty = !content.title.trim() && !content.body.trim() && content.files.length === 0;
-  return { content, change, publish, flush, discard, saved, error, setError, empty, published };
+  return { content, change, publish, flush, discard, other, asNew, keepAsNew, replaceOther, saved, error, setError, empty, published };
 }

@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { prefixLine, wrapSelection, type Edit, readersLine } from "@cadenza/app-state";
+import { OTHER_DRAFT, prefixLine, wrapSelection, type Edit, readersLine } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate, PathBase } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
@@ -24,7 +24,8 @@ const STATUS: Record<DraftStatus, string> = {
 export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: string }) {
   const base = useContext(PathBase);
   const draft = useDraft(id, draftId);
-  const { readers, confirm } = useReaders(id);
+  // Kept as a new canvas, it gets a new canvas's readers, not those of the one it began as.
+  const { readers, confirm } = useReaders(draft.asNew ? undefined : id);
   const [mode, setMode] = useState<"write" | "preview">("write");
   const area = useRef<HTMLTextAreaElement>(null);
   const titleBox = useRef<HTMLInputElement>(null);
@@ -83,6 +84,22 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
         </button>
       </header>
       <div className="cz-col">
+        {draft.other && (
+          <div role="alert">
+            <p>{OTHER_DRAFT.text}</p>
+            <button type="button" className="cz-btn" disabled={draft.publishing} onClick={() => void draft.keepAsNew()}>
+              {OTHER_DRAFT.keep}
+            </button>{" "}
+            <button
+              type="button"
+              className="cz-btn"
+              disabled={draft.publishing}
+              onClick={() => void draft.replaceOther().catch(() => undefined)}
+            >
+              {OTHER_DRAFT.replace}
+            </button>
+          </div>
+        )}
         <input
           ref={titleBox}
           className="cz-ed-title"

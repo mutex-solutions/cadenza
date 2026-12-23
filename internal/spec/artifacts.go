@@ -66,8 +66,9 @@ type PublishOutput struct {
 }
 
 // DraftInput saves a canvas draft. Without an id it starts a new
-// draft: of a new canvas, or of the canvas ArtifactID names, which has at
-// most one draft (saving another updates it).
+// draft: of a new canvas, or of the canvas ArtifactID names. That canvas has
+// at most one draft: when it already has one, the save starts a new canvas's
+// draft instead and the answer names the other in other_draft.
 type DraftInput struct {
 	ID         string          `json:"id,omitempty"`
 	ArtifactID string          `json:"artifact_id,omitempty"`
@@ -80,6 +81,9 @@ type DraftInput struct {
 type DraftOutput struct {
 	ID        string `json:"id"`
 	UpdatedAt int64  `json:"updated_at"`
+	// OtherDraft is the draft the canvas already had, left as it was: this
+	// save was kept as a new canvas's draft. Save with its id to replace it.
+	OtherDraft string `json:"other_draft,omitempty"`
 }
 
 // Draft is a canvas draft: private to the owner, never readable by agents

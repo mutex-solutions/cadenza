@@ -70,8 +70,8 @@ func shareWith(s Store, a snapshots) *sharing.Service {
 
 // libraryWith is a library that also decides what other agents may read.
 func libraryWith(store library.Store, svc raceServices) *library.Service {
-	return library.NewService(library.Deps{Store: store, Files: storedFiles{}, Renderer: plainText{}, Permissions: svc.perms, Sessions: svc.access,
-		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
+	return library.NewService(library.Deps{Store: store, Files: storedFiles{}, Renderer: plainText{}, Templates: anyTemplate{},
+		Permissions: svc.perms, Sessions: svc.access, Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
 }
 
 // ask is one change to what an agent asked. prepare returns the id act
@@ -130,7 +130,7 @@ func asks() []ask {
 	askWith := func(in library.AskInput) func(askWorld, agentWork, []string) error {
 		return func(x askWorld, w agentWork, _ []string) error {
 			in := in
-			if !in.NewThread {
+			if !in.NewThread && in.Why == "" {
 				in.PostID = w.post
 			}
 			if in.Replaces != "" {
@@ -164,6 +164,10 @@ func asks() []ask {
 		{"ask in a new artifact", nothing, askWith(library.AskInput{Text: "next?", NewThread: true, RetryID: "next"}), gone},
 		{"ask instead", nothing, askWith(library.AskInput{Text: "next?", Replaces: "open", RetryID: "next"}),
 			append([]kernel.Kind{kernel.KindConflict}, gone...)},
+		{"ask with reasons in a new artifact", nothing, askWith(library.AskInput{Text: "next?", NewThread: true, Why: "news", IfYes: "go", IfNo: "stop",
+			RetryID: "next"}), gone},
+		{"ask instead, with reasons", nothing, askWith(library.AskInput{Text: "next?", Replaces: "open", Why: "news", IfYes: "go", IfNo: "stop",
+			RetryID: "next"}), append([]kernel.Kind{kernel.KindConflict}, gone...)},
 		{"share", nothing, func(x askWorld, w agentWork, _ []string) error {
 			_, err := x.share.AgentShare(ctx, w.a, w.thread, sharing.AgentShareInput{ToPerson: "@bao"})
 			return err

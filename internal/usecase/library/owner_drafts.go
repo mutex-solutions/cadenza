@@ -15,8 +15,9 @@ import (
 // link to them.
 
 // SaveDraft saves a canvas draft as the owner types: the draft id names an
-// existing draft; without one, a new draft starts, or for a published
-// canvas its draft (one per canvas) is updated.
+// existing draft; without one, a new draft starts. A canvas has one draft: a
+// save that did not begin on it is kept as a new canvas's draft instead of
+// replacing it, and OtherDraft names the draft that was left alone.
 func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftInput) (DraftOutput, error) {
 	c := DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
 	if err := c.check(); err != nil {
@@ -27,13 +28,14 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 	}
 	now := s.clock.Now()
 	var d *Draft
+	var other string
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.LockOwner(ctx, owner); err != nil {
 			return err
 		}
 		var created bool
 		var err error
-		if d, created, err = s.draftFor(ctx, r, owner, in, now); err != nil {
+		if d, other, created, err = s.draftFor(ctx, r, owner, in, now); err != nil {
 			return err
 		}
 		if err := keepFiles(ctx, r, owner, withPreviews(in.Files)); err != nil {
@@ -53,47 +55,48 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 	if err != nil {
 		return DraftOutput{}, err
 	}
-	return DraftOutput{ID: d.ID, UpdatedAt: kernel.Millis(d.UpdatedAt)}, nil
+	return DraftOutput{ID: d.ID, UpdatedAt: kernel.Millis(d.UpdatedAt), OtherDraft: other}, nil
 }
 
 // draftFor is the draft a save goes to, already holding the new content,
-// and whether it is new.
-func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, now time.Time) (*Draft, bool, error) {
+// the canvas's own draft if the save had to go elsewhere, and whether the
+// draft is new.
+func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, now time.Time) (*Draft, string, bool, error) {
 	c := DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
-	var d *Draft
-	var err error
-	switch {
-	case in.ID != "":
-		d, err = r.GetDraft(ctx, owner, in.ID)
-	case in.ArtifactID != "":
-		if err := canvasToDraft(ctx, r, owner, in.ArtifactID); err != nil {
-			return nil, false, err
+	if in.ID != "" {
+		d, err := r.GetDraft(ctx, owner, in.ID)
+		if err != nil {
+			return nil, "", false, err
 		}
-		d, err = r.ArtifactDraft(ctx, owner, in.ArtifactID)
-		if kernel.Is(err, kernel.KindNotFound) {
-			return newDraft(ctx, r, owner, in.ArtifactID, c, now)
+		return d, "", false, d.Update(c, now)
+	}
+	artifactID, other := in.ArtifactID, ""
+	if artifactID != "" {
+		if err := canvasToDraft(ctx, r, owner, artifactID); err != nil {
+			return nil, "", false, err
 		}
-	default:
-		return newDraft(ctx, r, owner, "", c, now)
+		switch existing, err := r.ArtifactDraft(ctx, owner, artifactID); {
+		case err == nil:
+			artifactID, other = "", existing.ID
+		case !kernel.Is(err, kernel.KindNotFound):
+			return nil, "", false, err
+		}
 	}
-	if err != nil {
-		return nil, false, err
-	}
-	return d, false, d.Update(c, now)
+	d, err := newDraft(ctx, r, owner, artifactID, c, now)
+	return d, other, true, err
 }
 
 // newDraft starts a draft, if the owner has fewer than spec.MaxDrafts.
-func newDraft(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID string, c DraftContent, now time.Time) (*Draft, bool, error) {
+func newDraft(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID string, c DraftContent, now time.Time) (*Draft, error) {
 	n, err := r.CountDrafts(ctx, owner)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if n >= MaxDrafts {
-		return nil, false, kernel.Conflict("you have %d drafts, the most Cadenza keeps", n).
+		return nil, kernel.Conflict("you have %d drafts, the most Cadenza keeps", n).
 			WithFix("publish or discard some drafts, then start a new one")
 	}
-	d, err := NewDraft(owner, artifactID, c, now)
-	return d, true, err
+	return NewDraft(owner, artifactID, c, now)
 }
 
 // canvasToDraft checks that a draft may change artifactID: it must be one of

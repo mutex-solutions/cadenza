@@ -168,6 +168,7 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration, forever bool) (spec.WaitOutput, error) {
 	deadline := time.Now().Add(limit)
 	retry := pollRetry{delay: waitRetryInitial}
+	refused, reread := "", false
 	for {
 		hold := serverWait
 		if !forever {
@@ -196,10 +197,18 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 			if !kernel.Is(err, kernel.KindNotFound) {
 				return out, err
 			}
-			// The owner took the answer back before it was picked up. If it
-			// corrected an earlier one, that one stands: ask for it. Else the
-			// question is open again, so keep waiting.
-			if out.Answer.Correction {
+			// The owner took the answer back before it was picked up. If the
+			// server gives it again it was not taken back: it is not for this
+			// session, and asking on would never end.
+			if out.Answer.ID == refused {
+				return out, err
+			}
+			refused = out.Answer.ID
+			// If it corrected an earlier one, that one stands: ask for it once
+			// more even at the deadline. Else the question is open again, so
+			// keep waiting.
+			if out.Answer.Correction && !reread {
+				reread = true
 				continue
 			}
 			out = spec.WaitOutput{QuestionID: out.QuestionID, Status: spec.QuestionOpen}

@@ -458,6 +458,7 @@ export interface DraftList {
 export interface DraftOutput {
   id: string;
   updated_at: number;
+  other_draft?: string;
 }
 
 export interface DraftSummary {

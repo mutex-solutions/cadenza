@@ -8,9 +8,12 @@ import (
 )
 
 // Corrections: a second answer to a question whose first answer the agent
-// already has. The question stays answered, and the new answer goes to the
-// session that got the first one. Nothing marks a correction in storage: it is
-// an answer with an earlier one to the same question.
+// already has. The question stays answered, and the new answer is only for the
+// session that got the first one, also once another session holds the thread:
+// the inbox, wait and acknowledgements all follow that. The session that holds
+// the thread now reads the last answer that was picked up, as history. Nothing
+// marks a correction in storage: it is an answer with an earlier one to the
+// same question.
 
 // correctable returns the answer to q that in corrects, or nil when in is a
 // first answer. It is called with t locked, so no other answer can arrive
@@ -34,6 +37,45 @@ func correctable(ctx context.Context, r Repo, t *Thread, q *Question, in AnswerI
 			WithFix("add a comment to the artifact instead: it goes to the session that has the work now")
 	}
 	return prev, nil
+}
+
+// currentAnswer is q's answer as it stands, or nil when it has none.
+func (s *Service) currentAnswer(ctx context.Context, q *Question) (*Reply, error) {
+	if q == nil || q.Status != librarydomain.QuestionAnswered {
+		return nil, nil
+	}
+	rep, err := s.store.AnswerFor(ctx, q.Owner, q.ID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, nil
+	}
+	return rep, err
+}
+
+// answerAsHistory is what a session that rep, a question's answer, is not
+// for reads instead: rep once it was picked up, else the answer it corrects.
+// It is nil when there is neither: the thread changed hands just now.
+func (s *Service) answerAsHistory(ctx context.Context, rep *Reply) (*Reply, error) {
+	if rep == nil || rep.DeliveredAt != nil {
+		return rep, nil
+	}
+	prev, err := s.store.AnswerBefore(ctx, rep)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, nil
+	}
+	return prev, err
+}
+
+// isHistory says whether rep, addressed to another session, was picked up in
+// a thread a holds now. Acknowledging it changes nothing.
+func isHistory(ctx context.Context, r Repo, a Actor, rep *Reply) (bool, error) {
+	if rep.DeliveredAt == nil {
+		return false, nil
+	}
+	t, err := r.GetThread(ctx, a.Owner, rep.ThreadID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	return err == nil && t.owns(a), err
 }
 
 // earlierAnswer returns the sequence of an earlier answer, if any. The
