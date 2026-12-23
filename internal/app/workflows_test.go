@@ -1,3 +1,4 @@
+// These tests check the release workflows' trust boundaries and publication order.
 package app
 
 import (
@@ -39,6 +40,35 @@ func TestReleaseWorkflowsValidateTheirTags(t *testing.T) {
 	}
 	release := readWorkflow(t, "release.yml")
 	requireAll(t, "release.yml", release, "scripts/check-action-pins.sh")
+}
+
+func TestReleaseSignsBothImagesBeforePublishing(t *testing.T) {
+	const name = "release.yml"
+	text := readWorkflow(t, name)
+	build, rest, _ := strings.Cut(text, "\n  sign:\n")
+	sign, publish, _ := strings.Cut(rest, "\n  goreleaser:\n")
+	requireAll(t, name, build, "images:\n    needs: verify",
+		"server: ${{ env.SERVER_IMAGE }}@${{ steps.server.outputs.digest }}",
+		"web: ${{ env.WEB_IMAGE }}@${{ steps.web.outputs.digest }}")
+	if strings.Count(build, "push-by-digest=true") != 2 || strings.Contains(build, ":latest") {
+		t.Error("the builds must push only by digest")
+	}
+	requireAll(t, name, sign, "needs: images", "id-token: write", "packages: write",
+		"SERVER: ${{ needs.images.outputs.server }}", "WEB: ${{ needs.images.outputs.web }}")
+	if strings.Count(text, "id-token: write") != 1 || strings.Contains(sign, "continue-on-error") {
+		t.Error("only the signing job may request OIDC and it must fail on error")
+	}
+	requireAll(t, name, sign, `cosign sign --yes "$SERVER" "$WEB"`)
+	if strings.Contains(sign, "actions/checkout@") || strings.Contains(sign, "imagetools") {
+		t.Error("the signing job must only sign")
+	}
+	requireAll(t, name, publish, "needs: [images, sign]")
+	_, tags, released := strings.Cut(publish, "goreleaser/goreleaser-action@")
+	if !released {
+		t.Fatal("the release job must run GoReleaser")
+	}
+	requireAll(t, name, tags, `for image in "$SERVER" "$WEB"`, "LATEST: ${{ steps.line.outputs.latest }}",
+		`if [ "$LATEST" = true ]`, ":latest", "imagetools create --prefer-index=false", "--latest")
 }
 
 func TestLaterReleaseJobsUseVerifiedCommit(t *testing.T) {

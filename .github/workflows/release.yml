@@ -87,8 +87,83 @@ jobs:
           fi
           echo "macOS and iOS passed: $passed"
 
-  goreleaser:
+  # The images go up by digest, without a tag, and are signed before anything
+  # points at them. The tags come last, after the release is published.
+  images:
     needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SERVER_IMAGE: ghcr.io/mutex-solutions/cadenza
+      WEB_IMAGE: ghcr.io/mutex-solutions/cadenza-web
+    outputs:
+      server: ${{ env.SERVER_IMAGE }}@${{ steps.server.outputs.digest }}
+      web: ${{ env.WEB_IMAGE }}@${{ steps.web.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the server image by digest
+        id: server
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          # Go cross-compiles on the runner (BUILDPLATFORM/TARGETARCH in the
+          # Dockerfile), so arm64 needs no emulation.
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ github.ref_name }}
+          outputs: type=image,name=${{ env.SERVER_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
+      # The web app alone, for serving it on its own origin (split;
+      # deploy/hosted/README.md).
+      - name: Build and push the web app image by digest
+        id: web
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: web.Dockerfile
+          platforms: linux/amd64
+          build-args: VERSION=${{ github.ref_name }}
+          outputs: type=image,name=${{ env.WEB_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
+  # The only job that can ask for a signing identity. It runs no code of ours.
+  sign:
+    needs: images
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+      id-token: write
+    env:
+      SERVER: ${{ needs.images.outputs.server }}
+      WEB: ${{ needs.images.outputs.web }}
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sign both image digests
+        run: cosign sign --yes "$SERVER" "$WEB"
+
+  goreleaser:
+    needs: [images, sign]
     environment: release  # holds the macOS signing and Homebrew tap secrets; v* tags only
     runs-on: ubuntu-latest
     permissions:
@@ -157,58 +232,28 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
 
-      # A multi-platform push needs the docker-container builder.
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Choose the image tags
-        id: image
+      # Tag exactly the digests that were signed. A deployment that follows the
+      # version tags sees them only now, when the release is out.
+      - name: Tag the signed images
         env:
+          SERVER: ${{ needs.images.outputs.server }}
+          WEB: ${{ needs.images.outputs.web }}
           LATEST: ${{ steps.line.outputs.latest }}
         run: |
-          # The server image and the web app image get the same tags. Only the newest stable
-          # release moves latest; prereleases and patches of an older line stay pinned to their tag.
-          for image in cadenza cadenza-web; do
-            tags="ghcr.io/mutex-solutions/$image:${GITHUB_REF_NAME}"
+          for image in "$SERVER" "$WEB"; do
+            name="${image%@*}"
+            tags=(--tag "$name:$GITHUB_REF_NAME")
             if [ "$LATEST" = true ]; then
-              tags="$tags"$'\n'"ghcr.io/mutex-solutions/$image:latest"
+              tags+=(--tag "$name:latest")
             fi
-            name=$([ "$image" = cadenza ] && echo tags || echo web_tags)
-            {
-              echo "$name<<EOF"
-              echo "$tags"
-              echo "EOF"
-            } >> "$GITHUB_OUTPUT"
+            docker buildx imagetools create --prefer-index=false "${tags[@]}" "$image"
           done
-
-      - name: Build and push the server image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        with:
-          context: .
-          push: true
-          # Go cross-compiles on the runner (BUILDPLATFORM/TARGETARCH in the
-          # Dockerfile), so arm64 needs no emulation.
-          platforms: linux/amd64,linux/arm64
-          build-args: VERSION=${{ github.ref_name }}
-          tags: ${{ steps.image.outputs.tags }}
-
-      # The web app alone, for serving it on its own origin (split;
-      # deploy/hosted/README.md). Same platforms as the server image.
-      - name: Build and push the web app image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        with:
-          context: .
-          file: web.Dockerfile
-          push: true
-          platforms: linux/amd64
-          build-args: VERSION=${{ github.ref_name }}
-          tags: ${{ steps.image.outputs.web_tags }}
 
       - name: Update Homebrew tap
         if: steps.line.outputs.latest == 'true'
