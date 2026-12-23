@@ -114,11 +114,16 @@ func testDraftFirstSaveAgain(t *testing.T, s Store) {
 	w.holds(other.ID, "same start")
 
 	// A try that comes after the draft was discarded starts another one, and
-	// an editor of the first doesn't match it.
+	// an editor of the first doesn't match it, whatever the server's clock
+	// did between the two and however often the second was saved.
 	must(t, w.lib.DiscardDraft(ctx, owner, first.ID, first.Revision))
-	w.clock.Advance(time.Second)
-	_, err = w.lib.SaveDraft(ctx, owner, in)
+	w.clock.Advance(-2 * time.Millisecond)
+	again, err := w.lib.SaveDraft(ctx, owner, in)
 	must(t, err)
+	for range 2 {
+		again, err = w.lib.SaveDraft(ctx, owner, library.DraftInput{ID: again.ID, Title: "Plan", Body: "different work", Revision: &again.Revision})
+		must(t, err)
+	}
 	stale := library.DraftInput{ID: first.ID, Title: "Plan", Body: "stale tab", Revision: &first.Revision}
 	if _, err := w.lib.SaveDraft(ctx, owner, stale); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("a save into the draft before it: %v, want conflict", err)

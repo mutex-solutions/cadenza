@@ -146,12 +146,17 @@ func testExportUnrecordedFiles(t *testing.T, s Store) {
 	if in.Files != 1 || in.Missing != 6 {
 		t.Errorf("the import says %+v, want 1 file and 6 missing", in)
 	}
-	d, err := w.lib.Draft(ctx, owner, "d_gap")
+	drafts, err := w.lib.Drafts(ctx, owner)
+	must(t, err)
+	if len(drafts.Drafts) != 1 {
+		t.Fatalf("the import brought %d drafts, want 1", len(drafts.Drafts))
+	}
+	d, err := w.lib.Draft(ctx, owner, drafts.Drafts[0].ID)
 	must(t, err)
 	if d.Body != "text" || len(d.Files) != 0 {
 		t.Errorf("the draft is %+v, want its text without the lost picture", d)
 	}
-	_, err = w.lib.PublishDraft(ctx, owner, library.PublishDraftInput{ID: "d_gap"})
+	_, err = w.lib.PublishDraft(ctx, owner, library.PublishDraftInput{ID: d.ID, Revision: d.Revision})
 	must(t, err)
 }
 

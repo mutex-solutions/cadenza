@@ -142,9 +142,9 @@ func (d *Draft) nameAs(ctx context.Context, r Repo, id string) error {
 	case !kernel.Is(err, kernel.KindNotFound):
 		return err
 	}
-	// The time, not 1: should the id come again after its draft was
+	// Random, not 1: should the id come again after its draft was
 	// discarded, an editor of the first one must not match the second.
-	d.ID, d.Revision = id, max(kernel.Millis(d.CreatedAt), 1)
+	d.ID, d.Revision = id, kernel.RandomStart()
 	return nil
 }
 
