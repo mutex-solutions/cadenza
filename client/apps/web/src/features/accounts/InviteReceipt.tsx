@@ -21,7 +21,7 @@ export function InviteReceipt({ invite, resent }: { invite: InviteOutput; resent
     );
   return (
     <div className="set-box set-after-note" role="status">
-      <p>Email is off on this server: send this link yourself. It works for 14 days.</p>
+      <p>The invite email failed. You can copy the link. Joining still requires a sign-in email.</p>
       <div className="fld-row">
         <code ref={line} className="field mono set-code-line">
           {invite.link}

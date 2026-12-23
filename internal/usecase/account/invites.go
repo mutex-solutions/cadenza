@@ -14,9 +14,14 @@ const PrefixInvite = "cz_inv_"
 // InvitePath is the web page an invite link opens: InvitePath + token.
 const InvitePath = "/invite/"
 
+// UseInviteSignIn connects the sign-in policy before serving requests.
+func (s *Service) UseInviteSignIn(check func(context.Context) (bool, error)) {
+	s.canAcceptInvites = check
+}
+
 // Invite invites someone to make an account (Public mode only). Each inviter
 // may send InvitesPerDay a day, and an address that asked for no invites
-// gets none. The link is in the answer once, for when email is off.
+// gets none. The link is in the answer once, in case delivery fails.
 func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInput) (InviteOutput, error) {
 	if !s.Public() {
 		return InviteOutput{}, kernel.Conflict("Local mode has no other accounts").
@@ -41,6 +46,9 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInp
 	// Only the owner makes admins, by invite as by role change (changeOther).
 	if role == RoleAdmin && inviter.Role != RoleOwner {
 		return InviteOutput{}, kernel.Forbidden("only the owner can invite an admin").WithFix("invite them as a member")
+	}
+	if err := s.requireInviteSignIn(ctx); err != nil {
+		return InviteOutput{}, err
 	}
 	token := kernel.NewSecret(PrefixInvite)
 	now := s.d.Clock.Now()
@@ -67,6 +75,17 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInp
 	out := InviteOutput{InviteView: inviteOut(inv, by.Label()), Link: link}
 	out.Emailed = s.mail(ctx, inviteMail(email, by.Label(), link))
 	return out, nil
+}
+
+func (s *Service) requireInviteSignIn(ctx context.Context) error {
+	if s.canAcceptInvites != nil && s.d.Mailer != nil && s.d.Mailer.Enabled() {
+		ready, err := s.canAcceptInvites(ctx)
+		if err != nil || ready {
+			return err
+		}
+	}
+	return kernel.Conflict("invites require email sign-in").
+		WithFix("set up email and turn on Email code, then invite again")
 }
 
 // checkInvite returns the inviter. Only a verified email counts as having an

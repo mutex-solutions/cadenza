@@ -192,7 +192,11 @@ func withScheme(addr string) string {
 	if i := strings.IndexAny(host, "/?#"); i >= 0 {
 		host = host[:i]
 	}
-	if h, _, err := net.SplitHostPort(host); err == nil {
+	if h, port, err := net.SplitHostPort(host); err == nil {
+		// A direct Tailscale port speaks HTTP. Serve normally uses HTTPS on 443.
+		if port != "" && port != "443" && strings.HasSuffix(strings.ToLower(h), ".ts.net") {
+			return "http://" + addr
+		}
 		host = h
 	}
 	if localHost(strings.Trim(host, "[]")) {

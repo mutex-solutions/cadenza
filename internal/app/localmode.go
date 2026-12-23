@@ -25,7 +25,7 @@ import (
 // `cadenza-server device` commands read it to approve devices.
 const ConsoleKeyFile = "console.key"
 
-// privateSuffixes are host names that never resolve on the internet.
+// privateSuffixes are host names allowed in Local mode.
 var privateSuffixes = []string{".local", ".lan", ".home", ".internal", ".home.arpa", ".localhost", ".test", ".ts.net"}
 
 // privateHost reports whether a host name or address in a URL or listen
@@ -111,6 +111,21 @@ func localOnly(next http.Handler, local func() bool) http.Handler {
 	})
 }
 
+func (c *Config) tailscaleServe() bool {
+	u, err := url.Parse(c.PublicURL)
+	return err == nil && u.Scheme == "https" && strings.HasSuffix(strings.ToLower(u.Hostname()), ".ts.net")
+}
+
+// Serve terminates TLS but preserves Host. Match the configured authority
+// including its port, not an untrusted forwarding header or a direct port.
+func (c *Config) requestOrigin(r *http.Request) string {
+	base := linkbase.FromRequest(r, c.TrustedProxies)
+	if host, ok := strings.CutPrefix(base, "http://"); ok && strings.EqualFold("https://"+host, c.PublicURL) && c.tailscaleServe() {
+		return c.PublicURL
+	}
+	return base
+}
+
 // requestBase points the file links a request gets at the address its
 // client used, while local() says the server is in Local mode: a phone or
 // browser that reached it by a LAN or Tailscale address can follow them,
@@ -118,11 +133,11 @@ func localOnly(next http.Handler, local func() bool) http.Handler {
 // CADENZA_PUBLIC_URL (and object storage signs its own). The address is
 // the Host header, already limited by checkHost, or a trusted proxy's
 // X-Forwarded-Host; the links go back only to the client that sent it.
-func requestBase(next http.Handler, local func() bool, trusted []netip.Prefix) http.Handler {
+func (c *Config) requestBase(next http.Handler, local func() bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		base := ""
 		if local() {
-			base = linkbase.FromRequest(r, trusted)
+			base = c.requestOrigin(r)
 		}
 		if base == "" {
 			next.ServeHTTP(w, r)

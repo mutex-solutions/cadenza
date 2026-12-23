@@ -70,6 +70,18 @@ func TestReferenceCoversTheCode(t *testing.T) {
 	}
 }
 
+func TestConfigurationHeadingsAreUnique(t *testing.T) {
+	seen := map[string]bool{}
+	for line := range strings.SplitSeq(ConfigurationReference(), "\n") {
+		if strings.HasPrefix(line, "## ") {
+			if seen[line] {
+				t.Errorf("repeated configuration heading: %s", line)
+			}
+			seen[line] = true
+		}
+	}
+}
+
 func TestEveryKindHasAMeaningAndEveryAuthASection(t *testing.T) {
 	for _, k := range kernel.Kinds {
 		if kindMeanings[k] == "" {

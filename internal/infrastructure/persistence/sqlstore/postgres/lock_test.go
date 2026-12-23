@@ -37,6 +37,12 @@ func (r *hookRepo) LockOwner(ctx context.Context, owner kernel.OwnerID) error {
 	return r.Repo.LockOwner(ctx, owner)
 }
 
+// quietMailer is on and sends nothing: invites need email.
+type quietMailer struct{}
+
+func (quietMailer) Enabled() bool                            { return true }
+func (quietMailer) Send(context.Context, account.Mail) error { return nil }
+
 // Concurrent invites from one account must not all pass the daily limit: every
 // invocation takes the account lock before counting, and the lock is held until
 // the transaction commits.
@@ -53,8 +59,9 @@ func TestConcurrentInvitesRespectTheDailyLimit(t *testing.T) {
 	}
 	t.Cleanup(func() { st.Close() })
 	hs := &hookStore{Store: st.Account()}
-	svc := account.NewService(account.Deps{Store: hs, Settings: st.Settings(), Clock: kernel.NewFakeClock(time.Now()),
+	svc := account.NewService(account.Deps{Store: hs, Settings: st.Settings(), Mailer: quietMailer{}, Clock: kernel.NewFakeClock(time.Now()),
 		Config: account.Config{ModeEnv: account.ModePublic, PublicURL: "https://cadenza.test", InvitesPerDay: 1}})
+	svc.UseInviteSignIn(func(context.Context) (bool, error) { return true, nil })
 	if err := svc.Load(ctx); err != nil {
 		t.Fatal(err)
 	}

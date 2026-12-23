@@ -41,7 +41,15 @@ func newHTTPClient() *http.Client {
 	tr.DialContext = dialer.DialContext
 	tr.TLSHandshakeTimeout = tlsHandshakeTimeout
 	tr.ResponseHeaderTimeout = responseHeaderTimeout
-	return &http.Client{Transport: tr}
+	return &http.Client{Transport: tr, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return fmt.Errorf("stopped after 10 redirects")
+		}
+		if via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
+			return fmt.Errorf("refusing to redirect from HTTPS to %s", req.URL.Scheme)
+		}
+		return nil
+	}}
 }
 
 // client calls the server as one agent session.

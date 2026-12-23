@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -10,22 +11,40 @@ import (
 
 func TestWithSchemeGuessesHTTPOnlyForLocalAddresses(t *testing.T) {
 	for in, want := range map[string]string{
-		"cadenza.mutex.solutions":         "https://cadenza.mutex.solutions",
-		"cadenza.example.com:8443/x":      "https://cadenza.example.com:8443/x",
-		"localhost:24817":                 "http://localhost:24817",
-		"127.0.0.1:24817":                 "http://127.0.0.1:24817",
-		"192.168.1.20:24817":              "http://192.168.1.20:24817",
-		"100.101.1.2:24817":               "http://100.101.1.2:24817",
-		"studio.local:24817":              "http://studio.local:24817",
-		"nas:24817":                       "http://nas:24817",
-		"[::1]:24817":                     "http://[::1]:24817",
-		"8.8.8.8":                         "https://8.8.8.8",
-		"https://cadenza.mutex.solutions": "https://cadenza.mutex.solutions",
-		"http://192.168.1.20:24817":       "http://192.168.1.20:24817",
+		"cadenza.mutex.solutions":          "https://cadenza.mutex.solutions",
+		"cadenza.example.com:8443/x":       "https://cadenza.example.com:8443/x",
+		"localhost:24817":                  "http://localhost:24817",
+		"127.0.0.1:24817":                  "http://127.0.0.1:24817",
+		"192.168.1.20:24817":               "http://192.168.1.20:24817",
+		"100.101.1.2:24817":                "http://100.101.1.2:24817",
+		"studio.tail.ts.net:24817":         "http://studio.tail.ts.net:24817",
+		"STUDIO.TS.NET:24817/x":            "http://STUDIO.TS.NET:24817/x",
+		"studio.tail.ts.net":               "https://studio.tail.ts.net",
+		"studio.tail.ts.net:443":           "https://studio.tail.ts.net:443",
+		"https://studio.tail.ts.net:24817": "https://studio.tail.ts.net:24817",
+		"studio.ts.net.example:24817":      "https://studio.ts.net.example:24817",
+		"studio.local:24817":               "http://studio.local:24817",
+		"nas:24817":                        "http://nas:24817",
+		"[::1]:24817":                      "http://[::1]:24817",
+		"8.8.8.8":                          "https://8.8.8.8",
+		"https://cadenza.mutex.solutions":  "https://cadenza.mutex.solutions",
+		"http://192.168.1.20:24817":        "http://192.168.1.20:24817",
 	} {
 		if got := withScheme(in); got != want {
 			t.Errorf("withScheme(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestLoginRefusesHTTPSDowngrade(t *testing.T) {
+	check := newHTTPClient().CheckRedirect
+	start, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://studio.tail.ts.net:24817", nil)
+	next, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://studio.tail.ts.net:24817", nil)
+	if check == nil || check(next, []*http.Request{start}) == nil {
+		t.Fatal("followed a redirect from https to http")
+	}
+	if err := check(start, []*http.Request{start}); err != nil {
+		t.Errorf("refused a secure redirect: %v", err)
 	}
 }
 
