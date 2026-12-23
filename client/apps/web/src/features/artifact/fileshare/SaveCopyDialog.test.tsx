@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { SaveCopyDialog } from "./SaveCopyDialog.tsx";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 describe("Save a copy", () => {
   it("exports from the source, uploads here, and opens the frozen copy", async () => {
@@ -17,9 +20,11 @@ describe("Save a copy", () => {
       vi.fn(async () => new Response("PK")),
     );
     const close = vi.fn();
+    services.sources.rename("home", "Studio");
     renderWith(<SaveCopyDialog id="t_1" title="Plan" onClose={close} />, services);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(close).toHaveBeenCalled());
+    expect(services.toaster.getState()?.text).toBe("Saved a copy to Studio");
     expect(upload).toHaveBeenCalledTimes(1);
     expect(f.of("POST", "/api/v1/artifact-files/open")[0]?.body).toMatchObject({ accept: true });
     expect(location.pathname).toBe("/a/t_9");

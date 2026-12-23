@@ -67,7 +67,7 @@ export const passkeyUsedPref = makePref<boolean>("cadenza.passkey-used", false, 
 /** The welcome was seen (or put off); Settings → Sources can show it again. */
 export const welcomePref = makePref<"new" | "done" | "again">("cadenza.welcome", "new", (r) => ["new", "done", "again"].includes(r));
 
-/** Library groups you folded (their keys, comma-separated); they stay folded after a reload. */
+/** Library groups and sources you folded (their keys, comma-separated); they stay folded after a reload. */
 export const foldedPref = makePref<string>("cadenza.folded", "", () => true);
 
 /** Where Share made or copied a link last on this browser: "private", or the address a public link lives at. */

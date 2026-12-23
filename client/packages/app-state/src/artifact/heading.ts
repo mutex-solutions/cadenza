@@ -23,6 +23,8 @@ export interface Crumb {
   current?: boolean;
   /** The agent session this step names: pressing it shows only that session. */
   session?: string;
+  /** The source this step names ("home" for this server): pressing it shows only that source. */
+  source?: string;
 }
 
 /** The session an agent's artifact came from, when the library knows it. */
@@ -31,13 +33,21 @@ export interface CrumbSession {
   repo?: string;
 }
 
-/** Where an artifact sits, for the header: "Yours › title" or `vm0 › shop-web › title`. */
-export function artifactCrumbs(t: Kinded & Pick<ThreadSummary, "machine" | "agent" | "title">, session?: CrumbSession): Crumb[] {
+/**
+ * Where an artifact sits, for the header: "Yours › title" or `vm0 › shop-web › title`, after its source's name when
+ * there are several sources.
+ */
+export function artifactCrumbs(
+  t: Kinded & Pick<ThreadSummary, "machine" | "agent" | "title">,
+  session?: CrumbSession,
+  source?: { id: string; name: string },
+): Crumb[] {
+  const from = source ? [{ label: source.name, source: source.id }] : [];
   const title = { label: t.title, current: true };
-  if (isOwnArtifact(t)) return [{ label: "Yours" }, title];
+  if (isOwnArtifact(t)) return [...from, { label: "Yours" }, title];
   const machine = t.machine ? [{ label: t.machine }] : [];
   const repo = session?.repo ? { label: repoName(session.repo), session: session.id } : { label: agentLabel(t.agent) };
-  return [...machine, repo, title];
+  return [...from, ...machine, repo, title];
 }
 
 /** A time as a phrase: "just now", "4 min ago", or a date when it's over a week. */
