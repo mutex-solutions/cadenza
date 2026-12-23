@@ -6,6 +6,7 @@ import * as WebBrowser from "expo-web-browser";
 import { Home } from "./src/app/Home";
 import { ScreenBoundary } from "./src/app/ScreenBoundary";
 import { ShellContext, SourceScope, useShell, type Shell } from "./src/app/shell";
+import { useForgetPeople } from "./src/app/useForgetPeople";
 import { useIncoming } from "./src/app/useIncoming";
 import { addSourceUrl } from "./src/app/addSourceLink";
 import { useInstallCheck } from "./src/app/useInstallCheck";
@@ -82,6 +83,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
     setToast({ text, undo });
     timer.current = setTimeout(() => setToast(null), TOAST_MS);
   }, []);
+  useForgetPeople(sourceStore, sources.conns, recent);
   const shell = useMemo<Shell>(
     () => ({
       sources,

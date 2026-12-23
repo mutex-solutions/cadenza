@@ -64,6 +64,8 @@ interface Kept {
   notifications?: Stamps;
   /** The notification choices the last sync saw. */
   seen?: Values;
+  /** The account these were synced with. */
+  account?: string;
 }
 
 const save = (k: Kept) => secureStore.setItemAsync(STORE_KEYS.settingsSyncStamps, JSON.stringify(k)).catch(() => undefined);
@@ -88,9 +90,22 @@ export function useSettingsSync(d: Deps): SettingsSync {
     [],
   );
 
+  const setChoice = useCallback((c: SyncChoice) => {
+    setChoiceState(c);
+    void secureStore.setItemAsync(STORE_KEYS.settingsSync, JSON.stringify(c)).catch(() => undefined);
+  }, []);
+
   const syncNow = useCallback(async () => {
     const c = conn(choice.through);
     if (!choice.on || !choice.joined || !c) return;
+    const account = (await c.client.call("me")).owner_id;
+    if (kept.current.account && kept.current.account !== account) {
+      // Someone else signed in to the source: what the last person chose must not reach their account.
+      kept.current = {};
+      await save(kept.current);
+      return setChoice(SYNC_OFF);
+    }
+    kept.current = { ...kept.current, account };
     applying.current = true;
     try {
       kept.current = await syncRound(c, choice.categories, deps.current, kept.current);
@@ -99,7 +114,7 @@ export function useSettingsSync(d: Deps): SettingsSync {
     } finally {
       applying.current = false;
     }
-  }, [choice, conn, kept]);
+  }, [choice, conn, kept, setChoice]);
 
   // Sync when turned on, after a change here (a moment later), and when the app comes back.
   useEffect(() => {
@@ -112,10 +127,6 @@ export function useSettingsSync(d: Deps): SettingsSync {
     return () => sub.remove();
   }, [syncNow]);
 
-  const setChoice = useCallback((c: SyncChoice) => {
-    setChoiceState(c);
-    void secureStore.setItemAsync(STORE_KEYS.settingsSync, JSON.stringify(c)).catch(() => undefined);
-  }, []);
   const { turnOn, join } = useFirstTime({ choice, setChoice, conn, kept, deps });
 
   return useMemo(() => ({ choice, last, setChoice, syncNow, turnOn, join }), [choice, last, setChoice, syncNow, turnOn, join]);
@@ -183,7 +194,7 @@ function useFirstTime(p: {
       const c = conn(ch.through);
       if (!c) return;
       const now = Date.now();
-      const next = { ...kept.current };
+      const next = { ...kept.current, account: (await c.client.call("me")).owner_id };
       for (const [category, local] of await localValues(c, ch.categories, deps.current, next)) {
         const remote = await fetchSynced(c.client, category);
         // Sources are always combined: nothing listed here is removed by joining.

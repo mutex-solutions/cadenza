@@ -39,6 +39,9 @@ function keyPart(id: string): string {
 /** One source's sign-in (its tokens). */
 export const tokenKey = (sourceId: string) => `cadenza.token.${keyPart(sourceId)}`;
 
+/** The account last signed in to one source, so the next sign-in tells the same person from someone else. */
+export const accountKey = (sourceId: string) => `cadenza.account.${keyPart(sourceId)}`;
+
 /** One source's push registration (device id and route). */
 export const deviceKey = (sourceId: string) => `cadenza.device.${keyPart(sourceId)}`;
 
@@ -49,4 +52,4 @@ export const syncNewCopiesKey = (sourceId: string) => `cadenza.sync.new-copies.$
 export const shareDestKey = (sourceId: string) => `cadenza.share.last.${keyPart(sourceId)}`;
 
 /** Every key kept per source; a wipe removes each for every source it finds. */
-export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [tokenKey, deviceKey, syncNewCopiesKey, shareDestKey];
+export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [tokenKey, accountKey, deviceKey, syncNewCopiesKey, shareDestKey];
