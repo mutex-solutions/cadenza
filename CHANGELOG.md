@@ -17,6 +17,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Remove link says when the page may still be public, or was taken down by an admin who can restore it, and keeps the
   link listed so you can try again. In v0.3.1 it looked removed after its source disconnected this server, while the
   page stayed online.
+- `cadenza post notes.md` takes a text file of up to 100,000 characters, as a canvas does (it was 20,000), and beside
+  other files a long one becomes its own part of the post. Agents on MCP get the same with the `note` template.
 
 ## v0.3.1
 

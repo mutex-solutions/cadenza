@@ -24,6 +24,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -347,6 +348,37 @@ func TestShowTextAloneIsANote(t *testing.T) {
 	next := w.mustRun("post", "--title", "Daily news", "--artifact", show["thread"].(string), "digest.md")
 	if next["post"] == show["post"] {
 		t.Fatal("a different text was taken for a retry of the first post")
+	}
+}
+
+// A long Markdown file is posted whole: on its own, and beside other files
+// when the summary can't hold it.
+func TestShowLongText(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	const end = "THE-END"
+	long := strings.Repeat("chữ ", (template.MaxDocumentChars-len(end))/4) + end
+	w.writeFile("handoff.md", []byte(long))
+	w.writeFile("page.html", []byte("<h1>hi</h1>"))
+	post := func(files ...string) library.PostView {
+		show := w.mustRun(append([]string{"post", "--title", "Hand-off", "--summary", "Read this"}, files...)...)
+		v, err := w.Library.ThreadView(context.Background(), w.owner, show["thread"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Posts[0]
+	}
+	for _, p := range []library.PostView{post("handoff.md"), post("page.html", "handoff.md")} {
+		last := p.Attachments[len(p.Attachments)-1]
+		if last.Template != "note" || !strings.Contains(string(last.Data), end+"</p>") || p.Summary != "Read this" {
+			t.Errorf("template %q, summary %.40q, %d bytes of data", last.Template, p.Summary, len(last.Data))
+		}
+	}
+
+	w.writeFile("handoff.md", []byte(long+"!!!!"))
+	if _, code := w.run("post", "--title", "Hand-off", "handoff.md"); code != spec.ExitError ||
+		!strings.Contains(w.stderr.String(), "split it into parts") {
+		t.Fatalf("exit %d: %s", code, w.stderr.String())
 	}
 }
 

@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"bytes"
+	"slices"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
@@ -18,19 +19,40 @@ var _ library.Renderer = (*Renderer)(nil)
 
 // Renderer turns markdown into sanitized HTML. It is safe for concurrent use.
 type Renderer struct {
-	md      goldmark.Markdown
-	noTable goldmark.Markdown // for text over maxTableCells
+	// md is by whether tables and marks (bold, italic, struck) are drawn;
+	// text over maxTableCells or maxMarks goes without.
+	md map[drawn]goldmark.Markdown
 }
+
+type drawn struct{ tables, marks bool }
 
 // New returns a Renderer with GitHub-flavored tables, strikethrough,
 // autolinks and task lists.
 func New() *Renderer {
-	rest := []goldmark.Extender{extension.Strikethrough, extension.Linkify, extension.TaskList}
-	return &Renderer{md: newMarkdown(append([]goldmark.Extender{extension.Table}, rest...)...), noTable: newMarkdown(rest...)}
+	r := &Renderer{md: map[drawn]goldmark.Markdown{}}
+	for _, d := range []drawn{{true, true}, {true, false}, {false, true}, {false, false}} {
+		r.md[d] = newMarkdown(d)
+	}
+	return r
 }
 
-func newMarkdown(ext ...goldmark.Extender) goldmark.Markdown {
+func newMarkdown(d drawn) goldmark.Markdown {
+	inline := parser.DefaultInlineParsers()
+	ext := []goldmark.Extender{extension.Linkify, extension.TaskList}
+	if d.tables {
+		ext = append(ext, extension.Table)
+	}
+	if d.marks {
+		ext = append(ext, extension.Strikethrough)
+	} else {
+		inline = slices.DeleteFunc(inline, func(p util.PrioritizedValue) bool { return p.Value == parser.NewEmphasisParser() })
+	}
 	return goldmark.New(
+		goldmark.WithParser(parser.NewParser(
+			parser.WithBlockParsers(parser.DefaultBlockParsers()...),
+			parser.WithInlineParsers(inline...),
+			parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...),
+		)),
 		goldmark.WithExtensions(ext...),
 		goldmark.WithParserOptions(
 			parser.WithASTTransformers(util.Prioritized(linkPolicy{}, 1000)),
@@ -48,10 +70,7 @@ func (r *Renderer) Render(markdown string) string {
 
 func (r *Renderer) convert(markdown string, ctx parser.Context) string {
 	src := []byte(truncate(markdown, MaxInput))
-	md := r.md
-	if tableCells(src) > maxTableCells {
-		md = r.noTable
-	}
+	md := r.md[drawn{tables: tableCells(src) <= maxTableCells, marks: marks(src) <= maxMarks}]
 	var buf bytes.Buffer
 	if err := md.Convert(src, &buf, parser.WithContext(ctx)); err != nil {
 		return ""
@@ -79,6 +98,32 @@ func tableCells(src []byte) int {
 		}
 	}
 	return total + lines*widest
+}
+
+// maxMarks is the most runs of *, _ and ~ in one block rendered as bold,
+// italic and struck text; past it they stay as typed. Each one that closes
+// nothing is compared with all before it: 50,000 took 8 s.
+const maxMarks = 10_000
+
+// marks is an upper bound on the runs in one paragraph of src: the most
+// between two blank lines.
+func marks(src []byte) int {
+	most, runs := 0, 0
+	for line := range bytes.Lines(src) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			runs = 0
+			continue
+		}
+		var last byte
+		for _, c := range line {
+			if c != last && (c == '*' || c == '_' || c == '~') {
+				runs++
+			}
+			last = c
+		}
+		most = max(most, runs)
+	}
+	return most
 }
 
 // filesKey carries the post's files (what an image may be written as, to

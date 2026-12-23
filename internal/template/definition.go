@@ -37,7 +37,8 @@ type Slot struct {
 	Label    string `json:"label,omitempty"` // heading shown to the owner; defaults from Name
 	Hint     string `json:"hint,omitempty"`  // one line for the agent: what goes here
 	// Max lowers the block's limit: characters for text and callout, items
-	// for list-like blocks, rows for table. 0 keeps the block's default.
+	// for list-like blocks, rows for table. 0 keeps the block's default. A
+	// template's only slot, if text, may raise it to MaxDocumentChars.
 	Max int `json:"max,omitempty"`
 }
 
@@ -156,14 +157,18 @@ func (d Definition) checkFields(c *checker) {
 		if !ok {
 			c.add(fmt.Sprintf("%s has unknown block %q", where, s.Block), "use one of: "+blockNames())
 		} else {
+			most := spec.max
+			if d.document() {
+				most = MaxDocumentChars
+			}
 			switch {
 			case s.Max < 0:
 				c.add(where+" has a negative max", "remove max or set it to a positive number")
 			case s.Max > 0 && spec.max == 0:
 				c.add(fmt.Sprintf("%s: max does not apply to block %q", where, s.Block), "remove max")
-			case s.Max > spec.max:
-				c.add(fmt.Sprintf("%s has max %d; block %q allows at most %d", where, s.Max, s.Block, spec.max),
-					fmt.Sprintf("set max to %d or less", spec.max))
+			case s.Max > most:
+				c.add(fmt.Sprintf("%s has max %d; block %q allows at most %d", where, s.Max, s.Block, most),
+					fmt.Sprintf("set max to %d or less", most))
 			}
 		}
 		if utf8.RuneCountInString(s.Label) > MaxShortChars {
@@ -191,6 +196,19 @@ func (d Definition) checkFields(c *checker) {
 			c.add("question.text is too long", fmt.Sprintf("keep it under %d characters", MaxShortChars))
 		}
 	}
+}
+
+// document reports whether the template is one text and nothing else.
+func (d Definition) document() bool {
+	return len(d.Slots) == 1 && d.Slots[0].Block == BlockText
+}
+
+// maxData is the largest filled data, as JSON.
+func (d Definition) maxData() int {
+	if d.document() {
+		return MaxDocumentBytes
+	}
+	return MaxDataBytes
 }
 
 // slot finds a slot by name.

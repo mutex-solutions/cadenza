@@ -24,6 +24,25 @@ describe("plain text files (phone QA F7)", () => {
   });
 });
 
+describe("a long text file", () => {
+  const shown = async (text: string) => {
+    const el = renderAttachment({ index: 0, file: ref("./notes.md", "application/octet-stream") }, options({ fetchText: async () => text }));
+    document.body.append(el);
+    await flush();
+    await flush();
+    return el;
+  };
+
+  it("is shown whole up to 100,000 characters, and says when it goes on", async () => {
+    const whole = await shown("a".repeat(100_000));
+    expect(whole.querySelector("pre")?.textContent).toHaveLength(100_000);
+    expect(whole.querySelector(".cz-note")).toBeNull();
+    const cut = await shown("a".repeat(100_001));
+    expect(cut.querySelector("pre")?.textContent).toHaveLength(100_000);
+    expect(cut.querySelector(".cz-note")?.textContent).toContain("Download it for the rest");
+  });
+});
+
 describe("photos uploaded as JPEG or PNG (phone QA F6, F8)", () => {
   it("draws them as images, not as a file card", async () => {
     for (const type of ["image/jpeg", "image/png"]) {

@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -135,8 +136,8 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 		in.Attachments = append(in.Attachments, spec.Attachment{File: &refs[i]})
 	}
 	if len([]rune(in.Summary)) > spec.MaxSummary {
-		return in, nil, cleanup, kernel.Invalid("the summary (with text files) is longer than %d characters", spec.MaxSummary).
-			WithFix("shorten it, or show the text as a file such as a PDF or HTML page")
+		return in, nil, cleanup, kernel.Invalid("the summary is longer than %d characters", spec.MaxSummary).
+			WithFix("shorten it, or put the full text in a Markdown file and post that file too")
 	}
 	if len(in.Attachments) == 0 {
 		return in, nil, cleanup, kernel.Invalid("nothing to show besides text").WithFix("add a template or a file")
@@ -252,18 +253,21 @@ func addPlainFiles(in *spec.ShowInput, paths []string, byPath map[string]prepare
 	return text, nil
 }
 
-// addText adds text files to the summary, or, with nothing else to show,
-// posts them as a note.
+// addText adds text files to the summary. With nothing else to show, or
+// when the summary can't hold them, they are a note.
 func addText(in *spec.ShowInput, text string) error {
 	if text == "" {
 		return nil
 	}
 	if len(in.Attachments) > 0 {
+		summary := text
 		if in.Summary != "" {
-			in.Summary += "\n\n"
+			summary = in.Summary + "\n\n" + text
 		}
-		in.Summary += text
-		return nil
+		if utf8.RuneCountInString(summary) <= spec.MaxSummary {
+			in.Summary = summary
+			return nil
+		}
 	}
 	data, err := json.Marshal(map[string]string{"body": text})
 	if err != nil {

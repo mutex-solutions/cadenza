@@ -34,7 +34,7 @@ const (
 
 // Limits on filled data. They keep posts small and fast to load.
 const (
-	MaxDataBytes    = 256 << 10 // whole data object, as JSON
+	MaxDataBytes    = 256 << 10 // whole data object, as JSON; see Definition.maxData
 	MaxTextChars    = 20_000    // any markdown or plain text field
 	MaxCodeChars    = 100_000   // code and diff bodies
 	MaxMermaidChars = 20_000
@@ -49,6 +49,17 @@ const (
 	MaxChoices      = 10
 	MaxSlots        = 30
 	MaxPathChars    = 4096
+)
+
+// Limits of a template that is one text and nothing else, as the note is.
+const (
+	// MaxDocumentChars is the most its slot's Max may be: as much as a canvas
+	// holds. Beside other slots text keeps MaxTextChars, so a post stays
+	// bounded.
+	MaxDocumentChars = 100_000
+	// MaxDocumentBytes fits MaxDocumentChars with every one written as a
+	// \uXXXX escape, so only the characters are ever too many.
+	MaxDocumentBytes = 6*MaxDocumentChars + 1<<10
 )
 
 // Tones a callout may use.

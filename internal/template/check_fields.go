@@ -28,10 +28,29 @@ func (c *checker) str(where string, v any, limit int, required bool) (string, bo
 	}
 	if n := utf8.RuneCountInString(s); n > limit {
 		c.add(fmt.Sprintf("%s is %d characters; the limit is %d", where, n, limit),
-			"shorten it, or put the full text in a file and show that")
+			lengthFix(c.block, limit))
 		return "", false
 	}
 	return s, true
+}
+
+// documentFix is what to do with text no post holds.
+var documentFix = fmt.Sprintf("split it into parts of at most %d characters and post each one (--artifact <id> adds a version to the same artifact), "+
+	"or post it as a PDF or one HTML page", MaxDocumentChars)
+
+// lengthFix is what to do with text over limit.
+func lengthFix(b Block, limit int) string {
+	switch {
+	case b == BlockCode || b == BlockDiff:
+		return "shorten it, or attach the full file"
+	case b == BlockDiagram:
+		return "shorten it, or split it into smaller diagrams"
+	case limit == MaxTextChars:
+		return fmt.Sprintf("shorten it, or post the full text on its own: a Markdown file, or the note template, holds %d characters", MaxDocumentChars)
+	case limit == MaxDocumentChars:
+		return documentFix
+	}
+	return "shorten it"
 }
 
 // obj checks that v is an object with no keys outside allowed.
