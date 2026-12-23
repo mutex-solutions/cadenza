@@ -21,7 +21,7 @@ import (
 // read of what it names, or just before the read that takes the row lock.
 type meanwhile struct {
 	library.Store
-	on     string // "thread", "question" or "reply"
+	on     string // "thread", "question", "draft" or "reply"
 	change func(library.Repo) error
 }
 
@@ -63,6 +63,18 @@ func (r *meanwhileRepo) GetThreadForUpdate(ctx context.Context, o kernel.OwnerID
 func (r *meanwhileRepo) GetQuestion(ctx context.Context, o kernel.OwnerID, id string) (*library.Question, error) {
 	q, err := r.Repo.GetQuestion(ctx, o, id)
 	return q, firstErr(err, r.m.fire(r.Repo, "question"))
+}
+
+func (r *meanwhileRepo) GetDraft(ctx context.Context, o kernel.OwnerID, id string) (*library.Draft, error) {
+	d, err := r.Repo.GetDraft(ctx, o, id)
+	return d, firstErr(err, r.m.fire(r.Repo, "draft"))
+}
+
+func (r *meanwhileRepo) GetDraftForUpdate(ctx context.Context, o kernel.OwnerID, id string) (*library.Draft, error) {
+	if err := r.m.fire(r.Repo, "draft"); err != nil {
+		return nil, err
+	}
+	return r.Repo.GetDraftForUpdate(ctx, o, id)
 }
 
 func (r *meanwhileRepo) GetReply(ctx context.Context, o kernel.OwnerID, id string) (*library.Reply, error) {
@@ -113,6 +125,7 @@ func testLostUpdates(t *testing.T, s Store) {
 		"answer taken back":      takeBackKeepsARename,
 		"agent reply":            agentReplyKeepsDelivery,
 		"replace an answered":    replaceKeepsAnAnswer,
+		"discard a published":    discardAPublishedDraft,
 		"agent reply taken back": agentReplyToAReplyThatIsGone,
 	} {
 		t.Run(name, func(t *testing.T) { fn(t, s) })
@@ -270,4 +283,13 @@ func testAgentOwnerRaces(t *testing.T, s Store) {
 			t.Fatalf("pair %d: done undid the archive: %s", p, th.Status)
 		}
 	}
+}
+
+// A draft published just before the discard is a version now: the discard
+// says the draft is gone and logs nothing.
+func discardAPublishedDraft(t *testing.T, s Store) {
+	d, err := libraryOver(s.Library()).SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "v1"})
+	must(t, err)
+	store := &meanwhile{Store: s.Library(), on: "draft", change: func(r library.Repo) error { return r.DeleteDraft(ctx, owner, d.ID) }}
+	wantNotFound(t, libraryOver(store).DiscardDraft(ctx, owner, d.ID))
 }
