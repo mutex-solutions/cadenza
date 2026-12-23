@@ -70,6 +70,11 @@
   flex: none;
   gap: 0.5rem;
 }
+/* The agent's reason: a quote of its own, wrapped anywhere so one long word can't widen the page. */
+.pub-why {
+  margin-top: 0.25rem;
+  overflow-wrap: anywhere;
+}
 .share-block {
   margin-left: auto;
   font-size: 0.8125rem;

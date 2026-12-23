@@ -60,6 +60,9 @@ export function publishRequestLine(r: PublishRequest): string {
   return `${r.agent} asks to ${where}`;
 }
 
+/** The line under an agent's reason for a publish or send request: nothing checks it. */
+export const agentReasonNote = "The agent's own words, not checked. Make sure they fit what you asked it to do.";
+
 /** The toast after you answer an agent's publish or send request. */
 export function publishAnswerLine(r: PublishRequest, decision: "allow" | "deny"): string {
   const who = agentLabel(r.agent);

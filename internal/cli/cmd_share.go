@@ -42,7 +42,7 @@ func cmdShare(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	in := mcptools.ShareArgs{Artifact: f.pos[0], To: f.str("to"), ToPerson: f.str("to-person"), Host: f.str("host"), Sync: f.bool("sync")}
+	in := mcptools.ShareArgs{Artifact: f.pos[0], To: f.str("to"), ToPerson: f.str("to-person"), Host: f.str("host"), Sync: f.bool("sync"), Reason: f.str("reason")}
 	out, err := cliSharer{c: c}.Share(ctx, in)
 	if err != nil {
 		return a.openFailed(err)

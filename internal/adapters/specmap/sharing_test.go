@@ -35,6 +35,7 @@ func TestSharingValuesMatchTheContract(t *testing.T) {
 		"requested":  {sharingdomain.EventShareRequested, spec.EventShareRequested},
 		"pub asked":  {eventlogdomain.EventPublishRequested, spec.EventPublishRequested},
 		"pub answer": {sharingdomain.EventPublishDecided, spec.EventPublishDecided},
+		"pub change": {sharingdomain.EventPublishChanged, spec.EventPublishChanged},
 		"changed":    {sharingdomain.EventCopyChanged, spec.EventCopyChanged},
 		"decided":    {sharingdomain.EventShareDecided, spec.EventShareDecided},
 		"taken back": {sharingdomain.EventCopyTakenBack, spec.EventCopyTakenBack},

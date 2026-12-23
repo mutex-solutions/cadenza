@@ -178,6 +178,7 @@ export {
   copyWhere,
   looksLikeWarning,
   personLabel,
+  agentReasonNote,
   publishAnswerLine,
   publishRequestLine,
   removeCopyAsk,

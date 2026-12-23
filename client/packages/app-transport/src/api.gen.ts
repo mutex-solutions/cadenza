@@ -106,6 +106,7 @@ export interface AgentShareInput {
   to_person?: string;
   host?: string;
   sync?: boolean;
+  reason?: string;
 }
 
 export interface AgentShareOutput {
@@ -1054,6 +1055,7 @@ export interface PublishRequest {
   host?: string;
   to?: string;
   sync?: boolean;
+  reason?: string;
   status: string;
   created_at: number;
 }
@@ -2033,6 +2035,8 @@ export const endpoints = {
   "publish-requests": { method: "GET", path: "/api/v1/publish-requests", auth: "owner" },
   /** Allow or deny an agent's publish or send request. */
   "publish-request-decide": { method: "POST", path: "/api/v1/publish-requests/{id}/decide", auth: "owner" },
+  /** Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead. */
+  "publish-request-undo": { method: "POST", path: "/api/v1/publish-requests/{id}/undo", auth: "owner" },
 } as const satisfies Record<string, Endpoint>;
 
 export type EndpointName = keyof typeof endpoints;
@@ -2228,6 +2232,7 @@ export interface EndpointTypes {
   "invite-claim": { input: InviteTokenInput; output: SharedList };
   "publish-requests": { input: void; output: PublishRequestList };
   "publish-request-decide": { input: PublishDecisionInput; output: AgentShareOutput };
+  "publish-request-undo": { input: void; output: void };
 }
 
 /** Query string types of the endpoints that take one. */

@@ -25,12 +25,16 @@ func (s *Service) AgentShare(ctx context.Context, a library.Actor, id string, in
 		return AgentShareOutput{}, kernel.Invalid("say where to share it").
 			WithFix("use --to <host> to publish, or --to-person <email|@handle> to send")
 	}
+	reason, err := sharingdomain.CleanReason(in.Reason)
+	if err != nil {
+		return AgentShareOutput{}, err
+	}
 	snap, err := s.d.Artifacts.AgentSnapshot(ctx, a, id)
 	if err != nil {
 		return AgentShareOutput{}, err
 	}
 	req := &sharingdomain.PublishRequest{ID: kernel.NewID("pr"), Owner: a.Owner, SessionID: a.SessionID, MachineID: a.MachineID, Agent: a.Agent,
-		ArtifactID: id, Dest: sharingdomain.DestPerson, To: strings.TrimSpace(in.ToPerson), Sync: in.Sync, Status: sharingdomain.RequestOpen, CreatedAt: s.d.Clock.Now()}
+		ArtifactID: id, Dest: sharingdomain.DestPerson, To: strings.TrimSpace(in.ToPerson), Sync: in.Sync, Reason: reason, Status: sharingdomain.RequestOpen, CreatedAt: s.d.Clock.Now()}
 	if in.To != "" {
 		h, err := s.hostNamed(ctx, a.Owner, in.To)
 		if err != nil {
@@ -101,7 +105,8 @@ func (s *Service) settled(ctx context.Context, req *sharingdomain.PublishRequest
 		}
 		switch {
 		case e.Waiting():
-			return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: e.ID}, true, nil
+			err := s.tx(ctx, func(r Repo, rec *recorder) error { return mergeReason(ctx, r, rec, e, req) })
+			return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: e.ID}, true, err
 		case e.Status == sharingdomain.RequestDenied:
 			return AgentShareOutput{}, false, kernel.Forbidden("your human said no to sharing this there").
 				WithFix("don't ask again; they can share it themselves in the app")
@@ -175,8 +180,9 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		}
 		for i := range open {
 			if open[i].SameAsk(req) {
+				repeat := req
 				req = &open[i]
-				return nil
+				return mergeReason(ctx, r, rec, req, repeat)
 			}
 		}
 		if err := sharingdomain.CheckOpen(open, req.SessionID); err != nil {
@@ -191,6 +197,18 @@ func (s *Service) request(ctx context.Context, req *sharingdomain.PublishRequest
 		return AgentShareOutput{}, err
 	}
 	return AgentShareOutput{Status: sharingdomain.ShareWaiting, RequestID: req.ID}, nil
+}
+
+// mergeReason gives a waiting request the newer reason of a repeat that its
+// own session made, so the owner's card shows it. It never notifies.
+func mergeReason(ctx context.Context, r Repo, rec *recorder, open, repeat *sharingdomain.PublishRequest) error {
+	if !open.NewReason(repeat) {
+		return nil
+	}
+	if ok, err := r.SetPublishRequestReason(ctx, open.Owner, open.ID, repeat.Reason); err != nil || !ok {
+		return err
+	}
+	return rec.add(ctx, open.Owner, sharingdomain.EventPublishChanged, open.ArtifactID, open.ID, repeat.CreatedAt)
 }
 
 // PublishRequests lists agents' publish and send requests waiting for the owner.

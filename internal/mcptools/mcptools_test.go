@@ -20,6 +20,7 @@ type fakeBackend struct {
 	ask         spec.AskInput
 	show        ShowArgs
 	open        OpenArgs
+	share       ShareArgs
 	replyText   string
 	doneSummary string
 }
@@ -65,6 +66,7 @@ func (f *fakeBackend) Hosts(context.Context) (any, error) {
 }
 func (f *fakeBackend) Share(_ context.Context, in ShareArgs) (any, error) {
 	f.rec("share " + in.Artifact + " " + in.To)
+	f.share = in
 	return spec.AgentShareOutput{Status: spec.ShareWaiting}, nil
 }
 func (f *fakeBackend) List(context.Context) (any, error) {
@@ -246,6 +248,10 @@ func TestOtherMCPToolsRedactSecrets(t *testing.T) {
 	call(t, cs, "open", map[string]any{"artifact": "t_1", "reason": "need " + secret})
 	if !redactedOK(b.open.Reason, secret) {
 		t.Fatalf("open reason must be redacted, got %q", b.open.Reason)
+	}
+	call(t, cs, "share", map[string]any{"artifact": "t_1", "to": "Mutex", "reason": "for " + secret})
+	if got := b.share.Input().Reason; !redactedOK(got, secret) {
+		t.Fatalf("share reason must be redacted, got %q", got)
 	}
 }
 

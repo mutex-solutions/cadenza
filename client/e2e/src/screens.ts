@@ -49,9 +49,9 @@ export function missing(needs: readonly Screen[]): Screen[] {
 export const knownGaps: Record<string, string> = {
   "own-manage": "Delete is immediate on the server, so its message has no Undo yet (#92)",
   "v6-delete-copies": "Delete is immediate on the server, so its message has no Undo yet (#92)",
-  "ask-pub": "An agent's publish request shows only on the Shared page: no card on the artifact, and no reason from the agent (#93)",
+  "ask-pub": "Needs an agent's publish request with its reason for u2 in the seed (#93)",
   "pl-notify": "The web app shows no message when someone you always accept shares something with you",
-  "v6-send": "An agent's send request shows only on the Shared page: no card on the artifact (#93)",
+  "v6-send": "Needs an agent's send request for u3 in the seed (#93)",
   ...Object.fromEntries(
     ["ph-basics", "ph-fold"].map((id) => [id, "The web app at phone and Fold widths has no edge swipe or pull to check yet (#97)"]),
   ),

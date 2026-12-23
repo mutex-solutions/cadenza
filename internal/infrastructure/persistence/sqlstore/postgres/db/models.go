@@ -386,6 +386,7 @@ type PublishRequest struct {
 	Status     string
 	CreatedAt  int64
 	DecidedAt  int64
+	Reason     string
 }
 
 type Question struct {

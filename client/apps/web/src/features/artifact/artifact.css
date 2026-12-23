@@ -330,6 +330,7 @@
   padding: 0.5rem 0.75rem;
   border-left: 0.125rem solid var(--lineStrong);
   font-style: italic;
+  overflow-wrap: anywhere;
 }
 .cz-why small {
   display: block;

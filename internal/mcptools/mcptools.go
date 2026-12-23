@@ -104,11 +104,13 @@ type ShareArgs struct {
 	ToPerson string `json:"to_person,omitempty" jsonschema:"send to this person: email or @handle; always waits for your human's OK"`
 	Host     string `json:"host,omitempty" jsonschema:"send to the person through this share host"`
 	Sync     bool   `json:"sync,omitempty" jsonschema:"keep the copy up to date with new versions"`
+	Reason   string `json:"reason,omitempty" jsonschema:"why, shown to your human if they must OK it"`
 }
 
-// Input is the API input of the share call.
+// Input is the API input of the share call, with secret-looking text in the
+// reason redacted.
 func (a ShareArgs) Input() spec.AgentShareInput {
-	return spec.AgentShareInput{To: a.To, ToPerson: a.ToPerson, Host: a.Host, Sync: a.Sync}
+	return spec.AgentShareInput{To: a.To, ToPerson: a.ToPerson, Host: a.Host, Sync: a.Sync, Reason: media.Redact(a.Reason)}
 }
 
 // TemplatesArgs is the templates tool's input.

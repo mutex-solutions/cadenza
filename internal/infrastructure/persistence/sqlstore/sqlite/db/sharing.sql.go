@@ -174,9 +174,10 @@ func (q *Queries) CreateHostKey(ctx context.Context, arg CreateHostKeyParams) er
 
 const createPublishRequest = `-- name: CreatePublishRequest :exec
 INSERT INTO publish_requests (id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status,
-  created_at, decided_at)
+  created_at, decided_at, reason)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+  ?7, ?8, ?9, ?10, ?11, ?12, ?13,
+  ?14)
 `
 
 type CreatePublishRequestParams struct {
@@ -193,6 +194,7 @@ type CreatePublishRequestParams struct {
 	Status     string
 	CreatedAt  int64
 	DecidedAt  int64
+	Reason     string
 }
 
 func (q *Queries) CreatePublishRequest(ctx context.Context, arg CreatePublishRequestParams) error {
@@ -210,6 +212,7 @@ func (q *Queries) CreatePublishRequest(ctx context.Context, arg CreatePublishReq
 		arg.Status,
 		arg.CreatedAt,
 		arg.DecidedAt,
+		arg.Reason,
 	)
 	return err
 }
@@ -474,7 +477,7 @@ func (q *Queries) GetProfile(ctx context.Context, ownerID string) (ShareProfile,
 }
 
 const getPublishRequest = `-- name: GetPublishRequest :one
-SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at FROM publish_requests WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason FROM publish_requests WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetPublishRequestParams struct {
@@ -499,6 +502,7 @@ func (q *Queries) GetPublishRequest(ctx context.Context, arg GetPublishRequestPa
 		&i.Status,
 		&i.CreatedAt,
 		&i.DecidedAt,
+		&i.Reason,
 	)
 	return i, err
 }
@@ -692,7 +696,7 @@ func (q *Queries) ListActiveSent(ctx context.Context, arg ListActiveSentParams) 
 }
 
 const listArtifactPublishRequests = `-- name: ListArtifactPublishRequests :many
-SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at FROM publish_requests WHERE owner_id = ?1 AND artifact_id = ?2
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason FROM publish_requests WHERE owner_id = ?1 AND artifact_id = ?2
 ORDER BY created_at DESC, id DESC
 `
 
@@ -725,6 +729,7 @@ func (q *Queries) ListArtifactPublishRequests(ctx context.Context, arg ListArtif
 			&i.Status,
 			&i.CreatedAt,
 			&i.DecidedAt,
+			&i.Reason,
 		); err != nil {
 			return nil, err
 		}
@@ -923,7 +928,7 @@ func (q *Queries) ListHostKeys(ctx context.Context, ownerID string) ([]HostKey, 
 }
 
 const listOpenPublishRequests = `-- name: ListOpenPublishRequests :many
-SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at FROM publish_requests WHERE owner_id = ?1 AND status IN ('open', 'publishing')
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason FROM publish_requests WHERE owner_id = ?1 AND status IN ('open', 'publishing')
 ORDER BY created_at, id
 `
 
@@ -952,6 +957,7 @@ func (q *Queries) ListOpenPublishRequests(ctx context.Context, ownerID string) (
 			&i.Status,
 			&i.CreatedAt,
 			&i.DecidedAt,
+			&i.Reason,
 		); err != nil {
 			return nil, err
 		}
@@ -1300,6 +1306,26 @@ func (q *Queries) RenameHostKey(ctx context.Context, arg RenameHostKeyParams) (i
 	return result.RowsAffected()
 }
 
+const reopenPublishRequest = `-- name: ReopenPublishRequest :execrows
+UPDATE publish_requests SET status = 'open', decided_at = 0
+WHERE publish_requests.owner_id = ?1 AND publish_requests.id = ?2 AND publish_requests.status = 'denied'
+  AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+`
+
+type ReopenPublishRequestParams struct {
+	OwnerID string
+	ID      string
+}
+
+// Takes back a no, unless the machine that asked was removed meanwhile.
+func (q *Queries) ReopenPublishRequest(ctx context.Context, arg ReopenPublishRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, reopenPublishRequest, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const saveProfile = `-- name: SaveProfile :exec
 INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send)
 VALUES (?1, ?2, ?3, ?4, ?5)
@@ -1324,6 +1350,25 @@ func (q *Queries) SaveProfile(ctx context.Context, arg SaveProfileParams) error 
 		arg.WhoCanSend,
 	)
 	return err
+}
+
+const setPublishRequestReason = `-- name: SetPublishRequestReason :execrows
+UPDATE publish_requests SET reason = ?1
+WHERE owner_id = ?2 AND id = ?3 AND status = 'open'
+`
+
+type SetPublishRequestReasonParams struct {
+	Reason  string
+	OwnerID string
+	ID      string
+}
+
+func (q *Queries) SetPublishRequestReason(ctx context.Context, arg SetPublishRequestReasonParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setPublishRequestReason, arg.Reason, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setSentSync = `-- name: SetSentSync :execrows

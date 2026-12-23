@@ -146,10 +146,10 @@ var Commands = []Command{
 			{ExitNotAllowed, "not found or not allowed (stderr says which)"},
 		}},
 	{Name: "hosts", Agent: true, Usage: "hosts", Help: "Where public copies can go (Sharing); whether agents may publish there."},
-	{Name: "share", Agent: true, Usage: "share <id> --to <host> [--sync] | --to-person <email|@handle>",
+	{Name: "share", Agent: true, Usage: `share <id> --to <host> [--sync] | --to-person <email|@handle> [--reason "…"]`,
 		Example: `share t_123 --to "Cadenza Hosted"`,
-		Help:    "Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK: `wait <request id>` gives the answer.",
-		Flags:   flags(valued("to", "to-person", "host"), switches("sync")),
+		Help:    "Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait <request id>` gives the answer.",
+		Flags:   flags(valued("to", "to-person", "host", "reason"), switches("sync")),
 		Exits: []ExitCode{
 			{ExitWaiting, "waiting for your human's OK"},
 			{ExitNotAllowed, "not found or not allowed (stderr says which)"},

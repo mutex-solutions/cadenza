@@ -198,9 +198,10 @@ UPDATE share_invites SET expires_at = sqlc.arg(now) WHERE email = sqlc.arg(email
 
 -- name: CreatePublishRequest :exec
 INSERT INTO publish_requests (id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status,
-  created_at, decided_at)
+  created_at, decided_at, reason)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(agent), sqlc.arg(artifact_id),
-  sqlc.arg(dest), sqlc.arg(host_id), sqlc.arg(to_person), sqlc.arg(sync), sqlc.arg(status), sqlc.arg(created_at), sqlc.arg(decided_at));
+  sqlc.arg(dest), sqlc.arg(host_id), sqlc.arg(to_person), sqlc.arg(sync), sqlc.arg(status), sqlc.arg(created_at), sqlc.arg(decided_at),
+  sqlc.arg(reason));
 
 -- name: GetPublishRequest :one
 SELECT * FROM publish_requests WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -226,6 +227,16 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'publishi
 UPDATE publish_requests SET decided_at = 0, status = CASE WHEN EXISTS (
   SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL) THEN 'expired' ELSE 'open' END
 WHERE publish_requests.owner_id = sqlc.arg(owner_id) AND publish_requests.id = sqlc.arg(id) AND publish_requests.status = 'publishing';
+
+-- name: ReopenPublishRequest :execrows
+-- Takes back a no, unless the machine that asked was removed meanwhile.
+UPDATE publish_requests SET status = 'open', decided_at = 0
+WHERE publish_requests.owner_id = sqlc.arg(owner_id) AND publish_requests.id = sqlc.arg(id) AND publish_requests.status = 'denied'
+  AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL);
+
+-- name: SetPublishRequestReason :execrows
+UPDATE publish_requests SET reason = sqlc.arg(reason)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 
 -- name: ListArtifactPublishRequests :many
 -- Every request about one artifact, newest first, answered ones too.
