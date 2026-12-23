@@ -22,6 +22,15 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
+// askEndTests are the tests of changes that meet the end of a CLI or artifact.
+func askEndTests() map[string]func(*testing.T, Store) {
+	return map[string]func(*testing.T, Store){
+		"AskEndRaces":          testAskEndRaces,
+		"AttachBothWays":       testAttachBothWays,
+		"TakeBackAfterRemoval": testTakeBackAfterRemoval,
+	}
+}
+
 // askWorld is the services that ask, answer and end over one store.
 type askWorld struct {
 	s     Store

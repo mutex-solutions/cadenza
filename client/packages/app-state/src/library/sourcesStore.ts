@@ -147,7 +147,8 @@ export class SourcesLibraryStore {
       const items = [...cur.items, ...page.items.filter((i) => !have.has(i.id))];
       this.moreVersion.set(id, (this.moreVersion.get(id) ?? 0) + 1);
       this.loaded.set(id, { ...cur, items, next: page.next });
-      if (queryKey === PLAIN) this.keep(id, { items, starred: cur.starred, counts: cur.counts, machines: cur.machines, at: cur.lastOk ?? this.now() });
+      if (queryKey === PLAIN)
+        this.keep(id, { items, starred: cur.starred, counts: cur.counts, machines: cur.machines, at: cur.lastOk ?? this.now() });
       this.publish();
     } catch (err) {
       if (gen !== this.gen) return;

@@ -49,6 +49,9 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 	for name, fn := range filePurgeTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
+	for name, fn := range askEndTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
 	for name, fn := range draftTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
@@ -147,9 +150,6 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ShareInvites":           testShareInvites,
 		"ShareInviteClaimRace":   testShareInviteClaimRace,
 		"PublishRequests":        testPublishRequests,
-		"AskEndRaces":            testAskEndRaces,
-		"AttachBothWays":         testAttachBothWays,
-		"TakeBackAfterRemoval":   testTakeBackAfterRemoval,
 	}
 }
 
