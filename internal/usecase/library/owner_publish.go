@@ -152,11 +152,15 @@ func (s *Service) applyUploadAudience(ctx context.Context, r Repo, rec *recorder
 
 // PublishDraft publishes a canvas draft as the canvas's next version:
 // a new canvas for a draft of none. The draft goes; agents that can read the
-// canvas see the new version.
-func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, id string) (PublishOutput, error) {
-	d, err := s.store.GetDraft(ctx, owner, id)
+// canvas see the new version. Text that someone else saved meanwhile is not
+// published.
+func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in PublishDraftInput) (PublishOutput, error) {
+	d, err := s.store.GetDraft(ctx, owner, in.ID)
 	if err != nil {
 		return PublishOutput{}, err
+	}
+	if (in.Revision != 0 && in.Revision != d.Revision) || (in.Revision == 0 && s.unversioned.overtaken(d, in.ClientID)) {
+		return PublishOutput{}, draftMovedOn()
 	}
 	if err := d.publishable(); err != nil {
 		return PublishOutput{}, err

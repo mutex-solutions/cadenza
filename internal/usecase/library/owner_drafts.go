@@ -15,9 +15,11 @@ import (
 // link to them.
 
 // SaveDraft saves a canvas draft as the owner types: the draft id names an
-// existing draft; without one, a new draft starts. A canvas has one draft: a
-// save that did not begin on it is kept as a new canvas's draft instead of
-// replacing it, and OtherDraft names the draft that was left alone.
+// existing draft; without one, a new draft starts, of a new canvas or of a
+// published one, which has one draft. It never replaces another editor's
+// text unseen. A save that names the revision it was made from is refused
+// when the draft has moved on. One that names none (apps before 0.3.2) is
+// taken, and the other text is kept beside it: OtherDraft names its draft.
 func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftInput) (DraftOutput, error) {
 	c := DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
 	if err := c.check(); err != nil {
@@ -27,63 +29,133 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 		return DraftOutput{}, err
 	}
 	now := s.clock.Now()
-	var d *Draft
-	var other string
+	var to draftSave
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.LockOwner(ctx, owner); err != nil {
 			return err
 		}
-		var created bool
 		var err error
-		if d, other, created, err = s.draftFor(ctx, r, owner, in, now); err != nil {
+		if to, err = s.draftFor(ctx, r, owner, in, now); err != nil {
 			return err
 		}
 		if err := keepFiles(ctx, r, owner, withPreviews(in.Files)); err != nil {
 			return err
 		}
-		if created {
-			d.ClientID, d.ClientName = in.ClientID, in.ClientName
-			if err := r.CreateDraft(ctx, d); err != nil {
+		if to.aside != nil {
+			if err := createDraft(ctx, r, rec, to.aside, now); err != nil {
 				return err
 			}
-		} else if err := r.UpdateDraft(ctx, d); err != nil {
+		}
+		if to.created {
+			return createDraft(ctx, r, rec, to.draft, now)
+		}
+		if err := r.UpdateDraft(ctx, to.draft); err != nil {
 			return err
 		}
-		_, err = rec.add(ctx, draftEvent(d, d.ArtifactID, now))
+		_, err = rec.add(ctx, draftEvent(to.draft, to.draft.ArtifactID, now))
 		return err
 	})
 	if err != nil {
 		return DraftOutput{}, err
 	}
-	return DraftOutput{ID: d.ID, UpdatedAt: kernel.Millis(d.UpdatedAt), OtherDraft: other}, nil
+	d := to.draft
+	if in.Revision == nil {
+		s.unversioned.note(d, in.ClientID)
+	}
+	return DraftOutput{ID: d.ID, UpdatedAt: kernel.Millis(d.UpdatedAt), Revision: d.Revision, OtherDraft: to.other}, nil
 }
 
-// draftFor is the draft a save goes to, already holding the new content,
-// the canvas's own draft if the save had to go elsewhere, and whether the
-// draft is new.
-func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, now time.Time) (*Draft, string, bool, error) {
-	c := DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
+func createDraft(ctx context.Context, r Repo, rec *recorder, d *Draft, now time.Time) error {
+	if err := r.CreateDraft(ctx, d); err != nil {
+		return err
+	}
+	_, err := rec.add(ctx, draftEvent(d, d.ArtifactID, now))
+	return err
+}
+
+// draftSave is where a save goes.
+type draftSave struct {
+	// draft already holds the new content.
+	draft   *Draft
+	created bool
+	// aside is a new draft for the text that draft held, which the save's
+	// app may not have shown.
+	aside *Draft
+	// other is the draft that holds another editor's text, if there is one.
+	other string
+}
+
+// draftFor decides where a save goes. A save that names a revision hears
+// when its draft or canvas is gone. An app that names none can only show an
+// error then and lose the text, so its save starts a new draft.
+func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, now time.Time) (draftSave, error) {
+	startAnew := func(err error) bool { return in.Revision == nil && kernel.Is(err, kernel.KindNotFound) }
 	if in.ID != "" {
-		d, err := r.GetDraft(ctx, owner, in.ID)
-		if err != nil {
-			return nil, "", false, err
+		if to, err := s.updatedDraft(ctx, r, owner, in, now); !startAnew(err) {
+			return to, err
 		}
-		return d, "", false, d.Update(c, now)
 	}
 	artifactID, other := in.ArtifactID, ""
 	if artifactID != "" {
-		if err := canvasToDraft(ctx, r, owner, artifactID); err != nil {
-			return nil, "", false, err
+		var err error
+		if other, err = canvasDraft(ctx, r, owner, artifactID); err != nil && !startAnew(err) {
+			return draftSave{}, err
 		}
-		switch existing, err := r.ArtifactDraft(ctx, owner, artifactID); {
-		case err == nil:
-			artifactID, other = "", existing.ID
-		case !kernel.Is(err, kernel.KindNotFound):
-			return nil, "", false, err
+		if other != "" && in.Revision != nil {
+			return draftSave{}, draftMovedOn()
+		}
+		if other != "" || err != nil {
+			artifactID = ""
 		}
 	}
-	d, err := newDraft(ctx, r, owner, artifactID, c, now)
-	return d, other, true, err
+	d, err := newDraft(ctx, r, owner, artifactID, DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}, now)
+	if err != nil {
+		return draftSave{}, err
+	}
+	d.ClientID, d.ClientName = in.ClientID, in.ClientName
+	return draftSave{draft: d, created: true, other: other}, nil
+}
+
+// canvasDraft is the id of the draft the owner's canvas has, "" for none.
+func canvasDraft(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID string) (string, error) {
+	if err := canvasToDraft(ctx, r, owner, artifactID); err != nil {
+		return "", err
+	}
+	d, err := r.ArtifactDraft(ctx, owner, artifactID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return d.ID, nil
+}
+
+// updatedDraft is a save into the draft it names.
+func (s *Service) updatedDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, now time.Time) (draftSave, error) {
+	d, err := r.GetDraft(ctx, owner, in.ID)
+	if err != nil {
+		return draftSave{}, err
+	}
+	if in.Revision != nil && *in.Revision != d.Revision {
+		return draftSave{}, draftMovedOn()
+	}
+	to, c := draftSave{draft: d}, DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
+	if in.Revision == nil && !s.unversioned.wrote(d, in.ClientID) && !d.holds(c) {
+		// The new text stays in this draft, so that the app publishes it to
+		// the canvas it shows.
+		if to.aside, err = newDraft(ctx, r, owner, "", DraftContent{Title: d.Title, Body: d.Body, Files: d.Files}, now); err != nil {
+			return draftSave{}, err
+		}
+		to.aside.ClientID, to.aside.ClientName = d.ClientID, d.ClientName
+		to.other = to.aside.ID
+	}
+	return to, d.Update(c, now)
+}
+
+func draftMovedOn() error {
+	return kernel.Conflict("the draft was changed somewhere else since you opened it").
+		WithFix("read the draft again, then save your text with its revision")
 }
 
 // newDraft starts a draft, if the owner has fewer than spec.MaxDrafts.
@@ -128,7 +200,7 @@ func (s *Service) Drafts(ctx context.Context, owner kernel.OwnerID) (DraftList, 
 	if err != nil {
 		return DraftList{}, err
 	}
-	out := DraftList{Drafts: make([]DraftSummary, 0, len(ds))}
+	out := DraftList{Drafts: make([]DraftSummary, 0, len(ds)), Revisions: true}
 	for _, d := range ds {
 		sum := DraftSummary{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title, UpdatedAt: kernel.Millis(d.UpdatedAt)}
 		if d.ClientName != "" {
@@ -157,6 +229,7 @@ func (s *Service) removeDraft(ctx context.Context, r Repo, rec *recorder, d *Dra
 	if err := r.DeleteDraft(ctx, d.Owner, d.ID); err != nil {
 		return err
 	}
+	s.unversioned.forget(d.ID)
 	_, err := rec.add(ctx, draftEvent(d, artifactID, now))
 	return err
 }

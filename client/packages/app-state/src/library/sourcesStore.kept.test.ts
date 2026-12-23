@@ -164,6 +164,18 @@ describe("the library kept for a start without the server", () => {
     expect(unread(next)).toEqual(["a2"]);
   });
 
+  it("a starred artifact further down stays read too, on screen and in what is kept", async () => {
+    const star = libItem("old", { unread: true, starred: true });
+    const kept = keptIn({ home: { items: [libItem("a1")], starred: [star], machines: [], at: NOW } });
+    const s = store(client(OFFLINE), kept);
+    await s.setFilter(EMPTY_FILTER);
+    s.markSeen("home", "old");
+    expect(s.getState().libs[0]?.starred?.map((i) => i.unread)).toEqual([false]);
+    const next = store(client(OFFLINE), kept);
+    await next.setFilter(EMPTY_FILTER);
+    expect(next.getState().libs[0]?.starred?.map((i) => i.unread)).toEqual([false]);
+  });
+
   it("an artifact opened from a search stays read when the whole library shows again offline", async () => {
     let up = true;
     const call = async (name: string) => {

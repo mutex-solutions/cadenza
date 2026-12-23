@@ -47,3 +47,21 @@ describe("first-run setup page", () => {
     expect(onServerComputer("studio.local")).toBe(false);
   });
 });
+
+describe("choosing the first password", () => {
+  it("shows one problem at a time: the current one", async () => {
+    const { services } = makeServices({
+      "POST /api/v1/auth/setup": () => ({ status: 400, body: { error: { kind: "invalid", message: "the password is too short" } } }),
+    });
+    renderWith(<Login setup onDone={() => {}} />, services);
+    const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    type("Password", "short");
+    type("Type it again", "short");
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/too short/));
+    type("Type it again", "other");
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/different/));
+    expect(screen.queryByText(/too short/)).toBeNull();
+  });
+});

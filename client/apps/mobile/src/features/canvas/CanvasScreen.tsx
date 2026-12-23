@@ -4,12 +4,14 @@ import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   attachFiles,
+  DraftConflict,
+  draftConflictWords,
   markdownBlocks,
-  OTHER_DRAFT,
   prefixLine,
   uploadProblem,
   watchReaders,
   wrapSelection,
+  type DraftChoice,
   type Edit,
   type MdBlock,
   type ReadersWatch,
@@ -35,6 +37,8 @@ const MODES = [
   { value: "preview", label: "Preview" },
 ] as const;
 
+const CHOICES: DraftChoice[] = ["both", "mine", "theirs"];
+
 /** The toolbar's Markdown buttons: what each puts around the selection or at the line's start. */
 const TOOLS: { label: string; mark: string; edit: (e: Edit) => Edit }[] = [
   { label: "Heading", mark: "H", edit: (e) => prefixLine(e, "## ") },
@@ -51,7 +55,9 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const { client, sourceId, sync } = useApp();
   const { nav, toast } = useShell();
   const insets = useSafeAreaInsets();
-  const d = useCanvasDraft({ artifactId: props.artifactId, draftId: props.draftId });
+  const d = useCanvasDraft({ artifactId: props.artifactId, draftId: props.draftId }, () =>
+    toast("Draft not saved — open the canvas again to retry."),
+  );
   const editing = !!props.artifactId;
   const [mode, setMode] = useState<Mode>("write");
   const [sel, setSel] = useState({ start: 0, end: 0 });
@@ -61,7 +67,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const [readers, setReaders] = useState<number>();
   const watch = useRef<ReadersWatch>(undefined);
   // Kept as a new canvas, it gets a new canvas's readers, not those of the one it began as.
-  const readOf = d.asNew ? undefined : props.artifactId;
+  const readOf = d.canvas;
   const body = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
@@ -105,7 +111,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
       toast(editing ? "Published a new version" : "Published. Only you can see it until you allow an agent");
       nav({ type: "open", source: sourceId, id });
     } catch (e) {
-      d.setError(errorText(e));
+      if (!(e instanceof DraftConflict)) d.setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -122,7 +128,19 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
     nav({ type: "pop" });
   }
 
-  const disabled = d.empty || busy || attaching > 0;
+  async function choose(choice: DraftChoice) {
+    setBusy(true);
+    try {
+      await d.choose(choice);
+      if (choice === "both") toast(draftConflictWords.kept);
+    } catch {
+      // The save's error is on the screen already.
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const disabled = d.empty || busy || d.conflict || attaching > 0;
   return (
     <KeyboardAvoidingView style={[styles.fill, { backgroundColor: colors.bg }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={[styles.nav, { borderBottomColor: colors.line }]}>
@@ -144,13 +162,6 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.ed} keyboardShouldPersistTaps="handled">
-        {d.other ? (
-          <View testID="canvas-other-draft">
-            <Note tone="strong">{OTHER_DRAFT.text}</Note>
-            <LinkButton label={OTHER_DRAFT.keep} onPress={() => void d.keepAsNew()} />
-            <LinkButton label={OTHER_DRAFT.replace} onPress={() => void d.replaceOther().catch(() => undefined)} />
-          </View>
-        ) : null}
         <TextInput
           testID="canvas-title"
           accessibilityLabel="Title"
@@ -203,6 +214,16 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             {attaching ? <Text style={[styles.draft, { color: colors.muted }]}>Uploading {attaching}…</Text> : null}
           </View>
         ) : null}
+        {d.conflict ? (
+          <View testID="canvas-conflict">
+            <Note tone="strong">{draftConflictWords.what}</Note>
+            <View style={styles.choices}>
+              {CHOICES.map((c) => (
+                <LinkButton key={c} label={draftConflictWords[c]} disabled={busy} onPress={() => void choose(c)} />
+              ))}
+            </View>
+          </View>
+        ) : null}
         {d.error ? (
           <Note tone="error" testID="canvas-error">
             {d.error}
@@ -215,9 +236,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
               ? `Published version ${d.published}. Changes are a private draft until you publish.`
               : "Private draft. Agents see it only after you publish."}
           </Text>
-          {d.saved ? (
-            <LinkButton label="Discard draft" danger onPress={() => void d.discard().catch((e: unknown) => d.setError(errorText(e)))} />
-          ) : null}
+          {d.saved && !d.conflict ? <LinkButton label="Discard draft" danger onPress={() => void d.discard()} /> : null}
         </View>
       </ScrollView>
       <View style={[styles.edbar, { backgroundColor: colors.sheet, borderTopColor: colors.line, paddingBottom: 8 + insets.bottom }]}>
@@ -256,7 +275,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
       <ConfirmSheet
         visible={unsaved}
         title="Leave without saving?"
-        message="Your last changes are not saved. If you leave now, they are lost."
+        message="Your last changes are not saved. This phone keeps them until you close the app: open the canvas again to retry."
         confirmLabel="Leave"
         cancelLabel="Keep editing"
         danger
@@ -402,6 +421,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   fileName: { flex: 1, fontFamily: MONO, fontSize: 14, fontWeight: "600" },
+  choices: { flexDirection: "row", flexWrap: "wrap", columnGap: 20, paddingHorizontal: 2 },
   draftRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   draft: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   edbar: {

@@ -58,6 +58,26 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   version arrives the page waits for you; if it can't be sent any more, a "Not sent" card keeps your words to copy.
 - An answered card shows its question, and Answer again says which one it corrects.
 - Parts with the same name say which attachment they are.
+- **One canvas open in two places.** A save, a publish or Discard draft never touches text you have not seen. When the
+  draft was changed elsewhere, or the canvas has another draft by now, the editor on the web and the phone asks: Keep
+  both, Use this text or Use the other text. Nothing is published until you choose. An app or a tab from before this
+  version doesn't ask: its text is saved, and the other text becomes a draft of its own in the library.
+- A canvas draft whose save got no answer is saved again without a second draft.
+- Canvas text that could not be saved is still there when you open the canvas again, now on the phone too, until you
+  close the app. The phone also saves when you go back or leave the app right after typing, and no longer says "Draft
+  saved" when it wasn't.
+- Web: what you typed in a canvas just before a reload, or before you close the tab, is saved. Where that can't be
+  relied on, the browser asks first.
+- Code and diffs on a narrow screen: the line numbers take only the width they need, so the code shows at once.
+- Starred lists every starred artifact at once, up to 200, on the web and the phone. In a library of more than 50,
+  older ones were missing until you scrolled down.
+- Your answer names the files you sent with it.
+- Web: an artifact opened while the server was down opens by itself once the server answers again.
+- Web: Ask for changes and Comment still have your text, and the part you picked, after Esc.
+- A picture that can't be drawn says so and offers its file.
+- Web: a very long word in a title no longer runs out of its box, a message or a public page. Table headings sit over
+  their numbers. A ⋯ menu near the window's lower edge opens upwards. The canvas toolbar keeps its place after a
+  reload. Clear search is centred. Choosing the first password shows one problem at a time.
 - When someone else signs in on the same browser or phone, nothing of the last person is left for them: Recently
   viewed, unsent canvases and answers, settings sync, share choices and notifications. On the web, the same person
   signing in again still finds their unsent text.

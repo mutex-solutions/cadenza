@@ -46,6 +46,34 @@ describe("Menu", () => {
     expect(pick).not.toHaveBeenCalled();
   });
 
+  it("opens above its button near the window's lower edge, and scrolls when neither side has the room", () => {
+    let button = { top: 700, bottom: 730 };
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const r = this.getAttribute("role") === "menu" ? { top: 0, bottom: 300, height: 300 } : { ...button, height: 30 };
+      return { left: 0, right: 100, width: 100, x: 0, y: 0, ...r } as DOMRect;
+    });
+    vi.stubGlobal("innerHeight", 768);
+    try {
+      render(<Demo onPick={() => {}} />);
+      const btn = screen.getByRole("button", { name: "More" });
+      const opened = () => {
+        fireEvent.click(btn);
+        const menu = screen.getByRole("menu");
+        const seen = [menu.classList.contains("menu-up"), menu.style.maxHeight];
+        fireEvent.keyDown(menu, { key: "Escape" });
+        return seen;
+      };
+      expect(opened()).toEqual([true, ""]);
+      button = { top: 100, bottom: 130 };
+      expect(opened()).toEqual([false, ""]);
+      vi.stubGlobal("innerHeight", 330);
+      expect(opened()).toEqual([false, "188px"]);
+    } finally {
+      box.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("runs an item by its letter and closes", () => {
     const pick = vi.fn();
     render(<Demo onPick={pick} />);

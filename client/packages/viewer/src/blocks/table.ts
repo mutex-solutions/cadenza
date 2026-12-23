@@ -6,7 +6,12 @@ export function table(ctx: Ctx, o: Obj): HTMLElement {
   const d = ctx.doc;
   const cols = arr(o.columns);
   const rows = arr(o.rows);
-  const cell = (tag: "td" | "th", v: unknown) => h(d, tag, { text: plain(v), class: typeof v === "number" ? "cz-num" : "" });
+  // Numbers sit right, and so does the heading of a column that holds nothing else.
+  const numeric = (i: number) => {
+    const cells = rows.map((r) => arr(r)[i]).filter((v) => v !== undefined && v !== null && v !== "");
+    return cells.length > 0 && cells.every((v) => typeof v === "number");
+  };
+  const cell = (v: unknown) => h(d, "td", { text: plain(v), class: typeof v === "number" ? "cz-num" : "" });
   return h(
     d,
     "div",
@@ -15,8 +20,13 @@ export function table(ctx: Ctx, o: Obj): HTMLElement {
       d,
       "table",
       { class: "cz-table" },
-      h(d, "thead", {}, h(d, "tr", {}, ...cols.map((c) => h(d, "th", { text: plain(c), attrs: { scope: "col" } })))),
-      h(d, "tbody", {}, ...rows.map((r) => h(d, "tr", {}, ...arr(r).map((c) => cell("td", c))))),
+      h(
+        d,
+        "thead",
+        {},
+        h(d, "tr", {}, ...cols.map((c, i) => h(d, "th", { text: plain(c), class: numeric(i) ? "cz-num" : "", attrs: { scope: "col" } }))),
+      ),
+      h(d, "tbody", {}, ...rows.map((r) => h(d, "tr", {}, ...arr(r).map((c) => cell(c))))),
     ),
   );
 }

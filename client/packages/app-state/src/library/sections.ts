@@ -1,5 +1,6 @@
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
 import type { GroupBy } from "./filters.ts";
+import { starredRows } from "./starred.ts";
 
 /** One agent session inside a CLI's section, or a plain run of rows (no head). */
 export interface SessionBlock {
@@ -85,7 +86,8 @@ function groupSection(key: string, items: LibraryItem[], by: GroupBy, counts: Li
 
 /**
  * The library as headings and rows; while searching, one list in the server's best-match order.
- * Each key in `also` gets its heading even with no rows (the web app lists drafts under it).
+ * Each key in `also` gets its heading even with no rows (the web app lists drafts under it); `beyond` are starred rows
+ * further down than `items` goes.
  */
 export function buildSections(
   items: LibraryItem[],
@@ -93,10 +95,11 @@ export function buildSections(
   counts?: LibraryCounts,
   searching = false,
   also: readonly string[] = [],
+  beyond: LibraryItem[] = [],
 ): Section[] {
   if (searching || by === "none")
     return items.length ? [{ key: "all", kind: "all", title: "", note: "", blocks: [{ key: "all", items }] }] : [];
-  const starred = items.filter((i) => i.starred);
+  const starred = starredRows(items, beyond);
   const rest = items.filter((i) => !i.starred);
   const out: Section[] = [];
   if (starred.length)
