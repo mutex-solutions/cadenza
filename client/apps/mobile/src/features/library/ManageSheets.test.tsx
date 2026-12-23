@@ -64,4 +64,32 @@ describe("ManageSheets", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Keep it" }));
     expect(s.onClose).toHaveBeenCalled();
   });
+
+  it("deletes with Undo and leaves the copies alone", async () => {
+    const s = await show("delete", { "artifact-delete": { restore_days: 7 }, "artifact-restore": undefined });
+    expect(screen.getByRole("switch", { name: /^Also remove the copies/ }).props.accessibilityState.checked).toBe(false);
+    expect(screenReaderProblems()).toEqual([]);
+    await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(s.onClose).toHaveBeenCalled());
+    expect(s.call.mock.calls.map((c) => c[0])).toEqual(["artifact-delete"]);
+    expect(s.shell.toast).toHaveBeenCalledWith("Deleted “Receipts”. Copies elsewhere stay.", expect.any(Function));
+    s.sources.library.reload.mockClear();
+    undoOf(s.shell.toast)();
+    await waitFor(() => expect(s.sources.library.reload).toHaveBeenCalledWith(HOME.id));
+    expect(s.call).toHaveBeenLastCalledWith("artifact-restore", { params: { id: "u1" } });
+    expect(s.shell.toast).toHaveBeenLastCalledWith("“Receipts” is back");
+  });
+
+  it("removes the copies too when switched on", async () => {
+    const s = await show("delete", {
+      "artifact-copies": { copies: [{ id: "sc_1", state: "ok" }] },
+      "copy-remove": undefined,
+      "artifact-delete": { restore_days: 7 },
+    });
+    await fireEvent.press(screen.getByRole("switch", { name: /^Also remove the copies/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(s.onClose).toHaveBeenCalled());
+    expect(s.call.mock.calls.map((c) => c[0])).toEqual(["artifact-copies", "copy-remove", "artifact-delete"]);
+    expect(s.shell.toast).toHaveBeenCalledWith("Deleted “Receipts” and its copies", expect.any(Function));
+  });
 });
