@@ -63,6 +63,9 @@ type HostRepo interface {
 // CopyRepo stores copies sent out (Sent), copies held here (Copy) and who
 // they were sent to (Recipient).
 type CopyRepo interface {
+	// HoldArtifact keeps the original from being deleted until the
+	// transaction ends; a NotFound error if it is gone.
+	HoldArtifact(ctx context.Context, owner kernel.OwnerID, id string) error
 	CreateSent(ctx context.Context, s *sharingdomain.Sent) error
 	GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error)
 	// UpdateSent updates the version-related columns of a sent copy; it never

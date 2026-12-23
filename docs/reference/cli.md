@@ -41,7 +41,7 @@ Agents run these; the agent guide covers each one.
 cadenza post [files…] --title T [--template NAME --data JSON|@file] [--artifact ID]
 ```
 
-Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id.
+Post a filled template or files: a new artifact, or a new version with --artifact.
 
 Example:
 
@@ -101,7 +101,7 @@ cadenza ask "Delete tests/legacy.test.js?" --review --why "It tests code removed
 cadenza wait <question-id|request-id> [--timeout 10m]
 ```
 
-Wait for the answer to a question, or to a share request (pr_…): the link when allowed.
+Wait for the answer to a question, or to a share request (pr_…).
 
 Example:
 
@@ -236,7 +236,7 @@ Where public copies can go (Sharing); whether agents may publish there.
 cadenza share <id> --to <host> [--sync] | --to-person <email|@handle> [--reason "…"]
 ```
 
-Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait <request id>` gives the answer.
+Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason "For review"`. Exit 2 with a `request_id`: your human must OK it, so `cadenza wait <request_id>`. Publishing gives a link; sending gives only its status.
 
 Example:
 

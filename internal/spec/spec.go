@@ -174,6 +174,24 @@ type Version struct {
 	ShareHosts []string `json:"share_hosts"`
 	// Push says which notifications the server can send.
 	Push PushCapability `json:"push"`
+	// Features are what this server does that an older one would refuse or
+	// ignore (ServerFeatures): an app offers each only where it is named.
+	Features []string `json:"features,omitempty"`
+}
+
+// The names in Version.Features.
+const (
+	// FeatureDeleteWithCopies: artifact-delete-copies.
+	FeatureDeleteWithCopies = "delete-with-copies"
+	// FeatureUndoDeny: publish-request-undo.
+	FeatureUndoDeny = "undo-deny"
+	// FeatureAnswerSpot: an answer keeps its spot, the part it is about.
+	FeatureAnswerSpot = "answer-spot"
+)
+
+// ServerFeatures is what this server names in Version.Features.
+func ServerFeatures() []string {
+	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAnswerSpot}
 }
 
 // Discovery is whether the server announces itself on the local network.

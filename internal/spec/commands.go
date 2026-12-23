@@ -111,6 +111,7 @@ func flags(groups ...[]Flag) []Flag {
 var Commands = []Command{
 	{Name: "post", Agent: true,
 		Usage:   "post [files…] --title T [--template NAME --data JSON|@file] [--artifact ID]",
+		Help:    "Post a filled template or files: a new artifact, or a new version with --artifact.",
 		Example: `post --title "Checkout redesign" --template ui-change --data '{"summary": "…", "after": {"file": "./after.png"}}'`,
 		Flags: flags(valued("title", "summary", "template", "data", "artifact", "notify-title", "retry-id"), switches("new", "review"),
 			[]Flag{{Name: "thread", Value: true, RenamedTo: "artifact"}})},
@@ -121,7 +122,7 @@ var Commands = []Command{
 			[]Flag{{Name: "post", Value: true, RenamedTo: "about"}, {Name: "thread", Value: true, RenamedTo: "artifact"}, {Name: "text", Value: true, RenamedTo: "the question as the first argument"}})},
 	{Name: "wait", Agent: true,
 		Usage: "wait <question-id|request-id> [--timeout 10m]", Example: "wait q_123 --timeout 30m",
-		Help:  "Wait for the answer to a question, or to a share request (pr_…): the link when allowed.",
+		Help:  "Wait for the answer to a question, or to a share request (pr_…).",
 		Flags: valued("timeout"),
 		Exits: []ExitCode{
 			{ExitAnswered, "answered (the answer is printed)"},
@@ -148,8 +149,9 @@ var Commands = []Command{
 	{Name: "hosts", Agent: true, Usage: "hosts", Help: "Where public copies can go (Sharing); whether agents may publish there."},
 	{Name: "share", Agent: true, Usage: `share <id> --to <host> [--sync] | --to-person <email|@handle> [--reason "…"]`,
 		Example: `share t_123 --to "Cadenza Hosted"`,
-		Help:    "Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait <request id>` gives the answer.",
-		Flags:   flags(valued("to", "to-person", "host", "reason"), switches("sync")),
+		Help: "Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason \"For review\"`. " +
+			"Exit 2 with a `request_id`: your human must OK it, so `cadenza wait <request_id>`. Publishing gives a link; sending gives only its status.",
+		Flags: flags(valued("to", "to-person", "host", "reason"), switches("sync")),
 		Exits: []ExitCode{
 			{ExitWaiting, "waiting for your human's OK"},
 			{ExitNotAllowed, "not found or not allowed (stderr says which)"},

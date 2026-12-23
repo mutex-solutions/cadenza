@@ -58,6 +58,10 @@ func (a *API) artifactHandlers() map[string]handler {
 		"artifact-delete": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(spec.DeleteArtifactOutput{RestoreDays: spec.DeleteGraceDays}, a.d.Library.Delete(r.Context(), p.Owner, r.PathValue("id")))
 		},
+		"artifact-delete-copies": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			n, err := a.d.Sharing.DeleteWithCopies(r.Context(), p.Owner, r.PathValue("id"))
+			return respond(w)(spec.DeleteArtifactOutput{RestoreDays: spec.DeleteGraceDays, CopiesRemoved: n}, err)
+		},
 		"artifact-restore": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.Restore(r.Context(), p.Owner, r.PathValue("id")))
 		},
