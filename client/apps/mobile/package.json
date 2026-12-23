@@ -55,6 +55,13 @@
     "vitest": "5.1.2"
   },
   "expo": {
+    "autolinking": {
+      "android": {
+        "exclude": [
+          "expo-share-intent"
+        ]
+      }
+    },
     "install": {
       "exclude": [
         "react-native-webview"

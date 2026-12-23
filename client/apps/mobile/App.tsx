@@ -19,6 +19,7 @@ import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { CanvasScreen } from "./src/features/canvas/CanvasScreen";
 import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
+import { SharedCopyScreen } from "./src/features/shared/SharedCopyScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
@@ -226,6 +227,12 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
           onDone={addSource}
           onCancel={() => nav({ type: "pop" })}
         />,
+      );
+    case "shared-copy":
+      return swipeBack(
+        <SourceScope sourceId={top.source}>
+          <SharedCopyScreen key={`${top.source}/${top.slug}`} slug={top.slug} onBack={() => nav({ type: "pop" })} />
+        </SourceScope>,
       );
     case "canvas":
       return swipeBack(
