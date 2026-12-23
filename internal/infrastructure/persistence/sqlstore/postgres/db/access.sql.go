@@ -655,6 +655,22 @@ func (q *Queries) RevokeAgentSession(ctx context.Context, arg RevokeAgentSession
 	return result.RowsAffected()
 }
 
+const revokeMachineSessions = `-- name: RevokeMachineSessions :exec
+UPDATE agent_sessions SET revoked_at = $1
+WHERE owner_id = $2 AND machine_id = $3 AND revoked_at IS NULL
+`
+
+type RevokeMachineSessionsParams struct {
+	RevokedAt sql.NullInt64
+	OwnerID   string
+	MachineID string
+}
+
+func (q *Queries) RevokeMachineSessions(ctx context.Context, arg RevokeMachineSessionsParams) error {
+	_, err := q.db.ExecContext(ctx, revokeMachineSessions, arg.RevokedAt, arg.OwnerID, arg.MachineID)
+	return err
+}
+
 const setMachineKey = `-- name: SetMachineKey :execrows
 UPDATE machines SET key_hash = $1
 WHERE owner_id = $2 AND id = $3 AND removed_at IS NULL

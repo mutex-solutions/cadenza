@@ -136,7 +136,10 @@ func endRaces() []endRace {
 		{"session key, revoke", false, authWith(false)},
 		{"session key, remove", true, authWith(false)},
 		{"machine key, remove", true, authWith(true)},
+		{"deny, revoke", false, decide(permissiondomain.DecisionDeny)},
 		{"mint, revoke", false, mint},
+		{"mint, remove", true, mint},
+		{"mint new, remove", true, mintNew},
 		{"rename, remove", true, rename},
 	}
 }
@@ -169,6 +172,16 @@ func mint(svc raceServices, p racePair) (bool, error) {
 	}
 	return refusedBy(err, kernel.KindUnauthorized)
 }
+
+// mintNew gives another agent session on the pair's machine its first key.
+func mintNew(svc raceServices, p racePair) (bool, error) {
+	m := &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: owner, MachineID: p.machineID}
+	_, err := svc.access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: newSession})
+	return refusedBy(err, kernel.KindUnauthorized)
+}
+
+// newSession is the agent session id mintNew uses on each machine.
+const newSession = "new-session"
 
 func rename(svc raceServices, p racePair) (bool, error) {
 	return refusedBy(svc.access.RenameMachine(ctx, owner, p.machineID, "renamed "+p.machineID), kernel.KindNotFound)
@@ -241,6 +254,8 @@ func checkEnded(t *testing.T, s Store, svc raceServices, pairs []racePair, remov
 			t.Fatalf("session %s's key works after the end: %v", p.sessionID, err)
 		}
 		if remove {
+			_, err := s.Access().GetAgentSessionByExternal(ctx, p.machineID, "claude-code", newSession)
+			wantNotFound(t, err) // none is live
 			set, err := s.Permission().GetArtifactSetting(ctx, owner, p.artifactID)
 			if err != nil {
 				t.Fatal(err)
@@ -267,6 +282,34 @@ func checkEnded(t *testing.T, s Store, svc raceServices, pairs []racePair, remov
 		ruled, removed := seq[eventlogdomain.EventAccessChanged+" "+p.artifactID], seq[eventlogdomain.EventMachineChanged+" "+p.machineID]
 		if ruled != 0 && (removed == 0 || ruled > removed) {
 			t.Errorf("rule naming %s set at %d, after its removal at %d", p.machineID, ruled, removed)
+		}
+	}
+}
+
+// Two polls of each approved pairing at the same moment: one gets the
+// machine's key, which works, and the other a Conflict.
+func testPairClaimRace(t *testing.T, s Store) {
+	svc := access.NewService(s.Access(), kernel.NewFakeClock(t0), eventlog.NewBus(0))
+	pairings := make([]access.PairStartOutput, racePairs)
+	for i := range pairings {
+		start, err := svc.PairStart(ctx, fmt.Sprintf("vm-%d", i), access.PairOrigin{})
+		must(t, err)
+		_, err = svc.PairApprove(ctx, owner, start.Code, "")
+		must(t, err)
+		pairings[i] = start
+	}
+	keys, errs := make([]string, raceCalls), make([]error, raceCalls)
+	parallel(func(i int) {
+		out, err := svc.PairPoll(ctx, pairings[i/2].PairID, pairings[i/2].Secret)
+		keys[i], errs[i] = out.MachineKey, err
+	})
+	for p := range pairings {
+		a, b := 2*p, 2*p+1
+		if (errs[a] == nil) == (errs[b] == nil) || !kernel.Is(orNil(errs[a], errs[b]), kernel.KindConflict) {
+			t.Fatalf("pairing %d: %v and %v; want one key and one Conflict", p, errs[a], errs[b])
+		}
+		if _, err := svc.Authenticate(ctx, keys[a]+keys[b]); err != nil {
+			t.Fatalf("pairing %d: the key handed out doesn't work: %v", p, err)
 		}
 	}
 }

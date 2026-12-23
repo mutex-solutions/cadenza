@@ -72,7 +72,7 @@ func logStatuses(t *testing.T, e *testkit.Env, owner kernel.OwnerID) map[string]
 	return out
 }
 
-// failingDeviceRepo makes UpdateDevice fail for one device, as a storage
+// failingDeviceRepo makes MarkDeviceReached fail for one device, as a storage
 // error for one device would in production.
 type failingDeviceRepo struct {
 	notifydomain.Repo
@@ -80,11 +80,11 @@ type failingDeviceRepo struct {
 	err    error
 }
 
-func (r failingDeviceRepo) UpdateDevice(ctx context.Context, d *notifydomain.Device) error {
-	if d.ID == r.failID {
+func (r failingDeviceRepo) MarkDeviceReached(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error {
+	if id == r.failID {
 		return r.err
 	}
-	return r.Repo.UpdateDevice(ctx, d)
+	return r.Repo.MarkDeviceReached(ctx, owner, id, at)
 }
 
 // tokenSender records which device tokens it was asked to send to.

@@ -21,6 +21,12 @@ type mintFakeStore struct {
 	rekeys    int
 }
 
+func (*mintFakeStore) LockRequests(context.Context, kernel.OwnerID, string) error { return nil }
+
+func (*mintFakeStore) GetMachine(_ context.Context, owner kernel.OwnerID, id string) (*accessdomain.Machine, error) {
+	return &accessdomain.Machine{ID: id, Owner: owner}, nil
+}
+
 func (s *mintFakeStore) InTx(_ context.Context, fn func(Repo) error) error {
 	s.mu.Lock()
 	s.inTx++

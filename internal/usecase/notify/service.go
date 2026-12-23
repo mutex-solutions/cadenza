@@ -110,8 +110,7 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 	d, err := s.repo.GetDeviceByToken(ctx, owner, in.Provider, in.Token)
 	switch {
 	case err == nil:
-		d.Name, d.DisabledAt, d.SignIn = name, nil, signIn
-		return DeviceOutput{DeviceID: d.ID}, s.repo.UpdateDevice(ctx, d)
+		return DeviceOutput{DeviceID: d.ID}, s.repo.EnableDevice(ctx, owner, d.ID, name, signIn)
 	case !kernel.Is(err, kernel.KindNotFound):
 		return DeviceOutput{}, err
 	}
@@ -159,13 +158,11 @@ func (s *Service) replaceSameSignIn(ctx context.Context, active []notifydomain.D
 			kept = append(kept, d)
 			continue
 		}
-		off := now
-		d.DisabledAt = &off
 		old.others = max(old.others, d.BadgeOthers)
 		if d.LastOKAt.After(old.lastOK) {
 			old.lastOK = d.LastOKAt
 		}
-		if err := s.repo.UpdateDevice(ctx, &d); err != nil {
+		if err := s.repo.DisableSignInDevice(ctx, d.Owner, d.ID, signIn, now); err != nil {
 			return nil, replaced{}, err
 		}
 	}
@@ -188,13 +185,10 @@ func (s *Service) Devices(ctx context.Context, owner kernel.OwnerID) (DeviceList
 
 // Remove stops notifications to a device.
 func (s *Service) Remove(ctx context.Context, owner kernel.OwnerID, id string) error {
-	d, err := s.repo.GetDevice(ctx, owner, id)
-	if err != nil {
+	if _, err := s.repo.GetDevice(ctx, owner, id); err != nil {
 		return err
 	}
-	now := s.clock.Now()
-	d.DisabledAt = &now
-	return s.repo.UpdateDevice(ctx, d)
+	return s.repo.DisableDevice(ctx, owner, id, s.clock.Now())
 }
 
 // MaxBadge is the most a badge counts, as the push relay accepts.
@@ -304,18 +298,19 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 	res, err := sender.Send(sctx, d.Token, msg)
 	cancel()
 	out := oneSend{attempted: true}
+	var saveErr error
 	switch {
 	case err != nil:
 		entry.Status, entry.Error = notifydomain.StatusFailed, err.Error()
 	case res.Gone:
 		entry.Status, entry.Error = notifydomain.StatusFailed, "device no longer registered; disabled"
-		d.DisabledAt = &now
+		saveErr = s.repo.DisableDevice(ctx, d.Owner, d.ID, now)
 	default:
-		d.LastOKAt = now
 		out.delivered = true
+		saveErr = s.repo.MarkDeviceReached(ctx, d.Owner, d.ID, now)
 	}
-	if err := s.repo.UpdateDevice(ctx, d); err != nil {
-		return out, err
+	if saveErr != nil {
+		return out, saveErr
 	}
 	if entry.Status == notifydomain.StatusFailed && msg.Kind == notifydomain.KindSummary {
 		recent, err := s.recentSummaryFailure(ctx, d.Owner, d.ID, now)

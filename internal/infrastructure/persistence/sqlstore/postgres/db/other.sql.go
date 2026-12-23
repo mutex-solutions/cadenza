@@ -233,6 +233,69 @@ func (q *Queries) DeliverHeldNotifications(ctx context.Context, ownerID string) 
 	return result.RowsAffected()
 }
 
+const disableDevice = `-- name: DisableDevice :exec
+UPDATE devices SET disabled_at = $1
+WHERE owner_id = $2 AND id = $3 AND disabled_at IS NULL
+`
+
+type DisableDeviceParams struct {
+	DisabledAt sql.NullInt64
+	OwnerID    string
+	ID         string
+}
+
+func (q *Queries) DisableDevice(ctx context.Context, arg DisableDeviceParams) error {
+	_, err := q.db.ExecContext(ctx, disableDevice, arg.DisabledAt, arg.OwnerID, arg.ID)
+	return err
+}
+
+const disableSignInDevice = `-- name: DisableSignInDevice :exec
+UPDATE devices SET disabled_at = $1
+WHERE owner_id = $2 AND id = $3 AND signin_ref = $4 AND disabled_at IS NULL
+`
+
+type DisableSignInDeviceParams struct {
+	DisabledAt sql.NullInt64
+	OwnerID    string
+	ID         string
+	SigninRef  string
+}
+
+func (q *Queries) DisableSignInDevice(ctx context.Context, arg DisableSignInDeviceParams) error {
+	_, err := q.db.ExecContext(ctx, disableSignInDevice,
+		arg.DisabledAt,
+		arg.OwnerID,
+		arg.ID,
+		arg.SigninRef,
+	)
+	return err
+}
+
+const enableDevice = `-- name: EnableDevice :exec
+
+UPDATE devices SET name = $1, signin_ref = $2, disabled_at = NULL
+WHERE owner_id = $3 AND id = $4
+`
+
+type EnableDeviceParams struct {
+	Name      string
+	SigninRef string
+	OwnerID   string
+	ID        string
+}
+
+// Each change to a device writes only its own columns, so a push that read
+// the device before it was removed can't turn it on again.
+func (q *Queries) EnableDevice(ctx context.Context, arg EnableDeviceParams) error {
+	_, err := q.db.ExecContext(ctx, enableDevice,
+		arg.Name,
+		arg.SigninRef,
+		arg.OwnerID,
+		arg.ID,
+	)
+	return err
+}
+
 const fileUse = `-- name: FileUse :one
 SELECT f.size, CAST((SELECT COUNT(*) FROM file_uploads u
     WHERE u.owner_id = f.owner_id AND u.sha256 = f.sha256 AND u.session_id = $1) AS BIGINT) AS mine
@@ -756,6 +819,22 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 	return items, nil
 }
 
+const markDeviceReached = `-- name: MarkDeviceReached :exec
+UPDATE devices SET last_ok_at = $1
+WHERE owner_id = $2 AND id = $3 AND disabled_at IS NULL
+`
+
+type MarkDeviceReachedParams struct {
+	LastOkAt int64
+	OwnerID  string
+	ID       string
+}
+
+func (q *Queries) MarkDeviceReached(ctx context.Context, arg MarkDeviceReachedParams) error {
+	_, err := q.db.ExecContext(ctx, markDeviceReached, arg.LastOkAt, arg.OwnerID, arg.ID)
+	return err
+}
+
 const maxEventSeq = `-- name: MaxEventSeq :one
 SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events
 `
@@ -893,32 +972,5 @@ UPDATE notifications SET status = 'held' WHERE owner_id = $1 AND status = 'summa
 
 func (q *Queries) UnclaimHeldNotifications(ctx context.Context, ownerID string) error {
 	_, err := q.db.ExecContext(ctx, unclaimHeldNotifications, ownerID)
-	return err
-}
-
-const updateDevice = `-- name: UpdateDevice :exec
-UPDATE devices SET name = $1, last_ok_at = $2, disabled_at = $3,
-  signin_ref = $4
-WHERE owner_id = $5 AND id = $6
-`
-
-type UpdateDeviceParams struct {
-	Name       string
-	LastOkAt   int64
-	DisabledAt sql.NullInt64
-	SigninRef  string
-	OwnerID    string
-	ID         string
-}
-
-func (q *Queries) UpdateDevice(ctx context.Context, arg UpdateDeviceParams) error {
-	_, err := q.db.ExecContext(ctx, updateDevice,
-		arg.Name,
-		arg.LastOkAt,
-		arg.DisabledAt,
-		arg.SigninRef,
-		arg.OwnerID,
-		arg.ID,
-	)
 	return err
 }
