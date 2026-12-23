@@ -13,6 +13,8 @@ type DeleteArtifactOutput struct {
 	// RestoreDays is how many days artifact-restore can undo it; a server
 	// from before that call leaves it out.
 	RestoreDays int `json:"restore_days,omitempty"`
+	// CopiesRemoved is how many copies artifact-delete-copies removed first.
+	CopiesRemoved int `json:"copies_removed,omitempty"`
 }
 
 // Retention is how long archived artifacts are kept.

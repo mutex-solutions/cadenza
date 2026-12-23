@@ -181,6 +181,11 @@ func (r *repo) ListActiveSent(ctx context.Context, owner kernel.OwnerID, artifac
 	return toSents(rows), wrap(err, "list active sent copies")
 }
 
+func (r *repo) HasActiveCopies(ctx context.Context, owner kernel.OwnerID, artifactID string) (bool, error) {
+	sent, err := r.ListActiveSent(ctx, owner, artifactID)
+	return len(sent) > 0, err
+}
+
 // HoldArtifact locks the artifact's row until the transaction ends.
 func (r *repo) HoldArtifact(ctx context.Context, owner kernel.OwnerID, id string) error {
 	_, err := r.GetThreadForUpdate(ctx, owner, id)

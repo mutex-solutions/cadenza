@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PostView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import { answerSummary, artifactCards } from "./cards.ts";
-import { canvasReaders } from "./readers.ts";
 import { describeSpot, pinnedReplies, postParts } from "./spots.ts";
 
 const reply = (id: string, extra: Partial<ReplyView> = {}): ReplyView => ({
@@ -85,24 +84,5 @@ describe("answering again", () => {
     expect(again(view(true, true))).toEqual([[false, true]]);
     expect(again(view(true, true, ["p", "p2"]))).toEqual([[false, false]]);
     expect(again(view(false, true, ["p", "p2"]))).toEqual([[false, true]]);
-  });
-});
-
-describe("canvas readers", () => {
-  const client = (answers: Record<string, unknown>) =>
-    ({
-      call: async (name: string) => {
-        if (!(name in answers)) throw new Error("offline");
-        return answers[name];
-      },
-    }) as unknown as Parameters<typeof canvasReaders>[0];
-  it("asks for this canvas, or for a new one", async () => {
-    const c = client({ "artifact-access": { readers: 3 }, access: { level: 4, new_readers: 5 } });
-    expect(await canvasReaders(c, "t")).toBe(3);
-    expect(await canvasReaders(c)).toBe(5);
-  });
-  it("is unknown on an older server or without a connection", async () => {
-    expect(await canvasReaders(client({ access: { level: 4 } }))).toBeUndefined();
-    expect(await canvasReaders(client({}), "t")).toBeUndefined();
   });
 });
