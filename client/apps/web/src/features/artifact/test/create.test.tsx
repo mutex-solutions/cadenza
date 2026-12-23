@@ -4,7 +4,7 @@ import { useDraftsVersion } from "../../../app/drafts.ts";
 import { navigate } from "../../../app/router.tsx";
 import { makeServices, renderWith, type Routes } from "../../../app/test/helpers.tsx";
 import CanvasEditor from "../editor/CanvasEditor.tsx";
-import { forgetUnsavedDrafts } from "../editor/useDraft.ts";
+import { forgetUnsavedDrafts } from "../editor/unsavedDrafts.ts";
 import { requestUpload } from "../upload/uploadRequests.ts";
 import { uploadDialogTitle } from "../upload/UploadDialog.tsx";
 import { UploadHost } from "../upload/UploadHost.tsx";
@@ -225,6 +225,29 @@ describe("the canvas editor", () => {
     expect(toast).toHaveBeenCalledWith("Draft discarded");
   });
 
+  it("says how many agent sessions can read it, and nothing on a server that can't say", async () => {
+    let count: number | undefined = 3;
+    const { services } = makeServices({
+      "GET /api/v1/access": () => ({ body: { level: 4, new_readers: count } }),
+      "GET /api/v1/artifacts/t1/access": () => ({ body: { readers: 1 } }),
+      "GET /api/v1/threads/t1": () => ({ body: ownView("canvas") }),
+    });
+    const fresh = renderWith(<CanvasEditor />, services);
+    expect(await screen.findByText("Readable by 3 agent sessions once you publish. Don't paste secrets here.")).toBeTruthy();
+    fresh.unmount();
+    const shared = renderWith(<CanvasEditor id="t1" />, services);
+    expect(await screen.findByText(/Readable by 1 agent session once/)).toBeTruthy();
+    shared.unmount();
+    count = 0;
+    const none = renderWith(<CanvasEditor />, services);
+    expect(await screen.findByText("Readable by 0 agent sessions once you publish.")).toBeTruthy();
+    none.unmount();
+    count = undefined;
+    renderWith(<CanvasEditor />, services);
+    await screen.findByText(/Agents see it only after you publish/);
+    expect(screen.queryByText(/Readable by/)).toBeNull();
+  });
+
   it("picks up your saved draft of a canvas", async () => {
     const { services } = makeServices({
       "GET /api/v1/drafts": () => ({ body: { drafts: [{ id: "d_3", artifact_id: "t1", title: "Rules", updated_at: 1 }] } }),
@@ -256,6 +279,17 @@ describe("the canvas editor", () => {
     renderWith(<CanvasEditor draftId="d_4" />, services);
     expect(await screen.findByDisplayValue("first lines")).toBeTruthy();
     expect((screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe("Launch notes");
+  });
+
+  it("never saves into the account of someone who signed in since", async () => {
+    const { services, f } = makeServices({ "POST /api/v1/drafts": () => ({ body: { draft_id: "d1", updated_at: 1 } }) });
+    const view = renderWith(<CanvasEditor />, services);
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Ana's plan" } });
+    forgetUnsavedDrafts();
+    await act(async () => view.unmount());
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(0);
+    renderWith(<CanvasEditor />, services);
+    expect(((await screen.findByRole("textbox", { name: "Title" })) as HTMLInputElement).value).toBe("");
   });
 
   it("flushes a pending change when the editor unmounts for navigation", async () => {
@@ -322,26 +356,27 @@ describe("the canvas editor", () => {
     await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
   });
 
-  it("stays in the editor when Cancel cannot save", async () => {
+  it("leaves when Cancel cannot save, and has the text when the editor reopens", async () => {
     navigate("/new");
-    let n = 0;
+    let down = true;
     const { services, f } = makeServices({
-      "POST /api/v1/drafts": () => {
-        n += 1;
-        return n === 1
-          ? { status: 500, body: { error: { kind: "internal", message: "offline" } } }
-          : { body: { id: "d_9", updated_at: 1 } };
-      },
+      "POST /api/v1/drafts": () =>
+        down ? { status: 500, body: { error: { kind: "internal", message: "offline" } } } : { body: { id: "d_9", updated_at: 1 } },
     });
-    renderWith(<CanvasEditor />, services);
+    const first = renderWith(<CanvasEditor />, services);
     await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
     fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Keep" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(await screen.findByText("Offline.")).toBeTruthy();
-    expect(location.pathname).toBe("/new");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(location.pathname).toBe("/"));
+    first.unmount();
+    await waitFor(() => expect(services.toaster.getState()?.text).toMatch(/not saved/i));
     expect(f.of("POST", "/api/v1/drafts")).toHaveLength(2);
+    renderWith(<CanvasEditor />, services);
+    expect(await screen.findByDisplayValue("Keep")).toBeTruthy();
+    down = false;
+    fireEvent.click(screen.getByRole("button", { name: "retry" }));
+    await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
+    services.toaster.dismiss();
   });
 
   it("keeps a failed save from navigation for retry when the editor reopens", async () => {

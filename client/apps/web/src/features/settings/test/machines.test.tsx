@@ -297,8 +297,8 @@ describe("Settings → Machines", () => {
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: /vm-01 1 session/ }));
     const dialog = screen.getByRole("dialog", { name: "vm-01" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Revoke Claude Code in shop" }));
-    const confirm = screen.getByRole("dialog", { name: "Revoke Claude Code in shop?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Revoke Claude Code · 1" }));
+    const confirm = screen.getByRole("dialog", { name: "Revoke Claude Code · 1?" });
     expect(f.of("DELETE", "/api/v1/sessions/s_1")).toHaveLength(0);
     fireEvent.click(within(confirm).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/sessions/s_1")).toHaveLength(1));

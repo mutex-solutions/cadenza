@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -45,5 +46,24 @@ func TestImportKeepsBlocksAndDropsTheirHTML(t *testing.T) {
 		if _, err := f.Library.Import(ctx, f.owner, in); !kernel.Is(err, kernel.KindInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// The longest note an agent may post opens from a file too, in any script.
+func TestImportKeepsTheLongestNote(t *testing.T) {
+	f := setup(t)
+	text := strings.Repeat("語", template.MaxDocumentChars)
+	in := library.Imported{Title: "Notes", Blocks: []library.ImportedBlock{{Data: json.RawMessage(`{"body":"` + text + `"}`),
+		View: json.RawMessage(`{"template":"note","version":1,"slots":[{"name":"body","block":"text","label":"Text","value":{"md":"` + text + `"}}]}`)}}}
+	out, err := f.Library.Import(ctx, f.owner, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := f.Library.ThreadView(ctx, f.owner, out.ArtifactID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(v.Posts[0].Attachments[0].Data); !strings.Contains(got, "<p>"+text+"</p>") {
+		t.Fatalf("the note was cut: %d bytes", len(got))
 	}
 }

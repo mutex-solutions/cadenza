@@ -1,9 +1,9 @@
 -- name: CreateThread :exec
 INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author,
-  kind, unpublished, summary, client_id, client_name)
+  kind, unpublished, summary, client_id, client_name, title_words)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(title), sqlc.arg(status),
   sqlc.arg(next_seq), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(read_at), sqlc.arg(author), sqlc.arg(kind),
-  sqlc.arg(unpublished), sqlc.arg(summary), sqlc.arg(client_id), sqlc.arg(client_name));
+  sqlc.arg(unpublished), sqlc.arg(summary), sqlc.arg(client_id), sqlc.arg(client_name), sqlc.arg(title_words));
 
 -- name: GetThread :one
 SELECT * FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -15,7 +15,7 @@ SELECT * FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 UPDATE threads SET next_seq = next_seq WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: UpdateThread :execrows
-UPDATE threads SET session_id = sqlc.arg(session_id), title = sqlc.arg(title), status = sqlc.arg(status),
+UPDATE threads SET session_id = sqlc.arg(session_id), title = sqlc.arg(title), title_words = sqlc.arg(title_words), status = sqlc.arg(status),
   next_seq = sqlc.arg(next_seq), updated_at = sqlc.arg(updated_at), read_at = sqlc.arg(read_at),
   unpublished = sqlc.arg(unpublished), summary = sqlc.arg(summary)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -135,8 +135,9 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: CloseQuestion :execrows
 -- Closes a question only while it is still open, so two devices answering at
--- once can't overwrite each other's answer: the loser sees zero rows.
-UPDATE questions SET status = sqlc.arg(status), closed_at = sqlc.narg(closed_at)
+-- once, or an agent replacing it, can't overwrite an answer: the loser sees
+-- zero rows.
+UPDATE questions SET status = sqlc.arg(status), replaced_by = sqlc.arg(replaced_by), closed_at = sqlc.narg(closed_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 
 -- name: ListQuestions :many
@@ -157,9 +158,8 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(post_id)
 -- name: GetReply :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
--- name: UpdateReply :execrows
-UPDATE replies SET delivered_at = sqlc.narg(delivered_at), agent_reply = sqlc.arg(agent_reply),
-  agent_reply_at = sqlc.narg(agent_reply_at)
+-- name: SetAgentReply :execrows
+UPDATE replies SET agent_reply = sqlc.arg(agent_reply), agent_reply_at = sqlc.narg(agent_reply_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: ListReplies :many
@@ -167,6 +167,11 @@ SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.a
 
 -- name: AnswerFor :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND question_id = sqlc.arg(question_id) AND kind = 'answer'
+ORDER BY seq DESC LIMIT 1;
+
+-- name: AnswerBefore :one
+SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND question_id = sqlc.arg(question_id) AND kind = 'answer'
+  AND seq < sqlc.arg(before_seq)
 ORDER BY seq DESC LIMIT 1;
 
 -- name: Undelivered :many

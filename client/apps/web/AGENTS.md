@@ -13,7 +13,7 @@ server embeds `dist/` and serves it at `/`.
   Code two features share goes into a package (`@cadenza/ui-web` for UI,
   `@cadenza/app-state` for rules), not a shared folder in the app.
 - `src/theme/`: fonts, the look, and the generated `tokens.gen.css`.
-- `scripts/`: token CSS, icons, copying the viewer build into `dist/`.
+- `scripts/`: token CSS, icons, copying the viewer build into `dist/`, keeping only WOFF2 fonts.
 
 ## Commands (from `client/`)
 

@@ -1,30 +1,65 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { makeServices, renderWith, type Routes } from "../../app/test/helpers.tsx";
+import { ServicesProvider } from "../../app/services.tsx";
 import { AddMenu } from "../artifact/AddMenu.tsx";
 import { isPhoneBrowser, OpenInCadenza } from "./OpenInCadenza.tsx";
-import OpenLinkPage, { resolveLink } from "./OpenLink.tsx";
+import OpenLinkPage from "./OpenLink.tsx";
+import { resolveLink } from "./resolveLink.ts";
+import SearchAddress from "./SearchAddress.tsx";
 
 const resolution = (state: string, kind = "artifact", host = "c.example.com") => ({
   body: { state, kind, host, id: "t_1", url: `https://${host}/a/t_1`, title: "Checkout" },
 });
 
-afterEach(() => history.replaceState(null, "", "/"));
+afterEach(() => {
+  localStorage.clear();
+  history.replaceState(null, "", "/");
+});
+
+/** This server with one more source, Work, signed in unless told otherwise. */
+function withWork(routes: Routes, signedIn = true) {
+  localStorage.setItem("cadenza.sources", JSON.stringify([{ id: "work.example", name: "Work", url: "https://work.example", addedAt: 1 }]));
+  if (signedIn) localStorage.setItem("cadenza.source-token.work.example", "ref1");
+  const made = makeServices({
+    "POST /api/v1/auth/app/token": () => ({ body: { access_token: "acc", refresh_token: "ref2", expires: 9e12 } }),
+    ...routes,
+  });
+  act(() => {
+    made.services.sources.setEnabled(true, "local");
+    made.services.sources.start();
+  });
+  return made;
+}
 
 describe("resolveLink", () => {
   it("never asks the server about text that isn't a link", async () => {
     const { services, f } = makeServices({});
-    expect(await resolveLink(services.client, "hello")).toEqual({ message: "That isn't a Cadenza link" });
+    expect(await resolveLink(services, "hello")).toEqual({ message: "That isn't a Cadenza link" });
     expect(f.of("GET", "/api/v1/links/resolve")).toHaveLength(0);
   });
   it("sends the canonical address and opens your own artifact here", async () => {
     const { services, f } = makeServices({ "GET /api/v1/links/resolve": () => resolution("open") });
-    expect(await resolveLink(services.client, "c.example.com/t/t_1")).toEqual({ path: "/a/t_1" });
+    expect(await resolveLink(services, "c.example.com/t/t_1")).toEqual({ path: "/a/t_1" });
     expect(new URL(f.calls[0]!.url, "http://x").searchParams.get("url")).toBe("https://c.example.com/a/t_1");
   });
   it("sends public copies to their page", async () => {
     const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("read_only", "public") });
-    expect(await resolveLink(services.client, "c.example.com/p/t_1")).toEqual({ href: "https://c.example.com/a/t_1", title: "Checkout" });
+    expect(await resolveLink(services, "c.example.com/p/t_1")).toEqual({ href: "https://c.example.com/a/t_1", title: "Checkout" });
+  });
+  it("asks the source a link is on, and opens its artifact on that source", async () => {
+    const { services, f } = withWork({ "GET /api/v1/links/resolve": () => resolution("open", "artifact", "work.example") });
+    expect(await resolveLink(services, "work.example/a/t_1")).toEqual({ path: "/sources/work.example/a/t_1" });
+    expect(f.calls.filter((c) => c.url.includes("/links/resolve")).map((c) => new URL(c.url, "http://home").host)).toEqual([
+      "work.example",
+    ]);
+    services.sources.stop();
+  });
+  it("leaves a signed-out source's link to the screen that asks to sign in", async () => {
+    const { services, f } = withWork({}, false);
+    expect(await resolveLink(services, "work.example/a/t_1")).toEqual({ path: "/sources/work.example/a/t_1" });
+    expect(await resolveLink(services, "work.example/s/flow")).toEqual({ href: "https://work.example/s/flow" });
+    expect(f.calls.filter((c) => c.url.includes("/links/resolve"))).toHaveLength(0);
   });
 });
 
@@ -44,7 +79,7 @@ describe("Open a link", () => {
   it("opens a pasted link to one of yours", async () => {
     const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("open") });
     renderWith(<OpenLinkPage />, services);
-    fireEvent.change(screen.getByLabelText("A Cadenza link someone sent you"), { target: { value: "https://c.example.com/a/t_1" } });
+    fireEvent.change(screen.getByLabelText("Link"), { target: { value: "https://c.example.com/a/t_1" } });
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     await waitFor(() => expect(location.pathname).toBe("/a/t_1"));
   });
@@ -53,6 +88,15 @@ describe("Open a link", () => {
     renderWith(<OpenLinkPage initial="https://other.io/a/t_1" />, services);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     expect((await screen.findByRole("alert")).textContent).toBe("other.io isn't one of your sources. Add it in Settings → Sources");
+  });
+  it("offers to add the link's server, with its address filled in", async () => {
+    const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("other_host", "artifact", "other.io") });
+    act(() => services.sources.setEnabled(true, "local"));
+    renderWith(<OpenLinkPage initial="https://other.io/a/t_1" />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("other.io isn't one of your sources.");
+    fireEvent.click(screen.getByRole("button", { name: "Add it as a source" }));
+    expect(services.sources.getState()).toMatchObject({ adding: true, addingUrl: "https://other.io" });
   });
   it("goes to a copy's page on its server", async () => {
     const go = vi.fn();
@@ -90,11 +134,49 @@ describe("Open in Cadenza", () => {
 });
 
 describe("the + menu", () => {
-  it("offers Open a link", async () => {
-    const { services } = makeServices({});
+  it("opens Open a link over the page, and closes it once the link opened", async () => {
+    const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("open") });
     renderWith(<AddMenu />, services);
     fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Open a link/ }));
-    expect(location.pathname).toBe("/open");
+    const dialog = await screen.findByRole("dialog", { name: "Open a link" });
+    expect(location.pathname).toBe("/");
+    const link = within(dialog).getByRole("textbox", { name: "Link" });
+    expect(document.activeElement).toBe(link);
+    fireEvent.change(link, { target: { value: "https://c.example.com/a/t_1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open" }));
+    await waitFor(() => expect(location.pathname).toBe("/a/t_1"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("an address in the library search", () => {
+  it("opens a pasted link at once and clears the search", async () => {
+    const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("open") });
+    services.library.setFilters((f) => ({ ...f, q: "https://c.example.com/a/t_1" }));
+    renderWith(<SearchAddress q="https://c.example.com/a/t_1" />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Open this link" }));
+    await waitFor(() => expect(location.pathname).toBe("/a/t_1"));
+    expect(services.library.getState().filters.q).toBe("");
+    services.library.stop();
+  });
+  it("offers to add a server that isn't a source yet, and nothing for one that is", () => {
+    const { services } = withWork({}, false);
+    const { rerender } = renderWith(<SearchAddress q="other.io" />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Add other.io as a source" }));
+    expect(services.sources.getState()).toMatchObject({ adding: true, addingUrl: "other.io" });
+    for (const q of ["work.example", "notes.md", location.host]) {
+      rerender(
+        <ServicesProvider value={services}>
+          <SearchAddress q={q} />
+        </ServicesProvider>,
+      );
+      expect(screen.queryByRole("button")).toBeNull();
+    }
+  });
+  it("only opens links where this server adds no other sources", () => {
+    const { services } = makeServices({});
+    renderWith(<SearchAddress q="other.io/p/retro" />, services);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Open this link"]);
   });
 });

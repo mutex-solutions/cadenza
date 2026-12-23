@@ -1,36 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { discardDraft, isGone, saveDraft } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
-import type { FileRef } from "@cadenza/app-transport/api";
 import type { Toaster } from "@cadenza/ui-web";
 import { draftsChanged } from "../../../app/drafts.ts";
 import { useServices } from "../../../app/services.tsx";
-
-/** What the editor holds: the same fields a draft has. */
-export interface DraftContent {
-  title: string;
-  body: string;
-  files: FileRef[];
-}
+import { draftOwner, keepUnsaved, takeUnsaved, type DraftContent } from "./unsavedDrafts.ts";
 
 export type DraftStatus = "loading" | "load-error" | "clean" | "restored" | "saving" | "saved" | "error";
 
 const SAVE_AFTER_MS = 800;
 
-interface UnsavedDraft {
-  content: DraftContent;
-  error: unknown;
-}
-
-/** Edits that failed to save on navigation, kept so reopening the editor can retry them. */
-const unsavedDrafts = new Map<string, UnsavedDraft>();
-
+/** The canvas comes first: its draft may be another one when the editor reopens. */
 function draftKey(draftId: string | undefined, artifactId: string | undefined): string {
-  return draftId ? `d:${draftId}` : artifactId ? `a:${artifactId}` : "new";
-}
-
-/** @internal Exported for its tests. */
-export function forgetUnsavedDrafts(): void {
-  unsavedDrafts.clear();
+  return artifactId ? `a:${artifactId}` : draftId ? `d:${draftId}` : "new";
 }
 
 /** Where the editor starts: the draft asked for, your draft of this canvas, the published version, or empty. */
@@ -69,21 +51,21 @@ function useStartingDraft(o: LoadContext): void {
   useEffect(() => {
     let live = true;
     ready.current = false;
+    const recover = (id: string | undefined, key: string): boolean => {
+      const saved = takeUnsaved(key);
+      if (!saved) return false;
+      draftId.current = id;
+      revision.current = 1;
+      savedRevision.current = 0;
+      latest.current = saved.content;
+      ready.current = true;
+      settle(saved.content, "error", saved.error);
+      return true;
+    };
     startingPoint(client, artifactId, startDraft).then(
       (s) => {
-        if (!live) return;
+        if (!live || recover(s.draftId, draftKey(s.draftId, artifactId))) return;
         draftId.current = s.draftId;
-        const key = draftKey(s.draftId, artifactId);
-        const saved = unsavedDrafts.get(key);
-        if (saved) {
-          unsavedDrafts.delete(key);
-          revision.current = 1;
-          savedRevision.current = 0;
-          latest.current = saved.content;
-          ready.current = true;
-          settle(saved.content, "error", saved.error);
-          return;
-        }
         revision.current = 0;
         savedRevision.current = 0;
         latest.current = s.content;
@@ -92,6 +74,7 @@ function useStartingDraft(o: LoadContext): void {
       },
       (e: unknown) => {
         if (!live) return;
+        if (isGone(e) && recover(undefined, draftKey(startDraft, artifactId))) return;
         ready.current = false;
         settle(latest.current, "load-error", e);
       },
@@ -104,6 +87,8 @@ function useStartingDraft(o: LoadContext): void {
 
 interface SaveContext {
   client: Client;
+  /** Whose text this is (draftOwner). */
+  owner: number;
   artifactId?: string;
   draftId: MutableRefObject<string | undefined>;
   revision: MutableRefObject<number>;
@@ -118,14 +103,13 @@ interface SaveContext {
 /** Saves one snapshot; marks only the revision it sent as saved. */
 async function saveOnce(ctx: SaveContext, force: boolean): Promise<void> {
   if (!force && ctx.revision.current <= ctx.savedRevision.current) return;
+  // Sent now, it would land in the account of whoever signed in since.
+  if (ctx.owner !== draftOwner()) throw new Error("Someone else is signed in now");
   const rev = ctx.revision.current;
   const snapshot = ctx.latest.current;
   if (ctx.alive.current) ctx.setStatus("saving");
   try {
-    const out = await ctx.client.call("draft-save", {
-      body: { id: ctx.draftId.current, artifact_id: ctx.artifactId, ...snapshot },
-    });
-    ctx.draftId.current = out.id;
+    ctx.draftId.current = await saveDraft(ctx.client, { draftId: ctx.draftId.current, artifactId: ctx.artifactId }, snapshot);
     if (rev > ctx.savedRevision.current) ctx.savedRevision.current = rev;
     if (ctx.alive.current) {
       ctx.setError(null);
@@ -199,7 +183,8 @@ async function publishDraft(a: PublishArgs) {
   return out;
 }
 
-async function discardDraft(
+/** Throws the draft away; what was typed is not saved again on the way out, even if the server fails. */
+async function discard(
   client: Client,
   draftId: MutableRefObject<string | undefined>,
   pending: MutableRefObject<ReturnType<typeof setTimeout> | undefined>,
@@ -209,26 +194,31 @@ async function discardDraft(
 ): Promise<void> {
   cancelPending(pending);
   await chain.current;
-  if (draftId.current) await client.call("draft-discard", { params: { id: draftId.current } });
+  try {
+    if (draftId.current) await discardDraft(client, draftId.current);
+  } finally {
+    savedRevision.current = revision.current;
+  }
   draftId.current = undefined;
-  savedRevision.current = revision.current;
   draftsChanged();
 }
 
 function useDraftSaver(a: SaverArgs) {
   const { client, artifactId, draftId, pending, latest, revision, savedRevision, ready, alive, setStatus, setError, setContent, toaster } =
     a;
+  const [owner] = useState(draftOwner);
   const chain = useRef<Promise<void>>(Promise.resolve());
   const publishingRef = useRef(false);
   const [publishing, setPublishing] = useState(false);
   const afterSaved = useCallback(() => {
-    unsavedDrafts.delete(draftKey(draftId.current, artifactId));
+    takeUnsaved(draftKey(draftId.current, artifactId));
     draftsChanged();
   }, [artifactId, draftId]);
   const persist = useCallback(
     (force = false): Promise<void> => {
       const ctx: SaveContext = {
         client,
+        owner,
         artifactId,
         draftId,
         revision,
@@ -243,7 +233,7 @@ function useDraftSaver(a: SaverArgs) {
       chain.current = next.catch(() => undefined);
       return next;
     },
-    [client, artifactId, draftId, revision, savedRevision, latest, alive, setStatus, setError, afterSaved],
+    [client, owner, artifactId, draftId, revision, savedRevision, latest, alive, setStatus, setError, afterSaved],
   );
   const change = useCallback(
     (patch: Partial<DraftContent>) => {
@@ -275,19 +265,19 @@ function useDraftSaver(a: SaverArgs) {
       if (alive.current) setPublishing(false);
     }
   }, [client, draftId, latest, revision, ready, alive, setContent, pending, persist]);
-  const discard = useCallback(async () => {
+  const discardAll = useCallback(async () => {
     if (publishingRef.current) return;
-    await discardDraft(client, draftId, pending, chain, revision, savedRevision);
+    await discard(client, draftId, pending, chain, revision, savedRevision);
   }, [client, draftId, pending, chain, revision, savedRevision]);
   const onFail = useCallback(
     (e: unknown) => {
-      unsavedDrafts.set(draftKey(draftId.current, artifactId), { content: latest.current, error: e });
-      toaster.show("Draft not saved — open the editor to retry.");
+      const kept = keepUnsaved(owner, draftKey(draftId.current, artifactId), { content: latest.current, error: e });
+      if (kept) toaster.show("Draft not saved — open the editor to retry.");
     },
-    [artifactId, draftId, latest, toaster],
+    [owner, artifactId, draftId, latest, toaster],
   );
   useFlushOnUnmount(flush, onFail, alive);
-  return { change, flush, publish, discard, publishing };
+  return { change, flush, publish, discard: discardAll, publishing };
 }
 
 /** A canvas draft, autosaved; saves run one at a time and flush on unmount, so navigating away never drops work. */

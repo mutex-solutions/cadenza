@@ -10,7 +10,6 @@ import {
   loginCommands,
   pairFromLink,
   sessionLine,
-  sessionLabel,
   sessionsOn,
   shortPath,
 } from "./machines.ts";
@@ -110,12 +109,10 @@ describe("machines and sessions", () => {
     expect(sessionsOn("m1", ss).map((s) => s.id)).toEqual(["s3", "s1"]);
   });
 
-  it("names a session by agent and where it works", () => {
-    expect(sessionLabel(session("s1", "m1"))).toBe("Claude Code in shop");
-    expect(sessionLabel(session("s1", "m1", { repo: "https://github.com/acme/shop-web.git" }))).toBe("Claude Code in shop-web");
-    expect(sessionLabel(session("s1", "m1", { repo: undefined, cwd: undefined, agent: "codex" }))).toBe("Codex");
+  it("says when a session was last active", () => {
     expect(sessionLine(session("s1", "m1"), NOW)).toBe("active 1 min ago");
     expect(sessionLine(session("s1", "m1", { last_used_at: 0 }), NOW)).toMatch(/^started /);
+    expect(sessionLine(session("s1", "m1", { last_used_at: 0, created_at: NOW }), NOW)).toBe("started just now");
   });
 
   it("finds a mute by scope and subject", () => {
@@ -146,10 +143,17 @@ describe("permissions", () => {
       [grant("g1", "a1", "machine", "m1", 1), grant("g2", "a2", "session", "s1", 3, "request"), grant("g3", "a2", "machine", "m1", 2)],
       names,
     );
-    expect(groups.map((g) => g.who)).toEqual(["Claude Code in shop", "Agents on vm0"]);
+    expect(groups.map((g) => g.who)).toEqual(["Claude Code · s1 on m1", "Agents on vm0"]);
     expect(groups[1]!.rows.map((r) => r.title)).toEqual(["Brand kit", "Checkout plan"]);
     expect(groups[0]!.rows[0]!.how).toBe("Allowed once");
     expect(groups[1]!.rows[0]!.how).toBe("Given by you");
+  });
+
+  it("keeps two sessions of one agent in one project apart", () => {
+    const two = { ...names, sessions: [session("s_5yty1", "m1"), session("s_35e41", "m1")] };
+    const groups = groupGrants([grant("g1", "a1", "session", "s_5yty1", 2), grant("g2", "a2", "session", "s_35e41", 1)], two);
+    expect(groups.map((g) => g.who)).toEqual(["Claude Code · 5yty on m1", "Claude Code · 35e4 on m1"]);
+    expect(muteName({ id: "mu", scope: "session", subject_id: "s_35e41", created_at: 1 }, two)).toBe("Claude Code · 35e4 on m1");
   });
 
   it("counts each artifact once", () => {
@@ -158,7 +162,7 @@ describe("permissions", () => {
 
   it("describes requests and mutes", () => {
     const r = { id: "r1", artifact_id: "a9", session_id: "s1", machine_id: "m1", status: "open", created_at: 1, expires_at: 2 };
-    expect(requestLine(r, names)).toBe("Claude Code in shop wants to read “Untitled artifact”");
+    expect(requestLine(r, names)).toBe("Claude Code · s1 on m1 wants to read “Untitled artifact”");
     expect(muteName({ id: "mu", scope: "machine", subject_id: "m1", created_at: 1 }, names)).toBe("vm0");
   });
 });

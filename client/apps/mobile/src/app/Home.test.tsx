@@ -199,6 +199,21 @@ describe("Home", () => {
     expect(screen.getByTestId("artifact-input").props.value).toBe("half-written answer");
   });
 
+  it("lets a web page in full screen cover the sidebar, keeping the artifact and the library mounted", async () => {
+    Object.assign(mockLayout, { canShow: true, width: 320, gap: 0 });
+    await renderHome({ open: { source: "cz.local", id: "t1" } });
+    await act(() => last("Artifact").bar.sidebar?.toggle());
+    await fireEvent.changeText(screen.getByTestId("artifact-input"), "half");
+    const cover = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
+    await act(() => last("Artifact").onFullScreen?.(true));
+    expect(screen.getByTestId("artifact-pane")).toHaveStyle(cover);
+    expect(screen.queryByTestId("sidebar")).toBeNull();
+    expect(screen.getByTestId("sidebar", { includeHiddenElements: true })).toBeTruthy();
+    await act(() => last("Artifact").onFullScreen?.(false));
+    expect(screen.getByTestId("artifact-pane")).not.toHaveStyle(cover);
+    expect(screen.getByTestId("sidebar")).toBeTruthy();
+    expect(screen.getByTestId("artifact-input").props.value).toBe("half");
+  });
   it("on a Fold shows the library beside the artifact when the sidebar is toggled", async () => {
     Object.assign(mockLayout, { canShow: true, width: 320, gap: 0 });
     await renderHome({ open: { source: "cz.local", id: "t1" }, needsYou: 3 });

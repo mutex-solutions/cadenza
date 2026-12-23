@@ -41,6 +41,7 @@ set -eu
 
 REPO="mutex-solutions/cadenza"
 BINARY="cadenza-server"
+SETUP_AGENTS="Claude Code, Codex, Gemini, OpenCode, DeepSeek Harness"
 LAUNCHD_LABEL="solutions.mutex.cadenza-server"
 AUTO_PORT_NOTE="# CADENZA_ADDR is left unset: the server picks a free port once and keeps it."
 
@@ -48,25 +49,23 @@ info() { printf '  %s\n' "$1"; }
 err()  { printf 'error: %s\n' "$1" >&2; exit 1; }
 
 main() {
-  db="" pg_url="${CADENZA_DATABASE:-}" storage=""
-  s3_endpoint="${CADENZA_S3_ENDPOINT:-}" s3_bucket="${CADENZA_S3_BUCKET:-}" s3_region="${CADENZA_S3_REGION:-}"
-  s3_access="${CADENZA_S3_ACCESS_KEY:-}" s3_secret="${CADENZA_S3_SECRET_KEY:-}"
-  public_url="${CADENZA_PUBLIC_URL:-}" data_dir="${CADENZA_DATA_DIR:-}"
-  service="" cli_mode="" yes=0 uninstall=0 purge=0 configured=0
-  version="" port="" dir="" cli="" cli_paired=0 upgrading=0 want_port="" keep=0 started=0 path_noted=0
+  unset pg_url s3_endpoint s3_bucket s3_region s3_access s3_secret public_url data_dir
+  db="" storage="" service="" cli_mode="" yes=0 uninstall=0 purge=0
+  set_db=0 set_storage=0 set_data=0 set_url=0
+  version="" port="" dir="" cli="" cli_paired=0 upgrading=0 want_port="" keep=0 started=0
 
   while [ $# -gt 0 ]; do
     case "$1" in
-      --db) db=$(need_arg "$@"); shift; configured=1 ;;
-      --postgres-url) pg_url=$(need_arg "$@"); shift; configured=1 ;;
-      --storage) storage=$(need_arg "$@"); shift; configured=1 ;;
-      --s3-endpoint) s3_endpoint=$(need_arg "$@"); shift; configured=1 ;;
-      --s3-bucket) s3_bucket=$(need_arg "$@"); shift; configured=1 ;;
-      --s3-region) s3_region=$(need_arg "$@"); shift; configured=1 ;;
-      --s3-access-key) s3_access=$(need_arg "$@"); shift; configured=1 ;;
-      --s3-secret-key) s3_secret=$(need_arg "$@"); shift; configured=1 ;;
-      --public-url) public_url=$(need_arg "$@"); shift; configured=1 ;;
-      --data-dir) data_dir=$(need_arg "$@"); shift; configured=1 ;;
+      --db) db=$(need_arg "$@"); shift; set_db=1 ;;
+      --postgres-url) pg_url=$(need_arg "$@"); shift; set_db=1 ;;
+      --storage) storage=$(need_arg "$@"); shift; set_storage=1 ;;
+      --s3-endpoint) s3_endpoint=$(need_arg "$@"); shift; set_storage=1 ;;
+      --s3-bucket) s3_bucket=$(need_arg "$@"); shift; set_storage=1 ;;
+      --s3-region) s3_region=$(need_arg "$@"); shift; set_storage=1 ;;
+      --s3-access-key) s3_access=$(need_arg "$@"); shift; set_storage=1 ;;
+      --s3-secret-key) s3_secret=$(need_arg "$@"); shift; set_storage=1 ;;
+      --public-url) public_url=$(need_arg "$@"); shift; set_url=1 ;;
+      --data-dir) data_dir=$(need_arg "$@"); shift; set_data=1 ;;
       --port) want_port=$(need_arg "$@"); shift; [ -n "$want_port" ] || err "--port needs a number from 1 to 65535" ;;
       --service) service=1 ;;
       --no-service) service=0 ;;
@@ -93,11 +92,20 @@ main() {
   fi
 
   refuse_homebrew "$BINARY"
-  [ -e "$install_dir/$BINARY" ] && [ -f "$env_file" ] && [ "$configured" = 0 ] && upgrading=1
+  if [ ! -f "$env_file" ]; then
+    set_db=1 set_storage=1 set_data=1 set_url=1
+  elif [ $((set_db + set_storage + set_data + set_url)) -eq 0 ]; then
+    keep=1
+    [ ! -e "$install_dir/$BINARY" ] || upgrading=1
+  fi
   [ "$upgrading" = 1 ] && info "Updating cadenza-server. The new version updates the database when it starts; back it up first if you have not: cadenza-server backup <file> (https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)"
   # Settings are asked for and checked first, so a wrong one installs nothing.
-  [ -f "$env_file" ] && [ "$configured" = 0 ] && keep=1
-  [ "$keep" = 1 ] || choose_settings
+  if [ "$set_data" = 1 ]; then
+    data_dir=${data_dir-${CADENZA_DATA_DIR:-}}
+    [ -n "$data_dir" ] || data_dir=$(ask "Data folder? [$(default_data_dir)]" "$(default_data_dir)")
+  fi
+  [ "$set_db" = 0 ] || choose_database
+  [ "$set_storage" = 0 ] || choose_storage
   install_binary "$BINARY"
   # The CLI next to the server comes from the same release, so it is updated with it.
   if [ "$upgrading" = 1 ] && [ -e "$install_dir/cadenza" ]; then
@@ -105,7 +113,7 @@ main() {
   fi
 
   if [ "$keep" = 1 ]; then
-    info "Keeping your settings in $env_file (pass --db or --storage to write new ones)."
+    info "Keeping your settings in $env_file."
     [ -z "$want_port" ] || set_port
   else
     write_env
@@ -138,11 +146,18 @@ main() {
     [ "$cli_mode" != 1 ] || pair_later "the server is not running."
   fi
   printf '\n  Show the addresses, setup token and QR code again any time:\n    set -a; . "%s"; set +a; %s address\n' "$env_file" "$install_dir/$BINARY"
+  printf '\n  Next:\n'
   if [ "$cli_paired" = 1 ]; then
-    printf '  Agents on other computers: install the CLI there (install.sh), then cadenza login <address>\n'
-  else
-    printf '  Then pair agents with: cadenza login <address>   (CLI installer: install.sh)\n'
+    info 'Ask your agent: "Post a short hello to Cadenza."'
   fi
+  info "Phone: scan the QR code if shown, or see https://mutex.solutions/docs/cadenza/self-host/tailscale/"
+  info "Other computers: install the CLI and run cadenza login <address> using the server address."
+  info "Guide: https://mutex.solutions/docs/cadenza/start/own-server/"
+  # shellcheck disable=SC2016 # $PATH is printed for the user to paste
+  case ":$PATH:" in
+    *":$install_dir:"*) ;;
+    *) printf '\n  To use the commands above in this terminal, run this first:\n    export PATH="%s:$PATH"\n' "$install_dir" ;;
+  esac
 }
 
 usage() {
@@ -293,12 +308,6 @@ install_binary() {
   else
     info "Installed $install_dir/$bin"
   fi
-  case ":$PATH:" in
-    *":$install_dir:"*) ;;
-    *)
-      [ "$path_noted" = 1 ] || info "($install_dir is not on your PATH: add it, or use the full path as the lines below do.)"
-      path_noted=1 ;;
-  esac
 }
 
 sha256_of() {
@@ -325,9 +334,16 @@ verify_checksum() {
   info "Checksum verified."
 }
 
-choose_settings() {
-  [ -n "$data_dir" ] || data_dir=$(ask "Data folder? [$(default_data_dir)]" "$(default_data_dir)")
+saved() {
+  value=""
+  if [ -f "$env_file" ]; then
+    value=$(sed -n "s/^$1=//p" "$env_file" | tail -1 | sed -e "s/^'\(.*\)'$/\1/" -e 's/^"\(.*\)"$/\1/')
+  fi
+  printf '%s' "${value:-${2:-}}"
+}
 
+choose_database() {
+  pg_url=${pg_url-$(saved CADENZA_DATABASE "${CADENZA_DATABASE:-}")}
   if [ -z "$db" ]; then
     if [ -n "$pg_url" ]; then db=postgres; else
       ans=$(ask "Database: 1) SQLite in the data folder (simple)  2) Postgres  [1]" "1")
@@ -344,7 +360,14 @@ choose_settings() {
       esac ;;
     *) err "--db must be sqlite or postgres" ;;
   esac
+}
 
+choose_storage() {
+  s3_endpoint=${s3_endpoint-$(saved CADENZA_S3_ENDPOINT "${CADENZA_S3_ENDPOINT:-}")}
+  s3_bucket=${s3_bucket-$(saved CADENZA_S3_BUCKET "${CADENZA_S3_BUCKET:-}")}
+  s3_region=${s3_region-$(saved CADENZA_S3_REGION "${CADENZA_S3_REGION:-}")}
+  s3_access=${s3_access-$(saved CADENZA_S3_ACCESS_KEY "${CADENZA_S3_ACCESS_KEY:-}")}
+  s3_secret=${s3_secret-$(saved CADENZA_S3_SECRET_KEY "${CADENZA_S3_SECRET_KEY:-}")}
   if [ -z "$storage" ]; then
     if [ -n "$s3_bucket" ]; then storage=s3; else
       ans=$(ask "Files: 1) on disk in the data folder (simple)  2) S3 object storage  [1]" "1")
@@ -377,10 +400,8 @@ env_line() {
 }
 
 write_env() {
-  mkdir -p "$config_dir" "$data_dir"
-  # New settings keep the address the old ones set, unless --port gives another.
-  addr="${want_port:+:$want_port}"
-  if [ -z "$addr" ] && [ -f "$env_file" ]; then addr=$(saved_addr); fi
+  mkdir -p "$config_dir"
+  [ "$set_data" = 0 ] || mkdir -p "$data_dir"
   if [ -f "$env_file" ]; then
     cp "$env_file" "$env_file.bak"
     chmod 600 "$env_file.bak"
@@ -389,13 +410,24 @@ write_env() {
   old_umask=$(umask)
   umask 077
   {
-    echo "# cadenza-server settings, written by install-server.sh. Every setting:"
-    echo "# https://github.com/mutex-solutions/cadenza/blob/main/docs/reference/configuration.md"
-    if [ -z "$addr" ]; then echo "$AUTO_PORT_NOTE"; fi
-    env_line CADENZA_ADDR "$addr"
-    env_line CADENZA_DATA_DIR "$data_dir"
-    env_line CADENZA_DATABASE "$pg_url"
-    env_line CADENZA_PUBLIC_URL "$public_url"
+    if [ -f "$env_file" ]; then
+      awk -F= -v db="$set_db" -v storage="$set_storage" -v data="$set_data" -v url="$set_url" -v port="$want_port" '
+        port && (/^# CADENZA_ADDR is left unset/ || $1 == "CADENZA_ADDR") { next }
+        data && $1 == "CADENZA_DATA_DIR" { next }
+        url && $1 == "CADENZA_PUBLIC_URL" { next }
+        db && $1 == "CADENZA_DATABASE" { next }
+        storage && $1 ~ /^CADENZA_S3_(ENDPOINT|BUCKET|REGION|ACCESS_KEY|SECRET_KEY)$/ { next }
+        { print }
+      ' "$env_file"
+    else
+      echo "# cadenza-server settings, written by install-server.sh. Every setting:"
+      echo "# https://github.com/mutex-solutions/cadenza/blob/main/docs/reference/configuration.md"
+      [ -n "$want_port" ] || echo "$AUTO_PORT_NOTE"
+    fi
+    [ -z "$want_port" ] || env_line CADENZA_ADDR ":$want_port"
+    [ "$set_data" = 0 ] || env_line CADENZA_DATA_DIR "$data_dir"
+    [ "$set_db" = 0 ] || env_line CADENZA_DATABASE "$pg_url"
+    [ "$set_url" = 0 ] || env_line CADENZA_PUBLIC_URL "${public_url-${CADENZA_PUBLIC_URL:-}}"
     if [ "$storage" = s3 ]; then
       env_line CADENZA_S3_ENDPOINT "$s3_endpoint"
       env_line CADENZA_S3_BUCKET "$s3_bucket"
@@ -406,11 +438,8 @@ write_env() {
   } >"$env_file.tmp"
   umask "$old_umask"
   mv "$env_file.tmp" "$env_file"
-  info "Wrote $env_file ($db database, files on $storage)."
+  info "Wrote $env_file."
 }
-
-# saved_addr prints the CADENZA_ADDR in the settings file, if it sets one.
-saved_addr() { sed -n "s/^CADENZA_ADDR='\(.*\)'$/\1/p" "$env_file" | tail -1; }
 
 # set_port changes only the port in the settings file; every other line stays.
 set_port() {
@@ -510,10 +539,10 @@ PLIST
 # one the server saves on first start, then prints what the server prints
 # when it starts. It sets port and dir for pair_cli.
 show_address() {
-  dir=$(sed -n "s/^CADENZA_DATA_DIR='\(.*\)'$/\1/p" "$env_file")
+  dir=$(saved CADENZA_DATA_DIR)
   [ -n "$dir" ] || return 0
   # A server with a set port doesn't save one in the data folder.
-  port=$(saved_addr | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p')
+  port=$(saved CADENZA_ADDR | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p')
   if [ -n "$port" ]; then
     print_address 15 || info "Listening on port $port: open http://localhost:$port"
     return 0
@@ -561,7 +590,7 @@ pair_cli() {
     return 0
   fi
 
-  ans=$(ask "Teach your agents (Claude Code, Codex, Gemini) to use Cadenza now? Runs cadenza setup. [Y/n]" "y")
+  ans=$(ask "Teach your agents ($SETUP_AGENTS) to use Cadenza now? Runs cadenza setup. [Y/n]" "y")
   case "$ans" in
     [Nn]*) info "Skipped. Run cadenza setup when you want it." ;;
     *) "$cli" setup || info "cadenza setup did not finish; run it again later." ;;
@@ -593,15 +622,15 @@ find_cli() {
 # and gives the commands that pair it once the server runs.
 pair_later() {
   find_cli || return 0
-  later_dir=$(sed -n "s/^CADENZA_DATA_DIR='\(.*\)'$/\1/p" "$env_file")
-  later_port=$(saved_addr | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p')
+  later_dir=$(saved CADENZA_DATA_DIR)
+  later_port=$(saved CADENZA_ADDR | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p')
   # A server that ran before saved its port in the data folder.
   if [ -z "$later_port" ] && [ -f "$later_dir/server.json" ]; then
     later_port=$(sed -n 's/.*"port":[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$later_dir/server.json")
   fi
   printf '\n'
   info "The cadenza CLI is not paired yet: $1"
-  info "Once the server runs, pair the CLI and teach your agents (Claude Code, Codex, Gemini) with:"
+  info "Once the server runs, pair the CLI and teach your agents ($SETUP_AGENTS) with:"
   printf '    %s login http://localhost:%s --console-key "%s/console.key"\n    %s setup\n' \
     "$cli" "${later_port:-<port>}" "$later_dir" "$cli"
   [ -n "$later_port" ] || info "<port> is in the address the server prints when it starts."

@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { libItem, yourItem } from "../test/library.ts";
+import { filterSaved } from "./savedFilter.ts";
+import { EMPTY_FILTER, type LibraryFilter } from "./sourceFilter.ts";
+
+const items = [
+  libItem("refunds", { title: "Refunds: the plan", needs_you: true, starred: true }),
+  libItem("other", { title: "Checkout", machine: "build-box", machine_id: "m2", agent: "codex", repo: "https://x/acme/api.git" }),
+  libItem("ok", { title: "Done", status: "approved", public: true, access: { mode: "level", grants: 0 } }),
+  yourItem("mine", { title: "My notes", access: { mode: "creator", grants: 1 } }),
+  libItem("sent", { title: "From Ana", author: "shared", groups: { client: "shared", author: "shared" } }),
+];
+
+describe("filterSaved", () => {
+  it.each<[string, Partial<LibraryFilter>, string[]]>([
+    ["nothing set keeps every row", {}, ["refunds", "other", "ok", "mine", "sent"]],
+    ["needs you", { need: true }, ["refunds"]],
+    ["starred", { star: true }, ["refunds"]],
+    ["yours", { who: "yours" }, ["mine"]],
+    ["from agents", { who: "agents" }, ["refunds", "other", "ok"]],
+    ["shared with you", { who: "shared" }, ["sent"]],
+    ["one machine", { where: { source: "home", machine: "m2" } }, ["other"]],
+    ["public", { also: ["public"] }, ["ok"]],
+    ["readable by agents", { also: ["readable"] }, ["mine"]],
+    ["approved", { also: ["approved"] }, ["ok"]],
+    ["archived", { also: ["archived"] }, []],
+    ["the start of a title's word", { q: "REF pl" }, ["refunds"]],
+    ["not the middle of one", { q: "funds" }, []],
+    ["part of a machine, agent or repo name", { q: "box dex api" }, ["other"]],
+    ["the owner in a repo's address", { q: "acme" }, ["other"]],
+    ["filters together", { q: "refunds", who: "yours" }, []],
+  ])("%s", (_, f, want) => {
+    expect(filterSaved(items, { ...EMPTY_FILTER, ...f }).map((i) => i.id)).toEqual(want);
+  });
+
+  it.each<[string, string[]]>([
+    ["deepseek", ["draft"]],
+    ["DeepSeek Harness", ["draft"]],
+    ["seek dra", ["draft"]],
+    ["dsh", ["draft"]],
+    ["claude code", ["plan"]],
+    ["claude harness", []],
+  ])("finds %s by agent key or display name", (q, want) => {
+    const saved = [libItem("draft", { title: "Draft", agent: "dsh" }), libItem("plan", { title: "Plan", agent: "claude-code" })];
+    expect(filterSaved(saved, { ...EMPTY_FILTER, q }).map((i) => i.id)).toEqual(want);
+  });
+
+  it.each<[string, string[]]>([
+    ["da nang", ["city", "plain"]],
+    ["Đà Nẵng", ["city"]],
+    ["ke ho", ["plan"]],
+    ["kế", ["plan"]],
+    ["munchen", ["plain"]],
+    ["one two three four five six seven eight nine", ["long"]],
+  ])("finds %s as the server does, however the accents were typed", (q, want) => {
+    const saved = [
+      libItem("city", { title: "Đà Nẵng" }),
+      libItem("plain", { title: "Da Nang", machine: "VM-MÜNCHEN" }),
+      libItem("plan", { title: "Kế hoạch" }),
+      libItem("long", { title: "One two three four five six seven eight" }),
+    ];
+    for (const form of ["NFC", "NFD"]) {
+      const typed = saved.map((i) => ({ ...i, title: i.title.normalize(form), machine: i.machine.normalize(form) }));
+      for (const search of [q.normalize("NFC"), q.normalize("NFD")])
+        expect(filterSaved(typed, { ...EMPTY_FILTER, q: search }).map((i) => i.id)).toEqual(want);
+    }
+  });
+});

@@ -302,9 +302,21 @@ func (r *repo) GetDeviceByToken(ctx context.Context, owner kernel.OwnerID, provi
 	return &dd, nil
 }
 
-func (r *repo) UpdateDevice(ctx context.Context, d *notifydomain.Device) error {
-	return wrap(r.q.UpdateDevice(ctx, db.UpdateDeviceParams{OwnerID: string(d.Owner), ID: d.ID, Name: d.Name, LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt),
-		SigninRef: d.SignIn}), "update device")
+func (r *repo) EnableDevice(ctx context.Context, owner kernel.OwnerID, id, name, signIn string) error {
+	return wrap(r.q.EnableDevice(ctx, db.EnableDeviceParams{OwnerID: string(owner), ID: id, Name: name, SigninRef: signIn}), "enable device")
+}
+
+func (r *repo) DisableDevice(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error {
+	return wrap(r.q.DisableDevice(ctx, db.DisableDeviceParams{OwnerID: string(owner), ID: id, DisabledAt: nullMS(&at)}), "disable device")
+}
+
+func (r *repo) DisableSignInDevice(ctx context.Context, owner kernel.OwnerID, id, signIn string, at time.Time) error {
+	return wrap(r.q.DisableSignInDevice(ctx, db.DisableSignInDeviceParams{OwnerID: string(owner), ID: id, SigninRef: signIn,
+		DisabledAt: nullMS(&at)}), "disable device")
+}
+
+func (r *repo) MarkDeviceReached(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error {
+	return wrap(r.q.MarkDeviceReached(ctx, db.MarkDeviceReachedParams{OwnerID: string(owner), ID: id, LastOkAt: ms(at)}), "update device")
 }
 
 func (r *repo) SetDeviceBadgeOthers(ctx context.Context, owner kernel.OwnerID, id string, n int) error {

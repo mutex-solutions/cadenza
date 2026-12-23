@@ -56,6 +56,9 @@ func (a *API) peopleHandlers() map[string]handler {
 			out, err := sh.DecidePublish(r.Context(), p.Owner, r.PathValue("id"), in.Decision)
 			return respond(w)(specmap.AgentShareOutputToSpec(out), err)
 		},
+		"publish-request-undo": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return done(w, sh.UndoPublishDecision(r.Context(), p.Owner, r.PathValue("id")))
+		},
 	}
 	maps.Copy(hs, a.personHandlers())
 	return hs

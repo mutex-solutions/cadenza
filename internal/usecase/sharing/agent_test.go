@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -121,6 +123,49 @@ func TestRepeatedAgentShareKeepsOneRequest(t *testing.T) {
 	if after.Status != allowed.Status || after.RequestID != "" || len(reqs.Requests) != 0 || len(f.shared(t, f.bao)) != 1 {
 		t.Fatalf("after %+v, requests %+v", after, reqs.Requests)
 	}
+}
+
+// Two sessions asking for the same share have one request, and both follow
+// it to its answer. A session follows only what it may read: one that no
+// longer may gets "not found".
+func TestSessionsAskingForTheSameShareFollowOneRequest(t *testing.T) {
+	f := setup(t)
+	level := func(l int) {
+		_, err := f.Permission.SetLevel(ctx, f.ana, l)
+		must(t, err)
+	}
+	level(permissiondomain.LevelAllAgents)
+	_, other := f.Session(t, f.Machine(t, "vm2"), "session-2")
+	first, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
+	must(t, err)
+	second, err := f.Sharing.AgentShare(ctx, other, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
+	must(t, err)
+	if second != first {
+		t.Fatalf("second %+v, first %+v", second, first)
+	}
+	want := func(status string) {
+		t.Helper()
+		for _, a := range []library.Actor{f.agent, other} {
+			if state, err := f.Sharing.PublishRequestState(ctx, a, first.RequestID); err != nil || state.Status != status {
+				t.Fatalf("session %s: %+v %v, want %s", a.SessionID, state, err, status)
+			}
+		}
+	}
+	want(sharingdomain.ShareWaiting)
+
+	level(permissiondomain.LevelOwnWork)
+	_, err = f.Sharing.PublishRequestState(ctx, other, first.RequestID)
+	wantKind(t, err, kernel.KindNotFound, "a request about an artifact it may not read")
+	state, err := f.Sharing.PublishRequestState(ctx, f.agent, first.RequestID)
+	must(t, err)
+	if state.Status != sharingdomain.ShareWaiting {
+		t.Fatalf("the first session's state %+v", state)
+	}
+
+	level(permissiondomain.LevelAllAgents)
+	_, err = f.Sharing.DecidePublish(ctx, f.ana, first.RequestID, sharingdomain.PublishDeny)
+	must(t, err)
+	want(sharingdomain.ShareDenied)
 }
 
 // After a no the agent reads denied, and asking again is refused without a

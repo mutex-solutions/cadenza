@@ -162,6 +162,22 @@ func responseCookie(w *httptest.ResponseRecorder, name string) string {
 	return ""
 }
 
+func TestAccountInviteAfterEmailSignInIsDisabled(t *testing.T) {
+	c := newAccountInvite(t, account.RoleMember)
+	_, token := c.e.Owner(t)
+	owner, err := c.e.Access.Authenticate(t.Context(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.e.Signin.SetSettings(t.Context(), owner, access.SigninSettings{Passkey: true}); err != nil {
+		t.Fatal(err)
+	}
+	w := c.post(c.e.BaseURL, c.csrf)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Email code") || strings.Contains(w.Body.String(), "set up email") {
+		t.Errorf("expected the page to explain that email sign-in is off (status %d)", w.Code)
+	}
+}
+
 func TestAccountInviteInvalidLink(t *testing.T) {
 	e := testkit.New(t)
 	e.Public(t)

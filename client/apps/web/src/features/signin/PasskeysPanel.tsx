@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { needsFreshSignIn, signInAgain, timeAgo } from "@cadenza/app-state";
 import type { PasskeyView } from "@cadenza/app-transport/api";
 import { Button, Confirm, ErrorText, Icon, useAction } from "@cadenza/ui-web";
+import { passkeyUsedPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { usePasskeyAdder } from "./usePasskeyAdder.ts";
@@ -38,10 +39,13 @@ export function PasskeysPanel({ canAdd = true, go = (url) => location.assign(url
       },
     );
   }, [client]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+    // Set each time a passkey is added, here or from the banner above.
+    return passkeyUsedPref.subscribe(load);
+  }, [load]);
   const add = usePasskeyAdder((c) => {
     if (c?.length) setCodes(c);
-    load();
   }, guarded);
   const fresh = useAction(() => guarded(async () => setCodes((await client.call("recovery-codes-new")).codes)));
   if (!canAdd && !error && !list?.length) return null;

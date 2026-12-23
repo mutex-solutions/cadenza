@@ -99,3 +99,73 @@ func TestReceiveKeepsTemplateFiles(t *testing.T) {
 		t.Fatalf("the template's file on its page: %v", err)
 	}
 }
+
+// view is a filled template's view with one slot.
+func view(block, value string) json.RawMessage {
+	return json.RawMessage(`{"template":"t","slots":[{"name":"x","block":"` + block + `","label":"X","value":` + value + `}]}`)
+}
+
+// A chart's rows are data: one that looks like a file neither stops the copy
+// nor opens that file on its page. A real file slot with a malformed hash is
+// refused.
+func TestReceiveReadsNoFilesFromCharts(t *testing.T) {
+	f := setup(t)
+	out, err := f.Sharing.AddHostKey(ctx, f.ana, "Home")
+	must(t, err)
+	k, err := f.Sharing.AuthenticateHostKey(ctx, out.Key)
+	must(t, err)
+	with := func(data json.RawMessage) sharing.IncomingCopy {
+		in := incoming(sharingdomain.AudiencePublic, "", f.file)
+		in.Content.Post.Attachments = []library.AttachmentView{{Index: 0, Template: "t", Data: data}}
+		return in
+	}
+	// f.file is Ana's, but this copy doesn't show it.
+	pub, err := f.Sharing.Receive(ctx, k, with(view("chart",
+		`{"data":{"values":[{"file":{"sha256":"abc123"}},{"file":{"sha256":"`+f.file.SHA256+`"}}]}}`)))
+	must(t, err)
+	c, err := f.Sharing.PublicCopy(ctx, slugOf(pub.Link))
+	must(t, err)
+	_, err = f.Sharing.CopyFile(ctx, c, f.file.SHA256)
+	wantKind(t, err, kernel.KindNotFound, "a file only named in a chart")
+
+	bad := with(view("image", `{"file":{"sha256":"abc123"}}`))
+	_, err = f.Sharing.Receive(ctx, k, bad)
+	wantKind(t, err, kernel.KindInvalid, "a malformed hash")
+	_, err = f.Sharing.ReceiveUpdate(ctx, k, pub.ID, bad)
+	wantKind(t, err, kernel.KindInvalid, "a malformed hash in an update")
+}
+
+// A summary's image that names one of the copy's files points at it, on
+// arrival, on an update and in a copy sent to a person here.
+func TestCopiesKeepInlinePictures(t *testing.T) {
+	f := setup(t)
+	d, err := f.Library.SaveDraft(ctx, f.ana, library.DraftInput{Title: "Pictures", Body: "Here ![red](a.png)", Files: []media.FileRef{f.file}})
+	must(t, err)
+	canvas, err := f.Library.PublishDraft(ctx, f.ana, d.ID)
+	must(t, err)
+	want := "(" + library.FileScheme + f.file.SHA256 + ")"
+	host, err := f.Sharing.PublishHere(ctx, f.ana)
+	must(t, err)
+	pub, err := f.Sharing.Publish(ctx, f.ana, canvas.ArtifactID, sharing.PublishInput{HostID: host.ID})
+	must(t, err)
+	check := func(what string) {
+		t.Helper()
+		c, err := f.Sharing.PublicCopy(ctx, slugOf(pub.Link))
+		must(t, err)
+		if got := c.Content.Post.SummaryHTML; !strings.Contains(got, want) {
+			t.Fatalf("%s: %s", what, got)
+		}
+	}
+	check("published")
+	_, err = f.Sharing.UpdateCopy(ctx, f.ana, pub.ID)
+	must(t, err)
+	check("updated")
+	f.sendOf(t, canvas.ArtifactID, "@bao")
+	_, err = f.Sharing.Decide(ctx, f.bao, f.shared(t, f.bao)[0].ID, sharingdomain.ShareAcceptOnce)
+	must(t, err)
+	got, err := f.Sharing.SharedCopy(ctx, f.bao, f.shared(t, f.bao)[0].ID)
+	must(t, err)
+	if !strings.Contains(got.Content.Post.SummaryHTML, want) {
+		t.Fatalf("sent to a person: %s", got.Content.Post.SummaryHTML)
+	}
+}

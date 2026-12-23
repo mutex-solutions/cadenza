@@ -77,19 +77,6 @@ func (q *Queries) ClaimPublishRequest(ctx context.Context, arg ClaimPublishReque
 	return result.RowsAffected()
 }
 
-const countAcceptedShares = `-- name: CountAcceptedShares :one
-SELECT CAST(COUNT(*) AS BIGINT) FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
-WHERE r.person_id = $1 AND r.state = 'accepted' AND c.removed_at IS NULL
-`
-
-// Copies accepted by person, for the library's Shared with you counts.
-func (q *Queries) CountAcceptedShares(ctx context.Context, personID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countAcceptedShares, personID)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const countPersonCopiesSince = `-- name: CountPersonCopiesSince :one
 SELECT COUNT(*) FROM copies WHERE owner_id = $1 AND audience = 'person' AND created_at >= $2
 `
@@ -187,9 +174,10 @@ func (q *Queries) CreateHostKey(ctx context.Context, arg CreateHostKeyParams) er
 
 const createPublishRequest = `-- name: CreatePublishRequest :exec
 INSERT INTO publish_requests (id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status,
-  created_at, decided_at)
+  created_at, decided_at, reason)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10, $11, $12, $13)
+  $7, $8, $9, $10, $11, $12, $13,
+  $14)
 `
 
 type CreatePublishRequestParams struct {
@@ -206,6 +194,7 @@ type CreatePublishRequestParams struct {
 	Status     string
 	CreatedAt  int64
 	DecidedAt  int64
+	Reason     string
 }
 
 func (q *Queries) CreatePublishRequest(ctx context.Context, arg CreatePublishRequestParams) error {
@@ -223,6 +212,7 @@ func (q *Queries) CreatePublishRequest(ctx context.Context, arg CreatePublishReq
 		arg.Status,
 		arg.CreatedAt,
 		arg.DecidedAt,
+		arg.Reason,
 	)
 	return err
 }
@@ -487,7 +477,7 @@ func (q *Queries) GetProfile(ctx context.Context, ownerID string) (ShareProfile,
 }
 
 const getPublishRequest = `-- name: GetPublishRequest :one
-SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at FROM publish_requests WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason FROM publish_requests WHERE owner_id = $1 AND id = $2
 `
 
 type GetPublishRequestParams struct {
@@ -512,6 +502,7 @@ func (q *Queries) GetPublishRequest(ctx context.Context, arg GetPublishRequestPa
 		&i.Status,
 		&i.CreatedAt,
 		&i.DecidedAt,
+		&i.Reason,
 	)
 	return i, err
 }
@@ -649,8 +640,63 @@ func (q *Queries) IsContact(ctx context.Context, arg IsContactParams) (int64, er
 	return count, err
 }
 
+const listActiveSent = `-- name: ListActiveSent :many
+SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at FROM sent_copies
+WHERE owner_id = $1 AND removed_at IS NULL
+  AND (CAST($2 AS TEXT) = '' OR artifact_id = $2)
+ORDER BY created_at DESC, id DESC
+`
+
+type ListActiveSentParams struct {
+	OwnerID    string
+	ArtifactID string
+}
+
+// The copies still out there, of one artifact or of all: no limit, so none
+// that can still be removed is left out.
+func (q *Queries) ListActiveSent(ctx context.Context, arg ListActiveSentParams) ([]SentCopy, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveSent, arg.OwnerID, arg.ArtifactID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SentCopy{}
+	for rows.Next() {
+		var i SentCopy
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.ArtifactID,
+			&i.Title,
+			&i.Audience,
+			&i.HostID,
+			&i.RemoteID,
+			&i.CopyID,
+			&i.Link,
+			&i.ToPerson,
+			&i.RecipientID,
+			&i.Version,
+			&i.Sync,
+			&i.SentBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.RemovedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listArtifactPublishRequests = `-- name: ListArtifactPublishRequests :many
-SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at FROM publish_requests WHERE owner_id = $1 AND artifact_id = $2
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason FROM publish_requests WHERE owner_id = $1 AND artifact_id = $2
 ORDER BY created_at DESC, id DESC
 `
 
@@ -683,6 +729,7 @@ func (q *Queries) ListArtifactPublishRequests(ctx context.Context, arg ListArtif
 			&i.Status,
 			&i.CreatedAt,
 			&i.DecidedAt,
+			&i.Reason,
 		); err != nil {
 			return nil, err
 		}
@@ -881,7 +928,7 @@ func (q *Queries) ListHostKeys(ctx context.Context, ownerID string) ([]HostKey, 
 }
 
 const listOpenPublishRequests = `-- name: ListOpenPublishRequests :many
-SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at FROM publish_requests WHERE owner_id = $1 AND status IN ('open', 'publishing')
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason FROM publish_requests WHERE owner_id = $1 AND status IN ('open', 'publishing')
 ORDER BY created_at, id
 `
 
@@ -910,6 +957,101 @@ func (q *Queries) ListOpenPublishRequests(ctx context.Context, ownerID string) (
 			&i.Status,
 			&i.CreatedAt,
 			&i.DecidedAt,
+			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReceived = `-- name: ListReceived :many
+SELECT c.key_id, c.origin, r.copy_id, r.person_id, r.state, r.prev_state, r.opened_at, r.created_at, r.updated_at
+FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
+WHERE r.person_id = $1 AND c.owner_id = $2 AND c.removed_at IS NULL
+ORDER BY r.created_at, c.id
+`
+
+type ListReceivedParams struct {
+	PersonID string
+	OwnerID  string
+}
+
+type ListReceivedRow struct {
+	KeyID     string
+	Origin    string
+	CopyID    string
+	PersonID  string
+	State     string
+	PrevState string
+	OpenedAt  int64
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+// Every copy a sender sent person that is not removed, whatever the answer,
+// without its content.
+func (q *Queries) ListReceived(ctx context.Context, arg ListReceivedParams) ([]ListReceivedRow, error) {
+	rows, err := q.db.QueryContext(ctx, listReceived, arg.PersonID, arg.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReceivedRow{}
+	for rows.Next() {
+		var i ListReceivedRow
+		if err := rows.Scan(
+			&i.KeyID,
+			&i.Origin,
+			&i.CopyID,
+			&i.PersonID,
+			&i.State,
+			&i.PrevState,
+			&i.OpenedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecipients = `-- name: ListRecipients :many
+SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at FROM copy_recipients WHERE copy_id = $1 ORDER BY person_id
+`
+
+func (q *Queries) ListRecipients(ctx context.Context, copyID string) ([]CopyRecipient, error) {
+	rows, err := q.db.QueryContext(ctx, listRecipients, copyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CopyRecipient{}
+	for rows.Next() {
+		var i CopyRecipient
+		if err := rows.Scan(
+			&i.CopyID,
+			&i.PersonID,
+			&i.State,
+			&i.PrevState,
+			&i.OpenedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -925,8 +1067,7 @@ func (q *Queries) ListOpenPublishRequests(ctx context.Context, ownerID string) (
 }
 
 const listSent = `-- name: ListSent :many
-SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at FROM sent_copies
-WHERE owner_id = $1 AND (CAST($2 AS TEXT) = '' OR artifact_id = $2)
+SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at FROM sent_copies WHERE owner_id = $1 AND artifact_id = $2
 ORDER BY created_at DESC, id DESC
 LIMIT 1000
 `
@@ -936,6 +1077,7 @@ type ListSentParams struct {
 	ArtifactID string
 }
 
+// One artifact's history: copies that were removed too.
 func (q *Queries) ListSent(ctx context.Context, arg ListSentParams) ([]SentCopy, error) {
 	rows, err := q.db.QueryContext(ctx, listSent, arg.OwnerID, arg.ArtifactID)
 	if err != nil {
@@ -1064,80 +1206,6 @@ func (q *Queries) ListShareHosts(ctx context.Context, ownerID string) ([]ShareHo
 	return items, nil
 }
 
-const listShared = `-- name: ListShared :many
-SELECT c.id, c.owner_id, c.slug, c.audience, c.content, c.origin, c.sent_by, c.key_id, c.created_at, c.updated_at, c.removed_at,
-  r.state, r.prev_state, r.opened_at, r.created_at AS received_at, r.updated_at AS answered_at
-FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
-WHERE r.person_id = $1 AND c.removed_at IS NULL
-  AND (CAST($2 AS TEXT) = '' OR c.owner_id = $2)
-ORDER BY r.created_at DESC, c.id DESC
-LIMIT 1000
-`
-
-type ListSharedParams struct {
-	PersonID string
-	FromID   string
-}
-
-type ListSharedRow struct {
-	ID         string
-	OwnerID    string
-	Slug       string
-	Audience   string
-	Content    string
-	Origin     string
-	SentBy     string
-	KeyID      string
-	CreatedAt  int64
-	UpdatedAt  int64
-	RemovedAt  sql.NullInt64
-	State      string
-	PrevState  string
-	OpenedAt   int64
-	ReceivedAt int64
-	AnsweredAt int64
-}
-
-func (q *Queries) ListShared(ctx context.Context, arg ListSharedParams) ([]ListSharedRow, error) {
-	rows, err := q.db.QueryContext(ctx, listShared, arg.PersonID, arg.FromID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListSharedRow{}
-	for rows.Next() {
-		var i ListSharedRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.OwnerID,
-			&i.Slug,
-			&i.Audience,
-			&i.Content,
-			&i.Origin,
-			&i.SentBy,
-			&i.KeyID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.RemovedAt,
-			&i.State,
-			&i.PrevState,
-			&i.OpenedAt,
-			&i.ReceivedAt,
-			&i.AnsweredAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const openShareInviteFor = `-- name: OpenShareInviteFor :one
 SELECT COUNT(*) FROM share_invites WHERE copy_id = $1 AND claimed_at IS NULL AND expires_at > $2
 `
@@ -1172,8 +1240,9 @@ func (q *Queries) ProfileByHandle(ctx context.Context, handle string) (ShareProf
 }
 
 const releasePublishRequest = `-- name: ReleasePublishRequest :execrows
-UPDATE publish_requests SET status = 'open', decided_at = 0
-WHERE owner_id = $1 AND id = $2 AND status = 'publishing'
+UPDATE publish_requests SET decided_at = 0, status = CASE WHEN EXISTS (
+  SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL) THEN 'expired' ELSE 'open' END
+WHERE publish_requests.owner_id = $1 AND publish_requests.id = $2 AND publish_requests.status = 'publishing'
 `
 
 type ReleasePublishRequestParams struct {
@@ -1181,7 +1250,8 @@ type ReleasePublishRequestParams struct {
 	ID      string
 }
 
-// Puts a claimed allow whose copy failed back to open for another try.
+// Puts a claimed allow whose copy failed back to open for another try, or
+// closes it when the machine that asked was removed meanwhile.
 func (q *Queries) ReleasePublishRequest(ctx context.Context, arg ReleasePublishRequestParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, releasePublishRequest, arg.OwnerID, arg.ID)
 	if err != nil {
@@ -1236,6 +1306,26 @@ func (q *Queries) RenameHostKey(ctx context.Context, arg RenameHostKeyParams) (i
 	return result.RowsAffected()
 }
 
+const reopenPublishRequest = `-- name: ReopenPublishRequest :execrows
+UPDATE publish_requests SET status = 'open', decided_at = 0
+WHERE publish_requests.owner_id = $1 AND publish_requests.id = $2 AND publish_requests.status = 'denied'
+  AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+`
+
+type ReopenPublishRequestParams struct {
+	OwnerID string
+	ID      string
+}
+
+// Takes back a no, unless the machine that asked was removed meanwhile.
+func (q *Queries) ReopenPublishRequest(ctx context.Context, arg ReopenPublishRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, reopenPublishRequest, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const saveProfile = `-- name: SaveProfile :exec
 INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send)
 VALUES ($1, $2, $3, $4, $5)
@@ -1260,6 +1350,25 @@ func (q *Queries) SaveProfile(ctx context.Context, arg SaveProfileParams) error 
 		arg.WhoCanSend,
 	)
 	return err
+}
+
+const setPublishRequestReason = `-- name: SetPublishRequestReason :execrows
+UPDATE publish_requests SET reason = $1
+WHERE owner_id = $2 AND id = $3 AND status = 'open'
+`
+
+type SetPublishRequestReasonParams struct {
+	Reason  string
+	OwnerID string
+	ID      string
+}
+
+func (q *Queries) SetPublishRequestReason(ctx context.Context, arg SetPublishRequestReasonParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setPublishRequestReason, arg.Reason, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setSentSync = `-- name: SetSentSync :execrows

@@ -13,7 +13,7 @@ Every tool returns JSON text. A failed call returns the error text with `isError
 
 ## post
 
-Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. Pass a template with data, or files.
+Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. Pass a template with data, or files. For long text pass template note with data {"body": "…"}: Markdown, up to 100,000 characters.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -118,6 +118,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `artifact` | string | yes | the artifact's id from list, or its title |
+| `html` | boolean | no | include rendered HTML alongside Markdown |
 | `reason` | string | no | why you need it, shown to your human if you must ask |
 | `seconds` | integer | no | if you must ask, wait this long for the answer in this call, at most 45 |
 
@@ -139,6 +140,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 |---|---|---|---|
 | `artifact` | string | yes | the artifact's id |
 | `host` | string | no | send to the person through this share host |
+| `reason` | string | no | why, shown to your human if they must OK it |
 | `sync` | boolean | no | keep the copy up to date with new versions |
 | `to` | string | no | publish to this share host (its name from hosts) |
 | `to_person` | string | no | send to this person: email or @handle; always waits for your human's OK |

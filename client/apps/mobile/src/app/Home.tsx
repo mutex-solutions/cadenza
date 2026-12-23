@@ -42,6 +42,7 @@ export function Home(props: {
   const [pairing, setPairing] = useState(false);
   const [share, setShare] = useState<{ source: string; id: string; title: string } | null>(null);
   const [shown, setShown] = useState(false);
+  const [full, setFull] = useState(false);
   // The full library unmounts while an artifact is open; Back puts it where it was.
   const libraryScroll = useRef({ current: 0 }).current;
   const links = useLinkOpener();
@@ -98,21 +99,36 @@ export function Home(props: {
     const name = (sources.list?.length ?? 0) > 1 ? sources.conns[o.source]?.source.name : undefined;
     const artifact = (
       <SourceScope sourceId={o.source}>
-        <ArtifactScreen key={`${o.source}/${o.id}`} id={o.id} sourceName={name} bar={{ onBack: () => nav({ type: "pop" }), sidebar }} />
+        <ArtifactScreen
+          key={`${o.source}/${o.id}`}
+          id={o.id}
+          sourceName={name}
+          onFullScreen={setFull}
+          bar={{ onBack: () => nav({ type: "pop" }), sidebar }}
+        />
       </SourceScope>
     );
     const split = side.canShow && shown;
     body = (
-      <View style={[styles.fill, split && styles.row]} {...(side.canShow && !split ? wideSwipe.panHandlers : {})}>
+      <View style={[styles.fill, split && styles.row]} {...(side.canShow && !split && !full ? wideSwipe.panHandlers : {})}>
         {split ? (
           <>
-            <View style={[{ width: side.width, borderRightColor: colors.line }, styles.side]}>{library(true)}</View>
+            <View
+              testID="sidebar"
+              accessibilityElementsHidden={full}
+              importantForAccessibility={full ? "no-hide-descendants" : "auto"}
+              style={[{ width: side.width, borderRightColor: colors.line }, styles.side]}
+            >
+              {library(true)}
+            </View>
             {side.gap ? <View style={{ width: side.gap }} /> : null}
           </>
         ) : null}
         {/* The artifact keeps one parent so toggling the sidebar or folding does not remount it and lose input. */}
-        <View style={styles.fill}>{artifact}</View>
-        {side.canShow ? null : <EdgeSwipe onSwipe={swipeOpen} />}
+        <View testID="artifact-pane" style={[styles.fill, full && StyleSheet.absoluteFill]}>
+          {artifact}
+        </View>
+        {side.canShow || full ? null : <EdgeSwipe onSwipe={swipeOpen} />}
       </View>
     );
   }

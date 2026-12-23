@@ -22,7 +22,7 @@ type Draft struct {
 	ClientID   string
 	ClientName string
 	Title      string
-	Body       string // Markdown; attached files are written ![name](file:<sha256>)
+	Body       string // Markdown; attached images are written ![alt](name) or ![alt](file:<sha256>)
 	Files      []media.FileRef
 	CreatedAt  time.Time
 	UpdatedAt  time.Time

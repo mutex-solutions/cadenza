@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { AccountEmailPanel } from "./AccountEmailPanel.tsx";
@@ -85,6 +85,16 @@ describe("Settings → Sign-in", () => {
     expect(
       await screen.findByText("Off for everyone, but the owner's own password still works alone until the owner adds a passkey."),
     ).toBeTruthy();
+  });
+
+  it.each([
+    [{ owner_password_only: true }, "On. The owner's own password works alone until the owner adds a passkey."],
+    [{ passkey: true }, "On. It needs a passkey too."],
+    [{ passkey: false }, "On, but it needs a passkey too, and passkeys are off: nobody can sign in with it."],
+  ])("says what a password needs while passwords are on: %o", async (extra, hint) => {
+    const { services } = makeServices({ "GET /api/v1/auth/settings": () => ({ body: { ...settings, password: true, ...extra } }) });
+    renderWith(<SigninMethodsPanel />, services);
+    expect(await screen.findByText(hint)).toBeTruthy();
   });
 
   it("shows a pending email address and resends its verification email", async () => {
@@ -291,10 +301,53 @@ describe("passkeys", () => {
     await waitFor(() => expect(screen.queryByText("Devices down.")).toBeNull());
   });
 
-  it("asks for a passkey when the account has none", async () => {
-    const { services } = makeServices({ "GET /api/v1/me": () => ({ body: { owner_id: "o", needs_passkey: true } }) });
-    renderWith(<PasskeyBanner />, services);
+  it("asks for a passkey when the account has none, until Not now", async () => {
+    stubPasskeys();
+    const { services } = makeServices({ "GET /api/v1/me": () => ({ body: { owner_id: "later", needs_passkey: true } }) });
+    const first = renderWith(<PasskeyBanner />, services);
     expect(await screen.findByRole("region", { name: "Add a passkey" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("region", { name: "Add a passkey" })).toBeNull();
+    first.unmount();
+    // Another account on this browser is still asked.
+    const other = makeServices({ "GET /api/v1/me": () => ({ body: { owner_id: "asked", needs_passkey: true } }) });
+    renderWith(<PasskeyBanner />, other.services);
+    expect(await screen.findByRole("region", { name: "Add a passkey" })).toBeTruthy();
+  });
+
+  it("lists a passkey added from the banner in Settings below it", async () => {
+    stubPasskeys({ id: "new" });
+    let list: unknown[] = [];
+    const { services } = makeServices({
+      "GET /api/v1/me": () => ({ body: { owner_id: "adds", needs_passkey: list.length === 0 } }),
+      "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: list } }),
+      "POST /api/v1/auth/passkeys/start": () => ({ body: { ceremony_id: "c", options: { challenge: "x" } } }),
+      "POST /api/v1/auth/passkeys/finish": () => {
+        list = [{ id: "p1", name: "Passkey", created_at: Date.now(), synced: true }];
+        return { body: { passkey: list[0] } };
+      },
+    });
+    renderWith(
+      <>
+        <PasskeyBanner />
+        <PasskeysPanel />
+      </>,
+      services,
+    );
+    await screen.findByText(/None yet/);
+    const banner = await screen.findByRole("region", { name: "Add a passkey" });
+    fireEvent.click(within(banner).getByRole("button", { name: "Add a passkey" }));
+    expect(await screen.findByRole("button", { name: "Remove Passkey" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Add a passkey" })).toBeNull();
+  });
+
+  it("does not ask in a browser that has no passkeys", async () => {
+    vi.unstubAllGlobals();
+    const { services, f } = makeServices({ "GET /api/v1/me": () => ({ body: { owner_id: "o", needs_passkey: true } }) });
+    renderWith(<PasskeyBanner />, services);
+    await waitFor(() => expect(f.of("GET", "/api/v1/me")).toHaveLength(1));
+    await act(async () => {});
+    expect(screen.queryByRole("region", { name: "Add a passkey" })).toBeNull();
   });
 });
 
@@ -323,7 +376,11 @@ describe("signed-in devices and the security log", () => {
     expect(f.of("POST", "/api/v1/auth/devices/end-others")).toHaveLength(0);
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/auth/devices/end-others")).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Sign out Firefox on macOS" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "Sign out Firefox on macOS?" })).getByRole("button", { name: "Sign out" }),
+    );
     await waitFor(() => expect(say).toHaveBeenCalledWith("Signed out Firefox on macOS"));
     expect(say).toHaveBeenCalledWith("Signed out everywhere else");
   });

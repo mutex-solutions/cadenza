@@ -77,6 +77,60 @@ describe("SyncEngine saved copy", () => {
     expect(polls).toBe(0);
   });
 
+  /** Storage whose first read waits for release(), as a phone's disk does on a cold start. */
+  function slowStorage(saved: unknown) {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const inner = memoryStorage({ "sync:v1": saved });
+    const storage: KV = {
+      ...inner,
+      async get<T>(key: string) {
+        const copy = await inner.get<T>(key);
+        await gate;
+        return copy;
+      },
+    };
+    return { storage, release, dump: inner.dump };
+  }
+
+  it("keeps a thread that arrives while the saved copy is still being read", async () => {
+    const f = fakeFetch({
+      "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/threads/tapped": () => ({ body: threadView("tapped") }),
+    });
+    const saved = { v: 1, inbox: [thread("old")], threads: { old: threadView("old") }, order: ["old"], cursor: 1 };
+    const { storage, release, dump } = slowStorage(saved);
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null });
+    const starting = sync.start();
+    await sync.openThread("tapped");
+    await flush(10);
+    expect(dump()["sync:v1"]).toEqual(saved); // the half-loaded state must not replace the copy being read
+    release();
+    await starting;
+    await flush(10);
+    expect(Object.keys(sync.getState().threads).sort()).toEqual(["old", "tapped"]);
+    expect((dump()["sync:v1"] as { order: string[] }).order).toEqual(["tapped", "old"]);
+    sync.stop();
+  });
+
+  it("keeps a thread found gone while the saved copy is still being read", async () => {
+    const f = fakeFetch({
+      "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/threads/old": () => ({ status: 404, body: { error: { kind: "not_found", message: "No such artifact" } } }),
+    });
+    const { storage, release } = slowStorage({ v: 1, inbox: [], threads: { old: threadView("old") }, order: ["old"], cursor: 1 });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null });
+    const starting = sync.start();
+    await sync.openThread("old").catch(() => undefined);
+    release();
+    await starting;
+    expect(sync.getState().threads).toEqual({});
+    expect(sync.getState().unavailable.old?.kind).toBe("not_found");
+    sync.stop();
+  });
+
   it("keeps only the most recent threads in the copy", async () => {
     const f = fakeFetch({
       "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),

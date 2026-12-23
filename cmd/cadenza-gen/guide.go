@@ -102,9 +102,9 @@ const guideTemplatesAndFiles = `
 
 ` + "`cadenza templates`" + ` lists them (ui-change, bug-fix, plan, options, …); with a name it shows slots and example;
 fill them with ` + "`--data`" + ` (JSON or ` + "`@file.json`" + `); file slots take ` + "`{\"file\": \"<path>\"}`" + `. ` + "`options`" + ` also asks a
-question. None fits? ` + "`cadenza add-template`" + `, or post files: ` + "`cadenza post --title \"Perf\" ./report.html ./demo.mp4`" + `.
-Images become WebP, MP4 fast-start; a webpage must be **one self-contained HTML file** (no network). Other video needs
-ffmpeg (the error says how). Secrets are redacted; secret files refused.
+question. None fits? ` + "`cadenza add-template`" + `, or post files: ` + "`cadenza post --title \"Perf\" report.html demo.mp4`" + `.
+Text files hold 100,000 characters. Images become WebP; a webpage must be **one self-contained HTML file** (no
+network). Other video needs ffmpeg (errors say how). Secrets are redacted; secret files refused.
 `
 
 const guideAsking = `
@@ -119,10 +119,10 @@ Without it they get no Approve button. ` + "`--replaces <id>`" + ` replaces an o
 const guideReplies = `
 ## Replies
 
-` + "`cadenza inbox`" + ` says what to do next, then lists what your human sent (answers, notes, verdicts, pinned comments,
-sketches, photos; files go to ` + "`.cadenza/responses/`" + `) and new versions of what you opened ("Checkout copy rules:
-version 4"). It marks them read; ` + "`--no-ack`" + ` only looks. Answer comments with ` + "`cadenza reply <id> <text>`" + `. Posts are final:
-to change something, post a new version.
+` + "`cadenza inbox`" + ` says what to do next, then lists what your human sent (answers, notes, verdicts, comments,
+sketches, photos; files go to ` + "`.cadenza/responses/`" + `) and new versions of what you opened. It marks them read;
+` + "`--no-ack`" + ` only looks. A ` + "`correction`" + ` replaces an answer you have. Answer comments with
+` + "`cadenza reply <id> <text>`" + `. Posts are final: to change one, post a new version.
 `
 
 const guideReading = `
@@ -149,7 +149,7 @@ const guideExits = `
 
 **Add ` + "`--json`" + ` to every command**: one line of JSON out, JSON errors on stderr. ` + "`--help`" + ` lists flags.
 Your session comes from your agent's environment; if none is found, pass ` + "`--session <id>`" + ` (and ` + "`--agent-name <name>`" + `).
-` + "`--server <url>`" + ` picks a paired server. ` + "`cadenza logout`" + ` forgets all server pairings. Every command exits with %s.
+` + "`--server <url>`" + ` picks a paired server; ` + "`cadenza logout`" + ` forgets them all. Every command exits with %s.
 Error kind ` + "`outdated`" + `: your CLI is too old; tell your human its fix.
 `
 

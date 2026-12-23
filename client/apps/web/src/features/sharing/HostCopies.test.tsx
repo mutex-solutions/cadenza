@@ -1,0 +1,29 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { sent } from "./fixtures.ts";
+import { HostCopies } from "./HostCopies.tsx";
+
+describe("HostCopies", () => {
+  it("lists the copies on a source and removes one after asking", async () => {
+    const { services, f } = makeServices({ "DELETE /api/v1/copies/sc1": () => ({ body: {} }) });
+    const changed = vi.fn();
+    const person = sent({ id: "sc2", title: "Notes", audience: "person", to: "@bao", state: "sent" });
+    renderWith(<HostCopies copies={[sent(), person]} name="Mutex" onChanged={changed} />, services);
+    fireEvent.click(screen.getByText("Copies on Mutex"));
+    expect(screen.getByRole("link", { name: "https://mutex.test/p/x" }).getAttribute("href")).toBe("https://mutex.test/p/x");
+    expect(screen.getByText("@bao via Mutex")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove the copy of Plan" }));
+    const ask = screen.getByRole("dialog", { name: "Remove this copy?" });
+    expect(ask.textContent).toContain("Remove the copy of “Plan” from Mutex? The link stops working.");
+    expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(0);
+    fireEvent.click(within(ask).getByRole("button", { name: "Remove copy" }));
+    await waitFor(() => expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(1));
+    await waitFor(() => expect(changed).toHaveBeenCalled());
+  });
+
+  it("shows nothing for a source without copies", () => {
+    renderWith(<HostCopies copies={[]} name="Mutex" onChanged={vi.fn()} />, makeServices({}).services);
+    expect(screen.queryByText(/Copies on/)).toBeNull();
+  });
+});

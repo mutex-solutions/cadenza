@@ -110,8 +110,10 @@ func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, 
 		if err != nil {
 			return err
 		}
-		if acct.Role != AccountOwner && !cfg.MayJoin(c) {
-			return errMayNotJoin()
+		if acct.Role != AccountOwner {
+			if err := cfg.checkJoin(c); err != nil {
+				return err
+			}
 		}
 		role, fromSSO := cfg.RoleFor(acct.Role, acct.RoleFromSSO, c.Groups)
 		if role != acct.Role || fromSSO != acct.RoleFromSSO {
@@ -132,12 +134,12 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 		}
 		return acct, r.LinkSSO(ctx, c.Issuer, c.Subject, acct.ID, now)
 	}
-	if !cfg.MayJoin(c) {
-		return nil, errMayNotJoin()
+	if err := cfg.checkJoin(c); err != nil {
+		return nil, err
 	}
 	email, err := NormalizeEmail(c.Email)
 	if err != nil || !c.EmailVerified {
-		return nil, kernel.Forbidden("your company account has no verified email").WithFix("ask your admin to verify your email at the provider")
+		return nil, errNoVerifiedEmail()
 	}
 	// Only a verified address collides; a pending claim by someone else does
 	// not block the provider-verified person.
@@ -155,10 +157,14 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 	return acct, r.LinkSSO(ctx, c.Issuer, c.Subject, acct.ID, now)
 }
 
-// errMayNotJoin is the answer to someone the provider vouched for but the
-// server's domain or group rules leave out, at every sign-in.
 func errMayNotJoin() error {
-	return kernel.Forbidden("your company account may not join this server").WithFix("ask your admin to allow your email domain or group")
+	return kernel.Forbidden("Your company account may not join this server.").WithFix("ask your admin to allow your email domain or group")
+}
+
+func errNoVerifiedEmail() error {
+	// The browser redirect carries only the message, not the fix.
+	return kernel.Forbidden("Your company account has no verified email. Ask your admin to verify your email at the provider.").
+		WithFix("try signing in again after verification")
 }
 
 func (c SSOSettings) config() SSOConfig {

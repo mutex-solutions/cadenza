@@ -1,6 +1,7 @@
 package access_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -94,7 +95,16 @@ func TestSetupNeedsTheTokenFromElsewhere(t *testing.T) {
 		t.Fatalf("setup works on the server's own computer: %v", err)
 	}
 	token := e.Access.NewSetupToken()
-	wantKind(t, e.Access.CheckSetup(token+"x", false), kernel.KindForbidden)
+	for input, want := range map[string]string{
+		"":        "setting up this server needs its setup token",
+		"expired": "that setup token is not the current one",
+	} {
+		err := e.Access.CheckSetup(input, false)
+		wantKind(t, err, kernel.KindForbidden)
+		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || refusal.Msg != want {
+			t.Errorf("want %q, got %v", want, err)
+		}
+	}
 	if err := e.Access.CheckSetup(token, false); err != nil {
 		t.Fatalf("with the token from the log, setup works from anywhere: %v", err)
 	}

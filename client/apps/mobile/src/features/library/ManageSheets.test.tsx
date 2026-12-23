@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import type { Shell } from "../../app/shell";
 import { aSource, shellOf } from "../../test/shellSources";
 import { fakeClient } from "../../test/source";
 import { ManageSheets, type Managed } from "./ManageSheets";
@@ -17,6 +18,9 @@ async function show(action: Managed["action"], answers: Record<string, unknown> 
   return { call, shell, sources, onClose };
 }
 
+/** What Undo does on the last message. */
+const undoOf = (toast: unknown) => jest.mocked(toast as Shell["toast"]).mock.lastCall?.[1] as () => void;
+
 describe("ManageSheets", () => {
   it("renames, then closes and reloads the library", async () => {
     const s = await show("rename");
@@ -25,9 +29,30 @@ describe("ManageSheets", () => {
     await fireEvent.press(screen.getByTestId("rename-save"));
     await waitFor(() => expect(s.onClose).toHaveBeenCalled());
     expect(s.call).toHaveBeenCalledWith("artifact-rename", { params: { id: "u1" }, body: { title: "Receipts 2026" } });
-    expect(s.shell.toast).toHaveBeenCalledWith("Renamed");
+    expect(s.shell.toast).toHaveBeenCalledWith("Renamed", expect.any(Function));
     expect(s.sources.library.reload).toHaveBeenCalledWith(HOME.id);
     expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it("Undo puts the old name back and reloads the library", async () => {
+    const s = await show("rename");
+    await fireEvent.changeText(screen.getByTestId("rename-title"), "Receipts 2026");
+    await fireEvent.press(screen.getByTestId("rename-save"));
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalled());
+    s.sources.library.reload.mockClear();
+    undoOf(s.shell.toast)();
+    await waitFor(() => expect(s.sources.library.reload).toHaveBeenCalledWith(HOME.id));
+    expect(s.call).toHaveBeenLastCalledWith("artifact-rename", { params: { id: "u1" }, body: { title: "Receipts" } });
+  });
+
+  it("says why Undo failed", async () => {
+    const answers = [() => undefined, () => Promise.reject(new Error("Offline"))];
+    const s = await show("rename", { "artifact-rename": () => answers.shift()?.() });
+    await fireEvent.changeText(screen.getByTestId("rename-title"), "Receipts 2026");
+    await fireEvent.press(screen.getByTestId("rename-save"));
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalled());
+    undoOf(s.shell.toast)();
+    await waitFor(() => expect(s.shell.toast).toHaveBeenLastCalledWith("Offline."));
   });
 
   it("asks before deleting, and keeps the sheet with the error when it fails", async () => {

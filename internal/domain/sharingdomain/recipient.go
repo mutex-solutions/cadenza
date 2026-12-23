@@ -92,6 +92,29 @@ func (r *Recipient) Unhide(now time.Time) {
 	}
 }
 
+// LastDecision is the decision that repeats the person's latest answer among
+// rs: accept once, decline, or "" when they gave none. A block says nothing
+// here: it holds for the sender, for as long as it stands.
+func LastDecision(rs []Recipient) string {
+	decision, last := "", time.Time{}
+	for i := range rs {
+		r := &rs[i]
+		var d string
+		switch {
+		case r.State == ShareAccepted:
+			d = ShareAcceptOnce
+		case r.State == ShareDeclined && r.Prev != "": // not one dropped on arrival
+			d = ShareDecline
+		default:
+			continue
+		}
+		if decision == "" || r.UpdatedAt.After(last) || r.UpdatedAt.Equal(last) && d == ShareDecline {
+			decision, last = d, r.UpdatedAt
+		}
+	}
+	return decision
+}
+
 // Open records that the person opened it.
 func (r *Recipient) Open(now time.Time) {
 	if r.OpenedAt.IsZero() {

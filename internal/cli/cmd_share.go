@@ -42,7 +42,7 @@ func cmdShare(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	in := mcptools.ShareArgs{Artifact: f.pos[0], To: f.str("to"), ToPerson: f.str("to-person"), Host: f.str("host"), Sync: f.bool("sync")}
+	in := mcptools.ShareArgs{Artifact: f.pos[0], To: f.str("to"), ToPerson: f.str("to-person"), Host: f.str("host"), Sync: f.bool("sync"), Reason: f.str("reason")}
 	out, err := cliSharer{c: c}.Share(ctx, in)
 	if err != nil {
 		return a.openFailed(err)
@@ -54,11 +54,12 @@ func cmdShare(ctx context.Context, a *App, args []string) error {
 }
 
 // waitShared is `cadenza wait pr_…`: 0 allowed (a public link is printed),
-// 2 still waiting at the timeout, 3 the owner said no.
+// 2 still waiting at the timeout, 3 the owner said no or there is no such
+// request.
 func (a *App) waitShared(ctx context.Context, c *client, id string, limit time.Duration, forever bool) error {
 	out, err := c.waitShare(ctx, id, limit, forever)
 	if err != nil {
-		return err
+		return a.openFailed(err)
 	}
 	switch out.Status {
 	case spec.ShareWaiting:
@@ -82,7 +83,7 @@ func (c *client) waitShare(ctx context.Context, id string, limit time.Duration, 
 		}
 		q := url.Values{"timeout": {strconv.Itoa(int(hold.Round(time.Second) / time.Second))}}
 		var out spec.AgentShareOutput
-		if err := c.call(ctx, "share-wait", map[string]string{"id": id}, q, nil, &out); err != nil {
+		if err := c.poll(ctx, "share-wait", id, q, &out, &out.Status); err != nil {
 			if !kernel.Is(err, kernel.KindUnavailable) {
 				return out, err
 			}

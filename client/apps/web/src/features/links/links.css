@@ -1,0 +1,12 @@
+/* The offers under the library search when an address was typed there. */
+.addr-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding-top: 0.5rem;
+}
+.addr-hint .linkbtn {
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}

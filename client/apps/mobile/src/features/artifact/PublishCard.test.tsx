@@ -35,7 +35,47 @@ describe("PublishCard", () => {
     await fireEvent.press(screen.getByTestId("publish-allow"));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(client.call).toHaveBeenCalledWith("publish-request-decide", { params: { id: "pq1" }, body: { decision: "allow" } });
-    expect(shell.toast).toHaveBeenCalledWith("Public on share.example");
+    // The copy is out: an allow has no Undo. A request without a reason shows no quote.
+    expect(shell.toast).toHaveBeenCalledWith("Public on share.example", undefined);
+    expect(screen.queryByText(/own words/)).toBeNull();
+  });
+
+  it("shows the agent's reason as plain text, marked unchecked", async () => {
+    await renderInApp(<PublishCard req={{ ...REQ, reason: "<b>finance</b> asked" }} onDone={jest.fn()} />, {
+      client: fakeClient({}),
+      shell: fakeShell(),
+    });
+    expect(screen.getByText("“<b>finance</b> asked”")).toBeTruthy();
+    expect(screen.getByText(/own words, not checked/)).toBeTruthy();
+  });
+
+  it("Undo after Don't allow asks again, and says why when it fails", async () => {
+    let gone = false;
+    const client = fakeClient({
+      "publish-request-decide": () => ({}),
+      "publish-request-undo": () => {
+        if (gone) throw new Error("its CLI was removed");
+      },
+    });
+    const shell = fakeShell();
+    const onDone = jest.fn();
+    await renderInApp(<PublishCard req={REQ} onDone={onDone} />, { client, shell });
+    await fireEvent.press(screen.getByTestId("publish-deny"));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Not allowed", expect.any(Function)));
+    const undo = shell.toast.mock.lastCall?.[1];
+    undo?.();
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
+    expect(client.call).toHaveBeenLastCalledWith("publish-request-undo", { params: { id: "pq1" } });
+    gone = true;
+    undo?.();
+    await waitFor(() => expect(shell.toast).toHaveBeenLastCalledWith("Its CLI was removed."));
+    expect(onDone).toHaveBeenCalledTimes(2);
+  });
+
+  it("says just now for a request made this minute", async () => {
+    const client = fakeClient({});
+    await renderInApp(<PublishCard req={{ ...REQ, created_at: Date.now() }} onDone={jest.fn()} />, { client, shell: fakeShell() });
+    expect(screen.getByText("just now")).toBeTruthy();
   });
 
   it("denies, and shows an error when the answer fails", async () => {

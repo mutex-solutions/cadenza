@@ -1,6 +1,6 @@
-/** An agent asks to publish this artifact or send it to a person; Allow goes out under your name. a allows, n doesn't. */
+/** An agent asks to publish this artifact or send it to a person; Allow goes out under your name. Only Don't allow has Undo: an allowed copy is out already. a allows, n doesn't. */
 import { useCallback, useEffect, useState } from "react";
-import { agentLabel, publishAnswerLine } from "@cadenza/app-state";
+import { agentLabel, agentReasonNote, publishAnswerLine } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
@@ -23,9 +23,13 @@ export function PublishRequestCards({ artifactId, notify }: { artifactId: string
   }, [load, onChange]);
   const decide = useAction(async (r: PublishRequest, decision: "allow" | "deny") => {
     await client.call("publish-request-decide", { params: { id: r.id }, body: { decision } });
-    notify.done(publishAnswerLine(r, decision));
+    notify.done(publishAnswerLine(r, decision), decision === "deny" ? () => reopen(r) : undefined);
     load();
   });
+  const reopen = async (r: PublishRequest) => {
+    await client.call("publish-request-undo", { params: { id: r.id } });
+    load();
+  };
   return (
     <>
       {requests.map((r) => {
@@ -48,6 +52,11 @@ export function PublishRequestCards({ artifactId, notify }: { artifactId: string
                 </>
               )}
             </p>
+            {r.reason && (
+              <blockquote className="cz-why">
+                “{r.reason}”<small>{agentReasonNote}</small>
+              </blockquote>
+            )}
             <div className="cz-send two">
               <Button disabled={decide.busy} onClick={() => void decide.run(r, "deny")} aria-keyshortcuts="n">
                 Don't allow

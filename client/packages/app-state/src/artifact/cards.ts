@@ -1,4 +1,5 @@
-import type { QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
+import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
+import { describeSpot } from "./spots.ts";
 
 /** An answer you sent: the agent may not have picked it up yet, so it can be taken back. */
 export interface AnsweredCard {
@@ -6,6 +7,8 @@ export interface AnsweredCard {
   reply: ReplyView;
   /** True while the agent has not picked it up. */
   canTakeBack: boolean;
+  /** True once the agent has it: a new answer goes as a correction. A review only on the latest version. */
+  canAnswerAgain: boolean;
 }
 
 /** The request cards on an artifact, in the order they show above its body. */
@@ -46,15 +49,19 @@ function answeredCards(view: ThreadView, shown?: string): AnsweredCard[] {
     if (q.status !== "answered" || !reply) continue;
     // An answer shows only on the version it was given on.
     if ((q.post_id || latestPost) !== version) continue;
-    cards.push({ question: q, reply, canTakeBack: !reply.delivered });
+    const current = !q.review || (reply.post || q.post_id || latestPost) === latestPost;
+    cards.push({ question: q, reply, canTakeBack: !reply.delivered, canAnswerAgain: reply.delivered && current });
   }
   return cards.sort((a, b) => b.reply.created_at - a.reply.created_at);
 }
 
-/** What an answered card says you sent: "You approved", "You answered Retry once · “note”". */
-export function answerSummary(reply: ReplyView): string {
+/** What an answered card says you sent: "You approved", "You asked for changes on Summary · “note”". */
+export function answerSummary(reply: ReplyView, posts: PostView[] = []): string {
   if (reply.verdict === "approve") return "You approved";
-  if (reply.verdict === "request_changes") return reply.text ? `You asked for changes · “${reply.text}”` : "You asked for changes";
   const note = reply.text ? ` · “${reply.text}”` : "";
+  if (reply.verdict === "request_changes") {
+    const post = posts.find((p) => p.id === reply.post);
+    return `You asked for changes${reply.spot ? ` on ${describeSpot(reply.spot, post)}` : ""}${note}`;
+  }
   return reply.choice ? `You answered ${reply.choice}${note}` : `You answered${note || " with files"}`;
 }

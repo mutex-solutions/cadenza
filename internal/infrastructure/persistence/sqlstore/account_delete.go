@@ -42,6 +42,9 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 	}
 	// Rows that hang off the account's own rows go first.
 	for _, q := range []string{
+		// The machines' request locks first, in the order minting a session
+		// key takes them before the session's row, so the two can't deadlock.
+		"DELETE FROM request_locks WHERE owner_id = " + p,
 		"DELETE FROM attachments WHERE post_id IN (SELECT id FROM posts WHERE owner_id = " + p + ")",
 		"DELETE FROM session_cursors WHERE session_id IN (SELECT id FROM agent_sessions WHERE owner_id = " + p + ")",
 		"DELETE FROM copy_recipients WHERE copy_id IN (SELECT id FROM copies WHERE owner_id = " + p + ")",
@@ -80,12 +83,15 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 	return files, nil
 }
 
-// finishDeletion ends the address's sign-ins in progress, deletes the
-// account row (NotFound when a racing deletion got there first) and logs the
+// finishDeletion deletes what the settings table keeps for the account, ends
+// the address's sign-ins in progress, deletes the account row (NotFound when a racing deletion got there first) and logs the
 // deletion, all in the deletion's transaction.
 func finishDeletion(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion) error {
 	p := placeholder(d, 1)
 	id := string(del.Owner)
+	if err := deleteAccountSettings(ctx, tx, d, id); err != nil {
+		return err
+	}
 	if del.Email != "" {
 		// Sign-ins in progress for the address end. Its sign-in limits and
 		// lockouts stay until they run out: deleting an account must not

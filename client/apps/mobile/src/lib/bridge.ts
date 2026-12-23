@@ -2,7 +2,7 @@
 // channel between them, and it carries only these few message shapes. Agent
 // webpages never reach it: they run in a sandboxed iframe inside the viewer.
 import type { AttachmentView, Spot } from "@cadenza/app-transport/api";
-import { KEPT_SCHEME } from "./kept/files";
+import { KEPT_SCHEME } from "./kept/scheme";
 
 /** Messages from the WebView to the app. */
 export type BridgeMessage =
@@ -18,6 +18,8 @@ export type BridgeMessage =
   | { type: "spot"; postId: string; spot: Spot | null }
   | { type: "marker"; id: string }
   | { type: "height"; px: number }
+  /** The reader opened a web page in full screen, or left it. */
+  | { type: "fullscreen"; on: boolean }
   | { type: "error"; message: string };
 
 /**
@@ -130,6 +132,9 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
       // The page's height, so the app can size the viewer inside its own scroll.
       if (!isInt(v.px) || v.px > 2_000_000) return null;
       return { type: "height", px: v.px };
+    case "fullscreen":
+      if (typeof v.on !== "boolean") return null;
+      return { type: "fullscreen", on: v.on };
     case "error":
       if (typeof v.message !== "string") return null;
       return { type: "error", message: v.message.slice(0, 500) };
@@ -152,7 +157,10 @@ export function safeJson(v: unknown): string {
 }
 
 /** Builds a call to one of the host page's window.__cz functions, for injectJavaScript. */
-export function jsCall(fn: "render" | "resolved" | "part" | "pick" | "cancelPick" | "markers", ...args: unknown[]): string {
+export function jsCall(
+  fn: "render" | "resolved" | "part" | "pick" | "cancelPick" | "markers" | "screen" | "leaveFullScreen",
+  ...args: unknown[]
+): string {
   return `window.__cz&&window.__cz.${fn}(${args.map(safeJson).join(",")});true;`;
 }
 

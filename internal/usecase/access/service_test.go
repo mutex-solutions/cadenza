@@ -210,6 +210,34 @@ func TestSessionsList(t *testing.T) {
 	}
 }
 
+// The sessions the permission check counts as readers: used since the given
+// moment, not revoked, on a machine that is still there.
+func TestActiveSessions(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	gone, mk := e.Machine(t, "vm-02"), e.Machine(t, "vm-03")
+	e.Session(t, gone, "on a removed machine")
+	e.Session(t, mk, "old")
+	e.Clock.Advance(time.Hour)
+	since := e.Clock.Now()
+	_, a := e.Session(t, mk, "a")
+	_, b := e.Session(t, mk, "b")
+	_, c := e.Session(t, gone, "c")
+	if err := e.Access.RevokeSession(ctx, owner, b.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Access.RemoveMachine(ctx, owner, c.MachineID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.Access.ActiveSessions(ctx, owner, since)
+	if err != nil || len(got) != 1 || got[0].SessionID != a.SessionID || got[0].MachineID != a.MachineID || !got[0].Valid() {
+		t.Fatalf("active sessions: %+v %v", got, err)
+	}
+	if other, err := e.Access.ActiveSessions(ctx, "o_other", since); err != nil || len(other) != 0 {
+		t.Fatalf("another account's: %+v %v", other, err)
+	}
+}
+
 func TestRenameMachineRefusesATakenName(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)

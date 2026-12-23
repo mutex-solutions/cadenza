@@ -209,6 +209,7 @@ func (s *Signin) appRedirect(u *url.URL) bool {
 
 // AppToken redeems an app's one-time code or renews its sign-in.
 func (s *Signin) AppToken(ctx context.Context, c Client, in AppTokenInput) (AppTokenOutput, error) {
+	c.DeviceName = in.DeviceName
 	switch in.Grant {
 	case GrantCode:
 		return s.redeemCode(ctx, c, in)
@@ -227,41 +228,48 @@ func (s *Signin) emailCodeApp(ctx context.Context, c Client, in AppTokenInput) (
 	if err := checkAppKey(in.AppKey); err != nil {
 		return AppTokenOutput{}, err
 	}
-	row, err := s.checkEmailCode(ctx, c, CodeSignin, in.Attempt, in.Code, in.AppKey)
+	var out AppTokenOutput
+	t := codeTry{purpose: CodeSignin, attempt: in.Attempt, code: in.Code, appKey: in.AppKey}
+	_, err := s.checkEmailCode(ctx, c, t, func(r Repo, b *eventlog.Batch, acct *Account, _ bool) error {
+		var err error
+		out, err = s.mintApp(ctx, r, b, c, acct.ID, appCode{Method: MethodEmail})
+		return err
+	})
 	if err != nil {
 		return AppTokenOutput{}, err
 	}
-	acct, _, err := s.emailAccount(ctx, row)
-	if err != nil {
-		return AppTokenOutput{}, err
-	}
-	if s.d.Gate != nil && s.d.Gate.Suspended(acct.ID) {
-		return AppTokenOutput{}, kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
-	}
-	return s.mintApp(ctx, c, acct.ID, appCode{Method: MethodEmail}, in.DeviceName)
+	return out, nil
 }
 
 func (s *Signin) redeemCode(ctx context.Context, c Client, in AppTokenInput) (AppTokenOutput, error) {
-	var ac appCode
-	st, err := s.takeStep(ctx, s.d.Store, StepAppCode, in.Code, "", &ac)
+	var out AppTokenOutput
+	err := s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
+		var ac appCode
+		st, err := s.takeStep(ctx, r, StepAppCode, in.Code, "", &ac)
+		if err != nil {
+			return err
+		}
+		if !kernel.SecretEqual(PKCEChallenge(in.Verifier), ac.Challenge) || (ac.Origin != "" && c.Origin != ac.Origin) {
+			return errSigninStep()
+		}
+		if s.d.Gate != nil && s.d.Gate.Suspended(st.Account) {
+			return errSigninStep()
+		}
+		out, err = s.mintApp(ctx, r, b, c, st.Account, ac)
+		return err
+	})
 	if err != nil {
-		return AppTokenOutput{}, err
+		return AppTokenOutput{}, signinStepError(err)
 	}
-	if !kernel.SecretEqual(PKCEChallenge(in.Verifier), ac.Challenge) {
-		return AppTokenOutput{}, kernel.Unauthorized("this code was issued to another app").WithFix("start signing in again from the app")
-	}
-	if ac.Origin != "" && c.Origin != ac.Origin {
-		return AppTokenOutput{}, kernel.Unauthorized("this code was handed to another web app").WithFix("start signing in again from the app")
-	}
-	return s.mintApp(ctx, c, st.Account, ac, in.DeviceName)
+	return out, nil
 }
 
 // mintApp signs an app in for account: a new app device with its access
 // and refresh tokens. ac says how the sign-in was proved, and the browser
 // sign-in it came from, if any.
-func (s *Signin) mintApp(ctx context.Context, c Client, account kernel.OwnerID, ac appCode, deviceName string) (AppTokenOutput, error) {
+func (s *Signin) mintApp(ctx context.Context, r Repo, b *eventlog.Batch, c Client, account kernel.OwnerID, ac appCode) (AppTokenOutput, error) {
 	now := s.d.Clock.Now()
-	name := clip(strings.TrimSpace(deviceName), 64)
+	name := clip(strings.TrimSpace(c.DeviceName), 64)
 	if name == "" {
 		name = "Cadenza app"
 	}
@@ -276,13 +284,11 @@ func (s *Signin) mintApp(ctx context.Context, c Client, account kernel.OwnerID, 
 	}
 	access, refresh := kernel.NewSecret(accessdomain.PrefixAppAccess), kernel.NewSecret(accessdomain.PrefixRefresh)
 	d.TokenHash, d.TokenExpiresAt = kernel.HashSecret(access), now.Add(accessdomain.AppAccessTTL)
-	err := s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
-		if err := s.addDevice(ctx, r, b, d); err != nil {
-			return err
-		}
-		return r.CreateRefreshToken(ctx, &RefreshToken{TokenHash: kernel.HashSecret(refresh), DeviceID: d.ID, Account: d.Account,
-			CreatedAt: now, ExpiresAt: d.ExpiresAt})
-	})
+	if err := s.addDevice(ctx, r, b, d); err != nil {
+		return AppTokenOutput{}, err
+	}
+	err := r.CreateRefreshToken(ctx, &RefreshToken{TokenHash: kernel.HashSecret(refresh), DeviceID: d.ID, Account: d.Account,
+		CreatedAt: now, ExpiresAt: d.ExpiresAt})
 	return AppTokenOutput{AccessToken: access, Expires: kernel.Millis(d.TokenExpiresAt), RefreshToken: refresh}, err
 }
 

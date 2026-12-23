@@ -19,9 +19,9 @@ type Repo interface {
 	UpdateReport(ctx context.Context, r *Report, from string) error
 	// ListReports returns the newest reports first, at most limit.
 	ListReports(ctx context.Context, limit int) ([]Report, error)
-	// DisablingReports returns the id and path of every report whose content
-	// is down (disabled, countered or upheld).
-	DisablingReports(ctx context.Context) (map[string]string, error)
+	// DisablingReports returns every report whose content is down (disabled,
+	// countered or upheld).
+	DisablingReports(ctx context.Context) ([]Takedown, error)
 	// CountReports counts reports waiting for a decision, and countered
 	// takedowns whose waiting period ended before now.
 	CountReports(ctx context.Context, now time.Time) (open, restoreDue int, err error)

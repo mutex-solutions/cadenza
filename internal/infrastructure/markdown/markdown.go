@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"bytes"
+	"slices"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
@@ -12,68 +13,133 @@ import (
 )
 
 // MaxInput is the most characters (runes) rendered; the rest is cut off.
-const MaxInput = 50_000
+const MaxInput = library.MaxCanvasBody
 
 var _ library.Renderer = (*Renderer)(nil)
 
 // Renderer turns markdown into sanitized HTML. It is safe for concurrent use.
 type Renderer struct {
-	md goldmark.Markdown
+	// md is by whether tables and marks (bold, italic, struck) are drawn;
+	// text over maxTableCells or maxMarks goes without.
+	md map[drawn]goldmark.Markdown
 }
+
+type drawn struct{ tables, marks bool }
 
 // New returns a Renderer with GitHub-flavored tables, strikethrough,
 // autolinks and task lists.
 func New() *Renderer {
-	md := goldmark.New(
-		goldmark.WithExtensions(
-			extension.Table,
-			extension.Strikethrough,
-			extension.Linkify,
-			extension.TaskList,
-		),
+	r := &Renderer{md: map[drawn]goldmark.Markdown{}}
+	for _, d := range []drawn{{true, true}, {true, false}, {false, true}, {false, false}} {
+		r.md[d] = newMarkdown(d)
+	}
+	return r
+}
+
+func newMarkdown(d drawn) goldmark.Markdown {
+	inline := parser.DefaultInlineParsers()
+	ext := []goldmark.Extender{extension.Linkify, extension.TaskList}
+	if d.tables {
+		ext = append(ext, extension.Table)
+	}
+	if d.marks {
+		ext = append(ext, extension.Strikethrough)
+	} else {
+		inline = slices.DeleteFunc(inline, func(p util.PrioritizedValue) bool { return p.Value == parser.NewEmphasisParser() })
+	}
+	return goldmark.New(
+		goldmark.WithParser(parser.NewParser(
+			parser.WithBlockParsers(parser.DefaultBlockParsers()...),
+			parser.WithInlineParsers(inline...),
+			parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...),
+		)),
+		goldmark.WithExtensions(ext...),
 		goldmark.WithParserOptions(
 			parser.WithASTTransformers(util.Prioritized(linkPolicy{}, 1000)),
 		),
 		// Unsafe is deliberately not enabled: raw HTML is dropped.
 	)
-	return &Renderer{md: md}
 }
 
 // Render returns sanitized HTML for markdown. Input longer than MaxInput
 // characters is truncated first. It never fails; on an internal error it
 // returns an empty string.
 func (r *Renderer) Render(markdown string) string {
+	return r.convert(markdown, parser.NewContext())
+}
+
+func (r *Renderer) convert(markdown string, ctx parser.Context) string {
 	src := []byte(truncate(markdown, MaxInput))
+	md := r.md[drawn{tables: tableCells(src) <= maxTableCells, marks: marks(src) <= maxMarks}]
 	var buf bytes.Buffer
-	if err := r.md.Convert(src, &buf); err != nil {
+	if err := md.Convert(src, &buf, parser.WithContext(ctx)); err != nil {
 		return ""
 	}
 	return buf.String()
 }
 
-// FileScheme marks an image that is one of the post's own files:
-// cadenza-file:<sha256>. The apps resolve it to a signed link, as they do
-// for attachments; a link to a bare file name would not load anywhere.
-const FileScheme = "cadenza-file:"
+// maxTableCells is the most table cells rendered; past it tables stay text.
+// Rows are filled up to the header's width, so a wide header over many short
+// rows would make gigabytes of HTML.
+const maxTableCells = 200_000
 
-// filesKey carries the post's files (name to sha256) into the link policy.
+// tableCells is an upper bound on the cells of src's tables: the widest line
+// times the lines, per block.
+func tableCells(src []byte) int {
+	total, lines, widest := 0, 0, 0
+	for line := range bytes.Lines(src) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			total, lines, widest = total+lines*widest, 0, 0
+			continue
+		}
+		lines++
+		if n := bytes.Count(line, []byte{'|'}); n > 0 {
+			widest = max(widest, n+1)
+		}
+	}
+	return total + lines*widest
+}
+
+// maxMarks is the most runs of *, _ and ~ in one block rendered as bold,
+// italic and struck text; past it they stay as typed. Each one that closes
+// nothing is compared with all before it: 50,000 took 8 s.
+const maxMarks = 10_000
+
+// marks is an upper bound on the runs in one paragraph of src: the most
+// between two blank lines.
+func marks(src []byte) int {
+	most, runs := 0, 0
+	for line := range bytes.Lines(src) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			runs = 0
+			continue
+		}
+		var last byte
+		for _, c := range line {
+			if c != last && (c == '*' || c == '_' || c == '~') {
+				runs++
+			}
+			last = c
+		}
+		most = max(most, runs)
+	}
+	return most
+}
+
+// filesKey carries the post's files (what an image may be written as, to
+// sha256) into the link policy.
 var filesKey = parser.NewContextKey()
 
 // RenderFiles is Render for a canvas with attached files: an image whose
-// destination is one of the files' names (as written, or with "./") points
-// at that file instead, as cadenza-file:<sha256>.
+// destination is a key of files (as written, or with "./") points at that
+// file instead, as cadenza-file:<sha256> (library.FileScheme).
 func (r *Renderer) RenderFiles(markdown string, files map[string]string) string {
 	if len(files) == 0 {
 		return r.Render(markdown)
 	}
 	ctx := parser.NewContext()
 	ctx.Set(filesKey, files)
-	src := []byte(truncate(markdown, MaxInput))
-	var buf bytes.Buffer
-	if err := r.md.Convert(src, &buf, parser.WithContext(ctx)); err != nil {
-		return ""
-	}
-	return buf.String()
+	return r.convert(markdown, ctx)
 }
 
 // truncate cuts s to at most n runes, never splitting a rune.

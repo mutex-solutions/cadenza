@@ -149,7 +149,7 @@
         },
         {
           "code": 3,
-          "meaning": "dismissed or denied"
+          "meaning": "dismissed, denied or not found"
         },
         {
           "code": 4,
@@ -223,8 +223,8 @@
     },
     {
       "name": "open",
-      "usage": "open \u003cid|title\u003e [--reason \"…\"] [--wait --timeout 30m]",
-      "summary": "Print an artifact's latest version; files go to .cadenza/artifacts/\u003cid\u003e/. Not readable yet: asks your human.",
+      "usage": "open \u003cid|title\u003e [--html] [--reason \"…\"] [--wait --timeout 30m]",
+      "summary": "Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/\u003cid\u003e/. Asks if needed.",
       "agent": true,
       "flags": [
         {
@@ -237,6 +237,10 @@
         },
         {
           "name": "wait",
+          "value": false
+        },
+        {
+          "name": "html",
           "value": false
         }
       ],
@@ -265,8 +269,8 @@
     },
     {
       "name": "share",
-      "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e",
-      "summary": "Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK: `wait \u003crequest id\u003e` gives the answer.",
+      "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e [--reason \"…\"]",
+      "summary": "Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait \u003crequest id\u003e` gives the answer.",
       "agent": true,
       "flags": [
         {
@@ -279,6 +283,10 @@
         },
         {
           "name": "host",
+          "value": true
+        },
+        {
+          "name": "reason",
           "value": true
         },
         {
@@ -349,7 +357,7 @@
     {
       "name": "setup",
       "usage": "setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]",
-      "summary": "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex or gemini (default all). --plan-check also installs Claude Code's plan-check hook.",
+      "summary": "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex, gemini, opencode or dsh (default all). --plan-check also installs Claude Code's plan-check hook.",
       "agent": false,
       "flags": [
         {
@@ -492,7 +500,7 @@
   "mcp_tools": [
     {
       "name": "post",
-      "description": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. Pass a template with data, or files.",
+      "description": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters.",
       "remote_only": false,
       "arguments": [
         {
@@ -729,6 +737,12 @@
           "description": "the artifact's id from list, or its title"
         },
         {
+          "name": "html",
+          "type": "boolean",
+          "required": false,
+          "description": "include rendered HTML alongside Markdown"
+        },
+        {
           "name": "reason",
           "type": "string",
           "required": false,
@@ -764,6 +778,12 @@
           "type": "string",
           "required": false,
           "description": "send to the person through this share host"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": false,
+          "description": "why, shown to your human if they must OK it"
         },
         {
           "name": "sync",
@@ -1613,7 +1633,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted.",
+      "summary": "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted, and with check it says when you already have it.",
       "input": "OpenFileInput",
       "output": "OpenFileOutput"
     },
@@ -2495,7 +2515,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Remove a public copy from its host, or take a copy back from a person. They may have seen it already."
+      "summary": "Remove a public copy from its host, or take a copy back from a person. They may have seen it already. A conflict means the page is not gone for good, so the copy stays listed."
     },
     {
       "name": "host-keys",
@@ -2716,7 +2736,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Take back everything you sent this person."
+      "summary": "Take back everything you sent this person by handle."
     },
     {
       "name": "invite-claim",
@@ -2749,6 +2769,15 @@
       "summary": "Allow or deny an agent's publish or send request.",
       "input": "PublishDecisionInput",
       "output": "AgentShareOutput"
+    },
+    {
+      "name": "publish-request-undo",
+      "method": "POST",
+      "path": "/api/v1/publish-requests/{id}/undo",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead."
     }
   ],
   "env": {

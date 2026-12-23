@@ -100,7 +100,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	catalogdomainRepo := infrastructure.CatalogRepo(database)
 	catalogService := usecase.NewCatalog(catalogdomainRepo, renderer, clock)
 	permissionStore := infrastructure.PermissionStore(database)
-	permissionService := usecase.NewPermission(permissionStore, libraryStore, clock, bus)
+	permissionService := usecase.NewPermission(permissionStore, libraryStore, accessService, clock, bus)
 	libraryPorts := usecase.LibraryPorts{
 		Store:       libraryStore,
 		Files:       filesService,

@@ -13,10 +13,14 @@ import (
 
 // virtualIfaces are interfaces no phone or browser reaches the server
 // through: container and VM bridges.
-var virtualIfaces = []string{"docker", "br-", "veth", "virbr", "cni", "flannel", "cali", "lxc", "vmnet", "utun"}
+var virtualIfaces = []string{"docker", "br-", "veth", "virbr", "cni", "flannel", "cali", "lxc", "vmnet"}
 
-// tailnet is Tailscale's address range.
-var tailnet = netip.MustParsePrefix("100.64.0.0/10")
+var (
+	tailnet4 = netip.MustParsePrefix("100.64.0.0/10")
+	tailnet6 = netip.MustParsePrefix("fd7a:115c:a1e0::/48")
+)
+
+func tailnetIP(ip netip.Addr) bool { return tailnet4.Contains(ip) || tailnet6.Contains(ip) }
 
 // Addresses returns the server's addresses and discovery status together so
 // both reflect the same network interfaces, even after a network change.
@@ -43,7 +47,7 @@ func (c Config) addressesFor(ips []netip.Addr, port, computer, used string) ([]s
 	}
 	for _, ip := range listed {
 		address := "http://" + net.JoinHostPort(ip.String(), port)
-		if ip.IsPrivate() {
+		if !tailnetIP(ip) {
 			hasLAN = true
 			out = append(out, spec.ServerAddress{Kind: "lan", URL: address})
 		} else {
@@ -78,10 +82,10 @@ func (c Config) ownInterfaces() bool { return !c.container || (c.discoverySet &&
 func publicKind(host string) string {
 	ip, err := netip.ParseAddr(host)
 	switch {
+	case strings.HasSuffix(strings.ToLower(host), ".ts.net"), err == nil && tailnetIP(ip.Unmap()):
+		return "vpn"
 	case err == nil && ip.Unmap().IsPrivate():
 		return "lan"
-	case err == nil && tailnet.Contains(ip.Unmap()):
-		return "vpn"
 	}
 	return "public"
 }
@@ -128,13 +132,13 @@ func (c Config) thisComputer(port string) string {
 	return "http://localhost:" + u.Port()
 }
 
-// listenIPs are the private IPv4 addresses the server answers on.
+// listenIPs are the LAN and VPN addresses the server answers on.
 func listenIPs(host string) []netip.Addr {
 	if strings.EqualFold(host, "localhost") {
 		return nil
 	}
 	if ip, err := netip.ParseAddr(host); err == nil && !ip.IsUnspecified() {
-		if ip.Is4() && (ip.IsPrivate() || tailnet.Contains(ip)) {
+		if ip.Is4() && ip.IsPrivate() || tailnetIP(ip) {
 			return []netip.Addr{ip}
 		}
 		return nil
@@ -145,7 +149,8 @@ func listenIPs(host string) []netip.Addr {
 		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || virtualIface(ifc.Name) {
 			continue
 		}
-		out = append(out, ifaceIPs(ifc)...)
+		addrs, _ := ifc.Addrs()
+		out = append(out, ifaceIPs(ifc.Name, addrs)...)
 	}
 	return out
 }
@@ -171,18 +176,23 @@ func dedupe(in []spec.ServerAddress) []spec.ServerAddress {
 	return out
 }
 
-// ifaceIPs are an interface's private and VPN IPv4 addresses.
-func ifaceIPs(ifc net.Interface) []netip.Addr {
-	addrs, _ := ifc.Addrs()
-	var out []netip.Addr
+// macOS uses utun for many VPNs. Only list its Tailscale ranges, never
+// a corporate tunnel's private address as a Wi-Fi pairing option.
+func ifaceIPs(name string, addrs []net.Addr) []netip.Addr {
+	var out, v6 []netip.Addr
+	tunnel := strings.HasPrefix(name, "utun")
 	for _, a := range addrs {
 		p, err := netip.ParsePrefix(a.String())
 		if err != nil {
 			continue
 		}
-		if ip := p.Addr().Unmap(); ip.Is4() && (ip.IsPrivate() || tailnet.Contains(ip)) {
+		ip := p.Addr().Unmap()
+		switch {
+		case tailnet4.Contains(ip), !tunnel && ip.Is4() && ip.IsPrivate():
 			out = append(out, ip)
+		case tailnet6.Contains(ip):
+			v6 = append(v6, ip)
 		}
 	}
-	return out
+	return append(out, v6...)
 }

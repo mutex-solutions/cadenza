@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -36,7 +37,7 @@ func (s *Service) People(ctx context.Context, owner kernel.OwnerID) (PeopleSetti
 // they have sent anything back. Someone reached by email is left out, so a
 // send never shows which handle an address has.
 func (s *Service) sentTo(ctx context.Context, owner kernel.OwnerID, listed ...[]sharingdomain.Profile) ([]sharingdomain.Profile, error) {
-	sent, err := s.d.Store.ListSent(ctx, owner, "")
+	sent, err := s.d.Store.ListActiveSent(ctx, owner, "")
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +50,7 @@ func (s *Service) sentTo(ctx context.Context, owner kernel.OwnerID, listed ...[]
 	var out []sharingdomain.Profile
 	for i := range sent {
 		x := &sent[i]
-		if x.Recipient == "" || x.Removed() || seen[x.Recipient] || byEmail(x.To) {
+		if x.Recipient == "" || seen[x.Recipient] || byEmail(x.To) {
 			continue
 		}
 		seen[x.Recipient] = true
@@ -97,7 +98,7 @@ func (s *Service) Person(ctx context.Context, owner kernel.OwnerID, id string) (
 		return PersonPage{}, err
 	}
 	page := PersonPage{Person: who, Sent: []SentCopy{}}
-	sent, err := s.d.Store.ListSentTo(ctx, owner, person)
+	sent, err := s.sentByHandle(ctx, owner, person)
 	if err != nil {
 		return PersonPage{}, err
 	}
@@ -118,6 +119,16 @@ func (s *Service) Person(ctx context.Context, owner kernel.OwnerID, id string) (
 	}
 	page.Blocked, err = s.d.Store.IsBlocked(ctx, owner, person)
 	return page, err
+}
+
+// sentByHandle is what owner sent person by handle. What went to an email is
+// left out: a person's page must not show which email is theirs.
+func (s *Service) sentByHandle(ctx context.Context, owner, person kernel.OwnerID) ([]sharingdomain.Sent, error) {
+	sent, err := s.d.Store.ListSentTo(ctx, owner, person)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(sent, func(x sharingdomain.Sent) bool { return byEmail(x.To) }), nil
 }
 
 // Always accepts from a person from now on, or (on false) asks first again.
@@ -143,6 +154,9 @@ func (s *Service) Block(ctx context.Context, owner kernel.OwnerID, id string, on
 	}
 	now := s.d.Clock.Now()
 	return s.tx(ctx, func(r Repo, _ *recorder) error {
+		if err := r.LockOwner(ctx, person); err != nil {
+			return err
+		}
 		if err := r.AddBlock(ctx, owner, person, now); err != nil {
 			return err
 		}

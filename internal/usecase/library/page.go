@@ -4,11 +4,10 @@ import (
 	"encoding/base64"
 	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 )
 
 // Limits on a library page and its search.
@@ -16,7 +15,7 @@ const (
 	PageSize     = 50
 	MaxPageSize  = 200
 	MaxWords     = 8
-	MaxWordRunes = 64
+	MaxWordRunes = searchtext.MaxWordRunes
 )
 
 // Filter is what the owner narrowed the library to: the filter line
@@ -29,7 +28,7 @@ type Filter struct {
 	MachineID string
 	SessionID string
 	Also      []string // spec.AlsoPublic, spec.AlsoReadable, spec.AlsoApproved, spec.AlsoArchived; all must hold
-	// Words are the search terms, lowercased letters and digits; every one
+	// Words are the search terms, as SearchWords splits them; every one
 	// must match the title, a block name, the agent, the machine or the repo.
 	Words []string
 	// Places are, per word, the machines, agents and repos whose names it
@@ -119,24 +118,12 @@ func ParseFilter(q Query) (Filter, error) {
 	return f, nil
 }
 
-// SearchWords splits a search into words the way both search indexes split
-// text: runs of letters and digits, lowercased. At most MaxWords words of at
-// most MaxWordRunes each are kept; a longer word is cut, which still matches
-// as a prefix.
+// SearchWords splits a search into words as the search index splits text
+// (searchtext). At most MaxWords are kept; a word longer than MaxWordRunes is
+// cut, which still matches as a prefix.
 func SearchWords(q string) []string {
-	var out []string
-	for _, w := range strings.FieldsFunc(strings.ToLower(q), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
-		if utf8.RuneCountInString(w) > MaxWordRunes {
-			w = string([]rune(w)[:MaxWordRunes])
-		}
-		if !contains(out, w) {
-			out = append(out, w)
-		}
-		if len(out) == MaxWords {
-			break
-		}
-	}
-	return out
+	words := searchtext.Words(q)
+	return words[:min(len(words), MaxWords)]
 }
 
 func contains(list []string, v string) bool {

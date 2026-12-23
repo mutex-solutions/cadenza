@@ -386,6 +386,7 @@ type PublishRequest struct {
 	Status     string
 	CreatedAt  int64
 	DecidedAt  int64
+	Reason     string
 }
 
 type Question struct {
@@ -662,11 +663,13 @@ type Thread struct {
 	QuestionPosts int64
 	ClientID      string
 	ClientName    string
+	TitleWords    string
+	BlockWords    string
 }
 
 type ThreadsSearch struct {
-	Title      string
-	BlockNames string
+	TitleWords string
+	BlockWords string
 }
 
 type TrustedDevice struct {

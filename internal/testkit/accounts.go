@@ -47,6 +47,7 @@ func (e *Env) newAccounts(t testing.TB, cfg account.Config, dropper *files.Dropp
 	svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Mailer: e.Mail,
 		Archive: e.Store.Archive(), Blobs: e.Blobs, Sweeper: dropper, Remover: sharing.NewTakedowns(e.Store.Sharing(), e.Clock),
 		Renderer: Markdown{}, Clock: e.Clock, Config: cfg})
+	svc.UseInviteSignIn(func(ctx context.Context) (bool, error) { return e.Signin.CanAcceptInvites(ctx) })
 	if err := svc.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}

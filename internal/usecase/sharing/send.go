@@ -85,32 +85,43 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 }
 
 // canReceive refuses a person here who can't get this copy: a suspended
-// member, or someone who already holds one.
+// member, or an address that already has one. A handle and an email of one
+// person are two addresses: refusing the second would tell the sender whose
+// they are, so the person gets a second copy and sees one (onecopy.go).
 func (s *Service) canReceive(ctx context.Context, m sending, to string, t target) error {
 	if p := t.person.Owner; p != "" && s.suspended(p) {
 		return kernel.Forbidden("%s can't receive copies on %s right now", to, s.server()).
 			WithFix("send to someone else, or ask the server's admins")
 	}
 	return s.notSentYet(ctx, m, func(x *sharingdomain.Sent) bool {
-		if t.person.Owner != "" {
-			return x.Recipient == t.person.Owner
-		}
-		e, err := sharingdomain.NormalEmail(x.To)
-		return x.Recipient == "" && err == nil && e == t.email
+		return x.Recipient == t.person.Owner && address(x.To) == address(to)
 	})
 }
 
-// notSentYet refuses a second copy of one artifact for the same person:
-// they have one copy, which the sender updates or removes. A retried
+// address is to in one spelling, to compare: a handle in lower case without
+// its @, or an email.
+func address(to string) string {
+	to = strings.ToLower(strings.TrimSpace(to))
+	if !byEmail(to) {
+		return strings.TrimPrefix(to, "@")
+	}
+	if e, err := sharingdomain.NormalEmail(to); err == nil {
+		return e
+	}
+	return to
+}
+
+// notSentYet refuses a second copy of one artifact for the same address:
+// it has one copy, which the sender updates or removes. A retried
 // owner-approved request finds its own record and goes on.
 func (s *Service) notSentYet(ctx context.Context, m sending, same func(*sharingdomain.Sent) bool) error {
-	sent, err := s.d.Store.ListSent(ctx, m.owner, m.artifactID)
+	sent, err := s.d.Store.ListActiveSent(ctx, m.owner, m.artifactID)
 	if err != nil {
 		return err
 	}
 	for i := range sent {
 		x := &sent[i]
-		if x.Audience != sharingdomain.AudiencePerson || x.Removed() || x.ID == m.sentID || x.HostID != m.in.HostID || !same(x) {
+		if x.Audience != sharingdomain.AudiencePerson || x.ID == m.sentID || x.HostID != m.in.HostID || !same(x) {
 			continue
 		}
 		return kernel.Conflict("%s already has a copy of this", strings.TrimSpace(m.in.To)).
@@ -144,9 +155,8 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err := s.checkHosted(h.URL); err != nil {
 		return SentCopy{}, err
 	}
-	to := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(m.in.To)), "@")
 	if err := s.notSentYet(ctx, m, func(x *sharingdomain.Sent) bool {
-		return strings.TrimPrefix(strings.ToLower(strings.TrimSpace(x.To)), "@") == to
+		return address(x.To) == address(m.in.To)
 	}); err != nil {
 		return SentCopy{}, err
 	}
@@ -215,6 +225,9 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 	return delivered{person: p.Owner}, s.reach(ctx, r, rec, c, p, now)
 }
 
+// reach delivers c to p as p's consent says. The caller holds the sender's
+// lock (LockOwner), which every answer to a sender's copies takes too, so an
+// answer and a copy that arrives with it can't miss each other.
 func (s *Service) reach(ctx context.Context, r Repo, rec *recorder, c *Copy, p sharingdomain.Profile, now time.Time) error {
 	contact, err := r.IsContact(ctx, p.Owner, c.Owner)
 	if err != nil {
@@ -225,13 +238,17 @@ func (s *Service) reach(ctx context.Context, r Repo, rec *recorder, c *Copy, p s
 		return err
 	}
 	d := sharingdomain.Deliver(p, contact, blocked)
-	if err := r.CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, p.Owner, d, blocked, now)); err != nil {
+	rc := sharingdomain.NewRecipient(c.ID, p.Owner, d, blocked, now)
+	if err := answerAsBefore(ctx, r, c, rc, now); err != nil {
 		return err
 	}
-	switch d {
-	case sharingdomain.Accept:
+	if err := r.CreateRecipient(ctx, rc); err != nil {
+		return err
+	}
+	switch {
+	case d == sharingdomain.Accept:
 		return rec.add(ctx, p.Owner, eventlogdomain.EventCopyShared, c.Origin.ArtifactID, c.ID, now)
-	case sharingdomain.AsRequest:
+	case rc.Visible():
 		return rec.add(ctx, p.Owner, sharingdomain.EventShareRequested, "", c.ID, now)
 	}
 	return nil
@@ -296,9 +313,10 @@ func (s *Service) seen(ctx context.Context, sent *sharingdomain.Sent) (sharingdo
 	return sharingdomain.Seen{Opened: !rc.OpenedAt.IsZero(), Contact: contact, Pending: !contact && !delivered}, err
 }
 
-// TakeBackFrom takes back everything you sent one person here.
+// TakeBackFrom takes back everything you sent one person here by handle:
+// what their page lists.
 func (s *Service) TakeBackFrom(ctx context.Context, owner kernel.OwnerID, person string) error {
-	sent, err := s.d.Store.ListSentTo(ctx, owner, kernel.OwnerID(person))
+	sent, err := s.sentByHandle(ctx, owner, kernel.OwnerID(person))
 	if err != nil {
 		return err
 	}

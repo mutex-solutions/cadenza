@@ -17,7 +17,8 @@ function read(key: string): string | null {
   }
 }
 
-function makePref<T extends string | boolean>(key: string, fallback: T, valid: (raw: string) => boolean): Pref<T> {
+/** One setting. Those used here load with the app; one only a lazy screen uses belongs beside that screen. */
+export function makePref<T extends string | boolean>(key: string, fallback: T, valid: (raw: string) => boolean): Pref<T> {
   const parse = (raw: string | null): T => {
     if (raw === null || !valid(raw)) return fallback;
     return (typeof fallback === "boolean" ? raw === "1" : raw) as T;
@@ -66,7 +67,7 @@ export const passkeyUsedPref = makePref<boolean>("cadenza.passkey-used", false, 
 /** The welcome was seen (or put off); Settings → Sources can show it again. */
 export const welcomePref = makePref<"new" | "done" | "again">("cadenza.welcome", "new", (r) => ["new", "done", "again"].includes(r));
 
-/** Library groups you folded (their keys, comma-separated); they stay folded after a reload. */
+/** Library groups and sources you folded (their keys, comma-separated); they stay folded after a reload. */
 export const foldedPref = makePref<string>("cadenza.folded", "", () => true);
 
 /** Where Share made or copied a link last on this browser: "private", or the address a public link lives at. */

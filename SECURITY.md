@@ -4,8 +4,8 @@
 
 | Version | Supported |
 |---|---|
-| v0.2 line (`0.2.x`) | Yes — security fixes are made here |
-| `0.1.x` and earlier | No — upgrade to v0.2 |
+| v0.3 line (`0.3.x`) | Yes — security fixes are made here |
+| `0.2.x` and earlier | No — upgrade to v0.3 |
 
 Only the latest minor release line receives fixes. The server tells older CLIs and phone apps the minimum version
 it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING.md](RELEASING.md#deprecation-policy).
@@ -123,8 +123,8 @@ What protects people on it:
 - **Sending to people needs consent.** A first share from someone new arrives as a request with no content; the
   recipient accepts once, always (a contact), declines, or blocks and reports. Senders never learn of a decline or a
   block. Requests never push.
-- **Public pages** (`/p/`) are frozen read-only copies with a strict content policy, `noindex` by default, an
-  optional expiry, and **Report this page**. See [Sharing](https://mutex.solutions/docs/cadenza/concepts/sharing/).
+- **Public pages** (`/p/`) are frozen read-only copies with a strict content policy, `noindex` by default,
+  and **Report this page**. See [Sharing](https://mutex.solutions/docs/cadenza/concepts/sharing/).
 - **Email verification**: an email address identifies an account only after the person opens its verification
   link; shares, invites and email-link sign-in never route to a pending address.
 

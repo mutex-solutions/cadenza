@@ -1,7 +1,8 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { useState } from "react";
 import type { ArtifactAccess } from "@cadenza/app-transport/api";
-import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { aSession, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { AccessSheet } from "./AccessSheet";
 
 const MACHINES = [
@@ -13,7 +14,7 @@ function setup(access: Partial<ArtifactAccess> = {}, opts: { failSet?: boolean; 
   const client = fakeClient({
     "artifact-access": () => {
       if (opts.failLoad) throw new Error("Not found");
-      return { artifact_id: "t1", rule: "follow", hidden: false, grants: [], ...access };
+      return { artifact_id: "t1", rule: "follow", hidden: false, grants: [], readers: 0, ...access };
     },
     machines: () => ({ machines: MACHINES }),
     "artifact-access-set": () => {
@@ -111,6 +112,41 @@ describe("AccessSheet", () => {
     const s = setup({}, { failLoad: true });
     await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, s);
     expect(await screen.findByText("Not found.")).toBeTruthy();
+    expect(screen.queryByText("Loading…")).toBeNull();
+  });
+  it("opened again after a failed load, it starts without the old error", async () => {
+    const fail = { failLoad: true };
+    const s = setup({}, fail);
+    const sheet = (id: string | null) => <AccessSheet id={id} onClose={jest.fn()} />;
+    let show: (id: string | null) => void = () => undefined;
+    function Harness() {
+      const [id, setId] = useState<string | null>("t1");
+      show = setId;
+      return sheet(id);
+    }
+    await renderInApp(<Harness />, s);
+    expect(await screen.findByText("Not found.")).toBeTruthy();
+    fail.failLoad = false;
+    await act(async () => show(null));
+    await act(async () => show("t1"));
+    expect(await screen.findByRole("radio", { name: /^Only you/ })).toBeTruthy();
+    expect(screen.queryByText("Not found.")).toBeNull();
+  });
+  it("names sessions as the web does: the agent and the short id", async () => {
+    const client = fakeClient({
+      "artifact-access": () => ({
+        artifact_id: "t1",
+        rule: "follow",
+        hidden: false,
+        grants: [{ id: "g1", artifact_id: "t1", scope: "session", subject_id: "s_3f2abc", origin: "owner", created_at: 1 }],
+      }),
+      machines: () => ({ machines: [] }),
+      sessions: () => ({ sessions: [aSession({ id: "s_3f2abc" }), aSession({ id: "s_9d10ef" })] }),
+    });
+    await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, { client });
+    expect(await screen.findByRole("button", { name: "Remove Claude Code · 3f2a" })).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("give-access"));
+    expect(screen.getByText("Claude Code · 9d10")).toBeTruthy();
   });
   it("loads nothing while closed", async () => {
     const s = setup();

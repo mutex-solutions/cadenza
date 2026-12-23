@@ -93,6 +93,7 @@ const (
 	EventShareDecided     = "share.decided"     // you answered a share request or undid it
 	EventPublishRequested = "publish.requested" // an agent asks to publish or send
 	EventPublishDecided   = "publish.decided"   // you answered it
+	EventPublishChanged   = "publish.changed"   // you took back a no, or the agent gave another reason
 	EventCopyTakenBack    = "copy.taken_back"   // the sender took back something in your Shared with you
 	EventCopyTakenDown    = "copy.taken_down"   // an admin took a copy of yours down after a report: it notifies
 )
@@ -354,6 +355,9 @@ type AgentShareInput struct {
 	ToPerson string `json:"to_person,omitempty"`
 	Host     string `json:"host,omitempty"`
 	Sync     bool   `json:"sync,omitempty"`
+	// Reason is why, shown to the owner if they must OK it; at most 500
+	// characters.
+	Reason string `json:"reason,omitempty"`
 }
 
 // AgentShareOutput is published (with the link) or waiting for the owner.
@@ -377,6 +381,8 @@ type PublishRequest struct {
 	Host      string `json:"host,omitempty"`
 	To        string `json:"to,omitempty"`
 	Sync      bool   `json:"sync,omitempty"`
+	// Reason is why, in the agent's own words; nothing checks it.
+	Reason    string `json:"reason,omitempty"`
 	Status    string `json:"status"`
 	CreatedAt int64  `json:"created_at"`
 }

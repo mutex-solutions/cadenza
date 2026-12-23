@@ -63,10 +63,11 @@ func (p *Pages) accountInviteAccept(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.d.Log.Warn("account invite sign-up", "error", err)
-		p.render(w, http.StatusBadRequest, view{
-			Title:   "Couldn't send the link",
-			Message: "We couldn't send a sign-in link. Ask whoever invited you for a new one, or ask the server's admin to set up email.",
-		})
+		message := "We couldn't send a sign-in link. Ask the server's admin to check email delivery."
+		if kernel.Is(err, kernel.KindForbidden) {
+			message = "Email sign-in is off. Ask the server's admin to turn on Email code."
+		}
+		p.render(w, http.StatusBadRequest, view{Title: "Couldn't send the link", Message: message})
 		return
 	}
 	p.render(w, http.StatusOK, view{

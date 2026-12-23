@@ -218,6 +218,8 @@ var KnownAgents = map[string]string{
 	"gemini":      "Gemini",
 	"hermes":      "Hermes",
 	"cursor":      "Cursor",
+	"opencode":    "OpenCode",
+	"dsh":         "DeepSeek Harness",
 }
 
 // AgentLabel is the display name of an agent, e.g. "Claude Code".

@@ -117,6 +117,15 @@ describe("full-page library", () => {
     expect(screen.queryByRole("link", { name: /Edit of a canvas/ })).toBeNull();
   });
 
+  it("keeps a draft's lines together, beside where a thumbnail goes", async () => {
+    const draft = { id: "d_1", title: "Layout", updated_at: Date.now() };
+    const { services } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts: [draft] } }) });
+    renderWith(<LibraryPage />, services);
+    const text = (await screen.findByText("Layout")).closest(".rtx");
+    expect(text?.querySelector(".what")?.textContent).toBe("Draft · not published");
+    expect(text?.parentElement?.className).toBe("row");
+  });
+
   it("groups your uploads and drafts under the phone or browser they came from", async () => {
     const upload = (id: string, title: string, client: string) =>
       libItem(id, {
@@ -301,7 +310,8 @@ describe("empty states (U-39)", () => {
     renderWith(<LibraryPage />, services);
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
     expect(screen.getByText("cadenza post")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Pair a CLI" }).getAttribute("href")).toBe("/settings/clients?pair");
+    expect(screen.getByText(/Add a canvas or upload files with \+\./)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "pair a CLI" }).getAttribute("href")).toBe("/settings/clients?pair");
   });
 
   it("with a CLI paired, says what to try next instead of asking to pair one", async () => {
@@ -313,6 +323,6 @@ describe("empty states (U-39)", () => {
     renderWith(<LibraryPage />, services);
     expect(await screen.findByText("Your CLI is paired.")).toBeTruthy();
     expect(screen.getByText(/Ask me in Cadenza whether to use the dark theme/)).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Pair a CLI" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /pair a CLI/i })).toBeNull();
   });
 });

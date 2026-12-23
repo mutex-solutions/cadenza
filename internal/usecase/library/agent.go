@@ -49,6 +49,12 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 			return err
 		})
 	})
+	if kernel.Is(err, kernel.KindConflict) {
+		// A concurrent retry with the same retry id won the unique index.
+		if prev, gerr := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, in.RetryID); gerr == nil {
+			return s.showOutput(ctx, a, prev)
+		}
+	}
 	return out, err
 }
 
@@ -115,7 +121,8 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	if asked != nil && asked.Review {
 		replacement = asked
 	}
-	if err := s.closeEarlierReviews(ctx, r, rec, a, t, earlierReviews{replacement: replacement, replacedBy: post.ID, now: now}); err != nil {
+	if err := s.closeEarlierReviews(ctx, r, rec, a, t, earlierReviews{replacement: replacement, replacedBy: post.ID,
+		keep: pl.in.replaces, now: now}); err != nil {
 		return ShowOutput{}, err
 	}
 	return out, nil
@@ -124,6 +131,7 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 type earlierReviews struct {
 	replacement *Question
 	replacedBy  string // the new post, when no replacement question exists
+	keep        string // the question the ask that follows this post closes itself
 	now         time.Time
 }
 
@@ -140,7 +148,7 @@ func (s *Service) closeEarlierReviews(ctx context.Context, r Repo, rec *recorder
 	}
 	for i := range qs {
 		q := &qs[i]
-		if !q.Open() || !q.Review || (in.replacement != nil && q.ID == in.replacement.ID) {
+		if !q.Open() || !q.Review || q.ID == in.keep || (in.replacement != nil && q.ID == in.replacement.ID) {
 			continue
 		}
 		if in.replacement != nil {
@@ -152,7 +160,7 @@ func (s *Service) closeEarlierReviews(ctx context.Context, r Repo, rec *recorder
 		if err := q.ReplaceWith(in.replacedBy, in.now); err != nil {
 			return err
 		}
-		if err := r.UpdateQuestion(ctx, q); err != nil {
+		if err := r.CloseQuestion(ctx, q); err != nil {
 			return err
 		}
 		if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, t.ID, q.ID, in.now)); err != nil {
@@ -421,6 +429,11 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 	if q != nil {
 		out.Question = q.Text
 	}
+	prev, err := earlierAnswer(ctx, s.store, r)
+	if err != nil {
+		return out, err
+	}
+	out.Correction = prev != nil
 	for _, f := range r.Files {
 		u, err := s.files.DownloadURL(ctx, owner, f.SHA256)
 		if err != nil {

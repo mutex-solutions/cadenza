@@ -3,6 +3,8 @@ package markdown
 import (
 	"strings"
 	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 func render(t *testing.T, in string) string {
@@ -168,5 +170,47 @@ func TestRenderFilesPointsImagesAtAttachedFiles(t *testing.T) {
 	}
 	if plain := r.Render(md); strings.Contains(plain, "cadenza-file:") {
 		t.Errorf("Render rewrote images: %s", plain)
+	}
+}
+
+// A wide header over many short rows stays text: filled up, 100,000
+// characters of it would be gigabytes of HTML.
+func TestHugeTableStaysText(t *testing.T) {
+	const columns = 10_000
+	src := strings.Repeat("a|", columns) + "\n" + strings.Repeat("-|", columns) + "\n" + strings.Repeat("b|\n", 20_000)
+	if out := render(t, src); strings.Contains(out, "<table") || len(out) > 1<<20 {
+		t.Fatalf("%d bytes of HTML", len(out))
+	}
+	// A large table with its cells written is still a table.
+	row := strings.Repeat("a|", 100) + "\n"
+	out := render(t, row+strings.Repeat("-|", 100)+"\n"+strings.Repeat(row, 400))
+	if strings.Count(out, "<td>a</td>") != 40_000 {
+		t.Fatal("a 40,000-cell table was not drawn")
+	}
+}
+
+// Marks that close nothing are each compared with all before them, so past a
+// limit they stay as typed; the rest of the text is drawn as ever.
+func TestTooManyMarksStayText(t *testing.T) {
+	bad := strings.Repeat("*a_ ", library.MaxCanvasBody/8)
+	out := render(t, "# Title\n\n**bold** [x](https://a.example)\n\n|a_b|\n|-|\n|c|\n\n"+bad)
+	for _, want := range []string{"<h1>Title</h1>", "**bold** <a href=", "<td>c</td>", "*a_ *a_"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in %.200s", want, out)
+		}
+	}
+	// Marks spread over a long text are not too many: each block has few.
+	out = render(t, strings.Repeat("**a** _b_ ~~c~~\n\n", 5_000))
+	if strings.Count(out, "<strong>a</strong> <em>b</em> <del>c</del>") != 5_000 {
+		t.Fatal("marks in a long text were not drawn")
+	}
+}
+
+// The longest canvas the server takes renders to its last word.
+func TestLongestCanvasIsNotCut(t *testing.T) {
+	const end = "THE-END"
+	body := strings.Repeat("chữ ", (library.MaxCanvasBody-len(end))/4) + end
+	if out := render(t, body); !strings.Contains(out, end) {
+		t.Fatalf("the end of a %d-character canvas is missing", library.MaxCanvasBody)
 	}
 }

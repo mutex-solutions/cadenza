@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
@@ -81,16 +82,43 @@ func TestPendingEmailDoesNotBlockInvite(t *testing.T) {
 	}
 }
 
-// Invites run out after 14 days, can be cancelled, and with email off the
-// link is there to copy.
+func TestInviteNeedsEmailSignIn(t *testing.T) {
+	for _, reason := range []string{"no mail", "no sign-in mail", "email code off"} {
+		t.Run(reason, func(t *testing.T) {
+			e := testkit.New(t)
+			owner, token := e.Public(t)
+			switch reason {
+			case "no mail":
+				e.Mail.Off = true
+			case "no sign-in mail":
+				e.SigninMail.Off = true
+			default:
+				p, err := e.Access.Authenticate(ctx, token)
+				must(t, err)
+				_, err = e.Signin.SetSettings(ctx, p, access.SigninSettings{Passkey: true})
+				must(t, err)
+			}
+			_, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "mai@acme.dev"})
+			wantKind(t, err, kernel.KindConflict, reason)
+			if !strings.Contains(err.Error(), "Email code") {
+				t.Errorf("missing fix: %v", err)
+			}
+			list, err := e.Accounts.Invites(ctx)
+			must(t, err)
+			if len(list.Invites) != 0 || len(e.Mail.Sent) != 0 {
+				t.Fatal("stored or emailed an unusable invite")
+			}
+		})
+	}
+}
+
 func TestInviteExpiresAndRevokes(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Public(t)
-	e.Mail.Off = true
 	out, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "alex@acme.dev"})
 	must(t, err)
-	if out.Emailed || out.Link == "" || out.Role != account.RoleMember || len(e.Mail.Sent) != 0 {
-		t.Fatalf("email off: %+v", out)
+	if !out.Emailed || out.Role != account.RoleMember {
+		t.Fatal("expected a member invitation by email")
 	}
 	e.Clock.Advance(account.InviteTTL + time.Minute)
 	_, err = e.Accounts.CheckInvite(ctx, tokenOf(t, out.Link))
@@ -190,7 +218,6 @@ func TestReportsShowTheSnapshotToOneAdmin(t *testing.T) {
 func TestOnlyTheOwnerInvitesAdmins(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Public(t)
-	e.Mail.Off = true
 	admin, _ := e.Member(t, "admin@acme.dev", account.RoleAdmin)
 	_, err := e.Accounts.Invite(ctx, admin, account.InviteInput{Email: "new-admin@acme.dev", Role: account.RoleAdmin})
 	wantKind(t, err, kernel.KindForbidden, "an admin inviting an admin")

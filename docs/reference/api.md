@@ -110,7 +110,7 @@ A signed-in person: the web and phone apps.
 | `artifact-unpublish` | `POST /api/v1/artifacts/{id}/unpublish` | owner-only | Take back one of your artifacts: agents see nothing of it until you publish it again. |  |  |
 | `artifact-publish` | `POST /api/v1/artifacts/{id}/publish` | owner-only | Publish an unpublished artifact again, as it was. |  |  |
 | `artifact-export` | `POST /api/v1/artifacts/{id}/export` | owner-only | Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link. | `ExportFileInput` | `ExportFileOutput` |
-| `artifact-file-open` | `POST /api/v1/artifact-files/open` | owner-only | Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted. | `OpenFileInput` | `OpenFileOutput` |
+| `artifact-file-open` | `POST /api/v1/artifact-files/open` | owner-only | Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted, and with check it says when you already have it. | `OpenFileInput` | `OpenFileOutput` |
 | `artifact-delete` | `DELETE /api/v1/artifacts/{id}` | owner-only | Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days. |  |  |
 | `retention` | `GET /api/v1/retention` | owner-only | How long archived artifacts are kept. |  | `Retention` |
 | `retention-set` | `POST /api/v1/retention` | owner-only | Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving. | `RetentionInput` | `Retention` |
@@ -178,7 +178,7 @@ A signed-in person: the web and phone apps.
 | `copy-send` | `POST /api/v1/artifacts/{id}/send` | owner-only | Send a frozen copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite. | `SendInput` | `SentCopy` |
 | `copy-update` | `POST /api/v1/copies/{id}/update` | owner-only | Update a copy to the original's latest version. |  | `SentCopy` |
 | `copy-sync` | `POST /api/v1/copies/{id}/sync` | owner-only | Turn Keep up to date on or off for one copy; turning it on updates a behind copy to the latest first. | `CopySyncInput` | `SentCopy` |
-| `copy-remove` | `DELETE /api/v1/copies/{id}` | owner-only | Remove a public copy from its host, or take a copy back from a person. They may have seen it already. |  |  |
+| `copy-remove` | `DELETE /api/v1/copies/{id}` | owner-only | Remove a public copy from its host, or take a copy back from a person. They may have seen it already. A conflict means the page is not gone for good, so the copy stays listed. |  |  |
 | `host-keys` | `GET /api/v1/host-keys` | owner-only | Keys other servers use to publish copies to your account here. |  | `HostKeyList` |
 | `host-key-add` | `POST /api/v1/host-keys` | owner-only | Make a host key for another server; it is shown once. | `HostKeyInput` | `HostKeyOutput` |
 | `host-key-set` | `POST /api/v1/host-keys/{id}` | owner-only | Rename a server that publishes here. Its key keeps working. | `HostKeyInput` | `HostKey` |
@@ -196,10 +196,11 @@ A signed-in person: the web and phone apps.
 | `person-always-remove` | `DELETE /api/v1/people/{id}/always` | owner-only | Ask first again for this person's shares. |  |  |
 | `person-block` | `POST /api/v1/people/{id}/block` | owner-only | Block a person: what they sent you disappears and they can't send to you again. |  |  |
 | `person-unblock` | `DELETE /api/v1/people/{id}/block` | owner-only | Unblock a person. |  |  |
-| `person-take-back` | `DELETE /api/v1/people/{id}/copies` | owner-only | Take back everything you sent this person. |  |  |
+| `person-take-back` | `DELETE /api/v1/people/{id}/copies` | owner-only | Take back everything you sent this person by handle. |  |  |
 | `invite-claim` | `POST /api/v1/invites/claim` | owner-only | Collect what an invite brought, after signing up from its link. | `InviteTokenInput` | `SharedList` |
 | `publish-requests` | `GET /api/v1/publish-requests` | owner-only | Agents' publish and send requests waiting for your OK. |  | `PublishRequestList` |
 | `publish-request-decide` | `POST /api/v1/publish-requests/{id}/decide` | owner-only | Allow or deny an agent's publish or send request. | `PublishDecisionInput` | `AgentShareOutput` |
+| `publish-request-undo` | `POST /api/v1/publish-requests/{id}/undo` | owner-only | Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead. |  |  |
 
 ## Share host calls
 

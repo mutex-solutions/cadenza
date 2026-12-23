@@ -17,9 +17,8 @@ import (
 const hermesNote = "add the guide to Hermes' instructions and pass --session (Hermes has no session id variable)"
 
 // cmdSetup installs the guide for each agent in the form it expects:
-// a skill for Claude Code, Codex and Gemini CLI, replacing the block older
-// versions put in their instruction files, and the plain file for every
-// other agent. --check reports stale copies, --remove uninstalls.
+// a skill for the agents in setupAgents, replacing the block older versions
+// put in their instruction files, and the plain file for every other agent. --check reports stale copies, --remove uninstalls.
 func cmdSetup(_ context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("setup", args)
 	if err != nil {
@@ -133,7 +132,7 @@ func (a *App) setupTargets(which string) ([]string, error) {
 	if slices.Contains(setupAgents, which) {
 		return []string{which}, nil
 	}
-	fix := "use claude-code, codex, gemini or all"
+	fix := "use claude-code, codex, gemini, opencode, dsh or all"
 	if p := a.guidePath(); p != "" {
 		fix += "; for other agents add " + p + " to their instructions"
 	}

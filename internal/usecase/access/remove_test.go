@@ -1,9 +1,11 @@
 package access_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -42,6 +44,30 @@ func TestRemoveMachineEndsItsAccess(t *testing.T) {
 	}
 	if err := f.e.Access.RemoveMachine(ctx, f.owner, f.reader.MachineID); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("removing twice: %v", err)
+	}
+}
+
+// Removing a machine revokes its sessions, and only its; their keys still
+// say the machine was removed, not that the person revoked the session.
+func TestRemoveMachineRevokesItsSessions(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	key, gone := e.Session(t, e.Machine(t, "vm-gone"), "one")
+	otherKey, other := e.Session(t, e.Machine(t, "vm-stays"), "two")
+	if err := e.Access.RemoveMachine(ctx, owner, gone.MachineID); err != nil {
+		t.Fatal(err)
+	}
+	if as, err := e.Access.Session(ctx, owner, gone.SessionID); err != nil || as.RevokedAt == nil {
+		t.Fatalf("the removed machine's session: %+v %v", as, err)
+	}
+	if as, err := e.Access.Session(ctx, owner, other.SessionID); err != nil || as.RevokedAt != nil {
+		t.Fatalf("the other machine's session: %+v %v", as, err)
+	}
+	if _, err := e.Access.Authenticate(ctx, otherKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Access.Authenticate(ctx, key); !kernel.Is(err, kernel.KindUnauthorized) || !strings.Contains(err.Error(), "machine was removed") {
+		t.Fatalf("the removed machine's session key: %v", err)
 	}
 }
 
@@ -141,5 +167,53 @@ func checkRemovalEventCounts(t *testing.T, f *removeFixture) {
 	if counts[eventlogdomain.EventAccessRevoked] != 2 || counts[eventlogdomain.EventAccessDecided] != 1 ||
 		counts[eventlogdomain.EventAccessChanged] != 1 || counts[eventlogdomain.EventMachineChanged] != 1 {
 		t.Fatalf("events %+v", evs)
+	}
+}
+
+// A removed machine's open questions close without an answer: nobody could
+// pick one up. Another machine's question stays open.
+func TestRemoveMachineClosesItsQuestions(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	_, gone := e.Session(t, e.Machine(t, "macbook"), "gone")
+	_, stays := e.Session(t, e.Machine(t, "vm1"), "stays")
+	ask := func(a library.Actor) library.AskOutput {
+		t.Helper()
+		out, err := e.Library.Ask(ctx, a, library.AskInput{Text: "Ship it?", RetryID: "q1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	closed, open := ask(gone), ask(stays)
+	before, _ := e.Store.Events().LatestSeq(ctx, owner)
+	if err := e.Access.RemoveMachine(ctx, owner, gone.MachineID); err != nil {
+		t.Fatal(err)
+	}
+	checkClosedUnanswered(t, e, owner, closed)
+	if q, err := e.Store.Library().GetQuestion(ctx, owner, open.QuestionID); err != nil || !q.Open() {
+		t.Fatalf("another machine's question closed: %+v %v", q, err)
+	}
+	evs, _ := e.Store.Events().ListEvents(ctx, owner, before, 10)
+	if len(evs) != 2 || evs[0].Kind != eventlogdomain.EventQuestionChanged || evs[0].RefID != closed.QuestionID || evs[0].ThreadID != closed.ThreadID {
+		t.Fatalf("events %+v", evs)
+	}
+}
+
+// checkClosedUnanswered checks that the question asked is closed, has no
+// answer, takes none, and no longer counts on its artifact.
+func checkClosedUnanswered(t *testing.T, e *testkit.Env, owner kernel.OwnerID, asked library.AskOutput) {
+	t.Helper()
+	if q, err := e.Store.Library().GetQuestion(ctx, owner, asked.QuestionID); err != nil || q.Status != librarydomain.QuestionDismissed || q.ClosedAt == nil {
+		t.Fatalf("the removed machine's question: %+v %v", q, err)
+	}
+	if _, err := e.Store.Library().AnswerFor(ctx, owner, asked.QuestionID); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("closing must not answer: %v", err)
+	}
+	if th, err := e.Store.Library().GetThread(ctx, owner, asked.ThreadID); err != nil || th.OpenQuestions != 0 {
+		t.Fatalf("its artifact still counts a question: %+v %v", th, err)
+	}
+	if _, err := e.Library.Answer(ctx, owner, asked.QuestionID, library.AnswerInput{Text: "yes"}); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("answering a closed question: %v", err)
 	}
 }

@@ -154,7 +154,7 @@ func (s *Signin) Methods(ctx context.Context, c Client) (SigninMethods, error) {
 		m.Passkey = has
 	}
 	if !m.SSOOnly {
-		usable, err := s.passwordUsable(ctx, m.Password)
+		usable, err := s.passwordUsable(ctx, m.Password && st.Passkey && s.d.Passkeys != nil)
 		if err != nil {
 			return m, err
 		}
@@ -192,8 +192,8 @@ func (s *Signin) ownerHasEmail(ctx context.Context) (bool, error) {
 // passwordUsable reports whether a password can sign anyone in, so the page
 // never shows a form that is always refused (passwordAfterCheck): the owner
 // needs a password, and then either the v0.1 path (no passkey yet) or, with
-// passwords on, a passkey for the second step.
-func (s *Signin) passwordUsable(ctx context.Context, on bool) (bool, error) {
+// passwords and passkeys both on (withPasskey), a passkey for the second step.
+func (s *Signin) passwordUsable(ctx context.Context, withPasskey bool) (bool, error) {
 	o, err := s.d.Store.GetOwner(ctx)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return false, nil
@@ -208,7 +208,7 @@ func (s *Signin) passwordUsable(ctx context.Context, on bool) (bool, error) {
 	if without {
 		return !o.EmailSetup, nil
 	}
-	return on, nil
+	return withPasskey, nil
 }
 
 // passwordOnly reports whether the owner signs in with a v0.1 password and
@@ -241,7 +241,34 @@ func (s *Signin) Open(ctx context.Context, c Client, id kernel.OwnerID, method s
 // session ends (a fresh session id after signing in), the sign-in is
 // logged and announced.
 func (s *Signin) open(ctx context.Context, c Client, acct *Account, method string) (Grant, error) {
-	if s.d.Gate != nil && s.d.Gate.Suspended(acct.ID) {
+	return s.openWith(ctx, c, method, func(Repo) (*Account, error) { return acct, nil })
+}
+
+// A one-time proof and the device it signs in must commit together.
+func (s *Signin) openWith(ctx context.Context, c Client, method string, prove func(Repo) (*Account, error)) (Grant, error) {
+	var g Grant
+	err := s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
+		acct, err := prove(r)
+		if err != nil {
+			return err
+		}
+		g, err = s.openBrowser(ctx, r, b, c, acct, method)
+		return err
+	})
+	return s.finishBrowser(c, g, err)
+}
+
+func (s *Signin) finishBrowser(c Client, g Grant, err error) (Grant, error) {
+	if err != nil {
+		return Grant{}, err
+	}
+	s.tries.markKnown(failKey(g.Device.Account, c.IP))
+	s.tries.clear(accountFailKey(g.Device.Account))
+	return g, nil
+}
+
+func (s *Signin) openBrowser(ctx context.Context, r Repo, b *eventlog.Batch, c Client, acct *Account, method string) (Grant, error) {
+	if s.disabled(acct) {
 		return Grant{}, kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
 	}
 	now := s.d.Clock.Now()
@@ -253,22 +280,17 @@ func (s *Signin) open(ctx context.Context, c Client, acct *Account, method strin
 		d.ExpiresAt = accessdomain.Until(true, now, d.ExpiresAt)
 	}
 	d.TokenExpiresAt = d.ExpiresAt
-	needs, err := s.withoutPasskey(ctx, acct.ID)
+	pks, err := r.ListPasskeys(ctx, acct.ID)
 	if err != nil {
 		return Grant{}, err
 	}
-	err = s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
-		if err := s.endOld(ctx, r, c.OldToken, now); err != nil {
-			return err
-		}
-		return s.addDevice(ctx, r, b, d)
-	})
-	if err != nil {
+	if err := s.endOld(ctx, r, c.OldToken, now); err != nil {
 		return Grant{}, err
 	}
-	s.tries.markKnown(failKey(acct.ID, c.IP))
-	s.tries.clear(accountFailKey(acct.ID))
-	return Grant{Token: token, Device: d, NeedsPasskey: needs}, nil
+	if err := s.addDevice(ctx, r, b, d); err != nil {
+		return Grant{}, err
+	}
+	return Grant{Token: token, Device: d, NeedsPasskey: method == MethodRecovery || len(pks) == 0}, nil
 }
 
 // addDevice stores a new device, logs it and tells the account's apps.
@@ -389,13 +411,18 @@ func (s *Signin) account(ctx context.Context, id kernel.OwnerID) (*Account, erro
 	return s.d.Store.Account(ctx, id)
 }
 
-// dropProviderRole takes away an admin role the provider's admin group gave:
-// only an SSO sign-in can confirm it again. A role the server's own
-// admin gave stays.
-func (s *Signin) dropProviderRole(ctx context.Context, acct *Account) error {
+// Only SSO can confirm an admin role the provider gave. A local role stays.
+func (s *Signin) allowed(ctx context.Context, r Repo, acct *Account, method string) error {
+	st, err := s.settings(ctx, r)
+	if err != nil {
+		return err
+	}
+	if !st.Allows(method, acct.Role) || s.disabled(acct) {
+		return kernel.Forbidden("this server does not allow signing in this way").WithFix("use the sign-in your admin set up")
+	}
 	if acct.Role != AccountAdmin || !acct.RoleFromSSO {
 		return nil
 	}
 	acct.Role, acct.RoleFromSSO = AccountMember, false
-	return s.d.Store.SetSigninRole(ctx, acct.ID, AccountMember, false)
+	return r.SetSigninRole(ctx, acct.ID, AccountMember, false)
 }

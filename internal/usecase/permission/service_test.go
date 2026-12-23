@@ -30,7 +30,7 @@ func newFixture() fixture {
 	}
 	st.sessions = map[string]string{s1.SessionID: s1.MachineID, s2.SessionID: s2.MachineID, s3.SessionID: s3.MachineID}
 	st.machines = map[string]bool{s1.MachineID: true, s3.MachineID: true}
-	svc := NewService(Deps{Store: st, Artifacts: arts, Clock: clock, Publisher: eventlog.NewBus(0)})
+	svc := NewService(Deps{Store: st, Artifacts: arts, Sessions: fakeSessions{s1: t0, s2: t0, s3: t0}, Clock: clock, Publisher: eventlog.NewBus(0)})
 	return fixture{svc: svc, store: st, clock: clock}
 }
 

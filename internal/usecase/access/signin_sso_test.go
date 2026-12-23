@@ -1,6 +1,7 @@
 package access_test
 
 import (
+	"errors"
 	"net/url"
 	"slices"
 	"strings"
@@ -73,6 +74,23 @@ func TestSSOFirstSignInMakesAMember(t *testing.T) {
 	}
 }
 
+func TestSSOExplainsUnverifiedEmailOnAnAllowedDomain(t *testing.T) {
+	e := newSigninEnv(t)
+	withSSO(t, e)
+	for _, verified := range []bool{false, true, false} {
+		e.sso.claims.EmailVerified = verified
+		_, _, err := ssoRound(t, e, browser(), "", "good-code")
+		if verified {
+			must(t, err)
+			continue
+		}
+		wantKind(t, err, kernel.KindForbidden)
+		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.Contains(refusal.Msg, "Ask your admin to verify your email") {
+			t.Errorf("unverified email refusal: %v", err)
+		}
+	}
+}
+
 func TestSSORefusals(t *testing.T) {
 	e := newSigninEnv(t)
 	withSSO(t, e)
@@ -99,6 +117,9 @@ func TestSSORefusals(t *testing.T) {
 	e.sso.claims.Email, e.sso.claims.Subject = "eve@other.dev", "sub-eve"
 	_, _, err = ssoRound(t, e, browser(), "", "good-code")
 	wantKind(t, err, kernel.KindForbidden)
+	if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.HasPrefix(refusal.Msg, "Your company account may not join") {
+		t.Errorf("domain refusal: %v", err)
+	}
 
 	if err := e.sg.SetEmail(ctx, e.owner.Owner, "boss@acme.dev"); err != nil {
 		t.Fatal(err)
@@ -244,7 +265,7 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 func TestWebAppCodeWorksOnlyFromItsOrigin(t *testing.T) {
 	e := newSigninEnv(t)
 	out, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"),
-		Redirect: "https://app.example.com/sources/callback"})
+		Redirect: "https://APP.example.com/sources/callback"})
 	must(t, err)
 	u, _ := url.Parse(out.URL)
 	code := u.Query().Get("code")
@@ -253,22 +274,11 @@ func TestWebAppCodeWorksOnlyFromItsOrigin(t *testing.T) {
 	for _, origin := range []string{"", "https://evil.example.com", "https://app.example.com.evil.test", "http://app.example.com"} {
 		_, err := e.sg.AppToken(ctx, from(origin), in)
 		wantKind(t, err, kernel.KindUnauthorized)
-		// A refused try uses the code up, like any other.
-		out, err = e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"),
-			Redirect: "https://app.example.com/sources/callback"})
-		must(t, err)
-		u, _ = url.Parse(out.URL)
-		in.Code = u.Query().Get("code")
 	}
 	bad := in
 	bad.Verifier = "w"
 	_, err = e.sg.AppToken(ctx, from("https://app.example.com"), bad)
 	wantKind(t, err, kernel.KindUnauthorized)
-	out, err = e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"),
-		Redirect: "https://APP.example.com/sources/callback"})
-	must(t, err)
-	u, _ = url.Parse(out.URL)
-	in.Code = u.Query().Get("code")
 	tok, err := e.sg.AppToken(ctx, from("https://app.example.com"), in)
 	if err != nil || tok.AccessToken == "" {
 		t.Fatalf("from its origin: %v", err)

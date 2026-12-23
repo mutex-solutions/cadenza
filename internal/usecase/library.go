@@ -29,9 +29,9 @@ func NewCatalog(repo catalogdomain.Repo, render template.Renderer, clock kernel.
 }
 
 // NewPermission builds the permission context; it reads artifacts through
-// the library's store.
-func NewPermission(st permission.Store, lib library.Store, clock kernel.Clock, bus *eventlog.Bus) *permission.Service {
-	return permission.NewService(permission.Deps{Store: st, Artifacts: library.Artifacts{Store: lib}, Clock: clock, Publisher: bus})
+// the library's store and sessions through the access context.
+func NewPermission(st permission.Store, lib library.Store, sessions *access.Service, clock kernel.Clock, bus *eventlog.Bus) *permission.Service {
+	return permission.NewService(permission.Deps{Store: st, Artifacts: library.Artifacts{Store: lib}, Sessions: sessions, Clock: clock, Publisher: bus})
 }
 
 // LibraryPorts are what the library context is built from: its store and

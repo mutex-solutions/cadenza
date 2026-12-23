@@ -247,3 +247,18 @@ WHERE owner_id = sqlc.arg(owner_id) AND machine_id = sqlc.arg(machine_id) AND st
 -- name: CloseMachineRequests :exec
 UPDATE access_requests SET status = 'expired'
 WHERE owner_id = sqlc.arg(owner_id) AND machine_id = sqlc.arg(machine_id) AND status = 'open';
+
+-- name: CloseMachineQuestions :many
+-- The open questions a machine's sessions asked, closed as dismissed: only a
+-- session of the same machine could have picked up the answer.
+UPDATE questions SET status = 'dismissed', closed_at = sqlc.narg(closed_at)
+WHERE questions.owner_id = sqlc.arg(owner_id) AND questions.status = 'open' AND questions.session_id IN
+  (SELECT s.id FROM agent_sessions s WHERE s.owner_id = sqlc.arg(owner_id) AND s.machine_id = sqlc.arg(machine_id))
+RETURNING id, thread_id, session_id;
+
+-- name: CloseMachinePublishRequests :many
+-- Expired, not denied: a no would also refuse other agents who ask for the
+-- same. One the owner allowed already ('publishing') is left to finish.
+UPDATE publish_requests SET status = 'expired', decided_at = sqlc.arg(decided_at)
+WHERE owner_id = sqlc.arg(owner_id) AND machine_id = sqlc.arg(machine_id) AND status = 'open'
+RETURNING id, artifact_id, session_id;

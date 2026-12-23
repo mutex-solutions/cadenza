@@ -42,24 +42,38 @@ export type LinkOutcome =
   | { open: string }
   | { visit: string }
   | { message: string; signIn?: boolean }
+  /** The link is on a server that isn't this one: the app may know it as another source, or offer to add it. */
+  | { message: string; otherHost: string }
   /** A /s link sent to you that you haven't accepted: answer the share request (shared-decide) with this id. */
   | { pending: string; title?: string };
+
+const NOT_FOUND = { message: "Not found, or not on this server" };
+
+/**
+ * The page to visit. The answer may come from another person's server, and the app goes where it says: only a
+ * Cadenza web link will do, never a script or another scheme.
+ */
+function visit(url: string): LinkOutcome {
+  const link = parseLink(url);
+  return link ? { visit: link.url } : NOT_FOUND;
+}
 
 /** Turns links/resolve's answer into what to do. */
 export function linkOutcome(r: LinkResolution): LinkOutcome {
   switch (r.state) {
     case "open":
-      return r.kind === "artifact" ? { open: r.id } : { visit: r.url };
+      if (r.kind !== "artifact") return visit(r.url);
+      return ID.test(r.id) ? { open: r.id } : NOT_FOUND;
     case "pending":
-      return r.share_id ? { pending: r.share_id, ...(r.title ? { title: r.title } : {}) } : { message: "Not found, or not on this server" };
+      return r.share_id ? { pending: r.share_id, ...(r.title ? { title: r.title } : {}) } : NOT_FOUND;
     case "read_only":
-      return { visit: r.url };
+      return visit(r.url);
     case "sign_in":
       return { message: `Sign in to ${r.host} to open this`, signIn: true };
     case "other_host":
-      return { message: `${r.host} isn't one of your sources. Add it in Settings → Sources` };
+      return { message: `${r.host} isn't one of your sources. Add it in Settings → Sources`, otherHost: r.host };
     default:
-      return { message: "Not found, or not on this server" };
+      return NOT_FOUND;
   }
 }
 

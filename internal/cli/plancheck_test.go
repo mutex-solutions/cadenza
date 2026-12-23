@@ -125,6 +125,21 @@ func TestPlanCheckPassesChangesToTheAgent(t *testing.T) {
 	}
 }
 
+// Changes asked for on one part of the plan name that part.
+func TestPlanCheckSaysWhichPartToChange(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	w.planCheck("Rewrite everything", "--timeout", "0")
+	in := library.AnswerInput{Verdict: spec.VerdictRequestChanges, Text: "Smaller steps", Spot: &library.Spot{Block: "steps"}}
+	if _, err := w.Library.Answer(context.Background(), w.owner, w.pendingQuestion(), in); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := w.planCheck("Rewrite everything", "--timeout", "0"); code != spec.ExitPlanBlocked ||
+		!strings.Contains(w.stderr.String(), `(about "steps") Smaller steps`) {
+		t.Fatalf("changes: exit %d %s", code, w.stderr.String())
+	}
+}
+
 func TestPlanCheckUnreachableIsANonBlockingError(t *testing.T) {
 	w := newWorld(t)
 	w.login()

@@ -196,7 +196,7 @@ var Endpoints = append([]Endpoint{
 		Summary: "Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link.",
 		Input:   ExportFileInput{}, Output: ExportFileOutput{}},
 	{Name: "artifact-file-open", Method: "POST", Path: "/api/v1/artifact-files/open", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted.",
+		Summary: "Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted, and with check it says when you already have it.",
 		Input:   OpenFileInput{}, Output: OpenFileOutput{}},
 	{Name: "artifact-delete", Method: "DELETE", Path: "/api/v1/artifacts/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days."},

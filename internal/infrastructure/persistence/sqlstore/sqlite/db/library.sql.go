@@ -10,6 +10,45 @@ import (
 	"database/sql"
 )
 
+const answerBefore = `-- name: AnswerBefore :one
+SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies WHERE owner_id = ?1 AND question_id = ?2 AND kind = 'answer'
+  AND seq < ?3
+ORDER BY seq DESC LIMIT 1
+`
+
+type AnswerBeforeParams struct {
+	OwnerID    string
+	QuestionID string
+	BeforeSeq  int64
+}
+
+func (q *Queries) AnswerBefore(ctx context.Context, arg AnswerBeforeParams) (Reply, error) {
+	row := q.db.QueryRowContext(ctx, answerBefore, arg.OwnerID, arg.QuestionID, arg.BeforeSeq)
+	var i Reply
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.ThreadID,
+		&i.PostID,
+		&i.QuestionID,
+		&i.SessionID,
+		&i.Kind,
+		&i.Choice,
+		&i.Text,
+		&i.Verdict,
+		&i.Spot,
+		&i.Files,
+		&i.Extra,
+		&i.Seq,
+		&i.CreatedAt,
+		&i.DeliveredAt,
+		&i.AgentReply,
+		&i.AgentReplyAt,
+		&i.Artifacts,
+	)
+	return i, err
+}
+
 const answerFor = `-- name: AnswerFor :one
 SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts FROM replies WHERE owner_id = ?1 AND question_id = ?2 AND kind = 'answer'
 ORDER BY seq DESC LIMIT 1
@@ -48,22 +87,25 @@ func (q *Queries) AnswerFor(ctx context.Context, arg AnswerForParams) (Reply, er
 }
 
 const closeQuestion = `-- name: CloseQuestion :execrows
-UPDATE questions SET status = ?1, closed_at = ?2
-WHERE owner_id = ?3 AND id = ?4 AND status = 'open'
+UPDATE questions SET status = ?1, replaced_by = ?2, closed_at = ?3
+WHERE owner_id = ?4 AND id = ?5 AND status = 'open'
 `
 
 type CloseQuestionParams struct {
-	Status   string
-	ClosedAt sql.NullInt64
-	OwnerID  string
-	ID       string
+	Status     string
+	ReplacedBy string
+	ClosedAt   sql.NullInt64
+	OwnerID    string
+	ID         string
 }
 
 // Closes a question only while it is still open, so two devices answering at
-// once can't overwrite each other's answer: the loser sees zero rows.
+// once, or an agent replacing it, can't overwrite an answer: the loser sees
+// zero rows.
 func (q *Queries) CloseQuestion(ctx context.Context, arg CloseQuestionParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, closeQuestion,
 		arg.Status,
+		arg.ReplacedBy,
 		arg.ClosedAt,
 		arg.OwnerID,
 		arg.ID,
@@ -246,10 +288,10 @@ func (q *Queries) CreateReply(ctx context.Context, arg CreateReplyParams) error 
 
 const createThread = `-- name: CreateThread :exec
 INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author,
-  kind, unpublished, summary, client_id, client_name)
+  kind, unpublished, summary, client_id, client_name, title_words)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
   ?7, ?8, ?9, ?10, ?11, ?12,
-  ?13, ?14, ?15, ?16)
+  ?13, ?14, ?15, ?16, ?17)
 `
 
 type CreateThreadParams struct {
@@ -269,6 +311,7 @@ type CreateThreadParams struct {
 	Summary     string
 	ClientID    string
 	ClientName  string
+	TitleWords  string
 }
 
 func (q *Queries) CreateThread(ctx context.Context, arg CreateThreadParams) error {
@@ -289,6 +332,7 @@ func (q *Queries) CreateThread(ctx context.Context, arg CreateThreadParams) erro
 		arg.Summary,
 		arg.ClientID,
 		arg.ClientName,
+		arg.TitleWords,
 	)
 	return err
 }
@@ -465,7 +509,7 @@ func (q *Queries) GetReply(ctx context.Context, arg GetReplyParams) (Reply, erro
 }
 
 const getThread = `-- name: GetThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, search_key, kind, unpublished, summary, question_posts, client_id, client_name FROM threads WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, search_key, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words FROM threads WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetThreadParams struct {
@@ -498,6 +542,8 @@ func (q *Queries) GetThread(ctx context.Context, arg GetThreadParams) (Thread, e
 		&i.QuestionPosts,
 		&i.ClientID,
 		&i.ClientName,
+		&i.TitleWords,
+		&i.BlockWords,
 	)
 	return i, err
 }
@@ -565,7 +611,7 @@ func (q *Queries) GetThreadRow(ctx context.Context, arg GetThreadRowParams) (Get
 }
 
 const latestOpenThread = `-- name: LatestOpenThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, search_key, kind, unpublished, summary, question_posts, client_id, client_name FROM threads
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, search_key, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words FROM threads
 WHERE owner_id = ?1 AND session_id = ?2 AND status <> 'archived'
 ORDER BY updated_at DESC LIMIT 1
 `
@@ -600,6 +646,8 @@ func (q *Queries) LatestOpenThread(ctx context.Context, arg LatestOpenThreadPara
 		&i.QuestionPosts,
 		&i.ClientID,
 		&i.ClientName,
+		&i.TitleWords,
+		&i.BlockWords,
 	)
 	return i, err
 }
@@ -1307,6 +1355,31 @@ func (q *Queries) OpenReviewQuestions(ctx context.Context, arg OpenReviewQuestio
 	return items, nil
 }
 
+const setAgentReply = `-- name: SetAgentReply :execrows
+UPDATE replies SET agent_reply = ?1, agent_reply_at = ?2
+WHERE owner_id = ?3 AND id = ?4
+`
+
+type SetAgentReplyParams struct {
+	AgentReply   string
+	AgentReplyAt sql.NullInt64
+	OwnerID      string
+	ID           string
+}
+
+func (q *Queries) SetAgentReply(ctx context.Context, arg SetAgentReplyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAgentReply,
+		arg.AgentReply,
+		arg.AgentReplyAt,
+		arg.OwnerID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setCursor = `-- name: SetCursor :exec
 INSERT INTO session_cursors (session_id, acked_seq) VALUES (?1, ?2)
 ON CONFLICT (session_id) DO UPDATE SET acked_seq = excluded.acked_seq
@@ -1411,44 +1484,17 @@ func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) 
 	return result.RowsAffected()
 }
 
-const updateReply = `-- name: UpdateReply :execrows
-UPDATE replies SET delivered_at = ?1, agent_reply = ?2,
-  agent_reply_at = ?3
-WHERE owner_id = ?4 AND id = ?5
-`
-
-type UpdateReplyParams struct {
-	DeliveredAt  sql.NullInt64
-	AgentReply   string
-	AgentReplyAt sql.NullInt64
-	OwnerID      string
-	ID           string
-}
-
-func (q *Queries) UpdateReply(ctx context.Context, arg UpdateReplyParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateReply,
-		arg.DeliveredAt,
-		arg.AgentReply,
-		arg.AgentReplyAt,
-		arg.OwnerID,
-		arg.ID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const updateThread = `-- name: UpdateThread :execrows
-UPDATE threads SET session_id = ?1, title = ?2, status = ?3,
-  next_seq = ?4, updated_at = ?5, read_at = ?6,
-  unpublished = ?7, summary = ?8
-WHERE owner_id = ?9 AND id = ?10
+UPDATE threads SET session_id = ?1, title = ?2, title_words = ?3, status = ?4,
+  next_seq = ?5, updated_at = ?6, read_at = ?7,
+  unpublished = ?8, summary = ?9
+WHERE owner_id = ?10 AND id = ?11
 `
 
 type UpdateThreadParams struct {
 	SessionID   string
 	Title       string
+	TitleWords  string
 	Status      string
 	NextSeq     int64
 	UpdatedAt   int64
@@ -1463,6 +1509,7 @@ func (q *Queries) UpdateThread(ctx context.Context, arg UpdateThreadParams) (int
 	result, err := q.db.ExecContext(ctx, updateThread,
 		arg.SessionID,
 		arg.Title,
+		arg.TitleWords,
 		arg.Status,
 		arg.NextSeq,
 		arg.UpdatedAt,

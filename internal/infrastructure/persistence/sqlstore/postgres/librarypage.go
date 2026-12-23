@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
@@ -17,6 +16,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -91,8 +91,9 @@ func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f
 	if err := wrap(rows.Err(), "count library"); err != nil {
 		return nil, err
 	}
-	total, err := a.q.CountAcceptedShares(ctx, string(owner))
-	if err != nil {
+	query, args = sqlstore.SharedCountSQL(dialect, string(owner))
+	var total int64
+	if err := a.s.p.QueryRowContext(ctx, query, args...).Scan(&total); err != nil {
 		return nil, wrap(err, "count accepted shares")
 	}
 	matching := 0
@@ -203,23 +204,19 @@ func sharedRowMatches(f library.Filter, r library.PageRow) bool {
 	if f.Who != "" && f.Who != librarydomain.WhoAll && f.Who != librarydomain.WhoShared {
 		return false
 	}
-	for _, w := range f.Words {
-		if !titleHasWord(r.Title, w) {
+	return len(f.Words) == 0 || titleHasWords(r.Title, f.Words)
+}
+
+// titleHasWords is whether each word starts a word of title, as the search
+// index would find it.
+func titleHasWords(title string, words []string) bool {
+	index := " " + searchtext.Index(title)
+	for _, w := range words {
+		if !strings.Contains(index, " "+w) {
 			return false
 		}
 	}
 	return true
-}
-
-func titleHasWord(title, w string) bool {
-	for _, tok := range strings.FieldsFunc(strings.ToLower(title), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	}) {
-		if strings.HasPrefix(tok, w) {
-			return true
-		}
-	}
-	return false
 }
 
 // afterCursor reports whether r comes after the page cursor (newest first).
@@ -266,7 +263,8 @@ func (r *repo) addBlockNames(ctx context.Context, p *library.Post) error {
 	if !changed {
 		return nil
 	}
-	return wrap(r.q.SetBlockNames(ctx, db.SetBlockNamesParams{OwnerID: string(p.Owner), ID: p.ThreadID, BlockNames: names}), "save block names")
+	return wrap(r.q.SetBlockNames(ctx, db.SetBlockNamesParams{OwnerID: string(p.Owner), ID: p.ThreadID, BlockNames: names,
+		BlockWords: searchtext.Index(names)}), "save block names")
 }
 
 func (r *repo) AddStar(ctx context.Context, owner kernel.OwnerID, artifactID string, at time.Time) (bool, error) {

@@ -37,10 +37,16 @@ step "Build the server and the CLI"
 (cd "$root" && CGO_ENABLED=0 go build -tags nodynamic -o "$work/cadenza" ./cmd/cadenza)
 
 step "Start a server (trial mode) on port $port"
+# The startup banner on stdout contains the setup token. Only stderr is safe to show in CI.
 CADENZA_DATA_DIR="$work/data" CADENZA_ADDR="0.0.0.0:$port" CADENZA_PUBLIC_URL="$device_url" \
-  "$work/cadenza-server" >"$work/server.log" 2>&1 &
+  "$work/cadenza-server" >/dev/null 2>"$work/server.log" &
 server_pid=$!
-for _ in $(seq 1 50); do curl -sf "$host_url/healthz" >/dev/null && break; sleep 0.2; done
+# curl's retry window does not bound the last attempt. Leave one second for it.
+if ! curl -sf --retry 30 --retry-all-errors --retry-delay 1 --retry-max-time 29 --max-time 1 "$host_url/healthz" >/dev/null; then
+  printf 'Android test server did not answer within 30 seconds at %s/healthz. Server log:\n' "$host_url" >&2
+  cat "$work/server.log" >&2
+  exit 1
+fi
 token=$(curl -sf -XPOST -H 'Content-Type: application/json' -d "{\"password\":\"$password\"}" "$host_url/api/v1/auth/setup" |
   python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
 

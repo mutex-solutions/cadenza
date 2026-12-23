@@ -148,50 +148,24 @@ func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent) error {
 			if err != nil {
 				return err
 			}
-			c.Remove(now)
-			if err := r.UpdateCopy(ctx, c); err != nil {
+			if err := s.takeBack(ctx, r, rec, c, now); err != nil {
 				return err
 			}
 		}
 		if err := r.UpdateSent(ctx, sent); err != nil {
 			return err
 		}
-		if err := s.tellTakenBack(ctx, r, rec, sent, now); err != nil {
-			return err
-		}
 		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, now)
 	})
 }
 
-// tellTakenBack lets a person on this server know a copy they had in
-// Shared with you was taken back ("Mai Tran took back …"); a
-// pending request just disappears, as it was never theirs to see.
-func (s *Service) tellTakenBack(ctx context.Context, r Repo, rec *recorder, sent *sharingdomain.Sent, now time.Time) error {
-	if sent.Recipient == "" || sent.CopyID == "" {
-		return nil
-	}
-	got, err := r.GetRecipient(ctx, sent.CopyID, sent.Recipient)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if got.State != sharingdomain.ShareAccepted {
-		return nil
-	}
-	return rec.add(ctx, sent.Recipient, sharingdomain.EventCopyTakenBack, "", sent.CopyID, now)
-}
-
-// removeRemote removes the copy on its host; one the host no longer has
-// counts as removed. A source that was removed here, or that stopped taking
-// this server's key, can't be asked: a page this server holds is taken down
-// directly, and any other is only forgotten here, since the account that
-// holds it removes it on the page itself.
+// removeRemote removes the copy on its host. A source that was removed here,
+// that stopped taking this server's key or that doesn't know the copy from
+// this server can't take the page down: see removeWithoutHost.
 func (s *Service) removeRemote(ctx context.Context, sent *sharingdomain.Sent) error {
 	h, err := s.d.Store.GetShareHost(ctx, sent.Owner, sent.HostID)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return s.removeHeldHere(ctx, sent)
+		return s.removeWithoutHost(ctx, sent, "its source")
 	}
 	if err != nil {
 		return err
@@ -199,30 +173,64 @@ func (s *Service) removeRemote(ctx context.Context, sent *sharingdomain.Sent) er
 	conn := Conn{URL: h.URL, Key: h.Key}
 	err = s.remote(conn).Remove(ctx, conn, sent.RemoteID)
 	var refused *KeyRefused
-	switch {
-	case kernel.Is(err, kernel.KindNotFound):
-		return nil
-	case kernel.Is(err, kernel.KindUnauthorized), errors.As(err, &refused):
-		return s.removeHeldHere(ctx, sent)
+	if kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindUnauthorized) || errors.As(err, &refused) {
+		return s.removeWithoutHost(ctx, sent, h.Name)
 	}
 	return err
 }
 
-// removeHeldHere takes down the public page of a sent copy when this server
-// holds it for the same account; a page held elsewhere is left alone.
-func (s *Service) removeHeldHere(ctx context.Context, sent *sharingdomain.Sent) error {
-	c, err := s.d.Store.GetCopy(ctx, sent.RemoteID)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return nil
-	}
-	if err != nil {
+// removeWithoutHost ends a sent copy its source won't remove for this
+// server: a copy this server holds is taken down directly, and one whose
+// link no longer works is gone already. Any other is an error, so the copy
+// stays listed and can be tried again: nobody is told a page is gone while
+// people can still open it.
+func (s *Service) removeWithoutHost(ctx context.Context, sent *sharingdomain.Sent, source string) error {
+	held, err := s.removeHeldHere(ctx, sent)
+	if held || err != nil {
 		return err
 	}
-	if c.Owner != sent.Owner || c.Audience != sharingdomain.AudiencePublic || c.Removed() {
+	switch s.linkState(ctx, sent) {
+	case LinkGone:
 		return nil
+	case LinkTakenDown:
+		return kernel.Conflict("the copy was not removed: an admin of %s took it down after a report. Nobody can open it now, but they can restore it", source).
+			WithFix("keep it listed; if %s works again, try to remove it again", sent.Link)
 	}
-	c.Remove(s.d.Clock.Now())
-	return s.d.Store.UpdateCopy(ctx, c)
+	if sent.Audience == sharingdomain.AudiencePublic {
+		return kernel.Conflict("the link was not removed: this server can't take the page down on %s any more, so it may still be public", source).
+			WithFix("open %s signed in to the account that holds it, press Remove this page, then remove the link here again", sent.Link)
+	}
+	return kernel.Conflict("the copy was not removed: this server can't take it back from %s any more, so it may still be readable", source).
+		WithFix("ask an admin of that source to remove %s, then remove the copy here again", sent.Link)
+}
+
+// linkState is what the copy's link answers; one that can't be checked is
+// not known to be gone.
+func (s *Service) linkState(ctx context.Context, sent *sharingdomain.Sent) LinkState {
+	if s.d.LinkChecker == nil || sent.Link == "" {
+		return LinkUnknown
+	}
+	state, err := s.d.LinkChecker.CheckLink(ctx, sent.Link)
+	if err != nil {
+		s.log.Warn("removing a copy: its link could not be checked", "copy", sent.ID, "error", err)
+		return LinkUnknown
+	}
+	return state
+}
+
+// removeHeldHere takes down a sent copy this server holds for the same
+// account, and reports whether it holds it.
+func (s *Service) removeHeldHere(ctx context.Context, sent *sharingdomain.Sent) (bool, error) {
+	c, err := s.d.Store.GetCopy(ctx, sent.RemoteID)
+	if kernel.Is(err, kernel.KindNotFound) || err == nil && c.Owner != sent.Owner {
+		return false, nil
+	}
+	if err != nil || c.Removed() {
+		return true, err
+	}
+	return true, s.tx(ctx, func(r Repo, rec *recorder) error {
+		return s.takeBack(ctx, r, rec, c, s.d.Clock.Now())
+	})
 }
 
 func (s *Service) sent(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error) {

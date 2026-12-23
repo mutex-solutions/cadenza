@@ -46,6 +46,10 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL
 UPDATE machines SET removed_at = sqlc.arg(removed_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
+-- name: RevokeMachineSessions :exec
+UPDATE agent_sessions SET revoked_at = sqlc.arg(revoked_at)
+WHERE owner_id = sqlc.arg(owner_id) AND machine_id = sqlc.arg(machine_id) AND revoked_at IS NULL;
+
 -- name: ListMachines :many
 SELECT m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at,
   (SELECT COUNT(*) FROM agent_sessions s WHERE s.machine_id = m.id AND s.revoked_at IS NULL) AS session_count

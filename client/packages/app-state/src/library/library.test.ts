@@ -4,7 +4,18 @@ import { libraryItem as item } from "@cadenza/app-transport/test/fakes";
 import { NO_FILTERS, isFiltered, menuFilterCount, toQuery, toggleAlso } from "./filters.ts";
 import { buildSections, rowOrder } from "./sections.ts";
 import { rowNeed } from "./rowkind.ts";
-import { emptyText, filterTags, removeTag, resultCount, rowLabel, rowWhat, shortAgo, spokenAgo, tabTitle } from "./wording.ts";
+import {
+  agentInitials,
+  emptyText,
+  filterTags,
+  removeTag,
+  resultCount,
+  rowLabel,
+  rowWhat,
+  shortAgo,
+  spokenAgo,
+  tabTitle,
+} from "./wording.ts";
 
 const counts = (extra: Partial<LibraryCounts> = {}): LibraryCounts => ({
   total: 12,
@@ -181,6 +192,18 @@ describe("wording", () => {
     expect(removeTag(f, "also:public").also).toEqual([]);
     expect(resultCount({ matching: 2, total: 12 }, "")).toBe("2 of 12");
     expect(resultCount({ matching: 3, total: 12 }, " check")).toBe("3 of 12 match “check”");
+  });
+
+  it("gives each known agent its own two letters", () => {
+    expect(["claude-code", "codex", "gemini", "opencode", "dsh", "aider", ""].map(agentInitials)).toEqual([
+      "CC",
+      "CX",
+      "GM",
+      "OC",
+      "DS",
+      "AI",
+      "AG",
+    ]);
   });
 
   it("says why the list is empty", () => {

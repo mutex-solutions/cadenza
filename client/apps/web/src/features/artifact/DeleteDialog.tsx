@@ -8,7 +8,7 @@ export function DeleteDialog({ title, onClose, onDelete }: { title: string; onCl
     <Dialog title={`Delete “${title}”?`} onClose={onClose}>
       <p className="cz-hint">
         It's removed for you and access is removed for every agent. Copies agents already downloaded stay on their computers. Public copies
-        stay until you remove them in Share, so remove them first.
+        stay until you remove them, in Share now or in Settings → Sharing later.
       </p>
       <ErrorText error={del.error} />
       <div className="cz-send two">

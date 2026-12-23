@@ -56,7 +56,7 @@ func wire(st Store) *services {
 		library: library.NewService(library.Deps{Store: st.Library(), Files: fileSvc, Templates: catSvc, Renderer: md,
 			Clock: clock, Publisher: bus, BaseURL: "http://bench.invalid", Sessions: accessSvc,
 			Permissions: permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
-				Clock: clock, Publisher: bus})}),
+				Sessions: accessSvc, Clock: clock, Publisher: bus})}),
 		blobs: blobs,
 		files: st.Files(),
 	}

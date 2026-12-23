@@ -1,10 +1,12 @@
-.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web ui ui-build web-perf docs-check docs-screenshots
+.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web ui ui-build web-perf web-perf-desktop web-perf-phone docs-check docs-screenshots
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
 SQLC    ?= sqlc
 # nodynamic: never load a system libwebp; the binary stays self-contained.
 GOTAGS  := -tags nodynamic
+# No build-machine paths in the binaries.
+TRIM    := -trimpath
 # Pinned linter; set GOLANGCI_LINT=golangci-lint to use an installed binary.
 GOLANGCI_VERSION ?= v2.15.0
 GOLANGCI_LINT    ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
@@ -12,8 +14,8 @@ GOLANGCI_LINT    ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lin
 WIRE ?= go run github.com/google/wire/cmd/wire@v0.7.0
 
 build:
-	CGO_ENABLED=0 go build $(GOTAGS) $(LDFLAGS) -o bin/cadenza ./cmd/cadenza/
-	CGO_ENABLED=0 go build $(GOTAGS) $(LDFLAGS) -o bin/cadenza-server ./cmd/cadenza-server/
+	CGO_ENABLED=0 go build $(TRIM) $(GOTAGS) $(LDFLAGS) -o bin/cadenza ./cmd/cadenza/
+	CGO_ENABLED=0 go build $(TRIM) $(GOTAGS) $(LDFLAGS) -o bin/cadenza-server ./cmd/cadenza-server/
 
 install: build
 	mkdir -p ~/.local/bin
@@ -96,13 +98,20 @@ docs-screenshots:
 # Check the embedded app against the mock worlds at phone and desktop widths.
 ui-build: web
 	CGO_ENABLED=0 go build $(GOTAGS) -o bin/cadenza-mockdata ./tools/mockdata
-	cd client/e2e && pnpm exec playwright install --only-shell chromium $(if $(CI),--with-deps)
+	cd client/e2e && pnpm exec playwright install --only-shell chromium
 
 ui: ui-build
 	cd client/e2e && pnpm exec playwright test -c src/ui
 
 web-perf: ui-build
 	cd client/e2e && pnpm exec playwright test -c src/perf
+
+# The same suite in two halves, which CI runs on two runners.
+web-perf-desktop: ui-build
+	cd client/e2e && pnpm exec playwright test -c src/perf --grep '1280px'
+
+web-perf-phone: ui-build
+	cd client/e2e && pnpm exec playwright test -c src/perf --grep-invert '1280px'
 
 # Build the web app and copy it into the server binary's embedded files.
 # The copy keeps only the .br and .gz of files the build compressed: the

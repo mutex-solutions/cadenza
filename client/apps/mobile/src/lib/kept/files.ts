@@ -4,6 +4,7 @@
 import { ApiError } from "@cadenza/app-transport";
 import type { AttachmentView } from "@cadenza/app-transport/api";
 import type { Disk } from "./disk";
+import { KEPT_SCHEME } from "./scheme";
 import { sizeAt } from "./size";
 
 /** Size limits in bytes. */
@@ -16,9 +17,6 @@ interface Limits {
   total: number;
 }
 const LIMITS: Limits = { file: 2 * 1024 * 1024, download: 20 * 1024 * 1024, total: 150 * 1024 * 1024 };
-
-/** The link the viewer opens for a kept PDF or download. */
-export const KEPT_SCHEME = "cadenza-kept:";
 
 const SHA = /^[0-9a-f]{64}$/;
 const TYPE = /^[\w.+-]+\/[\w.+-]+$/;
@@ -74,12 +72,18 @@ function collect(v: unknown, out: FileHints, depth: number): void {
   for (const x of Object.values(o)) collect(x, out, depth + 1);
 }
 
+/** A template's data without its charts, whose rows only hold data. */
+function withoutCharts(data: unknown): unknown {
+  const slots = (data as { slots?: unknown } | undefined)?.slots;
+  return Array.isArray(slots) ? slots.filter((s) => (s as { block?: unknown } | null)?.block !== "chart") : data;
+}
+
 /** Every file the attachments name, in the file itself or inside a template's data, by sha256. */
 export function fileHints(attachments: AttachmentView[]): FileHints {
   const out: FileHints = {};
   for (const a of attachments) {
     collect(a.file, out, 0);
-    collect(a.data, out, 0);
+    collect(withoutCharts(a.data), out, 0);
   }
   return out;
 }

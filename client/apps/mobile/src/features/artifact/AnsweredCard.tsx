@@ -1,22 +1,31 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, agoText, answerSummary, type AnsweredCard as Answered } from "@cadenza/app-state";
+import { agentLabel, agoText, answerSummary, type AnsweredCard as Answered, answerWords } from "@cadenza/app-state";
+import type { PostView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { htmlToText } from "../../lib/text";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
+import { AskCard } from "./AskCard";
 
-/** An answer you sent, kept on the version it was given on: what was asked, what you said, when, and whether the agent has it. */
-export function AnsweredCard(props: { card: Answered; agent: string; onDone: () => void }) {
+/**
+ * An answer you sent, kept on the version it was given on: what was asked, what you said, when, and whether the agent
+ * has it. Once it does, Answer again opens the question below and sends a correction.
+ */
+export function AnsweredCard(props: { card: Answered; agent: string; posts: PostView[]; onDone: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const { question, reply, canTakeBack } = props.card;
+  const [opened, setOpened] = useState(false);
+  const { question, reply, canTakeBack, canAnswerAgain } = props.card;
+  const again = opened && canAnswerAgain;
+  const agent = agentLabel(props.agent);
+  const picked = reply.delivered ? `${agent} has it` : "Not picked up yet";
   const asked = htmlToText(question.text_html) || reply.question_text || "";
 
   async function takeBack() {
@@ -24,7 +33,7 @@ export function AnsweredCard(props: { card: Answered; agent: string; onDone: () 
     setError("");
     try {
       await client.call("reply-take-back", { params: { id: reply.id } });
-      toast("Taken back. Nothing was sent");
+      toast(reply.correction ? answerWords.correctionTakenBack(agent) : "Taken back. Nothing was sent");
       props.onDone();
     } catch (err) {
       setError(errorText(err));
@@ -34,30 +43,38 @@ export function AnsweredCard(props: { card: Answered; agent: string; onDone: () 
   }
 
   return (
-    <View
-      testID="answered-card"
-      accessibilityLabel="Your answer"
-      style={[styles.card, { backgroundColor: colors.sheet2, borderLeftColor: colors.good }]}
-    >
-      {asked ? (
-        <Text numberOfLines={2} style={[styles.asked, { color: colors.muted }]}>
-          {asked}
-        </Text>
-      ) : null}
-      <View style={styles.row}>
-        <View style={[styles.ck, { backgroundColor: colors.good }]}>
-          <Icon name="check" size={12} color={colors.bg} strokeWidth={2.8} />
-        </View>
-        <Text style={[styles.summary, { color: colors.text }]}>{answerSummary(reply)}</Text>
-        {canTakeBack ? (
-          <LinkButton label="Take back" accessibilityLabel="Take back your answer" disabled={busy} onPress={() => void takeBack()} />
+    <>
+      <View
+        testID="answered-card"
+        accessibilityLabel="Your answer"
+        style={[styles.card, { backgroundColor: colors.sheet2, borderLeftColor: colors.good }]}
+      >
+        {asked ? (
+          <Text numberOfLines={2} style={[styles.asked, { color: colors.muted }]}>
+            {asked}
+          </Text>
         ) : null}
+        <View style={styles.row}>
+          <View style={[styles.ck, { backgroundColor: colors.good }]}>
+            <Icon name="check" size={12} color={colors.bg} strokeWidth={2.8} />
+          </View>
+          <Text style={[styles.summary, { color: colors.text }]}>{answerSummary(reply, props.posts)}</Text>
+          {canTakeBack ? (
+            <LinkButton label="Take back" accessibilityLabel="Take back your answer" disabled={busy} onPress={() => void takeBack()} />
+          ) : null}
+          {canAnswerAgain ? (
+            <LinkButton testID="answer-again" label={again ? "Cancel" : answerWords.again} onPress={() => setOpened(!again)} />
+          ) : null}
+        </View>
+        <Text style={[styles.small, { color: reply.delivered ? colors.good : colors.muted }]}>
+          {[agoText(reply.created_at), reply.correction ? answerWords.correction : "", picked].filter(Boolean).join(" · ")}
+        </Text>
+        {error ? <Text style={[styles.small, { color: colors.danger }]}>{error}</Text> : null}
       </View>
-      <Text style={[styles.small, { color: reply.delivered ? colors.good : colors.muted }]}>
-        {agoText(reply.created_at)} · {reply.delivered ? `${agentLabel(props.agent)} has it` : "Not picked up yet"}
-      </Text>
-      {error ? <Text style={[styles.small, { color: colors.danger }]}>{error}</Text> : null}
-    </View>
+      {again ? (
+        <AskCard q={question} agent={props.agent} latestPostId={reply.post} posts={props.posts} again onDone={props.onDone} />
+      ) : null}
+    </>
   );
 }
 

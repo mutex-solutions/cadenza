@@ -18,6 +18,7 @@ import { Switch } from "../../ui/Switch";
 import { ConnectAddress } from "../sharing/ConnectAddress";
 import { ConnectSteps } from "../sharing/ConnectSteps";
 import { HOSTED_WEB_URL, useConnect } from "../sharing/useConnect";
+import { HostCopies } from "./HostCopies";
 
 /** Settings → Sharing: the sources you publish copies to (each can be renamed), and connecting another by a code confirmed on it. */
 export function PublicCopiesSection({
@@ -114,6 +115,7 @@ export function PublicCopiesSection({
                 setRenaming(h);
               }}
             />
+            <HostCopies host={h} onChanged={load} />
             <Cell
               title="Agents may publish here"
               sub="Agents can publish what they made. Publishing yours always needs your OK first."

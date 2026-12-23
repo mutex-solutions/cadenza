@@ -16,6 +16,10 @@ import (
 type Store interface {
 	Repo
 	InTx(ctx context.Context, fn func(Repo) error) error
+	// ListShared lists the requests and accepted copies person sees, last
+	// received first, from one sender or from anyone (""): one row for each
+	// original, however many copies of it they were sent.
+	ListShared(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]Shared, error)
 }
 
 // Publisher carries a transaction's events to the live bus in order.
@@ -87,6 +91,22 @@ type Remote interface {
 	Create(ctx context.Context, c Conn, in IncomingCopy) (IncomingCopyOutput, error)
 	Update(ctx context.Context, c Conn, id string, in IncomingCopy) (IncomingCopyOutput, error)
 	Remove(ctx context.Context, c Conn, id string) error
+}
+
+// LinkState is what a copy's link answers someone who is not signed in.
+type LinkState int
+
+// What a copy's link can answer.
+const (
+	LinkUnknown   LinkState = iota // the page is up, or a proxy answered for its source
+	LinkGone                       // the source says nothing is there
+	LinkTakenDown                  // an admin took the page down after a report; it may be restored
+)
+
+// LinkChecker reads a copy's link the way anyone with it would. Only the
+// source's own answer says a page is gone or taken down.
+type LinkChecker interface {
+	CheckLink(ctx context.Context, link string) (LinkState, error)
 }
 
 // Connector is what connecting to a Public source by code needs from the

@@ -31,8 +31,10 @@ function fakeServer(held: Record<string, Doc> = {}) {
   const docs: Record<string, Doc> = { appearance: {}, notifications: {}, sources: {}, ...held };
   let prefs = { ...PREFS };
   const sent: Record<string, Doc[]> = {};
+  const who = { account: "ana" };
   const call = jest.fn(async (name: string, opts?: { params?: { category: string }; body?: unknown }) => {
     const cat = opts?.params?.category ?? "";
+    if (name === "me") return { owner_id: who.account };
     if (name === "synced-settings") return { settings: docs[cat] };
     if (name === "synced-settings-merge") {
       const inDoc = (opts?.body as { settings: Doc }).settings;
@@ -44,7 +46,7 @@ function fakeServer(held: Record<string, Doc> = {}) {
     if (name === "notification-settings-set") return (prefs = opts?.body as typeof prefs);
     return undefined;
   });
-  return { call, docs, sent, prefs: () => prefs };
+  return { call, docs, sent, who, prefs: () => prefs };
 }
 
 const home: Source = { id: "home:7380", name: "Home", url: "http://home:7380", addedAt: 0 };
@@ -122,6 +124,22 @@ describe("useSettingsSync", () => {
     });
     expect(asked).toBe(false);
     expect(ref.current!.choice.joined).toBe(true);
+    await view.unmount();
+  });
+
+  it("turns off, sending nothing, when someone else signs in to the source", async () => {
+    const server = fakeServer();
+    const { ref, Probe } = setup(server, [home, acme]);
+    const view = await render(<Probe list={[home, acme]} />);
+    await act(async () => ref.current!.setChoice(SYNC_OFF));
+    await act(async () => void (await ref.current!.turnOn(home.url, ["appearance", "sources"])));
+    await act(() => ref.current!.syncNow());
+    expect(JSON.stringify(server.sent.sources)).toContain(acme.url);
+    server.who.account = "ben";
+    server.sent.sources = [];
+    await act(() => ref.current!.syncNow());
+    expect(server.sent.sources).toEqual([]);
+    expect(ref.current!.choice).toEqual(SYNC_OFF);
     await view.unmount();
   });
 

@@ -138,7 +138,7 @@ type Invite struct {
 	ExpiresAt int64  `json:"expires_at"`
 }
 
-// InviteOutput is a new invite. Link is shown once, for when email is off.
+// InviteOutput is a new invite. Link is shown once, in case delivery fails.
 type InviteOutput struct {
 	Invite
 	Link    string `json:"link"`

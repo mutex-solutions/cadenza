@@ -86,7 +86,7 @@ func New(t testing.TB) *Env {
 	e.Files.UseQuota(e.Accounts)
 	e.Catalog = catalog.NewService(st.Catalog(), Markdown{}, e.Clock)
 	e.Permission = permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
-		Clock: e.Clock, Publisher: e.Bus})
+		Sessions: e.Access, Clock: e.Clock, Publisher: e.Bus})
 	e.Library = library.NewService(library.Deps{Store: st.Library(), Files: e.Files, Templates: e.Catalog, Renderer: Markdown{},
 		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, Quota: e.Accounts, BaseURL: e.BaseURL})
 	e.wireSharing()
@@ -110,6 +110,14 @@ type Markdown struct{}
 
 // Render escapes md into one paragraph.
 func (Markdown) Render(md string) string { return "<p>" + html.EscapeString(md) + "</p>" }
+
+// RenderFiles is Render with the images that name a file pointed at it.
+func (m Markdown) RenderFiles(md string, files map[string]string) string {
+	for name, sha := range files {
+		md = strings.ReplaceAll(md, "("+name+")", "("+library.FileScheme+sha+")")
+	}
+	return m.Render(md)
+}
 
 // Owner sets up the owner and returns their id and a web session token.
 func (e *Env) Owner(t testing.TB) (kernel.OwnerID, string) {

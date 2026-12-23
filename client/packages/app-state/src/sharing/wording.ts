@@ -45,7 +45,10 @@ export function looksLikeWarning(p: Person): string {
 /** A row in Shared with you: a request says who and what kind, never the title until asked. */
 export function sharedLine(it: SharedItem, shownTitle?: string): string {
   const who = personLabel(it.from);
-  if (it.state === "request") return shownTitle ? `${who} wants to share “${shownTitle}”` : `${who} wants to share a ${it.kind}`;
+  if (it.state === "request")
+    return shownTitle
+      ? `${who} wants to share “${shownTitle}”`
+      : `${who} wants to share ${/^[aeiou]/.test(it.kind) ? "an" : "a"} ${it.kind}`;
   const by = it.sent_by ? `, sent by ${it.sent_by}` : "";
   return `${it.title ?? "Untitled"} · from ${who}${by}`;
 }
@@ -56,6 +59,9 @@ export function publishRequestLine(r: PublishRequest): string {
   const where = r.dest === "host" ? `publish ${what} to ${r.host || "another source"}` : `send ${what} to ${r.to ?? "a person"}`;
   return `${r.agent} asks to ${where}`;
 }
+
+/** The line under an agent's reason for a publish or send request: nothing checks it. */
+export const agentReasonNote = "The agent's own words, not checked. Make sure they fit what you asked it to do.";
 
 /** The toast after you answer an agent's publish or send request. */
 export function publishAnswerLine(r: PublishRequest, decision: "allow" | "deny"): string {
@@ -74,4 +80,10 @@ export function removeHostAsk(name: string, copies: number, here: string): { tit
         ? ` The copy already on ${name} stays until you remove it there.`
         : ` The ${copies} copies already on ${name} stay until you remove them there.`;
   return { title: `Remove ${name}?`, message: `${here} stops publishing there.${left}` };
+}
+
+/** What removing one copy from a source (by its name) asks, wherever copies are listed: the original may be deleted already. */
+export function removeCopyAsk(c: SentCopy, source: string): string {
+  if (c.audience !== "public") return `Take “${c.title}” back from ${c.to || "them"}? They may have seen it.`;
+  return `Remove the copy of “${c.title}” from ${source}? The link stops working. People who already opened it may have kept what they saw.`;
 }

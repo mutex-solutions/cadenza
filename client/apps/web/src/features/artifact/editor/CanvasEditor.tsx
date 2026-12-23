@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { prefixLine, wrapSelection, type Edit } from "@cadenza/app-state";
+import { prefixLine, wrapSelection, type Edit, readersLine } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate, PathBase } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
@@ -7,6 +7,7 @@ import { artifactPath } from "../paths.ts";
 import "../artifact.css";
 import { AttachedFiles } from "./AttachedFiles.tsx";
 import { MarkdownPreview } from "./MarkdownPreview.tsx";
+import { useReaders } from "./useReaders.ts";
 import { useDraft, type DraftStatus } from "./useDraft.ts";
 
 const STATUS: Record<DraftStatus, string> = {
@@ -23,6 +24,7 @@ const STATUS: Record<DraftStatus, string> = {
 export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: string }) {
   const base = useContext(PathBase);
   const draft = useDraft(id, draftId);
+  const readers = useReaders(id);
   const [mode, setMode] = useState<"write" | "preview">("write");
   const area = useRef<HTMLTextAreaElement>(null);
   const titleBox = useRef<HTMLInputElement>(null);
@@ -49,21 +51,22 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     const out = await draft.publish();
     navigate(base + artifactPath(out.artifact_id));
   });
-  // Leaving saves a pending change first; if that fails you stay, and the status line says so.
+  const leave = () => navigate(id ? base + artifactPath(id) : "/");
+  // A save that fails here is kept for when the editor opens again (useDraft).
   const close = async () => {
     if (draft.publishing) return;
-    try {
-      await draft.flush();
-    } catch {
-      return;
-    }
-    navigate(id ? base + artifactPath(id) : "/");
+    await draft.flush().catch(() => undefined);
+    leave();
   };
   const { toaster, resolveFile } = useServices();
   const discard = useAction(async () => {
-    await draft.discard();
-    toaster.show("Draft discarded");
-    await close();
+    try {
+      await draft.discard();
+      toaster.show("Draft discarded");
+    } catch {
+      toaster.show("Draft not discarded — open the editor to retry.");
+    }
+    leave();
   });
   const empty = !title.trim() && !body.trim() && draft.content.files.length === 0;
 
@@ -147,7 +150,8 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
             </button>
           )}
         </p>
-        <ErrorText error={publish.error ?? discard.error ?? draft.error} />
+        {readers !== undefined && <p className="cz-hint">{readersLine(readers)}</p>}
+        <ErrorText error={publish.error ?? draft.error} />
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -51,7 +52,7 @@ func (r *repo) CreateThread(ctx context.Context, t *library.Thread) error {
 	return wrap(r.q.CreateThread(ctx, db.CreateThreadParams{ID: t.ID, OwnerID: string(t.Owner), SessionID: t.SessionID,
 		MachineID: t.MachineID, Title: t.Title, Status: t.Status, NextSeq: int64(t.NextSeq), CreatedAt: ms(t.CreatedAt),
 		UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished, Summary: t.Summary,
-		ClientID: t.ClientID, ClientName: t.ClientName}), "create thread")
+		ClientID: t.ClientID, ClientName: t.ClientName, TitleWords: searchtext.Index(t.Title)}), "create thread")
 }
 
 func (r *repo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {
@@ -76,7 +77,7 @@ func (r *repo) GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id 
 
 func (r *repo) UpdateThread(ctx context.Context, t *library.Thread) error {
 	n, err := r.q.UpdateThread(ctx, db.UpdateThreadParams{OwnerID: string(t.Owner), ID: t.ID, SessionID: t.SessionID, Title: t.Title,
-		Status: t.Status, NextSeq: int64(t.NextSeq), UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Unpublished: t.Unpublished, Summary: t.Summary})
+		TitleWords: searchtext.Index(t.Title), Status: t.Status, NextSeq: int64(t.NextSeq), UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Unpublished: t.Unpublished, Summary: t.Summary})
 	return updated(n, err, "artifact", t.ID)
 }
 
@@ -304,10 +305,9 @@ func (r *repo) GetReply(ctx context.Context, owner kernel.OwnerID, id string) (*
 	return toReply(x)
 }
 
-func (r *repo) UpdateReply(ctx context.Context, x *library.Reply) error {
-	n, err := r.q.UpdateReply(ctx, db.UpdateReplyParams{OwnerID: string(x.Owner), ID: x.ID, DeliveredAt: nullMS(x.DeliveredAt),
-		AgentReply: x.AgentReply, AgentReplyAt: nullMS(x.AgentReplyAt)})
-	return updated(n, err, "reply", x.ID)
+func (r *repo) SetAgentReply(ctx context.Context, owner kernel.OwnerID, id, text string, at time.Time) error {
+	n, err := r.q.SetAgentReply(ctx, db.SetAgentReplyParams{OwnerID: string(owner), ID: id, AgentReply: text, AgentReplyAt: nullMS(&at)})
+	return updated(n, err, "reply", id)
 }
 
 func (r *repo) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Reply, error) {
@@ -321,6 +321,14 @@ func (r *repo) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID s
 func (r *repo) AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID string) (*library.Reply, error) {
 	x, err := r.q.AnswerFor(ctx, db.AnswerForParams{OwnerID: string(owner), QuestionID: questionID})
 	if err := notFound(err, "answer"); err != nil {
+		return nil, err
+	}
+	return toReply(x)
+}
+
+func (r *repo) AnswerBefore(ctx context.Context, rep *library.Reply) (*library.Reply, error) {
+	x, err := r.q.AnswerBefore(ctx, db.AnswerBeforeParams{OwnerID: string(rep.Owner), QuestionID: rep.QuestionID, BeforeSeq: rep.Seq})
+	if err := notFound(err, "earlier answer"); err != nil {
 		return nil, err
 	}
 	return toReply(x)

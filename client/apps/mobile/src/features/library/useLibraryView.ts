@@ -11,6 +11,9 @@ import {
 /** Wait this long after the last key before searching. */
 const SEARCH_DEBOUNCE_MS = 250;
 
+/** How often the rows' "5 min" is brought up to date. */
+const CLOCK_MS = 60_000;
+
 /** Totals across every source, for the title, the chips and the result line. */
 export interface LibraryTotals {
   total: number;
@@ -40,6 +43,16 @@ function filterNames(state: SourcesLibraryState): FilterNames {
   };
 }
 
+/** The time, moving once a minute: a new one on every render would rebuild every row. */
+function useMinuteClock(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), CLOCK_MS);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
 /** The rows to show, the totals, and a search box that filters as you type. */
 export function useLibraryView(state: SourcesLibraryState, groupBy: GroupBy, setFilter: (f: LibraryFilter) => void) {
   const [query, setQuery] = useState(state.filter.q);
@@ -62,7 +75,7 @@ export function useLibraryView(state: SourcesLibraryState, groupBy: GroupBy, set
     setQuery(state.filter.q);
   }, [state.filter.q]);
 
-  const now = Date.now();
+  const now = useMinuteClock();
   const rows: LibraryRow[] = useMemo(() => libraryRows(state.libs, groupBy, { now }), [state.libs, groupBy, now]);
   return { rows, query, setQuery, totals: totals(state), names: filterNames(state), now };
 }

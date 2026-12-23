@@ -86,28 +86,6 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_SECURITY_CONTACT` | `CADENZA_SUPPORT_URL` | Both | Where security problems are reported: an `https://` or `mailto:` address. Serves `/.well-known/security.txt`; with neither set it answers 404. |
 | `CADENZA_STATUS_URL` |  | Both | Your status page, linked from the apps. |
 
-## Sign-in and sharing
-
-| Variable | Default | Mode | What it does |
-|---|---|---|---|
-| `CADENZA_SSO_ALLOW_HTTP` |  | Public | `1` accepts a company sign-in provider on plain `http://`, to try one on the same machine. Never in production. |
-| `CADENZA_SSO_ALLOW_LOOPBACK` |  | Public | `1` lets the company sign-in provider be on this computer, for tests and trials. Providers are otherwise reached only on public addresses. Never in production. |
-| `CADENZA_SHARE_HOSTS_LOOPBACK` |  | Both | `1` lets share hosts be on this computer, for tests and trials. Share hosts are otherwise reached only on public addresses. Never in production. |
-
-## Web address, links and legal
-
-| Variable | Default | Mode | What it does |
-|---|---|---|---|
-| `CADENZA_HOSTED` | on | Both | `off` keeps this server away from Cadenza Hosted (cadenza.mutex.solutions). The server refuses to connect, publish, send or sync there, and its web app and the phones connected to it don't offer it. Copies already there can still be removed. Connecting other Public sources still works. |
-| `CADENZA_WEB_URL` | `CADENZA_PUBLIC_URL` | Both | Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. The links in sign-in emails open here; serve the phone apps' `/.well-known/` files from this host too. |
-| `CADENZA_CORS_ORIGINS` |  | Both | More web origins allowed to call the API from a browser, comma-separated, such as preview deploys. |
-| `CADENZA_TERMS_URL` |  | Public | Your terms of service. Set it with `CADENZA_TERMS_VERSION`; the owner accepts that version when setting the server up. |
-| `CADENZA_TERMS_VERSION` |  | Public | The version of your terms the owner accepts at first-run setup and, with `CADENZA_SIGNUP=open`, each new account at its first sign-in, recorded with the acceptance. Accounts made by invite or company sign-in aren't asked to accept it, and changing it doesn't ask existing accounts again. |
-| `CADENZA_PRIVACY_URL` |  | Both | Your privacy policy, linked from the apps. |
-| `CADENZA_SUPPORT_URL` |  | Both | Where people get help: an `https://` or `mailto:` address. |
-| `CADENZA_SECURITY_CONTACT` | `CADENZA_SUPPORT_URL` | Both | Where security problems are reported: an `https://` or `mailto:` address. Serves `/.well-known/security.txt`; with neither set it answers 404. |
-| `CADENZA_STATUS_URL` |  | Both | Your status page, linked from the apps. |
-
 ## Phone apps and clients
 
 | Variable | Default | Mode | What it does |

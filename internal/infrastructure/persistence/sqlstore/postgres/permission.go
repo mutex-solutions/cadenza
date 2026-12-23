@@ -439,10 +439,11 @@ func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessi
 }
 
 // EndMachineAccess is part of the access store: a removed machine's grants
-// and its sessions' go, its open requests close, and artifact rules naming it
+// and its sessions' go, its open questions, access requests and publish
+// requests close, and artifact rules naming it
 // become owner-only (keeping Hidden), in the removal's transaction (which
 // holds the machine's request lock).
-func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machineID string) ([]access.EndedAccess, error) {
+func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machineID string, at time.Time) ([]access.EndedAccess, error) {
 	grants, err := r.q.MachineGrants(ctx, db.MachineGrantsParams{OwnerID: string(owner), MachineID: machineID})
 	if err != nil {
 		return nil, wrap(err, "list the machine's grants")
@@ -483,5 +484,6 @@ func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machi
 	for _, rule := range rules {
 		out = append(out, access.EndedAccess{Kind: eventlogdomain.EventAccessChanged, ArtifactID: rule, RefID: rule})
 	}
-	return out, nil
+	asked, err := r.closeMachineAsks(ctx, owner, machineID, at)
+	return append(out, asked...), err
 }

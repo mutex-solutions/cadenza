@@ -2,14 +2,17 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 var (
@@ -20,9 +23,13 @@ var (
 )
 
 // readable makes the artifact readable, with a file and a template slot
-// file in its latest version.
+// file in its latest version. The template's chart has a row with a hash of
+// its own, which is no file: the fake has none under it.
 func readable(f *fakeAPI) {
-	data, _ := json.Marshal(map[string]any{"summary": "x", "after": map[string]any{"file": media.FileRef{SHA256: shaB, Name: "after.webp"}}})
+	data, _ := json.Marshal(template.View{Template: "ui-change", Slots: []template.ViewSlot{
+		{Name: "after", Block: template.BlockImage, Value: map[string]any{"file": media.FileRef{SHA256: shaB, Name: "after.webp"}}},
+		{Name: "sizes", Block: template.BlockChart, Value: map[string]any{"data": map[string]any{"values": []any{
+			map[string]any{"name": "app.tar.gz", "sha256": strings.Repeat("c", 64), "size": 12}}}}}}})
 	f.answer("GET "+openPath, spec.ArtifactContent{Artifact: spec.ArtifactEntry{ID: openID, Title: "Copy rules", Access: spec.AccessRead},
 		Version: 2, Posts: []spec.PostView{{ID: "p_1", Seq: 1}, {ID: "p_2", Seq: 2, Attachments: []spec.AttachmentView{
 			{Index: 0, File: &media.FileRef{SHA256: shaA, Name: "rules.md"}}, {Index: 1, Template: "ui-change", Data: data}}}}})
@@ -67,6 +74,26 @@ func TestOpenReadablePrintsAndSavesFiles(t *testing.T) {
 	f.body("POST /api/v1/responses/ack", &ack)
 	if len(ack.Versions) != 1 || ack.Versions[0] != (spec.ArtifactVersion{ArtifactID: openID, Version: 2}) {
 		t.Fatalf("the version read is acknowledged once files are saved: %+v", ack)
+	}
+}
+
+func TestLocalMCPOpenHTML(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	f.answer("GET "+openPath, spec.ArtifactContent{Artifact: spec.ArtifactEntry{ID: openID}, Version: 1,
+		Posts: []spec.PostView{{Summary: "Hi", SummaryHTML: "<p>Hi</p>"}}})
+	f.answer("POST /api/v1/responses/ack", map[string]bool{"ok": true})
+	b := &localBackend{a: h.app(io.Discard, io.Discard), f: &flags{}}
+	for _, html := range []bool{false, true} {
+		out, err := b.Open(t.Context(), mcptools.OpenArgs{Artifact: openID, HTML: html})
+		if err != nil {
+			t.Fatal(err)
+		}
+		post := out.(opened).Post
+		if post.Summary != "Hi" || (post.SummaryHTML != "") != html {
+			t.Fatalf("html=%t: %+v", html, post)
+		}
 	}
 }
 
@@ -199,8 +226,37 @@ func TestWaitIgnoresAnAnswerTakenBack(t *testing.T) {
 	}
 }
 
+// A correction taken back in the same moment leaves the answer it corrected:
+// wait prints that one, and never calls the question open.
+func TestWaitGivesTheAnswerACorrectionLeaves(t *testing.T) {
+	f := newFakeAPI(t)
+	polls := 0
+	f.handle("GET /api/v1/questions/q_1/wait", func(w http.ResponseWriter, _ *http.Request) {
+		ans := spec.Response{ID: "r_2", Kind: spec.ReplyAnswer, Choice: "no", Correction: true}
+		if polls++; polls > 1 {
+			ans = spec.Response{ID: "r_1", Kind: spec.ReplyAnswer, Choice: "yes"}
+		}
+		_ = json.NewEncoder(w).Encode(spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered, Answer: &ans})
+	})
+	f.handle("POST /api/v1/responses/ack", func(w http.ResponseWriter, _ *http.Request) {
+		var in spec.AckInput
+		f.body("POST /api/v1/responses/ack", &in)
+		if in.ReplyIDs[0] == "r_2" {
+			writeFakeError(w, http.StatusNotFound, "not_found", "reply r_2 was taken back", "")
+			return
+		}
+		_, _ = w.Write([]byte("{}"))
+	})
+	r := f.run("", "wait", "q_1", "--timeout", "0")
+	if r.code != spec.ExitAnswered || !strings.Contains(r.out.String(), "yes") {
+		t.Fatalf("exit %d: %s %s", r.code, r.out.String(), r.errOut.String())
+	}
+}
+
 func TestPostFilesWalksTemplateData(t *testing.T) {
-	data := json.RawMessage(`{"a":{"file":{"sha256":"` + shaA + `","name":"x.png"}},"b":[{"sha256":"` + shaB + `","name":"x.png"}],"c":{"sha256":"bad"}}`)
+	data := json.RawMessage(`{"template":"t","slots":[{"name":"a","block":"image","value":{"file":{"sha256":"` + shaA + `","name":"x.png"}}},` +
+		`{"name":"b","block":"gallery","value":[{"file":{"sha256":"` + shaB + `","name":"x.png"}}]},` +
+		`{"name":"c","block":"file","value":{"file":{"sha256":"bad"}}}]}`)
 	got := postFiles(spec.PostView{Attachments: []spec.AttachmentView{{Data: data}, {File: &media.FileRef{SHA256: shaA, Name: "x.png"}}}})
 	if len(got) != 2 || got[0].Name != shaA[:8]+"-x.png" || got[1].Name != shaB[:8]+"-x.png" {
 		t.Fatalf("each file once, same names told apart: %+v", got)

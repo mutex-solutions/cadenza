@@ -62,7 +62,16 @@ type Repo interface {
 	CreateDevice(ctx context.Context, d *Device) error
 	GetDevice(ctx context.Context, owner kernel.OwnerID, id string) (*Device, error)
 	GetDeviceByToken(ctx context.Context, owner kernel.OwnerID, provider string, token json.RawMessage) (*Device, error)
-	UpdateDevice(ctx context.Context, d *Device) error
+	// EnableDevice turns a device on again, registered from signIn.
+	EnableDevice(ctx context.Context, owner kernel.OwnerID, id, name, signIn string) error
+	// DisableDevice turns a device off; one that is off keeps its time.
+	DisableDevice(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
+	// DisableSignInDevice is DisableDevice while the device is still
+	// registered from signIn, so it leaves one another sign-in took over.
+	DisableSignInDevice(ctx context.Context, owner kernel.OwnerID, id, signIn string, at time.Time) error
+	// MarkDeviceReached records when a push last arrived; nothing once the
+	// device is off.
+	MarkDeviceReached(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
 	// SetDeviceBadgeOthers sets an active device's BadgeOthers; not found
 	// when it has none.
 	SetDeviceBadgeOthers(ctx context.Context, owner kernel.OwnerID, id string, n int) error

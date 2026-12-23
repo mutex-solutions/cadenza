@@ -26,6 +26,93 @@ func (q *Queries) AddArtifactFile(ctx context.Context, arg AddArtifactFileParams
 	return err
 }
 
+const closeMachinePublishRequests = `-- name: CloseMachinePublishRequests :many
+UPDATE publish_requests SET status = 'expired', decided_at = ?1
+WHERE owner_id = ?2 AND machine_id = ?3 AND status = 'open'
+RETURNING id, artifact_id, session_id
+`
+
+type CloseMachinePublishRequestsParams struct {
+	DecidedAt int64
+	OwnerID   string
+	MachineID string
+}
+
+type CloseMachinePublishRequestsRow struct {
+	ID         string
+	ArtifactID string
+	SessionID  string
+}
+
+// Expired, not denied: a no would also refuse other agents who ask for the
+// same. One the owner allowed already ('publishing') is left to finish.
+func (q *Queries) CloseMachinePublishRequests(ctx context.Context, arg CloseMachinePublishRequestsParams) ([]CloseMachinePublishRequestsRow, error) {
+	rows, err := q.db.QueryContext(ctx, closeMachinePublishRequests, arg.DecidedAt, arg.OwnerID, arg.MachineID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CloseMachinePublishRequestsRow{}
+	for rows.Next() {
+		var i CloseMachinePublishRequestsRow
+		if err := rows.Scan(&i.ID, &i.ArtifactID, &i.SessionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const closeMachineQuestions = `-- name: CloseMachineQuestions :many
+UPDATE questions SET status = 'dismissed', closed_at = ?1
+WHERE questions.owner_id = ?2 AND questions.status = 'open' AND questions.session_id IN
+  (SELECT s.id FROM agent_sessions s WHERE s.owner_id = ?2 AND s.machine_id = ?3)
+RETURNING id, thread_id, session_id
+`
+
+type CloseMachineQuestionsParams struct {
+	ClosedAt  sql.NullInt64
+	OwnerID   string
+	MachineID string
+}
+
+type CloseMachineQuestionsRow struct {
+	ID        string
+	ThreadID  string
+	SessionID string
+}
+
+// The open questions a machine's sessions asked, closed as dismissed: only a
+// session of the same machine could have picked up the answer.
+func (q *Queries) CloseMachineQuestions(ctx context.Context, arg CloseMachineQuestionsParams) ([]CloseMachineQuestionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, closeMachineQuestions, arg.ClosedAt, arg.OwnerID, arg.MachineID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CloseMachineQuestionsRow{}
+	for rows.Next() {
+		var i CloseMachineQuestionsRow
+		if err := rows.Scan(&i.ID, &i.ThreadID, &i.SessionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const closeMachineRequests = `-- name: CloseMachineRequests :exec
 UPDATE access_requests SET status = 'expired'
 WHERE owner_id = ?1 AND machine_id = ?2 AND status = 'open'

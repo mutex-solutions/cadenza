@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -30,13 +31,13 @@ func answerQuestion(q *Question, in AnswerInput, now time.Time) error {
 }
 
 // TakeBack removes a reply the agent has not picked up yet; an answer opens
-// its question again. Once the agent has it, it stays: the owner sends a new
-// reply instead. A verdict changed the thread's status, so the owner changes
-// the status instead.
+// its question again, and a correction leaves the answer it corrected. Once
+// the agent has it, it stays: the owner sends a new reply instead. A verdict
+// changed the thread's status, so the owner changes the status instead.
 func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		rep, err := r.GetReply(ctx, owner, id)
+		rep, t, err := replyForUpdate(ctx, r, owner, id)
 		if err != nil {
 			return err
 		}
@@ -46,19 +47,12 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 		case rep.DeliveredAt != nil:
 			return pickedUp()
 		}
-		t, err := r.GetThread(ctx, owner, rep.ThreadID)
+		prev, err := s.reopen(ctx, r, rec, t, rep, now)
 		if err != nil {
 			return err
 		}
-		// The question first: it locks the thread, the order adopting a
-		// thread takes too.
-		if err := s.reopen(ctx, r, rec, t, rep, now); err != nil {
+		if err := s.undoVerdict(ctx, r, rec, t, takenBack{rep, prev}, now); err != nil {
 			return err
-		}
-		if rep.Verdict != "" && t.UndoVerdict(now) {
-			if err := s.saveStatus(ctx, r, rec, t, now); err != nil {
-				return err
-			}
 		}
 		taken, err := r.TakeBackReply(ctx, owner, id)
 		if err != nil {
@@ -83,37 +77,122 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 	})
 }
 
-// reopen opens the question an answer answered, if rep is one.
-func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, rep *Reply, now time.Time) error {
+// replyForUpdate is a reply and its thread, both read under the thread's
+// row lock. The reply is read first only to learn which thread that is.
+func replyForUpdate(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Reply, *Thread, error) {
+	rep, err := r.GetReply(ctx, owner, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	t, err := r.GetThreadForUpdate(ctx, owner, rep.ThreadID)
+	if err != nil {
+		return nil, nil, err
+	}
+	rep, err = r.GetReply(ctx, owner, id)
+	return rep, t, err
+}
+
+// reopen opens the question an answer answered, if rep is one. A correction
+// reopens nothing: the answer it corrected, returned here, stands again. t is
+// locked.
+func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, rep *Reply, now time.Time) (*Reply, error) {
 	if rep.Kind != librarydomain.ReplyAnswer || rep.QuestionID == "" {
-		return nil
+		return nil, nil
+	}
+	prev, err := earlierAnswer(ctx, r, rep)
+	if err != nil {
+		return nil, err
+	}
+	if prev != nil {
+		return prev, nil
 	}
 	q, err := r.GetQuestion(ctx, rep.Owner, rep.QuestionID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := q.Reopen(); err != nil {
-		return err
+		return nil, err
 	}
 	if err := r.UpdateQuestion(ctx, q); err != nil {
-		return err
+		return nil, err
 	}
 	_, err = rec.add(ctx, ownerEvent(rep.Owner, eventlogdomain.EventQuestionChanged, t, q.ID, now))
-	return err
+	return nil, err
+}
+
+// reviewed is the owner's verdict on the version a review asked about.
+type reviewed struct {
+	q       *Question
+	postID  string
+	verdict string
+}
+
+// applyReview makes your OK on a review the artifact's verdict too, when it
+// is on the latest version: an answer covers only the version it was given
+// on, so an older one is only recorded.
+func (s *Service) applyReview(ctx context.Context, r Repo, rec *recorder, t *Thread, v reviewed, now time.Time) error {
+	if !v.q.Review {
+		return nil
+	}
+	latest, err := s.isLatestPost(ctx, r, v.q.Owner, t, v.postID)
+	if err != nil || !latest {
+		return err
+	}
+	return s.setVerdict(ctx, r, rec, t, v.verdict, now)
+}
+
+// takenBack is a reply the owner took back, and the answer it corrected, if
+// it was a correction.
+type takenBack struct {
+	rep, prev *Reply
+}
+
+// undoVerdict undoes what the verdict of a reply taken back did to the
+// thread's status. Taking back a correction brings back the earlier verdict,
+// but only while the version both were given on is the latest: an old verdict
+// never applies to work the owner hasn't reviewed.
+func (s *Service) undoVerdict(ctx context.Context, r Repo, rec *recorder, t *Thread, back takenBack, now time.Time) error {
+	rep, prev := back.rep, back.prev
+	if rep.Verdict == "" {
+		return nil
+	}
+	if prev != nil {
+		latest, err := s.isLatestPost(ctx, r, rep.Owner, t, rep.PostID)
+		if err != nil || !latest {
+			return err
+		}
+	}
+	if !t.UndoVerdict(now) {
+		return nil
+	}
+	if prev != nil {
+		return s.setVerdict(ctx, r, rec, t, prev.Verdict, now)
+	}
+	return s.saveStatus(ctx, r, rec, t, now)
 }
 
 // checkReviewRound rejects a review verdict for a round that is no longer
 // the thread's latest, inside the transaction that locked the thread. It
-// returns the post id the verdict reviewed.
-func (s *Service) checkReviewRound(ctx context.Context, r Repo, owner kernel.OwnerID, t *Thread, q *Question, in AnswerInput) (string, error) {
+// returns the post id the verdict reviewed. A correction (prev is the answer
+// it corrects) is for the round that answer was given on, never a later one.
+func (s *Service) checkReviewRound(ctx context.Context, r Repo, t *Thread, q *Question, prev *Reply, in AnswerInput) (string, error) {
 	if in.PostID != "" && q.PostID != "" && in.PostID != q.PostID {
 		return "", kernel.Conflict("this review is for a different version").WithFix("review the latest version and answer its review")
 	}
-	selected := in.PostID
-	if selected == "" {
-		selected = q.PostID
+	if prev != nil {
+		if in.PostID != "" && prev.PostID != "" && in.PostID != prev.PostID {
+			return "", kernel.Conflict("your first answer was for a different version").WithFix("review the latest version and answer its review")
+		}
+		if in.PostID == "" {
+			in.PostID = prev.PostID
+		}
 	}
-	return selected, s.requireLatestPost(ctx, r, owner, t, selected)
+	selected := cmp.Or(in.PostID, q.PostID)
+	if prev != nil && selected == "" {
+		return "", kernel.Invalid("a corrected verdict needs the post_id of the version you reviewed").
+			WithFix("send the post_id of the latest version")
+	}
+	return selected, s.requireLatestPost(ctx, r, q.Owner, t, selected)
 }
 
 // requireLatestPost checks that postID is still the thread's latest round;

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/app"
@@ -17,7 +18,7 @@ func ConfigurationReference() string {
 		"([Modes](" + siteURL + "concepts/modes/)).\n")
 	var groups []string
 	for _, v := range app.EnvVars {
-		if len(groups) == 0 || groups[len(groups)-1] != v.Group {
+		if !slices.Contains(groups, v.Group) {
 			groups = append(groups, v.Group)
 		}
 	}

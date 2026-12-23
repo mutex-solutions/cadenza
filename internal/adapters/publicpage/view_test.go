@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/markdown"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -39,5 +40,35 @@ func TestReportLink(t *testing.T) {
 	}
 	if got := reportLink("", "/p/abc"); got != "/report" {
 		t.Errorf("without a public URL: %q", got)
+	}
+}
+
+// Files the summary shows are drawn there, under the page's own address, and
+// not again below; a file that is not the copy's gets no link at all.
+func TestCopyViewPlacesInlineFiles(t *testing.T) {
+	red := media.FileRef{SHA256: strings.Repeat("a", 64), Name: "red.png", Type: media.TypePNG}
+	pdf := media.FileRef{SHA256: strings.Repeat("b", 64), Name: "r&d.pdf", Type: media.TypePDF}
+	below := media.FileRef{SHA256: strings.Repeat("c", 64), Name: "below.png", Type: media.TypePNG}
+	foreign := media.FileRef{SHA256: strings.Repeat("d", 64), Name: "secret.png", Type: media.TypePNG}
+	html := library.RenderWithFiles(markdown.New(), `Here ![the "red" 1 < 2](red.png "title") and ![x](r&d.pdf) and ![only words](secret.png)`+
+		"\n\n`<img src=\"cadenza-file:x\" alt=\"y\">`", []media.FileRef{red, pdf, below, foreign})
+	content := sharing.CopyContent{Post: library.PostView{SummaryHTML: html, Attachments: []library.AttachmentView{
+		{File: &red}, {File: &pdf}, {File: &below}}}}
+	v := copyView(&sharing.Copy{}, content, "/p/s", "Public copy")
+	got := string(v.Summary)
+	for _, want := range []string{
+		`Here <img src="/p/s/files/` + red.SHA256 + `" alt="the &quot;red&quot; 1 &lt; 2"> and`,
+		`<a href="/p/s/files/` + pdf.SHA256 + `" rel="noopener">r&amp;d.pdf</a> and only words</p>`,
+		`&lt;img src=&quot;cadenza-file:x&quot;`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("summary lacks %s in %s", want, got)
+		}
+	}
+	if strings.Contains(got, foreign.SHA256) || strings.Contains(got, `src="cadenza-file:`) {
+		t.Errorf("summary names a file that is not the copy's: %s", got)
+	}
+	if len(v.Parts) != 1 || v.Parts[0].Name != "below.png" || len(v.Post) != 1 || v.Post[0].File != &below {
+		t.Errorf("below the summary: %+v %+v", v.Parts, v.Post)
 	}
 }

@@ -251,3 +251,54 @@ func TestRegisterReplacesTheSameSignInsOldToken(t *testing.T) {
 		}
 	}
 }
+
+// A device says when something last arrived, so registering isn't a delivery:
+// not for a new device, and not for one that registers again.
+func TestRegisteringIsNotADelivery(t *testing.T) {
+	e, owner, _ := setup(t)
+	tok, err := e.SignIn(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := e.Access.Authenticate(ctx, tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := notify.DeviceInput{Provider: "webpush", Token: json.RawMessage(`{"endpoint":"https://push.test/phone"}`)}
+	lastOK := func() int64 {
+		t.Helper()
+		out, err := e.Notify.Register(ctx, owner, p.SignIn(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := e.Notify.Devices(ctx, owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range list.Devices {
+			if d.ID == out.DeviceID {
+				return d.LastOKAt
+			}
+		}
+		t.Fatalf("device %s is not listed", out.DeviceID)
+		return 0
+	}
+	if at := lastOK(); at != 0 {
+		t.Fatalf("a new device was last delivered to at %d", at)
+	}
+	if at := lastOK(); at != 0 {
+		t.Fatalf("registering again counts as a delivery at %d", at)
+	}
+	sent := kernel.Millis(e.Clock.Now())
+	if _, err := e.Notify.Test(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	e.Clock.Advance(time.Hour)
+	if at := lastOK(); at != sent {
+		t.Fatalf("registering again moved the delivery from %d to %d", sent, at)
+	}
+	in.Token = json.RawMessage(`{"endpoint":"https://push.test/phone-new"}`)
+	if at := lastOK(); at != sent {
+		t.Fatalf("the same phone with a new token lost its delivery at %d: %d", sent, at)
+	}
+}

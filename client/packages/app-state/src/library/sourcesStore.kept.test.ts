@@ -105,6 +105,46 @@ describe("the library kept for a start without the server", () => {
     expect(s.getState().libs[0]?.items ?? []).toEqual([]);
   });
 
+  describe("when the server goes away after the library loaded", () => {
+    const counts = { total: 26, matching: 26, needs_you: 1 } as unknown as LibraryCounts;
+    const all = [libItem("a1", { needs_you: true }), libItem("a2", { title: "Refunds" }), libItem("a3")];
+
+    /** A server that answers the whole library or, for a search, its second row; it goes away with down(). */
+    function setup() {
+      let up = true;
+      const call = async (name: string, o?: { query?: { q?: string } }) => {
+        if (!up) throw OFFLINE;
+        if (name !== "library") return { machines: [] };
+        return o?.query?.q ? { ...page([all[1]!]), counts: { ...counts, matching: 1 } } : { ...page(all), counts };
+      };
+      const c = { baseUrl: "", call, url: () => "", authHeaders: () => ({}) } as unknown as Client;
+      return { s: store(c, keptIn()), down: () => (up = false) };
+    }
+    const shown = (s: SourcesLibraryStore) => {
+      const lib = s.getState().libs[0];
+      return { ids: lib?.items.map((i) => i.id), matching: lib?.counts?.matching, total: lib?.counts?.total, reachable: lib?.reachable };
+    };
+
+    it("filters the saved library, with its own count", async () => {
+      const { s, down } = setup();
+      await s.setFilter(EMPTY_FILTER);
+      down();
+      await s.setFilter({ ...EMPTY_FILTER, need: true });
+      expect(shown(s)).toEqual({ ids: ["a1"], matching: 1, total: 26, reachable: false });
+    });
+
+    it("shows the whole saved library again once the search is cleared", async () => {
+      const { s, down } = setup();
+      await s.setFilter(EMPTY_FILTER);
+      await s.setFilter({ ...EMPTY_FILTER, q: "refunds" });
+      down();
+      await s.reload("home");
+      expect(shown(s)).toEqual({ ids: ["a2"], matching: 1, total: 26, reachable: false });
+      await s.setFilter(EMPTY_FILTER);
+      expect(shown(s)).toEqual({ ids: ["a1", "a2", "a3"], matching: 26, total: 26, reachable: false });
+    });
+  });
+
   it("a kept copy that can't be read is the same as none", async () => {
     const kept: KeptLibraries = { load: () => Promise.reject(new Error("disk")), save: () => Promise.reject(new Error("disk")) };
     const s = store(client(page([libItem("a1")])), kept);

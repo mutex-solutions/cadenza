@@ -15,7 +15,7 @@ const sessions = {
 };
 
 export function access(extra: Partial<ArtifactAccess> = {}): ArtifactAccess {
-  return { artifact_id: "t1", rule: "follow", hidden: false, grants: [], ...extra };
+  return { artifact_id: "t1", rule: "follow", hidden: false, grants: [], readers: 0, ...extra };
 }
 
 export function question(id: string, extra: Partial<QuestionView> = {}): QuestionView {

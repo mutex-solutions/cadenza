@@ -85,7 +85,7 @@ type ImportedBlock struct {
 // each.
 func blockRefs(data, view json.RawMessage) []media.FileRef {
 	out := template.ViewFiles(view)
-	for _, r := range template.ViewFiles(data) {
+	for _, r := range template.DataFiles(view, data) {
 		if !slices.ContainsFunc(out, func(o media.FileRef) bool { return o.SHA256 == r.SHA256 }) {
 			out = append(out, r)
 		}
@@ -117,7 +117,7 @@ func (s *Service) importedBlocks(in Imported) ([]Attachment, []media.FileRef, er
 		if err := json.Unmarshal(view, &v); err != nil || v.Template == "" {
 			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template has no name")
 		}
-		if len(b.Data) > template.MaxDataBytes || !json.Valid(b.Data) {
+		if len(b.Data) > template.MaxDocumentBytes || !json.Valid(b.Data) {
 			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template's data is unreadable")
 		}
 		atts = append(atts, Attachment{Index: b.Index, Template: v.Template, Version: v.Version, Data: b.Data, View: view})
@@ -159,7 +159,7 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 	if err != nil {
 		return PublishOutput{}, err
 	}
-	v := version{title: in.Title, body: in.Body, html: s.renderCanvas(in.Body, in.Files), files: in.Files, blocks: blocks,
+	v := version{title: in.Title, body: in.Body, html: RenderWithFiles(s.render, in.Body, in.Files), files: in.Files, blocks: blocks,
 		blockFiles: blockFiles, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {

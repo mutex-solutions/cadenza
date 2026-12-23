@@ -173,6 +173,10 @@ func (a archive) ExportRows(ctx context.Context, owner kernel.OwnerID, emit func
 	return sqlstore.ExportRows(ctx, a.s.p, dialect, owner, emit)
 }
 
+func (a archive) ExportSharing(ctx context.Context, owner kernel.OwnerID, emit func(account.Row) error) error {
+	return sqlstore.ExportSharing(ctx, a.s.p, dialect, owner, emit)
+}
+
 func (a archive) ImportRows(ctx context.Context, owner kernel.OwnerID, tables []account.Table) error {
 	tx, done, err := a.s.p.Begin(ctx)
 	if err != nil {

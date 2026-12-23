@@ -74,7 +74,7 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 	if err := s.checkActive(k.Owner); err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	c, err := s.keyCopy(ctx, k, id)
+	c, err := s.keyCopy(ctx, s.d.Store, k, id)
 	if err != nil {
 		return IncomingCopyOutput{}, err
 	}
@@ -86,10 +86,20 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 	if err := s.d.Files.Confirm(ctx, k.Owner, copyFiles(in.Content)); err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	if err := c.Replace(s.safe(in.Content), in.Origin, s.d.Clock.Now()); err != nil {
-		return IncomingCopyOutput{}, err
-	}
-	if err := s.d.Store.UpdateCopy(ctx, c); err != nil {
+	err = s.tx(ctx, func(r Repo, _ *recorder) error {
+		if err := r.LockOwner(ctx, k.Owner); err != nil {
+			return err
+		}
+		// Read again: it may have been taken back while its files were checked.
+		if c, err = s.keyCopy(ctx, r, k, id); err != nil {
+			return err
+		}
+		if err := c.Replace(s.safe(in.Content), in.Origin, s.d.Clock.Now()); err != nil {
+			return err
+		}
+		return r.UpdateCopy(ctx, c)
+	})
+	if err != nil {
 		return IncomingCopyOutput{}, err
 	}
 	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: sharingdomain.CopySent}, nil
@@ -100,18 +110,22 @@ func (s *Service) ReceiveRemove(ctx context.Context, k *sharingdomain.HostKey, i
 	if err := s.checkActive(k.Owner); err != nil {
 		return err
 	}
-	c, err := s.keyCopy(ctx, k, id)
-	if err != nil {
-		return err
-	}
-	c.Remove(s.d.Clock.Now())
-	return s.d.Store.UpdateCopy(ctx, c)
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := r.LockOwner(ctx, k.Owner); err != nil {
+			return err
+		}
+		c, err := s.keyCopy(ctx, r, k, id)
+		if err != nil {
+			return err
+		}
+		return s.takeBack(ctx, r, rec, c, s.d.Clock.Now())
+	})
 }
 
 // keyCopy is a copy k made; any other is "not found", so one key can't
 // touch another's copies.
-func (s *Service) keyCopy(ctx context.Context, k *sharingdomain.HostKey, id string) (*Copy, error) {
-	c, err := s.d.Store.GetCopy(ctx, id)
+func (s *Service) keyCopy(ctx context.Context, r Repo, k *sharingdomain.HostKey, id string) (*Copy, error) {
+	c, err := r.GetCopy(ctx, id)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return nil, err
 	}
@@ -135,12 +149,18 @@ func copyFiles(c CopyContent) []media.FileRef {
 	return out
 }
 
-// safe renders the summary here, from Markdown: HTML from the server that
-// sent the copy is never kept.
+// safe renders the summary here, from Markdown and the copy's own files:
+// HTML from the server that sent the copy is never kept.
 func (s *Service) safe(c CopyContent) CopyContent {
 	c.Post.SummaryHTML = ""
 	if c.Summary != "" {
-		c.Post.SummaryHTML = s.d.Renderer.Render(c.Summary)
+		var attached []media.FileRef
+		for _, a := range c.Post.Attachments {
+			if a.File != nil {
+				attached = append(attached, *a.File)
+			}
+		}
+		c.Post.SummaryHTML = library.RenderWithFiles(s.d.Renderer, c.Summary, attached)
 	}
 	return c
 }

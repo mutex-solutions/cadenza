@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import type { ReactElement } from "react";
-import { AppState } from "react-native";
+import { AppState, BackHandler } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { RecentStore } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
@@ -45,6 +45,12 @@ function setup(
 type Files = AppContextValue["files"];
 
 const bar = { onBack: jest.fn() };
+
+jest.mock("../../native/bridgeKey", () => ({ newBridgeKey: () => "test-key" }));
+const webPage = () => (screen.getByTestId("webview").props.source as { html: string }).html;
+const pageSays = (on: boolean) =>
+  fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify({ type: "fullscreen", on, k: "test-key" }) } });
+const hidden = { includeHiddenElements: true };
 
 /** Renders, then lets the viewer mount (it waits two frames) so React sees every update. */
 async function show(ui: ReactElement, s: Parameters<typeof renderInApp>[1]) {
@@ -109,6 +115,30 @@ describe("ArtifactScreen", () => {
     expect(screen.getByText("just now · Claude Code has it")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Take back your answer" })).toBeNull();
   });
+  it("answers again once the agent has your answer, as a correction", async () => {
+    const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
+    const reply = aReply({ id: "r1", kind: "answer", question: "q1", choice: "Blue", text: "", delivered: true });
+    const s = setup(aView({ questions: [q], replies: [reply] }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
+    expect(screen.getByText("Claude Code already has your answer. A new one goes as a correction.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "1. Red" }));
+    await fireEvent.press(screen.getByTestId("send-answer"));
+    expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { choice: "Red", text: undefined, again: true } });
+    expect(s.shell.toast).toHaveBeenCalledWith("Correction sent to Claude Code", expect.any(Function));
+    expect(screenReaderProblems()).toEqual([]);
+  });
+  it("says a waiting correction is one, and that taking it back leaves the earlier answer", async () => {
+    const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
+    const first = aReply({ id: "r1", kind: "answer", question: "q1", choice: "Blue", text: "", delivered: true });
+    const fix = { ...first, id: "r2", choice: "Red", delivered: false, correction: true };
+    const s = setup(aView({ questions: [q], replies: [first, fix] }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.getByText("You answered Red")).toBeTruthy();
+    expect(screen.getByText("just now · Correction · Not picked up yet")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Take back your answer" }));
+    expect(s.shell.toast).toHaveBeenCalledWith("Taken back. Claude Code keeps your earlier answer");
+  });
   it("shows where it is, its title as a header and its status", async () => {
     const s = setup(aView(), []);
     await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, s);
@@ -140,6 +170,43 @@ describe("ArtifactScreen", () => {
     await first.unmount();
     await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView(), []));
     expect(screen.queryByTestId("artifact-unpublished")).toBeNull();
+  });
+  it("gives a web page in full screen the whole artifact, and Back leaves it before the artifact", async () => {
+    let back: ((e: never) => boolean | null | undefined) | undefined;
+    const remove = jest.fn(() => (back = undefined));
+    const listen = jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, handler) => {
+      back = handler;
+      return { remove } as never;
+    });
+    const v = aView({ questions: [aQuestion()] });
+    const onFullScreen = jest.fn();
+    await show(<ArtifactScreen id="t1" bar={bar} onFullScreen={onFullScreen} />, setup(v, []));
+    expect(back).toBeUndefined();
+    const page = webPage();
+
+    for (const leave of [() => pageSays(false), () => act(() => expect(back?.({} as never)).toBe(true))]) {
+      await pageSays(true);
+      expect(onFullScreen).toHaveBeenLastCalledWith(true);
+      expect(screen.queryByTestId("ask-card")).toBeNull();
+      expect(screen.getByTestId("artifact-bar", hidden)).toHaveStyle({ display: "none" });
+      expect(screen.getByTestId("ask-card", hidden)).toBeTruthy();
+      expect(screen.getByTestId("artifact-scroll").props.scrollEnabled).toBe(false);
+      expect(screen.getByTestId("artifact-scroll").props.contentContainerStyle).toEqual({ flexGrow: 1 });
+      expect(screenReaderProblems()).toEqual([]);
+
+      await leave();
+      expect(onFullScreen).toHaveBeenLastCalledWith(false);
+      expect(back).toBeUndefined();
+      expect(screen.getByTestId("ask-card")).toBeTruthy();
+      expect(screen.getByTestId("artifact-bar")).not.toHaveStyle({ display: "none" });
+      expect(screen.getByTestId("artifact-scroll").props.scrollEnabled).toBe(true);
+      expect(webPage()).toBe(page);
+    }
+
+    await pageSays(true);
+    await screen.unmount();
+    expect(onFullScreen).toHaveBeenLastCalledWith(false);
+    listen.mockRestore();
   });
   it("allows a long filename to break at a separator without changing its spoken name", async () => {
     const title = "pricing-prototype.html";
@@ -174,7 +241,7 @@ describe("ArtifactScreen", () => {
     const s = setup(aView());
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(await screen.findAllByTestId("access-card")).toHaveLength(1);
-    expect(screen.getByText(/session s1 · cadenza/)).toBeTruthy();
+    expect(screen.getByText("Claude Code · s1")).toBeTruthy();
   });
   it("marks an unread artifact read", async () => {
     // jest's AppState mock has no state; the app is in front here.
@@ -233,6 +300,28 @@ describe("ArtifactScreen", () => {
     const files = { keep: jest.fn<Files["keep"]>(async () => undefined) };
     await show(<ArtifactScreen id="t1" bar={bar} />, { ...setup(view, []), files });
     expect(files.keep).toHaveBeenCalledWith({ [sha]: { type: "image/png", size: 10, name: "shot.png" } });
+  });
+  it("keeps the template and repo when an answer takes its row out of a filtered library", async () => {
+    const row = { id: "t1", template: "before-after", repo: "acme/shop", session_id: "s_ab12cd" };
+    let state = { libs: [{ items: [row] }] };
+    let changed = () => {};
+    const shell = fakeShell();
+    Object.assign(shell.sources.library, {
+      getState: () => state,
+      subscribe: (f: () => void) => {
+        changed = f;
+        return () => undefined;
+      },
+    });
+    await show(<ArtifactScreen id="t1" bar={bar} />, { ...setup(aView(), []), shell });
+    const line = screen.getByTestId("artifact-meta").props.children as string;
+    expect(line).toMatch(/^Before after · 1 version/);
+    await act(async () => {
+      state = { libs: [{ items: [] }] };
+      changed();
+    });
+    expect(screen.getByTestId("artifact-meta").props.children).toBe(line);
+    expect(screen.getByLabelText(/^Where this is: .*shop ab12$/)).toBeTruthy();
   });
   it("puts it in Recently viewed with its source", async () => {
     const recent = new RecentStore({ shelf: { read: async () => null, write: async () => undefined } });

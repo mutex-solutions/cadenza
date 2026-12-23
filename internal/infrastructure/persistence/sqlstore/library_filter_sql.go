@@ -167,11 +167,11 @@ func (b *sqlBuilder) list(values []string) string {
 }
 
 // textMatch is a title or block-name word starting with word, through each
-// engine's full-text index. The service only passes words of letters and
-// digits, but the store does not rely on it: word is split the same way,
-// every part must match, and a word with no letter or digit matches
-// nothing. So no quote, operator or column name in word ever reaches the
-// engine's search syntax.
+// engine's full-text index. The service only passes words SearchWords made,
+// but the store does not rely on it: word is split the same way, every part
+// must match, and a word with no letter or digit matches nothing. So no
+// quote, operator or column name in word ever reaches the engine's search
+// syntax.
 func (b *sqlBuilder) textMatch(owner, word string) string {
 	parts := library.SearchWords(word)
 	if len(parts) == 0 {
@@ -185,16 +185,16 @@ func (b *sqlBuilder) textMatch(owner, word string) string {
 }
 
 // indexMatch is a title or block-name word starting with part, which holds
-// only letters and digits, so it cannot end the quotes around it.
+// no ASCII but letters and digits, so it cannot end the quotes around it.
 func (b *sqlBuilder) indexMatch(owner, part string) string {
 	if b.d == Postgres {
 		return "t.id IN (SELECT x.id FROM threads x WHERE x.owner_id = " + b.arg(owner) + " AND " + SearchVector +
-			" @@ to_tsquery('simple'::regconfig, " + b.arg("'"+part+"':*") + "))"
+			" @@ CAST(" + b.arg("'"+part+"':*") + " AS tsquery))"
 	}
 	// SQLite numbers each thread's index row with threads.search_key.
 	return "t.search_key IN (SELECT rowid FROM threads_search WHERE threads_search MATCH " + b.arg(`"`+part+`"*`) + ")"
 }
 
 // SearchVector is the Postgres search document. It must stay exactly the
-// expression of the threads_search index (schema/postgres/0005_library.sql).
-const SearchVector = `to_tsvector('simple'::regconfig, regexp_replace(x.title || ' ' || x.block_names, '[^[:alnum:]]+', ' ', 'g'))`
+// expression of the threads_search index (schema/postgres/0033_search_words.sql).
+const SearchVector = `array_to_tsvector(string_to_array(x.title_words, ' ') || string_to_array(x.block_words, ' '))`

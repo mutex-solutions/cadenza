@@ -28,6 +28,12 @@ type Repo interface {
 	FinishPublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
 	// ReleasePublishRequest returns a claimed request to open for a retry.
 	ReleasePublishRequest(ctx context.Context, owner kernel.OwnerID, id string) error
+	// ReopenPublishRequest takes back a no; false if the request is not
+	// denied any more or the machine that asked was removed.
+	ReopenPublishRequest(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
+	// SetPublishRequestReason changes an open request's reason; false if it
+	// was answered first.
+	SetPublishRequestReason(ctx context.Context, owner kernel.OwnerID, id, reason string) (bool, error)
 	ListOpenPublishRequests(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.PublishRequest, error)
 	// ListArtifactPublishRequests lists every request about one artifact,
 	// answered ones too, newest first.
@@ -64,9 +70,12 @@ type CopyRepo interface {
 	UpdateSent(ctx context.Context, s *sharingdomain.Sent) error
 	// SetSentSync changes only the copy's sync setting and update time.
 	SetSentSync(ctx context.Context, owner kernel.OwnerID, id, sync string, at time.Time) error
-	// ListSent lists an owner's copies sent out, newest first: of one
-	// artifact, or all with "".
+	// ListSent lists the copies of one artifact an owner sent out, newest
+	// first, removed ones too.
 	ListSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error)
+	// ListActiveSent lists every copy an owner sent out that is not removed,
+	// newest first: of one artifact, or all with "".
+	ListActiveSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error)
 	// ListSentTo lists the copies an owner sent to one person here.
 	ListSentTo(ctx context.Context, owner, recipient kernel.OwnerID) ([]sharingdomain.Sent, error)
 	// ListAutoSync lists copies kept in sync, not removed and behind their
@@ -83,14 +92,30 @@ type CopyRepo interface {
 	CreateRecipient(ctx context.Context, r *sharingdomain.Recipient) error
 	GetRecipient(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)
 	UpdateRecipient(ctx context.Context, r *sharingdomain.Recipient) error
-	// ListShared lists the copies sent to person that are not removed,
-	// newest first, from one sender or from anyone ("").
-	ListShared(ctx context.Context, person, from kernel.OwnerID) ([]Shared, error)
+	// ListRecipients lists everyone here a copy reached.
+	ListRecipients(ctx context.Context, copyID string) ([]sharingdomain.Recipient, error)
+	// ListReceived lists every copy sender sent person that is not removed,
+	// declined and blocked ones too, oldest first.
+	ListReceived(ctx context.Context, person, sender kernel.OwnerID) ([]Received, error)
 }
 
 // Shared is a copy with where it stands for one recipient.
 type Shared struct {
 	Copy      Copy
+	Recipient sharingdomain.Recipient
+}
+
+// SharedCursor is the last row of a page of ListShared.
+type SharedCursor struct {
+	ReceivedAt time.Time
+	ID         string
+}
+
+// Received is where a copy stands for one recipient and what it is a copy
+// of, without its content.
+type Received struct {
+	KeyID     string
+	Origin    CopyOrigin
 	Recipient sharingdomain.Recipient
 }
 

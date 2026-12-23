@@ -62,7 +62,7 @@ func (b *localBackend) Show(ctx context.Context, in mcptools.ShowArgs) (any, err
 	if err != nil {
 		return nil, err
 	}
-	f := &flags{values: map[string][]string{}, bools: map[string]bool{"new": in.NewThread}, pos: in.Files}
+	f := &flags{values: map[string][]string{}, bools: map[string]bool{"new": in.NewThread, "review": in.Review}, pos: in.Files}
 	set := func(k, v string) {
 		if v != "" {
 			f.values[k] = []string{v}
@@ -76,16 +76,11 @@ func (b *localBackend) Show(ctx context.Context, in mcptools.ShowArgs) (any, err
 	if d := in.DataJSON(); d != nil {
 		set("data", string(d))
 	}
-	show, warnings, cleanup, err := b.a.buildShow(ctx, c, f)
+	show, warnings, cleanup, err := b.a.buildShow(ctx, c, f, in.FileRefs)
 	defer cleanup()
 	if err != nil {
 		return nil, err
 	}
-	for i := range in.FileRefs {
-		ref := in.FileRefs[i]
-		show.Attachments = append(show.Attachments, spec.Attachment{File: &ref})
-	}
-	show.Review = in.Review
 	var out spec.ShowOutput
 	if err := c.call(ctx, "post", nil, nil, show, &out); err != nil {
 		return nil, err
@@ -182,7 +177,7 @@ func (b *localBackend) Open(ctx context.Context, in mcptools.OpenArgs) (any, err
 	if err != nil || res.Status != spec.OpenReadable {
 		return res, err
 	}
-	return b.a.showOpened(ctx, c, res)
+	return b.a.showOpened(ctx, c, res, in.HTML)
 }
 
 func (b *localBackend) Templates(ctx context.Context, name string) (any, error) {

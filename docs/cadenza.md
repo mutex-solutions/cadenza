@@ -33,11 +33,11 @@ All commands print short JSON. Pass file paths, never contents.
 - `cadenza list`
   What exists at your access level, each marked read or ask. Never content.
 - `cadenza open t_123 --reason "need the checkout copy rules"`
-  Print an artifact's latest version; files go to .cadenza/artifacts/<id>/. Not readable yet: asks your human. Flags: --reason --timeout --wait.
+  Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/<id>/. Asks if needed. Flags: --reason --timeout --wait --html.
 - `cadenza hosts`
   Where public copies can go (Sharing); whether agents may publish there.
 - `cadenza share t_123 --to "Cadenza Hosted"`
-  Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK: `wait <request id>` gives the answer. Flags: --to --to-person --host --sync.
+  Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait <request id>` gives the answer. Flags: --to --to-person --host --reason --sync.
 - `cadenza templates [name]`
   List templates. With a name: show one template, its slots, guide and example.
 - `cadenza add-template ./my-template.json`
@@ -47,23 +47,23 @@ All commands print short JSON. Pass file paths, never contents.
 
 `cadenza templates` lists them (ui-change, bug-fix, plan, options, …); with a name it shows slots and example;
 fill them with `--data` (JSON or `@file.json`); file slots take `{"file": "<path>"}`. `options` also asks a
-question. None fits? `cadenza add-template`, or post files: `cadenza post --title "Perf" ./report.html ./demo.mp4`.
-Images become WebP, MP4 fast-start; a webpage must be **one self-contained HTML file** (no network). Other video needs
-ffmpeg (the error says how). Secrets are redacted; secret files refused.
+question. None fits? `cadenza add-template`, or post files: `cadenza post --title "Perf" report.html demo.mp4`.
+Text files hold 100,000 characters. Images become WebP; a webpage must be **one self-contained HTML file** (no
+network). Other video needs ffmpeg (errors say how). Secrets are redacted; secret files refused.
 
 ## Asking, reviews and waiting
 
 `cadenza ask` returns a question id at once: keep working meanwhile, and run `cadenza wait <id>`
-**in the background** (your own `--timeout`, or none). Exit codes: 0 answered (the answer is printed), 2 still open at your timeout (wait again or carry on), 3 dismissed or denied, 4 replaced by a newer question or round.
+**in the background** (your own `--timeout`, or none). Exit codes: 0 answered (the answer is printed), 2 still open at your timeout (wait again or carry on), 3 dismissed, denied or not found, 4 replaced by a newer question or round.
 `--review` on `post` or `ask` asks for your human's OK: they approve or ask for changes (the answer's verdict).
 Without it they get no Approve button. `--replaces <id>` replaces an older open question; `--about <post-id>` ties one to a post.
 
 ## Replies
 
-`cadenza inbox` says what to do next, then lists what your human sent (answers, notes, verdicts, pinned comments,
-sketches, photos; files go to `.cadenza/responses/`) and new versions of what you opened ("Checkout copy rules:
-version 4"). It marks them read; `--no-ack` only looks. Answer comments with `cadenza reply <id> <text>`. Posts are final:
-to change something, post a new version.
+`cadenza inbox` says what to do next, then lists what your human sent (answers, notes, verdicts, comments,
+sketches, photos; files go to `.cadenza/responses/`) and new versions of what you opened. It marks them read;
+`--no-ack` only looks. A `correction` replaces an answer you have. Answer comments with
+`cadenza reply <id> <text>`. Posts are final: to change one, post a new version.
 
 ## Reading other work
 
@@ -84,7 +84,7 @@ An answer covers only its version. Retries are safe (`--retry-id`); `--notify-ti
 
 **Add `--json` to every command**: one line of JSON out, JSON errors on stderr. `--help` lists flags.
 Your session comes from your agent's environment; if none is found, pass `--session <id>` (and `--agent-name <name>`).
-`--server <url>` picks a paired server. `cadenza logout` forgets all server pairings. Every command exits with 0 done, 1 error (stderr says the cause and the fix), 5 Cadenza unreachable (decide yourself what to do; Cadenza never decides for you).
+`--server <url>` picks a paired server; `cadenza logout` forgets them all. Every command exits with 0 done, 1 error (stderr says the cause and the fix), 5 Cadenza unreachable (decide yourself what to do; Cadenza never decides for you).
 Error kind `outdated`: your CLI is too old; tell your human its fix.
 
 ## MCP tools

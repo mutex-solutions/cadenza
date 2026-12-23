@@ -24,7 +24,7 @@ func TestReplacePathsThenRemoteValidates(t *testing.T) {
 		}
 		refs[p.Path] = media.FileRef{SHA256: sha, Size: 10, Type: typ, Name: p.Path}
 	}
-	out, err := ReplacePaths(data, refs)
+	out, err := d.ReplacePaths(data, refs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestReplacePathsThenRemoteValidates(t *testing.T) {
 }
 
 func TestReplacePathsLeavesUnknownPathsAndKeepsNumbers(t *testing.T) {
-	out, err := ReplacePaths(raw(`{"x": {"file": "keep.png"}, "n": 12345678901234567890, "list": [{"file": "a"}], "file": 3}`),
+	out, err := Definition{}.ReplacePaths(raw(`{"x": {"file": "keep.png"}, "n": 12345678901234567890, "list": [{"file": "a"}], "file": 3}`),
 		map[string]media.FileRef{"a": {SHA256: sha, Size: 1, Type: media.TypeWebP, Name: "a.webp"}})
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +55,7 @@ func TestReplacePathsLeavesUnknownPathsAndKeepsNumbers(t *testing.T) {
 }
 
 func TestReplacePathsBadJSON(t *testing.T) {
-	_, err := ReplacePaths(raw(`{`), nil)
+	_, err := Definition{}.ReplacePaths(raw(`{`), nil)
 	mustContain(t, kerr(t, err).Error(), "not valid JSON", "fix:")
 }
 

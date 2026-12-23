@@ -16,7 +16,7 @@ type ArchiveTable struct {
 	ViaPosts bool
 	// Replace: the account has one row (a setting); an import replaces it.
 	Replace bool
-	// Skip are columns the export leaves out: ones the database fills itself.
+	// Skip are columns the export leaves out: ones the importing server fills itself.
 	Skip []string
 	// Zero are columns an import starts at 0, for triggers to count up.
 	Zero []string
@@ -31,7 +31,7 @@ type ArchiveTable struct {
 var ArchiveTables = []ArchiveTable{
 	{Name: "machines", Place: "removed_at"},
 	{Name: "agent_sessions", Place: "revoked_at"},
-	{Name: "threads", Skip: []string{"search_key"}, Zero: []string{"post_count", "question_posts", "open_questions"}},
+	{Name: "threads", Skip: []string{"search_key", "title_words", "block_words"}, Zero: []string{"post_count", "question_posts", "open_questions"}},
 	{Name: "posts"},
 	{Name: "attachments", ViaPosts: true},
 	{Name: "questions"},
@@ -66,7 +66,7 @@ var NotArchived = map[string]string{
 	"artifact_reads":         "which versions agents read; sessions start again",
 	"session_cursors":        "agent inbox positions; sessions start again",
 	"search_keys":            "the search index, rebuilt on import",
-	"settings":               "the server's own settings, not an account's",
+	"settings":               "the server's own settings; what an account keeps there belongs to this server",
 	"accounts":               "the account is made by signing up on the new server",
 	"invites":                "the server's invitations",
 	"invite_stops":           "the server's invitations",

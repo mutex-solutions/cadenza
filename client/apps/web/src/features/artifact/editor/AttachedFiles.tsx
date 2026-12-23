@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { fileSize, uploadProblem } from "@cadenza/app-state";
+import { attachFiles, fileSize, uploadProblem } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
@@ -19,7 +19,7 @@ export function AttachedFiles({
   const attach = useAction(async (picked: File[]) => {
     const bad = picked.map(uploadProblem).find(Boolean);
     const refs = await upload(picked.filter((f) => !uploadProblem(f)));
-    onChange([...files, ...refs]);
+    onChange(attachFiles(files, refs));
     if (bad) throw new Error(bad);
   });
 

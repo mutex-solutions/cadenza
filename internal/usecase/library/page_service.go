@@ -3,8 +3,10 @@ package library
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 )
 
 // Library is one page of the owner's library. The first page
@@ -30,7 +32,7 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 		if err != nil {
 			return Page{}, err
 		}
-		f.Places = places.Match(f.Words)
+		f.Places = places.Match(f.Words, searchtext.Name, accessdomain.AgentLabel)
 	}
 	// Taken before reading: whatever commits later is in the events after
 	// it, so a client following them misses nothing (it may see a change

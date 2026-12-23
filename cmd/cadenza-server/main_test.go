@@ -12,6 +12,7 @@ import (
 )
 
 func TestRunCommands(t *testing.T) {
+	consoleHome(t)
 	if err := run([]string{"version"}); err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +27,7 @@ func TestRunCommands(t *testing.T) {
 	}
 	// Each command's --help is help, not a usage error, even with a bad config.
 	t.Setenv("CADENZA_PUBLIC_URL", "not a url")
-	for _, cmd := range []string{"backup", "restore", "owner", "export", "open"} {
+	for _, cmd := range []string{"serve", "address", "backup", "restore", "owner", "export", "open", "health", "upgrade"} {
 		if err := run([]string{cmd, "--help"}); err != nil {
 			t.Fatalf("%s --help: %v", cmd, err)
 		}
@@ -67,5 +68,14 @@ func TestBackupAndRestoreCommands(t *testing.T) {
 	}
 	if err := run([]string{"restore", out, "--force"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Docker and services start the server without a command.
+func TestRunWithoutACommandServes(t *testing.T) {
+	t.Setenv("CADENZA_DATA_DIR", t.TempDir())
+	t.Setenv("CADENZA_MODE", "neither")
+	if err := run(nil); err == nil || !strings.Contains(err.Error(), "CADENZA_MODE") {
+		t.Fatalf("want the settings read and refused, got %v", err)
 	}
 }

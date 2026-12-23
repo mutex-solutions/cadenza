@@ -672,3 +672,18 @@ func TestRowURL(t *testing.T) {
 		t.Fatal("storage down should be unavailable")
 	}
 }
+
+// A malformed hash, which a copy from another server may carry, is refused
+// before anything looks at the file; it must never panic.
+func TestMalformedHashesAreRefused(t *testing.T) {
+	s, _, _ := newSvc()
+	ctx := context.Background()
+	for _, sha := range []string{"", "abc123", strings.Repeat("Z", 64)} {
+		refs := []media.FileRef{{SHA256: sha, Size: 1, Type: media.TypePDF, Name: "a.pdf"}}
+		for what, err := range map[string]error{"confirm": s.Confirm(ctx, "o_1", refs), "adopt": s.Adopt(ctx, "o_1", refs)} {
+			if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), "bad sha256") {
+				t.Errorf("%s %q: %v", what, sha, err)
+			}
+		}
+	}
+}

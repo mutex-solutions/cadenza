@@ -1,11 +1,13 @@
-# Long-press one of yours (test guide ph-long, own-manage): your uploads and canvases add Rename and Delete to the sheet. Not
-# in the app yet: #88.
+# Long-press one of yours (test guide ph-long, own-manage): your uploads and canvases add Rename and Delete to the sheet.
 # Inputs: SERVER_URL, PASSWORD.
 appId: solutions.mutex.cadenza
-tags:
-  - known-issue
 ---
 - runFlow: steps/sign-in.yaml
+- scrollUntilVisible:
+    element: "Checkout copy rules"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - longPressOn: "Checkout copy rules"
 - extendedWaitUntil:
     visible:

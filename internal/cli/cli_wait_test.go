@@ -104,14 +104,40 @@ func TestWaitAnswersAShareRequest(t *testing.T) {
 	}
 }
 
-// A permanent error such as an unknown question is returned at once.
+// --reason reaches the server with secrets redacted; without the flag the
+// field is left out, so a server that doesn't know it sees the same call.
+func TestShareSendsItsReason(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	const route = "POST /api/v1/artifacts/t_1/share"
+	f.answer(route, spec.AgentShareOutput{Status: spec.ShareWaiting, RequestID: "pr_1"})
+	secret := "sk-ant-" + "api03-" + strings.Repeat("x", 30)
+	if _, errOut, code := h.run("share", "t_1", "--to", "Mutex", "--reason", "finance asked "+secret); code != spec.ExitWaiting {
+		t.Fatalf("exit %d %s", code, errOut)
+	}
+	var in map[string]any
+	f.body(route, &in)
+	if got, _ := in["reason"].(string); !strings.HasPrefix(got, "finance asked ") || strings.Contains(got, secret) {
+		t.Fatalf("sent %v", in)
+	}
+	h.run("share", "t_1", "--to", "Mutex")
+	in = nil
+	f.body(route, &in)
+	if _, there := in["reason"]; there {
+		t.Fatalf("no reason, yet sent %v", in)
+	}
+}
+
+// A permanent error such as an unknown question is returned at once, with the
+// exit code for what is not found.
 func TestWaitDoesNotRetryPermanentErrors(t *testing.T) {
 	h := newCLIHarness(t)
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
 	f.refuse("GET /api/v1/questions/q_missing/wait", http.StatusNotFound, "not_found", "question q_missing not found", "check the id")
 	_, errOut, code := h.run("wait", "q_missing", "--timeout", "10s")
-	if code != spec.ExitError || !strings.Contains(errOut, "not_found") || f.called("GET /api/v1/questions/q_missing/wait") != 1 || len(h.sleeps) != 0 {
+	if code != spec.ExitNotAllowed || !strings.Contains(errOut, "not_found") || f.called("GET /api/v1/questions/q_missing/wait") != 1 || len(h.sleeps) != 0 {
 		t.Fatalf("permanent error retried: exit %d calls %d sleeps %v %s", code, f.called("GET /api/v1/questions/q_missing/wait"), h.sleeps, errOut)
 	}
 }
@@ -128,6 +154,41 @@ func TestWaitDoesNotRetryNonJSON404(t *testing.T) {
 	if code != spec.ExitError || f.called("GET /api/v1/questions/q_1/wait") != 1 || len(h.sleeps) != 0 ||
 		!strings.Contains(errOut, "not a Cadenza error") {
 		t.Fatalf("non-JSON 404: exit %d calls %d sleeps %v %s", code, f.called("GET /api/v1/questions/q_1/wait"), h.sleeps, errOut)
+	}
+}
+
+// A server up to v0.3.1 ends a held call with an empty 200 when it stops.
+// That is no answer: every wait asks again and none exits as if answered.
+func TestWaitsAskAgainAfterAnEmptyAnswer(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		path string
+		then any
+		code int
+	}{
+		{[]string{"wait", "q_1"}, "/api/v1/questions/q_1/wait", spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionDismissed}, spec.ExitDismissed},
+		{[]string{"wait", "pr_1"}, "/api/v1/publish-requests/pr_1/wait", spec.AgentShareOutput{RequestID: "pr_1", Status: spec.ShareDenied}, spec.ExitDismissed},
+		{[]string{"open", openID, "--wait"}, "/api/v1/access-requests/ar_1/wait", spec.OpenRequestOutput{RequestID: "ar_1", Status: spec.OpenExpired}, spec.ExitWaiting},
+	} {
+		h := newCLIHarness(t)
+		f := newFakeAPI(t)
+		h.pair(f.srv.URL)
+		askOnly(f)
+		var calls atomic.Int32
+		f.handle("GET "+c.path, func(w http.ResponseWriter, _ *http.Request) {
+			if calls.Add(1) > 1 {
+				_ = json.NewEncoder(w).Encode(c.then)
+			}
+		})
+		out, errOut, code := h.run(append(c.args, "--timeout", "10s")...)
+		if code != c.code || calls.Load() != 2 || strings.Contains(out, `"status":""`) {
+			t.Errorf("%v: exit %d after %d calls, want %d after 2: %s %s", c.args, code, calls.Load(), c.code, out, errOut)
+		}
+		// A server that never answers is unreachable, not done.
+		f.handle("GET "+c.path, func(http.ResponseWriter, *http.Request) {})
+		if out, _, code := h.run(append(c.args, "--timeout", "10s")...); code != spec.ExitUnreachable {
+			t.Errorf("%v with no answer at all: exit %d, want %d: %s", c.args, code, spec.ExitUnreachable, out)
+		}
 	}
 }
 
@@ -213,4 +274,16 @@ func (d *deadlineRecorder) RoundTrip(req *http.Request) (*http.Response, error) 
 	d.deadlines = append(d.deadlines, ok)
 	return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header),
 		Body: io.NopCloser(strings.NewReader(d.body)), Request: req}, nil
+}
+
+// A share request that is not there, or not this session's, ends wait like
+// a question that is not there.
+func TestWaitOnAnUnknownShareRequest(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	f.refuse("GET /api/v1/publish-requests/pr_missing/wait", http.StatusNotFound, "not_found", "request pr_missing not found", "")
+	if _, errOut, code := h.run("wait", "pr_missing"); code != spec.ExitNotAllowed || !strings.Contains(errOut, "not_found") {
+		t.Fatalf("exit %d, want %d: %s", code, spec.ExitNotAllowed, errOut)
+	}
 }

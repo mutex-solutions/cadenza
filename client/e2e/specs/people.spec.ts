@@ -1,18 +1,39 @@
-import { expect, guideCase, manualCase, peopleTest } from "../src/fixtures.ts";
+import { bareTest, expect, guideCase, guideGap, manualCase, peopleTest, sourcesTest, type Cadenza } from "../src/fixtures.ts";
+import { sendCanvas } from "../src/seed-people.ts";
 
-// Test guide group "People, sources and links".
-// People and links need a second server (the share host) in the scenario;
-// they stay fixme until those screens exist.
+// Test guide group "People, sources and links". The people cases run on a
+// Public server with other accounts, the sources ones with a second source.
 
-guideCase("pl-shared", "Shared with you", ["library", "artifact", "people"], async ({ app }) => {
-  await app.gotoLibrary();
-  await expect(app.heading("Shared with you")).toBeVisible();
-  await app.row(/Onboarding flow v2/).click();
-  await expect(app.page.getByText(/Shared with you by Mai Tran · .* · read-only/)).toBeVisible();
-  await app.button("Remove from my library").click();
-  await app.undo();
-  await expect(app.crumbs).toContainText("Onboarding flow v2");
-});
+/** Answers the share request someone sent you, as the library's card does. */
+async function decide({ owner }: Cadenza, from: string, decision: string): Promise<void> {
+  const { items } = await owner.client.call("shared", {});
+  const item = items.find((it) => it.from.name === from && it.state === "request");
+  if (!item) throw new Error(`no share request from ${from}`);
+  await owner.client.call("shared-decide", { params: { id: item.id }, body: { decision } });
+}
+
+guideCase(
+  "pl-shared",
+  "Shared with you",
+  ["library", "people"],
+  async ({ app, page }) => {
+    await app.gotoLibrary();
+    await app.moreMenu("Shared with you");
+    await expect(page.getByRole("heading", { level: 1, name: "Shared with you" })).toBeVisible();
+    const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Onboarding flow v2" });
+    await expect(row).toContainText("from Mai Tran");
+    await row.getByRole("link").click();
+    await expect(page.locator("header").getByRole("heading", { name: "Onboarding flow v2" })).toBeVisible();
+    await expect(page.getByText(/Shared with you · read-only/).first()).toBeVisible();
+  },
+  peopleTest,
+);
+
+guideGap(
+  "pl-shared",
+  "Remove from my library, with Undo",
+  "Only the sender can take a copy back: there is no way to remove one you accepted",
+);
 
 guideCase("pl-notify", "Someone shares with you", ["library", "people"], async ({ app }) => {
   await app.gotoLibrary();
@@ -61,75 +82,163 @@ guideCase(
   peopleTest,
 );
 
-guideCase("pl-people", "Who can send to you, and filter by person", ["settings", "library", "people"], async ({ app, page }) => {
-  await app.settings("people");
-  const who = page.getByRole("radiogroup", { name: "Who can send to you" });
-  for (const r of await who.getByRole("radio").all()) {
-    await r.check();
-    await expect(app.toast(/./)).toBeVisible();
-  }
-  await app.gotoLibrary();
-  await app.filter.click();
-  await expect(app.menu.getByRole("menuitemradio", { name: "Mai Tran" })).toBeHidden();
-  await app.pickFilter("Shared with you");
-  await app.pickFilter("Mai Tran");
-  await expect(app.resultLine).toContainText("Mai Tran");
-});
+guideCase(
+  "pl-people",
+  "Who can send to you, and filter by person",
+  ["settings", "library", "people"],
+  async ({ app, page, cadenza }) => {
+    await app.settings("people");
+    const who = page.getByRole("combobox", { name: "Who can send to you" });
+    for (const choice of ["Nobody", "Only people you always accept", "Anyone, after you accept"]) {
+      await who.selectOption({ label: choice });
+      await expect(who).toBeEnabled();
+      await page.reload();
+      await expect(who.getByRole("option", { selected: true })).toHaveText(choice);
+    }
+    // A second sender, so narrowing to Mai Tran leaves something out.
+    const nam = await cadenza.people!.join("nam", "Nam Vo");
+    await sendCanvas(nam.client, "Data model notes");
+    await decide(cadenza, "Nam Vo", "once");
+    await app.gotoLibrary();
+    await app.pickFilter("Shared with you");
+    await page.keyboard.press("Escape");
+    await expect(app.resultLine).toContainText("Shared with you");
+    await expect(app.row(/Onboarding flow v2/)).toBeVisible();
+    await expect(app.row(/Checkout copy rules/)).toBeHidden();
+    // One person's: on the Shared with you page.
+    await app.moreMenu("Shared with you");
+    const shared = page.getByRole("list", { name: "Shared with you" });
+    await expect(shared).toContainText("Data model notes");
+    await shared.getByRole("button", { name: "Only from Mai Tran" }).first().click();
+    await expect(shared).not.toContainText("Data model notes");
+    await expect(shared).toContainText("Onboarding flow v2");
+    await page.getByRole("button", { name: "Everyone" }).click();
+    await expect(shared).toContainText("Data model notes");
+  },
+  peopleTest,
+);
 
-guideCase("pl-send", "Send to a person", ["artifact", "canvas", "people"], async ({ app }) => {
-  await app.open("u1");
-  await app.moreMenu("Share");
-  const dialog = app.dialog(/^Share/);
-  await dialog.getByRole("textbox", { name: "Email or @handle" }).fill("@alex");
-  await dialog.getByRole("button", { name: "Send" }).click();
-  await expect(dialog).toContainText(/Alex Le.*just now/);
-  await dialog.getByRole("textbox", { name: "Email or @handle" }).fill("someone@unknown.example");
-  await dialog.getByRole("button", { name: "Send" }).click();
-  await expect(dialog).toContainText(/expires in 14 days/);
-  const alex = dialog.getByRole("list", { name: "Copies people have" }).getByRole("listitem").filter({ hasText: "Alex Le" });
-  await alex.getByRole("button", { name: "Remove copy" }).click();
-  await alex.getByRole("button", { name: "Remove copy" }).click();
-  await expect(app.toast(/may have seen it/)).toBeVisible();
-  await app.undo();
-});
+guideCase(
+  "pl-send",
+  "Send to a person",
+  ["artifact", "canvas", "people"],
+  async ({ app }) => {
+    await app.open("u1");
+    await app.moreMenu("Share");
+    const dialog = app.dialog(/^Share/);
+    const to = dialog.getByRole("textbox", { name: "Email or @handle" });
+    const copies = dialog.getByRole("list", { name: "Copies people have" }).getByRole("listitem");
+    await to.fill("@alex");
+    await dialog.getByRole("button", { name: "Send", exact: true }).click();
+    // Whether Alex accepts, declines or never answers, it reads the same.
+    const alex = copies.filter({ hasText: "alex" });
+    await expect(alex).toContainText("Sent as a request · version 1");
+    await to.fill("someone@unknown.example");
+    await dialog.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(copies.filter({ hasText: "someone@unknown.example" })).toContainText("Invited");
+    await alex.getByRole("button", { name: "Remove copy" }).click();
+    const ask = alex.getByRole("group", { name: "Remove copy" });
+    await expect(ask).toContainText(/Remove the copy sent to .*alex/);
+    await ask.getByRole("button", { name: "Remove copy" }).click();
+    await expect(alex).toBeHidden();
+    await expect(copies).toHaveCount(1);
+  },
+  peopleTest,
+);
 
-guideCase("pl-link", "Open a link", ["library", "artifact", "people"], async ({ app }) => {
+guideCase("pl-link", "Open a link", ["library", "artifact", "people"], async ({ app, page }) => {
   await app.gotoLibrary();
+  const link = `${new URL(page.url()).origin}/a/${app.id("a1")}`;
   await app.add("Open a link");
-  await app.dialog().getByRole("textbox", { name: "Link" }).fill("cadenza.mutex.solutions/p/team-retro");
-  await app.dialog().getByRole("button", { name: "Open" }).click();
-  await expect(app.button("Save to library")).toBeVisible();
+  const dialog = app.dialog("Open a link");
+  await dialog.getByRole("textbox", { name: "Link" }).fill("https://example.com/p/x");
+  await dialog.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("example.com isn't one of your sources.");
+  await dialog.getByRole("textbox", { name: "Link" }).fill(link);
+  await dialog.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page).toHaveURL(link);
+  await expect(dialog).toBeHidden();
+  await app.gotoLibrary();
   await app.search.fill("example.com/p/x");
-  await expect(app.library).toContainText(/add .* as a source/i);
+  await app.button("Add example.com as a source").click();
+  await expect(app.dialog("Add a source").getByRole("textbox", { name: "Address" })).toHaveValue("example.com");
+  await page.keyboard.press("Escape");
+  await app.search.fill(link);
+  await app.button("Open this link").click();
+  await expect(page).toHaveURL(link);
 });
 
-guideCase("pl-signin", "Sources: sign in and out", ["settings", "library", "people", "sources"], async ({ app }) => {
-  await app.settings("sources");
-  await app.button("Sign out").first().click();
-  await app.gotoLibrary();
-  await expect(app.heading("Shared with you")).toBeHidden();
-  await app.search.fill("cadenza.mutex.solutions/s/onboarding-flow-v2");
-  await expect(app.button(/Sign in/).first()).toBeVisible();
-});
+guideCase(
+  "pl-signin",
+  "Sources: sign in and out",
+  ["settings", "library", "sources"],
+  async ({ app, page, cadenza }) => {
+    await app.signInToMutex();
+    await app.settings("web-sources");
+    await app.button(/^Mutex/).click();
+    await app.dialog("Mutex").getByRole("button", { name: "Sign out" }).click();
+    await expect(app.toast("Signed out of Mutex")).toBeVisible();
+    await app.gotoLibrary();
+    await expect(app.band("Mutex")).toContainText("Signed out");
+    await expect(app.row(/Nightly build is red/)).toBeHidden();
+    // A private link there asks you to sign in, and signing in brings its artifacts back.
+    await page.goto(app.mutexPath(cadenza.mutex!.nightly));
+    await expect(page.getByText("Sign in to Mutex to open this.")).toBeVisible();
+    await app.artifact.getByRole("button", { name: "Sign in again" }).click();
+    await app.confirmMutex();
+    await expect(app.row(/Nightly build is red/, app.band("Mutex"))).toBeVisible();
+  },
+  sourcesTest,
+);
 
-guideCase("acct", "Finding sign-in", ["library", "sources"], async ({ app }) => {
-  await app.gotoLibrary();
-  await app.more.click();
-  await expect(app.menu).toContainText(/Home/);
-  await expect(app.menu).toContainText(/Mutex/);
-  await app.page.keyboard.press("Escape");
-  await expect(app.library).toContainText(/Sign in to .* to see what people shared with you|Shared with you/);
-});
+guideCase(
+  "acct",
+  "Finding sign-in",
+  ["library", "settings", "sources"],
+  async ({ app, page }) => {
+    await app.gotoLibrary();
+    const sources = page.getByRole("navigation", { name: "Sources" });
+    await expect(sources.getByRole("button", { name: /^Home/ })).toBeVisible();
+    await expect(sources.getByRole("button", { name: /^Mutex/ })).toContainText("Sign in again");
+    await expect(app.band("Mutex").getByRole("button", { name: "Sign in" })).toBeVisible();
+    await app.settings("web-sources");
+    await app.button("Show the welcome again").click();
+    const welcome = app.dialog("Welcome to Cadenza");
+    for (const start of [/^Pair a CLI/, /^Connect Cadenza Hosted/, "Add another source"]) {
+      await expect(welcome.getByRole("button", { name: start })).toBeVisible();
+    }
+  },
+  sourcesTest,
+);
 
-guideCase("pl-mode", "Server mode", ["settings", "publicMode"], async ({ app, page }) => {
-  await app.settings("server-mode");
-  const mode = page.getByRole("radiogroup", { name: "Server mode" });
-  await expect(mode.getByRole("radio", { name: /Local/ })).toBeChecked();
-  await expect(page.getByText(/no login/i)).toBeVisible();
-  await mode.getByRole("radio", { name: /Public/ }).check();
-  await expect(page.getByRole("button", { name: "Invite" })).toBeVisible();
-  await mode.getByRole("radio", { name: /Local/ }).check();
-});
+guideCase(
+  "pl-mode",
+  "Server mode",
+  ["settings", "publicMode"],
+  async ({ page }) => {
+    await page.goto("/admin/server");
+    const mode = page.getByRole("radiogroup", { name: "Server mode" });
+    const invite = page.getByRole("button", { name: "Invite", exact: true });
+    await expect(mode.getByRole("radio", { name: "Local" })).toBeChecked();
+    await expect(page.getByText(/Only you, from this computer and your network/)).toBeVisible();
+    await mode.getByRole("radio", { name: "Public" }).click();
+    await expect(mode.getByRole("radio", { name: "Public" })).toBeChecked();
+    await expect(page.getByText(/Accounts for several people/)).toBeVisible();
+    await expect(page.getByText("http://192.168.1.5:7380")).toBeVisible();
+    await page.goto("/admin/users");
+    await expect(invite).toBeVisible();
+    await page.goto("/admin/server");
+    await mode.getByRole("radio", { name: "Local" }).click();
+    const ask = page.getByRole("dialog", { name: "Switch to Local mode?" });
+    await expect(ask).toContainText("Invites stop");
+    await ask.getByRole("button", { name: "Switch to Local" }).click();
+    await expect(mode.getByRole("radio", { name: "Local" })).toBeChecked();
+    await page.goto("/admin/users");
+    await expect(page.getByRole("list", { name: "Users" })).toBeVisible();
+    await expect(invite).toBeHidden();
+  },
+  bareTest,
+);
 
 guideCase("au-sso", "Company SSO", ["settings", "publicMode"], async ({ page }) => {
   // Company SSO is a server setting: it lives in /admin → Sign-up and sign-in (v0.2.7).
@@ -146,39 +255,114 @@ guideCase("au-sso", "Company SSO", ["settings", "publicMode"], async ({ page }) 
   await expect(page.getByText(/SSO only/)).toBeVisible();
 });
 
-guideCase("au-devices", "Signed-in devices and security log", ["settings", "publicMode"], async ({ app, page }) => {
-  await app.settings("sign-in");
-  await page.getByRole("button", { name: "Sign out everywhere else" }).click();
-  await expect(app.toast(/./)).toContainText(/Undo/);
-  await app.undo();
-  await page.getByRole("button", { name: "Security log" }).click();
-  await expect(app.dialog()).toContainText(/sign-in/i);
-});
+guideCase(
+  "au-devices",
+  "Signed-in devices and security log",
+  ["settings", "publicMode"],
+  async ({ app, page, cadenza }) => {
+    // Three sign-ins to one account: this browser and two others.
+    const here = await cadenza.people!.join("dana", "Dana Ito");
+    await cadenza.people!.join("dana", "Dana Ito");
+    await cadenza.people!.join("dana", "Dana Ito");
+    await app.become(here.token);
+    await app.settings("clients");
+    const signOut = page.getByRole("list", { name: "Browsers" }).getByRole("button", { name: /^Sign out (?!everywhere)/ });
+    await expect(signOut).toHaveCount(2);
+    // Signing out asks first: it has no Undo.
+    await signOut.first().click();
+    const one = app.dialog(/^Sign out .*\?$/);
+    await expect(one).toContainText("It must sign in again to open your library.");
+    await one.getByRole("button", { name: "Cancel" }).click();
+    await expect(signOut).toHaveCount(2);
+    await signOut.first().click();
+    await one.getByRole("button", { name: "Sign out" }).click();
+    await expect(signOut).toHaveCount(1);
+    await page.getByRole("button", { name: "Sign out everywhere else" }).click();
+    const others = app.dialog("Sign out everywhere else?");
+    await expect(others).toContainText("Only this browser will stay signed in.");
+    await others.getByRole("button", { name: "Sign out" }).click();
+    await expect(app.toast("Signed out everywhere else")).toBeVisible();
+    await expect(signOut).toHaveCount(0);
+    await app.settings("account");
+    await page.getByRole("button", { name: /^Security log/ }).click();
+    const log = app.dialog("Security log").getByRole("list", { name: "Your security events" });
+    await expect(
+      log
+        .getByRole("listitem")
+        .filter({ hasText: /signed in/i })
+        .first(),
+    ).toBeVisible();
+    await expect(
+      log
+        .getByRole("listitem")
+        .filter({ hasText: /signed out/i })
+        .first(),
+    ).toBeVisible();
+  },
+  peopleTest,
+);
 
-guideCase("au-page", "Sign-in page", ["publicMode"], async ({ page }) => {
-  await page.context().clearCookies();
-  await page.goto("/signin");
-  const options = page.getByRole("button");
-  await expect(options.first()).toContainText(/passkey/i);
-  await page.getByRole("textbox", { name: /email/i }).fill("nobody@example.com");
-  await page.getByRole("button", { name: /email/i }).click();
-  const reply = await page.getByRole("status").textContent();
-  await page.getByRole("textbox", { name: /email/i }).fill("long@example.com");
-  await page.getByRole("button", { name: /email/i }).click();
-  await expect(page.getByRole("status")).toHaveText(reply!);
-});
+guideCase(
+  "au-page",
+  "Sign-in page",
+  ["publicMode"],
+  async ({ page }) => {
+    await page.context().clearCookies();
+    await page.goto("/");
+    // A browser that never used a passkey here starts with the emailed code; the passkey comes second.
+    const send = page.getByRole("button", { name: "Email me a sign-in code" });
+    const passkey = page.getByRole("button", { name: "Continue with a passkey" });
+    await expect(send).toBeVisible();
+    await expect(passkey).toBeVisible();
+    expect((await send.boundingBox())!.y).toBeLessThan((await passkey.boundingBox())!.y);
+    await expect(page.getByText("We never say whether an account exists.")).toBeVisible();
+    await page.getByRole("textbox", { name: "Email" }).fill("not an address");
+    await send.click();
+    await expect(page.getByText("Enter an email like you@acme.dev")).toBeVisible();
+    // The same reply for an address with no account and for one with an account.
+    for (const email of ["nobody@example.com", "mai@acme.dev"]) {
+      await page.getByRole("textbox", { name: "Email" }).fill(email);
+      await send.click();
+      await expect(page.getByRole("status").filter({ hasText: "code" })).toHaveText(`Enter the code we sent to ${email}.`);
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      await page.getByRole("button", { name: "Use a different email" }).click();
+    }
+  },
+  peopleTest,
+);
 
-guideCase("perm-person", "Review one person", ["settings", "people"], async ({ app, page }) => {
-  await app.settings("people");
-  await page.getByRole("button", { name: /Mai Tran/ }).click();
-  const person = app.dialog(/Mai Tran/);
-  await expect(person).toContainText("Checkout copy rules");
-  await person.getByRole("button", { name: /Remove Checkout copy rules/ }).click();
-  await app.undo();
-  await person.getByRole("switch", { name: "Always accept from Mai Tran" }).click();
-  await person.getByRole("button", { name: "Block" }).click();
-  await app.undo();
-});
+guideCase(
+  "perm-person",
+  "Review one person",
+  ["settings", "people"],
+  async ({ app, page, cadenza }) => {
+    const linh = await cadenza.people!.join("linh", "Linh Do");
+    await sendCanvas(linh.client, "Pricing page draft");
+    await decide(cadenza, "Linh Do", "always");
+    await cadenza.owner.client.call("copy-send", { params: { id: app.id("u1") }, body: { to: "@linh" } });
+    await app.settings("people");
+    await page.getByRole("button", { name: "Linh Do", exact: true }).click();
+    const person = app.dialog("Linh Do");
+    await expect(person).toContainText("Pricing page draft");
+    // What you do here has no Undo; the page says what they may have seen.
+    await expect(person).toContainText("They may have seen it already.");
+    await person.getByRole("button", { name: "Take back Checkout copy rules" }).click();
+    await expect(app.toast(/Linh can't open “Checkout copy rules” any more/)).toBeVisible();
+    await expect(person.getByRole("button", { name: "Take back Checkout copy rules" })).toBeHidden();
+    const always = person.getByRole("switch", { name: "Always accept" });
+    await app.setSwitch(always, false);
+    await expect(app.toast("Linh's next share will ask first")).toBeVisible();
+    await app.setSwitch(always, true);
+    await person.getByRole("button", { name: "Block Linh" }).click();
+    await expect(app.toast("Blocked Linh. What they sent you is removed")).toBeVisible();
+    const blocked = page.getByRole("listitem").filter({ hasText: "Linh Do" });
+    await expect(blocked.getByRole("button", { name: "Unblock" })).toBeVisible();
+    await page.goto("/shared");
+    await expect(page.getByRole("list", { name: "Shared with you" })).toContainText("Onboarding flow v2");
+    await expect(page.getByText(/Pricing page draft/)).toBeHidden();
+  },
+  peopleTest,
+);
 
 guideCase("perm-all", "Review all permissions", ["settings"], async ({ app, page }) => {
   const revoke = await app.grant("a1", "macbook");

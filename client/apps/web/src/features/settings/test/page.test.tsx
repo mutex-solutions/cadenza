@@ -33,7 +33,7 @@ describe("Settings page", () => {
     const onLogout = vi.fn();
     const { services } = makeServices(settingsRoutes());
     renderWith(
-      <SessionProvider value={{ logout: onLogout }}>
+      <SessionProvider value={{ logout: onLogout, accountDeleted: onLogout }}>
         <SettingsPage params={{ "*": "server" }} />
       </SessionProvider>,
       services,

@@ -53,7 +53,7 @@ func (s *Service) Hosts(ctx context.Context, owner kernel.OwnerID) (ShareHostLis
 	if err != nil {
 		return ShareHostList{}, err
 	}
-	sent, err := s.d.Store.ListSent(ctx, owner, "")
+	sent, err := s.d.Store.ListActiveSent(ctx, owner, "")
 	if err != nil {
 		return ShareHostList{}, err
 	}
@@ -61,7 +61,7 @@ func (s *Service) Hosts(ctx context.Context, owner kernel.OwnerID) (ShareHostLis
 	for i := range hosts {
 		var copies []SentCopy
 		for j := range sent {
-			if sent[j].HostID == hosts[i].ID && !sent[j].Removed() {
+			if sent[j].HostID == hosts[i].ID {
 				w, err := s.sentWire(ctx, &sent[j], hosts[i].Name)
 				if err != nil {
 					return ShareHostList{}, err

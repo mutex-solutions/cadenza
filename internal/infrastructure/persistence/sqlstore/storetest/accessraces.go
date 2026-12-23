@@ -7,10 +7,13 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // setupRaceCalls is how many setups or resets race on a fresh store. Argon2
@@ -178,6 +181,37 @@ func testRemoveMachineClearsRules(t *testing.T, s Store) {
 	must(t, svc.RemoveMachine(ctx, owner, "m_doomed"))
 	checkMachineRulesCleared(t, s)
 	checkRuleCleanupEvents(t, s, since)
+	t.Run("asks", func(t *testing.T) { testRemoveMachineClosesAsks(t, s) })
+}
+
+// testRemoveMachineClosesAsks: a removed machine's open questions and publish
+// requests close; another machine's stay.
+func testRemoveMachineClosesAsks(t *testing.T, s Store) {
+	t.Helper()
+	svc := access.NewService(s.Access(), kernel.NewFakeClock(t0), eventlog.NewBus(0))
+	statuses := func(sessionID string) (string, string) {
+		q, err := s.Library().GetQuestion(ctx, owner, "q_"+sessionID)
+		must(t, err)
+		p, err := s.Sharing().GetPublishRequest(ctx, owner, "pr_"+sessionID)
+		must(t, err)
+		return q.Status, p.Status
+	}
+	var machines, sessions []string
+	for range 2 {
+		mID, _, sID, _ := keyed(t, s)
+		machines, sessions = append(machines, mID), append(sessions, sID)
+		must(t, s.Library().CreateQuestion(ctx, &library.Question{ID: "q_" + sID, Owner: owner, ThreadID: "t_" + sID, SessionID: sID,
+			Text: "Ship it?", Status: librarydomain.QuestionOpen, RetryID: "r", CreatedAt: t0}))
+		must(t, s.Sharing().CreatePublishRequest(ctx, &sharingdomain.PublishRequest{ID: "pr_" + sID, Owner: owner, SessionID: sID, MachineID: mID,
+			ArtifactID: "t_" + sID, Dest: sharingdomain.DestPerson, To: "@bao", Status: sharingdomain.RequestOpen, CreatedAt: t0}))
+	}
+	must(t, svc.RemoveMachine(ctx, owner, machines[0]))
+	if q, p := statuses(sessions[0]); q != librarydomain.QuestionDismissed || p != sharingdomain.RequestExpired {
+		t.Fatalf("the removed machine's question is %s and its request %s", q, p)
+	}
+	if q, p := statuses(sessions[1]); q != librarydomain.QuestionOpen || p != sharingdomain.RequestOpen {
+		t.Fatalf("another machine's question is %s and its request %s", q, p)
+	}
 }
 
 func seedMachineRules(t *testing.T, s Store) (*access.Service, int64) {

@@ -60,7 +60,7 @@ func cmdOpen(ctx context.Context, a *App, args []string) error {
 	if res.Status != spec.OpenReadable {
 		return a.exit(res, spec.ExitWaiting)
 	}
-	shown, err := a.showOpened(ctx, c, res)
+	shown, err := a.showOpened(ctx, c, res, f.bool("html"))
 	if err != nil {
 		return err
 	}
@@ -80,8 +80,8 @@ func openWait(f *flags) (time.Duration, error) {
 	return limit, err
 }
 
-// openFailed ends open with exit 3 when the artifact is not found or not
-// allowed (hidden and missing look the same); other errors as usual.
+// openFailed ends open, share and wait with exit 3 when what they name is not
+// found or not allowed (hidden and missing look the same); other errors as usual.
 func (a *App) openFailed(err error) error {
 	if !kernel.Is(err, kernel.KindNotFound) && !kernel.Is(err, kernel.KindForbidden) {
 		return err
@@ -117,7 +117,7 @@ func (o cliOpener) RequestState(ctx context.Context, id string, d time.Duration)
 		hold := min(serverWait, max(time.Until(deadline), 0))
 		q := url.Values{"timeout": {strconv.Itoa(int(math.Ceil(hold.Seconds())))}}
 		var out spec.OpenRequestOutput
-		if err := o.c.call(ctx, "access-request-wait", map[string]string{"id": id}, q, nil, &out); err != nil {
+		if err := o.c.poll(ctx, "access-request-wait", id, q, &out, &out.Status); err != nil {
 			if !kernel.Is(err, kernel.KindUnavailable) {
 				return out, err
 			}
@@ -146,20 +146,25 @@ type opened struct {
 // showOpened saves the latest version's files under
 // .cadenza/artifacts/<id>/, then acknowledges the version so the inbox can
 // tell of newer ones, and returns what to print.
-func (a *App) showOpened(ctx context.Context, c *client, res mcptools.Opened) (opened, error) {
+func (a *App) showOpened(ctx context.Context, c *client, res mcptools.Opened, html bool) (opened, error) {
 	ct := res.Content
 	out := opened{Status: res.Status, Artifact: ct.Artifact, Version: ct.Version}
 	if len(ct.Posts) == 0 {
 		return out, nil
 	}
-	post := ct.Posts[len(ct.Posts)-1]
-	out.Post = &post
+	latest := ct.Posts[len(ct.Posts)-1:]
+	if !html {
+		if err := mcptools.OmitHTML(latest); err != nil {
+			return out, err
+		}
+	}
+	out.Post = &latest[0]
 	dir, err := a.artifactDir(ct.Artifact.ID)
 	if err != nil {
 		return out, err
 	}
 	used := map[string]bool{}
-	for _, ref := range postFiles(post) {
+	for _, ref := range postFiles(*out.Post) {
 		var u spec.FileURL
 		if err := c.call(ctx, "file-url", map[string]string{"sha256": ref.SHA256}, nil, nil, &u); err != nil {
 			return out, err

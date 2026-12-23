@@ -17,13 +17,13 @@ import (
 // counts; requests, declined shares and removed copies do not.
 func testLibrarySharedShares(t *testing.T, s Store) {
 	updated := fixtureNow
-	accepted := addSharedCopy(t, s, sharedCopySpec{id: "c_accepted", title: "Onboarding flow", delivery: sharingdomain.Accept, at: updated})
+	accepted := addSharedCopy(t, s, sharedCopySpec{id: "c_accepted", title: "Onboarding flow Đón", delivery: sharingdomain.Accept, at: updated})
 	addSharedCopy(t, s, sharedCopySpec{id: "c_request", title: "Request only", delivery: sharingdomain.AsRequest, at: updated.Add(time.Millisecond)})
 	addSharedCopy(t, s, sharedCopySpec{id: "c_removed", title: "Removed share", delivery: sharingdomain.Accept, removed: true, at: updated.Add(2 * time.Millisecond)})
 	now := kernel.Millis(updated)
 
 	rows := sharedPage(t, s, library.Filter{Now: now})
-	if len(rows) != 1 || rows[0].ID != accepted || rows[0].Title != "Onboarding flow" ||
+	if len(rows) != 1 || rows[0].ID != accepted || rows[0].Title != "Onboarding flow Đón" ||
 		rows[0].Author != permissiondomain.AuthorShared || rows[0].Posts != 2 || rows[0].SharedSlug != "slug-"+accepted {
 		t.Fatalf("unfiltered shared rows: %+v", rows)
 	}
@@ -76,24 +76,113 @@ func checkSharedTiePages(t *testing.T, s Store, at time.Time) {
 	}
 }
 
+// Copies of one original are one row in the inbox, the library and its counts,
+// chosen before a page is cut: an accepted one before a request, then the
+// newest version, the first received and the lowest id by bytes. A copy whose
+// original isn't known stands for itself.
+func testOneRowPerOriginal(t *testing.T, s Store) {
+	at := fixtureNow
+	later := at.Add(time.Minute)
+	yes, ask := sharingdomain.Accept, sharingdomain.AsRequest
+	for _, c := range []sharedCopySpec{
+		{id: "c_1_new", original: "t_1", delivery: yes, version: 3, at: at, receivedAt: later},
+		{id: "c_1_old", original: "t_1", delivery: yes, version: 2, at: later},
+		{id: "c_1_ask", original: "t_1", delivery: ask, version: 9, at: later},
+		{id: "c_1_gone", original: "t_1", delivery: yes, version: 9, at: later, removed: true},
+		{id: "c_2_first", original: "t_2", delivery: ask, version: 1, at: at},
+		{id: "c_2_newer", original: "t_2", delivery: ask, version: 5, at: later, receivedAt: later},
+		{id: "c_3_a", original: "t_3", delivery: yes, at: at},
+		{id: "c_3_B", original: "t_3", delivery: yes, at: at},
+		{id: "c_4_dropped", original: "t_4", delivery: sharingdomain.Drop, at: later},
+	} {
+		addSharedCopy(t, s, c)
+	}
+	var inbox []string
+	var after *sharing.SharedCursor
+	for range 5 {
+		rows, err := s.Sharing().ListShared(ctx, owner, "o_sender", after, 1)
+		must(t, err)
+		if len(rows) == 0 {
+			break
+		}
+		inbox = append(inbox, rows[0].Copy.ID)
+		after = &sharing.SharedCursor{ReceivedAt: rows[0].Recipient.CreatedAt, ID: rows[0].Copy.ID}
+	}
+	if want := []string{"c_1_new", "c_3_B", "c_2_first"}; !slices.Equal(inbox, want) {
+		t.Fatalf("inbox %v, want %v", inbox, want)
+	}
+	var page []string
+	for _, r := range sharedPage(t, s, library.Filter{Who: librarydomain.WhoShared}) {
+		page = append(page, r.ID)
+	}
+	if want := []string{"c_3_B", "c_1_new"}; !slices.Equal(page, want) {
+		t.Fatalf("library %v, want %v", page, want)
+	}
+	counts, err := s.Library().LibraryCounts(ctx, owner, library.Filter{})
+	must(t, err)
+	if c := library.FoldCounts(counts); c.Total != 2 {
+		t.Fatalf("library counts %+v, want 2", c)
+	}
+	received, err := s.Sharing().ListReceived(ctx, owner, "o_sender")
+	must(t, err)
+	if len(received) != 8 {
+		t.Fatalf("received %d copies, want all 8 that are not removed", len(received))
+	}
+	if other, err := s.Sharing().ListReceived(ctx, owner, "o_other"); err != nil || len(other) != 0 {
+		t.Fatalf("received from someone else: %+v %v", other, err)
+	}
+	unknown(t, s)
+}
+
+// unknown checks two copies that don't say what they are copies of.
+func unknown(t *testing.T, s Store) {
+	t.Helper()
+	for _, id := range []string{"c_x", "c_y"} {
+		c := &sharing.Copy{ID: id, Owner: "o_old", Slug: "slug-" + id, Audience: sharingdomain.AudiencePerson, CreatedAt: fixtureNow, UpdatedAt: fixtureNow}
+		must(t, s.Sharing().CreateCopy(ctx, c))
+		must(t, s.Sharing().CreateRecipient(ctx, sharingdomain.NewRecipient(id, owner, sharingdomain.Accept, false, fixtureNow)))
+	}
+	if rows, err := s.Sharing().ListShared(ctx, owner, "o_old", nil, 10); err != nil || len(rows) != 2 {
+		t.Fatalf("copies of unknown originals: %+v %v", rows, err)
+	}
+}
+
 type sharedCopySpec struct {
 	id, title string
 	delivery  sharingdomain.Delivery
 	removed   bool
 	at        time.Time
+	// original is the artifact it is a copy of ("" for one of its own), at
+	// version; receivedAt is fixtureNow when unset.
+	original   string
+	version    int
+	receivedAt time.Time
+}
+
+func (s sharedCopySpec) of() string {
+	if s.original != "" {
+		return s.original
+	}
+	return "t_" + s.id
 }
 
 func addSharedCopy(t *testing.T, s Store, spec sharedCopySpec) string {
 	t.Helper()
+	if spec.version == 0 {
+		spec.version = 2
+	}
+	if spec.receivedAt.IsZero() {
+		spec.receivedAt = fixtureNow
+	}
 	c := &sharing.Copy{ID: spec.id, Owner: "o_sender", Slug: "slug-" + spec.id, Audience: sharingdomain.AudiencePerson,
 		Content:   sharing.CopyContent{Title: spec.title, Kind: librarydomain.KindPost, Author: "Mai", Version: 2},
-		Origin:    sharing.CopyOrigin{Source: "other.example", ArtifactID: "t_remote", Version: 2, Author: "Mai", At: kernel.Millis(spec.at)},
+		Origin:    sharing.CopyOrigin{Source: "other.example", ArtifactID: spec.of(), Version: spec.version, Author: "Mai", At: kernel.Millis(spec.at)},
 		CreatedAt: fixtureNow, UpdatedAt: spec.at}
 	if spec.removed {
 		c.Remove(fixtureNow)
 	}
 	must(t, s.Sharing().CreateCopy(ctx, c))
-	must(t, s.Sharing().CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, owner, spec.delivery, false, fixtureNow)))
+	must(t, s.Sharing().CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, owner, spec.delivery, false, spec.receivedAt)))
 	return c.ID
 }
 
@@ -116,6 +205,11 @@ func checkSharedFilters(t *testing.T, s Store, accepted string, now int64) {
 	found := sharedPage(t, s, library.Filter{Words: library.SearchWords("onboard"), Now: now})
 	if len(found) != 1 || found[0].ID != accepted {
 		t.Fatalf("search found shared copy: %+v", found)
+	}
+	for _, q := range []string{"đón", "don"} {
+		if got := sharedPage(t, s, library.Filter{Words: library.SearchWords(q), Now: now}); len(got) != 1 {
+			t.Fatalf("search %q for a shared copy: %+v", q, got)
+		}
 	}
 	if none := sharedPage(t, s, library.Filter{Words: library.SearchWords("nothing"), Now: now}); len(none) != 0 {
 		t.Fatalf("search matched the share anyway: %+v", none)

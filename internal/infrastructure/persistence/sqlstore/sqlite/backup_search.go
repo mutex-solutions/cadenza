@@ -22,12 +22,19 @@ func checkSearchIndex(ctx context.Context, db *sql.DB) error {
 	if n == 0 {
 		return nil
 	}
+	index := wordsIndex
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('threads') WHERE name = 'title_words'`).Scan(&n); err != nil {
+		return fmt.Errorf("check the search index: %w", err)
+	}
+	if n == 0 {
+		index = titleIndex
+	}
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("check the search index: %w", err)
 	}
 	defer conn.Close()
-	diff, err := searchIndexDiff(ctx, conn)
+	diff, err := searchIndexDiff(ctx, conn, index)
 	if err != nil {
 		return fmt.Errorf("check the search index: %w", err)
 	}
@@ -37,18 +44,28 @@ func checkSearchIndex(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
+// searchIndex is how a schema version made its search index: over which
+// columns of threads, split by which tokenizer.
+type searchIndex struct{ columns, tokenizer string }
+
+var (
+	wordsIndex = searchIndex{"title_words, block_words", "ascii"}
+	// titleIndex is before migration 33.
+	titleIndex = searchIndex{"title, block_names", "unicode61 remove_diacritics 0"}
+)
+
 // searchIndexDiff rebuilds the index into temp tables on conn and counts
 // the (word, thread) pairs found in only one of the two. The temp tables go
 // with the connection.
-func searchIndexDiff(ctx context.Context, conn *sql.Conn) (int, error) {
+func searchIndexDiff(ctx context.Context, conn *sql.Conn, index searchIndex) (int, error) {
 	for _, stmt := range []string{
 		// Same columns and tokenizer as the migration; prefix indexes are
 		// left out, as fts5vocab lists whole words only.
 		`CREATE VIRTUAL TABLE temp.search_expected USING fts5(
-		   title, block_names, content = '', columnsize = 0, detail = 'none',
-		   tokenize = 'unicode61 remove_diacritics 0')`,
-		`INSERT INTO temp.search_expected (rowid, title, block_names)
-		   SELECT search_key, title, block_names FROM main.threads WHERE search_key <> 0`,
+		   ` + index.columns + `, content = '', columnsize = 0, detail = 'none',
+		   tokenize = '` + index.tokenizer + `')`,
+		`INSERT INTO temp.search_expected (rowid, ` + index.columns + `)
+		   SELECT search_key, ` + index.columns + ` FROM main.threads WHERE search_key <> 0`,
 		`CREATE VIRTUAL TABLE temp.search_have_words USING fts5vocab(main, threads_search, instance)`,
 		`CREATE VIRTUAL TABLE temp.search_want_words USING fts5vocab(temp, search_expected, instance)`,
 	} {

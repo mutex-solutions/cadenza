@@ -69,6 +69,22 @@ function stubCacheStorage(keys = ["cadenza-shell-v1", "other"]) {
   return { postMessage, deleted };
 }
 
+describe("previewing the sign-in page", () => {
+  it("shows a signed-in admin the page, with nothing on it to press", async () => {
+    history.replaceState(null, "", "/signin/preview");
+    const { services } = makeServices({
+      ...signedIn,
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: true, email_link: true, password: false } }),
+    });
+    renderWith(<App />, services);
+    expect(await screen.findByText(/^Preview: this is the page people see/)).toBeTruthy();
+    const email = await screen.findByLabelText("Email");
+    expect(email.closest("[inert]")).toBeTruthy();
+    expect(location.pathname).toBe("/signin/preview");
+    history.replaceState(null, "", "/");
+  });
+});
+
 describe("handing the sign-in to an app", () => {
   it("asks before a signed-in browser signs an app in", async () => {
     history.replaceState(null, "", "/signin?app_challenge=ch&app_redirect=cadenza%3A%2F%2Fsignin");
@@ -104,6 +120,7 @@ describe("first run and login", () => {
     const { services, f } = makeServices({
       "GET /api/v1/version": () => version(true),
       "POST /api/v1/auth/setup": () => ({ body: { token: "t", expires: 1 } }),
+      "GET /api/v1/me": () => ({ body: { owner_id: "o" } }),
       "GET /api/v1/threads": () => ({ body: { threads: [] } }),
       "GET /api/v1/library": () => libPage([]),
     });

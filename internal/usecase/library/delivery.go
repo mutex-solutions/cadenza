@@ -48,7 +48,7 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 			return out, err
 		}
 	}
-	out.NextStep = withUpdates(NextStep(out.Items), out.Updates)
+	out.NextStep = withUpdates(withCorrections(NextStep(out.Items), out.Items), out.Updates)
 	return out, nil
 }
 

@@ -234,7 +234,7 @@ func preparePassThrough(path string, size int64, contentType string, limit int64
 
 func prepareInline(path string, size, limit int64) (*Prepared, error) {
 	if size > limit {
-		return nil, tooBig(path, size, limit, media.KindOther, "shorten the text, or attach it as a file with a .txt name")
+		return nil, tooBig(path, size, limit, media.KindOther, "make the text shorter or split it into several files, or post it as a PDF or one HTML page")
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {

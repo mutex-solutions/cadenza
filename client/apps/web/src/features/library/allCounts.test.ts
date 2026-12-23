@@ -13,6 +13,7 @@ const state = (sources: SourceView[], only: string | null = null, enabled = true
   homeName: "Home",
   hostedOff: false,
   adding: false,
+  addingUrl: "",
   session: "",
 });
 

@@ -1,17 +1,18 @@
 import type { AccessRequest, Grant, Machine, Mute, Session } from "@cadenza/app-transport/api";
-import { sessionLabel } from "./machines.ts";
+import { sessionName } from "../artifact/access.ts";
 
 /**
- * Who a grant, mute or request is for, by name: "Agents on vm0" or "Claude Code in …/shop".
+ * Who a grant, mute or request is for, by name: "Agents on vm0" or "Claude Code · 3f2a on vm0",
+ * as the access request card names it.
  * @internal Exported for its tests.
  */
-export function subjectName(scope: string, id: string, machines: readonly Machine[], sessions: readonly Session[]): string {
+export function subjectName(scope: string, id: string, machines: Machine[], sessions: Session[]): string {
   if (scope === "machine") {
     const m = machines.find((x) => x.id === id);
     return m ? `Agents on ${m.name}` : "A removed CLI";
   }
   const s = sessions.find((x) => x.id === id);
-  return s ? sessionLabel(s) : "An ended session";
+  return s ? `${sessionName({ machines, sessions }, id)} on ${s.machine}` : "An ended session";
 }
 
 /** One row in "All permissions": an artifact readable through a grant. */
@@ -31,8 +32,8 @@ export interface PermissionGroup {
 /** Names to show: artifact titles by id, plus the machines and sessions grants name. */
 export interface PermissionNames {
   titles: ReadonlyMap<string, string>;
-  machines: readonly Machine[];
-  sessions: readonly Session[];
+  machines: Machine[];
+  sessions: Session[];
 }
 
 /** A title for an artifact id, or a neutral stand-in when the library didn't return it. */
@@ -70,7 +71,7 @@ export function grantRemovedMessage(title: string): string {
   return `Removed. “${title}” follows the level again`;
 }
 
-/** The line describing a waiting access request: "Agents on vm0 want to read “Plan”". */
+/** The line describing a waiting access request: "Claude Code · 3f2a on vm0 wants to read “Plan”". */
 export function requestLine(r: AccessRequest, names: PermissionNames): string {
   const who = subjectName("session", r.session_id, names.machines, names.sessions);
   return `${who} wants to read “${titleOf(r.artifact_id, names.titles)}”`;
