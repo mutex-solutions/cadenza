@@ -9,10 +9,16 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Settings returns the access level.
+// Settings returns the access level, and how many agent sessions it lets read
+// a new canvas.
 func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (AccessSettings, error) {
 	l, err := s.store.GetLevel(ctx, owner)
-	return AccessSettings{Level: int(l)}, err
+	if err != nil {
+		return AccessSettings{}, err
+	}
+	canvas := permissiondomain.Artifact{ID: "new", Owner: owner, Author: permissiondomain.AuthorOwner}
+	n, err := s.readers(ctx, canvas, l, nil, nil)
+	return AccessSettings{Level: int(l), NewReaders: n}, err
 }
 
 // SetLevel changes the access level at once. Grants and per-artifact rules
@@ -42,7 +48,8 @@ func (s *Service) SetLevel(ctx context.Context, owner kernel.OwnerID, n int) (Ac
 
 // ArtifactAccess is who can read one artifact.
 func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string) (ArtifactAccess, error) {
-	if _, err := s.artifacts.Artifact(ctx, owner, artifactID); err != nil {
+	art, err := s.artifacts.Artifact(ctx, owner, artifactID)
+	if err != nil {
 		return ArtifactAccess{}, err
 	}
 	set, err := s.store.GetArtifactSetting(ctx, owner, artifactID)
@@ -53,8 +60,16 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 	if err != nil {
 		return ArtifactAccess{}, err
 	}
+	level, err := s.store.GetLevel(ctx, owner)
+	if err != nil {
+		return ArtifactAccess{}, err
+	}
+	readers, err := s.readers(ctx, art, level, []permissiondomain.Setting{set}, grants)
+	if err != nil {
+		return ArtifactAccess{}, err
+	}
 	return ArtifactAccess{ArtifactID: artifactID, Rule: set.Rule.Kind(), MachineID: set.Rule.MachineID(), Hidden: set.Hidden,
-		Grants: wireGrants(grants)}, nil
+		Grants: wireGrants(grants), Readers: readers}, nil
 }
 
 // SetArtifactAccess sets one artifact's rule and Hidden flag. The agents

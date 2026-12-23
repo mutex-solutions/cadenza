@@ -23,6 +23,9 @@ func (s *Service) DecideBecause(ctx context.Context, owner kernel.OwnerID, id, d
 	var row *Shared
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		var err error
+		if err = lockSender(ctx, r, id); err != nil {
+			return err
+		}
 		if row, err = s.visible(ctx, r, owner, id); err != nil {
 			return err
 		}
@@ -48,6 +51,21 @@ func (s *Service) DecideBecause(ctx context.Context, owner kernel.OwnerID, id, d
 	return s.item(ctx, row, nil)
 }
 
+// lockSender takes the lock of whoever sent copy id, as each of their sends
+// does.
+func lockSender(ctx context.Context, r Repo, id string) error {
+	c, err := r.GetCopy(ctx, id)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return missingShare(id)
+	}
+	if err != nil {
+		return err
+	}
+	return r.LockOwner(ctx, c.Owner)
+}
+
+// follow applies an answer to what else it covers: the person's other copies
+// of the same original, or everything from the sender.
 func (s *Service) follow(ctx context.Context, r Repo, row *Shared, decision string, now time.Time) error {
 	owner, sender := row.Recipient.Person, row.Copy.Owner
 	switch decision {
@@ -67,17 +85,17 @@ func (s *Service) follow(ctx context.Context, r Repo, row *Shared, decision stri
 		}
 		return s.eachFrom(ctx, r, owner, sender, row.Copy.ID, func(o *sharingdomain.Recipient) { o.Hide(now) })
 	}
-	return nil
+	return answerOthers(ctx, r, row, decision, now)
 }
 
 // eachFrom changes every other share sender sent owner.
 func (s *Service) eachFrom(ctx context.Context, r Repo, owner, sender kernel.OwnerID, except string, change func(*sharingdomain.Recipient)) error {
-	rows, err := r.ListShared(ctx, owner, sender)
+	rows, err := r.ListReceived(ctx, owner, sender)
 	if err != nil {
 		return err
 	}
 	for i := range rows {
-		if rows[i].Copy.ID == except {
+		if rows[i].Recipient.CopyID == except {
 			continue
 		}
 		before := rows[i].Recipient
@@ -98,6 +116,9 @@ func (s *Service) Undo(ctx context.Context, owner kernel.OwnerID, id string) (Sh
 	var row *Shared
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		var err error
+		if err = lockSender(ctx, r, id); err != nil {
+			return err
+		}
 		if row, err = s.undoable(ctx, r, owner, id); err != nil {
 			return err
 		}
@@ -128,7 +149,9 @@ func (s *Service) unfollow(ctx context.Context, r Repo, row *Shared, was string,
 		}
 		return s.eachFrom(ctx, r, owner, sender, row.Copy.ID, func(o *sharingdomain.Recipient) { o.Unhide(now) })
 	case sharingdomain.ShareAccepted:
-		return r.RemoveContact(ctx, owner, sender)
+		if err := r.RemoveContact(ctx, owner, sender); err != nil {
+			return err
+		}
 	}
-	return nil
+	return undoOthers(ctx, r, row, was, now)
 }

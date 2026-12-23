@@ -1,3 +1,4 @@
+import { makeCanvas, newVersion } from "./canvas.ts";
 import type { Owner } from "./owner.ts";
 import { signInOwner } from "./owner.ts";
 import { startShareHost, type RunningServer } from "./server.ts";
@@ -26,7 +27,7 @@ export async function seedShareHost(owner: Owner, canvasId: string | undefined):
     const host = await owner.client.call("share-host-add", { body: { name: shareHostName, url: server.url, key: key.key } });
     if (canvasId) {
       await owner.client.call("copy-publish", { params: { id: canvasId }, body: { host_id: host.id } });
-      await newVersion(owner, canvasId);
+      await newVersion(owner.client, canvasId);
     }
     return { id: host.id, server, owner: hostOwner };
   } catch (e) {
@@ -41,20 +42,10 @@ export async function seedShareHost(owner: Owner, canvasId: string | undefined):
  */
 export async function fileFromSomeoneElse(host: SeededHost, title: string, sender: string): Promise<{ name: string; buffer: Buffer }> {
   const { client } = host.owner;
-  const draft = await client.call("draft-save", { body: { title, body: `# ${title}\n\nMade on another server.` } });
-  const made = await client.call("draft-publish", { params: { id: draft.id } });
-  const out = await client.call("artifact-export", { params: { id: made.artifact_id }, body: { sender_name: sender } });
+  const id = await makeCanvas(client, title, `# ${title}\n\nMade on another server.`);
+  const out = await client.call("artifact-export", { params: { id }, body: { sender_name: sender } });
   const res = await fetch(new URL(out.url, host.server.url));
   if (!res.ok) throw new Error(`download ${out.url}: ${res.status}`);
   const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.cadenza`;
   return { name, buffer: Buffer.from(await res.arrayBuffer()) };
-}
-
-/** Publishes the next version of a canvas, so copies of the last one are behind. */
-async function newVersion(owner: Owner, canvasId: string): Promise<void> {
-  const v = await owner.client.call("thread-view", { params: { id: canvasId } });
-  const latest = [...v.posts].sort((a, b) => b.seq - a.seq)[0];
-  const body = `${latest?.summary ?? ""}\n\nSay **Order total**, never Grand total.`;
-  const draft = await owner.client.call("draft-save", { body: { artifact_id: canvasId, title: v.thread.title, body, files: [] } });
-  await owner.client.call("draft-publish", { params: { id: draft.id } });
 }

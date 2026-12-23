@@ -33,11 +33,11 @@ All commands print short JSON. Pass file paths, never contents.
 - `cadenza list`
   What exists at your access level, each marked read or ask. Never content.
 - `cadenza open t_123 --reason "need the checkout copy rules"`
-  Print an artifact's latest version; files go to .cadenza/artifacts/<id>/. Not readable yet: asks your human. Flags: --reason --timeout --wait.
+  Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/<id>/. Asks if needed. Flags: --reason --timeout --wait --html.
 - `cadenza hosts`
   Where public copies can go (Sharing); whether agents may publish there.
 - `cadenza share t_123 --to "Cadenza Hosted"`
-  Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK: `wait <request id>` gives the answer. Flags: --to --to-person --host --sync.
+  Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait <request id>` gives the answer. Flags: --to --to-person --host --reason --sync.
 - `cadenza templates [name]`
   List templates. With a name: show one template, its slots, guide and example.
 - `cadenza add-template ./my-template.json`
@@ -60,10 +60,10 @@ Without it they get no Approve button. `--replaces <id>` replaces an older open 
 
 ## Replies
 
-`cadenza inbox` says what to do next, then lists what your human sent (answers, notes, verdicts, pinned comments,
-sketches, photos; files go to `.cadenza/responses/`) and new versions of what you opened ("Checkout copy rules:
-version 4"). It marks them read; `--no-ack` only looks. Answer comments with `cadenza reply <id> <text>`. Posts are final:
-to change something, post a new version.
+`cadenza inbox` says what to do next, then lists what your human sent (answers, notes, verdicts, comments,
+sketches, photos; files go to `.cadenza/responses/`) and new versions of what you opened. It marks them read;
+`--no-ack` only looks. A `correction` replaces an answer you have. Answer comments with
+`cadenza reply <id> <text>`. Posts are final: to change one, post a new version.
 
 ## Reading other work
 

@@ -160,7 +160,7 @@ func (s *Service) closeEarlierReviews(ctx context.Context, r Repo, rec *recorder
 		if err := q.ReplaceWith(in.replacedBy, in.now); err != nil {
 			return err
 		}
-		if err := r.UpdateQuestion(ctx, q); err != nil {
+		if err := r.CloseQuestion(ctx, q); err != nil {
 			return err
 		}
 		if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, t.ID, q.ID, in.now)); err != nil {
@@ -429,6 +429,11 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 	if q != nil {
 		out.Question = q.Text
 	}
+	prev, err := earlierAnswer(ctx, s.store, r)
+	if err != nil {
+		return out, err
+	}
+	out.Correction = prev != nil
 	for _, f := range r.Files {
 		u, err := s.files.DownloadURL(ctx, owner, f.SHA256)
 		if err != nil {

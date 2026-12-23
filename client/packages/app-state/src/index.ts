@@ -22,6 +22,10 @@ export { attachFiles } from "./artifact/attached.ts";
 export { discardDraft, isGone, saveDraft } from "./artifact/drafts.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
+export { canvasReaders } from "./artifact/readers.ts";
+export { describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
+export type { PostPart } from "./artifact/spots.ts";
+export { answerWords, readersLine } from "./artifact/wording.ts";
 export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";
 export { copyLine, haveLine, isSavedCopy, watchOriginal } from "./artifact/origin.ts";
 export type { Original } from "./artifact/origin.ts";
@@ -174,8 +178,10 @@ export {
   copyWhere,
   looksLikeWarning,
   personLabel,
+  agentReasonNote,
   publishAnswerLine,
   publishRequestLine,
+  removeCopyAsk,
   removeHostAsk,
   sharedLine,
 } from "./sharing/wording.ts";

@@ -16,7 +16,16 @@ func AckInputFromSpec(v spec.AckInput) library.AckInput {
 
 // AnswerInputFromSpec converts the contract's AnswerInput to the use case's.
 func AnswerInputFromSpec(v spec.AnswerInput) library.AnswerInput {
-	return library.AnswerInput(v)
+	return library.AnswerInput{
+		Choice:    v.Choice,
+		Text:      v.Text,
+		Verdict:   v.Verdict,
+		PostID:    v.PostID,
+		Spot:      mapPtr(v.Spot, SpotFromSpec),
+		Files:     v.Files,
+		Artifacts: v.Artifacts,
+		Again:     v.Again,
+	}
 }
 
 // ThreadStatusInputFromSpec converts the contract's ThreadStatusInput to the use case's.
@@ -263,6 +272,7 @@ func ResponseToSpec(v library.Response) spec.Response {
 		PostID:     v.PostID,
 		QuestionID: v.QuestionID,
 		Question:   v.Question,
+		Correction: v.Correction,
 		Choice:     v.Choice,
 		Text:       v.Text,
 		Verdict:    v.Verdict,

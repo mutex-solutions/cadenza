@@ -12,6 +12,7 @@ import (
 //	open ──(owner answers)──► answered
 //	open ──(agent asks a newer one or posts a new round)──► replaced
 //	open ──(owner dismisses)──► dismissed
+//	answered ──(owner corrects the answer)──► answered
 type Question struct {
 	ID          string
 	Owner       kernel.OwnerID
@@ -87,6 +88,14 @@ func (q *Question) Decide(verdict string, now time.Time) error {
 		return kernel.Invalid("unknown verdict %q", verdict).WithFix("use %q or %q", librarydomain.VerdictApprove, librarydomain.VerdictRequestChanges)
 	}
 	return q.close(librarydomain.QuestionAnswered, now)
+}
+
+// Correct checks a second answer to an answered question by the rules of the
+// first. The question stays answered, closed when it was.
+func (q *Question) Correct(in AnswerInput, now time.Time) error {
+	as := *q
+	as.Status = librarydomain.QuestionOpen
+	return answerQuestion(&as, in, now)
 }
 
 // Reopen opens an answered question again, after the owner took the answer

@@ -127,23 +127,32 @@ func apiPath(p string) bool {
 }
 
 // takedowns answers 451 for content a report took down, and for everything
-// under it; the report id lets the person who posted it send a
-// counter-notice.
+// under it. While the report accepts one, the page links to the
+// counter-notice form for the person who posted it.
 func takedowns(l *legal.Service, webURL string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id, down := l.Disabled(r.URL.Path)
+		t, down := l.Disabled(r.URL.Path)
 		if !down || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 			next.ServeHTTP(w, r)
 			return
 		}
-		counter := webURL + "/report/counter?id=" + url.QueryEscape(id)
+		counter := html.EscapeString(webURL + "/report/counter?id=" + url.QueryEscape(t.ReportID))
+		then := ` and stays down.`
+		switch {
+		case t.TakesCounter():
+			then = `. If you posted it and think this is a mistake, <a href="` + counter + `">send a counter-notice</a>.`
+		case t.Status == legal.ReportCountered:
+			then = `. A counter-notice was sent.`
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusUnavailableForLegalReasons)
-		_, _ = w.Write([]byte(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Taken down</title>` +
+		// Other servers, older ones too, know a takedown by the form's address
+		// in the page (hostclient.CheckLink), so it is there when no link is.
+		_, _ = w.Write([]byte(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex">` +
+			`<meta name="cadenza-takedown" content="` + counter + `"><title>Taken down</title>` +
 			`<body style="font-family:system-ui;max-width:40rem;margin:4rem auto;padding:0 1rem"><h1>This content was taken down</h1>` +
-			`<p>It was removed after a report (` + html.EscapeString(id) + `). If you posted it and think this is a mistake, ` +
-			`<a href="` + html.EscapeString(counter) + `">send a counter-notice</a>.</p></body>`))
+			`<p>It was removed after a report (` + html.EscapeString(t.ReportID) + `)` + then + `</p></body>`))
 	})
 }
 

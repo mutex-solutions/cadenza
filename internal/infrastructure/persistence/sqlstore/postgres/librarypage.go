@@ -91,8 +91,9 @@ func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f
 	if err := wrap(rows.Err(), "count library"); err != nil {
 		return nil, err
 	}
-	total, err := a.q.CountAcceptedShares(ctx, string(owner))
-	if err != nil {
+	query, args = sqlstore.SharedCountSQL(dialect, string(owner))
+	var total int64
+	if err := a.s.p.QueryRowContext(ctx, query, args...).Scan(&total); err != nil {
 		return nil, wrap(err, "count accepted shares")
 	}
 	matching := 0

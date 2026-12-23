@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { downloadFile } from "@cadenza/viewer";
-import { timeAgo } from "@cadenza/app-state";
+import { describeSpot, timeAgo } from "@cadenza/app-state";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
-import { describeSpot } from "./spot.ts";
 
 const KIND: Record<string, string> = {
   note: "Note",
@@ -37,7 +36,7 @@ export function ReplyItem({ reply: r, post, marker }: { reply: ReplyView; post?:
             {marker}
           </span>
         )}
-        <span className="reply-kind">{r.kind === "verdict" ? verdictText(r.verdict) : (KIND[r.kind] ?? r.kind)}</span>
+        <span className="reply-kind">{r.verdict ? verdictText(r.verdict) : (KIND[r.kind] ?? r.kind)}</span>
         {r.spot && <span className="muted small">on {describeSpot(r.spot, post)}</span>}
         {r.choice && <span className="pill">{r.choice}</span>}
         <span className="spacer" />

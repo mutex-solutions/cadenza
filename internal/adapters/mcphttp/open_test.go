@@ -2,6 +2,7 @@ package mcphttp_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -44,5 +45,31 @@ func TestListAndOpenOverMCP(t *testing.T) {
 	out, isErr = call(t, cs, "open", map[string]any{"artifact": show.ThreadID})
 	if isErr || !strings.Contains(out, `"status":"readable"`) || !strings.Contains(out, "shot.webp") {
 		t.Fatalf("readable at level 3: %s", out)
+	}
+}
+
+func TestOpenMarkdownOverMCP(t *testing.T) {
+	_, srv, key := setup(t)
+	cs := connect(t, srv.URL, key)
+	var show spec.ShowOutput
+	for _, text := range []string{"First", "Next"} {
+		out, isErr := call(t, cs, "post", map[string]any{"title": "Notes", "thread_id": show.ThreadID,
+			"summary": "**" + text + "**", "template": "note", "data": map[string]string{"body": "*" + text + "*"}})
+		if isErr || json.Unmarshal([]byte(out), &show) != nil {
+			t.Fatalf("post: %s", out)
+		}
+	}
+	out, isErr := call(t, cs, "open", map[string]any{"artifact": show.ThreadID})
+	if isErr || strings.Contains(out, `"summary_html":`) || strings.Contains(out, `"html":`) {
+		t.Fatalf("open without HTML: %s", out)
+	}
+	for _, want := range []string{`"summary":"**First**"`, `"summary":"**Next**"`, `"md":"*First*"`, `"md":"*Next*"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s: %s", want, out)
+		}
+	}
+	out, isErr = call(t, cs, "open", map[string]any{"artifact": show.ThreadID, "html": true})
+	if isErr || strings.Count(out, `"summary_html":`) != 2 || strings.Count(out, `"html":`) != 2 {
+		t.Fatalf("open with HTML: %s", out)
 	}
 }

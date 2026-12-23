@@ -46,12 +46,10 @@ func TestPasskeyRefusals(t *testing.T) {
 	if _, err := e.passkeyLogin(t, browser()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.passkeyLogin(t, browser(), softauthn.WithCounter(0)); !kernel.Is(err, kernel.KindUnauthorized) {
-		t.Fatalf("a counter that went back (a cloned passkey) must be refused: %v", err)
-	}
-	if _, err := e.passkeyLogin(t, browser(), softauthn.WithChallenge([]byte("another challenge"))); err == nil {
-		t.Fatal("an answer to another challenge must be refused")
-	}
+	_, err := e.passkeyLogin(t, browser(), softauthn.WithCounter(0))
+	wantSigninMessage(t, err, kernel.KindUnauthorized, "may have been copied", "sign in another way, then remove this passkey")
+	_, err = e.passkeyLogin(t, browser(), softauthn.WithChallenge([]byte("another challenge")))
+	wantSigninMessage(t, err, kernel.KindUnauthorized, "could not be verified", "sign in another way")
 	start, _ := e.sg.PasskeyLoginStart(ctx)
 	resp, _ := e.dev.Get(start.Options, origin)
 	in := access.CeremonyInput{CeremonyID: start.CeremonyID, Response: resp}
@@ -303,7 +301,7 @@ func TestInviteSignUpRechecksSettingsBeforeAccepting(t *testing.T) {
 	if _, err := e.Signin.SetSettings(ctx, owner, access.SigninSettings{Passkey: true, EmailLink: false}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.Signin.EmailLinkFinish(ctx, c, stepToken); !kernel.Is(err, kernel.KindForbidden) {
+	if _, err := e.Signin.EmailLinkFinish(ctx, c, stepToken); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatalf("email link finish after email sign-in turned off: %v", err)
 	}
 	if _, err := e.Accounts.ByEmail(ctx, "mai@acme.dev"); !kernel.Is(err, kernel.KindNotFound) {
@@ -312,6 +310,10 @@ func TestInviteSignUpRechecksSettingsBeforeAccepting(t *testing.T) {
 	if _, err := e.Accounts.CheckInvite(ctx, inviteToken); err != nil {
 		t.Fatalf("the invite must stay open: %v", err)
 	}
+	_, err = e.Signin.SetSettings(ctx, owner, access.SigninSettings{Passkey: true, EmailLink: true})
+	must(t, err)
+	_, err = e.Signin.EmailLinkFinish(ctx, c, stepToken)
+	must(t, err)
 }
 
 func TestSettingsChecks(t *testing.T) {

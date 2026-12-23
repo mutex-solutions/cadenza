@@ -86,7 +86,7 @@ func New(t testing.TB) *Env {
 	e.Files.UseQuota(e.Accounts)
 	e.Catalog = catalog.NewService(st.Catalog(), Markdown{}, e.Clock)
 	e.Permission = permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
-		Clock: e.Clock, Publisher: e.Bus})
+		Sessions: e.Access, Clock: e.Clock, Publisher: e.Bus})
 	e.Library = library.NewService(library.Deps{Store: st.Library(), Files: e.Files, Templates: e.Catalog, Renderer: Markdown{},
 		Clock: e.Clock, Publisher: e.Bus, Permissions: e.Permission, Sessions: e.Access, Quota: e.Accounts, BaseURL: e.BaseURL})
 	e.wireSharing()

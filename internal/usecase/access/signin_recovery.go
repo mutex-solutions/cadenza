@@ -75,41 +75,25 @@ func (s *Signin) RecoverySignin(ctx context.Context, c Client, code string) (Gra
 	if len(n) != 10 {
 		return Grant{}, errWrongCode()
 	}
-	account, err := s.d.Store.UseRecoveryCode(ctx, kernel.HashSecret(n), s.d.Clock.Now())
-	if kernel.Is(err, kernel.KindNotFound) {
+	g, err := s.openWith(ctx, c, MethodRecovery, func(r Repo) (*Account, error) {
+		account, err := r.UseRecoveryCode(ctx, kernel.HashSecret(n), s.d.Clock.Now())
+		if err != nil {
+			return nil, err
+		}
+		acct, err := r.Account(ctx, account)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.allowed(ctx, r, acct, MethodRecovery); err != nil {
+			return nil, err
+		}
+		return acct, r.AppendSecurity(ctx, &SecurityEntry{ID: kernel.NewID("sl"), Account: acct.ID, At: s.d.Clock.Now(),
+			Kind: LogRecoveryUsed, Method: MethodRecovery, Device: accessdomain.DeviceName(c.UserAgent), Where: c.IP})
+	})
+	if kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindForbidden) {
 		return Grant{}, errWrongCode()
 	}
-	if err != nil {
-		return Grant{}, err
-	}
-	acct, err := s.account(ctx, account)
-	if err != nil {
-		return Grant{}, err
-	}
-	if err := s.recoveryAllowed(ctx, acct); err != nil {
-		return Grant{}, err
-	}
-	if err := s.d.Store.AppendSecurity(ctx, &SecurityEntry{ID: kernel.NewID("sl"), Account: acct.ID, At: s.d.Clock.Now(),
-		Kind: LogRecoveryUsed, Method: MethodRecovery, Device: accessdomain.DeviceName(c.UserAgent), Where: c.IP}); err != nil {
-		return Grant{}, err
-	}
-	g, err := s.open(ctx, c, acct, MethodRecovery)
-	g.NeedsPasskey = true
 	return g, err
-}
-
-// recoveryAllowed refuses a recovery code where the server signs in with
-// SSO only (everyone but the owner), and takes away an admin role the
-// provider's groups gave: only an SSO sign-in can confirm it again.
-func (s *Signin) recoveryAllowed(ctx context.Context, acct *Account) error {
-	st, err := s.settings(ctx, s.d.Store)
-	if err != nil {
-		return err
-	}
-	if !st.Allows(MethodRecovery, acct.Role) {
-		return kernel.Forbidden("this server signs in with SSO only").WithFix("use Continue with %s", st.SSO.Name)
-	}
-	return s.dropProviderRole(ctx, acct)
 }
 
 func errWrongCode() error {

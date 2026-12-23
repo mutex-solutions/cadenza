@@ -2,6 +2,7 @@ package library
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -59,6 +60,16 @@ func NextStep(items []Response) string {
 	default:
 		return "Use the answers below and carry on." + got
 	}
+}
+
+// withCorrections puts first that an answer replaces one the agent acted on.
+// The mark on the item isn't enough: a CLI older than the server drops it,
+// but prints this sentence.
+func withCorrections(step string, items []Response) string {
+	if slices.ContainsFunc(items, func(it Response) bool { return it.Correction }) {
+		return "The owner corrected an answer you already had. The newer answer replaces it: redo what relied on the old one. " + step
+	}
+	return step
 }
 
 func count(n int, noun string) string {

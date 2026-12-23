@@ -162,14 +162,77 @@ func notifyBadge(t *testing.T, r notifydomain.Repo) {
 	if err := r.SetDeviceBadgeOthers(ctx, "o_2", "d_badge", 9); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("another owner's device badge: %v", err)
 	}
-	d.Name = "Pixel"
-	must(t, r.UpdateDevice(ctx, d))
+	must(t, r.EnableDevice(ctx, "o_1", d.ID, "Pixel", ""))
 	if ds, _ := r.ListActiveDevices(ctx, "o_1"); len(ds) != 1 || ds[0].BadgeOthers != 7 {
 		t.Fatalf("device badge: %+v", ds)
 	}
-	d.DisabledAt = &notifyNow
-	must(t, r.UpdateDevice(ctx, d))
+	must(t, r.DisableDevice(ctx, "o_1", d.ID, notifyNow))
 	if err := r.SetDeviceBadgeOthers(ctx, "o_1", "d_badge", 1); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("a disabled device takes no badge: %v", err)
+	}
+}
+
+// testDeviceChanges changes device d_1: each change writes only its own
+// columns, for its owner only, and none but EnableDevice turns a device on.
+func testDeviceChanges(t *testing.T, n notifydomain.Repo) {
+	t.Helper()
+	const stranger = kernel.OwnerID("o_someone_else")
+	off, late := t0.Add(time.Hour), t0.Add(2*time.Hour)
+	device := func() *notifydomain.Device {
+		g, err := n.GetDevice(ctx, owner, "d_1")
+		must(t, err)
+		return g
+	}
+	must(t, n.EnableDevice(ctx, stranger, "d_1", "taken over", "d_theirs"))
+	must(t, n.DisableDevice(ctx, stranger, "d_1", off))
+	must(t, n.MarkDeviceReached(ctx, stranger, "d_1", off))
+	if g := device(); g.Name != "Pixel" || g.SignIn != "" || g.DisabledAt != nil || !g.LastOKAt.Equal(t0) {
+		t.Fatalf("an update for another owner changed the device: %+v", g)
+	}
+	must(t, n.EnableDevice(ctx, owner, "d_1", "Pixel 6a", "d_browser"))
+	must(t, n.MarkDeviceReached(ctx, owner, "d_1", off))
+	must(t, n.DisableSignInDevice(ctx, owner, "d_1", "d_before", off))
+	if g := device(); g.Name != "Pixel 6a" || g.SignIn != "d_browser" || g.DisabledAt != nil || !g.LastOKAt.Equal(off) {
+		t.Fatalf("device update lost, or turned off for an earlier sign-in: %+v", g)
+	}
+	must(t, n.DisableSignInDevice(ctx, owner, "d_1", "d_browser", off))
+	must(t, n.MarkDeviceReached(ctx, owner, "d_1", late))
+	must(t, n.DisableDevice(ctx, owner, "d_1", late))
+	if g := device(); g.DisabledAt == nil || !g.DisabledAt.Equal(off) || !g.LastOKAt.Equal(off) {
+		t.Fatalf("a device that is off changed: %+v", g)
+	}
+	if ds, _ := n.ListActiveDevices(ctx, owner); len(ds) != 0 {
+		t.Fatal("disabled devices are not active")
+	}
+}
+
+func testNotify(t *testing.T, s Store) {
+	n := s.Notify()
+	tok := json.RawMessage(`"ExponentPushToken[abc]"`)
+	d := &notifydomain.Device{ID: "d_1", Owner: owner, Provider: "expo", Token: tok, Name: "Pixel", CreatedAt: t0, LastOKAt: t0}
+	must(t, n.CreateDevice(ctx, d))
+	got, err := n.GetDeviceByToken(ctx, owner, "expo", tok)
+	must(t, err)
+	if got.ID != "d_1" || string(got.Token) != string(tok) {
+		t.Fatalf("device: %+v", got)
+	}
+	testDeviceChanges(t, n)
+	last, err := n.LastSentForThread(ctx, owner, "t_1")
+	must(t, err)
+	if !last.IsZero() {
+		t.Fatal("no sends yet")
+	}
+	for i, st := range []string{notifydomain.StatusSent, notifydomain.StatusFailed} {
+		must(t, n.CreateNotification(ctx, &notifydomain.Entry{ID: kernel.NewID("n"), Owner: owner, DeviceID: "d_1", Provider: "expo",
+			Title: "x", ThreadID: "t_1", Status: st, CreatedAt: t0.Add(time.Duration(i) * time.Minute)}))
+	}
+	last, _ = n.LastSentForThread(ctx, owner, "t_1")
+	if !last.Equal(t0) {
+		t.Fatalf("failed sends do not count: last = %v", last)
+	}
+	log, err := n.ListNotifications(ctx, owner, 10)
+	must(t, err)
+	if len(log) != 2 || log[0].Status != notifydomain.StatusFailed {
+		t.Fatalf("log newest first: %+v", log)
 	}
 }

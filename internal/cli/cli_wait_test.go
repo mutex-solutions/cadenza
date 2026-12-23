@@ -104,6 +104,31 @@ func TestWaitAnswersAShareRequest(t *testing.T) {
 	}
 }
 
+// --reason reaches the server with secrets redacted; without the flag the
+// field is left out, so a server that doesn't know it sees the same call.
+func TestShareSendsItsReason(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	const route = "POST /api/v1/artifacts/t_1/share"
+	f.answer(route, spec.AgentShareOutput{Status: spec.ShareWaiting, RequestID: "pr_1"})
+	secret := "sk-ant-" + "api03-" + strings.Repeat("x", 30)
+	if _, errOut, code := h.run("share", "t_1", "--to", "Mutex", "--reason", "finance asked "+secret); code != spec.ExitWaiting {
+		t.Fatalf("exit %d %s", code, errOut)
+	}
+	var in map[string]any
+	f.body(route, &in)
+	if got, _ := in["reason"].(string); !strings.HasPrefix(got, "finance asked ") || strings.Contains(got, secret) {
+		t.Fatalf("sent %v", in)
+	}
+	h.run("share", "t_1", "--to", "Mutex")
+	in = nil
+	f.body(route, &in)
+	if _, there := in["reason"]; there {
+		t.Fatalf("no reason, yet sent %v", in)
+	}
+}
+
 // A permanent error such as an unknown question is returned at once, with the
 // exit code for what is not found.
 func TestWaitDoesNotRetryPermanentErrors(t *testing.T) {

@@ -196,7 +196,7 @@ func TestTakenDownContentAnswers451(t *testing.T) {
 	}
 	for _, p := range []string{"/p/abc", "/p/abc/file.png"} {
 		res, body := fetch(t, srv.URL+p)
-		if res.StatusCode != http.StatusUnavailableForLegalReasons || !strings.Contains(body, webURL+"/report/counter?id="+rep.ID) {
+		if res.StatusCode != http.StatusUnavailableForLegalReasons || !strings.Contains(body, `<a href="`+webURL+"/report/counter?id="+rep.ID) {
 			t.Fatalf("%s: %d %s", p, res.StatusCode, body)
 		}
 	}
@@ -204,12 +204,30 @@ func TestTakenDownContentAnswers451(t *testing.T) {
 	if state, err := hostclient.New(nil, "test").CheckLink(ctx, srv.URL+"/p/abc"); err != nil || state != sharing.LinkTakenDown {
 		t.Fatalf("the taken-down page reads as %d %v", state, err)
 	}
+	keptDownForGood(t, s, srv.URL+"/p/abc", rep.ID)
 	if res := do(t, http.MethodGet, srv.URL+"/p/other"); res.StatusCode == http.StatusUnavailableForLegalReasons {
 		t.Fatal("other content is down too")
 	}
 	_, metrics := fetch(t, srv.URL+"/metrics", "Authorization", "Bearer "+metricsToken)
 	if !strings.Contains(metrics, "cadenza_reports_open 0") || !strings.Contains(metrics, "cadenza_takedowns_restore_due 0") {
 		t.Fatalf("metrics lack the report gauges:\n%s", metrics)
+	}
+}
+
+// keptDownForGood upholds the takedown of the page at link: it offers no
+// counter-notice any more, and other servers still know it is taken down.
+func keptDownForGood(t *testing.T, s *Server, link, reportID string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := s.legal.Decide(ctx, reportID, legal.DecideReportInput{Action: spec.ActionUphold}); err != nil {
+		t.Fatal(err)
+	}
+	if res, body := fetch(t, link); res.StatusCode != http.StatusUnavailableForLegalReasons || strings.Contains(body, "<a ") ||
+		strings.Contains(body, "send a counter-notice") || !strings.Contains(body, reportID) {
+		t.Fatalf("kept down for good: %d %s", res.StatusCode, body)
+	}
+	if state, err := hostclient.New(nil, "test").CheckLink(ctx, link); err != nil || state != sharing.LinkTakenDown {
+		t.Fatalf("the page kept down for good reads as %d %v", state, err)
 	}
 }
 

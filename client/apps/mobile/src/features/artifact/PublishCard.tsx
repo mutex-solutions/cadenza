@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, agoText, repoName } from "@cadenza/app-state";
+import { agentLabel, agentReasonNote, agoText, repoName } from "@cadenza/app-state";
 import type { PublishRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -19,7 +19,7 @@ export function publishWhere(r: PublishRequest): string {
   return `publish this to ${r.host || "a public server"}`;
 }
 
-/** An agent asks to publish one of your artifacts to a share host, or send it to a person. */
+/** An agent asks to publish one of your artifacts to a share host, or send it to a person, with its own unverified reason. */
 export function PublishCard(props: { req: PublishRequest; session?: Session; onDone: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();
@@ -36,12 +36,26 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; onD
     setError("");
     try {
       await client.call("publish-request-decide", { params: { id: req.id }, body: { decision } });
-      toast(decision === "allow" ? (person ? "Sent" : `Public on ${req.host ?? "the public server"}`) : "Not allowed");
+      toast(
+        decision === "allow" ? (person ? "Sent" : `Public on ${req.host ?? "the public server"}`) : "Not allowed",
+        // Only a no has Undo: an allowed copy is out already.
+        decision === "deny" ? () => void reopen() : undefined,
+      );
       props.onDone();
     } catch (err) {
       setError(errorText(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  // Undo takes the no back and the request waits here again.
+  async function reopen() {
+    try {
+      await client.call("publish-request-undo", { params: { id: req.id } });
+      props.onDone();
+    } catch (err) {
+      toast(errorText(err));
     }
   }
 
@@ -59,6 +73,12 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; onD
         <Text style={[reqStyle.small, { color: colors.muted }]}>
           session {session.id.replace(/^s_/, "").slice(0, 4)} · {repoName(session.repo)}
         </Text>
+      ) : null}
+      {req.reason ? (
+        <View style={[styles.why, { borderLeftColor: colors.lineStrong }]}>
+          <Text style={[reqStyle.body, { color: colors.text }]}>“{req.reason}”</Text>
+          <Text style={[reqStyle.small, { color: colors.muted }]}>{agentReasonNote}</Text>
+        </View>
       ) : null}
       <Text style={[reqStyle.small, { color: colors.muted }]}>
         {person
@@ -85,5 +105,6 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; onD
 const styles = StyleSheet.create({
   whoRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   head: { fontFamily: MONO, fontSize: 13, fontWeight: "600", flex: 1 },
+  why: { borderLeftWidth: 2, paddingLeft: 10, gap: 4 },
   fill: { flex: 1 },
 });

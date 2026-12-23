@@ -36,6 +36,10 @@ describe("markersOf", () => {
       p2: [{ id: "c", spot: { attachment: 0 }, label: "2" }],
     });
   });
+  it("numbers a request for changes that names a part", () => {
+    const r = { ...reply("a", "answer", "p1"), question: "q1", verdict: "request_changes" };
+    expect(markersOf([r])).toEqual({ p1: [{ id: "a", spot: { attachment: 0 }, label: "1" }] });
+  });
 });
 
 describe("roundTabs and metaLine", () => {

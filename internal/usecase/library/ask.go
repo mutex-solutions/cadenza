@@ -284,19 +284,24 @@ func (s *Service) inThread(ctx context.Context, r Repo, a Actor, g *gate, n name
 	return nil
 }
 
-// replace marks old as replaced by q.
+// replace marks old as replaced by q. It reads old again, now that the thread
+// is locked: the owner may have answered it since.
 func (s *Service) replace(ctx context.Context, r Repo, rec *recorder, a Actor, old, q *Question) error {
 	now := q.CreatedAt
 	if old == nil {
 		return nil
 	}
+	old, err := r.GetQuestion(ctx, a.Owner, old.ID)
+	if err != nil {
+		return err
+	}
 	if err := old.ReplaceWith(q.ID, now); err != nil {
 		return err
 	}
-	if err := r.UpdateQuestion(ctx, old); err != nil {
+	if err := r.CloseQuestion(ctx, old); err != nil {
 		return err
 	}
-	_, err := rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, q.ThreadID, old.ID, now))
+	_, err = rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, q.ThreadID, old.ID, now))
 	return err
 }
 

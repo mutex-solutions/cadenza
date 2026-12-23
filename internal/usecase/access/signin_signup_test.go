@@ -204,10 +204,14 @@ func TestOpenSignupRechecksSettings(t *testing.T) {
 	_, err = e.sg.SetSettings(ctx, owner, access.SigninSettings{Passkey: true, EmailLink: false})
 	must(t, err)
 	_, err = e.sg.EmailCodeSignin(ctx, browser(), s.Attempt, code)
-	wantKind(t, err, kernel.KindForbidden)
+	wantKind(t, err, kernel.KindUnauthorized)
 	if n := e.accounts(t); n != 1 {
 		t.Fatalf("%d accounts", n)
 	}
+	_, err = e.sg.SetSettings(ctx, owner, access.SigninSettings{Passkey: true, EmailLink: true})
+	must(t, err)
+	_, err = e.sg.EmailCodeSignin(ctx, browser(), s.Attempt, code)
+	must(t, err)
 }
 
 // Invites keep working on an open server, with the invite's role.

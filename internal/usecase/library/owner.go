@@ -58,10 +58,15 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 		v.Questions = append(v.Questions, QuestionView{ID: q.ID, PostID: q.PostID, TextHTML: q.TextHTML, Choices: q.Choices,
 			Waiting: q.Waiting, Status: q.Status, ReplacedBy: q.ReplacedBy, Review: q.Review, CreatedAt: kernel.Millis(q.CreatedAt)})
 	}
+	answered := map[string]bool{} // replies come oldest first
 	for i := range reps {
 		r := &reps[i]
+		again := r.Kind == librarydomain.ReplyAnswer && answered[r.QuestionID]
+		if r.Kind == librarydomain.ReplyAnswer {
+			answered[r.QuestionID] = true
+		}
 		rv := ReplyView{Response: Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID,
-			QuestionID: r.QuestionID, Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra,
+			QuestionID: r.QuestionID, Correction: again, Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra,
 			Artifacts: r.Artifacts, CreatedAt: kernel.Millis(r.CreatedAt)}, AgentReply: r.AgentReply, Delivered: r.DeliveredAt != nil}
 		for _, f := range r.Files {
 			rv.Files = append(rv.Files, ResponseFile{FileRef: f})
@@ -74,7 +79,8 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 	return v, nil
 }
 
-// Answer answers an open question.
+// Answer answers an open question, or with in.Again corrects the answer the
+// agent already has.
 func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID string, in AnswerInput) (ReplyOutput, error) {
 	if err := s.checkReplyBody(ctx, owner, in.Text, in.Files); err != nil {
 		return ReplyOutput{}, err
@@ -94,36 +100,34 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 		if err != nil {
 			return err
 		}
+		prev, err := correctable(ctx, r, t, q, in)
+		if err != nil {
+			return err
+		}
 		postID := q.PostID
 		if q.Review {
-			selected, err := s.checkReviewRound(ctx, r, owner, t, q, in)
+			selected, err := s.checkReviewRound(ctx, r, t, q, prev, in)
 			if err != nil {
 				return err
 			}
 			postID = selected
 		}
-		if err := answerQuestion(q, in, now); err != nil {
+		if err := checkAnswerSpot(ctx, r, owner, postID, in); err != nil {
 			return err
 		}
-		if err := r.CloseQuestion(ctx, q); err != nil {
+		if prev != nil {
+			err = q.Correct(in, now)
+		} else if err = answerQuestion(q, in, now); err == nil {
+			err = r.CloseQuestion(ctx, q)
+		}
+		if err != nil {
 			return err
 		}
-		if q.Review {
-			// Your OK on a review is the artifact's verdict too, when it is
-			// on the latest version: an answer covers only the version it
-			// was given on, so an older one is only recorded.
-			latest, err := s.isLatestPost(ctx, r, owner, t, postID)
-			if err != nil {
-				return err
-			}
-			if latest {
-				if err := s.setVerdict(ctx, r, rec, t, in.Verdict, now); err != nil {
-					return err
-				}
-			}
+		if err := s.applyReview(ctx, r, rec, t, reviewed{q, postID, in.Verdict}, now); err != nil {
+			return err
 		}
 		rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: q.ThreadID, PostID: postID, QuestionID: q.ID,
-			SessionID: t.SessionID, Kind: librarydomain.ReplyAnswer, Choice: in.Choice, Text: in.Text, Verdict: in.Verdict, Files: in.Files,
+			SessionID: t.SessionID, Kind: librarydomain.ReplyAnswer, Choice: in.Choice, Text: in.Text, Verdict: in.Verdict, Spot: in.Spot, Files: in.Files,
 			Artifacts: attached,
 			CreatedAt: now}
 		if err := s.saveReply(ctx, r, rec, t, rep, now); err != nil {
@@ -180,8 +184,8 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in ReplyIn
 		if err != nil {
 			return err
 		}
-		if in.Spot != nil && (in.Spot.Attachment < 0 || in.Spot.Attachment >= len(p.Attachments)) {
-			return kernel.Invalid("spot points at attachment %d; the post has %d", in.Spot.Attachment, len(p.Attachments))
+		if err := checkSpot(in.Spot, p); err != nil {
+			return err
 		}
 		t, err := r.GetThreadForUpdate(ctx, owner, p.ThreadID)
 		if err != nil {
@@ -215,6 +219,14 @@ func (s *Service) ArtifactTitle(ctx context.Context, owner kernel.OwnerID, id st
 		return "", err
 	}
 	return row.Title, nil
+}
+
+// checkSpot checks that a spot, if there is one, is on post p.
+func checkSpot(spot *Spot, p *Post) error {
+	if spot != nil && (spot.Attachment < 0 || spot.Attachment >= len(p.Attachments)) {
+		return kernel.Invalid("spot points at attachment %d; the post has %d", spot.Attachment, len(p.Attachments))
+	}
+	return nil
 }
 
 // checkReplyKind checks what each kind of reply needs, and its extra data.
@@ -302,7 +314,7 @@ func (s *Service) checkReplyBody(ctx context.Context, owner kernel.OwnerID, text
 			return err
 		}
 	}
-	return s.files.Confirm(ctx, owner, files)
+	return s.files.Confirm(ctx, owner, withPreviews(files))
 }
 
 // saveReply numbers a reply with its event and stores it, giving access to

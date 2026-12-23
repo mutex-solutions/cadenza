@@ -106,6 +106,14 @@ type Publisher interface {
 	Batch() *eventlog.Batch
 }
 
+// Sessions finds the agent sessions that may read. The access context owns
+// them; the server wires it in.
+type Sessions interface {
+	// ActiveSessions lists the owner's sessions that have not ended and were
+	// used at or after since.
+	ActiveSessions(ctx context.Context, owner kernel.OwnerID, since time.Time) ([]permissiondomain.Viewer, error)
+}
+
 // Artifacts finds the artifacts the owner's choices are about. The library
 // owns them; the server wires it in.
 type Artifacts interface {

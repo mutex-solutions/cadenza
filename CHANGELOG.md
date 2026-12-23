@@ -12,6 +12,15 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - A copy saved from another source names that source and says "original now v5" or "original no longer available",
   with Open original. Copies saved before this version don't say it.
 - Phone: an artifact opened from a file says who sent it, as on the web.
+- **Answer again.** Once the agent has your answer you can send a new one, on the web and the phone. The agent gets it
+  marked as a correction, and a review's verdict changes with it while that version is the latest.
+- **Ask for changes on a part.** Pick the block or file that should change: it gets a numbered pin in the document,
+  and the agent is told which part you mean.
+- The canvas editor says how many agent sessions can read what you publish.
+- **Agents say why they want to publish or send.** `cadenza share --reason "…"` (and `reason` on the MCP tool) shows
+  on the request, on the web and the phone, marked as the agent's own words and not checked. It is never in a
+  notification.
+- Don't allow on a publish or send request has Undo. Allow has none, since the copy is out; Share removes it.
 
 ### Fixed
 
@@ -28,6 +37,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Remove link says when the page may still be public, or was taken down by an admin who can restore it, and keeps the
   link listed so you can try again. In v0.3.1 it looked removed after its source disconnected this server, while the
   page stayed online.
+- Web: one very long word in an agent's reason no longer makes the page scroll sideways.
 - Removing a CLI closes the questions and the publish and send requests it left open. Nothing is answered or sent.
 - `cadenza logout` refuses flags and extra words instead of ignoring them and forgetting every server.
 - `cadenza wait` on an id that does not exist ends with exit code 3, like `cadenza open` and `cadenza share`.
@@ -38,6 +48,17 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - `cadenza-server serve --help` and `health --help` print help instead of running.
 - `cadenza post notes.md` takes a text file of up to 100,000 characters, as a canvas does (it was 20,000), and beside
   other files a long one becomes its own part of the post. Agents on MCP get the same with the `note` template.
+- A device you remove from notifications while one is being sent to it stays removed.
+- Removing a CLI ends its agent sessions too, and a session starting at that moment gets no key.
+- Deleting an account also deletes its synced settings, its sender name, the senders it accepted, which files it
+  opened and where they came from.
+- The page of content that was taken down offers a counter-notice only while one is accepted: not after one was sent,
+  and not once the content is kept down for good.
+- When two agent sessions ask for the same share, `cadenza wait` works for both. The second one got "not found".
+- An agent that finishes, answers a reply or replaces a question no longer undoes a rename, archive or answer you made
+  at the same moment.
+- Discarding a draft that was just published says the draft is gone, instead of reporting it discarded.
+- The preview of a photo in a reply is stored, so the photo no longer opens without one.
 
 ## v0.3.1
 

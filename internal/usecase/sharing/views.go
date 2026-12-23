@@ -25,7 +25,7 @@ func sentView(s *sharingdomain.Sent, host string, latest int, seen sharingdomain
 // requestView is an agent's request as the app shows it.
 func requestView(r *sharingdomain.PublishRequest, host string) PublishRequestView {
 	return PublishRequestView{ID: r.ID, ArtifactID: r.ArtifactID, SessionID: r.SessionID, MachineID: r.MachineID, Agent: r.Agent,
-		Dest: r.Dest, HostID: r.HostID, Host: host, To: r.To, Sync: r.Sync, Status: r.Status, CreatedAt: kernel.Millis(r.CreatedAt)}
+		Dest: r.Dest, HostID: r.HostID, Host: host, To: r.To, Sync: r.Sync, Reason: r.Reason, Status: r.Status, CreatedAt: kernel.Millis(r.CreatedAt)}
 }
 
 func hostKeyView(k sharingdomain.HostKey) HostKeyView {

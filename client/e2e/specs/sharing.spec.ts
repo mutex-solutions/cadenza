@@ -1,22 +1,30 @@
+import { makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, guideCase } from "../src/fixtures.ts";
 
 // Test guide group "Sharing".
 
-guideCase("sh-copy", "Public copy", ["artifact", "canvas", "sharing"], async ({ app }) => {
-  await app.open("u1");
+guideCase("sh-copy", "Public copy", ["artifact", "canvas", "sharing"], async ({ page, app, cadenza }) => {
+  const { client } = cadenza.owner;
+  const id = await makeCanvas(client, "Public copy rules", "# Public copy rules");
+  await client.call("copy-publish", { params: { id }, body: { host_id: cadenza.seed.host!.id } });
+  await newVersion(client, id);
+  await page.goto(`/a/${id}`);
   await app.moreMenu("Share");
   const dialog = app.dialog(/^Share/);
-  await expect(dialog).toContainText(/versions? behind/);
-  await dialog.getByRole("button", { name: /^Update to version / }).click();
-  await expect(dialog).toContainText(/up to date/i);
+  await expect(dialog).toContainText("1 version behind");
+  await dialog.getByRole("button", { name: "Update to version 2" }).click();
+  await expect(dialog).toContainText("version 2 · up to date");
   const sync = dialog.getByRole("switch", { name: /Keep the copy .* up to date/ });
-  await sync.click();
-  await expect(sync).toBeChecked();
-  await sync.click();
+  await app.setSwitch(sync, true);
+  await app.setSwitch(sync, false);
+  // Removing asks first: it has no Undo.
   await dialog.getByRole("button", { name: "Remove link" }).click();
+  const ask = dialog.getByRole("group", { name: "Remove link" });
+  await expect(ask).toContainText("The link stops working. People who already opened it may have kept what they saw.");
+  await ask.getByRole("button", { name: "Cancel" }).click();
   await dialog.getByRole("button", { name: "Remove link" }).click();
-  await app.undo();
-  await expect(dialog.getByRole("button", { name: "Remove link" })).toBeVisible();
+  await ask.getByRole("button", { name: "Remove link" }).click();
+  await expect(dialog.getByRole("button", { name: "Create link on Mutex share" })).toBeVisible();
 });
 
 guideCase("sh-new", "Make something public", ["artifact", "sharing", "library"], async ({ app }) => {

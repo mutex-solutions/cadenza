@@ -176,6 +176,19 @@ func firstLine(text string, n int) string {
 	return "untitled"
 }
 
+// spotPrefix names the part of the plan a request for changes points at.
+func spotPrefix(s *spec.Spot) string {
+	switch {
+	case s == nil || s.Block == "" && s.Quote == "":
+		return ""
+	case s.Quote == "":
+		return fmt.Sprintf("(about %q) ", s.Block)
+	case s.Block == "":
+		return fmt.Sprintf("(about the text %q) ", s.Quote)
+	}
+	return fmt.Sprintf("(about %q, the text %q) ", s.Block, s.Quote)
+}
+
 // planVerdict tells Claude Code what the owner said.
 func (a *App) planVerdict(out spec.WaitOutput) error {
 	ans := out.Answer
@@ -188,7 +201,7 @@ func (a *App) planVerdict(out spec.WaitOutput) error {
 		return a.print(allow)
 	case out.Status == spec.QuestionAnswered && ans != nil:
 		fmt.Fprintf(a.Stderr, "Your human asked for changes to the plan in Cadenza: %s\nRevise the plan, then present it again.\n",
-			orDefault(ans.Text, "(no note; see the comments in Cadenza with `cadenza inbox`)"))
+			spotPrefix(ans.Spot)+orDefault(ans.Text, "(no note; see the comments in Cadenza with `cadenza inbox`)"))
 	case out.Status == spec.QuestionOpen:
 		fmt.Fprintf(a.Stderr, "Your human has not answered the plan review in Cadenza yet (question %s). "+
 			"Present the plan again to keep waiting, or keep planning.\n", out.QuestionID)

@@ -1,4 +1,4 @@
-import { agentLabel, isOwnArtifact, repoName, rowWhat, versionTabs, type RowItem } from "@cadenza/app-state";
+import { agentLabel, isOwnArtifact, pinnedReplies, repoName, rowWhat, versionTabs, type RowItem } from "@cadenza/app-state";
 import type { PostView, QuestionView, ReplyView, ThreadSummary } from "@cadenza/app-transport/api";
 import type { HostMarker } from "../../lib/bridge";
 
@@ -43,12 +43,12 @@ export function metaLine(t: ThreadSummary, posts: readonly TabPost[], shownId: s
   return n > 1 ? `${what}version ${at} of ${n} · ${when}` : `${what}1 version · ${when}`;
 }
 
-/** Pinned comments as numbered markers on the posts they point at. */
+/** Replies that point at a part, as numbered markers on their posts. */
 export function markersOf(replies: ReplyView[]): Record<string, HostMarker[]> {
   const out: Record<string, HostMarker[]> = {};
   let n = 0;
-  for (const r of replies) {
-    if (r.kind !== "comment" || !r.spot || !r.post) continue;
+  for (const r of pinnedReplies(replies)) {
+    if (!r.post) continue;
     (out[r.post] ??= []).push({ id: r.id, spot: r.spot, label: String(++n) });
   }
   return out;

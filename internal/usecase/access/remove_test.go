@@ -1,6 +1,7 @@
 package access_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -43,6 +44,30 @@ func TestRemoveMachineEndsItsAccess(t *testing.T) {
 	}
 	if err := f.e.Access.RemoveMachine(ctx, f.owner, f.reader.MachineID); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("removing twice: %v", err)
+	}
+}
+
+// Removing a machine revokes its sessions, and only its; their keys still
+// say the machine was removed, not that the person revoked the session.
+func TestRemoveMachineRevokesItsSessions(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	key, gone := e.Session(t, e.Machine(t, "vm-gone"), "one")
+	otherKey, other := e.Session(t, e.Machine(t, "vm-stays"), "two")
+	if err := e.Access.RemoveMachine(ctx, owner, gone.MachineID); err != nil {
+		t.Fatal(err)
+	}
+	if as, err := e.Access.Session(ctx, owner, gone.SessionID); err != nil || as.RevokedAt == nil {
+		t.Fatalf("the removed machine's session: %+v %v", as, err)
+	}
+	if as, err := e.Access.Session(ctx, owner, other.SessionID); err != nil || as.RevokedAt != nil {
+		t.Fatalf("the other machine's session: %+v %v", as, err)
+	}
+	if _, err := e.Access.Authenticate(ctx, otherKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Access.Authenticate(ctx, key); !kernel.Is(err, kernel.KindUnauthorized) || !strings.Contains(err.Error(), "machine was removed") {
+		t.Fatalf("the removed machine's session key: %v", err)
 	}
 }
 

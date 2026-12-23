@@ -2,12 +2,14 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
@@ -72,6 +74,26 @@ func TestOpenReadablePrintsAndSavesFiles(t *testing.T) {
 	f.body("POST /api/v1/responses/ack", &ack)
 	if len(ack.Versions) != 1 || ack.Versions[0] != (spec.ArtifactVersion{ArtifactID: openID, Version: 2}) {
 		t.Fatalf("the version read is acknowledged once files are saved: %+v", ack)
+	}
+}
+
+func TestLocalMCPOpenHTML(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	f.answer("GET "+openPath, spec.ArtifactContent{Artifact: spec.ArtifactEntry{ID: openID}, Version: 1,
+		Posts: []spec.PostView{{Summary: "Hi", SummaryHTML: "<p>Hi</p>"}}})
+	f.answer("POST /api/v1/responses/ack", map[string]bool{"ok": true})
+	b := &localBackend{a: h.app(io.Discard, io.Discard), f: &flags{}}
+	for _, html := range []bool{false, true} {
+		out, err := b.Open(t.Context(), mcptools.OpenArgs{Artifact: openID, HTML: html})
+		if err != nil {
+			t.Fatal(err)
+		}
+		post := out.(opened).Post
+		if post.Summary != "Hi" || (post.SummaryHTML != "") != html {
+			t.Fatalf("html=%t: %+v", html, post)
+		}
 	}
 }
 
@@ -200,6 +222,33 @@ func TestWaitIgnoresAnAnswerTakenBack(t *testing.T) {
 	f.refuse("POST /api/v1/responses/ack", http.StatusNotFound, "not_found", "reply r_1 was taken back", "wait again")
 	r := f.run("", "wait", "q_1", "--timeout", "0")
 	if r.code != spec.ExitStillOpen || strings.Contains(r.out.String(), "yes") || !strings.Contains(r.out.String(), `"status":"open"`) {
+		t.Fatalf("exit %d: %s %s", r.code, r.out.String(), r.errOut.String())
+	}
+}
+
+// A correction taken back in the same moment leaves the answer it corrected:
+// wait prints that one, and never calls the question open.
+func TestWaitGivesTheAnswerACorrectionLeaves(t *testing.T) {
+	f := newFakeAPI(t)
+	polls := 0
+	f.handle("GET /api/v1/questions/q_1/wait", func(w http.ResponseWriter, _ *http.Request) {
+		ans := spec.Response{ID: "r_2", Kind: spec.ReplyAnswer, Choice: "no", Correction: true}
+		if polls++; polls > 1 {
+			ans = spec.Response{ID: "r_1", Kind: spec.ReplyAnswer, Choice: "yes"}
+		}
+		_ = json.NewEncoder(w).Encode(spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered, Answer: &ans})
+	})
+	f.handle("POST /api/v1/responses/ack", func(w http.ResponseWriter, _ *http.Request) {
+		var in spec.AckInput
+		f.body("POST /api/v1/responses/ack", &in)
+		if in.ReplyIDs[0] == "r_2" {
+			writeFakeError(w, http.StatusNotFound, "not_found", "reply r_2 was taken back", "")
+			return
+		}
+		_, _ = w.Write([]byte("{}"))
+	})
+	r := f.run("", "wait", "q_1", "--timeout", "0")
+	if r.code != spec.ExitAnswered || !strings.Contains(r.out.String(), "yes") {
 		t.Fatalf("exit %d: %s %s", r.code, r.out.String(), r.errOut.String())
 	}
 }

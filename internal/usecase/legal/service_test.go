@@ -38,8 +38,8 @@ func TestTakedownDisablesThePathAndWhatIsUnderIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"/p/abc", "/p/abc/", "/p/abc/file.png", "p/abc"} {
-		if id, down := s.Disabled(p); !down || id != out.ID {
-			t.Errorf("%s: down=%v id=%s", p, down, id)
+		if d, down := s.Disabled(p); !down || d.ReportID != out.ID {
+			t.Errorf("%s: down=%v id=%s", p, down, d.ReportID)
 		}
 	}
 	for _, p := range []string{"/p/abcd", "/p", "/", "/p/ab"} {
@@ -53,6 +53,43 @@ func TestTakedownDisablesThePathAndWhatIsUnderIt(t *testing.T) {
 	if _, down := s.Disabled("/p/abc"); down {
 		t.Fatal("restored content is still down")
 	}
+}
+
+// What is down says whether its report still takes a counter-notice: not
+// once one was sent, nor once the operator keeps it down for good. Of two
+// reports about one path, the one that still takes one counts.
+func TestDisabledSaysWhetherACounterNoticeIsTaken(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newService(t, "")
+	takeDown := func() string {
+		t.Helper()
+		out, err := s.Report(ctx, abuse())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Decide(ctx, out.ID, DecideReportInput{Action: ActionDisable}); err != nil {
+			t.Fatal(err)
+		}
+		return out.ID
+	}
+	want := func(id string, takes bool) {
+		t.Helper()
+		if d, down := s.Disabled("/p/abc"); !down || d.TakesCounter() != takes || (id != "" && d.ReportID != id) {
+			t.Fatalf("down %v by %+v, want report %q and takes counter %v", down, d, id, takes)
+		}
+	}
+	first := takeDown()
+	want(first, true)
+	if _, err := s.Counter(ctx, first, counter()); err != nil {
+		t.Fatal(err)
+	}
+	want(first, false)
+	second := takeDown()
+	want(second, true)
+	if _, err := s.Decide(ctx, second, DecideReportInput{Action: ActionUphold}); err != nil {
+		t.Fatal(err)
+	}
+	want("", false)
 }
 
 func TestDisabledSurvivesARestart(t *testing.T) {

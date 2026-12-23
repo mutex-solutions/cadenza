@@ -16,6 +16,10 @@ import (
 type Store interface {
 	Repo
 	InTx(ctx context.Context, fn func(Repo) error) error
+	// ListShared lists the requests and accepted copies person sees, last
+	// received first, from one sender or from anyone (""): one row for each
+	// original, however many copies of it they were sent.
+	ListShared(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]Shared, error)
 }
 
 // Publisher carries a transaction's events to the live bus in order.

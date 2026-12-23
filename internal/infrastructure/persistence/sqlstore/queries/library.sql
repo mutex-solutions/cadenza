@@ -135,8 +135,9 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: CloseQuestion :execrows
 -- Closes a question only while it is still open, so two devices answering at
--- once can't overwrite each other's answer: the loser sees zero rows.
-UPDATE questions SET status = sqlc.arg(status), closed_at = sqlc.narg(closed_at)
+-- once, or an agent replacing it, can't overwrite an answer: the loser sees
+-- zero rows.
+UPDATE questions SET status = sqlc.arg(status), replaced_by = sqlc.arg(replaced_by), closed_at = sqlc.narg(closed_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 
 -- name: ListQuestions :many
@@ -157,9 +158,8 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(post_id)
 -- name: GetReply :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
--- name: UpdateReply :execrows
-UPDATE replies SET delivered_at = sqlc.narg(delivered_at), agent_reply = sqlc.arg(agent_reply),
-  agent_reply_at = sqlc.narg(agent_reply_at)
+-- name: SetAgentReply :execrows
+UPDATE replies SET agent_reply = sqlc.arg(agent_reply), agent_reply_at = sqlc.narg(agent_reply_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: ListReplies :many
@@ -167,6 +167,11 @@ SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.a
 
 -- name: AnswerFor :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND question_id = sqlc.arg(question_id) AND kind = 'answer'
+ORDER BY seq DESC LIMIT 1;
+
+-- name: AnswerBefore :one
+SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND question_id = sqlc.arg(question_id) AND kind = 'answer'
+  AND seq < sqlc.arg(before_seq)
 ORDER BY seq DESC LIMIT 1;
 
 -- name: Undelivered :many

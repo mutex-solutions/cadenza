@@ -88,10 +88,24 @@ SELECT * FROM devices WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 -- name: GetDeviceByToken :one
 SELECT * FROM devices WHERE owner_id = sqlc.arg(owner_id) AND provider = sqlc.arg(provider) AND token = sqlc.arg(token);
 
--- name: UpdateDevice :exec
-UPDATE devices SET name = sqlc.arg(name), last_ok_at = sqlc.arg(last_ok_at), disabled_at = sqlc.narg(disabled_at),
-  signin_ref = sqlc.arg(signin_ref)
+-- Each change to a device writes only its own columns, so a push that read
+-- the device before it was removed can't turn it on again.
+
+-- name: EnableDevice :exec
+UPDATE devices SET name = sqlc.arg(name), signin_ref = sqlc.arg(signin_ref), disabled_at = NULL
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
+-- name: DisableDevice :exec
+UPDATE devices SET disabled_at = sqlc.arg(disabled_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND disabled_at IS NULL;
+
+-- name: DisableSignInDevice :exec
+UPDATE devices SET disabled_at = sqlc.arg(disabled_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND signin_ref = sqlc.arg(signin_ref) AND disabled_at IS NULL;
+
+-- name: MarkDeviceReached :exec
+UPDATE devices SET last_ok_at = sqlc.arg(last_ok_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND disabled_at IS NULL;
 
 -- name: SetDeviceBadgeOthers :execrows
 UPDATE devices SET badge_others = sqlc.arg(badge_others)

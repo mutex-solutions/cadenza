@@ -1,3 +1,5 @@
+// Library search matches names in Go so both databases use the same rules.
+
 package librarydomain
 
 import "strings"
@@ -24,11 +26,13 @@ type PlaceMatch struct {
 	Repos      []string
 }
 
-// Match returns, for each word, the machines, agents and repos whose name
-// contains it. A word is lowercase; lower makes the text of a name it is
-// looked for in (searchtext.Name).
-func (p Places) Match(words []string, lower func(name string) string) []PlaceMatch {
-	machines, agents, repos := make([]string, len(p.Machines)), each(p.Agents, lower), each(p.Repos, lower)
+// Match returns stored keys for each word, even when it matches an agent's display name.
+func (p Places) Match(words []string, lower, agentLabel func(string) string) []PlaceMatch {
+	machines := make([]string, len(p.Machines))
+	agents := each(p.Agents, func(key string) string {
+		return lower(key + "\n" + agentLabel(key))
+	})
+	repos := each(p.Repos, lower)
 	for i, m := range p.Machines {
 		machines[i] = lower(m.Name)
 	}

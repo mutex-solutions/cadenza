@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // testSignin checks the storage of signing in; the owner o_1 exists.
@@ -19,6 +20,31 @@ func testSignin(t *testing.T, a access.Store) {
 	testRecoveryCodes(t, a)
 	testSteps(t, a)
 	testSSOAndLog(t, a)
+	testRecoveryRace(t, a)
+	t.Run("SigninProofs", func(t *testing.T) { testSigninProofs(t, a) })
+}
+
+func testRecoveryRace(t *testing.T, a access.Store) {
+	t.Helper()
+	s := access.NewSignin(access.SigninDeps{Store: a, Clock: kernel.NewFakeClock(t0), Pub: eventlog.NewBus(0)})
+	codes, err := s.NewRecoveryCodes(ctx, "o_2")
+	must(t, err)
+	must(t, a.SaveSigninSettings(ctx, []byte(`{"sso":{"on":true,"only":true}}`), t0))
+	_, err = s.RecoverySignin(ctx, access.Client{}, codes.Codes[0])
+	if !kernel.Is(err, kernel.KindUnauthorized) {
+		t.Fatalf("refused recovery: %v", err)
+	}
+	must(t, a.SaveSigninSettings(ctx, []byte(`{}`), t0))
+	var errs [2]error
+	concurrently(len(errs), func(i int) {
+		_, errs[i] = s.RecoverySignin(ctx, access.Client{}, codes.Codes[0])
+	})
+	if errs[0] != nil {
+		errs[0], errs[1] = errs[1], errs[0]
+	}
+	if errs[0] != nil || !kernel.Is(errs[1], kernel.KindUnauthorized) {
+		t.Fatalf("want one sign-in and one refusal, got %v", errs)
+	}
 }
 
 func testSigninAccounts(t *testing.T, a access.Store) {

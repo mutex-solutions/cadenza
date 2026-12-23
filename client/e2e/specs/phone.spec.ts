@@ -28,19 +28,20 @@ guideCase("ph-basics", "Phone basics", ["library", "artifact", "phone"], async (
 
 guideCase("ph-long", "Long-press a row", ["library", "phone", "canvas"], async ({ app, page }) => {
   await app.gotoLibrary();
+  // A phone's browser turns a held finger into "contextmenu"; the emulated touch here never does, so send that.
   const longPress = async (title: RegExp) => {
-    const box = (await app.row(title).first().boundingBox())!;
-    await page.mouse.move(box.x + 20, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.waitForTimeout(700);
-    await page.mouse.up();
+    await app.row(title).first().dispatchEvent("contextmenu");
+    await expect(app.menu).toBeVisible();
   };
+  const choice = (name: string | RegExp) => app.menu.getByRole("menuitem", { name });
+  // An agent's artifact can't be renamed; a canvas of yours can.
   await longPress(/Checkout redesign/);
-  await expect(app.dialog().getByRole("button", { name: "Copy id for agents" })).toBeVisible();
-  await expect(app.dialog().getByRole("button", { name: "Rename" })).toBeHidden();
+  await expect(choice("Copy id for agents")).toBeVisible();
+  await expect(choice("Rename")).toBeHidden();
   await page.keyboard.press("Escape");
+  await expect(app.menu).toBeHidden();
   await longPress(/Checkout copy rules/);
-  await expect(app.dialog().getByRole("button", { name: "Unpublish" })).toBeVisible();
+  await expect(choice("Rename")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(app.heading(/^Library/)).toBeVisible();
 });

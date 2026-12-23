@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -126,7 +127,7 @@ func resolve(t *testing.T, s Store, f library.Filter) library.Filter {
 	if len(f.Words) > 0 {
 		places, err := s.Library().LibraryPlaces(ctx, owner)
 		must(t, err)
-		f.Places = places.Match(f.Words, searchtext.Name)
+		f.Places = places.Match(f.Words, searchtext.Name, accessdomain.AgentLabel)
 	}
 	return f
 }

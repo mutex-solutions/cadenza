@@ -137,7 +137,8 @@ func (s *Service) Drafts(ctx context.Context, owner kernel.OwnerID) (DraftList, 
 func (s *Service) DiscardDraft(ctx context.Context, owner kernel.OwnerID, id string) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		d, err := r.GetDraft(ctx, owner, id)
+		// Under the row lock: a draft published meanwhile is gone by now.
+		d, err := r.GetDraftForUpdate(ctx, owner, id)
 		if err != nil {
 			return err
 		}

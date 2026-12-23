@@ -1,22 +1,31 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../../ui/Text";
-import { agentLabel, shortAgo } from "@cadenza/app-state";
+import { agentLabel, postParts, shortAgo, type PostPart, answerWords } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import type { QuestionView } from "@cadenza/app-transport/api";
+import type { PostView, QuestionView, Spot } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { htmlToText } from "../../lib/text";
 import { MONO, SANS, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
+import { Chip } from "../../ui/Chip";
 import { FermataIcon } from "../../ui/Icon";
 
 import { haptics } from "../../native/haptics";
 /**
  * A question card: pick an answer and Send, or for a review Approve or Ask for changes. An answer can be taken back
- * until the agent picks it up.
+ * until the agent picks it up. again sends it as a correction of an answer the agent already has.
  */
-export function AskCard(props: { q: QuestionView; agent: string; onDone: () => void; latestPostId?: string }) {
+export function AskCard(props: {
+  q: QuestionView;
+  agent: string;
+  onDone: () => void;
+  latestPostId?: string;
+  /** The versions: a request for changes can point at a part of the one reviewed. */
+  posts?: PostView[];
+  again?: boolean;
+}) {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
@@ -30,19 +39,20 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
   };
   const [note, setNote] = useState("");
   const [changes, setChanges] = useState(false);
+  const [part, setPart] = useState<PostPart>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || props.latestPostId);
 
-  async function send(body: { choice?: string; text?: string; verdict?: string; post_id?: string }, done: string) {
+  async function send(body: { choice?: string; text?: string; verdict?: string; post_id?: string; spot?: Spot }, done: string) {
     setBusy(true);
     setError("");
     try {
-      const out = await client.call("answer", { params: { id: q.id }, body });
+      const out = await client.call("answer", { params: { id: q.id }, body: props.again ? { ...body, again: true } : body });
       haptics.success();
       props.onDone();
       toast(
-        done,
+        props.again ? answerWords.correctionSent(agentLabel(props.agent)) : done,
         () => void client.call("reply-take-back", { params: { id: out.reply } }).then(props.onDone, (e: unknown) => toast(errorText(e))),
       );
     } catch (err) {
@@ -79,6 +89,7 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
   const selectedPostId = q.post_id || openedRound || props.latestPostId;
   const stale = !!q.review && !!selectedPostId && !!props.latestPostId && selectedPostId !== props.latestPostId;
   const round = selectedPostId ? { post_id: selectedPostId } : {};
+  const parts = q.review && changes ? postParts(props.posts?.find((p) => p.id === selectedPostId)) : [];
   return (
     <View testID="ask-card" style={[styles.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <View style={styles.whoRow}>
@@ -90,6 +101,23 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
       </View>
       <Text style={[styles.question, { color: colors.text }]}>{htmlToText(q.text_html)}</Text>
       {stale ? <Text style={[styles.error, { color: colors.danger }]}>{S.artifact.staleReview}</Text> : null}
+      {props.again ? (
+        <Text style={[styles.laterText, { color: colors.text2 }]}>{answerWords.correctionHint(agentLabel(props.agent))}</Text>
+      ) : null}
+      {parts.length ? (
+        <View style={styles.parts} accessibilityLabel={answerWords.whichPart}>
+          <Text style={[styles.laterText, styles.partsLabel, { color: colors.text2 }]}>{answerWords.whichPart}</Text>
+          {parts.map((p) => (
+            <Chip
+              key={p.key}
+              label={p.label}
+              accessibilityLabel={p.label}
+              pressed={part?.key === p.key}
+              onPress={() => setPart(part?.key === p.key ? undefined : p)}
+            />
+          ))}
+        </View>
+      ) : null}
       {!q.review ? (
         <View style={styles.choices} accessibilityRole="radiogroup">
           {(q.choices ?? []).map((c, i) => {
@@ -144,7 +172,7 @@ export function AskCard(props: { q: QuestionView; agent: string; onDone: () => v
               grow
               busy={busy}
               disabled={!text || stale}
-              onPress={() => send({ verdict: "request_changes", text, ...round }, S.artifact.askedForChanges)}
+              onPress={() => send({ verdict: "request_changes", text, spot: part?.spot, ...round }, S.artifact.askedForChanges)}
             />
           ) : (
             <>
@@ -212,6 +240,8 @@ const styles = StyleSheet.create({
   when: { fontFamily: MONO, fontSize: 12 },
   question: { fontFamily: SANS, fontSize: 19, lineHeight: 27, fontWeight: "500" },
   choices: { gap: 8 },
+  parts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  partsLabel: { width: "100%" },
   choice: {
     flexDirection: "row",
     alignItems: "center",

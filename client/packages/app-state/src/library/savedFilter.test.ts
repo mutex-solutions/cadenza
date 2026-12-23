@@ -34,6 +34,18 @@ describe("filterSaved", () => {
   });
 
   it.each<[string, string[]]>([
+    ["deepseek", ["draft"]],
+    ["DeepSeek Harness", ["draft"]],
+    ["seek dra", ["draft"]],
+    ["dsh", ["draft"]],
+    ["claude code", ["plan"]],
+    ["claude harness", []],
+  ])("finds %s by agent key or display name", (q, want) => {
+    const saved = [libItem("draft", { title: "Draft", agent: "dsh" }), libItem("plan", { title: "Plan", agent: "claude-code" })];
+    expect(filterSaved(saved, { ...EMPTY_FILTER, q }).map((i) => i.id)).toEqual(want);
+  });
+
+  it.each<[string, string[]]>([
     ["da nang", ["city", "plain"]],
     ["Đà Nẵng", ["city"]],
     ["ke ho", ["plan"]],

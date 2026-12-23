@@ -6,6 +6,7 @@ type AgentShareInput struct {
 	ToPerson string `json:"to_person,omitempty"`
 	Host     string `json:"host,omitempty"`
 	Sync     bool   `json:"sync,omitempty"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 // AgentShareOutput says whether it went out or waits for the owner.
@@ -28,6 +29,7 @@ type PublishRequestView struct {
 	Host       string `json:"host,omitempty"`
 	To         string `json:"to,omitempty"`
 	Sync       bool   `json:"sync,omitempty"`
+	Reason     string `json:"reason,omitempty"`
 	Status     string `json:"status"`
 	CreatedAt  int64  `json:"created_at"`
 }

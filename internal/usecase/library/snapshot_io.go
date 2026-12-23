@@ -6,7 +6,7 @@ import "github.com/mutex-solutions/cadenza/internal/media"
 // copy: what the sharing context sends.
 type Snapshot struct {
 	Title   string
-	Kind    string // librarydomain.KindPost: a copy is shown as an agent's work is
+	Kind    string // the artifact's: a post, a canvas or an upload
 	Author  string // permissiondomain.AuthorOwner, or the agent's name
 	Version int
 	Summary string

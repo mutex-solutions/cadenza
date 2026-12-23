@@ -196,10 +196,10 @@ What exists at your access level, each marked read or ask. Never content.
 ### open
 
 ```sh
-cadenza open <id|title> [--reason "…"] [--wait --timeout 30m]
+cadenza open <id|title> [--html] [--reason "…"] [--wait --timeout 30m]
 ```
 
-Print an artifact's latest version; files go to .cadenza/artifacts/<id>/. Not readable yet: asks your human.
+Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/<id>/. Asks if needed.
 
 Example:
 
@@ -212,6 +212,7 @@ cadenza open t_123 --reason "need the checkout copy rules"
 | `--reason` | yes |
 | `--timeout` | yes |
 | `--wait` | no |
+| `--html` | no |
 
 Exit codes of its own:
 
@@ -232,10 +233,10 @@ Where public copies can go (Sharing); whether agents may publish there.
 ### share
 
 ```sh
-cadenza share <id> --to <host> [--sync] | --to-person <email|@handle>
+cadenza share <id> --to <host> [--sync] | --to-person <email|@handle> [--reason "…"]
 ```
 
-Make a public link to your own work, or send it to a person. Anything else, and sends to people, wait for your human's OK: `wait <request id>` gives the answer.
+Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait <request id>` gives the answer.
 
 Example:
 
@@ -248,6 +249,7 @@ cadenza share t_123 --to "Cadenza Hosted"
 | `--to` | yes |
 | `--to-person` | yes |
 | `--host` | yes |
+| `--reason` | yes |
 | `--sync` | no |
 
 Exit codes of its own:

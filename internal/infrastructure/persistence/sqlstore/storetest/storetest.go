@@ -46,6 +46,9 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 	for name, fn := range storeTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
+	for name, fn := range fileKeepingTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
 	for name, fn := range permissionTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
@@ -66,6 +69,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"Posts":                  testPosts,
 		"Questions":              testQuestions,
 		"Replies":                testReplies,
+		"Corrections":            testCorrections,
 		"Transactions":           testTransactions,
 		"Events":                 testEvents,
 		"MaxSeq":                 testMaxSeq,
@@ -76,12 +80,15 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"Catalog":                testCatalog,
 		"Notify":                 testNotify,
 		"Settings":               testSettings,
+		"AccountSettings":        testAccountSettings,
 		"ArtifactFiles":          testArtifactFiles,
 		"RevokedSessions":        testRevokedSessions,
 		"SetupRace":              testSetupRace,
 		"EmailCodes":             testEmailCodes,
 		"ResetPasswordRace":      testResetPasswordRace,
 		"MintSessionRace":        testMintSessionRace,
+		"MintStale":              testMintStale,
+		"PairClaimRace":          testPairClaimRace,
 		"RemoveMachineRules":     testRemoveMachineClearsRules,
 		"RequestRace":            testRequestRace,
 		"SubjectLive":            testSubjectLive,
@@ -92,6 +99,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ThreadPages":            testThreadPages,
 		"LibraryFilters":         testLibraryFilters,
 		"LibrarySharedShares":    testLibrarySharedShares,
+		"OneRowPerOriginal":      testOneRowPerOriginal,
 		"LibraryTieOrder":        testLibraryTieOrder,
 		"ReplyTieOrder":          testReplyTieOrder,
 		"LibraryRows":            testLibraryRows,
@@ -105,6 +113,8 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ReplyGrantIndependence": testReplyGrantIndependence,
 		"ReplyGrantLeavesDirect": testReplyGrantLeavesDirectGrant,
 		"OwnerChangeRaces":       testOwnerChangeRaces,
+		"LostUpdates":            testLostUpdates,
+		"AgentOwnerRaces":        testAgentOwnerRaces,
 		"NothingOutlivesDelete":  testNothingOutlivesADelete,
 		"DeleteRaces":            testDeleteRaces,
 		"UploadDoubleSubmit":     testUploadDoubleSubmit,
@@ -373,10 +383,7 @@ func testReplies(t *testing.T, s Store) {
 	if len(und) != 1 || und[0].Seq < 1 {
 		t.Fatalf("MoveUndelivered did not move the undelivered reply with a fresh sequence: %+v", und)
 	}
-	gc.AgentReply = "fixed"
-	at := t0.Add(time.Hour)
-	gc.AgentReplyAt = &at
-	must(t, r.UpdateReply(ctx, gc))
+	must(t, r.SetAgentReply(ctx, owner, gc.ID, "fixed", t0.Add(time.Hour)))
 	reps, err := r.ListReplies(ctx, owner, th.ID)
 	must(t, err)
 	if len(reps) != 3 || reps[1].AgentReply != "fixed" || reps[0].DeliveredAt == nil {
@@ -432,51 +439,6 @@ func testCatalog(t *testing.T, s Store) {
 	must(t, err)
 	if len(all) != 2 || all[0].Name != "api-change" || all[1].Version != 2 {
 		t.Fatalf("ListLatestTemplates: %+v", all)
-	}
-}
-
-func testNotify(t *testing.T, s Store) {
-	n := s.Notify()
-	tok := json.RawMessage(`"ExponentPushToken[abc]"`)
-	d := &notifydomain.Device{ID: "d_1", Owner: owner, Provider: "expo", Token: tok, Name: "Pixel", CreatedAt: t0, LastOKAt: t0}
-	must(t, n.CreateDevice(ctx, d))
-	got, err := n.GetDeviceByToken(ctx, owner, "expo", tok)
-	must(t, err)
-	if got.ID != "d_1" || string(got.Token) != string(tok) {
-		t.Fatalf("device: %+v", got)
-	}
-	off := t0.Add(time.Hour)
-	stranger := *got
-	stranger.Owner, stranger.Name, stranger.SignIn = "o_someone_else", "taken over", "d_theirs"
-	must(t, n.UpdateDevice(ctx, &stranger)) // another owner's update matches no row
-	if g, _ := n.GetDevice(ctx, owner, "d_1"); g.Name != "Pixel" || g.SignIn != "" {
-		t.Fatalf("an update for another owner changed the device: %+v", g)
-	}
-	got.DisabledAt, got.Name, got.SignIn = &off, "Pixel 6a", "d_browser"
-	must(t, n.UpdateDevice(ctx, got))
-	if ds, _ := n.ListActiveDevices(ctx, owner); len(ds) != 0 {
-		t.Fatal("disabled devices are not active")
-	}
-	if g, _ := n.GetDevice(ctx, owner, "d_1"); g.Name != "Pixel 6a" || g.DisabledAt == nil || g.SignIn != "d_browser" {
-		t.Fatal("device update lost")
-	}
-	last, err := n.LastSentForThread(ctx, owner, "t_1")
-	must(t, err)
-	if !last.IsZero() {
-		t.Fatal("no sends yet")
-	}
-	for i, st := range []string{notifydomain.StatusSent, notifydomain.StatusFailed} {
-		must(t, n.CreateNotification(ctx, &notifydomain.Entry{ID: kernel.NewID("n"), Owner: owner, DeviceID: "d_1", Provider: "expo",
-			Title: "x", ThreadID: "t_1", Status: st, CreatedAt: t0.Add(time.Duration(i) * time.Minute)}))
-	}
-	last, _ = n.LastSentForThread(ctx, owner, "t_1")
-	if !last.Equal(t0) {
-		t.Fatalf("failed sends do not count: last = %v", last)
-	}
-	log, err := n.ListNotifications(ctx, owner, 10)
-	must(t, err)
-	if len(log) != 2 || log[0].Status != notifydomain.StatusFailed {
-		t.Fatalf("log newest first: %+v", log)
 	}
 }
 

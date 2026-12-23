@@ -27,6 +27,7 @@ export interface AccessRequestList {
 
 export interface AccessSettings {
   level: number;
+  new_readers: number;
 }
 
 export interface Account {
@@ -105,6 +106,7 @@ export interface AgentShareInput {
   to_person?: string;
   host?: string;
   sync?: boolean;
+  reason?: string;
 }
 
 export interface AgentShareOutput {
@@ -118,8 +120,10 @@ export interface AnswerInput {
   text?: string;
   verdict?: string;
   post_id?: string;
+  spot?: Spot;
   files?: FileRef[];
   artifacts?: string[];
+  again?: boolean;
 }
 
 export interface AppCodeInput {
@@ -153,6 +157,7 @@ export interface ArtifactAccess {
   machine_id?: string;
   hidden: boolean;
   grants: Grant[];
+  readers: number;
 }
 
 export interface ArtifactAccessInput {
@@ -1050,6 +1055,7 @@ export interface PublishRequest {
   host?: string;
   to?: string;
   sync?: boolean;
+  reason?: string;
   status: string;
   created_at: number;
 }
@@ -1191,6 +1197,7 @@ export interface Response {
   post?: string;
   question?: string;
   question_text?: string;
+  correction?: boolean;
   choice?: string;
   text?: string;
   verdict?: string;
@@ -2020,7 +2027,7 @@ export const endpoints = {
   "person-block": { method: "POST", path: "/api/v1/people/{id}/block", auth: "owner" },
   /** Unblock a person. */
   "person-unblock": { method: "DELETE", path: "/api/v1/people/{id}/block", auth: "owner" },
-  /** Take back everything you sent this person. */
+  /** Take back everything you sent this person by handle. */
   "person-take-back": { method: "DELETE", path: "/api/v1/people/{id}/copies", auth: "owner" },
   /** Collect what an invite brought, after signing up from its link. */
   "invite-claim": { method: "POST", path: "/api/v1/invites/claim", auth: "owner" },
@@ -2028,6 +2035,8 @@ export const endpoints = {
   "publish-requests": { method: "GET", path: "/api/v1/publish-requests", auth: "owner" },
   /** Allow or deny an agent's publish or send request. */
   "publish-request-decide": { method: "POST", path: "/api/v1/publish-requests/{id}/decide", auth: "owner" },
+  /** Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead. */
+  "publish-request-undo": { method: "POST", path: "/api/v1/publish-requests/{id}/undo", auth: "owner" },
 } as const satisfies Record<string, Endpoint>;
 
 export type EndpointName = keyof typeof endpoints;
@@ -2223,6 +2232,7 @@ export interface EndpointTypes {
   "invite-claim": { input: InviteTokenInput; output: SharedList };
   "publish-requests": { input: void; output: PublishRequestList };
   "publish-request-decide": { input: PublishDecisionInput; output: AgentShareOutput };
+  "publish-request-undo": { input: void; output: void };
 }
 
 /** Query string types of the endpoints that take one. */

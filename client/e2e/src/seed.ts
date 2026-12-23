@@ -22,6 +22,15 @@ export interface Seeded {
   post(key: string, seed: ArtifactSeed): Promise<string>;
 }
 
+/** The seed of a server without the scenario's agents. */
+export const emptySeed: Seeded = {
+  machines: {} as Seeded["machines"],
+  ids: {},
+  questions: {},
+  own: {},
+  post: () => Promise.reject(new Error("this server has no agent sessions")),
+};
+
 interface PostOutput {
   thread: string;
   post: string;

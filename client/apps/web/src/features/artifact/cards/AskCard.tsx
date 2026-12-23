@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
-import { agoText } from "@cadenza/app-state";
+import { agoText, answerWords } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { ANSWER_PREFIX } from "./answers.ts";
@@ -7,7 +7,6 @@ import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
 import type { Notify } from "../notify.ts";
 
-/** A question from the agent; Undo takes the answer back while the agent hasn't picked it up. */
 function readDraft(key: string): { choice: string | null; note: string } {
   try {
     const raw = JSON.parse(sessionStorage.getItem(key) ?? "null") as { choice?: unknown; note?: unknown } | null;
@@ -26,10 +25,11 @@ function writeDraft(key: string, choice: string | null, note: string): void {
   }
 }
 
-export function AskCard({ q, agent, notify }: { q: QuestionView; agent: string; notify: Notify }) {
+/** The answers, a note and Send; again sends it as a correction. Undo takes it back while the agent hasn't picked it up. */
+export function AnswerForm({ q, agent, notify, again = false }: { q: QuestionView; agent: string; notify: Notify; again?: boolean }) {
   const { client } = useServices();
   // A half-written answer survives a reload: kept in this tab until it's sent.
-  const key = ANSWER_PREFIX + q.id;
+  const key = `${ANSWER_PREFIX}${q.id}${again ? ".again" : ""}`;
   const [choice, setChoiceState] = useState<string | null>(() => readDraft(key).choice);
   const [note, setNoteState] = useState(() => readDraft(key).note);
   const keep = (c: string | null, n: string) => writeDraft(key, c, n);
@@ -46,10 +46,10 @@ export function AskCard({ q, agent, notify }: { q: QuestionView; agent: string; 
   const send = useAction(async () => {
     const out = await client.call("answer", {
       params: { id: q.id },
-      body: { choice: choice ?? undefined, text: note.trim() || undefined },
+      body: { choice: choice ?? undefined, text: note.trim() || undefined, ...(again ? { again } : {}) },
     });
     writeDraft(key, null, "");
-    notify.done(`Sent to ${agent}`, async () => {
+    notify.done(again ? answerWords.correctionSent(agent) : `Sent to ${agent}`, async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
       notify.changed();
     });
@@ -87,58 +87,65 @@ export function AskCard({ q, agent, notify }: { q: QuestionView; agent: string; 
   };
 
   return (
+    <form onSubmit={submit}>
+      {choices.length > 0 && (
+        <div className="cz-choices" role="radiogroup" aria-label="Choices">
+          {choices.map((c, i) => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={choice === c}
+              key={c}
+              className="cz-choice"
+              onClick={() => setChoice(c)}
+              onKeyDown={(e) => onChoiceKey(e, i)}
+            >
+              <span className="cz-radio" aria-hidden="true" />
+              <span className="cz-choice-text">{c}</span>
+              {i < 9 && (
+                <kbd className="cz-key" aria-hidden="true">
+                  {i + 1}
+                </kbd>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      {(choices.length === 0 || choice !== null || note !== "") && (
+        <textarea
+          className="cz-field"
+          rows={1}
+          aria-label={choices.length ? "Add a note (optional)" : "Your answer"}
+          placeholder={choices.length ? "Add a note (optional)" : "Your answer"}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canSend) void send.run();
+          }}
+        />
+      )}
+      <div className="cz-send">
+        <span className="cz-muted">{choices.length ? "Optional" : ""}</span>
+        <button type="submit" className="cz-btn primary" disabled={!canSend || send.busy}>
+          {send.busy ? "Sending…" : "Send"}
+          <kbd aria-hidden="true">enter</kbd>
+        </button>
+      </div>
+      <ErrorText error={send.error} />
+    </form>
+  );
+}
+
+/** A question from the agent. */
+export function AskCard({ q, agent, notify }: { q: QuestionView; agent: string; notify: Notify }) {
+  return (
     <section className="cz-ask" aria-label={`${agent} asks`} id={`ask-${q.id}`}>
       <div className="cz-ask-who">
         <span>{agent} asks</span>
         <span className="cz-mono">{agoText(q.created_at)}</span>
       </div>
       <Html className="cz-ask-q" html={q.text_html} />
-      <form onSubmit={submit}>
-        {choices.length > 0 && (
-          <div className="cz-choices" role="radiogroup" aria-label="Choices">
-            {choices.map((c, i) => (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={choice === c}
-                key={c}
-                className="cz-choice"
-                onClick={() => setChoice(c)}
-                onKeyDown={(e) => onChoiceKey(e, i)}
-              >
-                <span className="cz-radio" aria-hidden="true" />
-                <span className="cz-choice-text">{c}</span>
-                {i < 9 && (
-                  <kbd className="cz-key" aria-hidden="true">
-                    {i + 1}
-                  </kbd>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-        {(choices.length === 0 || choice !== null || note !== "") && (
-          <textarea
-            className="cz-field"
-            rows={1}
-            aria-label={choices.length ? "Add a note (optional)" : "Your answer"}
-            placeholder={choices.length ? "Add a note (optional)" : "Your answer"}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canSend) void send.run();
-            }}
-          />
-        )}
-        <div className="cz-send">
-          <span className="cz-muted">{choices.length ? "Optional" : ""}</span>
-          <button type="submit" className="cz-btn primary" disabled={!canSend || send.busy}>
-            {send.busy ? "Sending…" : "Send"}
-            <kbd aria-hidden="true">enter</kbd>
-          </button>
-        </div>
-        <ErrorText error={send.error} />
-      </form>
+      <AnswerForm q={q} agent={agent} notify={notify} />
     </section>
   );
 }

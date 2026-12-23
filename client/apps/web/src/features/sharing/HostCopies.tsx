@@ -1,0 +1,52 @@
+/** The copies a source holds, each with Remove: the way to take one down once its original is deleted and has no Share left. */
+import { useState } from "react";
+import { copyWhere, removeCopyAsk } from "@cadenza/app-state";
+import type { SentCopy } from "@cadenza/app-transport/api";
+import { Confirm } from "@cadenza/ui-web";
+import { useServices } from "../../app/services.tsx";
+
+export function HostCopies({ copies, name, onChanged }: { copies: SentCopy[]; /** The source. */ name: string; onChanged: () => void }) {
+  const { client } = useServices();
+  const [asking, setAsking] = useState<SentCopy | null>(null);
+  if (copies.length === 0) return null;
+  return (
+    <details className="set-copies">
+      <summary className="set-link">Copies on {name}</summary>
+      <ul>
+        {copies.map((c) => (
+          <li key={c.id} className="set-cell">
+            <span className="set-tx">
+              <span className="set-ink">{c.title}</span>
+              {c.audience === "public" && c.link ? (
+                <small className="mono">
+                  <a href={c.link} target="_blank" rel="noopener noreferrer">
+                    {c.link}
+                  </a>
+                </small>
+              ) : (
+                <small>{copyWhere(c)}</small>
+              )}
+            </span>
+            <button type="button" className="set-link bad" aria-label={`Remove the copy of ${c.title}`} onClick={() => setAsking(c)}>
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+      {asking && (
+        <Confirm
+          title="Remove this copy?"
+          confirmLabel="Remove copy"
+          danger
+          onConfirm={async () => {
+            await client.call("copy-remove", { params: { id: asking.id } });
+            onChanged();
+          }}
+          onClose={() => setAsking(null)}
+        >
+          {removeCopyAsk(asking, name)}
+        </Confirm>
+      )}
+    </details>
+  );
+}

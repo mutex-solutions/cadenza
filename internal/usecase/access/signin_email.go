@@ -2,12 +2,12 @@ package access
 
 import (
 	"context"
-	"encoding/json"
 	"net/mail"
 	"net/url"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // EmailLinkPath is the web app's page that finishes an email link. The token
@@ -186,75 +186,44 @@ func (s *Signin) emailSignInAllowed(ctx context.Context) error {
 // An invite sign-up makes the account first, after the link proves its
 // address.
 func (s *Signin) EmailLinkFinish(ctx context.Context, c Client, token string) (Grant, error) {
-	row, err := s.takeEmailLink(ctx, c, CodeSignin, token)
-	if kernel.Is(err, kernel.KindUnauthorized) {
-		row, err = s.takeEmailLink(ctx, c, CodeInvite, token)
+	var g Grant
+	finish := s.emailBrowser(ctx, c, &g)
+	row, err := s.takeEmailLink(ctx, c, CodeSignin, token, finish)
+	if row == nil && kernel.Is(err, kernel.KindUnauthorized) {
+		_, err = s.takeEmailLink(ctx, c, CodeInvite, token, finish)
 	}
-	if err != nil {
-		return Grant{}, err
-	}
-	return s.openEmail(ctx, c, row)
+	return s.finishBrowser(c, g, err)
 }
 
 // EmailCodeSignin signs in with the code from the email, in the browser
 // that asked for it, with the attempt id it was given.
 func (s *Signin) EmailCodeSignin(ctx context.Context, c Client, attempt, code string) (Grant, error) {
-	row, err := s.checkEmailCode(ctx, c, CodeSignin, attempt, code, "")
-	if err != nil {
-		return Grant{}, err
-	}
-	return s.openEmail(ctx, c, row)
+	var g Grant
+	_, err := s.checkEmailCode(ctx, c, codeTry{purpose: CodeSignin, attempt: attempt, code: code}, s.emailBrowser(ctx, c, &g))
+	return s.finishBrowser(c, g, err)
 }
 
-// openEmail signs in the account a used-up attempt proved; the grant says
-// when this sign-in made the owner.
-func (s *Signin) openEmail(ctx context.Context, c Client, row *EmailCode) (Grant, error) {
-	acct, made, err := s.emailAccount(ctx, row)
-	if err != nil {
-		return Grant{}, err
+func (s *Signin) emailBrowser(ctx context.Context, c Client, g *Grant) emailFinish {
+	return func(r Repo, b *eventlog.Batch, acct *Account, made bool) error {
+		var err error
+		*g, err = s.openBrowser(ctx, r, b, c, acct, MethodEmail)
+		g.NewOwner = made
+		return err
 	}
-	g, err := s.open(ctx, c, acct, MethodEmail)
-	g.NewOwner = made && err == nil
-	return g, err
 }
 
-// emailAccount is the account a used-up sign-in attempt proved, made first
-// for an invite or, for the owner address on an unclaimed server, as the
-// owner (made says so). An attempt for an address with no account proves
-// nothing: it answers like a wrong code.
-func (s *Signin) emailAccount(ctx context.Context, row *EmailCode) (acct *Account, made bool, err error) {
-	var data emailLinkData
-	if err := json.Unmarshal(row.Data, &data); err != nil {
-		return nil, false, kernel.Internal(err, "read email code")
-	}
+func (s *Signin) newEmailAccount(ctx context.Context, email string, data emailLinkData) (*Account, bool, error) {
 	switch {
 	case data.InviteToken != "":
-		if acct, err = s.acceptInvite(ctx, data.InviteToken, row.Email); err != nil {
-			return nil, false, err
-		}
+		acct, err := s.acceptInvite(ctx, data.InviteToken, email)
+		return acct, false, err
 	case data.ClaimOwner:
-		if acct, made, err = s.claimOwner(ctx, row.Email); err != nil {
-			return nil, false, err
-		}
+		return s.claimOwner(ctx, email)
 	case data.SignUp:
-		if acct, err = s.signUp(ctx, row.Email); err != nil {
-			return nil, false, err
-		}
-	case row.Account == "":
-		return nil, false, errWrongEmailCode(EmailCodeTries - row.Tries)
-	default:
-		if acct, err = s.account(ctx, row.Account); err != nil {
-			return nil, false, err
-		}
+		acct, err := s.signUp(ctx, email)
+		return acct, false, err
 	}
-	if row.Email == "" || acct.Email != row.Email {
-		return nil, false, kernel.Unauthorized("this sign-in email is no longer verified").
-			WithFix("sign in again with your current email")
-	}
-	if err := s.allowed(ctx, acct, MethodEmail); err != nil {
-		return nil, false, err
-	}
-	return acct, made, nil
+	return nil, false, errEmailCodeEnded()
 }
 
 // acceptInvite makes the invited account once an email proved its address.

@@ -27,6 +27,7 @@ func searchTests() map[string]func(*testing.T, Store) {
 		"SearchDecomposed":     testSearchDecomposed,
 		"SearchWithoutAccents": testSearchWithoutAccents,
 		"SearchPlaceNames":     testSearchPlaceNames,
+		"SearchAgentNames":     testSearchAgentNames,
 	}
 }
 
@@ -53,7 +54,7 @@ func checkSearches(t *testing.T, s Store, who kernel.OwnerID, searches []search)
 			must(t, err)
 			words := library.SearchWords(q)
 			rows, err := s.Library().LibraryPage(ctx, who, library.PageQuery{
-				Filter: library.Filter{Words: words, Places: places.Match(words, searchtext.Name)}, Limit: 100})
+				Filter: library.Filter{Words: words, Places: places.Match(words, searchtext.Name, accessdomain.AgentLabel)}, Limit: 100})
 			must(t, err)
 			got := []string{}
 			for _, r := range rows {
@@ -148,6 +149,20 @@ func testSearchPlaceNames(t *testing.T, s Store) {
 	_, sID := seedOn(t, s, m.ID)
 	must(t, s.Library().CreateThread(ctx, library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: m.ID}, "x", t0)))
 	checkSearches(t, s, owner, []search{{"nẵng", []string{"x"}}, {"ẵng", []string{"x"}}, {"da nang", []string{"x"}}, {"nắng", nil}})
+}
+
+func testSearchAgentNames(t *testing.T, s Store) {
+	mID, sID := seed(t, s)
+	as := &accessdomain.AgentSession{ID: kernel.NewID("s"), Owner: owner, MachineID: mID, Agent: "dsh",
+		ExternalID: kernel.NewID("x"), KeyHash: kernel.NewID("k"), CreatedAt: t0, LastUsedAt: t0}
+	must(t, s.Access().CreateAgentSession(ctx, as))
+	for id, title := range map[string]string{sID: "Plan", as.ID: "Draft"} {
+		must(t, s.Library().CreateThread(ctx, library.NewThread(library.Actor{Owner: owner, SessionID: id, MachineID: mID}, title, t0)))
+	}
+	checkSearches(t, s, owner, []search{
+		{"deepseek", []string{"Draft"}}, {"DeepSeek Harness", []string{"Draft"}}, {"seek dra", []string{"Draft"}},
+		{"dsh", []string{"Draft"}}, {"claude code", []string{"Plan"}}, {"claude harness", nil},
+	})
 }
 
 // SearchAfterImport checks an imported account is found by the same words:

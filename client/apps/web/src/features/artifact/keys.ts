@@ -6,7 +6,7 @@ export function inReadingPane(target: EventTarget | null = document.activeElemen
   return !inSidebar(t) && !inSidebar(a);
 }
 
-const OPEN = ".cz-ask:not(.answered)";
+const OPEN = ".cz-ask:not(.answered), .cz-ask.again";
 const FIELDS = "[role=radio][aria-checked=true], [role=radio], textarea, input, button:not(:disabled)";
 
 /** The cards where an agent still asks, the one focus is in first. */

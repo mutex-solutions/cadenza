@@ -50,9 +50,12 @@ type Repo interface {
 	CreateQuestion(ctx context.Context, q *Question) error
 	GetQuestion(ctx context.Context, owner kernel.OwnerID, id string) (*Question, error)
 	GetQuestionByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Question, error)
+	// UpdateQuestion writes the question's status as given; the caller holds
+	// the thread's row lock and read the question under it.
 	UpdateQuestion(ctx context.Context, q *Question) error
-	// CloseQuestion closes a question only while it is still open, returning
-	// a conflict when another writer closed it first.
+	// CloseQuestion closes a question (answered, dismissed or replaced) only
+	// while it is still open, returning a conflict when another writer closed
+	// it first.
 	CloseQuestion(ctx context.Context, q *Question) error
 	ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Question, error)
 	// ListOpenReviews lists the open review questions of one thread.
@@ -60,10 +63,15 @@ type Repo interface {
 
 	CreateReply(ctx context.Context, r *Reply) error
 	GetReply(ctx context.Context, owner kernel.OwnerID, id string) (*Reply, error)
-	UpdateReply(ctx context.Context, r *Reply) error
+	// SetAgentReply stores the agent's answer to a reply and nothing else of
+	// it; a NotFound error if the reply is gone.
+	SetAgentReply(ctx context.Context, owner kernel.OwnerID, id, text string, at time.Time) error
 	ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Reply, error)
 	// AnswerFor is the answer reply to a question.
 	AnswerFor(ctx context.Context, owner kernel.OwnerID, questionID string) (*Reply, error)
+	// AnswerBefore is the answer rep, itself an answer, corrects: the one
+	// sent before it to the same question.
+	AnswerBefore(ctx context.Context, rep *Reply) (*Reply, error)
 	// Undelivered lists the session's replies with Seq > after, oldest first.
 	Undelivered(ctx context.Context, owner kernel.OwnerID, sessionID string, after int64, limit int) ([]Reply, error)
 	// MarkDelivered sets DeliveredAt on the session's replies with Seq <= upTo.
