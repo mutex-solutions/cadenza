@@ -53,3 +53,8 @@
   letter-spacing: 0.08em;
   color: var(--ink);
 }
+
+/* The owner's way in under SSO only: room between its note and the first button. */
+.auth .owner-note + .btn {
+  margin-top: 1rem;
+}

@@ -50,6 +50,7 @@ describe("route registry", () => {
       "shared",
       "connect",
       "admin",
+      "signin-preview",
       "source-artifact",
       "source-edit",
       "source-draft",

@@ -17,7 +17,10 @@ function passwordHint(s: SigninSettings): string {
     return s.password
       ? "On, but the owner has no password. Set one on the server (cadenza-server owner reset-password); it needs a passkey too."
       : "Off. The owner signs in with an email code or a passkey.";
-  if (s.password) return "On. It needs a passkey too.";
+  if (s.password) {
+    if (s.owner_password_only) return "On. The owner's own password works alone until the owner adds a passkey.";
+    return s.passkey ? "On. It needs a passkey too." : "On, but it needs a passkey too, and passkeys are off: nobody can sign in with it.";
+  }
   return s.owner_password_only
     ? "Off for everyone, but the owner's own password still works alone until the owner adds a passkey."
     : "Off. When on, it needs a passkey or a code too.";
@@ -83,7 +86,7 @@ export function SigninMethodsPanel({ onChanged }: { onChanged?: () => void }) {
             disabled={only}
             onToggle={() => void save.run({ ...s, password: !s.password })}
           />
-          <a className="cell" href="/signin?preview=1" target="_blank" rel="noopener">
+          <a className="cell" href="/signin/preview" target="_blank" rel="noopener">
             <span className="tx">Preview the sign-in page</span>
             <span className="set-chev" aria-hidden="true">
               <Icon name="chev" size={18} />

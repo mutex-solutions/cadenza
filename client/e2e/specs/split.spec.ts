@@ -123,7 +123,7 @@ test("signs in with the password; the session cookie is the API host's alone", a
 
 test("adds a passkey for the web app's host, then signs out", async () => {
   await page.goto(`${stack.web}/settings/account`);
-  await page.getByRole("button", { name: "Add a passkey" }).click();
+  await page.getByRole("button", { name: "Add a passkey" }).last().click();
   await page.getByRole("button", { name: "I saved them" }).click();
   // The list also holds its Add a passkey and New recovery codes rows: count the passkeys.
   const passkeys = page

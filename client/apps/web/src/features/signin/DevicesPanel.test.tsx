@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { DevicesPanel } from "./DevicesPanel.tsx";
@@ -33,6 +33,32 @@ describe("Settings → Clients on a source people sign in to", () => {
     expect(within(browsers).getByText(/^Chrome on macOS · /)).toBeTruthy();
     expect(within(browsers).queryByRole("button", { name: "Sign out Chrome on macOS" })).toBeNull();
     expect(within(phones).getByRole("button", { name: "Sign out Pixel 9 (Cadenza app)" })).toBeTruthy();
+  });
+
+  it("lists every phone, however many browsers signed in after it", async () => {
+    const phone = { ...device(9), name: "Pixel 9", kind: "app" };
+    const devices = [...Array.from({ length: 6 }, (_, i) => device(i, i === 0)), phone];
+    const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
+    renderWith(<DevicesPanel say={say} />, services);
+    expect(await screen.findByText("Pixel 9")).toBeTruthy();
+    expect(screen.queryByText("No phone yet")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Show / })).toBeNull();
+  });
+
+  it("lists an approved phone once it collects its sign-in", async () => {
+    let devices: object[] = [device(0, true)];
+    const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
+    let changed = (_: { kind: string }) => {};
+    const onChange: typeof services.onChange = (f) => {
+      changed = f as typeof changed;
+      return () => {};
+    };
+    renderWith(<DevicesPanel say={say} />, { ...services, onChange });
+    expect(await screen.findByText("No phone yet")).toBeTruthy();
+    devices = [...devices, { ...device(1), name: "Pixel 9", kind: "app" }];
+    act(() => changed({ kind: "device.signed_in" }));
+    expect(await screen.findByText("Pixel 9")).toBeTruthy();
+    expect(screen.queryByText("No phone yet")).toBeNull();
   });
 
   it("says when no phone is signed in", async () => {

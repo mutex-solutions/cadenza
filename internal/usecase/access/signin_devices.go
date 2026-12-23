@@ -169,14 +169,37 @@ func (s *Signin) SetSettings(ctx context.Context, p *accessdomain.Principal, in 
 	return s.view(ctx, next)
 }
 
-// Me describes the signed-in account, asking for a passkey if it has none.
+// Me describes the signed-in account, and says whether to offer it a passkey.
 func (s *Signin) Me(ctx context.Context, p *accessdomain.Principal) (account.Me, error) {
 	acct, err := s.account(ctx, p.Owner)
 	if err != nil {
 		return account.Me{}, err
 	}
-	without, err := s.withoutPasskey(ctx, p.Owner)
-	return account.Me{OwnerID: string(p.Owner), Email: acct.Email, PendingEmail: acct.PendingEmail, NeedsPasskey: without && s.d.Passkeys != nil}, err
+	offer, err := s.offerPasskey(ctx, p, acct)
+	return account.Me{OwnerID: string(p.Owner), Email: acct.Email, PendingEmail: acct.PendingEmail, NeedsPasskey: offer}, err
+}
+
+// offerPasskey reports whether to offer an account its first passkey: only
+// where a passkey could sign it in, and only while this sign-in may add one,
+// so the offer never leads to a refusal. A Local server never offers it: a
+// passkey there ends the owner's sign-in with the password alone.
+func (s *Signin) offerPasskey(ctx context.Context, p *accessdomain.Principal, acct *Account) (bool, error) {
+	if s.d.Passkeys == nil || s.localMode() {
+		return false, nil
+	}
+	st, err := s.settings(ctx, s.d.Store)
+	if err != nil || !st.Allows(MethodPasskey, acct.Role) {
+		return false, err
+	}
+	without, err := s.withoutPasskey(ctx, acct.ID)
+	if err != nil || !without {
+		return false, err
+	}
+	err = s.SecurityChange(ctx, p)
+	if kernel.Is(err, kernel.KindForbidden) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // freshSignIn is how recent a sign-in must be for a step that can't be

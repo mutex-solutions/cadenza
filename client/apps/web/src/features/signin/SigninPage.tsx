@@ -8,6 +8,7 @@ import { useServices } from "../../app/services.tsx";
 import { ConnectBrowser } from "./ConnectBrowser.tsx";
 import { AppConsent } from "./AppConsent.tsx";
 import { EmailForm } from "./EmailForm.tsx";
+import { OwnerSignin } from "./OwnerSignin.tsx";
 import { CodeForm } from "./CodeForm.tsx";
 import { PasswordForm } from "./PasswordForm.tsx";
 import { rememberReturn, safeReturn } from "./returnPath.ts";
@@ -99,6 +100,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
   // Passkeys need a secure page (https or this computer); a browser elsewhere on the network can't use them.
   const insecure = window.isSecureContext === false && location.protocol === "http:" && !here;
   const b = offered && (insecure || fresh) ? { ...offered, passkey: false } : offered;
+  const ssoOnly = !!b?.sso && !!methods?.sso_only;
   if (consenting) return <AppConsent go={go} onCancel={onDone} />;
   const none = !!b && !b.passkey && !b.sso && !b.email && !b.password;
   // A Local server signs in only its own computer with the password; elsewhere this browser connects by code.
@@ -165,9 +167,18 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
       {!emailFirst && !connectFirst && others && <div className="or">or</div>}
       {!emailFirst && emailForm}
       {b?.password && <PasswordForm folded={!!(b.email || b.passkey || b.sso)} onDone={finish} onSecondFactor={() => void passkey.run()} />}
-      {b && !methods?.sso_only && !fresh && <CodeForm onDone={finish} />}
+      {b && !ssoOnly && !fresh && <CodeForm onDone={finish} />}
       {connect && !connectFirst && <ConnectBrowser local onDone={finish} />}
       {b && modeKnown && !local && !connect && !fresh && <ConnectBrowser local={false} onDone={finish} />}
+      {ssoOnly && (
+        <OwnerSignin
+          sso={b.sso ?? ""}
+          returnTo={returnTo}
+          legal={claimTerms}
+          passkey={{ canUse: !insecure && !fresh, busy: passkey.busy, run: () => void passkey.run() }}
+          onDone={finish}
+        />
+      )}
     </AuthPage>
   );
 }

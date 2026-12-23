@@ -5,7 +5,7 @@ import { Confirm, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { ApproveDevice } from "./ApproveDevice.tsx";
 
-/** How many signed-in phones and browsers show before "Show N more". */
+/** How many signed-in browsers show before "Show N more". */
 const SHOWN = 6;
 
 /**
@@ -13,7 +13,7 @@ const SHOWN = 6;
  * sign-out and approving a new one by the code it shows.
  */
 export function DevicesPanel({ say }: { say: (message: string) => void }) {
-  const { client } = useServices();
+  const { client, onChange } = useServices();
   const [list, setList] = useState<SigninDevice[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [all, setAll] = useState(false);
@@ -29,7 +29,13 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
       },
     );
   }, [client]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+    // An approved device is listed only once it collects its sign-in, a moment after Approve.
+    return onChange((e) => {
+      if (e.kind === "device.signed_in") load();
+    });
+  }, [load, onChange]);
   const end = useAction(async (d: SigninDevice) => {
     await client.call("signin-device-end", { params: { id: d.id } });
     say(`Signed out ${d.name}`);
@@ -43,10 +49,13 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
   const others = (list ?? []).filter((d) => !d.current).length;
   // A device approved by code can't sign the others out: the server refuses it.
   const byCode = !!(list ?? []).find((d) => d.current)?.approved_by;
-  // This browser first, then the most recent few; a long tail stays folded.
+  // This browser first, then the most recent.
   const sorted = [...(list ?? [])].sort((a, b) => Number(!!b.current) - Number(!!a.current));
   // The sign-in in use here is always this browser, whatever it was recorded as.
-  const groups = byClientKind((all ? sorted : sorted.slice(0, SHOWN)).map((d) => (d.current ? { ...d, kind: "browser" } : d)));
+  const groups = byClientKind(sorted.map((d) => (d.current ? { ...d, kind: "browser" } : d)));
+  // Phones are never folded: this page is where people check which ones have access.
+  const browsers = all ? groups.browser : groups.browser.slice(0, SHOWN);
+  const folded = groups.browser.length - browsers.length;
   const row = (d: SigninDevice) => (
     <li key={d.id} className="set-cell">
       <span className="set-tx">
@@ -86,11 +95,11 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
       </ul>
       <h3 className="set-lbl">Browsers</h3>
       <ul className="set-cells" aria-label="Browsers">
-        {groups.browser.map(row)}
-        {!all && sorted.length > SHOWN && (
+        {browsers.map(row)}
+        {folded > 0 && (
           <li>
             <button type="button" className="set-cell set-more" onClick={() => setAll(true)}>
-              Show {sorted.length - SHOWN} more
+              Show {folded} more
             </button>
           </li>
         )}

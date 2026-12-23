@@ -11,7 +11,8 @@ import { Radio } from "../ui/Radio.tsx";
 // The file list is styled here; the dialog also opens from the library, before any artifact page loaded it.
 import "../artifact.css";
 
-type Who = "owner" | "machine" | "agents";
+/** Who reads the upload: only you, all your agents, or the agents on one CLI (its id). */
+type Who = "owner" | "agents" | { machine: string };
 
 const fileCount = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
@@ -61,8 +62,7 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
       setRefs(sent);
     }
     // The audience goes with the upload, so the artifact is never readable by more than this from the moment it exists.
-    const machine_id = who === "machine" ? machines[0]?.id : undefined;
-    const audience = { rule: who, machine_id, hidden: false };
+    const audience = typeof who === "string" ? { rule: who, hidden: false } : { rule: "machine", machine_id: who.machine, hidden: false };
     try {
       const out = await client.call("artifact-upload", {
         body: { title: title.trim() || undefined, files: sent, retry_id: retryId, ...audience },
@@ -103,7 +103,14 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
           <div className="cz-lbl">Who can read {ok.length > 1 ? "them" : "it"}</div>
           <div className="cz-radios" role="radiogroup" aria-label={`Who can read ${ok.length > 1 ? "them" : "it"}`}>
             <Radio checked={who === "owner"} onPick={() => setWho("owner")} label="Only you, for now" />
-            {machines[0] && <Radio checked={who === "machine"} onPick={() => setWho("machine")} label={`Agents on ${machines[0].name}`} />}
+            {machines.map((m) => (
+              <Radio
+                key={m.id}
+                checked={typeof who === "object" && who.machine === m.id}
+                onPick={() => setWho({ machine: m.id })}
+                label={`Agents on ${m.name}`}
+              />
+            ))}
             <Radio checked={who === "agents"} onPick={() => setWho("agents")} label="All my agents" />
           </div>
         </>
