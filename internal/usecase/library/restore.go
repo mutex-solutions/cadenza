@@ -138,6 +138,8 @@ func restoreDraft(ctx context.Context, r Repo, d *Draft, record func(kind, ref s
 		return kernel.Conflict("this canvas has a draft, and you have %d drafts, the most Cadenza keeps", n).
 			WithFix("publish or discard a draft, then undo again")
 	}
+	// Its files are still stored: no purge takes a file a deleted artifact's
+	// snapshot names, and the draft takes over from it in this transaction.
 	if err := r.CreateDraft(ctx, d); err != nil {
 		return err
 	}

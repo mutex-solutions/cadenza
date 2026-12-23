@@ -228,27 +228,31 @@ func testUndeleteQuotaRace(t *testing.T, s Store) {
 	}
 }
 
-// Deleting and undoing while a sweep lets go of unused files: the draft
-// keeps its picture at every moment.
-func testUndeleteSweepRace(t *testing.T, s Store) {
+// Deleting and undoing while a sweep purges another artifact with the same
+// files: the version and the draft keep theirs at every moment.
+func testUndeleteSharedRace(t *testing.T, s Store) {
 	w := newFileWorld(s)
-	refs, ids := make([]media.FileRef, racePairs), make([]string, racePairs)
-	for i := range refs {
-		refs[i] = w.stored(t, fmt.Sprintf("raced %d", i))
-		ids[i] = ownerCanvas(t, s, fmt.Sprintf("Notes %d", i)).ID
-		_, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{ArtifactID: ids[i], Title: "Notes", Body: "x", Files: refs[i : i+1]})
-		must(t, err)
+	var refs []media.FileRef
+	ids, others := make([]string, racePairs), make([]string, racePairs)
+	for i := range ids {
+		posted, drafted := w.stored(t, fmt.Sprintf("posted %d", i)), w.stored(t, fmt.Sprintf("drafted %d", i))
+		refs = append(refs, posted, drafted)
+		ids[i], _ = w.canvas(t, posted, drafted)
+		others[i], _ = w.artifact(t, posted, drafted)
+		must(t, w.lib.Delete(ctx, owner, others[i]))
 	}
-	undone, forgot := make([]error, racePairs), make([]error, racePairs)
+	w.clock.Advance(library.DeleteGrace)
+	undone, swept := make([]error, racePairs), make([]error, racePairs)
 	raceSides(func(p int) {
 		undone[p] = firstErr(w.lib.Delete(ctx, owner, ids[p]), w.lib.Restore(ctx, owner, ids[p]))
-	}, func(p int) { forgot[p] = w.forget(owner, refs[p].SHA256) })
-	mustAll(t, undone, forgot)
-	for p, ref := range refs {
-		w.wantKept(t, owner, ref)
-		if _, err := s.Library().ArtifactDraft(ctx, owner, ids[p]); err != nil {
+	}, func(p int) { _, swept[p] = w.lib.Sweep(ctx) })
+	mustAll(t, undone, swept)
+	w.wantKept(t, refs...)
+	for p, id := range ids {
+		if _, err := s.Library().ArtifactDraft(ctx, owner, id); err != nil {
 			t.Fatalf("pair %d: %v", p, err)
 		}
+		wantNotFound(t, w.lib.Restore(ctx, owner, others[p])) // purged
 	}
 }
 

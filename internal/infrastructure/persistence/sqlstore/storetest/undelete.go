@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -22,6 +22,7 @@ func undeleteTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"UndeleteWhole":        testUndeleteWhole,
 		"UndeleteDraft":        testUndeleteDraft,
+		"UndeleteSharedFiles":  testUndeleteSharedFiles,
 		"UndeleteSearch":       testUndeleteSearch,
 		"UndeleteEndedAccess":  testUndeleteEndedAccess,
 		"UndeleteLowerLevel":   testUndeleteLowerLevel,
@@ -36,7 +37,7 @@ func undeleteTests() map[string]func(*testing.T, Store) {
 		"UndeleteDismissRace":  testUndeleteDismissRace,
 		"UndeleteTwiceRace":    testUndeleteTwiceRace,
 		"UndeleteQuotaRace":    testUndeleteQuotaRace,
-		"UndeleteSweepRace":    testUndeleteSweepRace,
+		"UndeleteSharedRace":   testUndeleteSharedRace,
 		"UndeleteSaveRace":     testUndeleteSaveRace,
 	}
 }
@@ -98,39 +99,70 @@ func testUndeleteWhole(t *testing.T, s Store) {
 	wantSameRows(t, before, ofArtifact(t, s))
 }
 
-// A canvas gets its unpublished edits back, with their files, which no sweep
-// removed meanwhile.
+// A canvas gets its unpublished edits back, with their files.
 func testUndeleteDraft(t *testing.T, s Store) {
 	w := newFileWorld(s)
-	c := ownerCanvas(t, s, "Notes")
-	pic := w.stored(t, "pic")
-	d, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{ArtifactID: c.ID, Title: "Notes", Body: "v1"})
-	must(t, err)
-	_, err = w.lib.SaveDraft(ctx, owner, library.DraftInput{ID: d.ID, Title: "Notes", Body: "v2", Files: []media.FileRef{pic}})
-	must(t, err)
+	posted, drafted := w.stored(t, "posted"), w.stored(t, "drafted")
+	id, draftID := w.canvas(t, posted, drafted)
 	before := ofArtifact(t, s)
-	was, err := s.Library().GetDraft(ctx, owner, d.ID)
+	was, err := s.Library().GetDraft(ctx, owner, draftID)
 	must(t, err)
-	must(t, w.lib.Delete(ctx, owner, c.ID))
-	_, err = s.Library().GetDraft(ctx, owner, d.ID)
+	must(t, w.lib.Delete(ctx, owner, id))
+	_, err = s.Library().GetDraft(ctx, owner, draftID)
 	wantNotFound(t, err)
 	w.clock.Advance(6 * 24 * time.Hour)
-	w.sweeps(t)
-	must(t, w.lib.Restore(ctx, owner, c.ID))
+	w.sweep(t, 0)
+	must(t, w.lib.Restore(ctx, owner, id))
 	wantSameRows(t, before, ofArtifact(t, s))
-	got, err := s.Library().GetDraft(ctx, owner, d.ID)
+	got, err := s.Library().GetDraft(ctx, owner, draftID)
 	must(t, err)
 	if !reflect.DeepEqual(got, was) {
 		t.Fatalf("draft %+v, want %+v", got, was)
 	}
 	w.clock.Advance(3 * 24 * time.Hour)
-	w.sweeps(t)
-	w.wantKept(t, owner, pic)
-	// Purged for good, the draft's file goes too.
-	must(t, w.lib.Delete(ctx, owner, c.ID))
-	w.clock.Advance(library.DeleteGrace + 48*time.Hour)
-	w.sweeps(t)
-	w.wantGone(t, owner, pic)
+	w.sweep(t, 0)
+	w.wantKept(t, posted, drafted)
+}
+
+// A deleted artifact's files, and those only its draft has, outlive the purge
+// of another artifact that shares them, until its own.
+func testUndeleteSharedFiles(t *testing.T, s Store) {
+	w := newFileWorld(s)
+	posted, drafted := w.stored(t, "posted"), w.stored(t, "drafted")
+	id, draftID := w.canvas(t, posted, drafted)
+	other, _ := w.artifact(t, posted, drafted)
+	must(t, w.lib.Delete(ctx, owner, other))
+	w.clock.Advance(24 * time.Hour)
+	must(t, w.lib.Delete(ctx, owner, id))
+	w.clock.Advance(library.DeleteGrace - 24*time.Hour)
+	w.sweep(t, 1)
+	w.wantKept(t, posted, drafted)
+
+	must(t, w.lib.Restore(ctx, owner, id))
+	d, err := s.Library().GetDraft(ctx, owner, draftID)
+	must(t, err)
+	posts, err := s.Library().ListPosts(ctx, owner, id)
+	must(t, err)
+	if len(d.Files) != 1 || d.Files[0].SHA256 != drafted.SHA256 {
+		t.Fatalf("the draft has files %+v, want %s", d.Files, drafted.Name)
+	}
+	if !strings.Contains(fmt.Sprintf("%+v", export(t, s, owner)["artifact_files"]), posted.SHA256) || len(posts) != 1 {
+		t.Fatalf("%d versions, or %s is not on record as used", len(posts), posted.Name)
+	}
+
+	// Restored, it keeps them through another purge as well; its own takes
+	// what it published.
+	other, _ = w.artifact(t, posted, drafted)
+	must(t, w.lib.Delete(ctx, owner, other))
+	w.clock.Advance(library.DeleteGrace)
+	w.sweep(t, 1)
+	w.wantKept(t, posted, drafted)
+	must(t, w.lib.Delete(ctx, owner, id))
+	w.clock.Advance(library.DeleteGrace)
+	w.sweep(t, 1)
+	if w.recorded(t, posted) || !slices.Contains(w.blobs.deleted, posted.SHA256) {
+		t.Fatalf("%s outlived the purge of the last artifact with it", posted.Name)
+	}
 }
 
 // Search finds the artifact again by its title and by what is in it, and
@@ -290,7 +322,7 @@ func testUndeleteRefused(t *testing.T, s Store) {
 // before undo (forget), and checks that it is refused and still purged.
 func DeletedBeforeUndo(t *testing.T, s Store, forget func() error) {
 	w := newFileWorld(s)
-	id := w.artifact(t, w.stored(t, "pic"))
+	id, _ := w.artifact(t, w.stored(t, "pic"))
 	must(t, w.lib.Delete(ctx, owner, id))
 	must(t, forget())
 	wantNotFound(t, w.lib.Restore(ctx, owner, id))

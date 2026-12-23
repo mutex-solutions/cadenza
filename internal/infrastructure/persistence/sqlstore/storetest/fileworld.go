@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,9 +18,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// memBlobs is file storage in memory, for one goroutine. It lists the
-// deletes it was asked for.
+// memBlobs is file storage in memory. It lists the deletes it was asked for.
 type memBlobs struct {
+	mu      sync.Mutex
 	objs    map[string]int64
 	proofs  map[string]string
 	signed  map[string]string
@@ -29,6 +30,8 @@ type memBlobs struct {
 func (b *memBlobs) VerifiesHash() bool { return true }
 
 func (b *memBlobs) PresignPut(_ context.Context, uploadID string, ref media.FileRef, _ time.Duration) (files.Upload, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.signed[ref.SHA256] = uploadID
 	return files.Upload{SHA256: ref.SHA256}, nil
 }
@@ -38,16 +41,22 @@ func (b *memBlobs) PresignGet(context.Context, string, string, string, time.Dura
 }
 
 func (b *memBlobs) Stat(_ context.Context, sha string) (int64, bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	n, ok := b.objs[sha]
 	return n, ok, nil
 }
 
 func (b *memBlobs) UploadProof(_ context.Context, sha string) (int64, string, bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	n, ok := b.objs[sha]
 	return n, b.proofs[sha], ok, nil
 }
 
 func (b *memBlobs) Delete(_ context.Context, sha string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.deleted = append(b.deleted, sha)
 	delete(b.objs, sha)
 	return nil
@@ -111,4 +120,39 @@ func (w *fileWorld) recorded(t *testing.T, ref media.FileRef) bool {
 		t.Fatal(err)
 	}
 	return err == nil
+}
+
+// canvas publishes a canvas with one file and leaves a draft of it that has
+// only the other.
+func (w *fileWorld) canvas(t *testing.T, posted, drafted media.FileRef) (id, draftID string) {
+	t.Helper()
+	d, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Notes", Body: "v1", Files: []media.FileRef{posted}})
+	must(t, err)
+	out, err := w.lib.PublishDraft(ctx, owner, d.ID)
+	must(t, err)
+	d, err = w.lib.SaveDraft(ctx, owner, library.DraftInput{ArtifactID: out.ArtifactID, Title: "Notes", Body: "v2",
+		Files: []media.FileRef{drafted}})
+	must(t, err)
+	return out.ArtifactID, d.ID
+}
+
+// sweep runs the hourly sweep and wants it to purge n artifacts.
+func (w *fileWorld) sweep(t *testing.T, n int) {
+	t.Helper()
+	res, err := w.lib.Sweep(ctx)
+	must(t, err)
+	if want := (library.SweepResult{Purged: n}); res != want {
+		t.Fatalf("sweep did %+v, want %+v", res, want)
+	}
+}
+
+func (w *fileWorld) wantKept(t *testing.T, refs ...media.FileRef) {
+	t.Helper()
+	for _, ref := range refs {
+		_, bytes, err := w.blobs.Stat(ctx, ref.SHA256)
+		must(t, err)
+		if rec := w.recorded(t, ref); !rec || !bytes {
+			t.Fatalf("%s is in use: record kept %v, bytes kept %v", ref.Name, rec, bytes)
+		}
+	}
 }
