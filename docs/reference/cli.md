@@ -318,7 +318,7 @@ Forget every server pairing of this computer and all session keys.
 cadenza setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]
 ```
 
-Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex or gemini (default all). --plan-check also installs Claude Code's plan-check hook.
+Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex, gemini, opencode or dsh (default all). --plan-check also installs Claude Code's plan-check hook.
 
 | Flag | Takes a value |
 |---|---|

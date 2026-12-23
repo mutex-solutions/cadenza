@@ -40,6 +40,10 @@ export function agentLabel(agent: string): string {
       return "Hermes";
     case "cursor":
       return "Cursor";
+    case "opencode":
+      return "OpenCode";
+    case "dsh":
+      return "DeepSeek Harness";
     default:
       return agent || "Agent";
   }

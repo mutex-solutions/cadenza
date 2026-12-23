@@ -349,7 +349,7 @@
     {
       "name": "setup",
       "usage": "setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]",
-      "summary": "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex or gemini (default all). --plan-check also installs Claude Code's plan-check hook.",
+      "summary": "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex, gemini, opencode or dsh (default all). --plan-check also installs Claude Code's plan-check hook.",
       "agent": false,
       "flags": [
         {

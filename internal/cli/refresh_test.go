@@ -188,9 +188,14 @@ func TestSetupRemoveForgetsAndDeletesCopies(t *testing.T) {
 	m.mustRun("1.2.3", "setup")
 	m.mustRun("1.2.3", "setup", "--remove", "--agent", "codex")
 	if m.read(agentsSkill) != guide.SkillFile("1.2.3") {
-		t.Fatal("Gemini still uses the shared skill")
+		t.Fatal("the other agents still use the shared skill")
 	}
-	out := m.mustRun("1.2.3", "setup", "--remove", "--agent", "gemini")
+	m.mustRun("1.2.3", "setup", "--remove", "--agent", "gemini")
+	m.mustRun("1.2.3", "setup", "--remove", "--agent", "opencode")
+	if m.read(agentsSkill) != guide.SkillFile("1.2.3") {
+		t.Fatal("DeepSeek Harness still uses the shared skill")
+	}
+	out := m.mustRun("1.2.3", "setup", "--remove", "--agent", "dsh")
 	if m.exists(agentsSkill) || m.exists("home/.agents/skills/cadenza") {
 		t.Fatalf("the shared skill goes with its last user: %v", out)
 	}

@@ -52,8 +52,8 @@ Coding agents make plans, screenshots, test reports and charts, then lose them i
 agent posts each piece of work as an **artifact** and asks you a short question when it is blocked. You open one
 library on the web or your phone, read, comment, tap an answer, and the agent carries on.
 
-It is for people who run Claude Code, Codex, Gemini CLI or other agents, on one computer or on many, and want to
-review the work away from the terminal. The server is one binary or one Docker command.
+It is for people who run Claude Code, Codex, Gemini CLI, OpenCode, DeepSeek Harness or other agents, on one computer
+or on many, and want to review the work away from the terminal. The server is one binary or one Docker command.
 
 ## Quickstart
 
@@ -70,7 +70,7 @@ Cadenza Hosted; you can add your own server later. Someone invited you to theirs
    ```sh
    curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
    cadenza login https://cadenza.mutex.solutions   # opens your browser: check the code and select Approve
-   cadenza setup                                   # Claude Code, Codex and Gemini CLI
+   cadenza setup                                   # teach your agents
    ```
 
    On Windows, install the CLI in PowerShell with
@@ -205,9 +205,9 @@ team: passkeys, email links and company sign-in
 
 ### Works with the agents you already use
 
-`cadenza setup` writes the instructions for Claude Code, Codex and Gemini CLI. Any agent that can run a command
-can use the [CLI](docs/reference/cli.md); agents without a shell use the [MCP tools](docs/reference/mcp-tools.md)
-through `cadenza mcp` or the server's own MCP address.
+`cadenza setup` writes the instructions for Claude Code, Codex, Gemini CLI, OpenCode and DeepSeek Harness (`dsh`).
+Any agent that can run a command can use the [CLI](docs/reference/cli.md); agents without a shell use the
+[MCP tools](docs/reference/mcp-tools.md) through `cadenza mcp` or the server's own MCP address.
 
 ## Get the mobile app
 

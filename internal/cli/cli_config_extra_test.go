@@ -362,7 +362,7 @@ func TestNoConfigDirIsQuiet(t *testing.T) {
 	out.Reset()
 	errOut.Reset()
 	a.Run([]string{"setup", "--agent", "bogus"})
-	if strings.Contains(errOut.String(), "add  to") || !strings.Contains(errOut.String(), "use claude-code, codex, gemini or all") {
+	if strings.Contains(errOut.String(), "add  to") || !strings.Contains(errOut.String(), "use claude-code, codex, gemini, opencode, dsh or all") {
 		t.Fatalf("setup fix leaked an empty guide path: %q", errOut.String())
 	}
 }
