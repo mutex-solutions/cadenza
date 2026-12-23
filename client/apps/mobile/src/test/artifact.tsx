@@ -29,6 +29,7 @@ export function fakeSync(threads: Record<string, ThreadView> = {}, unavailable: 
   const state = { ready: true, fromCache: false, inbox: [], threads, unavailable, cursor: 0, connection: "live" } as unknown as SyncState;
   return {
     subscribe: () => () => undefined,
+    onChange: jest.fn<SyncEngine["onChange"]>(() => () => undefined),
     getState: () => state,
     openThread: jest.fn<(id: string) => Promise<void>>(async () => undefined),
     refreshThread: jest.fn<(id: string) => Promise<void>>(async () => undefined),

@@ -46,7 +46,7 @@ function draftGroup(d: DraftSummary, by: GroupBy): string {
 
 /** The library's headings and rows, for the full page and the sidebar alike. */
 export function LibraryList({ state, compact, currentId }: LibraryListProps) {
-  const { library } = useServices();
+  const { library, source } = useServices();
   const seen = useMachineStates();
   const allDrafts = useDrafts();
   const drafts = isFiltered(state.filters) ? [] : allDrafts;
@@ -55,7 +55,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
   const machineName = useMachineName(state);
   const list = useRef<HTMLDivElement>(null);
   const end = useLoadMore(!!state.next);
-  const [folded, toggleFold] = useFolded();
+  const { folded, toggle: toggleFold } = useFolded(source?.id);
   const tabbable = useListKeys(list, rows, currentId);
   const now = Date.now();
   const draftList = (list: DraftSummary[]) =>
@@ -146,7 +146,7 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
                   {sec.title}
                 </>
               ) : (
-                <button type="button" className="fold" aria-expanded={!folded.has(sec.key)} onClick={() => toggleFold(sec.key)}>
+                <button type="button" className="fold" aria-expanded={!folded(sec.key)} onClick={() => toggleFold(sec.key)}>
                   {sec.kind.startsWith("m:") && seen.size > 0 && (
                     <i className={`mdot${machineState(seen.get(sec.kind.slice(2))).online ? " on" : ""}`} aria-hidden="true" />
                   )}
@@ -165,8 +165,8 @@ export function LibraryList({ state, compact, currentId }: LibraryListProps) {
               )}
             </h2>
           )}
-          {!folded.has(sec.key) && draftsIn(sec.key)}
-          {!folded.has(sec.key) &&
+          {!folded(sec.key) && draftsIn(sec.key)}
+          {!folded(sec.key) &&
             sec.blocks.map((b) => (
               <div key={b.key} className="sess">
                 {b.head && <SessionHead head={b.head} now={now} />}

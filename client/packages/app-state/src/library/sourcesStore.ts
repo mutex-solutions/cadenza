@@ -89,6 +89,8 @@ export class SourcesLibraryStore {
   private readonly pageSize: number;
   private readonly kept: KeptLibraries | undefined;
   private readonly loaded = new Map<string, Loaded>();
+  /** Each source's unfiltered rows, every page of them, while a filter shows others: what a search offline looks through. */
+  private readonly whole = new Map<string, Loaded>();
   private readonly listeners = new Set<() => void>();
   private readonly reloadSeq = new Map<string, number>();
   private readonly moreVersion = new Map<string, number>();
@@ -142,6 +144,7 @@ export class SourcesLibraryStore {
       const items = [...cur.items, ...page.items.filter((i) => !have.has(i.id))];
       this.moreVersion.set(id, (this.moreVersion.get(id) ?? 0) + 1);
       this.loaded.set(id, { ...cur, items, next: page.next });
+      if (queryKey === PLAIN) this.keep(id, { items, counts: cur.counts, machines: cur.machines, at: cur.lastOk ?? this.now() });
       this.publish();
     } catch (err) {
       if (gen !== this.gen) return;
@@ -194,7 +197,9 @@ export class SourcesLibraryStore {
     const had = this.loaded.get(id);
     const query = toLibraryQuery(this.state.filter, id);
     const queryKey = query ? JSON.stringify(query) : "";
+    if (had?.query === PLAIN && had.signedIn) this.whole.set(id, had);
     if (!conn.client) {
+      this.whole.delete(id);
       this.loaded.set(id, { items: [], machines: [], signedIn: false, reachable: true, query: queryKey });
       return this.publish();
     }
@@ -238,8 +243,7 @@ export class SourcesLibraryStore {
         lastOk: at,
         query: queryKey,
       });
-      if (queryKey === PLAIN)
-        void this.kept?.save(id, { items, counts: first.counts, machines: machines.machines, at }).catch(() => undefined);
+      if (queryKey === PLAIN) this.keep(id, { items, counts: first.counts, machines: machines.machines, at });
       this.publish();
     } catch (err) {
       const current = () => gen === this.gen && seq === this.reloadSeq.get(id);
@@ -254,8 +258,9 @@ export class SourcesLibraryStore {
 
   /** What the current filter keeps of the saved library, or of the rows at hand when none is saved. */
   private async fromSaved(id: string, had: Loaded | undefined, query: string): Promise<Loaded | undefined> {
-    const kept = await this.kept?.load(id).catch(() => undefined);
-    const rows = kept ? { ...kept, lastOk: kept.at } : had;
+    const whole = had?.query === PLAIN ? had : this.whole.get(id);
+    const kept = whole ? undefined : await this.kept?.load(id).catch(() => undefined);
+    const rows = whole ?? (kept ? { ...kept, lastOk: kept.at } : had);
     if (!rows) return undefined;
     const items = filterSaved(rows.items, this.state.filter);
     const plain = query === PLAIN;
@@ -271,6 +276,10 @@ export class SourcesLibraryStore {
     };
   }
 
+  private keep(id: string, lib: KeptLibrary): void {
+    void this.kept?.save(id, lib).catch(() => undefined);
+  }
+
   /** Shows what was kept from the last run until the server answers; it stays, marked as saved, when the server can't be reached. */
   private async showKept(from: KeptLibraries, id: string, gen: number): Promise<void> {
     const kept = await from.load(id).catch(() => undefined);
@@ -283,6 +292,7 @@ export class SourcesLibraryStore {
   private failed(id: string, had: Loaded | undefined, err: unknown): void {
     const base: Loaded = had ?? { items: [], machines: [], signedIn: true, reachable: true, query: "" };
     if (err instanceof ApiError && err.unauthorized) {
+      this.whole.delete(id);
       this.loaded.set(id, { items: [], machines: [], signedIn: false, reachable: base.reachable, query: base.query });
     } else if (err instanceof ApiError && err.offline) {
       this.loaded.set(id, { ...base, reachable: false });

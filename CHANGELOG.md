@@ -37,6 +37,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone (Android): tapping a notification opens its own artifact after the system stopped the app, and the app icon no
   longer reopens an old one.
 - A posted `.txt` file keeps its line breaks.
+- Folding a group in the library folds it for that source only.
 - When someone else signs in on the same browser or phone, nothing of the last person is left for them: Recently
   viewed, unsent canvases and answers, settings sync, share choices and notifications. On the web, the same person
   signing in again still finds their unsent text.
@@ -52,6 +53,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   page stayed online.
 - Web: one very long word in an agent's reason no longer makes the page scroll sideways.
 - Removing a CLI closes the questions and the publish and send requests it left open. Nothing is answered or sent.
+- Removing a CLI and answering it at the same moment both go through; with PostgreSQL one of them could fail. Taking
+  back an answer, or Undo on a request, no longer brings back a question or request of a CLI that was removed.
+- Deleting an artifact closes the requests to publish or send it. Undo of a Don't allow says when the artifact is gone.
 - `cadenza logout` refuses flags and extra words instead of ignoring them and forgetting every server.
 - `cadenza wait` on an id that does not exist ends with exit code 3, like `cadenza open` and `cadenza share`.
 - `cadenza status` says when this computer was removed, outside an agent session too.
@@ -74,6 +78,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   beside it as `<name>.yml.new`, and the script says so. Before, your ports, mode or mail settings were replaced.
 - `install-server.sh` no longer replaces a server or CLI with an older version, and its `--uninstall` says when there
   was nothing to uninstall. `cadenza-server upgrade --check` in a container no longer offers an older version.
+- `install-server.sh --data-dir` with a relative path stores the full path. For a relative path stored before, commands
+  such as `cadenza-server backup` open the data the service uses, and running the script again writes it in full. With
+  no service they stop and ask for the full path.
+- `cadenza upgrade` and the Docker scripts move from one pre-release to the next of the same version, such as rc.1 to
+  rc.2, and never back.
 - A server that listens on one address (`CADENZA_ADDR=100.64.0.7:8080`) prints that address, not `localhost`.
 - `cadenza` ends with exit code 3 whenever what you named does not exist. `done`, `reply`, `post` and others used 1.
 - `cadenza setup --remove` also takes out the plan-check hook it installed for Claude Code.

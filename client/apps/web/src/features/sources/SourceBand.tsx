@@ -7,9 +7,9 @@ import { bandLine, type SourceLine } from "./wording.ts";
 
 export function SourceBand({ id, name, line, children }: { id: string; name: string; line: SourceLine; children: ReactNode }) {
   const { sources } = useServices();
-  const [keys, toggle] = useFolded();
+  const { folded: isFolded, toggle } = useFolded();
   const key = `source:${id}`;
-  const folded = keys.has(key);
+  const folded = isFolded(key);
   const out = line.status === "signed-out";
   return (
     <section className="src-sec" aria-label={name}>

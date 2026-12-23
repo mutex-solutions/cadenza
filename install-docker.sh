@@ -204,17 +204,35 @@ verify_checksum() {
 
 check_version() {
   case "$1" in ""|latest|"$2") return 0 ;; esac
-  # Both scripts run standalone, including on macOS without sort -V.
-  if ! awk -v old="${1#v}" -v new="${2#v}" 'BEGIN {
-    split(old, a, /[.-]/); split(new, b, /[.-]/)
-    for (i = 1; i <= 3; i++) {
-      if (a[i] + 0 != b[i] + 0) exit (a[i] + 0 > b[i] + 0)
-    }
-    exit (new ~ /-/)
-  }'; then
+  if newer_than "$1" "$2"; then
     printf 'error: keeping %s; refusing to downgrade to %s\n' "$1" "$2" >&2
     exit 1
   fi
+}
+
+# newer_than reports whether version $1 is newer than $2; an unknown $1 is not.
+newer_than() {
+  [ -n "$1" ] || return 1
+  # This script runs standalone, including on macOS without sort -V.
+  LC_ALL=C awk -v old="${1#v}" -v new="${2#v}" 'BEGIN {
+    i = index(old, "-"); if (i) { oldpre = substr(old, i + 1); old = substr(old, 1, i - 1) }
+    i = index(new, "-"); if (i) { newpre = substr(new, i + 1); new = substr(new, 1, i - 1) }
+    split(old, a, "."); split(new, b, ".")
+    for (i = 1; i <= 3; i++) {
+      if (a[i] + 0 != b[i] + 0) exit !(a[i] + 0 > b[i] + 0)
+    }
+    # A release is newer than its pre-releases, and rc.10 is newer than rc.9.
+    if (oldpre == "" || newpre == "") exit !(oldpre == "" && newpre != "")
+    n = split(oldpre, a, "."); m = split(newpre, b, ".")
+    for (i = 1; i <= n && i <= m; i++) {
+      if (a[i] "" == b[i] "") continue
+      x = a[i] ~ /^[0-9]+$/; y = b[i] ~ /^[0-9]+$/
+      if (x && y) exit !(a[i] + 0 > b[i] + 0)
+      if (x || y) exit !y
+      exit !(a[i] "" > b[i] "")
+    }
+    exit !(n > m)
+  }'
 }
 
 main "$@"

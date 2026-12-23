@@ -34,13 +34,17 @@ type Removal interface {
 	// before anything else of it is removed. Its posts, replies and files
 	// stay until deletion and retention removes them.
 	RemoveArtifact(ctx context.Context, t *Thread, at time.Time) error
+	// HasActiveCopies reports whether a copy the owner sent out of the
+	// artifact is not removed yet.
+	HasActiveCopies(ctx context.Context, owner kernel.OwnerID, artifactID string) (bool, error)
 	// WasDeleted reports whether the artifact was deleted.
 	WasDeleted(ctx context.Context, owner kernel.OwnerID, artifactID string) (bool, error)
 	// RemoveStars deletes every owner's star on the artifact.
 	RemoveStars(ctx context.Context, artifactID string) error
 	// EndArtifactAccess removes what the permission context holds for the
 	// artifact: its grants, its rule and Hidden flag, and its open access
-	// requests (closed as expired).
+	// requests and agents' open requests to publish or send it (closed as
+	// expired).
 	EndArtifactAccess(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]EndedAccess, error)
 }
 

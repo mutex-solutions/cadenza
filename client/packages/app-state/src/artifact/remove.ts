@@ -1,10 +1,15 @@
 // Deleting an artifact, with its copies when asked, and undoing it. The web and the phone say and do the same.
 import { errorLine, type Client } from "@cadenza/app-transport";
+import { serverHas } from "../serverFeatures.ts";
 
 export const DELETE_TEXT = {
   message:
     "It leaves your library, agents can't read it any more, and it's removed for good after 7 days. " +
     "What agents already downloaded stays on their computers. Copies you published or sent stay too, unless you remove them here or later in Settings → Sharing.",
+  /** For a server that can't remove the copies with the artifact. */
+  messageOnly:
+    "It leaves your library, agents can't read it any more, and it's removed for good after 7 days. " +
+    "What agents already downloaded stays on their computers. Copies you published or sent stay too, unless you remove them in Settings → Sharing.",
   copies: "Also remove the copies",
   copiesHint: "If one can't be removed, the artifact isn't deleted.",
 };
@@ -15,13 +20,18 @@ export interface Deleted {
   undo?: () => Promise<string>;
 }
 
+/** Whether the server can remove an artifact's copies with it. */
+export const canDeleteCopies = (client: Client): Promise<boolean> => serverHas(client, "delete-with-copies");
+
 /**
- * Deletes an artifact. The copies go first: one that can't be removed stops the delete, so the artifact is still there
- * to try again from. An older server doesn't say that it can undo, so there is no undo.
+ * Deletes an artifact. With its copies it is one call: only the server knows every copy, also one made meanwhile, and
+ * it deletes nothing while a copy is left. An older server doesn't say that it can undo, so there is no undo.
  */
 export async function deleteArtifact(client: Client, id: string, title: string, withCopies: boolean): Promise<Deleted> {
-  const copies = withCopies ? await removeCopies(client, id) : 0;
-  const out = await client.call("artifact-delete", { params: { id } });
+  const out = withCopies
+    ? await client.call("artifact-delete-copies", { params: { id } })
+    : await client.call("artifact-delete", { params: { id } });
+  const copies = out && "copies_removed" in out ? out.copies_removed : 0;
   const name = `“${title || "Untitled"}”`;
   const message = withCopies ? `Deleted ${name} and its copies` : `Deleted ${name}. Copies elsewhere stay.`;
   if (!out?.restore_days) return { message };
@@ -47,12 +57,4 @@ export function showDeleted(d: Deleted, toast: (text: string, undo?: () => void)
       (e: unknown) => toast(errorLine(e), run),
     );
   toast(d.message, run);
-}
-
-/** Removes every copy that isn't removed yet, and returns how many there were. */
-async function removeCopies(client: Client, id: string): Promise<number> {
-  const { copies } = await client.call("artifact-copies", { params: { id } });
-  const left = copies.filter((c) => c.state !== "removed");
-  for (const c of left) await client.call("copy-remove", { params: { id: c.id } });
-  return left.length;
 }

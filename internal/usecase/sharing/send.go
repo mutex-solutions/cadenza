@@ -78,6 +78,9 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 			return err
 		}
 		sent.CopyID, sent.Recipient, sent.Link, mail = c.ID, d.person, s.link(ctx, c), d.mail
+		if err := r.HoldArtifact(ctx, m.owner, m.artifactID); err != nil {
+			return err
+		}
 		if err := r.CreateSent(ctx, sent); err != nil {
 			return err
 		}
@@ -224,13 +227,7 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 		sent.ID = m.sentID
 	}
 	sent.HostID, sent.RemoteID, sent.Link, sent.To, sent.SentBy = h.ID, out.ID, out.Link, m.in.To, m.sentBy
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		if err := r.CreateSent(ctx, sent); err != nil {
-			return err
-		}
-		return rec.add(ctx, m.owner, sharingdomain.EventCopyChanged, m.artifactID, sent.ID, sent.CreatedAt)
-	})
-	if err != nil {
+	if err := s.keepSent(ctx, sent, h.Name, false); err != nil {
 		return SentCopy{}, err
 	}
 	return sentView(sent, h.Name, latest, sharingdomain.Seen{Invited: out.State == sharingdomain.CopyInvited}), nil

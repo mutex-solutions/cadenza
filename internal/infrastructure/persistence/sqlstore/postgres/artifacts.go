@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -143,12 +144,19 @@ func (r *repo) EndArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 	if err := r.q.CloseArtifactRequests(ctx, db.CloseArtifactRequestsParams{OwnerID: o, ArtifactID: artifactID}); err != nil {
 		return nil, wrap(err, "close the artifact's requests")
 	}
-	out := make([]library.EndedAccess, 0, len(grants)+len(reqs))
+	shares, err := r.q.CloseArtifactPublishRequests(ctx, db.CloseArtifactPublishRequestsParams{OwnerID: o, ArtifactID: artifactID})
+	if err != nil {
+		return nil, wrap(err, "close the artifact's publish requests")
+	}
+	out := make([]library.EndedAccess, 0, len(grants)+len(reqs)+len(shares))
 	for _, id := range grants {
 		out = append(out, library.EndedAccess{Kind: eventlogdomain.EventAccessRevoked, RefID: id})
 	}
 	for _, id := range reqs {
 		out = append(out, library.EndedAccess{Kind: eventlogdomain.EventAccessDecided, RefID: id})
+	}
+	for _, id := range shares {
+		out = append(out, library.EndedAccess{Kind: sharingdomain.EventPublishDecided, RefID: id})
 	}
 	return out, nil
 }

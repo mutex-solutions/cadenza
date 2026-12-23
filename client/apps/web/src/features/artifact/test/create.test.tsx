@@ -248,6 +248,25 @@ describe("the canvas editor", () => {
     expect(screen.queryByText(/Readable by/)).toBeNull();
   });
 
+  it("counts the readers again before publishing, and asks once more when there are more", async () => {
+    let count = 0;
+    const { services, f } = makeServices({
+      "GET /api/v1/access": () => ({ body: { level: 4, new_readers: count } }),
+      "POST /api/v1/drafts": () => ({ body: { id: "d_6", updated_at: 1 } }),
+      "POST /api/v1/drafts/d_6/publish": () => ({ body: { artifact_id: "t9", post_id: "p", version: 1 } }),
+    });
+    renderWith(<CanvasEditor />, services);
+    expect(await screen.findByText("Readable by 0 agent sessions once you publish.")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Plan" } });
+    count = 2;
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText(/2 agent sessions can read this now, not 0\. Press Publish again to go on\./)).toBeTruthy();
+    expect(screen.getByText(/Readable by 2 agent sessions/)).toBeTruthy();
+    expect(f.of("POST", "/api/v1/drafts/d_6/publish")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(location.pathname).toBe("/a/t9"));
+  });
+
   it("picks up your saved draft of a canvas", async () => {
     const { services } = makeServices({
       "GET /api/v1/drafts": () => ({ body: { drafts: [{ id: "d_3", artifact_id: "t1", title: "Rules", updated_at: 1 }] } }),

@@ -26,6 +26,17 @@ func TestReleaseNewer(t *testing.T) {
 	}
 }
 
+func TestReleaseOlder(t *testing.T) {
+	inOrder := []string{"0.3.9", "0.4.0-alpha", "0.4.0-alpha.1", "0.4.0-beta", "0.4.0-rc.1", "0.4.0-rc.2", "0.4.0-rc.10", "0.4.0", "v0.4.1-rc.1", "0.10.0"}
+	for i, a := range inOrder {
+		for j, b := range inOrder {
+			if got := ReleaseOlder(a, b); got != (i < j) {
+				t.Errorf("ReleaseOlder(%q, %q) = %v", a, b, got)
+			}
+		}
+	}
+}
+
 func TestCLIVersionOf(t *testing.T) {
 	cases := map[string]string{"cadenza-cli/0.2.1": "0.2.1", "cadenza-cli/0.2.1 (linux)": "0.2.1", "curl/8.0": "", "cadenza-cli/": ""}
 	for ua, want := range cases {

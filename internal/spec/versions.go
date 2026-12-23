@@ -1,8 +1,11 @@
 package spec
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -89,6 +92,40 @@ func VersionOlder(v, minimum string) bool {
 	}
 	pv, pm := strings.Split(strings.TrimPrefix(v, "v"), "."), strings.Split(strings.TrimPrefix(minimum, "v"), ".")
 	return compareVersions(pv, pm, max(len(pv), len(pm))) < 0
+}
+
+// ReleaseOlder reports whether version v comes before other, pre-releases
+// included: 0.4.0-rc.1, 0.4.0-rc.2, 0.4.0 (semver.org, item 11). A
+// development build or an empty version is neither older nor newer.
+func ReleaseOlder(v, other string) bool {
+	if !isRelease(v) || !isRelease(other) {
+		return false
+	}
+	nv, pv, _ := strings.Cut(strings.TrimPrefix(v, "v"), "-")
+	no, po, _ := strings.Cut(strings.TrimPrefix(other, "v"), "-")
+	if c := compareVersions(strings.Split(nv, "."), strings.Split(no, "."), 3); c != 0 {
+		return c < 0
+	}
+	if pv == "" || po == "" {
+		return pv != "" // the release itself comes after its pre-releases
+	}
+	return slices.CompareFunc(strings.Split(pv, "."), strings.Split(po, "."), comparePreRelease) < 0
+}
+
+// comparePreRelease compares one dotted part of two pre-releases: numbers
+// by value and before words, words by their letters.
+func comparePreRelease(a, b string) int {
+	x, errX := strconv.ParseUint(a, 10, 64)
+	y, errY := strconv.ParseUint(b, 10, 64)
+	switch {
+	case errX == nil && errY == nil:
+		return cmp.Compare(x, y)
+	case errX == nil:
+		return -1
+	case errY == nil:
+		return 1
+	}
+	return strings.Compare(a, b)
 }
 
 // ReleaseNewer reports whether v is from a later release line (major.minor)

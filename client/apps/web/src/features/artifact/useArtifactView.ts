@@ -5,7 +5,9 @@ import { useServices, useSync } from "../../app/services.tsx";
 /** One artifact from the sync store, saved copy first; opening it, or a change while on screen, marks it read. */
 export function useArtifactView(id: string): { view?: ThreadView; error: unknown; refresh: () => void } {
   const { sync, library } = useServices();
-  const view: ThreadView | undefined = useSync().threads[id];
+  const state = useSync();
+  const view: ThreadView | undefined = state.threads[id];
+  const gone: unknown = state.unavailable[id];
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
@@ -41,5 +43,6 @@ export function useArtifactView(id: string): { view?: ThreadView; error: unknown
     const load = sync.getState().threads[id] ? sync.refreshThread(id) : sync.openThread(id);
     void load.catch((e: unknown) => setError(e));
   }, [id, sync]);
-  return { view, error, refresh };
+  // It can go, and come back when the delete is undone, while this screen stays open.
+  return { view, error: view ? null : (error ?? gone), refresh };
 }

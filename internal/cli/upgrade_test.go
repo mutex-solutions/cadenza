@@ -144,6 +144,26 @@ func TestUpgradeNeverDowngrades(t *testing.T) {
 	}
 }
 
+// A pre-release upgrades to the next one of the same version, and to the
+// release itself, never back.
+func TestUpgradeBetweenPreReleases(t *testing.T) {
+	rel := newRelease(t, "cadenza new")
+	for _, c := range []struct {
+		from, to string
+		newer    bool
+	}{{"0.4.0-rc.1", "0.4.0-rc.2", true}, {"0.4.0-rc.9", "0.4.0-rc.10", true}, {"0.4.0-rc.2", "0.4.0", true},
+		{"0.4.0-rc.2", "0.4.0-rc.1", false}, {"0.4.0", "0.4.0-rc.2", false}} {
+		var out, errs bytes.Buffer
+		a := upgradeApp(rel, fakeInstall(t), &out, &errs)
+		a.Version = c.from
+		code := a.Run([]string{"upgrade", "--check", "--version", c.to})
+		var result map[string]any
+		if code != 0 || json.Unmarshal(out.Bytes(), &result) != nil || result["update_available"] != c.newer {
+			t.Errorf("%s to %s: %d %s %s", c.from, c.to, code, out.String(), errs.String())
+		}
+	}
+}
+
 func TestUpgradeRefusals(t *testing.T) {
 	rel := newRelease(t, "cadenza 0.2.0")
 	t.Run("bad checksum", func(t *testing.T) {

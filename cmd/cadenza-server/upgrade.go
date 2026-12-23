@@ -152,7 +152,7 @@ func runUpgrade(ctx context.Context, u upgrader, args []string) error {
 	case current == want:
 		fmt.Fprintf(u.out, "cadenza-server v%s is the latest release.\n", current)
 		return nil
-	case f.version == "" && spec.ValidVersion(current) && spec.VersionOlder(want, current):
+	case f.version == "" && spec.ValidVersion(current) && spec.ReleaseOlder(want, current):
 		fmt.Fprintf(u.out, "cadenza-server v%s is newer than the latest release (v%s); pass --version to install an older one.\n", current, want)
 		return nil
 	case u.inDocker:
@@ -174,7 +174,7 @@ func (u upgrader) install(ctx context.Context, current, want string) error {
 		return err
 	}
 	fmt.Fprintf(u.out, "v%s updates the database when it starts. Back it up first if you have not: cadenza-server backup <file> (%s)\n", want, backupsDoc)
-	if spec.ValidVersion(current) && spec.VersionOlder(want, current) {
+	if spec.ValidVersion(current) && spec.ReleaseOlder(want, current) {
 		fmt.Fprintf(u.out, "v%s is older than v%s: it will not start on a database v%s has already updated; restore a backup v%s made instead.\n", want, current, current, want)
 	}
 	if err := selfupdate.Install(ctx, u.exe, binary, want, u.probe); err != nil {
@@ -226,26 +226,30 @@ func (u upgrader) restart(ctx context.Context, want string) error {
 // serviceRestart is the command that restarts the service running this
 // binary: the systemd user unit or launchd agent install-server.sh wrote.
 func (u upgrader) serviceRestart() (string, []string) {
-	switch u.goos {
-	case "linux":
-		cfg := os.Getenv("XDG_CONFIG_HOME")
-		if cfg == "" {
-			cfg = filepath.Join(u.home, ".config")
-		}
-		if runsThis(filepath.Join(cfg, "systemd", "user", "cadenza-server.service"), u.exe) {
-			return "systemctl", []string{"--user", "restart", "cadenza-server.service"}
-		}
-	case "darwin":
-		if runsThis(filepath.Join(u.home, "Library", "LaunchAgents", launchdLabel+".plist"), u.exe) {
-			return "launchctl", []string{"kickstart", "-k", fmt.Sprintf("gui/%d/%s", os.Getuid(), launchdLabel)}
-		}
+	if !runsThis(serviceFile(u.goos, u.home), u.exe) {
+		return "", nil
 	}
-	return "", nil
+	if u.goos == "darwin" {
+		return "launchctl", []string{"kickstart", "-k", fmt.Sprintf("gui/%d/%s", os.Getuid(), launchdLabel)}
+	}
+	return "systemctl", []string{"--user", "restart", "cadenza-server.service"}
+}
+
+// serviceFile is where install-server.sh writes the user service.
+func serviceFile(goos, home string) string {
+	if goos == "darwin" {
+		return filepath.Join(home, "Library", "LaunchAgents", launchdLabel+".plist")
+	}
+	cfg := os.Getenv("XDG_CONFIG_HOME")
+	if cfg == "" {
+		cfg = filepath.Join(home, ".config")
+	}
+	return filepath.Join(cfg, "systemd", "user", "cadenza-server.service")
 }
 
 // runsThis reports whether the service file at path starts exe.
 func runsThis(path, exe string) bool {
-	b, err := os.ReadFile(path) //nolint:gosec // the service file install-server.sh wrote in the user's home
+	b, err := os.ReadFile(path)
 	return err == nil && strings.Contains(string(b), exe)
 }
 

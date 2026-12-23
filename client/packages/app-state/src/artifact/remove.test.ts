@@ -5,21 +5,11 @@ import { deleteArtifact, showDeleted } from "./remove.ts";
 
 const refused = (message: string) => ({ status: 409, body: { error: { kind: "conflict", message } } });
 
-/** A server with one artifact, t_1, and three sent copies of it: one is removed already. */
-function server(answers: { delete?: object; remove?: object } = {}) {
+/** A server with one artifact, t_1, and two copies of it that are still out. */
+function server(answers: { delete?: object; withCopies?: object } = {}) {
   const f = fakeFetch({
-    "GET /api/v1/artifacts/t_1/copies": () => ({
-      body: {
-        copies: [
-          { id: "c_1", state: "ok" },
-          { id: "c_2", state: "removed" },
-          { id: "c_3", state: "taken_down" },
-        ],
-      },
-    }),
-    "DELETE /api/v1/copies/c_1": () => ({ body: {} }),
-    "DELETE /api/v1/copies/c_3": () => answers.remove ?? { body: {} },
     "DELETE /api/v1/artifacts/t_1": () => answers.delete ?? { body: { restore_days: 7 } },
+    "POST /api/v1/artifacts/t_1/delete-with-copies": () => answers.withCopies ?? { body: { restore_days: 7, copies_removed: 2 } },
     "POST /api/v1/artifacts/t_1/restore": () => ({ body: {} }),
   });
   return { client: createClient({ fetch: f.fetch }), calls: () => f.calls.map((c) => `${c.method} ${c.url}`) };
@@ -34,23 +24,24 @@ describe("deleting an artifact", () => {
     expect(s.calls()).toEqual(["DELETE /api/v1/artifacts/t_1", "POST /api/v1/artifacts/t_1/restore"]);
   });
 
-  it("removes the copies first when asked, and Undo says they stay removed", async () => {
+  it("asks the server to delete it with its copies in one call, and Undo says they stay removed", async () => {
     const s = server();
     const out = await deleteArtifact(s.client, "t_1", "", true);
-    expect(s.calls()).toEqual([
-      "GET /api/v1/artifacts/t_1/copies",
-      "DELETE /api/v1/copies/c_1",
-      "DELETE /api/v1/copies/c_3",
-      "DELETE /api/v1/artifacts/t_1",
-    ]);
+    expect(s.calls()).toEqual(["POST /api/v1/artifacts/t_1/delete-with-copies"]);
     expect(out.message).toBe("Deleted “Untitled” and its copies");
     expect(await out.undo?.()).toBe("“Untitled” is back. Its removed copies stay removed.");
   });
 
-  it("keeps the artifact when a copy can't be removed", async () => {
-    const s = server({ remove: refused("the link was not removed") });
+  it("says nothing of copies on Undo when there were none", async () => {
+    const s = server({ withCopies: { body: { restore_days: 7, copies_removed: 0 } } });
+    const out = await deleteArtifact(s.client, "t_1", "Plan", true);
+    expect(await out.undo?.()).toBe("“Plan” is back");
+  });
+
+  it("never deletes only the artifact when the copies can't go with it", async () => {
+    const s = server({ withCopies: refused("the link was not removed") });
     await expect(deleteArtifact(s.client, "t_1", "Plan", true)).rejects.toThrow("the link was not removed");
-    expect(s.calls()).not.toContain("DELETE /api/v1/artifacts/t_1");
+    expect(s.calls()).toEqual(["POST /api/v1/artifacts/t_1/delete-with-copies"]);
   });
 
   it("offers no Undo on a server that can't bring it back", async () => {

@@ -37,17 +37,18 @@ func answerQuestion(q *Question, in AnswerInput, now time.Time) error {
 func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		rep, t, err := replyForUpdate(ctx, r, owner, id)
+		rep, w, err := replyForUpdate(ctx, r, owner, id)
 		if err != nil {
 			return err
 		}
+		t := w.t
 		switch {
 		case rep.Kind == librarydomain.ReplyVerdict:
 			return kernel.Conflict("a verdict can't be taken back").WithFix("set the artifact's status instead")
 		case rep.DeliveredAt != nil:
 			return pickedUp()
 		}
-		prev, err := s.reopen(ctx, r, rec, t, rep, now)
+		prev, err := s.reopen(ctx, r, rec, w, rep, now)
 		if err != nil {
 			return err
 		}
@@ -77,25 +78,26 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 	})
 }
 
-// replyForUpdate is a reply and its thread, both read under the thread's
-// row lock. The reply is read first only to learn which thread that is.
-func replyForUpdate(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Reply, *Thread, error) {
+// replyForUpdate is a reply and its artifact, both read under the artifact's
+// locks. The reply is read first only to learn which artifact that is.
+func replyForUpdate(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Reply, held, error) {
 	rep, err := r.GetReply(ctx, owner, id)
 	if err != nil {
-		return nil, nil, err
+		return nil, held{}, err
 	}
-	t, err := r.GetThreadForUpdate(ctx, owner, rep.ThreadID)
+	w, err := hold(ctx, r, owner, rep.ThreadID, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, held{}, err
 	}
 	rep, err = r.GetReply(ctx, owner, id)
-	return rep, t, err
+	return rep, w, err
 }
 
-// reopen opens the question an answer answered, if rep is one. A correction
-// reopens nothing: the answer it corrected, returned here, stands again. t is
-// locked.
-func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, rep *Reply, now time.Time) (*Reply, error) {
+// reopen opens the question an answer answered, if rep is one, or dismisses
+// it when the agent's machine was removed: nobody could pick up another
+// answer. A correction reopens nothing: the answer it corrected, returned
+// here, stands again.
+func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, w held, rep *Reply, now time.Time) (*Reply, error) {
 	if rep.Kind != librarydomain.ReplyAnswer || rep.QuestionID == "" {
 		return nil, nil
 	}
@@ -110,10 +112,15 @@ func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, 
 	if err := q.Reopen(); err != nil {
 		return nil, err
 	}
+	if !w.live {
+		if err := q.Dismiss(now); err != nil {
+			return nil, err
+		}
+	}
 	if err := r.UpdateQuestion(ctx, q); err != nil {
 		return nil, err
 	}
-	_, err = rec.add(ctx, ownerEvent(rep.Owner, eventlogdomain.EventQuestionChanged, t, q.ID, now))
+	_, err = rec.add(ctx, ownerEvent(rep.Owner, eventlogdomain.EventQuestionChanged, w.t, q.ID, now))
 	return nil, err
 }
 

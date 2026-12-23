@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { linkOpened, typedAddress } from "@cadenza/app-state";
-import { Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
+import { Button, ErrorText, TextField } from "@cadenza/ui-web";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { resolveLink, type LinkResult } from "./resolveLink.ts";
+
+type Pending = Extract<LinkResult, { pending: string }>;
 
 export interface OpenLinkFormProps {
   initial?: string;
@@ -24,39 +26,77 @@ export function OpenLinkForm({ initial = "", start, go = (href) => location.assi
   const { recent, sources } = services;
   const [value, setValue] = useState(initial);
   const [said, setSaid] = useState<{ message: string; otherHost?: string }>();
-  const [pending, setPending] = useState<Extract<LinkResult, { pending: string }>>();
-  const decide = useAction(async (decision: "once" | "decline") => {
-    if (!pending) return;
-    await pending.client.call("shared-decide", { params: { id: pending.pending }, body: { decision } });
-    setPending(undefined);
-    setSaid({ message: decision === "once" ? "Accepted. It's in your library under Shared with you." : "Declined." });
-  });
-  const open = useAction(async (raw: string) => {
+  const [pending, setPending] = useState<Pending>();
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const started = useRef(false);
+  // Counts what makes an answer on its way too late: another link, an edit, or leaving.
+  const latest = useRef(0);
+  const forget = () => {
     setSaid(undefined);
     setPending(undefined);
-    const r = await resolveLink(services, raw);
-    if ("path" in r) {
-      onDone?.();
-      navigate(r.path);
-    } else if ("href" in r) {
-      // A public or shared copy opens outside the app: Recently viewed keeps it.
-      const opened = linkOpened(raw, r.title);
-      if (opened) recent.opened(opened);
-      onDone?.();
-      go(r.href);
-    } else if ("pending" in r) setPending(r);
-    else setSaid(r);
-  });
-  const started = useRef(false);
+    setError(null);
+    setBusy(false);
+    return ++latest.current;
+  };
+  /** Runs f, and gives its answer or error to this form only while nothing newer took its place. */
+  const ask = async <T,>(mine: number, f: () => Promise<T>, then: (out: T) => void) => {
+    setBusy(true);
+    try {
+      const out = await f();
+      if (mine === latest.current) then(out);
+    } catch (e) {
+      if (mine === latest.current) setError(e);
+    } finally {
+      if (mine === latest.current) setBusy(false);
+    }
+  };
+  const decide = (p: Pending, decision: "once" | "decline") => {
+    setError(null);
+    void ask(
+      ++latest.current,
+      () => p.client.call("shared-decide", { params: { id: p.pending }, body: { decision } }),
+      () => {
+        setPending(undefined);
+        setSaid({ message: decision === "once" ? "Accepted. It's in your library under Shared with you." : "Declined." });
+      },
+    );
+  };
+  const open = (raw: string) => {
+    void ask(
+      forget(),
+      () => resolveLink(services, raw),
+      (r) => {
+        if ("path" in r) {
+          onDone?.();
+          navigate(r.path);
+        } else if ("href" in r) {
+          // A public or shared copy opens outside the app: Recently viewed keeps it.
+          const opened = linkOpened(raw, r.title);
+          if (opened) recent.opened(opened);
+          onDone?.();
+          go(r.href);
+        } else if ("pending" in r) setPending(r);
+        else setSaid(r);
+      },
+    );
+  };
   useEffect(() => {
     if (!start || started.current) return;
     started.current = true;
-    void open.run(initial);
-  }, [start, initial, open]);
+    open(initial);
+  });
+  useEffect(
+    () => () => {
+      latest.current++;
+      started.current = false;
+    },
+    [],
+  );
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!value.trim()) return setSaid({ message: "Paste a Cadenza link first." });
-    void open.run(value);
+    open(value);
   };
   const addable = said?.otherHost && sources.getState().enabled ? said.otherHost : undefined;
   return (
@@ -67,7 +107,7 @@ export function OpenLinkForm({ initial = "", start, go = (href) => location.assi
         value={value}
         onChange={(e) => {
           setValue(e.target.value);
-          setSaid(undefined);
+          forget();
         }}
         placeholder="https://cadenza.example.com/a/…"
         autoComplete="off"
@@ -86,16 +126,16 @@ export function OpenLinkForm({ initial = "", start, go = (href) => location.assi
         <div className="cz-ask" role="alert">
           <p>Someone shared {pending.title ? <b>“{pending.title}”</b> : "this"} with you. It opens once you accept.</p>
           <div className="btn-row">
-            <Button busy={decide.busy} onClick={() => void decide.run("decline")}>
+            <Button busy={busy} onClick={() => decide(pending, "decline")}>
               Decline
             </Button>
-            <Button variant="pri" busy={decide.busy} onClick={() => void decide.run("once")}>
+            <Button variant="pri" busy={busy} onClick={() => decide(pending, "once")}>
               Accept
             </Button>
           </div>
         </div>
       )}
-      <ErrorText error={open.error ?? decide.error} />
+      <ErrorText error={error} />
       <div className="btn-row">
         {addable && (
           <Button
@@ -107,7 +147,7 @@ export function OpenLinkForm({ initial = "", start, go = (href) => location.assi
             Add it as a source
           </Button>
         )}
-        <Button variant="pri" type="submit" busy={open.busy}>
+        <Button variant="pri" type="submit" busy={busy && !pending}>
           Open
         </Button>
       </div>
