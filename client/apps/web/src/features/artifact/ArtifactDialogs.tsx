@@ -77,6 +77,7 @@ export function ArtifactDialogs({
     case "comment":
       return post ? (
         <WriteDialog
+          keepAs={`${post.id}.comment`}
           title="Comment"
           placeholder="What should change?"
           hint={`${agent} reads it the next time it checks.`}

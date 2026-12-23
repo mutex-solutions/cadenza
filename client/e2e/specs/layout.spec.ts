@@ -92,3 +92,94 @@ test("a pasted link in the search wraps wherever the library repeats it", async 
   await expect(page.getByText(/^Nothing matches/)).toBeVisible();
   expect(await sideways(page)).toBeLessThanOrEqual(0);
 });
+
+test("a diff's code starts beside narrow line numbers at 390", async ({ cadenza, page }) => {
+  const id = await cadenza.seed.post("f6", { session: "s1", title: "Diff at 390", template: "code-change" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/a/${id}`);
+  const body = page.locator(".cz-diff .cz-code-body").first();
+  await body.scrollIntoViewIfNeeded();
+  const [frame, text] = await Promise.all([body.boundingBox(), body.locator(".cz-line-text").first().boundingBox()]);
+  expect(text!.x - frame!.x).toBeLessThan(90);
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+});
+
+test("the canvas toolbar keeps its place over a reload", async ({ app, page }) => {
+  await app.open("u1");
+  await app.button("Edit").click();
+  const first = page.locator(".cz-ed-tools button").first();
+  await expect(first).toBeVisible();
+  const before = await first.boundingBox();
+  await page.reload();
+  await expect(first).toBeVisible();
+  expect((await first.boundingBox())!.x).toBe(before!.x);
+});
+
+test("the ⋯ menu of a row at the window's lower edge opens inside the window", async ({ app, page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await app.gotoLibrary();
+  const more = page.locator(".lib-main .lrow").last().getByRole("button", { name: "More" });
+  await more.scrollIntoViewIfNeeded();
+  await more.click();
+  const box = await page.getByRole("menu").boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(500);
+});
+
+test("Clear search sits in the middle under its message", async ({ app, page }) => {
+  await app.gotoLibrary();
+  await app.search.fill("zzzznothing");
+  const [message, clear] = [page.getByText(/^Nothing matches/), page.locator(".lib-empty .linkbtn")];
+  await expect(clear).toBeVisible();
+  const [m, c] = await Promise.all([message.boundingBox(), clear.boundingBox()]);
+  expect(Math.abs(m!.x + m!.width / 2 - (c!.x + c!.width / 2))).toBeLessThan(2);
+});
+
+test("a title of one long word wraps in Shared with you, and its empty box keeps a gap", async ({ page }) => {
+  const title = "Quarterly".repeat(16);
+  const at = Date.now();
+  const from = { user_id: "u_mai", handle: "mai", name: "Mai" };
+  const row = { from, kind: "canvas", title, version: 1, created_at: at, updated_at: at };
+  const items = [{ ...row, id: "i1", state: "request" }];
+  await page.route("**/api/v1/shared*", (route) => route.fulfill({ json: { items } }));
+  const asks = {
+    id: "p1",
+    artifact_id: "a",
+    title,
+    session_id: "s",
+    machine_id: "m",
+    agent: "codex",
+    dest: "host",
+    host: "Mutex",
+    status: "open",
+  };
+  await page.route("**/api/v1/publish-requests", (route) => route.fulfill({ json: { requests: [{ ...asks, created_at: at }] } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["/", "/shared"]) {
+    await page.goto(path);
+    await expect(page.locator(".share-what").first()).toBeVisible();
+    expect(await sideways(page), path).toBeLessThanOrEqual(0);
+  }
+  const line = page.locator(".set-request .set-tx");
+  expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  items.splice(0, 1, { ...row, id: "i2", state: "accepted" });
+  await page.reload();
+  await expect(page.locator(".set-cells[aria-label='Shared with you'] li").first()).toBeVisible();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  items.splice(0, 1);
+  await page.reload();
+  const none = page.locator(".set-cells", { hasText: "Nothing shared with you yet." });
+  const [section, box] = await Promise.all([page.locator(".set-section").boundingBox(), none.boundingBox()]);
+  expect(box!.y - (section!.y + section!.height)).toBeGreaterThanOrEqual(8);
+});
+
+test("a public page with a title of one long word fits at 390", async ({ cadenza, page }) => {
+  const { client } = cadenza.owner;
+  const { id } = await client.call("draft-save", { body: { title: "Quarterly".repeat(16), body: "x" } });
+  const { artifact_id } = await client.call("draft-publish", { params: { id } });
+  const { link } = await client.call("copy-publish", { params: { id: artifact_id }, body: { host_id: cadenza.seed.host!.id } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(link!);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+});

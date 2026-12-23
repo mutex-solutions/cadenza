@@ -33,7 +33,8 @@
 .set-cells + .set-cells,
 .set-cells + .set-box,
 .set-box + .set-cells,
-.set-seg + .set-cells {
+.set-seg + .set-cells,
+.set-section + .set-cells {
   margin-top: 0.75rem;
 }
 .set-cells > li + li,
@@ -70,6 +71,7 @@ button.set-cell {
 .set-tx {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 0.0625rem;

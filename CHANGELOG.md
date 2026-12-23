@@ -24,6 +24,21 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- **One draft open in two places.** The last one to type no longer replaces the other's text without a word. The
+  editor, on the web and the phone, says the draft was also changed elsewhere and offers Keep both, Use this text and
+  Use the other text.
+- Web: what you typed in a canvas just before a reload, or before you close the tab, is saved. Where that can't be
+  relied on, the browser asks first.
+- Code and diffs on a narrow screen: the line numbers take only the width they need, so the code shows at once.
+- Starred lists every starred artifact at once, up to 200, on the web and the phone. In a library of more than 50,
+  older ones were missing until you scrolled down.
+- Your answer names the files you sent with it.
+- Web: an artifact opened while the server was down opens by itself once the server answers again.
+- Web: Ask for changes and Comment still have your text, and the part you picked, after Esc.
+- A picture that can't be drawn says so and offers its file.
+- Web: a very long word in a title no longer runs out of its box, a message or a public page. Table headings sit over
+  their numbers. A ⋯ menu near the window's lower edge opens upwards. The canvas toolbar keeps its place after a
+  reload. Clear search is centred. Choosing the first password shows one problem at a time.
 - When someone else signs in on the same browser or phone, nothing of the last person is left for them: Recently
   viewed, unsent canvases and answers, settings sync, share choices and notifications. On the web, the same person
   signing in again still finds their unsent text.

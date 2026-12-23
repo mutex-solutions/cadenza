@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { answerWords, type PostPart } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
+import { keepAnswer, readAnswer } from "./cards/answers.ts";
 import { Dialog } from "./ui/Dialog.tsx";
 
 /**
  * A dialog with one text box and a send button: a comment, or what should change, and on which part when it lists
- * some. Ctrl Enter sends.
+ * some. Ctrl Enter sends. Closed without sending, it still has the text when it opens again.
  */
 export function WriteDialog({
+  keepAs,
   title,
   placeholder,
   hint,
@@ -17,6 +19,8 @@ export function WriteDialog({
   onClose,
   onSend,
 }: {
+  /** What the unsent text belongs to: a question or a version. */
+  keepAs: string;
   title: string;
   placeholder: string;
   hint: string;
@@ -27,9 +31,17 @@ export function WriteDialog({
   onClose: () => void;
   onSend: (text: string, spot?: PostPart["spot"]) => Promise<void>;
 }) {
-  const [text, setText] = useState("");
-  const [part, setPart] = useState<PostPart>();
-  const send = useAction(() => onSend(text.trim(), part?.spot));
+  const [text, setText] = useState(() => readAnswer(keepAs).text ?? "");
+  const [part, setPart] = useState(() => parts.find((p) => p.key === readAnswer(keepAs).part));
+  const change = (t: string, p: PostPart | undefined) => {
+    setText(t);
+    setPart(p);
+    keepAnswer(keepAs, { text: t, part: p?.key });
+  };
+  const send = useAction(async () => {
+    await onSend(text.trim(), part?.spot);
+    keepAnswer(keepAs, {});
+  });
   const ok = !!text.trim() && !send.busy && !disabled;
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -47,7 +59,7 @@ export function WriteDialog({
                 type="button"
                 className="cz-part"
                 aria-pressed={part?.key === p.key}
-                onClick={() => setPart(part?.key === p.key ? undefined : p)}
+                onClick={() => change(text, part?.key === p.key ? undefined : p)}
               >
                 {p.label}
               </button>
@@ -61,7 +73,7 @@ export function WriteDialog({
           placeholder={placeholder}
           value={text}
           data-autofocus
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => change(e.target.value, part)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && ok) void send.run();
           }}
