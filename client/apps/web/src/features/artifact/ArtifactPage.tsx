@@ -85,6 +85,14 @@ function forgetAction(search: string) {
   navigate(location.pathname + (qs ? `?${qs}` : ""), { replace: true });
 }
 
+/** The path without the title, in one line for narrow screens: "Home · vm0 · shop-web". */
+function whereLine(crumbs: ReturnType<typeof artifactCrumbs>): string {
+  return crumbs
+    .slice(0, -1)
+    .map((c) => c.label)
+    .join(" · ");
+}
+
 /** Reading one artifact: header, title, who can read it, the agent's cards, then the body. */
 export default function ArtifactPage({ id }: { id: string }) {
   const { client, library, toaster, source } = useServices();
@@ -248,12 +256,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     <div className="cz-art">
       <ArtifactHeader crumbs={crumbs} menu={menu} />
       <div className="cz-col" ref={column}>
-        <p className="cz-where">
-          {crumbs
-            .slice(0, -1)
-            .map((c) => c.label)
-            .join(" · ")}
-        </p>
+        <p className="cz-where">{whereLine(crumbs)}</p>
         <h1 tabIndex={-1} ref={heading}>
           {t.title}
         </h1>
