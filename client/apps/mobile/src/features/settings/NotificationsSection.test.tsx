@@ -79,7 +79,7 @@ describe("NotificationsSection", () => {
       </InSourceWithDevices>,
     );
     await fireEvent.press(await screen.findByRole("button", { name: /^Delivery log/ }));
-    expect(await screen.findByText(/Pixel 9 \(this phone\) · Phone app · added 1 d · nothing delivered yet/)).toBeTruthy();
+    expect(await screen.findByText(/Pixel 9 \(this phone\) · Phone app · added 1 d ago · nothing delivered yet/)).toBeTruthy();
     expect(screen.getByText(/Pick a colour · expo · sent/)).toBeTruthy();
     expect(screen.getByText(/Review · expo · failed: bad token/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("switch", { name: "Notifications on this phone" }));
