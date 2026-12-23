@@ -362,6 +362,10 @@ export interface DecideReportInput {
   note?: string;
 }
 
+export interface DeleteArtifactOutput {
+  restore_days?: number;
+}
+
 export interface Device {
   id: string;
   provider: string;
@@ -1815,6 +1819,8 @@ export const endpoints = {
   "artifact-file-open": { method: "POST", path: "/api/v1/artifact-files/open", auth: "owner" },
   /** Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days. */
   "artifact-delete": { method: "DELETE", path: "/api/v1/artifacts/{id}", auth: "owner" },
+  /** Undo a delete within 7 days: the artifact comes back as it was, without access that ended meanwhile. */
+  "artifact-restore": { method: "POST", path: "/api/v1/artifacts/{id}/restore", auth: "owner" },
   /** How long archived artifacts are kept. */
   "retention": { method: "GET", path: "/api/v1/retention", auth: "owner" },
   /** Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving. */
@@ -2121,7 +2127,8 @@ export interface EndpointTypes {
   "artifact-publish": { input: void; output: void };
   "artifact-export": { input: ExportFileInput; output: ExportFileOutput };
   "artifact-file-open": { input: OpenFileInput; output: OpenFileOutput };
-  "artifact-delete": { input: void; output: void };
+  "artifact-delete": { input: void; output: DeleteArtifactOutput };
+  "artifact-restore": { input: void; output: void };
   "retention": { input: void; output: Retention };
   "retention-set": { input: RetentionInput; output: Retention };
   "report": { input: ReportInput; output: ReportOutput };

@@ -244,6 +244,14 @@
   font-size: 0.8125rem;
   line-height: 1.5;
 }
+.cz-dialog .check-row {
+  margin-top: 0.75rem;
+}
+.cz-check-hint {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
 .cz-muted {
   color: var(--muted);
 }

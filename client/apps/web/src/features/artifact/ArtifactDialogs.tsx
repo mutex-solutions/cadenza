@@ -1,4 +1,4 @@
-import { shareVersions } from "@cadenza/app-state";
+import { deleteArtifact, shareVersions, showDeleted } from "@cadenza/app-state";
 import type { PostView, ThreadSummary } from "@cadenza/app-transport/api";
 import { navigate } from "../../app/router.tsx";
 import { ShareDialog } from "../sharing/index.ts";
@@ -34,7 +34,7 @@ export function ArtifactDialogs({
   agent: string;
   notify: Notify;
 }) {
-  const { client, source } = useServices();
+  const { client, source, library, toaster } = useServices();
   const id = thread.id;
   switch (open) {
     case null:
@@ -107,9 +107,14 @@ export function ArtifactDialogs({
         <DeleteDialog
           title={thread.title}
           onClose={onClose}
-          onDelete={async () => {
-            await client.call("artifact-delete", { params: { id } });
+          onDelete={async (withCopies) => {
+            const deleted = await deleteArtifact(client, id, thread.title, withCopies);
             navigate("/");
+            showDeleted(
+              deleted,
+              (text, undo) => toaster.show(text, undo),
+              () => library.changed(),
+            );
           }}
         />
       );

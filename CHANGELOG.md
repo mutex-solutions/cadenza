@@ -21,6 +21,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   on the request, on the web and the phone, marked as the agent's own words and not checked. It is never in a
   notification.
 - Don't allow on a publish or send request has Undo. Allow has none, since the copy is out; Share removes it.
+- **Undo after Delete**, on the web and the phone. The artifact comes back with its versions, answers, star and draft.
+  Agents get back only the access that still holds: not a revoked session's, not a removed CLI's.
+- Delete can also remove the copies you published or sent ("Also remove the copies", off by default). Undo doesn't
+  bring removed copies back.
 
 ### Fixed
 
