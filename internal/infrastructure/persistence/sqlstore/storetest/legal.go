@@ -25,7 +25,7 @@ func testReports(t *testing.T, s Store) {
 		t.Fatalf("second update from received: %v", err)
 	}
 	down, err := repo.DisablingReports(ctx)
-	if err != nil || len(down) != 1 || down[r.ID] != "/p/abc" {
+	if err != nil || len(down) != 1 || down[0] != (legal.Takedown{ReportID: r.ID, Path: "/p/abc", Status: legal.ReportDisabled}) {
 		t.Fatalf("takedowns = %v, %v", down, err)
 	}
 	if _, err := repo.GetReport(ctx, kernel.NewID("rp")); !kernel.Is(err, kernel.KindNotFound) {

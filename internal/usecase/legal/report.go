@@ -83,10 +83,20 @@ func (r *Report) Disables() bool {
 	return false
 }
 
-// AddCounter records a counter-notice. Only a takedown in force can be
-// countered, and only once.
+// Takedown is content that is down and the report that took it down.
+type Takedown struct {
+	ReportID, Path, Status string
+}
+
+// TakesCounter reports whether the takedown still accepts a counter-notice.
+func (t Takedown) TakesCounter() bool { return takesCounter(t.Status) }
+
+// takesCounter: only a takedown in force can be countered, and only once.
+func takesCounter(status string) bool { return status == ReportDisabled }
+
+// AddCounter records a counter-notice.
 func (r *Report) AddCounter(in CounterInput, now time.Time) error {
-	if r.Status != ReportDisabled {
+	if !takesCounter(r.Status) {
 		return kernel.Conflict("report %s is %s; a counter-notice answers content that was taken down", r.ID, r.Status)
 	}
 	if err := checkFields(counterFields(in)); err != nil {

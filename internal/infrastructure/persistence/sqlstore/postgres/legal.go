@@ -64,14 +64,14 @@ func (r *repo) ListReports(ctx context.Context, limit int) ([]legal.Report, erro
 	return out, nil
 }
 
-func (r *repo) DisablingReports(ctx context.Context) (map[string]string, error) {
+func (r *repo) DisablingReports(ctx context.Context) ([]legal.Takedown, error) {
 	rs, err := r.q.DisablingReports(ctx)
 	if err != nil {
 		return nil, wrap(err, "list takedowns")
 	}
-	out := make(map[string]string, len(rs))
+	out := make([]legal.Takedown, 0, len(rs))
 	for _, x := range rs {
-		out[x.ID] = x.Path
+		out = append(out, legal.Takedown{ReportID: x.ID, Path: x.Path, Status: x.Status})
 	}
 	return out, nil
 }

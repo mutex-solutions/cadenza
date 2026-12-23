@@ -97,12 +97,13 @@ func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) erro
 }
 
 const disablingReports = `-- name: DisablingReports :many
-SELECT id, path FROM reports WHERE status IN ('disabled', 'countered', 'upheld')
+SELECT id, path, status FROM reports WHERE status IN ('disabled', 'countered', 'upheld')
 `
 
 type DisablingReportsRow struct {
-	ID   string
-	Path string
+	ID     string
+	Path   string
+	Status string
 }
 
 func (q *Queries) DisablingReports(ctx context.Context) ([]DisablingReportsRow, error) {
@@ -114,7 +115,7 @@ func (q *Queries) DisablingReports(ctx context.Context) ([]DisablingReportsRow, 
 	items := []DisablingReportsRow{}
 	for rows.Next() {
 		var i DisablingReportsRow
-		if err := rows.Scan(&i.ID, &i.Path); err != nil {
+		if err := rows.Scan(&i.ID, &i.Path, &i.Status); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
