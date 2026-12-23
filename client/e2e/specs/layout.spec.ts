@@ -107,7 +107,7 @@ test("a diff's code starts beside narrow line numbers at 390", async ({ cadenza,
 test("the canvas toolbar keeps its place over a reload", async ({ app, page }) => {
   await app.open("u1");
   await app.button("Edit").click();
-  const first = page.locator(".cz-ed-tools button").first();
+  const first = page.getByRole("button", { name: "Heading" });
   await expect(first).toBeVisible();
   const before = await first.boundingBox();
   await page.reload();
