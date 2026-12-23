@@ -123,13 +123,33 @@ func (c Config) usedAddress(used string, ips []netip.Addr) (spec.ServerAddress, 
 // CADENZA_PUBLIC_URL with a port tells.
 func (c Config) thisComputer(port string) string {
 	if c.ownInterfaces() {
-		return "http://localhost:" + port
+		return "http://" + net.JoinHostPort(orLocalhost(c.onlyHost()), port)
 	}
 	u, err := url.Parse(c.PublicURL)
 	if err != nil || c.autoURL || u.Scheme != "http" || u.Port() == "" {
 		return ""
 	}
 	return "http://localhost:" + u.Port()
+}
+
+// onlyHost is the one address CADENZA_ADDR makes the server listen on, or ""
+// when localhost answers too.
+func (c Config) onlyHost() string {
+	host, _, err := net.SplitHostPort(c.Addr)
+	if err != nil || host == "" || strings.EqualFold(host, "localhost") {
+		return ""
+	}
+	if ip, err := netip.ParseAddr(host); err == nil && (ip.IsUnspecified() || ip.IsLoopback()) {
+		return ""
+	}
+	return host
+}
+
+func orLocalhost(host string) string {
+	if host == "" {
+		return "localhost"
+	}
+	return host
 }
 
 // listenIPs are the LAN and VPN addresses the server answers on.

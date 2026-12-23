@@ -99,12 +99,9 @@ func (s *Service) reopen(ctx context.Context, r Repo, rec *recorder, t *Thread, 
 	if rep.Kind != librarydomain.ReplyAnswer || rep.QuestionID == "" {
 		return nil, nil
 	}
-	prev, err := earlierAnswer(ctx, r, rep)
-	if err != nil {
-		return nil, err
-	}
-	if prev != nil {
-		return prev, nil
+	prev, err := r.AnswerBefore(ctx, rep)
+	if !kernel.Is(err, kernel.KindNotFound) {
+		return prev, err
 	}
 	q, err := r.GetQuestion(ctx, rep.Owner, rep.QuestionID)
 	if err != nil {

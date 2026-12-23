@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -27,7 +28,8 @@ func cmdSetup(_ context.Context, a *App, args []string) error {
 	if n := countTrue(f.bool("print"), f.bool("check"), f.bool("remove")); n > 1 {
 		return kernel.Invalid("--print, --check and --remove each do something else").WithFix("pass one of them")
 	}
-	agents, err := a.setupTargets(orDefault(f.str("agent"), "all"))
+	which := orDefault(f.str("agent"), "all")
+	agents, err := a.setupTargets(which)
 	if err != nil {
 		return err
 	}
@@ -49,16 +51,20 @@ func cmdSetup(_ context.Context, a *App, args []string) error {
 	if f.bool("remove") {
 		return a.setupRemove(agents, dir, hook)
 	}
+	if which == agentOpencode && !a.usesOpencode(dir) {
+		hook = map[string]any{"opencode_plugin": "not installed, because OpenCode is not set up here: start it once, then run this again"}
+	}
 	return a.setupInstall(agents, dir, hook)
 }
 
-// setupPlanHook adds Claude Code's plan-check hook, or removes it with
-// --remove, when --plan-check asks; it reports where.
+// setupPlanHook adds Claude Code's plan-check hook when --plan-check asks,
+// and takes it out with the guide on --remove; it reports where.
 func (a *App) setupPlanHook(f *flags, agents []string, dir string) (map[string]any, error) {
 	if !f.bool("plan-check") {
-		return nil, nil
-	}
-	if !slices.Contains(agents, agentClaude) {
+		if !f.bool("remove") || !slices.Contains(agents, agentClaude) || !hasPlanHook(a.claudeSettings(dir)) {
+			return nil, nil
+		}
+	} else if !slices.Contains(agents, agentClaude) {
 		return nil, kernel.Invalid("the plan-check hook is for Claude Code").WithFix("pass --agent claude-code, or leave out --agent")
 	}
 	path := a.claudeSettings(dir)
@@ -93,9 +99,14 @@ func (a *App) setupInstall(agents []string, dir string, extra map[string]any) er
 		asked = append(asked, install{Agent: agent, Dir: dir})
 	}
 	changed := 0
+	var problems []string
 	for _, in := range asked {
 		for _, p := range a.placements(in.Agent, in.Dir) {
 			ok, err := place(p, a.Version)
+			if errors.Is(err, errNotOurs) {
+				problems = append(problems, failureLine(p.Path, err))
+				continue
+			}
 			if err != nil {
 				return kernel.Invalid("%s", failureLine(p.Path, err))
 			}
@@ -117,8 +128,12 @@ func (a *App) setupInstall(agents []string, dir string, extra map[string]any) er
 	out := map[string]any{"guide": a.guidePath(), "installed": installed, "version": a.Version,
 		"changed_files": changed + res.changed, "hermes": hermesNote,
 		"next": "start a new agent session, then ask it to post something to Cadenza"}
-	if len(res.failures) > 0 {
-		out["problems"] = res.failures
+	if problems = append(problems, res.failures...); len(problems) > 0 {
+		out["problems"] = problems
+	}
+	if slices.Contains(agents, agentOpencode) && a.usesOpencode(dir) {
+		out["opencode_plugin"] = a.opencodePluginPath(dir)
+		out["next"] = "start a new agent session (quit OpenCode and start it again; the first start takes a minute or two while it gets its plugin package), then ask it to post something to Cadenza"
 	}
 	maps.Copy(out, extra)
 	return a.print(out)
@@ -193,6 +208,9 @@ func removeCopy(p placement, inUse bool) (bool, error) {
 	}
 	if inUse {
 		return false, nil
+	}
+	if p.Form == formPlugin {
+		return removePlugin(p.Path)
 	}
 	if err := os.Remove(p.Path); err != nil {
 		if os.IsNotExist(err) {

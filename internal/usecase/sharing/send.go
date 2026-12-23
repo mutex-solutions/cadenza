@@ -2,6 +2,8 @@ package sharing
 
 import (
 	"context"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,11 +43,15 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 	if to == "" {
 		return SentCopy{}, kernel.Invalid("say who to send it to").WithFix("give an email or a @handle")
 	}
+	if m.in.HostID == "" {
+		through, err := s.sendsThrough(ctx, m.owner)
+		if err != nil {
+			return SentCopy{}, err
+		}
+		m.in.HostID = through
+	}
 	if m.in.HostID != "" {
 		return s.sendRemote(ctx, m)
-	}
-	if err := s.senderNamed(ctx, m.owner); err != nil {
-		return SentCopy{}, err
 	}
 	target, err := s.findPerson(ctx, to)
 	if err != nil {
@@ -128,6 +134,47 @@ func (s *Service) notSentYet(ctx context.Context, m sending, same func(*sharingd
 			WithFix("update their copy in the list, or remove it and send again")
 	}
 	return nil
+}
+
+// sendsThrough is the source a send goes through when none was named, "" for
+// this server. A Local server has no people of its own, so there it is the
+// one connected source; with none or several the send is refused.
+func (s *Service) sendsThrough(ctx context.Context, owner kernel.OwnerID) (string, error) {
+	if s.publicMode() {
+		return "", s.senderNamed(ctx, owner)
+	}
+	hosts, err := s.hosts(ctx, owner)
+	if err != nil {
+		return "", err
+	}
+	hosts = slices.DeleteFunc(hosts, func(h sharingdomain.Host) bool {
+		return s.isHere(h.URL) || s.refused.has(h.Key) || s.checkHosted(h.URL) != nil
+	})
+	switch len(hosts) {
+	case 0:
+		return "", kernel.Conflict("this server is in Local mode, so it has nobody to send to").
+			WithFix("connect a Public source in Settings → Sharing, then send again")
+	case 1:
+		return hosts[0].ID, nil
+	}
+	return "", kernel.Invalid("several sources can send this: say which one").
+		WithFix("add --host with one of: %s", strings.Join(hostChoices(hosts), ", "))
+}
+
+// hostChoices names hosts so that each choice means one of them: by id where
+// two share a name.
+func hostChoices(hosts []sharingdomain.Host) []string {
+	named := map[string]int{}
+	for _, h := range hosts {
+		named[strings.ToLower(h.Name)]++
+	}
+	out := make([]string, len(hosts))
+	for i, h := range hosts {
+		if out[i] = strconv.Quote(h.Name); named[strings.ToLower(h.Name)] > 1 {
+			out[i] = h.ID
+		}
+	}
+	return out
 }
 
 // senderNamed refuses a send from an account with no handle: a share

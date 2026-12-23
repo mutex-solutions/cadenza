@@ -147,9 +147,6 @@ func runUpgrade(ctx context.Context, u upgrader, args []string) error {
 			return fmt.Errorf("the release page is unreachable (%w); check the network and try again", err)
 		}
 	}
-	if u.inDocker {
-		return dockerUpgrade(u.out, u.version, want, f.check)
-	}
 	current := strings.TrimPrefix(u.version, "v")
 	switch {
 	case current == want:
@@ -158,6 +155,8 @@ func runUpgrade(ctx context.Context, u upgrader, args []string) error {
 	case f.version == "" && spec.ValidVersion(current) && spec.VersionOlder(want, current):
 		fmt.Fprintf(u.out, "cadenza-server v%s is newer than the latest release (v%s); pass --version to install an older one.\n", current, want)
 		return nil
+	case u.inDocker:
+		return dockerUpgrade(u.out, want, f.check)
 	case f.check:
 		fmt.Fprintf(u.out, "cadenza-server v%s can be updated to v%s: run cadenza-server upgrade\n", current, want)
 		return nil
@@ -259,11 +258,7 @@ func managedCommand(m selfupdate.Manager) string {
 
 // dockerUpgrade explains how to upgrade a server in a container: the image
 // is replaced, not the binary inside it.
-func dockerUpgrade(w io.Writer, current, want string, check bool) error {
-	if strings.TrimPrefix(current, "v") == want {
-		fmt.Fprintf(w, "cadenza-server v%s is the latest release.\n", want)
-		return nil
-	}
+func dockerUpgrade(w io.Writer, want string, check bool) error {
 	fmt.Fprintf(w, `cadenza-server runs in a container, so the image is updated, not this binary.
 v%[1]s updates the database when it starts: back up first (%[2]s).
 With Docker Compose (deploy/compose), in the folder with your compose file:

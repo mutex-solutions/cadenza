@@ -1,7 +1,5 @@
 package permissiondomain
 
-import ()
-
 // Decision is what an agent may do with one artifact. The zero Decision is
 // Unseen: anything the check does not positively allow is denied.
 type Decision int
@@ -70,16 +68,8 @@ func (p *Policy) Decide(a Artifact) Decision {
 	if !v.Valid() || a.ID == "" || a.Owner != v.Owner || a.Unpublished {
 		return Unseen
 	}
-	if a.ownWorkOf(v) || p.granted(a.ID) {
-		return Read
-	}
 	s := p.settings[a.ID]
-	switch {
-	case !s.Rule.Follows():
-		if s.Rule.covers(v) {
-			return Read
-		}
-	case !s.Hidden && p.level.covers(v, a):
+	if a.ownSession() == v.SessionID || p.granted(a.ID) || s.readRule(p.level, a).covers(v) {
 		return Read
 	}
 	if s.Hidden {

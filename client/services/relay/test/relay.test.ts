@@ -70,10 +70,13 @@ describe("push", () => {
     expect((await signed({ ...base, title: "", body: "y" })).status).toBe(400);
     expect((await signed({ ...base, title: "é".repeat(257), body: "y" })).status).toBe(400);
     expect((await signed({ ...base, id: "launch codes?" })).status).toBe(400);
-    expect((await signed({ ...base, kind: "anything" })).status).toBe(400);
+    expect((await signed({ ...base, kind: "Launch codes?" })).status).toBe(400);
     expect((await signed({ ...base, ts: vector.now - 3600 })).status).toBe(400);
     expect((await signed(base)).status).toBe(202);
     expect(r.sent).toHaveLength(1);
+    // A server newer than the relay: its new kind goes through instead of being lost.
+    expect((await signed({ ...base, kind: "something-new" })).status).toBe(202);
+    expect(r.sent[1]).toMatchObject({ kind: "something-new", id: "t_1" });
   });
 
   it("forwards a title and body when the owner turned private titles off", async () => {

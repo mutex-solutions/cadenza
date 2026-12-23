@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -262,4 +263,11 @@ func (r *repo) ListAgentSessions(ctx context.Context, owner kernel.OwnerID) ([]a
 		out = append(out, access.SessionRow{AgentSession: *s, MachineName: x.MachineName})
 	}
 	return out, nil
+}
+
+func (a accessStore) CountActiveSessions(ctx context.Context, owner kernel.OwnerID, since time.Time, readers permissiondomain.ReaderSet) (int, error) {
+	query, args := sqlstore.ActiveSessionsSQL(dialect, string(owner), ms(since), readers)
+	var count int
+	err := a.s.p.QueryRowContext(ctx, query, args...).Scan(&count)
+	return count, wrap(err, "count active sessions")
 }

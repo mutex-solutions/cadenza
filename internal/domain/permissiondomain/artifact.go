@@ -27,10 +27,11 @@ type Artifact struct {
 	Unpublished bool
 }
 
-// ownWorkOf reports whether a is the work of v's own session. A session
-// always reads its own work: it has it already.
-func (a Artifact) ownWorkOf(v Viewer) bool {
-	return a.Owner == v.Owner && a.Author == AuthorAgent && a.SessionID != "" && a.SessionID == v.SessionID
+func (a Artifact) ownSession() string {
+	if a.Author == AuthorAgent {
+		return a.SessionID
+	}
+	return ""
 }
 
 // Viewer is an agent session that wants to read.

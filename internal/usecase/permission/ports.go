@@ -113,9 +113,7 @@ type Publisher interface {
 // Sessions finds the agent sessions that may read. The access context owns
 // them; the server wires it in.
 type Sessions interface {
-	// ActiveSessions lists the owner's sessions that have not ended and were
-	// used at or after since.
-	ActiveSessions(ctx context.Context, owner kernel.OwnerID, since time.Time) ([]permissiondomain.Viewer, error)
+	CountActiveSessions(ctx context.Context, owner kernel.OwnerID, since time.Time, readers permissiondomain.ReaderSet) (int, error)
 }
 
 // Artifacts finds the artifacts the owner's choices are about. The library

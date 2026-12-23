@@ -269,7 +269,7 @@
     },
     {
       "name": "share",
-      "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e [--reason \"…\"]",
+      "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e [--host \u003csource\u003e] [--reason \"…\"]",
       "summary": "Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait \u003crequest id\u003e` gives the answer.",
       "agent": true,
       "flags": [
@@ -357,7 +357,7 @@
     {
       "name": "setup",
       "usage": "setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]",
-      "summary": "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex, gemini, opencode or dsh (default all). --plan-check also installs Claude Code's plan-check hook.",
+      "summary": "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex, gemini, opencode or dsh (default all). For OpenCode it adds a small plugin that names the session. --plan-check also installs Claude Code's plan-check hook; --remove takes all of it out.",
       "agent": false,
       "flags": [
         {
@@ -490,7 +490,11 @@
     },
     {
       "code": 1,
-      "meaning": "error (stderr says the cause and the fix)"
+      "meaning": "error (stderr says the cause and fix)"
+    },
+    {
+      "code": 3,
+      "meaning": "not found"
     },
     {
       "code": 5,
@@ -519,7 +523,7 @@
           "name": "file_refs",
           "type": "array of object",
           "required": false,
-          "description": "already uploaded files to show (see the upload tool)"
+          "description": "refs of files already uploaded, to show"
         },
         {
           "name": "files",
@@ -3219,6 +3223,10 @@
         "description": "The agent's name, shown in the apps. `--agent-name` wins over it."
       },
       {
+        "name": "CADENZA_OPENCODE_SESSION",
+        "description": "The OpenCode session id. The plugin `cadenza setup` installs for OpenCode sets it; `CADENZA_SESSION` wins over it."
+      },
+      {
         "name": "CADENZA_SERVER",
         "description": "Which paired server to use. `--server` wins over it; without either, the CLI uses the last server you logged in to."
       },
@@ -3251,7 +3259,7 @@
     {
       "kind": "not_found",
       "http_status": 404,
-      "exit_code": 1,
+      "exit_code": 3,
       "meaning": "It doesn't exist, or you can't see it. Hidden work looks the same as missing work."
     },
     {

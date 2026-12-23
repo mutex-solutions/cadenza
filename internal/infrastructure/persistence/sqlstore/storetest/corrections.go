@@ -21,6 +21,10 @@ func testCorrections(t *testing.T, s Store) {
 		must(t, r.CreateReply(ctx, rep))
 		return rep
 	}
+	for _, id := range []string{"q_1", "q_2", "q_3"} {
+		must(t, r.CreateQuestion(ctx, &library.Question{ID: id, Owner: owner, SessionID: sID, ThreadID: th.ID,
+			RetryID: id, Text: "question " + id, CreatedAt: t0}))
+	}
 	first := answer("r_9", "q_1", 10)
 	answer("r_5", "q_2", 11)
 	fix := answer("r_1", "q_1", 12)
@@ -32,5 +36,23 @@ func testCorrections(t *testing.T, s Store) {
 	}
 	if got, err := r.AnswerBefore(ctx, first); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("AnswerBefore the first answer: %+v %v", got, err)
+	}
+	_, err := r.MarkDelivered(ctx, owner, sID, 10, t0)
+	must(t, err)
+	checkInboxQuestions(t, r, first.Seq)
+}
+
+func checkInboxQuestions(t *testing.T, r library.Store, firstSeq int64) {
+	t.Helper()
+	ids := []string{"q_1", "q_3", "q_1"}
+	page, err := r.InboxQuestions(ctx, owner, ids)
+	must(t, err)
+	q := page["q_1"]
+	if len(page) != 2 || q.Text != "question q_1" || q.FirstAnswerSeq == nil || *q.FirstAnswerSeq != firstSeq ||
+		page["q_3"].Text != "question q_3" || page["q_3"].FirstAnswerSeq != nil {
+		t.Fatalf("inbox page: %+v", page)
+	}
+	if other, err := r.InboxQuestions(ctx, "o_other", ids); err != nil || len(other) != 0 {
+		t.Fatalf("another owner's questions: %+v %v", other, err)
 	}
 }

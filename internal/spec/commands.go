@@ -39,8 +39,8 @@ type ExitCode struct {
 	Meaning string
 }
 
-// Exit codes. Every command exits ExitOK, ExitError or ExitUnreachable; wait
-// and open also use the others.
+// Exit codes. Every command exits ExitOK, ExitError, ExitNotFound or
+// ExitUnreachable; wait, open and share also use the others.
 const (
 	ExitOK          = 0
 	ExitAnswered    = 0
@@ -48,6 +48,7 @@ const (
 	ExitStillOpen   = 2
 	ExitWaiting     = 2 // open: the access request waits for the owner
 	ExitDismissed   = 3
+	ExitNotFound    = 3
 	ExitNotAllowed  = 3 // open: not found, refused, muted or over the request limit
 	ExitReplaced    = 4
 	ExitUnreachable = 5
@@ -58,10 +59,14 @@ const (
 
 // ExitOf is the exit code a command ends with on an error of kind k: the
 // server or a dependency being unreachable is ExitUnreachable, so the agent
-// decides for itself; any other error is ExitError.
+// decides for itself; something that doesn't exist is ExitNotFound; any other
+// error is ExitError.
 func ExitOf(k kernel.Kind) int {
-	if k == kernel.KindUnavailable {
+	switch k {
+	case kernel.KindUnavailable:
 		return ExitUnreachable
+	case kernel.KindNotFound:
+		return ExitNotFound
 	}
 	return ExitError
 }
@@ -69,7 +74,8 @@ func ExitOf(k kernel.Kind) int {
 // CommonExits are the exit codes every command can end with.
 var CommonExits = []ExitCode{
 	{ExitOK, "done"},
-	{ExitError, "error (stderr says the cause and the fix)"},
+	{ExitError, "error (stderr says the cause and fix)"},
+	{ExitNotFound, "not found"},
 	{ExitUnreachable, "Cadenza unreachable (decide yourself what to do; Cadenza never decides for you)"},
 }
 
@@ -146,7 +152,7 @@ var Commands = []Command{
 			{ExitNotAllowed, "not found or not allowed (stderr says which)"},
 		}},
 	{Name: "hosts", Agent: true, Usage: "hosts", Help: "Where public copies can go (Sharing); whether agents may publish there."},
-	{Name: "share", Agent: true, Usage: `share <id> --to <host> [--sync] | --to-person <email|@handle> [--reason "…"]`,
+	{Name: "share", Agent: true, Usage: `share <id> --to <host> [--sync] | --to-person <email|@handle> [--host <source>] [--reason "…"]`,
 		Example: `share t_123 --to "Cadenza Hosted"`,
 		Help:    "Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait <request id>` gives the answer.",
 		Flags:   flags(valued("to", "to-person", "host", "reason"), switches("sync")),
@@ -167,7 +173,8 @@ var Commands = []Command{
 	{Name: "logout", Usage: "logout", Help: "Forget every server pairing of this computer and all session keys."},
 	{Name: "setup", Usage: "setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]",
 		Help: "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex, gemini, opencode or dsh (default all). " +
-			"--plan-check also installs Claude Code's plan-check hook.",
+			"For OpenCode it adds a small plugin that names the session. " +
+			"--plan-check also installs Claude Code's plan-check hook; --remove takes all of it out.",
 		Flags: flags(valued("agent"), switches("project", "plan-check", "print", "check", "remove")),
 		Exits: []ExitCode{{ExitError, "with --check: a copy is stale or missing; the output names the fix"}}},
 	{Name: "plan-check", Usage: "plan-check [--timeout 30m]",

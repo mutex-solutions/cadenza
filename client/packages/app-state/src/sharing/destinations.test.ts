@@ -197,6 +197,34 @@ describe("shareRows", () => {
     const connected = shareRows(home, [host({ publishes: false })], [copy()]);
     expect(connected[1]).toMatchObject({ removeAsk: expect.stringMatching(/^Remove the copy from Cadenza Hosted\?/) });
   });
+  it("puts a link on a source that disconnected this one last, never as up to date, and offers nothing there", () => {
+    const dead = host({ id: "h0", disconnected: true });
+    const old = copy({ id: "sc0", host_id: "h0", behind: 1, sync: "auto" });
+    // The same source connected again: the live one takes new links, the dead one only keeps its copy listed.
+    const rows = shareRows(home, [host(), dead], [old]);
+    expect(rows.map((r) => r.kind)).toEqual(["private", "create", "link", "connect"]);
+    expect(rows[1]).toMatchObject({ hostId: "h1" });
+    expect(rows[2]).toMatchObject({
+      disconnected: true,
+      status: "version 2 · source not connected any more",
+      removeAsk: expect.stringContaining("so the page stays public"),
+    });
+    expect(titles(home, [dead])).toEqual([
+      "private: Link on Home · 192.168.100.102:7380",
+      "connect: Make public links: Connect Cadenza Hosted · cadenza.mutex.solutions",
+      "connect: Connect another source",
+    ]);
+    expect(sendVia(home, [host(), dead])).toEqual([{ value: "h1", label: "Cadenza Hosted" }]);
+    expect(personCopy(copy({ audience: "person", to: "@bao", state: "sent", host_id: "h0" }), home, [dead])).toMatchObject({
+      status: "Sent · version 2 · source not connected any more · via Cadenza Hosted",
+      disconnected: true,
+    });
+  });
+  it("keeps two accounts on one source apart while both are connected", () => {
+    const rows = shareRows(home, [host(), host({ id: "h2" })], [copy()]);
+    expect(rows.map((r) => r.kind)).toEqual(["private", "link", "create", "connect"]);
+    expect(sendVia(home, [host(), host({ id: "h2" })])).toHaveLength(2);
+  });
   it("leaves out a host that doesn't publish and copies sent to people", () => {
     expect(titles(home, [acme, host({ publishes: false })], [copy({ audience: "person", to: "@bao" })])).toEqual([
       "private: Link on Home · 192.168.100.102:7380",

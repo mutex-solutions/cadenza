@@ -57,7 +57,7 @@ export function sharedLine(it: SharedItem, shownTitle?: string): string {
 export function publishRequestLine(r: PublishRequest): string {
   const what = r.title ? `“${r.title}”` : "an artifact";
   const where = r.dest === "host" ? `publish ${what} to ${r.host || "another source"}` : `send ${what} to ${r.to ?? "a person"}`;
-  return `${r.agent} asks to ${where}`;
+  return `${agentLabel(r.agent)} asks to ${where}`;
 }
 
 /** The line under an agent's reason for a publish or send request: nothing checks it. */
@@ -82,8 +82,14 @@ export function removeHostAsk(name: string, copies: number, here: string): { tit
   return { title: `Remove ${name}?`, message: `${here} stops publishing there.${left}` };
 }
 
+/** What removing a link does when its source is not connected any more: the page itself has to be removed where it is. */
+export function goneAsk(name: string): string {
+  return `${name} is not connected any more, so the page stays public. Open the link signed in to ${name}, press Remove this page, then remove the link here.`;
+}
+
 /** What removing one copy from a source (by its name) asks, wherever copies are listed: the original may be deleted already. */
-export function removeCopyAsk(c: SentCopy, source: string): string {
+export function removeCopyAsk(c: SentCopy, source: string, disconnected = false): string {
   if (c.audience !== "public") return `Take “${c.title}” back from ${c.to || "them"}? They may have seen it.`;
+  if (disconnected) return goneAsk(source);
   return `Remove the copy of “${c.title}” from ${source}? The link stops working. People who already opened it may have kept what they saw.`;
 }

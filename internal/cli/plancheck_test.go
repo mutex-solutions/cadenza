@@ -191,6 +191,31 @@ func TestSetupInstallsThePlanCheckHookOnce(t *testing.T) {
 	}
 }
 
+// Removing the guide takes the hook with it, without --plan-check.
+func TestSetupRemoveTakesThePlanCheckHook(t *testing.T) {
+	w := newWorld(t)
+	settings := filepath.Join(w.dir, "work", ".claude", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	mine := `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"lint.sh"}]}]}}`
+	if err := os.WriteFile(settings, []byte(mine), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.mustRun("setup", "--agent", "claude-code", "--project", "--plan-check")
+	w.mustRun("setup", "--agent", "codex", "--project", "--remove")
+	b, _ := os.ReadFile(settings)
+	if !strings.Contains(string(b), planHookCommand) {
+		t.Fatalf("removing Codex leaves Claude Code's hook: %s", b)
+	}
+	if out := w.mustRun("setup", "--project", "--remove"); out["plan_check"] != settings {
+		t.Fatalf("remove does not say it took the hook out: %v", out)
+	}
+	if b, _ = os.ReadFile(settings); strings.Contains(string(b), planHookCommand) || !strings.Contains(string(b), "lint.sh") {
+		t.Fatalf("remove without --plan-check left the hook: %s", b)
+	}
+}
+
 func TestSetPlanHookOnAnEmptyFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	if changed, err := setPlanHook(path, false); err != nil || changed {

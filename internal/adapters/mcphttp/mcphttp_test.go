@@ -248,3 +248,24 @@ func TestWaitWakesOnTheAnswer(t *testing.T) {
 		t.Fatalf("wait: %s after %v", got, time.Since(start))
 	}
 }
+
+// Errors from the services name the MCP tools and arguments, not the CLI.
+func TestErrorsNameToolsAndArguments(t *testing.T) {
+	_, srv, sk := setup(t)
+	cs := connect(t, srv.URL, sk)
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"ask", map[string]any{"text": "Ship it?"}, `pass "why"`},
+		{"ask", map[string]any{"text": "Ship it?", "why": "it is ready"}, `pass "if_yes"`},
+		{"open", map[string]any{"artifact": "t_" + strings.Repeat("a", 26)}, "call list to see what exists"},
+		{"templates", map[string]any{"name": "nope"}, "call templates to list them"},
+	} {
+		out, isErr := call(t, cs, c.tool, c.args)
+		if !isErr || !strings.Contains(out, c.want) || strings.Contains(out, "`cadenza ") || strings.Contains(out, "--") {
+			t.Errorf("%s %v: %s", c.tool, c.args, out)
+		}
+	}
+}

@@ -205,7 +205,8 @@ team: passkeys, email links and company sign-in
 
 ### Works with the agents you already use
 
-`cadenza setup` writes the instructions for Claude Code, Codex, Gemini CLI, OpenCode and DeepSeek Harness (`dsh`).
+`cadenza setup` writes the instructions for Claude Code, Codex, Gemini CLI, OpenCode and DeepSeek Harness (`dsh`),
+and for OpenCode a small plugin that tells Cadenza which session is running.
 Any agent that can run a command can use the [CLI](docs/reference/cli.md); agents without a shell use the
 [MCP tools](docs/reference/mcp-tools.md) through `cadenza mcp` or the server's own MCP address.
 

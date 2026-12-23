@@ -296,7 +296,7 @@ func parseLockWait(v string) (time.Duration, error) {
 
 // defaultAddresses fills what CADENZA_ADDR and CADENZA_PUBLIC_URL leave unset:
 // the port comes later from the data folder (ResolveListen), and the public
-// URL is this computer at that port.
+// URL is this computer at that port, or the one address the server listens on.
 func (c *Config) defaultAddresses() {
 	c.autoAddr = c.Addr == ""
 	if c.PublicURL != "" {
@@ -305,7 +305,7 @@ func (c *Config) defaultAddresses() {
 	c.PublicURL, c.autoURL = "http://localhost", true
 	if !c.autoAddr {
 		if _, port, err := net.SplitHostPort(c.Addr); err == nil {
-			c.PublicURL = "http://localhost:" + port
+			c.PublicURL = "http://" + net.JoinHostPort(orLocalhost(c.onlyHost()), port)
 		}
 	}
 }

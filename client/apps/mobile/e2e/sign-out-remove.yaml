@@ -7,8 +7,16 @@ appId: dev.cadenza.app
 - runFlow: steps/sign-in.yaml
 - tapOn:
     id: "library-more"
-- tapOn: "Sources.*"
-- tapOn: "Sign out"
+# A source in the menu opens Sources.
+- tapOn: "10.0.2.2:.* · Local"
+- tapOn:
+    id: "source-sign-out"
+# It asks first.
+- extendedWaitUntil:
+    visible: "Sign out of .*"
+    timeout: 5000
+- tapOn:
+    id: "confirm-action"
 - extendedWaitUntil:
     visible: "Signed out"
     timeout: 10000

@@ -322,7 +322,7 @@ jobs:
         env:
           CADENZA_TEST_POSTGRES: postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable
           FLAKY: ${{ needs.changes.outputs.flaky }}
-        run: go test -race ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore/... ./internal/infrastructure/backup/...
+        run: go test -tags nodynamic,nopgxregisterdefaulttypes -race ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore/... ./internal/infrastructure/backup/...
 
   s3:
     name: Go S3 adapter on a real store (SeaweedFS)
