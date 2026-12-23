@@ -2,7 +2,7 @@ import { addSource, parseSources, serializeSources, type Source, type Tokens } f
 import type { PushRoute } from "./push";
 import type { DeviceRegistration } from "./pushRegistration";
 import type { SecureStoreLike } from "./session";
-import { STORE_KEYS, deviceKey, tokenKey } from "./storeKeys";
+import { STORE_KEYS, accountKey, deviceKey, shareDestKey, syncNewCopiesKey, tokenKey } from "./storeKeys";
 
 /**
  * How the phone is signed in to one source: a browser sign-in's rotating
@@ -60,6 +60,9 @@ function parseDevice(text: string | null): DeviceRegistration | null {
 
 /** Keeps sources and their tokens in the Keychain (iOS) or Keystore-backed storage (Android). */
 export function createSourceStore(store: SecureStoreLike, now: () => number = Date.now) {
+  const leftListeners = new Set<(id: string) => void>();
+  const left = (id: string) => leftListeners.forEach((f) => f(id));
+
   /** A v0.1 phone had one server and one token: it becomes the first source. */
   async function migrate(): Promise<SavedSources | null> {
     const [url, token] = await Promise.all([store.getItemAsync(SERVER_KEY), store.getItemAsync(TOKEN_KEY)]);
@@ -96,6 +99,25 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     async signOut(id: string): Promise<void> {
       await store.deleteItemAsync(tokenKey(id));
       await store.deleteItemAsync(deviceKey(id));
+      left(id);
+    },
+    /**
+     * Notes the account signing in to a source ("" when the server didn't say). True when someone else may have used
+     * the source here before (listed: it was in the list already): how they shared is forgotten, and onLeft hears.
+     */
+    async signedInAs(id: string, account: string, listed: boolean): Promise<boolean> {
+      const last = await store.getItemAsync(accountKey(id));
+      if (account ? last === account : !last && !listed) return false;
+      if (account) await store.setItemAsync(accountKey(id), account);
+      if (!last && !listed) return false;
+      await Promise.all([shareDestKey(id), syncNewCopiesKey(id)].map((k) => store.deleteItemAsync(k)));
+      left(id);
+      return true;
+    },
+    /** Calls f with each source a person left: signed out, or replaced by someone else. Returns the unsubscribe. */
+    onLeft(f: (id: string) => void): () => void {
+      leftListeners.add(f);
+      return () => void leftListeners.delete(f);
     },
     getDevice: (id: string) => store.getItemAsync(deviceKey(id)).then(parseDevice),
     setDevice: (id: string, registration: DeviceRegistration) => store.setItemAsync(deviceKey(id), JSON.stringify(registration)),

@@ -197,4 +197,5 @@ export { RECENT_KEY, artifactOpened, linkOpened, parseRecent, rememberOpened, ro
 export { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./recent/wording.ts";
 export type { RecentEntry } from "./recent/recent.ts";
 export { RecentStore } from "./recent/store.ts";
+export { forgetPerson } from "./recent/forgetPerson.ts";
 export type { RecentState } from "./recent/store.ts";

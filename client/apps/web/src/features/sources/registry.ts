@@ -149,7 +149,7 @@ export class SourceRegistry {
   }
 
   /** Drops every source, name, token and sign-in on its way from this device. */
-  private forgetDevice(): void {
+  forgetDevice(): void {
     for (const id of [...this.scopes.keys()]) this.dropScope(id);
     this.tokens.clearAll(this.list.map((s) => s.id));
     this.list = [];
