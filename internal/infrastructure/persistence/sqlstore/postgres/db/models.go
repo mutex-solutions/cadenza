@@ -139,6 +139,7 @@ type DeletedArtifact struct {
 	ArtifactID string
 	Kind       string
 	DeletedAt  int64
+	Snapshot   string
 }
 
 type Device struct {

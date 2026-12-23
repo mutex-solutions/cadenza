@@ -56,7 +56,10 @@ func (a *API) artifactHandlers() map[string]handler {
 			return done(w, a.d.Library.SetPublished(r.Context(), p.Owner, r.PathValue("id"), true))
 		},
 		"artifact-delete": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return done(w, a.d.Library.Delete(r.Context(), p.Owner, r.PathValue("id")))
+			return respond(w)(spec.DeleteArtifactOutput{RestoreDays: spec.DeleteGraceDays}, a.d.Library.Delete(r.Context(), p.Owner, r.PathValue("id")))
+		},
+		"artifact-restore": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return done(w, a.d.Library.Restore(r.Context(), p.Owner, r.PathValue("id")))
 		},
 		"retention": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.RetentionToSpec)(a.d.Library.Retention(r.Context(), p.Owner)))

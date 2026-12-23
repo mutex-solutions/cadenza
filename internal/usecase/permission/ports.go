@@ -19,6 +19,10 @@ type Repo interface {
 	// DefaultLevel when none was set.
 	PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.Level, []permissiondomain.Setting, []permissiondomain.Grant, error)
 
+	// LockOwner is the account's lock, held until the transaction ends.
+	// Undoing a delete takes it too: whichever is second sees the other's
+	// level or grants.
+	LockOwner(ctx context.Context, owner kernel.OwnerID) error
 	GetLevel(ctx context.Context, owner kernel.OwnerID) (permissiondomain.Level, error) // DefaultLevel when unset
 	SetLevel(ctx context.Context, owner kernel.OwnerID, l permissiondomain.Level, at time.Time) error
 

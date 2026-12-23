@@ -30,7 +30,8 @@ type Drafts interface {
 // transaction, so nothing of it is left that could open it again.
 type Removal interface {
 	// RemoveArtifact deletes t's row, so every read of artifacts leaves it
-	// out, and records it as deleted at at. Its posts, replies and files
+	// out, and records it as deleted at at, with what Restore needs: call it
+	// before anything else of it is removed. Its posts, replies and files
 	// stay until deletion and retention removes them.
 	RemoveArtifact(ctx context.Context, t *Thread, at time.Time) error
 	// WasDeleted reports whether the artifact was deleted.

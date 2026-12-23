@@ -61,7 +61,7 @@ func (s *Service) ownerChange(ctx context.Context, owner kernel.OwnerID, id, kin
 // requests, stars and draft go in the same transaction, so nothing opens it
 // again. Its posts and files stay until the sweep removes them after
 // DeleteGrace, starting from the deleted list RemoveArtifact
-// records.
+// records; until then Restore brings it back.
 func (s *Service) Delete(ctx context.Context, owner kernel.OwnerID, id string) error {
 	return s.remove(ctx, owner, id, func(*Thread) bool { return true })
 }

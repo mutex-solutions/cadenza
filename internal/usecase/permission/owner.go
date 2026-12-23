@@ -31,6 +31,9 @@ func (s *Service) SetLevel(ctx context.Context, owner kernel.OwnerID, n int) (Ac
 	}
 	now := s.clock.Now()
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return err
+		}
 		if err := r.SetLevel(ctx, owner, l, now); err != nil {
 			return err
 		}
@@ -211,6 +214,9 @@ func (s *Service) UndoDecision(ctx context.Context, owner kernel.OwnerID, id str
 		req, err := r.GetRequest(ctx, owner, id)
 		if err != nil {
 			return ownerNotFound(err, "access request", id)
+		}
+		if err := checkArtifact(ctx, r, owner, req.ArtifactID); err != nil {
+			return err
 		}
 		was, err := req.Reopen(now)
 		if err != nil {

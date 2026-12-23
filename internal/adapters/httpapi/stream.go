@@ -21,50 +21,33 @@ import (
 // passes or the client leaves. The CLI calls it in a loop.
 func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	id := r.PathValue("id")
-	timeout := waitTimeout(r)
-	// Subscribe before reading so an answer between the read and the wait is not missed.
-	sub := a.d.Bus.Subscribe(64)
-	defer func() { sub.Close() }()
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	ctx, stop := a.StreamContext(r.Context())
-	defer stop()
-	for {
-		out, _, err := a.d.Library.QuestionState(r.Context(), actor(p), id)
-		if err != nil {
-			return err
-		}
-		if out.Status != spec.QuestionOpen || timeout == 0 {
-			return ok(w, specmap.WaitOutputToSpec(out))
-		}
-		changed := func(e eventlogdomain.Event) bool { return e.Kind == spec.EventQuestionChanged && e.RefID == id }
-		if done, err := a.waitForChange(ctx, w, &sub, deadline.C, changed, specmap.WaitOutputToSpec(out)); done {
-			return err
-		}
-	}
+	return a.holdUntilDecided(w, r, spec.EventQuestionChanged, id, func(ctx context.Context) (any, bool, error) {
+		out, _, err := a.d.Library.QuestionState(ctx, actor(p), id)
+		return specmap.WaitOutputToSpec(out), out.Status == spec.QuestionOpen, err
+	})
 }
 
 // waitForChange blocks until an event may have changed what the caller
-// waits on (false) or the request is finished (true), when it answers current.
+// waits on, or the deadline passed (last), or the client left (gone).
 // A server that is stopping answers unavailable, so the agent asks again.
-func (a *API) waitForChange(ctx context.Context, w http.ResponseWriter, sub **eventlog.Subscription, deadline <-chan time.Time,
-	changed func(eventlogdomain.Event) bool, current any) (bool, error) {
+func (a *API) waitForChange(ctx context.Context, sub **eventlog.Subscription, deadline <-chan time.Time,
+	changed func(eventlogdomain.Event) bool) (last, gone bool, err error) {
 	for {
 		select {
 		case <-ctx.Done():
 			if a.streamBase.Err() != nil {
-				return true, kernel.Unavailable("the server is stopping").WithFix("wait again in a moment")
+				return false, true, kernel.Unavailable("the server is stopping").WithFix("wait again in a moment")
 			}
-			return true, nil
+			return false, true, nil
 		case <-deadline:
-			return true, ok(w, current)
+			return true, false, nil
 		case <-(*sub).Lagged:
 			(*sub).Close()
 			*sub = a.d.Bus.Subscribe(64)
-			return false, nil
+			return false, false, nil
 		case e := <-(*sub).C:
 			if changed(e) {
-				return false, nil
+				return false, false, nil
 			}
 		}
 	}
@@ -92,9 +75,11 @@ func (a *API) shareWait(w http.ResponseWriter, r *http.Request, p *accessdomain.
 	})
 }
 
-// holdUntilDecided answers with a request's state once the owner has
-// decided, and holds the call while it waits: until an event of that kind
-// for the request, the timeout or the client leaving.
+// holdUntilDecided answers with the state of a question or request once the
+// owner has decided, and holds the call while it waits: until an event of
+// that kind for it, the timeout or the client leaving. At the timeout it
+// reads the state again: the artifact may have been deleted meanwhile, which
+// doesn't end the call at once because the owner can undo it.
 func (a *API) holdUntilDecided(w http.ResponseWriter, r *http.Request, kind, id string,
 	state func(context.Context) (out any, waiting bool, err error)) error {
 	timeout := waitTimeout(r)
@@ -106,15 +91,17 @@ func (a *API) holdUntilDecided(w http.ResponseWriter, r *http.Request, kind, id 
 	ctx, stop := a.StreamContext(r.Context())
 	defer stop()
 	changed := func(e eventlogdomain.Event) bool { return e.Kind == kind && e.RefID == id }
+	last := timeout == 0
 	for {
 		out, waiting, err := state(r.Context())
 		if err != nil {
 			return err
 		}
-		if !waiting || timeout == 0 {
+		if !waiting || last {
 			return ok(w, out)
 		}
-		if done, err := a.waitForChange(ctx, w, &sub, deadline.C, changed, out); done {
+		var gone bool
+		if last, gone, err = a.waitForChange(ctx, &sub, deadline.C, changed); gone || err != nil {
 			return err
 		}
 	}

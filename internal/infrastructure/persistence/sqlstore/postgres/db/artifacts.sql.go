@@ -117,9 +117,9 @@ func (q *Queries) CountDrafts(ctx context.Context, ownerID string) (int64, error
 
 const createDraft = `-- name: CreateDraft :exec
 
-INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name)
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10)
+  $7, $8, $9, $10, $11)
 `
 
 type CreateDraftParams struct {
@@ -133,6 +133,7 @@ type CreateDraftParams struct {
 	UpdatedAt  int64
 	ClientID   string
 	ClientName string
+	Revision   int64
 }
 
 // The owner's uploads and canvases: drafts, and what deleting an artifact
@@ -149,6 +150,7 @@ func (q *Queries) CreateDraft(ctx context.Context, arg CreateDraftParams) error 
 		arg.UpdatedAt,
 		arg.ClientID,
 		arg.ClientName,
+		arg.Revision,
 	)
 	return err
 }
@@ -331,8 +333,8 @@ func (q *Queries) LockDraft(ctx context.Context, arg LockDraftParams) (int64, er
 }
 
 const recordDeletedArtifact = `-- name: RecordDeletedArtifact :exec
-INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at)
-VALUES ($1, $2, $3, $4)
+INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at, snapshot)
+VALUES ($1, $2, $3, $4, $5)
 `
 
 type RecordDeletedArtifactParams struct {
@@ -340,6 +342,7 @@ type RecordDeletedArtifactParams struct {
 	ArtifactID string
 	Kind       string
 	DeletedAt  int64
+	Snapshot   string
 }
 
 func (q *Queries) RecordDeletedArtifact(ctx context.Context, arg RecordDeletedArtifactParams) error {
@@ -348,6 +351,7 @@ func (q *Queries) RecordDeletedArtifact(ctx context.Context, arg RecordDeletedAr
 		arg.ArtifactID,
 		arg.Kind,
 		arg.DeletedAt,
+		arg.Snapshot,
 	)
 	return err
 }

@@ -135,6 +135,8 @@ func (m *memStore) ListGrants(_ context.Context, _ kernel.OwnerID, artifactID st
 	return out, nil
 }
 
+func (m *memStore) LockOwner(context.Context, kernel.OwnerID) error { return nil }
+
 func (m *memStore) LockRequests(context.Context, kernel.OwnerID, string) error { return nil }
 
 func (m *memStore) LockArtifact(_ context.Context, _ kernel.OwnerID, id string) (bool, error) {

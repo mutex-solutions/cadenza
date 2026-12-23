@@ -28,7 +28,7 @@ func toDraft(x db.Draft) (*library.Draft, error) {
 func (r *repo) CreateDraft(ctx context.Context, d *library.Draft) error {
 	err := r.q.CreateDraft(ctx, db.CreateDraftParams{ID: d.ID, OwnerID: string(d.Owner), ArtifactID: d.ArtifactID, Title: d.Title,
 		Body: d.Body, Files: toJSON(d.Files), CreatedAt: ms(d.CreatedAt), UpdatedAt: ms(d.UpdatedAt), ClientID: d.ClientID,
-		ClientName: d.ClientName})
+		ClientName: d.ClientName, Revision: max(d.Revision, 1)})
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("%s already has a draft", d.ArtifactID).WithFix("save into that draft")
 	}
@@ -92,6 +92,10 @@ func (r *repo) ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]library.
 }
 
 func (r *repo) RemoveArtifact(ctx context.Context, t *library.Thread, at time.Time) error {
+	snapshot, err := r.snapshot(ctx, t.Owner, t.ID)
+	if err != nil {
+		return err
+	}
 	n, err := r.q.DeleteThread(ctx, db.DeleteThreadParams{OwnerID: string(t.Owner), ID: t.ID})
 	if err != nil {
 		return wrap(err, "delete artifact")
@@ -100,7 +104,7 @@ func (r *repo) RemoveArtifact(ctx context.Context, t *library.Thread, at time.Ti
 		return kernel.NotFound("artifact %s not found", t.ID)
 	}
 	return wrap(r.q.RecordDeletedArtifact(ctx, db.RecordDeletedArtifactParams{OwnerID: string(t.Owner), ArtifactID: t.ID, Kind: t.Kind,
-		DeletedAt: ms(at)}), "record the deleted artifact")
+		DeletedAt: ms(at), Snapshot: snapshot}), "record the deleted artifact")
 }
 
 // WasDeleted reports whether the artifact was deleted (it is in

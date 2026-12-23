@@ -124,24 +124,31 @@ func (s *Service) expireArchived(ctx context.Context) (int, error) {
 }
 
 func (s *Service) purgeDue(ctx context.Context) (int, error) {
-	due, err := s.store.DueDeletions(ctx, s.clock.Now().Add(-DeleteGrace), sweepBatch)
+	before := s.clock.Now().Add(-DeleteGrace)
+	due, err := s.store.DueDeletions(ctx, before, sweepBatch)
 	if err != nil {
 		return 0, err
 	}
+	purged := 0
 	var dropErrs []error
-	for i, d := range due {
+	for _, d := range due {
 		var unused []string
 		err := s.store.InTx(ctx, func(r Repo) error {
-			var err error
+			// The owner may have brought it back since the list was read.
+			due, err := r.ClaimPurge(ctx, d.Owner, d.ArtifactID, before)
+			if err != nil || !due {
+				return err
+			}
+			purged++
 			unused, err = r.PurgeArtifact(ctx, d.Owner, d.ArtifactID)
 			return err
 		})
 		if err != nil {
-			return i, errors.Join(append(dropErrs, err)...)
+			return purged, errors.Join(append(dropErrs, err)...)
 		}
 		dropErrs = append(dropErrs, s.dropPending(ctx, unused)...)
 	}
-	return len(due), errors.Join(dropErrs...)
+	return purged, errors.Join(dropErrs...)
 }
 
 // retryPending deletes the files recorded as pending garbage. It stops after
