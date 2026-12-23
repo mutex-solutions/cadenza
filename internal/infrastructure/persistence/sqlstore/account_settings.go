@@ -1,7 +1,7 @@
 // The settings table holds the server's own settings and, under keys of the
 // form "name:<account id>" or "name:<account id>:more", what an account keeps
-// there: synced settings, its sender name, the senders it accepted and where
-// the files it opened came from.
+// there: synced settings, its sender name, the senders it accepted, which
+// files it opened and where they came from.
 
 package sqlstore
 

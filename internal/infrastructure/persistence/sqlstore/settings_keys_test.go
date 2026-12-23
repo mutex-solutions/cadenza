@@ -43,7 +43,8 @@ func TestEverySettingOfAnAccountIsDeletedWithIt(t *testing.T) {
 			}
 		}
 	}
-	for _, known := range []string{"sync:{owner}:{?}", "file_sender_name:{owner}", "file_sender_ok:{owner}:{?}", "file_origin:{owner}:{?}"} {
+	for _, known := range []string{"sync:{owner}:{?}", "file_sender_name:{owner}", "file_sender_ok:{owner}:{?}", "file_origin:{owner}:{?}",
+		"file_opened:{owner}:{?}"} {
 		if !perAccount[known] {
 			t.Errorf("the source reader no longer finds %s; it found %v", known, perAccount)
 		}

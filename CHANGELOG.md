@@ -40,8 +40,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   other files a long one becomes its own part of the post. Agents on MCP get the same with the `note` template.
 - A device you remove from notifications while one is being sent to it stays removed.
 - Removing a CLI ends its agent sessions too, and a session starting at that moment gets no key.
-- Deleting an account also deletes its synced settings, its sender name, the senders it accepted and where the files it
-  opened came from.
+- Deleting an account also deletes its synced settings, its sender name, the senders it accepted, which files it
+  opened and where they came from.
 - The page of content that was taken down offers a counter-notice only while one is accepted: not after one was sent,
   and not once the content is kept down for good.
 - When two agent sessions ask for the same share, `cadenza wait` works for both. The second one got "not found".
