@@ -35,6 +35,7 @@ import { TEXT_SIZES } from "@cadenza/tokens";
 import { lookFamilies } from "./src/lib/monoFont";
 import { AppearanceContext, LookContext, useTheme } from "./src/theme";
 import { TypeContext } from "./src/ui/Text";
+import { AboveKeyboard } from "./src/ui/AboveKeyboard";
 import { EdgeSwipe } from "./src/ui/EdgeSwipe";
 import { Toast } from "./src/ui/Toast";
 
@@ -251,9 +252,17 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
         />
       );
     case "artifact":
-      return <Home open={{ source: top.source, id: top.id }} upload={upload} setUpload={setUpload} />;
+      return (
+        <AboveKeyboard>
+          <Home open={{ source: top.source, id: top.id }} upload={upload} setUpload={setUpload} />
+        </AboveKeyboard>
+      );
     case "library":
-      return <Home open={null} upload={upload} setUpload={setUpload} />;
+      return (
+        <AboveKeyboard>
+          <Home open={null} upload={upload} setUpload={setUpload} />
+        </AboveKeyboard>
+      );
   }
 }
 

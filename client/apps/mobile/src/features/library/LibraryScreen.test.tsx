@@ -60,6 +60,16 @@ describe("LibraryScreen", () => {
     expect(screen.getByRole("button", { name: "Needs you, 1" })).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
   });
+  it("says it is loading until a source gives its library, never a count of 0", async () => {
+    const { library } = await setup({ libs: [], loading: true }, {}, [{ id: "home", name: "Home", url: "http://cz.local", addedAt: 0 }]);
+    expect(screen.getByText("Loading your library…")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Library" })).toBeTruthy();
+    expect(screen.queryByText("0")).toBeNull();
+    const libs = [sourceLib("home", items, { counts })];
+    await act(() => library.emit({ libs, allLibs: libs }));
+    expect(screen.queryByText("Loading your library…")).toBeNull();
+    expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();
+  });
   it("heads your uploads with the phone or browser they came from", async () => {
     const upload = yourItem("u1", {
       title: "Receipt",
@@ -272,6 +282,16 @@ describe("LibraryScreen share requests", () => {
     undo();
     expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
     expect(call).toHaveBeenCalledWith("shared-undo", { params: { id: "c1" } });
+  });
+
+  it("says on a shared row who sent it", async () => {
+    const accepted = { ...request, state: "accepted", title: "Team trip" };
+    const { library } = await withRequests({ shared: () => ({ items: [accepted] }) });
+    const libs = [sourceLib("home", [libItem("c1", { title: "Team trip", author: "shared" }), yourItem("c2")], { counts })];
+    await act(() => library.emit({ libs, allLibs: libs }));
+    expect(await screen.findByRole("button", { name: /^Team trip.*From Alex Le/ })).toBeTruthy();
+    expect(screen.getAllByText(/From Alex Le/)).toHaveLength(1);
+    expect(screen.queryByTestId("share-row-c1")).toBeNull();
   });
 
   it("loads again on a share event, and on pull", async () => {

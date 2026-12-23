@@ -1,10 +1,20 @@
 // Expo config plugin: keep the app and the user's place across rotation, folding,
-// split-screen or desktop resizing and display-size changes. The activity handles
+// split-screen or desktop resizing and display-size or text-size changes. The activity handles
 // these itself (React Native re-lays out from useWindowDimensions); letting Android
 // recreate it would reset the app to the inbox.
 const { withAndroidManifest, withGradleProperties } = require("expo/config-plugins");
 
-const HANDLED = ["keyboard", "keyboardHidden", "orientation", "screenSize", "screenLayout", "smallestScreenSize", "density", "uiMode"];
+const HANDLED = [
+  "keyboard",
+  "keyboardHidden",
+  "orientation",
+  "screenSize",
+  "screenLayout",
+  "smallestScreenSize",
+  "density",
+  "fontScale",
+  "uiMode",
+];
 
 /** setLargeScreen updates the main activity: handled config changes, resizable, no orientation lock. */
 function setLargeScreen(manifest) {

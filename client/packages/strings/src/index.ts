@@ -21,6 +21,7 @@ export const S = {
   },
   library: {
     title: "Library",
+    loading: "Loading your library…",
     search: "Find an artifact",
     searchHint: "Search",
     clearSearch: "Clear search",
@@ -184,7 +185,7 @@ export const S = {
   },
   notifications: {
     pushUnavailableIos: "This server can't send to iPhones yet. Ask its owner to turn on the push relay.",
-    comingSoon: "Coming soon: notifications on this phone aren't available yet.",
+    relayUnreachable: "Can't reach the push relay from this phone. Check its connection, then open Settings again.",
     pushUnavailableAndroid: "This server can't send to phones yet. Ask its owner to turn on the push relay or Firebase.",
   },
   menu: {

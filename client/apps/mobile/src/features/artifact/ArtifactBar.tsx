@@ -16,6 +16,7 @@ import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
 import { AccessSheet } from "./AccessSheet";
 import { ShareSheet } from "./ShareSheet";
+import { StarItem } from "./StarItem";
 import { ExportSheet } from "../fileshare/ExportSheet";
 import { SaveCopySheet } from "../fileshare/SaveCopySheet";
 
@@ -115,12 +116,7 @@ export function ArtifactBar(props: {
             <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(() => t && setShare(t.id))} />
           )}
           <SheetItem icon="lock" label="Who can read this" onPress={run(() => t && setAccess(t.id))} />
-          <SheetItem
-            icon="star"
-            label="Star"
-            hint="Keep it at the top"
-            onPress={run(() => t && void sources.library.star(sourceId, t.id, true).then(() => toast("Starred")))}
-          />
+          {t ? <StarItem id={t.id} onPick={() => setMenu(false)} /> : null}
           <SheetItem
             icon="copy"
             label="Copy id for agents"

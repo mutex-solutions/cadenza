@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { DeviceRegistration, DeviceRegistrations } from "../../lib/pushRegistration";
-import { disableNotifications, enableNotifications, pushAvailable } from "../../native/notifications";
+import { disableNotifications, enableNotifications, pushProblem } from "../../native/notifications";
 import { fakeClient } from "../../test/source";
 import { InSourceWithDevices, memDeviceIds } from "../../test/shellSources";
 import { NotificationsSection } from "./NotificationsSection";
@@ -10,7 +10,7 @@ import { screenReaderProblems } from "../../test/a11y";
 jest.mock("../../native/notifications", () => ({
   enableNotifications: jest.fn(async (_c: unknown, ids: DeviceRegistrations) => ids.set({ deviceId: "d1", route: "expo" })),
   disableNotifications: jest.fn(async (_c: unknown, ids: DeviceRegistrations) => ids.clear()),
-  pushAvailable: jest.fn(async () => true),
+  pushProblem: jest.fn(async () => null),
 }));
 
 const NOW = Date.now();
@@ -149,16 +149,16 @@ describe("NotificationsSection", () => {
     await waitFor(() => expect(screen.getByText("No push route.")).toBeTruthy());
   });
 
-  it("says Coming soon, with no switch or test, while the push relay can't be reached (QA F1, F3)", async () => {
-    jest.mocked(pushAvailable).mockResolvedValueOnce(false);
+  it("says why, with no switch or test, when the server can't send to this phone", async () => {
+    const why = "This server can't send to phones yet. Ask its owner to turn on the push relay or Firebase.";
+    jest.mocked(pushProblem).mockResolvedValueOnce(why);
     const { client } = fakeClient(answers([]));
     await render(
       <InSourceWithDevices client={client} devices={memDeviceIds()}>
         <NotificationsSection title="Notifications" />
       </InSourceWithDevices>,
     );
-    expect(await screen.findByTestId("notify-soon")).toBeTruthy();
-    expect(screen.getByText(/^Coming soon/)).toBeTruthy();
+    expect(await screen.findByText(why)).toBeTruthy();
     expect(screen.queryByRole("switch", { name: "Notifications on this phone" })).toBeNull();
     expect(screen.queryByTestId("notify-test")).toBeNull();
   });

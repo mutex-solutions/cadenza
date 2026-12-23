@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { Platform } from "react-native";
 import { uploadFiles } from "@cadenza/app-transport";
 import { pickFiles, readFiles } from "../../native/files";
 import { downloadToShare, shareFile } from "../../native/shareFile";
@@ -48,6 +49,15 @@ describe("ExportSheet", () => {
     await waitFor(() => expect(shareFile).toHaveBeenCalledWith("file:///cache/plan.cadenza", "plan.cadenza"));
     expect(downloadToShare).toHaveBeenCalledWith("https://cz.test/dl/x", "plan.cadenza");
     expect(client.call).toHaveBeenCalledWith("artifact-export", { params: { id: "t1" }, body: {} });
+  });
+
+  it.each([
+    ["ios", /AirDrop, email, chat\. Whoever/],
+    ["android", /like: email, chat\. Whoever/],
+  ] as const)("on %s names ways to send that the phone has", async (os, ways) => {
+    jest.replaceProperty(Platform, "OS", os);
+    await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
+    expect(screen.getByText(ways)).toBeTruthy();
   });
 
   it("names the version shown and exports that one", async () => {

@@ -19,6 +19,8 @@ export interface RowPlace {
 export const ItemRow = memo(function ItemRow(props: {
   item: LibraryItem;
   sourceName?: string;
+  /** Who sent it, on a row shared with you. */
+  from?: string;
   selected?: boolean;
   /** Changed since you last opened it: a dot before the title. */
   fresh?: boolean;
@@ -40,6 +42,7 @@ export const ItemRow = memo(function ItemRow(props: {
   const status: typeof base = need ? { ...base, text: need.text, needsYou: true, tone: need.icon === "needs" ? "ask" : "read" } : base;
   const needIcon = need?.icon;
   const what = rowWhat(row);
+  const from = props.from ? `From ${props.from}` : "";
   const when = shortAgo(item.updated_at, props.now);
   // Who can read it, on your own work and on an agent's; a copy shared with you has no access line.
   const access = status.text ? "" : accessLabel(row);
@@ -47,6 +50,7 @@ export const ItemRow = memo(function ItemRow(props: {
   // The row reads as one element, so it says everything the icons and small lines show.
   const label = [
     rowAccessibleLabel({ ...item, title: item.title || "Untitled" }, status, props.now),
+    from,
     props.sourceName,
     access,
     row.public && !pubBy ? "public" : "",
@@ -98,8 +102,8 @@ export const ItemRow = memo(function ItemRow(props: {
               {item.title || "Untitled"}
             </Text>
           </View>
-          {what || props.sourceName ? (
-            <Text style={[styles.kind, { color: colors.muted }]}>{[what, props.sourceName].filter(Boolean).join(" · ")}</Text>
+          {what || from || props.sourceName ? (
+            <Text style={[styles.kind, { color: colors.muted }]}>{[what, from, props.sourceName].filter(Boolean).join(" · ")}</Text>
           ) : null}
           <View style={styles.meta}>
             {status.text ? (

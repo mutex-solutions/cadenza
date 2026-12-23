@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import type { ExportFileOutput } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
@@ -70,7 +70,8 @@ export function ExportSheet(props: { id: string | null; title: string; version?:
         </View>
       </View>
       <Text style={[styles.small, { color: colors.text2 }]}>
-        Send it any way you like: AirDrop, email, chat. Whoever receives it can open it in Cadenza, and can pass it on like any file.
+        Send it any way you like: {Platform.OS === "ios" ? "AirDrop, email, chat" : "email, chat"}. Whoever receives it can open it in
+        Cadenza, and can pass it on like any file.
       </Text>
       {error ? <Note tone="error">{error}</Note> : null}
       <Button title="Save file" kind="primary" busy={busy} onPress={() => void save()} testID="export-save" />
