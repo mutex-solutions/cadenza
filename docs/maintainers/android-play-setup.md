@@ -23,9 +23,10 @@ Until the steps below are done the workflow skips itself, and releases keep ship
    - Privacy policy URL: <https://github.com/mutex-solutions/cadenza/blob/main/PRIVACY.md>
    - Ads: no. App access: all features need a sign-in to your own server; give reviewers a test server address
      and password if asked.
-   - Data safety: data is sent only to the user's own server. Collected: photos (optional, user-attached),
-     app interactions/messages (answers); not shared; encrypted in transit when the server uses HTTPS; deletion
-     on the server. No analytics, location, contacts or audio.
+   - Data safety: answer from [PRIVACY.md](../../PRIVACY.md). Collected: email address, device and installation
+     ids, photos, videos (with sound) and files the user adds, messages (answers), crash error text sent with an
+     update check. No analytics, ads, location or contacts. Don't claim that all data is encrypted in transit:
+     the app also connects to `http://` servers on the user's own network. Data is deleted on the server.
    - Content rating questionnaire (category: utility/productivity) and target audience (18+).
 3. Decide the package name. The app uses **`solutions.mutex.cadenza`** (`android.package` in `client/apps/mobile/app.json`).
    It is permanent on Play: if you change it, set `PLAY_PACKAGE_NAME` too.
