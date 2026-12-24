@@ -2,11 +2,11 @@
 
 Testers get Cadenza from Google's **App Tester** app instead of downloading the APK by hand, and are told when a
 new build is out. The workflow `.github/workflows/android-firebase.yml` builds the APK, signs it with your own
-upload key (not the public debug key used for the APK attached to GitHub releases), and sends it to a tester group
+upload key, and sends it to a tester group
 on every `v*` tag. Until the steps below are done it skips itself.
 
-Builds from App Distribution and the APK from GitHub releases are signed with different keys: a phone that has one
-installed must uninstall it before installing the other.
+The APK attached to GitHub releases is signed with the same key once the secrets below are set. APKs of 0.3.2 and
+earlier had the public debug key (and another app id).
 
 ## What you do by hand (once)
 

@@ -20,6 +20,15 @@ on:
       ANDROID_GOOGLE_SERVICES_JSON:
         description: "google-services.json of the official app; pull requests build without it"
         required: false
+      ANDROID_UPLOAD_KEYSTORE_BASE64:
+        description: "The upload key, from android-release.yml; without it (pull requests, CI) the APK is debug-signed"
+        required: false
+      ANDROID_UPLOAD_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_UPLOAD_KEY_ALIAS:
+        required: false
+      ANDROID_UPLOAD_KEY_PASSWORD:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -101,13 +110,24 @@ jobs:
             echo "::notice::ANDROID_GOOGLE_SERVICES_JSON is not set: this build can't receive notifications."
           fi
 
-      # The APK attached to GitHub releases is intentionally debug-signed for
-      # sideloading. Firebase and Play builds use their own upload key.
+      # The debug key is the same public one in every React Native project, so
+      # an APK people download must not carry it: anyone could sign an update.
+      - name: Choose the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            umask 077
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "CADENZA_UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          else
+            echo "CADENZA_ALLOW_DEBUG_SIGNING=1" >> "$GITHUB_ENV"
+          fi
+
       - name: Generate the native project
         working-directory: client/apps/mobile
         env:
           CI: "1"
-          CADENZA_ALLOW_DEBUG_SIGNING: "1"
         run: npx expo prebuild --platform android --no-install
 
       # The native modules' JVM unit tests (LAN discovery's wire format and
@@ -115,13 +135,17 @@ jobs:
       - name: Native unit tests
         working-directory: client/apps/mobile/android
         env:
-          CADENZA_ALLOW_DEBUG_SIGNING: "1"
+          CADENZA_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          CADENZA_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          CADENZA_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: ./gradlew :cadenza-discovery:testDebugUnitTest :cadenza-share:testDebugUnitTest --no-daemon --build-cache
 
       - name: Build (arm64, the Pixel 6a's architecture)
         working-directory: client/apps/mobile/android
         env:
-          CADENZA_ALLOW_DEBUG_SIGNING: "1"
+          CADENZA_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          CADENZA_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          CADENZA_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --build-cache
 
       - name: Check the size budgets (client/size-budgets.json)
@@ -134,6 +158,20 @@ jobs:
           { echo "### Phone app size"; echo; sed 's/^/- /' phone-size.txt; } >> "$GITHUB_STEP_SUMMARY"
           cp "$apk" cadenza-android-arm64.apk
           exit "$status"
+
+      - name: The APK has the key it was meant to have
+        if: env.CADENZA_ALLOW_DEBUG_SIGNING != '1'
+        run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          signer=$("$apksigner" verify --print-certs cadenza-android-arm64.apk | grep "certificate DN" | head -1)
+          echo "$signer"
+          case "$signer" in
+            ""|*"CN=Android Debug"*) echo "::error::The APK is not signed with the upload key; check the ANDROID_UPLOAD_* secrets."; exit 1 ;;
+          esac
+
+      - name: Remove the upload key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
