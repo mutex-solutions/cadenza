@@ -32,6 +32,9 @@ func get(t *testing.T, s *Server, path string, header map[string]string) reply {
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
 	r := reply{status: rec.Code, header: rec.Header(), raw: rec.Body.Bytes()}
+	if cc := r.header.Get("Cache-Control"); r.status >= 400 && cc != "no-store" {
+		t.Errorf("%s: %d with Cache-Control %q; no cache may keep an error", path, r.status, cc)
+	}
 	mt, params, err := mime.ParseMediaType(rec.Header().Get("Content-Type"))
 	if err != nil || mt != "multipart/mixed" {
 		return r
@@ -165,8 +168,8 @@ func TestManifestRejectsBadRequests(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/manifest", nil)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("POST: %d", rec.Code)
+	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("POST: %d %v", rec.Code, rec.Header())
 	}
 }
 
@@ -182,7 +185,7 @@ func TestAssetsStreamWithLongCache(t *testing.T) {
 		t.Fatalf("headers %v", r.header)
 	}
 	missing, _ := sha([]byte("missing"))
-	for _, path := range []string{"/assets/" + missing, "/assets/not-a-hash", "/assets/..%2Fpointers%2F1.0.0%2Fios.json"} {
+	for _, path := range []string{"/assets/" + missing, "/assets/not-a-hash", "/assets/..%2Fpointers%2F1.0.0%2Fios.json", "/nothing"} {
 		if r := get(t, s, path, nil); r.status != http.StatusNotFound {
 			t.Errorf("%s: %d", path, r.status)
 		}
