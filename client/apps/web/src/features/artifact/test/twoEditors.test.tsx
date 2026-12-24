@@ -80,9 +80,12 @@ function draftServer() {
     };
     routes[`DELETE ${path}`] = () => (state.down ? down : take() ? { body: {} } : gone("draft"));
     routes[`POST ${path}/publish`] = (c) => {
-      const from = new URL(c.url, "http://x").searchParams.get("revision");
-      const now = state.drafts.get(`d_${n}`)?.revision;
-      if (!state.old && now && from && Number(from) !== now) return changed;
+      const query = new URL(c.url, "http://x").searchParams;
+      const [from, base] = [query.get("revision"), query.get("base_version")];
+      const now = state.drafts.get(`d_${n}`);
+      if (!state.old && now && from && Number(from) !== now.revision) return changed;
+      if (!state.old && now?.artifact_id && base && Number(base) !== state.published.length)
+        return { status: 409, body: { error: { ...changed.body.error, artifact_id: now.artifact_id } } };
       const d = take();
       if (!d) return gone("draft");
       state.published.push(d.body);
@@ -225,6 +228,25 @@ editors("a draft published or discarded in another editor (server before 0.3.2: 
     expect(b.ui.getByText("New canvas")).toBeTruthy();
     b.press("Publish");
     await waitFor(() => expect(location.pathname).toBe("/a/t_new"));
+  });
+});
+
+describe("a version published in another editor", { timeout: 15_000 }, () => {
+  begin(false);
+
+  it("stops the first Publish of an editor opened before it, and says so", async () => {
+    const a = await open();
+    const b = await open();
+    await b.typeSaved("first PHONE");
+    b.press("Publish");
+    await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE"]));
+    await a.typeSaved("first WEB");
+    a.press("Publish");
+    expect((await a.ui.findByRole("alert")).textContent).toMatch(/published.*somewhere else.*Look at the latest version/);
+    expect(server.state.published).toEqual(["first", "first PHONE"]);
+    expect(a.ui.getByDisplayValue("first WEB")).toBeTruthy();
+    a.press("Publish");
+    await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE", "first WEB"]));
   });
 });
 

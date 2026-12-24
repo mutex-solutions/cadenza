@@ -18,6 +18,8 @@ interface SavedDraft {
   id: string;
   /** Missing from a server before 0.3.2, which can't tell two editors apart. */
   revision?: number;
+  /** The published version its text was made from, when that is known. */
+  base?: number;
   text: DraftText;
 }
 
@@ -42,8 +44,9 @@ export class DraftConflict extends Error {
 }
 
 /**
- * The draft was gone, or its canvas too, so the text was saved as a new draft and nothing was published: the person
- * hears what publishing does now, and who can read it, and presses Publish again.
+ * The draft was gone, or its canvas too, so the text was saved as a new draft, or the canvas has a newer version than
+ * the one the text was made from. Nothing was published: the person hears what publishing does now, and who can read
+ * it, and presses Publish again.
  */
 class DraftMoved extends Error {
   constructor(canvas: string | undefined, readers: number | undefined) {
@@ -68,6 +71,11 @@ function isGone(e: unknown): boolean {
   return hasKind(e, "not_found");
 }
 
+/** Whether a publish was refused because the canvas has a newer version: only that refusal names the canvas. */
+function isBehind(e: unknown): boolean {
+  return hasKind(e, "conflict") && !!(e as Partial<ApiError>).artifactId;
+}
+
 /** Whether a failed save may have arrived all the same: no answer, half of one, or one from something in between. */
 function mayHaveArrived(e: unknown): boolean {
   const { status = 0 } = e as Partial<ApiError>;
@@ -89,12 +97,14 @@ export class DraftHold {
   id: string | undefined;
   /** The id the next new draft gets, the same in every try: a draft with it can only be this editor's own. */
   private newId: string;
-  /** The text went to a new draft because the one it was in is gone, and the person has not been told. */
+  /** The draft is gone and the text went to a new one, or the canvas has a newer version; the person has not been told. */
   private moved = false;
   /** The other editor's draft, while the person has not chosen. */
   private theirs: SavedDraft | undefined;
   /** The revision this editor's text was made from. */
   private revision: number | undefined = 0;
+  /** The published version this editor's text was made from, or that its person was told about since. */
+  private base: number | undefined;
   /** The server's text this editor last showed or wrote. */
   private seen: DraftText | undefined;
   /** Texts whose save got no answer: one of them may be there, and then it is no one else's. */
@@ -131,6 +141,7 @@ export class DraftHold {
     if (saved) return { text: this.follow(saved) };
     const v = await this.client.call("thread-view", { params: { id: this.artifactId ?? "" } });
     const latest = [...v.posts].sort((a, b) => b.seq - a.seq)[0];
+    this.base = latest?.seq;
     const files = (latest?.attachments ?? []).flatMap((a) => (a.file ? [a.file] : []));
     return { text: { title: v.thread.title, body: latest?.summary ?? "", files }, version: v.posts.length };
   }
@@ -157,12 +168,15 @@ export class DraftHold {
 
   /**
    * Publishes the text just saved. Publishes nothing and throws DraftConflict when another one is there by now, or
-   * DraftMoved, once, when the text had to go to a new draft since the person last chose where it goes.
+   * DraftMoved, once, when the text had to go to a new draft since the person last chose where it goes, or when the
+   * canvas has a newer version than the text was made from.
    */
   async publish(text: DraftText): Promise<PublishOutput> {
     if (this.theirs) throw new DraftConflict();
     if (this.moved) {
       const readers = await canvasReaders(this.client, this.artifactId);
+      // The save before the next publish puts it in the draft.
+      if (this.baseVersion) this.base = await this.latestVersion();
       this.moved = false;
       throw new DraftMoved(this.artifactId, readers);
     }
@@ -171,9 +185,18 @@ export class DraftHold {
         const saved = await this.current(this.id);
         if (saved) this.meet(saved);
       }
-      return await this.client.call("draft-publish", { params: { id: this.id ?? "" }, query: { revision: this.revision } });
+      const out = await this.client.call("draft-publish", {
+        params: { id: this.id ?? "" },
+        query: { revision: this.revision, base_version: this.baseVersion },
+      });
+      // What this editor writes next is made from the version it just published.
+      this.startAnew();
+      this.artifactId = out.artifact_id;
+      this.base = out.version;
+      return out;
     } catch (e) {
-      if (isGone(e)) {
+      if (isBehind(e)) this.moved = true;
+      else if (isGone(e)) {
         this.seen = undefined;
         await this.save(text);
         if (!this.moved) throw e;
@@ -205,8 +228,12 @@ export class DraftHold {
     if (!theirs) return mine;
     this.moved = false;
     if (choice !== "both") {
+      const { base } = this;
       const text = this.follow(theirs);
-      return choice === "mine" ? mine : text;
+      if (choice === "theirs") return text;
+      // Chosen over the other draft, not over a version published since.
+      this.base = base;
+      return mine;
     }
     this.theirs = undefined;
     this.unanswered = [];
@@ -222,14 +249,31 @@ export class DraftHold {
     this.revision = 0;
   }
 
+  /** What the server is told of the base: nothing for a new canvas, also once the text was kept as one. */
+  private get baseVersion(): number | undefined {
+    return this.artifactId ? this.base : undefined;
+  }
+
+  private async latestVersion(): Promise<number> {
+    const { posts } = await this.client.call("thread-view", { params: { id: this.artifactId ?? "" } });
+    return Math.max(...posts.map((p) => p.seq));
+  }
+
   private async send(text: DraftText): Promise<SavedDraft> {
     try {
       // Read in here: an empty answer is one that got lost.
       const { id, revision } = await this.client.call("draft-save", {
-        body: { id: this.id, new_id: this.id ? undefined : this.newId, artifact_id: this.artifactId, ...text, revision: this.revision },
+        body: {
+          id: this.id,
+          new_id: this.id ? undefined : this.newId,
+          artifact_id: this.artifactId,
+          ...text,
+          revision: this.revision,
+          base_version: this.baseVersion,
+        },
         keepalive: true,
       });
-      return { id, revision, text };
+      return { id, revision, base: this.base, text };
     } catch (e) {
       if (mayHaveArrived(e)) {
         // The first one is the likeliest to have arrived before the connection went.
@@ -276,6 +320,7 @@ export class DraftHold {
   private follow(saved: SavedDraft): DraftText {
     this.id = saved.id;
     this.revision = saved.revision;
+    this.base = saved.base;
     this.old = saved.revision === undefined;
     this.seen = saved.text;
     this.theirs = undefined;
@@ -293,6 +338,6 @@ export class DraftHold {
     }
     if (!at) return undefined;
     const d = await this.client.call("draft", { params: { id: at } });
-    return { id: d.id, revision: d.revision, text: { title: d.title, body: d.body, files: d.files } };
+    return { id: d.id, revision: d.revision, base: d.base_version, text: { title: d.title, body: d.body, files: d.files } };
   }
 }
