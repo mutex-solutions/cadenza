@@ -104,7 +104,7 @@ func keepPrivate(path string) error {
 	if path == ":memory:" || strings.HasPrefix(path, "file:") {
 		return nil
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // the operator's own database path
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}
