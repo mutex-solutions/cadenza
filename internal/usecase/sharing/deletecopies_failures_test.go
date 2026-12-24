@@ -5,12 +5,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/hostclient"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -26,25 +29,49 @@ func (f *fixture) reviewDeleteService(remote *farSource, checker links, artifact
 	})
 }
 
+type removalResponse func(*http.Request) (*http.Response, error)
+
+func (respond removalResponse) RoundTrip(req *http.Request) (*http.Response, error) {
+	return respond(req)
+}
+
+func hostRemovalFailure(status int, body string) error {
+	client := hostclient.New(&http.Client{Transport: removalResponse(func(*http.Request) (*http.Response, error) {
+		if status == 0 {
+			return nil, context.DeadlineExceeded
+		}
+		return &http.Response{StatusCode: status, Status: fmt.Sprintf("%d %s", status, http.StatusText(status)), Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}, "test")
+	return client.Remove(ctx, sharing.Conn{URL: "https://far.test"}, "c_x")
+}
+
 func TestDeleteWithCopiesPreservesFailure(t *testing.T) {
-	refused := &sharing.KeyRefused{Err: kernel.Forbidden("disconnected there")}
-	rate := kernel.RateLimited(42 * time.Second)
-	unreachable := kernel.Unavailable(`can't reach the source: Delete "https://far.test/api/v1/incoming-copies/c_x": connection refused`).WithFix("check the source is up and its address in Settings → Sharing")
-	refusalFix := "open " + remoteLink + " signed in to the account that holds it, press Remove this page, then remove the link here again"
+	const refused = `{"error":{"kind":"unauthorized","message":"host key not accepted"}}`
+	const missing = `{"error":{"kind":"not_found","message":"copy c_x not found"}}`
+	const rate = `{"error":{"kind":"rate_limited","message":"too many attempts","fix":"try again in 42 s","retry_after":42}}`
+	const internal = `{"error":{"kind":"internal","message":"something went wrong on the server"}}`
+	const refusalFix = "open " + remoteLink + " signed in to the account that holds it, press Remove this page, then remove the link here again"
+	const publicWarning = "the link was not removed: this server can't take the page down on Team site any more, so it may still be public."
+	const retry = "Try again when “Team site” works again"
+	const progress = " The artifact was not deleted. Already removed: the copy sent to @bao on this server."
 	for _, tc := range []struct {
 		name        string
-		cause       error
+		status      int
+		body        string
 		forgotten   bool
 		state       sharing.LinkState
 		kind        kernel.Kind
 		reason, fix string
 	}{
-		{"key refused", refused, false, sharing.LinkUnknown, kernel.KindConflict, "so it may still be public", refusalFix},
-		{"forgotten source", nil, true, sharing.LinkUnknown, kernel.KindConflict, "far.test", refusalFix},
-		{"admin takedown", refused, false, sharing.LinkTakenDown, kernel.KindConflict, "Nobody can open it now, but they can restore it", "keep it listed; if " + remoteLink + " works again, try to remove it again"},
-		{"rate limit", rate, false, sharing.LinkUnknown, kernel.KindRateLimited, "too many attempts", "try again in 42 s"},
-		{"unreachable", unreachable, false, sharing.LinkUnknown, kernel.KindUnavailable, "Can't reach “Team site”.", unreachable.Fix},
-		{"bad gateway", kernel.Unavailable("the source answered 502 Bad Gateway"), false, sharing.LinkUnknown, kernel.KindUnavailable, "502 Bad Gateway", "Try again when “Team site” answers"},
+		{"key refused", 401, refused, false, sharing.LinkUnknown, kernel.KindConflict, publicWarning, refusalFix},
+		{"copy unknown to source", 404, missing, false, sharing.LinkUnknown, kernel.KindConflict, publicWarning, refusalFix},
+		{"forgotten source", 0, "", true, sharing.LinkUnknown, kernel.KindConflict, "the link was not removed: this server can't take the page down on far.test any more, so it may still be public.", refusalFix},
+		{"admin takedown", 401, refused, false, sharing.LinkTakenDown, kernel.KindConflict, "the copy was not removed: an admin of Team site took it down after a report. Nobody can open it now, but they can restore it.", "keep it listed; if " + remoteLink + " works again, try to remove it again"},
+		{"rate limit", 429, rate, false, sharing.LinkUnknown, kernel.KindRateLimited, "“Team site” says: too many attempts.", "try again in 42 s"},
+		{"unreachable", 0, "", false, sharing.LinkUnknown, kernel.KindUnavailable, "Can't reach “Team site”.", "check the source is up and its address in Settings → Sharing"},
+		{"bad gateway", 502, "Bad Gateway", false, sharing.LinkUnknown, kernel.KindUnavailable, "“Team site” answered 502 Bad Gateway.", retry},
+		{"proxy not found", 404, "Not Found", false, sharing.LinkUnknown, kernel.KindUnavailable, "“Team site” answered 404 Not Found.", retry},
+		{"source internal error", 500, internal, false, sharing.LinkUnknown, kernel.KindUnavailable, "“Team site” says: something went wrong on the server.", retry},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := setup(t)
@@ -61,18 +88,22 @@ func TestDeleteWithCopiesPreservesFailure(t *testing.T) {
 			}
 			f.Clock.Advance(time.Minute)
 			f.send(t, "@bao")
-			remote.removeErr = tc.cause
+			if !tc.forgotten {
+				remote.removeErr = hostRemovalFailure(tc.status, tc.body)
+			}
 			n, err := svc.DeleteWithCopies(ctx, f.ana, f.artifact)
 			wantKind(t, err, tc.kind, tc.name)
 			problem, _ := errors.AsType[*kernel.Error](err)
-			if n != 1 || !strings.Contains(problem.Msg, tc.reason) || !strings.Contains(problem.Msg, "Already removed: the copy sent to @bao on this server.") ||
-				problem.Fix != tc.fix || strings.Contains(problem.Msg+problem.Fix, "/api/v1/") {
+			if n != 1 || problem.Msg != tc.reason+progress || problem.Fix != tc.fix {
 				t.Errorf("removed %d; message %q, fix %q", n, problem.Msg, problem.Fix)
 			}
-			if tc.cause != nil && (!errors.Is(err, tc.cause) || !strings.Contains(log.String(), "a copy could not be removed")) {
+			if (remote.removeErr != nil && !errors.Is(err, remote.removeErr)) || !strings.Contains(log.String(), "a copy could not be removed") {
 				t.Errorf("cause was not wrapped and logged: %v, %s", err, log.String())
 			}
-			if tc.cause == rate && problem.RetryAfter != 42*time.Second {
+			if strings.Contains(log.String(), remoteLink) {
+				t.Errorf("unexpected copy link in log: %s", log.String())
+			}
+			if tc.status == 429 && problem.RetryAfter != 42*time.Second {
 				t.Errorf("retry-after = %v", problem.RetryAfter)
 			}
 			f.wantDeleted(t, false)

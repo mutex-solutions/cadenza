@@ -25,12 +25,12 @@ func (s *Service) deleteCopyError(ctx context.Context, failed *sharingdomain.Sen
 	problem.Err = cause
 	var places map[string]string
 	if failed != nil {
-		s.log.Warn("deleting with copies: a copy could not be removed", "copy", failed.ID, "error", cause)
+		s.log.Warn("deleting with copies: a copy could not be removed", "copy", failed.ID, "error", copyFailureDiagnostic(cause))
 		places = s.deleteCopySources(ctx, failed.Owner)
 		place := nameOfCopySource(failed, places)
 		problem.Msg = copyFailureReason(problem.Msg, place) + " The artifact was not deleted."
 		if problem.Kind == kernel.KindUnavailable && problem.Fix == "" {
-			problem.Fix = "Try again when " + place + " answers"
+			problem.Fix = "Try again when " + place + " works again"
 		}
 	} else if len(removed) > 0 {
 		places = s.deleteCopySources(ctx, removed[0].Owner)
@@ -44,15 +44,36 @@ func copyFailureReason(reason, place string) string {
 	if strings.HasPrefix(reason, "can't reach the source:") {
 		return "Can't reach " + place + "."
 	}
-	if tail, ok := strings.CutPrefix(reason, "the source answered "); ok {
-		reason = place + " answered " + tail
-	} else {
+	if tail, ok := strings.CutPrefix(reason, "the source "); ok {
+		reason = place + " " + tail
+	} else if !strings.Contains(reason, " was not removed: ") {
 		reason = "On " + place + ": " + reason
 	}
 	if strings.HasSuffix(reason, ".") || strings.HasSuffix(reason, "!") || strings.HasSuffix(reason, "?") {
 		return reason
 	}
 	return reason + "."
+}
+
+func copyFailureDiagnostic(err error) string {
+	switch cause := err.(type) {
+	case *kernel.Error:
+		if cause.Err == nil {
+			return cause.Msg
+		}
+		return cause.Msg + ": " + copyFailureDiagnostic(cause.Err)
+	case interface{ Unwrap() []error }:
+		var parts []string
+		for _, nested := range cause.Unwrap() {
+			parts = append(parts, copyFailureDiagnostic(nested))
+		}
+		return strings.Join(parts, ": ")
+	default:
+		if nested := errors.Unwrap(err); nested != nil {
+			return copyFailureDiagnostic(nested)
+		}
+		return err.Error()
+	}
 }
 
 func removedCopiesText(removed []sharingdomain.Sent, places map[string]string) string {
@@ -77,7 +98,7 @@ func removedCopiesText(removed []sharingdomain.Sent, places map[string]string) s
 func (s *Service) deleteCopySources(ctx context.Context, owner kernel.OwnerID) map[string]string {
 	hosts, err := s.d.Store.ListShareHosts(ctx, owner)
 	if err != nil && ctx.Err() == nil {
-		s.log.Warn("reading source names for a partial delete", "error", err)
+		s.log.Warn("reading source names for a partial delete", "error", copyFailureDiagnostic(err))
 	}
 	counts := make(map[string]int, len(hosts))
 	for _, host := range hosts {

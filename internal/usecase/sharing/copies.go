@@ -178,7 +178,7 @@ func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent) error {
 func (s *Service) removeRemote(ctx context.Context, sent *sharingdomain.Sent) error {
 	h, err := s.d.Store.GetShareHost(ctx, sent.Owner, sent.HostID)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return s.removeWithoutHost(ctx, sent, "its source")
+		return s.removeWithoutHost(ctx, sent, nameOfCopySource(sent, nil))
 	}
 	if err != nil {
 		return err
