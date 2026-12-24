@@ -191,7 +191,6 @@ export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.t
 export { connectSources } from "./sharing/connectSources.ts";
 export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
 export {
-  connectionActions,
   copyWhere,
   looksLikeWarning,
   personLabel,

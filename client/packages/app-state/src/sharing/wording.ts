@@ -2,9 +2,6 @@
 import type { Person, PublishRequest, SentCopy, SharedItem } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
 
-/** What a source can do through the account that approves its connection. */
-export const connectionActions = "publish public copies and send copies to people under your name";
-
 const COPY_STATES: Record<string, string> = {
   public: "Public",
   sent: "Sent",

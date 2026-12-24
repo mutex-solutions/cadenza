@@ -35,7 +35,7 @@ export function HostKeyRow({ hostKey: k, onChanged }: { hostKey: HostKey; onChan
           }}
           onClose={() => setAsking(false)}
         >
-          It can&apos;t publish here any more. The copies it already made stay.
+          This connection will no longer let the source publish or send copies. The copies it already made stay.
         </Confirm>
       )}
     </li>

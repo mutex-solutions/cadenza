@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from "react";
 import type { PendingConnection } from "@cadenza/app-transport/api";
-import { connectionActions } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useSearch } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
@@ -35,14 +35,14 @@ export default function ConnectPage() {
       <ErrorText error={error} />
       {done === "connected" && (
         <p role="status">
-          Connected. {pending?.name} can now {connectionActions} here. You can close this tab.
+          Connected to {pending?.name}. {S.sharing.connectionActions} You can close this tab.
         </p>
       )}
       {done === "denied" && <p role="status">Refused. Nothing was connected.</p>}
       {pending && !done && (
         <>
           <p>
-            <b>{pending.name}</b> wants to {connectionActions} here. It can't read your library.
+            <b>{pending.name}</b> wants to connect to your account here. {S.sharing.connectionActions} They can't read your library.
           </p>
           <dl className="connect-facts">
             <dt>Code</dt>

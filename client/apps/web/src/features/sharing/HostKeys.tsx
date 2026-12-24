@@ -1,7 +1,7 @@
 /** Sources that can share here. Disconnecting a source leaves its copies in place. */
 import { useCallback, useEffect, useState } from "react";
 import type { HostKey } from "@cadenza/app-transport/api";
-import { connectionActions } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { HostKeyRow } from "./HostKeyRow.tsx";
@@ -22,10 +22,10 @@ export function HostKeys({ name }: { name: string }) {
   return (
     <section className="set-section" aria-labelledby="set-host-keys">
       <h2 id="set-host-keys" className="set-lbl">
-        Sources that publish here
+        Sources that share here
       </h2>
       <p className="set-note set-before">
-        These sources can {connectionActions} on {name}. Name each so you know which is which.
+        {S.sharing.connectionActions} Name each source so you know which ones can share on {name}.
       </p>
       <ul className="set-cells">
         {keys.map((k) => (

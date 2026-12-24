@@ -55,7 +55,7 @@ export function ShareSheet(props: { id: string | null; title: string; onClose: (
     load();
   }, [load]);
   const onConnected = useCallback(() => {
-    toast("Connected. Public links can live there now");
+    toast("Connected");
     load();
   }, [toast, load]);
 

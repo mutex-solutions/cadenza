@@ -51,7 +51,7 @@ export async function applyAlso(also: Also, d: AlsoDeps): Promise<string> {
   if (also.publish) {
     try {
       await connectSources(d.home, d.source.client, d.source.url);
-      d.say(`Public links can now be published on ${d.source.name}`);
+      d.say(`Connected to ${d.source.name}`);
     } catch {
       d.say(`Couldn't set up public links on ${d.source.name}. Connect it under Settings → Sharing.`);
     }

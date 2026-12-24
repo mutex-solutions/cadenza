@@ -13,6 +13,10 @@ function leaves(t: Tree, path = ""): [string, string][] {
 }
 
 describe("strings", () => {
+  it("names both ways a connected source can share", () => {
+    expect(S.sharing.connectionActions).toBe("Connected sources can publish public copies and send copies to people under your name.");
+  });
+
   it("are sentence case and never empty", () => {
     for (const [key, text] of leaves(S as unknown as Tree)) {
       expect(text.trim(), key).not.toBe("");

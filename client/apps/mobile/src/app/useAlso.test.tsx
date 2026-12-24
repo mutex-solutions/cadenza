@@ -55,7 +55,7 @@ describe("useAlso", () => {
     expect(t.homeCall).toHaveBeenCalledWith("connection-status", { params: { id: "cs1" } });
     // Only a Local source publishes elsewhere.
     expect(t.oldCall).not.toHaveBeenCalled();
-    expect(t.toast).toHaveBeenCalledWith("Public links can now be published on Acme");
+    expect(t.toast).toHaveBeenCalledWith("Connected to Acme");
     expect(t.nav).not.toHaveBeenCalled();
     // Once: a later render doesn't do it again.
     await view.rerender(t.tree({ ...t.after }));

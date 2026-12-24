@@ -112,8 +112,8 @@ export function versionTabs(
 }
 
 /** Match the file's title: a rename applies to the latest version. */
-export function exportTitle(current: string, posts: readonly Pick<PostView, "seq" | "title">[], version?: number): string {
-  if (!version || version === posts.at(-1)?.seq) return current;
+export function exportTitle(current: string, posts: readonly (VersionPost & { seq: number })[], version?: number): string {
+  if (!version || !posts.some((p) => p.seq > version && !isDecisionPost(p))) return current;
   return posts.find((p) => p.seq === version)?.title || current;
 }
 

@@ -46,16 +46,23 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, v
 	if len(posts) == 0 {
 		return Exported{}, kernel.NotFound("%s has nothing published to export", id)
 	}
-	latest := posts[len(posts)-1]
-	p := latest
+	p := posts[len(posts)-1]
+	title := t.Title
 	if version != 0 {
 		i := slices.IndexFunc(posts, func(p Post) bool { return p.Seq == version })
 		if i < 0 {
 			return Exported{}, kernel.NotFound("%s has no version %d", id, version).WithFix("pick one of its versions, or leave the version out for the latest")
 		}
 		p = posts[i]
+		if i < len(posts)-1 {
+			work, err := s.workPosts(ctx, owner, id, posts)
+			if err != nil {
+				return Exported{}, err
+			}
+			title = versionTitle(title, p, work)
+		}
 	}
-	out := Exported{ID: t.ID, Title: versionTitle(t.Title, p, latest.Seq), Kind: t.Kind, Version: p.Seq, Body: p.Summary}
+	out := Exported{ID: t.ID, Title: title, Kind: t.Kind, Version: p.Seq, Body: p.Summary}
 	for i, a := range p.Attachments {
 		if a.File != nil {
 			out.Files = append(out.Files, *a.File)

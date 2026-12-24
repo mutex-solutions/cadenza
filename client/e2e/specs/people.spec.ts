@@ -347,7 +347,7 @@ guideCase(
     // What you do here has no Undo; the page says what they may have seen.
     await expect(person).toContainText("They may have seen it already.");
     await person.getByRole("button", { name: "Take back Checkout copy rules" }).click();
-    await expect(app.toast(/Linh can't open “Checkout copy rules” any more/)).toBeVisible();
+    await expect(app.toast("This copy was taken back.")).toBeVisible();
     await expect(person.getByRole("button", { name: "Take back Checkout copy rules" })).toBeHidden();
     const always = person.getByRole("switch", { name: "Always accept" });
     await app.setSwitch(always, false);

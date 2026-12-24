@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { S } from "@cadenza/strings";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { ConnectSourceForm } from "./ConnectSourceForm.tsx";
 
@@ -20,9 +21,7 @@ describe("ConnectSourceForm", () => {
     expect(screen.getByRole("link", { name: "Open Cadenza Hosted to confirm" }).getAttribute("href")).toBe(pending.confirm_url);
     expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: "https://cadenza.mutex.solutions" });
     await waitFor(() => expect(connected).toHaveBeenCalled());
-    expect(screen.getByText(/Connected/).textContent).toContain(
-      "publish public copies and send copies to people under your name on Cadenza Hosted",
-    );
+    expect(screen.getByText(/Connected to Cadenza Hosted/).textContent).toContain(S.sharing.connectionActions);
   });
 
   it("connects another source by its address, and hides Hosted when it's off", async () => {
@@ -33,7 +32,7 @@ describe("ConnectSourceForm", () => {
     fireEvent.change(screen.getByLabelText("Address of the source"), { target: { value: "https://share.acme.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Get a code" }));
     expect(await screen.findByText("KQ7-4XM")).toBeTruthy();
-    expect(screen.getByText(/signed in/).textContent).toContain("publish public copies and send copies to people under your name");
+    expect(screen.getByText(/signed in/).textContent).toContain(S.sharing.connectionActions);
     expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: "https://share.acme.test" });
   });
 

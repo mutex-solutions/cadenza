@@ -146,6 +146,7 @@ export const S = {
       "A new version arrived. This review is for an earlier version; review the latest version before approving or asking for changes.",
   },
   sharing: {
+    connectionActions: "Connected sources can publish public copies and send copies to people under your name.",
     requests: "Share requests",
     requestsHint: "Nothing shows until you accept. Share requests never notify.",
     request: "Share request",

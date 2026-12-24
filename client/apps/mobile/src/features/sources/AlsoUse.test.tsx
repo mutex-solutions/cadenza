@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { S } from "@cadenza/strings";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { screenReaderProblems } from "../../test/a11y";
 import { SafeArea } from "../../test/safeArea";
@@ -12,9 +13,7 @@ describe("AlsoUse", () => {
         <AlsoUse host="acme.example" value={{ sync: true, publish: false }} onChange={onChange} publishers={["Home", "Studio", "Lab"]} />
       </SafeArea>,
     );
-    expect(
-      screen.getByText("Home, Studio and Lab can publish public copies and send copies to people under your name on acme.example."),
-    ).toBeTruthy();
+    expect(screen.getByText(`Connect Home, Studio and Lab to acme.example. ${S.sharing.connectionActions}`)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("also-publish"));
     expect(onChange).toHaveBeenLastCalledWith({ sync: true, publish: true });
     await fireEvent.press(screen.getByTestId("also-sync"));

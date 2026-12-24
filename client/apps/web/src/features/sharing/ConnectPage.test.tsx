@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { S } from "@cadenza/strings";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import ConnectPage from "./ConnectPage.tsx";
 
@@ -16,11 +17,10 @@ describe("ConnectPage", () => {
     expect(screen.queryByRole("main")).toBeNull();
     expect(await screen.findByText("vm2")).toBeTruthy();
     expect(screen.getByText("203.0.113.4")).toBeTruthy();
-    const actions = "publish public copies and send copies to people under your name";
-    expect.soft(screen.getByText("vm2").parentElement?.textContent).toContain(actions);
+    expect(screen.getByText("vm2").parentElement?.textContent).toContain(S.sharing.connectionActions);
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/connections/approve")[0]?.body).toEqual({ code: "KQ7-4XM" }));
-    expect((await screen.findByRole("status")).textContent).toContain(`vm2 can now ${actions}`);
+    expect((await screen.findByRole("status")).textContent).toContain(`Connected to vm2. ${S.sharing.connectionActions}`);
   });
 
   it("refuses", async () => {

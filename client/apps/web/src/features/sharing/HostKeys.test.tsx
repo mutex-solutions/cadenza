@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { S } from "@cadenza/strings";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { HostKeys } from "./HostKeys.tsx";
 
@@ -12,9 +13,10 @@ describe("HostKeys", () => {
     renderWith(<HostKeys name="Cadenza Hosted" />, services);
     expect(((await screen.findByLabelText("Name of vm2")) as HTMLInputElement).value).toBe("vm2");
     expect(screen.queryByText(/Make a host key/)).toBeNull();
-    expect(screen.getByText(/Name each/).textContent).toContain("publish public copies and send copies to people under your name");
+    expect(screen.getByText(/Name each/).textContent).toContain(S.sharing.connectionActions);
     fireEvent.click(screen.getByRole("button", { name: "Disconnect vm2" }));
     const ask = screen.getByRole("dialog", { name: "Disconnect vm2?" });
+    expect(ask.textContent).toContain("This connection will no longer let the source publish or send copies.");
     expect(f.of("DELETE", "/api/v1/host-keys/hk1")).toHaveLength(0);
     fireEvent.click(within(ask).getByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/host-keys/hk1")).toHaveLength(1));

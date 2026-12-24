@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { checkServerUrl, connectionActions, sourceId } from "@cadenza/app-state";
+import { checkServerUrl, sourceId } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { Button, Dialog, SwitchRow, TextField } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { rememberAlso } from "./also.ts";
@@ -69,7 +70,7 @@ export function AddSourceDialog() {
             {found.mode === "public" && homeMode !== "public" && (
               <SwitchRow
                 label="Public links"
-                hint={`${homeName} can ${connectionActions} on ${found.host}.`}
+                hint={`Connect ${homeName} to ${found.host}. ${S.sharing.connectionActions}`}
                 on={publish}
                 onToggle={() => setPublish(!publish)}
               />

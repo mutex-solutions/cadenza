@@ -96,6 +96,9 @@ update service each time they start.
 
 ## Publishing and sharing
 
+When you connect a source to your account on a share host, that source can publish public copies and send copies
+to people under your name. The connection does not let it read your library.
+
 When you publish a public copy or send a copy to a person, your server sends that frozen copy to the share host you
 chose: the artifact's title, text/content, files and metadata (version, sender name, and your server's address).
 The host can be a server you run, your company's, or a third-party server (including cadenza.mutex.solutions if you

@@ -1,6 +1,6 @@
 /** A connection under way: the code to confirm on the source, then how it ended. */
 import type { ConnectionStart } from "@cadenza/app-transport/api";
-import { connectionActions } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { Button, ErrorText } from "@cadenza/ui-web";
 
 export function ConnectionSteps({
@@ -25,8 +25,8 @@ export function ConnectionSteps({
       {conn.status === "pending" && (
         <div className="set-connect-body">
           <p>
-            Confirm code <b className="mono">{conn.code}</b> on {there}, signed in to the account you want to use. This lets {here}{" "}
-            {connectionActions}.
+            To connect {here}, confirm code <b className="mono">{conn.code}</b> on {there}, signed in to the account you want to use.{" "}
+            {S.sharing.connectionActions}
           </p>
           <div className="btn-row">
             <a className="btn pri" href={conn.confirm_url} target="_blank" rel="noopener noreferrer">
@@ -41,7 +41,7 @@ export function ConnectionSteps({
       {conn.status === "connected" && (
         <div className="set-connect-body">
           <p>
-            Connected: {here} can now {connectionActions} on {there}.
+            Connected to {there}. {S.sharing.connectionActions}
           </p>
           <Button onClick={onReset}>Done</Button>
         </div>

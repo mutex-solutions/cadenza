@@ -134,7 +134,7 @@ describe("ShareSheet", () => {
       expect(s.client.call).toHaveBeenCalledWith("connection-start", { body: { url: "https://cadenza.mutex.solutions" } }),
     );
     expect(await screen.findByText("Public link on Cadenza Hosted")).toBeTruthy();
-    expect(s.shell.toast).toHaveBeenCalledWith("Connected. Public links can live there now");
+    expect(s.shell.toast).toHaveBeenCalledWith("Connected");
   });
 
   it("never offers Cadenza Hosted where the operator turned it off", async () => {

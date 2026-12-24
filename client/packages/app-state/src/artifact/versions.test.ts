@@ -6,14 +6,24 @@ const decision = (id: string, title: string) => ({ id, title, attachments: [{ te
 
 it("uses the current title for the latest export and when an older post has no title", () => {
   const posts = [
-    { seq: 1, title: "" },
-    { seq: 2, title: "Draft" },
-    { seq: 3, title: "Before rename" },
+    { ...work("a", ""), seq: 1 },
+    { ...work("b", "Draft"), seq: 2 },
+    { ...work("c", "Before rename"), seq: 3 },
   ];
   expect(exportTitle("Current", posts, 2)).toBe("Draft");
   expect(exportTitle("Current", posts, 1)).toBe("Current");
   expect(exportTitle("Current", posts, 3)).toBe("Current");
   expect(exportTitle("Current", posts)).toBe("Current");
+});
+
+it("keeps the latest work title when a decision follows Round 2", () => {
+  const posts = [
+    { ...work("a", "Checkout"), seq: 1 },
+    { ...work("b", "Round 2"), seq: 2 },
+    { ...decision("c", "Ship it?"), seq: 3 },
+  ];
+  expect(exportTitle("Checkout", posts, 2)).toBe("Checkout");
+  expect(exportTitle("Checkout", posts, 3)).toBe("Checkout");
 });
 
 describe("versionTabs", () => {
