@@ -94,6 +94,24 @@ describe("CanvasScreen", () => {
     await waitFor(() => expect(s.shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t9" }));
   });
 
+  it("makes no draft of a canvas nobody changed when Publish stops because more can read it", async () => {
+    let readers = 1;
+    const client = fakeClient({
+      "artifact-access": () => ({ readers }),
+      drafts: () => ({ drafts: [], revisions: true }),
+      "thread-view": () => ({ thread: { title: "Plan" }, posts: [{ seq: 1, summary: "v1", attachments: [] }] }),
+    });
+    const view = await renderInApp(<CanvasScreen artifactId="t1" />, { client });
+    await screen.findByDisplayValue("v1");
+    await screen.findByText(/Readable by 1 agent session once/);
+    readers = 3;
+    await fireEvent.press(screen.getByTestId("canvas-publish"));
+    await screen.findByText(/3 agent sessions can read this now/);
+    await view.unmount();
+    await act(async () => undefined);
+    expect(client.call).not.toHaveBeenCalledWith("draft-save", expect.anything());
+  });
+
   it("has no text box until the draft is here, and a new one for each text it did not type", async () => {
     let arrive: (d: object) => void = () => undefined;
     const client = fakeClient({ draft: () => new Promise((r) => (arrive = r)) });
@@ -327,9 +345,9 @@ describe("CanvasScreen", () => {
     async function behind() {
       const versions = ["v1"];
       let draft: { body: string; base_version?: number } | undefined;
-      const state = { publishing: undefined as Promise<void> | undefined };
+      const state = { publishing: undefined as Promise<void> | undefined, readers: 1, down: false };
       const client = fakeClient({
-        "artifact-access": () => ({ readers: 1 }),
+        "artifact-access": () => ({ readers: state.readers }),
         drafts: () => ({ drafts: draft ? [{ id: "d9", artifact_id: "t1", title: "Plan" }] : [], revisions: true }),
         draft: () => ({ id: "d9", artifact_id: "t1", title: "Plan", files: [], revision: 1, ...draft }),
         "thread-view": () => ({
@@ -337,6 +355,7 @@ describe("CanvasScreen", () => {
           posts: versions.map((summary, i) => ({ seq: i + 1, summary, attachments: [] })),
         }),
         "draft-save": (o) => {
+          if (state.down) throw new ApiError("offline", "Can't reach the server", 0);
           draft = { ...draft, ...(o as { body: { body: string; base_version?: number } }).body };
           return { id: "d9", updated_at: 1, revision: 1 };
         },
@@ -360,6 +379,8 @@ describe("CanvasScreen", () => {
       return { versions, state, shell, open, view };
     }
     const message = /published.*somewhere else.*Look at the latest version/;
+    const scrolls = (node: { type: unknown; parent: unknown } | null): boolean =>
+      !!node && (node.type === "RCTScrollView" || scrolls(node.parent as typeof node));
 
     it("stops once, and not again after leaving to look at it", async () => {
       const { versions, shell, open, view } = await behind();
@@ -394,12 +415,39 @@ describe("CanvasScreen", () => {
       say.mockClear();
       await behind();
       await fireEvent.press(screen.getByTestId("canvas-publish"));
-      const scrolls = (node: { type: unknown; parent: unknown } | null): boolean =>
-        !!node && (node.type === "RCTScrollView" || scrolls(node.parent as typeof node));
       expect(scrolls(screen.getByTestId("canvas-body"))).toBe(true);
       expect(scrolls(await screen.findByText(message))).toBe(false);
       expect(say).toHaveBeenCalledTimes(1);
       expect(say).toHaveBeenCalledWith(expect.stringMatching(message), { queue: true });
+    });
+
+    it.each([
+      ["more agents can read it now", { readers: 3 }, /3 agent sessions can read this now, not 1\./],
+      ["the save before it failed", { down: true }, /Can't reach the server/],
+    ])("shows beside the button, in place of the older message, that %s", async (_, change, why) => {
+      const { versions, state } = await behind();
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      await screen.findByText(message);
+      Object.assign(state, change);
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      // The only place: getByText fails when it is there twice.
+      expect(scrolls(await screen.findByText(why))).toBe(false);
+      expect(screen.queryByText(message)).toBeNull();
+      expect(versions).toEqual(["v1", "web"]);
+      state.down = false;
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      await waitFor(() => expect(versions).toEqual(["v1", "web", "phone"]));
+    });
+
+    it("stops again for the newer version when another reason took the message's place before it was seen", async () => {
+      const { versions, state, back } = await refusedInTheBackground();
+      state.readers = 3;
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      await screen.findByText(/3 agent sessions can read this now/);
+      await back();
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      expect(await screen.findByText(message)).toBeTruthy();
+      expect(versions).toEqual(["v1", "web"]);
     });
 
     /** Publishes, and the refusal arrives while another app is in front. */
@@ -412,7 +460,8 @@ describe("CanvasScreen", () => {
       await screen.findByText(message);
       const back = async () => {
         AppState.currentState = "active";
-        const heard = listen.mock.calls.slice(before).map(([, f]) => f as (state: string) => void);
+        const removed = (i: number) => jest.mocked(listen.mock.results[i]!.value as { remove: () => void }).remove.mock.calls.length > 0;
+        const heard = listen.mock.calls.flatMap(([, f], i) => (i < before || removed(i) ? [] : [f as (state: string) => void]));
         await act(async () => heard.forEach((f) => f("active")));
       };
       return { ...s, back };

@@ -192,6 +192,35 @@ function useSaveOnLeaving(flush: () => Promise<void>, keep: (e: unknown) => void
   }, []);
 }
 
+/** Once confirm agrees, saves what is left and publishes it as the canvas's next version; returns the artifact's id. */
+function usePublishing(hold: DraftHold, saving: ReturnType<typeof useSaving>) {
+  const { latest, dirty, change, save, failed, setError, setStopped } = saving;
+  return useCallback(
+    async (confirm: () => Promise<void> | undefined): Promise<string> => {
+      setStopped(undefined);
+      try {
+        await confirm();
+        if (!latest.current.title.trim()) change({ title: "Untitled canvas" });
+        await save();
+        const out = await hold.publish(latest.current).catch((e: unknown) => {
+          // The draft was gone, and saving the text again failed.
+          if (!hold.has(latest.current)) dirty.current = true;
+          throw e;
+        });
+        return out.artifact_id;
+      } catch (e) {
+        if (e instanceof DraftConflict) failed(e);
+        else {
+          setError(""); // a failed save put it under the text too
+          setStopped(e);
+        }
+        throw e;
+      }
+    },
+    [change, save, hold, latest, dirty, failed, setError, setStopped],
+  );
+}
+
 /**
  * A canvas's private draft on the server: saved after each pause, then published or discarded. onKept hears when the
  * editor closed with text that could not be saved; opening the canvas again shows it.
@@ -203,7 +232,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
   const [hold] = useState(() => kept?.hold ?? new DraftHold(client, start.artifactId, randomBytes));
   const [published, setPublished] = useState(0);
   const saving = useSaving(hold, owner);
-  const { content, shown, latest, dirty, saved, error, setError, conflict, stopped, setStopped } = saving;
+  const { content, shown, latest, saved, error, setError, conflict, stopped } = saving;
   const { failed, show, showUnsaved, save, change, flush, settled } = saving;
 
   // Where it starts (as on the web): the draft asked for, your draft of this canvas, its published version, or empty.
@@ -226,20 +255,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
     if (unsavedCanvases.keep(owner, key, { content: latest.current, error: e, hold })) onKept();
   });
 
-  /** Saves what is left and publishes it as the canvas's next version; returns the artifact's id. */
-  const publish = useCallback(async (): Promise<string> => {
-    setStopped(undefined);
-    if (!latest.current.title.trim()) change({ title: "Untitled canvas" });
-    await save();
-    try {
-      return (await hold.publish(latest.current)).artifact_id;
-    } catch (e) {
-      // The draft was gone, and saving the text again failed.
-      if (!hold.has(latest.current)) dirty.current = true;
-      (e instanceof DraftConflict ? failed : setStopped)(e);
-      throw e;
-    }
-  }, [change, save, hold, latest, dirty, failed, setStopped]);
+  const publish = usePublishing(hold, saving);
 
   const discard = useCallback(async () => {
     await settled();

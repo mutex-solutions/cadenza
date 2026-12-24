@@ -105,11 +105,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   async function publish() {
     setBusy(true);
     try {
-      await watch.current?.confirm().catch((e: unknown) => {
-        d.setError(errorText(e));
-        throw e;
-      });
-      const id = await d.publish();
+      const id = await d.publish(() => watch.current?.confirm());
       toast(editing ? "Published a new version" : "Published. Only you can see it until you allow an agent");
       nav({ type: "open", source: sourceId, id });
     } catch {
