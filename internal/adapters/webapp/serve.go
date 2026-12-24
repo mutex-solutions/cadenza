@@ -2,10 +2,13 @@ package webapp
 
 import (
 	"compress/gzip"
+	"fmt"
+	"hash/fnv"
 	"io"
 	"io/fs"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 type static struct {
@@ -24,6 +27,9 @@ func (s static) serve(w http.ResponseWriter, r *http.Request, p string, e *entry
 	}
 	enc := chooseEncoding(r.Header.Get("Accept-Encoding"), e)
 	if tag := e.etag(enc.name); tag != "" {
+		if p == "index.html" {
+			tag = policyTag(tag, h.Get("Content-Security-Policy"))
+		}
 		h.Set("ETag", tag)
 		if inm := r.Header.Get("If-None-Match"); inm != "" && matchesETag(inm, tag) {
 			w.WriteHeader(http.StatusNotModified)
@@ -36,6 +42,17 @@ func (s static) serve(w http.ResponseWriter, r *http.Request, p string, e *entry
 	default:
 		s.inflate(w, r, p, e.size)
 	}
+}
+
+// policyTag is tag for a page sent with policy. Some browsers keep the policy
+// they have when a page is not modified, so another policy is another page.
+func policyTag(tag, policy string) string {
+	if policy == "" {
+		return tag
+	}
+	h := fnv.New64a()
+	h.Write([]byte(policy))
+	return fmt.Sprintf(`%s-%x"`, strings.TrimSuffix(tag, `"`), h.Sum64())
 }
 
 // chooseEncoding picks the first copy the entry has and the client accepts;

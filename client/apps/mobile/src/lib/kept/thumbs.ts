@@ -25,6 +25,8 @@ interface Options {
   disk: Disk;
   /** Is the server known to be out of reach right now? */
   offline: () => boolean;
+  /** Told each link the library shows. */
+  saw?: (url: string) => void;
   limits?: Limits;
 }
 
@@ -47,6 +49,7 @@ export class KeptThumbs {
 
   /** The kept copy of a thumbnail as a data: link; undefined when there is none. */
   async get(url: string): Promise<string | undefined> {
+    this.o.saw?.(url);
     const sha = shaOf(url);
     if (!sha) return undefined;
     const bytes = await this.o.disk.base64(nameOf(sha)).catch(() => undefined);

@@ -60,7 +60,7 @@ To try a split shape (web app and API on two hosts) on one machine, use [deploy/
 | `CADENZA_FILES_URL` | with R2 | Origins the app loads files from (the R2 endpoint), comma-separated; `https://*.<host>` covers virtual-host style buckets. Added to the security policy's `img-src`, `media-src` and `connect-src`. |
 | `CADENZA_ANDROID_APP_ID`, `CADENZA_ANDROID_CERT_SHA256`, `CADENZA_APPLE_APP_ID` | for the phone apps | The same values as the API's: the web host serves `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`, so links on `cadenza.mutex.solutions` open the apps. |
 | `CADENZA_TURNSTILE_SITE_KEY` | with Turnstile | The API's Turnstile site key: allows Turnstile's script and frame (`https://challenges.cloudflare.com`) in the page's security policy. Leave it unset when the API doesn't use Turnstile. |
-| `CADENZA_WEB_SOURCES` | with web sources | `on` when the API has `CADENZA_WEB_SOURCES=on`: allows `https:` (and `http://localhost`, `http://127.0.0.1`) in the page's security policy, so Add a server can reach other servers. |
+| `CADENZA_WEB_SOURCES` | with web sources | `on` when the API has `CADENZA_WEB_SOURCES=on`: allows `https:` (and `http://localhost`, `http://127.0.0.1`) in the page's `connect-src`, so Add a server can reach other servers. Pictures and video load only from the servers added in that browser. |
 | `CADENZA_ADDR` | no | Where to listen; default `:8080`. |
 
 It sends the same security headers as the server sends with its built-in web app (Content-Security-Policy,

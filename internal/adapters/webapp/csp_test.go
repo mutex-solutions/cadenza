@@ -30,8 +30,8 @@ func TestPageLinksHash(t *testing.T) {
 // uses it, and the cadenza-web image and the Pages headers follow its site
 // key setting.
 func TestPolicyAllowsTurnstileOnlyWhenOn(t *testing.T) {
-	off := ContentSecurityPolicy([]string{"https://api.example.com"}, false)
-	on := ContentSecurityPolicy([]string{"https://api.example.com"}, true)
+	off := ContentSecurityPolicy([]string{"https://api.example.com"}, nil, false)
+	on := ContentSecurityPolicy([]string{"https://api.example.com"}, nil, true)
 	if strings.Contains(off, TurnstileOrigin) {
 		t.Fatalf("off: %s", off)
 	}

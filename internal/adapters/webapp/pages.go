@@ -111,7 +111,9 @@ func wellKnownFiles(c SiteConfig) map[string][]byte {
 // apply in file order, the broad one first.
 func pagesHeaders(c SiteConfig) []byte {
 	security := http.Header{}
-	SetSecurityHeaders(security, ContentSecurityPolicy(c.origins(), c.Turnstile), true)
+	// A static file can't follow the browser's list of added servers, so with
+	// web sources on their pictures may come from anywhere they can be.
+	SetSecurityHeaders(security, c.policy(WebSourceOrigins), true)
 	security.Set("Cache-Control", cacheRevalidate)
 	var b bytes.Buffer
 	b.WriteString("# Written by cadenza-web pages from the same code as the cadenza-web image; do not edit.\n")

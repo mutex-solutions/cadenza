@@ -17,6 +17,7 @@ import { fileResolver, toUploadItems } from "./files.ts";
 import { apiUrl } from "./config.ts";
 import { groupByPref } from "./prefs.ts";
 import { browserRecent } from "./recent.ts";
+import { followSources } from "../features/sources/pictures.ts";
 import { SourceRegistry } from "../features/sources/registry.ts";
 import { browserShelf, notifyNeedsYou } from "../features/sources/browser.ts";
 
@@ -104,6 +105,7 @@ export function createServices(o: ServiceOptions = {}): Services {
     onNeedsYou: (name, n) => notifyNeedsYou(toaster, name, n),
   });
   library.subscribe((s) => sources.follow(s.filters, s.groupBy));
+  sources.subscribe(() => followSources(sources));
   const recent = browserRecent();
   return {
     client,

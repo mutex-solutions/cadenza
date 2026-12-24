@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -93,7 +94,7 @@ func TestSiteSendsSecurityHeaders(t *testing.T) {
 	for _, p := range []string{"/", "/config.js", "/p/x", "/healthz", "/nope.png"} {
 		r := get(h, "GET", p)
 		csp := r.Header().Get("Content-Security-Policy")
-		if csp != ContentSecurityPolicy([]string{"https://api.example.com", "https://r2.example.com"}, false) ||
+		if csp != ContentSecurityPolicy([]string{"https://api.example.com", "https://r2.example.com"}, nil, false) ||
 			!strings.Contains(csp, "connect-src 'self' https://api.example.com https://r2.example.com;") ||
 			!strings.Contains(csp, "frame-ancestors 'none'") ||
 			!strings.Contains(csp, "script-src 'self' "+PageLinksHash+";") || strings.Contains(csp, "eval") {
@@ -138,12 +139,29 @@ func TestSiteAllowsWebSources(t *testing.T) {
 	if err != nil || !c.WebSources {
 		t.Fatalf("%+v %v", c, err)
 	}
-	csp := ContentSecurityPolicy(c.origins(), false)
-	if !strings.Contains(csp, "connect-src 'self' https://api.example.com https: http://localhost:* http://127.0.0.1:*;") {
+	csp := c.policy(nil)
+	if !strings.Contains(csp, "connect-src 'self' https://api.example.com https: http://localhost:* http://127.0.0.1:*;") ||
+		!strings.Contains(csp, "img-src 'self' data: blob: https://api.example.com;") {
 		t.Fatalf("csp %q", csp)
 	}
+	app := handler(fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}})
+	page := func(c SiteConfig, h ...string) *httptest.ResponseRecorder {
+		return request(site(c, app), "GET", "/", h...)
+	}
+	added := "cadenza_sources=https://other.example+https://files.example"
+	if csp := page(c, "Cookie", added).Header().Get("Content-Security-Policy"); !strings.Contains(csp,
+		"img-src 'self' data: blob: https://api.example.com https://other.example https://files.example;") {
+		t.Fatalf("csp with an added server %q", csp)
+	}
 	off, _ := LoadSiteConfig(env(map[string]string{"CADENZA_API_URL": "https://api.example.com"}))
-	if strings.Contains(ContentSecurityPolicy(off.origins(), false), "https:;") {
-		t.Fatal("web sources off still allows any https server")
+	if csp := page(off, "Cookie", added).Header().Get("Content-Security-Policy"); strings.Contains(csp, "https:;") || strings.Contains(csp, "other.example") {
+		t.Fatalf("web sources off still allows other servers: %q", csp)
+	}
+	tag := page(c).Header().Get("ETag")
+	if r := page(c, "If-None-Match", tag); r.Code != 304 {
+		t.Fatalf("the same page: %d", r.Code)
+	}
+	if r := page(c, "If-None-Match", tag, "Cookie", added); r.Code != 200 {
+		t.Fatalf("the page with another policy: %d", r.Code)
 	}
 }

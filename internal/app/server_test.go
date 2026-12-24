@@ -132,21 +132,48 @@ func TestSecretsPersistAcrossRestarts(t *testing.T) {
 
 func TestCSPAllowsObjectStorage(t *testing.T) {
 	s := &Server{cfg: Config{S3: S3Config{PublicEndpoint: "https://s3.example.com", Bucket: "b"}}}
-	csp := s.contentSecurityPolicy(false)
+	csp := s.contentSecurityPolicy(false, nil)
 	if !strings.Contains(csp, "connect-src 'self' https://s3.example.com") || !strings.Contains(csp, "img-src 'self' data: blob: https://s3.example.com") {
 		t.Fatalf("csp %q", csp)
 	}
 }
 
-// With web sources on, the web app reaches the other servers it adds: https
-// anywhere, http only on this computer. Off, it reaches only itself.
+// With web sources on, the web app can call the servers it may add: https
+// anywhere, http only on this computer. Pictures and video load only from
+// this server, its storage and the servers added. Off, it reaches only itself.
 func TestCSPAllowsWebSources(t *testing.T) {
-	on := (&Server{cfg: Config{WebSources: true}}).contentSecurityPolicy(false)
-	if !strings.Contains(on, "connect-src 'self' https: http://localhost:* http://127.0.0.1:*;") {
-		t.Fatalf("csp with web sources %q", on)
+	added := []string{"https://other.example"}
+	on := (&Server{cfg: Config{WebSources: true, S3: S3Config{Endpoint: "https://s3.example.com"}}}).contentSecurityPolicy(false, added)
+	for _, want := range []string{" https: http://localhost:* http://127.0.0.1:*; frame-src",
+		"img-src 'self' data: blob: https://s3.example.com https://other.example;",
+		"media-src 'self' blob: https://s3.example.com https://other.example;"} {
+		if !strings.Contains(on, want) {
+			t.Errorf("csp with web sources %q lacks %q", on, want)
+		}
 	}
-	if off := (&Server{cfg: Config{}}).contentSecurityPolicy(false); strings.Contains(off, "https:") {
+	if off := (&Server{cfg: Config{}}).contentSecurityPolicy(false, added); strings.Contains(off, "https:") {
 		t.Fatalf("csp without web sources %q", off)
+	}
+}
+
+// The policy sent with the page follows the servers the browser says it added.
+func TestCSPFollowsTheServersAddedInTheBrowser(t *testing.T) {
+	srv := httptest.NewServer(newServer(t).Handler())
+	defer srv.Close()
+	for cookie, want := range map[string]string{"": "img-src 'self' data: blob:;", "cadenza_sources=https://other.example": "img-src 'self' data: blob: https://other.example;"} {
+		r, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+"/", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Cookie", cookie)
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, want) {
+			t.Errorf("cookie %q: csp %q lacks %q", cookie, csp, want)
+		}
 	}
 }
 

@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { uploadFiles } from "@cadenza/app-transport";
 import { makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, guideCase, guideGap, sourcesTest } from "../src/fixtures.ts";
 
@@ -282,3 +283,34 @@ guideCase(
   },
   sourcesTest,
 );
+
+sourcesTest("pictures load from an added server and where its files are, and from nowhere else", async ({ app, page, cadenza }) => {
+  const { client, server } = cadenza.mutex!;
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const files = await uploadFiles(client, [{ data: new Blob([Buffer.from(png, "base64")]), name: "shot.png", type: "image/png" }]);
+  const body = "![a shot](shot.png)\n\n![outside](https://outside.test/pixel.png)";
+  const draft = await client.call("draft-save", { body: { title: "With pictures", body, files } });
+  const id = (await client.call("draft-publish", { params: { id: draft.id } })).artifact_id;
+  const outside: string[] = [];
+  await page.route("https://outside.test/**", (route) => {
+    outside.push(route.request().url());
+    return route.abort();
+  });
+  const shot = app.artifact.getByRole("img", { name: "a shot" });
+  const drawn = () => shot.evaluate((img: HTMLImageElement) => img.naturalWidth);
+
+  await app.signInToMutex();
+  await app.openOnMutex(id);
+  await expect.poll(drawn).toBe(1);
+
+  // The same files at another address, as object storage gives them.
+  await page.route(`${server.url}/api/v1/files/**`, async (route) => {
+    const res = await route.fetch();
+    const link = (await res.json()) as { url: string };
+    await route.fulfill({ response: res, json: { ...link, url: link.url.replace("//localhost:", "//127.0.0.1:") } });
+  });
+  await page.reload();
+  await expect.poll(drawn).toBe(1);
+  await expect(shot).toHaveAttribute("src", /^http:\/\/127\.0\.0\.1:/);
+  expect(outside).toEqual([]);
+});
