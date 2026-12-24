@@ -4,8 +4,7 @@
  * connect. It starts on the place used last on this browser. Then Send to a person.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { shareRows, type ShareRow, type ShareSource } from "@cadenza/app-state";
-import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
+import { shareRows, watchShareCopies, type ShareCopies, type ShareCopiesWatch, type ShareRow, type ShareSource } from "@cadenza/app-state";
 import { Dialog, ErrorText } from "@cadenza/ui-web";
 import { shareDestPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
@@ -16,13 +15,6 @@ import { LinkRow } from "./LinkRow.tsx";
 import { PublicLinkCard } from "./PublicLinkCard.tsx";
 import { SendSection } from "./SendSection.tsx";
 import "./sharing.css";
-
-interface Loaded {
-  hosts: ShareHost[];
-  copies: SentCopy[];
-  mode?: string;
-  hostedOff?: boolean;
-}
 
 export function ShareDialog({
   id,
@@ -42,38 +34,24 @@ export function ShareDialog({
   onClose: () => void;
 }) {
   const { client, source, sources, sync } = useServices();
-  const [data, setData] = useState<Loaded | null>(null);
+  const [data, setData] = useState<ShareCopies | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const pending = useRef<symbol | undefined>(undefined);
-  const load = useCallback(() => {
-    const mine = Symbol();
-    pending.current = mine;
-    Promise.all([
-      client.call("share-hosts"),
-      client.call("artifact-copies", { params: { id } }),
-      // Whether this source is Public, and whether Cadenza Hosted is switched off; unknown hides neither.
-      client.call("version").catch(() => undefined),
-    ]).then(
-      ([h, c, v]) => {
-        if (mine !== pending.current) return;
-        setData({ hosts: h.hosts, copies: c.copies, mode: v?.mode, hostedOff: v?.hosted_off });
-        setError(null);
-      },
-      (error: unknown) => {
-        if (mine === pending.current) setError(error);
+  const watch = useRef<ShareCopiesWatch>(undefined);
+  const load = useCallback(() => void watch.current?.reload(), []);
+  useEffect(() => {
+    const current = watchShareCopies(
+      { client, id, onChange: sync.onChange },
+      {
+        loaded: (data) => {
+          setData(data);
+          setError(null);
+        },
+        failed: setError,
       },
     );
-  }, [client, id]);
-  useEffect(() => {
-    load();
-    const stop = sync.onChange((e) => {
-      if (!e || (e.kind === "copy.changed" && e.thread === id)) load();
-    });
-    return () => {
-      stop();
-      pending.current = undefined;
-    };
-  }, [id, load, sync]);
+    watch.current = current;
+    return current.stop;
+  }, [client, id, sync]);
   // Read once: the card Share starts on stays put while the dialog is open.
   const [lastUsed] = useState(() => shareDestPref.get());
   const list = useRef<HTMLUListElement>(null);

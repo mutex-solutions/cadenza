@@ -5,8 +5,15 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
-import { shareRows, webUrl, type ShareRow, type ShareSource } from "@cadenza/app-state";
-import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
+import {
+  shareRows,
+  watchShareCopies,
+  webUrl,
+  type ShareCopies,
+  type ShareCopiesWatch,
+  type ShareRow,
+  type ShareSource,
+} from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { useShareDest } from "../../native/shareDest";
@@ -22,56 +29,33 @@ import { SendToPerson } from "../sharing/SendToPerson";
 import { ShareDest } from "../sharing/ShareDest";
 import { ShareLink } from "../sharing/ShareLink";
 
-interface Loaded {
-  hosts: ShareHost[];
-  copies: SentCopy[];
-  mode?: string;
-  hostedOff?: boolean;
-}
-
 export function ShareSheet(props: { id: string | null; title: string; onClose: () => void; pollMs?: number }) {
   const { colors } = useTheme();
   const { client, serverUrl, sourceId, sync } = useApp();
   const { sources, toast } = useShell();
-  const [data, setData] = useState<Loaded>();
+  const [data, setData] = useState<ShareCopies>();
   const [error, setError] = useState("");
   const [lastUsed, remember] = useShareDest(sourceId);
   const id = props.id;
-  const pending = useRef<symbol | undefined>(undefined);
-
-  const load = useCallback(() => {
-    if (!id) return;
-    const mine = Symbol();
-    pending.current = mine;
-    Promise.all([
-      client.call("share-hosts"),
-      client.call("artifact-copies", { params: { id } }),
-      // Whether this source is Public, and whether Cadenza Hosted is switched off; unknown hides neither.
-      client.call("version").catch(() => undefined),
-    ]).then(
-      ([h, c, v]) => {
-        if (mine !== pending.current) return;
-        setData({ hosts: h.hosts, copies: c.copies, mode: v?.mode, hostedOff: v?.hosted_off });
-        setError("");
-      },
-      (e: unknown) => {
-        if (mine === pending.current) setError(errorText(e));
-      },
-    );
-  }, [client, id]);
+  const watch = useRef<ShareCopiesWatch>(undefined);
+  const load = useCallback(() => void watch.current?.reload(), []);
   useEffect(() => {
     setData(undefined);
     setError("");
     if (!id) return;
-    load();
-    const stop = sync.onChange((e) => {
-      if (!e || (e.kind === "copy.changed" && e.thread === id)) load();
-    });
-    return () => {
-      stop();
-      pending.current = undefined;
-    };
-  }, [id, load, sync]);
+    const current = watchShareCopies(
+      { client, id, onChange: sync.onChange },
+      {
+        loaded: (data) => {
+          setData(data);
+          setError("");
+        },
+        failed: (error) => setError(errorText(error)),
+      },
+    );
+    watch.current = current;
+    return current.stop;
+  }, [client, id, sync]);
   const onConnected = useCallback(() => {
     toast("Connected. Public links can live there now");
     load();
