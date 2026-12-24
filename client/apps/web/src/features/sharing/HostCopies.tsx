@@ -5,7 +5,17 @@ import type { SentCopy } from "@cadenza/app-transport/api";
 import { Confirm } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
-export function HostCopies({ copies, name, onChanged }: { copies: SentCopy[]; /** The source. */ name: string; onChanged: () => void }) {
+export function HostCopies({
+  copies,
+  name,
+  disconnected,
+  onChanged,
+}: {
+  copies: SentCopy[];
+  /** The source. */ name: string;
+  disconnected?: boolean;
+  onChanged: () => void;
+}) {
   const { client } = useServices();
   const [asking, setAsking] = useState<SentCopy | null>(null);
   if (copies.length === 0) return null;
@@ -44,7 +54,7 @@ export function HostCopies({ copies, name, onChanged }: { copies: SentCopy[]; /*
           }}
           onClose={() => setAsking(null)}
         >
-          {removeCopyAsk(asking, name)}
+          {removeCopyAsk(asking, name, disconnected)}
         </Confirm>
       )}
     </details>

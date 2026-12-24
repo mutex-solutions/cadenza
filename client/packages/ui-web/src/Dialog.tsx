@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { focusables, trapTab } from "./focus.ts";
 import { Icon } from "./Icon.tsx";
@@ -18,13 +18,14 @@ export interface DialogProps {
 export function Dialog({ title, onClose, children, className }: DialogProps) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
+  // Read before the content mounts: a field in it with autofocus has the focus by the time effects run.
+  const [from] = useState(() => document.activeElement as HTMLElement | null);
 
   useEffect(() => {
-    const from = document.activeElement as HTMLElement | null;
     const el = box.current;
     if (el) (focusables(el).find((f) => !f.classList.contains("dlg-x")) ?? el).focus();
     return () => from?.focus?.();
-  }, []);
+  }, [from]);
 
   // A click that removes the focused control (Cancel on an inline confirm) drops focus to <body>; Esc then still
   // closes the dialog in front rather than reaching the page under it.

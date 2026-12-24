@@ -28,8 +28,7 @@ func testArchiveSharing(t *testing.T, s Store) {
 		must(t, st.CreateCopy(ctx, c))
 		must(t, st.CreateRecipient(ctx, &sharingdomain.Recipient{CopyID: c.ID, Person: to, State: state, CreatedAt: at, UpdatedAt: at}))
 		if removed {
-			c.Remove(at)
-			must(t, st.UpdateCopy(ctx, c))
+			must(t, st.RemoveCopy(ctx, c.ID, at))
 		}
 		return c.ID
 	}
@@ -41,7 +40,7 @@ func testArchiveSharing(t *testing.T, s Store) {
 	add("sender", "other", sharingdomain.ShareAccepted, false)
 	add("suspended", owner, sharingdomain.ShareRequest, false)
 	got := map[string]account.Row{}
-	must(t, s.Archive().ExportSharing(ctx, owner, func(r account.Row) error {
+	must(t, s.Archive().Export(ctx, owner, func(string, account.Row) error { return nil }, func(r account.Row) error {
 		id, _ := r["id"].(string)
 		got[id] = r
 		return nil

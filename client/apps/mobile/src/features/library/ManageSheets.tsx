@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
+import { canDeleteCopies, DELETE_TEXT, deleteArtifact, showDeleted } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { Button } from "../../ui/Button";
+import { CellGroup } from "../../ui/CellGroup";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { SheetItem } from "../../ui/SheetItem";
 
 /** What a row's Rename, Delete or Report is about: the item and its source. */
 export interface Managed {
@@ -23,21 +26,34 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
   const client = t ? sources.conns[t.source]?.client : undefined;
   const [title, setTitle] = useState("");
   const [why, setWhy] = useState("");
+  const [withCopies, setWithCopies] = useState(false);
+  const [canCopies, setCanCopies] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     setTitle(t?.item.title ?? "");
     setWhy("");
+    setWithCopies(false);
     setError("");
   }, [t]);
+  const deleting = t?.action === "delete";
+  useEffect(() => {
+    setCanCopies(undefined);
+    if (!deleting || !client) return;
+    let current = true;
+    void canDeleteCopies(client).then((can) => current && setCanCopies(can));
+    return () => {
+      current = false;
+    };
+  }, [deleting, client]);
 
-  async function run(f: () => Promise<unknown>, done: string, undo?: () => void) {
+  /** Runs what a sheet does, then says so, closes and reloads the library. */
+  async function run<T>(f: () => Promise<T>, done: (out: T) => void) {
     if (!t) return;
     setBusy(true);
     setError("");
     try {
-      await f();
-      toast(done, undo);
+      done(await f());
       props.onClose();
       void sources.library.reload(t.source);
     } catch (e) {
@@ -47,7 +63,6 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
     }
   }
 
-  const id = t?.item.id ?? "";
   function rename() {
     if (!t || !client) return;
     const { source, item } = t;
@@ -60,7 +75,18 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
             (e: unknown) => toast(errorText(e)),
           )
       : undefined;
-    void run(() => put(title.trim()), "Renamed", undo);
+    void run(
+      () => put(title.trim()),
+      () => toast("Renamed", undo),
+    );
+  }
+  function remove() {
+    if (!t || !client) return;
+    const { source, item } = t;
+    void run(
+      () => deleteArtifact(client, item.id, item.title, withCopies),
+      (deleted) => showDeleted(deleted, toast, () => void sources.library.reload(source)),
+    );
   }
   return (
     <>
@@ -91,23 +117,42 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
           busy={busy}
           disabled={!client}
           onPress={() =>
-            client && void run(() => client.call("shared-report", { params: { id }, body: { reason: why.trim() } }), S.sharing.reported)
+            t &&
+            client &&
+            void run(
+              () => client.call("shared-report", { params: { id: t.item.id }, body: { reason: why.trim() } }),
+              () => toast(S.sharing.reported),
+            )
           }
           testID="report-send"
         />
       </Sheet>
       <ConfirmSheet
-        visible={t?.action === "delete"}
+        visible={deleting}
         title={`Delete “${t?.item.title || "Untitled"}”?`}
-        message="It's gone everywhere at once: agents can't read it, and its content and files are removed for good after 7 days. Public copies stay until you remove them, in Share now or in Settings → Sharing later."
+        message={canCopies === false ? DELETE_TEXT.messageOnly : DELETE_TEXT.message}
         confirmLabel="Delete"
         cancelLabel="Keep it"
         danger
         busy={busy}
         error={error}
-        onConfirm={() => client && void run(() => client.call("artifact-delete", { params: { id } }), "Deleted")}
+        onConfirm={remove}
         onCancel={props.onClose}
-      />
+      >
+        {canCopies === false ? null : (
+          <CellGroup>
+            <SheetItem
+              kind="switch"
+              label={DELETE_TEXT.copies}
+              hint={DELETE_TEXT.copiesHint}
+              checked={withCopies}
+              disabled={busy || !canCopies}
+              onPress={() => setWithCopies((on) => !on)}
+              testID="delete-copies"
+            />
+          </CellGroup>
+        )}
+      </ConfirmSheet>
     </>
   );
 }

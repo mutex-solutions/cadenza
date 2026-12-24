@@ -3,7 +3,14 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
-## v0.3.2 (unreleased)
+## v0.3.3 (unreleased)
+
+### Added
+
+- Phone: report a copy someone sent you, also after you accepted it, from its menu in the library. The server's
+  admins get what was sent with your reason; the copy stays and the sender isn't blocked.
+
+## v0.3.2
 
 ### Added
 
@@ -20,12 +27,84 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Agents say why they want to publish or send.** `cadenza share --reason "…"` (and `reason` on the MCP tool) shows
   on the request, on the web and the phone, marked as the agent's own words and not checked. It is never in a
   notification.
-- Phone: report a copy someone sent you, also after you accepted it, from its menu in the library. The server's
-  admins get what was sent with your reason; the copy stays and the sender isn't blocked.
 - Don't allow on a publish or send request has Undo. Allow has none, since the copy is out; Share removes it.
+- **Undo after Delete**, on the web and the phone. The artifact comes back with its versions, answers, star and draft.
+  Agents get back only the access that still holds: not a revoked session's, not a removed CLI's.
+- Delete can also remove the copies you published or sent ("Also remove the copies", off by default). Undo doesn't
+  bring removed copies back.
+- **OpenCode and DeepSeek Harness.** `cadenza setup` writes the guide for both. DeepSeek Harness names its session by
+  itself; OpenCode doesn't, so where OpenCode is set up `cadenza setup` also installs a small plugin that does
+  (`plugins/cadenza.js` in OpenCode's config folder). Quit OpenCode and start it again afterwards;
+  the first start takes a minute or two while OpenCode gets its plugin package.
+- **Docker: a file for your own settings.** Put your ports, mail and other changes in `compose.override.yml` beside the
+  stack. `up.sh` and the installer use it, and updates never touch it.
 
 ### Fixed
 
+- Phone (Android): a file shared from the Files app is uploaded whole and under its own name. Before, some were stored
+  as the words "File not found". A file the phone can't read is never uploaded, and the app says so.
+- Phone (Android): sharing a `.txt` file opens the upload sheet with the file.
+- Phone (Android): a link or a share that once opened the app doesn't open again after the system stopped the app.
+- Phone: the upload sheet asks again when it couldn't list your computers.
+- Phone: after a start without a connection, share requests load by themselves once the server is back.
+- Phone, offline: an artifact you opened stays read, no computer is called online, and an artifact that isn't saved shows
+  its title and says so.
+- Phone: an artifact someone sent you opens in the app. Before, it opened a browser page that asked you to sign in and led
+  back to the app.
+- Phone: the menu inside a starred artifact says Unstar.
+- Phone: with the keyboard up, the library and an artifact end above it, so Send can always be scrolled to, and a message
+  with Undo shows above the keyboard.
+- Phone: when the server can't send notifications to phones, Settings says to ask its owner, on Android too. It no
+  longer says "Coming soon".
+- Phone: the library says it is loading after a start, instead of "Library 0" and an empty page.
+- Phone (Android): changing the system's text size keeps you where you were.
+- Phone: rows under Shared with you say who sent them, and allowing an agent to read names the computer you allowed.
+- An answer no longer says "Not picked up yet" after the agent read it in its inbox.
+- Phone (Android): tapping a notification opens its own artifact after the system stopped the app, and the app icon no
+  longer reopens an old one.
+- A posted `.txt` file keeps its line breaks.
+- Folding a group in the library folds it for that source only.
+- Phone: the text boxes of a canvas appear once its draft is there. Before, a box could stay empty, and typing in it
+  replaced the draft.
+- The web page of an artifact sent to you has a Sign in link when you are signed out, and opens the artifact afterwards.
+- A changed answer goes to the session that got the first one, even when another session has taken over the artifact.
+- Taking an answer back changes the artifact's status only if nothing else changed it since. An OK never comes back by
+  guesswork.
+- A question that is refused, because you had just answered the one it replaces, no longer leaves a new version behind.
+- `cadenza wait` stops at its deadline, also when an answer is taken back meanwhile.
+- What you are writing stays with the version and question you started it on, on the web and the phone. When a new
+  version arrives the page waits for you; if it can't be sent any more, a "Not sent" card keeps your words to copy.
+- An answered card shows its question, and Answer again says which one it corrects.
+- Parts with the same name say which attachment they are.
+- **One canvas open in two places.** When the draft was changed elsewhere, or the canvas has another draft by now, the
+  editor on the web and the phone doesn't save over it, publish or discard it. It asks: Keep both, Use this text or Use
+  the other text. Update all your open tabs and phones: an app or a tab from before this version doesn't ask. Its text
+  is saved and the other text becomes a draft of its own in the library, but its Discard draft still discards what is
+  there.
+- When the draft you are editing, or its canvas, was published, discarded or deleted elsewhere, your text is saved as a
+  new draft and Publish stops once. It says whether your text is now a new canvas and how many agent sessions can read
+  it. Press Publish again to go on.
+- An app or a tab from before this version publishes only text the server knows it saved last. After a change elsewhere
+  or a server restart it shows an error instead; pressing Publish again saves your text and publishes it. Two old tabs
+  in one browser count as one.
+- A canvas draft whose save got no answer is saved again without a second draft, and never into another draft that has
+  the same text. With a server from before this version, a new canvas can get a second draft.
+- A draft that comes back with an account import is a new draft: a tab still open on the old one can't save over it.
+- Canvas text that could not be saved is still there when you open the canvas again, now on the phone too, until you
+  close the app. The phone also saves when you go back or leave the app right after typing, and no longer says "Draft
+  saved" when it wasn't.
+- Web: when you reload or close the tab before your last words in a canvas are saved, the browser asks first, and they
+  are sent to be saved. Stay until it says "Draft saved" to be sure.
+- Code and diffs on a narrow screen: the line numbers take only the width they need, so the code shows at once.
+- Starred lists every starred artifact at once, up to 200, on the web and the phone. In a library of more than 50,
+  older ones were missing until you scrolled down.
+- Your answer names the files you sent with it.
+- Web: an artifact opened while the server was down opens by itself once the server answers again.
+- Web: Ask for changes and Comment still have your text, and the part you picked, after Esc.
+- A picture that can't be drawn says so and offers its file.
+- Web: a very long word in a title no longer runs out of its box, a message or a public page. Table headings sit over
+  their numbers. A ⋯ menu near the window's lower edge opens upwards. The canvas toolbar keeps its place after a
+  reload. Clear search is centred. Choosing the first password shows one problem at a time.
 - When someone else signs in on the same browser or phone, nothing of the last person is left for them: Recently
   viewed, unsent canvases and answers, settings sync, share choices and notifications. On the web, the same person
   signing in again still finds their unsent text.
@@ -41,6 +120,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   page stayed online.
 - Web: one very long word in an agent's reason no longer makes the page scroll sideways.
 - Removing a CLI closes the questions and the publish and send requests it left open. Nothing is answered or sent.
+- Removing a CLI and answering it at the same moment both go through; with PostgreSQL one of them could fail. Taking
+  back an answer, or Undo on a request, no longer brings back a question or request of a CLI that was removed.
+- Deleting an artifact closes the requests to publish or send it. Undo of a Don't allow says when the artifact is gone.
 - `cadenza logout` refuses flags and extra words instead of ignoring them and forgetting every server.
 - `cadenza wait` on an id that does not exist ends with exit code 3, like `cadenza open` and `cadenza share`.
 - `cadenza status` says when this computer was removed, outside an agent session too.
@@ -59,8 +141,60 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - When two agent sessions ask for the same share, `cadenza wait` works for both. The second one got "not found".
 - An agent that finishes, answers a reply or replaces a question no longer undoes a rename, archive or answer you made
   at the same moment.
+- Docker: running the install script again keeps a stack file you edited. Your file stays in use, the new one is put
+  beside it as `<name>.yml.new`, and the script says so. Before, your ports, mode or mail settings were replaced.
+- `install-server.sh` no longer replaces a server or CLI with an older version, and its `--uninstall` says when there
+  was nothing to uninstall. `cadenza-server upgrade --check` in a container no longer offers an older version.
+- `install-server.sh --data-dir` with a relative path stores the full path. For a relative path stored before, commands
+  such as `cadenza-server backup` open the data the service uses, and running the script again writes it in full. With
+  no service they stop and ask for the full path.
+- `cadenza upgrade` and the Docker scripts move from one pre-release to the next of the same version, such as rc.1 to
+  rc.2, and never back.
+- A server that listens on one address (`CADENZA_ADDR=100.64.0.7:8080`) prints that address, not `localhost`.
+- `cadenza` ends with exit code 3 whenever what you named does not exist. `done`, `reply`, `post` and others used 1.
+- `cadenza setup --remove` also takes out the plan-check hook it installed for Claude Code.
+- `cadenza-server serve` and `health` refuse words they don't know instead of ignoring them.
+- `cadenza-server open` says when you already have the artifact in a file; `--again` adds another copy.
+- `cadenza-server` commands print their answer without the start-up log, and `backup`, `export` and `open` no longer
+  make a data folder where there is no server.
+- `cadenza` without `--json` prints lists as tables, times as dates and the text of a post instead of its JSON.
+- Errors over MCP name the tool and its arguments, not `cadenza` commands and flags.
 - Discarding a draft that was just published says the draft is gone, instead of reporting it discarded.
 - The preview of a photo in a reply is stored, so the photo no longer opens without one.
+- `cadenza share --to-person` on a Local server goes through the connected source when there is one. With none or
+  several it says so at once, instead of failing after you allowed it; so does a Public server whose owner has no
+  handle yet.
+- A source that disconnected this server says so in Settings and Share once this server notices, comes last, and
+  offers only Remove. Its copies no longer read "up to date". Two accounts on one source stay two entries.
+- A canvas or upload of your own names you, not "owner", on the page of the person you sent it to.
+- "A public link of yours was taken down" reaches the phone. The push relay refused that kind of notification; it now
+  also delivers kinds newer than itself, with a neutral sentence.
+- `cadenza ask --help` says `--about` takes a post id; `post` on `cadenza mcp` no longer points to a tool that is not
+  there; a publish request names the agent the same in every place.
+- When a deleted artifact is removed for good, a file it shares with anything else stays: also with something being
+  published at that moment, and with an import that ends meanwhile. Before, such a file could be deleted while in use.
+  A file that was just removed has to be uploaded again, and the error says so.
+- A file only the draft of a deleted canvas had is removed with the canvas, and so is one only a filled template had.
+- One deleted artifact that can't be removed for good no longer keeps the others: the server logs it and goes on. An
+  artifact with tens of thousands of files can be removed too.
+- When file storage deletes a file later than it was asked to and the file is in use again, the server notices at the
+  next upload or post with that file and asks for it, unless storage has confirmed another delete of it since. Before,
+  it took the file for stored.
+- A copy you removed stays removed when an update of it was under way; the update says the copy was removed.
+- Deleting an account while a photo is being added to a reply no longer fails, and files that storage could not delete
+  then are deleted later.
+- An account export lists your artifacts as they were at one moment, also when something changes while it runs, and then
+  copies their files and checks each one. A file that is missing or damaged no longer keeps the rest from being
+  imported: the page you download it from says how many there are, its `index.html` lists them, and the import leaves
+  them out and says how many. That page can't tell whether your browser saved the export, so import it or open it, and
+  check, before you delete the account. An export that stops halfway is a failed download, not a file that looks whole.
+- An artifact with a template this server doesn't have keeps what it showed when its account moves to another server.
+  One that already lost it is no longer exported to a `.cadenza` file that can't be opened: the export says why.
+- Block and report on a share request emails the admins, as the public report form does, and counts in
+  `cadenza_reports_open`. One person's reports cause at most five emails a minute; every report is still stored.
+- Settings → People says where to send an artifact to someone, on the web and the phone. On the web, Your handle says
+  that it is your own name, an email address typed there gets that explained, and Who can send to you shows its whole
+  value.
 
 ## v0.3.1
 

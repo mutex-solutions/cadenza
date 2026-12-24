@@ -169,3 +169,34 @@ func TestDSN(t *testing.T) {
 		}
 	}
 }
+
+// An artifact deleted before the server kept what an undo needs can't be
+// brought back, and is still purged.
+func TestDeletedBeforeUndo(t *testing.T) {
+	ctx, s := context.Background(), openMemory(t)
+	storetest.DeletedBeforeUndo(t, s, func() error {
+		_, err := s.p.ExecContext(ctx, `UPDATE deleted_artifacts SET snapshot = ''`)
+		return err
+	})
+}
+
+// An export is of one moment, on a file, where writes go on beside it.
+func TestExportSnapshot(t *testing.T) {
+	storetest.ExportSnapshot(t, func(t *testing.T) storetest.Store {
+		s, err := Open(t.Context(), t.TempDir()+"/server.db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		return s
+	})
+}
+
+// An artifact that can't be purged doesn't keep the others.
+func TestPurgePastABadOne(t *testing.T) {
+	ctx, s := context.Background(), openMemory(t)
+	storetest.PurgePastABadOne(t, s, func(id string) error {
+		_, err := s.p.ExecContext(ctx, `UPDATE deleted_artifacts SET snapshot = '{' WHERE artifact_id = ?`, id)
+		return err
+	})
+}

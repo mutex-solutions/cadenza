@@ -3,7 +3,7 @@
 # The two engines share queries, so their sqlc output has the same Go API and
 # the repository code is identical apart from the package and import path.
 set -eu
-for name in repo access events questions library librarypage permission machine_asks files artifacts reads retention legal devices account accountlog signin signin_keys email_codes notify sharing sharing_people; do
+for name in repo access events questions library librarypage permission machine_asks files artifacts reads retention undelete legal devices account accountlog signin signin_keys email_codes notify sharing sharing_people; do
   src=internal/infrastructure/persistence/sqlstore/sqlite/$name.go
   dst=internal/infrastructure/persistence/sqlstore/postgres/$name.go
   {

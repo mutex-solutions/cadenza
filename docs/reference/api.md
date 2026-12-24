@@ -104,14 +104,16 @@ A signed-in person: the web and phone apps.
 | `drafts` | `GET /api/v1/drafts` | owner-only | Your canvas drafts, newest change first. Only you ever see drafts. |  | `DraftList` |
 | `draft` | `GET /api/v1/drafts/{id}` | owner-only | One canvas draft. |  | `Draft` |
 | `draft-save` | `POST /api/v1/drafts` | owner-only | Save a canvas draft: a new canvas, or changes to a published one. | `DraftInput` | `DraftOutput` |
-| `draft-discard` | `DELETE /api/v1/drafts/{id}` | owner-only | Discard a canvas draft. The published canvas stays as it is. |  |  |
-| `draft-publish` | `POST /api/v1/drafts/{id}/publish` | owner-only | Publish a draft as the canvas's next version; agents read the latest version. |  | `PublishOutput` |
+| `draft-discard` | `DELETE /api/v1/drafts/{id}` | owner-only | Discard a canvas draft. The published canvas stays as it is. | `DiscardDraftQuery` (query) |  |
+| `draft-publish` | `POST /api/v1/drafts/{id}/publish` | owner-only | Publish a draft as the canvas's next version; agents read the latest version. | `PublishDraftQuery` (query) | `PublishOutput` |
 | `artifact-rename` | `POST /api/v1/artifacts/{id}/rename` | owner-only | Rename one of your uploads or canvases. | `RenameArtifactInput` |  |
 | `artifact-unpublish` | `POST /api/v1/artifacts/{id}/unpublish` | owner-only | Take back one of your artifacts: agents see nothing of it until you publish it again. |  |  |
 | `artifact-publish` | `POST /api/v1/artifacts/{id}/publish` | owner-only | Publish an unpublished artifact again, as it was. |  |  |
 | `artifact-export` | `POST /api/v1/artifacts/{id}/export` | owner-only | Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link. | `ExportFileInput` | `ExportFileOutput` |
 | `artifact-file-open` | `POST /api/v1/artifact-files/open` | owner-only | Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted, and with check it says when you already have it. | `OpenFileInput` | `OpenFileOutput` |
-| `artifact-delete` | `DELETE /api/v1/artifacts/{id}` | owner-only | Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days. |  |  |
+| `artifact-delete` | `DELETE /api/v1/artifacts/{id}` | owner-only | Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days. |  | `DeleteArtifactOutput` |
+| `artifact-delete-copies` | `POST /api/v1/artifacts/{id}/delete-with-copies` | owner-only | Remove every copy of an artifact you published or sent, then delete it; if one can't be removed, the artifact stays. |  | `DeleteArtifactOutput` |
+| `artifact-restore` | `POST /api/v1/artifacts/{id}/restore` | owner-only | Undo a delete within 7 days: the artifact comes back as it was, without access that ended meanwhile. |  |  |
 | `retention` | `GET /api/v1/retention` | owner-only | How long archived artifacts are kept. |  | `Retention` |
 | `retention-set` | `POST /api/v1/retention` | owner-only | Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving. | `RetentionInput` | `Retention` |
 | `reports` | `GET /api/v1/reports` | admin | Every report, newest first. |  | `ReportList` |
@@ -148,7 +150,8 @@ A signed-in person: the web and phone apps.
 | `server-mode-set` | `POST /api/v1/server/mode` | admin | Switch between Local and Public. Refused when CADENZA_MODE locks it. | `ServerModeInput` | `ServerMode` |
 | `usage` | `GET /api/v1/account/usage` | owner-only | What your account stores, against its limits. |  | `Usage` |
 | `account-delete` | `POST /api/v1/account/delete` | owner-only | Delete your account and everything it keeps, after a fresh sign-in; the owner can't. | `AccountDeleteInput` |  |
-| `account-export` | `GET /api/v1/account/export` | owner-only | Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings. |  |  |
+| `account-export` | `GET /api/v1/account/export` | owner-only | Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings. | `ExportQuery` (query) |  |
+| `account-export-status` | `GET /api/v1/account/export/status` | owner-only | How the download of your account's export with this id went, and how many files it lacks. | `ExportQuery` (query) | `ExportStatus` |
 | `account-import` | `POST /api/v1/account/import` | owner-only | Add an export (.zip, sent as the body) to your account. CLIs, phones and browsers connect again. | `ImportQuery` (query) | `ImportOutput` |
 | `accounts` | `GET /api/v1/accounts` | admin | Every account with its role and usage; never its content. |  | `AccountList` |
 | `account-role` | `POST /api/v1/accounts/{id}/role` | admin | Make an account an admin or a member. | `AccountRoleInput` |  |

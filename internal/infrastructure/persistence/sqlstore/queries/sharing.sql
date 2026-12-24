@@ -46,12 +46,17 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title)
 -- name: GetSent :one
 SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
--- name: UpdateSent :exec
+-- name: UpdateSent :execrows
 -- Version-related columns only: an update in flight must not overwrite a
--- sync setting changed meanwhile (SetSentSync owns sync).
+-- sync setting changed meanwhile (SetSentSync owns sync). 0 rows means the
+-- copy was removed meanwhile, which is final.
 UPDATE sent_copies SET title = sqlc.arg(title), version = sqlc.arg(version), recipient_id = sqlc.arg(recipient_id),
-  updated_at = sqlc.arg(updated_at), removed_at = sqlc.narg(removed_at)
-WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+  updated_at = sqlc.arg(updated_at)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
+
+-- name: RemoveSent :exec
+UPDATE sent_copies SET removed_at = CAST(sqlc.arg(removed_at) AS BIGINT), updated_at = CAST(sqlc.arg(removed_at) AS BIGINT)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: SetSentSync :execrows
 UPDATE sent_copies SET sync = sqlc.arg(sync), updated_at = sqlc.arg(updated_at)
@@ -102,10 +107,13 @@ SELECT * FROM copies WHERE id = sqlc.arg(id);
 -- name: GetCopyBySlug :one
 SELECT * FROM copies WHERE slug = sqlc.arg(slug);
 
--- name: UpdateCopy :exec
-UPDATE copies SET content = sqlc.arg(content), origin = sqlc.arg(origin), updated_at = sqlc.arg(updated_at),
-  removed_at = sqlc.narg(removed_at)
-WHERE id = sqlc.arg(id);
+-- name: UpdateCopy :execrows
+-- 0 rows means the copy was removed meanwhile, which is final.
+UPDATE copies SET content = sqlc.arg(content), origin = sqlc.arg(origin), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id) AND removed_at IS NULL;
+
+-- name: RemoveCopy :exec
+UPDATE copies SET removed_at = CAST(sqlc.arg(removed_at) AS BIGINT) WHERE id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: CreateRecipient :exec
 INSERT INTO copy_recipients (copy_id, person_id, state, prev_state, opened_at, created_at, updated_at)
@@ -223,9 +231,12 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'publishi
 
 -- name: ReleasePublishRequest :execrows
 -- Puts a claimed allow whose copy failed back to open for another try, or
--- closes it when the machine that asked was removed meanwhile.
+-- closes it when the machine that asked was removed or the artifact deleted
+-- meanwhile. The caller holds the locks of both.
 UPDATE publish_requests SET decided_at = 0, status = CASE WHEN EXISTS (
-  SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL) THEN 'expired' ELSE 'open' END
+    SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+  OR NOT EXISTS (SELECT 1 FROM threads t WHERE t.owner_id = publish_requests.owner_id AND t.id = publish_requests.artifact_id)
+  THEN 'expired' ELSE 'open' END
 WHERE publish_requests.owner_id = sqlc.arg(owner_id) AND publish_requests.id = sqlc.arg(id) AND publish_requests.status = 'publishing';
 
 -- name: ReopenPublishRequest :execrows

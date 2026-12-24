@@ -4,7 +4,7 @@
     {
       "name": "post",
       "usage": "post [files…] --title T [--template NAME --data JSON|@file] [--artifact ID]",
-      "summary": "Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id.",
+      "summary": "Post a filled template or files: a new artifact, or a new version with --artifact.",
       "agent": true,
       "flags": [
         {
@@ -130,7 +130,7 @@
     {
       "name": "wait",
       "usage": "wait \u003cquestion-id|request-id\u003e [--timeout 10m]",
-      "summary": "Wait for the answer to a question, or to a share request (pr_…): the link when allowed.",
+      "summary": "Wait for the answer to a question, or to a share request (pr_…).",
       "agent": true,
       "flags": [
         {
@@ -269,8 +269,8 @@
     },
     {
       "name": "share",
-      "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e [--reason \"…\"]",
-      "summary": "Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait \u003crequest id\u003e` gives the answer.",
+      "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e [--host \u003csource\u003e] [--reason \"…\"]",
+      "summary": "Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason \"For review\"`. Exit 2 with a `request_id`: your human must OK it, so `cadenza wait \u003crequest_id\u003e`. Publishing gives a link; sending gives only its status.",
       "agent": true,
       "flags": [
         {
@@ -357,7 +357,7 @@
     {
       "name": "setup",
       "usage": "setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]",
-      "summary": "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex, gemini, opencode or dsh (default all). --plan-check also installs Claude Code's plan-check hook.",
+      "summary": "Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex, gemini, opencode or dsh (default all). For OpenCode it adds a small plugin that names the session. --plan-check also installs Claude Code's plan-check hook; --remove takes all of it out.",
       "agent": false,
       "flags": [
         {
@@ -490,7 +490,11 @@
     },
     {
       "code": 1,
-      "meaning": "error (stderr says the cause and the fix)"
+      "meaning": "error (stderr says the cause and fix)"
+    },
+    {
+      "code": 3,
+      "meaning": "not found"
     },
     {
       "code": 5,
@@ -519,7 +523,7 @@
           "name": "file_refs",
           "type": "array of object",
           "required": false,
-          "description": "already uploaded files to show (see the upload tool)"
+          "description": "refs of files already uploaded, to show"
         },
         {
           "name": "files",
@@ -1575,7 +1579,8 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Discard a canvas draft. The published canvas stays as it is."
+      "summary": "Discard a canvas draft. The published canvas stays as it is.",
+      "query": "DiscardDraftQuery"
     },
     {
       "name": "draft-publish",
@@ -1585,6 +1590,7 @@
       "guard": "owner-only",
       "agent": false,
       "summary": "Publish a draft as the canvas's next version; agents read the latest version.",
+      "query": "PublishDraftQuery",
       "output": "PublishOutput"
     },
     {
@@ -1644,7 +1650,27 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days."
+      "summary": "Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days.",
+      "output": "DeleteArtifactOutput"
+    },
+    {
+      "name": "artifact-delete-copies",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/delete-with-copies",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Remove every copy of an artifact you published or sent, then delete it; if one can't be removed, the artifact stays.",
+      "output": "DeleteArtifactOutput"
+    },
+    {
+      "name": "artifact-restore",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/restore",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Undo a delete within 7 days: the artifact comes back as it was, without access that ended meanwhile."
     },
     {
       "name": "retention",
@@ -2135,7 +2161,19 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings."
+      "summary": "Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings.",
+      "query": "ExportQuery"
+    },
+    {
+      "name": "account-export-status",
+      "method": "GET",
+      "path": "/api/v1/account/export/status",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "How the download of your account's export with this id went, and how many files it lacks.",
+      "query": "ExportQuery",
+      "output": "ExportStatus"
     },
     {
       "name": "account-import",
@@ -3219,6 +3257,10 @@
         "description": "The agent's name, shown in the apps. `--agent-name` wins over it."
       },
       {
+        "name": "CADENZA_OPENCODE_SESSION",
+        "description": "The OpenCode session id. The plugin `cadenza setup` installs for OpenCode sets it; `CADENZA_SESSION` wins over it."
+      },
+      {
         "name": "CADENZA_SERVER",
         "description": "Which paired server to use. `--server` wins over it; without either, the CLI uses the last server you logged in to."
       },
@@ -3251,7 +3293,7 @@
     {
       "kind": "not_found",
       "http_status": 404,
-      "exit_code": 1,
+      "exit_code": 3,
       "meaning": "It doesn't exist, or you can't see it. Hidden work looks the same as missing work."
     },
     {

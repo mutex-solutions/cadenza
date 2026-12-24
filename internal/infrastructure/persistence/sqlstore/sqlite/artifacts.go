@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -28,7 +29,7 @@ func toDraft(x db.Draft) (*library.Draft, error) {
 func (r *repo) CreateDraft(ctx context.Context, d *library.Draft) error {
 	err := r.q.CreateDraft(ctx, db.CreateDraftParams{ID: d.ID, OwnerID: string(d.Owner), ArtifactID: d.ArtifactID, Title: d.Title,
 		Body: d.Body, Files: toJSON(d.Files), CreatedAt: ms(d.CreatedAt), UpdatedAt: ms(d.UpdatedAt), ClientID: d.ClientID,
-		ClientName: d.ClientName})
+		ClientName: d.ClientName, Revision: max(d.Revision, 1)})
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("%s already has a draft", d.ArtifactID).WithFix("save into that draft")
 	}
@@ -92,6 +93,10 @@ func (r *repo) ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]library.
 }
 
 func (r *repo) RemoveArtifact(ctx context.Context, t *library.Thread, at time.Time) error {
+	snapshot, err := r.snapshot(ctx, t.Owner, t.ID)
+	if err != nil {
+		return err
+	}
 	n, err := r.q.DeleteThread(ctx, db.DeleteThreadParams{OwnerID: string(t.Owner), ID: t.ID})
 	if err != nil {
 		return wrap(err, "delete artifact")
@@ -100,7 +105,7 @@ func (r *repo) RemoveArtifact(ctx context.Context, t *library.Thread, at time.Ti
 		return kernel.NotFound("artifact %s not found", t.ID)
 	}
 	return wrap(r.q.RecordDeletedArtifact(ctx, db.RecordDeletedArtifactParams{OwnerID: string(t.Owner), ArtifactID: t.ID, Kind: t.Kind,
-		DeletedAt: ms(at)}), "record the deleted artifact")
+		DeletedAt: ms(at), Snapshot: snapshot}), "record the deleted artifact")
 }
 
 // WasDeleted reports whether the artifact was deleted (it is in
@@ -140,12 +145,19 @@ func (r *repo) EndArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 	if err := r.q.CloseArtifactRequests(ctx, db.CloseArtifactRequestsParams{OwnerID: o, ArtifactID: artifactID}); err != nil {
 		return nil, wrap(err, "close the artifact's requests")
 	}
-	out := make([]library.EndedAccess, 0, len(grants)+len(reqs))
+	shares, err := r.q.CloseArtifactPublishRequests(ctx, db.CloseArtifactPublishRequestsParams{OwnerID: o, ArtifactID: artifactID})
+	if err != nil {
+		return nil, wrap(err, "close the artifact's publish requests")
+	}
+	out := make([]library.EndedAccess, 0, len(grants)+len(reqs)+len(shares))
 	for _, id := range grants {
 		out = append(out, library.EndedAccess{Kind: eventlogdomain.EventAccessRevoked, RefID: id})
 	}
 	for _, id := range reqs {
 		out = append(out, library.EndedAccess{Kind: eventlogdomain.EventAccessDecided, RefID: id})
+	}
+	for _, id := range shares {
+		out = append(out, library.EndedAccess{Kind: sharingdomain.EventPublishDecided, RefID: id})
 	}
 	return out, nil
 }

@@ -3,6 +3,7 @@ package sharing
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -53,6 +54,9 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	var mail *account.Mail
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if c.Audience == sharingdomain.AudiencePublic {
+			if err := keepFiles(ctx, r, c); err != nil {
+				return err
+			}
 			return r.CreateCopy(ctx, c)
 		}
 		d, err := s.deliver(ctx, r, rec, c, to)
@@ -95,6 +99,9 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 			return err
 		}
 		if err := c.Replace(s.safe(in.Content), in.Origin, s.d.Clock.Now()); err != nil {
+			return err
+		}
+		if err := keepFiles(ctx, r, c); err != nil {
 			return err
 		}
 		return r.UpdateCopy(ctx, c)
@@ -147,6 +154,31 @@ func copyFiles(c CopyContent) []media.FileRef {
 		}
 	}
 	return out
+}
+
+// keepFiles makes sure the files of a copy about to be stored are still there,
+// and stay: a purge may have forgotten one since they were checked. A preview
+// that never arrived is no reason to refuse the copy.
+func keepFiles(ctx context.Context, r Repo, c *Copy) error {
+	refs := copyFiles(c.Content)
+	var all []string
+	for _, f := range refs {
+		all = append(all, f.SHA256)
+		if f.PreviewSHA256 != "" {
+			all = append(all, f.PreviewSHA256)
+		}
+	}
+	missing, err := r.KeepFiles(ctx, c.Owner, all)
+	if err != nil {
+		return err
+	}
+	for _, f := range refs {
+		if slices.Contains(missing, f.SHA256) {
+			return kernel.Invalid("file %q (%s) is no longer stored", f.Name, f.SHA256[:12]).
+				WithFix("send it again; if that fails too, add the file to the artifact again first")
+		}
+	}
+	return nil
 }
 
 // safe renders the summary here, from Markdown and the copy's own files:

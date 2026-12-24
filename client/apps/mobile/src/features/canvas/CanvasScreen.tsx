@@ -4,13 +4,17 @@ import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   attachFiles,
-  canvasReaders,
+  DraftConflict,
+  draftConflictWords,
   markdownBlocks,
   prefixLine,
   uploadProblem,
+  watchReaders,
   wrapSelection,
+  type DraftChoice,
   type Edit,
   type MdBlock,
+  type ReadersWatch,
   type Span,
   readersLine,
 } from "@cadenza/app-state";
@@ -20,6 +24,7 @@ import { errorText, useApp } from "../../context";
 import { pickFiles, readFiles } from "../../native/files";
 import { pickPhotos } from "../../native/photos";
 import { MONO, SANS, useTheme } from "../../theme";
+import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
@@ -31,6 +36,8 @@ const MODES = [
   { value: "write", label: "Write" },
   { value: "preview", label: "Preview" },
 ] as const;
+
+const CHOICES: DraftChoice[] = ["both", "mine", "theirs"];
 
 /** The toolbar's Markdown buttons: what each puts around the selection or at the line's start. */
 const TOOLS: { label: string; mark: string; edit: (e: Edit) => Edit }[] = [
@@ -45,25 +52,29 @@ const TOOLS: { label: string; mark: string; edit: (e: Edit) => Edit }[] = [
 /** New canvas: Markdown with Write and Preview, and a private draft saved as you type. Publish makes it version 1. */
 export function CanvasScreen(props: { artifactId?: string; draftId?: string } = {}) {
   const { colors } = useTheme();
-  const { client, sourceId } = useApp();
+  const { client, sourceId, sync } = useApp();
   const { nav, toast } = useShell();
   const insets = useSafeAreaInsets();
-  const d = useCanvasDraft({ artifactId: props.artifactId, draftId: props.draftId });
-  const editing = !!props.artifactId;
+  const d = useCanvasDraft({ artifactId: props.artifactId, draftId: props.draftId }, () =>
+    toast("Draft not saved — open the canvas again to retry."),
+  );
+  // Once it is a new canvas, it is not the one it began as, nor has it that one's readers.
+  const editing = !!d.canvas;
   const [mode, setMode] = useState<Mode>("write");
   const [sel, setSel] = useState({ start: 0, end: 0 });
   const [busy, setBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   const [attaching, setAttaching] = useState(0);
   const [readers, setReaders] = useState<number>();
+  const watch = useRef<ReadersWatch>(undefined);
+  const readOf = d.canvas;
   const body = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
-    let current = true;
-    void canvasReaders(client, props.artifactId).then((n) => current && setReaders(n));
-    return () => {
-      current = false;
-    };
-  }, [client, props.artifactId]);
+    const w = watchReaders({ client, onChange: sync.onChange, artifactId: readOf }, setReaders);
+    watch.current = w;
+    return w.stop;
+  }, [client, sync, readOf]);
 
   function tool(edit: (e: Edit) => Edit) {
     const out = edit({ text: d.content.body, start: sel.start, end: sel.end });
@@ -95,23 +106,41 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   async function publish() {
     setBusy(true);
     try {
+      await watch.current?.confirm();
       const id = await d.publish();
       toast(editing ? "Published a new version" : "Published. Only you can see it until you allow an agent");
       nav({ type: "open", source: sourceId, id });
     } catch (e) {
-      d.setError(errorText(e));
+      if (!(e instanceof DraftConflict)) d.setError(errorText(e));
     } finally {
       setBusy(false);
     }
   }
 
   async function cancel() {
-    await d.flush().catch(() => undefined);
+    try {
+      await d.flush();
+    } catch {
+      setUnsaved(true);
+      return;
+    }
     if (!d.empty) toast("Draft saved");
     nav({ type: "pop" });
   }
 
-  const disabled = d.empty || busy || attaching > 0;
+  async function choose(choice: DraftChoice) {
+    setBusy(true);
+    try {
+      await d.choose(choice);
+      if (choice === "both") toast(draftConflictWords.kept);
+    } catch {
+      // The save's error is on the screen already.
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const disabled = d.empty || busy || d.conflict || attaching > 0;
   return (
     <KeyboardAvoidingView style={[styles.fill, { backgroundColor: colors.bg }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={[styles.nav, { borderBottomColor: colors.line }]}>
@@ -133,18 +162,25 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.ed} keyboardShouldPersistTaps="handled">
-        <TextInput
-          testID="canvas-title"
-          accessibilityLabel="Title"
-          value={d.content.title}
-          onChangeText={(title) => d.change({ title })}
-          placeholder="Untitled canvas"
-          placeholderTextColor={colors.lineStrong}
-          style={[styles.title, { color: colors.text }]}
-        />
-        <Segmented<Mode> label="Write or preview" options={MODES} value={mode} onChange={setMode} testID="canvas-mode" />
-        {mode === "write" ? (
+        {d.shown ? (
           <TextInput
+            key={`title${d.shown}`}
+            testID="canvas-title"
+            accessibilityLabel="Title"
+            value={d.content.title}
+            onChangeText={(title) => d.change({ title })}
+            placeholder="Untitled canvas"
+            placeholderTextColor={colors.lineStrong}
+            style={[styles.title, { color: colors.text }]}
+          />
+        ) : d.error ? null : (
+          <Text style={[styles.para, { color: colors.muted }]}>Loading…</Text>
+        )}
+        <Segmented<Mode> label="Write or preview" options={MODES} value={mode} onChange={setMode} testID="canvas-mode" />
+        {/* A box that is on screen before its text can refuse the text when it comes, and typing would then replace the draft. */}
+        {!d.shown ? null : mode === "write" ? (
+          <TextInput
+            key={`text${d.shown}`}
             ref={body}
             testID="canvas-body"
             accessibilityLabel="Text"
@@ -185,6 +221,16 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             {attaching ? <Text style={[styles.draft, { color: colors.muted }]}>Uploading {attaching}…</Text> : null}
           </View>
         ) : null}
+        {d.conflict ? (
+          <View testID="canvas-conflict">
+            <Note tone="strong">{draftConflictWords.what}</Note>
+            <View style={styles.choices}>
+              {CHOICES.map((c) => (
+                <LinkButton key={c} label={draftConflictWords[c]} disabled={busy} onPress={() => void choose(c)} />
+              ))}
+            </View>
+          </View>
+        ) : null}
         {d.error ? (
           <Note tone="error" testID="canvas-error">
             {d.error}
@@ -193,13 +239,11 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
         {readers !== undefined ? <Text style={[styles.draft, { color: colors.text2 }]}>{readersLine(readers)}</Text> : null}
         <View style={styles.draftRow}>
           <Text style={[styles.draft, { color: colors.muted }]}>
-            {d.published
+            {editing && d.published
               ? `Published version ${d.published}. Changes are a private draft until you publish.`
               : "Private draft. Agents see it only after you publish."}
           </Text>
-          {d.saved ? (
-            <LinkButton label="Discard draft" danger onPress={() => void d.discard().catch((e: unknown) => d.setError(errorText(e)))} />
-          ) : null}
+          {d.saved && !d.conflict ? <LinkButton label="Discard draft" danger onPress={() => void d.discard()} /> : null}
         </View>
       </ScrollView>
       <View style={[styles.edbar, { backgroundColor: colors.sheet, borderTopColor: colors.line, paddingBottom: 8 + insets.bottom }]}>
@@ -235,6 +279,16 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           <Text style={[styles.navText, { color: colors.text }]}>Attach</Text>
         </Pressable>
       </View>
+      <ConfirmSheet
+        visible={unsaved}
+        title="Leave without saving?"
+        message="Your last changes are not saved. This phone keeps them until you close the app: open the canvas again to retry."
+        confirmLabel="Leave"
+        cancelLabel="Keep editing"
+        danger
+        onConfirm={() => nav({ type: "pop" })}
+        onCancel={() => setUnsaved(false)}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -374,6 +428,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   fileName: { flex: 1, fontFamily: MONO, fontSize: 14, fontWeight: "600" },
+  choices: { flexDirection: "row", flexWrap: "wrap", columnGap: 20, paddingHorizontal: 2 },
   draftRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   draft: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   edbar: {

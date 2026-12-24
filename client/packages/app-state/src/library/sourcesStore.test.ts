@@ -4,6 +4,7 @@ import { ApiError, type Client } from "@cadenza/app-transport";
 import type { Source } from "../sources/sources.ts";
 import { libItem } from "../test/library.ts";
 import { EMPTY_FILTER } from "./sourceFilter.ts";
+import { libraryRows } from "./rows.ts";
 import { SourcesLibraryStore, type SourceConnection } from "./sourcesStore.ts";
 
 const NOW = 100 * 60_000;
@@ -308,5 +309,24 @@ describe("SourcesLibraryStore", () => {
     s.markSeen("a", "x");
     expect(changes).toBe(1);
     expect(s.getState().libs.map((l) => l.items[0]?.unread)).toEqual([false, true]);
+  });
+
+  it("has every starred row at once, those past the first page too", async () => {
+    const counts = { total: 9, matching: 9, needs_you: 0, starred: 2, clients: [], authors: [] };
+    const a = fakeClient([
+      { ...page([libItem("a1", { starred: true }), libItem("a2")], "c1"), counts },
+      page([libItem("a1", { starred: true }), libItem("a9", { starred: true, unread: true })]),
+    ]);
+    const s = store([{ source: src("a"), client: a.client }]);
+    await s.refresh();
+    const top = () =>
+      libraryRows(s.getState().libs, "client", { now: NOW }).flatMap((r) =>
+        r.kind === "item" && r.key.startsWith("star/") ? [r.item.id] : [],
+      );
+    expect(top()).toEqual(["a1", "a9"]);
+    s.markSeen("a", "a9");
+    expect(s.getState().libs[0]?.starred?.some((i) => i.unread)).toBe(false);
+    await s.star("a", "a9", false);
+    expect(top()).toEqual(["a1"]);
   });
 });

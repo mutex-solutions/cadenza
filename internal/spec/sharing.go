@@ -108,9 +108,13 @@ type ShareHost struct {
 	AgentsMayPublish bool `json:"agents_may_publish"`
 	// Publishes is "<your server> publishes copies here": it signs in to
 	// the host itself, so Update copy works while the app is closed.
-	Publishes bool       `json:"publishes"`
-	Copies    []SentCopy `json:"copies"`
-	CreatedAt int64      `json:"created_at"`
+	Publishes bool `json:"publishes"`
+	// Disconnected is true once the host refused this server's key: it was
+	// disconnected there, so nothing can be published, updated or removed
+	// through it until it is connected again.
+	Disconnected bool       `json:"disconnected,omitempty"`
+	Copies       []SentCopy `json:"copies"`
+	CreatedAt    int64      `json:"created_at"`
 }
 
 // ShareHostList is every share host.

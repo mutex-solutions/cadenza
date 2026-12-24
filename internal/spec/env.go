@@ -12,6 +12,7 @@ type EnvVar struct {
 var CLIEnv = []EnvVar{
 	{Name: "CADENZA_SESSION", About: "The agent session id, for an agent the CLI can't detect. `--session` wins over it."},
 	{Name: "CADENZA_AGENT", About: "The agent's name, shown in the apps. `--agent-name` wins over it."},
+	{Name: "CADENZA_OPENCODE_SESSION", About: "The OpenCode session id. The plugin `cadenza setup` installs for OpenCode sets it; `CADENZA_SESSION` wins over it."},
 	{Name: "CADENZA_SERVER", About: "Which paired server to use. `--server` wins over it; without either, the CLI uses the last server you logged in to."},
 	{Name: "CADENZA_CONFIG_DIR", About: "Where the CLI keeps its pairings and keys. Defaults to `$XDG_CONFIG_HOME/cadenza`, else `~/.config/cadenza`."},
 	{Name: "CADENZA_OUTPUT", About: "`json` makes every command print JSON, as `--json` does. Agents and scripts use it; people leave it unset for readable output."},

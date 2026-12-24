@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { copyWhere } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { PeopleSettings, Person, PersonPage } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -57,7 +58,8 @@ export function PeopleSection(props: { title: string }) {
   return (
     <View>
       <SectionLabel>{props.title}</SectionLabel>
-      <CellGroup testID="who-can-send">
+      <Note>{S.people.share}</Note>
+      <CellGroup style={{ marginTop: 12 }} testID="who-can-send">
         {WHO.map((w) => (
           <Cell
             key={w.value}

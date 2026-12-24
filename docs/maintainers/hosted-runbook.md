@@ -108,19 +108,27 @@ doesn't recover, restart the server (`kubectl -n <ns> rollout restart deploy/<ap
 
 ### ReportWaiting
 
-A takedown or abuse report has waited a day for a decision. Handle it as in
-[Takedown notices](#takedown-notices).
+A takedown notice, an abuse report or a **Block and report** has waited a day for a decision. The owner and the
+admins decide in the web app, under **Admin → Content reports**; see [Takedown notices](#takedown-notices).
+
+A report stays open until someone decides it, also when the page is already gone (its link removed or its artifact
+deleted). `reject` closes such a report.
+
+A **Block and report** is in the list **Reports** on the same page: open it, then dismiss it, remove the page or
+suspend the account. The actions below are for the reports from the public form.
 
 ### RestoreDue
 
 A takedown was answered with a counter-notice and the waiting period (10–14 business days) is over. Unless the
 person who sent the notice told us they filed a court action, restore the content (`restore`); if they did, keep
-it down and `close` the report with a note.
+it down for good with `uphold` and a note.
 
 ## Takedown notices
 
 Notices come in through the form at `https://cadenza.mutex.solutions/report` (or by email to the designated agent;
 enter those through the same form). The policy is the takedown draft (kept with the other legal drafts, outside this repository).
+
+The owner and the admins decide in the web app, under **Admin → Content reports**. The same with `curl`:
 
 ```sh
 API=https://cadenza.mutex.solutions
@@ -132,7 +140,8 @@ curl -fsS -H "Authorization: Bearer $OWNER_TOKEN" -H 'Content-Type: application/
 
 Actions: `disable` (the reported page answers `451` from now on and the uploader can send a counter-notice at
 `/report/counter`), `reject` (incomplete or not credible; reply to the sender why), `restore` (bring it back after
-a counter-notice and the waiting period), `close` (done, nothing more to do).
+a counter-notice and the waiting period), `uphold` (keep it down for good, for example when the sender of the notice
+went to court; no counter-notice is accepted after that).
 
 1. Is the notice complete (work, URL on our service, contact, good-faith and accuracy statements, signature)? If
    not, `reject` and ask for what's missing.

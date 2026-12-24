@@ -108,6 +108,43 @@ func TestRefusedReplacingAskPostsNothing(t *testing.T) {
 	}
 }
 
+// answeredAtRead has the owner answer a question right after its first read.
+type answeredAtRead struct {
+	library.Store
+	answer func()
+}
+
+func (s *answeredAtRead) GetQuestion(ctx context.Context, owner kernel.OwnerID, id string) (*library.Question, error) {
+	q, err := s.Store.GetQuestion(ctx, owner, id)
+	runOnce(&s.answer)
+	return q, err
+}
+
+func (s *answeredAtRead) InTx(ctx context.Context, fn func(library.Repo) error) error {
+	runOnce(&s.answer)
+	return s.Store.InTx(ctx, fn)
+}
+
+// The owner answers the old question while its replacement is on its way: the
+// ask is refused, and the owner's artifact stays as it was.
+func TestReplacingAnAnsweredQuestionPostsNothing(t *testing.T) {
+	f := setup(t)
+	old, err := f.Library.Ask(ctx, f.a, library.AskInput{Text: "Next?", Title: "Task", RetryID: "q1"})
+	mustOK(t, err)
+	store := &answeredAtRead{Store: f.Store.Library(), answer: func() {
+		_, err := f.Library.Answer(ctx, f.owner, old.QuestionID, library.AnswerInput{Text: "go"})
+		mustOK(t, err)
+	}}
+	_, err = serviceWithStore(f, store).Ask(ctx, f.a, library.AskInput{Text: "Next, now?", Why: "news", IfYes: "a", IfNo: "b",
+		Replaces: old.QuestionID, RetryID: "q2"})
+	if !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("replacing an answered question: %v", err)
+	}
+	if v := f.thread(t, old.ThreadID); len(v.Posts) != 0 || len(v.Questions) != 1 {
+		t.Fatalf("the refused ask left %d versions and %d questions", len(v.Posts), len(v.Questions))
+	}
+}
+
 // lateStore runs winner once, right after the first lookup by retry id of a
 // question or a post found nothing: a retry that finishes while this call is
 // on its way.

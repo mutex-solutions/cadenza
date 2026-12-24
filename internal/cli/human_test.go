@@ -2,10 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // People get sentences, not JSON; --json keeps the JSON output.
@@ -102,5 +106,51 @@ func TestHumanCallsAMachineAComputer(t *testing.T) {
 	_ = human(&b, map[string]any{"cli": "0.3.0", "machine": "vm2"})
 	if !strings.Contains(b.String(), "This computer:") || strings.Contains(b.String(), "Machine") {
 		t.Fatalf("output:\n%s", b.String())
+	}
+}
+
+// Values line up in one column, whatever their labels.
+func TestHumanValuesLineUp(t *testing.T) {
+	var b strings.Builder
+	_ = human(&b, map[string]any{"thread": "t_1", "post": "p_1", "url": "http://x/t_1"})
+	if want := "  Artifact:  t_1\n  Open:      http://x/t_1\n  Post:      p_1\n"; b.String() != want {
+		t.Fatalf("got\n%swant\n%s", b.String(), want)
+	}
+}
+
+// `cadenza artifacts` prints a table under its own name, with times a person
+// can read.
+func TestHumanListsArtifactsAsATable(t *testing.T) {
+	at := time.Date(2026, 12, 22, 9, 5, 0, 0, time.Local)
+	var b strings.Builder
+	_ = human(&b, spec.ThreadList{Threads: []spec.ThreadSummary{
+		{ID: "t_1", Title: "Ship it?", Status: "active", Machine: "vm2", Agent: "codex", Posts: 1, Kind: "post", UpdatedAt: at.UnixMilli()},
+		{ID: "t_22", Title: "Daily notes", Status: "ready", Machine: "vm2", Agent: "codex", Posts: 12, Kind: "post", UpdatedAt: at.UnixMilli()}}})
+	want := `  Artifacts:
+    Id    Kind  Status  Agent  Computer  Open questions  Posts  Updated at        Title
+    t_1   post  active  codex  vm2       0               1      2026-12-22 09:05  Ship it?
+    t_22  post  ready   codex  vm2       0               12     2026-12-22 09:05  Daily notes
+`
+	if b.String() != want {
+		t.Fatalf("got\n%swant\n%s", b.String(), want)
+	}
+}
+
+// `cadenza open` prints what a version says, not the JSON it is stored as.
+func TestHumanAttachments(t *testing.T) {
+	var b strings.Builder
+	_ = human(&b, opened{Status: "readable", Version: 1, Post: &spec.PostView{ID: "p_1", Title: "Notes", Attachments: []spec.AttachmentView{
+		{Index: 0, Template: "note", Version: 1, Data: json.RawMessage(`{"template":"note","version":1,"slots":[{"name":"body","label":"Text","block":"text","value":{"md":"**Goal:** one step.\n\n**Next:** test."}}]}`)},
+		{Index: 1, File: &media.FileRef{SHA256: shaA, Name: "rules.md", Type: "text/markdown"}}}}})
+	want := `    Attachments:
+      - note
+        Text
+        **Goal:** one step.
+
+        **Next:** test.
+      - rules.md (text/markdown)
+`
+	if !strings.Contains(b.String(), want) || strings.Contains(b.String(), "{") {
+		t.Fatalf("got\n%swant\n%s", b.String(), want)
 	}
 }

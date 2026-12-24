@@ -26,6 +26,7 @@ func Snapshot(ctx context.Context, url, dir string) (int64, []string, []string, 
 		return 0, nil, nil, fmt.Errorf("connect to postgres: %w", err)
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
+	registerParameters(conn.TypeMap())
 	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return 0, nil, nil, err

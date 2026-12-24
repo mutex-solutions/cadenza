@@ -1,4 +1,5 @@
-/** A bottom-sheet confirmation for an action that can't be undone. */
+/** A bottom-sheet confirmation for an action you should think about first. */
+import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
@@ -18,11 +19,14 @@ export function ConfirmSheet(props: {
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  /** A choice that goes with the action, between the message and the buttons. */
+  children?: ReactNode;
 }) {
   const { colors } = useTheme();
   return (
     <Sheet visible={props.visible} title={props.title} onClose={props.onCancel} testID="confirm-sheet">
       <Text style={[styles.message, { color: colors.text2 }]}>{props.message}</Text>
+      {props.children}
       {props.error ? <Message kind="error">{props.error}</Message> : null}
       <View style={styles.actions}>
         <Button title={props.cancelLabel} onPress={props.onCancel} disabled={props.busy} testID="confirm-cancel" />

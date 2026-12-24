@@ -154,6 +154,32 @@
   gap: 0.625rem;
   font-size: 0.9375rem;
 }
+/* What you answered: two lines, all of it while you answer again. */
+.cz-asked {
+  flex: 1 1 100%;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.cz-ask.again .cz-asked {
+  display: block;
+}
+.cz-asked p {
+  margin: 0;
+}
+/* The question over the box where you say what should change. */
+.cz-about {
+  max-height: 7.5rem;
+  margin-bottom: 0.75rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.cz-about p {
+  margin: 0;
+}
 /* Answering again: the form under what you said before. */
 .cz-ask.again > form,
 .cz-ask.again > .cz-hint,
@@ -531,12 +557,12 @@
 .cz-ed-title:focus {
   outline: none;
 }
-.cz-toolbar {
+.cz-ed-tools {
   display: flex;
   gap: 0.25rem;
   margin-bottom: 0.5rem;
 }
-.cz-toolbar button {
+.cz-ed-tools button {
   padding: 0.25rem 0.625rem;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
@@ -545,6 +571,16 @@
   font: inherit;
   font-size: 0.8125rem;
   cursor: pointer;
+}
+/* The draft was changed in two places: said in full ink, with the ways out under it. */
+.cz-ed-conflict {
+  color: var(--ink);
+}
+.cz-ed-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0.75rem;
 }
 .cz-ed-body {
   box-sizing: border-box;

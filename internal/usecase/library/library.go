@@ -83,6 +83,7 @@ type Reply struct {
 	DeliveredAt  *time.Time
 	AgentReply   string
 	AgentReplyAt *time.Time
+	inbox        *InboxQuestion
 }
 
 // ThreadRow is a thread with what lists show next to it.

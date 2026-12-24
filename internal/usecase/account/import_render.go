@@ -118,18 +118,38 @@ func (s *Service) renderImportedAttachment(r Row, defs map[string]map[int]templa
 	}
 	data, _ := r["data"].(string)
 	d, ok := lookupImportedTemplate(defs, name, rowInt(r["version"]))
-	if !ok || s.d.Renderer == nil || data == "" {
-		r["view"] = ""
-		return
+	if ok && s.d.Renderer != nil && data != "" {
+		if view, err := d.Render(json.RawMessage(data), s.d.Renderer); err == nil {
+			r["view"] = string(view)
+			return
+		}
 	}
-	view, err := d.Render(json.RawMessage(data), s.d.Renderer)
+	shown, _ := r["view"].(string)
+	r["view"] = s.renderShown(name, rowInt(r["version"]), json.RawMessage(shown))
+}
+
+// renderShown makes the view of a filled template again from the archive's
+// own, for one whose definition isn't in the export (it was opened from a
+// file) or no longer fits its data (a file is missing). Only the Markdown and
+// plain values of a view of that template are kept, never its HTML; "" if it
+// isn't one.
+func (s *Service) renderShown(name string, version int, shown json.RawMessage) string {
+	if s.d.Renderer == nil || len(shown) == 0 {
+		return ""
+	}
+	source, err := template.WithoutHTML(shown)
+	if err != nil || len(source) > maxViewSource {
+		return ""
+	}
+	var v template.View
+	if json.Unmarshal(source, &v) != nil || v.Template != name || v.Version != version {
+		return ""
+	}
+	view, err := template.Rerender(source, s.d.Renderer)
 	if err != nil {
-		// Never keep the archive's own view when its source cannot be
-		// validated and rendered here.
-		r["view"] = ""
-		return
+		return ""
 	}
-	r["view"] = string(view)
+	return string(view)
 }
 
 func importedTemplateDefs(tables []Table) map[string]map[int]template.Definition {

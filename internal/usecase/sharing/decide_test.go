@@ -1,6 +1,7 @@
 package sharing_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -168,12 +169,22 @@ func TestBlockAndReportKeepsTheReason(t *testing.T) {
 	f := setup(t)
 	f.send(t, "@chi")
 	items := f.shared(t, f.chi)
+	var told []string
+	f.Accounts.OnReport(func(_ context.Context, id string, by kernel.OwnerID) {
+		if by != f.chi {
+			t.Errorf("reported by %s", by)
+		}
+		told = append(told, id)
+	})
 	_, err := f.Sharing.DecideBecause(ctx, f.chi, items[0].ID, sharingdomain.ShareBlock, "  spam, again  ")
 	must(t, err)
 	reports, err := f.Accounts.Reports(ctx)
 	must(t, err)
 	if len(reports.Reports) != 1 || reports.Reports[0].Reason != "Blocked and reported by the person it was sent to: spam, again" {
 		t.Fatalf("reports %+v", reports)
+	}
+	if len(told) != 1 || told[0] != reports.Reports[0].ID {
+		t.Fatalf("the admins were told about %v", told)
 	}
 }
 

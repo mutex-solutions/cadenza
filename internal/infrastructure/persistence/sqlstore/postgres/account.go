@@ -168,12 +168,13 @@ func (r *repo) DeleteQuota(ctx context.Context, id kernel.OwnerID) error {
 
 type archive struct{ s *Store }
 
-func (a archive) ExportRows(ctx context.Context, owner kernel.OwnerID, emit func(string, account.Row) error) error {
-	return sqlstore.ExportRows(ctx, a.s.p, dialect, owner, emit)
-}
-
-func (a archive) ExportSharing(ctx context.Context, owner kernel.OwnerID, emit func(account.Row) error) error {
-	return sqlstore.ExportSharing(ctx, a.s.p, dialect, owner, emit)
+func (a archive) Export(ctx context.Context, owner kernel.OwnerID, row func(string, account.Row) error, sharing func(account.Row) error) error {
+	return a.s.p.ReadSnapshot(ctx, dialect, func(q sqlstore.Querier) error {
+		if err := sqlstore.ExportRows(ctx, q, dialect, owner, row); err != nil {
+			return err
+		}
+		return sqlstore.ExportSharing(ctx, q, dialect, owner, sharing)
+	})
 }
 
 func (a archive) ImportRows(ctx context.Context, owner kernel.OwnerID, tables []account.Table) error {
@@ -189,7 +190,20 @@ func (a archive) ImportRows(ctx context.Context, owner kernel.OwnerID, tables []
 	return a.s.commit(ctx, tx, "commit import")
 }
 
-func (a archive) DeleteAccount(ctx context.Context, del account.Deletion) ([]string, error) {
+// deleteTries is how often an account deletion that the database ended for a
+// deadlock runs: it changes nothing until it commits.
+const deleteTries = 3
+
+func (a archive) DeleteAccount(ctx context.Context, del account.Deletion) (files []string, err error) {
+	for range deleteTries {
+		if files, err = a.deleteAccount(ctx, del); !sqlstore.IsRetryable(err) {
+			return files, err
+		}
+	}
+	return nil, retryable(err)
+}
+
+func (a archive) deleteAccount(ctx context.Context, del account.Deletion) ([]string, error) {
 	tx, done, err := a.s.p.Begin(ctx)
 	if err != nil {
 		return nil, kernel.Internal(err, "begin transaction")

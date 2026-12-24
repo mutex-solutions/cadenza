@@ -18,9 +18,9 @@ export function useLibrary(): LibraryState {
 export function useSections(state: LibraryState, also = ""): { sections: Section[]; rows: LibraryItem[] } {
   return useMemo(() => {
     const keys = also ? also.split("\n") : [];
-    const sections = buildSections(state.items, state.groupBy, state.counts, state.filters.q.trim() !== "", keys);
+    const sections = buildSections(state.items, state.groupBy, state.counts, state.filters.q.trim() !== "", keys, state.starred);
     return { sections, rows: rowOrder(sections) };
-  }, [state.items, state.groupBy, state.counts, state.filters.q, also]);
+  }, [state.items, state.groupBy, state.counts, state.filters.q, state.starred, also]);
 }
 
 /** A CLI's name for filter tags, from the counts the server sent. */

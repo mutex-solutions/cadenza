@@ -194,3 +194,17 @@ describe("errorFromResponse", () => {
     expect(err.kind).toBe("http");
   });
 });
+
+it("lets a small save finish after its page is gone, and never asks that of a long one", async () => {
+  const kept: (boolean | undefined)[] = [];
+  const c = createClient({
+    fetch: async (_url, init) => {
+      kept.push(init?.keepalive);
+      return new Response("{}");
+    },
+  });
+  const save = (body: string) => c.call("draft-save", { body: { title: "", body }, keepalive: true });
+  await save("short");
+  await save("chữ ".repeat(6000));
+  expect(kept).toEqual([true, undefined]);
+});

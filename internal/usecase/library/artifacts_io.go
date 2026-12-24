@@ -45,13 +45,21 @@ type PublishOutput struct {
 
 // DraftInput saves a canvas draft. Without an id it starts a new
 // draft: of a new canvas, or of the canvas ArtifactID names, which has at
-// most one draft (saving another updates it).
+// most one draft. No save replaces text its sender may not have seen: see
+// Revision.
 type DraftInput struct {
-	ID         string          `json:"id,omitempty"`
+	ID string `json:"id,omitempty"`
+	// NewID is the id a new draft gets, made up by its editor and sent with
+	// every try, so that a repeated save is refused rather than stored twice.
+	NewID      string          `json:"new_id,omitempty"`
 	ArtifactID string          `json:"artifact_id,omitempty"`
 	Title      string          `json:"title"`
 	Body       string          `json:"body"`
 	Files      []media.FileRef `json:"files,omitempty"`
+	// Revision is the saved draft this text was made from: 0 when there was
+	// none. The save is refused when another one came in between. Without it
+	// both texts are kept, and other_draft names the draft with the other.
+	Revision *int64 `json:"revision,omitempty"`
 	// ClientID and ClientName are the phone or browser the save came from;
 	// the server sets them from who is signed in. A new draft keeps them.
 	ClientID   string `json:"-"`
@@ -62,6 +70,24 @@ type DraftInput struct {
 type DraftOutput struct {
 	ID        string `json:"id"`
 	UpdatedAt int64  `json:"updated_at"`
+	// Revision advances on every save; send it with the next one.
+	Revision int64 `json:"revision"`
+	// OtherDraft is set when a save without a revision met text of another
+	// editor, and names the draft that holds it: the canvas's own draft, when
+	// the save named no draft and became a new canvas's draft instead, or a
+	// new draft the text was moved to before the save replaced it.
+	OtherDraft string `json:"other_draft,omitempty"`
+}
+
+// PublishDraftInput publishes a draft.
+type PublishDraftInput struct {
+	ID string
+	// Revision is the saved draft the person saw: when it was saved again
+	// since, nothing is published. 0 when the app doesn't say: then the
+	// client must have saved it last itself.
+	Revision int64
+	// ClientID is the phone or browser that publishes, "" when not known.
+	ClientID string
 }
 
 // DraftView is a canvas draft: private to the owner, never readable by agents
@@ -76,6 +102,8 @@ type DraftView struct {
 	Files      []media.FileRef `json:"files"`
 	CreatedAt  int64           `json:"created_at"`
 	UpdatedAt  int64           `json:"updated_at"`
+	// Revision advances on every save; send it with yours.
+	Revision int64 `json:"revision"`
 }
 
 // DraftSummary is a draft as the library lists it: what it is called and
@@ -94,4 +122,7 @@ type DraftSummary struct {
 // DraftList is the owner's drafts, newest change first.
 type DraftList struct {
 	Drafts []DraftSummary `json:"drafts"`
+	// Revisions says that this server checks the revision a save names;
+	// servers before 0.3.2 don't, and leave it out.
+	Revisions bool `json:"revisions"`
 }

@@ -40,6 +40,15 @@ describe("HostRow", () => {
     await waitFor(() => expect(f.of("DELETE", "/api/v1/share-hosts/h1")).toHaveLength(1));
     await waitFor(() => expect(changed).toHaveBeenCalled());
   });
+  it("says a source disconnected this one, and leaves only Remove", () => {
+    const { services } = makeServices({});
+    renderWith(<HostRow host={host({ disconnected: true, copies: [sent()] })} here="Home" onChanged={vi.fn()} />, services);
+    expect(screen.getByText("Mutex disconnected Home, so nothing goes there any more. Connect it again, or remove it here.")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove the copy of Plan" }));
+    expect(screen.getByRole("dialog", { name: "Remove this copy?" }).textContent).toContain("so the page stays public");
+  });
   it("names this source itself, with nothing to rename or remove", () => {
     const { services } = makeServices({});
     renderWith(

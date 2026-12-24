@@ -3,7 +3,6 @@ package sharing
 import (
 	"context"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -92,18 +91,7 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 		sent.ID = o.sentID
 	}
 	sent.HostID, sent.RemoteID, sent.Link, sent.SentBy = h.ID, out.ID, out.Link, sentBy
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		if err := r.CreateSent(ctx, sent); err != nil {
-			return err
-		}
-		if o.ownWork {
-			if err := rec.add(ctx, owner, eventlogdomain.EventCopyPublished, artifactID, sent.ID, sent.CreatedAt); err != nil {
-				return err
-			}
-		}
-		return rec.add(ctx, owner, sharingdomain.EventCopyChanged, artifactID, sent.ID, sent.CreatedAt)
-	})
-	if err != nil {
+	if err := s.keepSent(ctx, sent, h.Name, o.ownWork); err != nil {
 		return SentCopy{}, err
 	}
 	return sentView(sent, h.Name, latest, sharingdomain.Seen{}), nil

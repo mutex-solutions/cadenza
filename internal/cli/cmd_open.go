@@ -80,10 +80,10 @@ func openWait(f *flags) (time.Duration, error) {
 	return limit, err
 }
 
-// openFailed ends open, share and wait with exit 3 when what they name is not
-// found or not allowed (hidden and missing look the same); other errors as usual.
+// openFailed ends open, share and wait with exit 3, as for something not
+// found, when it is not allowed: hidden and missing look the same.
 func (a *App) openFailed(err error) error {
-	if !kernel.Is(err, kernel.KindNotFound) && !kernel.Is(err, kernel.KindForbidden) {
+	if !kernel.Is(err, kernel.KindForbidden) {
 		return err
 	}
 	a.fail(err)

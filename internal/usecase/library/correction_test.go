@@ -3,6 +3,7 @@ package library_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -228,5 +229,132 @@ func TestRequestChangesPointsAtABlock(t *testing.T) {
 	v, err := f.Library.ThreadView(ctx, f.owner, out.ThreadID)
 	if err != nil || len(v.Replies) != 1 || v.Replies[0].Spot == nil || v.Replies[0].Spot.Block != "summary" {
 		t.Fatalf("the app gets the spot: %+v %v", v.Replies, err)
+	}
+}
+
+// continued asks a question that the agent's answer to was picked up and then
+// corrected, and has session-2 take the work over; the correction is picked
+// up first when pickUp is set.
+func continued(t *testing.T, f *fixture, pickUp bool) (q library.AskOutput, first, fix string, next library.Actor) {
+	t.Helper()
+	q, first = askAnswered(t, f, true)
+	ans, err := f.Library.Answer(ctx, f.owner, q.QuestionID, library.AnswerInput{Choice: "no", Again: true})
+	mustOK(t, err)
+	if pickUp {
+		mustOK(t, f.Library.AckReplies(ctx, f.a, 0, []string{ans.ReplyID}))
+	}
+	_, next = f.Session(t, f.mk, "session-2")
+	f.Clock.Advance(library.AdoptAfterIdle)
+	_, err = f.Library.Show(ctx, next, library.ShowInput{Title: "round 2", ThreadID: q.ThreadID, RetryID: "r2",
+		Attachments: []library.AttachmentInput{f.progress(t)}})
+	mustOK(t, err)
+	return q, first, ans.ReplyID, next
+}
+
+// waitGives checks the answer wait hands a, and that a can acknowledge it.
+func waitGives(t *testing.T, f *fixture, a library.Actor, question, reply string, correction bool) {
+	t.Helper()
+	st, _, err := f.Library.QuestionState(ctx, a, question)
+	mustOK(t, err)
+	if st.Answer == nil || st.Answer.ID != reply || st.Answer.Correction != correction {
+		t.Fatalf("%s waits and gets %+v, want %s (correction %t)", a.SessionID, st.Answer, reply, correction)
+	}
+	mustOK(t, f.Library.AckReplies(ctx, a, 0, []string{reply}))
+}
+
+// A correction sent just before the work changed hands stays with the session
+// that got the first answer, in its inbox, wait and acknowledgement alike.
+// The next one reads the first answer, and can't pick the correction up.
+func TestPendingCorrectionStaysWithItsSession(t *testing.T) {
+	f := setup(t)
+	q, first, fix, next := continued(t, f, false)
+	if resp, err := f.Library.Responses(ctx, next); err != nil || len(resp.Items) != 0 {
+		t.Fatalf("the next session got %+v %v", resp.Items, err)
+	}
+	waitGives(t, f, next, q.QuestionID, first, false)
+	if err := f.Library.AckReplies(ctx, next, 0, []string{fix}); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("the next session picked up a correction that is not for it: %v", err)
+	}
+	if resp, err := f.Library.Responses(ctx, f.a); err != nil || len(resp.Items) != 1 || resp.Items[0].ID != fix || !resp.Items[0].Correction {
+		t.Fatalf("the first session's inbox: %+v %v", resp.Items, err)
+	}
+	waitGives(t, f, f.a, q.QuestionID, fix, true)
+	waitGives(t, f, next, q.QuestionID, fix, false)
+}
+
+// Once the correction was picked up, it is the answer the next session reads,
+// and acknowledging it works: `cadenza wait` ends.
+func TestNextSessionReadsAPickedUpCorrection(t *testing.T) {
+	f := setup(t)
+	q, _, fix, next := continued(t, f, true)
+	waitGives(t, f, next, q.QuestionID, fix, false)
+	_, stranger := f.Session(t, f.mk, "session-3")
+	if err := f.Library.AckReplies(ctx, stranger, 0, []string{fix}); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("a session that doesn't hold the work acknowledged it: %v", err)
+	}
+}
+
+// Taking back a correction changes the status only while it is the newest
+// verdict, and an earlier OK comes back only when it stood right before.
+func TestTakingBackAVerdictKeepsWhatCameAfterOrBetween(t *testing.T) {
+	changes := library.AnswerInput{Verdict: librarydomain.VerdictRequestChanges, Text: "bigger"}
+	again := changes
+	again.Again = true
+	second := func(t *testing.T, f *fixture, v library.ShowOutput, in library.AnswerInput) string {
+		t.Helper()
+		f.Clock.Advance(time.Second)
+		q, err := f.Library.Ask(ctx, f.a, library.AskInput{Review: true, PostID: v.PostID, Text: "And now?", RetryID: "second"})
+		mustOK(t, err)
+		ans, err := f.Library.Answer(ctx, f.owner, q.QuestionID, in)
+		mustOK(t, err)
+		return ans.ReplyID
+	}
+	correct := func(t *testing.T, f *fixture, v library.ShowOutput) string {
+		t.Helper()
+		f.Clock.Advance(time.Second)
+		ans, err := f.Library.Answer(ctx, f.owner, v.QuestionID, again)
+		mustOK(t, err)
+		return ans.ReplyID
+	}
+	set := func(t *testing.T, f *fixture, v library.ShowOutput, status string) {
+		t.Helper()
+		f.Clock.Advance(time.Second)
+		mustOK(t, f.Library.SetThreadStatus(ctx, f.owner, v.ThreadID, library.ThreadStatusInput{Status: status, PostID: v.PostID}))
+	}
+	for _, c := range []struct {
+		name string
+		do   func(t *testing.T, f *fixture, v library.ShowOutput) (takeBack string)
+		want string
+	}{
+		{"a newer review asked for changes", func(t *testing.T, f *fixture, v library.ShowOutput) string {
+			fix := correct(t, f, v)
+			second(t, f, v, changes)
+			return fix
+		}, librarydomain.ThreadChangesRequested},
+		{"another review asked for changes before the correction", func(t *testing.T, f *fixture, v library.ShowOutput) string {
+			second(t, f, v, changes)
+			return correct(t, f, v)
+		}, librarydomain.ThreadChangesRequested},
+		{"the owner reopened the artifact before the correction", func(t *testing.T, f *fixture, v library.ShowOutput) string {
+			set(t, f, v, librarydomain.ThreadActive)
+			return correct(t, f, v)
+		}, librarydomain.ThreadActive},
+		{"the owner approved it after the correction", func(t *testing.T, f *fixture, v library.ShowOutput) string {
+			fix := correct(t, f, v)
+			set(t, f, v, librarydomain.ThreadApproved)
+			return fix
+		}, librarydomain.ThreadApproved},
+		{"a first answer to a second review", func(t *testing.T, f *fixture, v library.ShowOutput) string {
+			return second(t, f, v, changes)
+		}, librarydomain.ThreadApproved},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := setup(t)
+			v := reviewed(t, f, librarydomain.VerdictApprove)
+			mustOK(t, f.Library.TakeBack(ctx, f.owner, c.do(t, f, v)))
+			if got := threadStatus(t, f, v.ThreadID); got != c.want {
+				t.Fatalf("status %s, want %s", got, c.want)
+			}
+		})
 	}
 }

@@ -21,6 +21,7 @@ export const S = {
   },
   library: {
     title: "Library",
+    loading: "Loading your library…",
     search: "Find an artifact",
     searchHint: "Search",
     clearSearch: "Clear search",
@@ -142,7 +143,6 @@ export const S = {
     askedForChanges: "Asked for changes",
     staleReview:
       "A new version arrived. This review is for an earlier version; review the latest version before approving or asking for changes.",
-    staleNote: "A new version arrived. Close this and open the latest version to review it.",
   },
   sharing: {
     requests: "Share requests",
@@ -190,7 +190,7 @@ export const S = {
   },
   notifications: {
     pushUnavailableIos: "This server can't send to iPhones yet. Ask its owner to turn on the push relay.",
-    comingSoon: "Coming soon: notifications on this phone aren't available yet.",
+    relayUnreachable: "Can't reach the push relay from this phone. Check its connection, then open Settings again.",
     pushUnavailableAndroid: "This server can't send to phones yet. Ask its owner to turn on the push relay or Firebase.",
   },
   menu: {
@@ -247,6 +247,12 @@ export const S = {
     adminOnly: "Admin is for owners and admins.",
     version: (n: number, of: number) => `Version ${n} of ${of}`,
     oneVersion: "There is only one version",
+  },
+  people: {
+    share: "To send an artifact to someone, open it and choose Share → Send to a person.",
+    handleHint: (handle: string) => `Your name here. People send to you as @${handle || "handle"}.`,
+    handleInvalid: "Use 2–32 lowercase letters, digits, dots, dashes or underscores. Start with a letter or digit.",
+    handleIsEmail: "This is your own name here, not someone to add.",
   },
   announce: {
     count: (n: number) => (n ? `${n} ${n === 1 ? "artifact" : "artifacts"}` : "Nothing matches"),

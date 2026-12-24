@@ -18,6 +18,11 @@ type Repo interface {
 	HostRepo
 	CopyRepo
 	PeopleRepo
+	// SubjectLive takes the request lock of the machine (or the session's
+	// machine) and reports whether it is still there. Removing a machine takes
+	// the same lock and closes its requests, so one opened under it never
+	// outlives the machine. It comes before HoldArtifact in a transaction.
+	SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error)
 	CreatePublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
 	GetPublishRequest(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.PublishRequest, error)
 	UpdatePublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
@@ -26,7 +31,9 @@ type Repo interface {
 	ClaimPublishRequest(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
 	// FinishPublishRequest stores the answer of a claimed request.
 	FinishPublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
-	// ReleasePublishRequest returns a claimed request to open for a retry.
+	// ReleasePublishRequest returns a claimed request to open for a
+	// retry, or closes it when its machine or artifact is gone. The caller
+	// holds the locks of both.
 	ReleasePublishRequest(ctx context.Context, owner kernel.OwnerID, id string) error
 	// ReopenPublishRequest takes back a no; false if the request is not
 	// denied any more or the machine that asked was removed.
@@ -63,11 +70,17 @@ type HostRepo interface {
 // CopyRepo stores copies sent out (Sent), copies held here (Copy) and who
 // they were sent to (Recipient).
 type CopyRepo interface {
+	// HoldArtifact keeps the original from being deleted until the
+	// transaction ends; a NotFound error if it is gone.
+	HoldArtifact(ctx context.Context, owner kernel.OwnerID, id string) error
 	CreateSent(ctx context.Context, s *sharingdomain.Sent) error
 	GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error)
 	// UpdateSent updates the version-related columns of a sent copy; it never
-	// changes sync, which SetSentSync owns.
+	// changes sync, which SetSentSync owns. A NotFound error if the copy was
+	// removed since it was read: removal is final.
 	UpdateSent(ctx context.Context, s *sharingdomain.Sent) error
+	// RemoveSent marks a sent copy removed; the first removal's time stays.
+	RemoveSent(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
 	// SetSentSync changes only the copy's sync setting and update time.
 	SetSentSync(ctx context.Context, owner kernel.OwnerID, id, sync string, at time.Time) error
 	// ListSent lists the copies of one artifact an owner sent out, newest
@@ -85,9 +98,17 @@ type CopyRepo interface {
 	CountPersonCopiesSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (int, error)
 
 	CreateCopy(ctx context.Context, c *Copy) error
+	// KeepFiles holds the owner's records of the files until the transaction
+	// ends, so no purge forgets them before the copy shows, and returns the
+	// files the owner has no record of.
+	KeepFiles(ctx context.Context, owner kernel.OwnerID, sha256s []string) (missing []string, err error)
 	GetCopy(ctx context.Context, id string) (*Copy, error)
 	GetCopyBySlug(ctx context.Context, slug string) (*Copy, error)
+	// UpdateCopy replaces what a copy holds; a NotFound error if it was
+	// removed since it was read: removal is final.
 	UpdateCopy(ctx context.Context, c *Copy) error
+	// RemoveCopy marks a copy removed; the first removal's time stays.
+	RemoveCopy(ctx context.Context, id string, at time.Time) error
 
 	CreateRecipient(ctx context.Context, r *sharingdomain.Recipient) error
 	GetRecipient(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)

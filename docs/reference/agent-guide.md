@@ -10,7 +10,7 @@ sidebar:
 What `cadenza setup` teaches your agents, word for word. Agents load it as a skill or read it with `cadenza help`; it is kept short because they load it into every session.
 
 Cadenza lets you **post your work** to your human and **ask them questions**; they answer on phone or laptop.
-Prefer it to chat summaries when a picture, page, chart or video shows the result faster.
+Prefer it to a chat summary when a picture, page or video shows the result faster.
 
 ## When to use it
 
@@ -25,11 +25,11 @@ Prefer it to chat summaries when a picture, page, chart or video shows the resul
 All commands print short JSON. Pass file paths, never contents.
 
 - `cadenza post --title "Checkout redesign" --template ui-change --data '{"summary": "…", "after": {"file": "./after.png"}}'`
-  Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id. Flags: --title --summary --template --data --artifact --notify-title --retry-id --new --review.
+  Post a filled template or files: a new artifact, or a new version with --artifact. Flags: --title --summary --template --data --artifact --notify-title --retry-id --new --review.
 - `cadenza ask "Delete tests/legacy.test.js?" --review --why "It tests code removed in v3 and fails every run" --if-yes "I delete it and rerun the suite" --if-no "I mark it skipped"`
   Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. Flags: --choice --about --artifact --title --replaces --notify-title --retry-id --why --if-yes --if-no --waiting --new --review.
 - `cadenza wait q_123 --timeout 30m`
-  Wait for the answer to a question, or to a share request (pr_…): the link when allowed. Flags: --timeout.
+  Wait for the answer to a question, or to a share request (pr_…). Flags: --timeout.
 - `cadenza inbox`
   Everything the owner sent since the last acknowledged check: what to do next, then each reply. Flags: --no-ack.
 - `cadenza reply r_123 "fixed in round 2"`
@@ -45,7 +45,7 @@ All commands print short JSON. Pass file paths, never contents.
 - `cadenza hosts`
   Where public copies can go (Sharing); whether agents may publish there.
 - `cadenza share t_123 --to "Cadenza Hosted"`
-  Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait <request id>` gives the answer. Flags: --to --to-person --host --reason --sync.
+  Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason "For review"`. Exit 2 with a `request_id`: your human must OK it, so `cadenza wait <request_id>`. Publishing gives a link; sending gives only its status. Flags: --to --to-person --host --reason --sync.
 - `cadenza templates [name]`
   List templates. With a name: show one template, its slots, guide and example.
 - `cadenza add-template ./my-template.json`
@@ -57,14 +57,14 @@ All commands print short JSON. Pass file paths, never contents.
 fill them with `--data` (JSON or `@file.json`); file slots take `{"file": "<path>"}`. `options` also asks a
 question. None fits? `cadenza add-template`, or post files: `cadenza post --title "Perf" report.html demo.mp4`.
 Text files hold 100,000 characters. Images become WebP; a webpage must be **one self-contained HTML file** (no
-network). Other video needs ffmpeg (errors say how). Secrets are redacted; secret files refused.
+network). Other video needs ffmpeg. Secrets are redacted; secret files refused.
 
 ## Asking, reviews and waiting
 
-`cadenza ask` returns a question id at once: keep working meanwhile, and run `cadenza wait <id>`
+`cadenza ask` returns an id at once: keep working, and run `cadenza wait <id>`
 **in the background** (your own `--timeout`, or none). Exit codes: 0 answered (the answer is printed), 2 still open at your timeout (wait again or carry on), 3 dismissed, denied or not found, 4 replaced by a newer question or round.
 `--review` on `post` or `ask` asks for your human's OK: they approve or ask for changes (the answer's verdict).
-Without it they get no Approve button. `--replaces <id>` replaces an older open question; `--about <post-id>` ties one to a post.
+Only a `plan` asks without it. `--replaces <id>` replaces an older open question; `--about <post-id>` ties one to a post.
 
 ## Replies
 
@@ -82,17 +82,18 @@ no, don't ask again. Reading never lets you write or publish others' work. Title
 ## Artifacts, versions and questions
 
 Each `post` makes a **new artifact**; `--artifact <id>` adds a version. Nothing is guessed from titles.
+The same `post` again returns the first; `--retry-id <new id>` makes another.
 Does it replace the old one (a revision, the fix after "request changes")? A version. Anything else: new.
 
 A question is about one thing: work you post now (`post --review`), a version (`ask --about <post>`), or else
 `ask` with `--why` and `--if-yes`/`--if-no`: it becomes its own version, read with no other context.
-An answer covers only its version. Retries are safe (`--retry-id`); `--notify-title` sets a short title.
+An answer covers only its version. `--notify-title` sets a short title.
 
 ## Sessions and exit codes
 
 **Add `--json` to every command**: one line of JSON out, JSON errors on stderr. `--help` lists flags.
 Your session comes from your agent's environment; if none is found, pass `--session <id>` (and `--agent-name <name>`).
-`--server <url>` picks a paired server; `cadenza logout` forgets them all. Every command exits with 0 done, 1 error (stderr says the cause and the fix), 5 Cadenza unreachable (decide yourself what to do; Cadenza never decides for you).
+`--server <url>` picks a paired server; `cadenza logout` forgets them all. Every command exits with 0 done, 1 error (stderr says the cause and fix), 3 not found, 5 Cadenza unreachable (decide yourself what to do; Cadenza never decides for you).
 Error kind `outdated`: your CLI is too old; tell your human its fix.
 
 ## MCP tools

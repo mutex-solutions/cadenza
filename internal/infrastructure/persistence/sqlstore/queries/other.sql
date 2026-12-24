@@ -22,6 +22,16 @@ SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events;
 SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events
 WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id);
 
+-- name: StatusChangesBetween :one
+-- Counts the thread's status changes between two of its replies, the later
+-- one's own included; 0 when the events of either are gone.
+SELECT CAST(COUNT(*) AS BIGINT) FROM events
+WHERE events.owner_id = sqlc.arg(owner_id) AND events.thread_id = sqlc.arg(thread_id) AND events.kind IN ('thread.status', 'thread.ready')
+  AND events.seq > (SELECT a.seq FROM events a WHERE a.owner_id = sqlc.arg(owner_id) AND a.thread_id = sqlc.arg(thread_id)
+    AND a.kind = 'reply.added' AND a.ref_id = sqlc.arg(earlier_id))
+  AND events.seq < (SELECT b.seq FROM events b WHERE b.owner_id = sqlc.arg(owner_id) AND b.thread_id = sqlc.arg(thread_id)
+    AND b.kind = 'reply.added' AND b.ref_id = sqlc.arg(later_id));
+
 -- name: DeleteEventsBefore :execrows
 DELETE FROM events WHERE at < sqlc.arg(before);
 

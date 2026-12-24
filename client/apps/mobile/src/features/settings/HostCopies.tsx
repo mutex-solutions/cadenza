@@ -31,7 +31,7 @@ export function HostCopies({ host, onChanged }: { host: ShareHost; onChanged: ()
       <Sheet visible={open} title={asking ? "Remove this copy?" : `Copies on ${host.name}`} onClose={close} testID="host-copies-sheet">
         {asking ? (
           <>
-            <Note>{removeCopyAsk(asking, host.name)}</Note>
+            <Note>{removeCopyAsk(asking, host.name, host.disconnected)}</Note>
             <Button title="Remove copy" kind="danger" busy={act.busy} onPress={() => void remove(asking)} testID="host-copy-remove" />
             <Button title="Keep it" disabled={act.busy} onPress={() => setAsking(undefined)} />
           </>

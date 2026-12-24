@@ -3,6 +3,8 @@ package storetest
 import (
 	"testing"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // testRetention: the setting round-trips, only owners who delete archived
@@ -36,7 +38,7 @@ func testRetention(t *testing.T, s Store) {
 	if len(due) != 1 || due[0].ArtifactID != c.ID || due[0].Owner != owner {
 		t.Fatalf("due: %+v", due)
 	}
-	_, err = r.PurgeArtifact(ctx, owner, c.ID)
+	_, err = r.PurgeArtifact(ctx, owner, c.ID, library.ContentFiles{})
 	must(t, err)
 	due, err = r.DueDeletions(ctx, t0.Add(2*time.Hour), 10)
 	must(t, err)

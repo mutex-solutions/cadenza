@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { FlatList } from "react-native";
 import { EMPTY_FILTER, type Source, type SourcesLibraryState } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import { secureStore } from "../../native/secureStore";
 import { fakeLibrary, libItem, shellWith, sourceLib, yourItem } from "../../test/library";
 import { fakeClient } from "../../test/source";
@@ -58,6 +59,16 @@ describe("LibraryScreen", () => {
     expect(screen.getByRole("button", { name: /^Checkout, Claude Code asks a question/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Needs you, 1" })).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
+  });
+  it("says it is loading until a source gives its library, never a count of 0", async () => {
+    const { library } = await setup({ libs: [], loading: true }, {}, [{ id: "home", name: "Home", url: "http://cz.local", addedAt: 0 }]);
+    expect(screen.getByText("Loading your library…")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Library" })).toBeTruthy();
+    expect(screen.queryByText("0")).toBeNull();
+    const libs = [sourceLib("home", items, { counts })];
+    await act(() => library.emit({ libs, allLibs: libs }));
+    expect(screen.queryByText("Loading your library…")).toBeNull();
+    expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();
   });
   it("heads your uploads with the phone or browser they came from", async () => {
     const upload = yourItem("u1", {
@@ -273,6 +284,16 @@ describe("LibraryScreen share requests", () => {
     expect(call).toHaveBeenCalledWith("shared-undo", { params: { id: "c1" } });
   });
 
+  it("says on a shared row who sent it", async () => {
+    const accepted = { ...request, state: "accepted", title: "Team trip" };
+    const { library } = await withRequests({ shared: () => ({ items: [accepted] }) });
+    const libs = [sourceLib("home", [libItem("c1", { title: "Team trip", author: "shared" }), yourItem("c2")], { counts })];
+    await act(() => library.emit({ libs, allLibs: libs }));
+    expect(await screen.findByRole("button", { name: /^Team trip.*From Alex Le/ })).toBeTruthy();
+    expect(screen.getAllByText(/From Alex Le/)).toHaveLength(1);
+    expect(screen.queryByTestId("share-row-c1")).toBeNull();
+  });
+
   it("loads again on a share event, and on pull", async () => {
     const shared = (c: { mock: { calls: unknown[][] } }) => c.mock.calls.filter((x) => x[0] === "shared").length;
     let list: unknown[] = [];
@@ -290,6 +311,32 @@ describe("LibraryScreen share requests", () => {
   it("says when the requests didn't load", async () => {
     await withRequests({ shared: new Error("can't reach home") });
     expect(await screen.findByText("Can't reach home.")).toBeTruthy();
+  });
+
+  it("loads the requests by itself after a start without the server", async () => {
+    jest.useFakeTimers();
+    try {
+      let up = false;
+      const { call } = await withRequests({
+        shared: () => {
+          if (!up) throw new ApiError("offline", "Can't reach the Cadenza server.", 0);
+          return { items: [request] };
+        },
+      });
+      const asked = () => call.mock.calls.filter((c) => c[0] === "shared").length;
+      await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
+      expect(screen.getByText("Can't reach the Cadenza server.")).toBeTruthy();
+      await act(async () => void (await jest.advanceTimersByTimeAsync(2000)));
+      expect(asked()).toBe(2);
+      up = true;
+      await act(async () => void (await jest.advanceTimersByTimeAsync(4000)));
+      expect(screen.getByTestId("share-row-c1")).toBeTruthy();
+      expect(screen.queryByText("Can't reach the Cadenza server.")).toBeNull();
+      await act(async () => void (await jest.advanceTimersByTimeAsync(120_000)));
+      expect(asked()).toBe(3);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("says a source is unreachable once, not again for its requests", async () => {

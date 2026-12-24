@@ -1,38 +1,33 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
-import { agoText, answerWords } from "@cadenza/app-state";
+import { agoText, answerWords, sendWords, wordsKey } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
-import { ANSWER_PREFIX } from "./answers.ts";
+import { keepAnswer, readAnswer } from "./answers.ts";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
 import type { Notify } from "../notify.ts";
 
-function readDraft(key: string): { choice: string | null; note: string } {
-  try {
-    const raw = JSON.parse(sessionStorage.getItem(key) ?? "null") as { choice?: unknown; note?: unknown } | null;
-    return { choice: typeof raw?.choice === "string" ? raw.choice : null, note: typeof raw?.note === "string" ? raw.note : "" };
-  } catch {
-    return { choice: null, note: "" };
-  }
-}
-
-function writeDraft(key: string, choice: string | null, note: string): void {
-  try {
-    if (!choice && !note) sessionStorage.removeItem(key);
-    else sessionStorage.setItem(key, JSON.stringify({ choice, note }));
-  } catch {
-    // Storage blocked: the answer just isn't kept over a reload.
-  }
-}
-
 /** The answers, a note and Send; again sends it as a correction. Undo takes it back while the agent hasn't picked it up. */
-export function AnswerForm({ q, agent, notify, again = false }: { q: QuestionView; agent: string; notify: Notify; again?: boolean }) {
+export function AnswerForm({
+  q,
+  agent,
+  notify,
+  labelledBy,
+  again = false,
+}: {
+  q: QuestionView;
+  agent: string;
+  notify: Notify;
+  /** The id of the question's text: several forms can be on one page. */
+  labelledBy: string;
+  again?: boolean;
+}) {
   const { client } = useServices();
   // A half-written answer survives a reload: kept in this tab until it's sent.
-  const key = `${ANSWER_PREFIX}${q.id}${again ? ".again" : ""}`;
-  const [choice, setChoiceState] = useState<string | null>(() => readDraft(key).choice);
-  const [note, setNoteState] = useState(() => readDraft(key).note);
-  const keep = (c: string | null, n: string) => writeDraft(key, c, n);
+  const key = again ? wordsKey.again(q.id) : wordsKey.answer(q.id);
+  const [choice, setChoiceState] = useState<string | null>(() => readAnswer(key).choice ?? null);
+  const [note, setNoteState] = useState(() => readAnswer(key).note ?? "");
+  const keep = (c: string | null, n: string) => keepAnswer(key, { choice: c, note: n });
   const setChoice = (c: string | null) => {
     setChoiceState(c);
     keep(c, note);
@@ -44,11 +39,15 @@ export function AnswerForm({ q, agent, notify, again = false }: { q: QuestionVie
   const choices = q.choices ?? [];
 
   const send = useAction(async () => {
-    const out = await client.call("answer", {
-      params: { id: q.id },
-      body: { choice: choice ?? undefined, text: note.trim() || undefined, ...(again ? { again } : {}) },
-    });
-    writeDraft(key, null, "");
+    const out = await sendWords(
+      (w) => keepAnswer(key, w),
+      { choice, note },
+      () =>
+        client.call("answer", {
+          params: { id: q.id },
+          body: { choice: choice ?? undefined, text: note.trim() || undefined, ...(again ? { again } : {}) },
+        }),
+    );
     notify.done(again ? answerWords.correctionSent(agent) : `Sent to ${agent}`, async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
       notify.changed();
@@ -87,7 +86,7 @@ export function AnswerForm({ q, agent, notify, again = false }: { q: QuestionVie
   };
 
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={submit} aria-labelledby={labelledBy}>
       {choices.length > 0 && (
         <div className="cz-choices" role="radiogroup" aria-label="Choices">
           {choices.map((c, i) => (
@@ -144,8 +143,8 @@ export function AskCard({ q, agent, notify }: { q: QuestionView; agent: string; 
         <span>{agent} asks</span>
         <span className="cz-mono">{agoText(q.created_at)}</span>
       </div>
-      <Html className="cz-ask-q" html={q.text_html} />
-      <AnswerForm q={q} agent={agent} notify={notify} />
+      <Html className="cz-ask-q" id={`asked-${q.id}`} html={q.text_html} />
+      <AnswerForm q={q} agent={agent} notify={notify} labelledBy={`asked-${q.id}`} />
     </section>
   );
 }

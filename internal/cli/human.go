@@ -7,6 +7,11 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // jsonOnly are the commands whose output a program reads, never a person:
@@ -52,22 +57,13 @@ func human(w io.Writer, v any) error {
 	if headline := headlineFor(m); headline != "" {
 		fmt.Fprintln(w, headline)
 	}
-	keys := make([]string, 0, len(m))
-	for k := range m {
+	rest := map[string]any{}
+	for k, v := range m {
 		if !shownInHeadline(m, k) && k != "next" {
-			keys = append(keys, k)
+			rest[k] = v
 		}
 	}
-	sort.SliceStable(keys, func(i, j int) bool {
-		return keyRank(keys[i]) < keyRank(keys[j]) || keyRank(keys[i]) == keyRank(keys[j]) && keys[i] < keys[j]
-	})
-	width := 0
-	for _, k := range keys {
-		width = max(width, len(label(k)))
-	}
-	for _, k := range keys {
-		writeField(w, label(k), width, m[k])
-	}
+	writeFields(w, "  ", rest, func(k string) string { return label(k) + ":" })
 	if next, ok := m["next"].(string); ok && next != "" {
 		fmt.Fprintf(w, "\nNext: %s\n", sentence(next))
 	}
@@ -123,59 +119,224 @@ func keyRank(k string) int {
 	return 2
 }
 
+// label names a field of what a command prints.
 func label(k string) string {
-	k = strings.ReplaceAll(k, "_", " ")
+	switch k {
+	case "machine":
+		return "This computer"
+	case "cli":
+		return "This CLI"
+	case "opencode_plugin":
+		return "OpenCode plugin"
+	}
+	return innerLabel(k)
+}
+
+// innerLabel names a field of something inside it, such as one artifact.
+func innerLabel(k string) string {
 	switch k {
 	case "url":
 		return "Open"
 	case "thread":
 		return "Artifact"
+	case "threads":
+		return "Artifacts"
+	case "items":
+		return "Replies"
 	case "machine":
-		return "This computer"
-	case "cli":
-		return "This CLI"
+		return "Computer"
 	}
+	k = strings.ReplaceAll(k, "_", " ")
 	return strings.ToUpper(k[:1]) + k[1:]
 }
 
-func writeField(w io.Writer, name string, width int, v any) {
-	switch t := v.(type) {
-	case nil:
-		return
-	case string:
-		if t == "" {
-			return
+func innerName(k string) string { return innerLabel(k) + ":" }
+
+// asIs is the name of a key that is itself a name, such as an agent's.
+func asIs(k string) string { return k }
+
+// writeFields writes an object, one "label: value" line per field with the
+// values in one column; what is longer goes below its label.
+func writeFields(w io.Writer, indent string, m map[string]any, name func(string) string) {
+	keys := make([]string, 0, len(m))
+	width := 0
+	for k, v := range m {
+		if v == nil || v == "" || v == 0.0 && isTime(k) {
+			continue
 		}
-		fmt.Fprintf(w, "  %-*s  %s\n", width, name+":", t)
+		keys = append(keys, k)
+		width = max(width, utf8.RuneCountInString(name(k)))
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if a, b := keyRank(keys[i]), keyRank(keys[j]); a != b {
+			return a < b
+		}
+		return keys[i] < keys[j]
+	})
+	for _, k := range keys {
+		writeField(w, indent, width, k, name(k), m[k])
+	}
+}
+
+func writeField(w io.Writer, indent string, width int, k, name string, v any) {
+	below := indent + "  "
+	switch t := v.(type) {
 	case map[string]any:
 		if len(t) == 0 {
 			return
 		}
-		fmt.Fprintf(w, "  %s:\n", name)
-		keys := make([]string, 0, len(t))
-		for k := range t {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		inner := 0
-		for _, k := range keys {
-			inner = max(inner, len(k))
-		}
-		for _, k := range keys {
-			fmt.Fprintf(w, "    %-*s  %s\n", inner, k, compact(t[k]))
-		}
-	case []any:
-		if len(t) == 0 {
-			fmt.Fprintf(w, "  %-*s  none\n", width, name+":")
+		fmt.Fprintln(w, indent+name)
+		if k == "installed" {
+			writeFields(w, below, t, asIs)
 			return
 		}
-		fmt.Fprintf(w, "  %s:\n", name)
-		for _, item := range t {
-			fmt.Fprintf(w, "    - %s\n", compact(item))
+		writeFields(w, below, t, innerName)
+	case []any:
+		if len(t) == 0 {
+			fmt.Fprintf(w, "%s%-*s  none\n", indent, width, name)
+			return
 		}
+		fmt.Fprintln(w, indent+name)
+		if k == "attachments" {
+			writeAttachments(w, below, t)
+			return
+		}
+		writeList(w, below, t)
 	default:
-		fmt.Fprintf(w, "  %-*s  %s\n", width, name+":", compact(t))
+		text := scalar(k, v)
+		if strings.Contains(text, "\n") {
+			fmt.Fprintln(w, indent+name)
+			writeLines(w, below, text)
+			return
+		}
+		fmt.Fprintf(w, "%s%-*s  %s\n", indent, width, name, text)
 	}
+}
+
+// writeList writes a list: objects of plain values as a table, other objects
+// one below the other, anything else one per line.
+func writeList(w io.Writer, indent string, list []any) {
+	if rows, ok := plainRows(list); ok {
+		writeTable(w, indent, rows)
+		return
+	}
+	for i, item := range list {
+		if m, ok := item.(map[string]any); ok {
+			if i > 0 {
+				fmt.Fprintln(w)
+			}
+			writeFields(w, indent, m, innerName)
+			continue
+		}
+		fmt.Fprintln(w, indent+"- "+compact(item))
+	}
+}
+
+// plainRows is the list as table rows, unless something in it needs more
+// than a cell.
+func plainRows(list []any) ([]map[string]any, bool) {
+	rows := make([]map[string]any, 0, len(list))
+	for _, item := range list {
+		m, ok := item.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		for _, v := range m {
+			switch t := v.(type) {
+			case map[string]any, []any:
+				return nil, false
+			case string:
+				if strings.Contains(t, "\n") {
+					return nil, false
+				}
+			}
+		}
+		rows = append(rows, m)
+	}
+	return rows, true
+}
+
+// writeTable writes rows under a line of column names, what identifies a row
+// first and its longest text last.
+func writeTable(w io.Writer, indent string, rows []map[string]any) {
+	widths := map[string]int{}
+	for _, row := range rows {
+		for k, v := range row {
+			widths[k] = max(widths[k], utf8.RuneCountInString(innerLabel(k)), utf8.RuneCountInString(scalar(k, v)))
+		}
+	}
+	columns := make([]string, 0, len(widths))
+	for k := range widths {
+		columns = append(columns, k)
+	}
+	sort.Slice(columns, func(i, j int) bool {
+		if a, b := columnRank(columns[i]), columnRank(columns[j]); a != b {
+			return a < b
+		}
+		return columns[i] < columns[j]
+	})
+	line := func(cell func(string) string) {
+		var b strings.Builder
+		for _, k := range columns {
+			fmt.Fprintf(&b, "%-*s  ", widths[k], cell(k))
+		}
+		fmt.Fprintln(w, indent+strings.TrimRight(b.String(), " "))
+	}
+	line(innerLabel)
+	for _, row := range rows {
+		line(func(k string) string { return scalar(k, row[k]) })
+	}
+}
+
+func columnRank(k string) int {
+	switch k {
+	case "id", "name", "artifact":
+		return 0
+	case "status", "access", "kind":
+		return 1
+	case "updated_at":
+		return 3
+	case "title", "use_for", "text":
+		return 4
+	}
+	return 2
+}
+
+// writeAttachments writes a version's parts: a file by name, a template by
+// its words.
+func writeAttachments(w io.Writer, indent string, list []any) {
+	for _, item := range list {
+		b, _ := json.Marshal(item)
+		var a spec.AttachmentView
+		if json.Unmarshal(b, &a) != nil {
+			fmt.Fprintln(w, indent+"- "+compact(item))
+			continue
+		}
+		if a.File != nil {
+			fmt.Fprintf(w, "%s- %s (%s)\n", indent, orDefault(a.File.Name, a.File.SHA256), a.File.Type)
+			continue
+		}
+		fmt.Fprintf(w, "%s- %s\n", indent, a.Template)
+		writeLines(w, indent+"  ", template.ViewText(a.Data))
+	}
+}
+
+func writeLines(w io.Writer, indent, text string) {
+	for line := range strings.SplitSeq(strings.TrimRight(text, "\n"), "\n") {
+		fmt.Fprintln(w, strings.TrimRight(indent+line, " "))
+	}
+}
+
+// isTime reports whether k holds a time in milliseconds; 0 is no time.
+func isTime(k string) bool { return strings.HasSuffix(k, "_at") || k == "expires" }
+
+// scalar is the value of field k on one line: a time as this computer's
+// date and time, not milliseconds.
+func scalar(k string, v any) string {
+	if ms, ok := v.(float64); ok && isTime(k) {
+		return time.UnixMilli(int64(ms)).Format("2006-01-02 15:04")
+	}
+	return compact(v)
 }
 
 // writeValue prints a value that isn't an object: a list one item per line.
@@ -210,7 +371,7 @@ func compact(v any) string {
 		sort.Strings(keys)
 		parts := make([]string, 0, len(keys))
 		for _, k := range keys {
-			parts = append(parts, k+"="+compact(t[k]))
+			parts = append(parts, k+"="+scalar(k, t[k]))
 		}
 		return strings.Join(parts, "  ")
 	case nil:

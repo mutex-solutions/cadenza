@@ -107,6 +107,9 @@ func (a *App) refreshInstall(in install) (int, []string) {
 
 // failureLine says which copy could not be written, why, and how to fix it.
 func failureLine(path string, err error) string {
+	if errors.Is(err, errNotOurs) {
+		return fmt.Sprintf("could not update %s: %v; move it away, then run `%s`", path, err, opencodeSetup)
+	}
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
 		err = pe.Err

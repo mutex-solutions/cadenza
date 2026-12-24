@@ -77,6 +77,25 @@ func TestReportReceivedEmailsEachAdmin(t *testing.T) {
 	}
 }
 
+// A report about what a person was sent goes to each admin with its id and
+// where to decide it. One refused address doesn't stop the others.
+func TestAccountReportedEmailsEachAdmin(t *testing.T) {
+	m := &fakeMailer{enabled: true, fail: map[string]bool{"bad@acme.dev": true}}
+	n := New(m, fakeAdmins{to: []string{"bad@acme.dev", "ana@acme.dev", "owner@acme.dev"}}, "https://api.acme.dev", "https://app.acme.dev/")
+	err := n.AccountReported(context.Background(), "rp_9")
+	if err == nil || !strings.Contains(err.Error(), "bad@acme.dev") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(m.sent) != 2 || m.sent[0].To != "ana@acme.dev" || m.sent[1].To != "owner@acme.dev" {
+		t.Fatalf("sent = %+v", m.sent)
+	}
+	got := m.sent[0]
+	if got.Subject != "New report on Cadenza: Sent to a person" || !strings.Contains(got.Text, "Report: rp_9") ||
+		!strings.Contains(got.Text, "https://app.acme.dev/admin/reports") {
+		t.Fatalf("mail = %+v", got)
+	}
+}
+
 // An unknown reason is never echoed into the subject.
 func TestUnknownReasonIsNotEchoed(t *testing.T) {
 	m := &fakeMailer{enabled: true}

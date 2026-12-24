@@ -19,6 +19,30 @@ type memRepo struct {
 	recs    map[string]Record
 	uploads map[string]bool // owner+sha+session
 	grants  map[string]grant
+	pending map[string]bool // deletions storage has not confirmed
+}
+
+func (m *memRepo) MarkDeletion(_ context.Context, sha string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.pending == nil {
+		m.pending = map[string]bool{}
+	}
+	m.pending[sha] = true
+	return nil
+}
+
+func (m *memRepo) ClearDeletion(_ context.Context, sha string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.pending, sha)
+	return nil
+}
+
+func (m *memRepo) DeletionPending(_ context.Context, sha string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.pending[sha], nil
 }
 
 type grant struct {

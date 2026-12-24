@@ -17,7 +17,7 @@ func TestCanvasOverSummaryLimitRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub, err := alex.Library.PublishDraft(ctx, alex.owner, d.ID)
+	pub, err := alex.Library.PublishDraft(ctx, alex.owner, library.PublishDraftInput{ID: d.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

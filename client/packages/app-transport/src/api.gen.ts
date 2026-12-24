@@ -362,6 +362,11 @@ export interface DecideReportInput {
   note?: string;
 }
 
+export interface DeleteArtifactOutput {
+  restore_days?: number;
+  copies_removed?: number;
+}
+
 export interface Device {
   id: string;
   provider: string;
@@ -418,6 +423,10 @@ export interface DeviceRequestOutput {
   expires: number;
 }
 
+export interface DiscardDraftQuery {
+  revision?: number;
+}
+
 export interface Discovery {
   on: boolean;
   reason?: string;
@@ -436,23 +445,29 @@ export interface Draft {
   files: FileRef[];
   created_at: number;
   updated_at: number;
+  revision: number;
 }
 
 export interface DraftInput {
   id?: string;
+  new_id?: string;
   artifact_id?: string;
   title: string;
   body: string;
   files?: FileRef[];
+  revision?: number;
 }
 
 export interface DraftList {
   drafts: DraftSummary[];
+  revisions: boolean;
 }
 
 export interface DraftOutput {
   id: string;
   updated_at: number;
+  revision: number;
+  other_draft?: string;
 }
 
 export interface DraftSummary {
@@ -532,6 +547,16 @@ export interface ExportFileOutput {
   sender_name: string;
   version: number;
   note: string;
+}
+
+export interface ExportQuery {
+  id?: string;
+}
+
+export interface ExportStatus {
+  state: string;
+  files: number;
+  missing_files: number;
 }
 
 export interface FileOrigin {
@@ -617,6 +642,7 @@ export interface HostKeyOutput {
 export interface ImportOutput {
   artifacts: number;
   files: number;
+  missing_files?: number;
 }
 
 export interface ImportQuery {
@@ -1028,6 +1054,10 @@ export interface PublishDecisionInput {
   decision: string;
 }
 
+export interface PublishDraftQuery {
+  revision?: number;
+}
+
 export interface PublishInput {
   host_id: string;
   sync?: boolean;
@@ -1377,6 +1407,7 @@ export interface ShareHost {
   url: string;
   agents_may_publish: boolean;
   publishes: boolean;
+  disconnected?: boolean;
   copies: SentCopy[];
   created_at: number;
 }
@@ -1643,6 +1674,7 @@ export interface Version {
   signin_methods: string[];
   share_hosts: string[];
   push: PushCapability;
+  features?: string[];
 }
 
 export interface WaitOutput {
@@ -1819,6 +1851,10 @@ export const endpoints = {
   "artifact-file-open": { method: "POST", path: "/api/v1/artifact-files/open", auth: "owner" },
   /** Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days. */
   "artifact-delete": { method: "DELETE", path: "/api/v1/artifacts/{id}", auth: "owner" },
+  /** Remove every copy of an artifact you published or sent, then delete it; if one can't be removed, the artifact stays. */
+  "artifact-delete-copies": { method: "POST", path: "/api/v1/artifacts/{id}/delete-with-copies", auth: "owner" },
+  /** Undo a delete within 7 days: the artifact comes back as it was, without access that ended meanwhile. */
+  "artifact-restore": { method: "POST", path: "/api/v1/artifacts/{id}/restore", auth: "owner" },
   /** How long archived artifacts are kept. */
   "retention": { method: "GET", path: "/api/v1/retention", auth: "owner" },
   /** Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving. */
@@ -1915,6 +1951,8 @@ export const endpoints = {
   "account-delete": { method: "POST", path: "/api/v1/account/delete", auth: "owner" },
   /** Download everything in your account as one .zip file: artifacts, files, versions, permissions and settings. */
   "account-export": { method: "GET", path: "/api/v1/account/export", auth: "owner" },
+  /** How the download of your account's export with this id went, and how many files it lacks. */
+  "account-export-status": { method: "GET", path: "/api/v1/account/export/status", auth: "owner" },
   /** Add an export (.zip, sent as the body) to your account. CLIs, phones and browsers connect again. */
   "account-import": { method: "POST", path: "/api/v1/account/import", auth: "owner" },
   /** Every account with its role and usage; never its content. */
@@ -2127,7 +2165,9 @@ export interface EndpointTypes {
   "artifact-publish": { input: void; output: void };
   "artifact-export": { input: ExportFileInput; output: ExportFileOutput };
   "artifact-file-open": { input: OpenFileInput; output: OpenFileOutput };
-  "artifact-delete": { input: void; output: void };
+  "artifact-delete": { input: void; output: DeleteArtifactOutput };
+  "artifact-delete-copies": { input: void; output: DeleteArtifactOutput };
+  "artifact-restore": { input: void; output: void };
   "retention": { input: void; output: Retention };
   "retention-set": { input: RetentionInput; output: Retention };
   "report": { input: ReportInput; output: ReportOutput };
@@ -2176,6 +2216,7 @@ export interface EndpointTypes {
   "usage": { input: void; output: Usage };
   "account-delete": { input: AccountDeleteInput; output: void };
   "account-export": { input: void; output: void };
+  "account-export-status": { input: void; output: ExportStatus };
   "account-import": { input: void; output: ImportOutput };
   "accounts": { input: void; output: AccountList };
   "account-role": { input: AccountRoleInput; output: void };
@@ -2246,6 +2287,10 @@ export interface EndpointTypes {
 export interface EndpointQueries {
   "link-resolve": LinkQuery;
   "library": LibraryQuery;
+  "draft-discard": DiscardDraftQuery;
+  "draft-publish": PublishDraftQuery;
+  "account-export": ExportQuery;
+  "account-export-status": ExportQuery;
   "account-import": ImportQuery;
   "shared": SharedQuery;
 }

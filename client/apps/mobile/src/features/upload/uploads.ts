@@ -19,6 +19,8 @@ export interface PendingFile {
   size?: number;
   /** A photo: re-encoded as WebP before it goes up, which drops its EXIF and location and shows it as an image. */
   photo?: boolean;
+  /** Why it can't be uploaded, when that is known already (a share the phone couldn't read). */
+  problem?: string;
 }
 
 /** The line under a file in the upload sheet, e.g. "PDF · 2.4 MB". */

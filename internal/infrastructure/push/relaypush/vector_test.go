@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/push/relaypush"
 	"github.com/mutex-solutions/cadenza/internal/testkit/relaytest"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
@@ -29,7 +30,8 @@ type Vector struct {
 	Body      string            `json:"body"`
 	Now       int64             `json:"now"` // the relay's clock, Unix seconds
 	Expect    relaytest.Sealed  `json:"expect"`
-	Push      map[string]string `json:"push"` // kind and id forwarded
+	Push      map[string]string `json:"push"`  // kind and id forwarded
+	Kinds     []string          `json:"kinds"` // every kind the server sends; the relay has words for each
 }
 
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
@@ -60,7 +62,7 @@ func makeVector(t *testing.T) Vector {
 	}
 	return Vector{HandleKey: b64(handleKey), Handle: handle, Key: got.Header.Get(relaypush.HeaderKey),
 		Signature: got.Header.Get(relaypush.HeaderSignature), Body: body.String(), Now: now.Unix(), Expect: sealed,
-		Push: map[string]string{"kind": "review", "id": "t_abc"}}
+		Push: map[string]string{"kind": "review", "id": "t_abc"}, Kinds: notifydomain.Kinds}
 }
 
 // TestProtocolVector keeps the shared vector in step with the Go sender.

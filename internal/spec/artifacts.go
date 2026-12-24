@@ -29,6 +29,8 @@ const (
 	EventArtifactUnpublished = "artifact.unpublished"
 	EventArtifactRenamed     = "artifact.renamed"
 	EventArtifactDeleted     = "artifact.deleted"
+	// EventArtifactRestored is a delete undone.
+	EventArtifactRestored = "artifact.restored"
 	// EventDraftChanged is a draft saved, discarded or published (ref: the
 	// draft). Its thread is the canvas, or empty for a canvas not published yet.
 	EventDraftChanged = "draft.changed"
@@ -65,19 +67,51 @@ type PublishOutput struct {
 
 // DraftInput saves a canvas draft. Without an id it starts a new
 // draft: of a new canvas, or of the canvas ArtifactID names, which has at
-// most one draft (saving another updates it).
+// most one draft. No save replaces text its sender may not have seen: see
+// Revision.
 type DraftInput struct {
-	ID         string          `json:"id,omitempty"`
+	ID string `json:"id,omitempty"`
+	// NewID is the id to give a new draft: "d_" and 26 random characters of
+	// a-z and 2-7, sent again with every try of its first save. The save is
+	// refused when the draft exists already. Without it the server makes one.
+	NewID      string          `json:"new_id,omitempty"`
 	ArtifactID string          `json:"artifact_id,omitempty"`
 	Title      string          `json:"title"`
 	Body       string          `json:"body"`
 	Files      []media.FileRef `json:"files,omitempty"`
+	// Revision is the saved draft this text was made from: 0 when there was
+	// none. The save is refused when another one came in between. Without it
+	// both texts are kept, and other_draft names the draft with the other.
+	Revision *int64 `json:"revision,omitempty"`
 }
 
 // DraftOutput is the draft just saved.
 type DraftOutput struct {
 	ID        string `json:"id"`
 	UpdatedAt int64  `json:"updated_at"`
+	// Revision advances on every save; send it with the next one.
+	Revision int64 `json:"revision"`
+	// OtherDraft is set when a save without a revision met text of another
+	// editor, and names the draft that holds it: the canvas's own draft, when
+	// the save named no draft and became a new canvas's draft instead, or a
+	// new draft the text was moved to before the save replaced it.
+	OtherDraft string `json:"other_draft,omitempty"`
+}
+
+// PublishDraftQuery names the draft's text to publish. It is a query so that
+// apps before 0.3.2, which publish without a body, keep working.
+type PublishDraftQuery struct {
+	// Revision is the saved draft the person saw: when it was saved again
+	// since, nothing is published. Without it the draft is published only if
+	// the same app saved it last.
+	Revision int64 `json:"revision,omitempty"`
+}
+
+// DiscardDraftQuery names the draft's text to discard.
+type DiscardDraftQuery struct {
+	// Revision is the saved draft the person saw: when it was saved again
+	// since, it stays.
+	Revision int64 `json:"revision,omitempty"`
 }
 
 // Draft is a canvas draft: private to the owner, never readable by agents
@@ -92,6 +126,8 @@ type Draft struct {
 	Files      []media.FileRef `json:"files"`
 	CreatedAt  int64           `json:"created_at"`
 	UpdatedAt  int64           `json:"updated_at"`
+	// Revision advances on every save; send it with yours.
+	Revision int64 `json:"revision"`
 }
 
 // DraftSummary is a draft as the library lists it: what it is called and
@@ -110,6 +146,9 @@ type DraftSummary struct {
 // DraftList is the owner's drafts, newest change first.
 type DraftList struct {
 	Drafts []DraftSummary `json:"drafts"`
+	// Revisions says that this server checks the revision a save names;
+	// servers before 0.3.2 don't, and leave it out.
+	Revisions bool `json:"revisions"`
 }
 
 // RenameArtifactInput renames one of the owner's artifacts.

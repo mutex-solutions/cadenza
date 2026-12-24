@@ -525,4 +525,34 @@ describe("UploadSheet", () => {
     expect(await screen.findByText(/Uploaded, but who can read it was not applied/)).toBeTruthy();
     expect(p.onDone).not.toHaveBeenCalled();
   });
+
+  it("asks for the computers again when they didn't load, and says so meanwhile", async () => {
+    jest.useFakeTimers();
+    try {
+      let up = false;
+      const { shell } = shellWith([{ id: "a", name: "Home", signedIn: true }], {
+        machines: () => {
+          if (!up) throw new ApiError("offline", "Can't reach", 0);
+          return MACHINES;
+        },
+      });
+      await renderInApp(<UploadSheet pending={PENDING} onClose={jest.fn()} onDone={jest.fn()} />, { shell });
+      await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
+      expect(screen.getByText("Couldn't list your computers. Trying again…")).toBeTruthy();
+      up = true;
+      await act(async () => void (await jest.advanceTimersByTimeAsync(2000)));
+      expect(screen.getByText("Agents on vm0")).toBeTruthy();
+      expect(screen.queryByTestId("upload-no-machines")).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("shows a shared file that couldn't be read with the reason, and uploads nothing of it", async () => {
+    const { shell } = shellWith([{ id: "a", name: "Home", signedIn: true }]);
+    const file = { uri: "", name: "Kế hoạch.md", type: "application/octet-stream", problem: "Couldn't be read. Not uploaded." };
+    await renderInApp(<UploadSheet pending={{ files: [file] }} onClose={jest.fn()} onDone={jest.fn()} />, { shell });
+    expect(screen.getByText("Couldn't be read. Not uploaded.")).toBeTruthy();
+    expect(screen.getByText("Nothing here can be uploaded.")).toBeTruthy();
+  });
 });

@@ -8,34 +8,39 @@ appId: dev.cadenza.app
     id: "library-more"
 - tapOn:
     id: "menu-settings"
+- scrollUntilVisible:
+    element:
+      id: "appearance"
+    direction: DOWN
+    centerElement: true
 - assertVisible: "Appearance"
 - assertVisible:
     text: "Auto"
-    checked: true
+    selected: true
 - tapOn: "Dark"
 - assertVisible:
     text: "Dark"
-    checked: true
+    selected: true
 - assertVisible:
     text: "Auto"
-    checked: false
+    selected: false
 - tapOn:
     id: "back"
 # The library menu's Theme shows the same choice and changes it too.
 - tapOn:
     id: "library-more"
-- assertVisible: "Theme, Dark"
-- tapOn: "Theme, Dark"
+- assertVisible: "Theme, .* · Dark"
+- tapOn: "Theme, .* · Dark"
 - assertVisible:
     text: "Dark"
-    checked: true
+    selected: true
 - tapOn: "Light"
 - assertVisible:
     text: "Light"
-    checked: true
-- tapOn: "‹ Back"
-- assertVisible: "Theme, Light"
-- tapOn: "Theme, Light"
+    selected: true
+- tapOn: "Back"
+- assertVisible: "Theme, .* · Light"
+- tapOn: "Theme, .* · Light"
 - tapOn: "Auto"
 - back
 - assertVisible:

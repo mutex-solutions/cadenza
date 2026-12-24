@@ -25,6 +25,21 @@ describe("PeopleSection", () => {
     expect(f.of("POST", "/api/v1/people")).toHaveLength(1);
   });
 
+  it("says where to share when an email address is typed as the handle", async () => {
+    const people = { handle: "", who_can_send: "approve", contacts: [], blocked: [], sent_to: [] };
+    const { services, f } = makeServices({ "GET /api/v1/people": () => ({ body: people }) });
+    renderWith(<PeopleSection />, services);
+    const input = await screen.findByLabelText(/Your name here\. People send to you as @handle\./);
+    expect(screen.getByText("To send an artifact to someone, open it and choose Share → Send to a person.")).toBeTruthy();
+    input.focus();
+    fireEvent.change(input, { target: { value: "mai@example.com" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "This is your own name here, not someone to add. To send an artifact to someone, open it and choose Share → Send to a person.",
+    );
+    expect(f.of("POST", "/api/v1/people")).toHaveLength(0);
+  });
+
   it("changes who can send and unblocks someone", async () => {
     const people = { handle: "long", name: "Long", who_can_send: "approve", contacts: [], blocked: [mai], sent_to: [] };
     const { services, f } = makeServices({

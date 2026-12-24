@@ -1,5 +1,6 @@
 import type { Event as ChangeEvent, ThreadView } from "../api.gen.ts";
 import { ApiError } from "../client.ts";
+import { ChangeFeed } from "./changeFeed.ts";
 import { newestChange, readChanges } from "./eventLog.ts";
 import { listenToStream } from "./eventStream.ts";
 import { RefreshQueue, type RefreshResult } from "./refreshQueue.ts";
@@ -14,12 +15,12 @@ const EMPTY: SyncState = { ready: false, fromCache: false, inbox: [], threads: {
 
 /** Keeps the inbox and open threads current: the saved copy at once, then the change log, live or by polling. */
 export class SyncEngine {
-  private o: Required<Omit<SyncOptions, "eventSource" | "onEvent" | "onResync">> &
-    Pick<SyncOptions, "eventSource" | "onEvent" | "onResync">;
+  private o: Required<Omit<SyncOptions, "eventSource" | "onEvent" | "onResync">> & Pick<SyncOptions, "eventSource">;
   private state: SyncState = EMPTY;
   /** Cached thread ids, most recently opened first. */
   private order: string[] = [];
   private listeners = new Set<(s: SyncState) => void>();
+  private changes: ChangeFeed;
   private es: EventSourceLike | null = null;
   private sseErrors = 0;
   private queue: RefreshQueue;
@@ -46,6 +47,7 @@ export class SyncEngine {
   private loaded = false;
 
   constructor(opts: SyncOptions) {
+    this.changes = new ChangeFeed(opts);
     // An option passed as undefined keeps its default: setTimeout(poll, undefined) would poll without pause.
     this.o = {
       ...opts,
@@ -96,6 +98,9 @@ export class SyncEngine {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   };
+
+  /** Calls fn with every change, and with none after catching up without them (see onResync). Returns how to stop. */
+  onChange = (fn: (e?: ChangeEvent) => void): (() => void) => this.changes.add(fn);
 
   /** Loads the saved copy, then connects. Resolves once the saved copy is shown. */
   async start(): Promise<void> {
@@ -210,10 +215,10 @@ export class SyncEngine {
     try {
       const { threads } = await this.o.client.call("threads");
       if (epoch !== this.epoch || this.inboxGeneration !== generation) return "stale";
-      const unavailable = withoutUnavailable(
-        this.state.unavailable,
-        threads.map((t) => t.id),
-      );
+      const back = threads.map((t) => t.id).filter((id) => this.state.unavailable[id]);
+      const unavailable = withoutUnavailable(this.state.unavailable, back);
+      // A screen may still show one of these as gone: it needs the thread, not only its place in the list.
+      for (const id of back) this.scheduleThread(id);
       this.set({ inbox: threads, ready: true, fromCache: false, error: undefined, unavailable });
       this.settle();
       this.persist();
@@ -371,18 +376,22 @@ export class SyncEngine {
     const invalidate = this.state.ready;
     for (const e of events) {
       if (e.seq > cursor) cursor = e.seq;
-      this.o.onEvent?.(e);
-      if (e.thread && this.state.threads[e.thread]) {
-        const id = e.thread;
+      this.changes.change(e);
+      // One found gone may be back (its delete was undone), with a screen still open on it.
+      if (e.thread && (this.state.threads[e.thread] || this.state.unavailable[e.thread])) {
         // Invalidate any refresh that started before this change arrived.
-        if (invalidate) this.threadGeneration.set(id, ++this.nextRequest);
-        this.queue.schedule(`thread:${id}`, () => this.threads.fetch(id).then((out) => out.result));
+        if (invalidate) this.threadGeneration.set(e.thread, ++this.nextRequest);
+        this.scheduleThread(e.thread);
       }
     }
     if (cursor !== this.state.cursor) this.set({ cursor });
     if (invalidate) this.inboxGeneration = ++this.nextRequest;
     this.queue.schedule("inbox", () => this.refreshInboxQueued());
     this.persist();
+  }
+
+  private scheduleThread(id: string): void {
+    this.queue.schedule(`thread:${id}`, () => this.threads.fetch(id).then((out) => out.result));
   }
 
   /** Advances the saved cursor only after initialization and once no refresh is owed. */
@@ -414,7 +423,7 @@ export class SyncEngine {
    * The first load of a run needs no telling: the screens load themselves.
    */
   private caughtUp(tell: boolean): void {
-    if (this.loaded && tell) this.o.onResync?.();
+    if (this.loaded && tell) this.changes.resync();
     this.loaded = true;
   }
 

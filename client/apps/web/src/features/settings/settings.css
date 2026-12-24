@@ -33,7 +33,8 @@
 .set-cells + .set-cells,
 .set-cells + .set-box,
 .set-box + .set-cells,
-.set-seg + .set-cells {
+.set-seg + .set-cells,
+.set-section + .set-cells {
   margin-top: 0.75rem;
 }
 .set-cells > li + li,
@@ -70,6 +71,7 @@ button.set-cell {
 .set-tx {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 0.0625rem;
@@ -537,6 +539,11 @@ label.set-cell {
 .set-inline {
   flex: 0 1 16rem;
   min-height: 2.5rem;
+}
+/* As wide as its longest option. */
+select.set-inline {
+  flex-basis: auto;
+  width: auto;
 }
 .set-cells > .cell + .cell {
   box-shadow: 0 -1px 0 var(--line);

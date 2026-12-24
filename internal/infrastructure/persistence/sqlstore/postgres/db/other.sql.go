@@ -966,6 +966,36 @@ func (q *Queries) SetSetting(ctx context.Context, arg SetSettingParams) error {
 	return err
 }
 
+const statusChangesBetween = `-- name: StatusChangesBetween :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM events
+WHERE events.owner_id = $1 AND events.thread_id = $2 AND events.kind IN ('thread.status', 'thread.ready')
+  AND events.seq > (SELECT a.seq FROM events a WHERE a.owner_id = $1 AND a.thread_id = $2
+    AND a.kind = 'reply.added' AND a.ref_id = $3)
+  AND events.seq < (SELECT b.seq FROM events b WHERE b.owner_id = $1 AND b.thread_id = $2
+    AND b.kind = 'reply.added' AND b.ref_id = $4)
+`
+
+type StatusChangesBetweenParams struct {
+	OwnerID   string
+	ThreadID  string
+	EarlierID string
+	LaterID   string
+}
+
+// Counts the thread's status changes between two of its replies, the later
+// one's own included; 0 when the events of either are gone.
+func (q *Queries) StatusChangesBetween(ctx context.Context, arg StatusChangesBetweenParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, statusChangesBetween,
+		arg.OwnerID,
+		arg.ThreadID,
+		arg.EarlierID,
+		arg.LaterID,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const unclaimHeldNotifications = `-- name: UnclaimHeldNotifications :exec
 UPDATE notifications SET status = 'held' WHERE owner_id = $1 AND status = 'summarizing'
 `

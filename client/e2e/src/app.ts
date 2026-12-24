@@ -106,6 +106,17 @@ export class App {
     };
   }
 
+  /**
+   * An agent asks to publish or send one of your artifacts, through the real
+   * CLI. It may only ask about what it can read, so it can for that moment.
+   */
+  async asksToShare(key: string, session: SessionKey, to: string[], reason: string): Promise<void> {
+    const revoke = await this.grant(key, sessions[session].machine);
+    const r = await this.agent(session).run(["share", this.id(key), ...to, "--reason", reason]);
+    await revoke();
+    if (r.code !== 2) throw new Error(`cadenza share ${key} should wait for the owner (exit 2), got ${r.code}: ${r.stderr}`);
+  }
+
   /** A .cadenza file from someone else (the share host's owner), to open here. */
   fileFromSomeoneElse(title: string, sender: string): Promise<{ name: string; buffer: Buffer }> {
     const host = this.cadenza.seed.host;

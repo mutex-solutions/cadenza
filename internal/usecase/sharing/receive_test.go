@@ -141,7 +141,7 @@ func TestCopiesKeepInlinePictures(t *testing.T) {
 	f := setup(t)
 	d, err := f.Library.SaveDraft(ctx, f.ana, library.DraftInput{Title: "Pictures", Body: "Here ![red](a.png)", Files: []media.FileRef{f.file}})
 	must(t, err)
-	canvas, err := f.Library.PublishDraft(ctx, f.ana, d.ID)
+	canvas, err := f.Library.PublishDraft(ctx, f.ana, library.PublishDraftInput{ID: d.ID})
 	must(t, err)
 	want := "(" + library.FileScheme + f.file.SHA256 + ")"
 	host, err := f.Sharing.PublishHere(ctx, f.ana)

@@ -152,11 +152,19 @@ func (s *Service) applyUploadAudience(ctx context.Context, r Repo, rec *recorder
 
 // PublishDraft publishes a canvas draft as the canvas's next version:
 // a new canvas for a draft of none. The draft goes; agents that can read the
-// canvas see the new version.
-func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, id string) (PublishOutput, error) {
-	d, err := s.store.GetDraft(ctx, owner, id)
+// canvas see the new version. Only the text the caller saw is published: the
+// revision it names, or without one, what it saved last (unversionedSaves).
+func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in PublishDraftInput) (PublishOutput, error) {
+	d, err := s.store.GetDraft(ctx, owner, in.ID)
 	if err != nil {
 		return PublishOutput{}, err
+	}
+	if in.Revision == 0 {
+		if err := s.unversioned.mayPublish(d, in.ClientID); err != nil {
+			return PublishOutput{}, err
+		}
+	} else if in.Revision != d.Revision {
+		return PublishOutput{}, draftMovedOn()
 	}
 	if err := d.publishable(); err != nil {
 		return PublishOutput{}, err
@@ -257,8 +265,12 @@ func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Threa
 	if err := s.saveOwnerArtifact(ctx, r, rec, t, created); err != nil {
 		return PublishOutput{}, err
 	}
+	used := withPreviews(append(slices.Clone(v.files), v.blockFiles...))
+	if err := keepFiles(ctx, r, t.Owner, used); err != nil {
+		return PublishOutput{}, err
+	}
 	post := &Post{ID: kernel.NewID("p"), Owner: t.Owner, ThreadID: t.ID, Seq: seq, Title: v.title, Summary: v.body,
-		SummaryHTML: v.html, CreatedAt: now, Files: hashes(withPreviews(append(slices.Clone(v.files), v.blockFiles...)))}
+		SummaryHTML: v.html, CreatedAt: now, Files: hashes(used)}
 	post.RetryID = ownerRetryKey(t.Owner, post.ID)
 	if v.retryID != "" {
 		post.RetryID = ownerRetryKey(t.Owner, v.retryID)

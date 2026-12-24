@@ -2,9 +2,9 @@
 -- removes with it.
 
 -- name: CreateDraft :exec
-INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name)
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title), sqlc.arg(body), sqlc.arg(files),
-  sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(client_id), sqlc.arg(client_name));
+  sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(client_id), sqlc.arg(client_name), sqlc.arg(revision));
 
 -- name: GetDraft :one
 SELECT * FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -34,8 +34,8 @@ ORDER BY updated_at DESC, id DESC;
 SELECT CAST(COUNT(*) AS BIGINT) FROM drafts WHERE owner_id = sqlc.arg(owner_id);
 
 -- name: RecordDeletedArtifact :exec
-INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at)
-VALUES (sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(kind), sqlc.arg(deleted_at));
+INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at, snapshot)
+VALUES (sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(kind), sqlc.arg(deleted_at), sqlc.arg(snapshot));
 
 -- name: CountDeletedArtifact :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM deleted_artifacts WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id);
@@ -55,6 +55,13 @@ DELETE FROM grants WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.ar
 
 -- name: ArtifactOpenRequests :many
 SELECT id FROM access_requests WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'open';
+
+-- name: CloseArtifactPublishRequests :many
+-- Nothing is left to publish or send. One the owner allowed already
+-- ('publishing') is left to finish, or to close when its copy fails.
+UPDATE publish_requests SET status = 'expired'
+WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND status = 'open'
+RETURNING id;
 
 -- name: CloseArtifactRequests :exec
 UPDATE access_requests SET status = 'expired'
