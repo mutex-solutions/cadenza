@@ -760,7 +760,6 @@
 .cz-send button kbd {
   margin-left: 0.5rem;
   font: 400 0.6875rem var(--mono);
-  opacity: 0.6;
 }
 
 /* Where the artifact is, above the title on a phone ("vm0 · Claude Code · shop-web"). */
