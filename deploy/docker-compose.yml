@@ -1,13 +1,16 @@
 # A complete self-hosted Cadenza in one file: the server, Postgres and
 # S3-compatible storage (SeaweedFS). Copy this file alone, set the values
-# marked CHANGE, then:
+# marked CHANGE, write a storage key beside it once, then start it:
+#   echo "S3_SECRET_KEY=$(openssl rand -hex 24)" >> .env
 #   docker compose up -d
 # Put a TLS reverse proxy (Caddy, nginx, Traefik) in front of ports 8080 and
-# 8333 so phones and agents reach them over HTTPS.
+# 8333 so phones and agents reach them over HTTPS. With the proxy on this
+# machine, publish both ports on 127.0.0.1 only and set CADENZA_TRUSTED_PROXIES
+# below, or everybody shares the proxy's rate limits.
 
 # The S3 keys, set once here: Cadenza and SeaweedFS both read them below.
-x-s3-access-key: &s3-access-key cadenza                        # CHANGE
-x-s3-secret-key: &s3-secret-key change-me-to-a-long-secret     # CHANGE
+x-s3-access-key: &s3-access-key cadenza
+x-s3-secret-key: &s3-secret-key ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env, for example to the output of openssl rand -hex 24}
 
 services:
   cadenza:
@@ -23,6 +26,7 @@ services:
       CADENZA_S3_ACCESS_KEY: *s3-access-key
       CADENZA_S3_SECRET_KEY: *s3-secret-key
       CADENZA_VAPID_SUBJECT: mailto:you@example.com            # CHANGE
+      # CADENZA_TRUSTED_PROXIES: 172.16.0.0/12                 # a proxy on this machine, seen through Docker
     volumes: ["cadenza-data:/data"]
     depends_on:
       postgres: {condition: service_healthy}

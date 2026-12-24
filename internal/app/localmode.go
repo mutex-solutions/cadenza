@@ -86,6 +86,12 @@ func (c *Config) publicAddress() string {
 	return ""
 }
 
+// plainHTTP reports a public address without HTTPS.
+func (c *Config) plainHTTP() bool {
+	u, err := url.Parse(c.PublicURL)
+	return err == nil && u.Scheme == "http" && !privateHost(u.Hostname())
+}
+
 // Local reports whether the server runs in Local mode.
 func (c Config) Local() bool { return c.Mode == spec.ModeLocal }
 

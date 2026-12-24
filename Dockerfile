@@ -5,7 +5,7 @@
 # for TARGETARCH, so `docker buildx build --platform linux/amd64,linux/arm64`
 # needs no emulation.
 
-FROM --platform=$BUILDPLATFORM node:24.23.0-alpine AS web
+FROM --platform=$BUILDPLATFORM node:24.23.0-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS web
 WORKDIR /src/client
 RUN corepack enable
 COPY client/ ./
@@ -13,7 +13,7 @@ COPY client/ ./
 RUN pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build \
     && node tools/bundle-size/src/cli.ts prune apps/web/dist
 
-FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine AS server
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS server
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -30,7 +30,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldfl
 # fresh volume mounted at /data is writable.
 RUN mkdir /data
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=server /cadenza-server /cadenza-server
 COPY --from=server /cadenza-updates /cadenza-updates
 COPY --from=server --chown=65532:65532 /data /data
