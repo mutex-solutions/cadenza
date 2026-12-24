@@ -217,6 +217,18 @@ test(": runs what the artifact takes, by name", async ({ app, page, context }) =
   await expect.poll(() => path(page)).toBe("/");
 });
 
+test("Ctrl+Z with focus in the sidebar undoes and leaves focus on that row", async ({ app, page }) => {
+  await app.open("a1");
+  const allow = app.button("Only this session");
+  await allow.press("Enter");
+  await expect(app.toast(/can read it/)).toBeVisible();
+  const row = app.sidebar.locator("[data-row]").first();
+  await row.focus();
+  await page.keyboard.press("Control+z");
+  await expect(allow).toBeVisible();
+  await expect(row).toBeFocused();
+});
+
 test("g n and g p open the next and the previous artifact; H goes to the sidebar and L hides it", async ({ app, page }) => {
   await app.open("a5");
   const here = `/a/${app.id("a5")}`;
