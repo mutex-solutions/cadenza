@@ -38,6 +38,7 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       startsWith(github.event.workflow_run.head_branch, 'v')) }}
+    environment: distribution  # holds the upload key and Play's; jobs from main only
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -163,10 +164,10 @@ jobs:
         working-directory: client/apps/mobile
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          BUNDLE_FROZEN: "true"  # exactly Gemfile.lock
           PLAY_TRACK: ${{ inputs.track || 'internal' }}
           PLAY_RELEASE_STATUS: ${{ inputs.release_status || 'completed' }}
         run: |
-          gem install bundler --no-document
           bundle install
           bundle exec fastlane android upload aab:android/app/build/outputs/bundle/release/app-release.aab
 

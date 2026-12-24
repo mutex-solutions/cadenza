@@ -57,12 +57,8 @@ jobs:
     with:
       tag: ${{ inputs.tag || github.event.workflow_run.head_branch }}
       sha: ${{ needs.preflight.outputs.sha }}
-    secrets:
-      ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
-      ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
-      ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
-      ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
-      ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+      environment: distribution
+    secrets: inherit  # lets android.yml read that environment's secrets
 
   release:
     name: Attach the APK to the release

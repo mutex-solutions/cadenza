@@ -79,7 +79,7 @@ For more testers use closed testing (`alpha` track) with a Google Group.
 
 ### 7. GitHub secrets
 
-Repository → **Settings → Secrets and variables → Actions → New repository secret**:
+Repository → **Settings → Environments → `distribution`** (only `main` may use it) → **Add environment secret**:
 
 | Secret | Value |
 |---|---|

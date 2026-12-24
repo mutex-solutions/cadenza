@@ -29,7 +29,8 @@ The certificate and App Store Connect API key belong to the mutex-solutions Appl
 
 ## GitHub secrets
 
-The secrets are synced from 1Password through the mutex infra repository like the other repository secrets:
+The secrets are synced from 1Password through the mutex infra repository into the GitHub environment
+`release`, which only `v*` tags may use:
 
 | Secret | Value |
 |---|---|

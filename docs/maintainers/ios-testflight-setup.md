@@ -56,7 +56,8 @@ who only need to install the build, use an **external** TestFlight group instead
 
 ## GitHub secrets
 
-All signing material is stored base64-encoded in repository secrets; none of it is written to the repository:
+All signing material is stored base64-encoded in the secrets of the GitHub environment
+`distribution`, which only jobs from `main` may use; none of it is written to the repository:
 
 | Secret | Value |
 |---|---|

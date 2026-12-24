@@ -3,8 +3,7 @@ name: Android to Firebase App Distribution
 # Builds the Android APK signed with your own upload key and sends it to your
 # testers through Firebase App Distribution (they install it from the
 # "App Tester" app). Runs after the Release workflow succeeds for a version tag,
-# and by hand. Pull requests that touch this workflow build and sign the APK
-# but do not send it. A rejected tag never distributes.
+# and by hand from main. A rejected tag never distributes.
 # Needs the secrets listed in docs/maintainers/android-firebase-setup.md; without them it
 # stops with a notice instead of failing. Google Cloud access uses Workload
 # Identity Federation from this GitHub Actions job: no service account key
@@ -13,8 +12,6 @@ on:
   workflow_run:
     workflows: ["Release"]
     types: [completed]
-  pull_request:
-    paths: [".github/workflows/android-firebase.yml"]
   workflow_dispatch:
     inputs:
       release_notes:
@@ -43,19 +40,19 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       startsWith(github.event.workflow_run.head_branch, 'v')) }}
+    environment: distribution  # holds the upload key and Firebase's; jobs from main only
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       HAS_KEY: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' }}
       HAS_FIREBASE: ${{ secrets.FIREBASE_APP_ID != '' && secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && secrets.GCP_SERVICE_ACCOUNT != '' }}
-      DISTRIBUTE: ${{ github.event_name != 'pull_request' }}
       RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
     steps:
       - name: Check the secrets are set
         run: |
           if [ "$HAS_KEY" != "true" ]; then
             echo "::notice::The upload key secrets are not set; skipping. See docs/maintainers/android-firebase-setup.md."
-          elif [ "$DISTRIBUTE" = "true" ] && [ "$HAS_FIREBASE" != "true" ]; then
+          elif [ "$HAS_FIREBASE" != "true" ]; then
             echo "::notice::Firebase secrets are not set; building only. See docs/maintainers/android-firebase-setup.md."
           fi
 
@@ -163,14 +160,14 @@ jobs:
 
       - name: Authenticate to Google Cloud
         id: google-auth
-        if: env.HAS_KEY == 'true' && env.HAS_FIREBASE == 'true' && env.DISTRIBUTE == 'true'
+        if: env.HAS_KEY == 'true' && env.HAS_FIREBASE == 'true'
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
 
       - name: Distribute to testers
-        if: env.HAS_KEY == 'true' && env.HAS_FIREBASE == 'true' && env.DISTRIBUTE == 'true'
+        if: env.HAS_KEY == 'true' && env.HAS_FIREBASE == 'true'
         env:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
           GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.google-auth.outputs.credentials_file_path }}
