@@ -5,6 +5,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ## v0.3.4 (unreleased)
 
+### Added
+
+- Phone: when a server you use needs a newer app (`CADENZA_MIN_APP_VERSION`), the library says **Update Cadenza**. You
+  can dismiss it until the app starts again, and nothing is blocked.
+
+
 ### Changed
 
 - CLI: without `--json`, warnings of `cadenza post` are printed on stderr.
@@ -24,6 +30,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   device. Press Publish again to add your text as the next version. It needs both the server and the app updated.
 - Phone: discarding a draft of a published canvas closes the editor and returns to the published canvas.
 - If Delete stops while removing copies, the web and phone apps say which copies were removed and which source stopped the delete. The artifact stays.
+- The push relay limits each phone on its own, so a burst to one phone no longer holds back notifications to the
+  others on the same server.
+- Building your own Android app with EAS works without the `CADENZA_UPLOAD_*` variables; EAS signs it with the key it
+  manages.
+- iOS: the privacy manifests of the app and its share extension declare the storage they share.
+- Phone app updates: images and fonts in an over-the-air update are listed under the name the app looks them up by.
 
 ## v0.3.3 (unreleased)
 

@@ -8,6 +8,9 @@ export const S = {
     goLibrary: "Go to the library",
     loadFailed: "This page didn't load. Check your connection, then reload.",
     reload: "Reload",
+    update: "Update Cadenza",
+    updateNote: (source: string) => `${source} needs a newer version of this app. Update it where you installed it.`,
+    dismissUpdate: "Dismiss the update notice",
   },
   account: {
     signIn: "Sign in",

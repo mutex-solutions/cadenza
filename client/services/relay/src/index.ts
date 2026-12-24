@@ -15,6 +15,7 @@ export type Env = {
   APNS_TOPIC?: string; // the iOS app's bundle id
   APNS_HOST?: string; // api.sandbox.push.apple.com for development builds
   PUSH_LIMIT: Limiter;
+  SERVER_LIMIT: Limiter;
   HANDLE_LIMIT: Limiter;
 };
 
@@ -25,7 +26,14 @@ export async function depsFrom(env: Env, doFetch: typeof fetch = fetch, now: () 
     const cfg = { key: env.APNS_KEY, keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, topic: env.APNS_TOPIC };
     send.apns = apns(env.APNS_HOST ? { ...cfg, host: env.APNS_HOST } : cfg, doFetch, now) satisfies Send;
   }
-  return { key: await handleKey(env.HANDLE_KEY), send, pushLimit: env.PUSH_LIMIT, handleLimit: env.HANDLE_LIMIT, now };
+  return {
+    key: await handleKey(env.HANDLE_KEY),
+    send,
+    pushLimit: env.PUSH_LIMIT,
+    serverLimit: env.SERVER_LIMIT,
+    handleLimit: env.HANDLE_LIMIT,
+    now,
+  };
 }
 
 let deps: Promise<Deps> | undefined;

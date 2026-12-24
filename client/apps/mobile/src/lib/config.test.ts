@@ -37,6 +37,14 @@ describe("app.json for iOS, links and sharing", () => {
   it("answers cadenza:// links (Open in Cadenza, sign-in returns)", () => {
     expect(expo.scheme).toBe("cadenza");
   });
+  it("declares the app's own and the App Group's UserDefaults, which the share extension writes to", () => {
+    expect(appJson.expo.ios.privacyManifests.NSPrivacyAccessedAPITypes).toEqual([
+      {
+        NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults",
+        NSPrivacyAccessedAPITypeReasons: ["CA92.1", "1C8F.1"],
+      },
+    ]);
+  });
   it("is a share target on both phones", () => {
     expect(expo.plugins.some((p) => Array.isArray(p) && p[0] === "expo-share-intent")).toBe(true);
   });
