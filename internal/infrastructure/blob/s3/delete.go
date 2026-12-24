@@ -11,8 +11,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// Bound each DELETE so an unresponsive store cannot hold import or file cleanup indefinitely.
-const deleteTimeout = 30 * time.Second
+// Bound HEAD and DELETE so an unresponsive store cannot hold import or cleanup indefinitely.
+const objectRequestTimeout = 30 * time.Second
 
 // Delete removes the object. S3 answers success for a missing key too.
 func (s *Store) Delete(ctx context.Context, sha256 string) error {
@@ -31,7 +31,7 @@ func (s *Store) DeleteStaged(ctx context.Context, uploadID string) error {
 }
 
 func (s *Store) delete(ctx context.Context, key string) error {
-	ctx, cancel := context.WithTimeout(ctx, deleteTimeout)
+	ctx, cancel := context.WithTimeout(ctx, objectRequestTimeout)
 	defer cancel()
 	_, err := s.api.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)})
 	if err != nil {
