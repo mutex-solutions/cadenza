@@ -229,6 +229,14 @@ func TestRollbackToAnEarlierUpdateRepublishesIt(t *testing.T) {
 		ToID: "00000000-0000-4000-8000-000000000000"}); err == nil {
 		t.Fatal("rolled back to an update that does not exist")
 	}
+	// An id is one platform's: with both named, neither may move.
+	if _, err := newTestPublisher(t, store, t0.Add(3*time.Hour)).Rollback(ctx, RollbackInput{Runtime: "1.0.0",
+		Platforms: []string{"android", "ios"}, ToID: first[0].UpdateID}); err == nil {
+		t.Fatal("rolled both platforms back to one platform's update")
+	}
+	if after, err := readPointer(ctx, store, "1.0.0", "android"); err != nil || after != p {
+		t.Fatalf("the refused rollback moved the pointer: %+v, %v", after, err)
+	}
 }
 
 func TestRollbackToEmbedded(t *testing.T) {

@@ -82,7 +82,8 @@ export type APNsConfig = { key: string; keyId: string; teamId: string; topic: st
 
 /**
  * APNs. The tap data sits under "body", the key expo-notifications reads into content.data.
- * 410, or 400 BadDeviceToken, is "gone".
+ * 410, 400 BadDeviceToken, or 400 DeviceTokenNotForTopic (a phone that still has
+ * the app under its old bundle id) is "gone".
  */
 export function apns(cfg: APNsConfig, doFetch: Fetch, now: () => number): Send {
   let key: Promise<Signer> | undefined;
@@ -108,6 +109,6 @@ export function apns(cfg: APNsConfig, doFetch: Fetch, now: () => number): Send {
     if (res.ok) return "sent";
     if (res.status === 410) return "gone";
     const reason = res.status === 400 ? ((await res.json().catch(() => ({}))) as { reason?: string }).reason : undefined;
-    return reason === "BadDeviceToken" ? "gone" : "failed";
+    return reason === "BadDeviceToken" || reason === "DeviceTokenNotForTopic" ? "gone" : "failed";
   };
 }

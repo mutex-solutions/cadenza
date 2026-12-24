@@ -7,6 +7,8 @@ on:
   push:
     tags:
       - "v*"
+      # vX.Y.Z-ota.N marks a phone app update for ota.yml, not a release.
+      - "!v*-ota.*"
 
 permissions:
   contents: read

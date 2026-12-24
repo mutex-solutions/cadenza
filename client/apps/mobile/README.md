@@ -45,7 +45,9 @@ it also has its own Firebase/Expo configuration present.
    create an Expo access token (expo.dev → Account settings → Access tokens)
    and set `CADENZA_EXPO=1` and `CADENZA_EXPO_ACCESS_TOKEN=…` on the server.
    Set `CADENZA_PUSH_RELAY=off` so the app does not pick the relay route.
-6. **Build.** `eas build -p android --profile preview` makes an APK you can
+6. **Updates.** Add `"env": { "CADENZA_UPDATES": "off" }` to your build profile in `eas.json`. Otherwise your
+   build takes the official app's over-the-air updates, which replace its JavaScript and its Expo project id.
+7. **Build.** `eas build -p android --profile preview` makes an APK you can
    install directly. Use `--profile production` for a Play Store bundle.
 
 Then open the app, enter your server address and password, and turn on
