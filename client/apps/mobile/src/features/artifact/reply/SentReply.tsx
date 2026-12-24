@@ -1,7 +1,7 @@
 /** A reply the owner already sent, the agent's answer to it, and whether the agent picked it up. */
 import { View } from "react-native";
 import { Text } from "../../../ui/Text";
-import { answerWords, describeSpot } from "@cadenza/app-state";
+import { answerWords, describeSpot, notPickedUp } from "@cadenza/app-state";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
 import type { Colors } from "../../../theme";
@@ -17,7 +17,7 @@ export function SentReply(props: {
   colors: Colors;
 }) {
   const { reply: r, colors } = props;
-  const picked = r.delivered ? "Delivered to the agent" : "Not picked up yet";
+  const picked = r.delivered ? "Delivered to the agent" : notPickedUp(r);
   return (
     <View style={[styles.card, { borderColor: colors.line }]}>
       <Text style={{ color: colors.text, fontWeight: "600" }}>{replyLabel(r)}</Text>

@@ -159,6 +159,27 @@ describe("ArtifactScreen", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Take back your answer" }));
     expect(s.shell.toast).toHaveBeenCalledWith("Taken back. Claude Code keeps your earlier answer");
   });
+  it("says a correction can't reach a session that has ended, before you type one", async () => {
+    const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
+    const reply = aReply({ id: "r1", kind: "answer", question: "q1", choice: "Blue", text: "", delivered: true, session_ended: true });
+    const s = setup(aView({ questions: [q], replies: [reply] }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
+    expect(screen.getByText(/session has ended, so it can't get a new answer\. Add a comment instead/)).toBeTruthy();
+    expect(screen.queryByTestId("send-answer")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByText(/session has ended/)).toBeNull();
+  });
+  it("says that nobody picks up a waiting correction once its session ended, and still takes it back", async () => {
+    const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
+    const first = aReply({ id: "r1", kind: "answer", question: "q1", choice: "Blue", text: "", delivered: true, session_ended: true });
+    const fix = { ...first, id: "r2", choice: "Red", delivered: false, correction: true };
+    const s = setup(aView({ questions: [q], replies: [first, fix] }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(screen.getByText("just now · Correction · Nobody will pick it up: the agent's session has ended")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Take back your answer" }));
+    expect(s.client.call).toHaveBeenCalledWith("reply-take-back", { params: { id: "r2" } });
+  });
   it("shows where it is, its title as a header and its status", async () => {
     const s = setup(aView(), []);
     await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, s);
