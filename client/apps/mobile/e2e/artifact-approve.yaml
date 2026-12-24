@@ -1,7 +1,7 @@
 # Approve and undo (test guide ask-ok): Approve sends the OK to the agent and
 # the message offers Undo, which takes it back before the agent picks it up.
 # Inputs: SERVER_URL, PASSWORD, REVIEW_TITLE (a fresh --review post).
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - runFlow:

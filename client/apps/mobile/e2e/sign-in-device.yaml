@@ -3,7 +3,7 @@
 # next step is Approve this phone, with the code. Once the owner approves
 # that code from a trusted device (here the API, as the owner), the phone
 # opens the library. Inputs: SERVER_URL, API_URL, OWNER_TOKEN.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - launchApp:
     clearState: true

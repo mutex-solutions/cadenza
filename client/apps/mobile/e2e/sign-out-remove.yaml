@@ -2,7 +2,7 @@
 # keeps the source, signed out, with Sign in; signing in again brings the
 # library back; Remove takes the last source off and returns to the first
 # screen. Inputs: SERVER_URL, PASSWORD.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - tapOn:

@@ -152,8 +152,8 @@ jobs:
           IOS_PROFILE_NAME: ${{ secrets.IOS_PROFILE_NAME }}
           IOS_SHARE_PROFILE_PATH: ${{ runner.temp }}/share-profile.mobileprovision
           IOS_SHARE_PROFILE_NAME: ${{ secrets.IOS_SHARE_PROFILE_NAME }}
-          APP_IDENTIFIER: dev.cadenza.app
-          SHARE_APP_IDENTIFIER: dev.cadenza.app.share-extension
+          APP_IDENTIFIER: solutions.mutex.cadenza
+          SHARE_APP_IDENTIFIER: solutions.mutex.cadenza.share-extension
           CADENZA_SKIP_UPLOAD: ${{ (github.event_name == 'workflow_dispatch' && !inputs.upload) && '1' || '0' }}
         run: |
           gem install bundler --no-document

@@ -14,9 +14,9 @@ func TestLoadSiteConfig(t *testing.T) {
 	c, err := LoadSiteConfig(env(map[string]string{
 		"CADENZA_API_URL":             " https://api.example.com/ ",
 		"CADENZA_FILES_URL":           "https://r2.example.com, https://*.cdn.example.com",
-		"CADENZA_ANDROID_APP_ID":      "dev.cadenza.app",
+		"CADENZA_ANDROID_APP_ID":      "solutions.mutex.cadenza",
 		"CADENZA_ANDROID_CERT_SHA256": "AA:BB,CC:DD",
-		"CADENZA_APPLE_APP_ID":        "TEAM.dev.cadenza.app",
+		"CADENZA_APPLE_APP_ID":        "TEAM.solutions.mutex.cadenza",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +27,7 @@ func TestLoadSiteConfig(t *testing.T) {
 	if strings.Join(c.FilesURLs, " ") != "https://r2.example.com https://*.cdn.example.com" {
 		t.Fatalf("files %q", c.FilesURLs)
 	}
-	if c.Apps.AndroidPackage != "dev.cadenza.app" || len(c.Apps.AndroidCerts) != 2 || c.Apps.AppleAppID != "TEAM.dev.cadenza.app" {
+	if c.Apps.AndroidPackage != "solutions.mutex.cadenza" || len(c.Apps.AndroidCerts) != 2 || c.Apps.AppleAppID != "TEAM.solutions.mutex.cadenza" {
 		t.Fatalf("apps %+v", c.Apps)
 	}
 	if c, err := LoadSiteConfig(env(map[string]string{"CADENZA_API_URL": "http://localhost:9000", "CADENZA_ADDR": ":9090"})); err != nil ||
@@ -56,7 +56,7 @@ func TestLoadSiteConfigRefusesBadAddresses(t *testing.T) {
 
 func TestSiteServesTheAppWithItsConfig(t *testing.T) {
 	h := site(SiteConfig{APIURL: "https://api.example.com", FilesURLs: []string{"https://r2.example.com"},
-		Apps: linksdomain.Apps{AndroidPackage: "dev.cadenza.app", AndroidCerts: []string{"AA:BB"}}},
+		Apps: linksdomain.Apps{AndroidPackage: "solutions.mutex.cadenza", AndroidCerts: []string{"AA:BB"}}},
 		handler(fstest.MapFS{
 			"index.html":      {Data: []byte(`<html>app</html>`)},
 			"assets/app-1.js": {Data: []byte("js")},
@@ -122,9 +122,9 @@ func TestSiteSendsServerPagesToTheAPI(t *testing.T) {
 func TestSiteServesWellKnownFiles(t *testing.T) {
 	app := handler(fstest.MapFS{"index.html": {Data: []byte("app")}})
 	h := site(SiteConfig{APIURL: "https://api.example.com",
-		Apps: linksdomain.Apps{AndroidPackage: "dev.cadenza.app", AndroidCerts: []string{"AA:BB"}}}, app)
+		Apps: linksdomain.Apps{AndroidPackage: "solutions.mutex.cadenza", AndroidCerts: []string{"AA:BB"}}}, app)
 	r := get(h, "GET", "/.well-known/assetlinks.json")
-	if r.Code != 200 || !strings.Contains(r.Body.String(), "dev.cadenza.app") || r.Header().Get("Content-Type") != "application/json" {
+	if r.Code != 200 || !strings.Contains(r.Body.String(), "solutions.mutex.cadenza") || r.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("assetlinks: %d %q", r.Code, r.Body)
 	}
 	if r := get(h, "GET", "/.well-known/apple-app-site-association"); r.Code != 404 {

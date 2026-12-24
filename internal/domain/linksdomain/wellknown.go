@@ -5,7 +5,7 @@ import "encoding/json"
 // Apps names the phone apps allowed to open this server's links directly
 // (App Links on Android, Universal Links on iOS).
 type Apps struct {
-	AndroidPackage string   // e.g. dev.cadenza.app
+	AndroidPackage string   // e.g. solutions.mutex.cadenza
 	AndroidCerts   []string // SHA-256 fingerprints of the signing certificates, AA:BB:…
 	AppleAppID     string   // <team id>.<bundle id>
 }

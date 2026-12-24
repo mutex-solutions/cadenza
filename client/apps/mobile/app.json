@@ -23,7 +23,7 @@
     "scheme": "cadenza",
     "platforms": ["android", "ios"],
     "android": {
-      "package": "dev.cadenza.app",
+      "package": "solutions.mutex.cadenza",
       "permissions": ["CAMERA", "POST_NOTIFICATIONS", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", "CHANGE_WIFI_MULTICAST_STATE"],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
@@ -36,7 +36,7 @@
       }
     },
     "ios": {
-      "bundleIdentifier": "dev.cadenza.app",
+      "bundleIdentifier": "solutions.mutex.cadenza",
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false

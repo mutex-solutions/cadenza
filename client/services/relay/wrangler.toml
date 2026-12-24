@@ -13,7 +13,7 @@ routes = [{ pattern = "push.mutex.solutions", custom_domain = true }]
 # The APNs key "Cadenza push" of team X7PS9SMPS6 (sandbox and production).
 APNS_KEY_ID = "4L49HZM6A8"
 APNS_TEAM_ID = "X7PS9SMPS6"
-APNS_TOPIC = "dev.cadenza.app"
+APNS_TOPIC = "solutions.mutex.cadenza"
 
 # The deploy fails rather than ship a relay that can't seal handles.
 [secrets]

@@ -1,7 +1,7 @@
 # Star (test guide lib-star): long-press → Star moves the row under Starred and
 # gives the library a ★ chip that filters to starred; Unstar takes it back.
 # The seeded library has nothing starred. Inputs: SERVER_URL, PASSWORD.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - tapOn:

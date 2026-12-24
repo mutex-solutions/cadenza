@@ -1,7 +1,7 @@
 # Theme (test guide look-schemes, phone part): Settings → Appearance and the
 # library's ⋯ → Theme pick Auto, Light or Dark, and both show the same choice.
 # Inputs: SERVER_URL, PASSWORD.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - tapOn:
