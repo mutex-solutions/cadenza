@@ -187,7 +187,7 @@ type FileReferencedParams struct {
 
 // Whether any artifact or canvas draft of the owner still uses the owner's
 // file: a deleted artifact keeps its draft's files while it can be brought
-// back. Held copies are read once for all files (sqlstore/filecontent.go).
+// back. Held copies are searched for all files at once (sqlstore/filecontent.go).
 func (q *Queries) FileReferenced(ctx context.Context, arg FileReferencedParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, fileReferenced, arg.OwnerID, arg.Sha256)
 	var column_1 int64

@@ -156,8 +156,11 @@ func copyFiles(c CopyContent) []media.FileRef {
 	return out
 }
 
-// hashesOf are the files' hashes, previews included.
-func hashesOf(refs []media.FileRef) []string {
+// keepFiles makes sure the files of a copy about to be stored are still there,
+// and stay: a purge may have forgotten one since they were checked. A preview
+// that never arrived is no reason to refuse the copy.
+func keepFiles(ctx context.Context, r Repo, c *Copy) error {
+	refs := copyFiles(c.Content)
 	var all []string
 	for _, f := range refs {
 		all = append(all, f.SHA256)
@@ -165,15 +168,7 @@ func hashesOf(refs []media.FileRef) []string {
 			all = append(all, f.PreviewSHA256)
 		}
 	}
-	return all
-}
-
-// keepFiles makes sure the files of a copy about to be stored are still there,
-// and stay: a purge may have forgotten one since they were checked. A preview
-// that never arrived is no reason to refuse the copy.
-func keepFiles(ctx context.Context, r Repo, c *Copy) error {
-	refs := copyFiles(c.Content)
-	missing, err := r.KeepFiles(ctx, c.Owner, hashesOf(refs))
+	missing, err := r.KeepFiles(ctx, c.Owner, all)
 	if err != nil {
 		return err
 	}

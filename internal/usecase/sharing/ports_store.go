@@ -122,12 +122,21 @@ type CopyRepo interface {
 	ListReceived(ctx context.Context, person, sender kernel.OwnerID) ([]Received, error)
 }
 
+// RemovedCopy is a removed copy that still has content.
+type RemovedCopy struct {
+	ID        string
+	Owner     kernel.OwnerID
+	RemovedAt time.Time
+}
+
 // CopyPurgeRepo deletes what removed copies hold.
 type CopyPurgeRepo interface {
 	// RemovedCopies lists copies removed at or before before that still have
-	// content, oldest first, without those a report keeps: one that is open, or
-	// a takedown an admin can still undo.
-	RemovedCopies(ctx context.Context, before time.Time, limit int) ([]string, error)
+	// content, by removal time and id, after the copy after. It leaves out those
+	// a report keeps: one that is open, or a takedown an admin can still undo.
+	RemovedCopies(ctx context.Context, before time.Time, after RemovedCopy, limit int) ([]RemovedCopy, error)
+	// CopyFiles are the files a copy holds: all that its content names.
+	CopyFiles(ctx context.Context, id string) ([]string, error)
 	// SearchContent looks for the files in every version and reply the owner
 	// has. It reads a lot, so call it outside a transaction.
 	SearchContent(ctx context.Context, owner kernel.OwnerID, sha256s []string) (library.ContentFiles, error)
@@ -135,7 +144,7 @@ type CopyPurgeRepo interface {
 	// else of the owner's uses, and returns them; their bytes are marked for
 	// deletion in the same transaction. A Conflict means another change is
 	// using one of the files right now.
-	PurgeCopy(ctx context.Context, c *Copy, sha256s []string, content library.ContentFiles) ([]string, error)
+	PurgeCopy(ctx context.Context, c RemovedCopy, sha256s []string, content library.ContentFiles) ([]string, error)
 }
 
 // Shared is a copy with where it stands for one recipient.

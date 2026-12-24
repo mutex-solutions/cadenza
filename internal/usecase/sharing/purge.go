@@ -21,95 +21,96 @@ const purgeBatch = 100
 // each purge, so a long backlog is spread over many sweeps.
 const sweepTime = time.Minute
 
-// heldFiles is a removed copy, without its content, and the files it holds.
-type heldFiles struct {
-	copy    Copy
-	sha256s []string
+// copySweep is one sweep of removed copies.
+type copySweep struct {
+	*Service
+	start  time.Time
+	purged int
+	errs   []error
 }
 
 // Sweep deletes the content of the copies that are due, for sweepTime and at
 // least one, and returns how many. Each copy has a transaction of its own, so
 // other writes get their turn in between and a stop half way loses nothing. A
-// copy that can't be purged ends the sweep after its batch; the next one tries
-// again.
+// copy that can't be purged is left to the next sweep and stops no other.
 func (s *Service) Sweep(ctx context.Context) (int, error) {
-	start := s.d.Clock.Now()
-	total := 0
-	for {
-		n, err := s.purgeDue(ctx, start)
-		total += n
-		if err != nil || n < purgeBatch || s.timeUp(start) {
-			return total, err
+	w := &copySweep{Service: s, start: s.d.Clock.Now()}
+	var after RemovedCopy
+	for !w.over() {
+		due, err := s.d.Store.RemovedCopies(ctx, w.start.Add(-library.DeleteGrace), after, purgeBatch)
+		if err != nil {
+			w.errs = append(w.errs, err)
+			break
+		}
+		w.purgeAll(ctx, due)
+		if len(due) < purgeBatch {
+			break
+		}
+		after = due[len(due)-1]
+	}
+	return w.purged, errors.Join(w.errs...)
+}
+
+func (w *copySweep) over() bool {
+	return w.purged > 0 && w.d.Clock.Now().Sub(w.start) >= sweepTime
+}
+
+func (w *copySweep) failed(id string, err error) {
+	w.errs = append(w.errs, fmt.Errorf("purge copy %s: %w", id, err))
+}
+
+// purgeAll purges the copies account by account: an account's content is
+// searched once for the files of all its copies.
+func (w *copySweep) purgeAll(ctx context.Context, due []RemovedCopy) {
+	byOwner := map[kernel.OwnerID][]RemovedCopy{}
+	for _, c := range due {
+		byOwner[c.Owner] = append(byOwner[c.Owner], c)
+	}
+	for owner, copies := range byOwner {
+		if w.over() {
+			return
+		}
+		var all []string
+		held := map[string][]string{}
+		for _, c := range copies {
+			sha256s, err := w.d.Store.CopyFiles(ctx, c.ID)
+			if err != nil {
+				w.failed(c.ID, err)
+				continue
+			}
+			held[c.ID] = sha256s
+			all = append(all, sha256s...)
+		}
+		content, err := w.d.Store.SearchContent(ctx, owner, all)
+		if err != nil {
+			w.errs = append(w.errs, err)
+			continue
+		}
+		for _, c := range copies {
+			if sha256s, ok := held[c.ID]; ok && !w.over() {
+				w.purge(ctx, c, sha256s, content)
+			}
 		}
 	}
 }
 
-func (s *Service) timeUp(start time.Time) bool { return s.d.Clock.Now().Sub(start) >= sweepTime }
-
-func (s *Service) purgeDue(ctx context.Context, start time.Time) (int, error) {
-	ids, err := s.d.Store.RemovedCopies(ctx, start.Add(-library.DeleteGrace), purgeBatch)
+func (w *copySweep) purge(ctx context.Context, c RemovedCopy, sha256s []string, content library.ContentFiles) {
+	var unused []string
+	err := w.d.Store.InTx(ctx, func(r Repo) error {
+		var err error
+		unused, err = r.PurgeCopy(ctx, c, sha256s, content)
+		return err
+	})
+	if kernel.Is(err, kernel.KindConflict) {
+		w.log.Debug("purging a removed copy put off", "copy", c.ID, "error", err)
+		return
+	}
+	if err == nil {
+		w.purged++
+		// What storage refuses stays marked, and the library's sweep tries it again.
+		err = w.d.Files.DropUnused(ctx, unused)
+	}
 	if err != nil {
-		return 0, err
+		w.failed(c.ID, err)
 	}
-	var errs []error
-	due := map[kernel.OwnerID][]heldFiles{}
-	for _, id := range ids {
-		c, err := s.d.Store.GetCopy(ctx, id)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("purge copy %s: %w", id, err))
-			continue
-		}
-		h := heldFiles{copy: *c, sha256s: hashesOf(copyFiles(c.Content))}
-		h.copy.Content = CopyContent{}
-		due[c.Owner] = append(due[c.Owner], h)
-	}
-	purged := 0
-	for owner, copies := range due {
-		n, err := s.purgeOwner(ctx, owner, copies, start)
-		purged += n
-		errs = append(errs, err)
-		if purged > 0 && s.timeUp(start) {
-			break
-		}
-	}
-	return purged, errors.Join(errs...)
-}
-
-// purgeOwner purges copies of one owner, whose content it searches once for
-// all their files.
-func (s *Service) purgeOwner(ctx context.Context, owner kernel.OwnerID, copies []heldFiles, start time.Time) (int, error) {
-	var all []string
-	for i := range copies {
-		all = append(all, copies[i].sha256s...)
-	}
-	content, err := s.d.Store.SearchContent(ctx, owner, all)
-	if err != nil {
-		return 0, err
-	}
-	purged := 0
-	var errs []error
-	for i := range copies {
-		if purged > 0 && s.timeUp(start) {
-			break
-		}
-		var unused []string
-		err := s.d.Store.InTx(ctx, func(r Repo) error {
-			var err error
-			unused, err = r.PurgeCopy(ctx, &copies[i].copy, copies[i].sha256s, content)
-			return err
-		})
-		if kernel.Is(err, kernel.KindConflict) {
-			s.log.Debug("purging a removed copy put off", "copy", copies[i].copy.ID, "error", err)
-			continue
-		}
-		if err == nil {
-			purged++
-			// What storage refuses stays marked, and the library's sweep tries it again.
-			err = s.d.Files.DropUnused(ctx, unused)
-		}
-		if err != nil {
-			errs = append(errs, fmt.Errorf("purge copy %s: %w", copies[i].copy.ID, err))
-		}
-	}
-	return purged, errors.Join(errs...)
 }

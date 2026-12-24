@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -85,7 +84,10 @@ func FilesInNewContent(ctx context.Context, q Querier, d Dialect, owner kernel.O
 			return nil, err
 		}
 	}
-	return out, searchDraftsAndCopies(ctx, q, d, owner, found)
+	if err := searchCopies(ctx, q, d, owner, sha256s, found); err != nil {
+		return nil, err
+	}
+	return out, searchEscaped(ctx, q, d, owner, found)
 }
 
 // artifactsOf are the owner's artifacts with content, and whether each is
@@ -147,13 +149,40 @@ WHERE r.files <> '' OR ` + mayName(d, "r.extra"),
 	return nil
 }
 
-// searchDraftsAndCopies is searchContent for the owner's drafts, of which it
-// reads only those that escape a digit of a hash, and held copies. A copy holds
-// its files until it is emptied, also once it is removed.
-func searchDraftsAndCopies(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, fn func(thread, sha string)) error {
+// NamedFiles are the files content names anywhere: what a copy holds.
+func NamedFiles(content string) []string {
+	var out []string
+	eachNamed(content, func(sha string) { out = append(out, sha) })
+	return out
+}
+
+// searchCopies calls fn for those of the owner's files a held copy names as
+// they are. A copy holds its files until it is emptied, also once it is
+// removed. The database does the search, so no copy's text leaves it.
+func searchCopies(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, sha256s []string, fn func(thread, sha string)) error {
+	for batch := range slices.Chunk(sha256s, lockBatch) {
+		args := []any{string(owner)}
+		query := `SELECT f.sha256 FROM files f WHERE f.owner_id = ` + placeholder(d, 1) + ` AND f.sha256 IN (` + marks(d, &args, batch) + `)
+AND EXISTS (SELECT 1 FROM copies c WHERE c.owner_id = f.owner_id AND c.content LIKE '%' || f.sha256 || '%')`
+		err := eachRow(ctx, q, query, args, func(rows *sql.Rows) error {
+			var sha string
+			err := rows.Scan(&sha)
+			fn("", sha)
+			return err
+		})
+		if err != nil {
+			return kernel.Internal(err, "look for files in copies")
+		}
+	}
+	return nil
+}
+
+// searchEscaped is searchContent for the owner's drafts and held copies, of
+// which it reads only those that escape a digit of a hash.
+func searchEscaped(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, fn func(thread, sha string)) error {
 	for _, query := range []string{
 		`SELECT files FROM drafts WHERE owner_id = ` + placeholder(d, 1) + ` AND (` + escapesDigit(d, "files") + `)`,
-		`SELECT content FROM copies WHERE owner_id = ` + placeholder(d, 1),
+		`SELECT content FROM copies WHERE owner_id = ` + placeholder(d, 1) + ` AND (` + escapesDigit(d, "content") + `)`,
 	} {
 		err := eachRow(ctx, q, query, []any{string(owner)}, func(rows *sql.Rows) error {
 			var text string
@@ -212,14 +241,11 @@ func ArtifactFiles(ctx context.Context, q Querier, d Dialect, owner kernel.Owner
 	return out, nil
 }
 
-// escapedDigit is escapesDigit for text already read.
-var escapedDigit = regexp.MustCompile(`\\u00(3[0-9]|6[1-6])`)
-
 // eachNamed calls fn for every file hash in s: as it is written, which needs no
 // valid JSON, and as the JSON decoder ArtifactFiles uses reads it.
 func eachNamed(s string, fn func(string)) {
 	eachHash(s, fn)
-	if !escapedDigit.MatchString(s) {
+	if !strings.Contains(s, `\u00`) {
 		return // decoding changes no hash
 	}
 	dec := json.NewDecoder(strings.NewReader(s))

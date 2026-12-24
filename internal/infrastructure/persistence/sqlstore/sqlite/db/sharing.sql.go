@@ -1331,34 +1331,50 @@ func (q *Queries) RemoveSent(ctx context.Context, arg RemoveSentParams) error {
 }
 
 const removedCopies = `-- name: RemovedCopies :many
-SELECT c.id FROM copies c
+SELECT c.id, c.owner_id, CAST(c.removed_at AS BIGINT) AS removed_at FROM copies c
 WHERE c.removed_at <= CAST(?1 AS BIGINT) AND c.content <> '{}'
+  AND (c.removed_at > CAST(?2 AS BIGINT)
+    OR (c.removed_at = CAST(?2 AS BIGINT) AND c.id > ?3))
   AND NOT EXISTS (SELECT 1 FROM account_reports a WHERE a.status = 'open' AND a.target_ref = c.id)
   AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.status IN ('received', 'disabled', 'countered') AND r.path LIKE '/_/' || c.slug || '%')
-ORDER BY c.removed_at, c.id LIMIT CAST(?2 AS BIGINT)
+ORDER BY c.removed_at, c.id LIMIT CAST(?4 AS BIGINT)
 `
 
 type RemovedCopiesParams struct {
-	Before  int64
-	MaxRows int64
+	Before         int64
+	AfterRemovedAt int64
+	AfterID        string
+	MaxRows        int64
 }
 
-// Copies removed at or before a time that still have content, oldest first. A
-// report that is not settled keeps its copy: one an admin has not closed, and
-// a takedown that can still be answered or undone.
-func (q *Queries) RemovedCopies(ctx context.Context, arg RemovedCopiesParams) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, removedCopies, arg.Before, arg.MaxRows)
+type RemovedCopiesRow struct {
+	ID        string
+	OwnerID   string
+	RemovedAt int64
+}
+
+// Copies removed at or before a time that still have content, oldest first,
+// after the (removed_at, id) of the last one read. A report that is not settled
+// keeps its copy: one an admin has not closed, and a takedown that can still be
+// answered or undone.
+func (q *Queries) RemovedCopies(ctx context.Context, arg RemovedCopiesParams) ([]RemovedCopiesRow, error) {
+	rows, err := q.db.QueryContext(ctx, removedCopies,
+		arg.Before,
+		arg.AfterRemovedAt,
+		arg.AfterID,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []string{}
+	items := []RemovedCopiesRow{}
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var i RemovedCopiesRow
+		if err := rows.Scan(&i.ID, &i.OwnerID, &i.RemovedAt); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

@@ -31,6 +31,8 @@ func copyPurgeTests() map[string]func(*testing.T, Store) {
 		"CopyPurgeTimeLimit":  testCopyPurgeTimeLimit,
 		"CopyPurgeTwoCopies":  testCopyPurgeTwoCopies,
 		"CopyPurgeUnrecorded": testCopyPurgeUnrecorded,
+		"CopyPurgeMentioned":  testCopyPurgeMentioned,
+		"CopyPurgeFailures":   testCopyPurgeFailures,
 		"CopyPurgeLiveCopy":   testCopyPurgeLiveCopy,
 	}
 }
@@ -145,6 +147,25 @@ func testCopyPurgeTwoCopies(t *testing.T, s Store) {
 	w.wantGone(t, ref)
 }
 
+// A file a copy only names in its text goes with it too, also when an artifact's
+// purge left it for the copy, and stays while anything else uses it.
+func testCopyPurgeMentioned(t *testing.T, s Store) {
+	w := newFileWorld(s)
+	left, used := w.stored(t, "left"), w.stored(t, "used")
+	id, _ := w.artifact(t, left)
+	w.artifact(t, used)
+	c := w.receive(t, sharing.IncomingCopy{Audience: sharingdomain.AudiencePublic, Content: sharing.CopyContent{Title: "copy", Version: 1,
+		Summary: "![a](" + library.FileScheme + left.SHA256 + ") ![b](" + library.FileScheme + used.SHA256 + ")"}})
+	must(t, w.lib.Delete(ctx, owner, id))
+	w.remove(t, c)
+	w.clock.Advance(library.DeleteGrace)
+	w.sweep(t, 1)
+	w.wantKept(t, left, used)
+	w.sweepCopies(t, 1)
+	w.wantGone(t, left)
+	w.wantKept(t, used)
+}
+
 // A file of a live artifact that is on record nowhere, only in its content.
 func testCopyPurgeUnrecorded(t *testing.T, s Store) {
 	w := newFileWorld(s)
@@ -162,7 +183,7 @@ func testCopyPurgeLiveCopy(t *testing.T, s Store) {
 	ref := w.stored(t, "live")
 	c := w.received(t, ref)
 	must(t, s.Sharing().InTx(ctx, func(r sharing.Repo) error {
-		_, err := r.PurgeCopy(ctx, c, []string{ref.SHA256}, library.ContentFiles{})
+		_, err := r.PurgeCopy(ctx, sharing.RemovedCopy{ID: c.ID, Owner: owner}, []string{ref.SHA256}, library.ContentFiles{})
 		return err
 	}))
 	w.wantKept(t, ref)
@@ -280,11 +301,17 @@ func testCopyPurgeBacklog(t *testing.T, s Store) {
 	w.sweepCopies(t, 0)
 }
 
-// slowTx is a store where every transaction takes a while.
+// slowTx is a store where every transaction and every search takes a while.
 type slowTx struct {
 	sharing.Store
-	w    *fileWorld
-	took time.Duration
+	w      *fileWorld
+	took   time.Duration
+	search time.Duration
+}
+
+func (s slowTx) SearchContent(c context.Context, o kernel.OwnerID, sha256s []string) (library.ContentFiles, error) {
+	s.w.clock.Advance(s.search)
+	return s.Store.SearchContent(c, o, sha256s)
 }
 
 func (s slowTx) InTx(c context.Context, fn func(sharing.Repo) error) error {
@@ -293,21 +320,28 @@ func (s slowTx) InTx(c context.Context, fn func(sharing.Repo) error) error {
 }
 
 // A sweep stops after about a minute, always after at least one copy, and the
-// next one goes on.
+// next one goes on. Each account has a search of its own.
 func testCopyPurgeTimeLimit(t *testing.T, s Store) {
 	w := newFileWorld(s)
 	for range 6 {
 		w.remove(t, w.received(t))
 	}
+	for _, other := range []kernel.OwnerID{"o_2", "o_3"} {
+		c, err := sharing.NewCopy(other, sharingdomain.AudiencePublic, sharing.CopyContent{Title: "x", Version: 1}, sharing.CopyOrigin{}, w.clock.Now())
+		must(t, err)
+		must(t, s.Sharing().CreateCopy(ctx, c))
+		w.clock.Advance(time.Millisecond)
+		w.remove(t, c)
+	}
 	w.clock.Advance(library.DeleteGrace)
 	for _, step := range []struct {
-		took time.Duration
-		want int
-	}{{25 * time.Second, 3}, {time.Hour, 1}, {time.Second, 2}} {
-		n, err := w.sharingOver(slowTx{s.Sharing(), w, step.took}, w.files).Sweep(ctx)
+		took, search time.Duration
+		want         int
+	}{{time.Hour, 0, 1}, {0, time.Hour, 1}, {25 * time.Second, 0, 3}, {time.Second, 0, 3}} {
+		n, err := w.sharingOver(slowTx{s.Sharing(), w, step.took, step.search}, w.files).Sweep(ctx)
 		must(t, err)
 		if n != step.want {
-			t.Fatalf("with %s for each copy a sweep emptied %d, want %d", step.took, n, step.want)
+			t.Fatalf("with %s for each copy and %s for each search a sweep emptied %d, want %d", step.took, step.search, n, step.want)
 		}
 	}
 }
@@ -328,6 +362,58 @@ func testCopyPurgeSentAgain(t *testing.T, s Store) {
 		t.Fatalf("emptied %d copies, want only the removed one", n)
 	}
 	w.wantKept(t, early, late)
+}
+
+// brokenCopies is a store that can't purge some copies. It counts the tries.
+type brokenCopies struct {
+	sharing.Store
+	broken map[string]int
+}
+
+func (b brokenCopies) InTx(c context.Context, fn func(sharing.Repo) error) error {
+	return b.Store.InTx(c, func(r sharing.Repo) error { return fn(brokenRepo{r, b.broken}) })
+}
+
+type brokenRepo struct {
+	sharing.Repo
+	broken map[string]int
+}
+
+func (b brokenRepo) PurgeCopy(c context.Context, x sharing.RemovedCopy, sha256s []string, content library.ContentFiles) ([]string, error) {
+	if _, ok := b.broken[x.ID]; ok {
+		b.broken[x.ID]++
+		return nil, errLost
+	}
+	return b.Repo.PurgeCopy(c, x, sha256s, content)
+}
+
+// A whole batch of copies that can't be purged, the oldest there are: each is
+// tried once in a sweep, and those behind them get their turn. Copies removed
+// at the same moment are told apart by their id.
+func testCopyPurgeFailures(t *testing.T, s Store) {
+	w := newFileWorld(s)
+	broken := map[string]int{}
+	for range 100 {
+		c := w.received(t)
+		w.remove(t, c)
+		broken[c.ID] = 0
+	}
+	w.clock.Advance(time.Second)
+	const healthy = 150
+	for range healthy {
+		w.remove(t, w.received(t))
+	}
+	w.clock.Advance(library.DeleteGrace)
+	n, err := w.sharingOver(brokenCopies{s.Sharing(), broken}, w.files).Sweep(ctx)
+	if n != healthy || !errors.Is(err, errLost) {
+		t.Fatalf("emptied %d copies (%v), want the %d behind the broken ones and their errors", n, err, healthy)
+	}
+	for id, tries := range broken {
+		if tries != 1 {
+			t.Fatalf("copy %s was tried %d times in one sweep", id, tries)
+		}
+	}
+	w.sweepCopies(t, len(broken))
 }
 
 // failedPurge is a store whose transactions are lost when they end.
