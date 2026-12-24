@@ -39,6 +39,16 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- **Allow** on an agent's publish or send request sends the version the card names, by the number its tab has, and the
+  card says **Once** or **Keeps up to date**. If the agent posted a newer version meanwhile, nothing goes out: the card
+  shows the new version and you decide again. Before, Allow sent whatever was newest, and asking for a copy that keeps
+  up to date could hide behind a request for a single copy.
+- **Allow** can be pressed a second after its card appeared or changed, so a double tap never allows what just moved
+  under your finger.
+- An app from before v0.3.4 can allow only a single copy of the version the agent asked about. For anything else it
+  says to answer in the web app or update. **Don't allow** works as before.
+- After you say no, an agent can't ask again for the same place with a newer version or by writing the person's name
+  another way. Once you allow sending something to a person, other requests to send it to them close.
 - CLI: `cadenza post` checks every text file for secrets, such as logs, CSV, JSON and code. These files are uploaded as
   they are, so it warns you instead of hiding anything.
 - CLI: secrets in template data are hidden in quoted values too.

@@ -78,12 +78,12 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 			WithFix("share it once the agent shows its work in it")
 	}
 	latest := posts[len(posts)-1]
-	chosen := latest
+	chosen, number := latest, len(posts)
 	if version != 0 {
 		found := false
-		for _, p := range posts {
+		for i, p := range posts {
 			if p.Seq == version {
-				chosen, found = p, true
+				chosen, number, found = p, i+1, true
 				break
 			}
 		}
@@ -97,7 +97,7 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 		author = accessdomain.AgentLabel(row.Agent)
 	}
 	title := versionTitle(row.Title, chosen, posts)
-	snap := Snapshot{Title: title, Kind: row.Kind, Author: author, Version: chosen.Seq,
+	snap := Snapshot{Title: title, Kind: row.Kind, Author: author, Version: chosen.Seq, Number: number,
 		Summary: chosen.Summary, Post: postView(chosen), Files: postFiles(chosen)}
 	return snap, nil
 }

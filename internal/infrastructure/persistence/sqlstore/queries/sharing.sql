@@ -222,10 +222,10 @@ UPDATE share_invites SET expires_at = sqlc.arg(now) WHERE email = sqlc.arg(email
 
 -- name: CreatePublishRequest :exec
 INSERT INTO publish_requests (id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status,
-  created_at, decided_at, reason)
+  created_at, decided_at, reason, version)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(agent), sqlc.arg(artifact_id),
   sqlc.arg(dest), sqlc.arg(host_id), sqlc.arg(to_person), sqlc.arg(sync), sqlc.arg(status), sqlc.arg(created_at), sqlc.arg(decided_at),
-  sqlc.arg(reason));
+  sqlc.arg(reason), sqlc.arg(version));
 
 -- name: GetPublishRequest :one
 SELECT * FROM publish_requests WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -236,13 +236,13 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 
 -- name: ClaimPublishRequest :execrows
 -- An allow claims the open request before its copy goes out, so a concurrent
--- deny or allow loses the claim.
-UPDATE publish_requests SET status = 'publishing', decided_at = sqlc.arg(decided_at)
+-- deny or allow loses the claim. It keeps the version the owner allowed.
+UPDATE publish_requests SET status = 'publishing', decided_at = sqlc.arg(decided_at), version = sqlc.arg(version)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 
 -- name: FinishPublishRequest :execrows
 -- Completes a claimed allow once its copy is recorded.
-UPDATE publish_requests SET status = sqlc.arg(status), decided_at = sqlc.arg(decided_at)
+UPDATE publish_requests SET status = sqlc.arg(status), decided_at = sqlc.arg(decided_at), version = sqlc.arg(version)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'publishing';
 
 -- name: ReleasePublishRequest :execrows
@@ -263,6 +263,11 @@ WHERE publish_requests.owner_id = sqlc.arg(owner_id) AND publish_requests.id = s
 
 -- name: SetPublishRequestReason :execrows
 UPDATE publish_requests SET reason = sqlc.arg(reason)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
+
+-- name: ExpirePublishRequest :execrows
+-- Closes a waiting request nothing can be allowed from any more.
+UPDATE publish_requests SET status = 'expired', decided_at = sqlc.arg(decided_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'open';
 
 -- name: ListArtifactPublishRequests :many

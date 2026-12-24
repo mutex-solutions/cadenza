@@ -29,7 +29,7 @@ func TestRemoveMachineClosesItsSendRequests(t *testing.T) {
 	if len(reqs.Requests) != 1 || reqs.Requests[0].ID != stays.RequestID {
 		t.Fatalf("only the other machine's request stays: %+v", reqs.Requests)
 	}
-	_, err = f.Sharing.DecidePublish(ctx, f.ana, gone.RequestID, sharingdomain.PublishAllow)
+	_, err = f.Sharing.DecidePublish(ctx, f.ana, gone.RequestID, sharingdomain.PublishAllow, 0)
 	wantKind(t, err, kernel.KindConflict, "allowing a closed request")
 	if n := len(f.shared(t, f.bao)); n != 0 {
 		t.Fatalf("closing sent %d copies", n)
@@ -49,7 +49,7 @@ func TestRemoveMachineDuringAnAllow(t *testing.T) {
 	st := f.Store.Sharing()
 	out, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
 	must(t, err)
-	if ok, err := st.ClaimPublishRequest(ctx, f.ana, out.RequestID, f.Clock.Now()); err != nil || !ok {
+	if ok, err := st.ClaimPublishRequest(ctx, f.ana, out.RequestID, f.Clock.Now(), 0); err != nil || !ok {
 		t.Fatalf("claim: %v %v", ok, err)
 	}
 	must(t, f.Access.RemoveMachine(ctx, f.ana, f.agent.MachineID))

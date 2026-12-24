@@ -13,7 +13,7 @@ import type { HostPost } from "../../lib/bridge";
 import { notSaved } from "../../lib/kept/files";
 import { MONO, useTheme } from "../../theme";
 import { AccessCard } from "./AccessCard";
-import { PublishCard } from "./PublishCard";
+import { PublishCards } from "./PublishCards";
 import { ArtifactBar } from "./ArtifactBar";
 import { CommentSheet, type CommentTarget } from "./CommentSheet";
 import { AnsweredCard } from "./AnsweredCard";
@@ -246,9 +246,7 @@ export function ArtifactScreen(props: {
               {req.requests.map((r) => (
                 <AccessCard key={r.id} req={r} session={req.sessionOf(r.session_id)} onDone={() => void req.reload()} />
               ))}
-              {req.publishes.map((r) => (
-                <PublishCard key={r.id} req={r} session={req.sessionOf(r.session_id)} onDone={() => void req.reload()} />
-              ))}
+              <PublishCards req={req} above={open.length + (cards?.answered.length ?? 0) + req.requests.length} />
             </View>
             <PostWebView
               serverUrl={serverUrl}

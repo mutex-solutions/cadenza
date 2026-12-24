@@ -98,3 +98,22 @@ func NormalEmail(s string) (string, error) {
 	}
 	return strings.ToLower(a.Address), nil
 }
+
+// ByEmail says whether to is an email address, not a @handle.
+func ByEmail(to string) bool {
+	to = strings.TrimSpace(to)
+	return strings.Contains(to, "@") && !strings.HasPrefix(to, "@")
+}
+
+// Address is to in one spelling, to compare: a handle in lower case without
+// its @, or an email.
+func Address(to string) string {
+	to = strings.ToLower(strings.TrimSpace(to))
+	if !ByEmail(to) {
+		return strings.TrimPrefix(to, "@")
+	}
+	if e, err := NormalEmail(to); err == nil {
+		return e
+	}
+	return to
+}

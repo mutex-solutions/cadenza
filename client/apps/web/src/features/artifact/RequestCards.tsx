@@ -64,7 +64,11 @@ export function RequestCards({
           </p>
         );
       })}
-      <PublishRequestCards artifactId={view.thread.id} notify={notify} />
+      <PublishRequestCards
+        artifactId={view.thread.id}
+        notify={notify}
+        above={cards.reviews.length + cards.questions.length + cards.answered.length + access.requests.length}
+      />
     </div>
   );
 }

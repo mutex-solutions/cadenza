@@ -75,7 +75,7 @@ const (
 	RequestPublishing = "publishing" // claimed by an allow; the copy is going out
 	RequestAllowed    = "allowed"
 	RequestDenied     = "denied"
-	RequestExpired    = "expired" // closed unanswered: the machine that asked was removed
+	RequestExpired    = "expired" // closed unanswered: its machine was removed, or the agent asked again for a newer version
 )
 
 // Limits.

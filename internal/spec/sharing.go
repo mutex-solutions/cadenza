@@ -390,7 +390,16 @@ type PublishRequest struct {
 	HostID    string `json:"host_id,omitempty"`
 	Host      string `json:"host,omitempty"`
 	To        string `json:"to,omitempty"`
-	Sync      bool   `json:"sync,omitempty"`
+	// Sync says the copy keeps up to date with the original; without it
+	// the copy goes out once.
+	Sync bool `json:"sync,omitempty"`
+	// Version is the published version Allow sends: the latest when the
+	// list was read. Send it back with an allow. A server before v0.3.4
+	// leaves it out.
+	Version int `json:"version,omitempty"`
+	// Number is Version as the apps' tabs count it, without the posts that
+	// are only a question. Show this one.
+	Number int `json:"number,omitempty"`
 	// Reason is why, in the agent's own words; nothing checks it.
 	Reason    string `json:"reason,omitempty"`
 	Status    string `json:"status"`
@@ -403,8 +412,13 @@ type PublishRequestList struct {
 }
 
 // PublishDecisionInput answers a publish or send request.
+// Version, with an allow, is the version the request showed: the server
+// sends exactly that one, and answers 409 when a newer one exists, so the
+// app reads the request again. An app that leaves it out may allow only a
+// single copy of the version the agent asked about; anything else is a 409.
 type PublishDecisionInput struct {
 	Decision string `json:"decision"`
+	Version  int    `json:"version,omitempty"`
 }
 
 // ConnectionRequestInput is a server asking a Public source to hold its

@@ -149,7 +149,7 @@ func (r *repo) CancelShareInvites(ctx context.Context, email string, at time.Tim
 func toPublishRequest(x db.PublishRequest) sharingdomain.PublishRequest {
 	out := sharingdomain.PublishRequest{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), SessionID: x.SessionID, MachineID: x.MachineID,
 		Agent: x.Agent, ArtifactID: x.ArtifactID, Dest: x.Dest, HostID: x.HostID, To: x.ToPerson, Sync: x.Sync != 0, Status: x.Status,
-		Reason: x.Reason, CreatedAt: tm(x.CreatedAt)}
+		Reason: x.Reason, Version: int(x.Version), CreatedAt: tm(x.CreatedAt)}
 	if x.DecidedAt > 0 {
 		out.DecidedAt = tm(x.DecidedAt)
 	}
@@ -159,7 +159,7 @@ func toPublishRequest(x db.PublishRequest) sharingdomain.PublishRequest {
 func (r *repo) CreatePublishRequest(ctx context.Context, p *sharingdomain.PublishRequest) error {
 	return wrap(r.q.CreatePublishRequest(ctx, db.CreatePublishRequestParams{ID: p.ID, OwnerID: string(p.Owner), SessionID: p.SessionID,
 		MachineID: p.MachineID, Agent: p.Agent, ArtifactID: p.ArtifactID, Dest: p.Dest, HostID: p.HostID, ToPerson: p.To,
-		Sync: flag(p.Sync), Status: p.Status, CreatedAt: ms(p.CreatedAt), Reason: p.Reason}), "store publish request")
+		Sync: flag(p.Sync), Status: p.Status, CreatedAt: ms(p.CreatedAt), Reason: p.Reason, Version: int64(p.Version)}), "store publish request")
 }
 
 func (r *repo) GetPublishRequest(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.PublishRequest, error) {
@@ -184,10 +184,10 @@ func (r *repo) UpdatePublishRequest(ctx context.Context, p *sharingdomain.Publis
 	return nil
 }
 
-// ClaimPublishRequest moves an open request to publishing; false if it was
+// ClaimPublishRequest moves an open request to publishing version; false if it was
 // answered or claimed first.
-func (r *repo) ClaimPublishRequest(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error) {
-	n, err := r.q.ClaimPublishRequest(ctx, db.ClaimPublishRequestParams{DecidedAt: ms(at), OwnerID: string(owner), ID: id})
+func (r *repo) ClaimPublishRequest(ctx context.Context, owner kernel.OwnerID, id string, at time.Time, version int) (bool, error) {
+	n, err := r.q.ClaimPublishRequest(ctx, db.ClaimPublishRequestParams{DecidedAt: ms(at), Version: int64(version), OwnerID: string(owner), ID: id})
 	if err != nil {
 		return false, wrap(err, "claim publish request")
 	}
@@ -197,7 +197,7 @@ func (r *repo) ClaimPublishRequest(ctx context.Context, owner kernel.OwnerID, id
 // FinishPublishRequest stores the answer of a claimed request.
 func (r *repo) FinishPublishRequest(ctx context.Context, p *sharingdomain.PublishRequest) error {
 	n, err := r.q.FinishPublishRequest(ctx, db.FinishPublishRequestParams{Status: p.Status, DecidedAt: ms(p.DecidedAt),
-		OwnerID: string(p.Owner), ID: p.ID})
+		Version: int64(p.Version), OwnerID: string(p.Owner), ID: p.ID})
 	if err != nil {
 		return wrap(err, "finish publish request")
 	}
@@ -225,6 +225,13 @@ func (r *repo) ReopenPublishRequest(ctx context.Context, owner kernel.OwnerID, i
 func (r *repo) SetPublishRequestReason(ctx context.Context, owner kernel.OwnerID, id, reason string) (bool, error) {
 	n, err := r.q.SetPublishRequestReason(ctx, db.SetPublishRequestReasonParams{Reason: reason, OwnerID: string(owner), ID: id})
 	return n > 0, wrap(err, "set publish request reason")
+}
+
+// ExpirePublishRequest closes an open request unanswered; false if it was
+// answered meanwhile.
+func (r *repo) ExpirePublishRequest(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error) {
+	n, err := r.q.ExpirePublishRequest(ctx, db.ExpirePublishRequestParams{DecidedAt: ms(at), OwnerID: string(owner), ID: id})
+	return n > 0, wrap(err, "close publish request")
 }
 
 func (r *repo) ListOpenPublishRequests(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.PublishRequest, error) {

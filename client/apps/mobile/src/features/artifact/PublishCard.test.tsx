@@ -1,8 +1,11 @@
-import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { useState } from "react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { ApiError } from "@cadenza/app-transport";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { PublishCard, publishWhere } from "./PublishCard";
+import { settle } from "./useSettled";
 
 const REQ: PublishRequest = {
   id: "pq1",
@@ -16,6 +19,18 @@ const REQ: PublishRequest = {
   status: "open",
   created_at: Date.now() - 5 * 60_000,
 };
+
+const HOLD = settle.ms;
+beforeEach(() => void (settle.ms = 0));
+afterEach(() => void (settle.ms = HOLD));
+
+const allowable = () => waitFor(() => expect(screen.getByTestId("publish-allow")).toBeEnabled());
+
+/** Presses Allow once the card has been in place long enough. */
+async function allow(): Promise<void> {
+  await allowable();
+  await fireEvent.press(screen.getByTestId("publish-allow"));
+}
 
 describe("publishWhere", () => {
   it("names the share host, or the person for a send", () => {
@@ -32,7 +47,7 @@ describe("PublishCard", () => {
     await renderInApp(<PublishCard req={REQ} onDone={onDone} />, { client, shell });
     expect(screen.getByText("Publish request")).toBeTruthy();
     expect(screen.getByText(/wants to publish this to share.example/)).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("publish-allow"));
+    await allow();
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(client.call).toHaveBeenCalledWith("publish-request-decide", { params: { id: "pq1" }, body: { decision: "allow" } });
     // The copy is out: an allow has no Undo. A request without a reason shows no quote.
@@ -71,6 +86,86 @@ describe("PublishCard", () => {
     undo?.();
     await waitFor(() => expect(shell.toast).toHaveBeenLastCalledWith("Its CLI was removed."));
     expect(onDone).toHaveBeenCalledTimes(2);
+  });
+
+  it("names the version and Once or Keeps up to date, and Allow sends that version", async () => {
+    const client = fakeClient({ "publish-request-decide": () => ({}) });
+    const onDone = jest.fn();
+    await renderInApp(<PublishCard req={{ ...REQ, version: 2 }} onDone={onDone} />, { client, shell: fakeShell() });
+    expect(screen.getByText("Version 2 · Once")).toBeTruthy();
+    await allow();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(client.call).toHaveBeenCalledWith("publish-request-decide", { params: { id: "pq1" }, body: { decision: "allow", version: 2 } });
+  });
+
+  it("says when the copy keeps up to date", async () => {
+    await renderInApp(<PublishCard req={{ ...REQ, version: 3, sync: true }} onDone={jest.fn()} />, {
+      client: fakeClient({}),
+      shell: fakeShell(),
+    });
+    expect(screen.getByText("Version 3 · Keeps up to date")).toBeTruthy();
+  });
+
+  it("reads the request again when the server refuses the version it showed, and says why", async () => {
+    const client = fakeClient({
+      "publish-request-decide": () => {
+        throw new ApiError("conflict", "this changed while the request waited: it is now version 2", 409);
+      },
+    });
+    const shell = fakeShell();
+    const onDone = jest.fn();
+    await renderInApp(<PublishCard req={{ ...REQ, version: 1 }} onDone={onDone} />, { client, shell });
+    await allow();
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(screen.getByText(/it is now version 2/i)).toBeTruthy();
+    expect(shell.toast).not.toHaveBeenCalled();
+  });
+
+  it("a second tap right after a refusal doesn't allow the version that just appeared", async () => {
+    const client = fakeClient({
+      "publish-request-decide": (o: unknown) => {
+        if ((o as { body: { version?: number } }).body.version !== 2) throw new ApiError("conflict", "it is now version 2", 409);
+        return {};
+      },
+    });
+    function Screen() {
+      const [version, setVersion] = useState(1);
+      return <PublishCard req={{ ...REQ, version }} onDone={() => setVersion(2)} />;
+    }
+    const shell = fakeShell();
+    await renderInApp(<Screen />, { client, shell });
+    await allowable();
+    settle.ms = 60_000;
+    await fireEvent.press(screen.getByTestId("publish-allow"));
+    await waitFor(() => expect(screen.getByText("Version 2 · Once")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("publish-deny")).toBeEnabled());
+    await fireEvent.press(screen.getByTestId("publish-allow"));
+    expect(client.call).toHaveBeenCalledTimes(1);
+    expect(shell.toast).not.toHaveBeenCalled();
+  });
+
+  it("can't be allowed right after it moved up into the place of an answered card", async () => {
+    const card = (above: number) => <PublishCard req={{ ...REQ, version: 1 }} above={above} onDone={jest.fn()} />;
+    let up: () => void = () => undefined;
+    function Screen() {
+      const [above, setAbove] = useState(1);
+      up = () => setAbove(0);
+      return card(above);
+    }
+    await renderInApp(<Screen />, { client: fakeClient({}), shell: fakeShell() });
+    await allowable();
+    settle.ms = 60_000;
+    await act(async () => up());
+    expect(screen.getByTestId("publish-allow")).toBeDisabled();
+  });
+
+  it("doesn't promise a version to a person when the server names none", async () => {
+    await renderInApp(<PublishCard req={{ ...REQ, dest: "person", host: undefined, to: "@mai" }} onDone={jest.fn()} />, {
+      client: fakeClient({}),
+      shell: fakeShell(),
+    });
+    expect(screen.queryByText(/this version/)).toBeNull();
+    expect(screen.getByText("Latest version · Once")).toBeTruthy();
   });
 
   it("offers no Undo on a server that has none", async () => {

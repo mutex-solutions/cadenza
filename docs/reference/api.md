@@ -203,7 +203,7 @@ A signed-in person: the web and phone apps.
 | `person-take-back` | `DELETE /api/v1/people/{id}/copies` | owner-only | Take back everything you sent this person by handle. |  |  |
 | `invite-claim` | `POST /api/v1/invites/claim` | owner-only | Collect what an invite brought, after signing up from its link. | `InviteTokenInput` | `SharedList` |
 | `publish-requests` | `GET /api/v1/publish-requests` | owner-only | Agents' publish and send requests waiting for your OK. |  | `PublishRequestList` |
-| `publish-request-decide` | `POST /api/v1/publish-requests/{id}/decide` | owner-only | Allow or deny an agent's publish or send request. | `PublishDecisionInput` | `AgentShareOutput` |
+| `publish-request-decide` | `POST /api/v1/publish-requests/{id}/decide` | owner-only | Allow or deny an agent's publish or send request. An allow names the version shown; 409 when a newer one exists. | `PublishDecisionInput` | `AgentShareOutput` |
 | `publish-request-undo` | `POST /api/v1/publish-requests/{id}/undo` | owner-only | Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead. |  |  |
 
 ## Share host calls

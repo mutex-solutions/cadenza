@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -46,16 +47,37 @@ func (s *Service) UndoPublishDecision(ctx context.Context, owner kernel.OwnerID,
 	})
 }
 
-// releasePublish puts a claimed allow whose copy failed back to open, or
-// closes it when its CLI or its artifact is gone.
-func (s *Service) releasePublish(ctx context.Context, req *sharingdomain.PublishRequest) error {
-	return s.d.Store.InTx(ctx, func(r Repo) error {
+// releasePublish puts a claimed allow whose copy failed back to open. It
+// closes instead when nothing can be allowed from it any more: its CLI or its
+// artifact is gone, the agent asked about a newer version meanwhile, or
+// hopeless says so.
+func (s *Service) releasePublish(ctx context.Context, req *sharingdomain.PublishRequest, hopeless bool) error {
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		if _, err := r.SubjectLive(ctx, req.Owner, permissiondomain.ScopeMachine, req.MachineID); err != nil {
 			return err
 		}
-		if err := r.HoldArtifact(ctx, req.Owner, req.ArtifactID); err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		if err := holdIfThere(ctx, r, req); err != nil {
 			return err
 		}
-		return r.ReleasePublishRequest(ctx, req.Owner, req.ID)
+		if err := r.ReleasePublishRequest(ctx, req.Owner, req.ID); err != nil {
+			return err
+		}
+		others, err := samePlace(ctx, r, req)
+		if err != nil {
+			return err
+		}
+		now := s.d.Clock.Now()
+		left, err := r.GetPublishRequest(ctx, req.Owner, req.ID)
+		if err != nil {
+			return err
+		}
+		kind := sharingdomain.EventPublishChanged
+		switch {
+		case !left.Waiting():
+			kind = sharingdomain.EventPublishDecided // wakes the agents that wait for it
+		case hopeless || slices.ContainsFunc(others, func(o sharingdomain.PublishRequest) bool { return o.Waiting() && o.SameMode(req) }):
+			return closeUnanswered(ctx, r, rec, req, now)
+		}
+		return rec.add(ctx, req.Owner, kind, req.ArtifactID, req.ID, now)
 	})
 }

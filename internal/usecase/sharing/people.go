@@ -3,7 +3,6 @@ package sharing
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 
@@ -50,7 +49,7 @@ func (s *Service) sentTo(ctx context.Context, owner kernel.OwnerID, listed ...[]
 	var out []sharingdomain.Profile
 	for i := range sent {
 		x := &sent[i]
-		if x.Recipient == "" || seen[x.Recipient] || byEmail(x.To) {
+		if x.Recipient == "" || seen[x.Recipient] || sharingdomain.ByEmail(x.To) {
 			continue
 		}
 		seen[x.Recipient] = true
@@ -128,7 +127,7 @@ func (s *Service) sentByHandle(ctx context.Context, owner, person kernel.OwnerID
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(sent, func(x sharingdomain.Sent) bool { return byEmail(x.To) }), nil
+	return slices.DeleteFunc(sent, func(x sharingdomain.Sent) bool { return sharingdomain.ByEmail(x.To) }), nil
 }
 
 // Always accepts from a person from now on, or (on false) asks first again.
@@ -186,10 +185,4 @@ func (s *Service) known(ctx context.Context, id string) error {
 		return kernel.NotFound("no such person")
 	}
 	return err
-}
-
-// byEmail reports whether a send was addressed to an email, not a handle.
-func byEmail(to string) bool {
-	to = strings.TrimSpace(to)
-	return strings.Contains(to, "@") && !strings.HasPrefix(to, "@")
 }

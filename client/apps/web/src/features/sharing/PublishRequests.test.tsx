@@ -1,8 +1,19 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { PublishRequests } from "./PublishRequests.tsx";
+import { settle } from "./useSettled.ts";
+
+const HOLD = settle.ms;
+beforeEach(() => void (settle.ms = 0));
+afterEach(() => void (settle.ms = HOLD));
+
+/** Presses Allow in the n-th request once it has been in place long enough. */
+async function allow(name: string, n = 0): Promise<void> {
+  await waitFor(() => expect(screen.getAllByRole<HTMLButtonElement>("button", { name })[n]?.disabled).toBe(false));
+  fireEvent.click(screen.getAllByRole("button", { name })[n]!);
+}
 
 describe("PublishRequests", () => {
   it("allows an agent's request, in the artifact page's words, and says what happened", async () => {
@@ -25,7 +36,7 @@ describe("PublishRequests", () => {
     renderWith(<PublishRequests />, services);
     expect(await screen.findByText("Codex asks to publish “Plan” to Mutex")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Don't allow" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Allow publishing" }));
+    await allow("Allow publishing");
     await waitFor(() => expect(f.of("POST", "/api/v1/publish-requests/r1/decide")[0]?.body).toEqual({ decision: "allow" }));
     await waitFor(() => expect(services.toaster.getState()?.text ?? "").toBe("Allowed. Published to Mutex"));
     expect(services.toaster.getState()?.undo).toBeUndefined();
@@ -122,5 +133,40 @@ describe("PublishRequests", () => {
     await act(async () => answers[0]?.("first reason"));
     expect(screen.getByText("second reason")).toBeTruthy();
     expect(screen.queryByText("first reason")).toBeNull();
+  });
+
+  it("names the version and Once or Keeps up to date, and Allow sends that version", async () => {
+    const base = { artifact_id: "t_1", title: "Plan", session_id: "s", machine_id: "m", agent: "Codex", status: "open", created_at: 0 };
+    const { services, f } = makeServices({
+      "GET /api/v1/publish-requests": () => ({
+        body: {
+          requests: [
+            { ...base, id: "r1", dest: "host", host: "Mutex", version: 4, sync: true },
+            { ...base, id: "r2", dest: "person", to: "@mai", version: 4 },
+          ],
+        },
+      }),
+      "POST /api/v1/publish-requests/r1/decide": () => ({ body: { status: "published" } }),
+    });
+    renderWith(<PublishRequests />, services);
+    expect(await screen.findByText("Version 4 · Keeps up to date")).toBeTruthy();
+    expect(screen.getByText("Version 4 · Once")).toBeTruthy();
+    await allow("Allow publishing");
+    await waitFor(() => expect(f.of("POST", "/api/v1/publish-requests/r1/decide")[0]?.body).toEqual({ decision: "allow", version: 4 }));
+  });
+
+  it("says a refusal in the request it is about", async () => {
+    const two = [asked, { ...asked, id: "r2", title: "Budget" }];
+    const { services } = makeServices({
+      "GET /api/v1/publish-requests": () => ({ body: { requests: two } }),
+      "POST /api/v1/publish-requests/r2/decide": () => ({
+        status: 409,
+        body: { error: { kind: "conflict", message: "this changed while the request waited" } },
+      }),
+    });
+    renderWith(<PublishRequests />, services);
+    await screen.findByText(/Budget/);
+    await allow("Allow sending", 1);
+    expect((await screen.findByText(/This changed/i)).closest("li")?.textContent).toContain("Budget");
   });
 });

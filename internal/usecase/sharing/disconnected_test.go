@@ -189,7 +189,7 @@ func TestAgentSendsFromALocalServer(t *testing.T) {
 	out, err := send()
 	must(t, err)
 	waiting(1)
-	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow)
+	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
 	must(t, err)
 	copies, err := svc.Copies(ctx, f.ana, f.artifact)
 	must(t, err)

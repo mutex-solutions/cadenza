@@ -28,10 +28,11 @@ type Repo interface {
 	CreatePublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
 	GetPublishRequest(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.PublishRequest, error)
 	UpdatePublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
-	// ClaimPublishRequest moves an open request to publishing; false if it
-	// was answered or claimed first.
-	ClaimPublishRequest(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
-	// FinishPublishRequest stores the answer of a claimed request.
+	// ClaimPublishRequest moves an open request to publishing version, the
+	// one the owner allowed; false if it was answered or claimed first.
+	ClaimPublishRequest(ctx context.Context, owner kernel.OwnerID, id string, at time.Time, version int) (bool, error)
+	// FinishPublishRequest stores the answer of a claimed request, and the
+	// version that went out.
 	FinishPublishRequest(ctx context.Context, r *sharingdomain.PublishRequest) error
 	// ReleasePublishRequest returns a claimed request to open for a
 	// retry, or closes it when its machine or artifact is gone. The caller
@@ -43,6 +44,9 @@ type Repo interface {
 	// SetPublishRequestReason changes an open request's reason; false if it
 	// was answered first.
 	SetPublishRequestReason(ctx context.Context, owner kernel.OwnerID, id, reason string) (bool, error)
+	// ExpirePublishRequest closes an open request unanswered; false if it
+	// was answered first.
+	ExpirePublishRequest(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
 	ListOpenPublishRequests(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.PublishRequest, error)
 	// ListArtifactPublishRequests lists every request about one artifact,
 	// answered ones too, newest first.

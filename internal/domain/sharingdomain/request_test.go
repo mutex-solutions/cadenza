@@ -3,6 +3,7 @@ package sharingdomain
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -68,6 +69,55 @@ func TestOnlyANoReopens(t *testing.T) {
 		err := (&PublishRequest{Status: status}).CheckReopen()
 		if ok != (err == nil) || (err != nil && !kernel.Is(err, kernel.KindConflict)) {
 			t.Errorf("reopen a request that is %s: %v", status, err)
+		}
+	}
+}
+
+// A waiting request covers an ask for the same kind of copy, the same place
+// and its version or an older one; the same place alone is what a no covers.
+func TestCoversIsPlaceModeAndNoNewerVersion(t *testing.T) {
+	ask := func(to string, version int, sync bool) *PublishRequest {
+		return &PublishRequest{ArtifactID: "t_1", Dest: DestPerson, To: to, Version: version, Sync: sync}
+	}
+	r := ask("@bao", 2, false)
+	for _, c := range []struct {
+		name         string
+		r, o         *PublishRequest
+		covers, same bool
+	}{
+		{"another spelling", r, ask(" Bao", 2, false), true, true},
+		{"an older version", r, ask("@bao", 1, false), true, true},
+		{"a newer version", r, ask("@bao", 3, false), false, true},
+		{"keeps up to date", r, ask("@bao", 2, true), false, true},
+		{"a request from before versions", ask("@bao", 0, false), ask("@bao", 3, false), true, true},
+		{"another person", r, ask("@chi", 2, false), false, false},
+	} {
+		if got := c.r.Covers(c.o); got != c.covers {
+			t.Errorf("%s: covers %v, want %v", c.name, got, c.covers)
+		}
+		if got := c.r.SamePlace(c.o); got != c.same {
+			t.Errorf("%s: same place %v, want %v", c.name, got, c.same)
+		}
+	}
+}
+
+// The owner's newest answer counts: a yes after a no lifts it.
+func TestRefusedLast(t *testing.T) {
+	no := PublishRequest{Status: RequestDenied, DecidedAt: now}
+	yes := func(d time.Duration) PublishRequest {
+		return PublishRequest{Status: RequestAllowed, DecidedAt: now.Add(d)}
+	}
+	for name, c := range map[string]struct {
+		in   []PublishRequest
+		want bool
+	}{
+		"nothing answered": {[]PublishRequest{{Status: RequestOpen}, {Status: RequestExpired}}, false},
+		"a no":             {[]PublishRequest{{Status: RequestOpen}, no}, true},
+		"a yes, then a no": {[]PublishRequest{yes(-time.Second), no}, true},
+		"a no, then a yes": {[]PublishRequest{yes(time.Second), no}, false},
+	} {
+		if got := RefusedLast(c.in); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
 	}
 }

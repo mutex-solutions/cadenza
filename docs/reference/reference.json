@@ -2815,7 +2815,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Allow or deny an agent's publish or send request.",
+      "summary": "Allow or deny an agent's publish or send request. An allow names the version shown; 409 when a newer one exists.",
       "input": "PublishDecisionInput",
       "output": "AgentShareOutput"
     },

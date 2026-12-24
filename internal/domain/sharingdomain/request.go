@@ -16,9 +16,9 @@ const MaxOpenPerSession = 5
 // access requests.
 const MaxReason = 500
 
-// PublishRequest is an agent asking its owner to publish or send something:
-// reading never grants publishing, and every send to a person goes out under
-// the owner's name.
+// PublishRequest is an agent asking its owner to publish or send one version
+// of something: reading never grants publishing, and every send to a person
+// goes out under the owner's name.
 type PublishRequest struct {
 	ID         string
 	Owner      kernel.OwnerID
@@ -29,17 +29,57 @@ type PublishRequest struct {
 	Dest       string
 	HostID     string
 	To         string
-	Sync       bool
-	Reason     string // the agent's own, unverified words
-	Status     string
-	CreatedAt  time.Time
-	DecidedAt  time.Time
+	Sync       bool // the copy keeps up to date with the original
+	// Version is the published version the agent asked about, then the one
+	// the owner allowed. 0 on a request made before versions were kept.
+	Version   int
+	Reason    string // the agent's own, unverified words
+	Status    string
+	CreatedAt time.Time
+	DecidedAt time.Time
 }
 
-// SameAsk says whether o asks for the same thing as r: the same artifact to
-// the same host or person, whichever agent asked.
-func (r *PublishRequest) SameAsk(o *PublishRequest) bool {
-	return r.ArtifactID == o.ArtifactID && r.Dest == o.Dest && r.HostID == o.HostID && strings.EqualFold(r.To, o.To)
+// SamePlace says whether o is about the same artifact going to the same host
+// or person as r, whichever agent asked.
+func (r *PublishRequest) SamePlace(o *PublishRequest) bool {
+	return r.ArtifactID == o.ArtifactID && r.Dest == o.Dest && r.HostID == o.HostID && Address(r.To) == Address(o.To)
+}
+
+// SameMode says whether o is for the same kind of copy as r: one that goes
+// out once, or one that keeps up to date. The owner agrees to one of them.
+func (r *PublishRequest) SameMode(o *PublishRequest) bool { return r.Sync == o.Sync }
+
+// Covers says whether r, while it waits, already asks for what o asks: the
+// same kind of copy for the same place, of the same version or a newer one
+// that was asked about first. A request from before versions were kept
+// covers any version, as it did then.
+func (r *PublishRequest) Covers(o *PublishRequest) bool {
+	return r.SamePlace(o) && r.SameMode(o) && (r.Version == 0 || r.Version >= o.Version)
+}
+
+// ShowsAll says whether an app that names no version showed its owner all
+// there is to allow: a single copy of latest, the version the agent asked
+// about. Such an app doesn't say that the work moved on, or that the copy
+// keeps up to date.
+func (r *PublishRequest) ShowsAll(latest int) bool { return !r.Sync && r.Version == latest }
+
+// RefusedLast says whether the owner's newest answer among requests for one
+// place is a no.
+func RefusedLast(requests []PublishRequest) bool {
+	var no, yes time.Time
+	denied := false
+	for _, r := range requests {
+		switch {
+		case r.Status == RequestDenied:
+			denied = true
+			if r.DecidedAt.After(no) {
+				no = r.DecidedAt
+			}
+		case r.Status == RequestAllowed && r.DecidedAt.After(yes):
+			yes = r.DecidedAt
+		}
+	}
+	return denied && !yes.After(no)
 }
 
 // CleanReason is an agent's reason as a request keeps it: one paragraph, so
@@ -56,7 +96,7 @@ func CleanReason(reason string) (string, error) {
 // NewReason says whether repeat, the same ask as r, changes r's reason: only
 // the session that asked may, because the owner reads it as that agent's words.
 func (r *PublishRequest) NewReason(repeat *PublishRequest) bool {
-	return r.Status == RequestOpen && r.SessionID == repeat.SessionID && repeat.Reason != "" && repeat.Reason != r.Reason
+	return r.Status == RequestOpen && r.SessionID == repeat.SessionID && (r.Version == 0 || r.Version == repeat.Version) && repeat.Reason != "" && repeat.Reason != r.Reason
 }
 
 // Waiting says whether the owner has not answered yet (an allow whose copy

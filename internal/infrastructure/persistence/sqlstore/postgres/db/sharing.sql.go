@@ -57,20 +57,26 @@ func (q *Queries) CancelShareInvites(ctx context.Context, arg CancelShareInvites
 }
 
 const claimPublishRequest = `-- name: ClaimPublishRequest :execrows
-UPDATE publish_requests SET status = 'publishing', decided_at = $1
-WHERE owner_id = $2 AND id = $3 AND status = 'open'
+UPDATE publish_requests SET status = 'publishing', decided_at = $1, version = $2
+WHERE owner_id = $3 AND id = $4 AND status = 'open'
 `
 
 type ClaimPublishRequestParams struct {
 	DecidedAt int64
+	Version   int64
 	OwnerID   string
 	ID        string
 }
 
 // An allow claims the open request before its copy goes out, so a concurrent
-// deny or allow loses the claim.
+// deny or allow loses the claim. It keeps the version the owner allowed.
 func (q *Queries) ClaimPublishRequest(ctx context.Context, arg ClaimPublishRequestParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, claimPublishRequest, arg.DecidedAt, arg.OwnerID, arg.ID)
+	result, err := q.db.ExecContext(ctx, claimPublishRequest,
+		arg.DecidedAt,
+		arg.Version,
+		arg.OwnerID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -174,10 +180,10 @@ func (q *Queries) CreateHostKey(ctx context.Context, arg CreateHostKeyParams) er
 
 const createPublishRequest = `-- name: CreatePublishRequest :exec
 INSERT INTO publish_requests (id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status,
-  created_at, decided_at, reason)
+  created_at, decided_at, reason, version)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11, $12, $13,
-  $14)
+  $14, $15)
 `
 
 type CreatePublishRequestParams struct {
@@ -195,6 +201,7 @@ type CreatePublishRequestParams struct {
 	CreatedAt  int64
 	DecidedAt  int64
 	Reason     string
+	Version    int64
 }
 
 func (q *Queries) CreatePublishRequest(ctx context.Context, arg CreatePublishRequestParams) error {
@@ -213,6 +220,7 @@ func (q *Queries) CreatePublishRequest(ctx context.Context, arg CreatePublishReq
 		arg.CreatedAt,
 		arg.DecidedAt,
 		arg.Reason,
+		arg.Version,
 	)
 	return err
 }
@@ -398,14 +406,35 @@ func (q *Queries) EmptyCopy(ctx context.Context, id string) error {
 	return err
 }
 
+const expirePublishRequest = `-- name: ExpirePublishRequest :execrows
+UPDATE publish_requests SET status = 'expired', decided_at = $1
+WHERE owner_id = $2 AND id = $3 AND status = 'open'
+`
+
+type ExpirePublishRequestParams struct {
+	DecidedAt int64
+	OwnerID   string
+	ID        string
+}
+
+// Closes a waiting request nothing can be allowed from any more.
+func (q *Queries) ExpirePublishRequest(ctx context.Context, arg ExpirePublishRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, expirePublishRequest, arg.DecidedAt, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const finishPublishRequest = `-- name: FinishPublishRequest :execrows
-UPDATE publish_requests SET status = $1, decided_at = $2
-WHERE owner_id = $3 AND id = $4 AND status = 'publishing'
+UPDATE publish_requests SET status = $1, decided_at = $2, version = $3
+WHERE owner_id = $4 AND id = $5 AND status = 'publishing'
 `
 
 type FinishPublishRequestParams struct {
 	Status    string
 	DecidedAt int64
+	Version   int64
 	OwnerID   string
 	ID        string
 }
@@ -415,6 +444,7 @@ func (q *Queries) FinishPublishRequest(ctx context.Context, arg FinishPublishReq
 	result, err := q.db.ExecContext(ctx, finishPublishRequest,
 		arg.Status,
 		arg.DecidedAt,
+		arg.Version,
 		arg.OwnerID,
 		arg.ID,
 	)
@@ -488,7 +518,7 @@ func (q *Queries) GetProfile(ctx context.Context, ownerID string) (ShareProfile,
 }
 
 const getPublishRequest = `-- name: GetPublishRequest :one
-SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason FROM publish_requests WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason, version FROM publish_requests WHERE owner_id = $1 AND id = $2
 `
 
 type GetPublishRequestParams struct {
@@ -514,6 +544,7 @@ func (q *Queries) GetPublishRequest(ctx context.Context, arg GetPublishRequestPa
 		&i.CreatedAt,
 		&i.DecidedAt,
 		&i.Reason,
+		&i.Version,
 	)
 	return i, err
 }
@@ -708,7 +739,7 @@ func (q *Queries) ListActiveSent(ctx context.Context, arg ListActiveSentParams) 
 }
 
 const listArtifactPublishRequests = `-- name: ListArtifactPublishRequests :many
-SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason FROM publish_requests WHERE owner_id = $1 AND artifact_id = $2
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason, version FROM publish_requests WHERE owner_id = $1 AND artifact_id = $2
 ORDER BY created_at DESC, id DESC
 `
 
@@ -742,6 +773,7 @@ func (q *Queries) ListArtifactPublishRequests(ctx context.Context, arg ListArtif
 			&i.CreatedAt,
 			&i.DecidedAt,
 			&i.Reason,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -940,7 +972,7 @@ func (q *Queries) ListHostKeys(ctx context.Context, ownerID string) ([]HostKey, 
 }
 
 const listOpenPublishRequests = `-- name: ListOpenPublishRequests :many
-SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason FROM publish_requests WHERE owner_id = $1 AND status IN ('open', 'publishing')
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason, version FROM publish_requests WHERE owner_id = $1 AND status IN ('open', 'publishing')
 ORDER BY created_at, id
 `
 
@@ -970,6 +1002,7 @@ func (q *Queries) ListOpenPublishRequests(ctx context.Context, ownerID string) (
 			&i.CreatedAt,
 			&i.DecidedAt,
 			&i.Reason,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}

@@ -306,7 +306,52 @@ func testPublishRequests(t *testing.T, s Store) {
 	if other, _ := st.ListArtifactPublishRequests(ctx, "o2", "t_1"); len(other) != 0 {
 		t.Fatalf("another owner's requests: %+v", other)
 	}
+	testPublishVersion(t, st)
 	testPublishReasonAndUndo(t, st, later)
+}
+
+// testPublishVersion: a request keeps the version it stands for; an open one
+// can move to another, an allow keeps the one it claimed and the one that
+// went out, and a claimed one is neither moved nor closed.
+func testPublishVersion(t *testing.T, st sharing.Repo) {
+	ctx := context.Background()
+	r := &sharingdomain.PublishRequest{ID: "pr_v", Owner: "o1", SessionID: "s1", ArtifactID: "t_9", Dest: sharingdomain.DestPerson, To: "@chi",
+		Sync: true, Version: 3, Status: sharingdomain.RequestOpen, CreatedAt: at}
+	must(t, st.CreatePublishRequest(ctx, r))
+	want := func(status string, version int) {
+		t.Helper()
+		got, err := st.GetPublishRequest(ctx, "o1", "pr_v")
+		must(t, err)
+		if got.Status != status || got.Version != version || !got.Sync {
+			t.Fatalf("request is %s for version %d (sync %v), want %s for version %d", got.Status, got.Version, got.Sync, status, version)
+		}
+	}
+	changed := func(what string, want bool) func(bool, error) {
+		return func(ok bool, err error) {
+			t.Helper()
+			if err != nil || ok != want {
+				t.Fatalf("%s: %v %v, want %v", what, ok, err, want)
+			}
+		}
+	}
+	want(sharingdomain.RequestOpen, 3)
+	changed("another owner closes it", false)(st.ExpirePublishRequest(ctx, "o2", "pr_v", at))
+	changed("claim for version 5", true)(st.ClaimPublishRequest(ctx, "o1", "pr_v", at, 5))
+	want(sharingdomain.RequestPublishing, 5)
+	changed("close a claimed request", false)(st.ExpirePublishRequest(ctx, "o1", "pr_v", at))
+	r.Status, r.Version, r.DecidedAt = sharingdomain.RequestAllowed, 6, at
+	must(t, st.FinishPublishRequest(ctx, r))
+	want(sharingdomain.RequestAllowed, 6)
+
+	// An open request closes unanswered and keeps its version.
+	r.ID, r.Version, r.Status = "pr_w", 1, sharingdomain.RequestOpen
+	must(t, st.CreatePublishRequest(ctx, r))
+	changed("close", true)(st.ExpirePublishRequest(ctx, "o1", "pr_w", at))
+	got, err := st.GetPublishRequest(ctx, "o1", "pr_w")
+	must(t, err)
+	if got.Status != sharingdomain.RequestExpired || got.Version != 1 {
+		t.Fatalf("closed request: %+v", got)
+	}
 }
 
 // testPublishReasonAndUndo: a reason is kept and only an open request's

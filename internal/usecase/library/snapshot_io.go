@@ -9,6 +9,9 @@ type Snapshot struct {
 	Kind    string // the artifact's: a post, a canvas or an upload
 	Author  string // permissiondomain.AuthorOwner, or the agent's name
 	Version int
+	// Number is Version counted as the apps' tabs do: without the posts that
+	// are only a question.
+	Number  int
 	Summary string
 	Post    PostView
 	// Files are the version's attached files, to copy along.

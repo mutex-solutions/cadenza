@@ -1,0 +1,217 @@
+package sharing
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// DecidePublish answers an agent's publish or send request. Allowed, it
+// goes out under the owner's name, "sent by" the agent: exactly the version
+// the owner was shown, which the app names. If that is not the latest any
+// more, nothing goes out and the owner decides again about the newer one. An
+// allow claims the request before the copy goes out, so only one answer can run;
+// a failed copy returns it to open, and a retry after a crash finds the
+// copy already recorded by its stable id instead of sending a second one.
+func (s *Service) DecidePublish(ctx context.Context, owner kernel.OwnerID, id, decision string, version int) (AgentShareOutput, error) {
+	req, err := s.d.Store.GetPublishRequest(ctx, owner, id)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return AgentShareOutput{}, kernel.NotFound("request %s not found", id)
+	}
+	if err != nil {
+		return AgentShareOutput{}, err
+	}
+	if err := sharingdomain.CheckDecision(decision); err != nil {
+		return AgentShareOutput{}, err
+	}
+	now := s.d.Clock.Now()
+	if decision == sharingdomain.PublishDeny {
+		if err := req.Decide(decision, now); err != nil {
+			return AgentShareOutput{}, err
+		}
+		return AgentShareOutput{Status: req.Status}, s.recordDecision(ctx, owner, req)
+	}
+	return s.allowPublish(ctx, owner, req, version, now)
+}
+
+// allowPublish claims and carries out an allowed request, resuming a claim
+// left by a crash without repeating a copy that already went out.
+func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest, version int, now time.Time) (AgentShareOutput, error) {
+	switch req.Status {
+	case sharingdomain.RequestOpen, sharingdomain.RequestPublishing:
+	default:
+		return AgentShareOutput{}, kernel.Conflict("this request was already answered")
+	}
+	if !s.claim(req.ID) {
+		return AgentShareOutput{}, kernel.Conflict("this request is already being answered")
+	}
+	defer s.unclaim(req.ID)
+	out, sent, err := s.recordedOutput(ctx, req)
+	if err != nil {
+		return AgentShareOutput{}, err
+	}
+	var snap library.Snapshot
+	if !sent {
+		if snap, err = s.shownVersion(ctx, req, version); err != nil {
+			if req.Status == sharingdomain.RequestPublishing {
+				err = errors.Join(err, s.releasePublish(ctx, req, false))
+			}
+			return AgentShareOutput{}, err
+		}
+	}
+	if req.Status == sharingdomain.RequestOpen {
+		if err := req.ClaimAllow(now); err != nil {
+			return AgentShareOutput{}, err
+		}
+		ok, err := s.d.Store.ClaimPublishRequest(ctx, owner, req.ID, now, req.Version)
+		if err != nil {
+			return AgentShareOutput{}, err
+		}
+		if !ok {
+			return AgentShareOutput{}, kernel.Conflict("this request was already answered")
+		}
+	} else if req.DecidedAt.IsZero() {
+		req.DecidedAt = now
+	}
+	if !sent {
+		if out, err = s.carryOut(ctx, req, snap); err != nil {
+			return AgentShareOutput{}, errors.Join(err, s.releasePublish(ctx, req, errors.Is(err, errHasCopy)))
+		}
+	}
+	if err := s.finishAllowed(ctx, owner, req); err != nil {
+		return AgentShareOutput{}, err
+	}
+	return out, nil
+}
+
+// shownVersion is the version an allow sends: the latest, when that is the
+// one the owner was shown. Otherwise nothing goes out and the owner is told
+// why: the work moved on while the request waited, or the app names no
+// version and so couldn't show all that would go out.
+func (s *Service) shownVersion(ctx context.Context, req *sharingdomain.PublishRequest, version int) (library.Snapshot, error) {
+	snap, err := s.d.Artifacts.Snapshot(ctx, req.Owner, req.ArtifactID, 0)
+	if err != nil {
+		return library.Snapshot{}, err
+	}
+	if version == 0 && !req.ShowsAll(snap.Version) {
+		return library.Snapshot{}, kernel.Conflict("this app is too old to show which version would go out, or that it keeps up to date").
+			WithFix("answer it in the web app, or update this app")
+	}
+	if version != 0 && version != snap.Version {
+		return library.Snapshot{}, kernel.Conflict("this changed while the request waited: it is now version %d", snap.Number).
+			WithFix("look at version %d, then answer again", snap.Number)
+	}
+	req.Version = snap.Version
+	return snap, nil
+}
+
+// claim keeps key for one caller in this process until unclaim; false if it is taken.
+func (s *Service) claim(id string) bool {
+	s.claimsMu.Lock()
+	defer s.claimsMu.Unlock()
+	if s.claims[id] {
+		return false
+	}
+	s.claims[id] = true
+	return true
+}
+
+func (s *Service) unclaim(id string) {
+	s.claimsMu.Lock()
+	delete(s.claims, id)
+	s.claimsMu.Unlock()
+}
+
+// publishSentID is the copy's stable id for one request, so a retried
+// side effect finds the copy its first attempt recorded.
+func publishSentID(reqID string) string { return kernel.DerivedID("sc", reqID) }
+
+// recordedOutput returns the output of the copy an earlier attempt of req
+// already recorded, if any.
+func (s *Service) recordedOutput(ctx context.Context, req *sharingdomain.PublishRequest) (AgentShareOutput, bool, error) {
+	sent, err := s.d.Store.GetSent(ctx, req.Owner, publishSentID(req.ID))
+	if kernel.Is(err, kernel.KindNotFound) {
+		return AgentShareOutput{}, false, nil
+	}
+	if err != nil {
+		return AgentShareOutput{}, false, err
+	}
+	if req.Dest == sharingdomain.DestHost {
+		return AgentShareOutput{Status: sharingdomain.SharePublished, Link: sent.Link}, true, nil
+	}
+	w, err := s.sentWire(ctx, sent, "")
+	if err != nil {
+		return AgentShareOutput{}, false, err
+	}
+	return AgentShareOutput{Status: w.State}, true, nil
+}
+
+// holdIfThere takes the lock of the request's artifact, which an agent asking
+// again takes too, so each sees what the other did.
+func holdIfThere(ctx context.Context, r Repo, req *sharingdomain.PublishRequest) error {
+	if err := r.HoldArtifact(ctx, req.Owner, req.ArtifactID); err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return err
+	}
+	return nil
+}
+
+func (s *Service) recordDecision(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest) error {
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := holdIfThere(ctx, r, req); err != nil {
+			return err
+		}
+		if err := r.UpdatePublishRequest(ctx, req); err != nil {
+			return err
+		}
+		return rec.add(ctx, owner, sharingdomain.EventPublishDecided, req.ArtifactID, req.ID, req.DecidedAt)
+	})
+}
+
+// finishAllowed records the yes. A person now holds their one copy, so other
+// requests to send it to them close.
+func (s *Service) finishAllowed(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest) error {
+	req.Status = sharingdomain.RequestAllowed
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := holdIfThere(ctx, r, req); err != nil {
+			return err
+		}
+		if err := r.FinishPublishRequest(ctx, req); err != nil {
+			return err
+		}
+		if req.Dest == sharingdomain.DestPerson {
+			others, err := samePlace(ctx, r, req)
+			if err != nil {
+				return err
+			}
+			for i := range others {
+				if err := closeUnanswered(ctx, r, rec, &others[i], req.DecidedAt); err != nil {
+					return err
+				}
+			}
+		}
+		return rec.add(ctx, owner, sharingdomain.EventPublishDecided, req.ArtifactID, req.ID, req.DecidedAt)
+	})
+}
+
+// carryOut sends snap, the version the owner allowed.
+func (s *Service) carryOut(ctx context.Context, req *sharingdomain.PublishRequest, snap library.Snapshot) (AgentShareOutput, error) {
+	by := accessdomain.AgentLabel(req.Agent)
+	sentID := publishSentID(req.ID)
+	if req.Dest == sharingdomain.DestHost {
+		h, err := s.host(ctx, s.d.Store, req.Owner, req.HostID)
+		if err != nil {
+			return AgentShareOutput{}, err
+		}
+		out, err := s.publish(ctx, h, outgoing{owner: req.Owner, artifactID: req.ArtifactID, snap: snap, sync: req.Sync,
+			sentBy: by, sentID: sentID})
+		return AgentShareOutput{Status: sharingdomain.SharePublished, Link: out.Link}, err
+	}
+	out, err := s.send(ctx, sending{owner: req.Owner, artifactID: req.ArtifactID, snap: snap,
+		in: SendInput{To: req.To, HostID: req.HostID, Sync: req.Sync}, sentBy: by, sentID: sentID})
+	return AgentShareOutput{Status: out.State}, err
+}

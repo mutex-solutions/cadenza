@@ -390,6 +390,7 @@ type PublishRequest struct {
 	CreatedAt  int64
 	DecidedAt  int64
 	Reason     string
+	Version    int64
 }
 
 type Question struct {

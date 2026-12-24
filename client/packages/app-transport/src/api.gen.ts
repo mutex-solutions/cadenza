@@ -1060,6 +1060,7 @@ export interface PostView {
 
 export interface PublishDecisionInput {
   decision: string;
+  version?: number;
 }
 
 export interface PublishDraftQuery {
@@ -1094,6 +1095,8 @@ export interface PublishRequest {
   host?: string;
   to?: string;
   sync?: boolean;
+  version?: number;
+  number?: number;
   reason?: string;
   status: string;
   created_at: number;
@@ -2087,7 +2090,7 @@ export const endpoints = {
   "invite-claim": { method: "POST", path: "/api/v1/invites/claim", auth: "owner" },
   /** Agents' publish and send requests waiting for your OK. */
   "publish-requests": { method: "GET", path: "/api/v1/publish-requests", auth: "owner" },
-  /** Allow or deny an agent's publish or send request. */
+  /** Allow or deny an agent's publish or send request. An allow names the version shown; 409 when a newer one exists. */
   "publish-request-decide": { method: "POST", path: "/api/v1/publish-requests/{id}/decide", auth: "owner" },
   /** Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead. */
   "publish-request-undo": { method: "POST", path: "/api/v1/publish-requests/{id}/undo", auth: "owner" },

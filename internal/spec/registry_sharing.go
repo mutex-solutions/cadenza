@@ -111,7 +111,7 @@ var SharingEndpoints = []Endpoint{
 	{Name: "publish-requests", Method: "GET", Path: "/api/v1/publish-requests", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Agents' publish and send requests waiting for your OK.", Output: PublishRequestList{}},
 	{Name: "publish-request-decide", Method: "POST", Path: "/api/v1/publish-requests/{id}/decide", Auth: AuthOwner,
-		Guard: GuardOwnerOnly, Summary: "Allow or deny an agent's publish or send request.", Input: PublishDecisionInput{},
+		Guard: GuardOwnerOnly, Summary: "Allow or deny an agent's publish or send request. An allow names the version shown; 409 when a newer one exists.", Input: PublishDecisionInput{},
 		Output: AgentShareOutput{}},
 	{Name: "publish-request-undo", Method: "POST", Path: "/api/v1/publish-requests/{id}/undo", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead."},

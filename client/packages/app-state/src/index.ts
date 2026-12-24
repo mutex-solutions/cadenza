@@ -206,7 +206,7 @@ export {
   removeHostAsk,
   sharedLine,
 } from "./sharing/wording.ts";
-export { shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
+export { publishDecision, publishScope, shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
 export {
   SYNC_OFF,
   asksWhose,

@@ -1,5 +1,5 @@
 /** Share requests in the library: which copies wait for your answer, and the message after one. */
-import type { SharedItem } from "@cadenza/app-transport/api";
+import type { PublishRequest, SharedItem } from "@cadenza/app-transport/api";
 import { personLabel } from "./wording.ts";
 
 /** The copies sent to you that wait for an answer, newest first. */
@@ -27,4 +27,15 @@ export function shareAnswerLine(it: SharedItem, decision: string): string {
     default:
       return it.title ? `Accepted “${it.title}”` : "Accepted";
   }
+}
+
+/** Which version an agent's request sends, numbered as the tabs are, and whether the copy keeps up to date. A server before v0.3.4 names none and sends the latest. */
+export function publishScope(r: PublishRequest): string {
+  const mode = r.sync ? "Keeps up to date" : "Once";
+  return `${r.version ? `Version ${r.number ?? r.version}` : "Latest version"} · ${mode}`;
+}
+
+/** The answer to an agent's request. An allow names the version shown: the server sends that one, or refuses if there is a newer one. */
+export function publishDecision(r: PublishRequest, decision: "allow" | "deny"): { decision: string; version?: number } {
+  return decision === "allow" && r.version ? { decision, version: r.version } : { decision };
 }

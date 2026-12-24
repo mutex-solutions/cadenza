@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SharedItem } from "@cadenza/app-transport/api";
-import { shareAnswerLine, shareEvent, shareRequests } from "./requests.ts";
+import type { PublishRequest, SharedItem } from "@cadenza/app-transport/api";
+import { publishDecision, publishScope, shareAnswerLine, shareEvent, shareRequests } from "./requests.ts";
 
 const item = (x: Partial<SharedItem> = {}): SharedItem => ({
   id: "c",
@@ -33,5 +33,38 @@ describe("share requests", () => {
     expect(shareAnswerLine(item(), "always")).toBe("Mai can now share with you directly");
     expect(shareAnswerLine(item(), "decline")).toBe("Declined. Mai isn't told");
     expect(shareAnswerLine(item(), "block")).toBe("Blocked Mai and reported them. They can't send to you again");
+  });
+});
+
+describe("an agent's publish or send request", () => {
+  const ask = (x: Partial<PublishRequest> = {}): PublishRequest => ({
+    id: "pr1",
+    artifact_id: "t_1",
+    session_id: "s",
+    machine_id: "m",
+    agent: "claude-code",
+    dest: "person",
+    to: "@bao",
+    status: "open",
+    created_at: 0,
+    ...x,
+  });
+
+  it("names the version and says Once or Keeps up to date", () => {
+    expect(publishScope(ask({ version: 2 }))).toBe("Version 2 · Once");
+    expect(publishScope(ask({ version: 3, sync: true }))).toBe("Version 3 · Keeps up to date");
+    // Questions between the versions have no number of their own.
+    expect(publishScope(ask({ version: 4, number: 2 }))).toBe("Version 2 · Once");
+  });
+
+  it("names no version when a server before v0.3.4 sent none", () => {
+    expect(publishScope(ask())).toBe("Latest version · Once");
+    expect(publishScope(ask({ sync: true }))).toBe("Latest version · Keeps up to date");
+  });
+
+  it("an allow names the version shown; a no needs none", () => {
+    expect(publishDecision(ask({ version: 2 }), "allow")).toEqual({ decision: "allow", version: 2 });
+    expect(publishDecision(ask({ version: 2 }), "deny")).toEqual({ decision: "deny" });
+    expect(publishDecision(ask(), "allow")).toEqual({ decision: "allow" });
   });
 });
