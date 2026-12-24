@@ -6,6 +6,7 @@ import { key, openArtifact, ownView, question, request, threadView } from "./set
 afterEach(() => singleKeysPref.set(true));
 
 vi.mock("@cadenza/viewer", () => ({
+  loadThrough: () => undefined,
   renderPost: (el: HTMLElement, attachments: unknown[]) => {
     el.textContent = `viewer with ${attachments.length} attachment(s)`;
     return { element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} };

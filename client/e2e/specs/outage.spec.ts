@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { Machine } from "../src/agent.ts";
 import { sessionCookie, signInOwner } from "../src/owner.ts";
 import { startServer, type OwnServer } from "../src/server.ts";
 
@@ -16,13 +17,25 @@ test.beforeAll(async () => {
     const draft = await owner.client.call("draft-save", { body: { title, body: `# ${title}\n\nWords of the ${title}.` } });
     await owner.client.call("draft-publish", { params: { id: draft.id } });
   }
+  const machine = await Machine.pair(server.url, owner, "vm0", server.dir);
+  const session = { agent: "claude-code", id: "outage", repo: "shop-web" };
+  // The diagram is far enough down that it isn't drawn until someone scrolls to it.
+  const steps = Array.from({ length: 60 }, (_, i) => ({ text: `Step ${i + 1}` }));
+  for (const [title, mermaid] of [
+    ["Flow diagram", "graph TD; A-->B"],
+    ["Sequence diagram", "sequenceDiagram\n  A->>B: Hello"],
+  ]) {
+    const data = JSON.stringify({ goal: "Draw it", steps, diagram: { mermaid } });
+    await machine.json(session, ["post", "--new", "--title", title!, "--template", "plan", "--data", data]);
+  }
 });
 
 test.afterAll(async () => server?.stop());
 
 const link = (page: Page, title: string) => page.getByRole("link", { name: title }).first();
 const words = (page: Page, title: string) => page.getByText(`Words of the ${title}.`);
-const failed = (page: Page) => page.getByText("This page didn't load.");
+const away = (page: Page) => page.getByRole("status").filter({ hasText: "What you opened shows up by itself" });
+const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Find an artifact" });
 
 /** Opens the library signed in, once the service worker runs the page, as on any later visit. */
 async function library(page: Page): Promise<void> {
@@ -45,19 +58,19 @@ test("the first artifact opened while the server is down loads by itself when it
   await library(page);
   await server.outage(async () => {
     await link(page, "First plan").click();
-    await expect(failed(page)).toBeVisible();
+    await expect(away(page)).toBeVisible();
   });
   await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
-  await expect(failed(page)).toBeHidden();
+  await expect(away(page)).toBeHidden();
 });
 
 test("what is typed next to a screen that waits for the server stays", async ({ page }) => {
   await library(page);
   const loads = pageLoads(page);
-  const search = page.getByRole("searchbox", { name: "Find an artifact" });
+  const search = searchBox(page);
   await server.outage(async () => {
     await link(page, "First plan").click();
-    await expect(failed(page)).toBeVisible();
+    await expect(away(page)).toBeVisible();
     await search.fill("half a tho", { timeout: 5_000 });
   });
   await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
@@ -65,23 +78,102 @@ test("what is typed next to a screen that waits for the server stays", async ({ 
   expect(loads()).toBe(0);
 });
 
-test.describe("after a new deploy", () => {
+for (const [before, drawn] of [
+  ["the first diagram", undefined],
+  ["a new kind of diagram", "Sequence diagram"],
+]) {
+  test(`${before} scrolled to while the server is down is drawn when it is back`, async ({ page }) => {
+    const drawing = page.locator(".cz-diagram-canvas svg").first();
+    await library(page);
+    if (drawn) {
+      await link(page, drawn).click();
+      await page.locator(".cz-diagram").scrollIntoViewIfNeeded();
+      await expect(drawing).toBeVisible({ timeout: 15_000 });
+    }
+    await link(page, "Flow diagram").click();
+    await expect(page.getByText("Step 1", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Flow diagram");
+    await server.outage(async () => {
+      await page.locator(".cz-diagram").scrollIntoViewIfNeeded();
+      await expect(away(page)).toBeVisible();
+    });
+    await expect(drawing).toBeVisible({ timeout: 20_000 });
+    await expect(away(page)).toBeHidden();
+  });
+}
+
+test("a dialog opened while the server is down says it waits, then opens", async ({ page }) => {
+  await library(page);
+  await server.outage(async () => {
+    await page.getByRole("button", { name: "More", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: /^Keys/ }).click();
+    await expect(away(page)).toBeVisible();
+    await expect(away(page).getByRole("button", { name: "Reload" })).toBeVisible();
+  });
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 20_000 });
+  await expect(away(page)).toBeHidden();
+});
+
+test.describe("when something else answers", () => {
   // Requests must reach page.route, not the service worker.
   test.use({ serviceWorkers: "block" });
 
-  test("a screen whose old file is gone reloads the page once and opens", async ({ page }) => {
+  test.beforeEach(async ({ page }) => {
     await page.context().addCookies([{ name: sessionCookie, value: token, url: server.url }]);
     await page.goto(server.url);
     await expect(link(page, "First plan")).toBeVisible();
-    const loads = pageLoads(page);
-    // The page still runs the old build: the server has another entry script, and no longer the reading screen's file.
-    await page.route("**/assets/ArtifactPage*", (r) => (loads() ? r.continue() : r.fulfill({ status: 404 })));
-    await page.route(`${server.url}/`, async (r) => {
-      const res = await r.fetch();
+  });
+
+  /** From now on the server's page is another build's, as after an upgrade. */
+  const upgrade = (page: Page) =>
+    page.route(`${server.url}/`, async (r) => {
+      const res = await r.fetch().catch(() => null);
+      if (!res) return r.abort();
       await r.fulfill({ response: res, body: (await res.text()).replace(/assets\/index-[^"]+\.js/, "assets/index-next.js") });
     });
+
+  test("a screen whose old file is gone after a deploy reloads the page once and opens", async ({ page }) => {
+    const loads = pageLoads(page);
+    await page.route("**/assets/ArtifactPage*", (r) => (loads() ? r.continue() : r.fulfill({ status: 404 })));
+    await upgrade(page);
     await link(page, "First plan").click();
     await expect(words(page, "First plan")).toBeVisible();
     expect(loads()).toBe(1);
+  });
+
+  test("an upgrade doesn't take words typed before the server went down", async ({ page }) => {
+    const loads = pageLoads(page);
+    await searchBox(page).fill("plan");
+    await expect(link(page, "First plan")).toBeVisible();
+    await server.outage(async () => {
+      await link(page, "First plan").click();
+      await expect(away(page)).toBeVisible();
+      await upgrade(page);
+    });
+    const reload = page.getByRole("status").filter({ hasText: "Copy words you haven't saved" });
+    await expect(reload.getByRole("button", { name: "Reload" })).toBeVisible({ timeout: 20_000 });
+    await expect(searchBox(page)).toHaveValue("plan");
+    expect(loads()).toBe(0);
+  });
+
+  test("a proxy's maintenance page doesn't count as the server", async ({ page }) => {
+    const loads = pageLoads(page);
+    let asked = 0;
+    await server.outage(async () => {
+      await page.route(`${server.url}/`, (r) => {
+        asked++;
+        return r.fulfill({
+          contentType: "text/html",
+          body: '<title>Maintenance</title><div id="root"></div><script type="module" src="/assets/index-proxy.js"></script>',
+        });
+      });
+      await link(page, "First plan").click();
+      await expect.poll(() => asked).toBeGreaterThan(1);
+      await expect(away(page)).toBeVisible();
+      expect(loads()).toBe(0);
+    });
+    await page.unroute(`${server.url}/`);
+    await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+    expect(loads()).toBe(0);
   });
 });

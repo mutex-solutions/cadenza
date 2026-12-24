@@ -1,11 +1,14 @@
 import { useEffect, useRef } from "react";
 import { pinnedReplies, timeAgo } from "@cadenza/app-state";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
-import { renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
+import { loadThrough, renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
 import { useServices } from "../../../app/services.tsx";
+import { untilLoaded } from "../../../app/staleChunks.ts";
 import { Html } from "./Html.tsx";
 import { inlineNames, placeInlineFiles } from "./inlineFiles.ts";
 import { ReplyItem } from "./ReplyItem.tsx";
+
+loadThrough(untilLoaded);
 
 /**
  * Numbers the pins on a post 1, 2, 3… in the order they were sent.

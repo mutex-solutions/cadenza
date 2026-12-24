@@ -8,6 +8,8 @@ export const S = {
     goLibrary: "Go to the library",
     loadFailed: "This page didn't load. Check your connection, then reload.",
     reload: "Reload",
+    away: "Can't reach the server. What you opened shows up by itself when it answers again.",
+    needsReload: "This needs a reload to open. Copy words you haven't saved first.",
   },
   account: {
     signIn: "Sign in",

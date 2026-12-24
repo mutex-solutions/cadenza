@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { access, key, openArtifact, ownView, request } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
+  loadThrough: () => undefined,
   renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
 }));
 

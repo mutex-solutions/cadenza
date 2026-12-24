@@ -8,6 +8,7 @@ import { navigate } from "./router.tsx";
 import { libItem, libPage, makeServices, renderWith, thread, threadView } from "./test/helpers.tsx";
 
 vi.mock("@cadenza/viewer", () => ({
+  loadThrough: () => undefined,
   renderPost: (el: HTMLElement) => {
     el.textContent = "viewer";
     return { element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} };

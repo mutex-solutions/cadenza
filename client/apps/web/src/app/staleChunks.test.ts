@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ENTRY = "/assets/index-one.js";
-const page = (entry: string) => `<script type="module" src="${entry}"></script><div id="root"></div>`;
+const page = (entry: string) => `<script type="module" src="${entry}"></script><div id="root"></div><script src="/config.js"></script>`;
 const gone = () => Promise.reject(new TypeError("Failed to fetch dynamically imported module"));
 
 /** What the server answers when asked for the app's page; null when it can't be reached. */
@@ -70,11 +70,18 @@ describe("a script that can't be loaded while the server is down", () => {
     const untilLoaded = await freshPage();
     asked
       .mockResolvedValueOnce(new Response("Bad gateway", { status: 502 }))
-      .mockResolvedValueOnce(new Response("<h1>Sign in to the Wi-Fi</h1>"));
+      .mockResolvedValueOnce(new Response("<h1>Sign in to the Wi-Fi</h1>"))
+      .mockResolvedValueOnce(new Response('<div id="root"></div><script type="module" src="/assets/index-proxy.js"></script>'));
     const load = vi.fn(gone);
-    void untilLoaded(load);
-    await pass(500);
+    const got = vi.fn();
+    void untilLoaded<string>(load).then(got);
+    // Asked at once, after 1 s and after 3 s; the next time is after 7 s.
+    await pass(6_000);
+    expect(asked).toHaveBeenCalledTimes(3);
     expect(load).toHaveBeenCalledTimes(1);
+    load.mockResolvedValue("screen" as never);
+    await pass(1_000);
+    expect(got).toHaveBeenCalledWith("screen");
     expect(reload).not.toHaveBeenCalled();
   });
 
@@ -95,8 +102,22 @@ describe("a script that can't be loaded while the server is down", () => {
     const failed = vi.fn();
     void untilLoaded(gone).catch(failed);
     await pass(60_000);
-    expect(failed).toHaveBeenCalledTimes(1);
+    expect(failed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: "Failed to fetch dynamically imported module" }));
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("isn't blamed for an error in the script itself", async () => {
+    const untilLoaded = await freshPage();
+    answer = null;
+    const bug = new TypeError("undefined is not a function");
+    const load = vi.fn(() => Promise.reject(bug));
+    const failed = vi.fn();
+    void untilLoaded(load).catch(failed);
+    window.dispatchEvent(Object.assign(new Event("vite:preloadError"), { payload: bug }));
+    await pass(60_000);
+    expect(failed).toHaveBeenCalledExactlyOnceWith(bug);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(asked).not.toHaveBeenCalled();
   });
 });
 
@@ -107,7 +128,8 @@ describe("a script that is gone after a deploy", () => {
 
   it("reloads the page, also for a script that isn't a screen", async () => {
     await freshPage();
-    const event = new Event("vite:preloadError", { cancelable: true });
+    const payload = new Error("Unable to preload CSS for /assets/studio.css");
+    const event = Object.assign(new Event("vite:preloadError", { cancelable: true }), { payload });
     window.dispatchEvent(event);
     await pass(0);
     expect(reload).toHaveBeenCalledTimes(1);
@@ -146,15 +168,28 @@ describe("a script that is gone after a deploy", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it("leaves the reload to the person who typed something while the server was down", async () => {
+  it("reloads once for a file that takes longer to fail than a page to settle", async () => {
+    const slow = () => new Promise<never>((_, no) => setTimeout(() => void gone().catch(no), 12_000));
+    for (let i = 0; i < 3; i++) {
+      void (await freshPage())(slow).catch(() => undefined);
+      await pass(60_000);
+    }
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["before", "after"])("leaves the reload to the person who typed something %s the file failed", async (when) => {
     const untilLoaded = await freshPage();
+    const { getTrouble } = await import("./staleChunks.ts");
     answer = null;
+    if (when === "before") window.dispatchEvent(new Event("input"));
     const settled = vi.fn();
     void untilLoaded(gone).then(settled, settled);
     await pass(5_000);
-    window.dispatchEvent(new Event("input"));
+    expect(getTrouble()).toBe("away");
+    if (when === "after") window.dispatchEvent(new Event("input"));
     answer = page("/assets/index-two.js");
     await pass(60_000);
+    expect(getTrouble()).toBe("reload");
     expect(reload).not.toHaveBeenCalled();
     expect(settled).not.toHaveBeenCalled();
   });
