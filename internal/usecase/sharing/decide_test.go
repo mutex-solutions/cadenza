@@ -2,6 +2,7 @@ package sharing_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -185,5 +186,33 @@ func TestBlockAndReportKeepsTheReason(t *testing.T) {
 	}
 	if len(told) != 1 || told[0] != reports.Reports[0].ID {
 		t.Fatalf("the admins were told about %v", told)
+	}
+}
+
+func TestReportShared(t *testing.T) {
+	f := setup(t)
+	f.send(t, "@chi")
+	id := f.shared(t, f.chi)[0].ID
+	_, err := f.Sharing.Decide(ctx, f.chi, id, sharingdomain.ShareAcceptOnce)
+	must(t, err)
+	must(t, f.Sharing.ReportShared(ctx, f.chi, id, " rude "))
+	reports, err := f.Accounts.Reports(ctx)
+	must(t, err)
+	if len(reports.Reports) != 1 || reports.Reports[0].Kind != account.ReportCopy ||
+		reports.Reports[0].Reason != "Reported by the person it was sent to: rude" {
+		t.Fatalf("reports %+v", reports)
+	}
+	if got := f.shared(t, f.chi); len(got) != 1 || got[0].State != sharingdomain.ShareAccepted {
+		t.Fatalf("a report must leave the copy as it was: %+v", got)
+	}
+	wantKind(t, f.Sharing.ReportShared(ctx, f.bao, id, ""), kernel.KindNotFound, "someone else's copy")
+	wantKind(t, f.Sharing.ReportShared(ctx, f.chi, id, strings.Repeat("x", 901)), kernel.KindInvalid, "a reason that would be cut")
+	if reports.Reports[0].Title != "A copy sent to a person" {
+		t.Fatalf("every admin sees the title, so it must not be the copy's: %q", reports.Reports[0].Title)
+	}
+	open, err := f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
+	must(t, err)
+	if !strings.HasPrefix(open.Snapshot, "Plan\n\n") {
+		t.Fatalf("snapshot %q", open.Snapshot)
 	}
 }

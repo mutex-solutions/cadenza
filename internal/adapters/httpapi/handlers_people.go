@@ -38,6 +38,13 @@ func (a *API) peopleHandlers() map[string]handler {
 		"shared-undo": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.SharedItemToSpec)(sh.Undo(r.Context(), p.Owner, r.PathValue("id"))))
 		},
+		"shared-report": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.ShareReportInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return done(w, sh.ReportShared(r.Context(), p.Owner, r.PathValue("id"), in.Reason))
+		},
 		"invite-claim": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.InviteTokenInput
 			if err := decode(r, &in); err != nil {

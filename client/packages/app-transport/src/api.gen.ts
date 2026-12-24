@@ -1429,6 +1429,10 @@ export interface ShareHostSettings {
   key?: string;
 }
 
+export interface ShareReportInput {
+  reason?: string;
+}
+
 export interface ShareTitle {
   title: string;
 }
@@ -2051,6 +2055,8 @@ export const endpoints = {
   "shared-decide": { method: "POST", path: "/api/v1/shared/{id}/decide", auth: "owner" },
   /** Undo your answer to a share request. */
   "shared-undo": { method: "POST", path: "/api/v1/shared/{id}/undo", auth: "owner" },
+  /** Report a copy sent to you to this server's admins, with its title, its text and the names of its files. It stays, and nobody is blocked. */
+  "shared-report": { method: "POST", path: "/api/v1/shared/{id}/report", auth: "owner" },
   /** Your handle, who can send to you, the always-accept list and the blocked list. */
   "people": { method: "GET", path: "/api/v1/people", auth: "owner" },
   /** Change your handle, name, email or who can send to you. */
@@ -2262,6 +2268,7 @@ export interface EndpointTypes {
   "shared-title": { input: void; output: ShareTitle };
   "shared-decide": { input: ShareDecisionInput; output: SharedItem };
   "shared-undo": { input: void; output: SharedItem };
+  "shared-report": { input: ShareReportInput; output: void };
   "people": { input: void; output: PeopleSettings };
   "people-set": { input: PeopleInput; output: PeopleSettings };
   "person": { input: void; output: PersonPage };

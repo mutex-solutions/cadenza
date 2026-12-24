@@ -42,6 +42,27 @@ const says = (m: object) =>
   fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify({ ...m, k: "test-key" }) } });
 
 describe("SharedCopyScreen", () => {
+  it("reports the copy with a reason, and says when the server is too old to take one", async () => {
+    let old = true;
+    const client = fakeClient({
+      shared: () => ({ items: [item] }),
+      "shared-copy": () => copy,
+      "shared-report": () => {
+        if (old) throw new ApiError("not_found", "no such API call: POST /api/v1/shared/c1/report", 404);
+        return undefined;
+      },
+    });
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client });
+    await fireEvent.press(await screen.findByRole("button", { name: "Report" }));
+    await fireEvent.changeText(screen.getByTestId("report-why"), " rude ");
+    await fireEvent.press(screen.getByTestId("report-send"));
+    expect(await screen.findByText(/too old to take reports/)).toBeTruthy();
+    old = false;
+    await fireEvent.press(screen.getByTestId("report-send"));
+    await waitFor(() => expect(screen.queryByTestId("report-why")).toBeNull());
+    expect(client.call).toHaveBeenLastCalledWith("shared-report", { params: { id: "c1" }, body: { reason: "rude" } });
+  });
+
   it("shows the copy its link names, and gets its files, with the phone's own sign-in", async () => {
     const client = fakeClient({
       shared: () => ({ items: [{ ...item, id: "c0", link: "https://cadenza.test/s/other123" }, item] }),

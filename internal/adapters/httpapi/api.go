@@ -273,10 +273,12 @@ func (a *API) accountLimit(e spec.Endpoint, p *accessdomain.Principal) error {
 	return a.limiter.check("account#"+string(p.Owner)+"#"+e.Name, limit)
 }
 
-// accountPerMinute limits endpoints that make the server do outside work
-// for each call: a test notification posts to an address the account chose.
+// accountPerMinute limits endpoints that make work outside the account for
+// each call: a test notification posts to an address the account chose, and
+// a report lands on the admins' list.
 var accountPerMinute = map[string]int{
 	"notification-test": 5,
+	"shared-report":     reportsPerMinute,
 }
 
 // agentWritesPerMinute is far more than any agent at work needs.
