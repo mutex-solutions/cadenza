@@ -56,6 +56,7 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
       void sources.library.reload(t.source);
     } catch (e) {
       setError(errorText(e));
+      if (t.action === "delete" && withCopies) void sources.library.reload(t.source);
     } finally {
       setBusy(false);
     }

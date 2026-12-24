@@ -1,0 +1,87 @@
+import type { Client } from "@cadenza/app-transport";
+import type { Event, SentCopyList } from "@cadenza/app-transport/api";
+import { describe, expect, it, vi } from "vitest";
+import { watchShareCopies } from "./watchCopies.ts";
+
+function setup() {
+  const waiting: { resolve: (value: SentCopyList) => void; reject: (error: Error) => void }[] = [];
+  const client = {
+    call: (name: string) => {
+      if (name === "share-hosts") return Promise.resolve({ hosts: [] });
+      if (name === "version") return Promise.reject(new Error("older server"));
+      return new Promise<SentCopyList>((resolve, reject) => waiting.push({ resolve, reject }));
+    },
+  } as unknown as Pick<Client, "call">;
+  let tell: (event?: Event) => void = () => undefined;
+  const unsubscribe = vi.fn();
+  let visibleError: unknown;
+  const loaded = vi.fn(() => {
+    visibleError = undefined;
+  });
+  const failed = vi.fn((error: unknown) => {
+    visibleError = error;
+  });
+  const watch = watchShareCopies(
+    {
+      client,
+      id: "t1",
+      onChange: (listener) => {
+        tell = listener;
+        return unsubscribe;
+      },
+    },
+    { loaded, failed },
+  );
+  const change = (kind: string, thread: string) => tell({ kind, thread, seq: 1, at: 1 });
+  return { waiting, watch, loaded, failed, unsubscribe, change, reset: () => tell(), visibleError: () => visibleError };
+}
+
+describe("watchShareCopies", () => {
+  it("refreshes for this artifact's copy changes and after a reset", () => {
+    const s = setup();
+    s.change("post.added", "t1");
+    s.change("copy.changed", "t2");
+    expect(s.waiting).toHaveLength(1);
+    s.change("copy.changed", "t1");
+    s.reset();
+    expect(s.waiting).toHaveLength(3);
+    s.watch.stop();
+    expect(s.unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it("ignores the initial read if it arrives after the removal and ignores answers after closing", async () => {
+    const s = setup();
+    const liveLink = { id: "sc1", state: "public", link: "https://team.test/p/old" } as SentCopyList["copies"][number];
+    s.change("copy.changed", "t1");
+    s.waiting[1]?.resolve({ copies: [{ ...liveLink, state: "removed" }] });
+    await vi.waitFor(() => expect(s.loaded).toHaveBeenCalledWith(expect.objectContaining({ copies: [{ ...liveLink, state: "removed" }] })));
+    s.waiting[0]?.resolve({ copies: [liveLink] });
+    // Let both the copies reply and the combined load settle before checking.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(s.loaded).toHaveBeenCalledOnce();
+    const last = s.watch.reload();
+    s.watch.stop();
+    s.waiting[2]?.reject(new Error("offline"));
+    await last;
+    expect(s.loaded).toHaveBeenCalledOnce();
+    expect(s.failed).not.toHaveBeenCalled();
+  });
+
+  it("can show an older answer without clearing a newer failure until another read succeeds", async () => {
+    const s = setup();
+    const offline = new Error("offline");
+    const failed = s.watch.reload();
+    s.waiting[1]?.reject(offline);
+    await failed;
+    expect(s.failed).toHaveBeenCalledOnce();
+    s.waiting[0]?.resolve({ copies: [] });
+    await vi.waitFor(() => expect(s.loaded).toHaveBeenCalledWith(expect.objectContaining({ copies: [] })));
+    expect(s.visibleError()).toBe(offline);
+    const recovered = s.watch.reload();
+    s.waiting[2]?.resolve({ copies: [] });
+    await recovered;
+    expect(s.visibleError()).toBeUndefined();
+    s.watch.stop();
+  });
+});

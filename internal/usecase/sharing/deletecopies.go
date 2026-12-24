@@ -23,24 +23,24 @@ func (s *Service) DeleteWithCopies(ctx context.Context, owner kernel.OwnerID, id
 	if _, err := s.d.Artifacts.LatestVersion(ctx, owner, id); err != nil {
 		return 0, err
 	}
-	removed := 0
+	var removed []sharingdomain.Sent
 	for range deleteTries {
 		sent, err := s.d.Store.ListActiveSent(ctx, owner, id)
 		if err != nil {
-			return removed, err
+			return len(removed), err
 		}
 		for i := range sent {
 			if err := s.remove(ctx, &sent[i]); err != nil {
-				return removed, err
+				return len(removed), s.deleteCopyError(ctx, &sent[i], removed, err)
 			}
-			removed++
+			removed = append(removed, sent[i])
 		}
 		if deleted, err := s.d.Artifacts.DeleteUncopied(ctx, owner, id); err != nil || deleted {
-			return removed, err
+			return len(removed), err
 		}
 	}
-	return removed, kernel.Conflict("the artifact was not deleted: new copies of it keep being made").
-		WithFix("wait a moment, then delete it again")
+	return len(removed), s.deleteCopyError(ctx, nil, removed, kernel.Conflict("the artifact was not deleted: new copies of it keep being made").
+		WithFix("wait a moment, then delete it again"))
 }
 
 // keepSent records a copy a source now holds; ownWork also tells the owner

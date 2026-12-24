@@ -23,6 +23,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   without a word: Publish stops once and says so, on the web and the phone, also when the draft is opened on another
   device. Press Publish again to add your text as the next version. It needs both the server and the app updated.
 - Phone: discarding a draft of a published canvas closes the editor and returns to the published canvas.
+- If Delete stops while removing copies, the web and phone apps say which copies were removed and which source stopped the delete. The artifact stays.
 
 ## v0.3.3 (unreleased)
 

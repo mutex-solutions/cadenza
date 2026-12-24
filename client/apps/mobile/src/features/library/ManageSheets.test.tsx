@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { ApiError } from "@cadenza/app-transport";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import type { Shell } from "../../app/shell";
 import { aSource, shellOf } from "../../test/shellSources";
@@ -111,6 +112,26 @@ describe("ManageSheets", () => {
     await waitFor(() => expect(s.onClose).toHaveBeenCalled());
     expect(s.call.mock.calls.map((c) => c[0])).toEqual(["version", "artifact-delete-copies"]);
     expect(s.shell.toast).toHaveBeenCalledWith("Deleted “Receipts” and its copies", expect.any(Function));
+  });
+
+  it("shows partial removal and reloads the library while the sheet stays open", async () => {
+    const s = await show("delete", {
+      version: { features: ["delete-with-copies"] },
+      "artifact-delete-copies": new ApiError(
+        "unavailable",
+        "Could not reach “Team site”. The artifact was not deleted. Already removed: the public link on “Studio”.",
+        503,
+        "try again when “Team site” answers",
+      ),
+    });
+    const copies = () => screen.getByRole("switch", { name: /^Also remove the copies/ });
+    await waitFor(() => expect(copies().props.accessibilityState.disabled).toBe(false));
+    await fireEvent.press(copies());
+    await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText(/already removed: the public link on “Studio”\. Try again when “Team site” answers\./i)).toBeTruthy();
+    expect(s.onClose).not.toHaveBeenCalled();
+    expect(copies().props.accessibilityState.checked).toBe(true);
+    expect(s.sources.library.reload).toHaveBeenCalledWith(HOME.id);
   });
 
   it("offers no removing of copies on a server that can't, and says where to", async () => {

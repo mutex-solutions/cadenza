@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import type { Shell } from "../../app/shell";
 import { shareDestKey } from "../../lib/storeKeys";
 import { secureStore } from "../../native/secureStore";
-import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { ShareSheet } from "./ShareSheet";
 import { screenReaderProblems } from "../../test/a11y";
 
@@ -110,6 +110,19 @@ describe("ShareSheet", () => {
     expect(screen.getByText("Update to version 3")).toBeTruthy();
     expect(screen.getByText("Remove link")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Create link/ })).toBeNull();
+  });
+
+  it("refreshes an open Share sheet when a copy is removed elsewhere", async () => {
+    const copies = [COPY];
+    const s = setup([HOSTED], copies);
+    const sync = fakeSync();
+    await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, { ...s, sync });
+    expect(await screen.findByText("Remove link")).toBeTruthy();
+    copies[0] = { ...COPY, state: "removed" };
+    await act(async () => sync.onChange.mock.calls[0]?.[0]({ seq: 1, at: 1, kind: "copy.changed", thread: "t1" }));
+    expect(s.client.call.mock.calls.filter(([name]) => name === "artifact-copies")).toHaveLength(2);
+    expect(await screen.findByRole("button", { name: "Create link on Cadenza Hosted" })).toBeTruthy();
+    expect(screen.queryByText("Remove link")).toBeNull();
   });
 
   it("starts on the place used last on this phone, and remembers where the next link is made", async () => {

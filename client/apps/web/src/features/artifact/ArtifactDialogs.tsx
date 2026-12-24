@@ -112,7 +112,10 @@ export function ArtifactDialogs({
           title={thread.title}
           onClose={onClose}
           onDelete={async (withCopies) => {
-            const deleted = await deleteArtifact(client, id, thread.title, withCopies);
+            const deleted = await deleteArtifact(client, id, thread.title, withCopies).catch((error: unknown) => {
+              if (withCopies) library.changed();
+              throw error;
+            });
             navigate("/");
             showDeleted(
               deleted,
