@@ -1,0 +1,159 @@
+name: Store screenshots
+
+# Takes the App Store screenshots: the phone app in the iOS simulator, signed
+# in to a server with the sample work of scripts/modes/local.sh. The pictures
+# are an artifact of the run; nothing is uploaded to App Store Connect.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/store-screenshots]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Build the app for the simulator
+    runs-on: xcode-27
+    timeout-minutes: 90
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The app is built again only when its sources change.
+      - id: key
+        run: |
+          key=$(git ls-tree HEAD client client/packages client/apps/mobile/ | grep -v 'client/apps/mobile/store$\|client/apps/mobile/e2e$\|tree.*client$' | shasum -a 256 | cut -c1-20)
+          echo "key=ios-sim-app-$key" >> "$GITHUB_OUTPUT"
+
+      - id: cached
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: Cadenza.app
+          key: ${{ steps.key.outputs.key }}
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        if: steps.cached.outputs.cache-hit != 'true'
+        with:
+          package_json_file: client/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: steps.cached.outputs.cache-hit != 'true'
+        with:
+          node-version-file: client/.nvmrc
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+
+      - name: Build (simulator, unsigned)
+        if: steps.cached.outputs.cache-hit != 'true'
+        env:
+          CI: "1"
+          CADENZA_UPDATES: "off"
+        run: |
+          set -o pipefail
+          (cd client && pnpm install --frozen-lockfile)
+          cd client/apps/mobile
+          npx expo prebuild --platform ios
+          cd ios
+          xcodebuild -workspace Cadenza.xcworkspace -scheme Cadenza -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build | tail -n 60
+          cp -R build/Build/Products/Release-iphonesimulator/Cadenza.app "$GITHUB_WORKSPACE/Cadenza.app"
+
+  shots:
+    name: ${{ matrix.name }}
+    needs: app
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: iphone-6.9, device: "iPhone .* Pro Max"}
+          - {name: ipad-13, device: "iPad Pro 13-inch.*"}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: Cadenza.app
+          key: ${{ needs.app.outputs.key }}
+          fail-on-cache-miss: true
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: client/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: client/.nvmrc
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Maestro
+        env:
+          MAESTRO_VERSION: 2.12.0
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Boot the simulator
+        env:
+          DEVICE: ${{ matrix.device }}
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, os, re, sys
+          found = [d for runtime, ds in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in runtime
+                   for d in ds if re.fullmatch(os.environ["DEVICE"], d["name"])]
+          print(found[-1]["udid"], file=sys.stdout); print(found[-1]["name"], file=sys.stderr)')
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+          xcrun simctl install "$udid" Cadenza.app
+
+      - name: Start a server with the sample work
+        run: |
+          (cd client && pnpm install --frozen-lockfile)
+          scripts/modes/local.sh up
+          # A name to show instead of an address.
+          echo "127.0.0.1 cadenza.test" | sudo tee -a /etc/hosts
+
+      - name: Take the pictures
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: "1"
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000"
+        run: |
+          . "$HOME/.cache/cadenza-build/modes/local/credentials.env"
+          echo "::add-mask::$OWNER_PASSWORD"
+          mkdir -p "$RUNNER_TEMP/shots" && cd "$RUNNER_TEMP/shots"
+          maestro --udid "$UDID" test -e SERVER_URL=http://cadenza.test:18480 -e PASSWORD="$OWNER_PASSWORD" \
+            "$GITHUB_WORKSPACE/client/apps/mobile/store/screenshots.yaml"
+
+      - name: Last screen, when it failed
+        if: failure()
+        run: xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/shots/failed.png" || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ runner.temp }}/shots

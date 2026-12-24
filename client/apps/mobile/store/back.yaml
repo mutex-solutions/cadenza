@@ -1,0 +1,19 @@
+# To the library from an artifact: Back on a phone, the sidebar on a tablet.
+appId: solutions.mutex.cadenza
+---
+- runFlow:
+    when:
+      visible:
+        id: "back"
+    commands:
+      - tapOn:
+          id: "back"
+- runFlow:
+    when:
+      visible: "Show the library.*"
+    commands:
+      - tapOn: "Show the library.*"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 10000

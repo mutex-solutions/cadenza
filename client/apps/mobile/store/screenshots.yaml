@@ -1,0 +1,40 @@
+# The App Store screenshots, from the seeded Local stack (scripts/modes/local.sh).
+# Run by .github/workflows/store-screenshots.yml on an iPhone and an iPad.
+# Inputs: SERVER_URL, PASSWORD.
+appId: solutions.mutex.cadenza
+---
+- runFlow: ../e2e/steps/sign-in.yaml
+- runFlow:
+    when:
+      visible: "Not now"
+    commands:
+      - tapOn: "Not now"
+- waitForAnimationToEnd
+- takeScreenshot: 1-library
+- runFlow:
+    file: ../e2e/steps/open-artifact.yaml
+    env:
+      ARTIFACT: "Checkout redesign"
+- waitForAnimationToEnd
+- takeScreenshot: 2-review
+- runFlow: ../store/back.yaml
+- runFlow:
+    file: ../e2e/steps/open-artifact.yaml
+    env:
+      ARTIFACT: "Pick a job queue"
+- waitForAnimationToEnd
+- takeScreenshot: 3-question
+- runFlow: ../store/back.yaml
+- runFlow:
+    file: ../e2e/steps/open-artifact.yaml
+    env:
+      ARTIFACT: "Refunds by country, Q4"
+- waitForAnimationToEnd
+- takeScreenshot: 4-report
+- runFlow: ../store/back.yaml
+- runFlow:
+    file: ../e2e/steps/open-artifact.yaml
+    env:
+      ARTIFACT: "Checkout tests"
+- waitForAnimationToEnd
+- takeScreenshot: 5-tests
