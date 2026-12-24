@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { AccessibilityInfo, AppState, Platform } from "react-native";
 import {
   DraftConflict,
+  DRAFT_REQUEST_WAIT_MS,
   DraftHold,
   draftKey,
   DraftMoved,
@@ -10,6 +11,8 @@ import {
   type DraftText,
   type InFront,
 } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
+import { S } from "@cadenza/strings";
 import { errorText, useApp } from "../../context";
 import { randomBytes } from "../../native/randomBytes";
 import { unsavedCanvases } from "./unsavedCanvases";
@@ -53,12 +56,12 @@ function useOutcome(dirty: MutableRefObject<boolean>) {
   const [stopped, setStopped] = useState<unknown>();
 
   const failed = useCallback(
-    (e: unknown, prefix = "") => {
+    (e: unknown, message = errorText(e)) => {
       const both = e instanceof DraftConflict;
       // Also after publishing or discarding: until the person has chosen, this text is nowhere else.
       if (both) dirty.current = true;
       setConflict(both);
-      setError(both ? "" : prefix + errorText(e));
+      setError(both ? "" : message);
     },
     [dirty],
   );
@@ -110,7 +113,7 @@ function useSaving(hold: DraftHold, owner: object) {
   const loaded = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
-  const discarding = useRef<Promise<void> | undefined>(undefined);
+  const discarding = useRef(false);
 
   /** Puts a text on the screen that needs no saving. */
   const show = useCallback(
@@ -158,7 +161,7 @@ function useSaving(hold: DraftHold, owner: object) {
   /** Saves what is not saved yet (Cancel and going back keep the draft). */
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
-    if (dirty.current) await (discarding.current ?? save());
+    if (loaded.current && dirty.current && !discarding.current) await save();
   }, [save]);
 
   /** Drops the save that is due and waits for the one on its way. */
@@ -170,28 +173,56 @@ function useSaving(hold: DraftHold, owner: object) {
   return { ...outcome, content, shown, latest, dirty, loaded, show, save, change, flush, settled, discarding };
 }
 
-function useDiscarding(hold: DraftHold, saving: ReturnType<typeof useSaving>) {
-  const { discarding, settled, show, setStopped, loaded, failed } = saving;
-  return useCallback(async () => {
+async function discardBeforeDeadline(hold: DraftHold, ctl: AbortController): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(S.canvas.discardTimedOut));
+      ctl.abort();
+    }, DRAFT_REQUEST_WAIT_MS);
+  });
+  try {
+    await Promise.race([hold.discard(ctl.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function useDiscarding(hold: DraftHold, saving: ReturnType<typeof useSaving>, open: MutableRefObject<boolean>) {
+  const { discarding, settled, show, setStopped, loaded, dirty, failed } = saving;
+  async function discard() {
     if (discarding.current) return undefined;
+    const ctl = hold.canvas ? new AbortController() : undefined;
     // Let an active write settle before deleting, but don't start any more saves.
-    discarding.current = settled()
-      .then(() => hold.discard())
-      .then(() => {
-        show(EMPTY, false);
-        setStopped(undefined);
-        if (hold.canvas) loaded.current = false;
-      });
+    discarding.current = true;
     try {
-      await discarding.current;
+      await settled();
+      if (ctl) await discardBeforeDeadline(hold, ctl);
+      else await hold.discard();
+      if (!open.current) return undefined;
+      show(EMPTY, false);
+      setStopped(undefined);
+      if (hold.canvas) loaded.current = false;
       return hold.canvas;
     } catch (e) {
-      failed(e, "Draft not discarded — ");
+      if (!open.current) return undefined;
+      const refused = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408;
+      if (ctl && !refused) dirty.current = true;
+      const outcome = refused ? S.canvas.discardRefused : S.canvas.discardUnconfirmed;
+      failed(e, ctl?.signal.aborted ? S.canvas.discardTimedOut : `${outcome} ${errorText(e)}`);
       return undefined;
     } finally {
-      discarding.current = undefined;
+      discarding.current = false;
     }
-  }, [hold, settled, show, setStopped, failed, discarding, loaded]);
+  }
+
+  function leaveDuringDiscard() {
+    if (!discarding.current) return false;
+    open.current = false;
+    loaded.current = false;
+    return true;
+  }
+  return { discard, leaveDuringDiscard };
 }
 
 /** Saves when the app goes to the background and when the editor closes; text that can't be saved then is kept. */
@@ -280,7 +311,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
   });
 
   const publish = usePublishing(hold, saving);
-  const discard = useDiscarding(hold, saving);
+  const discard = useDiscarding(hold, saving, open);
 
   /** Settles a draft changed in two places. */
   const choose = useCallback(
@@ -300,10 +331,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
     change,
     publish,
     flush,
-    discard: async () => {
-      const id = await discard();
-      return open.current ? id : undefined;
-    },
+    ...discard,
     choose,
     saved,
     error,

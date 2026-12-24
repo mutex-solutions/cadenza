@@ -59,8 +59,8 @@ export class DraftMoved extends Error {
   }
 }
 
-/** How long a publish may take: the editor is locked while it runs, and some phones never give up on a dead connection. */
-const PUBLISH_WAIT_MS = 30_000;
+/** How long an editor waits for Publish or Discard: some phones never give up on a dead connection. */
+export const DRAFT_REQUEST_WAIT_MS = 30_000;
 
 /** The words when that is over: it may have arrived all the same. */
 const NO_ANSWER =
@@ -165,7 +165,7 @@ export class DraftHold {
   /**
    * Saves the text. If the draft is gone it starts a new one, of a new canvas if the canvas is gone too. Throws
    * DraftConflict, and writes nothing, when a text this editor has not seen is there. A caller discarding the draft
-   * can stop any writes that have not been sent yet.
+   * can stop unsent writes: if a retry recreated the draft and lost its reply, Discard wouldn't know its new id.
    */
   async save(text: DraftText, canWrite?: () => boolean): Promise<void> {
     if (this.theirs) throw new DraftConflict();
@@ -235,18 +235,21 @@ export class DraftHold {
   }
 
   /** Discards the draft; one already gone counts as discarded, one changed elsewhere is a DraftConflict. */
-  async discard(): Promise<void> {
-    if (!this.id) return;
+  async discard(signal?: AbortSignal): Promise<void> {
+    if (!this.id || signal?.aborted) return;
     try {
-      const saved = await this.current(this.id);
+      const saved = await this.current(this.id, signal);
+      if (signal?.aborted) return;
       if (saved) this.meet(saved);
-      await this.client.call("draft-discard", { params: { id: this.id }, query: { revision: this.revision } });
+      await this.client.call("draft-discard", { params: { id: this.id }, query: { revision: this.revision }, ...(signal && { signal }) });
     } catch (e) {
+      if (signal?.aborted) throw e;
       if (!isGone(e)) {
-        await this.caughtUp(e);
-        return this.discard();
+        await this.caughtUp(e, undefined, signal);
+        return this.discard(signal);
       }
     }
+    if (signal?.aborted) return;
     this.startAnew();
     this.moved = false;
   }
@@ -284,7 +287,7 @@ export class DraftHold {
 
   private async sendPublish(): Promise<PublishOutput> {
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), PUBLISH_WAIT_MS);
+    const timer = setTimeout(() => ctl.abort(), DRAFT_REQUEST_WAIT_MS);
     try {
       return await this.client.call("draft-publish", {
         params: { id: this.id ?? "" },
@@ -339,15 +342,15 @@ export class DraftHold {
    * After a refusal, takes over the draft's revision: true when the draft already has this text, false when it had
    * one this editor knows. Throws DraftConflict for another text, and the error itself when it is another refusal.
    */
-  private async caughtUp(e: unknown, text?: DraftText): Promise<boolean> {
+  private async caughtUp(e: unknown, text?: DraftText, signal?: AbortSignal): Promise<boolean> {
     if (!hasKind(e, "conflict")) throw e;
     // A new canvas's first save is refused when an earlier try of it arrived.
-    const saved = await this.current(this.id ?? (this.artifactId ? undefined : this.newId)).catch((gone: unknown) => {
+    const saved = await this.current(this.id ?? (this.artifactId ? undefined : this.newId), signal).catch((gone: unknown) => {
       if (!isGone(gone)) throw gone;
       return undefined;
     });
     // Another refusal, e.g. too many drafts.
-    if (!saved || saved.revision === this.revision) throw e;
+    if (signal?.aborted || !saved || saved.revision === this.revision) throw e;
     this.meet(saved, text);
     return !!text && sameText(saved.text, text);
   }
@@ -372,7 +375,7 @@ export class DraftHold {
   }
 
   /** The draft with this id, or the canvas's one draft. */
-  private async current(id?: string): Promise<SavedDraft | undefined> {
+  private async current(id?: string, signal?: AbortSignal): Promise<SavedDraft | undefined> {
     let at = id;
     if (!at) {
       const { drafts, revisions } = await this.client.call("drafts");
@@ -380,7 +383,7 @@ export class DraftHold {
       at = drafts.find((d) => d.artifact_id && d.artifact_id === this.artifactId)?.id;
     }
     if (!at) return undefined;
-    const d = await this.client.call("draft", { params: { id: at } });
+    const d = await this.client.call("draft", { params: { id: at }, ...(signal && { signal }) });
     return { id: d.id, revision: d.revision, base: d.base_version, text: { title: d.title, body: d.body, files: d.files } };
   }
 }

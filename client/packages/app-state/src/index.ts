@@ -21,7 +21,7 @@ export type { Decision, Names, Rule } from "./artifact/access.ts";
 export { attachFiles } from "./artifact/attached.ts";
 export { DELETE_TEXT, canDeleteCopies, deleteArtifact, showDeleted } from "./artifact/remove.ts";
 export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
-export { DraftConflict, draftConflictWords, DraftHold, DraftMoved } from "./artifact/drafts.ts";
+export { DRAFT_REQUEST_WAIT_MS, DraftConflict, draftConflictWords, DraftHold, DraftMoved } from "./artifact/drafts.ts";
 export type { DraftChoice, DraftText } from "./artifact/drafts.ts";
 export { onceSeen, type InFront } from "./artifact/onceSeen.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";

@@ -61,8 +61,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const editing = !!d.canvas;
   const [mode, setMode] = useState<Mode>("write");
   const [sel, setSel] = useState({ start: 0, end: 0 });
-  const [working, setWorking] = useState<"publish" | "choose" | "discard">();
-  const busy = !!working;
+  const [busy, setBusy] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const { attach, attaching } = useCanvasAttachments(client, d);
   const [readers, setReaders] = useState<number>();
@@ -84,7 +83,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   }
 
   async function publish() {
-    setWorking("publish");
+    setBusy(true);
     try {
       const id = await d.publish(() => watch.current?.confirm());
       toast(editing ? "Published a new version" : "Published. Only you can see it until you allow an agent");
@@ -92,11 +91,15 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
     } catch {
       // Why is on the screen already.
     } finally {
-      setWorking(undefined);
+      setBusy(false);
     }
   }
 
   async function cancel() {
+    if (d.leaveDuringDiscard()) {
+      nav({ type: "pop" });
+      return;
+    }
     try {
       await d.flush();
     } catch {
@@ -108,36 +111,29 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   }
 
   async function choose(choice: DraftChoice) {
-    setWorking("choose");
+    setBusy(true);
     try {
       await d.choose(choice);
       if (choice === "both") toast(draftConflictWords.kept);
     } catch {
       // The save's error is on the screen already.
     } finally {
-      setWorking(undefined);
+      setBusy(false);
     }
   }
 
   async function discard() {
-    setWorking("discard");
+    setBusy(true);
     const id = await d.discard();
     if (id) nav({ type: "open", source: sourceId, id });
-    setWorking(undefined);
+    setBusy(false);
   }
 
   const disabled = d.empty || busy || d.conflict || attaching > 0;
   return (
     <KeyboardAvoidingView style={[styles.fill, { backgroundColor: colors.bg }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={[styles.nav, { borderBottomColor: colors.line }]}>
-        <Pressable
-          testID="canvas-cancel"
-          accessibilityRole="button"
-          accessibilityState={{ disabled: working === "discard" }}
-          disabled={working === "discard"}
-          onPress={() => void cancel()}
-          style={styles.txtbtn}
-        >
+        <Pressable testID="canvas-cancel" accessibilityRole="button" onPress={() => void cancel()} style={styles.txtbtn}>
           <Text style={[styles.navText, { color: colors.text }]}>Cancel</Text>
         </Pressable>
         <Text accessibilityRole="header" style={[styles.mid, { color: colors.text }]}>
