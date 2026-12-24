@@ -108,8 +108,8 @@ jobs:
       - name: Baselines only shrink
         run: go run ./cmd/cadenza-check baselines -against origin/main
       # Here and not only with the Go tests: a change to a release workflow alone skips those.
-      - name: Release workflows check their tag
-        run: go test ./internal/app/workflows_test.go
+      - name: Release workflows keep their keys apart, check and sign
+        run: go test ./internal/app/workflows_*test.go
       # shellcheck comes with the ubuntu runner.
       - name: Installers
         run: |

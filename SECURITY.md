@@ -154,7 +154,55 @@ What the operator of a Public server should know:
 ## Supply chain
 
 Dependencies are pinned and at least 14 days old when adopted; CI runs vulnerability and secret scans. Releases
-publish `checksums.txt`, which `cadenza upgrade` checks. Releases are not signed yet (issue #43).
+publish `checksums.txt`, which `cadenza upgrade` and the install scripts check. From v0.3.4 on, the release workflow
+signs that file, the container images and the Android APK with keyless [Cosign](https://docs.sigstore.dev/): the
+signature says which workflow of this repository made them, and there is no key to steal. `cadenza upgrade` and the
+install scripts don't check signatures yet (issue #43), so check them yourself with
+[Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/). If a check fails, don't use the file or image.
+
+### Verify a download
+
+Download the archive, `checksums.txt` and `checksums.txt.sigstore.json` from the release into one folder. The signature
+covers `checksums.txt`, and that names every archive of the release:
+
+```sh
+tag=v0.3.4
+cosign verify-blob \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity "https://github.com/mutex-solutions/cadenza/.github/workflows/release.yml@refs/tags/$tag" \
+  checksums.txt &&
+sha256sum --check --ignore-missing checksums.txt
+```
+
+On a Mac, use `shasum -a 256` instead of `sha256sum`. The APK is built after the release and has its own signature:
+
+```sh
+cosign verify-blob \
+  --bundle cadenza-android-arm64.apk.sigstore.json \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity https://github.com/mutex-solutions/cadenza/.github/workflows/android-release.yml@refs/heads/main \
+  cadenza-android-arm64.apk
+```
+
+### Verify a container image
+
+This needs Docker with Buildx too. Set `tag` to the exact release you want. For the standalone web app, use
+`ghcr.io/mutex-solutions/cadenza-web` instead.
+
+```sh
+tag=v0.3.4
+image=ghcr.io/mutex-solutions/cadenza
+digest=$(docker buildx imagetools inspect "$image:$tag" --format '{{.Manifest.Digest}}') &&
+cosign verify \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity "https://github.com/mutex-solutions/cadenza/.github/workflows/release.yml@refs/tags/$tag" \
+  "$image@$digest" &&
+printf 'Verified: %s\n' "$image@$digest"
+```
+
+Use the `image@sha256:…` reference printed after `Verified:` in `docker run` or as your Compose `image:`, so a later
+tag change can't replace what you checked.
 
 ## Reporting a vulnerability
 

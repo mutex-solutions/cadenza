@@ -9,7 +9,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 - Phone: when a server you use needs a newer app (`CADENZA_MIN_APP_VERSION`), the library says **Update Cadenza**. You
   can dismiss it until the app starts again, and nothing is blocked.
-
+- Releases are signed: the container images, `checksums.txt` (which covers every archive) and the Android APK, which is
+  no longer listed in `checksums.txt`. [SECURITY.md](SECURITY.md#supply-chain) says how to check them.
 
 ### Changed
 

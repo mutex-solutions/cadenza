@@ -10,8 +10,9 @@ Releases are built by GoReleaser when a version tag is pushed.
    make check
    (cd client && pnpm -r typecheck && pnpm -r test)
    make web
-   goreleaser check
-   goreleaser release --snapshot --clean --skip=publish
+   # The version release.yml uses.
+   go run github.com/goreleaser/goreleaser/v2@v2.20.5 check
+   go run github.com/goreleaser/goreleaser/v2@v2.20.5 release --snapshot --clean --skip=publish
    ```
 
 2. Merge through the merge queue and wait until **CI passed** is green on `main`. The release workflow checks
@@ -33,28 +34,38 @@ Releases are built by GoReleaser when a version tag is pushed.
 `.github/workflows/release.yml` then:
 
 - verifies the tag is on `main`, and that CI and the macOS and iOS run passed on that commit,
-- builds the web app and embeds it in the server,
+- builds the web app in a job without secrets; the next job embeds it in the server,
 - builds `cadenza` for linux, darwin and windows and `cadenza-server` for linux and darwin, amd64 and arm64,
   both with `nodynamic` (never load a system libwebp). The server also uses `nopgxregisterdefaulttypes`:
   the Postgres store registers only the parameter types it uses,
 - combines the two darwin architectures of each program into one universal (fat) binary,
   signs it with the Developer ID Application certificate and notarizes it with
   Apple when the signing secrets are set,
-- publishes `cadenza_<os>_<arch>.tar.gz` / `cadenza_darwin_universal.tar.gz` (zip on Windows),
+- puts `cadenza_<os>_<arch>.tar.gz` / `cadenza_darwin_universal.tar.gz` (zip on Windows),
   `cadenza-server_<os>_<arch>.tar.gz` / `cadenza-server_darwin_universal.tar.gz`, `cadenza-compose.tar.gz` (the
   Docker Compose stacks, `up.sh` and their README from `deploy/compose`, which `install-docker.sh` downloads) and
-  `checksums.txt` as a GitHub release; a stable `vX.Y.Z` tag is marked **Latest**, a tag with a suffix
-  (`v1.2.3-rc.1`) is a pre-release,
-- pushes two images with the release tag, the server for `linux/amd64` and `linux/arm64`, the web app for
-  `linux/amd64`; `latest` moves only for stable `vX.Y.Z` tags, prereleases stay pinned to their tag:
-  - `ghcr.io/mutex-solutions/cadenza`, the server (`Dockerfile`);
-  - `ghcr.io/mutex-solutions/cadenza-web`, the web app alone for a split deployment (`web.Dockerfile`; its settings
-    are in [deploy/hosted](deploy/hosted/README.md)),
+  `checksums.txt` into a **draft** GitHub release,
+- pushes two images by digest, without a tag:
+  - `ghcr.io/mutex-solutions/cadenza`, the server for `linux/amd64` and `linux/arm64` (`Dockerfile`);
+  - `ghcr.io/mutex-solutions/cadenza-web`, the web app alone for a split deployment, `linux/amd64` (`web.Dockerfile`;
+    its settings are in [deploy/hosted](deploy/hosted/README.md)),
+- signs both images and `checksums.txt` in a job that runs nothing else, verifies the signatures, and only then tags
+  the images with the release tag; `latest` moves only for stable `vX.Y.Z` tags,
+- publishes the draft if its files are the ones in the signed checksums (`scripts/publish-release.sh`), and adds
+  `checksums.txt.sigstore.json`; a stable `vX.Y.Z` tag is marked **Latest**, a tag with a suffix (`v1.2.3-rc.1`) is a
+  pre-release,
 - regenerates `Formula/cadenza.rb` and `Formula/cadenza-server.rb` in `mutex-solutions/homebrew-tap` when the tap deploy key secret is set. The
   workflow updates the tap for **every** tag, prereleases included; only the `latest` image tag is restricted to
   stable `vX.Y.Z`. (If the tap should follow stable tags only, the workflow needs a condition there.)
 
 Images are published only for release tags, never for pushes to `main`.
+
+If a job fails, run the failed jobs again (`gh run rerun <run> --failed`). Until the job **Publish the release**, people
+see nothing of a release that failed, except its images once they are signed and tagged. Never publish the draft by
+hand: its files would have no signature.
+
+Never create a release for the tag by hand either: the workflow refuses a tag that already has a public release, so that
+no unsigned file gets into it. If there is one, delete that release but keep the tag, then run the failed jobs again.
 
 The hosted server then updates through Argo CD: the infrastructure repository's Image Updater follows the image's
 semver tags and rolls it out ([docs/maintainers/deploying-hosted.md](docs/maintainers/deploying-hosted.md),
@@ -114,21 +125,24 @@ and after swapping it in, and keeps the old binary until then. The checksum file
 HTTPS. The darwin build is additionally signed with a Developer ID Application certificate and notarized by Apple
 (see [docs/maintainers/macos-notarization-setup.md](docs/maintainers/macos-notarization-setup.md)); the checksum flow is unchanged.
 macOS installs older than the universal archive must reinstall once with `install.sh` (or `brew upgrade`) because
-their old self-updater looks for the removed per-architecture archive names. Tarball signatures (cosign or
-minisign) are not in place yet; when they are, `internal/selfupdate` verifies them before the checksum, and
-this section says how. Don't rename the other archives or `checksums.txt`: older CLIs look for these names.
+their old self-updater looks for the removed per-architecture archive names. Don't rename the other archives or
+`checksums.txt`: older CLIs look for these names.
+
+`checksums.txt.sigstore.json` is the signature of `checksums.txt`, made by `release.yml` with keyless Cosign; how to
+check it is in [SECURITY.md](SECURITY.md#verify-a-download). `cadenza upgrade` and the install scripts don't check it
+yet (issue #43). Nothing may change `checksums.txt` after the release is published, or its signature is void.
 
 ## Android app
 
 After the Release workflow succeeds for a version tag, `.github/workflows/android-release.yml` builds (with
 `android.yml`) `cadenza-android-arm64.apk` and attaches it to that release, for installing on a phone with
-`adb install`. It only runs for a successful Release workflow on a `v*` tag pushed to this repository, and it
-refuses to create a release: if the release does not exist it fails with an error, so a rejected tag (for example,
+`adb install`, with its own signature (`cadenza-android-arm64.apk.sigstore.json`). It only runs for a successful Release workflow on a `v*` tag pushed to this repository, and it
+refuses to create a release: if the release does not exist or is still a draft it fails with an error, so a rejected tag (for example,
 one whose commit is not on `main` or has no green CI run) never gets a release or APK. That APK is signed with
 the same upload key as the test distributions, so a phone can move between them without uninstalling. In a fork
 without the `ANDROID_UPLOAD_*` secrets it is signed with the public debug key: fine for your own devices only. To
 attach an APK to an existing release, run
-the workflow by hand with the tag; a missing release still fails instead of creating one.
+the workflow by hand with the tag; a missing or draft release still fails instead of creating one.
 
 The same Release-success gate applies to the test distributions, which send a build signed with your own upload
 key when the secrets are set: `.github/workflows/android-firebase.yml` through Firebase App Distribution (testers

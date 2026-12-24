@@ -1,8 +1,10 @@
+// These tests check the release workflows' trust boundaries and publication order.
 package app
 
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -21,6 +23,37 @@ func requireAll(t *testing.T, name, text string, wants ...string) {
 	for _, want := range wants {
 		if !strings.Contains(text, want) {
 			t.Errorf("%s: missing %q", name, want)
+		}
+	}
+}
+
+var jobKey = regexp.MustCompile(`(?m)^  ([a-z][a-z0-9_-]*):.*\n`)
+
+// workflowJobs splits a workflow into its jobs by name, without comments.
+func workflowJobs(t *testing.T, name string) map[string]string {
+	t.Helper()
+	_, text, found := strings.Cut(readWorkflow(t, name), "\njobs:\n")
+	if !found {
+		t.Fatalf("%s has no jobs", name)
+	}
+	text = regexp.MustCompile(`(?m)(^|\s)#.*$`).ReplaceAllString(text, "")
+	jobs := map[string]string{}
+	keys := jobKey.FindAllStringSubmatchIndex(text, -1)
+	for i, key := range keys {
+		end := len(text)
+		if i+1 < len(keys) {
+			end = keys[i+1][0]
+		}
+		jobs[text[key[2]:key[3]]] = text[key[1]:end]
+	}
+	return jobs
+}
+
+func requireNone(t *testing.T, name, text string, bans ...string) {
+	t.Helper()
+	for _, ban := range bans {
+		if strings.Contains(text, ban) {
+			t.Errorf("%s: must not have %q", name, ban)
 		}
 	}
 }
