@@ -46,20 +46,11 @@ apps) Google keeps the real app signing key, and a lost upload key can be reset 
 
 Google Play only accepts API uploads after the app has one bundle uploaded in Play Console.
 
-```sh
-cd client/apps/mobile
-# the version is written into the native project by prebuild, so set it first
-export CADENZA_VERSION_NAME=0.1.5 CADENZA_VERSION_CODE=1000000
-CI=1 npx expo prebuild --platform android --clean
-cd android
-CADENZA_UPLOAD_STORE_FILE=/path/to/cadenza-upload.jks CADENZA_UPLOAD_STORE_PASSWORD=… \
-CADENZA_UPLOAD_KEY_ALIAS=upload CADENZA_UPLOAD_KEY_PASSWORD=… \
-./gradlew bundleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
-```
+Run the workflow **Android to Google Play** by hand from `main` with the release tag. While `PLAY_SERVICE_ACCOUNT_JSON`
+is not set it uploads nothing and keeps the signed bundle as the artifact `cadenza-android-aab`.
 
-Then Play Console → **Testing → Internal testing → Create new release**, accept **Play App Signing**, upload
-`app/build/outputs/bundle/release/app-release.aab` and roll it out. (CI version codes start above 1000000, so they
-always come after this one.)
+Then Play Console → **Testing → Internal testing → Create new release**, accept **Play App Signing**, upload that
+`app-release.aab` and roll it out.
 
 ### 5. Service account for the API
 
