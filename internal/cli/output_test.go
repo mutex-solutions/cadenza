@@ -47,3 +47,26 @@ func TestRemoveTempReportsFailure(t *testing.T) {
 		t.Fatalf("stderr = %q", got)
 	}
 }
+
+// A secret left in a file is told on stderr to a person and in "warnings" to
+// an agent.
+func TestPostWarnsAboutSecretsLeftInAFile(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	w.writeFile("app.log", []byte("token used: ghp_"+strings.Repeat("Ab1", 12)+"\n"))
+	const want = "app.log: found 1 secret-looking value(s) (github-token)"
+	got, _ := w.mustRun("post", "--title", "Log", "app.log")["warnings"].([]any)
+	if len(got) != 1 || !strings.Contains(got[0].(string), want) {
+		t.Fatalf("warnings %q", got)
+	}
+	w.stderr.Reset()
+	var stdout bytes.Buffer
+	a := w.app(&stdout)
+	a.JSON = false
+	if code := a.Run([]string{"post", "--title", "Log", "app.log"}); code != 0 {
+		t.Fatalf("exit %d: %s", code, w.stderr.String())
+	}
+	if !strings.Contains(w.stderr.String(), "cadenza: warning: app.log: "+want) || strings.Contains(stdout.String(), want) {
+		t.Fatalf("stdout %q\nstderr %q", stdout.String(), w.stderr.String())
+	}
+}

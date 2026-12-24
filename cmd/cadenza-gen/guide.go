@@ -104,7 +104,7 @@ const guideTemplatesAndFiles = `
 fill them with ` + "`--data`" + ` (JSON or ` + "`@file.json`" + `); file slots take ` + "`{\"file\": \"<path>\"}`" + `. ` + "`options`" + ` also asks a
 question. None fits? ` + "`cadenza add-template`" + `, or post files: ` + "`cadenza post --title \"Perf\" report.html demo.mp4`" + `.
 Text files hold 100,000 characters. Images become WebP; a webpage must be **one self-contained HTML file** (no
-network). Other video needs ffmpeg. Secrets are redacted; secret files refused.
+network). Other video needs ffmpeg. Secrets in text and pages are redacted; secret files refused.
 `
 
 const guideAsking = `

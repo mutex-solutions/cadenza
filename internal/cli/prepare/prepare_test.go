@@ -82,6 +82,35 @@ func TestOtherPassThrough(t *testing.T) {
 	requireInvalid(t, err)
 }
 
+// A text file is uploaded as it is, so secret-looking text in it is warned
+// about, not hidden.
+func TestTextFilesWarnAboutSecrets(t *testing.T) {
+	line := "token used: ghp_" + strings.Repeat("Ab1", 12) + "\n"
+	for _, name := range []string{"app.log", "data.csv", "conf.json", "conf.yaml", "main.py", "LICENSE"} {
+		p, err := File(context.Background(), writeFile(t, name, []byte(line)), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(p.Warnings) != 1 || !strings.HasPrefix(p.Warnings[0], name+": found 1 secret-looking value(s) (github-token)") {
+			t.Errorf("%s: warnings %q", name, p.Warnings)
+		}
+		if string(checkRef(t, p)) != line {
+			t.Errorf("%s: the bytes changed", name)
+		}
+	}
+	for name, content := range map[string]string{"clean.log": "all fine\n", "nul.bin": "\x00" + line, "latin.bin": "\xff" + line} {
+		p, err := File(context.Background(), writeFile(t, name, []byte(content)), Options{})
+		if err != nil || len(p.Warnings) != 0 {
+			t.Errorf("%s: %v, warnings %q", name, err, p.Warnings)
+		}
+	}
+	long := writeFile(t, "long.log", []byte("a line\n"+line))
+	p, err := File(context.Background(), long, Options{Limits: Limits{ScanBytes: 7}})
+	if err != nil || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "only the first") {
+		t.Errorf("over the scan limit: %v, warnings %q", err, p.Warnings)
+	}
+}
+
 func TestInlineSources(t *testing.T) {
 	cases := map[string]media.Source{"flow.mmd": media.SourceMermaid, "chart.vl.json": media.SourceVega, "notes.md": media.SourceText}
 	for name, src := range cases {
