@@ -72,6 +72,10 @@ type appSignups struct {
 	told    bool
 	refused atomic.Int64
 	onFull  func()
+	// The same for the ones refused because their address used its own.
+	toldAddress    bool
+	refusedAddress atomic.Int64
+	onAddressFull  func()
 }
 
 // OnAppSignupsFull sets what runs, once an hour at most, when a sign-up from
@@ -84,13 +88,24 @@ func (s *Signin) OnAppSignupsFull(f func()) { s.appJoins.onFull = f }
 // and alerts).
 func (s *Signin) AppSignupsRefused() int64 { return s.appJoins.refused.Load() }
 
+// OnAppSignupsAddressFull sets what runs, once an hour at most, when a
+// sign-up from the phone app is refused because its address used its
+// AppSignupsPerAddress. Set it before the server serves.
+func (s *Signin) OnAppSignupsAddressFull(f func()) { s.appJoins.onAddressFull = f }
+
+// AppSignupsRefusedForAddress is how many sign-ups from the phone app were
+// refused since the server started because their address used its
+// AppSignupsPerAddress (for metrics). Behind a proxy the server doesn't
+// trust, every person has the proxy's address.
+func (s *Signin) AppSignupsRefusedForAddress() int64 { return s.appJoins.refusedAddress.Load() }
+
 // allow counts one from ip at now, false once the hour's or ip's are used.
 func (a *appSignups) allow(ip string, now time.Time) bool {
 	key := ipkey.Key(ip)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if now.Sub(a.start) >= time.Hour {
-		a.start, a.n, a.from, a.told = now, 0, map[string]int{}, false
+		a.start, a.n, a.from, a.told, a.toldAddress = now, 0, map[string]int{}, false, false
 	}
 	if a.n >= AppSignupsPerHour {
 		a.refused.Add(1)
@@ -101,6 +116,11 @@ func (a *appSignups) allow(ip string, now time.Time) bool {
 		return false
 	}
 	if a.from[key] >= AppSignupsPerAddress {
+		a.refusedAddress.Add(1)
+		if !a.toldAddress && a.onAddressFull != nil {
+			a.onAddressFull()
+		}
+		a.toldAddress = true
 		return false
 	}
 	a.n++

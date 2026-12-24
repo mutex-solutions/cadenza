@@ -113,6 +113,10 @@ the app can't show Turnstile. Past 30, new addresses see "check your email" and 
 `cadenza_app_signups_refused_total` counts them, and the log has one warning an hour. Sign-in and sign-up in the
 browser still work. If the new accounts look real, raise `AppSignupsPerHour` in the next release.
 
+An address that used its 5 gets the same answer and no code. `cadenza_app_signups_refused_address_total` counts
+those, and the log has one warning an hour. A shared office address can reach it. If it climbs for everybody, the
+ingress is missing from `CADENZA_TRUSTED_PROXIES`, so every phone has the proxy's address.
+
 ### ReportWaiting
 
 A takedown notice, an abuse report or a **Block and report** has waited a day for a decision. The owner and the

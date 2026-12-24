@@ -294,6 +294,8 @@ func TestAppSignupsAreCappedPerHour(t *testing.T) {
 // One address can't use up everybody's sign-ups from the app.
 func TestAppSignupsAreCappedPerAddress(t *testing.T) {
 	e := newSignupEnv(t, true)
+	told := 0
+	e.sg.OnAppSignupsAddressFull(func() { told++ })
 	ask := func(ip, email string) {
 		t.Helper()
 		_, err := e.sg.EmailLink(ctx, access.Client{IP: ip}, email, appKey)
@@ -308,8 +310,19 @@ func TestAppSignupsAreCappedPerAddress(t *testing.T) {
 	if n := e.sg.AppSignupsRefused(); n != 0 {
 		t.Fatalf("%d counted against the server-wide cap, which one address did not reach", n)
 	}
+	// The operator can see it: behind a proxy the server doesn't trust, everybody shares these.
+	if n := e.sg.AppSignupsRefusedForAddress(); told != 1 || n != int64(access.AppSignupsPerHour-access.AppSignupsPerAddress) {
+		t.Fatalf("refused for their address: told %d times, %d counted", told, n)
+	}
 	ask("203.0.113.9", "someone@acme.dev")
 	if n := len(e.SigninMail.Sent()); n != access.AppSignupsPerAddress+1 {
 		t.Fatal("another address got no email")
+	}
+	e.Clock.Advance(time.Hour)
+	for i := range access.AppSignupsPerAddress + 1 {
+		ask("2001:db8:1:2::9", fmt.Sprintf("next%d@acme.dev", i))
+	}
+	if told != 2 {
+		t.Fatalf("the next hour tells again, once: told %d times", told)
 	}
 }

@@ -26,7 +26,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   `cadenza wait` asks again by itself.
 - Sign-ups from the phone app: one address can start 5 of the server's 30 an hour. Behind a reverse proxy, name it in
   `CADENZA_TRUSTED_PROXIES`, or all visitors share one address's 5. The log says when the hour's 30 are used, and
-  `/metrics` counts the refused ones in `cadenza_app_signups_refused_total`.
+  `/metrics` counts the refused ones in `cadenza_app_signups_refused_total`. It also says, once an hour, when an
+  address used its 5, and counts those in `cadenza_app_signups_refused_address_total`.
 - A report about an admin's own account is opened and decided by another admin, if the server has one.
 - Pictures and video in artifacts load only from your server, its file store and the servers you added, also in Local
   mode and on the phone. A picture linked from another website no longer loads; attach it instead. The web app keeps the
