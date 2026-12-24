@@ -24,7 +24,9 @@
 }
 .cz-col h1,
 .post-head h2,
-.cz-dialog {
+.cz-dialog-head h2,
+.cz-file-line,
+.cz-file-title {
   overflow-wrap: anywhere;
 }
 .cz-col h1 {

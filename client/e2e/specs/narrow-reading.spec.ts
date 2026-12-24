@@ -75,6 +75,28 @@ test("only keyboard Undo brings the title into view", async ({ app, page }) => {
   }
 });
 
+test("Who can read this keeps ordinary words together", async ({ app, page }) => {
+  await app.open("u1");
+  await app.moreMenu("Who can read this");
+  const label = app.dialog("Who can read this").getByText(/^Hidden from agents' list/);
+  await expect(label).toBeVisible();
+  for (const px of [28, 32]) {
+    await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}px`), px);
+    const broken = await label.evaluate((el) => {
+      const text = el.firstChild!;
+      const range = document.createRange();
+      return [...text.textContent!.matchAll(/\S+/g)]
+        .filter(({ index: start, 0: word }) => {
+          range.setStart(text, start);
+          range.setEnd(text, start + word.length);
+          return range.getClientRects().length > 1;
+        })
+        .map(([word]) => word);
+    });
+    expect.soft(broken).toEqual([]);
+  }
+});
+
 test("answer key hints have 4.5:1 contrast", async ({ app, page }) => {
   await app.open("a1");
   const send = app.button("Send");
