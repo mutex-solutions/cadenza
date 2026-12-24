@@ -19,7 +19,7 @@ Every HTTP error answer is JSON:
 
 `request_id` matches the server's log line for the request.
 
-With `--json` or `CADENZA_OUTPUT=json`, the CLI prints command errors on stderr as JSON with `error` (the message) and `kind`, plus `fix` when a fix is known.
+With `--json` or `CADENZA_OUTPUT=json`, errors from recognized CLI commands go to stderr as JSON with `error` (the message) and `kind`, plus `fix` when a fix is known. Unknown commands print a text error on stderr and usage on stdout, even when JSON is requested.
 
 ## Error kinds
 

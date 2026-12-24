@@ -1,6 +1,8 @@
 package main
 
 import (
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,22 +73,26 @@ func TestReferenceCoversTheCode(t *testing.T) {
 }
 
 func TestReferenceDescribesCLIOutput(t *testing.T) {
+	cli := CLIReference()
+	paths := regexp.MustCompile(`[/\w-]+`).FindAllString(cli, -1)
+	if !slices.Contains(paths, "/api/mcp") || slices.Contains(paths, "/mcp") {
+		t.Error("CLI reference must name /api/mcp and omit the obsolete /mcp address")
+	}
 	for _, page := range []struct {
-		name, body string
-		want       []string
+		name, body, oldDefault string
 	}{
-		{"CLI reference", CLIReference(), []string{"/api/mcp:", "`--json` or `CADENZA_OUTPUT=json`", "`fix` when a fix is known"}},
-		{"agent guide", Guide(), []string{"`--json` or `CADENZA_OUTPUT=json`"}},
-		{"errors reference", ErrorsReference(), []string{"`--json` or `CADENZA_OUTPUT=json`", "`fix` when a fix is known"}},
+		{"CLI reference", cli, "Every command prints short JSON"},
+		{"agent guide", Guide(), "All commands print short JSON"},
+		{"errors reference", ErrorsReference(), ""},
 	} {
 		t.Run(page.name, func(t *testing.T) {
-			for _, want := range page.want {
+			for _, want := range []string{"--json", "CADENZA_OUTPUT=json"} {
 				if !strings.Contains(page.body, want) {
 					t.Errorf("does not document %s", want)
 				}
 			}
-			if strings.Contains(page.body, "stderr says the cause and fix") {
-				t.Error("exit code 1 promises a fix even when none is known")
+			if page.oldDefault != "" && strings.Contains(page.body, page.oldDefault) {
+				t.Error("still claims JSON is the default")
 			}
 		})
 	}

@@ -30,14 +30,14 @@ func cmdMCP(ctx context.Context, a *App, args []string) error {
 	return s.Run(ctx, mcptools.Stdio(os.Stdin, os.Stdout))
 }
 
-// remoteMCP is what a client needs to reach the server's /mcp as this
+// remoteMCP is what a client needs to reach the server's /api/mcp as this
 // agent session.
 type remoteMCP struct {
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers"`
 }
 
-// printRemoteMCP prints the server's /mcp address and this session's key.
+// printRemoteMCP prints the server's /api/mcp address and this session's key.
 func printRemoteMCP(ctx context.Context, a *App, f *flags) error {
 	c, err := a.agentClient(ctx, f)
 	if err != nil {

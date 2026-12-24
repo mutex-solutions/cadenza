@@ -10,8 +10,9 @@ import (
 func CLIReference() string {
 	var b strings.Builder
 	b.WriteString("Every `cadenza` command, its flags and its exit codes. Most commands print readable text by default. " +
-		"Use `--json` or `CADENZA_OUTPUT=json` to request JSON on stdout. In JSON mode, command errors go to stderr " +
-		"with `error` and `kind`, plus `fix` when a fix is known.\n\n")
+		"Use `--json` or `CADENZA_OUTPUT=json` to request JSON on stdout. In JSON mode, errors from recognized commands " +
+		"go to stderr as JSON with `error` and `kind`, plus `fix` when a fix is known. " +
+		"Unknown commands still print a text error on stderr and usage on stdout.\n\n")
 	b.WriteString("Agents learn the same commands from the [agent guide](agent-guide.md). " +
 		"Environment variables are in [Configuration](configuration.md#agent-cli).\n\n")
 	b.WriteString("## Global flags\n\nThese work with every command that talks to the server.\n\n")

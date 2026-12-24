@@ -32,8 +32,9 @@ func ErrorsReference() string {
 	b.WriteString("## The error body\n\nEvery HTTP error answer is JSON:\n\n```json\n" +
 		`{"error": {"kind": "not_found", "message": "artifact t_123 not found", "request_id": "9f2c41d07ab3e655"}}` +
 		"\n```\n\n`request_id` matches the server's log line for the request.\n\n" +
-		"With `--json` or `CADENZA_OUTPUT=json`, the CLI prints command errors on stderr as JSON with `error` " +
-		"(the message) and `kind`, plus `fix` when a fix is known.\n\n")
+		"With `--json` or `CADENZA_OUTPUT=json`, errors from recognized CLI commands go to stderr as JSON with `error` " +
+		"(the message) and `kind`, plus `fix` when a fix is known. Unknown commands print a text error on stderr " +
+		"and usage on stdout, even when JSON is requested.\n\n")
 	rows := make([][]string, len(kernel.Kinds))
 	for i, k := range kernel.Kinds {
 		rows[i] = []string{code(string(k)), fmt.Sprint(httpapi.StatusOf(k)), fmt.Sprint(spec.ExitOf(k)), kindMeanings[k]}

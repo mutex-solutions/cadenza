@@ -14,7 +14,8 @@ Prefer it to a chat summary when a picture, page or video shows the result faste
 
 ## Commands
 
-Use `--json` or `CADENZA_OUTPUT=json` for JSON output. Pass file paths, never contents.
+**Add `--json` to every command** (or set `CADENZA_OUTPUT=json`): one line of JSON out, JSON errors on stderr.
+Unknown commands print text. Pass file paths, never contents.
 
 - `cadenza post --title "Checkout redesign" --template ui-change --data '{"summary": "…", "after": {"file": "./after.png"}}'`
   Post a filled template or files: a new artifact, or a new version with --artifact. Flags: --title --summary --template --data --artifact --notify-title --retry-id --new --review.
@@ -83,7 +84,7 @@ An answer covers only its version. `--notify-title` sets a short title.
 
 ## Sessions and exit codes
 
-In JSON mode, command errors are JSON on stderr. `--help` lists flags.
+`--help` lists flags.
 Your session comes from your agent's environment; if none is found, pass `--session <id>` (and `--agent-name <name>`).
 `--server <url>` picks a paired server; `cadenza logout` forgets them all. Every command exits with 0 done, 1 error (stderr says why), 3 not found, 5 Cadenza unreachable (decide yourself what to do; Cadenza never decides for you).
 Error kind `outdated`: your CLI is too old; tell your human its fix.
