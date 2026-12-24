@@ -67,6 +67,10 @@ func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.R
 
 func (s *Store) putBlob(ctx context.Context, in *s3.PutObjectInput) error {
 	if _, err := s.api.PutObject(ctx, in); err != nil {
+		var invalid *kernel.Error
+		if errors.As(err, &invalid) && invalid.Kind == kernel.KindInvalid {
+			return invalid
+		}
 		e := kernel.Unavailable("s3: storing object failed")
 		e.Err = err
 		return e

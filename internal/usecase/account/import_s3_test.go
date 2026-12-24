@@ -70,7 +70,8 @@ func importAttachmentOverHTTP(t *testing.T, archive []byte, damaged bool) {
 	out, err := svc.Import(ctx, owner, "", bytes.NewReader(archive), int64(len(archive)))
 	if damaged {
 		var invalid *kernel.Error
-		if !errors.Is(err, zip.ErrChecksum) || !errors.As(err, &invalid) || invalid.Kind != kernel.KindInvalid || invalid.Fix == "" || uploaded.Load() {
+		if !errors.Is(err, zip.ErrChecksum) || !errors.As(err, &invalid) || invalid.Kind != kernel.KindInvalid ||
+			invalid.Fix != "export it again from the server it came from" || uploaded.Load() {
 			t.Fatalf("want a damaged-export error with a fix and no upload, got import %+v, error %v, uploaded %t", out, err, uploaded.Load())
 		}
 		return

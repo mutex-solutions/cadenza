@@ -7,10 +7,12 @@ import (
 	"os"
 	"runtime"
 	"syscall"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // Match the two simultaneous account imports without letting file opens add unbounded staging.
@@ -18,7 +20,17 @@ const maxConcurrentBlobSpools = 2
 
 var blobSpoolSlots = make(chan struct{}, maxConcurrentBlobSpools)
 
-func (s *Store) writeStreamBlob(ctx context.Context, in *s3.PutObjectInput, size int64) error {
+var errStagedUploadTimeout = errors.New("staged S3 upload timed out")
+
+// Match disk uploads' size-based budget so a stalled store can't monopolize a staging slot.
+func stagedUploadTimeout(size int64) time.Duration {
+	const grace, limit = 30 * time.Second, 10 * time.Minute
+	bytes := min(size, int64(limit/time.Second)*media.MB)
+	seconds := (bytes + media.MB - 1) / media.MB
+	return min(limit, grace+time.Duration(seconds)*time.Second)
+}
+
+func (s *Store) writeStreamBlob(ctx context.Context, in *s3.PutObjectInput, size int64) (err error) {
 	select {
 	case blobSpoolSlots <- struct{}{}:
 		defer func() { <-blobSpoolSlots }()
@@ -28,6 +40,15 @@ func (s *Store) writeStreamBlob(ctx context.Context, in *s3.PutObjectInput, size
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeoutCause(ctx, s.spoolTimeout(size), errStagedUploadTimeout)
+	defer cancel()
+	defer func() {
+		if errors.Is(context.Cause(ctx), errStagedUploadTimeout) && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)) {
+			e := kernel.Unavailable("s3: storing object timed out").WithFix("check that the object store is responding, then try again")
+			e.Err = context.DeadlineExceeded
+			err = e
+		}
+	}()
 	tmp, err := os.CreateTemp("", "cadenza-s3-*")
 	if err != nil {
 		return temporaryBlobError(err)

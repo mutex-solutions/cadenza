@@ -172,6 +172,23 @@ func TestWriteBlobOverHTTPSNeedsNoTemporaryDirectory(t *testing.T) {
 	}
 }
 
+func TestWriteBlobOverHTTPSPreservesDamagedAttachmentError(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := io.Copy(io.Discard, r.Body); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer srv.Close()
+	cfg := testConfig(srv.URL)
+	cfg.HTTPClient = srv.Client()
+	invalid := kernel.Invalid("not a valid Cadenza file: file cannot be read").WithFix("ask the sender to export it again")
+	input := blobReaderFunc(func([]byte) (int, error) { return 0, invalid })
+	err := newStore(t, cfg).WriteBlob(context.Background(), shaHex([]byte("abc")), 3, input)
+	if !kernel.Is(err, kernel.KindInvalid) || !errors.Is(err, invalid) {
+		t.Fatalf("want the original damaged-file error, got %v", err)
+	}
+}
+
 func TestWriteBlobLimitsConcurrentStaging(t *testing.T) {
 	store := noBlobPUT(t)
 	sha := shaHex([]byte("abc"))
