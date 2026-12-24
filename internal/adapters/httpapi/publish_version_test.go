@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -48,5 +49,15 @@ func TestAllowNamesTheVersionTheOwnerSaw(t *testing.T) {
 	w.home.mustCall(t, "GET", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, nil, &sent)
 	if len(sent.Copies) != 1 || sent.Copies[0].Version != second.Version || len(w.shared(t, w.bao)) != 1 {
 		t.Fatalf("the allowed copy: %+v", sent.Copies)
+	}
+}
+
+// An app learns from the version that the server checks what an allow names.
+func TestTheServerNamesAllowByVersion(t *testing.T) {
+	w := newWorld(t)
+	var v spec.Version
+	w.home.mustCall(t, "GET", "/api/v1/version", "", nil, &v)
+	if !slices.Contains(v.Features, spec.FeatureAllowVersion) {
+		t.Fatalf("the version doesn't name allow-version: %v", v.Features)
 	}
 }

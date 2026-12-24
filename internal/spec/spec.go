@@ -185,11 +185,14 @@ const (
 	FeatureDeleteWithCopies = "delete-with-copies"
 	// FeatureUndoDeny: publish-request-undo.
 	FeatureUndoDeny = "undo-deny"
+	// FeatureAllowVersion: publish-request-decide takes the version the
+	// owner saw, and a request names its version and number.
+	FeatureAllowVersion = "allow-version"
 )
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
-	return []string{FeatureDeleteWithCopies, FeatureUndoDeny}
+	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion}
 }
 
 // Discovery is whether the server announces itself on the local network.
