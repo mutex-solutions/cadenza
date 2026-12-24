@@ -70,6 +70,44 @@ describe("a correction half written", () => {
     expect(screen.getByTestId("ask-note").props.value).toBe("Tue");
     expect(unsent.read("src1", wordsKey.again("q1")).failed).toBeUndefined();
   });
+  it("keeps a choice picked after a failed correction", async () => {
+    const key = wordsKey.again("q1");
+    unsent.keep("src1", key, { choice: "Red", failed: "1" });
+    await open({
+      ...answered,
+      replies: [
+        aReply({ kind: "answer", question: "q1", choice: "Red", text: "", delivered: true }),
+        aReply({ id: "r2", kind: "answer", question: "q1", choice: "Blue", text: "", correction: true, delivered: true }),
+      ],
+    });
+    await fireEvent.press(screen.getByRole("radio", { name: "2. Blue" }));
+    expect(unsent.read("src1", key)).toEqual({ choice: "Blue", failed: undefined });
+  });
+  it("keeps a part picked after a failed correction", async () => {
+    const key = wordsKey.again("q1");
+    const file = { sha256: "s", size: 3, type: "image/webp", name: "shot.webp" };
+    unsent.keep("src1", key, { text: "Crop it", failed: "1" });
+    await open({
+      ...answered,
+      posts: [{ ...p1, attachments: [{ index: 0, file }] }],
+      questions: [aQuestion({ post_id: "p1", status: "answered", review: true, choices: undefined })],
+      replies: [
+        aReply({ kind: "answer", question: "q1", verdict: "approve", delivered: true }),
+        aReply({
+          id: "r2",
+          kind: "answer",
+          question: "q1",
+          verdict: "request_changes",
+          text: "Crop it",
+          spot: { attachment: 0 },
+          correction: true,
+          delivered: true,
+        }),
+      ],
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "shot.webp" }));
+    expect(unsent.read("src1", key)).toEqual({ text: "Crop it", part: "0", failed: undefined });
+  });
   it("does not reopen a correction already picked up after losing the response", async () => {
     unsent.keep("src1", wordsKey.again("q1"), { note: "Tue", failed: "1" });
     await open(corrected);

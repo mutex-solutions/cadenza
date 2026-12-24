@@ -91,7 +91,7 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
   // Thread replies are oldest first. A correction never proves that a first answer arrived, or vice versa.
   for (const reply of view.replies) {
     if (reply.kind !== "answer" || !reply.question) continue;
-    if (!reply.correction && !first.has(reply.question)) first.set(reply.question, reply);
+    if (!first.has(reply.question)) first.set(reply.question, reply);
     last.set(reply.question, reply);
   }
   const unsent: Unsent[] = [];
@@ -121,9 +121,9 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
         : q.status === "answered"
           ? answerWords.unsent.answered
           : answerWords.unsent.closed;
-    add(wordsKey.answer(q.id), gone, q.review ? undefined : initial);
-    add(wordsKey.changes(q.id), gone, q.review ? initial : undefined);
-    // A correction can go once the agent has the answer before it.
+    add(wordsKey.answer(q.id), gone, initial);
+    add(wordsKey.changes(q.id), gone, initial);
+    // An older matching correction doesn't prove a new attempt to restore those words arrived.
     add(again, editable ? undefined : (gone ?? answerWords.unsent.answered), stored);
   }
   return { unsent, arrived };

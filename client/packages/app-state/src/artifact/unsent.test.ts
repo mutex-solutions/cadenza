@@ -11,6 +11,15 @@ const post = (id: string, seq: number) =>
     attachments: [
       { index: 0, file },
       { index: 1, file: { ...file, name: "other.webp" } },
+      {
+        index: 2,
+        data: {
+          slots: [
+            { name: "a", label: "A" },
+            { name: "b", label: "B" },
+          ],
+        },
+      },
     ],
   }) as unknown as PostView;
 const question = (extra: Partial<QuestionView> = {}) =>
@@ -108,6 +117,12 @@ describe("words that can't be sent any more", () => {
       text: "Yes\nToday",
     },
     {
+      name: "a note referencing the question rather than an answer",
+      kept: { q: { note: "Monday" } },
+      stored: { kind: "note", text: "Monday" },
+      text: "Monday",
+    },
+    {
       name: "different review text",
       kept: { "q.changes": { text: "Crop it" } },
       stored: { verdict: "request_changes", text: "Move it" },
@@ -123,6 +138,24 @@ describe("words that can't be sent any more", () => {
       name: "the same review text on a different part",
       kept: { "q.changes": { text: "Crop it", part: "0" } },
       stored: { verdict: "request_changes", text: "Crop it", spot: { attachment: 1 } },
+      text: "shot.webp: Crop it",
+    },
+    {
+      name: "different review text on the same part",
+      kept: { "q.changes": { text: "Crop it", part: "0" } },
+      stored: { verdict: "request_changes", text: "Move it", spot: { attachment: 0 } },
+      text: "shot.webp: Crop it",
+    },
+    {
+      name: "a different block of the same attachment",
+      kept: { "q.changes": { text: "Crop it", part: "2:a" } },
+      stored: { verdict: "request_changes", text: "Crop it", spot: { attachment: 2, block: "b" } },
+      text: "A: Crop it",
+    },
+    {
+      name: "a smaller spot on the same attachment",
+      kept: { "q.changes": { text: "Crop it", part: "0" } },
+      stored: { verdict: "request_changes", text: "Crop it", spot: { attachment: 0, x: 0.5, y: 0.5 } },
       text: "shot.webp: Crop it",
     },
     {
@@ -156,13 +189,45 @@ describe("words that can't be sent any more", () => {
     });
   });
 
-  it("keeps a lost correction back to the first answer when a different correction got there first", () => {
-    const q = question({ status: "answered" });
-    const v = view(["p1"], [q], [answer({ text: "Monday" }), answer({ id: "r2", correction: true, delivered: false, text: "Tuesday" })]);
-    expect(unsentWords(v, reader({ "q.again": { note: "Monday", failed: "1" } }))).toEqual({
-      unsent: [{ key: "q.again", question: q, text: "Monday", why: answered }],
+  it("does not match a legacy part label from a different version", () => {
+    const q = question({ status: "answered", review: true });
+    const v = view(
+      ["p1", "p2"],
+      [q],
+      [
+        answer({ verdict: "request_changes", text: "On second.webp: Crop it" }),
+        answer({ id: "r2", post: "p2", correction: true, verdict: "approve" }),
+      ],
+    );
+    v.posts[1]!.attachments = [{ index: 0, file: { ...file, name: "second.webp" } }];
+    expect(unsentWords(v, reader({ "q.changes": { text: "Crop it", part: "0" } }), "p1")).toEqual({
+      unsent: [{ key: "q.changes", question: q, text: "shot.webp: Crop it", why: answered }],
       arrived: [],
     });
+  });
+
+  it.each(["Monday", "Tuesday"])("keeps a lost correction back to %s when the latest correction differs", (text) => {
+    const q = question({ status: "answered" });
+    const v = view(
+      ["p1"],
+      [q],
+      [
+        answer({ text: "Monday" }),
+        answer({ id: "r2", correction: true, text: "Tuesday" }),
+        answer({ id: "r3", correction: true, delivered: false, text: "Wednesday" }),
+      ],
+    );
+    expect(unsentWords(v, reader({ "q.again": { note: text, failed: "1" } }))).toEqual({
+      unsent: [{ key: "q.again", question: q, text, why: answered }],
+      arrived: [],
+    });
+  });
+
+  it("clears a matching draft offscreen without affecting the visible version", () => {
+    const v = view(["p1", "p2"], [question({ status: "answered" })], [answer({ text: "Monday" })]);
+    expect(unsentWords(v, reader({ q: { note: "Monday" } }), "p2")).toEqual({ unsent: [], arrived: ["q"] });
+    expect(unsentWords(v, reader({ q: { note: "Tuesday" } }), "p2")).toEqual({ unsent: [], arrived: [] });
+    expect(why(v, { q: { note: "Tuesday" } })).toEqual([["q", "Tuesday", answered]]);
   });
 
   it("clears a v0.3.2 review correction already picked up when a newer version closes the form", () => {
