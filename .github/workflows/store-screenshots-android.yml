@@ -1,0 +1,128 @@
+name: Store screenshots (Android)
+
+# Takes the Google Play screenshots on an emulator, with the sample work of
+# scripts/modes/local.sh. The pictures are an artifact of the run.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/store-screenshots]
+    paths: [.github/workflows/store-screenshots-android.yml, scripts/store-screenshots-android.sh, client/apps/mobile/store/**]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-screenshots-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The emulator's system image; cached so it is not downloaded every run.
+  SYSTEM_IMAGE: system-images;android-35;google_apis;x86_64
+  SYSTEM_IMAGE_DIR: /usr/local/lib/android/sdk/system-images/android-35/google_apis/x86_64
+
+jobs:
+  shots:
+    name: Phone and tablet
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: ./.github/actions/setup-go
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: client/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: client/.nvmrc
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+
+      # Gradle's dependencies, wrapper and build cache, and the emulator's
+      # system image. Saved by main only; a pull request restores
+      # main's newest.
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-e2e-x86_64-${{ hashFiles('client/pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: gradle-e2e-x86_64-
+      - if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-e2e-x86_64-${{ hashFiles('client/pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            gradle-e2e-x86_64-${{ hashFiles('client/pnpm-lock.yaml') }}-
+            gradle-e2e-x86_64-
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.SYSTEM_IMAGE_DIR }}
+          key: android-${{ env.SYSTEM_IMAGE }}
+      - if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.SYSTEM_IMAGE_DIR }}
+          key: android-${{ env.SYSTEM_IMAGE }}
+
+      # The emulator APK is intentionally debug-signed; it is only installed
+      # on the test emulator, never published. It runs only the bundle it
+      # was built with: no over-the-air update.
+      - name: Build the APK for the emulator (x86_64)
+        env:
+          CADENZA_ALLOW_DEBUG_SIGNING: "1"
+          CADENZA_UPDATES: "off"
+        run: |
+          cd client && pnpm install --frozen-lockfile
+          cd apps/mobile && CI=1 npx expo prebuild --platform android --no-install
+          cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --build-cache
+
+      - name: Install Maestro
+        env:
+          MAESTRO_VERSION: 2.12.0
+        run: |
+          curl -sSfL -o /tmp/maestro.zip "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          unzip -q /tmp/maestro.zip -d "$HOME"
+          echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Start a server with the sample work
+        run: scripts/modes/local.sh up
+
+      - name: Take the pictures
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: "1"
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6a
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: bash scripts/store-screenshots-android.sh client/apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/shots"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: android
+          path: ${{ runner.temp }}/shots
