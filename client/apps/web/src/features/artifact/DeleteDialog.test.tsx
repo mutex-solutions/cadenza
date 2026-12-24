@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { makeServices, renderWith, thread } from "../../app/test/helpers.tsx";
+import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { DeleteDialog } from "./DeleteDialog.tsx";
 
 const show = (onDelete: (withCopies: boolean) => Promise<void>) =>
@@ -36,6 +37,44 @@ describe("DeleteDialog", () => {
     expect(await screen.findByText(/the link was not removed/i)).toBeTruthy();
     expect(onDelete).toHaveBeenCalledWith(true);
     expect(copies().checked).toBe(true);
+  });
+
+  it("shows partial removal and refreshes the library while the dialog stays open", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/version": () => ({ body: { features } }),
+      "POST /api/v1/artifacts/t_1/delete-with-copies": () => ({
+        status: 503,
+        body: {
+          error: {
+            kind: "unavailable",
+            message: "Could not reach “Team site”. The artifact was not deleted. Already removed: the public link on “Studio”.",
+            fix: "try again when “Team site” answers",
+          },
+        },
+      }),
+    });
+    const changed = vi.spyOn(services.library, "changed").mockImplementation(() => {});
+    const onClose = vi.fn();
+    renderWith(
+      <ArtifactDialogs
+        open="delete"
+        onClose={onClose}
+        thread={thread("t_1", { title: "Plan" })}
+        posts={[]}
+        access={{ level: 2, requests: [], names: { machines: [], sessions: [] }, reload: async () => {} }}
+        agent=""
+        notify={{ changed: vi.fn(), done: vi.fn() }}
+      />,
+      services,
+    );
+    await waitFor(() => expect(copies().disabled).toBe(false));
+    fireEvent.click(copies());
+    press();
+    expect(await screen.findByText(/already removed: the public link on “Studio”/i)).toBeTruthy();
+    expect(screen.getByText("Try again when “Team site” answers.")).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(copies().checked).toBe(true);
+    expect(changed).toHaveBeenCalled();
   });
 
   it("offers no removing of copies on a server that can't, and says where to", async () => {

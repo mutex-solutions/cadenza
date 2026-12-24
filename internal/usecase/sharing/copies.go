@@ -150,6 +150,8 @@ func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent) error {
 		if err := s.removeRemote(ctx, sent); err != nil {
 			return err
 		}
+		// The remote removal can't be rolled back if the request goes away.
+		ctx = context.WithoutCancel(ctx)
 	}
 	now := s.d.Clock.Now()
 	sent.Remove(now)
@@ -176,7 +178,7 @@ func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent) error {
 func (s *Service) removeRemote(ctx context.Context, sent *sharingdomain.Sent) error {
 	h, err := s.d.Store.GetShareHost(ctx, sent.Owner, sent.HostID)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return s.removeWithoutHost(ctx, sent, "its source")
+		return s.removeWithoutHost(ctx, sent, nameOfCopySource(sent, nil))
 	}
 	if err != nil {
 		return err
@@ -185,7 +187,13 @@ func (s *Service) removeRemote(ctx context.Context, sent *sharingdomain.Sent) er
 	err = s.remote(conn).Remove(ctx, conn, sent.RemoteID)
 	var refused *KeyRefused
 	if kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindUnauthorized) || errors.As(err, &refused) {
-		return s.removeWithoutHost(ctx, sent, h.Name)
+		fallback := s.removeWithoutHost(ctx, sent, h.Name)
+		if problem, ok := errors.AsType[*kernel.Error](fallback); ok {
+			withCause := *problem
+			withCause.Err = errors.Join(problem.Err, err)
+			return &withCause
+		}
+		return fallback
 	}
 	return err
 }

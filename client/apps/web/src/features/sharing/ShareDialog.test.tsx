@@ -1,5 +1,5 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { shareDestPref } from "../../app/prefs.ts";
 import { makeServices, renderWith, type Routes } from "../../app/test/helpers.tsx";
 import { host, sent } from "./fixtures.ts";
@@ -83,6 +83,24 @@ describe("ShareDialog", () => {
     expect(await screen.findByText("version 1 · 2 versions behind")).toBeTruthy();
     const acts = screen.getByRole("button", { name: "Update to version 3" }).parentElement as HTMLElement;
     expect(within(acts).getByRole("button", { name: "Remove link" })).toBeTruthy();
+  });
+
+  it("refreshes an open Share window when a copy is removed elsewhere", async () => {
+    const source = host();
+    let copy = sent();
+    const { services, f } = makeServices({
+      "GET /api/v1/share-hosts": () => ({ body: { hosts: [source] } }),
+      "GET /api/v1/artifacts/t_1/copies": () => ({ body: { copies: [copy] } }),
+      "GET /api/v1/version": () => ({ body: { mode: "local" } }),
+    });
+    const changes = vi.spyOn(services.sync, "onChange");
+    renderWith(<ShareDialog id="t_1" title="Plan" link="http://c.test/a/t_1" onClose={() => {}} />, services);
+    expect(await screen.findByRole("textbox", { name: "Public link on Mutex" })).toBeTruthy();
+    copy = { ...copy, state: "removed" };
+    await act(async () => changes.mock.calls[0]?.[0]({ seq: 1, at: 1, kind: "copy.changed", thread: "t_1" }));
+    expect(f.of("GET", "/api/v1/artifacts/t_1/copies")).toHaveLength(2);
+    expect(await screen.findByRole("button", { name: "Create link on Mutex" })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Public link on Mutex" })).toBeNull();
   });
 
   it("on a Public source, makes the link on the source itself", async () => {

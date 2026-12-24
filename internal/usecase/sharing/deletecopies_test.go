@@ -2,6 +2,8 @@ package sharing_test
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -123,6 +125,59 @@ func TestDeleteWithCopiesKeepsTheArtifactWhenACopyStays(t *testing.T) {
 	f.wantDeleted(t, false)
 	if left := f.activeCopies(t); left != 1 {
 		t.Fatalf("%d copies listed, want 1", left)
+	}
+}
+
+func TestDeleteWithCopiesReportsPartialRemoval(t *testing.T) {
+	for _, many := range []bool{false, true} {
+		name := "one removal"
+		if many {
+			name = "multiple removals"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			svc, remote, host := f.far(t)
+			source := "Team site"
+			_, err := svc.SetHost(ctx, f.ana, host, sharing.ShareHostSettings{Name: &source})
+			must(t, err)
+			_, err = svc.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: host})
+			must(t, err)
+			f.Clock.Advance(time.Minute)
+			link, local, slug := f.link(t)
+			want := "Already removed: the public link on “" + local.Name + "”."
+			count := 1
+			if many {
+				f.Clock.Advance(time.Minute)
+				f.send(t, "@bao")
+				want = "Already removed: the copy sent to @bao on this server; the public link on “" + local.Name + "”."
+				count++
+			}
+
+			remote.removeErr = kernel.Unavailable(`can't reach the source: Delete "https://far.test/api/v1/incoming-copies/c_x"`)
+			n, err := svc.DeleteWithCopies(ctx, f.ana, f.artifact)
+			wantKind(t, err, kernel.KindUnavailable, "partial removal")
+			f.wantDeleted(t, false)
+			if n != count || f.activeCopies(t) != 1 {
+				t.Fatalf("removed %d, want %d with one left", n, count)
+			}
+			f.wantRemoved(t, link.ID)
+			_, pageErr := f.Sharing.PublicCopy(ctx, slug)
+			wantKind(t, pageErr, kernel.KindNotFound, "removed public page")
+			var problem *kernel.Error
+			if !errors.As(err, &problem) || !strings.Contains(problem.Msg, "Can't reach “Team site”. The artifact was not deleted.") ||
+				!strings.Contains(problem.Msg, want) || strings.Contains(problem.Msg+problem.Fix, "https://") ||
+				problem.Fix != "Try again when “Team site” works again" {
+				t.Errorf("partial removal didn't explain what happened: %v", err)
+			}
+
+			remote.removeErr = nil
+			n, err = svc.DeleteWithCopies(ctx, f.ana, f.artifact)
+			must(t, err)
+			f.wantDeleted(t, true)
+			if n != 1 || f.activeCopies(t) != 0 {
+				t.Fatalf("retry removed %d copies, want only the one left", n)
+			}
+		})
 	}
 }
 
