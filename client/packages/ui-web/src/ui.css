@@ -240,18 +240,17 @@ input[type="radio"] {
 
 /* ---- segmented control ---- */
 .seg {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.125rem;
   padding: 0.1875rem;
   border-radius: 0.6875rem;
   background: var(--sheet3);
 }
-.seg:not(.sm) {
-  container-type: inline-size;
-}
 .seg > button {
+  flex: 1;
+  min-width: fit-content;
+  max-width: 100%;
   min-height: 2.125rem;
   padding: 0 0.625rem;
   border: 0;
@@ -260,18 +259,10 @@ input[type="radio"] {
   color: var(--text2);
   font: 600 0.875rem/1.125rem var(--ui);
   cursor: pointer;
-  white-space: nowrap;
+  white-space: normal;
   transition:
     background-color 0.2s,
     color 0.2s;
-}
-/* Below the width of the archive choices, give each label a row. */
-@container (width < 22rem) {
-  .seg:not(.sm) > button {
-    grid-column: 1;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 }
 .seg > button[aria-checked="true"] {
   background: var(--sheet);

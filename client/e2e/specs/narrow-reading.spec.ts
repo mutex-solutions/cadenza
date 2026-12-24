@@ -168,19 +168,44 @@ test("Settings choices fit at default and large font sizes", async ({ app, page 
     await app.settings(section);
     const groups = page.locator(".seg");
     await expect(groups.first()).toBeVisible();
-    for (const px of [16, 24, 32]) {
+    for (const [width, px] of [
+      [320, 16],
+      [360, 16],
+      [375, 16],
+      [390, 16],
+      [390, 18],
+      [390, 24],
+      [390, 32],
+      [412, 16],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 });
       await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}px`), px);
       await page.evaluate(() => document.fonts.ready.then(() => true));
       for (const group of await groups.all()) {
         const choices = group.getByRole("radio");
-        if (px === 16) {
+        if (width === 412 || (px <= 18 && section === "text-size")) {
           const rows = await choices.evaluateAll((buttons) => new Set(buttons.map((b) => b.getBoundingClientRect().top)).size);
-          expect(rows).toBe(1);
+          expect.soft(rows, `${width} ${px}`).toBe(1);
+          const singleLine = await choices.evaluateAll((buttons) =>
+            buttons.every((button) => {
+              const range = document.createRange();
+              range.selectNodeContents(button);
+              return range.getClientRects().length === 1;
+            }),
+          );
+          expect.soft(singleLine, `${width} ${px}`).toBe(true);
         }
         const fit = await choices.evaluateAll((buttons) =>
           buttons.every((b) => {
             const rect = b.getBoundingClientRect();
-            return rect.left >= 0 && rect.right <= innerWidth && b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight;
+            const track = b.parentElement!.getBoundingClientRect();
+            return (
+              rect.left >= track.left &&
+              rect.right <= track.right &&
+              track.right <= innerWidth &&
+              b.scrollWidth <= b.clientWidth &&
+              b.scrollHeight <= b.clientHeight
+            );
           }),
         );
         expect.soft(fit, `${section} ${px}: ${await group.getAttribute("aria-label")}`).toBe(true);
