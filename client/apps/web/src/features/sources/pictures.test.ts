@@ -5,13 +5,17 @@ const A = "https://a.example";
 const B = "https://b.example";
 const FILES = "https://files.example";
 
-const cookie = () => /cadenza_sources=([^;]*)/.exec(document.cookie)?.[1];
+/** The page under test is on this port, and another server's web app on the next. */
+const NAME = `cadenza_sources_${location.port}`;
+const OTHER = `cadenza_sources_${Number(location.port) + 1}`;
+
+const cookie = (name = NAME) => new RegExp(`(?:^|; )${name}=([^;]*)`).exec(document.cookie)?.[1];
 
 /** A registry with these servers, and the thumbnail each one's first row shows. */
-function registry(urls: string[], enabled = true, thumb?: string) {
+function registry(urls: string[], enabled = true, thumb?: string, homeMode = "local") {
   const items = [{}, { thumb_url: thumb }];
   return {
-    getState: () => ({ enabled, sources: urls.map((url) => ({ source: { id: url, url } })) }),
+    getState: () => ({ enabled, homeMode, sources: urls.map((url) => ({ source: { id: url, url } })) }),
     scope: () => ({ library: { getState: () => ({ items }) } }),
   } as unknown as Parameters<typeof followSources>[0];
 }
@@ -21,7 +25,7 @@ function blocked(blockedURI: string, effectiveDirective = "img-src") {
 }
 
 afterEach(() => {
-  document.cookie = "cadenza_sources=; path=/; max-age=0";
+  for (const name of [NAME, OTHER]) document.cookie = `${name}=; path=/; max-age=0`;
 });
 
 describe("pictures of added servers", () => {
@@ -48,8 +52,22 @@ describe("pictures of added servers", () => {
 
   it("changes nothing while it is not known that this server allows other sources", () => {
     followSources(registry([A]));
-    followSources(registry([], false));
+    followSources(registry([], false, undefined, ""));
     expect(cookie()).toBe(A);
+  });
+
+  it("forgets every server once this one allows no other sources", () => {
+    followSources(registry([A]));
+    followSources(registry([], false));
+    expect(cookie()).toBeFalsy();
+  });
+
+  it("leaves the list of a server on another port alone", () => {
+    document.cookie = `${OTHER}=${B}; path=/`;
+    followSources(registry([A]));
+    expect(cookie()).toBe(A);
+    followSources(registry([]));
+    expect(cookie(OTHER)).toBe(B);
   });
 
   it("loads the page again only for a blocked picture from an address named since the page loaded", () => {

@@ -3,7 +3,8 @@
 // may keep its files elsewhere (object storage), which shows in the links it gives, so that address goes there too.
 import type { SourceRegistry } from "./registry.ts";
 
-const COOKIE = "cadenza_sources";
+/** The ports of a host share cookies, so each server on this computer has its own name. */
+const COOKIE = location.port ? `cadenza_sources_${location.port}` : "cadenza_sources";
 /** The longest browsers keep a cookie. */
 const MAX_AGE = 400 * 24 * 3600;
 /** File addresses kept for one server: its storage, and room for a move. */
@@ -11,7 +12,8 @@ const MAX_FILES = 3;
 
 /** Each added server's address, then where its files are: "address+files|address". */
 function read(): string[][] {
-  const value = /(?:^|;\s*)cadenza_sources=([^;]*)/.exec(document.cookie)?.[1] ?? "";
+  const pair = document.cookie.split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`));
+  const value = pair?.slice(COOKIE.length + 1) ?? "";
   return value
     .split("|")
     .filter(Boolean)
@@ -51,10 +53,10 @@ export function sawFile(address: string, link: string): void {
   write(list);
 }
 
-/** Keeps the cookie in step with the servers in the list. */
+/** Keeps the cookie in step with the servers in the list, which is empty when this server allows no other sources. */
 export function followSources(r: Pick<SourceRegistry, "getState" | "scope">): void {
-  const { enabled, sources } = r.getState();
-  if (!enabled) return;
+  const { enabled, homeMode, sources } = r.getState();
+  if (!enabled && !homeMode) return; // this server has not said yet
   const had = read();
   write(sources.map(({ source }) => had.find((s) => s[0] === source.url) ?? [source.url]));
   for (const { source } of sources) {

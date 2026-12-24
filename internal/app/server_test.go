@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -192,7 +193,8 @@ func TestCSPAllowsWebSources(t *testing.T) {
 func TestCSPFollowsTheServersAddedInTheBrowser(t *testing.T) {
 	srv := httptest.NewServer(newServer(t).Handler())
 	defer srv.Close()
-	for cookie, want := range map[string]string{"": "img-src 'self' data: blob:;", "cadenza_sources=https://other.example": "img-src 'self' data: blob: https://other.example;"} {
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	for cookie, want := range map[string]string{"": "img-src 'self' data: blob:;", "cadenza_sources_" + port + "=https://other.example": "img-src 'self' data: blob: https://other.example;"} {
 		r, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+"/", nil)
 		if err != nil {
 			t.Fatal(err)

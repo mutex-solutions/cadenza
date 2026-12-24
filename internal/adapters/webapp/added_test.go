@@ -26,3 +26,14 @@ func TestAddedServersAreOnlyPlainOrigins(t *testing.T) {
 		t.Errorf("%d origins, want at most %d", len(got), maxAdded)
 	}
 }
+
+// The servers of a host's other ports each have their own list.
+func TestAddedServersFollowThePort(t *testing.T) {
+	for host, want := range map[string]string{"localhost": "https://a.example", "localhost:7380": "https://b.example", "[::1]:7381": "https://c.example"} {
+		r := httptest.NewRequest("GET", "http://"+host+"/", nil)
+		r.Header.Set("Cookie", "cadenza_sources=https://a.example; cadenza_sources_7380=https://b.example; cadenza_sources_7381=https://c.example")
+		if got := AddedServers(r); !slices.Equal(got, []string{want}) {
+			t.Errorf("%s: %q, want %q", host, got, want)
+		}
+	}
+}

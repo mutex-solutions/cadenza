@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"net"
 	"net/http"
 	"strings"
 )
@@ -8,7 +9,9 @@ import (
 // sourcesCookie names the servers added in this browser and where each keeps
 // its files, as origins: address+files|address. The web app writes it
 // (client/apps/web/src/features/sources/pictures.ts), for only the browser
-// has the list and the policy goes out with the page.
+// has the list and the policy goes out with the page. Browsers share cookies
+// between the ports of a host, so the name ends in the port, if the address
+// has one: cadenza_sources_7380.
 const sourcesCookie = "cadenza_sources"
 
 // maxAdded bounds the origins a cookie adds to the policy.
@@ -18,7 +21,11 @@ const maxAdded = 40
 // video from for the servers added in it. Anything that is not a plain
 // origin (https, or http on this computer) is left out.
 func AddedServers(r *http.Request) []string {
-	c, err := r.Cookie(sourcesCookie)
+	name := sourcesCookie
+	if _, port, err := net.SplitHostPort(r.Host); err == nil {
+		name += "_" + port
+	}
+	c, err := r.Cookie(name)
 	if err != nil {
 		return nil
 	}
