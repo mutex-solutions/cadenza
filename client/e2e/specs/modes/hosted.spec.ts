@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { makeCanvas } from "../../src/canvas.ts";
 import { expect, test } from "../../src/fixtures.ts";
 
 // Hosted rehearsal only (CADENZA_E2E_MODE=hosted; scripts/modes/hosted.sh):
@@ -6,11 +9,10 @@ import { expect, test } from "../../src/fixtures.ts";
 // script through the real setup call (it is refused without it).
 
 test("the server publishes its terms, and the owner accepted them at setup", async ({ cadenza }) => {
+  const expectedLegal = JSON.parse(await readFile(join(cadenza.stack!.dir, "legal.json"), "utf8"));
   const version = await cadenza.owner.client.call("version");
   expect(version.setup_needed).toBe(false);
-  expect(version.legal?.terms_version).toBe("rehearsal-1");
-  expect(version.legal?.terms_url).toMatch(/terms\.md$/);
-  expect(version.legal?.privacy_url).toMatch(/privacy\.md$/);
+  expect(version.legal).toMatchObject(expectedLegal);
 });
 
 test("the signed-in web app on its own host talks to the API host", async ({ app, page }) => {
@@ -37,22 +39,33 @@ test("the signed-in web app on its own host makes changes", async ({ app, page }
 // A change from the web host passes the API's origin check because the
 // check accepts CADENZA_WEB_URL's origin.
 test("anyone can send a report from the web host; the owner sees it", async ({ browser, cadenza }) => {
+  const { client } = cadenza.owner;
+  const { web, api } = cadenza.stack!;
+  const host = await client.call("share-host-here");
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
   const details = `e2e report ${Date.now()}`;
+  const title = "Hosted report check";
+  const id = await makeCanvas(client, title, "A public page for the hosted report check.");
   try {
+    const { link } = await client.call("copy-publish", { params: { id }, body: { host_id: host.id } });
+    if (!link) throw new Error("Publishing the canvas returned no public link");
+    const publicURL = new URL(link, api);
     const page = await ctx.newPage();
-    await page.goto(`${cadenza.stack!.web}/report`);
+    await page.goto(publicURL.href);
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    await page.goto(`${web}/report`);
     await expect(page.getByRole("heading", { name: "Report content" })).toBeVisible();
-    await page.getByLabel("Address of the content").fill(`${cadenza.stack!.web}/a/does-not-matter`);
+    await page.getByLabel("Address of the content").fill(publicURL.href);
     await page.getByLabel("What is wrong").selectOption("malware");
     await page.getByLabel("Details").fill(details);
     await page.getByLabel("Your name").fill("Rae Porter");
     await page.getByLabel("Your email").fill("rae@example.com");
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.getByRole("heading", { name: "Report received" })).toBeVisible();
+    const reports = await client.call("reports");
+    expect(reports.reports).toContainEqual(expect.objectContaining({ details, path: publicURL.pathname, reason: "malware" }));
   } finally {
     await ctx.close();
+    await client.call("artifact-delete-copies", { params: { id } });
   }
-  const reports = await cadenza.owner.client.call("reports");
-  expect(reports.reports.some((r) => r.details === details)).toBe(true);
 });
