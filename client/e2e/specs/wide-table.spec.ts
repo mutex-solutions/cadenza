@@ -131,12 +131,40 @@ for (const width of [390, 1280]) {
 
     const answered = page.locator(`#answered-${question} .cz-asked`);
     const box = answered.locator(".cz-md-scroll");
-    expect(
-      await box.evaluate((el) => el.getBoundingClientRect().bottom - el.closest(".cz-asked")!.getBoundingClientRect().bottom),
-      "the complete scroll box is visible in the answered question",
-    ).toBeLessThanOrEqual(0);
+    await expect(box).toHaveAttribute("tabindex", "0");
+    await expect
+      .poll(() => box.evaluate((el) => el.getBoundingClientRect().bottom - el.closest(".cz-asked")!.getBoundingClientRect().bottom), {
+        message: "the complete scroll box is visible in the answered question",
+      })
+      .toBeLessThanOrEqual(0);
     await expectKeyboardScroll(page, answered.getByRole("table"), "Table 1");
     expect(await answered.evaluate((el) => el.scrollTop), "Tab did not scroll the question's words away").toBe(0);
+  });
+
+  test(`an answered question with a tall table that fits stays at two lines at ${width}px`, async ({ cadenza, page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const tallTable = ["| A | B | C |", "| --- | --- | --- |", ...Array.from({ length: 40 }, () => "| 1 | 2 | 3 |")].join("\n");
+    const key = `tall-question-${width}`;
+    const id = await cadenza.seed.post(key, {
+      session: "s1",
+      title: `Tall question at ${width}px`,
+      template: "progress",
+      ask: { text: `Consider the results.\n\nEach row is a run.\n\nThe last column has details.\n\n${tallTable}`, choices: [] },
+    });
+    const question = cadenza.seed.questions[key];
+    await page.goto(`/a/${id}`);
+    const open = page.locator(`#ask-${question}`);
+    await open.getByRole("textbox", { name: "Your answer" }).fill("Yes");
+    await open.getByRole("button", { name: "Send" }).click();
+
+    const answered = page.locator(`#answered-${question} .cz-asked`);
+    const box = answered.locator(".cz-md-scroll");
+    await expect(box).toHaveAttribute("tabindex", "-1");
+    await expect(answered).toHaveCSS("-webkit-line-clamp", "2");
+    expect(
+      await box.evaluate((el) => el.getBoundingClientRect().top - el.closest(".cz-asked")!.getBoundingClientRect().bottom),
+      "the fitting table stays below the two-line summary",
+    ).toBeGreaterThanOrEqual(0);
   });
 }
 
