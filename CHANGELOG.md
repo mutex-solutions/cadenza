@@ -16,6 +16,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - CLI: secrets in template data are hidden in quoted values too.
 - CLI: control characters in titles, replies and messages are replaced when printed in the terminal. `--json` output
   is unchanged.
+- Web and phone: an answer that reached the server no longer also shows as “Not sent” when the connection drops.
 
 ## v0.3.3 (unreleased)
 

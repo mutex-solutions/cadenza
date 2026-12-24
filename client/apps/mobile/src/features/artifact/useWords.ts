@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { unsentWords, writingOn, type Unsent, type Words } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useApp } from "../../context";
@@ -18,14 +18,18 @@ export function useWords(key: string): [Words, (words: Words) => void] {
  */
 export function useUnsent(view: ThreadView | undefined, postId?: string): Unsent[] {
   const { sourceId } = useApp();
-  const read = () =>
-    view ? unsentWords(view, (key) => unsent.read(sourceId, key), postId).filter((u) => u.question.status !== "open") : [];
-  useSyncExternalStore(unsent.subscribe, () =>
-    read()
-      .map((u) => u.key)
-      .join(),
+  const read = useCallback(
+    () => (view ? unsentWords(view, (key) => unsent.read(sourceId, key), postId) : undefined),
+    [view, sourceId, postId],
   );
-  return read();
+  const snapshot = useSyncExternalStore(unsent.subscribe, () => {
+    const kept = read();
+    return kept ? `${kept.unsent.map((u) => u.key).join()}:${kept.arrived.join()}` : "";
+  });
+  useEffect(() => {
+    for (const key of read()?.arrived ?? []) unsent.keep(sourceId, key, {});
+  }, [read, snapshot, sourceId]);
+  return read()?.unsent.filter((u) => u.question.status !== "open") ?? [];
 }
 
 /**
