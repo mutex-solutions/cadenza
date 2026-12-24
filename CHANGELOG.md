@@ -64,6 +64,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone and web screen readers and web tooltips say “new activity” for marked library rows when the app can't confirm a
   change since you opened it.
 - Web: the Notifications heading no longer flashes twice when you open its settings.
+- Web: long titles and large Settings choices wrap, keyboard focus stays in view after Undo, and answer shortcuts are easier to read.
 
 ## v0.3.3 (unreleased)
 

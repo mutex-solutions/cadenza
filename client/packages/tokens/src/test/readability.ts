@@ -50,6 +50,7 @@ export function contrastFailures(scheme: Scheme): ContrastFailure[] {
     };
     for (const [texts, surfaces] of PAIRS) for (const t of texts) for (const s of surfaces) check(t, s, c[t], c[s]);
     check("onPencil", "pencil", onPencil(c, mode === "dark"), c.pencil);
+    check("disabled answer", "sheet3", mix(c.text2, 0.8, c.ink), c.sheet3);
     // Quiet text on the pencil tint: a selected row, a request card (they set --muted to this mix).
     check("muted on the tint", "pencilSoft", mix(c.text2, 0.8, c.ink), c.pencilSoft);
     // An agent badge: its accent mixed toward ink, on a tint of the same accent (library.css .agent).

@@ -2,7 +2,7 @@
 export interface Toast {
   id: number;
   text: string;
-  undo?: () => void;
+  undo?: (keyboard?: boolean) => void;
 }
 
 /** @internal Exported for its tests. */
@@ -31,7 +31,7 @@ export class Toaster {
     for (const f of this.listeners) f();
   }
 
-  show(text: string, undo?: () => void): void {
+  show(text: string, undo?: Toast["undo"]): void {
     clearTimeout(this.timer);
     this.current = { id: this.next++, text, undo };
     this.emit();
@@ -51,11 +51,11 @@ export class Toaster {
   }
 
   /** Runs the Undo of the message on screen; false when there is none. */
-  undo(): boolean {
+  undo(keyboard = false): boolean {
     const u = this.current?.undo;
     if (!u) return false;
     this.dismiss();
-    u();
+    u(keyboard);
     return true;
   }
 }
