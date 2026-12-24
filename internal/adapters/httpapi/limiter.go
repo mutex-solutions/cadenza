@@ -15,6 +15,7 @@ type limiter struct {
 	mu     sync.Mutex
 	clock  kernel.Clock
 	counts map[string]window
+	swept  time.Time
 }
 
 type window struct {
@@ -34,7 +35,10 @@ func (l *limiter) allow(key string, limit int) bool {
 	}
 	w.n++
 	l.counts[key] = w
-	if len(l.counts) > 10000 { // keep memory bounded
+	// Drop finished windows, at most once per window: a caller with ever new
+	// addresses must not make every other call walk the whole table.
+	if len(l.counts) > 10000 && now.Sub(l.swept) >= limitWindow {
+		l.swept = now
 		for k, v := range l.counts {
 			if now.Sub(v.start) >= limitWindow {
 				delete(l.counts, k)

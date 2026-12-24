@@ -265,6 +265,10 @@ func (s *Server) Run(ctx context.Context) error {
 	if s.banner != nil {
 		PrintAddresses(s.banner, s.cfg, s.setupToken, true)
 	}
+	if s.cfg.plainHTTP() {
+		s.log.Warn("passwords and sign-ins reach this server unencrypted; put HTTPS in front and set CADENZA_PUBLIC_URL to the https address",
+			"public_url", s.cfg.PublicURL)
+	}
 	if turnstile.TestSecret(s.cfg.Accounts.TurnstileSecret) {
 		s.log.Warn("Turnstile uses Cloudflare's test keys: the human check proves nothing; use real keys in production")
 	}

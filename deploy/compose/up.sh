@@ -67,6 +67,9 @@ main() {
 
   docker compose up -d --wait
   printf '\nCadenza is running: %s\n' "$(get CADENZA_PUBLIC_URL)"
+  if docker compose logs cadenza 2>/dev/null | grep -q 'reach this server unencrypted'; then
+    printf 'Warning: this is a public address without HTTPS. Set up a TLS proxy before you choose a password (README.md, "What is exposed").\n' >&2
+  fi
   printf 'Logs: docker compose logs -f cadenza   Stop: docker compose down   (run in %s)\n' "$(pwd)"
 }
 

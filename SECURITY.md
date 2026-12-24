@@ -138,8 +138,11 @@ What the operator of a Public server should know:
   passkeys depend on it.
 - **Keep the number of admins small**, and use SSO only on company servers so leavers lose access when their
   company login is removed (at their next SSO sign-in or when the session expires).
-- **Backups contain every account** and their secrets' hashes. Store them as privately as the server
-  ([Backups and restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)).
+- **Backups contain every account.** Sign-in secrets are in them as hashes, but some working secrets are not: the
+  keys for publishing to other servers, the SSO client secret, and the server's keys for signing files, links and
+  notifications. Store them as privately as the server
+  ([Backups and restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)). If one leaks, end all
+  sessions and replace the host keys and the SSO client secret.
 - Use Postgres and watch `/metrics` and the security log ([Capacity and limits](https://mutex.solutions/docs/cadenza/self-host/capacity-and-limits/)).
 - A copy someone already saw can't be taken back: public copies, access later removed, a share later revoked. The
   app says so each time.

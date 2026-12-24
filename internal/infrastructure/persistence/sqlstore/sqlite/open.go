@@ -51,6 +51,12 @@ func openWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper, 
 	if log == nil {
 		log = slog.Default()
 	}
+	if err := keepPrivate(path); err != nil {
+		if held != nil {
+			err = errors.Join(err, held.Close())
+		}
+		return nil, fmt.Errorf("open sqlite: %w", err)
+	}
 	pools, err := openPools(ctx, path, wrap, log)
 	if err != nil {
 		if held != nil {
@@ -88,6 +94,30 @@ func openWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper, 
 		return nil, errors.Join(err, s.Close())
 	}
 	return s, nil
+}
+
+// keepPrivate makes sure other accounts of this computer can't read the
+// database file: it creates a new one for the owner alone, where SQLite would
+// follow the umask, and closes an older one to everybody but its owner and
+// group. SQLite gives the -wal and -shm files the same mode.
+func keepPrivate(path string) error {
+	if path == ":memory:" || strings.HasPrefix(path, "file:") {
+		return nil
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // the operator's own database path
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if mode := info.Mode().Perm(); mode&0o007 != 0 {
+		// A file system without modes refuses this, and the server still runs.
+		_ = f.Chmod(mode &^ 0o007)
+	}
+	return nil
 }
 
 // openPools opens the writer, the readers and the checkpointer of a file,

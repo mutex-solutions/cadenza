@@ -62,6 +62,7 @@ type rateLimit struct {
 	mu    sync.Mutex
 	limit int
 	seen  map[string]window
+	swept time.Time
 }
 
 type window struct {
@@ -83,7 +84,10 @@ func (l *rateLimit) wait(ip string, now time.Time) time.Duration {
 	}
 	w.n++
 	l.seen[key] = w
-	if len(l.seen) > 10000 {
+	// At most once a minute, so a flood of new addresses can't make every
+	// request walk the whole table.
+	if len(l.seen) > 10000 && now.Sub(l.swept) >= time.Minute {
+		l.swept = now
 		for k, v := range l.seen {
 			if now.Sub(v.start) >= time.Minute {
 				delete(l.seen, k)
