@@ -294,6 +294,26 @@ describe("CanvasScreen", () => {
     );
   });
 
+  it("sends the first canvas save on leaving even if the title read hangs", async () => {
+    let opened = false;
+    const client = fakeClient({
+      drafts: () => ({ drafts: [], revisions: true }),
+      "thread-view": () => {
+        if (opened) return new Promise(() => undefined);
+        opened = true;
+        return { thread: { title: "Old" }, posts: [{ seq: 1, summary: "first" }] };
+      },
+      "draft-save": () => ({ id: "d1", updated_at: 1, revision: 1 }),
+    });
+    const view = await renderInApp(<CanvasScreen artifactId="t1" />, { client });
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "last words");
+    await view.unmount();
+    expect(client.call).toHaveBeenCalledWith("draft-save", {
+      body: expect.objectContaining({ body: "last words" }),
+      keepalive: true,
+    });
+  });
+
   it("previews attached images using the file cache", async () => {
     const file = { name: "x.png", type: "image/png", size: 1, sha256: "x" };
     const client = fakeClient({ draft: () => ({ id: "d1", title: "Plan", body: "![Photo](x.png)", files: [file] }) });
@@ -351,6 +371,7 @@ describe("CanvasScreen", () => {
 
   it("edits a published canvas: starts from its latest version and publishes the next", async () => {
     let title = "Plan";
+    let revision = 0;
     const client = fakeClient({
       drafts: () => ({ drafts: [], revisions: true }),
       "thread-view": () => ({
@@ -360,7 +381,7 @@ describe("CanvasScreen", () => {
           { seq: 2, summary: "v2", attachments: [] },
         ],
       }),
-      "draft-save": () => ({ id: "d9", updated_at: 1, revision: 1 }),
+      "draft-save": () => ({ id: "d9", updated_at: 1, revision: ++revision }),
       "draft-publish": () => ({ artifact_id: "t1", post_id: "p3", version: 3 }),
     });
     const shell = fakeShell();
@@ -377,7 +398,7 @@ describe("CanvasScreen", () => {
         id: undefined,
         new_id: expect.any(String),
         artifact_id: "t1",
-        title: "Renamed elsewhere",
+        title: "Plan",
         body: "v3",
         files: [],
         revision: 0,
@@ -385,6 +406,11 @@ describe("CanvasScreen", () => {
       },
       keepalive: true,
     });
+    expect(client.call).toHaveBeenCalledWith("draft-save", {
+      body: expect.objectContaining({ id: "d9", title: "Renamed elsewhere", body: "v3", revision: 1, base_version: 2 }),
+      keepalive: true,
+    });
+    expect(client.call).toHaveBeenCalledWith("draft-publish", expect.objectContaining({ query: { revision: 2, base_version: 2 } }));
     expect(shell.toast).toHaveBeenCalledWith("Published a new version");
   });
 
