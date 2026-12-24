@@ -151,25 +151,6 @@ describe("PostWebView", () => {
     await rerender(<PostWebView {...p} posts={newer} />);
     expect(mockInject).toHaveBeenCalledWith(jsCall("render", newer));
   });
-  const draws = () => mockInject.mock.calls.filter(([js]) => String(js).includes("__cz.render("));
-  it("moves the pins without drawing the same posts again, and takes away one that is gone", async () => {
-    const p = setup();
-    const { rerender } = await render(<PostWebView {...p} />);
-    await frames();
-    await send({ type: "ready" });
-    await rerender(<PostWebView {...p} markers={{ ...MARKERS }} />);
-    await rerender(<PostWebView {...p} markers={{}} />);
-    expect(draws()).toHaveLength(1);
-    expect(mockInject).toHaveBeenLastCalledWith(jsCall("markers", "p1", []));
-  });
-  it("draws again on a page that was loaded anew, as after a change of theme", async () => {
-    await render(<PostWebView {...setup()} />);
-    await frames();
-    await send({ type: "ready" });
-    await send({ type: "ready" });
-    expect(draws()).toHaveLength(2);
-    expect(mockInject).toHaveBeenLastCalledWith(jsCall("markers", "p1", MARKERS.p1));
-  });
   it("waits a frame, then hands the viewer the posts and markers, scrolling with the screen, not on its own", async () => {
     await render(<PostWebView {...setup()} />);
     expect(screen.queryByTestId("webview")).toBeNull();

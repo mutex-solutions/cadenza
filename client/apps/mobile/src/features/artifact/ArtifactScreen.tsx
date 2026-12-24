@@ -9,6 +9,7 @@ import { PostWebView } from "./PostWebView";
 import { ReplyPanel } from "./reply/ReplyPanel";
 import { ApiError } from "@cadenza/app-transport";
 import { errorText, useApp, useSync } from "../../context";
+import type { HostPost } from "../../lib/bridge";
 import { notSaved } from "../../lib/kept/files";
 import { MONO, useTheme } from "../../theme";
 import { AccessCard } from "./AccessCard";
@@ -21,7 +22,6 @@ import { crumbs, markersOf, metaLine, roundTabs } from "./artifactView";
 import { OriginLine } from "./OriginLine";
 import { RoundTabs } from "./RoundTabs";
 import { useArtifactRequests } from "./useArtifactRequests";
-import { useDrawnPosts } from "./useDrawnPosts";
 import { useFullScreen } from "./useFullScreen";
 import { useKeptFiles } from "./useKeptFiles";
 import { useMarkRead } from "./useMarkRead";
@@ -89,7 +89,10 @@ export function ArtifactScreen(props: {
   // A new round arriving moves the tabs to it unless another round was picked, or something is being written here.
   const { shown, pick: setRound } = useShownPost(view, panel || !!picking || !!comment);
   const unsent = useUnsent(view, shown?.id);
-  const { posts, again: drawAgain } = useDrawnPosts(shown, offline);
+  const posts: HostPost[] = useMemo(
+    () => (shown ? [{ id: shown.id, title: shown.title, summary_html: shown.summary_html, attachments: shown.attachments }] : []),
+    [shown],
+  );
   const markers = useMemo(() => markersOf(view?.replies ?? []), [view?.replies]);
   const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);
   const kept = useKeptFiles(shown?.attachments);
@@ -162,7 +165,6 @@ export function ArtifactScreen(props: {
                 onRefresh={() => {
                   setRefreshing(true);
                   void refresh().finally(() => setRefreshing(false));
-                  drawAgain();
                 }}
               />
             }

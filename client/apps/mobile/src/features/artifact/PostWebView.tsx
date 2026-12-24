@@ -67,8 +67,7 @@ export function PostWebView(props: Props) {
   const [mounted, setMounted] = useState(false);
   // null while the phone is still reading its kept copy.
   const [viewerJs, setViewerJs] = useState<string | null | undefined>(props.viewer ? null : undefined);
-  // Counts the pages loaded: a change of theme loads a new one, with nothing drawn on it.
-  const [ready, setReady] = useState(0);
+  const [ready, setReady] = useState(false);
   const [height, setHeight] = useState(0);
   const key = useMemo(newBridgeKey, []);
   const html = useMemo(
@@ -134,14 +133,14 @@ export function PostWebView(props: Props) {
     if (ready && !full) web.current?.injectJavaScript(jsCall("leaveFullScreen"));
   }, [ready, full]);
 
-  // Drawing again reloads the web page: only new posts do it, and what arrives in full screen waits.
+  // Drawing again reloads the web page, so what arrives in full screen waits.
   const drawn = useRef<Pick<Props, "posts" | "markers"> | null>(null);
   useEffect(() => {
     if (!ready || full) return;
     if (drawn.current?.posts === props.posts && drawn.current.markers === props.markers) return;
-    if (drawn.current?.posts !== props.posts) web.current?.injectJavaScript(jsCall("render", props.posts));
     drawn.current = { posts: props.posts, markers: props.markers };
-    for (const { id } of props.posts) web.current?.injectJavaScript(jsCall("markers", id, props.markers[id] ?? []));
+    web.current?.injectJavaScript(jsCall("render", props.posts));
+    for (const [postId, list] of Object.entries(props.markers)) web.current?.injectJavaScript(jsCall("markers", postId, list));
   }, [ready, full, props.posts, props.markers]);
 
   function onMessage(e: WebViewMessageEvent) {
@@ -149,8 +148,7 @@ export function PostWebView(props: Props) {
     if (!m) return;
     switch (m.type) {
       case "ready":
-        drawn.current = null;
-        setReady((n) => n + 1);
+        setReady(true);
         props.onFull(false);
         break;
       case "resolve":
