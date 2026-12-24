@@ -32,7 +32,7 @@ test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ browser }) => {
   stack = await startSplit();
-  owner = await signInOwner(stack.apiLocal);
+  owner = await signInOwner(stack.apiLocal, stack.log());
   vm = await Machine.pair(stack.apiLocal, owner, "vm0", stack.dir);
   const asked = await postArtifact(machines(), {
     session: "s1",

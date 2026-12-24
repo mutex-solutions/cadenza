@@ -1,0 +1,45 @@
+package httpapi
+
+import (
+	"sync"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// openCallsPerAccount is far more than all of one person's browsers, phones
+// and agents hold open at once.
+const openCallsPerAccount = 200
+
+// openCalls counts the calls each account holds open: live streams and waits
+// for a decision, over HTTP and MCP. Each costs the server memory and a
+// sign-in check now and then, so an account may hold only so many.
+type openCalls struct {
+	mu sync.Mutex
+	by map[kernel.OwnerID]int
+}
+
+// HoldOpen counts one call owner holds open, on this API or the MCP
+// endpoint, until leave runs, or refuses it when the account has too many.
+func (a *API) HoldOpen(owner kernel.OwnerID) (leave func(), err error) { return a.open.enter(owner) }
+
+// enter counts one call of owner until the returned function runs, or
+// refuses it.
+func (o *openCalls) enter(owner kernel.OwnerID) (leave func(), err error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.by[owner] >= openCallsPerAccount {
+		return nil, kernel.RateLimited(10 * time.Second)
+	}
+	if o.by == nil {
+		o.by = map[kernel.OwnerID]int{}
+	}
+	o.by[owner]++
+	return func() {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		if o.by[owner]--; o.by[owner] <= 0 {
+			delete(o.by, owner)
+		}
+	}, nil
+}

@@ -213,6 +213,34 @@ func TestReportsShowTheSnapshotToOneAdmin(t *testing.T) {
 	wantKind(t, err, kernel.KindInvalid, "an unknown kind")
 }
 
+// An admin leaves a report about their own account to the other admins, and
+// handles it only as the server's one admin.
+func TestReportsAboutAnAdminGoToTheOthers(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	about := account.NewReport{Kind: account.ReportCopy, AccountID: owner, TargetRef: "c_1", Snapshot: "text"}
+	id, err := e.Accounts.FileReport(ctx, about)
+	must(t, err)
+	_, err = e.Accounts.OpenReport(ctx, owner, id)
+	must(t, err)
+
+	mai, _ := e.Member(t, "mai@acme.dev", account.RoleAdmin)
+	dismiss := account.ReportResolveInput{Action: account.ReportDismissed}
+	_, err = e.Accounts.OpenReport(ctx, owner, id)
+	wantKind(t, err, kernel.KindForbidden, "opening a report about oneself")
+	wantKind(t, e.Accounts.ResolveReport(ctx, owner, id, dismiss), kernel.KindForbidden, "deciding a report about oneself")
+	_, err = e.Accounts.OpenReport(ctx, mai, id)
+	must(t, err)
+	must(t, e.Accounts.ResolveReport(ctx, mai, id, dismiss))
+
+	must(t, e.Accounts.Suspend(ctx, owner, mai, account.SuspendInput{Suspended: true}))
+	id, err = e.Accounts.FileReport(ctx, about)
+	must(t, err)
+	_, err = e.Accounts.OpenReport(ctx, owner, id)
+	must(t, err)
+	must(t, e.Accounts.ResolveReport(ctx, owner, id, dismiss))
+}
+
 // Only the owner makes admins: an admin can invite members, not admins, and
 // can't cancel an admin's invite (as changeOther keeps admins' accounts the owner's).
 func TestOnlyTheOwnerInvitesAdmins(t *testing.T) {

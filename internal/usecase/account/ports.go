@@ -56,7 +56,11 @@ type Repo interface {
 	GetAccountReport(ctx context.Context, id string) (*Report, error)
 	ListAccountReports(ctx context.Context) ([]Report, error)
 	CountOpenAccountReports(ctx context.Context) (int64, error)
-	// ClaimAccountReport makes admin the report's handler unless it has one.
+	// OpenAccountReportOn is the id of the first open report of that kind
+	// about targetRef with that snapshot.
+	OpenAccountReportOn(ctx context.Context, kind, targetRef, snapshot string) (string, error)
+	// ClaimAccountReport makes admin the report's handler unless it has one
+	// other than the account the report is about.
 	ClaimAccountReport(ctx context.Context, id string, admin kernel.OwnerID) error
 	// CloseAccountReport closes an open report; false if it was closed already.
 	CloseAccountReport(ctx context.Context, id, status, note string, at time.Time) (bool, error)

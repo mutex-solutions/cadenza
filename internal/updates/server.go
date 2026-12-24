@@ -22,16 +22,20 @@ func NewServer(store Store, log *slog.Logger) *Server {
 	return &Server{store: store, log: log}
 }
 
-// Handler routes GET /manifest, GET /assets/<key> and GET /healthz.
+// Handler routes GET /manifest, GET /assets/<key> and GET /healthz. No answer
+// is cached unless its handler says so: a cache that kept an error, such as
+// the 404 of an asset published a moment later, would go on serving it.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /manifest", s.manifest)
 	mux.HandleFunc("GET /assets/{key}", s.asset)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
 		io.WriteString(w, "ok\n")
 	})
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		mux.ServeHTTP(w, r)
+	})
 }
 
 // request is what the app says about itself on a manifest request.
@@ -200,5 +204,6 @@ func (s *Server) asset(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) fail(w http.ResponseWriter, doing string, err error) {
 	s.log.Error("updates: "+doing+" failed", "err", err)
+	w.Header().Set("Cache-Control", "no-store") // the manifest's headers are set already
 	http.Error(w, "the update service could not answer; try again later", http.StatusBadGateway)
 }

@@ -36,6 +36,9 @@ type Deps struct {
 	Sharing *sharing.Service
 	Bus     *eventlog.Bus
 	Version string
+	// HoldOpen counts a wait against its account's open calls until leave
+	// runs, or refuses it; nil doesn't count.
+	HoldOpen func(kernel.OwnerID) (leave func(), err error)
 }
 
 type principalKey struct{}
@@ -109,9 +112,22 @@ func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
 	return specmap.Result(specmap.AskOutputToSpec)(b.d.Library.Ask(ctx, b.actor(), specmap.AskInputFromSpec(in)))
 }
 
+// hold counts a wait against the account's open calls until leave runs.
+func (b *backend) hold() (leave func(), err error) {
+	if b.d.HoldOpen == nil {
+		return func() {}, nil
+	}
+	return b.d.HoldOpen(b.p.Owner)
+}
+
 // Wait checks the question until it changes or d passes, again as soon
 // as an event says it changed, and at least every second.
 func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, error) {
+	leave, err := b.hold()
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	deadline := time.Now().Add(d)
 	sub := b.subscribe()
 	defer sub.close()
@@ -127,14 +143,7 @@ func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, er
 		}
 	}
 	for {
-		out, _, err := b.d.Library.QuestionState(ctx, b.actor(), id)
-		if err == nil && out.Answer != nil {
-			// A cloud agent gets files by signed link itself: delivered now.
-			// Taken back at that moment: the question is open again.
-			if err = b.d.Library.AckReplies(ctx, b.actor(), 0, []string{out.Answer.ID}); kernel.Is(err, kernel.KindNotFound) {
-				out, err = library.WaitOutput{QuestionID: out.QuestionID, Status: spec.QuestionOpen}, nil
-			}
-		}
+		out, err := b.takeAnswer(ctx, id)
 		if err != nil || out.Status != spec.QuestionOpen || !time.Now().Before(deadline) {
 			return specmap.WaitOutputToSpec(out), err
 		}
@@ -142,6 +151,21 @@ func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, er
 			return specmap.WaitOutputToSpec(out), nil
 		}
 	}
+}
+
+// takeAnswer is a question's state; its answer, if any, counts as delivered.
+func (b *backend) takeAnswer(ctx context.Context, id string) (library.WaitOutput, error) {
+	out, _, err := b.d.Library.QuestionState(ctx, b.actor(), id)
+	if err != nil || out.Answer == nil {
+		return out, err
+	}
+	// A cloud agent gets files by signed link itself: delivered now.
+	// Taken back at that moment: the question is open again.
+	err = b.d.Library.AckReplies(ctx, b.actor(), 0, []string{out.Answer.ID})
+	if kernel.Is(err, kernel.KindNotFound) {
+		return library.WaitOutput{QuestionID: out.QuestionID, Status: spec.QuestionOpen}, nil
+	}
+	return out, err
 }
 
 // waker wakes a polling wait when an event names what it waits on; without
@@ -261,6 +285,11 @@ func (o opener) Request(ctx context.Context, id, reason string) (spec.OpenReques
 // RequestState checks the request until the owner answers or d passes,
 // again as soon as an event says it was answered.
 func (o opener) RequestState(ctx context.Context, id string, d time.Duration) (spec.OpenRequestOutput, error) {
+	leave, err := o.b.hold()
+	if err != nil {
+		return spec.OpenRequestOutput{}, err
+	}
+	defer leave()
 	deadline := time.Now().Add(d)
 	sub := o.b.subscribe()
 	defer sub.close()

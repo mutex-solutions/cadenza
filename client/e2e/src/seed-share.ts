@@ -22,7 +22,7 @@ export interface SeededHost {
 export async function seedShareHost(owner: Owner, canvasId: string | undefined): Promise<SeededHost> {
   const server = await startShareHost();
   try {
-    const hostOwner = await signInOwner(server.url);
+    const hostOwner = await signInOwner(server.url, server.log());
     const key = await hostOwner.client.call("host-key-add", { body: { label: "e2e home server" } });
     const host = await owner.client.call("share-host-add", { body: { name: shareHostName, url: server.url, key: key.key } });
     if (canvasId) {

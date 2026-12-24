@@ -29,7 +29,7 @@ export interface Mutex {
 export async function startMutex(): Promise<Mutex> {
   const server = await startServer({ CADENZA_MODE: "public" }, "localhost");
   try {
-    const owner = await signInOwner(server.url);
+    const owner = await signInOwner(server.url, server.log());
     const machine = await Machine.pair(server.url, owner, "build-1", server.dir);
     const data = JSON.stringify(await exampleData("incident"));
     const needsYou = async (title: string) => {

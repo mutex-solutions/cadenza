@@ -95,6 +95,31 @@ describe("SyncEngine with server-sent events", () => {
     sync.stop();
   });
 
+  it("polls at once when the server refuses the stream, and tries it again on reconnect", async () => {
+    const f = fakeFetch({
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/events": () => ({ body: { events: [], last: 12 } }),
+    });
+    const sync = new SyncEngine({
+      client: createClient({ fetch: f.fetch }),
+      storage: memoryStorage(),
+      eventSource: (u) => new FakeES(u),
+      pollMs: 1000,
+    });
+    await sync.start();
+    // What an EventSource does with an answer such as 429: it closes and does not retry.
+    const refused = FakeES.last!;
+    refused.readyState = 2;
+    refused.onerror?.({} as never);
+    await flush(3500);
+    expect(sync.getState().connection).toBe("polling");
+    expect(FakeES.urls).toHaveLength(1);
+    expect(f.calls.filter((c) => c.url.startsWith("/api/v1/events")).length).toBeLessThanOrEqual(5);
+    sync.reconnect();
+    expect(FakeES.urls).toHaveLength(2);
+    sync.stop();
+  });
+
   it("falls back to polling after repeated stream errors", async () => {
     const pages: EventList[] = [{ events: [], last: 12 }];
     const f = fakeFetch({

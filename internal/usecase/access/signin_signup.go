@@ -3,9 +3,11 @@ package access
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/ipkey"
 )
 
 // The sign-up modes (CADENZA_SIGNUP, Version.Signup).
@@ -54,24 +56,55 @@ func (s *Signin) joinable(ctx context.Context) (bool, error) {
 // until the hour is over; sign-up in the browser is not affected.
 const AppSignupsPerHour = 30
 
-// appSignups counts sign-up emails the phone app's requests started this hour.
+// AppSignupsPerAddress is one client address's share of AppSignupsPerHour, so
+// that one caller can't use up everybody's.
+const AppSignupsPerAddress = 5
+
+// appSignups counts sign-up emails the phone app's requests started this
+// hour. Only counted ones enter from, so it never holds more than the cap.
 type appSignups struct {
 	mu    sync.Mutex
 	start time.Time
 	n     int
+	from  map[string]int
+	// told is whether onFull ran this hour; refused counts, since the server
+	// started, the ones refused because the hour's were used.
+	told    bool
+	refused atomic.Int64
+	onFull  func()
 }
 
-// allow counts one at now, false once the hour's are used.
-func (a *appSignups) allow(now time.Time) bool {
+// OnAppSignupsFull sets what runs, once an hour at most, when a sign-up from
+// the phone app is refused because AppSignupsPerHour are used. Set it before
+// the server serves.
+func (s *Signin) OnAppSignupsFull(f func()) { s.appJoins.onFull = f }
+
+// AppSignupsRefused is how many sign-ups from the phone app were refused
+// since the server started because AppSignupsPerHour were used (for metrics
+// and alerts).
+func (s *Signin) AppSignupsRefused() int64 { return s.appJoins.refused.Load() }
+
+// allow counts one from ip at now, false once the hour's or ip's are used.
+func (a *appSignups) allow(ip string, now time.Time) bool {
+	key := ipkey.Key(ip)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if now.Sub(a.start) >= time.Hour {
-		a.start, a.n = now, 0
+		a.start, a.n, a.from, a.told = now, 0, map[string]int{}, false
 	}
 	if a.n >= AppSignupsPerHour {
+		a.refused.Add(1)
+		if !a.told && a.onFull != nil {
+			a.onFull()
+		}
+		a.told = true
+		return false
+	}
+	if a.from[key] >= AppSignupsPerAddress {
 		return false
 	}
 	a.n++
+	a.from[key]++
 	return true
 }
 

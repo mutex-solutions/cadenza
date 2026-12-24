@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -53,6 +54,41 @@ func TestWaitRetriesTransientPollErrors(t *testing.T) {
 	}
 	if !strings.Contains(errOut, "wait poll failed") || !strings.Contains(errOut, "retrying") {
 		t.Fatalf("wait must print a notice on the first failure: %q", errOut)
+	}
+}
+
+// A server that takes no more waits for now is asked again when it says, for
+// as long as the wait lasts: more often than an unreachable one is.
+func TestWaitAsksAgainWhenTheServerIsFull(t *testing.T) {
+	h := newCLIHarness(t)
+	f := newFakeAPI(t)
+	h.pair(f.srv.URL)
+	const full = waitMaxFailures + 2
+	for route, c := range map[string]struct {
+		id  string
+		out any
+	}{
+		"GET /api/v1/questions/q_1/wait":         {"q_1", spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionDismissed}},
+		"GET /api/v1/publish-requests/pr_1/wait": {"pr_1", spec.AgentShareOutput{RequestID: "pr_1", Status: spec.ShareDenied}},
+	} {
+		h.sleeps = nil
+		var calls atomic.Int32
+		f.handle(route, func(w http.ResponseWriter, _ *http.Request) {
+			if calls.Add(1) <= full {
+				w.Header().Set("Retry-After", "10")
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(c.out)
+		})
+		_, errOut, code := h.run("wait", c.id, "--timeout", "10m")
+		if code != spec.ExitDismissed || strings.Count(errOut, "retrying") != 1 {
+			t.Fatalf("%s: exit %d %s", route, code, errOut)
+		}
+		if len(h.sleeps) != full || slices.Min(h.sleeps) != 10*time.Second || slices.Max(h.sleeps) != 10*time.Second {
+			t.Fatalf("%s: sleeps %v, want %d of 10 s", route, h.sleeps, full)
+		}
 	}
 }
 

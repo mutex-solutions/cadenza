@@ -204,7 +204,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	}
 	adaptersSettings := adapterSettings(cfg, version)
 	api := adapters.NewAPI(adaptersSettings, services)
-	mcp := adapters.NewMCP(adaptersSettings, services)
+	mcp := adapters.NewMCP(adaptersSettings, services, api)
 	announcer := infrastructure.NewDiscovery(ctx, settings, sqlstoreSettings, log)
 	appParts := parts{
 		Config:    cfg,
