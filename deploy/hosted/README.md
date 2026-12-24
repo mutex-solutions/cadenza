@@ -52,7 +52,8 @@ To try a split shape (web app and API on two hosts) on one machine, use [deploy/
 
 ### The web image's settings (self-hosted split)
 
-`cadenza-web pages` reads the same settings, except `CADENZA_ADDR`.
+`cadenza-web pages` reads the same settings, except `CADENZA_ADDR`. A proxy in front of it must pass `Host` unchanged,
+with its port: the cookie that lets pictures from added servers load is named after it.
 
 | Variable | Required | What it does |
 |---|---|---|

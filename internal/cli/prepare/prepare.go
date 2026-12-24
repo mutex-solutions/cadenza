@@ -241,7 +241,7 @@ func prepareOther(path string, size int64, l Limits) (*Prepared, error) {
 	}
 	if found := media.ScanText(string(b)); len(found) > 0 {
 		p.Warnings = append(p.Warnings, fmt.Sprintf("%s: found %s and did not hide them, because this file is uploaded as it is; "+
-			"if they are real, replace those secrets and post a file without them", name, secretCount(found)))
+			"if they are real, change those secrets and ask your human to delete this post", name, secretCount(found)))
 	}
 	return p, nil
 }
