@@ -152,7 +152,13 @@ describe("CanvasScreen", () => {
     expect(s.client.call).toHaveBeenCalledWith("draft-save", expect.anything());
     expect(s.shell.toast).toHaveBeenCalledWith("Draft saved");
     await fireEvent.press(screen.getByText("Discard draft"));
-    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("draft-discard", { params: { id: "d1" }, query: { revision: 1 } }));
+    await waitFor(() =>
+      expect(s.client.call).toHaveBeenCalledWith("draft-discard", {
+        params: { id: "d1" },
+        query: { revision: 1 },
+        signal: expect.anything(),
+      }),
+    );
     expect(screen.getByTestId("canvas-title").props.value).toBe("");
     expect(s.shell.nav).toHaveBeenCalledTimes(1); // Only Cancel leaves a never-published canvas.
   });
@@ -193,7 +199,13 @@ describe("CanvasScreen", () => {
     );
     expect(screen.queryByTestId("canvas-error")).toBeNull();
     await fireEvent.press(screen.getByText("Discard draft"));
-    await waitFor(() => expect(client.call).toHaveBeenLastCalledWith("draft-discard", { params: { id: "d2" }, query: { revision: 1 } }));
+    await waitFor(() =>
+      expect(client.call).toHaveBeenLastCalledWith("draft-discard", {
+        params: { id: "d2" },
+        query: { revision: 1 },
+        signal: expect.anything(),
+      }),
+    );
     await waitFor(() => expect(screen.getByTestId("canvas-body").props.value).toBe(""));
   });
 

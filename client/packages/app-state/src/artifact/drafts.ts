@@ -164,26 +164,23 @@ export class DraftHold {
 
   /**
    * Saves the text. If the draft is gone it starts a new one, of a new canvas if the canvas is gone too. Throws
-   * DraftConflict, and writes nothing, when a text this editor has not seen is there. A caller discarding the draft
-   * can stop unsent writes: if a retry recreated the draft and lost its reply, Discard wouldn't know its new id.
+   * DraftConflict, and writes nothing, when a text this editor has not seen is there.
    */
-  async save(text: DraftText, canWrite?: () => boolean): Promise<void> {
+  async save(text: DraftText): Promise<void> {
     if (this.theirs) throw new DraftConflict();
     const { id } = this;
     try {
       await this.lookFirst(text);
-      if (canWrite?.() === false) return;
       this.follow(await this.send(text));
     } catch (e) {
-      if (canWrite?.() === false) return;
       if (isGone(e) && (id || this.artifactId)) {
         // Asked of the draft this save named: a publish that got through meanwhile has let go of it.
         if (!id) this.artifactId = undefined;
         this.startAnew();
         this.moved = true;
-        return this.save(text, canWrite);
+        return this.save(text);
       }
-      if (!(await this.caughtUp(e, text))) return this.save(text, canWrite);
+      if (!(await this.caughtUp(e, text))) return this.save(text);
     }
   }
 
@@ -236,12 +233,13 @@ export class DraftHold {
 
   /** Discards the draft; one already gone counts as discarded, one changed elsewhere is a DraftConflict. */
   async discard(signal?: AbortSignal): Promise<void> {
-    if (!this.id || signal?.aborted) return;
+    // A save may have reached the server without returning the id it used.
+    const id = this.id ?? (this.unanswered.length ? this.newId : undefined);
+    if (!id) return;
     try {
-      const saved = await this.current(this.id, signal);
-      if (signal?.aborted) return;
+      const saved = await this.current(id, signal);
       if (saved) this.meet(saved);
-      await this.client.call("draft-discard", { params: { id: this.id }, query: { revision: this.revision }, ...(signal && { signal }) });
+      await this.client.call("draft-discard", { params: { id }, query: { revision: this.revision }, ...(signal && { signal }) });
     } catch (e) {
       if (signal?.aborted) throw e;
       if (!isGone(e)) {
@@ -249,8 +247,8 @@ export class DraftHold {
         return this.discard(signal);
       }
     }
-    if (signal?.aborted) return;
     this.startAnew();
+    this.unanswered = [];
     this.moved = false;
   }
 
@@ -350,7 +348,7 @@ export class DraftHold {
       return undefined;
     });
     // Another refusal, e.g. too many drafts.
-    if (signal?.aborted || !saved || saved.revision === this.revision) throw e;
+    if (!saved || saved.revision === this.revision) throw e;
     this.meet(saved, text);
     return !!text && sameText(saved.text, text);
   }

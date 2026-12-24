@@ -135,8 +135,7 @@ function useSaving(hold: DraftHold, owner: object) {
       const text = latest.current;
       // Sent now, it would land in the account of whoever signed in since.
       if (!unsavedCanvases.isHere(owner)) throw new Error("Someone else is signed in now");
-      await hold.save(text, () => !discarding.current);
-      if (discarding.current && !hold.has(text)) return;
+      await hold.save(text);
       if (latest.current === text) dirty.current = false;
       succeeded(true);
     });
@@ -173,32 +172,18 @@ function useSaving(hold: DraftHold, owner: object) {
   return { ...outcome, content, shown, latest, dirty, loaded, show, save, change, flush, settled, discarding };
 }
 
-async function discardBeforeDeadline(hold: DraftHold, ctl: AbortController): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error(S.canvas.discardTimedOut));
-      ctl.abort();
-    }, DRAFT_REQUEST_WAIT_MS);
-  });
-  try {
-    await Promise.race([hold.discard(ctl.signal), deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 function useDiscarding(hold: DraftHold, saving: ReturnType<typeof useSaving>, open: MutableRefObject<boolean>) {
   const { discarding, settled, show, setStopped, loaded, dirty, failed } = saving;
   async function discard() {
     if (discarding.current) return undefined;
-    const ctl = hold.canvas ? new AbortController() : undefined;
+    const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     // Let an active write settle before deleting, but don't start any more saves.
     discarding.current = true;
     try {
       await settled();
-      if (ctl) await discardBeforeDeadline(hold, ctl);
-      else await hold.discard();
+      timer = setTimeout(() => ctl.abort(), DRAFT_REQUEST_WAIT_MS);
+      await hold.discard(ctl.signal);
       if (!open.current) return undefined;
       show(EMPTY, false);
       setStopped(undefined);
@@ -207,11 +192,12 @@ function useDiscarding(hold: DraftHold, saving: ReturnType<typeof useSaving>, op
     } catch (e) {
       if (!open.current) return undefined;
       const refused = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408;
-      if (ctl && !refused) dirty.current = true;
+      if (!refused || ctl.signal.aborted) dirty.current = true;
       const outcome = refused ? S.canvas.discardRefused : S.canvas.discardUnconfirmed;
-      failed(e, ctl?.signal.aborted ? S.canvas.discardTimedOut : `${outcome} ${errorText(e)}`);
+      failed(e, ctl.signal.aborted ? S.canvas.discardTimedOut : `${outcome} ${errorText(e)}`);
       return undefined;
     } finally {
+      clearTimeout(timer);
       discarding.current = false;
     }
   }
