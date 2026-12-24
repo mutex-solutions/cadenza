@@ -152,8 +152,15 @@ describe("CanvasScreen", () => {
     expect(s.client.call).toHaveBeenCalledWith("draft-save", expect.anything());
     expect(s.shell.toast).toHaveBeenCalledWith("Draft saved");
     await fireEvent.press(screen.getByText("Discard draft"));
-    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("draft-discard", { params: { id: "d1" }, query: { revision: 1 } }));
+    await waitFor(() =>
+      expect(s.client.call).toHaveBeenCalledWith("draft-discard", {
+        params: { id: "d1" },
+        query: { revision: 1 },
+        signal: expect.anything(),
+      }),
+    );
     expect(screen.getByTestId("canvas-title").props.value).toBe("");
+    expect(s.shell.nav).toHaveBeenCalledTimes(1); // Only Cancel leaves a never-published canvas.
   });
 
   it("keeps typing into a new draft when the draft was published elsewhere, and discards one that is gone", async () => {
@@ -192,7 +199,13 @@ describe("CanvasScreen", () => {
     );
     expect(screen.queryByTestId("canvas-error")).toBeNull();
     await fireEvent.press(screen.getByText("Discard draft"));
-    await waitFor(() => expect(client.call).toHaveBeenLastCalledWith("draft-discard", { params: { id: "d2" }, query: { revision: 1 } }));
+    await waitFor(() =>
+      expect(client.call).toHaveBeenLastCalledWith("draft-discard", {
+        params: { id: "d2" },
+        query: { revision: 1 },
+        signal: expect.anything(),
+      }),
+    );
     await waitFor(() => expect(screen.getByTestId("canvas-body").props.value).toBe(""));
   });
 
@@ -369,6 +382,9 @@ describe("CanvasScreen", () => {
           if (base_version && base_version !== versions.length) throw new ApiError("conflict", "newer version", 409, undefined, "t1");
           return { artifact_id: "t1", post_id: "p3", version: versions.push(draft?.body ?? "") };
         },
+        "draft-discard": () => {
+          draft = undefined;
+        },
       });
       const shell = fakeShell();
       const open = () => renderInApp(<CanvasScreen artifactId="t1" />, { client, shell });
@@ -525,6 +541,20 @@ describe("CanvasScreen", () => {
       await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" }));
       expect(screen.queryByText(message)).toBeNull();
       expect(versions).toEqual(["v1", "web", "phone, more"]);
+    });
+
+    it("leaves the newer published version and clears the Publish message when the draft is discarded", async () => {
+      const { versions, shell, open, view } = await behind();
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      await screen.findByText(message);
+      await fireEvent.press(screen.getByText("Discard draft"));
+      expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" });
+      expect(screen.queryByText(message)).toBeNull();
+      expect(versions).toEqual(["v1", "web"]);
+      await view.unmount();
+      await open();
+      expect(await screen.findByDisplayValue("web")).toBeTruthy();
+      expect(screen.queryByText(message)).toBeNull();
     });
   });
 

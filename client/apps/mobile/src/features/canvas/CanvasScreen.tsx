@@ -17,7 +17,7 @@ import {
   type Span,
   readersLine,
 } from "@cadenza/app-state";
-import { uploadFiles, type UploadItem } from "@cadenza/app-transport";
+import { uploadFiles, type Client, type UploadItem } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { pickFiles, readFiles } from "../../native/files";
@@ -63,7 +63,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const [sel, setSel] = useState({ start: 0, end: 0 });
   const [busy, setBusy] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
-  const [attaching, setAttaching] = useState(0);
+  const { attach, attaching } = useCanvasAttachments(client, d);
   const [readers, setReaders] = useState<number>();
   const watch = useRef<ReadersWatch>(undefined);
   const readOf = d.canvas;
@@ -82,26 +82,6 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
     body.current?.focus();
   }
 
-  async function attach(get: () => Promise<UploadItem[]>) {
-    d.setError("");
-    try {
-      const items = await get();
-      const bad = items.map((i) => uploadProblem({ name: i.name, type: i.type, size: i.data.size })).find(Boolean);
-      const ok = items.filter((i) => !uploadProblem({ name: i.name, type: i.type, size: i.data.size }));
-      if (bad) d.setError(bad);
-      if (!ok.length) return;
-      setAttaching((n) => n + ok.length);
-      try {
-        const refs = await uploadFiles(client, ok);
-        d.change({ files: attachFiles(d.content.files, refs) });
-      } finally {
-        setAttaching((n) => n - ok.length);
-      }
-    } catch (e) {
-      d.setError(errorText(e));
-    }
-  }
-
   async function publish() {
     setBusy(true);
     try {
@@ -116,6 +96,10 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   }
 
   async function cancel() {
+    if (d.leaveDuringDiscard()) {
+      nav({ type: "pop" });
+      return;
+    }
     try {
       await d.flush();
     } catch {
@@ -136,6 +120,13 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
     } finally {
       setBusy(false);
     }
+  }
+
+  async function discard() {
+    setBusy(true);
+    const id = await d.discard();
+    if (id) nav({ type: "open", source: sourceId, id });
+    setBusy(false);
   }
 
   const disabled = d.empty || busy || d.conflict || attaching > 0;
@@ -238,7 +229,9 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
               ? `Published version ${d.published}. Changes are a private draft until you publish.`
               : "Private draft. Agents see it only after you publish."}
           </Text>
-          {d.saved && !d.conflict ? <LinkButton label="Discard draft" danger disabled={busy} onPress={() => void d.discard()} /> : null}
+          {d.saved && !d.conflict ? (
+            <LinkButton label="Discard draft" danger disabled={busy || attaching > 0} onPress={() => void discard()} />
+          ) : null}
         </View>
       </ScrollView>
       <View style={[styles.edbar, { backgroundColor: colors.sheet, borderTopColor: colors.line, paddingBottom: 8 + insets.bottom }]}>
@@ -291,6 +284,30 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
       />
     </KeyboardAvoidingView>
   );
+}
+
+function useCanvasAttachments(client: Client, d: ReturnType<typeof useCanvasDraft>) {
+  const [attaching, setAttaching] = useState(0);
+  async function attach(get: () => Promise<UploadItem[]>) {
+    d.setError("");
+    try {
+      const items = await get();
+      const bad = items.map((i) => uploadProblem({ name: i.name, type: i.type, size: i.data.size })).find(Boolean);
+      const ok = items.filter((i) => !uploadProblem({ name: i.name, type: i.type, size: i.data.size }));
+      if (bad) d.setError(bad);
+      if (!ok.length) return;
+      setAttaching((n) => n + ok.length);
+      try {
+        const refs = await uploadFiles(client, ok);
+        d.change({ files: attachFiles(d.content.files, refs) });
+      } finally {
+        setAttaching((n) => n - ok.length);
+      }
+    } catch (e) {
+      d.setError(errorText(e));
+    }
+  }
+  return { attach, attaching };
 }
 
 /** What the person has to know or choose before the canvas can be saved or published. */

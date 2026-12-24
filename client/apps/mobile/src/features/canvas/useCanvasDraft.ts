@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { AccessibilityInfo, AppState, Platform } from "react-native";
 import {
   DraftConflict,
+  DRAFT_REQUEST_WAIT_MS,
   DraftHold,
   draftKey,
   DraftMoved,
@@ -10,6 +11,8 @@ import {
   type DraftText,
   type InFront,
 } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
+import { S } from "@cadenza/strings";
 import { errorText, useApp } from "../../context";
 import { randomBytes } from "../../native/randomBytes";
 import { unsavedCanvases } from "./unsavedCanvases";
@@ -49,16 +52,16 @@ function useOutcome(dirty: MutableRefObject<boolean>) {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
-  /** Why the last Publish didn't go through: it stays until the next one, whatever is saved or fails meanwhile. */
+  /** Why the last Publish didn't go through: it stays until the next one or until the draft is discarded. */
   const [stopped, setStopped] = useState<unknown>();
 
   const failed = useCallback(
-    (e: unknown) => {
+    (e: unknown, message = errorText(e)) => {
       const both = e instanceof DraftConflict;
       // Also after publishing or discarding: until the person has chosen, this text is nowhere else.
       if (both) dirty.current = true;
       setConflict(both);
-      setError(both ? "" : errorText(e));
+      setError(both ? "" : message);
     },
     [dirty],
   );
@@ -110,6 +113,7 @@ function useSaving(hold: DraftHold, owner: object) {
   const loaded = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const discarding = useRef(false);
 
   /** Puts a text on the screen that needs no saving. */
   const show = useCallback(
@@ -127,6 +131,7 @@ function useSaving(hold: DraftHold, owner: object) {
   const save = useCallback((): Promise<void> => {
     clearTimeout(timer.current);
     const next = chain.current.then(async () => {
+      if (!loaded.current || discarding.current) return;
       const text = latest.current;
       // Sent now, it would land in the account of whoever signed in since.
       if (!unsavedCanvases.isHere(owner)) throw new Error("Someone else is signed in now");
@@ -142,7 +147,7 @@ function useSaving(hold: DraftHold, owner: object) {
 
   const change = useCallback(
     (patch: Partial<DraftText>) => {
-      if (!loaded.current) return;
+      if (!loaded.current || discarding.current) return;
       latest.current = { ...latest.current, ...patch };
       dirty.current = true;
       setContent(latest.current);
@@ -155,7 +160,7 @@ function useSaving(hold: DraftHold, owner: object) {
   /** Saves what is not saved yet (Cancel and going back keep the draft). */
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
-    if (dirty.current) await save();
+    if (loaded.current && dirty.current && !discarding.current) await save();
   }, [save]);
 
   /** Drops the save that is due and waits for the one on its way. */
@@ -164,32 +169,65 @@ function useSaving(hold: DraftHold, owner: object) {
     await chain.current;
   }, []);
 
-  /** Puts text on the screen that an earlier editor could not save. */
-  const showUnsaved = useCallback(
-    (text: DraftText, e: unknown) => {
-      show(text, false);
-      dirty.current = true;
-      failed(e);
-    },
-    [show, failed],
-  );
+  return { ...outcome, content, shown, latest, dirty, loaded, show, save, change, flush, settled, discarding };
+}
 
-  return { ...outcome, content, shown, latest, dirty, show, showUnsaved, save, change, flush, settled };
+function useDiscarding(hold: DraftHold, saving: ReturnType<typeof useSaving>, open: MutableRefObject<boolean>) {
+  const { discarding, settled, show, setStopped, loaded, dirty, failed } = saving;
+  async function discard() {
+    if (discarding.current) return undefined;
+    const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Let an active write settle before deleting, but don't start any more saves.
+    discarding.current = true;
+    try {
+      await settled();
+      timer = setTimeout(() => ctl.abort(), DRAFT_REQUEST_WAIT_MS);
+      await hold.discard(ctl.signal);
+      if (!open.current) return undefined;
+      show(EMPTY, false);
+      setStopped(undefined);
+      if (hold.canvas) loaded.current = false;
+      return hold.canvas;
+    } catch (e) {
+      if (!open.current) return undefined;
+      const refused = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408;
+      if (!refused || ctl.signal.aborted) dirty.current = true;
+      const outcome = refused ? S.canvas.discardRefused : S.canvas.discardUnconfirmed;
+      failed(e, ctl.signal.aborted ? S.canvas.discardTimedOut : `${outcome} ${errorText(e)}`);
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+      discarding.current = false;
+    }
+  }
+
+  function leaveDuringDiscard() {
+    if (!discarding.current) return false;
+    open.current = false;
+    loaded.current = false;
+    return true;
+  }
+  return { discard, leaveDuringDiscard };
 }
 
 /** Saves when the app goes to the background and when the editor closes; text that can't be saved then is kept. */
-function useSaveOnLeaving(flush: () => Promise<void>, keep: (e: unknown) => void): void {
+function useSaveOnLeaving(flush: () => Promise<void>, keep: (e: unknown) => void) {
+  const open = useRef(false);
   const now = useRef({ flush, keep });
   now.current = { flush, keep };
   useEffect(() => {
+    open.current = true;
     const sub = AppState.addEventListener("change", (state) => {
       if (state !== "active") void now.current.flush().catch(() => undefined);
     });
     return () => {
+      open.current = false;
       sub.remove();
       void now.current.flush().catch((e: unknown) => now.current.keep(e));
     };
   }, []);
+  return open;
 }
 
 /** Once confirm agrees, saves what is left and publishes it as the canvas's next version; returns the artifact's id. */
@@ -233,7 +271,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
   const [published, setPublished] = useState(0);
   const saving = useSaving(hold, owner);
   const { content, shown, latest, saved, error, setError, conflict, stopped } = saving;
-  const { failed, show, showUnsaved, save, change, flush, settled } = saving;
+  const { show, dirty, failed, save, change, flush, settled } = saving;
 
   // Where it starts (as on the web): the draft asked for, your draft of this canvas, its published version, or empty.
   useStartContent(
@@ -247,20 +285,19 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
     setError,
   );
   useEffect(() => {
-    if (kept) showUnsaved(kept.content, kept.error);
-  }, [kept, showUnsaved]);
+    if (!kept) return;
+    show(kept.content, false);
+    dirty.current = true;
+    failed(kept.error);
+  }, [kept, show, dirty, failed]);
 
-  useSaveOnLeaving(flush, (e) => {
+  const open = useSaveOnLeaving(flush, (e) => {
     const key = draftKey(hold.id, start.artifactId);
     if (unsavedCanvases.keep(owner, key, { content: latest.current, error: e, hold })) onKept();
   });
 
   const publish = usePublishing(hold, saving);
-
-  const discard = useCallback(async () => {
-    await settled();
-    await hold.discard().then(() => show(EMPTY, false), failed);
-  }, [hold, settled, show, failed]);
+  const discard = useDiscarding(hold, saving, open);
 
   /** Settles a draft changed in two places. */
   const choose = useCallback(
@@ -280,7 +317,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
     change,
     publish,
     flush,
-    discard,
+    ...discard,
     choose,
     saved,
     error,
