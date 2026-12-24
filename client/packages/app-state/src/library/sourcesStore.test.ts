@@ -303,6 +303,74 @@ describe("SourcesLibraryStore", () => {
     await first;
     expect(s.getState().libs[0]?.items.map((i) => i.id)).toEqual(["new"]);
   });
+  describe("while a newer load has replaced an older one", () => {
+    /** One source whose library answers wait until the test gives them, in any order. */
+    function slow() {
+      const waiting: { answer: (p: LibraryPage) => void; fail: (e: Error) => void }[] = [];
+      const call = (name: string) =>
+        name === "library"
+          ? new Promise<LibraryPage>((answer, fail) => void waiting.push({ answer, fail }))
+          : Promise.resolve({ machines: [] });
+      const s = store([{ source: src("a"), client: { call } as unknown as Client }]);
+      return { s, waiting, shown: () => ({ loading: s.getState().loading, items: s.getState().libs[0]?.items.map((i) => i.id) }) };
+    }
+
+    it("stays loading after Clear when the pull to refresh before it ends", async () => {
+      const { s, waiting, shown } = slow();
+      const filtered = s.setFilter({ ...EMPTY_FILTER, q: "zzz" });
+      waiting[0]?.answer(page([]));
+      await filtered;
+      const pulled = s.refresh();
+      const cleared = s.setFilter(EMPTY_FILTER);
+      waiting[1]?.answer(page([]));
+      await pulled;
+      expect(shown()).toEqual({ loading: true, items: [] });
+      waiting[2]?.answer(page([libItem("a1")]));
+      await cleared;
+      expect(shown()).toEqual({ loading: false, items: ["a1"] });
+    });
+
+    it("stays loading when the app comes to the front during its first load", async () => {
+      const { s, waiting, shown } = slow();
+      const first = s.setFilter(EMPTY_FILTER);
+      const again = s.reload();
+      waiting[0]?.answer(page([libItem("a1")]));
+      await first;
+      expect(shown()).toEqual({ loading: true, items: undefined });
+      waiting[1]?.answer(page([libItem("a1")]));
+      await again;
+      expect(shown()).toEqual({ loading: false, items: ["a1"] });
+    });
+
+    it.each([
+      ["offline", new ApiError("offline", "Can't reach it.", 0)],
+      ["signed out", new ApiError("unauthorized", "Sign in.", 401)],
+      ["an error", new Error("boom")],
+    ])("ends loading when the newest load fails: %s", async (_name, error) => {
+      const { s, waiting, shown } = slow();
+      const first = s.setFilter(EMPTY_FILTER);
+      const again = s.reload();
+      waiting[1]?.fail(error);
+      await again;
+      expect(shown().loading).toBe(false);
+      waiting[0]?.answer(page([]));
+      await first;
+      expect(shown().loading).toBe(false);
+    });
+
+    it("ends loading when what is kept on the phone can't even be asked for", async () => {
+      const kept = {
+        load: () => {
+          throw new Error("no disk");
+        },
+        save: async () => undefined,
+      };
+      const s = new SourcesLibraryStore({ connections: [{ source: src("a"), client: fakeClient([]).client }], kept });
+      await expect(s.setFilter(EMPTY_FILTER)).rejects.toThrow("no disk");
+      expect(s.getState().loading).toBe(false);
+    });
+  });
+
   it("clears an opened artifact's new mark on its source only", async () => {
     const a = fakeClient([page([libItem("x", { unread: true })])]);
     const b = fakeClient([page([libItem("x", { unread: true })])]);

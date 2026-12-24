@@ -61,13 +61,24 @@ describe("LibraryScreen", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
   it("says it is loading until a source gives its library, never a count of 0", async () => {
-    const { library } = await setup({ libs: [], loading: true }, {}, [{ id: "home", name: "Home", url: "http://cz.local", addedAt: 0 }]);
+    const list = [{ id: "home", name: "Home", url: "http://cz.local", addedAt: 0 }];
+    const { library } = await setup({ libs: [], loading: true, filter: { ...EMPTY_FILTER, q: "check" } }, {}, list);
     expect(screen.getByText("Loading your library…")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Library" })).toBeTruthy();
     expect(screen.queryByText("0")).toBeNull();
+    expect(screen.queryByText(/0 of 0/)).toBeNull();
     const libs = [sourceLib("home", items, { counts })];
     await act(() => library.emit({ libs, allLibs: libs }));
     expect(screen.queryByText("Loading your library…")).toBeNull();
+    expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();
+  });
+  it("shows no count of 0 while signed out of one source and the other is still loading", async () => {
+    const source = (id: string) => ({ id, name: id, url: `http://${id}.local`, addedAt: 0 });
+    const out = sourceLib("home", [], { signedIn: false });
+    const { library } = await setup({ libs: [out], loading: true }, {}, [source("home"), source("work")]);
+    expect(screen.getByRole("header", { name: "Library" })).toBeTruthy();
+    const libs = [out, sourceLib("work", items, { counts })];
+    await act(() => library.emit({ libs, allLibs: libs, loading: false }));
     expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();
   });
   it("heads your uploads with the phone or browser they came from", async () => {

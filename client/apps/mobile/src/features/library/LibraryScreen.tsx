@@ -129,8 +129,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const rows = signedOut.length ? [] : listedRows(view.rows, state.filter);
   // No source has given its saved library or the server's yet.
   const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
-  // Then, and signed out of every source, a count of 0 would be wrong.
-  const total = starting || signedOut.length ? undefined : view.totals.total;
+  // Until a source you are signed in to has loaded, a count of 0 would be wrong.
+  const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total;
   const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
   const src = menuItem?.source ?? "";
   const setPublished = (source: string, id: string, on: boolean) => {
