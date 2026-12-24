@@ -24,7 +24,7 @@ async function expectKeyboardScroll(page: Page, table: Locator, name: string) {
     .analyze();
   expect.soft(violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
 
-  const box = page.getByRole("group", { name, exact: true }).filter({ has: page.getByRole("table") });
+  const box = page.getByRole("group", { name, exact: true }).and(table.locator(".."));
   await expect(box).toHaveAttribute("tabindex", "0");
   // Start just before the table in the tab order without depending on the surrounding toolbar.
   await box.evaluate((el) => {
@@ -111,20 +111,34 @@ test("the canvas editor contains wide tables in Preview", async ({ app, page }) 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
 
-test("a wide table in an agent's question stays in its card", async ({ cadenza, page }) => {
-  const id = await cadenza.seed.post("wide-question", {
-    session: "s1",
-    title: "Wide question",
-    template: "progress",
-    ask: { text: wideMarkdown, choices: [] },
+for (const width of [390, 1280]) {
+  test(`a wide question table stays visible before and after answering at ${width}px`, async ({ cadenza, page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const key = `wide-question-${width}`;
+    const id = await cadenza.seed.post(key, {
+      session: "s1",
+      title: `Wide question at ${width}px`,
+      template: "progress",
+      ask: { text: `Consider the results.\n\nEach row is a run.\n\nThe last columns have details.\n\n${wideMarkdown}`, choices: [] },
+    });
+    const question = cadenza.seed.questions[key];
+    await page.goto(`/a/${id}`);
+    const open = page.locator(`#ask-${question}`);
+    await expectKeyboardScroll(page, open.getByRole("table"), "Table 1");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    await open.getByRole("textbox", { name: "Your answer" }).fill("Yes");
+    await open.getByRole("button", { name: "Send" }).click();
+
+    const answered = page.locator(`#answered-${question} .cz-asked`);
+    const box = answered.locator(".cz-md-scroll");
+    expect(
+      await box.evaluate((el) => el.getBoundingClientRect().bottom - el.closest(".cz-asked")!.getBoundingClientRect().bottom),
+      "the complete scroll box is visible in the answered question",
+    ).toBeLessThanOrEqual(0);
+    await expectKeyboardScroll(page, answered.getByRole("table"), "Table 1");
+    expect(await answered.evaluate((el) => el.scrollTop), "Tab did not scroll the question's words away").toBe(0);
   });
-  await page.goto(`/a/${id}`);
-  await expectKeyboardScroll(page, page.locator(".cz-ask-q table"), "Table 1");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
-  await page.getByRole("textbox", { name: "Your answer" }).fill("Yes");
-  await page.getByRole("button", { name: "Send" }).click();
-  await expectKeyboardScroll(page, page.locator(".cz-asked table"), "Table 1");
-});
+}
 
 test("a wide CSV preview can be read with the keyboard", async ({ cadenza, page }) => {
   const { client } = cadenza.owner;

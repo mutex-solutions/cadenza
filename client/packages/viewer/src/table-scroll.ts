@@ -27,7 +27,7 @@ export function watchTableScroll(box: HTMLElement, label: string): () => void {
 
 /** Wrap rendered Markdown tables without changing the table or any of its controls. */
 export function prepareMarkdownTables(root: HTMLElement, label = ""): (() => void) | undefined {
-  const tables = root.querySelectorAll<HTMLTableElement>("table:not(.cz-table)");
+  const tables = root.querySelectorAll("table:not(.cz-table)");
   if (!tables.length) return;
   const doc = root.ownerDocument;
   injectStyles(doc);
@@ -40,7 +40,7 @@ export function prepareMarkdownTables(root: HTMLElement, label = ""): (() => voi
       box.append(table);
     }
     const numbered = label.trim() ? `${label.trim()}, table ${i + 1}` : `Table ${i + 1}`;
-    return watchTableScroll(box, table.caption?.textContent?.trim() || table.title.trim() || numbered);
+    return watchTableScroll(box, numbered);
   });
   return () => cleanups.forEach((cleanup) => cleanup());
 }

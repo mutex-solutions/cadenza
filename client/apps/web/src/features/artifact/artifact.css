@@ -167,6 +167,10 @@
 .cz-ask.again .cz-asked {
   display: block;
 }
+/* A table's Tab stop must not land behind the two-line clamp. */
+.cz-asked:has(.cz-md-scroll) {
+  display: block;
+}
 .cz-asked p {
   margin: 0;
 }
