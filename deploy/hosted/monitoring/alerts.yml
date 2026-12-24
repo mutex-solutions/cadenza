@@ -66,6 +66,15 @@ groups:
           summary: "Live updates are not reaching apps and agents"
           runbook: docs/maintainers/hosted-runbook.md#buslag
 
+  - name: cadenza-signup
+    rules:
+      - alert: AppSignupsFull
+        expr: increase(cadenza_app_signups_refused_total[1h]) > 0
+        labels: {severity: ticket}
+        annotations:
+          summary: "New people can't sign up from the phone app: the hour's sign-ups are used"
+          runbook: docs/maintainers/hosted-runbook.md#appsignupsfull
+
   - name: cadenza-takedown
     rules:
       - alert: ReportWaiting

@@ -28,7 +28,7 @@ func tokenServer(t *testing.T) (*httptest.Server, string) {
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(func() { srv.Close(); s.Close() })
-	return srv, setupPublicOwner(t, srv)
+	return srv, setupPublicOwner(t, s, srv)
 }
 
 // A web app on any origin may call the API with a Bearer token, never with

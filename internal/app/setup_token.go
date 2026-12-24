@@ -30,11 +30,12 @@ func ReadSetupToken(dataDir string) string {
 }
 
 // announceSetup prints the first-run setup token in the log while the server
-// has no owner: whoever sets it up from another computer must be able to
-// read the log, so the first caller on the network can't claim it. A server
-// with an owner address (CADENZA_OWNER_EMAIL) makes no token: that address
-// becomes the owner when it first signs in (Public mode), or its emailed
-// link sets the server up (Local mode).
+// has no owner: whoever sets it up from another computer, or sets up a
+// Public server, must be able to read the log, so the first caller on the
+// network can't claim it. A server with an owner address
+// (CADENZA_OWNER_EMAIL) makes no token: that address becomes the owner when
+// it first signs in (Public mode), or its emailed link sets the server up
+// (Local mode).
 func (s *Server) announceSetup(svc *access.Service, sg *access.Signin) {
 	ctx := context.Background()
 	has, err := svc.HasOwner(ctx)
@@ -60,10 +61,11 @@ func (s *Server) announceSetup(svc *access.Service, sg *access.Signin) {
 		return
 	}
 	s.setupToken = svc.NewSetupToken()
-	// A browser in front of a container's published port is never on the
-	// server's own computer, so there the token is the only way.
+	// A Public server always asks for the token. A browser in front of a
+	// container's published port is never on the server's own computer, so
+	// there the token is the only way too.
 	msg := "this server is not set up yet: open it on this computer, or enter this setup token when asked"
-	if !s.cfg.ownInterfaces() {
+	if !s.cfg.Local() || !s.cfg.ownInterfaces() {
 		msg = "this server is not set up yet: enter this setup token when asked"
 	}
 	s.log.Warn(msg, "setup_token", s.setupToken)

@@ -106,6 +106,13 @@ Committed changes aren't reaching apps and agents (`cadenza_bus_lag_events` over
 `cadenza_bus_held_events` and `cadenza_bus_open_batches`: a write that never ends holds everything after it. If it
 doesn't recover, restart the server (`kubectl -n <ns> rollout restart deploy/<api>`); apps catch up from the change log.
 
+### AppSignupsFull
+
+The phone app's sign-ups are limited to 30 an hour for the whole server and 5 for one address (an IPv6 /64), since
+the app can't show Turnstile. Past 30, new addresses see "check your email" and get no code until the hour is over;
+`cadenza_app_signups_refused_total` counts them, and the log has one warning an hour. Sign-in and sign-up in the
+browser still work. If the new accounts look real, raise `AppSignupsPerHour` in the next release.
+
 ### ReportWaiting
 
 A takedown notice, an abuse report or a **Block and report** has waited a day for a decision. The owner and the

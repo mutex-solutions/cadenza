@@ -12,6 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/mcphttp"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -28,12 +29,16 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return b.base.RoundTrip(r)
 }
 
-func setup(t *testing.T) (*testkit.Env, *httptest.Server, string) {
+func setup(t *testing.T) (*testkit.Env, *httptest.Server, string) { return setupWith(t, nil) }
+
+// setupWith is setup with holdOpen counting the waits.
+func setupWith(t *testing.T, holdOpen func(kernel.OwnerID) (func(), error)) (*testkit.Env, *httptest.Server, string) {
 	e := testkit.New(t)
 	e.Owner(t)
 	mk := e.Machine(t, "cloud-1")
 	sk, _ := e.Session(t, mk, "cloud-session")
-	srv := httptest.NewServer(mcphttp.New(mcphttp.Deps{Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog, Bus: e.Bus, Version: "test"}))
+	srv := httptest.NewServer(mcphttp.New(mcphttp.Deps{Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog, Bus: e.Bus, Version: "test",
+		HoldOpen: holdOpen}))
 	t.Cleanup(srv.Close)
 	return e, srv, sk
 }
@@ -246,6 +251,17 @@ func TestWaitWakesOnTheAnswer(t *testing.T) {
 	}
 	if got := <-done; !strings.Contains(got, `"status":"answered"`) || time.Since(start) > 900*time.Millisecond {
 		t.Fatalf("wait: %s after %v", got, time.Since(start))
+	}
+}
+
+// A wait counts with the account's open calls: refused when it has too many.
+func TestWaitCountsAsAnOpenCall(t *testing.T) {
+	_, srv, sk := setupWith(t, func(kernel.OwnerID) (func(), error) { return nil, kernel.RateLimited(10 * time.Second) })
+	cs := connect(t, srv.URL, sk)
+	out, _ := call(t, cs, "ask", map[string]any{"why": "test reason", "if_yes": "go on", "if_no": "stop", "text": "Ship it?", "choices": []string{"yes", "no"}})
+	qid := regexp.MustCompile(`q_[a-z2-7]+`).FindString(out)
+	if out, isErr := call(t, cs, "wait", map[string]any{"question_id": qid, "seconds": 10}); !isErr || !strings.Contains(out, "try again in 10 s") {
+		t.Fatalf("a wait past the limit: %s", out)
 	}
 }
 

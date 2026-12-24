@@ -102,7 +102,7 @@ type SetupInput struct {
 	// (Version.Legal.TermsVersion); required when the server has terms.
 	AcceptTerms string `json:"accept_terms,omitempty"`
 	// SetupToken is the one-time token the server prints in its log at
-	// first start; not needed on the server's own computer.
+	// first start; not needed on a Local server's own computer.
 	SetupToken string `json:"setup_token,omitempty"`
 	// EmailToken is the token from the setup link setup-email sent, on a
 	// server set up by email; it works once, in the browser that asked.

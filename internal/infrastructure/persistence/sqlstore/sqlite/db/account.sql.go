@@ -51,7 +51,7 @@ func (q *Queries) AddInviteStop(ctx context.Context, arg AddInviteStopParams) er
 }
 
 const claimAccountReport = `-- name: ClaimAccountReport :execrows
-UPDATE account_reports SET handled_by = ?1 WHERE id = ?2 AND handled_by = ''
+UPDATE account_reports SET handled_by = ?1 WHERE id = ?2 AND handled_by IN ('', account_id)
 `
 
 type ClaimAccountReportParams struct {
@@ -704,6 +704,25 @@ func (q *Queries) ListSuspendedAccounts(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const openAccountReportOn = `-- name: OpenAccountReportOn :one
+SELECT id FROM account_reports WHERE status = 'open' AND kind = ?1 AND target_ref = ?2
+AND snapshot = ?3
+ORDER BY created_at, id LIMIT 1
+`
+
+type OpenAccountReportOnParams struct {
+	Kind      string
+	TargetRef string
+	Snapshot  string
+}
+
+func (q *Queries) OpenAccountReportOn(ctx context.Context, arg OpenAccountReportOnParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, openAccountReportOn, arg.Kind, arg.TargetRef, arg.Snapshot)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const ownersWithoutAccount = `-- name: OwnersWithoutAccount :many

@@ -68,11 +68,17 @@ func TestOwnerEmailServerPrintsNoSetupToken(t *testing.T) {
 	}
 }
 
-// Without the setting the token is printed.
+// Without the setting the token is printed, and the log and the banner don't
+// say a Public server can be set up without it.
 func TestServerWithoutOwnerEmailPrintsTheSetupToken(t *testing.T) {
-	_, logs := startLog(t, smtpEnv(t, nil))
-	if !strings.Contains(logs, "setup_token="+access.PrefixSetup) {
-		t.Fatalf("no setup token: %s", logs)
+	s, logs := startLog(t, smtpEnv(t, nil))
+	if !strings.Contains(logs, "setup_token="+access.PrefixSetup) || strings.Contains(logs, "open it on this computer") {
+		t.Fatalf("the log must ask for the setup token: %s", logs)
+	}
+	var banner bytes.Buffer
+	PrintAddresses(&banner, s.cfg, s.setupToken, true)
+	if text := banner.String(); !strings.Contains(text, "Paste this setup token when asked:\n  "+s.setupToken) || strings.Contains(text, "On this computer open") {
+		t.Fatalf("the banner must ask for the setup token:\n%s", text)
 	}
 }
 

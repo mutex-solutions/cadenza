@@ -118,9 +118,6 @@ func (o cliOpener) RequestState(ctx context.Context, id string, d time.Duration)
 		q := url.Values{"timeout": {strconv.Itoa(int(math.Ceil(hold.Seconds())))}}
 		var out spec.OpenRequestOutput
 		if err := o.c.poll(ctx, "access-request-wait", id, q, &out, &out.Status); err != nil {
-			if !kernel.Is(err, kernel.KindUnavailable) {
-				return out, err
-			}
 			if rerr := retry.fail(ctx, o.c.a, "open wait poll", err, deadline, true); rerr != nil {
 				return out, rerr
 			}

@@ -36,7 +36,7 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request, _ *accessdomain.Prin
 			return err
 		}
 	} else {
-		if err := a.d.Access.CheckSetup(in.SetupToken, loopback(r) && !a.crossSite(r)); err != nil {
+		if err := a.d.Access.CheckSetup(in.SetupToken, a.setsUpWithoutToken(r)); err != nil {
 			return err
 		}
 		if err := a.d.Legal.CheckTerms(in.AcceptTerms); err != nil {

@@ -40,7 +40,7 @@ func (a *API) setupTokenNeeded(r *http.Request) bool {
 	if a.d.Signin.ClaimByEmail() || a.d.Signin.SetupByEmail() {
 		return false
 	}
-	return a.d.Access.CheckSetup("", loopback(r) && !a.crossSite(r)) != nil
+	return a.d.Access.CheckSetup("", a.setsUpWithoutToken(r)) != nil
 }
 
 // signupMode is open only when a new address can really sign up: open

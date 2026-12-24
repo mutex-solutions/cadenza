@@ -122,6 +122,9 @@ func assemble(p parts) *Server {
 	}
 	// An open sign-up's person accepted the terms when asking for the code.
 	svc.Signin.OnSignUp(func(ctx context.Context, id kernel.OwnerID) error { return svc.Legal.RecordTerms(ctx, string(id)) })
+	svc.Signin.OnAppSignupsFull(func() {
+		log.Warn("the hour's sign-ups from the phone app are used; new addresses get no code until the hour is over", "per_hour", access.AppSignupsPerHour)
+	})
 	// A disabled account's browsers, phones, machines and agent sessions end
 	// for good; its content stays. Both run to the end whatever the request
 	// does, and an error in one doesn't skip the other.

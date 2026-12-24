@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -191,11 +192,17 @@ func TestBlockAndReportKeepsTheReason(t *testing.T) {
 
 func TestReportShared(t *testing.T) {
 	f := setup(t)
-	f.send(t, "@chi")
+	sent := f.send(t, "@chi")
 	id := f.shared(t, f.chi)[0].ID
 	_, err := f.Sharing.Decide(ctx, f.chi, id, sharingdomain.ShareAcceptOnce)
 	must(t, err)
+	told := 0
+	f.Accounts.OnReport(func(context.Context, string, kernel.OwnerID) { told++ })
 	must(t, f.Sharing.ReportShared(ctx, f.chi, id, " rude "))
+	must(t, f.Sharing.ReportShared(ctx, f.chi, id, "again")) // adds nothing while the first is open
+	if told != 1 {
+		t.Fatalf("the admins were told %d times about one copy", told)
+	}
 	reports, err := f.Accounts.Reports(ctx)
 	must(t, err)
 	if len(reports.Reports) != 1 || reports.Reports[0].Kind != account.ReportCopy ||
@@ -214,5 +221,16 @@ func TestReportShared(t *testing.T) {
 	must(t, err)
 	if !strings.HasPrefix(open.Snapshot, "Plan\n\n") {
 		t.Fatalf("snapshot %q", open.Snapshot)
+	}
+
+	// A copy that holds something else by now is news to the admins.
+	_, err = f.Library.Show(ctx, f.agent, library.ShowInput{Title: "Other plan", Summary: "new", ThreadID: f.artifact, RetryID: "r-other",
+		Attachments: []library.AttachmentInput{{File: &f.file}}})
+	must(t, err)
+	_, err = f.Sharing.UpdateCopy(ctx, f.ana, sent.ID)
+	must(t, err)
+	must(t, f.Sharing.ReportShared(ctx, f.chi, id, ""))
+	if told != 2 {
+		t.Fatalf("the admins were told %d times about a copy that changed once", told)
 	}
 }

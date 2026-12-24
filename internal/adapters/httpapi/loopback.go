@@ -28,3 +28,11 @@ func loopback(r *http.Request) bool {
 	}
 	return true
 }
+
+// setsUpWithoutToken reports whether first-run setup from this client needs
+// no setup token: only on a Local server's own computer. A Public server
+// always asks for it.
+func (a *API) setsUpWithoutToken(r *http.Request) bool {
+	public := a.d.Accounts != nil && a.d.Accounts.Public()
+	return !public && loopback(r) && !a.crossSite(r)
+}

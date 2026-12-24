@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -83,19 +84,31 @@ const (
 type pollRetry struct {
 	delay    time.Duration
 	failures int
+	told     bool
 }
 
 // fail prints a notice on the first failure and sleeps before the next try.
-// It returns the original error when the retry cap or the deadline is reached.
+// A server that takes no more calls for now is asked again when it says, for
+// as long as the wait lasts. fail returns the original error when it is not
+// transient, or the retry cap or the deadline is reached.
 func (r *pollRetry) fail(ctx context.Context, a *App, what string, err error, deadline time.Time, limited bool) error {
-	r.failures++
-	if r.failures == 1 {
-		fmt.Fprintf(a.errText(), "cadenza: %s failed: %v; retrying\n", what, err)
-	}
-	if r.failures >= waitMaxFailures {
+	pause := r.delay
+	var ke *kernel.Error
+	switch {
+	case errors.As(err, &ke) && ke.Kind == kernel.KindRateLimited:
+		pause = max(pause, ke.RetryAfter)
+	case kernel.Is(err, kernel.KindUnavailable):
+		if r.failures++; r.failures >= waitMaxFailures {
+			return err
+		}
+		r.delay = min(r.delay*2, waitRetryMax)
+	default:
 		return err
 	}
-	pause := r.delay
+	if !r.told {
+		r.told = true
+		fmt.Fprintf(a.errText(), "cadenza: %s failed: %v; retrying\n", what, err)
+	}
 	if limited {
 		left := time.Until(deadline)
 		if left <= 0 {
@@ -106,12 +119,11 @@ func (r *pollRetry) fail(ctx context.Context, a *App, what string, err error, de
 	if serr := a.sleep(ctx, pause); serr != nil {
 		return err
 	}
-	r.delay = min(r.delay*2, waitRetryMax)
 	return nil
 }
 
 func (r *pollRetry) ok() {
-	r.delay, r.failures = waitRetryInitial, 0
+	*r = pollRetry{delay: waitRetryInitial}
 }
 
 // poll makes one held call; status points at out's status. Servers up to
@@ -180,9 +192,6 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 		q := url.Values{"timeout": {strconv.Itoa(int(hold.Round(time.Second) / time.Second))}}
 		var out spec.WaitOutput
 		if err := c.poll(ctx, "wait", id, q, &out, &out.Status); err != nil {
-			if !kernel.Is(err, kernel.KindUnavailable) {
-				return out, err
-			}
 			if rerr := retry.fail(ctx, c.a, "wait poll", err, deadline, !forever); rerr != nil {
 				return out, rerr
 			}
@@ -241,7 +250,7 @@ func (a *App) sleep(ctx context.Context, d time.Duration) error {
 }
 
 func (a *App) warnResponseSave(err error) {
-	fmt.Fprintf(a.errText(), "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved\n", err)
+	fmt.Fprintf(a.Stderr, "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved\n", err)
 }
 
 // parseTimeout reads --timeout: a Go duration ("10m", "1h30m"), plain

@@ -24,7 +24,9 @@ type NewReport struct {
 func (s *Service) OnReport(f func(ctx context.Context, id string, by kernel.OwnerID)) { s.onReport = f }
 
 // FileReport records a report for the admins (the hook for blocking and
-// Report this page). It returns the report's id.
+// Report this page). It returns the report's id. Reporting the same copy
+// again while the first report is open returns that one and tells nobody,
+// unless the copy holds something else by now.
 func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) {
 	if in.Kind != ReportCopy && in.Kind != ReportAccount {
 		return "", kernel.Invalid("a report is about a copy or an account, not %q", in.Kind)
@@ -39,8 +41,27 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 	r := &Report{ID: kernel.NewID("rp"), Kind: in.Kind, AccountID: in.AccountID, TargetRef: clip(in.TargetRef, 128),
 		Title: clip(in.Title, 200), Reason: clip(in.Reason, maxReason), Reporter: reporter, Snapshot: in.Snapshot,
 		Status: ReportOpen, CreatedAt: s.d.Clock.Now()}
-	if err := s.d.Store.CreateAccountReport(ctx, r); err != nil {
+	first := r.ID
+	err := s.d.Store.InTx(ctx, func(repo Repo) error {
+		if in.By != "" {
+			if err := repo.LockOwner(ctx, in.By); err != nil {
+				return err
+			}
+			// A copy sent to a person has that one recipient, so an open
+			// report about it is by the same person.
+			id, err := repo.OpenAccountReportOn(ctx, r.Kind, r.TargetRef, r.Snapshot)
+			if !kernel.Is(err, kernel.KindNotFound) {
+				first = id
+				return err
+			}
+		}
+		return repo.CreateAccountReport(ctx, r)
+	})
+	if err != nil {
 		return "", err
+	}
+	if first != r.ID {
+		return first, nil
 	}
 	if s.onReport != nil {
 		s.onReport(ctx, r.ID, in.By)
@@ -77,15 +98,40 @@ func summary(r *Report, names map[kernel.OwnerID]string) ReportSummary {
 		CreatedAt: kernel.Millis(r.CreatedAt)}
 }
 
+// mayHandle refuses an admin the report about their own account while
+// another admin can handle it.
+func mayHandle(ctx context.Context, r Repo, admin kernel.OwnerID, rep *Report) error {
+	if rep.AccountID != admin {
+		return nil
+	}
+	all, err := r.ListAccounts(ctx)
+	if err != nil {
+		return err
+	}
+	for _, a := range all {
+		if a.ID != admin && a.Admin() && !a.Suspended() {
+			return kernel.Forbidden("this report is about your own account").WithFix("another admin of this server handles it")
+		}
+	}
+	return nil
+}
+
 // OpenReport shows one report with its snapshot. The first admin to open a
-// report handles it; to the others the snapshot stays closed.
+// report handles it; to the others the snapshot stays closed. A report about
+// an admin is for the other admins, if there are any.
 func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id string) (ReportView, error) {
 	var rep *Report
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		about, err := r.GetAccountReport(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := mayHandle(ctx, r, admin, about); err != nil {
+			return err
+		}
 		if err := r.ClaimAccountReport(ctx, id, admin); err != nil {
 			return err
 		}
-		var err error
 		if rep, err = r.GetAccountReport(ctx, id); err != nil {
 			return err
 		}
@@ -109,6 +155,9 @@ func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id strin
 func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id string, in ReportResolveInput) error {
 	rep, err := s.d.Store.GetAccountReport(ctx, id)
 	if err != nil {
+		return err
+	}
+	if err := mayHandle(ctx, s.d.Store, admin, rep); err != nil {
 		return err
 	}
 	if rep.HandledBy != admin {
