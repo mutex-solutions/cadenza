@@ -29,7 +29,7 @@ const BLOCKS: Record<string, Draw> = {
   compare,
   chart: (ctx, s) => chart(ctx, s.value),
   diagram: (ctx, s) => diagram(ctx, str(obj(s.value).mermaid)),
-  table: (ctx, s) => table(ctx, obj(s.value)),
+  table: (ctx, s) => table(ctx, obj(s.value), s.label || s.name),
   metrics: (ctx, s) => metrics(ctx, arr(s.value)),
   code: (ctx, s) => code(ctx, obj(s.value)),
   diff: (ctx, s) => diff(ctx, obj(s.value)),

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { markdownBlocks } from "@cadenza/app-state";
+import { prepareMarkdownTables } from "@cadenza/viewer";
 import { MdSpans as Spans } from "./MdSpans.tsx";
 
 type Resolve = (sha: string) => Promise<string>;
@@ -31,10 +32,14 @@ function PreviewFile({ file, alt, resolve }: { file: FileRef; alt: string; resol
 
 /** The Preview tab: the draft's Markdown as blocks, headings and tables as the published artifact shows them (no HTML, so nothing typed runs). */
 export function MarkdownPreview({ body, files, resolveFile }: { body: string; files?: FileRef[]; resolveFile?: Resolve }) {
+  const preview = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (preview.current) return prepareMarkdownTables(preview.current);
+  }, [body]);
   const blocks = markdownBlocks(body, files);
   if (!blocks.length) return <p className="cz-muted">Nothing to preview yet.</p>;
   return (
-    <div className="cz-md">
+    <div className="cz-md" ref={preview}>
       {blocks.map((b, i) => {
         switch (b.kind) {
           case "file":
@@ -65,28 +70,30 @@ export function MarkdownPreview({ body, files, resolveFile }: { body: string; fi
           }
           case "table":
             return (
-              <table key={i}>
-                <thead>
-                  <tr>
-                    {b.head.map((cell, k) => (
-                      <th key={k}>
-                        <Spans spans={cell} />
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {b.rows.map((row, r) => (
-                    <tr key={r}>
-                      {row.map((cell, k) => (
-                        <td key={k}>
+              <div key={i} className="cz-md-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      {b.head.map((cell, k) => (
+                        <th key={k}>
                           <Spans spans={cell} />
-                        </td>
+                        </th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {b.rows.map((row, r) => (
+                      <tr key={r}>
+                        {row.map((cell, k) => (
+                          <td key={k}>
+                            <Spans spans={cell} />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             );
           case "quote":
             return (

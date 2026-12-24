@@ -2,7 +2,10 @@
 import "./iife.ts";
 import { renderPost } from "./core.ts";
 import { bootPage, rememberPage, watchPage } from "./page.ts";
+import { prepareMarkdownTables } from "./table-scroll.ts";
 
+const summary = document.querySelector<HTMLElement>("main .summary");
+if (summary) prepareMarkdownTables(summary, document.querySelector("main h1")?.textContent ?? "");
 bootPage(document, renderPost);
 watchPage(document, (url) => new EventSource(url, { withCredentials: true }));
 try {
