@@ -31,7 +31,7 @@ jobs:
       - id: key
         run: |
           key=$(git ls-tree HEAD client client/packages client/apps/mobile/ | grep -v 'client/apps/mobile/store$\|client/apps/mobile/e2e$\|tree.*client$' | shasum -a 256 | cut -c1-20)
-          echo "key=ios-sim-app-$key" >> "$GITHUB_OUTPUT"
+          echo "key=ios-sim-app-signed-$key" >> "$GITHUB_OUTPUT"
 
       - id: cached
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -51,7 +51,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: client/pnpm-lock.yaml
 
-      - name: Build (simulator, unsigned)
+      # Signed to run locally: without entitlements the app gets no Keychain.
+      - name: Build (simulator, ad-hoc signed)
         if: steps.cached.outputs.cache-hit != 'true'
         env:
           CI: "1"
@@ -64,7 +65,8 @@ jobs:
           cd ios
           xcodebuild -workspace Cadenza.xcworkspace -scheme Cadenza -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build | tail -n 60
+            CODE_SIGN_IDENTITY=- AD_HOC_CODE_SIGNING_ALLOWED=YES COMPILER_INDEX_STORE_ENABLE=NO build | tail -n 60
+          codesign -d --entitlements - build/Build/Products/Release-iphonesimulator/Cadenza.app || true
           cp -R build/Build/Products/Release-iphonesimulator/Cadenza.app "$GITHUB_WORKSPACE/Cadenza.app"
 
   shots:
