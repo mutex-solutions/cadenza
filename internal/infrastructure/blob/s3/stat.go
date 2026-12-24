@@ -27,6 +27,8 @@ func (s *Store) head(ctx context.Context, sha256 string) (int64, string, bool, e
 	if !media.ValidSHA256(sha256) {
 		return 0, "", false, kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
+	ctx, cancel := context.WithTimeout(ctx, objectRequestTimeout)
+	defer cancel()
 	out, err := s.api.HeadObject(ctx, &s3.HeadObjectInput{
 		Bucket: aws.String(s.bucket),
 		Key:    aws.String(media.ObjectKey(sha256)),
@@ -36,7 +38,7 @@ func (s *Store) head(ctx context.Context, sha256 string) (int64, string, bool, e
 		if errors.As(err, &status) && status.HTTPStatusCode() == http.StatusNotFound {
 			return 0, "", false, nil
 		}
-		e := kernel.Unavailable("s3: checking object failed")
+		e := kernel.Unavailable("s3: checking object failed").WithFix("check that the object store is responding, then try again")
 		e.Err = err
 		return 0, "", false, e
 	}

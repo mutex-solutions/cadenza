@@ -245,6 +245,9 @@ func (c *checked) Read(p []byte) (int, error) {
 	if c.left < 0 {
 		return n, refused("file %s is longer than listed", c.want)
 	}
+	if err != nil && !errors.Is(err, io.EOF) {
+		return n, fmt.Errorf("%w: %w", refused("file %s cannot be read", c.want), err)
+	}
 	if errors.Is(err, io.EOF) && hex.EncodeToString(c.h.Sum(nil)) != c.want {
 		return n, refused("file %s does not match its SHA-256", c.want)
 	}

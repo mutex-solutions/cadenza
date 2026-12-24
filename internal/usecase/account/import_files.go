@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"hash"
 	"io"
 
@@ -44,7 +45,14 @@ func (z *zipHashReader) Read(p []byte) (int, error) {
 			return n, z.bad
 		}
 	}
-	if err == io.EOF && !z.checked {
+	if err != nil && !errors.Is(err, io.EOF) {
+		damaged := kernel.Invalid("the export is damaged: file %s cannot be read", z.sha).
+			WithFix("export it again from the server it came from")
+		damaged.Err = err
+		z.bad = damaged
+		return n, damaged
+	}
+	if errors.Is(err, io.EOF) && !z.checked {
 		z.checked = true
 		if z.n != z.size || hex.EncodeToString(z.h.Sum(nil)) != z.sha {
 			z.bad = errZipHash(z.sha)
@@ -55,7 +63,8 @@ func (z *zipHashReader) Read(p []byte) (int, error) {
 }
 
 func errZipHash(sha string) error {
-	return kernel.Invalid("file %s in the export does not match its hash", sha)
+	return kernel.Invalid("file %s in the export does not match its hash", sha).
+		WithFix("export it again from the server it came from")
 }
 
 // putFiles stores each file's bytes, checked against its hash whatever the

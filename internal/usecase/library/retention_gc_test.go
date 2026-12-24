@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -162,4 +163,136 @@ func TestSweepContinuesPastFailingPendingFileIntoLaterPurge(t *testing.T) {
 	}
 	s.assertBlob(t, refC.SHA256, false)
 	s.assertPending(t, s.low)
+}
+
+func TestSweepDrainsMoreThanOnePendingBatch(t *testing.T) {
+	f := setup(t)
+	for i := range 101 {
+		sha := fmt.Sprintf("%064x", i)
+		f.Blobs.Put(sha, []byte("pending"))
+		if err := f.Store.Files().MarkDeletion(ctx, sha); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.Library.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if pending, err := f.Store.Library().PendingFiles(ctx, 1); err != nil || len(pending) != 0 {
+		t.Fatalf("pending after one sweep: %v (%v)", pending, err)
+	}
+}
+
+func TestSweepContinuesAfterOneTimedOutPendingFile(t *testing.T) {
+	first := pendingHash(0)
+	f, lib, dropper := pendingSweep(t, 50, map[string]error{first: context.DeadlineExceeded})
+	if _, err := lib.Sweep(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("sweep error = %v, want a timeout", err)
+	}
+	pending, err := f.Store.Library().PendingFiles(ctx, 50)
+	if err != nil || !slices.Equal(pending, []string{first}) {
+		t.Fatalf("pending after one timed-out file = %v, want just %s (%v)", pending, first, err)
+	}
+	if len(dropper.attempts) != 50 {
+		t.Fatalf("attempted %d distinct deletes, want 50", len(dropper.attempts))
+	}
+}
+
+func TestSweepDoesNotRetryRefusalsInTheNextBatch(t *testing.T) {
+	refused := errors.New("storage refused the delete")
+	first, second, nextBatch := pendingHash(0), pendingHash(1), pendingHash(100)
+	f, lib, dropper := pendingSweep(t, 101, map[string]error{first: refused, second: refused})
+	if _, err := lib.Sweep(ctx); !errors.Is(err, refused) {
+		t.Fatalf("sweep error = %v, want a refusal", err)
+	}
+	for sha, attempts := range dropper.attempts {
+		if attempts != 1 {
+			t.Errorf("delete %s was tried %d times in one sweep", sha, attempts)
+		}
+	}
+	pending, err := f.Store.Library().PendingFiles(ctx, 101)
+	if err != nil || !slices.Equal(pending, []string{first, second, nextBatch}) {
+		t.Fatalf("pending after the first batch had refusals = %v, want the two refusals and %s (%v)", pending, nextBatch, err)
+	}
+}
+
+func pendingHash(i int) string { return fmt.Sprintf("%064x", i) }
+
+func pendingSweep(t *testing.T, count int, failures map[string]error) (*fixture, *library.Service, *pendingDeleteProbe) {
+	t.Helper()
+	f := setup(t)
+	for i := range count {
+		sha := pendingHash(i)
+		f.Blobs.Put(sha, []byte("pending"))
+		if err := f.Store.Files().MarkDeletion(ctx, sha); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dropper := &pendingDeleteProbe{Service: f.Files, failures: failures, attempts: map[string]int{}}
+	lib := library.NewService(library.Deps{
+		Store: f.Store.Library(), Files: dropper, Templates: f.Catalog,
+		Renderer: testkit.Markdown{}, Clock: f.Clock, Publisher: f.Bus, Permissions: f.Permission,
+		Sessions: f.Access, Quota: f.Accounts, BaseURL: f.BaseURL,
+	})
+	return f, lib, dropper
+}
+
+type pendingDeleteProbe struct {
+	*files.Service
+	failures map[string]error
+	attempts map[string]int
+}
+
+func (d *pendingDeleteProbe) DropUnused(ctx context.Context, shas []string) error {
+	sha := shas[0]
+	d.attempts[sha]++
+	if err := d.failures[sha]; err != nil {
+		return err
+	}
+	return d.Service.DropUnused(ctx, shas)
+}
+
+func TestSweepStopsRetryingWhenPendingDeletionsCannotProgress(t *testing.T) {
+	refused := errors.New("storage refused the delete")
+	for _, tc := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"all refused", refused, 3},
+		{"second timeout stops the batch", context.DeadlineExceeded, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			for i := range 3 {
+				if err := f.Store.Files().MarkDeletion(ctx, fmt.Sprintf("%064x", i)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			dropper := &blockedPendingDeletes{Service: f.Files, err: tc.err}
+			lib := library.NewService(library.Deps{
+				Store: f.Store.Library(), Files: dropper, Templates: f.Catalog,
+				Renderer: testkit.Markdown{}, Clock: f.Clock, Publisher: f.Bus, Permissions: f.Permission,
+				Sessions: f.Access, Quota: f.Accounts, BaseURL: f.BaseURL,
+			})
+			_, err := lib.Sweep(ctx)
+			if !errors.Is(err, tc.err) || dropper.attempts != tc.want {
+				t.Fatalf("sweep attempted %d deletes, want %d, and returned %v, want %v", dropper.attempts, tc.want, err, tc.err)
+			}
+		})
+	}
+}
+
+type blockedPendingDeletes struct {
+	*files.Service
+	err      error
+	attempts int
+}
+
+func (d *blockedPendingDeletes) DropUnused(context.Context, []string) error {
+	d.attempts++
+	if d.attempts > 3 {
+		// Make a missing stop-on-error guard fail instead of hanging the suite.
+		return context.DeadlineExceeded
+	}
+	return d.err
 }
