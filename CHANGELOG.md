@@ -3,6 +3,13 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.4 (unreleased)
+
+### Fixed
+
+- Web: an artifact, dialog or diagram first opened while the server is down shows up by itself once it answers again, and
+  what you typed meanwhile stays.
+
 ## v0.3.3 (unreleased)
 
 ### Added
@@ -25,8 +32,6 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - The push relay no longer keeps trying an iPhone that still has the app under its old id.
 - A phone app you build yourself no longer takes the official app's updates.
 - Rolling the phone app back to an earlier update names one platform, and refuses before changing anything.
-- Web: an artifact, dialog or diagram first opened while the server is down shows up by itself once it answers again, and
-  what you typed meanwhile stays.
 ### Security
 
 - Self-hosting: the SQLite database file can no longer be read by other accounts of the computer.

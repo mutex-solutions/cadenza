@@ -20,6 +20,8 @@ it("keeps the page and offers Reload when a dialog's file fails for a reason nob
   );
   expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();
   expect(screen.getByText("Library")).toBeTruthy();
+  // True on any screen: the message stays when the person moves on.
+  expect(screen.getByText("Part of Cadenza needs a reload. Copy words you haven't saved first.")).toBeTruthy();
   expect(error).toHaveBeenCalledExactlyOnceWith(bug);
   expect(load).toHaveBeenCalledTimes(1);
   error.mockRestore();

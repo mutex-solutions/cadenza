@@ -86,7 +86,8 @@ async function askForEntry(): Promise<string | null> {
   try {
     // Cadenza never redirects "/": a proxy that does wants something of the person, such as a new sign-in.
     const res = await fetch("/", { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(ANSWER_WITHIN_MS) });
-    if (res.status >= 500) return null;
+    // Traefik answers 404 while the server restarts.
+    if (res.status >= 500 || res.status === 404) return null;
     return entryOf(new DOMParser().parseFromString(await res.text(), "text/html")) ?? "";
   } catch {
     return null;

@@ -101,6 +101,20 @@ describe("a script that can't be loaded while the server is down", () => {
     expect(got).toHaveBeenCalledWith("screen");
   });
 
+  it.each([
+    [404, "away"], // Traefik, while the server restarts
+    [502, "away"],
+    [200, "elsewhere"],
+    [403, "elsewhere"],
+  ])("says what a proxy's page with status %i means: %s", async (status, trouble) => {
+    const untilLoaded = await freshPage();
+    const { getTrouble } = await import("./staleChunks.ts");
+    asked.mockResolvedValueOnce(new Response("<h1>Not Cadenza</h1>", { status }));
+    void untilLoaded(gone);
+    await pass(500);
+    expect(getTrouble()).toBe(trouble);
+  });
+
   it("isn't promised back when a proxy sends the page somewhere else", async () => {
     const untilLoaded = await freshPage();
     const { getTrouble } = await import("./staleChunks.ts");
