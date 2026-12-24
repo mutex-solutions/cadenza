@@ -1,6 +1,8 @@
 package main
 
 import (
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,6 +69,32 @@ func TestReferenceCoversTheCode(t *testing.T) {
 				t.Errorf("%s reference lacks %q", page, strings.TrimSpace(n))
 			}
 		}
+	}
+}
+
+func TestReferenceDescribesCLIOutput(t *testing.T) {
+	cli := CLIReference()
+	paths := regexp.MustCompile(`[/\w-]+`).FindAllString(cli, -1)
+	if !slices.Contains(paths, "/api/mcp") || slices.Contains(paths, "/mcp") {
+		t.Error("CLI reference must name /api/mcp and omit the obsolete /mcp address")
+	}
+	for _, page := range []struct {
+		name, body, oldDefault string
+	}{
+		{"CLI reference", cli, "Every command prints short JSON"},
+		{"agent guide", Guide(), "All commands print short JSON"},
+		{"errors reference", ErrorsReference(), ""},
+	} {
+		t.Run(page.name, func(t *testing.T) {
+			for _, want := range []string{"--json", "CADENZA_OUTPUT=json"} {
+				if !strings.Contains(page.body, want) {
+					t.Errorf("does not document %s", want)
+				}
+			}
+			if page.oldDefault != "" && strings.Contains(page.body, page.oldDefault) {
+				t.Error("still claims JSON is the default")
+			}
+		})
 	}
 }
 

@@ -74,7 +74,7 @@ func ExitOf(k kernel.Kind) int {
 // CommonExits are the exit codes every command can end with.
 var CommonExits = []ExitCode{
 	{ExitOK, "done"},
-	{ExitError, "error (stderr says the cause and fix)"},
+	{ExitError, "error (stderr says why)"},
 	{ExitNotFound, "not found"},
 	{ExitUnreachable, "Cadenza unreachable (decide yourself what to do; Cadenza never decides for you)"},
 }
@@ -188,7 +188,7 @@ var Commands = []Command{
 			{ExitPlanBlocked, "changes asked, or no answer yet (stderr tells the agent)"},
 		}},
 	{Name: "mcp", Usage: "mcp [--remote]", Help: "Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP. " +
-		"--remote prints instead what a client that can't run commands needs for the server's /mcp: its URL and this agent " +
+		"--remote prints instead what a client that can't run commands needs for the server's /api/mcp: its URL and this agent " +
 		"session's key as a Bearer header. The key is a password: paste it only into that client's settings.",
 		Flags: switches("remote")},
 	{Name: "status", Usage: "status", Help: "Show the server, this computer and the current agent session."},

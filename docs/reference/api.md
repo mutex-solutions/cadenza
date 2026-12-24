@@ -9,7 +9,7 @@ sidebar:
 
 Every HTTP call the server answers under `/api/v1/`, generated from the spec. The web and phone apps, the CLI and MCP all use these calls. Bodies and answers are JSON; the type names are in `client/packages/app-transport/src/api.gen.ts`.
 
-An error answer is `{"error": {"kind", "message", "fix", "request_id"}}` ([Errors and exit codes](errors.md)). Every answer carries `X-Request-Id`.
+An error answer is `{"error": {"kind", "message", "request_id"}}`, plus `fix` inside `error` when a fix is known ([Errors and exit codes](errors.md)). Every answer carries `X-Request-Id`.
 
 **Guard** says what the call may reach beyond who may call it: `artifact` and `listed` go through the permission check, `owner-only` is your own account, `admin` is the server's settings.
 

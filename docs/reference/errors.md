@@ -17,13 +17,15 @@ Every HTTP error answer is JSON:
 {"error": {"kind": "not_found", "message": "artifact t_123 not found", "request_id": "9f2c41d07ab3e655"}}
 ```
 
-The CLI prints the same on stderr as `{"error": …, "kind": …, "fix": …}`. `request_id` matches the server's log line for the request.
+`request_id` matches the server's log line for the request.
+
+With `--json` or `CADENZA_OUTPUT=json`, errors from recognized CLI commands go to stderr as JSON with `error` (the message) and `kind`, plus `fix` when a fix is known. Unknown commands print a text error on stderr and usage on stdout, even when JSON is requested.
 
 ## Error kinds
 
 | Kind | HTTP status | CLI exit code | Meaning |
 |---|---|---|---|
-| `invalid` | 400 | 1 | The request is wrong. `fix` says how to correct it. |
+| `invalid` | 400 | 1 | The request is wrong. |
 | `not_found` | 404 | 3 | It doesn't exist, or you can't see it. Hidden work looks the same as missing work. |
 | `conflict` | 409 | 1 | It is in a state that doesn't allow this, such as a question already answered. |
 | `unauthorized` | 401 | 1 | No credentials, or they expired or were removed. Sign in or pair again. |
@@ -38,7 +40,7 @@ The CLI prints the same on stderr as `{"error": …, "kind": …, "fix": …}`. 
 | Code | Meaning |
 |---|---|
 | 0 | done |
-| 1 | error (stderr says the cause and fix) |
+| 1 | error (stderr says why) |
 | 3 | not found |
 | 5 | Cadenza unreachable (decide yourself what to do; Cadenza never decides for you) |
 
