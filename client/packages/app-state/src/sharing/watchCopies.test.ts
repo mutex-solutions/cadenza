@@ -62,4 +62,15 @@ describe("watchShareCopies", () => {
     expect(s.loaded).toHaveBeenCalledOnce();
     expect(s.failed).not.toHaveBeenCalled();
   });
+
+  it("can show an older answer when the newer read fails", async () => {
+    const s = setup();
+    const failed = s.watch.reload();
+    s.waiting[1]?.reject(new Error("offline"));
+    await failed;
+    expect(s.failed).toHaveBeenCalledOnce();
+    s.waiting[0]?.resolve({ copies: [] });
+    await vi.waitFor(() => expect(s.loaded).toHaveBeenCalledWith(expect.objectContaining({ copies: [] })));
+    s.watch.stop();
+  });
 });

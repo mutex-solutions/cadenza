@@ -21,6 +21,7 @@ export function watchShareCopies(
 ): ShareCopiesWatch {
   let live = true;
   let latest = 0;
+  let shown = 0;
   const reload = async () => {
     const request = ++latest;
     try {
@@ -29,8 +30,10 @@ export function watchShareCopies(
         client.call("artifact-copies", { params: { id } }),
         client.call("version").catch(() => undefined),
       ]);
-      if (live && request === latest)
+      if (live && request > shown) {
+        shown = request;
         loaded({ hosts: hosts.hosts, copies: copies.copies, mode: version?.mode, hostedOff: version?.hosted_off });
+      }
     } catch (error) {
       if (live && request === latest) failed(error);
     }
