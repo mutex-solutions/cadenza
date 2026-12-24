@@ -46,7 +46,10 @@ it also has its own Firebase/Expo configuration present.
    and set `CADENZA_EXPO=1` and `CADENZA_EXPO_ACCESS_TOKEN=…` on the server.
    Set `CADENZA_PUSH_RELAY=off` so the app does not pick the relay route.
 6. **Build.** `eas build -p android --profile preview` makes an APK you can
-   install directly. Use `--profile production` for a Play Store bundle.
+   install directly. Use `--profile production` for a Play Store bundle. EAS
+   signs both with the key it keeps for you. Google Play refuses a version code
+   it has seen, so raise `versionCode` before every upload: set
+   `CADENZA_VERSION_CODE` in the profile's `env` in `eas.json`.
 
 The profiles in `eas.json` set `CADENZA_UPDATES=off`. Keep it, and set it for a build without EAS too: otherwise
 your app takes the official app's over-the-air updates, which replace its JavaScript and its Expo project id.
