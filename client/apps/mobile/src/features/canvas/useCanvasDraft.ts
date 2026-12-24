@@ -127,10 +127,9 @@ function useSaving(hold: DraftHold, owner: object) {
   const save = useCallback((): Promise<void> => {
     clearTimeout(timer.current);
     const next = chain.current.then(async () => {
-      const text = latest.current;
       // Sent now, it would land in the account of whoever signed in since.
       if (!unsavedCanvases.isHere(owner)) throw new Error("Someone else is signed in now");
-      await hold.save(text);
+      const text = await hold.saveEditor(latest, setContent);
       if (latest.current === text) dirty.current = false;
       succeeded(true);
     });

@@ -175,7 +175,8 @@ func canvasDraft(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID s
 
 // updatedDraft is a save into the draft it names.
 func (s *Service) updatedDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, now time.Time) (draftSave, error) {
-	d, err := r.GetDraft(ctx, owner, in.ID)
+	// Compare the revision under the same lock as a canvas rename.
+	d, err := r.GetDraftForUpdate(ctx, owner, in.ID)
 	if err != nil {
 		return draftSave{}, err
 	}

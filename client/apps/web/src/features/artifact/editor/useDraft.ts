@@ -73,6 +73,7 @@ function useStartingDraft({ client, artifactId, startDraft, attempt, editing, se
 
 interface SaveContext {
   editing: Editing;
+  setContent: (c: DraftText) => void;
   setStatus: (s: DraftStatus) => void;
   setError: (e: unknown) => void;
   onSaved: () => void;
@@ -87,7 +88,7 @@ async function saveOnce(ctx: SaveContext, force: boolean): Promise<void> {
   const rev = revision.current;
   if (alive.current && !hold.current.conflict) ctx.setStatus("saving");
   try {
-    await hold.current.save(latest.current);
+    await hold.current.saveEditor(latest, ctx.setContent);
     if (rev > savedRevision.current) savedRevision.current = rev;
     if (alive.current) {
       ctx.setError(null);
@@ -260,11 +261,11 @@ function useDraftSaver({ artifactId, editing, pending, settle, setStatus, setErr
   );
   const persist = useCallback(
     (force = false): Promise<void> => {
-      const next = chain.current.then(() => saveOnce({ editing, setStatus, setError, onSaved: draftsChanged }, force));
+      const next = chain.current.then(() => saveOnce({ editing, setContent, setStatus, setError, onSaved: draftsChanged }, force));
       chain.current = next.catch(() => undefined);
       return next;
     },
-    [editing, setStatus, setError],
+    [editing, setContent, setStatus, setError],
   );
   const change = useCallback(
     (patch: Partial<DraftText>) => {

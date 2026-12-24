@@ -319,6 +319,36 @@ describe("a version published in another editor", { timeout: 15_000 }, () => {
   });
 });
 
+describe("a canvas renamed while its draft is open", () => {
+  begin(false);
+
+  async function renamed() {
+    const draft = { id: "d_1", artifact_id: "t1", title: "Old", body: "first", revision: 1, base_version: 1 };
+    server.state.drafts.set("d_1", draft);
+    const tab = await open();
+    server.state.drafts.set("d_1", { ...draft, title: "New", revision: 2, base_version: 2 });
+    return { ...tab, title: tab.ui.getByRole<HTMLInputElement>("textbox", { name: "Title" }) };
+  }
+
+  it("takes the new title with my text and keeps the version I opened", async () => {
+    const tab = await renamed();
+    await tab.typeSaved("typed here");
+    expect(tab.title.value).toBe("New");
+    expect(server.state.drafts.get("d_1")).toMatchObject({ title: "New", body: "typed here", base_version: 1 });
+  });
+
+  it("keeps a title being typed for the conflict choice", async () => {
+    const tab = await renamed();
+    fireEvent.change(tab.title, { target: { value: "Mine" } });
+    tab.type("typed here");
+    await tab.ui.findByRole("button", { name: "Use this text" }, { timeout: 3000 });
+    expect(tab.title.value).toBe("Mine");
+    expect(server.state.drafts.get("d_1")?.title).toBe("New");
+    tab.press("Use this text");
+    await waitFor(() => expect(server.state.drafts.get("d_1")).toMatchObject({ title: "Mine", body: "typed here" }));
+  });
+});
+
 editors("a draft changed in two editors (server before 0.3.2: %s)", { timeout: 15_000 }, (old) => {
   begin(old);
 

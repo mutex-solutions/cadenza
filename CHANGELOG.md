@@ -7,6 +7,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
+- Renaming a canvas also renames its waiting draft if the titles match, so publishing the draft keeps the new name.
 - Publishing a canvas from an editor opened before a newer version was published elsewhere no longer replaces that version
   without a word: Publish stops once and says so, on the web and the phone, also when the draft is opened on another
   device. Press Publish again to add your text as the next version. It needs both the server and the app updated.

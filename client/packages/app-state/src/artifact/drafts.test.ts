@@ -73,6 +73,28 @@ describe("saving a draft", () => {
 });
 
 describe("a draft changed in two places", () => {
+  it("checks the live title and body again after a refused save", async () => {
+    const latest = { current: text };
+    const c = await hold(
+      () => {
+        latest.current = { ...text, title: "typing", body: "more" };
+        return error(409, "conflict");
+      },
+      { artifact: true },
+    );
+    Object.assign(c.on, { title: "Renamed", revision: 2 });
+    await expect(c.h.saveEditor(latest, vi.fn())).rejects.toBeInstanceOf(DraftConflict);
+    expect(c.h.settle("mine", latest.current)).toMatchObject({ title: "typing", body: "more" });
+  });
+
+  it("leaves a conflict already shown for the person to settle", async () => {
+    const c = await hold(() => error(409, "conflict"), { artifact: true });
+    Object.assign(c.on, { title: "Renamed", revision: 2 });
+    await expect(c.h.save({ ...text, title: "Mine" })).rejects.toBeInstanceOf(DraftConflict);
+    await expect(c.h.saveEditor({ current: text }, vi.fn())).rejects.toBeInstanceOf(DraftConflict);
+    expect(c.saved).toHaveLength(1);
+  });
+
   /** Someone else saved revision 2 after this hold opened revision 1. */
   async function conflicted() {
     const c = await hold((b) => (!b.id || b.revision === c.on.revision ? ok(b.id ?? "d_2", 3) : error(409, "conflict")));

@@ -162,6 +162,28 @@ export class DraftHold {
     return { text: { title: v.thread.title, body: latest?.summary ?? "", files }, version: v.posts.length };
   }
 
+  /** Take a title-only change if the person hasn't edited the title, even while the save was in flight. */
+  async saveEditor(latest: { current: DraftText }, show: (text: DraftText) => void): Promise<DraftText> {
+    if (this.conflict) throw new DraftConflict();
+    const sent = latest.current;
+    try {
+      await this.save(sent);
+      return sent;
+    } catch (e) {
+      const { seen, theirs } = this;
+      if (!(e instanceof DraftConflict) || !this.canvas || !seen || !theirs || theirs.id !== this.id) throw e;
+      if (sent.title !== seen.title || latest.current.title !== seen.title) throw e;
+      const title = theirs.text.title;
+      if (!sameText({ ...seen, title }, theirs.text)) throw e;
+      this.follow(theirs);
+      const merged = { ...latest.current, title };
+      latest.current = merged;
+      show(merged);
+      await this.save(merged);
+      return merged;
+    }
+  }
+
   /**
    * Saves the text. If the draft is gone it starts a new one, of a new canvas if the canvas is gone too. Throws
    * DraftConflict, and writes nothing, when a text this editor has not seen is there.

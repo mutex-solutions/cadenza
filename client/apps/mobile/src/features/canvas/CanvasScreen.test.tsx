@@ -303,6 +303,29 @@ describe("CanvasScreen", () => {
     expect((await screen.findByLabelText("Photo")).props.source.uri).toBe("https://files.test/x");
   });
 
+  it("takes a rename while saving the text typed here", async () => {
+    const draft = { id: "d1", artifact_id: "t1", title: "Old", body: "first", files: [], revision: 1 };
+    const client = fakeClient({
+      draft: () => ({ ...draft }),
+      "draft-save": (o) => {
+        if ((o as { body: { revision: number } }).body.revision !== draft.revision) throw new ApiError("conflict", "changed", 409);
+        return { id: "d1", updated_at: 1, revision: 3 };
+      },
+    });
+    await renderInApp(<CanvasScreen artifactId="t1" draftId="d1" />, { client });
+    expect(screen.getByTestId("canvas-title").props.value).toBe("Old");
+    Object.assign(draft, { title: "New", revision: 2 });
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "typed here");
+    await act(async () => {
+      jest.advanceTimersByTime(SAVE_AFTER_MS);
+    });
+    expect(screen.getByTestId("canvas-title").props.value).toBe("New");
+    expect(client.call).toHaveBeenCalledWith("draft-save", {
+      body: expect.objectContaining({ title: "New", body: "typed here", revision: 2 }),
+      keepalive: true,
+    });
+  });
+
   it("edits a published canvas: starts from its latest version and publishes the next", async () => {
     const client = fakeClient({
       drafts: () => ({ drafts: [], revisions: true }),
