@@ -119,10 +119,10 @@ func (p *Publisher) prepare(in PublishInput, platform string) (prepared, error) 
 
 func (p *Publisher) uploadAssets(ctx context.Context, files []file, done map[string]bool) error {
 	for _, f := range files {
-		if done[f.asset.Key] {
+		if done[f.sha256Hex] {
 			continue
 		}
-		key := assetKey(f.asset.Key)
+		key := assetKey(f.sha256Hex)
 		exists, err := p.Store.Exists(ctx, key)
 		if err != nil {
 			return fmt.Errorf("checking %s: %w", key, err)
@@ -132,7 +132,7 @@ func (p *Publisher) uploadAssets(ctx context.Context, files []file, done map[str
 				return fmt.Errorf("uploading %s: %w", key, err)
 			}
 		}
-		done[f.asset.Key] = true
+		done[f.sha256Hex] = true
 	}
 	return nil
 }
