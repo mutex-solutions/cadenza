@@ -42,6 +42,26 @@ func TestInviteAndClaim(t *testing.T) {
 	wantKind(t, err, kernel.KindNotFound, "claiming twice")
 }
 
+// A name stored before names were checked takes one line of the invite, in the
+// subject and in the text, and reads the same in the app.
+func TestAnInviteShowsAStoredNameOnOneLine(t *testing.T) {
+	f := setup(t)
+	p, err := f.Store.Sharing().GetProfile(ctx, f.ana)
+	must(t, err)
+	p.Name = "Ana\r\n\r\nHello\u202e"
+	must(t, f.Store.Sharing().SaveProfile(ctx, p))
+	f.send(t, "new@acme.dev")
+	mail := f.Mail.Last()
+	want := "Ana Hello (@ana on "
+	if !strings.HasPrefix(mail.Subject, want) || !strings.HasPrefix(mail.Text, want) {
+		t.Fatalf("invite mail %q\n%q", mail.Subject, mail.Text)
+	}
+	f.send(t, "@bao")
+	if from := f.shared(t, f.bao)[0].From; from.Name != "Ana Hello" {
+		t.Fatalf("the request is from %q", from.Name)
+	}
+}
+
 // An account's email reaches it without a profile email set.
 func TestSendToAnAccountsEmail(t *testing.T) {
 	f := setup(t)

@@ -7,6 +7,7 @@ import { createServices, ServicesProvider } from "./app/services.tsx";
 import { applyTextSize } from "./app/prefs.ts";
 import { applyLook, watchSystemLook } from "./theme/look.ts";
 import { watchStaleChunks } from "./app/staleChunks.ts";
+import { watchBlockedPictures } from "./features/sources/pictures.ts";
 import "./theme/tokens.gen.css";
 import "./theme/fonts.css";
 import "./theme/shapes.css";
@@ -26,6 +27,7 @@ const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
 
 watchStaleChunks();
+watchBlockedPictures();
 createRoot(root).render(
   <StrictMode>
     <ServicesProvider value={services}>

@@ -218,9 +218,9 @@ func (q *Queries) CreatePublishRequest(ctx context.Context, arg CreatePublishReq
 }
 
 const createRecipient = `-- name: CreateRecipient :exec
-INSERT INTO copy_recipients (copy_id, person_id, state, prev_state, opened_at, created_at, updated_at)
+INSERT INTO copy_recipients (copy_id, person_id, state, prev_state, opened_at, delivered, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7)
+  $7, $8)
 `
 
 type CreateRecipientParams struct {
@@ -229,6 +229,7 @@ type CreateRecipientParams struct {
 	State     string
 	PrevState string
 	OpenedAt  int64
+	Delivered int64
 	CreatedAt int64
 	UpdatedAt int64
 }
@@ -240,6 +241,7 @@ func (q *Queries) CreateRecipient(ctx context.Context, arg CreateRecipientParams
 		arg.State,
 		arg.PrevState,
 		arg.OpenedAt,
+		arg.Delivered,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -517,7 +519,7 @@ func (q *Queries) GetPublishRequest(ctx context.Context, arg GetPublishRequestPa
 }
 
 const getRecipient = `-- name: GetRecipient :one
-SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at FROM copy_recipients WHERE copy_id = $1 AND person_id = $2
+SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at, delivered FROM copy_recipients WHERE copy_id = $1 AND person_id = $2
 `
 
 type GetRecipientParams struct {
@@ -536,6 +538,7 @@ func (q *Queries) GetRecipient(ctx context.Context, arg GetRecipientParams) (Cop
 		&i.OpenedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Delivered,
 	)
 	return i, err
 }
@@ -982,7 +985,7 @@ func (q *Queries) ListOpenPublishRequests(ctx context.Context, ownerID string) (
 }
 
 const listReceived = `-- name: ListReceived :many
-SELECT c.key_id, c.origin, r.copy_id, r.person_id, r.state, r.prev_state, r.opened_at, r.created_at, r.updated_at
+SELECT c.key_id, c.origin, r.copy_id, r.person_id, r.state, r.prev_state, r.opened_at, r.delivered, r.created_at, r.updated_at
 FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
 WHERE r.person_id = $1 AND c.owner_id = $2 AND c.removed_at IS NULL
 ORDER BY r.created_at, c.id
@@ -1001,6 +1004,7 @@ type ListReceivedRow struct {
 	State     string
 	PrevState string
 	OpenedAt  int64
+	Delivered int64
 	CreatedAt int64
 	UpdatedAt int64
 }
@@ -1024,6 +1028,7 @@ func (q *Queries) ListReceived(ctx context.Context, arg ListReceivedParams) ([]L
 			&i.State,
 			&i.PrevState,
 			&i.OpenedAt,
+			&i.Delivered,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -1041,7 +1046,7 @@ func (q *Queries) ListReceived(ctx context.Context, arg ListReceivedParams) ([]L
 }
 
 const listRecipients = `-- name: ListRecipients :many
-SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at FROM copy_recipients WHERE copy_id = $1 ORDER BY person_id
+SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at, delivered FROM copy_recipients WHERE copy_id = $1 ORDER BY person_id
 `
 
 func (q *Queries) ListRecipients(ctx context.Context, copyID string) ([]CopyRecipient, error) {
@@ -1061,6 +1066,7 @@ func (q *Queries) ListRecipients(ctx context.Context, copyID string) ([]CopyReci
 			&i.OpenedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Delivered,
 		); err != nil {
 			return nil, err
 		}
@@ -1580,14 +1586,15 @@ func (q *Queries) UpdatePublishRequest(ctx context.Context, arg UpdatePublishReq
 
 const updateRecipient = `-- name: UpdateRecipient :exec
 UPDATE copy_recipients SET state = $1, prev_state = $2, opened_at = $3,
-  updated_at = $4
-WHERE copy_id = $5 AND person_id = $6
+  delivered = $4, updated_at = $5
+WHERE copy_id = $6 AND person_id = $7
 `
 
 type UpdateRecipientParams struct {
 	State     string
 	PrevState string
 	OpenedAt  int64
+	Delivered int64
 	UpdatedAt int64
 	CopyID    string
 	PersonID  string
@@ -1598,6 +1605,7 @@ func (q *Queries) UpdateRecipient(ctx context.Context, arg UpdateRecipientParams
 		arg.State,
 		arg.PrevState,
 		arg.OpenedAt,
+		arg.Delivered,
 		arg.UpdatedAt,
 		arg.CopyID,
 		arg.PersonID,

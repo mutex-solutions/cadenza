@@ -75,6 +75,14 @@ func (l linkCopies) PublicCopy(ctx context.Context, slug string) (links.Copy, er
 	if err != nil {
 		return links.Copy{}, err
 	}
+	return l.open(c)
+}
+
+// open is a copy whose page can be opened: one taken down is gone.
+func (l linkCopies) open(c *sharing.Copy) (links.Copy, error) {
+	if l.s.TakenDown(c) {
+		return links.Copy{}, kernel.NotFound("no such page")
+	}
 	return links.Copy{Title: c.Content.Title}, nil
 }
 
@@ -92,5 +100,5 @@ func (l linkCopies) SharedCopy(ctx context.Context, slug string, viewer kernel.O
 	if err != nil {
 		return links.Copy{}, err
 	}
-	return links.Copy{Title: c.Content.Title}, nil
+	return l.open(c)
 }

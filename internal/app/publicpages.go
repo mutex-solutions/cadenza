@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters"
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/adapters/publicpage"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/s3"
 )
 
 // handlePublicPages serves the pages people read without the app: public
@@ -37,7 +38,8 @@ func (c Config) webAppURL() string {
 }
 
 // storageOrigins are object storage's origins, which the apps load files
-// from: the endpoint, and its subdomains for virtual-host style buckets.
+// from: the endpoint, and its subdomains for virtual-host style buckets, or
+// the bucket's own on AWS when no endpoint is set.
 func (c Config) storageOrigins() []string {
 	for _, e := range []string{c.S3.PublicEndpoint, c.S3.Endpoint} {
 		if u, err := url.Parse(e); err == nil && u.Host != "" {
@@ -46,6 +48,11 @@ func (c Config) storageOrigins() []string {
 				out = append(out, u.Scheme+"://*."+u.Host)
 			}
 			return out
+		}
+	}
+	if c.S3.Bucket != "" {
+		if o, err := s3.AWSOrigin(c.S3.Region, c.S3.Bucket); err == nil {
+			return []string{o}
 		}
 	}
 	return nil

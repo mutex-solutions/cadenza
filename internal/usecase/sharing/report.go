@@ -55,11 +55,12 @@ func (s *Service) fileReport(ctx context.Context, row *Shared, kind, reason, why
 	return nil
 }
 
-// snapshotOf is what the admin handling a report sees: the copy's title and
-// text, and what else it holds by name, since its files stay closed to them.
+// snapshotOf is what the admin handling a report sees: the copy's title,
+// which version was reported (its sender may update it since) and its text,
+// and what else it holds by name, since its files stay closed to them.
 func snapshotOf(c CopyContent) string {
 	var b strings.Builder
-	b.WriteString(c.Title + "\n\n" + c.Summary)
+	fmt.Fprintf(&b, "%s\nVersion %d\n\n%s", c.Title, c.Version, c.Summary)
 	for _, a := range c.Post.Attachments {
 		switch {
 		case a.File != nil:

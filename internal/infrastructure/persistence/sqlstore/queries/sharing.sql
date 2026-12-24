@@ -132,9 +132,9 @@ ORDER BY c.removed_at, c.id LIMIT CAST(sqlc.arg(max_rows) AS BIGINT);
 UPDATE copies SET content = '{}' WHERE id = sqlc.arg(id) AND removed_at IS NOT NULL;
 
 -- name: CreateRecipient :exec
-INSERT INTO copy_recipients (copy_id, person_id, state, prev_state, opened_at, created_at, updated_at)
-VALUES (sqlc.arg(copy_id), sqlc.arg(person_id), sqlc.arg(state), sqlc.arg(prev_state), sqlc.arg(opened_at), sqlc.arg(created_at),
-  sqlc.arg(updated_at));
+INSERT INTO copy_recipients (copy_id, person_id, state, prev_state, opened_at, delivered, created_at, updated_at)
+VALUES (sqlc.arg(copy_id), sqlc.arg(person_id), sqlc.arg(state), sqlc.arg(prev_state), sqlc.arg(opened_at), sqlc.arg(delivered),
+  sqlc.arg(created_at), sqlc.arg(updated_at));
 
 -- name: GetRecipient :one
 SELECT * FROM copy_recipients WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
@@ -144,13 +144,13 @@ SELECT * FROM copy_recipients WHERE copy_id = sqlc.arg(copy_id) ORDER BY person_
 
 -- name: UpdateRecipient :exec
 UPDATE copy_recipients SET state = sqlc.arg(state), prev_state = sqlc.arg(prev_state), opened_at = sqlc.arg(opened_at),
-  updated_at = sqlc.arg(updated_at)
+  delivered = sqlc.arg(delivered), updated_at = sqlc.arg(updated_at)
 WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
 
 -- name: ListReceived :many
 -- Every copy a sender sent person that is not removed, whatever the answer,
 -- without its content.
-SELECT c.key_id, c.origin, r.copy_id, r.person_id, r.state, r.prev_state, r.opened_at, r.created_at, r.updated_at
+SELECT c.key_id, c.origin, r.copy_id, r.person_id, r.state, r.prev_state, r.opened_at, r.delivered, r.created_at, r.updated_at
 FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
 WHERE r.person_id = sqlc.arg(person_id) AND c.owner_id = sqlc.arg(owner_id) AND c.removed_at IS NULL
 ORDER BY r.created_at, c.id;

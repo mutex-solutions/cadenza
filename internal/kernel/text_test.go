@@ -23,6 +23,25 @@ func TestCheckText(t *testing.T) {
 	}
 }
 
+func TestNamesAreOneLineOfPlainText(t *testing.T) {
+	for name, clean := range map[string]string{
+		"":                       "",
+		"Ana Lê":                 "Ana Lê",
+		"محمد":                   "محمد",
+		"Ana\r\n\r\nHello":       "Ana Hello",
+		"Ana\tLe\x7f":            "Ana Le",
+		"Ana\u2028Le":            "Ana Le",
+		"\u202eAna\u2066 \u200f": "Ana",
+	} {
+		if got := CleanName(name); got != clean {
+			t.Errorf("CleanName(%q) = %q, want %q", name, got, clean)
+		}
+		if err := CheckName("name", name); (err == nil) != (name == clean) || err != nil && !Is(err, KindInvalid) {
+			t.Errorf("CheckName(%q) = %v", name, err)
+		}
+	}
+}
+
 func TestJSONHasNUL(t *testing.T) {
 	for raw, want := range map[string]bool{
 		`{"a":"b"}`:         false,

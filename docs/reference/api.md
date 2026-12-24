@@ -45,7 +45,7 @@ An agent session key or a signed-in person.
 | `template` | `GET /api/v1/templates/{name}` | catalog | Show one template: its slots, guide and example. |  | `TemplateInfo` |
 | `add-template` | `POST /api/v1/templates` | catalog | Add a custom template made of blocks. Usable at once, no approval. | `MakeTemplateInput` | `MakeTemplateOutput` |
 | `upload` | `POST /api/v1/uploads` | upload | Ask which files are new and get signed upload links for them. | `UploadRequest` | `UploadResponse` |
-| `file-url` | `GET /api/v1/files/{sha256}` | file | Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read. |  | `FileURL` |
+| `file-url` | `GET /api/v1/files/{sha256}` | file | Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read. | `FileQuery` (query) | `FileURL` |
 
 ## Machine calls
 

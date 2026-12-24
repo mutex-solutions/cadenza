@@ -217,13 +217,13 @@ func TestOpenedTemplatePicturesStayInUse(t *testing.T) {
 	if err := mai.Library.Delete(ctx, mai.owner, own.ArtifactID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mai.Library.AgentFileURL(ctx, reader, after.SHA256); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := mai.Library.AgentFileURL(ctx, reader, after.SHA256, ""); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("before the agent may read the artifact: %v", err)
 	}
 	if err := mai.Permission.SetArtifactAccess(ctx, mai.owner, out.ArtifactID, permission.ArtifactAccessInput{Rule: permissiondomain.RuleAllAgents}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mai.Library.AgentFileURL(ctx, reader, after.SHA256); err != nil {
+	if _, err := mai.Library.AgentFileURL(ctx, reader, after.SHA256, ""); err != nil {
 		t.Fatalf("the picture of a readable artifact: %v", err)
 	}
 	mai.Clock.Advance(library.DeleteGrace + time.Hour)

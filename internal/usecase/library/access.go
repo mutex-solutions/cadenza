@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"time"
@@ -351,8 +352,9 @@ func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string)
 
 // AgentFileURL signs a download link for an agent, only for a file of a
 // thread it can read. Anything else is "not found", as for a file
-// that isn't stored.
-func (s *Service) AgentFileURL(ctx context.Context, a Actor, sha256 string) (files.FileURL, error) {
+// that isn't stored. It downloads as name, the caller's own word for it: the
+// name on record may come from an artifact the agent can't read.
+func (s *Service) AgentFileURL(ctx context.Context, a Actor, sha256, name string) (files.FileURL, error) {
 	p, err := s.policy(ctx, a, "")
 	if err != nil {
 		return files.FileURL{}, err
@@ -364,5 +366,5 @@ func (s *Service) AgentFileURL(ctx context.Context, a Actor, sha256 string) (fil
 	if !ok {
 		return files.FileURL{}, kernel.NotFound("file not found")
 	}
-	return s.files.DownloadURL(ctx, a.Owner, sha256)
+	return s.files.DownloadURL(ctx, a.Owner, sha256, cmp.Or(name, sha256))
 }

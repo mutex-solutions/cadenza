@@ -35,6 +35,8 @@ export interface HostOptions {
   key: string;
   /** The reader's type from Settings → Font and Text size; the defaults when not given. */
   type?: HostType;
+  /** Where the server's files are besides the server itself (lib/fileOrigins). */
+  fileOrigins?: readonly string[];
   /** The viewer's script as the phone kept it; without it the page loads the script from the server. */
   viewerJs?: string;
 }
@@ -62,15 +64,18 @@ const px = (n: number, scale: number) => `${Math.round(n * scale * 10) / 10}px`;
  * must allow inline scripts and data:/blob: media, or agent pages break; the
  * agent page's own policy still blocks every network request. No nonce is
  * used, because a nonce would turn 'unsafe-inline' off for those frames.
+ * Pictures and video load only from the server and where its files are, as in
+ * the web app.
  * @internal Exported for its tests.
  */
-export function hostCsp(): string {
+export function hostCsp(fileOrigins: readonly string[] = []): string {
+  const files = ["'self'", "data:", "blob:", ...fileOrigins].join(" ");
   return [
     "default-src 'none'",
     "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' https: data: blob:",
-    "media-src 'self' https: data: blob:",
+    `img-src ${files}`,
+    `media-src ${files}`,
     "font-src 'self' data:",
     // data: for a kept page or text file, which the viewer reads with fetch.
     "connect-src 'self' https: data:",
@@ -373,7 +378,7 @@ export function buildHostHtml(o: HostOptions): string {
   return `<!doctype html>
 <html lang="en" data-theme="${theme}">
 <head>
-<meta http-equiv="Content-Security-Policy" content="${hostCsp()}">
+<meta http-equiv="Content-Security-Policy" content="${hostCsp(o.fileOrigins)}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">

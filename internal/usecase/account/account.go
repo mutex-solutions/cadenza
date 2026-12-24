@@ -40,9 +40,10 @@ func (a *Account) Admin() bool { return a.Role == RoleOwner || a.Role == RoleAdm
 
 // Label uses the name or email and never shows the unnamed owner's internal ID.
 func (a *Account) Label() string {
+	name := kernel.CleanName(a.Name)
 	switch {
-	case a.Name != "":
-		return a.Name
+	case name != "":
+		return name
 	case a.Email != "":
 		return a.Email
 	case a.Role == RoleOwner:

@@ -219,7 +219,7 @@ func TestReportShared(t *testing.T) {
 	}
 	open, err := f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
 	must(t, err)
-	if !strings.HasPrefix(open.Snapshot, "Plan\n\n") {
+	if !strings.HasPrefix(open.Snapshot, "Plan\nVersion 1\n\n") {
 		t.Fatalf("snapshot %q", open.Snapshot)
 	}
 

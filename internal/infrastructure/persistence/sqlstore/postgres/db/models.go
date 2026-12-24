@@ -132,6 +132,7 @@ type CopyRecipient struct {
 	OpenedAt  int64
 	CreatedAt int64
 	UpdatedAt int64
+	Delivered int64
 }
 
 type DeletedArtifact struct {

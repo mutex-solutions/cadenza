@@ -30,12 +30,15 @@ type SiteConfig struct {
 	WebSources bool
 }
 
-func (c SiteConfig) origins() []string {
-	o := append([]string{c.APIURL}, c.FilesURLs...)
+// policy is the app's security policy; added are the servers added in the
+// browser that asks.
+func (c SiteConfig) policy(added []string) string {
+	files := append([]string{c.APIURL}, c.FilesURLs...)
+	var reach []string
 	if c.WebSources {
-		o = append(o, WebSourceOrigins...)
+		files, reach = append(files, added...), WebSourceOrigins
 	}
-	return o
+	return ContentSecurityPolicy(files, reach, c.Turnstile)
 }
 
 // WebSourceOrigins are what Add a server can reach: https anywhere, http only on this computer.
@@ -99,8 +102,7 @@ func siteOrigin(name, v string) (string, error) {
 	u, err := url.Parse(v)
 	// The origin goes into the security policy: only a plain host and port.
 	bad := err != nil || !hostPort.MatchString(u.Host) || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil
-	secure := u.Scheme == "https" || u.Scheme == "http" && loopback(u.Hostname())
-	if bad || !secure {
+	if bad || u.Scheme != "https" && (u.Scheme != "http" || !loopback(u.Hostname())) {
 		return "", fmt.Errorf("%s %q must be an https:// origin with no path (http only for localhost)", name, v)
 	}
 	return u.Scheme + "://" + u.Host, nil
@@ -133,11 +135,10 @@ func Site(c SiteConfig) http.Handler {
 }
 
 func site(c SiteConfig, app http.Handler) http.Handler {
-	csp := ContentSecurityPolicy(c.origins(), c.Turnstile)
 	config := configJS(c.APIURL)
 	assetLinks, appleLinks := c.Apps.AssetLinks(), c.Apps.AppleAppSiteAssociation()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		SetSecurityHeaders(w.Header(), csp, true)
+		SetSecurityHeaders(w.Header(), c.policy(AddedServers(r)), true)
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

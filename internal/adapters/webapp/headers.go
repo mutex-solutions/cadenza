@@ -30,24 +30,30 @@ func setPageFrameHeaders(h http.Header) {
 
 // ContentSecurityPolicy is the policy the web app runs under, wherever it is
 // served: inside the server or on its own origin (the cadenza-web image).
-// sources are the other origins the app loads from and calls: object
-// storage, and in split mode the API. turnstile allows Cloudflare
+// files are the other origins it loads pictures, video and files from:
+// object storage, in split mode the API, and the servers added in this
+// browser (AddedServers). reach are more it only calls (WebSourceOrigins):
+// what Add a server may ask, but nothing an artifact names is loaded from
+// there. turnstile allows Cloudflare
 // Turnstile's script and frame, only when the server uses it. Agent
 // webpages run only inside sandboxed frames. script-src has no
 // 'unsafe-eval': charts run vega's expression interpreter (no generated
 // code), as they must in the phone's WebView, and agent webpages get no eval
 // from their own frame policy.
-func ContentSecurityPolicy(sources []string, turnstile bool) string {
-	extra := ""
-	for _, s := range sources {
+func ContentSecurityPolicy(files, reach []string, turnstile bool) string {
+	extra, calls := "", ""
+	for _, s := range files {
 		extra += " " + s
+	}
+	for _, s := range reach {
+		calls += " " + s
 	}
 	human := ""
 	if turnstile {
 		human = " " + TurnstileOrigin
 	}
 	return "default-src 'self'; script-src 'self'" + human + " " + PageLinksHash + "; style-src 'self' 'unsafe-inline'; " +
-		"img-src 'self' data: blob:" + extra + "; media-src 'self' blob:" + extra + "; connect-src 'self'" + extra + "; " +
+		"img-src 'self' data: blob:" + extra + "; media-src 'self' blob:" + extra + "; connect-src 'self'" + extra + calls + "; " +
 		"frame-src 'self' blob: data:" + human + "; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; " +
 		"frame-ancestors 'none'; form-action 'self'"
 }

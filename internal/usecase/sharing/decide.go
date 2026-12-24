@@ -73,9 +73,7 @@ func (s *Service) follow(ctx context.Context, r Repo, row *Shared, decision stri
 		if err := r.AddContact(ctx, owner, sender, now); err != nil {
 			return err
 		}
-		return s.eachFrom(ctx, r, owner, sender, row.Copy.ID, func(o *sharingdomain.Recipient) {
-			o.AcceptRequest(now)
-		})
+		return s.eachFrom(ctx, r, owner, sender, "", func(o *sharingdomain.Recipient) { o.AcceptRequest(now) })
 	case sharingdomain.ShareBlock:
 		if err := r.AddBlock(ctx, owner, sender, now); err != nil {
 			return err
@@ -88,7 +86,7 @@ func (s *Service) follow(ctx context.Context, r Repo, row *Shared, decision stri
 	return answerOthers(ctx, r, row, decision, now)
 }
 
-// eachFrom changes every other share sender sent owner.
+// eachFrom changes every share sender sent owner, but not the copy except.
 func (s *Service) eachFrom(ctx context.Context, r Repo, owner, sender kernel.OwnerID, except string, change func(*sharingdomain.Recipient)) error {
 	rows, err := r.ListReceived(ctx, owner, sender)
 	if err != nil {

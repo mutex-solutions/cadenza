@@ -111,7 +111,7 @@ func (s *Service) pushFiles(ctx context.Context, owner kernel.OwnerID, c Conn, r
 	}
 	srcs := make([]FileSource, 0, len(refs))
 	for _, ref := range refs {
-		u, err := s.d.Files.DownloadURL(ctx, owner, ref.SHA256)
+		u, err := s.d.Files.DownloadURL(ctx, owner, ref.SHA256, ref.Name)
 		if err != nil {
 			return err
 		}

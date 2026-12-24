@@ -1,5 +1,6 @@
 import { type Source } from "@cadenza/app-state";
 import { createClient, SyncEngine, type Client } from "@cadenza/app-transport";
+import { sawFileLink } from "../lib/fileOrigins";
 import { FileUrlCache } from "../lib/fileUrls";
 import { diskKV, type Disk } from "../lib/kept/disk";
 import { KeptFiles } from "../lib/kept/files";
@@ -67,10 +68,15 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     onEvent: (e) => d.onChange(source.id, e.kind),
     onResync: () => d.onResync(source.id),
   });
-  const urls = new FileUrlCache((sha256) => client.call("file-url", { params: { sha256 } }));
+  const saw = (url: string) => sawFileLink(api, url);
+  const urls = new FileUrlCache(async (sha256, name) => {
+    const link = await client.call("file-url", { params: { sha256 }, query: name ? { name } : {} });
+    saw(link.url);
+    return link;
+  });
   const offline = () => sync.getState().connection === "offline";
-  const files = new KeptFiles({ url: (sha256) => urls.get(sha256), disk, offline });
-  const thumbs = new KeptThumbs({ disk, offline });
+  const files = new KeptFiles({ url: (sha256, name) => urls.get(sha256, name), disk, offline });
+  const thumbs = new KeptThumbs({ disk, offline, saw });
   const viewer = new KeptViewer({ disk, url: `${api}/viewer/viewer.js`, fetch: (url) => globalThis.fetch(url) });
   const token = d.token(source.id);
   const trustedDeviceId = token?.kind === "password" ? token.deviceId : undefined;

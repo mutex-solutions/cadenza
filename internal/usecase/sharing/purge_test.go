@@ -35,7 +35,7 @@ func TestAPurgedCopyStillAnswersAsRemoved(t *testing.T) {
 		t.Fatalf("still shared: %+v", left)
 	}
 	// The original on this server has the same file.
-	if _, err := h.Files.DownloadURL(ctx, h.ana, h.file.SHA256); err != nil {
+	if _, err := h.Files.DownloadURL(ctx, h.ana, h.file.SHA256, ""); err != nil {
 		t.Fatalf("the original's file: %v", err)
 	}
 }

@@ -17,6 +17,7 @@ import { fileResolver, toUploadItems } from "./files.ts";
 import { apiUrl } from "./config.ts";
 import { groupByPref } from "./prefs.ts";
 import { browserRecent } from "./recent.ts";
+import { followSources } from "../features/sources/pictures.ts";
 import { SourceRegistry } from "../features/sources/registry.ts";
 import { browserShelf, notifyNeedsYou } from "../features/sources/browser.ts";
 
@@ -29,7 +30,7 @@ export interface Services {
   /** Messages at the bottom of the screen, with Undo. */
   toaster: Toaster;
   converter: ImageConverter;
-  resolveFile: (sha256: string) => Promise<string>;
+  resolveFile: (sha256: string, name?: string) => Promise<string>;
   /** Converts picked files (photos to WebP) and stores them; returns refs to send. */
   upload: (files: File[]) => Promise<FileRef[]>;
   /** Subscribe to every change from the server (e.g. machines page). */
@@ -104,6 +105,7 @@ export function createServices(o: ServiceOptions = {}): Services {
     onNeedsYou: (name, n) => notifyNeedsYou(toaster, name, n),
   });
   library.subscribe((s) => sources.follow(s.filters, s.groupBy));
+  sources.subscribe(() => followSources(sources));
   const recent = browserRecent();
   return {
     client,

@@ -1,6 +1,6 @@
 # Cadenza privacy policy
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 Cadenza is software you can host yourself. The Cadenza apps (the Android and iOS apps and the web app) send your work
 only to the Cadenza servers that **you** add, which you or your organization run. If you use Cadenza Hosted at
@@ -32,6 +32,10 @@ update service each time they start.
   not use the microphone. A video you choose or share can contain sound.
 - **Settings sync, only if you turn it on.** The settings you choose are kept on the server you choose. They can
   include the names and addresses of your other servers, never sign-ins or keys.
+- **Servers you add in the web app.** Their addresses, and the addresses where they keep their files, are also kept in
+  a cookie that your browser sends to the server the web app comes from. That server uses them only to tell the
+  browser where the page may load pictures and video from. The cookie holds no names, sign-ins or keys, and it goes
+  when you remove the servers or that server turns this feature off.
 - **Reports.** A report about content keeps your name or handle, your reason and a snapshot of the title and text for
   the server's admins. The public report form also asks for an email address. A counter-notice goes to the person
   who reported the content.

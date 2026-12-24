@@ -22,6 +22,15 @@ describe("FileUrlCache", () => {
     expect(await c.get("x")).not.toBe(a);
     expect(fetchUrl).toHaveBeenCalledTimes(2);
   });
+  it("keeps a link for each name a file downloads as", async () => {
+    const fetchUrl = vi.fn(async (sha: string, name?: string) => ({
+      url: `https://s3/${sha}?name=${name}`,
+      expires: Date.now() + 3600_000,
+    }));
+    const c = new FileUrlCache(fetchUrl);
+    expect(await c.get("x", "a.pdf")).toBe("https://s3/x?name=a.pdf");
+    expect(await c.get("x", "b.pdf")).toBe("https://s3/x?name=b.pdf");
+  });
   it("does not cache failures", async () => {
     const fetchUrl = vi
       .fn()

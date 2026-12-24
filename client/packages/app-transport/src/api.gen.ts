@@ -571,6 +571,10 @@ export interface FileOrigin {
   artifact_id?: string;
 }
 
+export interface FileQuery {
+  name?: string;
+}
+
 export interface FileRef {
   sha256: string;
   size: number;
@@ -2289,6 +2293,7 @@ export interface EndpointTypes {
 
 /** Query string types of the endpoints that take one. */
 export interface EndpointQueries {
+  "file-url": FileQuery;
   "link-resolve": LinkQuery;
   "library": LibraryQuery;
   "draft-discard": DiscardDraftQuery;

@@ -15,9 +15,16 @@ describe("buildHostHtml", () => {
     expect(csp).toMatch(/^default-src 'none'/);
     expect(csp).toContain("script-src 'self' 'unsafe-inline'");
     expect(csp).not.toMatch(/nonce-|unsafe-eval/);
-    expect(csp).toContain("img-src 'self' https: data: blob:");
+    expect(csp).toContain("img-src 'self' data: blob:;");
+    expect(csp).toContain("media-src 'self' data: blob:;");
     expect(csp).toContain("base-uri 'none'");
     expect(csp).toContain("form-action 'none'");
+  });
+
+  it("lets pictures and video load from where the server's files are too", () => {
+    const page = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "dark", key: "k", fileOrigins: ["https://files.example"] });
+    expect(page).toContain("img-src 'self' data: blob: https://files.example;");
+    expect(page).toContain("media-src 'self' data: blob: https://files.example;");
   });
 
   it("loads the viewer from the server and defines the bridge", () => {

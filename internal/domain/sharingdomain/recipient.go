@@ -13,8 +13,14 @@ type Recipient struct {
 	Person kernel.OwnerID
 	State  string
 	// Prev is the state before the last answer, so it can be undone.
-	Prev      string
-	OpenedAt  time.Time
+	Prev string
+	// OpenedAt is when the person first opened it while they always accept
+	// from the sender, who is told; zero until then.
+	OpenedAt time.Time
+	// Delivered is whether the sender sees the copy as sent: the person always
+	// accepted from them when it arrived, or has since. It never goes back, so
+	// no later answer shows.
+	Delivered bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -69,9 +75,10 @@ func (r *Recipient) Undo(now time.Time) error {
 	return nil
 }
 
-// AcceptRequest accepts a waiting request, as Always accept does for the
-// sender's other requests; Undo puts it back.
+// AcceptRequest is Always accept reaching a share already here: a waiting
+// request is accepted, which Undo puts back, and the sender sees it as sent.
 func (r *Recipient) AcceptRequest(now time.Time) {
+	r.Delivered = true
 	if r.State == ShareRequest {
 		r.Prev, r.State, r.UpdatedAt = r.State, ShareAccepted, now
 	}
