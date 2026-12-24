@@ -231,3 +231,88 @@ func TestAskFirstAgainKeepsDeliveredCopies(t *testing.T) {
 		t.Fatalf("a new send after Ask first: %+v", again)
 	}
 }
+
+// What the sender sees of a copy never goes back, whatever the person does
+// after it arrived: ask first again, block, undo or unblock.
+func TestASendersViewOutlastsLaterAnswers(t *testing.T) {
+	arrivals := map[string]struct {
+		always, opened bool
+		want           string
+	}{
+		"a request":         {false, false, sharingdomain.CopyPending},
+		"a request opened":  {false, true, sharingdomain.CopyPending},
+		"delivered":         {true, false, sharingdomain.CopySent},
+		"delivered, opened": {true, true, sharingdomain.CopyOpened},
+	}
+	for name, a := range arrivals {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			if a.always {
+				must(t, f.Sharing.Always(ctx, f.bao, string(f.ana), true))
+			}
+			f.send(t, "@bao")
+			id := f.shared(t, f.bao)[0].ID
+			if !a.always {
+				_, err := f.Sharing.Decide(ctx, f.bao, id, sharingdomain.ShareAcceptOnce)
+				must(t, err)
+			}
+			if a.opened {
+				_, err := f.Sharing.SharedCopy(ctx, f.bao, id)
+				must(t, err)
+			}
+			sees := func(when string) {
+				t.Helper()
+				list, err := f.Sharing.Copies(ctx, f.ana, f.artifact)
+				must(t, err)
+				if got := list.Copies[0].State; got != a.want {
+					t.Fatalf("%s: the sender sees %q, want %q", when, got, a.want)
+				}
+			}
+			sees("arrived")
+			must(t, f.Sharing.Always(ctx, f.bao, string(f.ana), false))
+			sees("asking first again")
+			_, err := f.Sharing.SharedCopy(ctx, f.bao, id)
+			must(t, err)
+			sees("opened while asking first")
+			must(t, f.Sharing.Block(ctx, f.bao, string(f.ana), true))
+			sees("blocked")
+			_, err = f.Sharing.Undo(ctx, f.bao, id)
+			must(t, err)
+			sees("the block undone")
+			must(t, f.Sharing.Block(ctx, f.bao, string(f.ana), true))
+			must(t, f.Sharing.Block(ctx, f.bao, string(f.ana), false))
+			sees("unblocked")
+		})
+	}
+}
+
+// Always accept shows the sender's earlier copies as sent, and a block after
+// it does not take that back.
+func TestAlwaysAcceptShowsEarlierCopiesAsSentForGood(t *testing.T) {
+	for name, always := range map[string]func(*fixture, *testing.T){
+		"in Settings": func(f *fixture, t *testing.T) { must(t, f.Sharing.Always(ctx, f.bao, string(f.ana), true)) },
+		"on a request": func(f *fixture, t *testing.T) {
+			_, err := f.Sharing.Decide(ctx, f.bao, f.shared(t, f.bao)[0].ID, sharingdomain.ShareAcceptAlways)
+			must(t, err)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			f.send(t, "@bao")
+			f.sendOf(t, f.publish(t, ""), "@bao")
+			always(f, t)
+			for _, blocked := range []bool{false, true} {
+				if blocked {
+					must(t, f.Sharing.Block(ctx, f.bao, string(f.ana), true))
+				}
+				page, err := f.Sharing.Person(ctx, f.ana, string(f.bao))
+				must(t, err)
+				for _, c := range page.Sent {
+					if c.State != sharingdomain.CopySent {
+						t.Fatalf("blocked %v: the sender sees %+v", blocked, page.Sent)
+					}
+				}
+			}
+		})
+	}
+}

@@ -11,8 +11,7 @@ func TestSenderSeesSentWaitingOrOpenedByContacts(t *testing.T) {
 		want string
 	}{
 		{Seen{}, CopySent},
-		{Seen{Opened: true}, CopySent},
-		{Seen{Opened: true, Contact: true}, CopyOpened},
+		{Seen{Opened: true}, CopyOpened},
 		{Seen{Invited: true}, CopyInvited},
 		{Seen{Pending: true}, CopyPending},
 		{Seen{Opened: true, Pending: true}, CopyPending},
@@ -22,7 +21,7 @@ func TestSenderSeesSentWaitingOrOpenedByContacts(t *testing.T) {
 		}
 	}
 	s.Remove(now)
-	if s.State(Seen{Opened: true, Contact: true}) != CopyRemoved {
+	if s.State(Seen{Opened: true}) != CopyRemoved {
 		t.Error("removed")
 	}
 }

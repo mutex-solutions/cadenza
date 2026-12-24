@@ -53,7 +53,7 @@ func (b *sqlBuilder) shown(person, from string) string {
 func SharedInboxSQL(d Dialect, person, from string, after *sharing.SharedCursor, limit int) (string, []any) {
 	b := &sqlBuilder{d: d}
 	sql := `SELECT c.id, c.owner_id, c.slug, c.audience, c.content, c.origin, c.sent_by, c.key_id, c.created_at, c.updated_at,
-  r.state, r.prev_state, r.opened_at, r.created_at, r.updated_at
+  r.state, r.prev_state, r.opened_at, r.delivered, r.created_at, r.updated_at
 FROM ` + b.shown(person, from) + ` JOIN copies c ON c.id = shown.id JOIN copy_recipients r ON r.copy_id = c.id
 WHERE r.person_id = ` + b.arg(person)
 	if after != nil {

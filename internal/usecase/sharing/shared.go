@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -85,22 +86,23 @@ func (s *Service) person(ctx context.Context, id kernel.OwnerID, contacts []shar
 	return personView(p, s.server(), contacts), nil
 }
 
-// SharedCopy is an accepted copy with its content; opening it is recorded,
-// which a contact's sender sees as "Opened".
+// SharedCopy is an accepted copy with its content. Opening one from a contact
+// is recorded, which its sender sees as "Opened".
 func (s *Service) SharedCopy(ctx context.Context, owner kernel.OwnerID, id string) (SharedCopy, error) {
 	row, err := s.accepted(ctx, owner, id)
 	if err != nil {
 		return SharedCopy{}, err
 	}
-	if row.Recipient.OpenedAt.IsZero() {
+	contacts, err := s.d.Store.ListContacts(ctx, owner)
+	if err != nil {
+		return SharedCopy{}, err
+	}
+	contact := slices.ContainsFunc(contacts, func(p sharingdomain.Profile) bool { return p.Owner == row.Copy.Owner })
+	if contact && row.Recipient.OpenedAt.IsZero() {
 		row.Recipient.Open(s.d.Clock.Now())
 		if err := s.d.Store.UpdateRecipient(ctx, &row.Recipient); err != nil {
 			return SharedCopy{}, err
 		}
-	}
-	contacts, err := s.d.Store.ListContacts(ctx, owner)
-	if err != nil {
-		return SharedCopy{}, err
 	}
 	item, err := s.item(ctx, row, contacts)
 	if err != nil {
