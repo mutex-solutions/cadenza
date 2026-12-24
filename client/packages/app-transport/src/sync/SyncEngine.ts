@@ -390,7 +390,8 @@ export class SyncEngine {
     this.persist();
   }
 
-  private scheduleThread(id: string): void {
+  /** Reads a thread again soon, and after a failure until it arrives; several asks at once make one read. */
+  scheduleThread(id: string): void {
     this.queue.schedule(`thread:${id}`, () => this.threads.fetch(id).then((out) => out.result));
   }
 
