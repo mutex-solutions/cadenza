@@ -41,18 +41,39 @@ export function ShareDialog({
   latest?: number;
   onClose: () => void;
 }) {
-  const { client, source, sources } = useServices();
+  const { client, source, sources, sync } = useServices();
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const pending = useRef<symbol | undefined>(undefined);
   const load = useCallback(() => {
+    const mine = Symbol();
+    pending.current = mine;
     Promise.all([
       client.call("share-hosts"),
       client.call("artifact-copies", { params: { id } }),
       // Whether this source is Public, and whether Cadenza Hosted is switched off; unknown hides neither.
       client.call("version").catch(() => undefined),
-    ]).then(([h, c, v]) => setData({ hosts: h.hosts, copies: c.copies, mode: v?.mode, hostedOff: v?.hosted_off }), setError);
+    ]).then(
+      ([h, c, v]) => {
+        if (mine !== pending.current) return;
+        setData({ hosts: h.hosts, copies: c.copies, mode: v?.mode, hostedOff: v?.hosted_off });
+        setError(null);
+      },
+      (error: unknown) => {
+        if (mine === pending.current) setError(error);
+      },
+    );
   }, [client, id]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+    const stop = sync.onChange((e) => {
+      if (!e || (e.kind === "copy.changed" && e.thread === id)) load();
+    });
+    return () => {
+      stop();
+      pending.current = undefined;
+    };
+  }, [id, load, sync]);
   // Read once: the card Share starts on stays put while the dialog is open.
   const [lastUsed] = useState(() => shareDestPref.get());
   const list = useRef<HTMLUListElement>(null);

@@ -3,7 +3,7 @@
  * source, a public link on each connected source (the link itself once it exists), and the sources you could
  * connect. It starts on the place used last on this phone. Then Send to a person.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 import { shareRows, webUrl, type ShareRow, type ShareSource } from "@cadenza/app-state";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
@@ -31,29 +31,47 @@ interface Loaded {
 
 export function ShareSheet(props: { id: string | null; title: string; onClose: () => void; pollMs?: number }) {
   const { colors } = useTheme();
-  const { client, serverUrl, sourceId } = useApp();
+  const { client, serverUrl, sourceId, sync } = useApp();
   const { sources, toast } = useShell();
   const [data, setData] = useState<Loaded>();
   const [error, setError] = useState("");
   const [lastUsed, remember] = useShareDest(sourceId);
   const id = props.id;
+  const pending = useRef<symbol | undefined>(undefined);
 
   const load = useCallback(() => {
     if (!id) return;
+    const mine = Symbol();
+    pending.current = mine;
     Promise.all([
       client.call("share-hosts"),
       client.call("artifact-copies", { params: { id } }),
       // Whether this source is Public, and whether Cadenza Hosted is switched off; unknown hides neither.
       client.call("version").catch(() => undefined),
     ]).then(
-      ([h, c, v]) => setData({ hosts: h.hosts, copies: c.copies, mode: v?.mode, hostedOff: v?.hosted_off }),
-      (e: unknown) => setError(errorText(e)),
+      ([h, c, v]) => {
+        if (mine !== pending.current) return;
+        setData({ hosts: h.hosts, copies: c.copies, mode: v?.mode, hostedOff: v?.hosted_off });
+        setError("");
+      },
+      (e: unknown) => {
+        if (mine === pending.current) setError(errorText(e));
+      },
     );
   }, [client, id]);
   useEffect(() => {
+    setData(undefined);
     setError("");
+    if (!id) return;
     load();
-  }, [load]);
+    const stop = sync.onChange((e) => {
+      if (!e || (e.kind === "copy.changed" && e.thread === id)) load();
+    });
+    return () => {
+      stop();
+      pending.current = undefined;
+    };
+  }, [id, load, sync]);
   const onConnected = useCallback(() => {
     toast("Connected. Public links can live there now");
     load();

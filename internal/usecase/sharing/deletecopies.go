@@ -2,6 +2,8 @@ package sharing
 
 import (
 	"context"
+	"errors"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -23,24 +25,73 @@ func (s *Service) DeleteWithCopies(ctx context.Context, owner kernel.OwnerID, id
 	if _, err := s.d.Artifacts.LatestVersion(ctx, owner, id); err != nil {
 		return 0, err
 	}
-	removed := 0
+	var removed []sharingdomain.Sent
 	for range deleteTries {
 		sent, err := s.d.Store.ListActiveSent(ctx, owner, id)
 		if err != nil {
-			return removed, err
+			return len(removed), err
 		}
 		for i := range sent {
 			if err := s.remove(ctx, &sent[i]); err != nil {
-				return removed, err
+				return len(removed), s.deleteCopyError(ctx, &sent[i], removed, err)
 			}
-			removed++
+			removed = append(removed, sent[i])
 		}
 		if deleted, err := s.d.Artifacts.DeleteUncopied(ctx, owner, id); err != nil || deleted {
-			return removed, err
+			return len(removed), err
 		}
 	}
-	return removed, kernel.Conflict("the artifact was not deleted: new copies of it keep being made").
+	return len(removed), kernel.Conflict("the artifact was not deleted: new copies of it keep being made").
 		WithFix("wait a moment, then delete it again")
+}
+
+func (s *Service) deleteCopyError(ctx context.Context, failed *sharingdomain.Sent, removed []sharingdomain.Sent, cause error) error {
+	var original *kernel.Error
+	if !errors.As(cause, &original) || original.Kind == kernel.KindInternal || errors.Is(cause, context.Canceled) {
+		return cause
+	}
+	source := s.deleteCopySource(ctx, failed)
+	progress := s.removedCopiesText(ctx, removed)
+	problem := *original
+	// A host or a network error can include a raw request address in either field.
+	problem.Msg = "Could not remove the copy on " + source + ". The artifact was not deleted." + progress
+	problem.Fix = "check " + source + " in Settings → Sharing, then try again"
+	if problem.Kind == kernel.KindUnavailable {
+		problem.Msg = "Could not reach " + source + ". The artifact was not deleted." + progress
+		problem.Fix = "try again when " + source + " answers"
+	}
+	problem.Err = nil
+	return &problem
+}
+
+func (s *Service) removedCopiesText(ctx context.Context, removed []sharingdomain.Sent) string {
+	if len(removed) == 0 {
+		return ""
+	}
+	copies := make([]string, 0, len(removed))
+	for i := range removed {
+		sent := &removed[i]
+		label := "the public link"
+		if sent.Audience != sharingdomain.AudiencePublic {
+			label = "the copy sent to " + sent.To
+		}
+		copies = append(copies, label+" on "+s.deleteCopySource(ctx, sent))
+	}
+	return " Already removed: " + strings.Join(copies, "; ") + "."
+}
+
+func (s *Service) deleteCopySource(ctx context.Context, sent *sharingdomain.Sent) string {
+	if sent.HostID == "" {
+		return "this server"
+	}
+	host, err := s.d.Store.GetShareHost(ctx, sent.Owner, sent.HostID)
+	if err == nil {
+		return "“" + host.Name + "”"
+	}
+	if !kernel.Is(err, kernel.KindNotFound) {
+		s.log.Warn("reading the name of a copy's source", "copy", sent.ID, "error", err)
+	}
+	return "its source"
 }
 
 // keepSent records a copy a source now holds; ownWork also tells the owner
