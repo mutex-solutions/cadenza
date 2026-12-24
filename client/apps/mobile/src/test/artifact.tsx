@@ -37,6 +37,7 @@ export function fakeSync(threads: Record<string, ThreadView> = {}, unavailable: 
     getState: () => state,
     openThread: jest.fn<(id: string) => Promise<void>>(async () => undefined),
     refreshThread: jest.fn<(id: string) => Promise<void>>(async () => undefined),
+    scheduleThread: jest.fn<(id: string) => void>(),
     markRead: jest.fn<(id: string) => Promise<void>>(async () => undefined),
   };
 }

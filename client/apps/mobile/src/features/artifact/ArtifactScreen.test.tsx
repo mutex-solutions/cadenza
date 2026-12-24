@@ -23,10 +23,15 @@ import { ArtifactScreen } from "./ArtifactScreen";
 import { screenReaderProblems } from "../../test/a11y";
 import { libItem } from "../../test/library";
 
+const mockInject = jest.fn();
 jest.mock("react-native-webview", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { WebView: (props: object) => React.createElement(View, { ...props, testID: "webview" }) };
+  function WebView(props: { ref?: unknown }) {
+    React.useImperativeHandle(props.ref as never, () => ({ injectJavaScript: mockInject }));
+    return React.createElement(View, { ...props, ref: undefined, testID: "webview" });
+  }
+  return { WebView };
 });
 
 function setup(
@@ -189,9 +194,56 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     const changed = (kind: string) => act(async () => s.sync.onChange.mock.calls.forEach(([f]) => f({ seq: 2, at: 1, kind, ref: "m1" })));
     await changed("thread.created");
-    expect(s.sync.refreshThread).not.toHaveBeenCalled();
+    expect(s.sync.scheduleThread).not.toHaveBeenCalled();
     await changed("machine.changed");
-    expect(s.sync.refreshThread).toHaveBeenCalledWith("t1");
+    expect(s.sync.scheduleThread).toHaveBeenCalledWith("t1");
+  });
+  describe("draws", () => {
+    const copy = (v: ThreadView) => JSON.parse(JSON.stringify(v)) as ThreadView;
+    const draws = () => mockInject.mock.calls.filter(([js]) => String(js).includes("__cz.render("));
+    /** The artifact drawn once; reads puts another answer of the server on screen. */
+    async function drawn(connection = "live") {
+      mockInject.mockReset();
+      const s = setup(aView(), []);
+      let state = { ...s.sync.getState(), connection } as ReturnType<typeof s.sync.getState>;
+      const listeners = new Set<() => void>();
+      Object.assign(s.sync, { getState: () => state, subscribe: (f: () => void) => (listeners.add(f), () => void listeners.delete(f)) });
+      await show(<ArtifactScreen id="t1" bar={bar} />, s);
+      await fireEvent(screen.getByTestId("webview"), "message", {
+        nativeEvent: { data: JSON.stringify({ type: "ready", k: "test-key" }) },
+      });
+      expect(draws()).toHaveLength(1);
+      const reads = (view: ThreadView, now = connection) =>
+        act(async () => {
+          state = { ...state, threads: { t1: view }, connection: now } as typeof state;
+          for (const f of listeners) f();
+        });
+      return { reads };
+    }
+    it("once for the same content read again, and again for a new version", async () => {
+      const { reads } = await drawn();
+      await reads(copy(aView()));
+      await reads(copy(aView()));
+      expect(draws()).toHaveLength(1);
+      const next = copy(aView());
+      next.posts.push({ ...next.posts[0]!, id: "p2", seq: 2, title: "Second draft" });
+      await reads(next);
+      expect(draws()).toHaveLength(2);
+      expect(String(draws()[1]![0])).toContain("Second draft");
+    });
+    it("again when you pull to refresh, so files that failed are asked for again", async () => {
+      await drawn();
+      await act(() => screen.getByTestId("artifact-scroll").props.refreshControl.props.onRefresh());
+      expect(draws()).toHaveLength(2);
+    });
+    it("again once the source is back when it was drawn without it, not after a short break", async () => {
+      const without = await drawn("offline");
+      await without.reads(copy(aView()), "live");
+      expect(draws()).toHaveLength(2);
+      await without.reads(copy(aView()), "offline");
+      await without.reads(copy(aView()), "live");
+      expect(draws()).toHaveLength(2);
+    });
   });
   it("shows where it is, its title as a header and its status", async () => {
     const s = setup(aView(), []);
