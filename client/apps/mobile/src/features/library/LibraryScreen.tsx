@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, LayoutAnimation, RefreshControl, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { linkOpened, rowIsNew, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
+import { linkOpened, rowNewLabel, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { LibraryItem, SharedItem } from "@cadenza/app-transport/api";
 import { useLibrary, useRecent, useShell } from "../../app/shell";
@@ -95,7 +95,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
           place={placeOf(view.rows, index)}
           now={view.now}
           thumbs={sources.conns[r.sourceId]?.thumbs}
-          fresh={rowIsNew(r.item, opened.entries)}
+          newLabel={rowNewLabel(r.item, opened.entries, r.sourceId)}
           from={r.item.author === "shared" ? senders[`${r.sourceId}/${r.item.id}`] : undefined}
           onOpen={(it) => {
             if (it.author === "shared" && it.shared_url) {

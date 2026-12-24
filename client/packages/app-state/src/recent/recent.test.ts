@@ -12,7 +12,7 @@ import {
   serializeRecent,
   type RecentEntry,
 } from "./recent.ts";
-import { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./wording.ts";
+import { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen, rowNewLabel } from "./wording.ts";
 import { RecentStore } from "./store.ts";
 
 const HOUR = 3600_000;
@@ -136,6 +136,21 @@ describe("new marks", () => {
     expect(rowIsNew(shared, [])).toBe(true);
     expect(rowIsNew(shared, [opened(150)])).toBe(false);
     expect(rowIsNew(shared, [opened(50)])).toBe(true);
+  });
+  it("only announces a change since opening when the same artifact was opened before the update", () => {
+    const mine = libItem("a", { unread: true, updated_at: 100 });
+    expect(rowNewLabel(mine, [], "")).toBe("new activity");
+    expect(rowNewLabel(mine, [art("a", 50, { source: "elsewhere" })], "")).toBe("new activity");
+    expect(rowNewLabel(mine, [art("a", 100)], "")).toBe("new activity");
+    expect(rowNewLabel(mine, [art("a", 50)], "")).toBe("changed since you opened it");
+    expect(rowNewLabel({ ...mine, status: "archived" }, [art("a", 50)], "")).toBe("");
+  });
+  it("uses the copy's canonical shared link as its opening history", () => {
+    expect(rowNewLabel(shared, [], "")).toBe("new activity");
+    expect(rowNewLabel({ ...shared, shared_url: "https://C.example.com/s/xyz/?ref=library" }, [opened(50)], "")).toBe(
+      "changed since you opened it",
+    );
+    expect(rowNewLabel(shared, [opened(150)], "")).toBe("");
   });
   it("finds an entry's row in the library", () => {
     const mine = libItem("a");

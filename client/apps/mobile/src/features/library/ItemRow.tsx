@@ -22,8 +22,8 @@ export const ItemRow = memo(function ItemRow(props: {
   /** Who sent it, on a row shared with you. */
   from?: string;
   selected?: boolean;
-  /** Changed since you last opened it: a dot before the title. */
-  fresh?: boolean;
+  /** What the new dot says to a screen reader; empty when there is no dot. */
+  newLabel?: string;
   place: RowPlace;
   now: number;
   /** The row's source's kept thumbnails, so its picture shows without the source. */
@@ -55,7 +55,7 @@ export const ItemRow = memo(function ItemRow(props: {
     access,
     row.public && !pubBy ? "public" : "",
     pubBy ? `published by ${agentLabel(pubBy.agent)}` : "",
-    props.fresh ? "changed since you opened it" : "",
+    props.newLabel,
   ]
     .filter(Boolean)
     .join(", ");
@@ -97,7 +97,7 @@ export const ItemRow = memo(function ItemRow(props: {
         {shape.needBar && status.needsYou && !props.selected ? <View style={[styles.selBar, { backgroundColor: colors.accent }]} /> : null}
         <View style={styles.text}>
           <View style={styles.titleRow}>
-            {props.fresh ? <NewDot /> : null}
+            {props.newLabel ? <NewDot /> : null}
             <Text numberOfLines={2} style={[styles.title, styles.titleText, { color: colors.text, fontWeight: shape.rowWeight }]}>
               {item.title || "Untitled"}
             </Text>

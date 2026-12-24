@@ -34,7 +34,7 @@ async function setup(entries: RecentEntry[], state: Partial<SourcesLibraryState>
   const recent = new RecentStore({ shelf: { read: async () => JSON.stringify(entries), write: async () => undefined }, now: () => NOW });
   await recent.load();
   const library = fakeLibrary({
-    libs: [sourceLib("home", [libItem("a1", { title: "Checkout", unread: true }), libItem("a2"), shared])],
+    libs: [sourceLib("home", [libItem("a1", { title: "Checkout", unread: true, updated_at: NOW }), libItem("a2"), shared])],
     ...state,
   });
   const { Wrapper, toast } = shellWith(library, undefined, {}, recent);
@@ -44,12 +44,16 @@ async function setup(entries: RecentEntry[], state: Partial<SourcesLibraryState>
 }
 
 describe("new marks", () => {
-  it("dots rows changed since you opened them, and copies shared with you not opened on this phone", async () => {
+  it("announces new activity for dotted rows without opening history", async () => {
     await setup([]);
-    expect(screen.getByTestId("row-a1").props.accessibilityLabel).toMatch(/changed since you opened it$/);
-    expect(screen.getByTestId("row-a2").props.accessibilityLabel).not.toMatch(/changed/);
-    expect(screen.getByTestId("row-sh1").props.accessibilityLabel).toMatch(/changed since you opened it$/);
+    expect(screen.getByTestId("row-a1").props.accessibilityLabel).toMatch(/, new activity$/);
+    expect(screen.getByTestId("row-a2").props.accessibilityLabel).not.toMatch(/new activity|changed since/);
+    expect(screen.getByTestId("row-sh1").props.accessibilityLabel).toMatch(/, new activity$/);
     expect(screen.getAllByTestId("new-dot")).toHaveLength(2);
+  });
+  it("announces a change after opening an artifact on this phone", async () => {
+    await setup([art]);
+    expect(screen.getByTestId("row-a1").props.accessibilityLabel).toMatch(/, changed since you opened it$/);
   });
   it("keeps a shared copy opened from its row, with its title, so its dot goes", async () => {
     const { recent, props } = await setup([]);

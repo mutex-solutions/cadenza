@@ -8,7 +8,7 @@ import {
   rowNeed,
   rowThumb,
   rowVerdict,
-  rowIsNew,
+  rowNewLabel,
   rowWhat,
   shortAgo,
   type RowItem,
@@ -90,13 +90,13 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
   const what = rowWhat(item);
   const place = agentInHeading || isOwn(item) ? "" : item.machine;
   const sharedURL = item.author === "shared" ? item.shared_url : undefined;
-  const { recent } = useServices();
-  const fresh = rowIsNew(item, useRecent().entries);
-  const label = rowLabel(item, agentInHeading, now) + (fresh ? `, ${S.library.changed.toLowerCase()}` : "");
+  const { recent, source } = useServices();
+  const newLabel = rowNewLabel(item, useRecent().entries, source?.id ?? "");
+  const label = rowLabel(item, agentInHeading, now) + (newLabel ? `, ${newLabel}` : "");
   const body = (
     <>
       <span className="ttl">
-        {fresh && <i className="new-dot" title={S.library.changed} />}
+        {newLabel && <i className="new-dot" title={S.library.changed} />}
         {item.title}
         {!sharedURL && item.starred && compact && (
           <span className="star-mark" aria-hidden="true">

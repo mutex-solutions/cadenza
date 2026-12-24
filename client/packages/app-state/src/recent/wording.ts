@@ -1,9 +1,22 @@
 // What Recently viewed rows say; recent.ts has the list's rules.
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { shortAgo } from "../library/wording.ts";
-import { sharedKey, type RecentEntry, type RecentKind } from "./recent.ts";
+import { rowIsNew, sharedKey, type RecentEntry, type RecentKind } from "./recent.ts";
 
 const KIND_LABEL: Record<RecentKind, string> = { artifact: "Artifact", public: "Public link", shared: "Shared with you" };
+const CHANGED_SINCE_OPENED = "changed since you opened it";
+
+/** What a screen reader hears for the library row's dot, or nothing when there is no dot. */
+export function rowNewLabel(item: LibraryItem, entries: readonly RecentEntry[], source: string): string {
+  if (!rowIsNew(item, entries)) return "";
+  const key = item.author === "shared" ? sharedKey(item) : undefined;
+  const opened =
+    item.author === "shared"
+      ? entries.find((e) => e.kind === "shared" && e.url === key)
+      : entries.find((e) => e.kind === "artifact" && e.source === source && e.id === item.id);
+  // Unread doesn't tell us whether it was opened elsewhere or before local history was kept.
+  return opened && opened.openedAt < item.updated_at ? CHANGED_SINCE_OPENED : "new activity";
+}
 
 /** The title a row shows; a link opened before its title was known says what it is. */
 export function recentTitle(e: RecentEntry): string {
@@ -24,7 +37,7 @@ export function recentWhen(e: RecentEntry, now: number): string {
 
 /** What a screen reader hears for an entry. */
 export function recentLabel(e: RecentEntry, now: number, isNew: boolean): string {
-  return [recentTitle(e), recentLine(e), recentWhen(e, now), isNew ? "changed since you opened it" : ""].filter(Boolean).join(", ");
+  return [recentTitle(e), recentLine(e), recentWhen(e, now), isNew ? CHANGED_SINCE_OPENED : ""].filter(Boolean).join(", ");
 }
 
 /** Entries whose title or place holds the search text. */

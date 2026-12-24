@@ -56,7 +56,7 @@ guideCase("kb-sr", "Screen reader pass (names)", ["library", "artifact"], async 
   await app.gotoLibrary();
   // Seeded moments ago, so "just now" rather than "2 hours ago".
   await expect(app.row(/Checkout redesign/)).toHaveAccessibleName(
-    /^Checkout redesign, .+, .+, (just now|.+ ago)(, changed since you opened it)?$/,
+    /^Checkout redesign, .+, .+, (just now|.+ ago)(, (new activity|changed since you opened it))?$/,
   );
   const names = await page.getByRole("link").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
   for (const n of names) expect(n).not.toMatch(/##/);
