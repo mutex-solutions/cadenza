@@ -153,8 +153,8 @@ version is below one testers already have.
 
 A fix to the phone app's JavaScript can reach store builds without a store release: run
 `.github/workflows/ota.yml` by hand from `main` (its secrets are in the `updates` environment, which only `main`
-may use), exporting `main` or a tag whose `app.json` version equals those builds' version. Native changes still need a store build. How it works, rolling back and what
-needs a store build: [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md). The update service
+may use), giving a tag like `v0.3.3-ota.1` whose `app.json` version equals those builds' version. Such a tag starts no
+release. Native changes still need a store build. How it works, rolling back and what needs a store build: [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md). The update service
 (`/cadenza-updates`) ships in the server image.
 
 ## Homebrew tap

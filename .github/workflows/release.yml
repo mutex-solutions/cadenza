@@ -7,6 +7,8 @@ on:
   push:
     tags:
       - "v*"
+      # vX.Y.Z-ota.N marks a phone app update for ota.yml, not a release.
+      - "!v*-ota.*"
 
 permissions:
   contents: read
@@ -34,6 +36,17 @@ jobs:
           git fetch --no-tags origin main:refs/remotes/origin/main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::Tag $GITHUB_REF_NAME points to $GITHUB_SHA, which is not on main. Merge it first."
+            exit 1
+          fi
+
+      # A store build takes its version from the tag, an update for it from
+      # app.json: if they differ, no update can ever reach that build.
+      - name: The phone app's version is the tag's
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("client/apps/mobile/app.json"))["expo"]["version"])')
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "${tag%%-*}" != "$version" ]; then
+            echo "::error::client/apps/mobile/app.json has expo.version $version, the tag is $GITHUB_REF_NAME. Set expo.version first."
             exit 1
           fi
 

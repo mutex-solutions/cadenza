@@ -12,6 +12,19 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: the privacy policy opens from the welcome screen and from Settings → About. The policy now covers app
   updates, videos and files, sound in videos, email addresses and a private contact.
 
+### Changed
+
+- **The phone app has a new app id, so it installs as a new app** beside the old one. In the old app, send or copy
+  anything you haven't sent, note your servers' addresses, sign out of each and delete the app. Then install the new
+  one and sign in again. With both installed, a share or a `cadenza://` link can open the wrong one. If your own
+  server names the official app in `CADENZA_ANDROID_APP_ID` or `CADENZA_APPLE_APP_ID`, change it to
+  `solutions.mutex.cadenza` (for Apple, with the team id in front).
+
+### Fixed
+
+- The push relay no longer keeps trying an iPhone that still has the app under its old id.
+- A phone app you build yourself no longer takes the official app's updates.
+- Rolling the phone app back to an earlier update names one platform, and refuses before changing anything.
 ### Security
 
 - Self-hosting: the SQLite database file can no longer be read by other accounts of the computer.

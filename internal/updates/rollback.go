@@ -8,7 +8,8 @@ import (
 )
 
 // RollbackInput says where a (runtime, platforms) goes back to: an earlier
-// update by id, or the bundle built into the app when ToID is empty.
+// update by id, or the bundle built into the app when ToID is empty. An update
+// id belongs to one platform, so ToID needs exactly one.
 type RollbackInput struct {
 	Runtime   string
 	Platforms []string
@@ -20,6 +21,9 @@ type RollbackInput struct {
 // loads an update newer than the one it runs; going back to the embedded
 // bundle sends a signed rollBackToEmbedded directive whose commitTime is now.
 func (p *Publisher) Rollback(ctx context.Context, in RollbackInput) ([]Published, error) {
+	if in.ToID != "" && len(in.Platforms) != 1 {
+		return nil, errors.New("an update id belongs to one platform; name ios or android, not all")
+	}
 	for _, platform := range in.Platforms {
 		if err := checkTarget(in.Runtime, platform); err != nil {
 			return nil, err

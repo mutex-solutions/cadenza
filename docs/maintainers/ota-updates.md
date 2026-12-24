@@ -14,6 +14,8 @@ Expo account or EAS is involved.
   in each store workflow, which applies the `expo-updates` config, so every store build has it.
 - **Runtime version.** An update reaches only builds whose app version (`expo.version`, or the tag's version in
   CI builds) equals the update's runtime. A build of 0.2.10 never gets an update published for 0.2.11.
+  An Android build run by hand between releases is named like 0.3.2-dev.35, so it gets no updates at all; test an
+  update on a release build.
 - **Signing.** The app embeds `client/apps/mobile/certs/updates-certificate.pem` and rejects any manifest or
   directive that is not signed by its key (`codeSigningMetadata` keyid `main`, alg `rsa-v1_5-sha256`). The private
   key is the `EXPO_UPDATES_PRIVATE_KEY` secret; only the publisher has it. The service stores and sends the
@@ -43,11 +45,11 @@ Expo account or EAS is involved.
 
 1. Make the JavaScript change and merge it as usual.
 2. In Actions, run **Phone app update (OTA)** (`.github/workflows/ota.yml`) from `main`. Its secrets live in
-   the GitHub environment `updates`, which only `main` may use. The runtime is the `app.json` `expo.version` of
-   what it exports: `main` by default, or the tag given as **ref**. `main` usually carries the *next* version,
-   so to fix the released 0.2.10, commit the fix on a branch made from `v0.2.10` (keeping `expo.version`
-   0.2.10), tag it (for example `v0.2.10-ota.1`), push the tag, and give that tag as **ref**. Pick the platform
-   and write a message.
+   the GitHub environment `updates`, which only `main` may use. It exports the tag given as
+   **ref**, and that tag's `app.json` `expo.version` is the runtime. `main` itself is never exported: it carries
+   the *next* version and changes nobody has released. To fix the released 0.2.10, commit the fix on a branch
+   made from `v0.2.10` (keeping `expo.version` 0.2.10), tag it `v0.2.10-ota.1`, push the tag, and give that tag
+   as **ref**. A `-ota.` tag starts no release. Pick the platform and write a message.
 3. The job runs `npx expo export`, then `cadenza-updates publish` with the runtime from `app.json`, and prints each
    platform's update id. Phones pick it up on their next two starts (one to download, one to run).
 
@@ -63,14 +65,22 @@ go run ./cmd/cadenza-updates publish --dist /tmp/dist --runtime 0.2.10 --platfor
 
 ## Roll back
 
-Run the same workflow with **rollback** set, or `cadenza-updates rollback` by hand:
+Run the same workflow with **rollback** set and a tag of the version to roll back as **ref**, or
+`cadenza-updates rollback` by hand:
 
 - `embedded`: phones go back to the bundle built into their store build (`--embedded`).
-- an earlier update id: that update is published again under a new id (`--to <id>`). The app only moves to an
+- an earlier update id: that update is published again under a new id (`--to <id>`). Each platform has its own
+  ids, so pick `ios` or `android`, not `all`. The app only moves to an
   update newer than the one it runs, so pointing back at the old id would not reach phones that already took a
   later one.
 
 Either way only the pointer changes; nothing is deleted.
+
+## Two app ids, one update stream
+
+The service picks an update by runtime and platform only; it does not know which app asks. Up to 0.3.2 the app was
+`dev.cadenza.app`; from 0.3.3 it is `solutions.mutex.cadenza`. So an update for 0.3.2 is for the old app, and no
+version may be built under both ids.
 
 ## What needs a store build instead
 

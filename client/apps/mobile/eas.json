@@ -7,13 +7,16 @@
     "development": {
       "developmentClient": false,
       "distribution": "internal",
+      "env": { "CADENZA_UPDATES": "off" },
       "android": { "buildType": "apk" }
     },
     "preview": {
       "distribution": "internal",
+      "env": { "CADENZA_UPDATES": "off" },
       "android": { "buildType": "apk" }
     },
     "production": {
+      "env": { "CADENZA_UPDATES": "off" },
       "android": { "buildType": "app-bundle" }
     }
   }

@@ -171,12 +171,18 @@ describe("apns", () => {
     expect(body.aps.alert).toEqual({ title: "Someone shared something with you", body: "Open Cadenza to see it." });
   });
 
-  it("maps 410 and BadDeviceToken to gone", async () => {
+  it("maps 410, BadDeviceToken and DeviceTokenNotForTopic to gone, and no other refusal", async () => {
     const key = await pem("EC");
     const cfg = { key: key.pem, keyId: "K", teamId: "T", topic: "t" };
     expect(await apns(cfg, fakeFetch([new Response(null, { status: 410 })]).f, Date.now)(delivery)).toBe("gone");
-    const bad = fakeFetch([Response.json({ reason: "BadDeviceToken" }, { status: 400 })]);
-    expect(await apns(cfg, bad.f, Date.now)(delivery)).toBe("gone");
+    for (const [reason, want] of [
+      ["BadDeviceToken", "gone"],
+      ["DeviceTokenNotForTopic", "gone"],
+      ["BadTopic", "failed"],
+    ] as const) {
+      const refused = fakeFetch([Response.json({ reason }, { status: 400 })]);
+      expect(await apns(cfg, refused.f, Date.now)(delivery)).toBe(want);
+    }
     expect(await apns(cfg, fakeFetch([new Response(null, { status: 500 })]).f, Date.now)(delivery)).toBe("failed");
   });
 });

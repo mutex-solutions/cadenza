@@ -3,8 +3,8 @@ name: Phone app update (OTA)
 # Publishes an over-the-air update of the phone app's JavaScript to
 # https://updates.mutex.solutions, or rolls one back. Run by hand from main:
 # the secrets live in the `updates` environment, which only main may use. It
-# exports main's app, or the release tag given in `ref`. The update reaches
-# only store builds whose version equals that app.json expo.version
+# exports the tag given in `ref`, never main itself. The update reaches only
+# store builds whose version equals that tag's app.json expo.version
 # (runtimeVersion policy "appVersion"). See docs/maintainers/ota-updates.md
 # for what may ship this way.
 on:
@@ -16,15 +16,15 @@ on:
         options: [all, ios, android]
         default: all
       ref:
-        description: "Tag to export instead of main, e.g. v0.2.10-ota.1 (its app.json version is the runtime)"
+        description: "Tag to export, e.g. v0.2.10-ota.1; for a rollback, any tag of that version. Its version is the runtime"
         type: string
-        required: false
+        required: true
       message:
         description: What the update changes (kept with the update)
         type: string
         required: false
       rollback:
-        description: "Instead of publishing: 'embedded' (back to the store build's own bundle) or an earlier update id to republish"
+        description: "Instead of publishing: 'embedded' (back to the store build's own bundle) or an earlier update id to republish (then pick its platform, not all)"
         type: string
         required: false
 
@@ -56,9 +56,9 @@ jobs:
       ROLLBACK: ${{ inputs.rollback }}
       MESSAGE: ${{ inputs.message }}
       REF: ${{ inputs.ref }}
-      # The workspace to export: main's, or the release tag's checked out
-      # under release/. cadenza-updates itself is always built from main.
-      CLIENT: ${{ inputs.ref != '' && 'release/client' || 'client' }}
+      # The workspace to export: the tag's, checked out under release/.
+      # cadenza-updates itself is always built from main.
+      CLIENT: release/client
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -72,8 +72,12 @@ jobs:
             if [ -z "${!v}" ]; then echo "::error::The secret $v is not set in the updates environment (docs/maintainers/ota-updates.md)."; exit 1; fi
           done
           if [ "$HAS_KEY" != true ]; then echo "::error::The secret EXPO_UPDATES_PRIVATE_KEY is not set in the updates environment."; exit 1; fi
-          if [ -n "$REF" ] && ! printf '%s' "$REF" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$'; then
+          if ! printf '%s' "$REF" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$'; then
             echo "::error::ref must be a version tag like v0.2.10 or v0.2.10-ota.1, got '$REF'."
+            exit 1
+          fi
+          if [ -n "$ROLLBACK" ] && [ "$ROLLBACK" != embedded ] && [ "$PLATFORM" = all ]; then
+            echo "::error::An update id belongs to one platform. Pick ios or android."
             exit 1
           fi
           if [ -n "$ROLLBACK" ] && [ "$ROLLBACK" != embedded ] &&
@@ -83,7 +87,6 @@ jobs:
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: inputs.ref != ''
         with:
           ref: refs/tags/${{ inputs.ref }}
           path: release
@@ -94,6 +97,11 @@ jobs:
           runtime=$(python3 -c 'import json, os; print(json.load(open(os.environ["CLIENT"] + "/apps/mobile/app.json"))["expo"]["version"])')
           if ! printf '%s' "$runtime" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$'; then
             echo "::error::app.json expo.version '$runtime' is not a release version."
+            exit 1
+          fi
+          tag="${REF#v}"
+          if [ "${tag%%-*}" != "$runtime" ]; then
+            echo "::error::$REF carries app.json expo.version $runtime. An update tag must keep the version of the release it fixes."
             exit 1
           fi
           echo "RUNTIME=$runtime" >> "$GITHUB_ENV"
@@ -109,14 +117,14 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         if: inputs.rollback == ''
         with:
-          package_json_file: ${{ inputs.ref != '' && 'release/client/package.json' || 'client/package.json' }}
+          package_json_file: release/client/package.json
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: inputs.rollback == ''
         with:
-          node-version-file: ${{ inputs.ref != '' && 'release/client/.nvmrc' || 'client/.nvmrc' }}
+          node-version-file: release/client/.nvmrc
           cache: pnpm
-          cache-dependency-path: ${{ inputs.ref != '' && 'release/client/pnpm-lock.yaml' || 'client/pnpm-lock.yaml' }}
+          cache-dependency-path: release/client/pnpm-lock.yaml
 
       - name: Export the app's JavaScript
         if: inputs.rollback == ''
