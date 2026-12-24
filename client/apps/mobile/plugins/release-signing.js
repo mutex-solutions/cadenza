@@ -1,6 +1,7 @@
 // Expo config plugin: sign release builds with the Play upload key from CI's CADENZA_UPLOAD_* variables
 // (never from the repo). A release build fails without them unless CADENZA_ALLOW_DEBUG_SIGNING=1, for an
-// emulator or sideload test APK.
+// emulator or sideload test APK, or the build runs on EAS (EAS_BUILD=true), which fills the release signing config
+// with the credentials it manages.
 const { withAppBuildGradle } = require("expo/config-plugins");
 
 const REQUIRED_ENV = [
@@ -15,7 +16,8 @@ const RELEASE_CONFIG = `
             // Play upload key, from CI environment variables (see plugins/release-signing.js).
             // Release builds fail when it is missing; CADENZA_ALLOW_DEBUG_SIGNING=1
             // is the only opt-in to an intentionally debug-signed test build.
-            if (System.getenv('CADENZA_ALLOW_DEBUG_SIGNING') != '1') {
+            // On EAS the config stays empty here: EAS sets its own key.
+            if (System.getenv('CADENZA_ALLOW_DEBUG_SIGNING') != '1' && System.getenv('EAS_BUILD') != 'true') {
                 def missing = [${REQUIRED_ENV.map((name) => `'${name}'`).join(", ")}].findAll { !System.getenv(it) }
                 if (!missing.isEmpty()) {
                     throw new GradleException("Release signing is missing " + missing.join(', ') + ". Set the upload key variables, or CADENZA_ALLOW_DEBUG_SIGNING=1 for an intentionally debug-signed test build.")

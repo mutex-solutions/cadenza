@@ -45,6 +45,12 @@ describe("release signing plugin", () => {
     expect(signing.setReleaseSigning(out)).toBe(out); // running prebuild twice changes nothing
   });
 
+  it("asks for the upload key everywhere but on EAS, which signs with its own, and in a debug-signed test build", () => {
+    const out = signing.setReleaseSigning(GRADLE);
+    const guard = /if \(([^\n]*)\) \{\s+def missing = [\s\S]*?throw new GradleException/.exec(out)?.[1];
+    expect(guard).toBe("System.getenv('CADENZA_ALLOW_DEBUG_SIGNING') != '1' && System.getenv('EAS_BUILD') != 'true'");
+  });
+
   it("fails loudly on an unexpected build.gradle", () => {
     expect(() => signing.setReleaseSigning("android {}")).toThrow(/signingConfigs/);
     expect(() => signing.setReleaseSigning("signingConfigs {\n}")).toThrow(/release build type/);

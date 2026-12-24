@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +27,8 @@ var (
 )
 
 // writeExport writes a folder like `npx expo export` makes for both
-// platforms; the icon is listed twice, as Metro does for a shared asset.
+// platforms: an asset's file name is Metro's hash of it. Android's icon is
+// listed twice, and once more under another name.
 func writeExport(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -48,7 +50,7 @@ func writeExport(t *testing.T) string {
 	}
 	meta := `{"version":0,"bundler":"metro","fileMetadata":{
 	  "ios":{"bundle":"_expo/static/js/ios/entry-1.hbc","assets":[{"path":"assets/aaa","ext":"png"},{"path":"assets/bbb","ext":"ttf"}]},
-	  "android":{"bundle":"_expo/static/js/android/entry-2.hbc","assets":[{"path":"assets/aaa","ext":"png"},{"path":"assets/ccc","ext":"png"},{"path":"assets/bbb","ext":"ttf"}]}}}`
+	  "android":{"bundle":"_expo/static/js/android/entry-2.hbc","assets":[{"path":"assets/aaa","ext":"png"},{"path":"assets/aaa","ext":"png"},{"path":"assets/ccc","ext":"png"},{"path":"assets/bbb","ext":"ttf"}]}}}`
 	if err := os.WriteFile(filepath.Join(dir, "metadata.json"), []byte(meta), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -106,8 +108,9 @@ func TestPublishBuildsSignedManifests(t *testing.T) {
 	}
 }
 
-// checkAndroidAssets checks the Android manifest of writeExport's export
-// and that its files are stored under their SHA-256 with their types.
+// checkAndroidAssets checks the Android manifest of writeExport's export:
+// assets are keyed by Metro's name, while their files are stored, served and
+// checked by their SHA-256.
 func checkAndroidAssets(t *testing.T, store *memStore, m Manifest) {
 	t.Helper()
 	key, hash := sha(bundleAndroid)
@@ -116,10 +119,13 @@ func checkAndroidAssets(t *testing.T, store *memStore, m Manifest) {
 		t.Fatalf("launch asset %+v, want %+v", m.LaunchAsset, want)
 	}
 	iconKey, iconHash := sha(iconPNG)
-	fontKey, _ := sha(fontTTF)
-	if len(m.Assets) != 2 || m.Assets[0] != (Asset{Hash: iconHash, Key: iconKey, ContentType: "image/png", FileExtension: ".png", URL: testURL + "/assets/" + iconKey}) ||
-		m.Assets[1].ContentType != "font/ttf" || m.Assets[1].Key != fontKey {
-		t.Fatalf("assets %+v (the duplicate icon must be listed once)", m.Assets)
+	fontKey, fontHash := sha(fontTTF)
+	icon := Asset{Hash: iconHash, Key: "aaa", ContentType: "image/png", FileExtension: ".png", URL: testURL + "/assets/" + iconKey}
+	sameIcon := icon
+	sameIcon.Key = "ccc"
+	font := Asset{Hash: fontHash, Key: "bbb", ContentType: "font/ttf", FileExtension: ".ttf", URL: testURL + "/assets/" + fontKey}
+	if !slices.Equal(m.Assets, []Asset{icon, sameIcon, font}) {
+		t.Fatalf("assets %+v (each of Metro's names must be listed once)", m.Assets)
 	}
 	if m.Extra["message"] != "fix a typo" || m.Extra["expoClient"].(map[string]any)["name"] != "Cadenza" || m.Metadata[MetadataPlatform] != "android" {
 		t.Fatalf("extra %+v metadata %+v", m.Extra, m.Metadata)

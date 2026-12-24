@@ -101,8 +101,9 @@ What a release may change, and how long older clients keep working:
 - **A CLI newer than its server** (a later minor release) works for everything the server knows; a call the
   server lacks fails with a note that the CLI is newer and how to match the two (`cadenza upgrade --version
   <server version>`, or upgrade the server).
-- **Phone apps** read `min_app_version` (`DefaultMinAppVersion`, `CADENZA_MIN_APP_VERSION`) from `/api/v1/version` or
-  the `Cadenza-Min-App-Version` header on any response, and ask to be updated when they are older.
+- **Phone apps** read `min_app_version` (`DefaultMinAppVersion`, `CADENZA_MIN_APP_VERSION`) from `/api/v1/version` of
+  each source when they start or their sources change. When the installed app is older, the library shows an **Update
+  Cadenza** notice that can be dismissed until the app starts again; nothing is refused. Apps up to 0.3.3 don't show it.
 - Every `/v1` response carries `Cadenza-Server-Version`, `Cadenza-Min-Cli-Version` and `Cadenza-Min-App-Version`.
 
 ## Self-update and signatures

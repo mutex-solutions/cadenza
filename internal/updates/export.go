@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"mime"
 	"os"
+	"path"
 	"strings"
 )
 
@@ -22,10 +23,12 @@ type exportMetadata struct {
 	} `json:"fileMetadata"`
 }
 
-// file is one file of an export, read and hashed.
+// file is one file of an export, read and hashed. sha256Hex names it in the
+// bucket and in its URL, whatever its key in the manifest.
 type file struct {
-	asset Asset
-	body  []byte
+	asset     Asset
+	sha256Hex string
+	body      []byte
 }
 
 // exportFiles reads one platform's launch bundle and assets from an export
@@ -59,7 +62,7 @@ func exportFiles(dist, platform, publicURL string) (launch file, assets []file, 
 		if err != nil {
 			return file{}, nil, err
 		}
-		if !seen[f.asset.Key] { // the same bytes twice are one asset
+		if !seen[f.asset.Key] { // Metro lists a shared asset more than once
 			seen[f.asset.Key] = true
 			assets = append(assets, f)
 		}
@@ -69,25 +72,28 @@ func exportFiles(dist, platform, publicURL string) (launch file, assets []file, 
 
 // readFile hashes one file. An empty ext marks the launch bundle, which the
 // protocol types as JavaScript (Hermes bytecode included) with no extension.
-func readFile(root *os.Root, path, ext, publicURL string) (file, error) {
-	body, err := root.ReadFile(path)
+// The bundle's key is its SHA-256. Any other asset's key is its file name in
+// the export: Metro's own hash, which the bundle looks the asset up by.
+func readFile(root *os.Root, name, ext, publicURL string) (file, error) {
+	body, err := root.ReadFile(name)
 	if err != nil {
 		return file{}, err
 	}
 	sum := sha256.Sum256(body)
-	key := hex.EncodeToString(sum[:])
+	sha256Hex := hex.EncodeToString(sum[:])
 	a := Asset{
 		Hash:        base64.RawURLEncoding.EncodeToString(sum[:]),
-		Key:         key,
+		Key:         sha256Hex,
 		ContentType: "application/javascript",
-		URL:         strings.TrimRight(publicURL, "/") + "/assets/" + key,
+		URL:         strings.TrimRight(publicURL, "/") + "/assets/" + sha256Hex,
 	}
 	if ext != "" {
+		a.Key = path.Base(name)
 		ext = strings.TrimPrefix(ext, ".")
 		a.ContentType = contentType(ext)
 		a.FileExtension = "." + ext
 	}
-	return file{asset: a, body: body}, nil
+	return file{asset: a, sha256Hex: sha256Hex, body: body}, nil
 }
 
 // contentTypes covers what an app export holds; Go's own table depends on

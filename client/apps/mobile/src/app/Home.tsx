@@ -25,6 +25,7 @@ import { useTheme } from "../theme";
 import { EdgeSwipe, useWideSwipe } from "../ui/EdgeSwipe";
 import { AppBar } from "./AppBar";
 import { SourceScope, useLibrary, useShell } from "./shell";
+import { UpdateNotice } from "./UpdateNotice";
 import { useLinkOpener } from "./useLinkOpener";
 
 /** The library or an artifact; on a Fold or tablet the library can also show as a sidebar beside the artifact. */
@@ -91,6 +92,9 @@ export function Home(props: {
     body = (
       <View style={styles.fill}>
         <AppBar onAdd={() => setSheet("create")} onMore={() => setSheet("menu")} />
+        {sources.updateFor && shell.dismissUpdate ? (
+          <UpdateNotice sourceName={sources.updateFor.name} onDismiss={shell.dismissUpdate} />
+        ) : null}
         {library(false)}
       </View>
     );

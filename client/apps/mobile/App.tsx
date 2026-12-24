@@ -79,6 +79,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   const [later, chooseLater] = useWelcomeChoice();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [updateHidden, setUpdateHidden] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsSync = useSettingsSync({ ...props, sources });
   const showToast = useCallback((text: string, undo?: () => void) => {
@@ -97,10 +98,11 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       look: props.look,
       setLook: props.setLook,
       toast: showToast,
+      dismissUpdate: updateHidden ? undefined : () => setUpdateHidden(true),
       settingsSync,
       recent,
     }),
-    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast, settingsSync, recent],
+    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast, updateHidden, settingsSync, recent],
   );
 
   useEffect(() => {

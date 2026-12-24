@@ -17,7 +17,8 @@ type Manifest struct {
 const MetadataPlatform = "platform"
 
 // Asset is one file of an update. Hash is the base64url SHA-256 of the file
-// without padding, which the app checks after downloading it.
+// without padding, which the app checks after downloading it. Key is what the
+// app's JavaScript finds the file by.
 type Asset struct {
 	Hash          string `json:"hash"`
 	Key           string `json:"key"`
