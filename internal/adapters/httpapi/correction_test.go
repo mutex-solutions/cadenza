@@ -1,7 +1,9 @@
 package httpapi_test
 
 import (
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -38,6 +40,38 @@ func TestCorrectedReviewOverHTTP(t *testing.T) {
 	h.mustCall(t, "GET", "/api/v1/threads/"+out.ThreadID, owner, nil, &v)
 	if len(v.Replies) != 2 || v.Replies[0].Spot == nil || !v.Replies[1].Correction || v.Thread.Status != spec.ThreadApproved {
 		t.Fatalf("the app's view: %+v", v)
+	}
+}
+
+// Once the agent's session is revoked the app is told so on the answer, and a
+// correction gets a conflict that points to a comment.
+func TestCorrectionToAnEndedSessionOverHTTP(t *testing.T) {
+	h, owner, agent, _ := libraryHarness(t)
+	var ask spec.AskOutput
+	h.mustCall(t, "POST", "/api/v1/questions", agent, spec.AskInput{Title: "Task", Text: "Postgres?", Why: "One store or two.",
+		IfYes: "Postgres", IfNo: "SQLite", RetryID: "q"}, &ask)
+	path := "/api/v1/questions/" + ask.QuestionID + "/answer"
+	h.mustCall(t, "POST", path, owner, spec.AnswerInput{Text: "yes"}, nil)
+	var got spec.ResponsesOutput
+	h.mustCall(t, "GET", "/api/v1/responses", agent, nil, &got)
+	h.mustCall(t, "POST", "/api/v1/responses/ack", agent, spec.AckInput{Cursor: got.Cursor}, nil)
+	ended := func() bool {
+		var v spec.ThreadView
+		h.mustCall(t, "GET", "/api/v1/threads/"+ask.ThreadID, owner, nil, &v)
+		return v.Replies[0].SessionEnded
+	}
+	if ended() {
+		t.Fatal("a live session is said to have ended")
+	}
+	var list spec.SessionList
+	h.mustCall(t, "GET", "/api/v1/sessions", owner, nil, &list)
+	h.mustCall(t, "DELETE", "/api/v1/sessions/"+list.Sessions[0].ID, owner, nil, nil)
+	if !ended() {
+		t.Fatal("the app is not told that the session ended")
+	}
+	code, body := h.call(t, "POST", path, owner, spec.AnswerInput{Text: "no", Again: true}, nil)
+	if code != http.StatusConflict || !strings.Contains(fmt.Sprint(body), "add a comment") {
+		t.Fatalf("the correction: %d %v", code, body)
 	}
 }
 

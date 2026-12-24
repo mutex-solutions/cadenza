@@ -262,6 +262,7 @@ func ReplyViewToSpec(v library.ReplyView) spec.ReplyView {
 		AgentReply:   v.AgentReply,
 		AgentReplyAt: v.AgentReplyAt,
 		Delivered:    v.Delivered,
+		SessionEnded: v.SessionEnded,
 	}
 }
 

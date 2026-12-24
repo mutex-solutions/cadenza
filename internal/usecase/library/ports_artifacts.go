@@ -5,6 +5,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -60,6 +61,14 @@ type EndedAccess struct {
 type ArtifactSettings interface {
 	GetArtifactSetting(ctx context.Context, owner kernel.OwnerID, artifactID string) (permissiondomain.Setting, error)
 	SaveArtifactSetting(ctx context.Context, owner kernel.OwnerID, s permissiondomain.Setting) error
+}
+
+// AgentSessions reads the agent sessions that answers are for, in the
+// transaction that corrects one.
+type AgentSessions interface {
+	// GetAgentSession returns one agent session, ended or not, or a NotFound
+	// error.
+	GetAgentSession(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)
 }
 
 // ReplyGrants store the access an owner gives by attaching their artifact to

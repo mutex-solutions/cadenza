@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -16,9 +17,9 @@ import (
 // same question.
 
 // correctable returns the answer to q that in corrects, or nil when in is a
-// first answer. It is called with t locked, so no other answer can arrive
-// meanwhile.
-func correctable(ctx context.Context, r Repo, t *Thread, q *Question, in AnswerInput) (*Reply, error) {
+// first answer. It is called with t and its machine locked (hold), so
+// meanwhile no other answer can arrive and nobody can end the session.
+func correctable(ctx context.Context, r Repo, t *Thread, q *Question, in AnswerInput, now time.Time) (*Reply, error) {
 	if !in.Again {
 		return nil, nil
 	}
@@ -36,7 +37,43 @@ func correctable(ctx context.Context, r Repo, t *Thread, q *Question, in AnswerI
 		return nil, kernel.Conflict("another agent session continued this work, and it never got your first answer").
 			WithFix("add a comment to the artifact instead: it goes to the session that has the work now")
 	}
+	ended, err := sessionEnded(ctx, r, q.Owner, prev.SessionID, now)
+	if err != nil {
+		return nil, err
+	}
+	if ended {
+		return nil, kernel.Conflict("the agent session that got your answer has ended, so it can't get a new one").
+			WithFix("add a comment to the artifact instead: the next session that continues this work gets it")
+	}
 	return prev, nil
+}
+
+// sessionEnded says whether an agent session can't pick anything up any more:
+// revoked, also with its machine, or its key expired (AgentSession.Usable).
+func sessionEnded(ctx context.Context, r Repo, owner kernel.OwnerID, id string, now time.Time) (bool, error) {
+	as, err := r.GetAgentSession(ctx, owner, id)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return true, nil
+	}
+	return err == nil && !as.Usable(now), err
+}
+
+// endedSessions says which of the sessions that the answers among reps are
+// for have ended.
+func (s *Service) endedSessions(ctx context.Context, owner kernel.OwnerID, reps []Reply) (map[string]bool, error) {
+	out := map[string]bool{}
+	for i := range reps {
+		id := reps[i].SessionID
+		if _, done := out[id]; done || reps[i].Kind != librarydomain.ReplyAnswer {
+			continue
+		}
+		ended, err := sessionEnded(ctx, s.store, owner, id, s.clock.Now())
+		if err != nil {
+			return nil, err
+		}
+		out[id] = ended
+	}
+	return out, nil
 }
 
 // currentAnswer is q's answer as it stands, or nil when it has none.

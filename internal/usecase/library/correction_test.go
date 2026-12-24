@@ -1,10 +1,13 @@
 package library_test
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -132,6 +135,79 @@ func TestCorrectionNeverReachesAnotherSession(t *testing.T) {
 		if resp, err := f.Library.Responses(ctx, a); err != nil || len(resp.Items) != 0 {
 			t.Fatalf("%s got %+v %v", a.SessionID, resp.Items, err)
 		}
+	}
+}
+
+// ends are the ways an agent session ends.
+var ends = map[string]func(t *testing.T, f *fixture){
+	"revoked": func(t *testing.T, f *fixture) { mustOK(t, f.Access.RevokeSession(ctx, f.owner, f.a.SessionID)) },
+	"its CLI removed": func(t *testing.T, f *fixture) {
+		mustOK(t, f.Access.RemoveMachine(ctx, f.owner, f.a.MachineID))
+	},
+	"seven days without use": func(_ *testing.T, f *fixture) { f.Clock.Advance(accessdomain.SessionKeyIdleTTL) },
+}
+
+// answersEnded gives, for each answer in the thread, whether the app is told
+// that its session has ended.
+func answersEnded(t *testing.T, f *fixture, thread string) []bool {
+	t.Helper()
+	v, err := f.Library.ThreadView(ctx, f.owner, thread)
+	mustOK(t, err)
+	var out []bool
+	for _, r := range v.Replies {
+		out = append(out, r.SessionEnded)
+	}
+	return out
+}
+
+// Nobody would pick up a correction for a session that has ended: it is
+// refused with what to do instead, and nothing is stored or changed.
+func TestCorrectionRefusedOnceTheSessionEnded(t *testing.T) {
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			out := reviewed(t, f, librarydomain.VerdictApprove)
+			end(t, f)
+			_, err := f.Library.Answer(ctx, f.owner, out.QuestionID,
+				library.AnswerInput{Verdict: librarydomain.VerdictRequestChanges, Text: "bigger", Again: true})
+			var ke *kernel.Error
+			if !errors.As(err, &ke) || ke.Kind != kernel.KindConflict || !strings.Contains(ke.Msg, "has ended") ||
+				!strings.Contains(ke.Fix, "add a comment") {
+				t.Fatalf("want a refusal that says why and points to a comment: %v", err)
+			}
+			if got := answersEnded(t, f, out.ThreadID); !slices.Equal(got, []bool{true}) {
+				t.Fatalf("the app is told before you type: %v", got)
+			}
+			if s := threadStatus(t, f, out.ThreadID); s != librarydomain.ThreadApproved {
+				t.Fatalf("a refused correction changed the status: %s", s)
+			}
+		})
+	}
+}
+
+// A session that is only idle still gets the correction. When it ends before
+// picking it up the app is told, and taking it back still works.
+func TestWaitingCorrectionWhoseSessionEnds(t *testing.T) {
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			out := reviewed(t, f, librarydomain.VerdictApprove)
+			f.Clock.Advance(accessdomain.SessionKeyIdleTTL - time.Second)
+			fix, err := f.Library.Answer(ctx, f.owner, out.QuestionID,
+				library.AnswerInput{Verdict: librarydomain.VerdictRequestChanges, Text: "bigger", Again: true})
+			mustOK(t, err)
+			if got := answersEnded(t, f, out.ThreadID); !slices.Equal(got, []bool{false, false}) {
+				t.Fatalf("an idle session has not ended: %v", got)
+			}
+			end(t, f)
+			if got := answersEnded(t, f, out.ThreadID); !slices.Equal(got, []bool{true, true}) {
+				t.Fatalf("after it ended: %v", got)
+			}
+			mustOK(t, f.Library.TakeBack(ctx, f.owner, fix.ReplyID))
+			if s := threadStatus(t, f, out.ThreadID); s != librarydomain.ThreadApproved {
+				t.Fatalf("the first verdict stands again: %s", s)
+			}
+		})
 	}
 }
 
