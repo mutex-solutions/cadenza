@@ -30,3 +30,23 @@ test("a long title fits and ordinary words stay whole", async ({ app, cadenza, p
   await expect(dialog).toBeVisible();
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
+
+test("Undo keeps keyboard focus in view without moving mouse readers to the title", async ({ app, page }) => {
+  await app.open("a1");
+  await page.addStyleTag({ content: ".cz-ask.req { margin-top: 110vh }" });
+  const allow = app.button("Only this session");
+  const title = page.getByRole("heading", { level: 1 });
+  await allow.click();
+  await expect(app.toast(/can read it/)).toBeVisible();
+  await app.undo();
+  await expect(allow).toBeVisible();
+  await expect(title).not.toBeInViewport();
+  await allow.focus();
+  await expect(allow).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(app.toast(/can read it/)).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await expect(allow).toBeVisible();
+  await expect(title).toBeFocused();
+  await expect(title).toBeInViewport();
+});
