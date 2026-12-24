@@ -149,6 +149,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/shots" && cd "$RUNNER_TEMP/shots"
           maestro --udid "$UDID" test -e SERVER_URL=http://cadenza.local:18480 -e PASSWORD="$OWNER_PASSWORD" \
             "$GITHUB_WORKSPACE/client/apps/mobile/store/screenshots.yaml"
+          # Maestro keeps them in its own folder.
+          find "$HOME/.maestro" "$GITHUB_WORKSPACE/client/apps/mobile/store" . -name '[0-9]-*.png' -exec cp -n {} "$RUNNER_TEMP/shots/" \; 2>/dev/null || true
+          ls -l "$RUNNER_TEMP/shots"
 
       - name: Last screen, when it failed
         if: failure()
