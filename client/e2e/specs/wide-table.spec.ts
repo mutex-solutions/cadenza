@@ -1,3 +1,4 @@
+// Exercise native table scrolling with a temporary button that starts Tab immediately before the scroll box.
 import AxeBuilder from "@axe-core/playwright";
 import { uploadFiles } from "@cadenza/app-transport";
 import type { Locator, Page } from "@playwright/test";
@@ -9,31 +10,38 @@ import { expect, test } from "../src/fixtures.ts";
 const columns = Array.from({ length: 8 }, (_, i) => `Column ${i + 1}`);
 const row = columns.map((column) => `${column} value`);
 const markdownTable = [columns, columns.map(() => "---"), row].map((cells) => `| ${cells.join(" | ")} |`).join("\n");
+const wideMarkdown = [`${columns.join(" | ")} | ${columns.join(" | ")}`, Array(16).fill("---").join(" | "), [...row, ...row].join(" | ")]
+  .map((line) => `| ${line} |`)
+  .join("\n");
 
 test.use({ viewport: { width: 390, height: 844 } });
 
 async function expectKeyboardScroll(page: Page, table: Locator, name: string) {
   await expect(table).toBeVisible();
   const { violations } = await new AxeBuilder({ page })
-    .include(".cz-table-wrap, .cz-md, .post-summary, .summary, .cz-host-summary")
+    .include(".cz-table-wrap, .cz-md, .post-summary, .summary, .cz-host-summary, .cz-ask-q, .cz-asked")
     .withRules(["scrollable-region-focusable"])
     .analyze();
   expect.soft(violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
 
-  const box = page.getByRole("region", { name, exact: true }).filter({ has: page.getByRole("table") });
+  const box = page.getByRole("group", { name, exact: true }).filter({ has: page.getByRole("table") });
   await expect(box).toHaveAttribute("tabindex", "0");
   // Start just before the table in the tab order without depending on the surrounding toolbar.
   await box.evaluate((el) => {
     const before = document.createElement("button");
+    before.setAttribute("data-table-tab-start", "");
     el.before(before);
     before.focus();
   });
   await page.keyboard.press("Tab");
   await expect(box).toBeFocused();
+  await page.locator("[data-table-tab-start]").evaluate((el) => el.remove());
   await expect(box).toHaveCSS("outline-style", "solid");
   await expect(box).toHaveCSS("outline-width", "2px");
-  await page.keyboard.press("ArrowRight");
-  await expect.poll(() => box.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await expect(async () => {
+    await page.keyboard.press("ArrowRight");
+    expect(await box.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  }).toPass({ timeout: 5000 });
 }
 
 test("a wide template table can be read with the keyboard", async ({ cadenza, page }) => {
@@ -45,10 +53,14 @@ test("a wide template table can be read with the keyboard", async ({ cadenza, pa
   });
   await page.goto(`/a/${id}`);
   await expectKeyboardScroll(page, page.locator(".cz-table"), "Failures");
-  await page.setViewportSize({ width: 1700, height: 844 });
   const box = page.locator(".cz-table-wrap");
+  await expect(box).toHaveAttribute("role", "group");
+  await page.setViewportSize({ width: 1700, height: 844 });
   await expect.poll(() => box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await expect(box).not.toHaveAttribute("tabindex", "0");
+  await expect(box).not.toHaveAttribute("role", /./);
+  await expect(box).not.toHaveAttribute("aria-label", /./);
+  await expect(box).toBeFocused();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(box).toHaveAttribute("tabindex", "0");
 });
@@ -61,7 +73,10 @@ test("a wide Markdown table inside a template post can be read with the keyboard
     data: { summary: markdownTable },
   });
   await page.goto(`/a/${id}`);
-  await expectKeyboardScroll(page, page.locator(".cz-md table"), "Summary");
+  await expectKeyboardScroll(page, page.locator(".cz-md table"), "Summary, table 1");
+  const box = page.locator(".cz-md-scroll");
+  await expect(box).toHaveCSS("margin-top", "0px");
+  await expect(box).toHaveCSS("margin-bottom", "0px");
 });
 
 test("a wide Markdown table in a canvas can be read with the keyboard", async ({ cadenza, page }) => {
@@ -69,7 +84,7 @@ test("a wide Markdown table in a canvas can be read with the keyboard", async ({
   const body = markdownTable.replace("Column 1 value", "[Read the result](https://example.test/result)");
   const id = await makeCanvas(client, "Wide canvas", body);
   await page.goto(`/a/${id}`);
-  await expectKeyboardScroll(page, page.locator(".post-summary table"), "Wide canvas");
+  await expectKeyboardScroll(page, page.locator(".post-summary table"), "Wide canvas, table 1");
 
   const link = page.getByRole("link", { name: "Read the result" });
   await link.evaluate((el) => {
@@ -82,6 +97,33 @@ test("a wide Markdown table in a canvas can be read with the keyboard", async ({
   await link.focus();
   await page.keyboard.press("Enter");
   await expect(link).toHaveAttribute("data-activated", "true");
+});
+
+test("the canvas editor contains wide tables in Preview", async ({ app, page }) => {
+  await app.gotoLibrary();
+  await app.add("New canvas");
+  await page.getByRole("textbox", { name: "Title" }).fill("Draft tables");
+  await page.getByRole("textbox", { name: "Body" }).fill(`${wideMarkdown}\n\n${wideMarkdown}`);
+  await page.getByRole("tab", { name: "Preview" }).click();
+  await expect(page.getByRole("table")).toHaveCount(2);
+  await expectKeyboardScroll(page, page.getByRole("table").first(), "Table 1");
+  await expect(page.getByRole("group", { name: "Table 2" })).toHaveAttribute("tabindex", "0");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+test("a wide table in an agent's question stays in its card", async ({ cadenza, page }) => {
+  const id = await cadenza.seed.post("wide-question", {
+    session: "s1",
+    title: "Wide question",
+    template: "progress",
+    ask: { text: wideMarkdown, choices: [] },
+  });
+  await page.goto(`/a/${id}`);
+  await expectKeyboardScroll(page, page.locator(".cz-ask-q table"), "Table 1");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await page.getByRole("textbox", { name: "Your answer" }).fill("Yes");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expectKeyboardScroll(page, page.locator(".cz-asked table"), "Table 1");
 });
 
 test("a wide CSV preview can be read with the keyboard", async ({ cadenza, page }) => {
@@ -99,7 +141,7 @@ test("a published canvas keeps its table keyboard-accessible", async ({ cadenza,
   const { link } = await client.call("copy-publish", { params: { id }, body: { host_id: cadenza.seed.host!.id } });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(link!);
-  await expectKeyboardScroll(page, page.locator(".summary table"), "Public canvas");
+  await expectKeyboardScroll(page, page.locator(".summary table"), "Public canvas, table 1");
 });
 
 test("the phone viewer can scroll a server-rendered Markdown table", async ({ cadenza, page }) => {
@@ -115,5 +157,5 @@ test("the phone viewer can scroll a server-rendered Markdown table", async ({ ca
   );
   await page.goto(url);
   await page.evaluate(jsCall("render", thread.posts as HostPost[]));
-  await expectKeyboardScroll(page, page.locator(".cz-host-summary table"), "Phone canvas");
+  await expectKeyboardScroll(page, page.locator(".cz-host-summary table"), "Phone canvas, table 1");
 });

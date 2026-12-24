@@ -10,7 +10,7 @@ export function Html({ html, className, id, tableName }: { html: string; classNa
   const markup = useMemo(() => ({ __html: safeHtml(html) }), [html]);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (tableName !== undefined && el?.querySelector("table")) return prepareMarkdownTables(el, tableName);
+    if (el?.querySelector("table")) return prepareMarkdownTables(el, tableName);
   }, [markup, tableName]);
   return <div ref={ref} id={id} className={className} dangerouslySetInnerHTML={markup} />;
 }
