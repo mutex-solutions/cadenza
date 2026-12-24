@@ -60,6 +60,7 @@ describe("PeopleSection", () => {
     await fireEvent.press(await screen.findByText("Mai Tran"));
     await fireEvent.press(await screen.findByRole("button", { name: "Take back Plan" }));
     await waitFor(() => expect(s.call).toHaveBeenCalledWith("copy-remove", { params: { id: "c1" } }));
+    expect(s.shell.toast).toHaveBeenCalledWith("This copy was taken back.");
     await fireEvent.press(screen.getByText("Remove from all 2"));
     await waitFor(() => expect(s.call).toHaveBeenCalledWith("person-take-back", { params: { id: "p1" } }));
     await fireEvent.press(screen.getByRole("switch", { name: /^Always accept/ }));

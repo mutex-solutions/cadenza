@@ -70,7 +70,7 @@ export function SourcesSection({
         </p>
         <ErrorText error={error} onRetry={load} />
       </section>
-      {publicMode && <HostKeys name={name} />}
+      {publicMode && <HostKeys />}
     </>
   );
 }

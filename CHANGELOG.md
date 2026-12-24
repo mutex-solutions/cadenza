@@ -59,6 +59,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   owner, and quiet hours, private titles and which kinds notify can still be changed.
 - Web: an artifact, dialog or diagram first opened while the server is down shows up by itself once it answers again, and
   what you typed meanwhile stays.
+- Sharing: an older version keeps its title in a `.cadenza` file. The message after Remove in People refers only to the
+  copy you took back. Connecting a server explains that it can publish public copies and send copies to people under your name.
 
 ## v0.3.3 (unreleased)
 

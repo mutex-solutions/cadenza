@@ -1,11 +1,12 @@
-/** Sources that publish here, each connected by code and named by you; disconnecting stops it at once and its copies stay. */
+/** Sources that can share here. Disconnecting a source leaves its copies in place. */
 import { useCallback, useEffect, useState } from "react";
 import type { HostKey } from "@cadenza/app-transport/api";
+import { connectionLine } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { HostKeyRow } from "./HostKeyRow.tsx";
 
-export function HostKeys({ name }: { name: string }) {
+export function HostKeys() {
   const { client } = useServices();
   const [keys, setKeys] = useState<HostKey[]>([]);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -21,11 +22,9 @@ export function HostKeys({ name }: { name: string }) {
   return (
     <section className="set-section" aria-labelledby="set-host-keys">
       <h2 id="set-host-keys" className="set-lbl">
-        Sources that publish here
+        Sources that share here
       </h2>
-      <p className="set-note set-before">
-        These sources were connected by code and publish public copies to your account on {name}. Name each so you know which is which.
-      </p>
+      <p className="set-note set-before">{connectionLine("These sources")} Name each so you know which is which.</p>
       <ul className="set-cells">
         {keys.map((k) => (
           <HostKeyRow key={k.id} hostKey={k} onChanged={load} />

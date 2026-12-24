@@ -2,7 +2,7 @@ import { useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { holdsOnlyQuestions, isOwnArtifact } from "@cadenza/app-state";
+import { exportTitle, holdsOnlyQuestions, isOwnArtifact } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -151,7 +151,12 @@ export function ArtifactBar(props: {
       </Sheet>
       <AccessSheet id={access} onClose={() => setAccess(null)} />
       <SaveCopySheet from={copying && t ? { source: sourceId, id: t.id, title: t.title } : null} onClose={() => setCopying(false)} />
-      <ExportSheet id={exporting} title={t?.title || "Untitled"} version={props.version} onClose={() => setExporting(null)} />
+      <ExportSheet
+        id={exporting}
+        title={exportTitle(t?.title || "Untitled", props.view?.posts ?? [], props.version)}
+        version={props.version}
+        onClose={() => setExporting(null)}
+      />
       <ShareSheet id={share} title={t?.title || "Untitled"} onClose={() => setShare(null)} />
     </View>
   );

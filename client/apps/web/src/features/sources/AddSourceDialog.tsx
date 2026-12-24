@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { checkServerUrl, sourceId } from "@cadenza/app-state";
+import { checkServerUrl, connectionLine, sourceId } from "@cadenza/app-state";
 import { Button, Dialog, SwitchRow, TextField } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { rememberAlso } from "./also.ts";
@@ -67,12 +67,7 @@ export function AddSourceDialog() {
               onToggle={() => setSync(!sync)}
             />
             {found.mode === "public" && homeMode !== "public" && (
-              <SwitchRow
-                label="Public links"
-                hint={`${homeName} publishes your public links on ${found.host}, where people open them.`}
-                on={publish}
-                onToggle={() => setPublish(!publish)}
-              />
+              <SwitchRow label="Public links" hint={connectionLine(homeName)} on={publish} onToggle={() => setPublish(!publish)} />
             )}
           </div>
           <Button type="submit" variant="pri" block>

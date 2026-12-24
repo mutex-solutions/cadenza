@@ -1,4 +1,5 @@
 import { View } from "react-native";
+import { connectionLine } from "@cadenza/app-state";
 import type { Also } from "../../app/useAlso";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
@@ -32,7 +33,7 @@ export function AlsoUse(props: {
         {who ? (
           <Cell
             title="Public links"
-            sub={`${who} ${publishers.length > 1 ? "publish" : "publishes"} your public links on ${host}, where people open them.`}
+            sub={connectionLine(who)}
             right={
               <Switch
                 value={value.publish}
