@@ -136,7 +136,8 @@ export default function ArtifactPage({ id }: { id: string }) {
       void reloadAccess();
     };
     const undoThen = (undo: () => Promise<void>) => (keyboard?: boolean) => {
-      if (keyboard) {
+      const at = document.activeElement;
+      if (keyboard && (at === heading.current || !column.current?.contains(at))) {
         heading.current?.focus({ preventScroll: true });
         heading.current?.scrollIntoView({ block: "center" });
       }

@@ -31,10 +31,34 @@ test("a long title fits and ordinary words stay whole", async ({ app, cadenza, p
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
 
+const lines = "Some text to read.\n\n".repeat(50);
+const longBody = `${lines}[Middle](https://example.org/)\n\n${lines}`;
+
+test("undoing a comment keeps focus and position on a link in the post", async ({ app, page }) => {
+  await app.arrive("comment-place", { session: "s1", title: "Long post", template: "note", data: { body: longBody } });
+  await app.open("comment-place");
+  const link = page.getByRole("link", { name: "Middle" });
+  await link.focus();
+  await expect(link).toBeInViewport();
+  await page.keyboard.press("c");
+  const comment = "Keep this example.";
+  await app.dialog("Comment").getByRole("textbox").fill(comment);
+  await page.keyboard.press("Control+Enter");
+  const reply = app.artifact.getByText(comment);
+  await expect(reply).toBeVisible();
+  await expect(link).toBeFocused();
+  await expect(link).toBeInViewport();
+  const position = () => link.evaluate((el) => el.getBoundingClientRect().top);
+  const before = await position();
+  await page.keyboard.press("Control+z");
+  await expect(reply).toBeHidden();
+  expect.soft(await position()).toBe(before);
+  await expect(link).toBeFocused();
+});
+
 test("a new version keeps the reader's place when a focused link goes away", async ({ cadenza, page }) => {
-  const lines = "Some text to read.\n\n".repeat(50);
   const { client } = cadenza.owner;
-  const id = await makeCanvas(client, "A long canvas", `${lines}[Middle](https://example.org/)\n\n${lines}`);
+  const id = await makeCanvas(client, "A long canvas", longBody);
   await page.goto(`/a/${id}`);
   const link = page.getByRole("link", { name: "Middle" });
   await link.focus();
