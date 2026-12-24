@@ -3,6 +3,24 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.4 (unreleased)
+
+### Changed
+
+- Setting up a new server in Public mode always asks for the setup token from the server's log. `cadenza-server address`
+  shows it too. A Local server's own computer still needs none.
+- One account can hold 200 live streams and waits open at once. Past that the server says when to try again, and
+  `cadenza wait` asks again by itself.
+- Sign-ups from the phone app: one address can start 5 of the server's 30 an hour. Behind a reverse proxy, name it in
+  `CADENZA_TRUSTED_PROXIES`, or all visitors share one address's 5. The log says when the hour's 30 are used, and
+  `/metrics` counts the refused ones in `cadenza_app_signups_refused_total`.
+- A report about an admin's own account is opened and decided by another admin, if the server has one.
+
+### Fixed
+
+- Reporting the same copy again while the first report is open adds no second report, unless the copy has changed.
+- The phone app's update service tells caches not to keep error answers.
+
 ## v0.3.3 (unreleased)
 
 ### Added
