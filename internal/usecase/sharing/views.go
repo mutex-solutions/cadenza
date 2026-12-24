@@ -41,7 +41,7 @@ func hostKeyView(k sharingdomain.HostKey) HostKeyView {
 // a name (a sender from before handles) is "Someone on <server>": never
 // their email address.
 func personView(p sharingdomain.Profile, server string, contacts []sharingdomain.Profile) Person {
-	name := p.Name
+	name := kernel.CleanName(p.Name)
 	if name == "" && p.Handle == "" {
 		name = "Someone on " + server
 	}

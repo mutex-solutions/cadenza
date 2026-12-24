@@ -116,6 +116,9 @@ func TestRefusals(t *testing.T) {
 	if _, err := alex.share.Export(ctx, alex.owner, "t_x", fileshare.ExportFileInput{SenderName: "bad\nname"}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("control characters in the name: %v", err)
 	}
+	if _, err := alex.share.Export(ctx, alex.owner, "t_x", fileshare.ExportFileInput{SenderName: "bad\u202ename"}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("a direction mark in the name: %v", err)
+	}
 	ghost := media.FileRef{SHA256: strings.Repeat("a", 64), Size: 10, Type: media.TypeOctetStream, Name: "x.cadenza"}
 	if _, err := mai.share.Open(ctx, mai.owner, fileshare.OpenFileInput{File: ghost}); err == nil {
 		t.Fatal("opened a file that was never uploaded")

@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -26,6 +27,27 @@ func CheckText(field, v string, limit int) error {
 		return Invalid("%s is %d bytes; the limit is %d", field, len(v), limit)
 	}
 	return nil
+}
+
+// CheckName refuses a name that others read next to other text when it holds
+// what is not seen as a character: line breaks and other control characters,
+// or marks that change the reading direction. field names it in the error.
+func CheckName(field, v string) error {
+	if strings.IndexFunc(v, unseen) >= 0 {
+		return Invalid("%s holds control or text direction characters", field).
+			WithFix("use plain text on one line for %s", field)
+	}
+	return nil
+}
+
+// CleanName is a stored name as CheckName accepts it: on one line, with each
+// run of refused characters and spaces as one space.
+func CleanName(v string) string {
+	return strings.Join(strings.FieldsFunc(v, func(r rune) bool { return unseen(r) || unicode.IsSpace(r) }), " ")
+}
+
+func unseen(r rune) bool {
+	return unicode.IsControl(r) || unicode.In(r, unicode.Bidi_Control, unicode.Zl, unicode.Zp)
 }
 
 // JSONHasNUL reports whether a JSON document carries a NUL character: a raw
