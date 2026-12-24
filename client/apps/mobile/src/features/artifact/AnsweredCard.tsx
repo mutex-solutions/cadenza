@@ -68,11 +68,7 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
             <LinkButton label="Take back" accessibilityLabel="Take back your answer" disabled={busy} onPress={() => void takeBack()} />
           ) : null}
           {canAnswerAgain ? (
-            <LinkButton
-              testID="answer-again"
-              label={again ? (ended ? "Close" : "Cancel") : answerWords.again}
-              onPress={() => setOpened(!again)}
-            />
+            <LinkButton testID="answer-again" label={again ? "Cancel" : answerWords.again} onPress={() => setOpened(!again)} />
           ) : null}
         </View>
         <Text style={[styles.small, { color: reply.delivered ? colors.good : colors.muted }]}>

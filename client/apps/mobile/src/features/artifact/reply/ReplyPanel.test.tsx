@@ -247,10 +247,10 @@ describe("ReplyPanel", () => {
     expect(screen.getByText("Delivered to the agent · You corrected this since")).toBeTruthy();
     expect(screen.getByText("Correction · Delivered to the agent")).toBeTruthy();
   });
-  it("says that nobody picks up a correction once its session ended", async () => {
+  it("says when the session of a waiting correction has ended", async () => {
     const s = setup(aView({ replies: [aReply({ kind: "answer", question: "q1", correction: true, session_ended: true })] }));
     await renderInApp(s.ui, s);
-    expect(screen.getByText("Correction · Nobody will pick it up: the agent's session has ended")).toBeTruthy();
+    expect(screen.getByText("Correction · Not picked up: the agent's session has ended")).toBeTruthy();
   });
   it("writes on the version on screen, and keeps an unsent note for it", async () => {
     const [p1] = aView().posts;

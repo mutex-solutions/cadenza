@@ -67,7 +67,7 @@ export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; a
             setOpened(!again);
           }}
         >
-          {again ? (ended ? "Close" : "Cancel") : answerWords.again}
+          {again ? "Cancel" : answerWords.again}
         </button>
       )}
       <ErrorText error={takeBack.error} />

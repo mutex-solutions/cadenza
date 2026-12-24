@@ -26,7 +26,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - A phone app you build yourself no longer takes the official app's updates.
 - Rolling the phone app back to an earlier update names one platform, and refuses before changing anything.
 - Answer again to an agent session that has ended says so and points to a comment, instead of "Correction sent". A
-  correction still waiting when its session ends says that nobody will pick it up.
+  correction still waiting when its session ends says "Not picked up: the agent's session has ended".
 ### Security
 
 - Self-hosting: the SQLite database file can no longer be read by other accounts of the computer.
