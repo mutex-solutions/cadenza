@@ -7,6 +7,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Added
 
+- Phone: report a copy someone sent you, also after you accepted it, from its menu in the library or below its
+  title. The admins get your reason with its title, text and file names; it stays and nobody is blocked.
 - Phone: the privacy policy opens from the welcome screen and from Settings → About. The policy now covers app
   updates, videos and files, sound in videos, email addresses and a private contact.
 
