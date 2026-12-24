@@ -243,6 +243,14 @@ describe("words that can't be sent any more", () => {
     const v = view(["p1"], [question({ status: "answered" })], [answer({ correction: true, text: "Tuesday" })]);
     expect(unsentWords(v, reader({ "q.again": { note: "Tuesday" } }))).toEqual({ unsent: [], arrived: [] });
   });
+  it("are a correction's once the agent's session has ended", () => {
+    const v = view(["p1"], [question({ status: "answered" })], [answer({ session_ended: true })]);
+    expect(why(v, { "q.again": { note: "Hm" } })).toEqual([["q.again", "Hm", answerWords.unsent.ended]]);
+  });
+  it("clears a correction the agent has once its session has ended, instead of calling it unsent", () => {
+    const v = view(["p1"], [question({ status: "answered" })], [answer({ correction: true, text: "Tuesday", session_ended: true })]);
+    expect(unsentWords(v, reader({ "q.again": { note: "Tuesday" } }))).toEqual({ unsent: [], arrived: ["q.again"] });
+  });
   it("belong to one version, and are not those on their way", () => {
     const v = view(["p1", "p2"], [question({ status: "dismissed" })]);
     expect(why(v, { q: { note: "Hm" } }, "p2")).toEqual([]);

@@ -120,7 +120,11 @@ func (s *Service) RevokeSession(ctx context.Context, owner kernel.OwnerID, id st
 		if err != nil {
 			return err
 		}
-		return appendEnded(ctx, batch, r, owner, ended, now)
+		if err := appendEnded(ctx, batch, r, owner, ended, now); err != nil {
+			return err
+		}
+		_, err = batch.Append(ctx, r, eventlogdomain.Event{Owner: owner, Kind: eventlogdomain.EventMachineChanged, RefID: as.MachineID, At: now})
+		return err
 	})
 }
 

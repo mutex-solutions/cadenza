@@ -47,6 +47,10 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return ThreadView{}, err
 	}
+	ended, err := s.endedSessions(ctx, owner, reps)
+	if err != nil {
+		return ThreadView{}, err
+	}
 	v := ThreadView{Thread: row.Summary(), Posts: []PostView{}, Questions: []QuestionView{}, Replies: []ReplyView{}}
 	questions := questionPosts(posts, qs)
 	for _, p := range posts {
@@ -67,7 +71,8 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 		}
 		rv := ReplyView{Response: Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID,
 			QuestionID: r.QuestionID, Correction: again, Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra,
-			Artifacts: r.Artifacts, CreatedAt: kernel.Millis(r.CreatedAt)}, AgentReply: r.AgentReply, Delivered: r.DeliveredAt != nil}
+			Artifacts: r.Artifacts, CreatedAt: kernel.Millis(r.CreatedAt)}, AgentReply: r.AgentReply, Delivered: r.DeliveredAt != nil,
+			SessionEnded: r.Kind == librarydomain.ReplyAnswer && ended[r.SessionID]}
 		for _, f := range r.Files {
 			rv.Files = append(rv.Files, ResponseFile{FileRef: f})
 		}
@@ -101,7 +106,7 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 			return err
 		}
 		t := w.t
-		prev, err := correctable(ctx, r, t, q, in)
+		prev, err := correctable(ctx, r, t, q, in, now)
 		if err != nil {
 			return err
 		}

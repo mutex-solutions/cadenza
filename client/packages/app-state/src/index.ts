@@ -24,6 +24,7 @@ export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { DraftConflict, draftConflictWords, DraftHold } from "./artifact/drafts.ts";
 export type { DraftChoice, DraftText } from "./artifact/drafts.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
+export { followSessions } from "./artifact/followSessions.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
 export { watchReaders } from "./artifact/readers.ts";
 export type { ReadersWatch } from "./artifact/readers.ts";
@@ -32,7 +33,7 @@ export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts }
 export type { PostPart } from "./artifact/spots.ts";
 export { correctionArrived, sendWords, unsentWords, wordsKey, writingOn } from "./artifact/unsent.ts";
 export type { Unsent, Words } from "./artifact/unsent.ts";
-export { answerWords, readersLine } from "./artifact/wording.ts";
+export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
 export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";
 export { copyLine, haveLine, isSavedCopy, watchOriginal } from "./artifact/origin.ts";
 export type { Original } from "./artifact/origin.ts";

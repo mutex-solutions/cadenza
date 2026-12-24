@@ -126,6 +126,7 @@ type Repo interface {
 	Retention
 	ArtifactSettings
 	ReplyGrants
+	AgentSessions
 }
 
 // ReadVersion is a version of an artifact a session knows.

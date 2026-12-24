@@ -8,6 +8,7 @@ import {
   type AnsweredCard as Answered,
   answerWords,
   correctionArrived,
+  notPickedUp,
   wordsKey,
 } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
@@ -17,12 +18,14 @@ import { htmlToText } from "../../lib/text";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
+import { Message } from "../../ui/Message";
 import { AskCard } from "./AskCard";
 import { useWords } from "./useWords";
 
 /**
  * An answer you sent, kept on the version it was given on: what was asked, what you said, when, and whether the agent
  * has it. Once it does, Answer again opens the question below and sends a correction; one half written is open again.
+ * When that session has ended, it says so instead.
  */
 export function AnsweredCard(props: { card: Answered; agent: string; posts: PostView[]; onDone: () => void }) {
   const { colors } = useTheme();
@@ -43,8 +46,9 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
       ),
   );
   const again = opened && canAnswerAgain;
+  const ended = !!reply.session_ended;
   const agent = agentLabel(props.agent);
-  const picked = reply.delivered ? `${agent} has it` : "Not picked up yet";
+  const picked = reply.delivered ? `${agent} has it` : notPickedUp(reply);
   const asked = htmlToText(question.text_html) || reply.question_text || "";
 
   async function takeBack() {
@@ -88,9 +92,10 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
         <Text style={[styles.small, { color: reply.delivered ? colors.good : colors.muted }]}>
           {[agoText(reply.created_at), reply.correction ? answerWords.correction : "", picked].filter(Boolean).join(" · ")}
         </Text>
+        {again && ended ? <Message>{answerWords.sessionEnded(agent)}</Message> : null}
         {error ? <Text style={[styles.small, { color: colors.danger }]}>{error}</Text> : null}
       </View>
-      {again ? (
+      {again && !ended ? (
         <AskCard q={question} agent={props.agent} latestPostId={reply.post} posts={props.posts} again onDone={props.onDone} />
       ) : null}
     </>

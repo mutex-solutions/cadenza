@@ -1160,6 +1160,7 @@ export interface ReplyView extends Response {
   agent_reply?: string;
   agent_reply_at?: number;
   delivered: boolean;
+  session_ended?: boolean;
 }
 
 export interface Report {
