@@ -61,13 +61,24 @@ describe("LibraryScreen", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
   it("says it is loading until a source gives its library, never a count of 0", async () => {
-    const { library } = await setup({ libs: [], loading: true }, {}, [{ id: "home", name: "Home", url: "http://cz.local", addedAt: 0 }]);
+    const list = [{ id: "home", name: "Home", url: "http://cz.local", addedAt: 0 }];
+    const { library } = await setup({ libs: [], loading: true, filter: { ...EMPTY_FILTER, q: "check" } }, {}, list);
     expect(screen.getByText("Loading your library…")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Library" })).toBeTruthy();
     expect(screen.queryByText("0")).toBeNull();
+    expect(screen.queryByText(/0 of 0/)).toBeNull();
     const libs = [sourceLib("home", items, { counts })];
     await act(() => library.emit({ libs, allLibs: libs }));
     expect(screen.queryByText("Loading your library…")).toBeNull();
+    expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();
+  });
+  it("shows no count of 0 while signed out of one source and the other is still loading", async () => {
+    const source = (id: string) => ({ id, name: id, url: `http://${id}.local`, addedAt: 0 });
+    const out = sourceLib("home", [], { signedIn: false });
+    const { library } = await setup({ libs: [out], loading: true }, {}, [source("home"), source("work")]);
+    expect(screen.getByRole("header", { name: "Library" })).toBeTruthy();
+    const libs = [out, sourceLib("work", items, { counts })];
+    await act(() => library.emit({ libs, allLibs: libs, loading: false }));
     expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();
   });
   it("heads your uploads with the phone or browser they came from", async () => {
@@ -219,6 +230,47 @@ describe("LibraryScreen", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Sign in to work" }));
     expect(props.onSignIn).toHaveBeenCalledWith("work");
   });
+  it("signed out of its only source, says so and offers Sign in there, never an empty library or a count of 0", async () => {
+    const { props } = await setup({ libs: [sourceLib("home", [], { signedIn: false })] });
+    expect(screen.getByText("You're signed out of home.")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Library" })).toBeTruthy();
+    expect(screen.queryByText(/Nothing here yet/)).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in to home" }));
+    expect(props.onSignIn).toHaveBeenCalledWith("home");
+    // A control inside an accessible view can't be reached on iOS.
+    for (let v = screen.getByRole("button", { name: "Sign in to home" }).parent; v; v = v.parent) expect(v.props.accessible).not.toBe(true);
+  });
+  it("signed out of every source, offers Sign in to each, whatever the filter", async () => {
+    const libs = [sourceLib("home", [], { signedIn: false }), sourceLib("work", [], { signedIn: false })];
+    const { props, library } = await setup({ libs });
+    expect(screen.getByText("You're signed out of all your sources.")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Sign in to/ })).toHaveLength(2);
+    await act(() => library.emit({ filter: { ...EMPTY_FILTER, q: "zzz" } }));
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in to work" }));
+    expect(props.onSignIn).toHaveBeenCalledWith("work");
+    expect(screen.queryByText(/^Nothing matches/)).toBeNull();
+    expect(screen.queryByText(/0 of 0/)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Clear" }));
+    expect(library.setFilter).toHaveBeenLastCalledWith(EMPTY_FILTER);
+  });
+  it("signed out of the one source picked under Where, keeps the filter's message while another is signed in", async () => {
+    const work = sourceLib("work", [], { signedIn: false });
+    const filter = { ...EMPTY_FILTER, where: { source: "work" } };
+    await setup({ libs: [work], allLibs: [sourceLib("home", items), work], filter });
+    expect(screen.queryByText(/signed out of/)).toBeNull();
+    expect(screen.getByText("Remove a filter above, or clear them all.")).toBeTruthy();
+  });
+  it("says nothing of signing in to all while a source has not loaded yet", async () => {
+    const source = (id: string) => ({ id, name: id, url: `http://${id}.local`, addedAt: 0 });
+    await setup({ libs: [sourceLib("work", [], { signedIn: false })] }, {}, [source("home"), source("work")]);
+    expect(screen.queryByText(/signed out of/)).toBeNull();
+  });
+  it("still says it can't reach a signed-in source beside a signed-out one", async () => {
+    await setup({ libs: [sourceLib("home", [], { reachable: false }), sourceLib("work", [], { signedIn: false })] });
+    expect(screen.getByTestId("offline-line")).toBeTruthy();
+    expect(screen.queryByText(/signed out of/)).toBeNull();
+  });
   it("remembers Group by after the screen unmounts and mounts again", async () => {
     const library = fakeLibrary({ libs: [sourceLib("home", items, { counts })] });
     const { Wrapper } = shellWith(library);
@@ -246,6 +298,19 @@ describe("LibraryScreen share requests", () => {
     await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
     return { ...fake, toast, change, library };
   }
+
+  it("hides a request while signed out of every source, and shows it again after signing in", async () => {
+    const { library } = await withRequests({ shared: () => ({ items: [request] }) });
+    await screen.findByTestId("share-row-c1");
+    const out = [sourceLib("home", [], { signedIn: false })];
+    await act(() => library.emit({ libs: out, allLibs: out }));
+    expect(screen.getByText("You're signed out of home.")).toBeTruthy();
+    expect(screen.queryByTestId("share-row-c1")).toBeNull();
+    expect(screen.queryByRole("header", { name: "Share requests" })).toBeNull();
+    const back = [sourceLib("home", items, { counts })];
+    await act(() => library.emit({ libs: back, allLibs: back }));
+    expect(screen.getByTestId("share-row-c1")).toBeTruthy();
+  });
 
   it("keeps requests out of artifact search and restores them on clear", async () => {
     await withRequests({ shared: () => ({ items: [request] }) });

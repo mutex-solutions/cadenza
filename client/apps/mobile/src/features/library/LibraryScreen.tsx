@@ -14,7 +14,7 @@ import { FilterLine } from "./FilterLine";
 import { FilterSheet } from "./FilterSheet";
 import { GroupSheet } from "./GroupSheet";
 import { ItemRow, type RowPlace } from "./ItemRow";
-import { emptyMessage, listedRows } from "./libraryEmpty";
+import { emptyMessage, listedRows, signedOutOfAll } from "./libraryEmpty";
 import { LibraryHeader } from "./LibraryHeader";
 import { NoSources } from "./NoSources";
 import { PullStatus } from "./PullStatus";
@@ -24,6 +24,7 @@ import { RowMenuSheet, type RowMenuActions } from "./RowMenuSheet";
 import { SearchBox } from "./SearchBox";
 import { ShareRequestCard } from "./ShareRequestCard";
 import { ShareRequestRow } from "./ShareRequestRow";
+import { SignedOut } from "./SignedOut";
 import { useGroupByPref } from "./useGroupByPref";
 import { useLibraryView } from "./useLibraryView";
 import { useShareRequests } from "./useShareRequests";
@@ -121,12 +122,15 @@ export function LibraryScreen(props: LibraryScreenProps) {
     toast(text, () => recent.restore(before));
   };
   const showingRecent = opened.showing;
-  const requests = view.query.trim() || showingRecent ? [] : shares.requests;
+  const signedOut = signedOutOfAll(state.allLibs, sources.list?.length ?? 0);
+  const requests = view.query.trim() || showingRecent || signedOut.length ? [] : shares.requests;
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
-  const rows = listedRows(view.rows, state.filter);
-  // No source has given its saved library or the server's yet: a count of 0 would be wrong.
+  const rows = signedOut.length ? [] : listedRows(view.rows, state.filter);
+  // No source has given its saved library or the server's yet.
   const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
+  // Until a source you are signed in to has loaded, a count of 0 would be wrong.
+  const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total;
   const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
   const src = menuItem?.source ?? "";
   const setPublished = (source: string, id: string, on: boolean) => {
@@ -175,7 +179,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         ListHeaderComponent={
           <>
             <PullStatus refreshing={state.refreshing} />
-            <LibraryHeader compact={props.sidebar} total={starting ? undefined : view.totals.total} needsYou={view.totals.needsYou} />
+            <LibraryHeader compact={props.sidebar} total={total} needsYou={view.totals.needsYou} />
             <SearchBox
               value={view.query}
               onChange={view.setQuery}
@@ -188,7 +192,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
               needsYou={view.totals.needsYou}
               starred={view.totals.starred}
               shown={view.totals.shown}
-              total={view.totals.total}
+              total={total}
               names={view.names}
               onChange={changeFilter}
               onOpenFilter={() => setSheet("filter")}
@@ -241,6 +245,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
         ListEmptyComponent={
           showingRecent ? undefined : starting ? (
             <EmptyState testID="library-loading" title={S.library.loading} />
+          ) : signedOut.length ? (
+            <SignedOut sources={signedOut} onSignIn={props.onSignIn} />
           ) : state.loading ? undefined : (sources.list?.length ?? 0) === 0 ? (
             <NoSources />
           ) : (

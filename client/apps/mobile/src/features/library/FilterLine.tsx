@@ -23,7 +23,8 @@ export function FilterLine(props: {
   needsYou: number;
   starred: number;
   shown: number;
-  total: number;
+  /** Left out while nobody can say it (loading, or signed out of every source): no count shows then. */
+  total?: number;
   names: FilterNames;
   onChange: (f: LibraryFilter) => void;
   onOpenFilter: () => void;
@@ -32,7 +33,7 @@ export function FilterLine(props: {
   const { colors } = useTheme();
   const f = props.filter;
   const n = filterCount(f);
-  const line = resultLine(f, props.shown, props.total);
+  const line = resultLine(f, props.shown, props.total ?? 0);
   return (
     <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -79,7 +80,7 @@ export function FilterLine(props: {
       </ScrollView>
       {line ? (
         <View style={styles.result} accessibilityLiveRegion="polite">
-          <Text style={[styles.count, { color: colors.text2 }]}>{line}</Text>
+          {props.total === undefined ? null : <Text style={[styles.count, { color: colors.text2 }]}>{line}</Text>}
           {sourceFilterTags(f, props.names).map((t) => (
             <Pressable
               key={t.key}

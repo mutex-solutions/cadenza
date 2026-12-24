@@ -13,6 +13,7 @@ import {
   rowLabel,
   rowWhat,
   shortAgo,
+  signedOutOf,
   spokenAgo,
   tabTitle,
 } from "./wording.ts";
@@ -159,6 +160,10 @@ describe("wording", () => {
   ])("times %i as %s", (at, short, spoken) => {
     expect(shortAgo(at, now)).toBe(short);
     expect(spokenAgo(at, now)).toBe(spoken);
+  });
+
+  it("names the source you are signed out of", () => {
+    expect(signedOutOf("Home")).toBe("You're signed out of Home.");
   });
 
   it("says what a row needs and which agent asks, even under its session heading", () => {
