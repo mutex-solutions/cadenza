@@ -175,7 +175,11 @@ describe("apns", () => {
     const key = await pem("EC");
     const cfg = { key: key.pem, keyId: "K", teamId: "T", topic: "t" };
     expect(await apns(cfg, fakeFetch([new Response(null, { status: 410 })]).f, Date.now)(delivery)).toBe("gone");
-    for (const [reason, want] of [["BadDeviceToken", "gone"], ["DeviceTokenNotForTopic", "gone"], ["BadTopic", "failed"]] as const) {
+    for (const [reason, want] of [
+      ["BadDeviceToken", "gone"],
+      ["DeviceTokenNotForTopic", "gone"],
+      ["BadTopic", "failed"],
+    ] as const) {
       const refused = fakeFetch([Response.json({ reason }, { status: 400 })]);
       expect(await apns(cfg, refused.f, Date.now)(delivery)).toBe(want);
     }
