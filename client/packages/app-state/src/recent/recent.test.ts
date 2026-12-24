@@ -8,11 +8,10 @@ import {
   linkOpened,
   parseRecent,
   rememberOpened,
-  rowIsNew,
   serializeRecent,
   type RecentEntry,
 } from "./recent.ts";
-import { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./wording.ts";
+import { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen, rowNewLabel } from "./wording.ts";
 import { RecentStore } from "./store.ts";
 
 const HOUR = 3600_000;
@@ -112,7 +111,7 @@ describe("wording", () => {
     expect(recentWhen(art("a", Date.UTC(2026, 0, 2)), Date.UTC(2026, 2, 1))).toMatch(/^opened Jan \d$/);
   });
   it("reads as one line for screen readers", () => {
-    expect(recentLabel(art("a", now - 3 * HOUR), now, true)).toBe(
+    expect(recentLabel(art("a", now - 3 * HOUR), now, "changed since you opened it")).toBe(
       "Artifact a, Artifact · Home, opened 3h ago, changed since you opened it",
     );
   });
@@ -127,15 +126,21 @@ describe("wording", () => {
 describe("new marks", () => {
   const shared = libItem("sh", { author: "shared", shared_url: "https://c.example.com/s/xyz", updated_at: 100 });
   const opened = (at: number): RecentEntry => ({ url: "https://c.example.com/s/xyz", kind: "shared", title: "", where: "c", openedAt: at });
-  it("follows the server's unread for your artifacts", () => {
-    expect(rowIsNew(libItem("a", { unread: true }), [])).toBe(true);
-    expect(rowIsNew(libItem("a"), [])).toBe(false);
-    expect(rowIsNew(libItem("a", { unread: true, status: "archived" }), [])).toBe(false);
+  it("only announces a change since opening when the same artifact was opened before the update", () => {
+    const mine = libItem("a", { unread: true, updated_at: 100 });
+    expect(rowNewLabel(mine, [], "")).toBe("new activity");
+    expect(rowNewLabel(mine, [art("a", 50, { source: "elsewhere" })], "")).toBe("new activity");
+    expect(rowNewLabel(mine, [art("a", 100)], "")).toBe("new activity");
+    expect(rowNewLabel(mine, [art("a", 50)], "")).toBe("changed since you opened it");
+    expect(rowNewLabel({ ...mine, unread: false }, [art("a", 50)], "")).toBe("");
+    expect(rowNewLabel({ ...mine, status: "archived" }, [art("a", 50)], "")).toBe("");
   });
-  it("counts a copy shared with you as new until this device opened it after its last change", () => {
-    expect(rowIsNew(shared, [])).toBe(true);
-    expect(rowIsNew(shared, [opened(150)])).toBe(false);
-    expect(rowIsNew(shared, [opened(50)])).toBe(true);
+  it("uses the copy's canonical shared link as its opening history", () => {
+    expect(rowNewLabel(shared, [], "")).toBe("new activity");
+    expect(rowNewLabel({ ...shared, shared_url: "https://C.example.com/s/xyz/?ref=library" }, [opened(50)], "")).toBe(
+      "changed since you opened it",
+    );
+    expect(rowNewLabel(shared, [opened(150)], "")).toBe("");
   });
   it("finds an entry's row in the library", () => {
     const mine = libItem("a");

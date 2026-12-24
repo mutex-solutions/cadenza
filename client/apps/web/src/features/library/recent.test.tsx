@@ -14,10 +14,16 @@ const shared = libItem("sh1", {
   updated_at: 5_000,
   groups: { client: "shared", author: "shared" },
 });
+const updatedAt = Date.now() - 60_000;
 const routes = {
   "GET /api/v1/library": () =>
-    libPage([libItem("t1", { title: "Checkout redesign", unread: true }), libItem("t2", { title: "Old notes" }), shared]),
+    libPage([
+      libItem("t1", { title: "Checkout redesign", unread: true, updated_at: updatedAt }),
+      libItem("t2", { title: "Old notes" }),
+      shared,
+    ]),
   "GET /api/v1/shared": () => ({ body: { items: [] } }),
+  "POST /api/v1/threads/t1/read": () => ({ status: 503, body: { error: { kind: "unavailable", message: "Unavailable" } } }),
 };
 const entry = (url: string, extra: Partial<RecentEntry> = {}): RecentEntry => ({
   url,
@@ -46,14 +52,25 @@ function page() {
 beforeEach(() => history.replaceState(null, "", "/"));
 
 describe("new marks", () => {
-  it("marks what changed since you opened it, and a copy shared with you you haven't opened here", async () => {
-    saved(entry("https://c.example.com/s/abcdefgh", { kind: "shared", openedAt: 1_000 }));
+  it("announces new activity for dotted rows without opening history", async () => {
     page();
     const checkout = await screen.findByRole("link", { name: /^Checkout redesign/ });
-    expect(checkout.getAttribute("aria-label")).toMatch(/changed since you opened it$/);
-    expect(checkout.querySelector(".new-dot")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /^Old notes/ }).querySelector(".new-dot")).toBeNull();
-    expect(screen.getByRole("link", { name: /^Pricing notes/ }).querySelector(".new-dot")).toBeTruthy();
+    const old = screen.getByRole("link", { name: /^Old notes/ });
+    const copy = screen.getByRole("link", { name: /^Pricing notes/ });
+    expect(checkout.getAttribute("aria-label")).toMatch(/, new activity$/);
+    expect(copy.getAttribute("aria-label")).toMatch(/, new activity$/);
+    expect(old.getAttribute("aria-label")).not.toMatch(/new activity|changed since/);
+    expect(checkout.querySelector(".new-dot")?.getAttribute("title")).toBe("new activity");
+    expect(old.querySelector(".new-dot")).toBeNull();
+    expect(copy.querySelector(".new-dot")).toBeTruthy();
+  });
+  it("announces changes after opening an artifact or a copy in this browser", async () => {
+    saved(t1, entry("https://c.example.com/s/abcdefgh", { kind: "shared", openedAt: 1_000 }));
+    page();
+    const checkout = await screen.findByRole("link", { name: /^Checkout redesign/ });
+    const copy = screen.getByRole("link", { name: /^Pricing notes/ });
+    expect(checkout.getAttribute("aria-label")).toMatch(/, changed since you opened it$/);
+    expect(copy.getAttribute("aria-label")).toMatch(/, changed since you opened it$/);
   });
   it("keeps a shared copy you open from its row, so its mark goes", async () => {
     const { services } = page();
@@ -74,6 +91,21 @@ describe("Recently viewed", () => {
     page();
     await screen.findByRole("link", { name: /^Checkout redesign/ });
     expect(screen.queryByRole("button", { name: /^Recently viewed/ })).toBeNull();
+  });
+
+  it("does not say an artifact changed after opening when marking it read failed", async () => {
+    saved({ ...t1, openedAt: updatedAt + 1 });
+    const { services } = page();
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    await act(async () => {
+      services.library.markSeen("t1");
+      await services.sync.markRead("t1");
+      await services.library.reload();
+      services.recent.show(true);
+    });
+    const row = within(screen.getByRole("region", { name: "Recently viewed" })).getByRole("link", { name: /^Checkout redesign/ });
+    expect(row.getAttribute("aria-label")).toMatch(/, new activity$/);
+    expect(row.querySelector(".new-dot")?.getAttribute("title")).toBe("new activity");
   });
 
   it("shows what you opened, newest first, in place of the library, with new marks", async () => {
