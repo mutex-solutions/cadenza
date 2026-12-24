@@ -1,11 +1,11 @@
 // What a person wrote on an artifact and hasn't sent: which version and question the words belong to, sending them,
 // and which of them can't be sent any more. Each app keeps the words its own way.
-import type { PostView, QuestionView, ThreadView } from "@cadenza/app-transport/api";
+import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import { answerWords } from "./wording.ts";
-import { postParts } from "./spots.ts";
+import { changesText, postParts } from "./spots.ts";
 
-/** The words of one answer or comment. Only the fields someone filled in; sending is set while they are on their way. */
-export type Words = Readonly<Partial<Record<"choice" | "note" | "text" | "part" | "sending", string | null>>>;
+/** The words of one answer or comment, with the state of a send attempt. */
+export type Words = Readonly<Partial<Record<"choice" | "note" | "text" | "part" | "sending" | "failed", string | null>>>;
 
 /** Where the words for a question or a version are kept. Ids never repeat, so another question can't show them. */
 export const wordsKey = {
@@ -28,7 +28,7 @@ export async function sendWords<T>(keep: (words: Words) => void, words: Words, s
     keep({});
     return out;
   } catch (e) {
-    keep(words);
+    keep(written(words) ? { ...words, failed: "1" } : words);
     throw e;
   }
 }
@@ -55,28 +55,64 @@ function textOf(w: Words, post?: PostView): string {
   return part ? `${part}: ${text}` : text;
 }
 
-/** What you wrote for the questions of one version (all versions without one) and can't send, and why. */
-export function unsentWords(view: ThreadView, read: (key: string) => Words, postId?: string): Unsent[] {
+function storedText(text?: string | null): string {
+  // Replies expose the original Markdown; only trim and reconcile platform line endings.
+  return (text ?? "").replace(/\r\n?/g, "\n").trim();
+}
+
+function matchesAnswer(w: Words, reply: ReplyView, post: PostView | undefined): boolean {
+  if (!reply.verdict) return (w.choice ?? "") === (reply.choice ?? "") && storedText(w.note) === storedText(reply.text);
+  if (reply.verdict !== "request_changes") return false;
+  const text = storedText(w.text);
+  if (!w.part) return !reply.spot && text === storedText(reply.text);
+  const part = postParts(post).find((p) => p.key === w.part);
+  if (!part) return false;
+  const spot = reply.spot;
+  if (!spot) return storedText(changesText(text, part)) === storedText(reply.text);
+  return (
+    spot.attachment === part.spot.attachment &&
+    spot.block === part.spot.block &&
+    Object.keys(spot).every((key) => key === "attachment" || key === "block") &&
+    text === storedText(reply.text)
+  );
+}
+
+/** A kept correction already stored by the server, rather than one still being written. */
+export function correctionArrived(words: Words, reply: ReplyView, post?: PostView, editable = reply.delivered): boolean {
+  // An editable correction can repeat what the agent already has before Send is pressed.
+  return !!reply.correction && (!editable || !!words.failed) && matchesAnswer(words, reply, post);
+}
+
+/** Words that can't be sent from this version, and the keys the app can clear because the server has them. */
+export function unsentWords(view: ThreadView, read: (key: string) => Words, postId?: string): { unsent: Unsent[]; arrived: string[] } {
   const latest = [...view.posts].sort((a, b) => b.seq - a.seq)[0]?.id;
-  const last = new Map(view.replies.flatMap((r) => (r.question ? [[r.question, r] as const] : [])));
-  const out: Unsent[] = [];
+  const first = new Map<string, ReplyView>();
+  const last = new Map<string, ReplyView>();
+  // Thread replies are oldest first. A correction never proves that a first answer arrived, or vice versa.
+  for (const reply of view.replies) {
+    if (reply.kind !== "answer" || !reply.question) continue;
+    if (!first.has(reply.question)) first.set(reply.question, reply);
+    last.set(reply.question, reply);
+  }
+  const unsent: Unsent[] = [];
+  const arrived: string[] = [];
   for (const q of view.questions) {
-    if (postId && (q.post_id || latest) !== postId) continue;
+    const visible = !postId || (q.post_id || latest) === postId;
     const reply = last.get(q.id);
+    if (!visible && !reply) continue;
     const about = reply?.post || q.post_id || latest;
     const old = !!q.review && about !== latest;
-    const add = (key: string, why: string | undefined) => {
+    const stored = q.status === "answered" ? reply : undefined;
+    const initial = stored && first.get(q.id);
+    const again = wordsKey.again(q.id);
+    const editable = !!stored?.delivered && !old;
+    const add = (key: string, why: string | undefined, candidate?: ReplyView) => {
       const w = read(key);
-      if (!why || w.sending || !written(w)) return;
-      out.push({
-        key,
-        question: q,
-        text: textOf(
-          w,
-          view.posts.find((p) => p.id === about),
-        ),
-        why,
-      });
+      if (w.sending || !written(w)) return;
+      const post = view.posts.find((p) => p.id === (candidate?.post || about));
+      if (candidate && (key === again ? correctionArrived(w, candidate, post, editable) : matchesAnswer(w, candidate, post)))
+        arrived.push(key);
+      else if (visible && why) unsent.push({ key, question: q, text: textOf(w, post), why });
     };
     const gone = old
       ? answerWords.unsent.newVersion
@@ -85,10 +121,10 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
         : q.status === "answered"
           ? answerWords.unsent.answered
           : answerWords.unsent.closed;
-    add(wordsKey.answer(q.id), gone);
-    add(wordsKey.changes(q.id), gone);
-    // A correction can go once the agent has the answer before it.
-    add(wordsKey.again(q.id), q.status === "answered" && reply?.delivered && !old ? undefined : (gone ?? answerWords.unsent.answered));
+    add(wordsKey.answer(q.id), gone, initial);
+    add(wordsKey.changes(q.id), gone, initial);
+    // An older matching correction doesn't prove a new attempt to restore those words arrived.
+    add(again, editable ? undefined : (gone ?? answerWords.unsent.answered), stored);
   }
-  return out;
+  return { unsent, arrived };
 }

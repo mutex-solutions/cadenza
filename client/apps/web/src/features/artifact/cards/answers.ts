@@ -1,5 +1,5 @@
 // Half-written answers and comments, one per question or version, kept in the tab they were written in until sent.
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { unsentWords, type Unsent, type Words } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 
@@ -35,13 +35,14 @@ export function subscribeAnswers(f: () => void): () => void {
 /** What was written for the version on screen and can't be sent any more. */
 export function useUnsent(view: ThreadView, postId?: string): Unsent[] {
   const read = useCallback(() => unsentWords(view, readAnswer, postId), [view, postId]);
-  // The keys say whether the list changed; the words in it can't, once they have no form.
-  useSyncExternalStore(subscribeAnswers, () =>
-    read()
-      .map((u) => u.key)
-      .join(),
-  );
-  return read();
+  const snapshot = useSyncExternalStore(subscribeAnswers, () => {
+    const { unsent, arrived } = read();
+    return `${unsent.map((u) => u.key).join()}:${arrived.join()}`;
+  });
+  useEffect(() => {
+    for (const key of read().arrived) keepAnswer(key, {});
+  }, [read, snapshot]);
+  return read().unsent;
 }
 
 export function forgetAnswers(): void {

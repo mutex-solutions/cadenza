@@ -34,11 +34,11 @@ export function AskCard(props: {
   const [words, keep] = useWords(props.again ? wordsKey.again(q.id) : q.review ? wordsKey.changes(q.id) : wordsKey.answer(q.id));
   const choice = words.choice ?? undefined;
   const note = (q.review ? words.text : words.note) ?? "";
-  const setNote = (text: string) => keep(q.review ? { ...words, text } : { ...words, note: text });
+  const setNote = (text: string) => keep({ ...words, [q.review ? "text" : "note"]: text, failed: undefined });
   // The note opens with the first choice and stays open.
   const [opened, setOpened] = useState(!!choice);
   const setChoice = (c: string | undefined) => {
-    keep({ ...words, choice: c });
+    keep({ ...words, choice: c, failed: undefined });
     if (c) setOpened(true);
   };
   const [changes, setChanges] = useState(!!q.review && !!note);
@@ -120,7 +120,7 @@ export function AskCard(props: {
               label={p.label}
               accessibilityLabel={p.label}
               pressed={part?.key === p.key}
-              onPress={() => keep({ ...words, part: part?.key === p.key ? undefined : p.key })}
+              onPress={() => keep({ ...words, part: part?.key === p.key ? undefined : p.key, failed: undefined })}
             />
           ))}
         </View>

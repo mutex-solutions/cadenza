@@ -30,7 +30,7 @@ export type { ReadersWatch } from "./artifact/readers.ts";
 export { serverHas } from "./serverFeatures.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
 export type { PostPart } from "./artifact/spots.ts";
-export { sendWords, unsentWords, wordsKey, writingOn } from "./artifact/unsent.ts";
+export { correctionArrived, sendWords, unsentWords, wordsKey, writingOn } from "./artifact/unsent.ts";
 export type { Unsent, Words } from "./artifact/unsent.ts";
 export { answerWords, readersLine } from "./artifact/wording.ts";
 export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";

@@ -4,10 +4,28 @@ import { sendWords, unsentWords, wordsKey, writingOn, type Words } from "./unsen
 import { answerWords } from "./wording.ts";
 
 const file = { sha256: "a", size: 1, type: "image/webp", name: "shot.webp" };
-const post = (id: string, seq: number) => ({ id, seq, attachments: [{ index: 0, file }] }) as unknown as PostView;
+const post = (id: string, seq: number) =>
+  ({
+    id,
+    seq,
+    attachments: [
+      { index: 0, file },
+      { index: 1, file: { ...file, name: "other.webp" } },
+      {
+        index: 2,
+        data: {
+          slots: [
+            { name: "a", label: "A" },
+            { name: "b", label: "B" },
+          ],
+        },
+      },
+    ],
+  }) as unknown as PostView;
 const question = (extra: Partial<QuestionView> = {}) =>
   ({ id: "q", post_id: "p1", status: "open", text_html: "", ...extra }) as QuestionView;
-const answer = (extra: Partial<ReplyView> = {}) => ({ id: "r", question: "q", post: "p1", delivered: true, ...extra }) as ReplyView;
+const answer = (extra: Partial<ReplyView> = {}) =>
+  ({ id: "r", kind: "answer", question: "q", post: "p1", delivered: true, ...extra }) as ReplyView;
 const view = (posts: string[], questions: QuestionView[], replies: ReplyView[] = []) =>
   ({ posts: posts.map((id, i) => post(id, i + 1)), questions, replies }) as unknown as ThreadView;
 const reader = (kept: Record<string, Words>) => (key: string) => kept[key] ?? {};
@@ -28,7 +46,7 @@ describe("a version something is written on", () => {
 
 describe("words that can't be sent any more", () => {
   const why = (v: ThreadView, kept: Record<string, Words>, at = "p1") =>
-    unsentWords(v, reader(kept), at).map((u) => [u.key, u.text, u.why]);
+    unsentWords(v, reader(kept), at).unsent.map((u) => [u.key, u.text, u.why]);
   const { newVersion, answered, closed } = answerWords.unsent;
 
   it("are none while the question is open or its answer can be corrected", () => {
@@ -45,15 +63,190 @@ describe("words that can't be sent any more", () => {
   });
   it("are those of a question answered or closed elsewhere", () => {
     const kept = { q: { choice: "Yes", note: "for now" } };
-    expect(why(view(["p1"], [question({ status: "answered" })], [answer()]), kept)).toEqual([["q", "Yes\nfor now", answered]]);
+    const elsewhere = view(["p1"], [question({ status: "answered" })], [answer({ choice: "Yes", text: "not today" })]);
+    expect(why(elsewhere, kept)).toEqual([["q", "Yes\nfor now", answered]]);
     expect(why(view(["p1"], [question({ status: "dismissed" })]), kept)).toEqual([["q", "Yes\nfor now", closed]]);
     const waiting = view(["p1"], [question({ status: "answered" })], [answer({ delivered: false })]);
     expect(why(waiting, { "q.again": { note: "Hm" } })).toEqual([["q.again", "Hm", answered]]);
   });
+
+  const keptAnswers: { name: string; kept: Record<string, Words>; stored: Partial<ReplyView> }[] = [
+    { name: "a picked choice", kept: { q: { choice: "Yes", note: " \t" } }, stored: { choice: "Yes" } },
+    {
+      name: "a choice with a note",
+      kept: { q: { choice: "Yes", note: "  **Monday**\r\nTuesday  " } },
+      stored: { choice: "Yes", text: "**Monday**\nTuesday" },
+    },
+    {
+      name: "a request for changes",
+      kept: { "q.changes": { text: "  Please crop it  " } },
+      stored: { verdict: "request_changes", text: "Please crop it" },
+    },
+    {
+      name: "a request for changes pointing at a part",
+      kept: { "q.changes": { text: "Crop it", part: "0" } },
+      stored: { verdict: "request_changes", text: "Crop it", spot: { attachment: 0 } },
+    },
+    {
+      name: "a request for changes naming the part in its text on an older server",
+      kept: { "q.changes": { text: "Crop it", part: "0" } },
+      stored: { verdict: "request_changes", text: "On shot.webp: Crop it" },
+    },
+    {
+      name: "a correction",
+      kept: { "q.again": { note: "  Tuesday " } },
+      stored: { id: "r2", correction: true, delivered: false, text: "Tuesday" },
+    },
+    {
+      name: "a correction already picked up after its response was lost",
+      kept: { "q.again": { note: "Tuesday", failed: "1" } },
+      stored: { id: "r2", correction: true, text: "Tuesday" },
+    },
+  ];
+  it.each(keptAnswers)("are none when the server already has $name", ({ kept, stored }) => {
+    const replies = stored.correction ? [answer({ text: "Monday" }), answer(stored)] : [answer(stored)];
+    const v = view(["p1"], [question({ status: "answered", review: !!stored.verdict })], replies);
+    expect(unsentWords(v, reader(kept), "p1")).toEqual({ unsent: [], arrived: Object.keys(kept) });
+  });
+
+  const differentAnswers: { name: string; kept: Record<string, Words>; stored: Partial<ReplyView>; text: string }[] = [
+    {
+      name: "a different choice with the same note",
+      kept: { q: { choice: "Yes", note: "Today" } },
+      stored: { choice: "No", text: "Today" },
+      text: "Yes\nToday",
+    },
+    {
+      name: "a note referencing the question rather than an answer",
+      kept: { q: { note: "Monday" } },
+      stored: { kind: "note", text: "Monday" },
+      text: "Monday",
+    },
+    {
+      name: "different review text",
+      kept: { "q.changes": { text: "Crop it" } },
+      stored: { verdict: "request_changes", text: "Move it" },
+      text: "Crop it",
+    },
+    {
+      name: "an approval with the same text",
+      kept: { "q.changes": { text: "Crop it" } },
+      stored: { verdict: "approve", text: "Crop it" },
+      text: "Crop it",
+    },
+    {
+      name: "the same review text on a different part",
+      kept: { "q.changes": { text: "Crop it", part: "0" } },
+      stored: { verdict: "request_changes", text: "Crop it", spot: { attachment: 1 } },
+      text: "shot.webp: Crop it",
+    },
+    {
+      name: "different review text on the same part",
+      kept: { "q.changes": { text: "Crop it", part: "0" } },
+      stored: { verdict: "request_changes", text: "Move it", spot: { attachment: 0 } },
+      text: "shot.webp: Crop it",
+    },
+    {
+      name: "a different block of the same attachment",
+      kept: { "q.changes": { text: "Crop it", part: "2:a" } },
+      stored: { verdict: "request_changes", text: "Crop it", spot: { attachment: 2, block: "b" } },
+      text: "A: Crop it",
+    },
+    {
+      name: "a smaller spot on the same attachment",
+      kept: { "q.changes": { text: "Crop it", part: "0" } },
+      stored: { verdict: "request_changes", text: "Crop it", spot: { attachment: 0, x: 0.5, y: 0.5 } },
+      text: "shot.webp: Crop it",
+    },
+    {
+      name: "the same review text with no part",
+      kept: { "q.changes": { text: "Crop it", part: "0" } },
+      stored: { verdict: "request_changes", text: "Crop it" },
+      text: "shot.webp: Crop it",
+    },
+    {
+      name: "the same text in the first answer rather than a correction",
+      kept: { "q.again": { note: "Monday", failed: "1" } },
+      stored: { delivered: false, text: "Monday" },
+      text: "Monday",
+    },
+  ];
+  it.each(differentAnswers)("keeps the draft when the server has $name", ({ kept, stored, text }) => {
+    const q = question({ status: "answered", review: !!stored.verdict });
+    expect(unsentWords(view(["p1"], [q], [answer(stored)]), reader(kept))).toEqual({
+      unsent: [{ key: Object.keys(kept)[0], question: q, text, why: answered }],
+      arrived: [],
+    });
+  });
+
+  it("matches a kept first answer against the first reply even after a correction", () => {
+    const q = question({ status: "answered" });
+    const v = view(["p1"], [q], [answer({ text: "Monday" }), answer({ id: "r2", correction: true, text: "Tuesday" })]);
+    expect(unsentWords(v, reader({ q: { note: "Monday" } }))).toEqual({ unsent: [], arrived: ["q"] });
+    expect(unsentWords(v, reader({ q: { note: "Tuesday" } }))).toEqual({
+      unsent: [{ key: "q", question: q, text: "Tuesday", why: answered }],
+      arrived: [],
+    });
+  });
+
+  it("does not match a legacy part label from a different version", () => {
+    const q = question({ status: "answered", review: true });
+    const v = view(
+      ["p1", "p2"],
+      [q],
+      [
+        answer({ verdict: "request_changes", text: "On second.webp: Crop it" }),
+        answer({ id: "r2", post: "p2", correction: true, verdict: "approve" }),
+      ],
+    );
+    v.posts[1]!.attachments = [{ index: 0, file: { ...file, name: "second.webp" } }];
+    expect(unsentWords(v, reader({ "q.changes": { text: "Crop it", part: "0" } }), "p1")).toEqual({
+      unsent: [{ key: "q.changes", question: q, text: "shot.webp: Crop it", why: answered }],
+      arrived: [],
+    });
+  });
+
+  it.each(["Monday", "Tuesday"])("keeps a lost correction back to %s when the latest correction differs", (text) => {
+    const q = question({ status: "answered" });
+    const v = view(
+      ["p1"],
+      [q],
+      [
+        answer({ text: "Monday" }),
+        answer({ id: "r2", correction: true, text: "Tuesday" }),
+        answer({ id: "r3", correction: true, delivered: false, text: "Wednesday" }),
+      ],
+    );
+    expect(unsentWords(v, reader({ "q.again": { note: text, failed: "1" } }))).toEqual({
+      unsent: [{ key: "q.again", question: q, text, why: answered }],
+      arrived: [],
+    });
+  });
+
+  it("clears a matching draft offscreen without affecting the visible version", () => {
+    const v = view(["p1", "p2"], [question({ status: "answered" })], [answer({ text: "Monday" })]);
+    expect(unsentWords(v, reader({ q: { note: "Monday" } }), "p2")).toEqual({ unsent: [], arrived: ["q"] });
+    expect(unsentWords(v, reader({ q: { note: "Tuesday" } }), "p2")).toEqual({ unsent: [], arrived: [] });
+    expect(why(v, { q: { note: "Tuesday" } })).toEqual([["q", "Tuesday", answered]]);
+  });
+
+  it("clears a v0.3.2 review correction already picked up when a newer version closes the form", () => {
+    const q = question({ status: "answered", review: true });
+    const v = view(
+      ["p1", "p2"],
+      [q],
+      [answer({ verdict: "approve" }), answer({ id: "r2", correction: true, verdict: "request_changes", text: "Crop it" })],
+    );
+    expect(unsentWords(v, reader({ "q.again": { text: "Crop it" } }), "p1")).toEqual({ unsent: [], arrived: ["q.again"] });
+  });
+  it("does not clear an editable correction just because it repeats the last delivered one", () => {
+    const v = view(["p1"], [question({ status: "answered" })], [answer({ correction: true, text: "Tuesday" })]);
+    expect(unsentWords(v, reader({ "q.again": { note: "Tuesday" } }))).toEqual({ unsent: [], arrived: [] });
+  });
   it("belong to one version, and are not those on their way", () => {
     const v = view(["p1", "p2"], [question({ status: "dismissed" })]);
     expect(why(v, { q: { note: "Hm" } }, "p2")).toEqual([]);
-    expect(unsentWords(v, reader({ q: { note: "Hm" } }))).toHaveLength(1);
+    expect(unsentWords(v, reader({ q: { note: "Hm" } })).unsent).toHaveLength(1);
     expect(why(v, { q: { note: "Hm", sending: "1" } })).toEqual([]);
   });
 });
@@ -65,6 +258,6 @@ describe("sending words", () => {
     expect(await sendWords(keep, { note: "Hm" }, async () => 1)).toBe(1);
     expect(kept).toEqual([{ note: "Hm", sending: "1" }, {}]);
     await expect(sendWords(keep, { note: "Hm" }, () => Promise.reject(new Error("offline")))).rejects.toThrow("offline");
-    expect(kept.at(-1)).toEqual({ note: "Hm" });
+    expect(kept.at(-1)).toEqual({ note: "Hm", failed: "1" });
   });
 });

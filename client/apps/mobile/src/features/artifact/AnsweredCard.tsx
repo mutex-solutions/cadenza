@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, agoText, answerSummary, type AnsweredCard as Answered, answerWords, wordsKey } from "@cadenza/app-state";
+import {
+  agentLabel,
+  agoText,
+  answerSummary,
+  type AnsweredCard as Answered,
+  answerWords,
+  correctionArrived,
+  wordsKey,
+} from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -24,7 +32,16 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
   const [error, setError] = useState("");
   const { question, reply, canTakeBack, canAnswerAgain } = props.card;
   const [words] = useWords(wordsKey.again(question.id));
-  const [opened, setOpened] = useState(!words.sending && Object.values(words).some(Boolean));
+  const [opened, setOpened] = useState(
+    () =>
+      !words.sending &&
+      Object.values(words).some(Boolean) &&
+      !correctionArrived(
+        words,
+        reply,
+        props.posts.find((p) => p.id === reply.post),
+      ),
+  );
   const again = opened && canAnswerAgain;
   const agent = agentLabel(props.agent);
   const picked = reply.delivered ? `${agent} has it` : "Not picked up yet";
