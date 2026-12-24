@@ -2055,7 +2055,7 @@ export const endpoints = {
   "shared-decide": { method: "POST", path: "/api/v1/shared/{id}/decide", auth: "owner" },
   /** Undo your answer to a share request. */
   "shared-undo": { method: "POST", path: "/api/v1/shared/{id}/undo", auth: "owner" },
-  /** Report a copy sent to you to this server's admins, with what was sent. It stays, and nobody is blocked. */
+  /** Report a copy sent to you to this server's admins, with its title, its text and the names of its files. It stays, and nobody is blocked. */
   "shared-report": { method: "POST", path: "/api/v1/shared/{id}/report", auth: "owner" },
   /** Your handle, who can send to you, the always-accept list and the blocked list. */
   "people": { method: "GET", path: "/api/v1/people", auth: "owner" },

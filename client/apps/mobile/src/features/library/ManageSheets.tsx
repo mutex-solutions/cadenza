@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { canDeleteCopies, DELETE_TEXT, deleteArtifact, showDeleted } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
-import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { Button } from "../../ui/Button";
@@ -10,6 +9,7 @@ import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { ReportSheet } from "../shared/ReportSheet";
 import { SheetItem } from "../../ui/SheetItem";
 
 /** What a row's Rename, Delete or Report is about: the item and its source. */
@@ -25,14 +25,12 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
   const t = props.target;
   const client = t ? sources.conns[t.source]?.client : undefined;
   const [title, setTitle] = useState("");
-  const [why, setWhy] = useState("");
   const [withCopies, setWithCopies] = useState(false);
   const [canCopies, setCanCopies] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     setTitle(t?.item.title ?? "");
-    setWhy("");
     setWithCopies(false);
     setError("");
   }, [t]);
@@ -102,31 +100,7 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
           testID="rename-save"
         />
       </Sheet>
-      <Sheet
-        visible={t?.action === "report"}
-        title={`Report “${t?.item.title || "Untitled"}”?`}
-        onClose={props.onClose}
-        testID="report-sheet"
-      >
-        <Note>{S.sharing.reportHow}</Note>
-        <Field label={S.sharing.reportWhy} value={why} onChangeText={setWhy} maxLength={1000} multiline testID="report-why" />
-        {error ? <Note tone="error">{error}</Note> : null}
-        <Button
-          title={S.sharing.report}
-          kind="primary"
-          busy={busy}
-          disabled={!client}
-          onPress={() =>
-            t &&
-            client &&
-            void run(
-              () => client.call("shared-report", { params: { id: t.item.id }, body: { reason: why.trim() } }),
-              () => toast(S.sharing.reported),
-            )
-          }
-          testID="report-send"
-        />
-      </Sheet>
+      <ReportSheet client={client} copy={t?.action === "report" ? { id: t.item.id, title: t.item.title } : null} onClose={props.onClose} />
       <ConfirmSheet
         visible={deleting}
         title={`Delete “${t?.item.title || "Untitled"}”?`}

@@ -88,7 +88,7 @@ var SharingEndpoints = []Endpoint{
 	{Name: "shared-undo", Method: "POST", Path: "/api/v1/shared/{id}/undo", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Undo your answer to a share request.", Output: SharedItem{}},
 	{Name: "shared-report", Method: "POST", Path: "/api/v1/shared/{id}/report", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Report a copy sent to you to this server's admins, with what was sent. It stays, and nobody is blocked.",
+		Summary: "Report a copy sent to you to this server's admins, with its title, its text and the names of its files. It stays, and nobody is blocked.",
 		Input:   ShareReportInput{}},
 	{Name: "people", Method: "GET", Path: "/api/v1/people", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Your handle, who can send to you, the always-accept list and the blocked list.", Output: PeopleSettings{}},

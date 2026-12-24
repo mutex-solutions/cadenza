@@ -7,8 +7,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Added
 
-- Phone: report a copy someone sent you, also after you accepted it, from its menu in the library. The server's
-  admins get what was sent with your reason; the copy stays and the sender isn't blocked.
+- Phone: report a copy someone sent you, also after you accepted it, from its menu in the library or below its
+  title. The admins get your reason with its title, text and file names; it stays and nobody is blocked.
 
 ## v0.3.2
 

@@ -2707,7 +2707,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Report a copy sent to you to this server's admins, with what was sent. It stays, and nobody is blocked.",
+      "summary": "Report a copy sent to you to this server's admins, with its title, its text and the names of its files. It stays, and nobody is blocked.",
       "input": "ShareReportInput"
     },
     {
