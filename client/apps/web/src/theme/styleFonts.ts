@@ -1,4 +1,5 @@
 import type { Look } from "@cadenza/tokens";
+import { untilLoaded } from "../app/staleChunks.ts";
 
 /**
  * The faces a style brings, as separate stylesheets: a visit downloads only the
@@ -20,5 +21,5 @@ export function loadStyleFonts(style: Look["style"]): void {
   const load = LOADERS[style];
   if (!load || loaded.has(style)) return;
   loaded.add(style);
-  load().catch(() => loaded.delete(style));
+  untilLoaded(load).catch(() => loaded.delete(style));
 }

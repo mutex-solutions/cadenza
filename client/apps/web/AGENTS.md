@@ -31,6 +31,7 @@ pnpm size                          # bundle budgets (size-budgets.json)
 - Components never call `fetch`: they use the client and stores from
   `src/app/services.tsx`.
 - Heavy screens load on use (canvas editor, viewer chart/diagram); the first
-  screen must stay under the bundle budget.
+  screen must stay under the bundle budget. Use `lazy` from `src/app/lazy.ts`,
+  not React's: it waits while the server is down.
 - Wording comes from the design mock; data-dependent wording from
   `@cadenza/app-state`.

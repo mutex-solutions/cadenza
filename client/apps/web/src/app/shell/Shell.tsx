@@ -1,4 +1,5 @@
-import { Component, lazy, Suspense, useEffect, type ReactNode } from "react";
+import { Component, Suspense, useEffect, type ReactNode } from "react";
+import { lazy } from "../lazy.ts";
 import { tabTitle } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ToastView } from "@cadenza/ui-web";

@@ -359,3 +359,8 @@ p {
   font: 700 2.125rem/2.5rem var(--ui);
   letter-spacing: -0.03em;
 }
+
+/* The server is away: above the toast, which may have something to say meanwhile. */
+.toast.away {
+  bottom: 5.5rem;
+}

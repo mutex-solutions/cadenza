@@ -1,5 +1,6 @@
 /** The + menu loads just after the library shows (bundle budget); until then a plain + holds its place. */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazy } from "../../app/lazy.ts";
 
 const Menu = lazy(() => import("./AddMenu.tsx").then((m) => ({ default: m.AddMenu })));
 

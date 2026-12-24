@@ -2,6 +2,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App.tsx";
+import { ServerAway } from "./app/ServerAway.tsx";
 import { createServices, ServicesProvider } from "./app/services.tsx";
 import { applyTextSize } from "./app/prefs.ts";
 import { applyLook, watchSystemLook } from "./theme/look.ts";
@@ -29,6 +30,7 @@ createRoot(root).render(
   <StrictMode>
     <ServicesProvider value={services}>
       <App />
+      <ServerAway />
     </ServicesProvider>
   </StrictMode>,
 );

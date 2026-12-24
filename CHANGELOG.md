@@ -57,6 +57,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: signed out of every source, the library says so and offers Sign in, instead of "Nothing here yet".
 - Phone: a source's Settings always show Notifications. When its server can't send to phones they say to ask its
   owner, and quiet hours, private titles and which kinds notify can still be changed.
+- Web: an artifact, dialog or diagram first opened while the server is down shows up by itself once it answers again, and
+  what you typed meanwhile stays.
 
 ## v0.3.3 (unreleased)
 

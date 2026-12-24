@@ -1,5 +1,5 @@
 /** The sharing screens: `/shared` (Shared with you) and `/connect` (confirm a server by code). */
-import { lazy } from "react";
+import { lazy } from "../../app/lazy.ts";
 import type { FeatureRoutes } from "../../app/registry.ts";
 import { SHARED_PATH } from "./path.ts";
 

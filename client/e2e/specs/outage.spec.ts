@@ -1,0 +1,230 @@
+import { createServer } from "node:http";
+import { expect, test, type Page } from "@playwright/test";
+import { Machine } from "../src/agent.ts";
+import { sessionCookie, signInOwner } from "../src/owner.ts";
+import { startServer, type OwnServer } from "../src/server.ts";
+
+// The reading screen's scripts load when someone first opens an artifact. With the server down they can't, and each
+// engine remembers a failed script in its own way, so this runs in Chromium and WebKit against a server that stops.
+
+let server: OwnServer;
+let token: string;
+
+test.beforeAll(async () => {
+  server = await startServer();
+  const owner = await signInOwner(server.url);
+  token = owner.token;
+  for (const title of ["First plan", "Second plan"]) {
+    const draft = await owner.client.call("draft-save", { body: { title, body: `# ${title}\n\nWords of the ${title}.` } });
+    await owner.client.call("draft-publish", { params: { id: draft.id } });
+  }
+  const machine = await Machine.pair(server.url, owner, "vm0", server.dir);
+  const session = { agent: "claude-code", id: "outage", repo: "shop-web" };
+  // The diagram is far enough down that it isn't drawn until someone scrolls to it.
+  const steps = Array.from({ length: 60 }, (_, i) => ({ text: `Step ${i + 1}` }));
+  for (const [title, mermaid] of [
+    ["Flow diagram", "graph TD; A-->B"],
+    ["Sequence diagram", "sequenceDiagram\n  A->>B: Hello"],
+  ]) {
+    const data = JSON.stringify({ goal: "Draw it", steps, diagram: { mermaid } });
+    await machine.json(session, ["post", "--new", "--title", title!, "--template", "plan", "--data", data]);
+  }
+});
+
+test.afterAll(async () => server?.stop());
+
+const link = (page: Page, title: string) => page.getByRole("link", { name: title }).first();
+const words = (page: Page, title: string) => page.getByText(`Words of the ${title}.`);
+const away = (page: Page) => page.getByRole("status").filter({ hasText: "What you opened shows up by itself" });
+const elsewhere = (page: Page) => page.getByRole("status").filter({ hasText: "Another page answers in Cadenza's place." });
+const byHand = (page: Page) => page.getByRole("status").filter({ hasText: "Copy words you haven't saved" });
+const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Find an artifact" });
+
+/** Opens the library signed in, once the service worker runs the page, as on any later visit. */
+async function library(page: Page): Promise<void> {
+  await page.context().addCookies([{ name: sessionCookie, value: token, url: server.url }]);
+  await page.goto(server.url);
+  await expect(link(page, "First plan")).toBeVisible();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+}
+
+/** Counts the times the page itself is asked for from now on. */
+function pageLoads(page: Page): () => number {
+  let n = 0;
+  page.on("request", (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) n++;
+  });
+  return () => n;
+}
+
+test("the first artifact opened while the server is down loads by itself when it is back", async ({ page }) => {
+  await library(page);
+  await server.outage(async () => {
+    await link(page, "First plan").click();
+    await expect(away(page)).toBeVisible();
+  });
+  await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+  await expect(away(page)).toBeHidden();
+});
+
+test("what is typed next to a screen that waits for the server stays", async ({ page }) => {
+  await library(page);
+  const loads = pageLoads(page);
+  const search = searchBox(page);
+  await server.outage(async () => {
+    await link(page, "First plan").click();
+    await expect(away(page)).toBeVisible();
+    await search.fill("half a tho", { timeout: 5_000 });
+  });
+  await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+  await expect(search).toHaveValue("half a tho");
+  expect(loads()).toBe(0);
+});
+
+for (const [before, drawn] of [
+  ["the first diagram", undefined],
+  ["a new kind of diagram", "Sequence diagram"],
+]) {
+  test(`${before} scrolled to while the server is down is drawn when it is back`, async ({ page }) => {
+    const drawing = page.locator(".cz-diagram-canvas svg").first();
+    await library(page);
+    if (drawn) {
+      await link(page, drawn).click();
+      await page.locator(".cz-diagram").scrollIntoViewIfNeeded();
+      await expect(drawing).toBeVisible({ timeout: 15_000 });
+    }
+    await link(page, "Flow diagram").click();
+    await expect(page.getByText("Step 1", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Flow diagram");
+    await server.outage(async () => {
+      await page.locator(".cz-diagram").scrollIntoViewIfNeeded();
+      await expect(away(page)).toBeVisible();
+    });
+    await expect(drawing).toBeVisible({ timeout: 20_000 });
+    await expect(away(page)).toBeHidden();
+  });
+}
+
+test("a dialog opened while the server is down says it waits, then opens", async ({ page }) => {
+  await library(page);
+  await server.outage(async () => {
+    await page.getByRole("button", { name: "More", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: /^Keys/ }).click();
+    await expect(away(page)).toBeVisible();
+    await expect(away(page).getByRole("button", { name: "Reload" })).toBeVisible();
+  });
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 20_000 });
+  await expect(away(page)).toBeHidden();
+});
+
+test.describe("when something else answers", () => {
+  // Requests must reach page.route, not the service worker.
+  test.use({ serviceWorkers: "block" });
+
+  test.beforeEach(async ({ page }) => {
+    await page.context().addCookies([{ name: sessionCookie, value: token, url: server.url }]);
+    await page.goto(server.url);
+    await expect(link(page, "First plan")).toBeVisible();
+  });
+
+  /** From now on the server's page is another build's, as after an upgrade. */
+  const upgrade = (page: Page) =>
+    page.route(`${server.url}/`, async (r) => {
+      const res = await r.fetch().catch(() => null);
+      if (!res) return r.abort();
+      await r.fulfill({ response: res, body: (await res.text()).replace(/assets\/index-[^"]+\.js/, "assets/index-next.js") });
+    });
+
+  test("a screen whose old file is gone after a deploy reloads the page once and opens", async ({ page }) => {
+    const loads = pageLoads(page);
+    await page.route("**/assets/ArtifactPage*", (r) => (loads() ? r.continue() : r.fulfill({ status: 404 })));
+    await upgrade(page);
+    await link(page, "First plan").click();
+    await expect(words(page, "First plan")).toBeVisible();
+    expect(loads()).toBe(1);
+  });
+
+  test("an upgrade doesn't take words typed before the server went down", async ({ page }) => {
+    const loads = pageLoads(page);
+    await searchBox(page).fill("plan");
+    await expect(link(page, "First plan")).toBeVisible();
+    await server.outage(async () => {
+      await link(page, "First plan").click();
+      await expect(away(page)).toBeVisible();
+      await upgrade(page);
+    });
+    await expect(byHand(page).getByRole("button", { name: "Reload" })).toBeVisible({ timeout: 20_000 });
+    await expect(searchBox(page)).toHaveValue("plan");
+    expect(loads()).toBe(0);
+  });
+
+  test("a proxy's maintenance page doesn't count as the server", async ({ page }) => {
+    const loads = pageLoads(page);
+    let asked = 0;
+    await server.outage(async () => {
+      await page.route(`${server.url}/`, (r) => {
+        asked++;
+        return r.fulfill({
+          contentType: "text/html",
+          body: '<title>Maintenance</title><div id="root"></div><script type="module" src="/assets/index-proxy.js"></script>',
+        });
+      });
+      await link(page, "First plan").click();
+      await expect.poll(() => asked).toBeGreaterThan(1);
+      await expect(elsewhere(page)).toBeVisible();
+      expect(loads()).toBe(0);
+    });
+    await page.unroute(`${server.url}/`);
+    await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+    expect(loads()).toBe(0);
+  });
+
+  test("a proxy that wants a new sign-in isn't taken for a server that comes back by itself", async ({ page }) => {
+    const loads = pageLoads(page);
+    const { port } = new URL(server.url);
+    await server.outage(async () => {
+      // Another host for the browser, though this computer too: nothing listens there.
+      const proxy = createServer((_, res) => res.writeHead(302, { location: "http://localhost:9/sign-in" }).end());
+      await new Promise<void>((r) => proxy.listen(Number(port), "127.0.0.1", r));
+      try {
+        await link(page, "First plan").click();
+        await expect(elsewhere(page).getByRole("button", { name: "Reload" })).toBeVisible();
+        await expect(away(page)).toBeHidden();
+      } finally {
+        proxy.closeAllConnections();
+        await new Promise((r) => proxy.close(r));
+      }
+    });
+    await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+    expect(loads()).toBe(0);
+  });
+
+  for (const [why, contentType, body] of [
+    ["comes as a proxy's web page", "text/html", "<h1>Sign in</h1>"],
+    ["fails with words nobody knows", "text/javascript", 'throw new Error("Engine 99 can\'t have this")'],
+  ] as const) {
+    test(`a dialog whose file ${why} doesn't empty the page`, async ({ page }) => {
+      await page.route("**/assets/KeysHelp*", (r) => r.fulfill({ contentType, body }));
+      await searchBox(page).fill("plan");
+      await page.getByRole("button", { name: "More", exact: true }).first().click();
+      await page.getByRole("menuitem", { name: /^Keys/ }).click();
+      await expect(byHand(page).getByRole("button", { name: "Reload" })).toBeVisible();
+      await expect(searchBox(page)).toHaveValue("plan");
+      await expect(link(page, "First plan")).toBeVisible();
+    });
+  }
+
+  test("an upgrade doesn't take a file picked while the server was down", async ({ page }) => {
+    const loads = pageLoads(page);
+    await page.getByRole("button", { name: "Add a canvas or files" }).click();
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("menuitem", { name: /Upload files/ }).click();
+    await server.outage(async () => {
+      await (await chooser).setFiles({ name: "photo.txt", mimeType: "text/plain", buffer: Buffer.from("a photo") });
+      await expect(away(page)).toBeVisible();
+      await upgrade(page);
+    });
+    await expect(byHand(page)).toBeVisible({ timeout: 20_000 });
+    expect(loads()).toBe(0);
+  });
+});

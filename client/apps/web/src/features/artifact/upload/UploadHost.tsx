@@ -1,4 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { lazy } from "../../../app/lazy.ts";
+import { keepPage } from "../../../app/staleChunks.ts";
 import { onUploadRequest } from "./uploadRequests.ts";
 import { useFileDrop } from "./useFileDrop.ts";
 
@@ -8,7 +10,10 @@ const UploadDialog = lazy(() => import("./UploadDialog.tsx"));
 /** Mounted once by the app shell: dropped, pasted or picked files open the upload dialog. */
 export function UploadHost() {
   const [files, setFiles] = useState<File[] | null>(null);
-  const take = useCallback((f: File[]) => setFiles((cur) => cur ?? f), []);
+  const take = useCallback((f: File[]) => {
+    keepPage();
+    setFiles((cur) => cur ?? f);
+  }, []);
   const over = useFileDrop(take, files === null);
   useEffect(() => onUploadRequest(take), [take]);
   return (

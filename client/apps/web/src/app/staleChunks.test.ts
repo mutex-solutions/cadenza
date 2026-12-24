@@ -1,47 +1,267 @@
-import { describe, expect, it, vi } from "vitest";
-import { onPreloadError, settleStaleChunks } from "./staleChunks.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-function memory() {
-  const m = new Map<string, string>();
-  return {
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => void m.set(k, v),
-    removeItem: (k: string) => void m.delete(k),
-  };
+const ENTRY = "/assets/index-one.js";
+const page = (entry: string) => `<script type="module" src="${entry}"></script><div id="root"></div><script src="/config.js"></script>`;
+const gone = () => Promise.reject(new TypeError("Failed to fetch dynamically imported module"));
+
+/** What the server answers when asked for the app's page; null when it can't be reached. */
+let answer: string | null;
+const asked = vi.fn(async () => {
+  if (answer === null) throw new TypeError("Failed to fetch");
+  return new Response(answer);
+});
+const reload = vi.fn();
+
+const listen = window.addEventListener.bind(window);
+
+/** The module as a page that just loaded has it. */
+async function freshPage() {
+  vi.resetModules();
+  const { watchStaleChunks, untilLoaded } = await import("./staleChunks.ts");
+  const stop = new AbortController();
+  vi.spyOn(window, "addEventListener").mockImplementation((type: string, f: EventListenerOrEventListenerObject) =>
+    listen(type, f, { signal: stop.signal }),
+  );
+  watchStaleChunks();
+  leave.push(() => stop.abort());
+  return untilLoaded;
 }
+const leave: (() => void)[] = [];
 
-describe("stale chunks after a deploy", () => {
-  it("reloads once, then lets a second failure through", () => {
-    const store = memory();
-    const reload = vi.fn();
-    const first = new Event("vite:preloadError", { cancelable: true });
-    onPreloadError(first, store, reload);
-    expect(reload).toHaveBeenCalledTimes(1);
-    expect(first.defaultPrevented).toBe(true);
-    const second = new Event("vite:preloadError", { cancelable: true });
-    onPreloadError(second, store, reload);
-    expect(reload).toHaveBeenCalledTimes(1);
-    expect(second.defaultPrevented).toBe(false);
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch", asked);
+  vi.spyOn(location, "reload").mockImplementation(reload);
+  // Parsed apart from the page, or happy-dom would try to load the script.
+  const built = new DOMParser().parseFromString(page(ENTRY), "text/html");
+  vi.spyOn(document, "querySelector").mockImplementation((q: string) => built.querySelector(q));
+  answer = page(ENTRY);
+});
+
+afterEach(() => {
+  leave.splice(0).forEach((f) => f());
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  asked.mockClear();
+  reload.mockClear();
+});
+
+describe("a script that can't be loaded while the server is down", () => {
+  it("is asked for again once the server answers, without a reload", async () => {
+    const untilLoaded = await freshPage();
+    answer = null;
+    const load = vi.fn(gone);
+    const got = vi.fn();
+    void untilLoaded<string>(load).then(got);
+    await pass(60_000);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(asked.mock.calls.length).toBeLessThanOrEqual(10);
+    answer = page(ENTRY);
+    load.mockResolvedValue("screen" as never);
+    await pass(15_000);
+    expect(got).toHaveBeenCalledWith("screen");
+    expect(reload).not.toHaveBeenCalled();
   });
 
-  it("can reload again after the app settled", () => {
-    const store = memory();
-    const reload = vi.fn();
-    onPreloadError(new Event("vite:preloadError", { cancelable: true }), store, reload);
-    settleStaleChunks(store);
-    onPreloadError(new Event("vite:preloadError", { cancelable: true }), store, reload);
+  it("waits on while a proxy answers in the server's place", async () => {
+    const untilLoaded = await freshPage();
+    asked
+      .mockResolvedValueOnce(new Response("Bad gateway", { status: 502 }))
+      .mockResolvedValueOnce(new Response("<h1>Sign in to the Wi-Fi</h1>"))
+      .mockResolvedValueOnce(new Response('<div id="root"></div><script type="module" src="/assets/index-proxy.js"></script>'));
+    const load = vi.fn(gone);
+    const got = vi.fn();
+    void untilLoaded<string>(load).then(got);
+    // Asked at once, after 1 s and after 3 s; the next time is after 7 s.
+    await pass(6_000);
+    expect(asked).toHaveBeenCalledTimes(3);
+    expect(load).toHaveBeenCalledTimes(1);
+    load.mockResolvedValue("screen" as never);
+    await pass(1_000);
+    expect(got).toHaveBeenCalledWith("screen");
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "'text/html' is not a valid JavaScript MIME type for module script 'https://cadenza.example/assets/KeysHelp.js'.",
+    "Cross-origin script load denied by Cross-Origin Resource Sharing policy.",
+  ])("waits too when WebKit says: %s", async (message) => {
+    const untilLoaded = await freshPage();
+    answer = null;
+    const load = vi.fn(async () => "screen").mockRejectedValueOnce(new TypeError(message));
+    const got = vi.fn();
+    void untilLoaded(load).then(got);
+    await pass(500);
+    expect(load).toHaveBeenCalledTimes(1);
+    answer = page(ENTRY);
+    await pass(1_000);
+    expect(got).toHaveBeenCalledWith("screen");
+  });
+
+  it.each([
+    [404, "away"], // Traefik, while the server restarts
+    [502, "away"],
+    [200, "elsewhere"],
+    [403, "elsewhere"],
+  ])("says what a proxy's page with status %i means: %s", async (status, trouble) => {
+    const untilLoaded = await freshPage();
+    const { getTrouble } = await import("./staleChunks.ts");
+    asked.mockResolvedValueOnce(new Response("<h1>Not Cadenza</h1>", { status }));
+    void untilLoaded(gone);
+    await pass(500);
+    expect(getTrouble()).toBe(trouble);
+  });
+
+  it("isn't promised back when a proxy sends the page somewhere else", async () => {
+    const untilLoaded = await freshPage();
+    const { getTrouble } = await import("./staleChunks.ts");
+    // What fetch gives for a redirect it doesn't follow; the constructor can't make one.
+    asked.mockResolvedValueOnce({ type: "opaqueredirect", ok: false, status: 0, text: async () => "" } as Response);
+    const load = vi.fn(async () => "screen").mockRejectedValueOnce(new TypeError("Importing a module script failed."));
+    const got = vi.fn();
+    void untilLoaded(load).then(got);
+    await pass(500);
+    expect(asked).toHaveBeenCalledWith("/", expect.objectContaining({ redirect: "manual" }));
+    expect(getTrouble()).toBe("elsewhere");
+    await pass(1_000);
+    expect(got).toHaveBeenCalledWith("screen");
+    expect(getTrouble()).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("is asked for once more before a reload, when it failed for a moment", async () => {
+    const untilLoaded = await freshPage();
+    const load = vi.fn(async () => "screen").mockRejectedValueOnce(new TypeError("Importing a module script failed."));
+    await expect(untilLoaded(load)).resolves.toBe("screen");
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("asks once for all the scripts that wait", async () => {
+    const untilLoaded = await freshPage();
+    answer = null;
+    for (let i = 0; i < 5; i++) void untilLoaded(gone);
+    await pass(0);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it("reloads once when the browser remembers the failure, then gives up", async () => {
+    let untilLoaded = await freshPage();
+    void untilLoaded(gone);
+    await pass(0);
+    expect(reload).toHaveBeenCalledTimes(1);
+    untilLoaded = await freshPage();
+    const failed = vi.fn();
+    void untilLoaded(gone).catch(failed);
+    await pass(60_000);
+    expect(failed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: "Failed to fetch dynamically imported module" }));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("isn't blamed for an error in the script itself", async () => {
+    const untilLoaded = await freshPage();
+    answer = null;
+    const bug = new TypeError("undefined is not a function");
+    const load = vi.fn(() => Promise.reject(bug));
+    const failed = vi.fn();
+    void untilLoaded(load).catch(failed);
+    window.dispatchEvent(Object.assign(new Event("vite:preloadError"), { payload: bug }));
+    await pass(60_000);
+    expect(failed).toHaveBeenCalledExactlyOnceWith(bug);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(asked).not.toHaveBeenCalled();
+  });
+});
+
+describe("a script that is gone after a deploy", () => {
+  beforeEach(() => {
+    answer = page("/assets/index-two.js");
+  });
+
+  it("reloads the page, also for a script that isn't a screen", async () => {
+    await freshPage();
+    const payload = new Error("Unable to preload CSS for /assets/studio.css");
+    const event = Object.assign(new Event("vite:preloadError", { cancelable: true }), { payload });
+    window.dispatchEvent(event);
+    await pass(0);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it("reloads once per tab, then again only after a page that loaded everything", async () => {
+    void (await freshPage())(gone);
+    await pass(0);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    const failed = vi.fn();
+    void (await freshPage())(gone).catch(failed);
+    await pass(60_000);
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    const untilLoaded = await freshPage();
+    await pass(10_000);
+    void untilLoaded(gone);
+    await pass(0);
     expect(reload).toHaveBeenCalledTimes(2);
   });
 
-  it("never loops when storage is blocked", () => {
-    const reload = vi.fn();
-    const blocked = {
+  it("never reloads when storage is blocked", async () => {
+    const untilLoaded = await freshPage();
+    vi.stubGlobal("sessionStorage", {
       getItem: () => {
         throw new Error("blocked");
       },
-      setItem: () => undefined,
-    };
-    onPreloadError(new Event("vite:preloadError", { cancelable: true }), blocked, reload);
+    });
+    const failed = vi.fn();
+    void untilLoaded(gone).catch(failed);
+    await pass(60_000);
+    expect(failed).toHaveBeenCalledTimes(1);
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("reloads once for a file that takes longer to fail than a page to settle", async () => {
+    const slow = () => new Promise<never>((_, no) => setTimeout(() => void gone().catch(no), 12_000));
+    for (let i = 0; i < 3; i++) {
+      void (await freshPage())(slow).catch(() => undefined);
+      await pass(60_000);
+    }
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes on saying that it needs a reload through the next outage", async () => {
+    const untilLoaded = await freshPage();
+    const { getTrouble } = await import("./staleChunks.ts");
+    window.dispatchEvent(new Event("input"));
+    answer = page(ENTRY);
+    // The browser remembers this one, so only a reload gets it.
+    void untilLoaded(gone);
+    await pass(0);
+    expect(getTrouble()).toBe("reload");
+    answer = null;
+    void untilLoaded(vi.fn(async () => "screen").mockRejectedValueOnce(new TypeError("Importing a module script failed.")));
+    await pass(5_000);
+    answer = page(ENTRY);
+    await pass(60_000);
+    expect(getTrouble()).toBe("reload");
+  });
+
+  it.each(["before", "after"])("leaves the reload to the person who typed something %s the file failed", async (when) => {
+    const untilLoaded = await freshPage();
+    const { getTrouble } = await import("./staleChunks.ts");
+    answer = null;
+    if (when === "before") window.dispatchEvent(new Event("input"));
+    const settled = vi.fn();
+    void untilLoaded(gone).then(settled, settled);
+    await pass(5_000);
+    expect(getTrouble()).toBe("away");
+    if (when === "after") window.dispatchEvent(new Event("input"));
+    answer = page("/assets/index-two.js");
+    await pass(60_000);
+    expect(getTrouble()).toBe("reload");
+    expect(reload).not.toHaveBeenCalled();
+    expect(settled).not.toHaveBeenCalled();
   });
 });

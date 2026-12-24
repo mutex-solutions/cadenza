@@ -14,6 +14,12 @@ export interface RunningServer {
   stop(): Promise<void>;
 }
 
+/** A server this process started, so it can also go down and come back. */
+export interface OwnServer extends RunningServer {
+  /** Stops the server while during runs, then starts it again at the same address with the same data. */
+  outage(during: () => Promise<void>): Promise<void>;
+}
+
 const startTimeoutMs = 15_000;
 
 /**
@@ -22,36 +28,56 @@ const startTimeoutMs = 15_000;
  * one (CADENZA_MODE: "" leaves the mode switchable). host is the name it is
  * opened by; it listens on 127.0.0.1 either way.
  */
-export async function startServer(env: Record<string, string> = {}, host = "127.0.0.1"): Promise<RunningServer> {
+export async function startServer(env: Record<string, string> = {}, host = "127.0.0.1"): Promise<OwnServer> {
   const dir = await mkdtemp(join(scratchDir, "server-"));
   const port = await freePort();
   const url = `http://${host}:${port}`;
-  const proc = spawn(serverBin(), ["serve"], {
-    env: {
-      ...process.env,
-      CADENZA_ADDR: `127.0.0.1:${port}`,
-      CADENZA_PUBLIC_URL: url,
-      CADENZA_DATA_DIR: join(dir, "data"),
-      CADENZA_DATABASE: `sqlite:${join(dir, "data", "cadenza.db")}`,
-      CADENZA_MODE: "local",
-      // Share hosts in these tests are other servers on this computer.
-      CADENZA_SHARE_HOSTS_LOOPBACK: "1",
-      CADENZA_LOG_LEVEL: "warn",
-      ...env,
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
   const output: string[] = [];
-  proc.stdout?.on("data", (b: Buffer) => output.push(b.toString()));
-  proc.stderr?.on("data", (b: Buffer) => output.push(b.toString()));
   const log = () => output.join("");
-  try {
-    await waitHealthy(url, proc);
-  } catch (e) {
-    proc.kill("SIGKILL");
-    throw new Error(`cadenza-server did not start: ${(e as Error).message}\n${log()}`, { cause: e });
-  }
-  return { url, dir, log, stop: () => stop(proc, dir) };
+  const start = async () => {
+    const proc = spawn(serverBin(), ["serve"], {
+      env: {
+        ...process.env,
+        CADENZA_ADDR: `127.0.0.1:${port}`,
+        CADENZA_PUBLIC_URL: url,
+        CADENZA_DATA_DIR: join(dir, "data"),
+        CADENZA_DATABASE: `sqlite:${join(dir, "data", "cadenza.db")}`,
+        CADENZA_MODE: "local",
+        // Share hosts in these tests are other servers on this computer.
+        CADENZA_SHARE_HOSTS_LOOPBACK: "1",
+        CADENZA_LOG_LEVEL: "warn",
+        ...env,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    proc.stdout?.on("data", (b: Buffer) => output.push(b.toString()));
+    proc.stderr?.on("data", (b: Buffer) => output.push(b.toString()));
+    try {
+      await waitHealthy(url, proc);
+    } catch (e) {
+      proc.kill("SIGKILL");
+      throw new Error(`cadenza-server did not start: ${(e as Error).message}\n${log()}`, { cause: e });
+    }
+    return proc;
+  };
+  let proc = await start();
+  return {
+    url,
+    dir,
+    log,
+    outage: async (during) => {
+      await end(proc);
+      try {
+        await during();
+      } finally {
+        proc = await start();
+      }
+    },
+    stop: async () => {
+      await end(proc);
+      await rm(dir, { recursive: true, force: true });
+    },
+  };
 }
 
 /** A second server that holds public copies for the first: only a Public one takes host keys and copies. */
@@ -73,13 +99,11 @@ export async function waitHealthy(url: string, proc: ChildProcess): Promise<void
   throw new Error(`not healthy after ${startTimeoutMs} ms`);
 }
 
-async function stop(proc: ChildProcess, dir: string): Promise<void> {
-  if (proc.exitCode === null) {
-    const exited = new Promise((r) => proc.once("exit", r));
-    proc.kill("SIGTERM");
-    await exited;
-  }
-  await rm(dir, { recursive: true, force: true });
+async function end(proc: ChildProcess): Promise<void> {
+  if (proc.exitCode !== null) return;
+  const exited = new Promise((r) => proc.once("exit", r));
+  proc.kill("SIGTERM");
+  await exited;
 }
 
 /** A port nothing listens on right now (the OS picks it). */
