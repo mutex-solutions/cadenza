@@ -137,7 +137,8 @@ export default function ArtifactPage({ id }: { id: string }) {
     };
     const undoThen = (undo: () => Promise<void>) => (keyboard?: boolean) => {
       const at = document.activeElement;
-      if (keyboard && (at === heading.current || !column.current?.contains(at))) {
+      // Only focus that is lost, on the title or on the message itself moves: a row in the sidebar keeps it.
+      if (keyboard && (!at || at === document.body || at === heading.current || at.closest(".toast"))) {
         heading.current?.focus({ preventScroll: true });
         heading.current?.scrollIntoView({ block: "center" });
       }
