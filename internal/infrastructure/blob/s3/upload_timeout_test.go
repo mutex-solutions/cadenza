@@ -36,9 +36,7 @@ func TestStagedUploadTimeoutAlsoCoversReading(t *testing.T) {
 		return 0, io.EOF
 	})
 	err := store.WriteBlob(context.Background(), shaHex([]byte("abc")), 3, input)
-	if !errors.Is(err, context.DeadlineExceeded) || !kernel.Is(err, kernel.KindUnavailable) {
-		t.Fatalf("want a storage timeout before reading, got %v", err)
-	}
+	assertStagedUploadTimeout(t, err)
 }
 
 func TestStagedBlobTimeoutLetsNextUploadThrough(t *testing.T) {
@@ -46,29 +44,8 @@ func TestStagedBlobTimeoutLetsNextUploadThrough(t *testing.T) {
 	t.Setenv("TMPDIR", dir)
 	hung := make(chan struct{}, 2)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			t.Errorf("reading PUT: %v", err)
-			return
-		}
-		switch string(body) {
-		case "abc":
-			hung <- struct{}{}
-			select {
-			case <-r.Context().Done():
-			case <-ctx.Done():
-			}
-		case "next":
-			w.WriteHeader(http.StatusOK)
-		default:
-			t.Errorf("unexpected upload: %q", body)
-			w.WriteHeader(http.StatusBadRequest)
-		}
-	}))
-	defer srv.Close()
 	defer cancel()
-	store := newStore(t, testConfig(srv.URL))
+	store := hangingBlobStore(t, ctx.Done(), hung)
 	store.spoolTimeout = func(int64) time.Duration { return time.Second }
 	stuck := make(chan error, 2)
 	for range 2 {
@@ -93,17 +70,51 @@ func TestStagedBlobTimeoutLetsNextUploadThrough(t *testing.T) {
 	go func() {
 		next <- store.WriteBlob(waiting, shaHex([]byte("next")), 4, io.LimitReader(strings.NewReader("next"), 4))
 	}()
-	<-waiting.observed
+	select {
+	case <-waiting.observed:
+	case <-ctx.Done():
+		t.Fatal("next upload did not wait for a staging slot")
+	}
 	for range 2 {
-		err := <-stuck
-		var unavailable *kernel.Error
-		if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || !errors.As(err, &unavailable) ||
-			unavailable.Kind != kernel.KindUnavailable || unavailable.Fix == "" {
-			t.Errorf("want a storage timeout with a fix, got %v", err)
-		}
+		assertStagedUploadTimeout(t, <-stuck)
 	}
 	if err := <-next; err != nil {
 		t.Fatalf("upload waiting for a staging slot: %v", err)
 	}
 	assertEmptyDir(t, dir)
+}
+
+func assertStagedUploadTimeout(t *testing.T, err error) {
+	t.Helper()
+	var unavailable *kernel.Error
+	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || !errors.As(err, &unavailable) ||
+		unavailable.Kind != kernel.KindUnavailable || unavailable.Fix == "" {
+		t.Errorf("want a storage timeout with a fix, got %v", err)
+	}
+}
+
+func hangingBlobStore(t *testing.T, stop <-chan struct{}, hung chan<- struct{}) *Store {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("reading PUT: %v", err)
+			return
+		}
+		switch string(body) {
+		case "abc":
+			hung <- struct{}{}
+			select {
+			case <-r.Context().Done():
+			case <-stop:
+			}
+		case "next":
+			w.WriteHeader(http.StatusOK)
+		default:
+			t.Errorf("unexpected upload: %q", body)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return newStore(t, testConfig(srv.URL))
 }
