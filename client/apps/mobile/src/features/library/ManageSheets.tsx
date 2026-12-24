@@ -9,16 +9,17 @@ import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { ReportSheet } from "../shared/ReportSheet";
 import { SheetItem } from "../../ui/SheetItem";
 
-/** What a row's Rename or Delete is about: the item and its source. */
+/** What a row's Rename, Delete or Report is about: the item and its source. */
 export interface Managed {
   source: string;
   item: LibraryItem;
-  action: "rename" | "delete";
+  action: "rename" | "delete" | "report";
 }
 
-/** The Rename sheet and Delete prompt from a row's menu; the library reloads after either. */
+/** The Rename and Report sheets and the Delete prompt from a row's menu; the library reloads after each. */
 export function ManageSheets(props: { target: Managed | null; onClose: () => void }) {
   const { sources, toast } = useShell();
   const t = props.target;
@@ -99,6 +100,7 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
           testID="rename-save"
         />
       </Sheet>
+      <ReportSheet client={client} copy={t?.action === "report" ? { id: t.item.id, title: t.item.title } : null} onClose={props.onClose} />
       <ConfirmSheet
         visible={deleting}
         title={`Delete “${t?.item.title || "Untitled"}”?`}

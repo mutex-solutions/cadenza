@@ -3,14 +3,17 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { parseAppLink, personLabel } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import type { SharedCopy } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { errorText, useApp } from "../../context";
 import type { HostPost } from "../../lib/bridge";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
+import { LinkButton } from "../../ui/LinkButton";
 import { Text } from "../../ui/Text";
 import { PostWebView } from "../artifact/PostWebView";
 import { useFullScreen } from "../artifact/useFullScreen";
 import { ScreenBar } from "../settings/ScreenBar";
+import { ReportSheet } from "./ReportSheet";
 
 const NOT_YOURS = "Nothing at this link is shared with you here. If it waits as a share request, accept it in your library first.";
 const NO_MARKERS = {};
@@ -35,6 +38,7 @@ export function SharedCopyScreen(props: { slug: string; onBack: () => void }) {
   const { client, serverUrl, viewer } = useApp();
   const [copy, setCopy] = useState<SharedCopy>();
   const [failure, setFailure] = useState<unknown>();
+  const [reporting, setReporting] = useState(false);
   const full = useFullScreen();
   const around = full.on && styles.hidden;
   const load = useCallback(() => {
@@ -80,6 +84,7 @@ export function SharedCopyScreen(props: { slug: string; onBack: () => void }) {
               From {personLabel(copy.item.from)}
               {by} · Read-only · v{copy.content.version}
             </Text>
+            <LinkButton label={S.sharing.report} danger onPress={() => setReporting(true)} />
           </View>
           <PostWebView
             serverUrl={serverUrl}
@@ -93,6 +98,11 @@ export function SharedCopyScreen(props: { slug: string; onBack: () => void }) {
           />
         </ScrollView>
       )}
+      <ReportSheet
+        client={client}
+        copy={reporting && copy ? { id: copy.item.id, title: copy.content.title } : null}
+        onClose={() => setReporting(false)}
+      />
     </View>
   );
 }
