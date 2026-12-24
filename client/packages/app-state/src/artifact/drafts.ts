@@ -62,9 +62,6 @@ export class DraftMoved extends Error {
 /** How long a publish may take: the editor is locked while it runs, and some phones never give up on a dead connection. */
 const PUBLISH_WAIT_MS = 30_000;
 
-/** Bound the check after saving even if the transport ignores abort. */
-const TITLE_WAIT_MS = 1000;
-
 /** The words when that is over: it may have arrived all the same. */
 const NO_ANSWER =
   "The server didn't answer, so your text may be published or not. Look at the canvas, or press Publish again. Your text is kept.";
@@ -132,7 +129,6 @@ export class DraftHold {
   private base: number | undefined;
   /** The title this editor opened or accepted, independent of its own autosaves. */
   private openedTitle: string | undefined;
-  private titleCheck: "needed" | "failed" | undefined;
   /** The server's text this editor last showed or wrote. */
   private seen: DraftText | undefined;
   /** Texts whose save got no answer: one of them may be there, and then it is no one else's. */
@@ -179,50 +175,12 @@ export class DraftHold {
     return { text: { title: v.thread.title, body: latest?.summary ?? "", files }, version: v.posts.length };
   }
 
-  /** Before there is a draft, no revision check can tell the editor about a rename. */
-  private async currentTitle(id: string): Promise<string | undefined> {
-    const ctl = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<undefined>((resolve) => {
-      timer = setTimeout(() => resolve(undefined), TITLE_WAIT_MS);
-    });
-    try {
-      const read = this.client.call("thread-view", { params: { id }, signal: ctl.signal });
-      return (await Promise.race([read, timeout]))?.thread.title;
-    } catch {
-      // The text is already saved. Publish will explain how to retry.
-      return undefined;
-    } finally {
-      clearTimeout(timer);
-      ctl.abort();
-    }
-  }
-
-  /** A page may close before a read answers. Send the text first, then check the name of a newly started draft. */
+  /** Show the title the server saved without replacing anything typed while the save was in flight. */
   async saveEditor(latest: { current: DraftText }, show: (text: DraftText) => void): Promise<DraftText> {
     if (this.conflict) throw new DraftConflict();
-    const sent = latest.current;
-    const previous = this.id;
+    let sent = latest.current;
     try {
       await this.save(sent);
-      if (this.id !== previous) this.titleCheck = "needed";
-      if (this.titleCheck !== "needed" || !this.canvas || sent.title !== this.openedTitle) return sent;
-      const title = await this.currentTitle(this.canvas);
-      if (!title || title === sent.title) {
-        this.titleCheck = title ? undefined : "failed";
-        return sent;
-      }
-      const live = latest.current;
-      if (live.title !== sent.title) return sent;
-      const corrected = { ...live, title };
-      await this.save(corrected);
-      this.titleCheck = undefined;
-      this.openedTitle = title;
-      if (latest.current.title === sent.title) {
-        latest.current = latest.current === live ? corrected : { ...latest.current, title };
-        show(latest.current);
-      }
-      return corrected;
     } catch (e) {
       const { seen, theirs } = this;
       if (!(e instanceof DraftConflict) || !this.canvas || !seen || !theirs || theirs.id !== this.id) throw e;
@@ -232,14 +190,20 @@ export class DraftHold {
       )
         throw e;
       this.follow(theirs);
-      this.titleCheck = undefined;
       this.openedTitle = theirs.text.title;
-      const merged = { ...latest.current, title: this.openedTitle };
-      latest.current = merged;
-      show(merged);
-      await this.save(merged);
-      return merged;
+      sent = { ...latest.current, title: this.openedTitle };
+      latest.current = sent;
+      show(sent);
+      await this.save(sent);
     }
+    const saved = this.seen;
+    if (!saved || saved.title === sent.title) return sent;
+    if (latest.current.title === sent.title) {
+      this.openedTitle = saved.title;
+      latest.current = latest.current === sent ? saved : { ...latest.current, title: saved.title };
+      show(latest.current);
+    }
+    return saved;
   }
 
   /**
@@ -257,7 +221,6 @@ export class DraftHold {
         // Asked of the draft this save named: a publish that got through meanwhile has let go of it.
         if (!id) this.artifactId = undefined;
         this.startAnew();
-        this.titleCheck = "needed";
         this.moved = true;
         return this.save(text);
       }
@@ -270,12 +233,8 @@ export class DraftHold {
    * DraftMoved, until told is called, when the text had to go to a new draft since the person last chose where it goes, or when the
    * canvas has a newer version than the text was made from.
    */
-  async publish(text: DraftText): Promise<PublishOutput> {
+  async publish(text: DraftText, save = () => this.save(text)): Promise<PublishOutput> {
     if (this.theirs) throw new DraftConflict();
-    if (this.titleCheck === "failed" && this.canvas && text.title === this.openedTitle) {
-      this.titleCheck = "needed";
-      throw new Error("Your draft is saved. The canvas title couldn't be checked. Press Publish again to retry.");
-    }
     if (this.moved) {
       const readers = await canvasReaders(this.client, this.artifactId);
       this.newer = this.baseVersion && (await this.latestVersion());
@@ -296,10 +255,10 @@ export class DraftHold {
       if (isBehind(e)) this.moved = true;
       else if (isGone(e)) {
         this.seen = undefined;
-        await this.save(text);
+        await save();
         if (!this.moved) throw e;
-      } else if (!(await this.caughtUp(e, text))) await this.save(text);
-      return this.publish(text);
+      } else if (!(await this.caughtUp(e, text))) await save();
+      return this.publish(text, save);
     }
   }
 
@@ -390,7 +349,7 @@ export class DraftHold {
   private async send(text: DraftText): Promise<SavedDraft> {
     try {
       // Read in here: an empty answer is one that got lost.
-      const { id, revision } = await this.client.call("draft-save", {
+      const { id, revision, title } = await this.client.call("draft-save", {
         body: {
           id: this.id,
           new_id: this.id ? undefined : this.newId,
@@ -398,10 +357,11 @@ export class DraftHold {
           ...text,
           revision: this.revision,
           base_version: this.baseVersion,
+          base_title: this.canvas && !this.id ? this.openedTitle : undefined,
         },
         keepalive: true,
       });
-      return { id, revision, text };
+      return { id, revision, text: title !== undefined && title !== text.title ? { ...text, title } : text };
     } catch (e) {
       if (mayHaveArrived(e)) {
         // The first one is the likeliest to have arrived before the connection went.

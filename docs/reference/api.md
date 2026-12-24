@@ -103,7 +103,7 @@ A signed-in person: the web and phone apps.
 | `artifact-upload` | `POST /api/v1/artifacts/uploads` | owner-only | Add one or more uploaded files as one artifact, published as version 1, with who can read it. | `UploadArtifactInput` | `PublishOutput` |
 | `drafts` | `GET /api/v1/drafts` | owner-only | Your canvas drafts, newest change first. Only you ever see drafts. |  | `DraftList` |
 | `draft` | `GET /api/v1/drafts/{id}` | owner-only | One canvas draft. |  | `Draft` |
-| `draft-save` | `POST /api/v1/drafts` | owner-only | Save a canvas draft: a new canvas, or changes to a published one. | `DraftInput` | `DraftOutput` |
+| `draft-save` | `POST /api/v1/drafts` | owner-only | Save a canvas draft. A new draft of a published canvas takes its current name if title matches base_title. The reply includes the saved title. | `DraftInput` | `DraftOutput` |
 | `draft-discard` | `DELETE /api/v1/drafts/{id}` | owner-only | Discard a canvas draft. The published canvas stays as it is. | `DiscardDraftQuery` (query) |  |
 | `draft-publish` | `POST /api/v1/drafts/{id}/publish` | owner-only | Publish a draft as the canvas's next version; agents read the latest version. With base_version, it is refused when the canvas has another version by now. | `PublishDraftQuery` (query) | `PublishOutput` |
 | `artifact-rename` | `POST /api/v1/artifacts/{id}/rename` | owner-only | Rename one of your uploads or canvases. A waiting draft takes the new name if its title matches the canvas title just before the rename. Otherwise it keeps its own title. | `RenameArtifactInput` |  |

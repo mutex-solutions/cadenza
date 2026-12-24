@@ -176,7 +176,7 @@ async function publishDraft({ editing, pending, setContent, persist }: PublishAr
   cancelPending(pending);
   await persist(true);
   try {
-    return await hold.current.publish(latest.current);
+    return await hold.current.publish(latest.current, () => persist(true));
   } catch (e) {
     // The draft was gone, and saving the text again failed.
     if (!hold.current.has(latest.current)) revision.current += 1;

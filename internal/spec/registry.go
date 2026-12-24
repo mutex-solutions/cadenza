@@ -179,7 +179,7 @@ var Endpoints = append([]Endpoint{
 	{Name: "draft", Method: "GET", Path: "/api/v1/drafts/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "One canvas draft.", Output: Draft{}},
 	{Name: "draft-save", Method: "POST", Path: "/api/v1/drafts", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Save a canvas draft: a new canvas, or changes to a published one.",
+		Summary: "Save a canvas draft. A new draft of a published canvas takes its current name if title matches base_title. The reply includes the saved title.",
 		Input:   DraftInput{}, Output: DraftOutput{}},
 	{Name: "draft-discard", Method: "DELETE", Path: "/api/v1/drafts/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Discard a canvas draft. The published canvas stays as it is.",

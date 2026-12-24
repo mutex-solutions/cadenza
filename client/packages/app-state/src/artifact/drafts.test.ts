@@ -52,7 +52,7 @@ describe("saving a draft", () => {
     expect(h.id).toBe("d_2");
     expect(saved).toEqual([
       { id: "d_1", artifact_id: "t_1", ...text, revision: 1 },
-      { new_id: madeUp, artifact_id: "t_1", ...text, revision: 0 },
+      { new_id: madeUp, artifact_id: "t_1", ...text, base_title: "T", revision: 0 },
     ]);
   });
 
@@ -271,64 +271,22 @@ function draftServer(old: boolean) {
 const say = (body: string) => ({ ...text, body });
 
 describe("taking another title", () => {
-  it.each(["offline", "hanging"])("saves immediately but stops Publish until it can check the title: %s", async (failure) => {
-    vi.useFakeTimers();
-    try {
-      const s = draftServer(false);
-      let reads = 0;
-      const client = createClient({
-        fetch: async (url, init) => {
-          if (String(url).includes("/threads/") && ++reads > 1) {
-            if (reads > 2) return new Response(JSON.stringify({ thread: { title: "New" }, posts: [] }));
-            if (failure === "offline") throw new TypeError("offline");
-            return new Promise<Response>(() => undefined);
-          }
-          return s.fetch(url, init);
-        },
-      });
-      const a = new DraftHold(client, "t_1");
-      await a.open();
-      const latest = { current: text };
-      const saving = a.saveEditor(latest, vi.fn());
-      await vi.advanceTimersByTimeAsync(0);
-      expect([...s.state.drafts.values()]).toMatchObject([{ title: "T", body: "typed" }]);
-      await vi.advanceTimersByTimeAsync(1000);
-      await saving;
-      latest.current = say("more");
-      await a.saveEditor(latest, vi.fn());
-      expect(reads).toBe(2);
-      await expect(a.publish(latest.current)).rejects.toThrow(/title/);
-      expect(s.state.published).toEqual([]);
-      await a.saveEditor(latest, vi.fn());
-      expect([...s.state.drafts.values()]).toMatchObject([{ title: "New", body: "more" }]);
-      await a.publish(latest.current);
-      expect(s.state.versions).toEqual(["v1", "more"]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it.each(["T", "Mine"])("keeps typing during the first title read (title: %s)", async (title) => {
-    const s = draftServer(false);
-    let reads = 0;
+  it.each(["T", "Mine"])("keeps typing while the first save answers (title: %s)", async (title) => {
     const latest = { current: text };
-    const client = createClient({
-      fetch: async (url, init) => {
-        if (String(url).includes("/threads/") && ++reads > 1) {
-          latest.current = { ...say("still typing"), title };
-          return new Response(JSON.stringify({ thread: { title: "New" }, posts: [{ seq: 2 }] }));
-        }
-        return s.fetch(url, init);
+    const f = fakeFetch({
+      "GET /api/v1/drafts": () => ({ body: { drafts: [], revisions: true } }),
+      "GET /api/v1/threads/t_1": () => ({ body: { thread: { title: "T" }, posts: [{ seq: 1 }] } }),
+      "POST /api/v1/drafts": () => {
+        latest.current = { ...say("more"), title };
+        return { body: { id: "d_1", revision: 1, title: "New" } };
       },
     });
-    const a = new DraftHold(client, "t_1");
+    const a = new DraftHold(createClient({ fetch: f.fetch }), "t_1");
     await a.open();
-    await a.saveEditor(latest, vi.fn());
-    if (title === "Mine") {
-      expect(latest.current).toEqual({ ...say("still typing"), title });
-      await a.saveEditor(latest, vi.fn());
-    }
-    expect([...s.state.drafts.values()]).toMatchObject([{ title: title === "T" ? "New" : "Mine", body: "still typing", base_version: 1 }]);
+    const saved = await a.saveEditor(latest, vi.fn());
+    expect(saved).toEqual({ ...text, title: "New" });
+    expect(latest.current).toEqual({ ...say("more"), title: title === "Mine" ? "Mine" : "New" });
+    expect(f.calls.at(-1)?.body).toMatchObject({ title: "T", base_title: "T", base_version: 1 });
   });
 
   it("protects a title typed and already saved here", async () => {
@@ -340,49 +298,6 @@ describe("taking another title", () => {
     latest.current = { ...latest.current, body: "more" };
     await expect(a.saveEditor(latest, vi.fn())).rejects.toBeInstanceOf(DraftConflict);
     expect(latest.current).toEqual({ ...say("more"), title: "Mine" });
-  });
-
-  it("follows the revision when a rename reached the new draft before the title read", async () => {
-    const s = draftServer(false);
-    const latest = { current: text };
-    const client = createClient({
-      fetch: async (url, init) => {
-        const draft = [...s.state.drafts.values()][0];
-        if (draft && String(url).includes("/threads/")) {
-          Object.assign(draft, { title: "New", revision: 2 });
-          latest.current = say("more");
-          return new Response(JSON.stringify({ thread: { title: "New" } }));
-        }
-        return s.fetch(url, init);
-      },
-    });
-    const a = new DraftHold(client, "t_1");
-    await a.open();
-    await a.saveEditor(latest, vi.fn());
-    expect([...s.state.drafts.values()]).toMatchObject([{ title: "New", body: "more", revision: 3 }]);
-    await a.publish(latest.current);
-    expect(s.state.versions).toEqual(["v1", "more"]);
-  });
-
-  it("checks the title again if saving the correction failed", async () => {
-    const s = draftServer(false);
-    let reads = 0;
-    const client = createClient({
-      fetch: async (url, init) => {
-        if (String(url).includes("/threads/") && ++reads > 1) {
-          s.state.down = reads === 2;
-          return new Response(JSON.stringify({ thread: { title: "New" } }));
-        }
-        return s.fetch(url, init);
-      },
-    });
-    const a = new DraftHold(client, "t_1");
-    const latest = { current: text };
-    await a.open();
-    await expect(a.saveEditor(latest, vi.fn())).rejects.toMatchObject({ offline: true });
-    s.state.down = false;
-    await a.saveEditor(latest, vi.fn());
-    expect([...s.state.drafts.values()]).toMatchObject([{ title: "New", body: "typed" }]);
   });
 
   it.each([
@@ -412,16 +327,6 @@ describe("taking another title", () => {
     s.state.before = () => Object.assign([...s.state.drafts.values()][0]!, { title: "New", revision: 2 });
     await a.discard();
     expect(s.bodies()).toEqual([]);
-  });
-
-  it("keeps the newer name with Use this text after a rename between save and Publish", async () => {
-    const s = draftServer(false);
-    const a = await s.editor("t_1");
-    await a.save(text);
-    s.state.before = () => Object.assign([...s.state.drafts.values()][0]!, { title: "New", revision: 2 });
-    await expect(a.publish(text)).rejects.toBeInstanceOf(DraftConflict);
-    await a.save(a.settle("mine", text));
-    expect([...s.state.drafts.values()][0]).toMatchObject({ title: "New", body: "typed", base_version: 1 });
   });
 
   it("recognizes a renamed draft after the save answer was lost", async () => {

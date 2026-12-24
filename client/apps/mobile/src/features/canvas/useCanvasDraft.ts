@@ -201,7 +201,7 @@ function usePublishing(hold: DraftHold, saving: ReturnType<typeof useSaving>) {
         await confirm();
         if (!latest.current.title.trim()) change({ title: "Untitled canvas" });
         await save();
-        const out = await hold.publish(latest.current).catch((e: unknown) => {
+        const out = await hold.publish(latest.current, save).catch((e: unknown) => {
           // The draft was gone, and saving the text again failed.
           if (!hold.has(latest.current)) dirty.current = true;
           throw e;

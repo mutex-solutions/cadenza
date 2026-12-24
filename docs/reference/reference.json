@@ -1568,7 +1568,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Save a canvas draft: a new canvas, or changes to a published one.",
+      "summary": "Save a canvas draft. A new draft of a published canvas takes its current name if title matches base_title. The reply includes the saved title.",
       "input": "DraftInput",
       "output": "DraftOutput"
     },

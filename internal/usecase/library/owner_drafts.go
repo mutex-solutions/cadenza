@@ -61,7 +61,7 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 	if in.Revision == nil {
 		s.unversioned.note(d, in.ClientID, to.moved(in))
 	}
-	return DraftOutput{ID: d.ID, UpdatedAt: kernel.Millis(d.UpdatedAt), Revision: d.Revision, OtherDraft: to.other}, nil
+	return DraftOutput{ID: d.ID, Title: d.Title, UpdatedAt: kernel.Millis(d.UpdatedAt), Revision: d.Revision, OtherDraft: to.other}, nil
 }
 
 func (in DraftInput) check() error {
@@ -119,7 +119,7 @@ func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in
 	artifactID, other := in.ArtifactID, ""
 	if artifactID != "" {
 		var err error
-		if other, err = canvasDraft(ctx, r, owner, artifactID); err != nil && !startAnew(err) {
+		if other, err = canvasDraft(ctx, r, owner, &in); err != nil && !startAnew(err) {
 			return draftSave{}, err
 		}
 		if other != "" && in.Revision != nil {
@@ -158,13 +158,21 @@ func (d *Draft) nameAs(ctx context.Context, r Repo, id string) error {
 	return nil
 }
 
-// canvasDraft is the id of the draft the owner's canvas has, "" for none.
-func canvasDraft(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID string) (string, error) {
-	if err := canvasToDraft(ctx, r, owner, artifactID); err != nil {
+// canvasDraft finds the existing draft or takes the title for a new one
+// under the same lock as Rename.
+func canvasDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in *DraftInput) (string, error) {
+	t, err := r.GetThreadForUpdate(ctx, owner, in.ArtifactID)
+	if err != nil {
 		return "", err
 	}
-	d, err := r.ArtifactDraft(ctx, owner, artifactID)
+	if !t.OwnerMade() || t.Kind != librarydomain.KindCanvas {
+		return "", kernel.Invalid("%s is not one of your canvases; only canvases have drafts", in.ArtifactID)
+	}
+	d, err := r.ArtifactDraft(ctx, owner, in.ArtifactID)
 	if kernel.Is(err, kernel.KindNotFound) {
+		if in.BaseTitle != nil && librarydomain.DraftFollowsRename(in.Title, *in.BaseTitle) {
+			in.Title = t.Title
+		}
 		return "", nil
 	}
 	if err != nil {
@@ -215,19 +223,6 @@ func newDraft(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID stri
 			WithFix("publish or discard some drafts, then start a new one")
 	}
 	return NewDraft(owner, artifactID, c, now)
-}
-
-// canvasToDraft checks that a draft may change artifactID: it must be one of
-// the owner's canvases. Uploads have no drafts; agents' work is theirs.
-func canvasToDraft(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID string) error {
-	t, err := r.GetThreadForUpdate(ctx, owner, artifactID)
-	if err != nil {
-		return err
-	}
-	if !t.OwnerMade() || t.Kind != librarydomain.KindCanvas {
-		return kernel.Invalid("%s is not one of your canvases; only canvases have drafts", artifactID)
-	}
-	return nil
 }
 
 // Draft is one of the owner's drafts.

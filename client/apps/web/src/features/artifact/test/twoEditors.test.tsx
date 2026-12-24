@@ -10,14 +10,12 @@ import { ownView } from "./setup.tsx";
 
 const gone = (what: string) => ({ status: 404, body: { error: { kind: "not_found", message: `${what} not found` } } });
 
-/**
- * A server that keeps drafts as the real one does: one per canvas, gone once published or discarded, and saved only
- * from the newest revision. An `old` one (before 0.3.2) knows no revisions and replaces what is there.
- */
-function draftServer() {
-  const state = {
+function draftState() {
+  return {
     drafts: new Map<string, DraftInput & { revision: number }>(),
     published: ["first"],
+    title: "Copy rules",
+    beforePublish: undefined as (() => void) | undefined,
     canvas: true,
     down: false,
     old: false,
@@ -28,6 +26,11 @@ function draftServer() {
     /** The ids editors made up, and what this server calls those drafts to keep its routes few. */
     made: new Map<string, string>(),
   };
+}
+
+/** One draft per canvas. An old server (before 0.3.2) replaces it without checking the revision. */
+function draftServer() {
+  const state = draftState();
   const changed = { status: 409, body: { error: { kind: "conflict", message: "changed somewhere else" } } };
   const down = { status: 503, body: { error: { kind: "unavailable", message: "down" } } };
   const save = (input: DraftInput) => {
@@ -42,13 +45,14 @@ function draftServer() {
     const revision = (id && state.drafts.get(id)?.revision) || 0;
     if (!state.old && id && input.revision !== undefined && input.revision !== revision) return changed;
     const artifact_id = id ? state.drafts.get(id)?.artifact_id : input.artifact_id;
+    const title = !state.old && !id && artifact_id && input.base_title === input.title ? state.title : input.title;
     id ??= `d_${state.next++}`;
     if (input.new_id) state.made.set(input.new_id, id);
-    state.drafts.set(id, { ...input, id, artifact_id, revision: revision + 1 });
+    state.drafts.set(id, { ...input, id, artifact_id, title, revision: revision + 1 });
     if (state.then) state.drafts.set(id, { ...input, id, artifact_id, body: state.then, revision: revision + 2 });
     state.then = undefined;
     if (state.loseAnswers) return { status: 504, body: "no answer" };
-    return { body: { id, updated_at: 1, revision: state.old ? undefined : revision + 1 } };
+    return { body: { id, updated_at: 1, title: state.old ? undefined : title, revision: state.old ? undefined : revision + 1 } };
   };
   const routes: Routes = {
     "GET /api/v1/drafts": () => ({
@@ -62,7 +66,7 @@ function draftServer() {
     "POST /api/v1/drafts": (c) => save(c.body as DraftInput),
     "GET /api/v1/threads/t1": () => {
       if (!state.canvas) return gone("canvas");
-      const view = ownView("canvas");
+      const view = ownView("canvas", { title: state.title });
       view.posts = state.published.map((summary, i) => ({ ...view.posts[0]!, id: `p${i}`, seq: i + 1, summary, attachments: [] }));
       return { body: view };
     },
@@ -80,6 +84,8 @@ function draftServer() {
     };
     routes[`DELETE ${path}`] = () => (state.down ? down : take() ? { body: {} } : gone("draft"));
     routes[`POST ${path}/publish`] = (c) => {
+      state.beforePublish?.();
+      state.beforePublish = undefined;
       const query = new URL(c.url, "http://x").searchParams;
       const [from, base] = [query.get("revision"), query.get("base_version")];
       const now = state.drafts.get(`d_${n}`);
@@ -89,6 +95,7 @@ function draftServer() {
       const d = take();
       if (!d) return gone("draft");
       state.published.push(d.body);
+      state.title = d.title;
       return { body: { artifact_id: d.artifact_id ?? "t_new", post_id: "p", version: state.published.length } };
     };
   }
@@ -322,45 +329,61 @@ describe("a version published in another editor", { timeout: 15_000 }, () => {
 describe("a canvas renamed while its draft is open", { timeout: 15_000 }, () => {
   begin(false);
 
-  it("sends the first text on pagehide before waiting for the title", async () => {
-    let opened = false;
-    server.routes["GET /api/v1/threads/t1"] = () => {
-      if (opened) return new Promise(() => undefined);
-      opened = true;
-      return { body: ownView("canvas") };
+  it("flushes words typed during the first save when the page closes", async () => {
+    let reads = 0;
+    server.routes["GET /api/v1/threads/t1"] = () => (++reads === 1 ? { body: ownView("canvas") } : new Promise(() => undefined));
+    const path = "POST /api/v1/drafts";
+    const save = server.routes[path]!;
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.routes[path] = async (c) => {
+      const saved = await save(c);
+      await pending;
+      return saved;
     };
     const tab = await open();
-    tab.type("last words");
+    server.state.title = "New";
+    tab.type("first words");
+    await waitFor(() => expect(bodies()).toEqual(["first words"]));
+    tab.type("first and last words");
     await act(async () => {
       window.dispatchEvent(new Event("pagehide"));
+      release();
     });
-    expect(bodies()).toEqual(["last words"]);
+    expect(server.state.drafts.get("d_1")).toMatchObject({ title: "New", body: "first and last words" });
   });
 
-  it("keeps a rename when the draft was discarded elsewhere and Publish starts a replacement", async () => {
+  it.each(["save", "publish"])("keeps a rename when the draft is discarded just before %s", async (when) => {
     server.state.drafts.set("d_1", { id: "d_1", artifact_id: "t1", title: "Old", body: "first", revision: 1 });
     server.state.next = 2;
-    server.routes["GET /api/v1/threads/t1"] = () => ({ body: ownView("canvas", { title: "New" }) });
+    const discard = () => {
+      server.state.drafts.clear();
+      server.state.title = "New";
+    };
     const tab = await open();
-    server.state.drafts.clear();
+    if (when === "save") discard();
+    else server.state.beforePublish = discard;
     tab.type("typed here");
     tab.press("Publish");
     expect((await tab.ui.findByRole("alert")).textContent).toContain("new draft");
     expect(server.state.drafts.get("d_2")).toMatchObject({ title: "New", body: "typed here" });
     tab.press("Publish");
     await waitFor(() => expect(server.state.published.at(-1)).toBe("typed here"));
+    expect(server.state.title).toBe("New");
   });
 
-  it("takes a rename before the first save without waiting for an event", async () => {
-    let title = "Old";
-    server.routes["GET /api/v1/threads/t1"] = () => ({ body: ownView("canvas", { title }) });
+  it("publishes a rename on the first press even when another thread read would hang", async () => {
+    let reads = 0;
+    server.routes["GET /api/v1/threads/t1"] = () => (++reads === 1 ? { body: ownView("canvas") } : new Promise(() => undefined));
     const tab = await open();
-    title = "New";
-    await tab.typeSaved("typed here");
-    expect(tab.ui.getByDisplayValue("New")).toBeTruthy();
-    expect(server.state.drafts.get("d_1")).toMatchObject({ title, body: "typed here" });
+    server.state.title = "New";
+    tab.type("typed here");
     tab.press("Publish");
-    await waitFor(() => expect(server.state.published.at(-1)).toBe("typed here"));
+    await waitFor(() => expect(server.state.published.at(-1)).toBe("typed here"), { timeout: 2000 });
+    expect(server.state.title).toBe("New");
+    expect(reads).toBe(1);
   });
 
   async function renamed() {
@@ -385,12 +408,9 @@ describe("a canvas renamed while its draft is open", { timeout: 15_000 }, () => 
   });
 
   it("keeps the rename with Use this text after the forced save", async () => {
-    const publish = "POST /api/v1/drafts/d_1/publish";
-    const original = server.routes[publish]!;
-    server.routes[publish] = (c) => {
+    server.state.beforePublish = () => {
       const draft = server.state.drafts.get("d_1")!;
       server.state.drafts.set("d_1", { ...draft, title: "Newest", revision: draft.revision + 1 });
-      return original(c);
     };
     const tab = await renamed();
     await tab.typeSaved("typed here");
@@ -398,7 +418,9 @@ describe("a canvas renamed while its draft is open", { timeout: 15_000 }, () => 
     await tab.ui.findByRole("button", { name: "Use this text" });
     tab.press("Use this text");
     await waitFor(() => expect(tab.title.value).toBe("Newest"));
-    await waitFor(() => expect(server.state.drafts.get("d_1")).toMatchObject({ title: "Newest", body: "typed here", revision: 6 }));
+    await waitFor(() =>
+      expect(server.state.drafts.get("d_1")).toMatchObject({ title: "Newest", body: "typed here", revision: 6, base_version: 1 }),
+    );
   });
 
   it("keeps a title being typed for the conflict choice", async () => {

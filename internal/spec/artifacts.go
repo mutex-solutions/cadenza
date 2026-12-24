@@ -87,11 +87,15 @@ type DraftInput struct {
 	// from. The draft keeps it for the next editor that opens it; without it
 	// the draft keeps the one it has.
 	BaseVersion int `json:"base_version,omitempty"`
+	// BaseTitle is the title the editor started from. A new draft with
+	// that title takes the canvas's current name under the canvas lock.
+	BaseTitle *string `json:"base_title,omitempty"`
 }
 
 // DraftOutput is the draft just saved.
 type DraftOutput struct {
 	ID        string `json:"id"`
+	Title     string `json:"title,omitempty"`
 	UpdatedAt int64  `json:"updated_at"`
 	// Revision advances on every save; send it with the next one.
 	Revision int64 `json:"revision"`

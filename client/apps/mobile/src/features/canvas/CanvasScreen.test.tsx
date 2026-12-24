@@ -294,26 +294,6 @@ describe("CanvasScreen", () => {
     );
   });
 
-  it("sends the first canvas save on leaving even if the title read hangs", async () => {
-    let opened = false;
-    const client = fakeClient({
-      drafts: () => ({ drafts: [], revisions: true }),
-      "thread-view": () => {
-        if (opened) return new Promise(() => undefined);
-        opened = true;
-        return { thread: { title: "Old" }, posts: [{ seq: 1, summary: "first" }] };
-      },
-      "draft-save": () => ({ id: "d1", updated_at: 1, revision: 1 }),
-    });
-    const view = await renderInApp(<CanvasScreen artifactId="t1" />, { client });
-    await fireEvent.changeText(screen.getByTestId("canvas-body"), "last words");
-    await view.unmount();
-    expect(client.call).toHaveBeenCalledWith("draft-save", {
-      body: expect.objectContaining({ body: "last words" }),
-      keepalive: true,
-    });
-  });
-
   it("previews attached images using the file cache", async () => {
     const file = { name: "x.png", type: "image/png", size: 1, sha256: "x" };
     const client = fakeClient({ draft: () => ({ id: "d1", title: "Plan", body: "![Photo](x.png)", files: [file] }) });
@@ -370,18 +350,16 @@ describe("CanvasScreen", () => {
   });
 
   it("edits a published canvas: starts from its latest version and publishes the next", async () => {
-    let title = "Plan";
-    let revision = 0;
     const client = fakeClient({
       drafts: () => ({ drafts: [], revisions: true }),
       "thread-view": () => ({
-        thread: { title },
+        thread: { title: "Plan" },
         posts: [
           { seq: 1, summary: "v1", attachments: [] },
           { seq: 2, summary: "v2", attachments: [] },
         ],
       }),
-      "draft-save": () => ({ id: "d9", updated_at: 1, revision: ++revision }),
+      "draft-save": () => ({ id: "d9", updated_at: 1, revision: 1, title: "Renamed elsewhere" }),
       "draft-publish": () => ({ artifact_id: "t1", post_id: "p3", version: 3 }),
     });
     const shell = fakeShell();
@@ -389,7 +367,6 @@ describe("CanvasScreen", () => {
     expect(screen.getByRole("header", { name: "Edit canvas" })).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId("canvas-body").props.value).toBe("v2"));
     expect(screen.getByText("Published version 2. Changes are a private draft until you publish.")).toBeTruthy();
-    title = "Renamed elsewhere";
     await fireEvent.changeText(screen.getByTestId("canvas-body"), "v3");
     await fireEvent.press(screen.getByTestId("canvas-publish"));
     await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" }));
@@ -399,6 +376,7 @@ describe("CanvasScreen", () => {
         new_id: expect.any(String),
         artifact_id: "t1",
         title: "Plan",
+        base_title: "Plan",
         body: "v3",
         files: [],
         revision: 0,
@@ -406,11 +384,8 @@ describe("CanvasScreen", () => {
       },
       keepalive: true,
     });
-    expect(client.call).toHaveBeenCalledWith("draft-save", {
-      body: expect.objectContaining({ id: "d9", title: "Renamed elsewhere", body: "v3", revision: 1, base_version: 2 }),
-      keepalive: true,
-    });
-    expect(client.call).toHaveBeenCalledWith("draft-publish", expect.objectContaining({ query: { revision: 2, base_version: 2 } }));
+    expect(screen.getByTestId("canvas-title").props.value).toBe("Renamed elsewhere");
+    expect(client.call).toHaveBeenCalledWith("draft-publish", expect.objectContaining({ query: { revision: 1, base_version: 2 } }));
     expect(shell.toast).toHaveBeenCalledWith("Published a new version");
   });
 
