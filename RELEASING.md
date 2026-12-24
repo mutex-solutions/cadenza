@@ -123,8 +123,10 @@ After the Release workflow succeeds for a version tag, `.github/workflows/androi
 `android.yml`) `cadenza-android-arm64.apk` and attaches it to that release, for installing on a phone with
 `adb install`. It only runs for a successful Release workflow on a `v*` tag pushed to this repository, and it
 refuses to create a release: if the release does not exist it fails with an error, so a rejected tag (for example,
-one whose commit is not on `main` or has no green CI run) never gets a release or APK. That APK is signed with the
-build's debug key: fine for your own devices, not for the Play Store. To attach an APK to an existing release, run
+one whose commit is not on `main` or has no green CI run) never gets a release or APK. That APK is signed with
+the same upload key as the test distributions, so a phone can move between them without uninstalling. In a fork
+without the `ANDROID_UPLOAD_*` secrets it is signed with the public debug key: fine for your own devices only. To
+attach an APK to an existing release, run
 the workflow by hand with the tag; a missing release still fails instead of creating one.
 
 The same Release-success gate applies to the test distributions, which send a build signed with your own upload
