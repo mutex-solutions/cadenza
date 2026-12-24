@@ -4,7 +4,15 @@ import { sendWords, unsentWords, wordsKey, writingOn, type Words } from "./unsen
 import { answerWords } from "./wording.ts";
 
 const file = { sha256: "a", size: 1, type: "image/webp", name: "shot.webp" };
-const post = (id: string, seq: number) => ({ id, seq, attachments: [{ index: 0, file }] }) as unknown as PostView;
+const post = (id: string, seq: number) =>
+  ({
+    id,
+    seq,
+    attachments: [
+      { index: 0, file },
+      { index: 1, file: { ...file, name: "other.webp" } },
+    ],
+  }) as unknown as PostView;
 const question = (extra: Partial<QuestionView> = {}) =>
   ({ id: "q", post_id: "p1", status: "open", text_html: "", ...extra }) as QuestionView;
 const answer = (extra: Partial<ReplyView> = {}) =>
@@ -90,6 +98,81 @@ describe("words that can't be sent any more", () => {
     const replies = stored.correction ? [answer({ text: "Monday" }), answer(stored)] : [answer(stored)];
     const v = view(["p1"], [question({ status: "answered", review: !!stored.verdict })], replies);
     expect(unsentWords(v, reader(kept), "p1")).toEqual({ unsent: [], arrived: Object.keys(kept) });
+  });
+
+  const differentAnswers: { name: string; kept: Record<string, Words>; stored: Partial<ReplyView>; text: string }[] = [
+    {
+      name: "a different choice with the same note",
+      kept: { q: { choice: "Yes", note: "Today" } },
+      stored: { choice: "No", text: "Today" },
+      text: "Yes\nToday",
+    },
+    {
+      name: "different review text",
+      kept: { "q.changes": { text: "Crop it" } },
+      stored: { verdict: "request_changes", text: "Move it" },
+      text: "Crop it",
+    },
+    {
+      name: "an approval with the same text",
+      kept: { "q.changes": { text: "Crop it" } },
+      stored: { verdict: "approve", text: "Crop it" },
+      text: "Crop it",
+    },
+    {
+      name: "the same review text on a different part",
+      kept: { "q.changes": { text: "Crop it", part: "0" } },
+      stored: { verdict: "request_changes", text: "Crop it", spot: { attachment: 1 } },
+      text: "shot.webp: Crop it",
+    },
+    {
+      name: "the same review text with no part",
+      kept: { "q.changes": { text: "Crop it", part: "0" } },
+      stored: { verdict: "request_changes", text: "Crop it" },
+      text: "shot.webp: Crop it",
+    },
+    {
+      name: "the same text in the first answer rather than a correction",
+      kept: { "q.again": { note: "Monday", failed: "1" } },
+      stored: { delivered: false, text: "Monday" },
+      text: "Monday",
+    },
+  ];
+  it.each(differentAnswers)("keeps the draft when the server has $name", ({ kept, stored, text }) => {
+    const q = question({ status: "answered", review: !!stored.verdict });
+    expect(unsentWords(view(["p1"], [q], [answer(stored)]), reader(kept))).toEqual({
+      unsent: [{ key: Object.keys(kept)[0], question: q, text, why: answered }],
+      arrived: [],
+    });
+  });
+
+  it("matches a kept first answer against the first reply even after a correction", () => {
+    const q = question({ status: "answered" });
+    const v = view(["p1"], [q], [answer({ text: "Monday" }), answer({ id: "r2", correction: true, text: "Tuesday" })]);
+    expect(unsentWords(v, reader({ q: { note: "Monday" } }))).toEqual({ unsent: [], arrived: ["q"] });
+    expect(unsentWords(v, reader({ q: { note: "Tuesday" } }))).toEqual({
+      unsent: [{ key: "q", question: q, text: "Tuesday", why: answered }],
+      arrived: [],
+    });
+  });
+
+  it("keeps a lost correction back to the first answer when a different correction got there first", () => {
+    const q = question({ status: "answered" });
+    const v = view(["p1"], [q], [answer({ text: "Monday" }), answer({ id: "r2", correction: true, delivered: false, text: "Tuesday" })]);
+    expect(unsentWords(v, reader({ "q.again": { note: "Monday", failed: "1" } }))).toEqual({
+      unsent: [{ key: "q.again", question: q, text: "Monday", why: answered }],
+      arrived: [],
+    });
+  });
+
+  it("clears a v0.3.2 review correction already picked up when a newer version closes the form", () => {
+    const q = question({ status: "answered", review: true });
+    const v = view(
+      ["p1", "p2"],
+      [q],
+      [answer({ verdict: "approve" }), answer({ id: "r2", correction: true, verdict: "request_changes", text: "Crop it" })],
+    );
+    expect(unsentWords(v, reader({ "q.again": { text: "Crop it" } }), "p1")).toEqual({ unsent: [], arrived: ["q.again"] });
   });
   it("does not clear an editable correction just because it repeats the last delivered one", () => {
     const v = view(["p1"], [question({ status: "answered" })], [answer({ correction: true, text: "Tuesday" })]);

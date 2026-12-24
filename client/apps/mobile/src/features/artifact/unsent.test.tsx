@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import type { ThreadView } from "@cadenza/app-transport/api";
+import { wordsKey } from "@cadenza/app-state";
+import { unsent } from "../../lib/unsent";
 import { aQuestion, aReply, aView, fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { ArtifactScreen } from "./ArtifactScreen";
 
@@ -20,14 +22,14 @@ const p2 = { ...p1, id: "p2", seq: 2, title: "Second draft" };
 const bar = { onBack: jest.fn() };
 
 /** The artifact open on the phone; arrives puts another state of it on screen, as a live update does. */
-async function open(view: ThreadView, server = "0.3.2") {
+async function open(view: ThreadView, server = "0.3.2", send: () => unknown = () => ({ reply: "r9" })) {
   const listeners = new Set<() => void>();
   let state = fakeSync({ t1: view }).getState();
   const sync = { ...fakeSync(), getState: () => state, subscribe: (f: () => void) => (listeners.add(f), () => void listeners.delete(f)) };
   const client = fakeClient({
     "access-requests": () => ({ requests: [] }),
     sessions: () => ({ sessions: [] }),
-    answer: () => ({ reply: "r9" }),
+    answer: send,
     version: () => ({ server }),
   });
   const shell = fakeShell();
@@ -48,6 +50,32 @@ describe("a correction half written", () => {
   const answered = aView({
     questions: [aQuestion({ post_id: "p1", status: "answered" })],
     replies: [aReply({ kind: "answer", question: "q1", choice: "Blue", text: "", delivered: true })],
+  });
+  const corrected = {
+    ...answered,
+    questions: [aQuestion({ post_id: "p1", status: "answered", choices: undefined })],
+    replies: [
+      aReply({ kind: "answer", question: "q1", text: "Mon", delivered: true }),
+      aReply({ id: "r2", kind: "answer", question: "q1", correction: true, text: "Tue", delivered: true }),
+    ],
+  };
+  it("keeps an edited correction that now repeats the current answer", async () => {
+    await open(corrected, undefined, () => Promise.reject(new Error("connection reset")));
+    await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
+    await fireEvent.changeText(screen.getByTestId("ask-note"), "Tuesday");
+    await fireEvent.press(screen.getByTestId("send-answer"));
+    expect(await screen.findByText("Connection reset.")).toBeTruthy();
+    expect(unsent.read("src1", wordsKey.again("q1")).failed).toBe("1");
+    await fireEvent.changeText(screen.getByTestId("ask-note"), "Tue");
+    expect(screen.getByTestId("ask-note").props.value).toBe("Tue");
+    expect(unsent.read("src1", wordsKey.again("q1")).failed).toBeUndefined();
+  });
+  it("does not reopen a correction already picked up after losing the response", async () => {
+    unsent.keep("src1", wordsKey.again("q1"), { note: "Tue", failed: "1" });
+    await open(corrected);
+    expect(screen.getByRole("button", { name: "Answer again" })).toBeTruthy();
+    expect(screen.queryByTestId("ask-card")).toBeNull();
+    expect(unsent.read("src1", wordsKey.again("q1"))).toEqual({});
   });
   it("holds its version on screen, and is open again when you come back to it", async () => {
     const s = await open(answered);
@@ -85,6 +113,23 @@ describe("a correction half written", () => {
 });
 
 describe("an answer half written", () => {
+  it("clears the draft after a lost response when the matching reply arrived first", async () => {
+    const asked = aView({ questions: [aQuestion({ post_id: "p1" })] });
+    const s = await open(asked, undefined, async () => {
+      await s.arrives({
+        ...asked,
+        posts: [p1, p2],
+        questions: [aQuestion({ post_id: "p1", status: "answered" })],
+        replies: [aReply({ kind: "answer", question: "q1", choice: "Red", text: "" })],
+      });
+      throw new Error("connection reset");
+    });
+    await fireEvent.press(screen.getByRole("radio", { name: "1. Red" }));
+    await fireEvent.press(screen.getByTestId("send-answer"));
+    expect(screen.queryByTestId("unsent-card")).toBeNull();
+    expect(unsent.read("src1", wordsKey.answer("q1"))).toEqual({});
+    expect(selected(/Version 2/)).toBe(true);
+  });
   it("is kept to copy when the question is answered somewhere else", async () => {
     const asked = aView({ questions: [aQuestion({ post_id: "p1" })] });
     const s = await open(asked);

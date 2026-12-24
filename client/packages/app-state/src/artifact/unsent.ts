@@ -78,15 +78,22 @@ function matchesAnswer(w: Words, reply: ReplyView, post: PostView | undefined): 
 }
 
 /** A kept correction already stored by the server, rather than one still being written. */
-export function correctionArrived(words: Words, reply: ReplyView, post?: PostView): boolean {
+export function correctionArrived(words: Words, reply: ReplyView, post?: PostView, editable = reply.delivered): boolean {
   // An editable correction can repeat what the agent already has before Send is pressed.
-  return !!reply.correction && (!reply.delivered || !!words.failed) && matchesAnswer(words, reply, post);
+  return !!reply.correction && (!editable || !!words.failed) && matchesAnswer(words, reply, post);
 }
 
 /** Words that can't be sent from this version, and the keys the app can clear because the server has them. */
 export function unsentWords(view: ThreadView, read: (key: string) => Words, postId?: string): { unsent: Unsent[]; arrived: string[] } {
   const latest = [...view.posts].sort((a, b) => b.seq - a.seq)[0]?.id;
-  const last = new Map(view.replies.flatMap((r) => (r.kind === "answer" && r.question ? [[r.question, r] as const] : [])));
+  const first = new Map<string, ReplyView>();
+  const last = new Map<string, ReplyView>();
+  // Thread replies are oldest first. A correction never proves that a first answer arrived, or vice versa.
+  for (const reply of view.replies) {
+    if (reply.kind !== "answer" || !reply.question) continue;
+    if (!reply.correction && !first.has(reply.question)) first.set(reply.question, reply);
+    last.set(reply.question, reply);
+  }
   const unsent: Unsent[] = [];
   const arrived: string[] = [];
   for (const q of view.questions) {
@@ -96,12 +103,15 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
     const about = reply?.post || q.post_id || latest;
     const old = !!q.review && about !== latest;
     const stored = q.status === "answered" ? reply : undefined;
+    const initial = stored && first.get(q.id);
     const again = wordsKey.again(q.id);
+    const editable = !!stored?.delivered && !old;
     const add = (key: string, why: string | undefined, candidate?: ReplyView) => {
       const w = read(key);
       if (w.sending || !written(w)) return;
-      const post = view.posts.find((p) => p.id === about);
-      if (candidate && (key === again ? correctionArrived(w, candidate, post) : matchesAnswer(w, candidate, post))) arrived.push(key);
+      const post = view.posts.find((p) => p.id === (candidate?.post || about));
+      if (candidate && (key === again ? correctionArrived(w, candidate, post, editable) : matchesAnswer(w, candidate, post)))
+        arrived.push(key);
       else if (visible && why) unsent.push({ key, question: q, text: textOf(w, post), why });
     };
     const gone = old
@@ -111,10 +121,10 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
         : q.status === "answered"
           ? answerWords.unsent.answered
           : answerWords.unsent.closed;
-    add(wordsKey.answer(q.id), gone, q.review ? undefined : stored);
-    add(wordsKey.changes(q.id), gone, q.review ? stored : undefined);
+    add(wordsKey.answer(q.id), gone, q.review ? undefined : initial);
+    add(wordsKey.changes(q.id), gone, q.review ? initial : undefined);
     // A correction can go once the agent has the answer before it.
-    add(again, q.status === "answered" && reply?.delivered && !old ? undefined : (gone ?? answerWords.unsent.answered), stored);
+    add(again, editable ? undefined : (gone ?? answerWords.unsent.answered), stored);
   }
   return { unsent, arrived };
 }
