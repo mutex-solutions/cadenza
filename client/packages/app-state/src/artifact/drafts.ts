@@ -129,6 +129,8 @@ export class DraftHold {
   private base: number | undefined;
   /** The title this editor opened or accepted, independent of its own autosaves. */
   private openedTitle: string | undefined;
+  /** An existing draft may have a hand-written title, so opening it tells us no canvas name. */
+  private canvasTitle: string | undefined;
   /** The server's text this editor last showed or wrote. */
   private seen: DraftText | undefined;
   /** Texts whose save got no answer: one of them may be there, and then it is no one else's. */
@@ -171,6 +173,7 @@ export class DraftHold {
     const latest = [...v.posts].sort((a, b) => b.seq - a.seq)[0];
     this.base = latest?.seq;
     this.openedTitle = v.thread.title;
+    this.canvasTitle = v.thread.title;
     const files = (latest?.attachments ?? []).flatMap((a) => (a.file ? [a.file] : []));
     return { text: { title: v.thread.title, body: latest?.summary ?? "", files }, version: v.posts.length };
   }
@@ -183,10 +186,10 @@ export class DraftHold {
       await this.save(sent);
     } catch (e) {
       const { seen, theirs } = this;
-      if (!(e instanceof DraftConflict) || !this.canvas || !seen || !theirs || theirs.id !== this.id) throw e;
+      if (!(e instanceof DraftConflict) || !this.canvas || !theirs || theirs.id !== (this.id ?? this.newId)) throw e;
       if (
         sent.title !== this.openedTitle ||
-        ![seen, ...this.unanswered].some((t) => canTakeTitle(t, theirs.text, sent.title, latest.current.title))
+        ![seen, ...this.unanswered].some((t) => t && canTakeTitle(t, theirs.text, sent.title, latest.current.title))
       )
         throw e;
       this.follow(theirs);
@@ -347,6 +350,7 @@ export class DraftHold {
   }
 
   private async send(text: DraftText): Promise<SavedDraft> {
+    const baseTitle = this.canvas && !this.id ? this.canvasTitle : undefined;
     try {
       // Read in here: an empty answer is one that got lost.
       const { id, revision, title } = await this.client.call("draft-save", {
@@ -357,10 +361,11 @@ export class DraftHold {
           ...text,
           revision: this.revision,
           base_version: this.baseVersion,
-          base_title: this.canvas && !this.id ? this.openedTitle : undefined,
+          base_title: baseTitle,
         },
         keepalive: true,
       });
+      if (title !== undefined && text.title === baseTitle) this.canvasTitle = title;
       return { id, revision, text: title !== undefined && title !== text.title ? { ...text, title } : text };
     } catch (e) {
       if (mayHaveArrived(e)) {

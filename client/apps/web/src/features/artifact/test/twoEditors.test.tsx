@@ -355,14 +355,29 @@ describe("a canvas renamed while its draft is open", { timeout: 15_000 }, () => 
     expect(server.state.drafts.get("d_1")).toMatchObject({ title: "New", body: "first and last words" });
   });
 
-  it.each(["save", "publish"])("keeps a rename when the draft is discarded just before %s", async (when) => {
-    server.state.drafts.set("d_1", { id: "d_1", artifact_id: "t1", title: "Old", body: "first", revision: 1 });
+  it.each([
+    ["Mine", "Old"],
+    ["Old", "New"],
+  ])("keeps the opened draft title %s after discard, even if the canvas is now %s", async (title, canvas) => {
+    server.state.title = "Old";
+    server.state.drafts.set("d_1", { id: "d_1", artifact_id: "t1", title, body: "first", revision: 1 });
     server.state.next = 2;
+    const tab = await open();
+    server.state.drafts.clear();
+    server.state.title = canvas;
+    await tab.typeSaved("typed here");
+    expect(server.state.drafts.get("d_2")).toMatchObject({ title, body: "typed here" });
+    expect(tab.ui.getByDisplayValue(title)).toBeTruthy();
+  });
+
+  it.each(["save", "publish"])("keeps a rename when the draft is discarded just before %s", async (when) => {
     const discard = () => {
       server.state.drafts.clear();
       server.state.title = "New";
     };
     const tab = await open();
+    server.state.title = "Old";
+    await tab.typeSaved("started here");
     if (when === "save") discard();
     else server.state.beforePublish = discard;
     tab.type("typed here");

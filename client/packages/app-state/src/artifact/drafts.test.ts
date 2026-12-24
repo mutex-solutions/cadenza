@@ -52,7 +52,7 @@ describe("saving a draft", () => {
     expect(h.id).toBe("d_2");
     expect(saved).toEqual([
       { id: "d_1", artifact_id: "t_1", ...text, revision: 1 },
-      { new_id: madeUp, artifact_id: "t_1", ...text, base_title: "T", revision: 0 },
+      { new_id: madeUp, artifact_id: "t_1", ...text, revision: 0 },
     ]);
   });
 
@@ -327,6 +327,20 @@ describe("taking another title", () => {
     s.state.before = () => Object.assign([...s.state.drafts.values()][0]!, { title: "New", revision: 2 });
     await a.discard();
     expect(s.bodies()).toEqual([]);
+  });
+
+  it.each(["before", "after"])("recognizes a rename %s a first save whose answer was lost", async (when) => {
+    const s = draftServer(false);
+    const a = await s.editor("t_1");
+    s.state.loseAnswers = true;
+    await expect(a.saveEditor({ current: text }, vi.fn())).rejects.toMatchObject({ offline: true });
+    s.state.loseAnswers = false;
+    // The first write already used the new title, or Rename advanced the revision afterwards.
+    Object.assign([...s.state.drafts.values()][0]!, { title: "New", revision: when === "before" ? 1 : 2 });
+    const latest = { current: say("typed more") };
+    await a.saveEditor(latest, vi.fn());
+    expect(latest.current).toEqual({ ...say("typed more"), title: "New" });
+    expect(s.bodies()).toEqual(["typed more"]);
   });
 
   it("recognizes a renamed draft after the save answer was lost", async () => {
