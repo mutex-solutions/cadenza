@@ -40,9 +40,6 @@ func TestATakenDownLinkTellsItsAccountAndShowsOnTheCopy(t *testing.T) {
 	if got := state(); got != sharingdomain.CopyTakenDown {
 		t.Fatalf("state = %q", got)
 	}
-	if got, err := f.Links.Resolve(ctx, "", sent.Link); err != nil || got.State != linksdomain.LinkNotFound || got.Title != "" {
-		t.Fatalf("the link resolves to %+v, %v", got, err)
-	}
 
 	events, err := f.Store.Events().ListEventsAfter(ctx, 0, 1000)
 	must(t, err)
@@ -82,6 +79,26 @@ func TestATakenDownLinkTellsItsAccountAndShowsOnTheCopy(t *testing.T) {
 	if got := state(); got != sharingdomain.CopyPublic {
 		t.Fatalf("restored: state = %q", got)
 	}
+}
+
+// The link of a page that was taken down resolves as not found, without its
+// title, until the admin restores it.
+func TestATakenDownLinkResolvesToNothing(t *testing.T) {
+	f := setup(t)
+	h, err := f.Sharing.PublishHere(ctx, f.ana)
+	must(t, err)
+	sent, err := f.Sharing.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID})
+	must(t, err)
+	rep, err := f.Legal.Report(ctx, legal.ReportInput{URL: sent.Link, Reason: legal.ReasonPhishing, Name: "Mallory",
+		Email: "m@example.com", Details: "asks for passwords"})
+	must(t, err)
+	_, err = f.Legal.Decide(ctx, rep.ID, legal.DecideReportInput{Action: legal.ActionDisable})
+	must(t, err)
+	if got, err := f.Links.Resolve(ctx, "", sent.Link); err != nil || got.State != linksdomain.LinkNotFound || got.Title != "" {
+		t.Fatalf("the link resolves to %+v, %v", got, err)
+	}
+	_, err = f.Legal.Decide(ctx, rep.ID, legal.DecideReportInput{Action: legal.ActionRestore})
+	must(t, err)
 	if got, err := f.Links.Resolve(ctx, "", sent.Link); err != nil || got.State != linksdomain.LinkReadOnly || got.Title == "" {
 		t.Fatalf("restored: the link resolves to %+v, %v", got, err)
 	}
