@@ -36,10 +36,16 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
-    // Plain HTML form posts depend on each engine's Origin and referrer rules, and a script that failed to load on
-    // whether the engine asks for it again.
+    // Form posts and keyboard focus recovery depend on each engine's Origin, referrer and focus rules, and a script
+    // that failed to load on whether the engine asks for it again.
     ...(docs || mode
       ? []
-      : [{ name: "webkit", testMatch: ["public-forms.spec.ts", "outage.spec.ts"], use: { ...devices["Desktop Safari"] } }]),
+      : [
+          {
+            name: "webkit",
+            testMatch: ["public-forms.spec.ts", "outage.spec.ts", "narrow-reading.spec.ts"],
+            use: { ...devices["Desktop Safari"] },
+          },
+        ]),
   ],
 });

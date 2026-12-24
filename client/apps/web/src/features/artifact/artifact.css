@@ -22,6 +22,13 @@
   margin: 0 auto;
   padding: 1rem 1.25rem 6rem;
 }
+.cz-col h1,
+.post-head h2,
+.cz-dialog-head h2,
+.cz-file-line,
+.cz-file-title {
+  overflow-wrap: anywhere;
+}
 .cz-col h1 {
   margin: 1rem 0 0.25rem;
   font-size: 2rem;
@@ -645,6 +652,14 @@
   border-color: var(--pencil);
   color: var(--onPencil);
 }
+/* Brightening a filled accent can lose contrast with its label and key hint. */
+@media (hover: hover) {
+  .cz-ask .cz-btn.primary:hover:not(:disabled),
+  .cz-ask .btn.pri:hover:not(:disabled) {
+    filter: none;
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+}
 
 /* An artifact that isn't there: an empty pane, then the way back. */
 .cz-gone {
@@ -761,7 +776,6 @@
 .cz-send button kbd {
   margin-left: 0.5rem;
   font: 400 0.6875rem var(--mono);
-  opacity: 0.6;
 }
 
 /* Where the artifact is, above the title on a phone ("vm0 · Claude Code · shop-web"). */

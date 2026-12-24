@@ -30,7 +30,7 @@ export function SaveCopyDialog({ id, title, onClose }: { id: string; title: stri
   return (
     <Dialog title="Save a copy" onClose={onClose}>
       <p className="cz-hint">
-        <b>{title}</b>
+        <b className="cz-file-title">{title}</b>
       </p>
       <p className="cz-hint">A frozen copy you own, saved to {homeName}. It won't follow changes to the original.</p>
       <div className="cz-send two">

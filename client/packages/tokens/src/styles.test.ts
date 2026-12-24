@@ -22,6 +22,8 @@ describe("styles", () => {
         expect(contrast(c.pencilText, c.sheet), `${s.id} pencilText`).toBeGreaterThanOrEqual(4.5);
         expect(contrast(mix(c.text2, 0.8, c.ink), c.pencilSoft), `${s.id} quiet text on a selected row`).toBeGreaterThanOrEqual(4.5);
         expect(contrast(c.text2, c.sheet3), `${s.id} text2 on the version tabs`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(c === s.dark ? c.bg : "#FFFFFF", c.pencil), `${s.id} answer`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(mix(c.text2, 0.8, c.ink), c.sheet3), `${s.id} disabled answer`).toBeGreaterThanOrEqual(4.5);
       }
     }
   });

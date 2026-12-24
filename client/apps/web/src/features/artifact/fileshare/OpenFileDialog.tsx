@@ -58,7 +58,7 @@ export function OpenFileDialog({ onClose }: { onClose: () => void }) {
         <>
           <p className="cz-hint" role="alert">
             <b>{preview.sender.name}</b> <span className="mono">({preview.sender.fingerprint})</span> is new to you. They sent “
-            {preview.title}” (v
+            <span className="cz-file-title">{preview.title}</span>” (v
             {preview.version}, {preview.files} {preview.files === 1 ? "file" : "files"}).
           </p>
           <div className="cz-send two">
