@@ -62,6 +62,30 @@ func TestRevokeEndsTheSessionsAccess(t *testing.T) {
 	}
 }
 
+// Every revoke says once that the session's machine changed, also when the
+// session held no access: the apps read what they show of it again.
+func TestRevokeSaysTheMachineChanged(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	_, s := e.Session(t, e.Machine(t, "vm-03"), "abc")
+	before, err := e.Store.Events().LatestSeq(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the second finds it revoked and changes nothing
+		if err := e.Access.RevokeSession(ctx, owner, s.SessionID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	evs, err := e.Store.Events().ListEvents(ctx, owner, before, 10)
+	if err != nil || len(evs) != 1 || evs[0].Kind != eventlogdomain.EventMachineChanged || evs[0].RefID != s.MachineID {
+		t.Fatalf("want one machine.changed for %s: %+v %v", s.MachineID, evs, err)
+	}
+	if ms, err := e.Access.Machines(ctx, owner); err != nil || len(ms.Machines) != 1 {
+		t.Fatalf("the machine stays: %+v %v", ms, err)
+	}
+}
+
 // A revoke holds for the agent session id on that machine: the machine's key
 // mints nothing for it, however often it asks, and the session stays out of
 // the list. Other sessions on the machine carry on, and pairing the computer

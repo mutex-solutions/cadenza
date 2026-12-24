@@ -57,6 +57,10 @@ type ReplyView struct {
 	AgentReply   string `json:"agent_reply,omitempty"`
 	AgentReplyAt int64  `json:"agent_reply_at,omitempty"`
 	Delivered    bool   `json:"delivered"`
+	// SessionEnded, on an answer: the agent session it is for has ended, so
+	// it can't be corrected. A correction that waits already still reaches an
+	// expired session if the agent resumes it.
+	SessionEnded bool `json:"session_ended,omitempty"`
 }
 
 // AnswerInput answers a question. A review question takes a Verdict

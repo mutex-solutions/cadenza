@@ -58,6 +58,10 @@ type ReplyView struct {
 	AgentReply   string `json:"agent_reply,omitempty"`
 	AgentReplyAt int64  `json:"agent_reply_at,omitempty"`
 	Delivered    bool   `json:"delivered"`
+	// SessionEnded, on an answer: the agent session it is for has ended, so
+	// it can't be corrected. A correction that waits already still reaches an
+	// expired session if the agent resumes it.
+	SessionEnded bool `json:"session_ended,omitempty"`
 }
 
 // AnswerInput answers a question. A review question takes a Verdict
@@ -135,7 +139,7 @@ const (
 	EventReplyDelivered  = "reply.delivered"
 	EventReplyTakenBack  = "reply.taken_back" // the owner took back a reply the agent had not picked up
 	EventAgentReplied    = "reply.agent_replied"
-	EventMachineChanged  = "machine.changed"
+	EventMachineChanged  = "machine.changed" // paired, renamed or removed, or one of its sessions revoked
 	// Who can read what. The event's thread is the artifact, when there is one.
 	EventAccessLevel     = "access.level"     // the access level changed
 	EventAccessChanged   = "access.changed"   // an artifact's rule or Hidden changed, or a mute

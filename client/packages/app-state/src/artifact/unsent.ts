@@ -105,7 +105,9 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
     const stored = q.status === "answered" ? reply : undefined;
     const initial = stored && first.get(q.id);
     const again = wordsKey.again(q.id);
-    const editable = !!stored?.delivered && !old;
+    const sendable = !!stored?.delivered && !old;
+    // Words the agent already has only stay a draft while a correction can still be written.
+    const editable = sendable && !stored?.session_ended;
     const add = (key: string, why: string | undefined, candidate?: ReplyView) => {
       const w = read(key);
       if (w.sending || !written(w)) return;
@@ -123,8 +125,10 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
           : answerWords.unsent.closed;
     add(wordsKey.answer(q.id), gone, initial);
     add(wordsKey.changes(q.id), gone, initial);
+    // A correction can go once the agent has the answer before it, while its session is there.
     // An older matching correction doesn't prove a new attempt to restore those words arrived.
-    add(again, editable ? undefined : (gone ?? answerWords.unsent.answered), stored);
+    const late = stored?.session_ended ? answerWords.unsent.ended : undefined;
+    add(again, sendable ? late : (gone ?? answerWords.unsent.answered), stored);
   }
   return { unsent, arrived };
 }

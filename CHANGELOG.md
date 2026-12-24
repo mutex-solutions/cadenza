@@ -17,6 +17,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - CLI: control characters in titles, replies and messages are replaced when printed in the terminal. `--json` output
   is unchanged.
 - Web and phone: an answer that reached the server no longer also shows as “Not sent” when the connection drops.
+- Answer again to an agent session that has ended says so and points to a comment, instead of "Correction sent". A
+  correction still waiting when its session ends says "Not picked up: the agent's session has ended".
 
 ## v0.3.3 (unreleased)
 
