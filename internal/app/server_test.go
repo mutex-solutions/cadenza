@@ -8,12 +8,15 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/s3"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 )
 
@@ -135,6 +138,35 @@ func TestCSPAllowsObjectStorage(t *testing.T) {
 	csp := s.contentSecurityPolicy(false, nil)
 	if !strings.Contains(csp, "connect-src 'self' https://s3.example.com") || !strings.Contains(csp, "img-src 'self' data: blob: https://s3.example.com") {
 		t.Fatalf("csp %q", csp)
+	}
+}
+
+// Without an endpoint the bucket is on AWS: the policy names where its links
+// point, whichever way they carry the bucket's name.
+func TestCSPAllowsABucketOnAWS(t *testing.T) {
+	for _, bucket := range []string{"cadenza-files", "files.example.com"} {
+		for _, region := range []string{"us-east-1", "cn-north-1"} {
+			cfg, err := LoadConfig(env(map[string]string{"CADENZA_S3_BUCKET": bucket, "CADENZA_S3_REGION": region,
+				"CADENZA_S3_ACCESS_KEY": "k", "CADENZA_S3_SECRET_KEY": "s"}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			store, err := s3.New(s3.Config{Region: region, Bucket: bucket, AccessKey: "k", SecretKey: "s"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			link, err := store.PresignGet(context.Background(), strings.Repeat("a", 64), media.TypeWebP, "a.webp", time.Minute)
+			if err != nil {
+				t.Fatal(err)
+			}
+			u, _ := url.Parse(link.URL)
+			csp := (&Server{cfg: cfg}).contentSecurityPolicy(false, nil)
+			for _, want := range []string{"img-src 'self' data: blob: ", "media-src 'self' blob: "} {
+				if want += u.Scheme + "://" + u.Host + ";"; !strings.Contains(csp, want) {
+					t.Errorf("%s in %s: csp %q lacks %q", bucket, region, csp, want)
+				}
+			}
+		}
 	}
 }
 

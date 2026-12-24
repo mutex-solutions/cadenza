@@ -1,6 +1,7 @@
 package s3
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -104,6 +105,18 @@ func New(cfg Config) (*Store, error) {
 		api:      newClient(cfg, cfg.Endpoint, pathStyle),
 		presign:  s3.NewPresignClient(newClient(cfg, public, pathStyle)),
 	}, nil
+}
+
+// AWSOrigin is the origin of signed links to the bucket when no endpoint is
+// set, so the bucket is on AWS: its own host, or the region's for a bucket
+// whose name can't be one.
+func AWSOrigin(region, bucket string) (string, error) {
+	e, err := s3.NewDefaultEndpointResolverV2().ResolveEndpoint(context.Background(),
+		s3.EndpointParameters{Region: aws.String(region), Bucket: aws.String(bucket)})
+	if err != nil {
+		return "", err
+	}
+	return e.URI.Scheme + "://" + e.URI.Host, nil
 }
 
 func newClient(cfg Config, endpoint string, pathStyle bool) *s3.Client {
