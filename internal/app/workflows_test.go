@@ -47,13 +47,20 @@ func TestLaterReleaseJobsUseVerifiedCommit(t *testing.T) {
 }
 
 func TestSingleJobReleaseWorkflowsCheckTrustedTag(t *testing.T) {
+	afterRelease := "ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}"
+	refs := map[string]string{
+		"android-firebase.yml": afterRelease,
+		// Also builds a tag by hand, so it takes the commit the check returned.
+		"android-play.yml":   "ref: ${{ steps.tag.outputs.sha || github.ref }}",
+		"ios-testflight.yml": afterRelease,
+	}
 	for _, name := range []string{"android-firebase.yml", "android-play.yml", "ios-testflight.yml"} {
 		text := readWorkflow(t, name)
 		def := strings.Index(text, "ref: ${{ github.event.repository.default_branch }}")
 		check := strings.Index(text, "scripts/check-release-tag.sh")
-		sha := strings.Index(text, "ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}")
+		sha := strings.Index(text, refs[name])
 		if def < 0 || check < 0 || sha < 0 || def >= check || check >= sha {
-			t.Errorf("%s must run the tag check from the default branch before checking out head_sha", name)
+			t.Errorf("%s must run the tag check from the default branch before checking out the release", name)
 		}
 	}
 }
