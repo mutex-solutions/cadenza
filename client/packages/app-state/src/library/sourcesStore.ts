@@ -105,6 +105,8 @@ export class SourcesLibraryStore {
     this.now = opts.now ?? Date.now;
     this.pageSize = opts.pageSize ?? DEFAULT_PAGE;
     this.kept = opts.kept;
+    // Nothing is known until the first load: without this the first render reads as an empty library.
+    this.state = { ...this.state, loading: opts.connections.length > 0 };
   }
 
   subscribe = (fn: () => void): (() => void) => {
@@ -126,7 +128,7 @@ export class SourcesLibraryStore {
   async refresh(): Promise<void> {
     this.set({ refreshing: true, error: null });
     await this.reloadAll();
-    this.set({ refreshing: false });
+    this.set({ refreshing: false, loading: false });
   }
 
   /** Loads a source's next page, if it has one. */

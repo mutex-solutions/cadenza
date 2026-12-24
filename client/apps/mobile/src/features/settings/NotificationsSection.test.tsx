@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { S } from "@cadenza/strings";
 import type { DeviceRegistration, DeviceRegistrations } from "../../lib/pushRegistration";
 import { disableNotifications, enableNotifications, pushProblem } from "../../native/notifications";
 import { fakeClient } from "../../test/source";
@@ -175,7 +176,22 @@ describe("NotificationsSection", () => {
     );
     expect(await screen.findByText(why)).toBeTruthy();
     expect(screen.queryByText("Gets a notification when an agent needs you.")).toBeNull();
+    // A browser's delivery would read as success for this phone.
+    expect(screen.queryByTestId("notify-test")).toBeNull();
     await fireEvent.press(screen.getByRole("switch", { name: "Notifications on this phone" }));
     await waitFor(() => expect(ids.current()).toBeNull());
+  });
+
+  it("still says a registered phone gets notifications when only its own check of the relay fails: the server sends them", async () => {
+    jest.mocked(pushProblem).mockResolvedValueOnce(S.notifications.relayUnreachable);
+    const { client } = fakeClient(answers([PHONE]));
+    await render(
+      <InSourceWithDevices client={client} devices={memDeviceIds("d1")}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    expect(await screen.findByText("Gets a notification when an agent needs you.")).toBeTruthy();
+    expect(screen.queryByText(S.notifications.relayUnreachable)).toBeNull();
+    expect(screen.getByTestId("notify-test")).toBeTruthy();
   });
 });

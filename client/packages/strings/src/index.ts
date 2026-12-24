@@ -25,7 +25,6 @@ export const S = {
     search: "Find an artifact",
     searchHint: "Search",
     clearSearch: "Clear search",
-    signedOutOf: (name: string) => `You're signed out of ${name}.`,
     signedOutOfAll: "You're signed out of all your sources.",
     signedOutHint: "Sign in to see your library.",
     searchLooksAt: "Search looks at titles, agents, computers and repos.",

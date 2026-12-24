@@ -122,13 +122,15 @@ export function LibraryScreen(props: LibraryScreenProps) {
     toast(text, () => recent.restore(before));
   };
   const showingRecent = opened.showing;
-  const requests = view.query.trim() || showingRecent ? [] : shares.requests;
+  const signedOut = signedOutOfAll(state.allLibs, sources.list?.length ?? 0);
+  const requests = view.query.trim() || showingRecent || signedOut.length ? [] : shares.requests;
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
-  const signedOut = signedOutOfAll(state.allLibs, sources.list?.length ?? 0);
   const rows = signedOut.length ? [] : listedRows(view.rows, state.filter);
-  // No source has given its saved library or the server's yet: a count of 0 would be wrong.
+  // No source has given its saved library or the server's yet.
   const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
+  // Then, and signed out of every source, a count of 0 would be wrong.
+  const total = starting || signedOut.length ? undefined : view.totals.total;
   const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
   const src = menuItem?.source ?? "";
   const setPublished = (source: string, id: string, on: boolean) => {
@@ -177,11 +179,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         ListHeaderComponent={
           <>
             <PullStatus refreshing={state.refreshing} />
-            <LibraryHeader
-              compact={props.sidebar}
-              total={starting || signedOut.length ? undefined : view.totals.total}
-              needsYou={view.totals.needsYou}
-            />
+            <LibraryHeader compact={props.sidebar} total={total} needsYou={view.totals.needsYou} />
             <SearchBox
               value={view.query}
               onChange={view.setQuery}
@@ -194,7 +192,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
               needsYou={view.totals.needsYou}
               starred={view.totals.starred}
               shown={view.totals.shown}
-              total={view.totals.total}
+              total={total}
               names={view.names}
               onChange={changeFilter}
               onOpenFilter={() => setSheet("filter")}

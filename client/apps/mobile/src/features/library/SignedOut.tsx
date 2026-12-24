@@ -1,4 +1,4 @@
-import type { SourceLibrary } from "@cadenza/app-state";
+import { signedOutOf, type SourceLibrary } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Button } from "../../ui/Button";
 import { EmptyState } from "./EmptyState";
@@ -7,11 +7,7 @@ import { EmptyState } from "./EmptyState";
 export function SignedOut(props: { sources: SourceLibrary["source"][]; onSignIn: (sourceId: string) => void }) {
   const one = props.sources.length === 1 ? props.sources[0] : undefined;
   return (
-    <EmptyState
-      testID="library-signed-out"
-      title={one ? S.library.signedOutOf(one.name) : S.library.signedOutOfAll}
-      body={S.library.signedOutHint}
-    >
+    <EmptyState testID="library-signed-out" title={one ? signedOutOf(one.name) : S.library.signedOutOfAll} body={S.library.signedOutHint}>
       {props.sources.map((s) => (
         <Button
           key={s.id}

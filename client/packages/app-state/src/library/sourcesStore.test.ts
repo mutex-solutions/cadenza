@@ -66,6 +66,14 @@ describe("SourcesLibraryStore", () => {
     expect(s.getState()).toBe(st);
   });
 
+  it("is loading from the start when it has sources, until a load or a pull to refresh ends", async () => {
+    expect(store([]).getState().loading).toBe(false);
+    const s = store([{ source: src("home"), client: null }]);
+    expect(s.getState().loading).toBe(true);
+    await s.refresh();
+    expect(s.getState()).toMatchObject({ loading: false, refreshing: false });
+  });
+
   it("leaves out sources the Where filter excludes", async () => {
     const a = fakeClient([page([libItem("a1")])]);
     const b = fakeClient([page([libItem("b1")])]);

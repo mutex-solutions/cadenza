@@ -53,7 +53,9 @@ your app takes the official app's over-the-air updates, which replace its JavaSc
 
 Then open the app, enter your server address and password, and turn on
 notifications in Settings. "Send a test" checks the whole chain; the log
-below it shows every notification and any error.
+below it shows every notification and any error. On a server that cannot send
+to phones, Settings says to ask its owner instead, and quiet hours, private
+titles and which kinds notify can still be changed.
 
 The official Android builds (the APK attached to releases, Firebase App
 Distribution and Google Play) are built with the official app's

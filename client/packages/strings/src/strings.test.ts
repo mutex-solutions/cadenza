@@ -25,7 +25,6 @@ describe("strings", () => {
     expect(S.announce.count(0)).toBe("Nothing matches");
     expect(S.announce.count(1)).toBe("1 artifact");
     expect(S.announce.count(3)).toBe("3 artifacts");
-    expect(S.library.signedOutOf("Home")).toBe("You're signed out of Home.");
     expect(S.sources.removeQuestion("Home")).toBe("Remove Home from this phone?");
     expect(S.sources.removeNote("Home")).toBe("Nothing on Home changes.");
     expect(S.sources.removeNote("Home", "cz.local")).toBe("Home is cz.local. Nothing on it changes.");
