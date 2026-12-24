@@ -20,7 +20,7 @@ export interface Shell {
   /** A short message at the bottom; with undo, an Undo button. */
   toast: (text: string, undo?: () => void) => void;
   /** Hides the notice that a source needs a newer app until the app starts again; absent once hidden. */
-  dismissUpdate?: () => void;
+  dismissUpdate: (() => void) | undefined;
   /** Settings sync for this phone; absent in tests that don't need it. */
   settingsSync?: SettingsSync;
   /** What this phone opened (Recently viewed); absent in tests that don't need it. */
