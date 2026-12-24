@@ -248,6 +248,22 @@ describe("a version published in another editor", { timeout: 15_000 }, () => {
     a.press("Publish");
     await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE", "first WEB"]));
   });
+
+  it("publishes at once when the editor was closed to look at the latest version, and opened again", async () => {
+    const a = await open();
+    server.state.published.push("first PHONE");
+    await a.typeSaved("first WEB");
+    a.press("Publish");
+    await a.ui.findByRole("alert");
+    a.press("Cancel");
+    await waitFor(() => expect(location.pathname).toBe("/a/t1"));
+    a.unmount();
+    act(() => navigate("/a/t1/edit"));
+    const again = await open();
+    expect(again.ui.getByDisplayValue("first WEB")).toBeTruthy();
+    again.press("Publish");
+    await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE", "first WEB"]));
+  });
 });
 
 editors("a draft changed in two editors (server before 0.3.2: %s)", { timeout: 15_000 }, (old) => {

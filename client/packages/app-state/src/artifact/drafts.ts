@@ -103,7 +103,11 @@ export class DraftHold {
   private theirs: SavedDraft | undefined;
   /** The revision this editor's text was made from. */
   private revision: number | undefined = 0;
-  /** The published version this editor's text was made from, or that its person was told about since. */
+  /**
+   * The published version this editor's text was made from. It changes only when the person opens the canvas or its
+   * draft (or goes on with the other text), hears of a newer version, or publishes one here: not when a save meets
+   * the same text from another editor, which may have seen a version this person has not.
+   */
   private base: number | undefined;
   /** The server's text this editor last showed or wrote. */
   private seen: DraftText | undefined;
@@ -138,7 +142,10 @@ export class DraftHold {
   async open(draftId?: string): Promise<{ text: DraftText; version?: number }> {
     if (!draftId && !this.artifactId) return { text: { title: "", body: "", files: [] } };
     const saved = await this.current(draftId);
-    if (saved) return { text: this.follow(saved) };
+    if (saved) {
+      this.base = saved.base;
+      return { text: this.follow(saved) };
+    }
     const v = await this.client.call("thread-view", { params: { id: this.artifactId ?? "" } });
     const latest = [...v.posts].sort((a, b) => b.seq - a.seq)[0];
     this.base = latest?.seq;
@@ -175,8 +182,7 @@ export class DraftHold {
     if (this.theirs) throw new DraftConflict();
     if (this.moved) {
       const readers = await canvasReaders(this.client, this.artifactId);
-      // The save before the next publish puts it in the draft.
-      if (this.baseVersion) this.base = await this.latestVersion();
+      if (this.baseVersion) await this.goOnFrom(await this.latestVersion());
       this.moved = false;
       throw new DraftMoved(this.artifactId, readers);
     }
@@ -228,12 +234,11 @@ export class DraftHold {
     if (!theirs) return mine;
     this.moved = false;
     if (choice !== "both") {
-      const { base } = this;
       const text = this.follow(theirs);
-      if (choice === "theirs") return text;
-      // Chosen over the other draft, not over a version published since.
-      this.base = base;
-      return mine;
+      // Mine is chosen over the other draft, not over a version published since.
+      if (choice === "mine") return mine;
+      this.base = theirs.base;
+      return text;
     }
     this.theirs = undefined;
     this.unanswered = [];
@@ -259,6 +264,19 @@ export class DraftHold {
     return Math.max(...posts.map((p) => p.seq));
   }
 
+  /**
+   * Takes the version the person is about to hear of, in the draft too: they may close the editor to look at it. One
+   * try, of the text as last saved: a later save, or the one before the next publish, brings the number as well.
+   */
+  private async goOnFrom(version: number): Promise<void> {
+    if (version === this.base) return;
+    this.base = version;
+    if (this.old || !this.seen) return;
+    const saved = await this.send(this.seen).catch(() => undefined);
+    // What was typed meanwhile may have been saved and answered first.
+    if (saved && (saved.revision ?? 0) > (this.revision ?? 0)) this.follow(saved);
+  }
+
   private async send(text: DraftText): Promise<SavedDraft> {
     try {
       // Read in here: an empty answer is one that got lost.
@@ -273,7 +291,7 @@ export class DraftHold {
         },
         keepalive: true,
       });
-      return { id, revision, base: this.base, text };
+      return { id, revision, text };
     } catch (e) {
       if (mayHaveArrived(e)) {
         // The first one is the likeliest to have arrived before the connection went.
@@ -320,7 +338,6 @@ export class DraftHold {
   private follow(saved: SavedDraft): DraftText {
     this.id = saved.id;
     this.revision = saved.revision;
-    this.base = saved.base;
     this.old = saved.revision === undefined;
     this.seen = saved.text;
     this.theirs = undefined;
