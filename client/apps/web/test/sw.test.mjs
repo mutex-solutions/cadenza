@@ -10,7 +10,7 @@ function load({ fetchImpl, wins = [] } = {}) {
   const cache = { addAll: vi.fn(async () => {}), put: vi.fn(async (k, v) => store.set(typeof k === "string" ? k : k.url, v)) };
   const caches = {
     open: vi.fn(async () => cache),
-    keys: vi.fn(async () => ["old", "cadenza-shell-v1"]),
+    keys: vi.fn(async () => ["old", "cadenza-shell-v1", "cadenza-shell-v2"]),
     delete: vi.fn(async () => true),
     match: vi.fn(
       async (k) =>
@@ -168,17 +168,17 @@ describe("service worker", () => {
     const e = event({ request: { method: "POST", url: "https://cz.test/api/v1/auth/logout", mode: "cors" } });
     handlers.fetch(e);
     await e.responded;
-    expect(caches.delete).toHaveBeenCalledWith("cadenza-shell-v1");
+    expect(caches.delete).toHaveBeenCalledWith("cadenza-shell-v2");
     expect(caches.delete).not.toHaveBeenCalledWith("old");
     caches.delete.mockClear();
     const msg = event({ data: { type: "clear-private-caches" } });
     handlers.message(msg);
     await Promise.all(msg.waits);
-    expect(caches.delete).toHaveBeenCalledWith("cadenza-shell-v1");
+    expect(caches.delete).toHaveBeenCalledWith("cadenza-shell-v2");
   });
 
   it("caches built assets", async () => {
-    const fetchImpl = vi.fn(async () => new Response("js", { status: 200 }));
+    const fetchImpl = vi.fn(async () => new Response("js", { status: 200, headers: { "content-type": "text/javascript" } }));
     const { handlers, cache } = load({ fetchImpl });
     const req = { method: "GET", url: "https://cz.test/assets/index-abc.js", mode: "cors" };
     const e = event({ request: req });
@@ -194,6 +194,18 @@ describe("service worker", () => {
     handlers.activate(e);
     await Promise.all(e.waits);
     expect(caches.delete).toHaveBeenCalledWith("old");
-    expect(caches.delete).not.toHaveBeenCalledWith("cadenza-shell-v1");
+    // The cache before this one may hold a proxy's page under a script's address.
+    expect(caches.delete).toHaveBeenCalledWith("cadenza-shell-v1");
+    expect(caches.delete).not.toHaveBeenCalledWith("cadenza-shell-v2");
+  });
+
+  it("never keeps a web page that answered for a built asset", async () => {
+    const page = () => new Response("<h1>Back soon</h1>", { status: 200, headers: { "content-type": "Text/HTML; charset=utf-8" } });
+    const { handlers, cache } = load({ fetchImpl: vi.fn(async () => page()) });
+    const e = event({ request: { method: "GET", url: "https://cz.test/assets/index-abc.js", mode: "cors" } });
+    handlers.fetch(e);
+    expect(await (await e.responded).text()).toBe("<h1>Back soon</h1>");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cache.put).not.toHaveBeenCalled();
   });
 });
