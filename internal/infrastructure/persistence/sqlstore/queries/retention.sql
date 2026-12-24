@@ -49,17 +49,12 @@ DELETE FROM notifications WHERE thread_id = sqlc.arg(thread_id) AND owner_id = s
 DELETE FROM deleted_artifacts WHERE artifact_id = sqlc.arg(artifact_id) AND owner_id = sqlc.arg(owner_id);
 
 -- name: FileReferenced :one
--- Whether any artifact, canvas draft or held copy of the owner still uses the
--- owner's file: a copy is frozen and keeps its files, a removed one only while
--- a report keeps it (RemovedCopies), and a deleted artifact keeps its draft's
--- files while it can be brought back.
+-- Whether any artifact or canvas draft of the owner still uses the owner's
+-- file: a deleted artifact keeps its draft's files while it can be brought
+-- back. Held copies are read once for all files (sqlstore/filecontent.go).
 SELECT CAST((SELECT COUNT(*) FROM artifact_files f WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256))
   + (SELECT COUNT(*) FROM drafts d WHERE d.owner_id = sqlc.arg(owner_id) AND d.files LIKE '%' || sqlc.arg(sha256) || '%')
   + (SELECT COUNT(*) FROM deleted_artifacts x WHERE x.owner_id = sqlc.arg(owner_id) AND x.snapshot LIKE '%' || sqlc.arg(sha256) || '%')
-  + (SELECT COUNT(*) FROM copies c WHERE c.owner_id = sqlc.arg(owner_id) AND (c.removed_at IS NULL
-        OR EXISTS (SELECT 1 FROM account_reports a WHERE a.status = 'open' AND a.target_ref = c.id)
-        OR EXISTS (SELECT 1 FROM reports r WHERE r.status IN ('received', 'disabled', 'countered') AND r.path LIKE '/_/' || c.slug || '%'))
-      AND c.content LIKE '%' || sqlc.arg(sha256) || '%')
   AS BIGINT);
 
 -- name: ArtifactContent :one

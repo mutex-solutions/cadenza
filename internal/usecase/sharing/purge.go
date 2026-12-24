@@ -17,30 +17,37 @@ import (
 // purgeBatch is how many copies one step of a sweep reads.
 const purgeBatch = 100
 
+// sweepTime is how long one sweep goes on. On SQLite people's writes wait for
+// each purge, so a long backlog is spread over many sweeps.
+const sweepTime = time.Minute
+
 // heldFiles is a removed copy, without its content, and the files it holds.
 type heldFiles struct {
 	copy    Copy
 	sha256s []string
 }
 
-// Sweep deletes the content of every copy that is due and returns how many
-// there were. Each copy has a transaction of its own, so a long backlog never
-// holds the database and a stop half way loses nothing. A copy that can't be
-// purged ends the sweep after its batch; the next one tries again.
+// Sweep deletes the content of the copies that are due, for sweepTime and at
+// least one, and returns how many. Each copy has a transaction of its own, so
+// other writes get their turn in between and a stop half way loses nothing. A
+// copy that can't be purged ends the sweep after its batch; the next one tries
+// again.
 func (s *Service) Sweep(ctx context.Context) (int, error) {
-	before := s.d.Clock.Now().Add(-library.DeleteGrace)
+	start := s.d.Clock.Now()
 	total := 0
 	for {
-		n, err := s.purgeDue(ctx, before)
+		n, err := s.purgeDue(ctx, start)
 		total += n
-		if err != nil || n < purgeBatch {
+		if err != nil || n < purgeBatch || s.timeUp(start) {
 			return total, err
 		}
 	}
 }
 
-func (s *Service) purgeDue(ctx context.Context, before time.Time) (int, error) {
-	ids, err := s.d.Store.RemovedCopies(ctx, before, purgeBatch)
+func (s *Service) timeUp(start time.Time) bool { return s.d.Clock.Now().Sub(start) >= sweepTime }
+
+func (s *Service) purgeDue(ctx context.Context, start time.Time) (int, error) {
+	ids, err := s.d.Store.RemovedCopies(ctx, start.Add(-library.DeleteGrace), purgeBatch)
 	if err != nil {
 		return 0, err
 	}
@@ -58,16 +65,19 @@ func (s *Service) purgeDue(ctx context.Context, before time.Time) (int, error) {
 	}
 	purged := 0
 	for owner, copies := range due {
-		n, err := s.purgeOwner(ctx, owner, copies)
+		n, err := s.purgeOwner(ctx, owner, copies, start)
 		purged += n
 		errs = append(errs, err)
+		if purged > 0 && s.timeUp(start) {
+			break
+		}
 	}
 	return purged, errors.Join(errs...)
 }
 
 // purgeOwner purges copies of one owner, whose content it searches once for
 // all their files.
-func (s *Service) purgeOwner(ctx context.Context, owner kernel.OwnerID, copies []heldFiles) (int, error) {
+func (s *Service) purgeOwner(ctx context.Context, owner kernel.OwnerID, copies []heldFiles, start time.Time) (int, error) {
 	var all []string
 	for i := range copies {
 		all = append(all, copies[i].sha256s...)
@@ -79,6 +89,9 @@ func (s *Service) purgeOwner(ctx context.Context, owner kernel.OwnerID, copies [
 	purged := 0
 	var errs []error
 	for i := range copies {
+		if purged > 0 && s.timeUp(start) {
+			break
+		}
 		var unused []string
 		err := s.d.Store.InTx(ctx, func(r Repo) error {
 			var err error

@@ -22,12 +22,16 @@ import (
 
 func copyPurgeTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
-		"CopyPurge":          testCopyPurge,
-		"CopyPurgeReported":  testCopyPurgeReported,
-		"CopyPurgeTakenDown": testCopyPurgeTakenDown,
-		"CopyPurgeBacklog":   testCopyPurgeBacklog,
-		"CopyPurgeSentAgain": testCopyPurgeSentAgain,
-		"CopyPurgeStops":     testCopyPurgeStops,
+		"CopyPurge":           testCopyPurge,
+		"CopyPurgeReported":   testCopyPurgeReported,
+		"CopyPurgeTakenDown":  testCopyPurgeTakenDown,
+		"CopyPurgeBacklog":    testCopyPurgeBacklog,
+		"CopyPurgeSentAgain":  testCopyPurgeSentAgain,
+		"CopyPurgeStops":      testCopyPurgeStops,
+		"CopyPurgeTimeLimit":  testCopyPurgeTimeLimit,
+		"CopyPurgeTwoCopies":  testCopyPurgeTwoCopies,
+		"CopyPurgeUnrecorded": testCopyPurgeUnrecorded,
+		"CopyPurgeLiveCopy":   testCopyPurgeLiveCopy,
 	}
 }
 
@@ -117,6 +121,56 @@ func testCopyPurge(t *testing.T, s Store) {
 	w.sweepCopies(t, 0)
 }
 
+// A copy holds its files until it is emptied: one removed later keeps the file
+// they share for its own 7 days, from the purges of copies and of artifacts.
+func testCopyPurgeTwoCopies(t *testing.T, s Store) {
+	w := newFileWorld(s)
+	ref := w.stored(t, "shared")
+	id, _ := w.artifact(t, ref)
+	first, second := w.received(t, ref), w.received(t, ref)
+	must(t, w.lib.Delete(ctx, owner, id))
+	w.remove(t, first)
+	w.clock.Advance(6 * 24 * time.Hour)
+	w.remove(t, second)
+
+	w.clock.Advance(24 * time.Hour)
+	w.sweepCopies(t, 1)
+	w.sweep(t, 1)
+	w.wantKept(t, ref)
+	if w.hasText(t, first) || !w.hasText(t, second) {
+		t.Fatal("only the copy removed 7 days ago is due")
+	}
+	w.clock.Advance(6 * 24 * time.Hour)
+	w.sweepCopies(t, 1)
+	w.wantGone(t, ref)
+}
+
+// A file of a live artifact that is on record nowhere, only in its content.
+func testCopyPurgeUnrecorded(t *testing.T, s Store) {
+	w := newFileWorld(s)
+	ref := w.stored(t, "only in data")
+	w.dataOnly(t, "Unrecorded", ref)
+	w.remove(t, w.received(t, ref))
+	w.clock.Advance(library.DeleteGrace)
+	w.sweepCopies(t, 1)
+	w.wantKept(t, ref)
+}
+
+// The store empties only a removed copy, whatever it is asked.
+func testCopyPurgeLiveCopy(t *testing.T, s Store) {
+	w := newFileWorld(s)
+	ref := w.stored(t, "live")
+	c := w.received(t, ref)
+	must(t, s.Sharing().InTx(ctx, func(r sharing.Repo) error {
+		_, err := r.PurgeCopy(ctx, c, []string{ref.SHA256}, library.ContentFiles{})
+		return err
+	}))
+	w.wantKept(t, ref)
+	if !w.hasText(t, c) {
+		t.Fatal("a live copy was emptied")
+	}
+}
+
 // A report keeps a removed copy whole, also from the purge of an artifact
 // with the same file, until it is settled; then the next sweep empties it.
 func testCopyPurgeReported(t *testing.T, s Store) {
@@ -132,11 +186,13 @@ func testCopyPurgeReported(t *testing.T, s Store) {
 		}
 	}
 	page := func(c *sharing.Copy) string { return "/p/" + c.Slug }
+	person := func(c *sharing.Copy) string { return "/s/" + c.Slug }
 	file := func(c *sharing.Copy) string {
 		return "/p/" + c.Slug + "/files/" + c.Content.Post.Attachments[0].File.SHA256
 	}
 	for name, report := range map[string]func(c *sharing.Copy) func(){
 		"waiting":           reported(page, legal.ReportReceived, legal.ReportRejected),
+		"sent to a person":  reported(person, legal.ReportDisabled, legal.ReportRestored),
 		"about a file":      reported(file, legal.ReportReceived, legal.ReportRejected),
 		"taken down":        reported(page, legal.ReportDisabled, legal.ReportRestored),
 		"counter-notice":    reported(page, legal.ReportCountered, legal.ReportUpheld),
@@ -222,6 +278,38 @@ func testCopyPurgeBacklog(t *testing.T, s Store) {
 	w.clock.Advance(library.DeleteGrace)
 	w.sweepCopies(t, backlog)
 	w.sweepCopies(t, 0)
+}
+
+// slowTx is a store where every transaction takes a while.
+type slowTx struct {
+	sharing.Store
+	w    *fileWorld
+	took time.Duration
+}
+
+func (s slowTx) InTx(c context.Context, fn func(sharing.Repo) error) error {
+	s.w.clock.Advance(s.took)
+	return s.Store.InTx(c, fn)
+}
+
+// A sweep stops after about a minute, always after at least one copy, and the
+// next one goes on.
+func testCopyPurgeTimeLimit(t *testing.T, s Store) {
+	w := newFileWorld(s)
+	for range 6 {
+		w.remove(t, w.received(t))
+	}
+	w.clock.Advance(library.DeleteGrace)
+	for _, step := range []struct {
+		took time.Duration
+		want int
+	}{{25 * time.Second, 3}, {time.Hour, 1}, {time.Second, 2}} {
+		n, err := w.sharingOver(slowTx{s.Sharing(), w, step.took}, w.files).Sweep(ctx)
+		must(t, err)
+		if n != step.want {
+			t.Fatalf("with %s for each copy a sweep emptied %d, want %d", step.took, n, step.want)
+		}
+	}
 }
 
 // The same file sent again before the purge, up to the last moment, keeps it.

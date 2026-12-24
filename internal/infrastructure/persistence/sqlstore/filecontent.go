@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -49,7 +50,8 @@ func FilesInContent(ctx context.Context, q Querier, d Dialect, owner kernel.Owne
 // content whose files may not be on record, and it only adds artifacts, so in
 // a transaction that has claimed the files this makes before complete. Files
 // before didn't look for are looked for everywhere. It also returns the files
-// a draft or held copy names in a spelling FileReferenced doesn't find.
+// a held copy names, and those a draft names in a spelling FileReferenced
+// doesn't find.
 func FilesInNewContent(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, sha256s []string, before library.ContentFiles) (map[string]bool, error) {
 	out := map[string]bool{}
 	if len(sha256s) == 0 {
@@ -83,7 +85,7 @@ func FilesInNewContent(ctx context.Context, q Querier, d Dialect, owner kernel.O
 			return nil, err
 		}
 	}
-	return out, searchEscaped(ctx, q, d, owner, found)
+	return out, searchDraftsAndCopies(ctx, q, d, owner, found)
 }
 
 // artifactsOf are the owner's artifacts with content, and whether each is
@@ -145,17 +147,13 @@ WHERE r.files <> '' OR ` + mayName(d, "r.extra"),
 	return nil
 }
 
-// keptByReport is the condition that a report keeps a removed copy, as the
-// queries RemovedCopies and FileReferenced have it.
-const keptByReport = `EXISTS (SELECT 1 FROM account_reports a WHERE a.status = 'open' AND a.target_ref = copies.id)
-OR EXISTS (SELECT 1 FROM reports r WHERE r.status IN ('received', 'disabled', 'countered') AND r.path LIKE '/_/' || copies.slug || '%')`
-
-// searchEscaped is searchContent for the owner's drafts and held copies, of
-// which it reads only those that escape a digit of a hash.
-func searchEscaped(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, fn func(thread, sha string)) error {
+// searchDraftsAndCopies is searchContent for the owner's drafts, of which it
+// reads only those that escape a digit of a hash, and held copies. A copy holds
+// its files until it is emptied, also once it is removed.
+func searchDraftsAndCopies(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, fn func(thread, sha string)) error {
 	for _, query := range []string{
 		`SELECT files FROM drafts WHERE owner_id = ` + placeholder(d, 1) + ` AND (` + escapesDigit(d, "files") + `)`,
-		`SELECT content FROM copies WHERE owner_id = ` + placeholder(d, 1) + ` AND (removed_at IS NULL OR ` + keptByReport + `) AND (` + escapesDigit(d, "content") + `)`,
+		`SELECT content FROM copies WHERE owner_id = ` + placeholder(d, 1),
 	} {
 		err := eachRow(ctx, q, query, []any{string(owner)}, func(rows *sql.Rows) error {
 			var text string
@@ -214,11 +212,14 @@ func ArtifactFiles(ctx context.Context, q Querier, d Dialect, owner kernel.Owner
 	return out, nil
 }
 
+// escapedDigit is escapesDigit for text already read.
+var escapedDigit = regexp.MustCompile(`\\u00(3[0-9]|6[1-6])`)
+
 // eachNamed calls fn for every file hash in s: as it is written, which needs no
 // valid JSON, and as the JSON decoder ArtifactFiles uses reads it.
 func eachNamed(s string, fn func(string)) {
 	eachHash(s, fn)
-	if !strings.Contains(s, `\u00`) {
+	if !escapedDigit.MatchString(s) {
 		return // decoding changes no hash
 	}
 	dec := json.NewDecoder(strings.NewReader(s))

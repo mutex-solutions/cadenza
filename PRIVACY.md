@@ -102,9 +102,11 @@ The host can be a server you run, your company's, or a third-party server (inclu
 add it). The host stores the copy to serve its `/p/` or `/s/` link until you remove it or take it back; if **Keep in
 sync** is on, your server sends each new version to that host automatically. When you remove a copy, its link stops
 working at once. A host on v0.3.4 or later deletes the copy's text, and its files that nothing else there uses, after
-7 days. It keeps them longer while a report about the copy is open or an admin can still undo its takedown. The host
-keeps a record that the copy existed, without its title or text, and what a report recorded. A file that only an
-earlier version of the copy had can stay in the host's storage. A copy already seen cannot be taken back. `.cadenza`
+7 days; copies removed before the host was upgraded can take longer. It keeps them longer while a report about the copy
+is open or an admin can still undo its takedown. The host keeps a record that the copy existed, without its text, and
+what a report recorded. Notifications about the copy that show titles (see Notifications) can still hold its title;
+the host keeps them until the account they were sent to is deleted. A file that only an earlier version of the copy
+had can stay in the host's storage. A copy already seen cannot be taken back. `.cadenza`
 files leave your server only when you send them yourself.
 
 For remote person-to-person sharing, the recipient identifier you type — an email address or an `@handle` — is also
