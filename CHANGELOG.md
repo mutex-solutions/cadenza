@@ -63,6 +63,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   copy you took back. Connecting a server explains that it can publish public copies and send copies to people under your name.
 - Phone and web screen readers and web tooltips say “new activity” for marked library rows when the app can't confirm a
   change since you opened it.
+- Web: the Notifications heading no longer flashes twice when you open its settings.
 
 ## v0.3.3 (unreleased)
 

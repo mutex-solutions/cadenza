@@ -45,7 +45,7 @@ appId: solutions.mutex.cadenza
     visible: "10.0.2.2.* · Local · \\d+ needs? you"
     timeout: 10000
 - scrollUntilVisible:
-    element: "10.0.2.2.* · Local · nothing yet"
+    element: "^${SECOND_URL.split('/')[2].replace(/[.]/g, '[.]')} Local · nothing yet$"
     direction: DOWN
     timeout: 60000
 - scrollUntilVisible:

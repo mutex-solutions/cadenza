@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isAdmin } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon } from "@cadenza/ui-web";
@@ -166,7 +166,7 @@ export default function SettingsPage({ params }: RouteProps) {
 /** The open section's title; a section's own first label that says the same thing is hidden under it. */
 function PaneTitle({ title }: { title: string }) {
   const ref = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const body = ref.current?.parentElement?.querySelector(".set-pane-body");
     if (!body) return;
     const mark = () => {
