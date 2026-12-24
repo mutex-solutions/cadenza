@@ -48,7 +48,8 @@ type Server struct {
 	library   *library.Service // swept for deletion and retention
 	// fileShare exports and opens .cadenza files, also from the console.
 	fileShare *fileshare.Service
-	// sharing keeps copies in sync with their originals while running.
+	// sharing keeps copies in sync with their originals while running, and is
+	// swept for removed copies.
 	sharing *sharing.Service
 	// discovery advertises this server on the local network; nil when off.
 	discovery *discovery.Announcer
@@ -327,7 +328,8 @@ func (s *Server) pruneEvents(ctx context.Context) {
 }
 
 // sweep deletes archived artifacts past retention and removes deleted
-// artifacts for good after their grace period, every hour.
+// artifacts and the content of removed copies for good after their grace
+// period, every hour.
 func (s *Server) sweep(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
@@ -336,6 +338,11 @@ func (s *Server) sweep(ctx context.Context) {
 			s.log.Warn("deletion sweep failed", "error", err)
 		} else if res.Expired > 0 || res.Purged > 0 {
 			s.log.Info("deletion sweep", "archived_deleted", res.Expired, "purged", res.Purged)
+		}
+		if n, err := s.sharing.Sweep(ctx); err != nil {
+			s.log.Warn("deleting the content of removed copies failed", "error", err)
+		} else if n > 0 {
+			s.log.Info("deleted the content of removed copies", "copies", n)
 		}
 		select {
 		case <-ctx.Done():

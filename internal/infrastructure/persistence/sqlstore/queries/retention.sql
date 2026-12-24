@@ -49,14 +49,12 @@ DELETE FROM notifications WHERE thread_id = sqlc.arg(thread_id) AND owner_id = s
 DELETE FROM deleted_artifacts WHERE artifact_id = sqlc.arg(artifact_id) AND owner_id = sqlc.arg(owner_id);
 
 -- name: FileReferenced :one
--- Whether any artifact, canvas draft or live held copy of the owner still
--- uses the owner's file: a copy is frozen and keeps its files, and a deleted
--- artifact keeps its draft's files while it can be brought back.
+-- Whether any artifact or canvas draft of the owner still uses the owner's
+-- file: a deleted artifact keeps its draft's files while it can be brought
+-- back. Held copies are searched for all files at once (sqlstore/filecontent.go).
 SELECT CAST((SELECT COUNT(*) FROM artifact_files f WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256))
   + (SELECT COUNT(*) FROM drafts d WHERE d.owner_id = sqlc.arg(owner_id) AND d.files LIKE '%' || sqlc.arg(sha256) || '%')
   + (SELECT COUNT(*) FROM deleted_artifacts x WHERE x.owner_id = sqlc.arg(owner_id) AND x.snapshot LIKE '%' || sqlc.arg(sha256) || '%')
-  + (SELECT COUNT(*) FROM copies c WHERE c.owner_id = sqlc.arg(owner_id) AND c.removed_at IS NULL
-      AND c.content LIKE '%' || sqlc.arg(sha256) || '%')
   AS BIGINT);
 
 -- name: ArtifactContent :one
