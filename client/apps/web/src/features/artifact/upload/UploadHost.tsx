@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { lazy } from "../../../app/lazy.ts";
 import { onUploadRequest } from "./uploadRequests.ts";
 import { useFileDrop } from "./useFileDrop.ts";
 

@@ -1,5 +1,6 @@
 /** What the search offers for a pasted address; it loads when the text could be one (bundle budget). */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazy } from "../../app/lazy.ts";
 
 const SearchAddress = lazy(() => import("../links/SearchAddress.tsx"));
 

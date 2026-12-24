@@ -1,4 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy } from "./lazy.ts";
+import { ScreenLoading } from "./shell/ScreenLoading.tsx";
 import { appRequest } from "@cadenza/app-state";
 import { ApiError, csrfFromCookies, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
@@ -51,7 +53,7 @@ export function App() {
     const Screen = match.route.component;
     return (
       <ShellErrorBoundary resetKey={path}>
-        <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+        <Suspense fallback={<ScreenLoading />}>
           <Screen params={match.params} />
         </Suspense>
       </ShellErrorBoundary>

@@ -1,4 +1,6 @@
-import { Component, lazy, Suspense, useEffect, type ReactNode } from "react";
+import { Component, Suspense, useEffect, type ReactNode } from "react";
+import { lazy } from "../lazy.ts";
+import { LoadFailed, ScreenLoading } from "./ScreenLoading.tsx";
 import { tabTitle } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ToastView } from "@cadenza/ui-web";
@@ -58,10 +60,7 @@ export class ShellErrorBoundary extends Component<{ resetKey: string; children: 
     if (!this.state.failed) return this.props.children;
     return (
       <main id="main" className="lib-msg" role="alert">
-        <p>{S.app.loadFailed}</p>
-        <button type="button" className="btn" onClick={() => window.location.reload()}>
-          {S.app.reload}
-        </button>
+        <LoadFailed />
       </main>
     );
   }
@@ -113,7 +112,7 @@ export function Shell() {
   else {
     const Screen = match.route.component;
     const screen = (
-      <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+      <Suspense fallback={<ScreenLoading />}>
         <Screen params={match.params} />
       </Suspense>
     );

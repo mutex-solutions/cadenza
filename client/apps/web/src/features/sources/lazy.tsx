@@ -1,5 +1,6 @@
 /** The sources UI loads only when web sources are on and one is there or being added (bundle budget). */
-import { lazy, Suspense, type ComponentProps } from "react";
+import { Suspense, type ComponentProps } from "react";
+import { lazy } from "../../app/lazy.ts";
 import { welcomePref } from "../../app/prefs.ts";
 import { useSources } from "./useSources.ts";
 

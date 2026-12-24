@@ -1,4 +1,4 @@
-import { lazy } from "react";
+import { lazy } from "../../app/lazy.ts";
 import type { FeatureRoutes } from "../../app/registry.ts";
 
 /** The hosted service's public forms: report content, and counter a takedown. No sign-in. */

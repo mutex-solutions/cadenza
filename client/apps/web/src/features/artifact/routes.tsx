@@ -1,4 +1,4 @@
-import { lazy } from "react";
+import { lazy } from "../../app/lazy.ts";
 import type { FeatureRoutes, RouteProps } from "../../app/registry.ts";
 
 // Each screen loads on demand, keeping the first load small (bundle budget).

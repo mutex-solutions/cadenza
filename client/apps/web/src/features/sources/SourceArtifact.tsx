@@ -1,4 +1,6 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazy } from "../../app/lazy.ts";
+import { ScreenLoading } from "../../app/shell/ScreenLoading.tsx";
 import { Button } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";
 import type { RouteProps } from "../../app/registry.ts";
@@ -26,7 +28,7 @@ export default function SourceArtifact({ params }: RouteProps) {
     );
   return (
     <SourceServices scope={scope}>
-      <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+      <Suspense fallback={<ScreenLoading />}>
         {params.draft || location.pathname.endsWith("/edit") ? (
           <Editor key={`${id}/${params.id ?? params.draft}`} id={params.id} draftId={params.draft} />
         ) : (
