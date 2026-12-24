@@ -646,6 +646,14 @@
   border-color: var(--pencil);
   color: var(--onPencil);
 }
+/* Brightening a filled accent can lose contrast with its label and key hint. */
+@media (hover: hover) {
+  .cz-ask .cz-btn.primary:hover:not(:disabled),
+  .cz-ask .btn.pri:hover:not(:disabled) {
+    filter: none;
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+}
 
 /* An artifact that isn't there: an empty pane, then the way back. */
 .cz-gone {

@@ -105,8 +105,14 @@ test("answer key hints have 4.5:1 contrast", async ({ app, page }) => {
   for (const state of ["disabled", "enabled", "hover", "focus", "active"]) {
     if (state === "enabled") await page.getByRole("radio", { name: /Open by default/ }).click();
     if (state === "hover") await send.hover();
-    if (state === "focus") await send.focus();
-    if (state === "active") await page.mouse.down();
+    if (state === "focus") {
+      await page.mouse.move(0, 0);
+      await send.focus();
+    }
+    if (state === "active") {
+      await send.hover();
+      await page.mouse.down();
+    }
     for (const mode of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: mode });
       await expect(page.locator("html")).toHaveAttribute("data-mode", mode);
@@ -122,16 +128,37 @@ test("answer key hints have 4.5:1 contrast", async ({ app, page }) => {
             return sum + weight * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
           }, 0.05);
         }
-        return keys.map((key) => {
-          const style = getComputedStyle(key);
-          const button = getComputedStyle(key.parentElement!);
-          const brightness = Number(button.filter.match(/brightness\(([\d.]+)\)/)?.[1] ?? 1);
-          const bg = luminance(button.backgroundColor, brightness);
-          const fg = luminance(style.color, brightness, Number(style.opacity));
-          return Math.max(bg, fg) / Math.min(bg, fg);
+        // The generated token rules list every scheme and every style with its own accent.
+        const themes = new Map<string, string>();
+        for (const sheet of Array.from(document.styleSheets)) {
+          for (const rule of Array.from(sheet.cssRules)) {
+            if (!(rule instanceof CSSStyleRule) || !rule.style.getPropertyValue("--pencil")) continue;
+            const match = rule.selectorText.match(/data-(scheme|style)="([^"]+)"/);
+            if (match) themes.set(match[2]!, match[1]!);
+          }
+        }
+        return [...themes].flatMap(([theme, attr]) => {
+          const root = document.documentElement;
+          root.dataset.style = "terminal";
+          root.dataset.scheme = "cadenza";
+          root.dataset[attr] = theme;
+          return keys.map((key) => {
+            const style = getComputedStyle(key);
+            const button = getComputedStyle(key.parentElement!);
+            const brightness = Number(button.filter.match(/brightness\(([\d.]+)\)/)?.[1] ?? 1);
+            const bg = luminance(button.backgroundColor, brightness);
+            const fg = luminance(style.color, brightness, Number(style.opacity));
+            return { theme, ratio: Math.max(bg, fg) / Math.min(bg, fg) };
+          });
         });
       });
-      expect.soft(Math.min(...ratios), `${state} ${mode}: ${ratios}`).toBeGreaterThanOrEqual(4.5);
+      expect(ratios.map((r) => r.theme)).toEqual(expect.arrayContaining(["onedark", "tokyonight", "studio"]));
+      expect
+        .soft(
+          ratios.filter((r) => r.ratio < 4.5),
+          `${state} ${mode}`,
+        )
+        .toEqual([]);
     }
   }
 });
