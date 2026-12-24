@@ -20,6 +20,7 @@ func draftTests() map[string]func(*testing.T, Store) {
 		"DraftOldAppMoved":    testDraftOldAppMoved,
 		"DraftDiscardUnseen":  testDraftDiscardUnseen,
 		"DraftImportedAgain":  testDraftImportedAgain,
+		"DraftBaseVersion":    testDraftBaseVersion,
 	}
 }
 

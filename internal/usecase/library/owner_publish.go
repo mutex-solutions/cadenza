@@ -154,7 +154,12 @@ func (s *Service) applyUploadAudience(ctx context.Context, r Repo, rec *recorder
 // a new canvas for a draft of none. The draft goes; agents that can read the
 // canvas see the new version. Only the text the caller saw is published: the
 // revision it names, or without one, what it saved last (unversionedSaves).
+// A caller that names the version its text was made from is refused when the
+// canvas has a newer one.
 func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in PublishDraftInput) (PublishOutput, error) {
+	if err := checkBaseVersion(in.BaseVersion); err != nil {
+		return PublishOutput{}, err
+	}
 	d, err := s.store.GetDraft(ctx, owner, in.ID)
 	if err != nil {
 		return PublishOutput{}, err
@@ -176,7 +181,7 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in Pub
 	v := version{title: d.Title, body: d.Body, html: RenderWithFiles(s.render, d.Body, d.Files), files: d.Files, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		t, created, err := s.draftCanvas(ctx, r, d, now)
+		t, created, err := s.draftCanvas(ctx, r, d, in.BaseVersion, now)
 		if err != nil {
 			return err
 		}
@@ -191,8 +196,9 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in Pub
 // draftCanvas is the canvas a draft publishes to. It checks inside the
 // transaction that the draft is still the one that was read and rendered
 // before it: a save in between fails the publish rather than publishing
-// text that differs from the draft.
-func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, now time.Time) (*Thread, bool, error) {
+// text that differs from the draft. So does a version published since base,
+// unless base is 0.
+func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, base int, now time.Time) (*Thread, bool, error) {
 	// Take the thread lock before the draft lock, as save and delete do, so
 	// publishing a canvas draft cannot deadlock with either.
 	var t *Thread
@@ -210,6 +216,11 @@ func (s *Service) draftCanvas(ctx context.Context, r Repo, read *Draft, now time
 		return nil, false, kernel.Conflict("the draft changed while it was published").WithFix("publish it again")
 	}
 	if t != nil {
+		if base != 0 && base != t.Version() {
+			return nil, false, kernel.Conflict("the canvas is at version %d now; your text was made from version %d", t.Version(), base).
+				WithFix("look at the latest version, then publish with base_version %d to add yours", t.Version()).
+				WithArtifact(t.ID)
+		}
 		return t, false, nil
 	}
 	if t, err = NewOwnerArtifact(d.Owner, librarydomain.KindCanvas, d.Title, now); err != nil {

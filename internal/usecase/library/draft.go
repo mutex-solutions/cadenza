@@ -31,6 +31,9 @@ type Draft struct {
 	// refused, and publish compares it to detect a save that landed in the
 	// same millisecond as its own read.
 	Revision int64
+	// BaseVersion is the published version of the canvas the text was made
+	// from; 0 when the app that saved it didn't say.
+	BaseVersion int
 }
 
 // NewDraft starts a draft, of a new canvas or of the canvas artifactID.
@@ -95,7 +98,8 @@ func (d *Draft) Wire() DraftView {
 		files = []media.FileRef{}
 	}
 	return DraftView{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title, Body: d.Body, Files: files,
-		CreatedAt: kernel.Millis(d.CreatedAt), UpdatedAt: kernel.Millis(d.UpdatedAt), Revision: d.Revision}
+		CreatedAt: kernel.Millis(d.CreatedAt), UpdatedAt: kernel.Millis(d.UpdatedAt), Revision: d.Revision,
+		BaseVersion: d.BaseVersion}
 }
 
 // checkFiles checks the files of an upload or a canvas: at most

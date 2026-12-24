@@ -1,6 +1,6 @@
 // One canvas open in two tabs: what one tab does to the draft must never cost the other its text or hold it on the page.
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DraftInput } from "@cadenza/app-transport/api";
 import { navigate } from "../../../app/router.tsx";
 import { makeServices, renderWith, type Routes } from "../../../app/test/helpers.tsx";
@@ -80,9 +80,12 @@ function draftServer() {
     };
     routes[`DELETE ${path}`] = () => (state.down ? down : take() ? { body: {} } : gone("draft"));
     routes[`POST ${path}/publish`] = (c) => {
-      const from = new URL(c.url, "http://x").searchParams.get("revision");
-      const now = state.drafts.get(`d_${n}`)?.revision;
-      if (!state.old && now && from && Number(from) !== now) return changed;
+      const query = new URL(c.url, "http://x").searchParams;
+      const [from, base] = [query.get("revision"), query.get("base_version")];
+      const now = state.drafts.get(`d_${n}`);
+      if (!state.old && now && from && Number(from) !== now.revision) return changed;
+      if (!state.old && now?.artifact_id && base && Number(base) !== state.published.length)
+        return { status: 409, body: { error: { ...changed.body.error, artifact_id: now.artifact_id } } };
       const d = take();
       if (!d) return gone("draft");
       state.published.push(d.body);
@@ -225,6 +228,94 @@ editors("a draft published or discarded in another editor (server before 0.3.2: 
     expect(b.ui.getByText("New canvas")).toBeTruthy();
     b.press("Publish");
     await waitFor(() => expect(location.pathname).toBe("/a/t_new"));
+  });
+});
+
+describe("a version published in another editor", { timeout: 15_000 }, () => {
+  begin(false);
+
+  it("stops the first Publish of an editor opened before it, and says so", async () => {
+    const a = await open();
+    const b = await open();
+    await b.typeSaved("first PHONE");
+    b.press("Publish");
+    await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE"]));
+    await a.typeSaved("first WEB");
+    a.press("Publish");
+    expect((await a.ui.findByRole("alert")).textContent).toMatch(/published.*somewhere else.*Look at the latest version/);
+    expect(server.state.published).toEqual(["first", "first PHONE"]);
+    expect(a.ui.getByDisplayValue("first WEB")).toBeTruthy();
+    a.press("Publish");
+    await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE", "first WEB"]));
+  });
+
+  it("stops again when the person went back before the message was on the screen", async () => {
+    const publish = "POST /api/v1/drafts/d_1/publish";
+    const answer = server.routes[publish]!;
+    let left = false;
+    server.routes[publish] = (c) => {
+      if (!left) a.unmount();
+      left = true;
+      return answer(c);
+    };
+    const a = await open();
+    server.state.published.push("first PHONE");
+    await a.typeSaved("first WEB");
+    a.press("Publish");
+    await waitFor(() => expect(left).toBe(true));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    const again = await open();
+    again.press("Publish");
+    expect((await again.ui.findByRole("alert")).textContent).toMatch(/somewhere else/);
+    expect(server.state.published).toEqual(["first", "first PHONE"]);
+  });
+
+  /** Publishes in a hidden tab, over a version published elsewhere. */
+  async function refusedInTheBackground() {
+    const a = await open();
+    server.state.published.push("first PHONE");
+    await a.typeSaved("first WEB");
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    a.press("Publish");
+    await a.ui.findByRole("alert");
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    return { a, visibility };
+  }
+
+  it("stops again when the tab was closed before the person came back to it", async () => {
+    const { a, visibility } = await refusedInTheBackground();
+    a.unmount();
+    visibility.mockRestore();
+    const again = await open();
+    again.press("Publish");
+    expect((await again.ui.findByRole("alert")).textContent).toMatch(/somewhere else/);
+    expect(server.state.published).toEqual(["first", "first PHONE"]);
+  });
+
+  it("counts the message as seen once the person comes back to the tab", async () => {
+    const { a, visibility } = await refusedInTheBackground();
+    expect([...server.state.drafts.values()][0]?.base_version).toBe(1);
+    visibility.mockRestore();
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect([...server.state.drafts.values()][0]?.base_version).toBe(2));
+    a.press("Publish");
+    await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE", "first WEB"]));
+  });
+
+  it("publishes at once when the editor was closed to look at the latest version, and opened again", async () => {
+    const a = await open();
+    server.state.published.push("first PHONE");
+    await a.typeSaved("first WEB");
+    a.press("Publish");
+    await a.ui.findByRole("alert");
+    a.press("Cancel");
+    await waitFor(() => expect(location.pathname).toBe("/a/t1"));
+    a.unmount();
+    act(() => navigate("/a/t1/edit"));
+    const again = await open();
+    expect(again.ui.getByDisplayValue("first WEB")).toBeTruthy();
+    again.press("Publish");
+    await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE", "first WEB"]));
   });
 });
 

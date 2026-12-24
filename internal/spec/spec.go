@@ -96,7 +96,7 @@ type ErrorBody struct {
 	// RequestID names the request in the server's logs (X-Request-Id).
 	RequestID string `json:"request_id,omitempty"`
 	// ArtifactID names the existing artifact a conflict is about, when one
-	// does (an upload retry with a different audience).
+	// does (an upload retry with a different audience, a newer version).
 	ArtifactID string `json:"artifact_id,omitempty"`
 	// RetryAfter is how many seconds to wait before trying again, for a
 	// rate_limited error (the Retry-After header says the same).

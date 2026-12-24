@@ -172,17 +172,18 @@ type DeviceRequest struct {
 }
 
 type Draft struct {
-	ID         string
-	OwnerID    string
-	ArtifactID string
-	Title      string
-	Body       string
-	Files      string
-	CreatedAt  int64
-	UpdatedAt  int64
-	Revision   int64
-	ClientID   string
-	ClientName string
+	ID          string
+	OwnerID     string
+	ArtifactID  string
+	Title       string
+	Body        string
+	Files       string
+	CreatedAt   int64
+	UpdatedAt   int64
+	Revision    int64
+	ClientID    string
+	ClientName  string
+	BaseVersion int64
 }
 
 type EmailCode struct {

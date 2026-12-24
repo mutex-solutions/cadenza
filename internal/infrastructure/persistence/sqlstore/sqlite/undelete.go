@@ -56,15 +56,16 @@ type removedGrant struct {
 }
 
 type removedDraft struct {
-	ID         string          `json:"id"`
-	Title      string          `json:"title"`
-	Body       string          `json:"body"`
-	Files      []media.FileRef `json:"files"`
-	ClientID   string          `json:"client_id"`
-	ClientName string          `json:"client_name"`
-	CreatedAt  int64           `json:"created_at"`
-	UpdatedAt  int64           `json:"updated_at"`
-	Revision   int64           `json:"revision"`
+	ID          string          `json:"id"`
+	Title       string          `json:"title"`
+	Body        string          `json:"body"`
+	Files       []media.FileRef `json:"files"`
+	ClientID    string          `json:"client_id"`
+	ClientName  string          `json:"client_name"`
+	CreatedAt   int64           `json:"created_at"`
+	UpdatedAt   int64           `json:"updated_at"`
+	Revision    int64           `json:"revision"`
+	BaseVersion int             `json:"base_version"`
 }
 
 // snapshot reads what restoring the artifact needs, before a delete removes
@@ -136,7 +137,7 @@ func (r *repo) removedDraft(ctx context.Context, owner kernel.OwnerID, id string
 		return nil, err
 	}
 	return &removedDraft{ID: d.ID, Title: d.Title, Body: d.Body, Files: d.Files, ClientID: d.ClientID, ClientName: d.ClientName,
-		CreatedAt: ms(d.CreatedAt), UpdatedAt: ms(d.UpdatedAt), Revision: d.Revision}, nil
+		CreatedAt: ms(d.CreatedAt), UpdatedAt: ms(d.UpdatedAt), Revision: d.Revision, BaseVersion: d.BaseVersion}, nil
 }
 
 // ClaimPurge locks the deleted mark if the artifact is still to be purged.
@@ -186,7 +187,8 @@ func (r *repo) RemovedForUpdate(ctx context.Context, owner kernel.OwnerID, id st
 	}
 	if d := x.Draft; d != nil {
 		out.Draft = &library.Draft{ID: d.ID, Owner: owner, ArtifactID: id, Title: d.Title, Body: d.Body, Files: d.Files,
-			ClientID: d.ClientID, ClientName: d.ClientName, CreatedAt: tm(d.CreatedAt), UpdatedAt: tm(d.UpdatedAt), Revision: d.Revision}
+			ClientID: d.ClientID, ClientName: d.ClientName, CreatedAt: tm(d.CreatedAt), UpdatedAt: tm(d.UpdatedAt), Revision: d.Revision,
+			BaseVersion: d.BaseVersion}
 	}
 	return out, nil
 }

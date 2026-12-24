@@ -33,7 +33,7 @@ type Error struct {
 	Msg  string
 	Fix  string
 	// ArtifactID names an existing artifact a conflict is about, when one
-	// does (an upload retry with a different audience).
+	// does (an upload retry with a different audience, a newer version).
 	ArtifactID string
 	// RetryAfter, when set, is how long to wait before trying again (a
 	// rate limit, or storage that is briefly busy).

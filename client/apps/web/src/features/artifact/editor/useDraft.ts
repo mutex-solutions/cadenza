@@ -299,6 +299,12 @@ function useDraftSaver({ artifactId, editing, pending, settle, setStatus, setErr
       if (alive.current) setPublishing(false);
     }
   }, [editing, ready, alive, setContent, pending, persist, metAnother]);
+  /** The person sees why Publish stopped; the draft keeps that, for when it is opened again. */
+  const told = useCallback(() => {
+    if (!hold.current.told()) return;
+    revision.current += 1;
+    void persist().catch(() => undefined);
+  }, [hold, revision, persist]);
   const { discard: discardAll, choose } = useWaysOut({ editing, pending, chain, publishingRef, metAnother, settle, persist });
   const onFail = useCallback(
     (e: unknown) => {
@@ -309,7 +315,7 @@ function useDraftSaver({ artifactId, editing, pending, settle, setStatus, setErr
   );
   useSaveOnLeaving(editing, flush);
   useFlushOnUnmount(flush, onFail, alive);
-  return { change, flush, publish, discard: discardAll, choose, publishing };
+  return { change, flush, publish, told, discard: discardAll, choose, publishing };
 }
 
 /** A canvas draft, autosaved; saves run one at a time and flush on leaving, so navigating away never drops work. */
