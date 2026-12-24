@@ -188,6 +188,10 @@ func TestAskAnswerWaitResponsesAck(t *testing.T) {
 		t.Fatalf("open state %+v %v", st, err)
 	}
 	photo := f.Upload("photo.webp", media.TypeWebP, []byte("photo"))
+	if err := f.Files.Confirm(ctx, f.owner, []media.FileRef{photo}); err != nil {
+		t.Fatal(err)
+	}
+	photo.Name = "promo.webp" // the reply's own name for bytes stored under another
 	if _, err := f.Library.Answer(ctx, f.owner, ask.QuestionID, library.AnswerInput{Choice: "maybe"}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("answer outside choices accepted")
 	}
@@ -199,7 +203,7 @@ func TestAskAnswerWaitResponsesAck(t *testing.T) {
 	}
 	st, _, _ = f.Library.QuestionState(ctx, f.a, ask.QuestionID)
 	if st.Status != librarydomain.QuestionAnswered || st.Answer == nil || st.Answer.Choice != "yes" || st.Answer.Question != "Keep promo visible?" ||
-		len(st.Answer.Files) != 1 || !strings.HasPrefix(st.Answer.Files[0].URL, "https://blobs.test/get/") {
+		len(st.Answer.Files) != 1 || st.Answer.Files[0].URL != "https://blobs.test/get/"+photo.SHA256+"/promo.webp" {
 		t.Fatalf("answered state %+v", st.Answer)
 	}
 	resp, err := f.Library.Responses(ctx, f.a)

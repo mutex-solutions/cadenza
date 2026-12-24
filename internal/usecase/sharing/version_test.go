@@ -2,6 +2,7 @@ package sharing_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,9 +16,11 @@ import (
 // recordingRemote records the copies a server publishes to a share host.
 type recordingRemote struct {
 	created []sharing.IncomingCopy
+	files   []sharing.FileSource
 }
 
-func (r *recordingRemote) Upload(context.Context, sharing.Conn, []sharing.FileSource) error {
+func (r *recordingRemote) Upload(_ context.Context, _ sharing.Conn, files []sharing.FileSource) error {
+	r.files = append(r.files, files...)
 	return nil
 }
 
@@ -246,5 +249,21 @@ func TestPublishRenamedCanvasUsesCurrentTitle(t *testing.T) {
 	must(t, err)
 	if sent.Title != "Public name" || len(remote.created) != 1 || remote.created[0].Content.Title != "Public name" {
 		t.Fatalf("renamed publish %+v %+v", sent, remote.created)
+	}
+}
+
+// A host fetches each file under the name the version gives it, though the
+// owner's record of the same bytes has an earlier one.
+func TestPublishNamesFilesAsTheVersionDoes(t *testing.T) {
+	f := setup(t)
+	f.file.Name = "layout.png"
+	artifact := f.publish(t, "")
+	h, err := f.Sharing.AddHost(ctx, f.ana, sharing.ShareHostInput{URL: "https://host.test", Key: sharingdomain.PrefixHostKey + "k"})
+	must(t, err)
+	remote := &recordingRemote{}
+	_, err = testService(f, f.Store.Sharing(), remote).Publish(ctx, f.ana, artifact, sharing.PublishInput{HostID: h.ID})
+	must(t, err)
+	if len(remote.files) != 1 || !strings.HasSuffix(remote.files[0].URL, "/layout.png") {
+		t.Fatalf("files %+v", remote.files)
 	}
 }

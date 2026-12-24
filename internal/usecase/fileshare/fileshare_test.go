@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -91,6 +92,40 @@ func TestExportAndOpen(t *testing.T) {
 	again, err := mai.open(t, alex.exportPage(t, ""), false)
 	if err != nil || again.Status != fileshare.OpenFileOpened || again.Sender.New || again.Sender.Name != "Alex Le" {
 		t.Fatalf("an accepted sender, name kept: %+v %v", again, err)
+	}
+}
+
+// keptEarlier has each file the server writes on record under an earlier name.
+type keptEarlier struct{ fileshare.Files }
+
+func (k keptEarlier) Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error {
+	first := slices.Clone(refs)
+	for i := range first {
+		first[i].Name = "earlier.cadenza"
+	}
+	if err := k.Files.Adopt(ctx, owner, first); err != nil {
+		return err
+	}
+	return k.Files.Adopt(ctx, owner, refs)
+}
+
+// The link to an export downloads under the export's name, and a sender name
+// kept from before is written on one line of plain text.
+func TestExportNamesTheFileAndItsSender(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	share := fileshare.NewService(fileshare.Deps{Library: e.Library, Files: keptEarlier{e.Files},
+		Blobs: e.Blobs, Settings: e.Store.Settings(), Clock: e.Clock, Key: ed25519.NewKeyFromSeed(make([]byte, 32)), TempDir: t.TempDir()})
+	if err := e.Store.Settings().SetSetting(ctx, "file_sender_name:"+string(owner), "Alex\u202e\nLe"); err != nil {
+		t.Fatal(err)
+	}
+	up, err := e.Library.Upload(ctx, owner, library.UploadArtifactInput{Title: "Launch plan", Files: []media.FileRef{e.Upload("plan.html", media.TypeHTML, []byte("<p>launch</p>"))}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := share.Export(ctx, owner, up.ArtifactID, fileshare.ExportFileInput{})
+	if err != nil || !strings.HasSuffix(out.URL, "/launch-plan.cadenza") || out.SenderName != "Alex Le" {
+		t.Fatalf("export: %+v %v", out, err)
 	}
 }
 
