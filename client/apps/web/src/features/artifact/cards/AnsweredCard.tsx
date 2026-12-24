@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { answerSummary, type AnsweredCard as Answered, answerWords, wordsKey } from "@cadenza/app-state";
+import { answerSummary, type AnsweredCard as Answered, answerWords, correctionArrived, wordsKey } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
@@ -19,7 +19,15 @@ export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; a
   const box = useRef<HTMLElement>(null);
   const [opened, setOpened] = useState(() => {
     const { sending, ...words } = readAnswer(wordsKey.again(q.id));
-    return !sending && Object.keys(words).length > 0;
+    return (
+      !sending &&
+      Object.keys(words).length > 0 &&
+      !correctionArrived(
+        words,
+        reply,
+        posts.find((p) => p.id === reply.post),
+      )
+    );
   });
   const pressed = useRef(false);
   const again = opened && card.canAnswerAgain;

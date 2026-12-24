@@ -121,6 +121,43 @@ describe("an answer half written", () => {
     await act(async () => answer(sent()));
     expect(screen.queryByRole("region", { name: /^Not sent/ })).toBeNull();
   });
+
+  it("does not show a stored answer as Not sent after losing the response", async () => {
+    const { arrives } = open(asks({ choices: undefined }), {
+      "POST /api/v1/questions/q_1/answer": () => Promise.reject(new Error("connection reset")),
+    });
+    const form = within(await card());
+    type(form.getByRole("textbox"), "  **Monday**  ");
+    fireEvent.click(form.getByRole("button", { name: /^Send/ }));
+    await form.findByText("Can't reach the Cadenza server. Check your connection.");
+
+    const answered = asks({ choices: undefined, status: "answered" });
+    await arrives({ ...answered, replies: [reply({ question: "q_1", text: "**Monday**", delivered: false })] });
+
+    expect(await screen.findByRole("region", { name: /^Your answer/ })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: /^Not sent/ })).toBeNull();
+    expect(sessionStorage.getItem("cadenza.answer.q_1")).toBeNull();
+  });
+
+  it("clears kept words when the answer is visible before the request fails", async () => {
+    let drop = () => {};
+    const { arrives } = open(asks(), {
+      "POST /api/v1/questions/q_1/answer": () =>
+        new Promise((_, reject) => {
+          drop = () => reject(new Error("connection reset"));
+        }),
+    });
+    const form = within(await card());
+    fireEvent.click(form.getByRole("radio", { name: /Retry once/ }));
+    fireEvent.click(form.getByRole("button", { name: /^Send/ }));
+    await arrives({ ...asks({ status: "answered" }), replies: [reply({ question: "q_1", choice: "Retry once" })] });
+    expect(await screen.findByRole("region", { name: /^Your answer/ })).toBeTruthy();
+
+    await act(async () => drop());
+
+    expect(screen.queryByRole("region", { name: /^Not sent/ })).toBeNull();
+    expect(sessionStorage.getItem("cadenza.answer.q_1")).toBeNull();
+  });
 });
 
 describe("a request for changes", () => {
@@ -217,5 +254,15 @@ describe("two answers on one version", () => {
     fireEvent.click(screen.getByRole("tab", { name: /^Version 1/ }));
     const again = await screen.findByRole("region", { name: "Your answer Show annotations?" });
     expect(within(again).getByRole("radio", { name: /No/ }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("does not reopen a correction that was picked up after the response was lost", async () => {
+    sessionStorage.setItem("cadenza.answer.q_2.again", JSON.stringify({ choice: "No", failed: "1" }));
+    open({ ...view, replies: [...view.replies, reply({ id: "r_3", question: "q_2", choice: "No", correction: true })] });
+
+    const card = await screen.findByRole("region", { name: "Your answer Show annotations?" });
+    expect(within(card).getByRole("button", { name: "Answer again" })).toBeTruthy();
+    expect(within(card).queryByRole("form")).toBeNull();
+    expect(sessionStorage.getItem("cadenza.answer.q_2.again")).toBeNull();
   });
 });

@@ -74,7 +74,11 @@ function keepsPart(server: string | undefined): boolean {
 export async function changesBody(client: Pick<Client, "call">, text: string, part?: PostPart): Promise<{ text: string; spot?: Spot }> {
   if (!part) return { text };
   const version = await client.call("version").catch(() => undefined);
-  return keepsPart(version?.server) ? { text, spot: part.spot } : { text: `On ${part.label}: ${text}` };
+  return keepsPart(version?.server) ? { text, spot: part.spot } : { text: changesText(text, part) };
+}
+
+export function changesText(text: string, part: PostPart): string {
+  return `On ${part.label}: ${text}`;
 }
 
 /**
