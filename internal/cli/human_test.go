@@ -34,6 +34,33 @@ func TestHumanOutputForPairingAndSetup(t *testing.T) {
 	}
 }
 
+// Text from others may hold control characters; a terminal gets none of them.
+func TestHumanOutputHasNoControlCharacters(t *testing.T) {
+	f := newFakeAPI(t)
+	f.answer("GET /api/v1/artifacts", map[string]any{"artifacts": []map[string]any{{"id": "t_1", "title": "A\x1b]0;x\x07\x7f\u009bB\tC"}}})
+	f.refuse("GET /api/v1/templates", 400, "invalid", "bad\x1b[2K\u009b name", "")
+	list := f.runText("list")
+	if list.code != 0 || !strings.Contains(list.out.String(), "A\ufffd]0;x\ufffd\ufffd\ufffdB\tC") {
+		t.Fatalf("exit %d: %q %q", list.code, list.out.String(), list.errOut.String())
+	}
+	failed := f.runText("templates")
+	if failed.code == 0 || !strings.Contains(failed.errOut.String(), "ad\ufffd[2K\ufffd name") {
+		t.Fatalf("exit %d: %q", failed.code, failed.errOut.String())
+	}
+	var out struct{ Artifacts []struct{ Title string } }
+	if err := json.Unmarshal(f.run("", "list", "--json").out.Bytes(), &out); err != nil || out.Artifacts[0].Title != "A\x1b]0;x\x07\x7f\u009bB\tC" {
+		t.Fatalf("JSON output must keep the text: %+v %v", out, err)
+	}
+}
+
+func TestPlainTextKeepsLines(t *testing.T) {
+	var b bytes.Buffer
+	n, err := plainText{&b}.Write([]byte("one\r\ntwo\tcột ✓\rthree\n"))
+	if err != nil || n != len("one\r\ntwo\tcột ✓\rthree\n") || b.String() != "one\ntwo\tcột ✓\ufffdthree\n" {
+		t.Fatalf("%d %v %q", n, err, b.String())
+	}
+}
+
 func TestJSONFlagAnywhere(t *testing.T) {
 	args, ok := takeJSONFlag([]string{"ask", "--json", "Ship?", "--choice", "yes"})
 	if !ok || strings.Join(args, " ") != "ask Ship? --choice yes" {

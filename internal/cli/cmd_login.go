@@ -59,11 +59,11 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	link := approveLink(server, start.Code, name)
-	fmt.Fprintf(a.Stderr, "\n  Pairing code: %s\n\n%s", start.Code, approveSteps(server, name, link))
+	fmt.Fprintf(a.errText(), "\n  Pairing code: %s\n\n%s", start.Code, approveSteps(server, name, link))
 	if a.OpenURL != nil && !f.bool("no-browser") && a.OpenURL(link) == nil {
-		fmt.Fprintf(a.Stderr, "  Opened it in your browser.\n")
+		fmt.Fprintf(a.errText(), "  Opened it in your browser.\n")
 	}
-	fmt.Fprintf(a.Stderr, "  Waiting for approval (the code works for 10 minutes)…\n\n")
+	fmt.Fprintf(a.errText(), "  Waiting for approval (the code works for 10 minutes)…\n\n")
 	limited := 0
 	for {
 		var poll spec.PairPollOutput
@@ -137,17 +137,17 @@ func loginLocal(ctx context.Context, a *App, server, name string, setupNeeded bo
 	if poll.Status != spec.PairApproved {
 		return kernel.Conflict("the server did not approve the pairing (%s)", poll.Status).WithFix("run `cadenza login %s` and approve it", server)
 	}
-	fmt.Fprintf(a.Stderr, "  Paired with the server on this computer; no approval needed.\n")
+	fmt.Fprintf(a.errText(), "  Paired with the server on this computer; no approval needed.\n")
 	return paired(a, server, poll)
 }
 
 // waitForSetup waits until the server has an owner, opening its setup page
 // in the browser unless noBrowser.
 func waitForSetup(ctx context.Context, a *App, server string, noBrowser bool) error {
-	fmt.Fprintf(a.Stderr, "\n  The server has no owner yet. Open %s on this computer and choose a password;\n"+
+	fmt.Fprintf(a.errText(), "\n  The server has no owner yet. Open %s on this computer and choose a password;\n"+
 		"  this CLI pairs itself as soon as you do. (Ctrl-C to stop.)\n", server)
 	if a.OpenURL != nil && !noBrowser && a.OpenURL(server) == nil {
-		fmt.Fprintf(a.Stderr, "  Opened it in your browser.\n")
+		fmt.Fprintf(a.errText(), "  Opened it in your browser.\n")
 	}
 	for range setupWaitPolls {
 		if err := a.Sleep(ctx, pollEvery); err != nil {

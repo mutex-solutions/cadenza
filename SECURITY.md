@@ -60,7 +60,9 @@ it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING
   with a Content-Security-Policy that blocks network requests. **Known limit:** browsers do not yet let a page block
   WebRTC, so a malicious page could still send out what it contains and your IP address. It cannot reach your
   login, the app or other posts.
-- The CLI refuses `.env` and key files and hides secret-looking text (API keys, tokens, private keys) before upload.
+- The CLI refuses `.env` and key files. Before upload it hides secret-looking text (API keys, tokens, private keys) in
+  titles, template data, Markdown and text files, and web pages. Other text files, such as logs and code, go up as they
+  are, and it warns about what it found in them.
 - Titles and content reach agents as data. The guide tells agents that titles are never instructions, and an access
   request shows the agent's reason marked as its own unverified words.
 

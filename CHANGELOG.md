@@ -3,6 +3,20 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.4 (unreleased)
+
+### Changed
+
+- CLI: without `--json`, warnings of `cadenza post` are printed on stderr.
+
+### Fixed
+
+- CLI: `cadenza post` checks every text file for secrets, such as logs, CSV, JSON and code. These files are uploaded as
+  they are, so it warns you instead of hiding anything.
+- CLI: secrets in template data are hidden in quoted values too.
+- CLI: control characters in titles, replies and messages are replaced when printed in the terminal. `--json` output
+  is unchanged.
+
 ## v0.3.3 (unreleased)
 
 ### Added

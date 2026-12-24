@@ -23,6 +23,9 @@ const (
 	// MaxInlineBytes is the largest text source (Mermaid, Vega, Markdown)
 	// returned for inlining.
 	MaxInlineBytes = 1 * media.MB
+	// MaxScanBytes is how much of a text file uploaded as it is gets checked
+	// for secret-looking text: as much as a page, so it stays quick.
+	MaxScanBytes = media.MaxPageBytes
 	// MaxPixels guards against decompression bombs: images with more pixels
 	// than this are refused before they are decoded.
 	MaxPixels = 100_000_000
@@ -39,6 +42,7 @@ type Limits struct {
 	PDFBytes    int64 // media.MaxPDFBytes
 	OtherBytes  int64 // media.MaxOtherBytes
 	InlineBytes int64 // MaxInlineBytes
+	ScanBytes   int64 // MaxScanBytes
 }
 
 func (l Limits) withDefaults() Limits {
@@ -61,6 +65,7 @@ func (l Limits) withDefaults() Limits {
 	def(&l.PDFBytes, media.MaxPDFBytes)
 	def(&l.OtherBytes, media.MaxOtherBytes)
 	def(&l.InlineBytes, MaxInlineBytes)
+	def(&l.ScanBytes, MaxScanBytes)
 	return l
 }
 
@@ -110,7 +115,8 @@ type Prepared struct {
 	// Text is the inline text, with secret-looking parts redacted.
 	Text string
 	// Warnings are problems that did not stop the file, e.g. external links
-	// in a page or redacted secrets. Show them to the agent.
+	// in a page, redacted secrets, or secrets left in a file that is uploaded
+	// as it is. Show them to the agent.
 	Warnings []string
 
 	tempDir string
@@ -181,7 +187,7 @@ func File(ctx context.Context, path string, opts Options) (*Prepared, error) {
 	case media.SourceMermaid, media.SourceVega, media.SourceText:
 		p, err = prepareInline(path, st.Size(), opts.Limits.InlineBytes)
 	default:
-		p, err = prepareOther(path, st.Size(), opts.Limits.OtherBytes)
+		p, err = prepareOther(path, st.Size(), opts.Limits)
 	}
 	if err != nil {
 		return nil, err
@@ -212,11 +218,32 @@ func tooBig(path string, size, limit int64, kind media.Kind, fix string) *kernel
 
 // prepareOther keeps any other file as it is, to download. One named as an
 // image whose bytes are not an image is refused: it would never show as one.
-func prepareOther(path string, size, limit int64) (*Prepared, error) {
+// Hiding text could break code or data, so secret-looking text only warns.
+func prepareOther(path string, size int64, l Limits) (*Prepared, error) {
 	if namedImage(path) {
 		return nil, notImage(filepath.Base(path), "it does not start as a PNG, JPEG, GIF or WebP file")
 	}
-	return preparePassThrough(path, size, media.TypeOctetStream, limit)
+	p, err := preparePassThrough(path, size, media.TypeOctetStream, l.OtherBytes)
+	if err != nil {
+		return nil, err
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, kernel.Internal(err, "cannot read %s", path)
+	}
+	if !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
+		return p, nil // not text
+	}
+	name := filepath.Base(path)
+	if int64(len(b)) > l.ScanBytes {
+		b = b[:l.ScanBytes]
+		p.Warnings = append(p.Warnings, fmt.Sprintf("%s: only the first %d MB were checked for secrets", name, l.ScanBytes/media.MB))
+	}
+	if found := media.ScanText(string(b)); len(found) > 0 {
+		p.Warnings = append(p.Warnings, fmt.Sprintf("%s: found %s and did not hide them, because this file is uploaded as it is; "+
+			"if they are real, replace those secrets and post a file without them", name, secretCount(found)))
+	}
+	return p, nil
 }
 
 func preparePassThrough(path string, size int64, contentType string, limit int64) (*Prepared, error) {
@@ -271,6 +298,12 @@ func keepLines(text string) string {
 }
 
 func redactedWarning(name string, found []media.Finding) string {
+	return fmt.Sprintf("%s: hid %s", name, secretCount(found))
+}
+
+// secretCount is how many spans were found and by which rules, such as
+// "2 secret-looking value(s) (jwt, assignment)".
+func secretCount(found []media.Finding) string {
 	rules := make([]string, 0, len(found))
 	seen := map[string]bool{}
 	for _, f := range found {
@@ -279,7 +312,7 @@ func redactedWarning(name string, found []media.Finding) string {
 			rules = append(rules, f.Rule)
 		}
 	}
-	return fmt.Sprintf("%s: hid %d secret-looking value(s) (%s)", name, len(found), strings.Join(rules, ", "))
+	return fmt.Sprintf("%d secret-looking value(s) (%s)", len(found), strings.Join(rules, ", "))
 }
 
 // replaceExt returns the base name of path with its extension set to ext.

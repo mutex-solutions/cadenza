@@ -171,7 +171,7 @@ func (a *App) cleanLegacySessionKeys(dir string) {
 		}
 		p := filepath.Join(dir, "sessions", e.Name())
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			fmt.Fprintf(a.Stderr, "cadenza: could not remove old session key %s: %v\n", p, err)
+			fmt.Fprintf(a.errText(), "cadenza: could not remove old session key %s: %v\n", p, err)
 		}
 	}
 }

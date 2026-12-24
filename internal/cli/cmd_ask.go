@@ -90,7 +90,7 @@ type pollRetry struct {
 func (r *pollRetry) fail(ctx context.Context, a *App, what string, err error, deadline time.Time, limited bool) error {
 	r.failures++
 	if r.failures == 1 {
-		fmt.Fprintf(a.Stderr, "cadenza: %s failed: %v; retrying\n", what, err)
+		fmt.Fprintf(a.errText(), "cadenza: %s failed: %v; retrying\n", what, err)
 	}
 	if r.failures >= waitMaxFailures {
 		return err
@@ -241,7 +241,7 @@ func (a *App) sleep(ctx context.Context, d time.Duration) error {
 }
 
 func (a *App) warnResponseSave(err error) {
-	fmt.Fprintf(a.Stderr, "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved\n", err)
+	fmt.Fprintf(a.errText(), "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved\n", err)
 }
 
 // parseTimeout reads --timeout: a Go duration ("10m", "1h30m"), plain
