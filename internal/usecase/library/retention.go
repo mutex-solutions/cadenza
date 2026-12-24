@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -213,23 +212,25 @@ func (s *Service) filesInContent(ctx context.Context, due []DeletedRef) (map[ker
 	return out, errs
 }
 
-// retryPending deletes files a previous purge could not delete from storage.
+// retryPending drains clean batches and leaves any failed batch for the next sweep.
 func (s *Service) retryPending(ctx context.Context) error {
-	var previous []string
-	var err error
-	for ctx.Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
-		shas, listErr := s.store.PendingFiles(ctx, sweepBatch)
-		if listErr != nil || len(shas) == 0 || slices.Equal(shas, previous) {
-			return errors.Join(err, listErr)
+	for ctx.Err() == nil {
+		shas, err := s.store.PendingFiles(ctx, sweepBatch)
+		if err != nil || len(shas) == 0 {
+			return err
 		}
-		err, previous = errors.Join(err, s.dropPending(ctx, shas)), shas
+		if err := s.dropPending(ctx, shas); err != nil {
+			return err
+		}
 	}
-	return errors.Join(err, ctx.Err())
+	return ctx.Err()
 }
 
-// dropPending keeps going past refusals but stops after a timeout. Each mark
-// stays until storage confirms the deletion.
+// dropPending continues after one timeout so a single bad file cannot block
+// the batch. A second timeout stops it; unconfirmed marks stay pending.
 func (s *Service) dropPending(ctx context.Context, shas []string) error {
+	const timeoutLimit = 2
+	timeouts := 0
 	var errs []error
 	for _, sha := range shas {
 		err := s.files.DropUnused(ctx, []string{sha})
@@ -237,7 +238,10 @@ func (s *Service) dropPending(ctx context.Context, shas []string) error {
 			s.log.Warn("pending file deletion failed", "sha256", sha, "error", err)
 			errs = append(errs, fmt.Errorf("delete %s: %w", sha, err))
 		}
-		if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
+		if errors.Is(err, context.DeadlineExceeded) {
+			timeouts++
+		}
+		if ctx.Err() != nil || timeouts == timeoutLimit {
 			break
 		}
 	}

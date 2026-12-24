@@ -26,7 +26,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - A phone app you build yourself no longer takes the official app's updates.
 - Rolling the phone app back to an earlier update names one platform, and refuses before changing anything.
 - Account imports and opening `.cadenza` files with attachments now work with RustFS and other S3 storage over HTTP.
-  After an S3 delete times out, the hourly sweep retries the remaining files and can clear multiple batches in one run.
+  The hourly sweep keeps deleting files after one timeout in a batch and starts another batch only after an error-free one.
 ### Security
 
 - Self-hosting: the SQLite database file can no longer be read by other accounts of the computer.
