@@ -85,6 +85,46 @@ describe("a script that can't be loaded while the server is down", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "'text/html' is not a valid JavaScript MIME type for module script 'https://cadenza.example/assets/KeysHelp.js'.",
+    "Cross-origin script load denied by Cross-Origin Resource Sharing policy.",
+  ])("waits too when WebKit says: %s", async (message) => {
+    const untilLoaded = await freshPage();
+    answer = null;
+    const load = vi.fn(async () => "screen").mockRejectedValueOnce(new TypeError(message));
+    const got = vi.fn();
+    void untilLoaded(load).then(got);
+    await pass(500);
+    expect(load).toHaveBeenCalledTimes(1);
+    answer = page(ENTRY);
+    await pass(1_000);
+    expect(got).toHaveBeenCalledWith("screen");
+  });
+
+  it("isn't promised back when a proxy sends the page somewhere else", async () => {
+    const untilLoaded = await freshPage();
+    const { getTrouble } = await import("./staleChunks.ts");
+    // What fetch gives for a redirect it doesn't follow; the constructor can't make one.
+    asked.mockResolvedValueOnce({ type: "opaqueredirect", ok: false, status: 0, text: async () => "" } as Response);
+    const load = vi.fn(async () => "screen").mockRejectedValueOnce(new TypeError("Importing a module script failed."));
+    const got = vi.fn();
+    void untilLoaded(load).then(got);
+    await pass(500);
+    expect(asked).toHaveBeenCalledWith("/", expect.objectContaining({ redirect: "manual" }));
+    expect(getTrouble()).toBe("elsewhere");
+    await pass(1_000);
+    expect(got).toHaveBeenCalledWith("screen");
+    expect(getTrouble()).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("is asked for once more before a reload, when it failed for a moment", async () => {
+    const untilLoaded = await freshPage();
+    const load = vi.fn(async () => "screen").mockRejectedValueOnce(new TypeError("Importing a module script failed."));
+    await expect(untilLoaded(load)).resolves.toBe("screen");
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it("asks once for all the scripts that wait", async () => {
     const untilLoaded = await freshPage();
     answer = null;
@@ -175,6 +215,23 @@ describe("a script that is gone after a deploy", () => {
       await pass(60_000);
     }
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes on saying that it needs a reload through the next outage", async () => {
+    const untilLoaded = await freshPage();
+    const { getTrouble } = await import("./staleChunks.ts");
+    window.dispatchEvent(new Event("input"));
+    answer = page(ENTRY);
+    // The browser remembers this one, so only a reload gets it.
+    void untilLoaded(gone);
+    await pass(0);
+    expect(getTrouble()).toBe("reload");
+    answer = null;
+    void untilLoaded(vi.fn(async () => "screen").mockRejectedValueOnce(new TypeError("Importing a module script failed.")));
+    await pass(5_000);
+    answer = page(ENTRY);
+    await pass(60_000);
+    expect(getTrouble()).toBe("reload");
   });
 
   it.each(["before", "after"])("leaves the reload to the person who typed something %s the file failed", async (when) => {

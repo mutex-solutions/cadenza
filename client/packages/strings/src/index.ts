@@ -9,6 +9,7 @@ export const S = {
     loadFailed: "This page didn't load. Check your connection, then reload.",
     reload: "Reload",
     away: "Can't reach the server. What you opened shows up by itself when it answers again.",
+    elsewhere: "Another page answers in Cadenza's place. Reload to see it; copy words you haven't saved first.",
     needsReload: "This needs a reload to open. Copy words you haven't saved first.",
   },
   account: {

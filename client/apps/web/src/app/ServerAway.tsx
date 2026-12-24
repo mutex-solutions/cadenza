@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { S } from "@cadenza/strings";
 import { getTrouble, onTrouble } from "./staleChunks.ts";
 
-const TEXT = { away: S.app.away, reload: S.app.needsReload };
+const TEXT = { away: S.app.away, elsewhere: S.app.elsewhere, reload: S.app.needsReload };
 
 /** One message for every screen, dialog and diagram that waits for the server; a screen reader says it once. */
 export function ServerAway() {

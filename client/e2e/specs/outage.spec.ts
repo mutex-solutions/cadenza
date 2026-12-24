@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import { expect, test, type Page } from "@playwright/test";
 import { Machine } from "../src/agent.ts";
 import { sessionCookie, signInOwner } from "../src/owner.ts";
@@ -35,6 +36,8 @@ test.afterAll(async () => server?.stop());
 const link = (page: Page, title: string) => page.getByRole("link", { name: title }).first();
 const words = (page: Page, title: string) => page.getByText(`Words of the ${title}.`);
 const away = (page: Page) => page.getByRole("status").filter({ hasText: "What you opened shows up by itself" });
+const elsewhere = (page: Page) => page.getByRole("status").filter({ hasText: "Another page answers in Cadenza's place." });
+const byHand = (page: Page) => page.getByRole("status").filter({ hasText: "Copy words you haven't saved" });
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Find an artifact" });
 
 /** Opens the library signed in, once the service worker runs the page, as on any later visit. */
@@ -150,8 +153,7 @@ test.describe("when something else answers", () => {
       await expect(away(page)).toBeVisible();
       await upgrade(page);
     });
-    const reload = page.getByRole("status").filter({ hasText: "Copy words you haven't saved" });
-    await expect(reload.getByRole("button", { name: "Reload" })).toBeVisible({ timeout: 20_000 });
+    await expect(byHand(page).getByRole("button", { name: "Reload" })).toBeVisible({ timeout: 20_000 });
     await expect(searchBox(page)).toHaveValue("plan");
     expect(loads()).toBe(0);
   });
@@ -169,11 +171,60 @@ test.describe("when something else answers", () => {
       });
       await link(page, "First plan").click();
       await expect.poll(() => asked).toBeGreaterThan(1);
-      await expect(away(page)).toBeVisible();
+      await expect(elsewhere(page)).toBeVisible();
       expect(loads()).toBe(0);
     });
     await page.unroute(`${server.url}/`);
     await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+    expect(loads()).toBe(0);
+  });
+
+  test("a proxy that wants a new sign-in isn't taken for a server that comes back by itself", async ({ page }) => {
+    const loads = pageLoads(page);
+    const { port } = new URL(server.url);
+    await server.outage(async () => {
+      // Another host for the browser, though this computer too: nothing listens there.
+      const proxy = createServer((_, res) => res.writeHead(302, { location: "http://localhost:9/sign-in" }).end());
+      await new Promise<void>((r) => proxy.listen(Number(port), "127.0.0.1", r));
+      try {
+        await link(page, "First plan").click();
+        await expect(elsewhere(page).getByRole("button", { name: "Reload" })).toBeVisible();
+        await expect(away(page)).toBeHidden();
+      } finally {
+        proxy.closeAllConnections();
+        await new Promise((r) => proxy.close(r));
+      }
+    });
+    await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+    expect(loads()).toBe(0);
+  });
+
+  for (const [why, contentType, body] of [
+    ["comes as a proxy's web page", "text/html", "<h1>Sign in</h1>"],
+    ["fails with words nobody knows", "text/javascript", 'throw new Error("Engine 99 can\'t have this")'],
+  ] as const) {
+    test(`a dialog whose file ${why} doesn't empty the page`, async ({ page }) => {
+      await page.route("**/assets/KeysHelp*", (r) => r.fulfill({ contentType, body }));
+      await searchBox(page).fill("plan");
+      await page.getByRole("button", { name: "More", exact: true }).first().click();
+      await page.getByRole("menuitem", { name: /^Keys/ }).click();
+      await expect(byHand(page).getByRole("button", { name: "Reload" })).toBeVisible();
+      await expect(searchBox(page)).toHaveValue("plan");
+      await expect(link(page, "First plan")).toBeVisible();
+    });
+  }
+
+  test("an upgrade doesn't take a file picked while the server was down", async ({ page }) => {
+    const loads = pageLoads(page);
+    await page.getByRole("button", { name: "Add a canvas or files" }).click();
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("menuitem", { name: /Upload files/ }).click();
+    await server.outage(async () => {
+      await (await chooser).setFiles({ name: "photo.txt", mimeType: "text/plain", buffer: Buffer.from("a photo") });
+      await expect(away(page)).toBeVisible();
+      await upgrade(page);
+    });
+    await expect(byHand(page)).toBeVisible({ timeout: 20_000 });
     expect(loads()).toBe(0);
   });
 });

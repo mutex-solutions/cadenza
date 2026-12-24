@@ -9,17 +9,18 @@ const MAX_WAIT_MS = 15_000;
 const ANSWER_WITHIN_MS = 10_000;
 
 /** What each engine, and Vite for a stylesheet, says of a file it couldn't get. Anything else is the file's own error. */
-const NOT_LOADED = /dynamically imported module|Importing a module script failed|Unable to preload CSS/;
+const NOT_LOADED =
+  /dynamically imported module|Importing a module script failed|JavaScript MIME type|Cross-origin script load denied|Unable to preload CSS/;
 
-/** Why something the person opened isn't there: the server is away, or only a reload by hand gets it. */
-type Trouble = "away" | "reload" | null;
+/** Why something the person opened isn't there: the server is away, another page answers for it, or only a reload by hand gets it. */
+type Trouble = "away" | "elsewhere" | "reload" | null;
 
 /** The server has this page's build: at once, or after a wait. Or the file is gone, and a reload didn't help. */
 type Answer = "here" | "back" | "gone";
 
 let trouble: Trouble = null;
 const listeners = new Set<() => void>();
-/** Something was typed since the page loaded. Not all of it is kept, so then only the person reloads. */
+/** Something was typed or a file picked since the page loaded. Not all of it is kept, so then only the person reloads. */
 let typed = false;
 let failed = false;
 let loading = 0;
@@ -34,7 +35,9 @@ export function onTrouble(f: () => void): () => void {
   return () => listeners.delete(f);
 }
 
+/** Says it once. What needs a reload still does after the next outage. */
 function tell(now: Trouble): void {
+  if (trouble === now || trouble === "reload") return;
   trouble = now;
   for (const f of listeners) f();
 }
@@ -50,20 +53,27 @@ function mayReload(): boolean {
   }
 }
 
-/** Reloads the page, or leaves that to a person who typed. Resolves only when a reload didn't help before. */
-async function startOver(): Promise<Answer> {
-  if (typed) tell("reload");
-  else if (mayReload()) location.reload();
-  else return "gone";
+/** Leaves the reload to the person. Never resolves. */
+export function needsReload(): Promise<never> {
+  tell("reload");
   return new Promise(() => {});
 }
 
-/** Starts over once for all files; until that is over, what fails next waits for it too. */
-function leave(): Promise<Answer> {
-  leaving ??= startOver();
-  answer ??= leaving.finally(() => (answer = undefined));
-  return leaving;
+/** For a file picked for upload: such a field isn't on the page, so its input event isn't seen here. */
+export function keepPage(): void {
+  typed = true;
 }
+
+/** Reloads the page, or leaves that to a person who typed. Resolves only when a reload didn't help before. */
+async function startOver(): Promise<Answer> {
+  if (typed) return needsReload();
+  if (!mayReload()) return "gone";
+  location.reload();
+  return new Promise(() => {});
+}
+
+/** Starts over once for all files. */
+const leave = (): Promise<Answer> => (leaving ??= startOver());
 
 /** The entry script a page runs, when it is Cadenza's: only that one also asks for /config.js. */
 function entryOf(page: Document): string | null {
@@ -71,11 +81,13 @@ function entryOf(page: Document): string | null {
   return page.querySelector('script[src="/config.js"]') && entry && entry.getAttribute("src");
 }
 
-/** The entry script the server has now; null when nothing or something else answers, such as a proxy. */
+/** The entry script the server has now; "" when another page answers in its place, null when it is away. */
 async function askForEntry(): Promise<string | null> {
   try {
-    const res = await fetch("/", { cache: "no-store", signal: AbortSignal.timeout(ANSWER_WITHIN_MS) });
-    return res.ok ? entryOf(new DOMParser().parseFromString(await res.text(), "text/html")) : null;
+    // Cadenza never redirects "/": a proxy that does wants something of the person, such as a new sign-in.
+    const res = await fetch("/", { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(ANSWER_WITHIN_MS) });
+    if (res.status >= 500) return null;
+    return entryOf(new DOMParser().parseFromString(await res.text(), "text/html")) ?? "";
   } catch {
     return null;
   }
@@ -85,7 +97,7 @@ async function untilAnswer(): Promise<Answer> {
   let entry = await askForEntry();
   const waited = !entry;
   for (let ms = FIRST_WAIT_MS; !entry; ms = Math.min(ms * 2, MAX_WAIT_MS)) {
-    if (trouble !== "away") tell("away");
+    tell(entry === "" ? "elsewhere" : "away");
     await new Promise((r) => setTimeout(r, ms));
     entry = await askForEntry();
   }
@@ -137,7 +149,7 @@ export function watchStaleChunks(): void {
   window.addEventListener("vite:preloadError", (e) => {
     if (notLoaded(e.payload)) void askServer();
   });
-  window.addEventListener("input", () => (typed = true), true);
+  window.addEventListener("input", keepPage, true);
   window.setTimeout(() => {
     old = true;
     settle();
