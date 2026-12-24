@@ -39,7 +39,7 @@ var Endpoints = append([]Endpoint{
 		Input:   UploadRequest{}, Output: UploadResponse{}},
 	{Name: "file-url", Method: "GET", Path: "/api/v1/files/{sha256}", Auth: AuthAny, Guard: GuardFile,
 		Summary: "Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read.",
-		Output:  FileURL{}},
+		Query:   FileQuery{}, Output: FileURL{}},
 
 	// Agents and the access level: cadenza list and cadenza open.
 	{Name: "artifacts", Method: "GET", Path: "/api/v1/artifacts", Auth: AuthSession, Guard: GuardListed, Agent: true,

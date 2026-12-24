@@ -23,6 +23,13 @@ type Upload struct {
 	Expires int64             `json:"expires"` // unix ms
 }
 
+// FileQuery is the query string of GET /api/v1/files/{sha256}.
+type FileQuery struct {
+	// Name is what the file downloads as: its name in the post or reply being
+	// read, since the same bytes may have another name elsewhere.
+	Name string `json:"name,omitempty"`
+}
+
 // FileURL is a signed download link.
 type FileURL struct {
 	URL     string `json:"url"`

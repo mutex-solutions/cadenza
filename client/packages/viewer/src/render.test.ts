@@ -202,7 +202,7 @@ describe("files", () => {
     await flush();
     const img = el.querySelector("img")!;
     expect(o.resolveFile).toHaveBeenCalledWith(f.preview_sha256);
-    expect(o.resolveFile).toHaveBeenCalledWith(f.sha256);
+    expect(o.resolveFile).toHaveBeenCalledWith(f.sha256, f.name);
     expect(img.getAttribute("src")).toBe(`https://files.test/${f.preview_sha256}`);
     expect(img.dataset.full).toBe(`https://files.test/${f.sha256}`);
     expect(img.getAttribute("loading")).toBe("lazy");

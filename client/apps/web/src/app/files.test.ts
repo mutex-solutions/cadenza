@@ -17,6 +17,13 @@ describe("fileResolver", () => {
     expect(await resolve("abc")).toBe("https://s3/abc?sig=2");
     expect(f.calls).toHaveLength(2);
   });
+  it("asks for a link that downloads under the name the post gives the file", async () => {
+    const f = fakeFetch({ "GET /api/v1/files/abc": () => ({ body: { url: "https://s3/abc", expires: Date.now() + 300_000 } }) });
+    const resolve = fileResolver(createClient({ fetch: f.fetch }));
+    await resolve("abc", "a b.csv");
+    await resolve("abc", "old.csv");
+    expect(f.calls.map((c) => new URL(c.url, "https://c.test").searchParams.get("name"))).toEqual(["a b.csv", "old.csv"]);
+  });
 });
 
 describe("toUploadItems", () => {

@@ -94,11 +94,11 @@ func (a *API) accessHandlers() map[string]handler {
 // fileURL signs a download link: for the owner any stored file, for an
 // agent only a file of an artifact it can read.
 func (a *API) fileURL(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-	sha := r.PathValue("sha256")
+	sha, name := r.PathValue("sha256"), r.URL.Query().Get("name")
 	if p.Role == accessdomain.RoleSession {
-		return respond(w)(specmap.Result(specmap.FileURLToSpec)(a.d.Library.AgentFileURL(r.Context(), actor(p), sha)))
+		return respond(w)(specmap.Result(specmap.FileURLToSpec)(a.d.Library.AgentFileURL(r.Context(), actor(p), sha, name)))
 	}
-	return respond(w)(specmap.Result(specmap.FileURLToSpec)(a.d.Files.DownloadURL(r.Context(), p.Owner, sha)))
+	return respond(w)(specmap.Result(specmap.FileURLToSpec)(a.d.Files.DownloadURL(r.Context(), p.Owner, sha, name)))
 }
 
 // upload signs uploads: for the owner every new file; for an agent, a stored

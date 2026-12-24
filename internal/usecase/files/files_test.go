@@ -300,7 +300,7 @@ func expectUnclaimed(t *testing.T, s *Service, owner kernel.OwnerID, r media.Fil
 	if err := s.ConfirmAgent(context.Background(), owner, "s_1", []media.FileRef{r}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("an agent claimed size %d without an upload: %v", r.Size, err)
 	}
-	if _, err := s.DownloadURL(context.Background(), owner, r.SHA256); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := s.DownloadURL(context.Background(), owner, r.SHA256, ""); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("a download was signed without an upload")
 	}
 }
@@ -347,7 +347,7 @@ func TestNoClaimByHash(t *testing.T) {
 	if _, err := repo.UploadGrant(ctx, "o_thief", shaA, time.Time{}); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("the grant was not consumed: %v", err)
 	}
-	if _, err := s.DownloadURL(ctx, "o_thief", shaA); err != nil {
+	if _, err := s.DownloadURL(ctx, "o_thief", shaA, ""); err != nil {
 		t.Fatalf("owner of the file can't download it: %v", err)
 	}
 }
@@ -390,7 +390,7 @@ func TestTwoOwnersUploadSameBytes(t *testing.T) {
 		t.Fatalf("bob after uploading: %v", err)
 	}
 	for _, owner := range []kernel.OwnerID{"o_alice", "o_bob"} {
-		if _, err := s.DownloadURL(ctx, owner, shaA); err != nil {
+		if _, err := s.DownloadURL(ctx, owner, shaA, ""); err != nil {
 			t.Fatalf("%s can't download after both uploaded: %v", owner, err)
 		}
 	}
@@ -415,7 +415,7 @@ func TestConcurrentConfirmConsumesOnce(t *testing.T) {
 			t.Fatalf("concurrent confirm: %v", err)
 		}
 	}
-	if _, err := s.DownloadURL(ctx, "o_1", shaA); err != nil {
+	if _, err := s.DownloadURL(ctx, "o_1", shaA, ""); err != nil {
 		t.Fatalf("download after concurrent confirm: %v", err)
 	}
 }
@@ -633,28 +633,31 @@ func TestConfirm(t *testing.T) {
 func TestDownloadURL(t *testing.T) {
 	s, _, blobs := newSvc()
 	ctx := context.Background()
-	if _, err := s.DownloadURL(ctx, "o_1", "nope"); !kernel.Is(err, kernel.KindInvalid) {
+	if _, err := s.DownloadURL(ctx, "o_1", "nope", ""); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("bad sha accepted")
 	}
-	if _, err := s.DownloadURL(ctx, "o_1", shaA); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := s.DownloadURL(ctx, "o_1", shaA, ""); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("unknown file signed")
 	}
 	uploadAs(t, s, blobs, "o_1", ref(shaA, 10))
 	if err := s.Confirm(ctx, "o_1", []media.FileRef{ref(shaA, 10)}); err != nil {
 		t.Fatal(err)
 	}
-	u, err := s.DownloadURL(ctx, "o_1", shaA)
+	u, err := s.DownloadURL(ctx, "o_1", shaA, "")
 	if err != nil || !strings.Contains(u.URL, "type=image/webp") || !strings.Contains(u.URL, "name=a.webp") {
 		t.Fatalf("DownloadURL = %v, %v", u, err)
+	}
+	if u, err := s.DownloadURL(ctx, "o_1", shaA, "report.webp"); err != nil || !strings.Contains(u.URL, "name=report.webp") {
+		t.Fatalf("a link downloads under the name asked for: %v, %v", u, err)
 	}
 	if blobs.getTTL > 5*time.Minute || blobs.getTTL <= 0 {
 		t.Fatalf("download links live %v; at most 5 minutes (R20)", blobs.getTTL)
 	}
-	if _, err := s.DownloadURL(ctx, "o_2", shaA); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := s.DownloadURL(ctx, "o_2", shaA, ""); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("another owner's file signed")
 	}
 	blobs.fail = true
-	if _, err := s.DownloadURL(ctx, "o_1", shaA); !kernel.Is(err, kernel.KindUnavailable) {
+	if _, err := s.DownloadURL(ctx, "o_1", shaA, ""); !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatal("storage down should be unavailable")
 	}
 }

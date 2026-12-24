@@ -1,7 +1,7 @@
 package sharing
 
 import (
-	"slices"
+	"cmp"
 	"strings"
 	"time"
 
@@ -9,7 +9,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // Copy is a frozen version held on this server: a public copy another
@@ -94,7 +93,18 @@ func contentOf(snap library.Snapshot) CopyContent {
 // attachment's preview, or shown by a filled template. A hash
 // in a chart's row opens nothing.
 func (c *Copy) HasFile(sha256 string) bool {
-	return slices.ContainsFunc(copyFiles(c.Content), func(f media.FileRef) bool {
-		return f.SHA256 == sha256 || f.PreviewSHA256 == sha256
-	})
+	_, ok := c.fileName(sha256)
+	return ok
+}
+
+// fileName is what the copy calls one of its files. A preview has no name of
+// its own, so it goes by its hash, as a file without one does.
+func (c *Copy) fileName(sha256 string) (name string, ok bool) {
+	for _, f := range copyFiles(c.Content) {
+		if f.SHA256 == sha256 {
+			return cmp.Or(f.Name, sha256), true
+		}
+		ok = ok || f.PreviewSHA256 == sha256
+	}
+	return sha256, ok
 }

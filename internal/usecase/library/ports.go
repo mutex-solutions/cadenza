@@ -163,8 +163,8 @@ type Files interface {
 	// Confirm checks that every file's bytes are stored, recording them for
 	// the owner. A post is saved only after this passes.
 	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
-	// DownloadURL signs a link to a stored file.
-	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (files.FileURL, error)
+	// DownloadURL signs a link to a stored file, which downloads as name.
+	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256, name string) (files.FileURL, error)
 	// RowURL signs a link to a file named by one of the owner's own posts.
 	RowURL(ctx context.Context, ref media.FileRef) (files.FileURL, error)
 	// PrepareAgentUpload signs uploads for an agent, listing as existing only

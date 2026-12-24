@@ -86,7 +86,7 @@ export function tableFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement 
     ctx.opts.fetchText ?? ((u: string) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))));
   whenVisible(ctx, box, () => {
     ctx.opts
-      .resolveFile(f.sha256)
+      .resolveFile(f.sha256, f.name)
       .then(fetchText)
       .then((text) => {
         const rows = parseDelimited(text, delim, MAX_ROWS + 2);

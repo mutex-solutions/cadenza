@@ -29,7 +29,7 @@ export interface Services {
   /** Messages at the bottom of the screen, with Undo. */
   toaster: Toaster;
   converter: ImageConverter;
-  resolveFile: (sha256: string) => Promise<string>;
+  resolveFile: (sha256: string, name?: string) => Promise<string>;
   /** Converts picked files (photos to WebP) and stores them; returns refs to send. */
   upload: (files: File[]) => Promise<FileRef[]>;
   /** Subscribe to every change from the server (e.g. machines page). */

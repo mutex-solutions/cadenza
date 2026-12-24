@@ -20,13 +20,17 @@ export function inlineNames(html: string): Set<string> {
  * Puts a canvas's attached files where its text names them: images through the signed link, others as a
  * download link. The server's sanitized HTML keeps the file name as the image's src.
  */
-export async function placeInlineFiles(root: HTMLElement, files: FileRef[], resolve: (sha256: string) => Promise<string>): Promise<void> {
+export async function placeInlineFiles(
+  root: HTMLElement,
+  files: FileRef[],
+  resolve: (sha256: string, name: string) => Promise<string>,
+): Promise<void> {
   const byName = new Map(files.flatMap((f) => [[f.name, f] as const, [FILE_SCHEME + f.sha256, f] as const]));
   for (const img of [...root.querySelectorAll<HTMLImageElement>("img[data-file], img[src]")]) {
     const src = img.dataset.file ?? img.getAttribute("src") ?? "";
     const f = byName.get(src.startsWith(FILE_SCHEME) ? src : decodeURIComponent(src));
     if (!f) continue;
-    const url = await resolve(f.sha256).catch(() => "");
+    const url = await resolve(f.sha256, f.name).catch(() => "");
     if (!url) continue;
     if (f.type.startsWith("image/")) {
       img.src = url;

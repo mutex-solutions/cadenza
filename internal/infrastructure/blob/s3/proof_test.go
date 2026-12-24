@@ -52,7 +52,7 @@ func expectRefused(t *testing.T, svc *files.Service, owner kernel.OwnerID, ref m
 	if err := svc.Confirm(context.Background(), owner, []media.FileRef{ref}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("%s claimed %s without a matching upload: %v", owner, ref.SHA256[:8], err)
 	}
-	if _, err := svc.DownloadURL(context.Background(), owner, ref.SHA256); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := svc.DownloadURL(context.Background(), owner, ref.SHA256, ""); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("%s downloaded %s without a matching upload: %v", owner, ref.SHA256[:8], err)
 	}
 }
@@ -111,7 +111,7 @@ func TestClaimNeedsOwnUploadProof(t *testing.T) {
 		t.Fatalf("bob after his own upload: %v", err)
 	}
 	for _, owner := range []kernel.OwnerID{"o_alice", "o_bob"} {
-		if _, err := svc.DownloadURL(ctx, owner, ref.SHA256); err != nil {
+		if _, err := svc.DownloadURL(ctx, owner, ref.SHA256, ""); err != nil {
 			t.Fatalf("%s download after both uploaded: %v", owner, err)
 		}
 	}

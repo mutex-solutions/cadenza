@@ -119,12 +119,14 @@ func (s *Service) SharedFile(ctx context.Context, owner kernel.OwnerID, id, sha2
 }
 
 // copyFile signs a link to one of the copy's files, and only those: an
-// attached file, or one its filled templates refer to.
+// attached file, or one its filled templates refer to. It downloads under the
+// name the copy gives it.
 func (s *Service) copyFile(ctx context.Context, c *Copy, sha256 string) (files.FileURL, error) {
-	if !media.ValidSHA256(sha256) || !c.HasFile(sha256) {
+	name, ok := c.fileName(sha256)
+	if !media.ValidSHA256(sha256) || !ok {
 		return files.FileURL{}, kernel.NotFound("file not found")
 	}
-	return s.d.Files.DownloadURL(ctx, c.Owner, sha256)
+	return s.d.Files.DownloadURL(ctx, c.Owner, sha256, name)
 }
 
 // SharedTitle shows a request's title, only when asked (Show title).

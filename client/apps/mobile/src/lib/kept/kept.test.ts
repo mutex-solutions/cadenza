@@ -220,6 +220,12 @@ describe("kept files", () => {
     expect(disk.downloads).toEqual([]);
   });
 
+  it("asks for a link that downloads under the name the artifact gives the file", async () => {
+    const { files, url } = setup();
+    await files.get(A, { [A]: { type: "application/pdf", size: 4, name: "report.pdf" } });
+    expect(url).toHaveBeenCalledWith(A, "report.pdf");
+  });
+
   it("keeps an opened artifact's images and pages, once", async () => {
     const { files, disk } = setup();
     disk.remote = { [link(A)]: "full", [link(B)]: "pre", [link(C)]: "<p>page</p>" };

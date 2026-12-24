@@ -67,9 +67,9 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     onEvent: (e) => d.onChange(source.id, e.kind),
     onResync: () => d.onResync(source.id),
   });
-  const urls = new FileUrlCache((sha256) => client.call("file-url", { params: { sha256 } }));
+  const urls = new FileUrlCache((sha256, name) => client.call("file-url", { params: { sha256 }, query: name ? { name } : {} }));
   const offline = () => sync.getState().connection === "offline";
-  const files = new KeptFiles({ url: (sha256) => urls.get(sha256), disk, offline });
+  const files = new KeptFiles({ url: (sha256, name) => urls.get(sha256, name), disk, offline });
   const thumbs = new KeptThumbs({ disk, offline });
   const viewer = new KeptViewer({ disk, url: `${api}/viewer/viewer.js`, fetch: (url) => globalThis.fetch(url) });
   const token = d.token(source.id);

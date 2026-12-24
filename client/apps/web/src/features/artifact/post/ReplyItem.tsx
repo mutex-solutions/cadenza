@@ -22,7 +22,7 @@ export function ReplyItem({ reply: r, post, marker }: { reply: ReplyView; post?:
   const open = async (sha: string, name: string) => {
     setFailed(false);
     try {
-      downloadFile(document, await resolveFile(sha), name);
+      downloadFile(document, await resolveFile(sha, name), name);
     } catch {
       setFailed(true);
     }

@@ -467,7 +467,7 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 	}
 	out.Correction = prev != nil
 	for _, f := range r.Files {
-		u, err := s.files.DownloadURL(ctx, owner, f.SHA256)
+		u, err := s.files.DownloadURL(ctx, owner, f.SHA256, f.Name)
 		if err != nil {
 			return out, err
 		}

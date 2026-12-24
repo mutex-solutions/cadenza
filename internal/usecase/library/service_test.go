@@ -442,7 +442,7 @@ func TestTemplateImagePreviewsAreRecorded(t *testing.T) {
 	if _, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "x", RetryID: "r1", Attachments: []library.AttachmentInput{{Template: "ui-change", Data: data}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Files.DownloadURL(ctx, f.owner, preview.SHA256); err != nil {
+	if _, err := f.Files.DownloadURL(ctx, f.owner, preview.SHA256, ""); err != nil {
 		t.Fatalf("the preview of a template image must be downloadable: %v", err)
 	}
 	missing := after

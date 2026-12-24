@@ -99,8 +99,8 @@ function keptAs(h: FileHint, l: Limits): "page" | "open" | undefined {
 }
 
 interface Options {
-  /** The server's signed link for a file. */
-  url: (sha256: string) => Promise<string>;
+  /** The server's signed link for a file, which downloads as name. */
+  url: (sha256: string, name?: string) => Promise<string>;
   disk: Disk;
   /** How big the file at a signed link is, when the server says; asked of the link itself when not given. */
   size?: (url: string) => Promise<number | undefined>;
@@ -129,7 +129,7 @@ export class KeptFiles {
       if (kept) return kept;
     }
     try {
-      return await this.o.url(sha256);
+      return await this.o.url(sha256, hints[sha256]?.name);
     } catch (err) {
       const status = err instanceof ApiError ? err.status : undefined;
       // A kept copy stands in only for a server out of reach; a file the server no longer gives is dropped.
@@ -177,15 +177,15 @@ export class KeptFiles {
       if (this.o.offline()) break;
       const as = keptAs(hint, this.limits);
       if (!SHA.test(sha256) || !as || have.has(nameOf(sha256))) continue;
-      added = (await this.keepOne(sha256, as === "page" ? this.limits.file : this.limits.download, have)) || added;
+      added = (await this.keepOne(sha256, hint.name, as === "page" ? this.limits.file : this.limits.download, have)) || added;
     }
     if (added) await this.makeRoom(have);
   }
 
   /** One file missing (deleted on the server, a link that fails) doesn't stop the others. */
-  private async keepOne(sha256: string, max: number, have: Set<string>): Promise<boolean> {
+  private async keepOne(sha256: string, name: string | undefined, max: number, have: Set<string>): Promise<boolean> {
     try {
-      const size = await this.o.disk.download(await this.o.url(sha256), nameOf(sha256));
+      const size = await this.o.disk.download(await this.o.url(sha256, name), nameOf(sha256));
       this.sizes.set(sha256, size);
       // A preview's size is only known once it is here.
       if (size > max) await this.o.disk.remove(nameOf(sha256));
@@ -244,15 +244,15 @@ export class KeptFiles {
   private async *sized(hints: FileHints, have: Set<string>): AsyncGenerator<[string, FileHint]> {
     for (const [sha256, hint] of Object.entries(hints)) {
       const unknown = !hint.size && SHA.test(sha256) && !have.has(nameOf(sha256));
-      const size = unknown ? (this.sizes.get(sha256) ?? (await this.ask(sha256))) : undefined;
+      const size = unknown ? (this.sizes.get(sha256) ?? (await this.ask(sha256, hint.name))) : undefined;
       yield [sha256, size === undefined ? hint : { ...hint, size }];
     }
   }
 
-  private async ask(sha256: string): Promise<number | undefined> {
+  private async ask(sha256: string, name?: string): Promise<number | undefined> {
     if (this.o.offline()) return undefined;
     const known = await this.o
-      .url(sha256)
+      .url(sha256, name)
       .then(this.o.size ?? ((url) => sizeAt(url)))
       .catch(() => undefined);
     if (known !== undefined) this.sizes.set(sha256, known);

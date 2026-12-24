@@ -982,6 +982,7 @@
       "guard": "file",
       "agent": false,
       "summary": "Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read.",
+      "query": "FileQuery",
       "output": "FileURL"
     },
     {
