@@ -75,8 +75,8 @@ the artifact's title nor the agent's reason.
   token, platform and this server's relay id to obtain a sealed handle; the server sends the relay only that
   handle, the notification kind, an artifact id and a badge count, signed with the server's key. The relay sees
   a notification's title and text only when the owner turns private titles off; it forwards them and does not
-  store them, and the phone fetches details from the server. The release APK attached to
-  releases is built without a Firebase client configuration, so it does not receive push notifications.
+  store them, and the phone fetches details from the server. The APK attached to
+  releases is signed with the same key as the other official Android builds and uses the same relay.
   Self-hosters can set `CADENZA_PUSH_RELAY=off` or run their own relay with their own app build.
 - **Android apps built with the self-hoster's own Expo/Firebase project** send through Expo or Firebase using the
   self-hoster's own credentials only when the server sets `CADENZA_PUSH_RELAY=off`; the app prefers the relay
@@ -138,8 +138,11 @@ What the operator of a Public server should know:
   passkeys depend on it.
 - **Keep the number of admins small**, and use SSO only on company servers so leavers lose access when their
   company login is removed (at their next SSO sign-in or when the session expires).
-- **Backups contain every account** and their secrets' hashes. Store them as privately as the server
-  ([Backups and restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)).
+- **Backups contain every account.** Sign-in secrets are in them as hashes, but some working secrets are not: the
+  keys for publishing to other servers, the SSO client secret, and the server's keys for signing files, links and
+  notifications. Store them as privately as the server
+  ([Backups and restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)). If one leaks, end all
+  sessions and replace the host keys and the SSO client secret.
 - Use Postgres and watch `/metrics` and the security log ([Capacity and limits](https://mutex.solutions/docs/cadenza/self-host/capacity-and-limits/)).
 - A copy someone already saw can't be taken back: public copies, access later removed, a share later revoked. The
   app says so each time.

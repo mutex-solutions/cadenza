@@ -25,6 +25,15 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - The push relay no longer keeps trying an iPhone that still has the app under its old id.
 - A phone app you build yourself no longer takes the official app's updates.
 - Rolling the phone app back to an earlier update names one platform, and refuses before changing anything.
+### Security
+
+- Self-hosting: the SQLite database file can no longer be read by other accounts of the computer.
+- Self-hosting: `deploy/docker-compose.yml` no longer carries a storage secret of its own; it asks for `S3_SECRET_KEY` in
+  `.env`. If you run it with the old `change-me-to-a-long-secret`, choose a new one now.
+- The server warns at start when its public address has no HTTPS.
+- The Docker guides say how to name your reverse proxy in `CADENZA_TRUSTED_PROXIES`, so visitors don't share one rate
+  limit. `SECURITY.md` says which working secrets a backup holds.
+- The server image is built from base images pinned by digest.
 
 ## v0.3.2
 

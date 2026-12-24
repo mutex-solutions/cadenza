@@ -443,7 +443,7 @@ env_line() {
 
 write_env() {
   mkdir -p "$config_dir"
-  [ "$set_data" = 0 ] || mkdir -p "$data_dir"
+  [ "$set_data" = 0 ] || (umask 077 && mkdir -p "$data_dir")
   if [ -f "$env_file" ]; then
     cp "$env_file" "$env_file.bak"
     chmod 600 "$env_file.bak"

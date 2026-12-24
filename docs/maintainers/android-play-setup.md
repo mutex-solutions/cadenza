@@ -5,7 +5,7 @@ Testers then install and update it from the Play Store like any app. The workflo
 `.github/workflows/android-play.yml` builds a signed Android App Bundle (AAB) and uploads it with fastlane.
 
 Until the steps below are done the workflow skips itself, and releases keep shipping the sideload APK
-(`cadenza-android-arm64.apk`, signed with the public debug key, for testing only).
+(`cadenza-android-arm64.apk`).
 
 ## What you do by hand (once)
 

@@ -25,6 +25,9 @@ func TestTeamExampleIsOneFile(t *testing.T) {
 			t.Errorf("the example lacks %q: the S3 keys must come from the one place at the top", line)
 		}
 	}
+	if !strings.Contains(text, "&s3-secret-key ${S3_SECRET_KEY:?") {
+		t.Error("the example must not start with a storage secret anyone can read in this repository")
+	}
 	for _, anchor := range []string{"&s3-access-key ", "&s3-secret-key "} {
 		if n := strings.Count(text, anchor); n != 1 {
 			t.Errorf("%q is set %d times, want once", anchor, n)

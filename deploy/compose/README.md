@@ -116,7 +116,21 @@ the RustFS console are not published (the console is turned off). RustFS is pinn
 deliberately.
 
 For access from outside your network, put a TLS reverse proxy (Caddy, nginx, Traefik) in front of both ports and set
-`CADENZA_PUBLIC_URL` and `CADENZA_S3_PUBLIC_ENDPOINT` to the `https://` addresses.
+`CADENZA_PUBLIC_URL` and `CADENZA_S3_PUBLIC_ENDPOINT` to the `https://` addresses. Tell Cadenza about the proxy too, or
+it counts everybody as one visitor and one stranger can use up the sign-in tries of all. For a proxy on the same
+machine, in `compose.override.yml`:
+
+```yaml
+services:
+  cadenza:
+    ports: !override ["127.0.0.1:${CADENZA_PORT}:8080"]
+    environment:
+      CADENZA_TRUSTED_PROXIES: 172.16.0.0/12
+```
+
+The container sees such a proxy at the gateway of its Docker network. `172.16.0.0/12` covers most of them; check
+yours with `docker network inspect`. Keep the port on `127.0.0.1`, since anyone who reaches it directly could then
+claim any address. The proxy must set `X-Forwarded-For`.
 
 ## Phones and discovery
 
@@ -161,7 +175,7 @@ backup and restore.
 ## The one-file example
 
 `deploy/docker-compose.yml` is another way in: one file with the server, Postgres and SeaweedFS (S3-compatible),
-for a server behind your own HTTPS proxy. Copy that file alone, change every value marked `CHANGE`, and run
-`docker compose up -d`. The S3 access and secret keys are set once, at the top of the file; Cadenza and SeaweedFS
-both read them from there, so there is no second file and no second place to change. It is not in
+for a server behind your own HTTPS proxy. Copy that file alone, change every value marked `CHANGE`, put
+`S3_SECRET_KEY` in `.env` (it does not start without one), and run `docker compose up -d`. The S3 access and secret
+keys are set once, at the top of the file; Cadenza and SeaweedFS both read them from there, so there is no second file and no second place to change. It is not in
 `cadenza-compose.tar.gz`: take it from the repository.
