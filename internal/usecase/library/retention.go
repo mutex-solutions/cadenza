@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -20,8 +21,7 @@ import (
 // DeleteGrace is how long a deleted artifact's content stays.
 const DeleteGrace = DeleteGraceDays * 24 * time.Hour
 
-// sweepBatch bounds the work one sweep does per step, so a sweep never
-// holds the database long; the next sweep continues.
+// sweepBatch bounds each query, so a sweep never holds the database long.
 const sweepBatch = 100
 
 // RetentionPolicy is one owner's retention setting.
@@ -215,22 +215,30 @@ func (s *Service) filesInContent(ctx context.Context, due []DeletedRef) (map[ker
 
 // retryPending deletes files a previous purge could not delete from storage.
 func (s *Service) retryPending(ctx context.Context) error {
-	shas, err := s.store.PendingFiles(ctx, sweepBatch)
-	if err != nil || len(shas) == 0 {
-		return err
+	var previous []string
+	var err error
+	for ctx.Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
+		shas, listErr := s.store.PendingFiles(ctx, sweepBatch)
+		if listErr != nil || len(shas) == 0 || slices.Equal(shas, previous) {
+			return errors.Join(err, listErr)
+		}
+		err, previous = errors.Join(err, s.dropPending(ctx, shas)), shas
 	}
-	return s.dropPending(ctx, shas)
+	return errors.Join(err, ctx.Err())
 }
 
-// dropPending deletes the bytes of files marked for deletion one at a time, so
-// a persistently failing file never blocks the others. Its mark stays until
-// storage confirmed the deletion.
+// dropPending keeps going past refusals but stops after a timeout. Each mark
+// stays until storage confirms the deletion.
 func (s *Service) dropPending(ctx context.Context, shas []string) error {
 	var errs []error
 	for _, sha := range shas {
-		if err := s.files.DropUnused(ctx, []string{sha}); err != nil {
+		err := s.files.DropUnused(ctx, []string{sha})
+		if err != nil {
 			s.log.Warn("pending file deletion failed", "sha256", sha, "error", err)
 			errs = append(errs, fmt.Errorf("delete %s: %w", sha, err))
+		}
+		if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
+			break
 		}
 	}
 	return errors.Join(errs...)

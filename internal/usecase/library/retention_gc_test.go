@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -162,4 +163,67 @@ func TestSweepContinuesPastFailingPendingFileIntoLaterPurge(t *testing.T) {
 	}
 	s.assertBlob(t, refC.SHA256, false)
 	s.assertPending(t, s.low)
+}
+
+func TestSweepDrainsMoreThanOnePendingBatch(t *testing.T) {
+	f := setup(t)
+	for i := range 101 {
+		sha := fmt.Sprintf("%064x", i)
+		f.Blobs.Put(sha, []byte("pending"))
+		if err := f.Store.Files().MarkDeletion(ctx, sha); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.Library.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if pending, err := f.Store.Library().PendingFiles(ctx, 1); err != nil || len(pending) != 0 {
+		t.Fatalf("pending after one sweep: %v (%v)", pending, err)
+	}
+}
+
+func TestSweepStopsRetryingWhenPendingDeletionsCannotProgress(t *testing.T) {
+	refused := errors.New("storage refused the delete")
+	for _, tc := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"all refused", refused, 2},
+		{"first times out", context.DeadlineExceeded, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			for i := range 2 {
+				if err := f.Store.Files().MarkDeletion(ctx, fmt.Sprintf("%064x", i)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			dropper := &blockedPendingDeletes{Service: f.Files, err: tc.err}
+			lib := library.NewService(library.Deps{
+				Store: f.Store.Library(), Files: dropper, Templates: f.Catalog,
+				Renderer: testkit.Markdown{}, Clock: f.Clock, Publisher: f.Bus, Permissions: f.Permission,
+				Sessions: f.Access, Quota: f.Accounts, BaseURL: f.BaseURL,
+			})
+			_, err := lib.Sweep(ctx)
+			if !errors.Is(err, tc.err) || dropper.attempts != tc.want {
+				t.Fatalf("sweep attempted %d deletes, want %d, and returned %v, want %v", dropper.attempts, tc.want, err, tc.err)
+			}
+		})
+	}
+}
+
+type blockedPendingDeletes struct {
+	*files.Service
+	err      error
+	attempts int
+}
+
+func (d *blockedPendingDeletes) DropUnused(context.Context, []string) error {
+	d.attempts++
+	if d.attempts > 2 {
+		// Make a missing no-progress guard fail instead of hanging the suite.
+		return context.DeadlineExceeded
+	}
+	return d.err
 }
