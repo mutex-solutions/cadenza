@@ -2,6 +2,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { S } from "@cadenza/strings";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
+import { openPrivacyPolicy } from "../../lib/privacy";
 import { MONO, useTheme } from "../../theme";
 import { Fermata } from "../../ui/Fermata";
 import { Message } from "../../ui/Message";
@@ -57,6 +58,7 @@ export function WelcomeScreen(props: {
         {props.error ? <Message kind="error">{props.error}</Message> : null}
       </View>
       <TextLink testID="welcome-later" label={S.onboarding.later} onPress={props.onLater} />
+      <TextLink testID="welcome-privacy" label={S.privacyPolicy} onPress={openPrivacyPolicy} />
     </ScrollView>
   );
 }

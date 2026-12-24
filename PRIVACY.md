@@ -1,16 +1,16 @@
 # Cadenza privacy policy
 
-Last updated: 2026-12-19
+Last updated: 2026-12-23
 
-Cadenza is self-hosted software. The Cadenza apps (the Android and iOS apps and the web app) connect only to the
-Cadenza server that **you** enter, which you or your organization run. If you use the hosted service at
-[cadenza.mutex.solutions](https://cadenza.mutex.solutions) when it is available, Mutex Solutions operates that
-server for you using the same open-source code. The Cadenza project itself does not collect data from self-hosted
-servers.
+Cadenza is software you can host yourself. The Cadenza apps (the Android and iOS apps and the web app) send your work
+only to the Cadenza servers that **you** add, which you or your organization run. If you use Cadenza Hosted at
+[cadenza.mutex.solutions](https://cadenza.mutex.solutions), Mutex Solutions operates that server for you using the
+same open-source code. The Cadenza project itself does not collect data from self-hosted servers.
 
-Two optional network services run by Mutex Solutions are described below: the hosted service (not launched yet)
-and the default push relay for configured official phone app builds. Neither is required to use Cadenza; a
-self-hoster can turn the relay off or run their own.
+Mutex Solutions runs three network services, described below: Cadenza Hosted, the default push relay for configured
+official phone app builds, and the update service for the official phone apps. The first two are optional: a
+self-hoster can leave Cadenza Hosted out, and turn the relay off or run their own. The official phone apps check the
+update service each time they start.
 
 ## What the apps handle
 
@@ -20,8 +20,21 @@ self-hoster can turn the relay off or run their own.
 - **Work your agents show you and your answers to it** (text, images, videos, documents, pages). This is loaded
   from and sent to your server. The phone apps keep a copy on the device only as needed to show the current work
   and your local settings.
-- **Photos.** The camera or photo library is used only when you choose to attach a photo to an answer. The photo
-  is resized on the device and sent to your server. Nothing is read from your photos otherwise.
+- **Your email address**, on a server with accounts. You enter it to sign in, and your server uses it for sign-in
+  codes, invites and shares.
+- **Your phone's model and IP address.** When you sign in, the app sends the phone's model name. Your server keeps it
+  with the IP address in your list of clients and its sign-in log.
+- **Photos, videos and files.** The camera, the photo library and your files are used only when you choose to add
+  something to your library or to an answer, or share something to Cadenza from another app. What you add is sent to
+  your server. Photos are resized on the device first, which removes their location; videos, GIFs and other files are
+  sent as they are, with any details stored in them. Nothing else is read.
+- **Sound in videos.** On iOS the microphone is used only while you record a video in the app. The Android app does
+  not use the microphone. A video you choose or share can contain sound.
+- **Settings sync, only if you turn it on.** The settings you choose are kept on the server you choose. They can
+  include the names and addresses of your other servers, never sign-ins or keys.
+- **Reports.** A report about content keeps your name or handle, your reason and a snapshot of the title and text for
+  the server's admins. The public report form also asks for an email address. A counter-notice goes to the person
+  who reported the content.
 - **Notifications.** If your server has phone notifications turned on, the app registers a push token (or, for
   configured official apps, a sealed handle from the Cadenza push relay) with your server. How notifications travel
   depends on the route your server offers:
@@ -48,21 +61,28 @@ self-hoster can turn the relay off or run their own.
   question") and never what the agent wrote. Turning private titles off lets the agent's short title and message
   go through the push route above.
 
+- **App updates.** Each time they start, the official Android and iOS apps ask
+  [updates.mutex.solutions](https://updates.mutex.solutions) for a newer version of the app's code. The request
+  carries the app's version, your phone's system, a random id made for this installation and, after a crash, the
+  text of the error. Like any web request it also shows your IP address, and it passes through Cloudflare. Apart
+  from what an error message may contain, it does not carry your work, your account or your server's address. The
+  update service does not store or log the id or the error text.
+
 ## What the apps do not do
 
-- No analytics, advertising, tracking or crash reporting.
+- No analytics, advertising or tracking, and no crash reports other than the error text described under App updates.
 - **Cloudflare Turnstile, only when a server turns it on.** A Public mode server whose operator sets
   `CADENZA_TURNSTILE_SITE_KEY` and `CADENZA_TURNSTILE_SECRET` (the hosted service may) shows Cloudflare's Turnstile
   check on a few web forms used without signing in: asking for a sign-in code, first-run setup, reporting content
   and accepting an account invite. On those forms your browser loads Cloudflare's script from
   `challenges.cloudflare.com`, which may collect browser signals to tell people from scripts, and the server sends
-  Cloudflare the check's token and your IP address to verify it. Nothing else, and never your work, goes to
-  Cloudflare. Without those settings, in Local mode, in the phone apps and anywhere you are signed in, Turnstile
-  is never loaded. See [Cloudflare's Turnstile privacy addendum](https://www.cloudflare.com/turnstile-privacy-policy/).
-- No location, microphone or contacts access.
+  Cloudflare the check's token and your IP address to verify it. The check sends Cloudflare nothing else, and never
+  your work. Without those settings, in Local mode, in the phone apps and anywhere you are signed in, Turnstile is
+  never loaded. See [Cloudflare's Turnstile privacy addendum](https://www.cloudflare.com/turnstile-privacy-policy/).
+- No access to your location or contacts, and none to the microphone except to record a video (above).
 - No data is sold or shared with anyone other than your own server, the share hosts you publish or send to (see
-  Publishing and sharing), and for notifications only the push services described above (which may include the
-  Cadenza push relay if your server uses it).
+  Publishing and sharing), the update service (see App updates), and for notifications only the push services
+  described above (which may include the Cadenza push relay if your server uses it).
 - A self-hosted server contacts other services only when configured or used: the default push relay (for
   configured official phone apps), the SMTP server its operator sets, the S3-compatible storage bucket it is
   configured with, the browser push services for Web Push, Cloudflare's Turnstile check when its operator turns it
@@ -104,10 +124,19 @@ to copies you sent or received. It does not include other people's email address
 Cadenza does not import this file. Handles, people and copies belong to the original server.
 
 To delete your data, delete it in the app or on the server, or ask the server's operator. Deleting an artifact in
-Cadenza removes it from view at once; its stored content is purged after 7 days (archived artifacts can be set to
-be deleted after 30 or 90 days). Uninstalling the app removes everything it stored on the device.
+Cadenza removes it from view at once; its stored content is purged after 7 days (archived artifacts can be set to be
+deleted after 30 or 90 days). Uninstalling the app removes what it stored on the device. On iOS, sign-ins and
+recently opened items stay in the keychain until the app is installed and opened again, which deletes them; sign out
+and clear Recently viewed first to remove them at once.
+
+## Cadenza Hosted
+
+On Cadenza Hosted, Mutex Solutions is the operator described above. Its traffic passes through Cloudflare, uploaded
+files are stored in Cloudflare R2, and the database runs on servers we run. If a server publishes its own terms or
+privacy policy, the web app links to them, and they apply to that server together with this policy.
 
 ## Contact
 
-Questions: open an issue at <https://github.com/mutex-solutions/cadenza/issues>. Security problems: see
-[SECURITY.md](SECURITY.md). For the hosted service, see the operator's published terms and privacy policy.
+Questions about privacy, or a request about your data on Cadenza Hosted: write to **support@mutex.solutions**. Other
+questions: open an issue at <https://github.com/mutex-solutions/cadenza/issues>. Security problems: see
+[SECURITY.md](SECURITY.md). For any other server, ask whoever runs it.

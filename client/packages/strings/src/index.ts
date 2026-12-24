@@ -59,6 +59,7 @@ export const S = {
     recentRemoved: "Removed from Recently viewed",
     changed: "Changed since you opened it",
   },
+  privacyPolicy: "Privacy policy",
   onboarding: {
     welcome: "Welcome to Cadenza",
     pitch: "Read what your agents make, and answer when they ask.",
