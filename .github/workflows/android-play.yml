@@ -11,6 +11,9 @@ on:
     types: [completed]
   workflow_dispatch:
     inputs:
+      tag:
+        description: "Release tag to build, e.g. v0.3.3 (default: main, as a -dev build)"
+        required: false
       track:
         description: "Play track"
         type: choice
@@ -42,8 +45,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      HAS_SECRETS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' && secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' }}
-      RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+      # By hand it also builds without Play's key: Google takes the first bundle only in Play Console.
+      HAS_SECRETS: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' && (secrets.PLAY_SERVICE_ACCOUNT_JSON != '' || github.event_name == 'workflow_dispatch') }}
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+      RELEASE_TAG: ${{ github.event.workflow_run.head_branch || inputs.tag }}
     steps:
       - name: Check the Play secrets are set
         if: env.HAS_SECRETS != 'true'
@@ -51,23 +56,24 @@ jobs:
 
       - name: Check out the default branch for the tag check
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: env.HAS_SECRETS == 'true' && github.event_name == 'workflow_run'
+        if: env.HAS_SECRETS == 'true' && env.RELEASE_TAG != ''
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Validate the release tag
-        if: env.HAS_SECRETS == 'true' && github.event_name == 'workflow_run'
+        id: tag
+        if: env.HAS_SECRETS == 'true' && env.RELEASE_TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.workflow_run.head_branch }}
+          TAG: ${{ env.RELEASE_TAG }}
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: sh scripts/check-release-tag.sh
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: env.HAS_SECRETS == 'true'
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+          ref: ${{ steps.tag.outputs.sha || github.ref }}
           persist-credentials: false
 
       - name: Version for this build
@@ -76,8 +82,7 @@ jobs:
           # versionCode must grow with every upload: this workflow's run number, offset
           # so it stays above any code uploaded by hand (keep the offset as it is).
           code=$((1000000 + GITHUB_RUN_NUMBER))
-          tag=""
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ]; then tag="${RELEASE_TAG}"; fi
+          tag="${RELEASE_TAG}"
           if [ -z "$tag" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then tag="${GITHUB_REF_NAME}"; fi
           if [ -n "$tag" ]; then
             name="${tag#v}"
@@ -152,15 +157,24 @@ jobs:
           # assetlinks.json, docs/maintainers/android-play-setup.md step 9); the key is not printed.
           { echo "### Upload certificate"; echo; keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | grep "SHA256:" | sed 's/^\s*/- /'; } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Keep the bundle for an upload by hand
+        if: env.HAS_SECRETS == 'true' && env.HAS_PLAY != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cadenza-android-aab
+          path: client/apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
       - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
-        if: env.HAS_SECRETS == 'true'
+        if: env.HAS_SECRETS == 'true' && env.HAS_PLAY == 'true'
         with:
           ruby-version: "3.3"
           working-directory: client/apps/mobile
           bundler-cache: false
 
       - name: Upload to Google Play
-        if: env.HAS_SECRETS == 'true'
+        if: env.HAS_SECRETS == 'true' && env.HAS_PLAY == 'true'
         working-directory: client/apps/mobile
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
