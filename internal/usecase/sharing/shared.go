@@ -89,7 +89,7 @@ func (s *Service) person(ctx context.Context, id kernel.OwnerID, contacts []shar
 // SharedCopy is an accepted copy with its content. Opening one from a contact
 // is recorded, which its sender sees as "Opened".
 func (s *Service) SharedCopy(ctx context.Context, owner kernel.OwnerID, id string) (SharedCopy, error) {
-	row, err := s.accepted(ctx, owner, id)
+	row, err := s.accepted(ctx, s.d.Store, owner, id)
 	if err != nil {
 		return SharedCopy{}, err
 	}
@@ -99,8 +99,7 @@ func (s *Service) SharedCopy(ctx context.Context, owner kernel.OwnerID, id strin
 	}
 	contact := slices.ContainsFunc(contacts, func(p sharingdomain.Profile) bool { return p.Owner == row.Copy.Owner })
 	if contact && row.Recipient.OpenedAt.IsZero() {
-		row.Recipient.Open(s.d.Clock.Now())
-		if err := s.d.Store.UpdateRecipient(ctx, &row.Recipient); err != nil {
+		if row, err = s.open(ctx, owner, id); err != nil {
 			return SharedCopy{}, err
 		}
 	}
@@ -111,9 +110,27 @@ func (s *Service) SharedCopy(ctx context.Context, owner kernel.OwnerID, id strin
 	return SharedCopy{Item: item, Content: viewable(&row.Copy), Origin: row.Copy.Origin}, nil
 }
 
+// open records the opening on the row as it is under the sender's lock, so
+// an answer or Always accept that landed since it was read is kept.
+func (s *Service) open(ctx context.Context, owner kernel.OwnerID, id string) (*Shared, error) {
+	var row *Shared
+	err := s.tx(ctx, func(r Repo, _ *recorder) error {
+		var err error
+		if err = lockSender(ctx, r, id); err != nil {
+			return err
+		}
+		if row, err = s.accepted(ctx, r, owner, id); err != nil {
+			return err
+		}
+		row.Recipient.Open(s.d.Clock.Now())
+		return r.UpdateRecipient(ctx, &row.Recipient)
+	})
+	return row, err
+}
+
 // SharedFile signs a link to a file of an accepted copy.
 func (s *Service) SharedFile(ctx context.Context, owner kernel.OwnerID, id, sha256 string) (files.FileURL, error) {
-	row, err := s.accepted(ctx, owner, id)
+	row, err := s.accepted(ctx, s.d.Store, owner, id)
 	if err != nil {
 		return files.FileURL{}, err
 	}
@@ -140,8 +157,8 @@ func (s *Service) SharedTitle(ctx context.Context, owner kernel.OwnerID, id stri
 	return ShareTitle{Title: row.Copy.Content.Title}, nil
 }
 
-func (s *Service) accepted(ctx context.Context, owner kernel.OwnerID, id string) (*Shared, error) {
-	row, err := s.visible(ctx, s.d.Store, owner, id)
+func (s *Service) accepted(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Shared, error) {
+	row, err := s.visible(ctx, r, owner, id)
 	if err != nil {
 		return nil, err
 	}
