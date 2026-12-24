@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { answerSummary, type AnsweredCard as Answered, answerWords, wordsKey } from "@cadenza/app-state";
+import { answerSummary, type AnsweredCard as Answered, answerWords, notPickedUp, wordsKey } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
@@ -12,6 +12,7 @@ import { Verdict } from "./ReviewCard.tsx";
 /**
  * An answer you sent. Until the agent has it, Change takes it back: the question opens again, or the answer it
  * corrected stands again. Once the agent has it, Answer again sends a correction; one half written is open again.
+ * When that session has ended, it says so instead.
  */
 export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; agent: string; posts: PostView[]; notify: Notify }) {
   const { client } = useServices();
@@ -23,6 +24,7 @@ export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; a
   });
   const pressed = useRef(false);
   const again = opened && card.canAnswerAgain;
+  const ended = !!reply.session_ended;
   useEffect(() => {
     // The button that opened the form is gone: focus goes to the first answer.
     if (again && pressed.current) box.current?.querySelector<HTMLElement>("[role=radio], textarea, .cz-send button")?.focus();
@@ -31,7 +33,7 @@ export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; a
     await client.call("reply-take-back", { params: { id: reply.id } });
     notify.done(reply.correction ? answerWords.correctionTakenBack(agent) : "Taken back. Nothing was sent");
   });
-  const picked = reply.delivered ? `${agent} has it` : "Not picked up yet";
+  const picked = reply.delivered ? `${agent} has it` : notPickedUp(reply);
   return (
     <section
       className={again ? "cz-ask answered again" : "cz-ask answered"}
@@ -65,12 +67,17 @@ export function AnsweredCard({ card, agent, posts, notify }: { card: Answered; a
             setOpened(!again);
           }}
         >
-          {again ? "Cancel" : answerWords.again}
+          {again ? (ended ? "Close" : "Cancel") : answerWords.again}
         </button>
       )}
       <ErrorText error={takeBack.error} />
-      {again && <p className="cz-hint">{answerWords.correctionHint(agent)}</p>}
+      {again && (
+        <p className="cz-hint" role={ended ? "status" : undefined}>
+          {ended ? answerWords.sessionEnded(agent) : answerWords.correctionHint(agent)}
+        </p>
+      )}
       {again &&
+        !ended &&
         (q.review ? (
           <Verdict q={q} agent={agent} notify={notify} post={posts.find((p) => p.id === reply.post)} postId={reply.post} again />
         ) : (

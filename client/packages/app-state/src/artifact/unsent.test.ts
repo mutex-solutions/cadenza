@@ -50,6 +50,10 @@ describe("words that can't be sent any more", () => {
     const waiting = view(["p1"], [question({ status: "answered" })], [answer({ delivered: false })]);
     expect(why(waiting, { "q.again": { note: "Hm" } })).toEqual([["q.again", "Hm", answered]]);
   });
+  it("are a correction's once the agent's session has ended", () => {
+    const v = view(["p1"], [question({ status: "answered" })], [answer({ session_ended: true })]);
+    expect(why(v, { "q.again": { note: "Hm" } })).toEqual([["q.again", "Hm", answerWords.unsent.ended]]);
+  });
   it("belong to one version, and are not those on their way", () => {
     const v = view(["p1", "p2"], [question({ status: "dismissed" })]);
     expect(why(v, { q: { note: "Hm" } }, "p2")).toEqual([]);

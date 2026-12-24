@@ -25,6 +25,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - The push relay no longer keeps trying an iPhone that still has the app under its old id.
 - A phone app you build yourself no longer takes the official app's updates.
 - Rolling the phone app back to an earlier update names one platform, and refuses before changing anything.
+- Answer again to an agent session that has ended says so and points to a comment, instead of "Correction sent". A
+  correction still waiting when its session ends says that nobody will pick it up.
 ### Security
 
 - Self-hosting: the SQLite database file can no longer be read by other accounts of the computer.

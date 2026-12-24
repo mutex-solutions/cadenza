@@ -32,7 +32,7 @@ export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts }
 export type { PostPart } from "./artifact/spots.ts";
 export { sendWords, unsentWords, wordsKey, writingOn } from "./artifact/unsent.ts";
 export type { Unsent, Words } from "./artifact/unsent.ts";
-export { answerWords, readersLine } from "./artifact/wording.ts";
+export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
 export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";
 export { copyLine, haveLine, isSavedCopy, watchOriginal } from "./artifact/origin.ts";
 export type { Original } from "./artifact/origin.ts";

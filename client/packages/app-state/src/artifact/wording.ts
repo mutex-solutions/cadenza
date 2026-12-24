@@ -1,6 +1,8 @@
 // What the artifact screens say about corrections, parts and readers, on the web and the phone. Kept out of the
 // shared strings, which the web app loads before anything shows.
 
+import type { ReplyView } from "@cadenza/app-transport/api";
+
 export const answerWords = {
   whichPart: "Which part? (optional)",
   again: "Answer again",
@@ -9,6 +11,8 @@ export const answerWords = {
   correctionSent: (agent: string) => `Correction sent to ${agent}`,
   correctionTakenBack: (agent: string) => `Taken back. ${agent} keeps your earlier answer`,
   corrected: "You corrected this since",
+  sessionEnded: (agent: string) =>
+    `That ${agent} session has ended, so it can't get a new answer. Add a comment instead: the next session that continues this work gets it.`,
   /** On a comment about a version that isn't the latest. */
   olderVersion: (n?: number) => `There's a newer version. This goes with ${n ? `version ${n}, ` : ""}the one you were reading.`,
   notSent: "Not sent",
@@ -16,8 +20,14 @@ export const answerWords = {
     newVersion: "A new version arrived before you sent this. Your words are still here to copy.",
     answered: "This was already answered. Your words are still here to copy.",
     closed: "The question was closed before you sent this. Your words are still here to copy.",
+    ended: "The agent's session ended before you sent this. Your words are still here to copy.",
   },
 };
+
+/** What a reply the agent doesn't have says. Only a correction stays with its session; anything else goes to the next. */
+export function notPickedUp(r: Pick<ReplyView, "correction" | "session_ended">): string {
+  return r.correction && r.session_ended ? "Nobody will pick it up: the agent's session has ended" : "Not picked up yet";
+}
 
 /** The canvas editor's line about who can read it. */
 export function readersLine(n: number): string {

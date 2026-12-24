@@ -364,6 +364,72 @@ describe("questions", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Change" }));
     expect(await screen.findByText("Taken back. Claude Code keeps your earlier answer")).toBeTruthy();
   });
+
+  it("says a correction can't reach a session that has ended, before you type one", async () => {
+    const view = threadView("t1", {
+      questions: [question("q_1", { status: "answered" })],
+      replies: [
+        {
+          id: "r_1",
+          kind: "answer",
+          thread: "t1",
+          question: "q_1",
+          choice: "Retry once",
+          delivered: true,
+          session_ended: true,
+          created_at: Date.now(),
+        },
+      ],
+    });
+    openArtifact(view);
+    const card = await screen.findByRole("region", { name: /^Your answer/ });
+    expect(card.textContent).toContain("Claude Code has it");
+    fireEvent.click(within(card).getByRole("button", { name: "Answer again" }));
+    expect(within(card).getByRole("status").textContent).toContain(
+      "session has ended, so it can't get a new answer. Add a comment instead",
+    );
+    expect(within(card).queryByRole("radio")).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Close" }));
+    expect(within(card).queryByRole("status")).toBeNull();
+  });
+
+  it("says that nobody picks up a waiting correction once its session ended, and still takes it back", async () => {
+    const at = Date.now();
+    const sent = { kind: "answer", thread: "t1", question: "q_1", session_ended: true, created_at: at };
+    const view = threadView("t1", {
+      questions: [question("q_1", { status: "answered" })],
+      replies: [
+        { ...sent, id: "r_1", choice: "Retry once", delivered: true },
+        { ...sent, id: "r_2", choice: "Quarantine both", correction: true, delivered: false },
+      ],
+    });
+    const { f } = openArtifact(view, { "POST /api/v1/replies/r_2/take-back": ok });
+    const card = await screen.findByRole("region", { name: /^Your answer/ });
+    expect(card.textContent).toContain("Correction · Nobody will pick it up: the agent's session has ended");
+    expect(card.textContent).not.toContain("Not picked up yet");
+    fireEvent.click(within(card).getByRole("button", { name: "Change" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/replies/r_2/take-back")).toHaveLength(1));
+  });
+
+  it("keeps what you wrote when the server refuses the correction, and says why", async () => {
+    const view = threadView("t1", {
+      questions: [question("q_1", { status: "answered", choices: [] })],
+      replies: [{ id: "r_1", kind: "answer", thread: "t1", question: "q_1", text: "Yes", delivered: true, created_at: Date.now() }],
+    });
+    openArtifact(view, {
+      "POST /api/v1/questions/q_1/answer": () => ({
+        status: 409,
+        body: { error: { kind: "conflict", message: "the agent session has ended", fix: "add a comment to the artifact instead" } },
+      }),
+    });
+    const card = await screen.findByRole("region", { name: /^Your answer/ });
+    fireEvent.click(within(card).getByRole("button", { name: "Answer again" }));
+    const box = within(card).getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "No" } });
+    fireEvent.click(within(card).getByRole("button", { name: /^Send/ }));
+    expect((await within(card).findByRole("alert")).textContent?.toLowerCase()).toContain("add a comment");
+    expect(box.value).toBe("No");
+  });
 });
 
 describe("reviews", () => {

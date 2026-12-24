@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { downloadFile } from "@cadenza/viewer";
-import { describeSpot, timeAgo } from "@cadenza/app-state";
+import { describeSpot, notPickedUp, timeAgo } from "@cadenza/app-state";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
 
@@ -41,7 +41,7 @@ export function ReplyItem({ reply: r, post, marker }: { reply: ReplyView; post?:
         {r.choice && <span className="pill">{r.choice}</span>}
         <span className="spacer" />
         <span className="delivered">
-          {timeAgo(r.created_at)} · {r.delivered ? "Agent has it" : "Not picked up yet"}
+          {timeAgo(r.created_at)} · {r.delivered ? "Agent has it" : notPickedUp(r)}
         </span>
       </div>
       {r.text && <div style={{ whiteSpace: "pre-wrap" }}>{r.text}</div>}

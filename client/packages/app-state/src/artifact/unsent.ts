@@ -87,8 +87,9 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
           : answerWords.unsent.closed;
     add(wordsKey.answer(q.id), gone);
     add(wordsKey.changes(q.id), gone);
-    // A correction can go once the agent has the answer before it.
-    add(wordsKey.again(q.id), q.status === "answered" && reply?.delivered && !old ? undefined : (gone ?? answerWords.unsent.answered));
+    // A correction can go once the agent has the answer before it, while its session is there.
+    const late = reply?.session_ended ? answerWords.unsent.ended : undefined;
+    add(wordsKey.again(q.id), q.status === "answered" && reply?.delivered && !old ? late : (gone ?? answerWords.unsent.answered));
   }
   return out;
 }
