@@ -6,7 +6,7 @@ import {
   recentMatching,
   recentTitle,
   recentWhen,
-  rowIsNew,
+  rowNewLabel,
   rowWhat,
   type RecentEntry,
 } from "@cadenza/app-state";
@@ -65,18 +65,18 @@ export function RecentList({ compact, q }: { compact: boolean; q: string }) {
         <ul className="group">
           {shown.map((e) => {
             const item = e.source ? undefined : recentItem(e, items);
-            const fresh = !!item && rowIsNew(item, entries);
+            const newLabel = item ? rowNewLabel(item, entries, e.source ?? "") : "";
             // An artifact's kind line comes from its row when the library has it.
             const shown = item && e.kind === "artifact" ? { ...e, what: rowWhat(item) } : e;
             return (
               <li key={e.url} className="lrow">
-                <a href={hrefOf(e)} className="row" aria-label={recentLabel(shown, now, fresh)} onClick={(ev) => open(e, ev)}>
+                <a href={hrefOf(e)} className="row" aria-label={recentLabel(shown, now, newLabel)} onClick={(ev) => open(e, ev)}>
                   <span className="rk" aria-hidden="true">
                     <Icon name={KIND_ICON[e.kind]} size={16} />
                   </span>
                   <span className="rtx">
                     <span className="ttl">
-                      {fresh && <i className="new-dot" title={S.library.changed} />}
+                      {newLabel && <i className="new-dot" title={newLabel} />}
                       {recentTitle(e)}
                     </span>
                     {!compact && <span className="what">{recentLine(shown)}</span>}

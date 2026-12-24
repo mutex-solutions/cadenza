@@ -6,7 +6,7 @@ import {
   recentMatching,
   recentTitle,
   recentWhen,
-  rowIsNew,
+  rowNewLabel,
   type RecentEntry,
   type SourceLibrary,
 } from "@cadenza/app-state";
@@ -56,7 +56,7 @@ export function RecentSection(props: {
           const items =
             e.kind === "artifact" ? props.libs.find((l) => l.source.id === e.source)?.items : props.libs.flatMap((l) => l.items);
           const item = items ? recentItem(e, items) : undefined;
-          const fresh = !!item && rowIsNew(item, props.entries);
+          const newLabel = item ? rowNewLabel(item, props.entries, e.source ?? "") : "";
           const first = i === 0;
           const last = i === shown.length - 1;
           return (
@@ -76,14 +76,14 @@ export function RecentSection(props: {
               <Pressable
                 testID={`recent-${i}`}
                 accessibilityRole="button"
-                accessibilityLabel={recentLabel(e, props.now, fresh)}
+                accessibilityLabel={recentLabel(e, props.now, newLabel)}
                 onPress={() => props.onOpen(e)}
                 style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.sheet2 : "transparent" }]}
               >
                 <Icon name={KIND_ICON[e.kind]} size={18} color={colors.muted} />
                 <View style={styles.text}>
                   <View style={styles.titleRow}>
-                    {fresh ? <NewDot /> : null}
+                    {newLabel ? <NewDot /> : null}
                     <Text numberOfLines={2} style={[styles.title, { color: colors.text, fontWeight: shape.rowWeight }]}>
                       {recentTitle(e)}
                     </Text>

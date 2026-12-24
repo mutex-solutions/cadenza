@@ -1,6 +1,4 @@
-// Recently viewed: what this device opened (artifacts from any source, public and shared links), newest first,
-// and whether something changed since you last opened it (the dot on a row). What rows say is in wording.ts, apart,
-// so the library's first screen loads only this.
+// Recently viewed: what this device opened (artifacts from any source, public and shared links), newest first.
 import type { LibraryItem } from "@cadenza/app-transport/api";
 
 /** What was opened: an artifact in a source, a public page (/p/) or a copy shared with you (/s/). */
@@ -126,19 +124,4 @@ export function artifactOpened(a: { source: string; origin: string; where: strin
 /** The canonical address of a shared row's link, to find its entry. */
 export function sharedKey(item: Pick<LibraryItem, "shared_url">): string | undefined {
   return item.shared_url ? (canonicalLink(item.shared_url)?.url ?? item.shared_url) : undefined;
-}
-
-/**
- * Whether a library row shows the dot: changed since you last opened it. For your artifacts that is the server's
- * unread (your own changes never count, and opening it on any device clears it). A copy shared with you is never
- * unread on the server, so it counts as new until this device opened it after its last change.
- */
-export function rowIsNew(item: LibraryItem, recent: readonly RecentEntry[]): boolean {
-  if (item.status === "archived") return false;
-  const key = item.author === "shared" ? sharedKey(item) : undefined;
-  if (key) {
-    const seen = recent.find((e) => e.url === key);
-    return !seen || item.updated_at > seen.openedAt;
-  }
-  return item.unread === true;
 }

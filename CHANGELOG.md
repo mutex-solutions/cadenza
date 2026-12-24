@@ -61,6 +61,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   what you typed meanwhile stays.
 - Sharing: an older version keeps its title in a `.cadenza` file. The message after Remove in People refers only to the
   copy you took back. Connecting a server explains that it can publish public copies and send copies to people under your name.
+- Phone and web screen readers and web tooltips say “new activity” for marked library rows when the app can't confirm a
+  change since you opened it.
 
 ## v0.3.3 (unreleased)
 
