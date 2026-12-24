@@ -3,6 +3,12 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.4 (unreleased)
+
+### Fixed
+
+- Web: long titles and large Settings choices wrap, keyboard focus stays in view after Undo, and answer shortcuts are easier to read.
+
 ## v0.3.3 (unreleased)
 
 ### Added

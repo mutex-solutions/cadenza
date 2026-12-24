@@ -89,3 +89,29 @@ test("answer key hints have 4.5:1 contrast", async ({ app, page }) => {
     }
   }
 });
+
+test("Settings choices fit at default and large font sizes", async ({ app, page }) => {
+  for (const section of ["server", "text-size"]) {
+    await app.settings(section);
+    const groups = page.locator(".seg");
+    await expect(groups.first()).toBeVisible();
+    for (const px of [16, 24, 32]) {
+      await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}px`), px);
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      for (const group of await groups.all()) {
+        const choices = group.getByRole("radio");
+        if (px === 16) {
+          const rows = await choices.evaluateAll((buttons) => new Set(buttons.map((b) => b.getBoundingClientRect().top)).size);
+          expect(rows).toBe(1);
+        }
+        const fit = await choices.evaluateAll((buttons) =>
+          buttons.every((b) => {
+            const rect = b.getBoundingClientRect();
+            return rect.left >= 0 && rect.right <= innerWidth && b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight;
+          }),
+        );
+        expect.soft(fit, `${section} ${px}: ${await group.getAttribute("aria-label")}`).toBe(true);
+      }
+    }
+  }
+});
