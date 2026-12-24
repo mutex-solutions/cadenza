@@ -14,7 +14,7 @@ test("a long title fits and ordinary words stay whole", async ({ app, cadenza, p
   await app.gotoLibrary();
   await expect(app.row(title).first()).toBeVisible();
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  const canvas = await makeCanvas(cadenza.owner.client, `Checkout redesign payments ${title}`, "Hi");
+  const canvas = await makeCanvas(cadenza.owner.client, `Invoice wording payments ${title}`, "Hi");
   await page.goto(`/a/${canvas}`);
   expect(
     await page.getByRole("heading", { level: 1 }).evaluate((el) => {
