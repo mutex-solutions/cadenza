@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -189,6 +190,38 @@ func TestADirectSendDoesNotTellWhoseAnEmailIs(t *testing.T) {
 				t.Fatalf("their page shows the email: %+v", page.Sent)
 			}
 		})
+	}
+}
+
+// A copy sent to a second address of someone who already has that version
+// answers as the first did and tells them nothing again; a newer one does.
+func TestASecondAddressNotifiesOnlyOfANewerVersion(t *testing.T) {
+	f := setup(t)
+	must(t, f.Sharing.Always(ctx, f.bao, string(f.ana), true))
+	told := func() (n int) {
+		t.Helper()
+		evs, err := f.Store.Events().ListEvents(ctx, f.bao, 0, 100)
+		must(t, err)
+		for _, e := range evs {
+			if e.Kind == eventlogdomain.EventCopyShared {
+				n++
+			}
+		}
+		return n
+	}
+	first := f.send(t, "@bao")
+	second := f.send(t, "bao@example.com")
+	if second.State != first.State || second.ID == first.ID {
+		t.Fatalf("sent %+v, then %+v", first, second)
+	}
+	if n := told(); n != 1 {
+		t.Fatalf("told %d times of one version", n)
+	}
+	must(t, f.Sharing.RemoveCopy(ctx, f.ana, second.ID))
+	f.publish(t, f.artifact)
+	f.send(t, "bao@example.com")
+	if n := told(); n != 2 {
+		t.Fatalf("told %d times of two versions", n)
 	}
 }
 

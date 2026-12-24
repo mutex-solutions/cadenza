@@ -300,6 +300,9 @@ func (s *Service) reach(ctx context.Context, r Repo, rec *recorder, c *Copy, p s
 	}
 	switch {
 	case d == sharingdomain.Accept:
+		if has, err := hasVersion(ctx, r, p.Owner, c); err != nil || has {
+			return err
+		}
 		return rec.add(ctx, p.Owner, eventlogdomain.EventCopyShared, c.Origin.ArtifactID, c.ID, now)
 	case rc.Visible():
 		return rec.add(ctx, p.Owner, sharingdomain.EventShareRequested, "", c.ID, now)
