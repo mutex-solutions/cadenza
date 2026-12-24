@@ -50,11 +50,12 @@ type Config struct {
 
 // Store signs uploads and downloads for one bucket.
 type Store struct {
-	bucket   string
-	region   string
-	checksum string
-	api      *s3.Client        // reaches Endpoint, used for Stat
-	presign  *s3.PresignClient // signs links for PublicEndpoint (or Endpoint)
+	bucket    string
+	region    string
+	checksum  string
+	plainHTTP bool
+	api       *s3.Client        // reaches Endpoint, used for Stat
+	presign   *s3.PresignClient // signs links for PublicEndpoint (or Endpoint)
 }
 
 var (
@@ -98,11 +99,12 @@ func New(cfg Config) (*Store, error) {
 		public = cfg.Endpoint
 	}
 	return &Store{
-		bucket:   cfg.Bucket,
-		region:   cfg.Region,
-		checksum: cfg.ChecksumMode,
-		api:      newClient(cfg, cfg.Endpoint, pathStyle),
-		presign:  s3.NewPresignClient(newClient(cfg, public, pathStyle)),
+		bucket:    cfg.Bucket,
+		region:    cfg.Region,
+		checksum:  cfg.ChecksumMode,
+		plainHTTP: strings.HasPrefix(cfg.Endpoint, "http://"),
+		api:       newClient(cfg, cfg.Endpoint, pathStyle),
+		presign:   s3.NewPresignClient(newClient(cfg, public, pathStyle)),
 	}, nil
 }
 

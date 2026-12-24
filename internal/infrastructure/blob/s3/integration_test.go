@@ -105,7 +105,7 @@ func checkReadWrite(t *testing.T, s *Store, data []byte) {
 		t.Fatal("ReadBlob returned other bytes")
 	}
 	more := append([]byte("more "), data...)
-	if err := s.WriteBlob(ctx, shaHex(more), int64(len(more)), bytes.NewReader(more)); err != nil {
+	if err := s.WriteBlob(ctx, shaHex(more), int64(len(more)), io.LimitReader(bytes.NewReader(more), int64(len(more)))); err != nil {
 		t.Fatal(err)
 	}
 	if size, ok, err := s.Stat(ctx, shaHex(more)); err != nil || !ok || size != int64(len(more)) {

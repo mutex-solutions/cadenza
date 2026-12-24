@@ -58,6 +58,14 @@ func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.R
 	if s.checksum == ChecksumSHA256 {
 		in.ChecksumSHA256 = aws.String(base64.StdEncoding.EncodeToString(raw))
 	}
+	// The SDK hashes HTTP request bodies before sending them and must rewind them.
+	if _, seekable := r.(io.Seeker); s.plainHTTP && !seekable {
+		return s.writeStreamBlob(ctx, in, size)
+	}
+	return s.putBlob(ctx, in)
+}
+
+func (s *Store) putBlob(ctx context.Context, in *s3.PutObjectInput) error {
 	if _, err := s.api.PutObject(ctx, in); err != nil {
 		e := kernel.Unavailable("s3: storing object failed")
 		e.Err = err
