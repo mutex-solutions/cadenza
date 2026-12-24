@@ -1,12 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  answerSummary,
-  type AnsweredCard as Answered,
-  answerWords,
-  correctionArrived,
-  notPickedUp,
-  wordsKey,
-} from "@cadenza/app-state";
+import { answerSummary, type AnsweredCard as Answered, answerWords, correctionArrived, notPickedUp, wordsKey } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
