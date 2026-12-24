@@ -297,11 +297,12 @@ sourcesTest("pictures load from an added server and where its files are, and fro
     return route.abort();
   });
   const shot = app.artifact.getByRole("img", { name: "a shot" });
-  const drawn = () => shot.evaluate((img: HTMLImageElement) => img.naturalWidth);
+  // Asked again through a reload: the page loads once more when it learns a new address.
+  const drawn = () => expect(shot).toHaveJSProperty("naturalWidth", 1);
 
   await app.signInToMutex();
   await app.openOnMutex(id);
-  await expect.poll(drawn).toBe(1);
+  await drawn();
 
   // The same files at another address, as object storage gives them.
   await page.route(`${server.url}/api/v1/files/**`, async (route) => {
@@ -310,7 +311,7 @@ sourcesTest("pictures load from an added server and where its files are, and fro
     await route.fulfill({ response: res, json: { ...link, url: link.url.replace("//localhost:", "//127.0.0.1:") } });
   });
   await page.reload();
-  await expect.poll(drawn).toBe(1);
+  await drawn();
   await expect(shot).toHaveAttribute("src", /^http:\/\/127\.0\.0\.1:/);
   expect(outside).toEqual([]);
 });
