@@ -281,3 +281,50 @@ func testDraftImportedAgain(t *testing.T, s Store) {
 		t.Fatalf("imported draft %+v %v", got, err)
 	}
 }
+
+// testDraftBaseVersion: a draft keeps the version its text was made from, also
+// when an app that names none saves it and when its canvas is deleted and
+// brought back, and is not published over a newer one unseen.
+func testDraftBaseVersion(t *testing.T, s Store) {
+	w := newDraftWorld(t, s)
+	canvas := w.canvas()
+	_, err := w.publish("a", w.save("a", "", canvas, "elsewhere").ID)
+	must(t, err)
+	none := int64(0)
+	late, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{ArtifactID: canvas, Title: "Plan", Body: "late", Revision: &none, BaseVersion: 1})
+	must(t, err)
+	publish := func() error {
+		d, err := w.lib.Draft(ctx, owner, late.ID)
+		must(t, err)
+		_, err = w.lib.PublishDraft(ctx, owner, library.PublishDraftInput{ID: d.ID, Revision: d.Revision, BaseVersion: d.BaseVersion})
+		return err
+	}
+	base := func(want int) {
+		t.Helper()
+		if d, err := w.lib.Draft(ctx, owner, late.ID); err != nil || d.BaseVersion != want {
+			t.Fatalf("the draft is %+v %v, want base version %d", d, err, want)
+		}
+	}
+	base(1)
+	w.saveNew(late.ID, "late, saved by an app that names no version")
+	base(1)
+	must(t, w.lib.Delete(ctx, owner, canvas))
+	must(t, w.lib.Restore(ctx, owner, canvas))
+	base(1)
+	if err := publish(); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("publish over a newer version: %v, want conflict", err)
+	}
+	if body, n := w.latest(canvas); body != "elsewhere" || n != 2 {
+		t.Fatalf("version %d %q was published", n, body)
+	}
+
+	seen, err := w.lib.Draft(ctx, owner, late.ID)
+	must(t, err)
+	_, err = w.lib.SaveDraft(ctx, owner, library.DraftInput{ID: late.ID, Title: "Plan", Body: "late", Revision: &seen.Revision, BaseVersion: 2})
+	must(t, err)
+	base(2)
+	must(t, publish())
+	if body, n := w.latest(canvas); body != "late" || n != 3 {
+		t.Fatalf("version %d %q, want the late text", n, body)
+	}
+}

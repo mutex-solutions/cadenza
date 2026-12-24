@@ -2,9 +2,10 @@
 -- removes with it.
 
 -- name: CreateDraft :exec
-INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision)
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision, base_version)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title), sqlc.arg(body), sqlc.arg(files),
-  sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(client_id), sqlc.arg(client_name), sqlc.arg(revision));
+  sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(client_id), sqlc.arg(client_name), sqlc.arg(revision),
+  sqlc.arg(base_version));
 
 -- name: GetDraft :one
 SELECT * FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -18,7 +19,7 @@ UPDATE drafts SET title = title WHERE owner_id = sqlc.arg(owner_id) AND id = sql
 
 -- name: UpdateDraft :execrows
 UPDATE drafts SET title = sqlc.arg(title), body = sqlc.arg(body), files = sqlc.arg(files),
-  updated_at = sqlc.arg(updated_at), revision = revision + 1
+  updated_at = sqlc.arg(updated_at), revision = revision + 1, base_version = sqlc.arg(base_version)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: DeleteDraft :exec

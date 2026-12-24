@@ -40,18 +40,17 @@ func (a *API) artifactHandlers() map[string]handler {
 			return respond(w)(specmap.Result(specmap.DraftOutputToSpec)(a.d.Library.SaveDraft(r.Context(), p.Owner, draft)))
 		},
 		"draft-discard": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			revision, err := draftRevision(r)
+			revision, err := queryNumber(r, "revision")
 			if err != nil {
 				return err
 			}
 			return done(w, a.d.Library.DiscardDraft(r.Context(), p.Owner, r.PathValue("id"), revision))
 		},
 		"draft-publish": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			revision, err := draftRevision(r)
+			in, err := publishDraftInput(r)
 			if err != nil {
 				return err
 			}
-			in := library.PublishDraftInput{ID: r.PathValue("id"), Revision: revision}
 			in.ClientID, _ = p.Client()
 			return created(w)(specmap.Result(specmap.PublishOutputToSpec)(a.d.Library.PublishDraft(r.Context(), p.Owner, in)))
 		},
@@ -91,15 +90,25 @@ func (a *API) artifactHandlers() map[string]handler {
 	}
 }
 
-// draftRevision is the saved draft a request names, 0 for none.
-func draftRevision(r *http.Request) (int64, error) {
-	v := r.URL.Query().Get("revision")
+// publishDraftInput reads the draft and spec.PublishDraftQuery of a publish.
+func publishDraftInput(r *http.Request) (library.PublishDraftInput, error) {
+	revision, err := queryNumber(r, "revision")
+	if err != nil {
+		return library.PublishDraftInput{}, err
+	}
+	base, err := queryNumber(r, "base_version")
+	return library.PublishDraftInput{ID: r.PathValue("id"), Revision: revision, BaseVersion: int(base)}, err
+}
+
+// queryNumber is a whole number in the query, 0 for none.
+func queryNumber(r *http.Request, name string) (int64, error) {
+	v := r.URL.Query().Get(name)
 	if v == "" {
 		return 0, nil
 	}
 	n, err := strconv.ParseInt(v, 10, 64)
 	if err != nil {
-		return 0, kernel.Invalid("revision must be a number")
+		return 0, kernel.Invalid("%s must be a number", name)
 	}
 	return n, nil
 }

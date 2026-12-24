@@ -104,6 +104,45 @@ func TestDraftRevisionsOverHTTP(t *testing.T) {
 	}
 }
 
+// An editor names the published version it began on. Its draft keeps that number for whoever opens it next, and a
+// version published since stops the publish; an app that names none publishes as before.
+func TestPublishStopsOnANewerVersionOverHTTP(t *testing.T) {
+	h, owner, _, _ := libraryHarness(t)
+	save := func(in map[string]any) (d spec.DraftOutput) {
+		t.Helper()
+		in["title"], in["revision"] = "Copy rules", d.Revision
+		h.mustCall(t, "POST", "/api/v1/drafts", owner, in, &d)
+		return d
+	}
+	publish := func(d spec.DraftOutput, query string) (int, spec.ErrorBody, spec.PublishOutput) {
+		t.Helper()
+		var out spec.PublishOutput
+		code, e := h.call(t, "POST", fmt.Sprintf("/api/v1/drafts/%s/publish?revision=%d%s", d.ID, d.Revision, query), owner, nil, &out)
+		return code, e, out
+	}
+	_, _, first := publish(save(map[string]any{"body": "line one"}), "")
+	canvas := first.ArtifactID
+	if code, e, _ := publish(save(map[string]any{"artifact_id": canvas, "body": "PHONE", "base_version": 1}), "&base_version=1"); code != http.StatusCreated {
+		t.Fatalf("publish on the version it began on: %d %+v", code, e)
+	}
+
+	late := save(map[string]any{"artifact_id": canvas, "body": "WEB", "base_version": 1})
+	if code, e, _ := publish(late, "&base_version=1"); code != http.StatusConflict || e.ArtifactID != canvas {
+		t.Fatalf("publish over a newer version: %d %+v, want a conflict that names %s", code, e, canvas)
+	}
+	var kept map[string]any
+	h.mustCall(t, "GET", "/api/v1/drafts/"+late.ID, owner, nil, &kept)
+	if kept["body"] != "WEB" || kept["base_version"] != float64(1) {
+		t.Fatalf("the draft is %v, want its text and the version it began on", kept)
+	}
+	if code, e, _ := publish(late, "&base_version=x"); code != http.StatusBadRequest {
+		t.Fatalf("publish on version x: %d %+v", code, e)
+	}
+	if code, e, out := publish(late, ""); code != http.StatusCreated || out.Version != 3 {
+		t.Fatalf("publish by an app that names no version: %d %+v %+v", code, e, out)
+	}
+}
+
 // Attaching an upload to an answer opens it to the asking agent's machine,
 // and the agent's inbox names it.
 func TestAttachToAnswerOverHTTP(t *testing.T) {

@@ -446,6 +446,7 @@ export interface Draft {
   created_at: number;
   updated_at: number;
   revision: number;
+  base_version?: number;
 }
 
 export interface DraftInput {
@@ -456,6 +457,7 @@ export interface DraftInput {
   body: string;
   files?: FileRef[];
   revision?: number;
+  base_version?: number;
 }
 
 export interface DraftList {
@@ -1056,6 +1058,7 @@ export interface PublishDecisionInput {
 
 export interface PublishDraftQuery {
   revision?: number;
+  base_version?: number;
 }
 
 export interface PublishInput {

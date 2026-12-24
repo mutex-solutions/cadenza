@@ -68,6 +68,9 @@ func (in DraftInput) check() error {
 	if in.NewID != "" && !kernel.HasPrefix(in.NewID, "d") {
 		return kernel.Invalid("new_id is not a draft id").WithFix("leave it out: the server then makes one")
 	}
+	if in.BaseVersion < 0 {
+		return kernel.Invalid("base_version is not a version number").WithFix("leave it out when you don't know it")
+	}
 	return DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}.check()
 }
 
@@ -128,7 +131,7 @@ func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in
 			return draftSave{}, err
 		}
 	}
-	d.ClientID, d.ClientName = in.ClientID, in.ClientName
+	d.ClientID, d.ClientName, d.BaseVersion = in.ClientID, in.ClientName, in.BaseVersion
 	return draftSave{draft: d, created: true, other: other}, nil
 }
 
@@ -181,6 +184,9 @@ func (s *Service) updatedDraft(ctx context.Context, r Repo, owner kernel.OwnerID
 		}
 		to.aside.ClientID, to.aside.ClientName = d.ClientID, d.ClientName
 		to.other = to.aside.ID
+	}
+	if in.BaseVersion != 0 {
+		d.BaseVersion = in.BaseVersion
 	}
 	return to, d.Update(c, now)
 }
