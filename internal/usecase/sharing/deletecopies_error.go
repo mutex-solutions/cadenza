@@ -56,24 +56,29 @@ func copyFailureReason(reason, place string) string {
 }
 
 func copyFailureDiagnostic(err error) string {
-	switch cause := err.(type) {
-	case *kernel.Error:
+	cause, hasCause := errors.AsType[*kernel.Error](err)
+	joined, hasJoin := errors.AsType[interface {
+		error
+		Unwrap() []error
+	}](err)
+	// Visit a join that encloses the kernel error before selecting one of its branches.
+	if hasJoin && (!hasCause || !errors.Is(cause, joined)) {
+		var parts []string
+		for _, nested := range joined.Unwrap() {
+			parts = append(parts, copyFailureDiagnostic(nested))
+		}
+		return strings.Join(parts, ": ")
+	}
+	if hasCause {
 		if cause.Err == nil {
 			return cause.Msg
 		}
 		return cause.Msg + ": " + copyFailureDiagnostic(cause.Err)
-	case interface{ Unwrap() []error }:
-		var parts []string
-		for _, nested := range cause.Unwrap() {
-			parts = append(parts, copyFailureDiagnostic(nested))
-		}
-		return strings.Join(parts, ": ")
-	default:
-		if nested := errors.Unwrap(err); nested != nil {
-			return copyFailureDiagnostic(nested)
-		}
-		return err.Error()
 	}
+	if nested := errors.Unwrap(err); nested != nil {
+		return copyFailureDiagnostic(nested)
+	}
+	return err.Error()
 }
 
 func removedCopiesText(removed []sharingdomain.Sent, places map[string]string) string {
