@@ -164,23 +164,26 @@ export class DraftHold {
 
   /**
    * Saves the text. If the draft is gone it starts a new one, of a new canvas if the canvas is gone too. Throws
-   * DraftConflict, and writes nothing, when a text this editor has not seen is there.
+   * DraftConflict, and writes nothing, when a text this editor has not seen is there. A caller discarding the draft
+   * can stop any writes that have not been sent yet.
    */
-  async save(text: DraftText): Promise<void> {
+  async save(text: DraftText, canWrite?: () => boolean): Promise<void> {
     if (this.theirs) throw new DraftConflict();
     const { id } = this;
     try {
       await this.lookFirst(text);
+      if (canWrite?.() === false) return;
       this.follow(await this.send(text));
     } catch (e) {
+      if (canWrite?.() === false) return;
       if (isGone(e) && (id || this.artifactId)) {
         // Asked of the draft this save named: a publish that got through meanwhile has let go of it.
         if (!id) this.artifactId = undefined;
         this.startAnew();
         this.moved = true;
-        return this.save(text);
+        return this.save(text, canWrite);
       }
-      if (!(await this.caughtUp(e, text))) return this.save(text);
+      if (!(await this.caughtUp(e, text))) return this.save(text, canWrite);
     }
   }
 
