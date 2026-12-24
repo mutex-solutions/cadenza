@@ -3,6 +3,13 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.4 (unreleased)
+
+### Fixed
+
+- Sharing: an older version keeps its title in a `.cadenza` file. The message after Remove in People refers only to the
+  copy you took back. Connecting a server explains that it can publish public copies and send copies to people under your name.
+
 ## v0.3.3 (unreleased)
 
 ### Added

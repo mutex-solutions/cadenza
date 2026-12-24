@@ -1,6 +1,7 @@
 /** A connection under way: the code to confirm on the source, then how it ended. */
 import { Linking } from "react-native";
 import type { ConnectionStart } from "@cadenza/app-transport/api";
+import { connectionActions } from "@cadenza/app-state";
 import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
 
@@ -22,8 +23,8 @@ export function ConnectSteps({
       return (
         <>
           <Note>
-            Open {there}, signed in to the account that should hold your public copies, and confirm code {conn.code}. It works for 10
-            minutes.
+            Open {there}, signed in to the account you want to use, and confirm code {conn.code}. It works for 10 minutes. Once connected,
+            this source can {connectionActions}.
           </Note>
           <Button
             title={`Open ${there} to confirm`}
@@ -35,7 +36,11 @@ export function ConnectSteps({
         </>
       );
     case "connected":
-      return <Note>Connected. Public links from this source can now go to {there}.</Note>;
+      return (
+        <Note>
+          Connected. This source can now {connectionActions} on {there}.
+        </Note>
+      );
     case "denied":
       return <Note tone="error">{hosted ? "Cadenza Hosted" : "The source"} refused the connection.</Note>;
     case "expired":

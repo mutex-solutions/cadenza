@@ -12,6 +12,7 @@ describe("HostKeys", () => {
     renderWith(<HostKeys name="Cadenza Hosted" />, services);
     expect(((await screen.findByLabelText("Name of vm2")) as HTMLInputElement).value).toBe("vm2");
     expect(screen.queryByText(/Make a host key/)).toBeNull();
+    expect(screen.getByText(/Name each/).textContent).toContain("publish public copies and send copies to people under your name");
     fireEvent.click(screen.getByRole("button", { name: "Disconnect vm2" }));
     const ask = screen.getByRole("dialog", { name: "Disconnect vm2?" });
     expect(f.of("DELETE", "/api/v1/host-keys/hk1")).toHaveLength(0);

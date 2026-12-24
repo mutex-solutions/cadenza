@@ -111,6 +111,12 @@ export function versionTabs(
   });
 }
 
+/** Match the file's title: a rename applies to the latest version. */
+export function exportTitle(current: string, posts: readonly Pick<PostView, "seq" | "title">[], version?: number): string {
+  if (!version || version === posts.at(-1)?.seq) return current;
+  return posts.find((p) => p.seq === version)?.title || current;
+}
+
 /** The work version a post is, counted without the questions between; a question has none. */
 export function workVersion(posts: readonly VersionPost[], id: string | undefined): number | undefined {
   return versionTabs(posts).find((t) => t.id === id)?.n;

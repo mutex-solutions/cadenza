@@ -26,6 +26,16 @@ async function openMenu() {
 }
 
 describe("ArtifactBar", () => {
+  it("names the exported file after the older version on screen", async () => {
+    const view = aView();
+    view.posts.push({ ...view.posts[0]!, id: "p2", seq: 2, title: "Final draft" });
+    const s = setup(view);
+    await renderInApp(<ArtifactBar view={view} version={1} {...s.props} />, s);
+    await openMenu();
+    await fireEvent.press(screen.getByTestId("menu-export"));
+    expect(screen.getByText("first-draft.cadenza")).toBeTruthy();
+  });
+
   it("goes back to the library on a phone", async () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);

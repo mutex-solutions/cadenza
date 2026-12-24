@@ -46,7 +46,8 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, v
 	if len(posts) == 0 {
 		return Exported{}, kernel.NotFound("%s has nothing published to export", id)
 	}
-	p := posts[len(posts)-1]
+	latest := posts[len(posts)-1]
+	p := latest
 	if version != 0 {
 		i := slices.IndexFunc(posts, func(p Post) bool { return p.Seq == version })
 		if i < 0 {
@@ -54,7 +55,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, v
 		}
 		p = posts[i]
 	}
-	out := Exported{ID: t.ID, Title: t.Title, Kind: t.Kind, Version: p.Seq, Body: p.Summary}
+	out := Exported{ID: t.ID, Title: versionTitle(t.Title, p, latest.Seq), Kind: t.Kind, Version: p.Seq, Body: p.Summary}
 	for i, a := range p.Attachments {
 		if a.File != nil {
 			out.Files = append(out.Files, *a.File)

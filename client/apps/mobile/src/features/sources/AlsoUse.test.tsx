@@ -12,7 +12,9 @@ describe("AlsoUse", () => {
         <AlsoUse host="acme.example" value={{ sync: true, publish: false }} onChange={onChange} publishers={["Home", "Studio", "Lab"]} />
       </SafeArea>,
     );
-    expect(screen.getByText("Home, Studio and Lab publish your public links on acme.example, where people open them.")).toBeTruthy();
+    expect(
+      screen.getByText("Home, Studio and Lab can publish public copies and send copies to people under your name on acme.example."),
+    ).toBeTruthy();
     await fireEvent.press(screen.getByTestId("also-publish"));
     expect(onChange).toHaveBeenLastCalledWith({ sync: true, publish: true });
     await fireEvent.press(screen.getByTestId("also-sync"));

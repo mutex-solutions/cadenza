@@ -161,12 +161,7 @@ function PersonSheet(props: { person: Person | null; onClose: () => void }) {
                 label="Remove"
                 danger
                 accessibilityLabel={`Take back ${c.title}`}
-                onPress={() =>
-                  void act(
-                    () => client.call("copy-remove", { params: { id: c.id } }),
-                    `${first} can't open “${c.title}” any more. They may have seen it`,
-                  )
-                }
+                onPress={() => void act(() => client.call("copy-remove", { params: { id: c.id } }), S.people.copyTakenBack)}
               />
             }
           />

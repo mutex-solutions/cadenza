@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { copyWhere } from "@cadenza/app-state";
 import type { Person, PersonPage } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { Button, Dialog, ErrorText, SwitchRow } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
@@ -44,12 +45,7 @@ export function PersonDialog({ person: p, onClose, onChanged }: { person: Person
             <Button
               variant="link-danger"
               aria-label={`Take back ${c.title}`}
-              onClick={() =>
-                void act(
-                  () => client.call("copy-remove", { params: { id: c.id } }),
-                  `${first} can't open “${c.title}” any more. They may have seen it`,
-                )
-              }
+              onClick={() => void act(() => client.call("copy-remove", { params: { id: c.id } }), S.people.copyTakenBack)}
             >
               Remove
             </Button>

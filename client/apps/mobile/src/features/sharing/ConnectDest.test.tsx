@@ -37,7 +37,11 @@ describe("ConnectDest", () => {
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("connection-start", { body: { url: "https://cadenza.mutex.solutions" } }),
     );
-    expect(await screen.findByText("Connected. Public links from this source can now go to Cadenza Hosted.")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "Connected. This source can now publish public copies and send copies to people under your name on Cadenza Hosted.",
+      ),
+    ).toBeTruthy();
     expect(s.onConnected).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByText("Done"));
     expect(screen.getByRole("button", { name: NAME })).toBeTruthy();
@@ -49,6 +53,7 @@ describe("ConnectDest", () => {
     await renderInApp(s.ui, s);
     await fireEvent.press(screen.getByRole("button", { name: NAME }));
     expect(await screen.findByText(/confirm code KQ7-4XM/)).toBeTruthy();
+    expect(screen.getByText(/publish public copies and send copies to people under your name/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("connect-open"));
     expect(open).toHaveBeenCalledWith(PENDING.confirm_url);
     await fireEvent.press(screen.getByText("Cancel"));

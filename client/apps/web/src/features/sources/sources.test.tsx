@@ -325,6 +325,7 @@ describe("Add a source", () => {
   it("offers, in the same step, to sync settings through a Public source and publish public links there", async () => {
     const { services, signIn, dialog } = await found("public");
     expect(dialog.textContent).toContain("work.example is a Public source.");
+    expect(dialog.textContent).toContain("publish public copies and send copies to people under your name on work.example");
     const sync = within(dialog).getByRole("switch", { name: "Settings sync" });
     const links = within(dialog).getByRole("switch", { name: "Public links" });
     expect([sync, links].map((sw) => sw.getAttribute("aria-checked"))).toEqual(["false", "false"]);

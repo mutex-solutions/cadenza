@@ -1,6 +1,7 @@
-/** Sources that publish here, each connected by code and named by you; disconnecting stops it at once and its copies stay. */
+/** Sources that can share here. Disconnecting a source leaves its copies in place. */
 import { useCallback, useEffect, useState } from "react";
 import type { HostKey } from "@cadenza/app-transport/api";
+import { connectionActions } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { HostKeyRow } from "./HostKeyRow.tsx";
@@ -24,7 +25,7 @@ export function HostKeys({ name }: { name: string }) {
         Sources that publish here
       </h2>
       <p className="set-note set-before">
-        These sources were connected by code and publish public copies to your account on {name}. Name each so you know which is which.
+        These sources can {connectionActions} on {name}. Name each so you know which is which.
       </p>
       <ul className="set-cells">
         {keys.map((k) => (

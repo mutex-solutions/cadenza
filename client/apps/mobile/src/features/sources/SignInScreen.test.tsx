@@ -642,7 +642,9 @@ describe("SignInScreen: what else to use the source for", () => {
     await connectWith("cadenza.example.com");
     expect(await screen.findByRole("header", { name: "Also use it for" })).toBeTruthy();
     expect(screen.getByText(/Keep this phone's settings on cadenza\.example\.com.*Sign-ins never sync\./)).toBeTruthy();
-    expect(screen.getByText("Home publishes your public links on cadenza.example.com, where people open them.")).toBeTruthy();
+    expect(
+      screen.getByText("Home can publish public copies and send copies to people under your name on cadenza.example.com."),
+    ).toBeTruthy();
     expect(screen.getByRole("switch", { name: "Settings sync" }).props.accessibilityState.checked).toBe(false);
     expect(screen.getByRole("switch", { name: "Public links" }).props.accessibilityState.checked).toBe(false);
     expect(screenReaderProblems()).toEqual([]);

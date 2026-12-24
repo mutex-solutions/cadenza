@@ -16,9 +16,11 @@ describe("ConnectPage", () => {
     expect(screen.queryByRole("main")).toBeNull();
     expect(await screen.findByText("vm2")).toBeTruthy();
     expect(screen.getByText("203.0.113.4")).toBeTruthy();
+    const actions = "publish public copies and send copies to people under your name";
+    expect.soft(screen.getByText("vm2").parentElement?.textContent).toContain(actions);
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/connections/approve")[0]?.body).toEqual({ code: "KQ7-4XM" }));
-    expect(await screen.findByText(/can now publish/)).toBeTruthy();
+    expect((await screen.findByRole("status")).textContent).toContain(`vm2 can now ${actions}`);
   });
 
   it("refuses", async () => {

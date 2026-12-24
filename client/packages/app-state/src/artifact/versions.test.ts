@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { versionTabs, workVersion } from "./versions.ts";
+import { exportTitle, versionTabs, workVersion } from "./versions.ts";
 
 const work = (id: string, title = "Checkout", summary?: string) => ({ id, title, summary, attachments: [] });
 const decision = (id: string, title: string) => ({ id, title, attachments: [{ template: "decision" }] as never });
+
+it("uses the current title for the latest export and when an older post has no title", () => {
+  const posts = [
+    { seq: 1, title: "" },
+    { seq: 2, title: "Draft" },
+    { seq: 3, title: "Before rename" },
+  ];
+  expect(exportTitle("Current", posts, 2)).toBe("Draft");
+  expect(exportTitle("Current", posts, 1)).toBe("Current");
+  expect(exportTitle("Current", posts, 3)).toBe("Current");
+  expect(exportTitle("Current", posts)).toBe("Current");
+});
 
 describe("versionTabs", () => {
   it("numbers work versions on their own, so a decision takes no number", () => {

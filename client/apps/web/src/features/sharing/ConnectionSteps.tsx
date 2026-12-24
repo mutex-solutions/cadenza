@@ -1,5 +1,6 @@
 /** A connection under way: the code to confirm on the source, then how it ended. */
 import type { ConnectionStart } from "@cadenza/app-transport/api";
+import { connectionActions } from "@cadenza/app-state";
 import { Button, ErrorText } from "@cadenza/ui-web";
 
 export function ConnectionSteps({
@@ -24,7 +25,8 @@ export function ConnectionSteps({
       {conn.status === "pending" && (
         <div className="set-connect-body">
           <p>
-            Confirm code <b className="mono">{conn.code}</b> on {there}, signed in to the account that should hold your public copies.
+            Confirm code <b className="mono">{conn.code}</b> on {there}, signed in to the account you want to use. This lets {here}{" "}
+            {connectionActions}.
           </p>
           <div className="btn-row">
             <a className="btn pri" href={conn.confirm_url} target="_blank" rel="noopener noreferrer">
@@ -39,7 +41,7 @@ export function ConnectionSteps({
       {conn.status === "connected" && (
         <div className="set-connect-body">
           <p>
-            Connected. Public links from {here} can now go to {there}.
+            Connected: {here} can now {connectionActions} on {there}.
           </p>
           <Button onClick={onReset}>Done</Button>
         </div>

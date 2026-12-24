@@ -108,13 +108,18 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 	if row.Author == permissiondomain.AuthorAgent {
 		author = accessdomain.AgentLabel(row.Agent)
 	}
-	title := row.Title
-	if chosen.Seq != latest.Seq && chosen.Title != "" {
-		title = chosen.Title
-	}
+	title := versionTitle(row.Title, chosen, latest.Seq)
 	snap := Snapshot{Title: title, Kind: row.Kind, Author: author, Version: chosen.Seq,
 		Summary: chosen.Summary, Post: postView(chosen), Files: postFiles(chosen)}
 	return snap, nil
+}
+
+// A rename applies to the latest version. Older posts may have no recorded title.
+func versionTitle(current string, chosen Post, latest int) string {
+	if chosen.Seq != latest && chosen.Title != "" {
+		return chosen.Title
+	}
+	return current
 }
 
 // postFiles are every file a post uses: attached ones and those its filled
