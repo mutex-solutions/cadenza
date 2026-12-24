@@ -132,10 +132,9 @@ function useSaving(hold: DraftHold, owner: object) {
     clearTimeout(timer.current);
     const next = chain.current.then(async () => {
       if (!loaded.current || discarding.current) return;
-      const text = latest.current;
       // Sent now, it would land in the account of whoever signed in since.
       if (!unsavedCanvases.isHere(owner)) throw new Error("Someone else is signed in now");
-      await hold.save(text);
+      const text = await hold.saveEditor(latest, setContent);
       if (latest.current === text) dirty.current = false;
       succeeded(true);
     });
@@ -240,7 +239,7 @@ function usePublishing(hold: DraftHold, saving: ReturnType<typeof useSaving>) {
         await confirm();
         if (!latest.current.title.trim()) change({ title: "Untitled canvas" });
         await save();
-        const out = await hold.publish(latest.current).catch((e: unknown) => {
+        const out = await hold.publish(latest.current, save).catch((e: unknown) => {
           // The draft was gone, and saving the text again failed.
           if (!hold.has(latest.current)) dirty.current = true;
           throw e;
@@ -304,10 +303,11 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
     async (choice: DraftChoice) => {
       await settled();
       const text = hold.settle(choice, latest.current);
+      if (choice === "mine" && text !== latest.current) change({ title: text.title });
       if (choice !== "theirs") return save();
       show(text, true);
     },
-    [hold, latest, save, settled, show],
+    [change, hold, latest, save, settled, show],
   );
 
   const empty = !content.title.trim() && !content.body.trim() && content.files.length === 0;

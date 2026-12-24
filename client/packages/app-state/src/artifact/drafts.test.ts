@@ -1,7 +1,7 @@
 import { ApiError, createClient } from "@cadenza/app-transport";
 import { fakeFetch } from "@cadenza/app-transport/test/fakes";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DraftConflict, DraftHold } from "./drafts.ts";
+import { DraftConflict, DraftHold, canTakeTitle } from "./drafts.ts";
 
 const text = { title: "T", body: "typed", files: [] };
 const error = (status: number, kind: string) => ({ status, body: { error: { kind, message: kind } } });
@@ -73,6 +73,28 @@ describe("saving a draft", () => {
 });
 
 describe("a draft changed in two places", () => {
+  it("checks the live title and body again after a refused save", async () => {
+    const latest = { current: text };
+    const c = await hold(
+      () => {
+        latest.current = { ...text, title: "typing", body: "more" };
+        return error(409, "conflict");
+      },
+      { artifact: true },
+    );
+    Object.assign(c.on, { title: "Renamed", revision: 2 });
+    await expect(c.h.saveEditor(latest, vi.fn())).rejects.toBeInstanceOf(DraftConflict);
+    expect(c.h.settle("mine", latest.current)).toMatchObject({ title: "typing", body: "more" });
+  });
+
+  it("leaves a conflict already shown for the person to settle", async () => {
+    const c = await hold(() => error(409, "conflict"), { artifact: true });
+    Object.assign(c.on, { title: "Renamed", revision: 2 });
+    await expect(c.h.save({ ...text, title: "Mine" })).rejects.toBeInstanceOf(DraftConflict);
+    await expect(c.h.saveEditor({ current: text }, vi.fn())).rejects.toBeInstanceOf(DraftConflict);
+    expect(c.saved).toHaveLength(1);
+  });
+
   /** Someone else saved revision 2 after this hold opened revision 1. */
   async function conflicted() {
     const c = await hold((b) => (!b.id || b.revision === c.on.revision ? ok(b.id ?? "d_2", 3) : error(409, "conflict")));
@@ -247,6 +269,93 @@ function draftServer(old: boolean) {
 }
 
 const say = (body: string) => ({ ...text, body });
+
+describe("taking another title", () => {
+  it.each(["T", "Mine"])("keeps typing while the first save answers (title: %s)", async (title) => {
+    const latest = { current: text };
+    const f = fakeFetch({
+      "GET /api/v1/drafts": () => ({ body: { drafts: [], revisions: true } }),
+      "GET /api/v1/threads/t_1": () => ({ body: { thread: { title: "T" }, posts: [{ seq: 1 }] } }),
+      "POST /api/v1/drafts": () => {
+        latest.current = { ...say("more"), title };
+        return { body: { id: "d_1", revision: 1, title: "New" } };
+      },
+    });
+    const a = new DraftHold(createClient({ fetch: f.fetch }), "t_1");
+    await a.open();
+    const saved = await a.saveEditor(latest, vi.fn());
+    expect(saved).toEqual({ ...text, title: "New" });
+    expect(latest.current).toEqual({ ...say("more"), title: title === "Mine" ? "Mine" : "New" });
+    expect(f.calls.at(-1)?.body).toMatchObject({ title: "T", base_title: "T", base_version: 1 });
+  });
+
+  it("protects a title typed and already saved here", async () => {
+    const s = draftServer(false);
+    const a = await s.editor("t_1");
+    const latest = { current: { ...text, title: "Mine" } };
+    await a.saveEditor(latest, vi.fn());
+    Object.assign([...s.state.drafts.values()][0]!, { title: "New", revision: 2 });
+    latest.current = { ...latest.current, body: "more" };
+    await expect(a.saveEditor(latest, vi.fn())).rejects.toBeInstanceOf(DraftConflict);
+    expect(latest.current).toEqual({ ...say("more"), title: "Mine" });
+  });
+
+  it.each([
+    ["only the title changed", "T", "T", "typed", true],
+    ["title edited before the save", "Mine", "T", "typed", false],
+    ["title edited during the save", "T", "Mine", "typed", false],
+    ["another body", "T", "T", "more", false],
+  ] as const)("%s", (_, sent, live, body, want) => {
+    expect(canTakeTitle(text, { ...say(body), title: "New" }, sent, live)).toBe(want);
+  });
+
+  it("takes another device's draft title without a canvas rename", async () => {
+    const s = draftServer(false);
+    const a = await s.editor("t_1");
+    await a.save(text);
+    const b = await s.editor("t_1");
+    await a.save({ ...text, title: "New" });
+    const latest = { current: say("more") };
+    await b.saveEditor(latest, vi.fn());
+    expect(latest.current).toEqual({ ...say("more"), title: "New" });
+  });
+
+  it("discards across a title-only change even between the read and delete", async () => {
+    const s = draftServer(false);
+    const a = await s.editor("t_1");
+    await a.save(text);
+    s.state.before = () => Object.assign([...s.state.drafts.values()][0]!, { title: "New", revision: 2 });
+    await a.discard();
+    expect(s.bodies()).toEqual([]);
+  });
+
+  it.each(["before", "after"])("recognizes a rename %s a first save whose answer was lost", async (when) => {
+    const s = draftServer(false);
+    const a = await s.editor("t_1");
+    s.state.loseAnswers = true;
+    await expect(a.saveEditor({ current: text }, vi.fn())).rejects.toMatchObject({ offline: true });
+    s.state.loseAnswers = false;
+    // The first write already used the new title, or Rename advanced the revision afterwards.
+    Object.assign([...s.state.drafts.values()][0]!, { title: "New", revision: when === "before" ? 1 : 2 });
+    const latest = { current: say("typed more") };
+    await a.saveEditor(latest, vi.fn());
+    expect(latest.current).toEqual({ ...say("typed more"), title: "New" });
+    expect(s.bodies()).toEqual(["typed more"]);
+  });
+
+  it("recognizes a renamed draft after the save answer was lost", async () => {
+    const s = draftServer(false);
+    const a = await s.editor("t_1");
+    await a.save(text);
+    s.state.loseAnswers = true;
+    await expect(a.save(say("more"))).rejects.toMatchObject({ offline: true });
+    s.state.loseAnswers = false;
+    Object.assign([...s.state.drafts.values()][0]!, { title: "New", revision: 3 });
+    const latest = { current: say("even more") };
+    await a.saveEditor(latest, vi.fn());
+    expect(latest.current).toEqual({ ...say("even more"), title: "New" });
+  });
+});
 
 describe.each([false, true])("two editors (server before 0.3.2: %s)", (old) => {
   let s: ReturnType<typeof draftServer>;

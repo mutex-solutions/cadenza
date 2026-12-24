@@ -126,9 +126,47 @@ func testLostUpdates(t *testing.T, s Store) {
 		"agent reply":            agentReplyKeepsDelivery,
 		"replace an answered":    replaceKeepsAnAnswer,
 		"discard a published":    discardAPublishedDraft,
+		"save after rename":      saveAfterRename,
+		"first canvas save":      firstSaveAfterRename,
 		"agent reply taken back": agentReplyToAReplyThatIsGone,
 	} {
 		t.Run(name, func(t *testing.T) { fn(t, s) })
+	}
+}
+
+func firstSaveAfterRename(t *testing.T, s Store) {
+	old := "Old"
+	for _, tc := range []struct {
+		base        *string
+		title, want string
+	}{{&old, old, "Renamed"}, {&old, "Mine", "Mine"}, {nil, old, old}} {
+		c := ownerCanvas(t, s, old)
+		lib := libraryOver(&meanwhile{Store: s.Library(), on: "thread", change: renameAndCount(c.ID)})
+		in := library.DraftInput{ArtifactID: c.ID, Title: tc.title, BaseTitle: tc.base, Body: "typed", BaseVersion: 1}
+		d, err := lib.SaveDraft(ctx, owner, in)
+		must(t, err)
+		got, err := lib.Draft(ctx, owner, d.ID)
+		must(t, err)
+		if d.Title != tc.want || got.Title != tc.want || got.Body != "typed" || got.BaseVersion != 1 {
+			t.Fatalf("first save: %+v, stored %+v, want title %q", d, got, tc.want)
+		}
+	}
+}
+
+func saveAfterRename(t *testing.T, s Store) {
+	saved, err := libraryOver(s.Library()).SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "first"})
+	must(t, err)
+	lib := libraryOver(&meanwhile{Store: s.Library(), on: "draft", change: func(r library.Repo) error {
+		d, err := r.GetDraft(ctx, owner, saved.ID)
+		if err != nil {
+			return err
+		}
+		d.Title = "Renamed"
+		return r.UpdateDraft(ctx, d)
+	}})
+	_, err = lib.SaveDraft(ctx, owner, library.DraftInput{ID: saved.ID, Revision: &saved.Revision, Title: "Plan", Body: "second"})
+	if !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("save across a rename: %v, want conflict", err)
 	}
 }
 
