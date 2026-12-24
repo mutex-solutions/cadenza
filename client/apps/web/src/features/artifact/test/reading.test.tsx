@@ -411,7 +411,7 @@ describe("questions", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/replies/r_2/take-back")).toHaveLength(1));
   });
 
-  it("reads an open artifact again when a CLI is removed elsewhere, so a waiting correction says so", async () => {
+  it("reads an open artifact again when a session is revoked or its CLI removed elsewhere, so a waiting correction says so", async () => {
     const at = Date.now();
     const sent = { kind: "answer", thread: "t1", question: "q_1", created_at: at };
     const waiting = (ended: boolean) =>

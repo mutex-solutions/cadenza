@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -43,8 +44,8 @@ func TestCorrectedReviewOverHTTP(t *testing.T) {
 	}
 }
 
-// Once the agent's session is revoked the app is told so on the answer, and a
-// correction gets a conflict that points to a comment.
+// Once the agent's session is revoked an open app hears of a change, is told so
+// on the answer when it reads the artifact again, and a correction gets a conflict that points to a comment.
 func TestCorrectionToAnEndedSessionOverHTTP(t *testing.T) {
 	h, owner, agent, _ := libraryHarness(t)
 	var ask spec.AskOutput
@@ -65,7 +66,13 @@ func TestCorrectionToAnEndedSessionOverHTTP(t *testing.T) {
 	}
 	var list spec.SessionList
 	h.mustCall(t, "GET", "/api/v1/sessions", owner, nil, &list)
+	var before, after spec.EventList
+	h.mustCall(t, "GET", "/api/v1/events", owner, nil, &before)
 	h.mustCall(t, "DELETE", "/api/v1/sessions/"+list.Sessions[0].ID, owner, nil, nil)
+	h.mustCall(t, "GET", "/api/v1/events?after="+strconv.FormatInt(before.Last, 10), owner, nil, &after)
+	if len(after.Events) != 1 || after.Events[0].Kind != spec.EventMachineChanged {
+		t.Fatalf("an open app hears of the revoke: %+v", after)
+	}
 	if !ended() {
 		t.Fatal("the app is not told that the session ended")
 	}

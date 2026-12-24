@@ -184,7 +184,7 @@ describe("ArtifactScreen", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Take back your answer" }));
     expect(s.client.call).toHaveBeenCalledWith("reply-take-back", { params: { id: "r2" } });
   });
-  it("reads an open artifact again when a CLI is removed elsewhere", async () => {
+  it("reads an open artifact again when a session is revoked or its CLI removed elsewhere", async () => {
     const s = setup(aView(), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     const changed = (kind: string) => act(async () => s.sync.onChange.mock.calls.forEach(([f]) => f({ seq: 2, at: 1, kind, ref: "m1" })));
