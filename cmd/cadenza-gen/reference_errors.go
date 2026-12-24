@@ -12,7 +12,7 @@ import (
 // kindMeanings says what each error kind means to the person or agent who
 // gets it. A test fails when kernel.Kinds has one without a meaning here.
 var kindMeanings = map[kernel.Kind]string{
-	kernel.KindInvalid:      "The request is wrong. `fix` says how to correct it.",
+	kernel.KindInvalid:      "The request is wrong.",
 	kernel.KindNotFound:     "It doesn't exist, or you can't see it. Hidden work looks the same as missing work.",
 	kernel.KindConflict:     "It is in a state that doesn't allow this, such as a question already answered.",
 	kernel.KindUnauthorized: "No credentials, or they expired or were removed. Sign in or pair again.",
@@ -31,8 +31,9 @@ func ErrorsReference() string {
 		"The fixes for the messages people meet most are in [Troubleshooting](" + siteURL + "troubleshooting/).\n\n")
 	b.WriteString("## The error body\n\nEvery HTTP error answer is JSON:\n\n```json\n" +
 		`{"error": {"kind": "not_found", "message": "artifact t_123 not found", "request_id": "9f2c41d07ab3e655"}}` +
-		"\n```\n\nThe CLI prints the same on stderr as `{\"error\": …, \"kind\": …, \"fix\": …}`. " +
-		"`request_id` matches the server's log line for the request.\n\n")
+		"\n```\n\n`request_id` matches the server's log line for the request.\n\n" +
+		"With `--json` or `CADENZA_OUTPUT=json`, the CLI prints command errors on stderr as JSON with `error` " +
+		"(the message) and `kind`, plus `fix` when a fix is known.\n\n")
 	rows := make([][]string, len(kernel.Kinds))
 	for i, k := range kernel.Kinds {
 		rows[i] = []string{code(string(k)), fmt.Sprint(httpapi.StatusOf(k)), fmt.Sprint(spec.ExitOf(k)), kindMeanings[k]}

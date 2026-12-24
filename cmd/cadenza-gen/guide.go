@@ -93,7 +93,7 @@ Prefer it to a chat summary when a picture, page or video shows the result faste
 
 ## Commands
 
-All commands print short JSON. Pass file paths, never contents.
+Use ` + "`--json` or `CADENZA_OUTPUT=json`" + ` for JSON output. Pass file paths, never contents.
 
 `
 
@@ -148,7 +148,7 @@ An answer covers only its version. ` + "`--notify-title`" + ` sets a short title
 const guideExits = `
 ## Sessions and exit codes
 
-**Add ` + "`--json`" + ` to every command**: one line of JSON out, JSON errors on stderr. ` + "`--help`" + ` lists flags.
+In JSON mode, command errors are JSON on stderr. ` + "`--help`" + ` lists flags.
 Your session comes from your agent's environment; if none is found, pass ` + "`--session <id>`" + ` (and ` + "`--agent-name <name>`" + `).
 ` + "`--server <url>`" + ` picks a paired server; ` + "`cadenza logout`" + ` forgets them all. Every command exits with %s.
 Error kind ` + "`outdated`" + `: your CLI is too old; tell your human its fix.

@@ -70,6 +70,28 @@ func TestReferenceCoversTheCode(t *testing.T) {
 	}
 }
 
+func TestReferenceDescribesCLIOutput(t *testing.T) {
+	for _, page := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"CLI reference", CLIReference(), []string{"/api/mcp:", "`--json` or `CADENZA_OUTPUT=json`", "`fix` when a fix is known"}},
+		{"agent guide", Guide(), []string{"`--json` or `CADENZA_OUTPUT=json`"}},
+		{"errors reference", ErrorsReference(), []string{"`--json` or `CADENZA_OUTPUT=json`", "`fix` when a fix is known"}},
+	} {
+		t.Run(page.name, func(t *testing.T) {
+			for _, want := range page.want {
+				if !strings.Contains(page.body, want) {
+					t.Errorf("does not document %s", want)
+				}
+			}
+			if strings.Contains(page.body, "stderr says the cause and fix") {
+				t.Error("exit code 1 promises a fix even when none is known")
+			}
+		})
+	}
+}
+
 func TestConfigurationHeadingsAreUnique(t *testing.T) {
 	seen := map[string]bool{}
 	for line := range strings.SplitSeq(ConfigurationReference(), "\n") {
