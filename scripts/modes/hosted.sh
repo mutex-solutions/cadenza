@@ -68,6 +68,12 @@ start() {
   cat /etc/ssl/certs/ca-certificates.crt "$state/caddy-root.crt" >"$state/ca-bundle.crt"
   curl_opts="--cacert $state/caddy-root.crt"
   wait_healthy "$apiurl"
+  # The browser checks compare with the resolved inputs, not another /version response.
+  $compose config --format json | python3 -I -c '
+import json, sys
+env = json.load(sys.stdin)["services"]["cadenza"]["environment"]
+json.dump({key.lower(): env["CADENZA_" + key] for key in ("TERMS_VERSION", "TERMS_URL", "PRIVACY_URL")}, sys.stdout)
+' >"$state/legal.json"
 }
 
 curl_opts="--cacert $state/caddy-root.crt"

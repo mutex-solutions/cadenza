@@ -48,6 +48,7 @@ Everything lives under `~/.cache/cadenza-build/modes/<mode>/` (`CADENZA_MODES_DI
 | `credentials.env` | Owner password and session token; Public: Bob's token and the Keycloak test passwords |
 | `stack.json` | The seeded ids (threads, questions, own artifacts), no secrets |
 | `api_url`, `web_url` | Where the API and the web app are |
+| `legal.json` | Hosted: expected terms version and addresses from the resolved Compose settings. If missing on a kept stack, run `scripts/modes/hosted.sh start`. |
 | `server.log`, `data/` | The server's log and data (Local and Public; hosted: `docker compose logs`) |
 | `machines/<name>/` | Each paired machine's CLI config: run the CLI as it with `CADENZA_CONFIG_DIR` |
 | `caddy-root.crt`, `ca-bundle.crt` | Hosted: Caddy's local CA, and the system bundle plus it (for `SSL_CERT_FILE`) |
