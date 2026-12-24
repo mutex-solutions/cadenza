@@ -106,7 +106,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const listed = [...items, ...starred].find((it) => it.id === id);
   const access = useArtifactAccess(id);
   useRememberOpened(id, view?.thread.title);
-  const show = useCallback((text: string, undo?: () => void) => toaster.show(text, undo), [toaster]);
+  const show = useCallback((text: string, undo?: (keyboard?: boolean) => void) => toaster.show(text, undo), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const { round, pick } = useShownPost(view, dialog !== null);
   const setRound = (at: number) => pick(view?.posts[at]?.id);
@@ -135,7 +135,11 @@ export default function ArtifactPage({ id }: { id: string }) {
       refresh();
       void reloadAccess();
     };
-    const undoThen = (undo: () => Promise<void>) => () => {
+    const undoThen = (undo: () => Promise<void>) => (keyboard?: boolean) => {
+      if (keyboard) {
+        heading.current?.focus({ preventScroll: true });
+        heading.current?.scrollIntoView({ block: "center" });
+      }
       void undo().then(changed, (e: unknown) => show(e instanceof Error ? e.message : String(e)));
     };
     return {
@@ -225,7 +229,7 @@ export default function ArtifactPage({ id }: { id: string }) {
       if (tab) tab.focus();
       else show(S.keys.oneVersion);
     }),
-    undo: () => toaster.undo(),
+    undo: (event) => toaster.undo(!!event.key),
   };
   useKeys(view && !dialog ? handlers : {});
 

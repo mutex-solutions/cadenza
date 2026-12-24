@@ -1,6 +1,6 @@
 // Reading and answering on a narrow screen with a keyboard.
 import { expect, test } from "../src/fixtures.ts";
-import { makeCanvas } from "../src/canvas.ts";
+import { makeCanvas, newVersion } from "../src/canvas.ts";
 
 test.use({ viewport: { width: 390, height: 900 } });
 
@@ -31,24 +31,48 @@ test("a long title fits and ordinary words stay whole", async ({ app, cadenza, p
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
 
-test("Undo keeps keyboard focus in view without moving mouse readers to the title", async ({ app, page }) => {
+test("a new version keeps the reader's place when a focused link goes away", async ({ cadenza, page }) => {
+  const lines = "Some text to read.\n\n".repeat(50);
+  const { client } = cadenza.owner;
+  const id = await makeCanvas(client, "A long canvas", `${lines}[Middle](https://example.org/)\n\n${lines}`);
+  await page.goto(`/a/${id}`);
+  const link = page.getByRole("link", { name: "Middle" });
+  await link.focus();
+  await page.keyboard.press("Shift");
+  await expect(link).toBeInViewport();
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(title).not.toBeInViewport();
+  await newVersion(client, id);
+  await expect(page.getByText("Order total", { exact: true }).first()).toBeVisible();
+  await expect(title).toBeFocused();
+  await expect(title).not.toBeInViewport();
+  await expect(link).toBeInViewport();
+});
+
+test("only keyboard Undo brings the title into view", async ({ app, page }) => {
   await app.open("a1");
   await page.addStyleTag({ content: ".cz-ask.req { margin-top: 110vh }" });
   const allow = app.button("Only this session");
   const title = page.getByRole("heading", { level: 1 });
-  await allow.click();
-  await expect(app.toast(/can read it/)).toBeVisible();
-  await app.undo();
-  await expect(allow).toBeVisible();
-  await expect(title).not.toBeInViewport();
-  await allow.focus();
-  await expect(allow).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(app.toast(/can read it/)).toBeVisible();
-  await page.keyboard.press("Control+z");
-  await expect(allow).toBeVisible();
-  await expect(title).toBeFocused();
-  await expect(title).toBeInViewport();
+  for (const decide of ["click", "key"]) {
+    for (const undo of ["click", "key", "button-key"]) {
+      await allow.scrollIntoViewIfNeeded();
+      if (decide === "click") await allow.click();
+      else await allow.press("Enter");
+      await expect(app.toast(/can read it/)).toBeVisible();
+      await expect(allow).toBeHidden();
+      await expect(title).not.toBeInViewport();
+      if (undo === "click") await app.undo();
+      else if (undo === "button-key") await app.button("Undo").press("Enter");
+      else await page.keyboard.press("Control+z");
+      await expect(allow).toBeVisible();
+      if (undo === "click") await expect(title).not.toBeInViewport();
+      else {
+        await expect(title).toBeFocused();
+        await expect(title).toBeInViewport();
+      }
+    }
+  }
 });
 
 test("answer key hints have 4.5:1 contrast", async ({ app, page }) => {

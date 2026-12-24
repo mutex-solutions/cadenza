@@ -18,7 +18,7 @@ export function ToastView({ toaster }: { toaster: Toaster }) {
         <>
           <span>{t.text}</span>
           {t.undo && (
-            <button type="button" onClick={() => toaster.undo()}>
+            <button type="button" onClick={(event) => toaster.undo(event.detail === 0)}>
               Undo
             </button>
           )}
