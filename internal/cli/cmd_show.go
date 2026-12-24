@@ -35,6 +35,12 @@ func cmdShow(ctx context.Context, a *App, args []string) error {
 	if err := c.call(ctx, "post", nil, nil, in, &out); err != nil {
 		return err
 	}
+	if !a.JSON {
+		for _, w := range warnings {
+			fmt.Fprintf(a.errText(), "cadenza: warning: %s\n", w)
+		}
+		warnings = nil
+	}
 	res, err := withWarnings(posted{ShowOutput: out, Next: waitNext(out.QuestionID)}, warnings)
 	if err != nil {
 		return err

@@ -200,10 +200,10 @@ func (a *App) planVerdict(out spec.WaitOutput) error {
 		allow.HookSpecificOutput.PermissionDecisionReason = strings.TrimSpace("Your human approved the plan in Cadenza. " + ans.Text)
 		return a.print(allow)
 	case out.Status == spec.QuestionAnswered && ans != nil:
-		fmt.Fprintf(a.Stderr, "Your human asked for changes to the plan in Cadenza: %s\nRevise the plan, then present it again.\n",
+		fmt.Fprintf(a.errText(), "Your human asked for changes to the plan in Cadenza: %s\nRevise the plan, then present it again.\n",
 			spotPrefix(ans.Spot)+orDefault(ans.Text, "(no note; see the comments in Cadenza with `cadenza inbox`)"))
 	case out.Status == spec.QuestionOpen:
-		fmt.Fprintf(a.Stderr, "Your human has not answered the plan review in Cadenza yet (question %s). "+
+		fmt.Fprintf(a.errText(), "Your human has not answered the plan review in Cadenza yet (question %s). "+
 			"Present the plan again to keep waiting, or keep planning.\n", out.QuestionID)
 	default:
 		return nil // dismissed or replaced: no answer, so the usual flow goes on

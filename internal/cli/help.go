@@ -42,7 +42,7 @@ func (a *App) helpCommand(args []string) (code int, done bool) {
 }
 
 func (a *App) unknownCommand(name string) {
-	fmt.Fprintf(a.Stderr, "cadenza: unknown command %q\n\n", name)
+	fmt.Fprintf(a.errText(), "cadenza: unknown command %q\n\n", name)
 	a.usage()
 }
 

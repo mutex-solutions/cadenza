@@ -92,7 +92,7 @@ func (c *client) mint(ctx context.Context) error {
 	}
 	c.sessionKey = out.SessionKey
 	if err := c.a.saveSessionKey(c.server, c.sess.Agent, c.sess.ID, out.SessionKey); err != nil {
-		fmt.Fprintf(c.a.Stderr, "cadenza: could not save the session key: %v; this run uses it in memory\n", err)
+		fmt.Fprintf(c.a.errText(), "cadenza: could not save the session key: %v; this run uses it in memory\n", err)
 	}
 	return nil
 }

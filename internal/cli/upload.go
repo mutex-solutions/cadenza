@@ -36,7 +36,7 @@ func (a *App) abs(p string) string {
 func (a *App) prepareFiles(ctx context.Context, paths []string) (out []prepared, warnings []string, cleanup func(), err error) {
 	cleanup = func() {
 		for _, p := range out {
-			removeTemp(a.Stderr, p)
+			removeTemp(a.errText(), p)
 		}
 	}
 	for _, p := range paths {

@@ -88,6 +88,22 @@ func TestRedactAllAndJSON(t *testing.T) {
 	if string(out) == string(data) || !json.Valid(out) {
 		t.Fatalf("RedactJSON: %q", out)
 	}
+	val := "hunter2" + "hunter2"
+	for in, want := range map[string]string{
+		`{"a": "password: \"` + val + `\""}`:       `{"a": "password: \"[redacted assignment]\""}`,
+		`{"a":"password: ` + val + `\nnext line"}`: `{"a":"password: [redacted assignment]\nnext line"}`,
+		`{"password" : "` + val + `","b":["x"]}`:   `{"password" : "[redacted assignment]","b":["x"]}`,
+		`{"token":"` + secret + `"}`:               `{"token":"[redacted api-key]"}`,
+		`{"secret":"password: ` + val + `"}`:       `{"secret":"[redacted assignment] [redacted assignment]"}`,
+		`["password","` + val + `"]`:               `["password","` + val + `"]`,
+		// What is not secret stays byte for byte.
+		`{"z": 12345678901234567890.10, "a": "\u003cb\u003e \\", "t": "` + secret + `"}`: `{"z": 12345678901234567890.10, "a": "\u003cb\u003e \\", "t": "[redacted api-key]"}`,
+		` {"z":1e400,"a":"caf\u00e9 \"q\"","a":null} `:                                   ` {"z":1e400,"a":"caf\u00e9 \"q\"","a":null} `,
+	} {
+		if got := string(RedactJSON(json.RawMessage(in))); got != want {
+			t.Errorf("RedactJSON(%s)\n got %s\nwant %s", in, got, want)
+		}
+	}
 	bad := json.RawMessage(`not json ` + secret)
 	if string(RedactJSON(bad)) != string(bad) {
 		t.Fatal("invalid JSON must be returned unchanged")

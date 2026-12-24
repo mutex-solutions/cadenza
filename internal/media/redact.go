@@ -1,6 +1,7 @@
 package media
 
 import (
+	"bytes"
 	"encoding/json"
 	"regexp"
 	"sort"
@@ -50,6 +51,11 @@ func ScanText(text string) []Finding {
 			}
 		}
 	}
+	return mergeFindings(found)
+}
+
+// mergeFindings sorts found by position and merges overlapping spans.
+func mergeFindings(found []Finding) []Finding {
 	sort.SliceStable(found, func(i, j int) bool { return found[i].Start < found[j].Start })
 	var out []Finding
 	for _, f := range found {
@@ -63,8 +69,9 @@ func ScanText(text string) []Finding {
 }
 
 // Redact replaces every secret-looking span with "[redacted <rule>]".
-func Redact(text string) string {
-	found := ScanText(text)
+func Redact(text string) string { return redactSpans(text, ScanText(text)) }
+
+func redactSpans(text string, found []Finding) string {
 	if len(found) == 0 {
 		return text
 	}
@@ -91,11 +98,56 @@ func RedactAll(texts []string) []string {
 	return out
 }
 
-// RedactJSON hides secret-looking text inside JSON, keeping it valid JSON.
+// jsonString matches each string of a valid JSON document, names included.
+var jsonString = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+
+// RedactJSON hides secret-looking text in the strings of a JSON document. It
+// looks at the text a string stands for, not at its escaped form, and at a
+// value together with its name, as in {"password": "…"}. All else, such as
+// numbers and the order of names, stays byte for byte as it was. Text that is
+// not valid JSON is returned unchanged. Each string is read alone: of a private
+// key split over several strings, only the one with its BEGIN line is hidden.
 func RedactJSON(data json.RawMessage) json.RawMessage {
-	r := json.RawMessage(Redact(string(data)))
-	if json.Valid(r) {
-		return r
+	if !json.Valid(data) {
+		return data
 	}
-	return data
+	var out []byte
+	written, prevEnd, prev := 0, 0, ""
+	for _, m := range jsonString.FindAllIndex(data, -1) {
+		var text string
+		if json.Unmarshal(data[m[0]:m[1]], &text) != nil {
+			return data
+		}
+		found := ScanText(text)
+		if string(bytes.TrimSpace(data[prevEnd:m[0]])) == ":" {
+			found = mergeFindings(append(found, scanNamed(prev, text)...))
+		}
+		prev, prevEnd = text, m[1]
+		if len(found) == 0 {
+			continue
+		}
+		hidden, err := json.Marshal(redactSpans(text, found))
+		if err != nil {
+			return data
+		}
+		out = append(append(out, data[written:m[0]]...), hidden...)
+		written = m[1]
+	}
+	return append(out, data[written:]...)
+}
+
+// scanNamed returns the secret-looking spans of value when read as
+// "name: value".
+func scanNamed(name, value string) []Finding {
+	prefix := name + ": "
+	if len(ScanText(prefix+"xxxxxxxx")) == 0 {
+		return nil // most names mark nothing; don't scan a long value twice
+	}
+	var out []Finding
+	for _, f := range ScanText(prefix + value) {
+		if f.End > len(prefix) {
+			out = append(out, Finding{Rule: f.Rule, Start: max(f.Start-len(prefix), 0), End: f.End - len(prefix)})
+		}
+	}
+	return out
 }
