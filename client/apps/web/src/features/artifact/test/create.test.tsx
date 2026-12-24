@@ -11,6 +11,7 @@ import { UploadHost } from "../upload/UploadHost.tsx";
 import { machines, ownView } from "./setup.tsx";
 
 const ok = () => ({ body: {} });
+const noDrafts = { "GET /api/v1/drafts": () => ({ body: { drafts: [], revisions: true } }) };
 const noNewFiles = () => ({ body: { uploads: [], existing: [] } });
 
 afterEach(() => {
@@ -180,7 +181,7 @@ describe("the canvas editor", () => {
   it("starts empty, saves a private draft as you type, and publishes it", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { services, f } = makeServices({
-      "POST /api/v1/drafts": () => ({ body: { id: "d_1", updated_at: 1 } }),
+      "POST /api/v1/drafts": () => ({ body: { id: "d_1", updated_at: 1, revision: 1 } }),
       "POST /api/v1/drafts/d_1/publish": () => ({ body: { artifact_id: "t_5", post_id: "p", version: 1 } }),
     });
     renderWith(<CanvasEditor />, services);
@@ -194,13 +195,25 @@ describe("the canvas editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Bold" }));
     expect(body.value).toBe("make it **bold**");
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(f.of("POST", "/api/v1/drafts")[0]?.body).toEqual({ title: "", body: "make it **bold**", files: [] });
+    expect(f.of("POST", "/api/v1/drafts")[0]?.body).toEqual({
+      new_id: expect.stringMatching(/^d_/),
+      title: "",
+      body: "make it **bold**",
+      files: [],
+      revision: 0,
+    });
     expect(screen.getByText(/Draft saved/)).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
     expect(screen.getByText("bold").tagName).toBe("STRONG");
     fireEvent.click(publish);
     await waitFor(() => expect(location.pathname).toBe("/a/t_5"));
-    expect(f.of("POST", "/api/v1/drafts")[1]?.body).toEqual({ id: "d_1", title: "Untitled canvas", body: "make it **bold**", files: [] });
+    expect(f.of("POST", "/api/v1/drafts")[1]?.body).toEqual({
+      id: "d_1",
+      title: "Untitled canvas",
+      body: "make it **bold**",
+      files: [],
+      revision: 1,
+    });
   });
 
   it("edits a published canvas from its Markdown, and discards the draft", async () => {
@@ -208,9 +221,10 @@ describe("the canvas editor", () => {
     view.posts[0] = { ...view.posts[0]!, summary: "# Rules", attachments: [] };
     navigate("/a/t1/edit");
     const { services, f } = makeServices({
-      "GET /api/v1/drafts": () => ({ body: { drafts: [] } }),
+      ...noDrafts,
+      "GET /api/v1/drafts/d_2": () => ({ body: { id: "d_2", title: "Copy rules", body: "## # Rules", files: [], revision: 1 } }),
       "GET /api/v1/threads/t1": () => ({ body: view }),
-      "POST /api/v1/drafts": () => ({ body: { id: "d_2", updated_at: 1 } }),
+      "POST /api/v1/drafts": () => ({ body: { id: "d_2", updated_at: 1, revision: 1 } }),
       "DELETE /api/v1/drafts/d_2": ok,
     });
     const toast = vi.spyOn(services.toaster, "show");
@@ -248,6 +262,25 @@ describe("the canvas editor", () => {
     expect(screen.queryByText(/Readable by/)).toBeNull();
   });
 
+  it("counts the readers again before publishing, and asks once more when there are more", async () => {
+    let count = 0;
+    const { services, f } = makeServices({
+      "GET /api/v1/access": () => ({ body: { level: 4, new_readers: count } }),
+      "POST /api/v1/drafts": () => ({ body: { id: "d_6", updated_at: 1, revision: 1 } }),
+      "POST /api/v1/drafts/d_6/publish": () => ({ body: { artifact_id: "t9", post_id: "p", version: 1 } }),
+    });
+    renderWith(<CanvasEditor />, services);
+    expect(await screen.findByText("Readable by 0 agent sessions once you publish.")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Plan" } });
+    count = 2;
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText(/2 agent sessions can read this now, not 0\. Press Publish again to go on\./)).toBeTruthy();
+    expect(screen.getByText(/Readable by 2 agent sessions/)).toBeTruthy();
+    expect(f.of("POST", "/api/v1/drafts/d_6/publish")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(location.pathname).toBe("/a/t9"));
+  });
+
   it("picks up your saved draft of a canvas", async () => {
     const { services } = makeServices({
       "GET /api/v1/drafts": () => ({ body: { drafts: [{ id: "d_3", artifact_id: "t1", title: "Rules", updated_at: 1 }] } }),
@@ -261,7 +294,7 @@ describe("the canvas editor", () => {
   });
 
   it("saves what you just typed when you leave with Cancel", async () => {
-    const { services, f } = makeServices({ "POST /api/v1/drafts": () => ({ body: { id: "d_5", updated_at: 1 } }) });
+    const { services, f } = makeServices({ "POST /api/v1/drafts": () => ({ body: { id: "d_5", updated_at: 1, revision: 1 } }) });
     renderWith(<CanvasEditor />, services);
     await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
     fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Quick note" } });
@@ -293,7 +326,7 @@ describe("the canvas editor", () => {
   });
 
   it("flushes a pending change when the editor unmounts for navigation", async () => {
-    const { services, f } = makeServices({ "POST /api/v1/drafts": () => ({ body: { id: "d_6", updated_at: 1 } }) });
+    const { services, f } = makeServices({ "POST /api/v1/drafts": () => ({ body: { id: "d_6", updated_at: 1, revision: 1 } }) });
     const view = renderWith(<CanvasEditor />, services);
     await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
     fireEvent.change(screen.getByRole("textbox", { name: "Body" }), { target: { value: "do not lose me" } });
@@ -310,7 +343,7 @@ describe("the canvas editor", () => {
       "POST /api/v1/drafts": async () => {
         calls += 1;
         if (calls === 1) await gate;
-        return { body: { id: "d_7", updated_at: 1 } };
+        return { body: { id: "d_7", updated_at: 1, revision: 1 } };
       },
     });
     renderWith(<CanvasEditor />, services);
@@ -337,11 +370,12 @@ describe("the canvas editor", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let n = 0;
     const { services, f } = makeServices({
+      ...noDrafts,
       "POST /api/v1/drafts": () => {
         n += 1;
         return n === 1
           ? { status: 500, body: { error: { kind: "internal", message: "disk full" } } }
-          : { body: { id: "d_8", updated_at: 1 } };
+          : { body: { id: "d_8", updated_at: 1, revision: 1 } };
       },
     });
     renderWith(<CanvasEditor />, services);
@@ -360,8 +394,11 @@ describe("the canvas editor", () => {
     navigate("/new");
     let down = true;
     const { services, f } = makeServices({
+      ...noDrafts,
       "POST /api/v1/drafts": () =>
-        down ? { status: 500, body: { error: { kind: "internal", message: "offline" } } } : { body: { id: "d_9", updated_at: 1 } },
+        down
+          ? { status: 500, body: { error: { kind: "internal", message: "offline" } } }
+          : { body: { id: "d_9", updated_at: 1, revision: 1 } },
     });
     const first = renderWith(<CanvasEditor />, services);
     await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
@@ -382,11 +419,12 @@ describe("the canvas editor", () => {
   it("keeps a failed save from navigation for retry when the editor reopens", async () => {
     let n = 0;
     const { services, f } = makeServices({
+      ...noDrafts,
       "POST /api/v1/drafts": () => {
         n += 1;
         return n === 1
           ? { status: 500, body: { error: { kind: "internal", message: "offline" } } }
-          : { body: { id: "d_10", updated_at: 1 } };
+          : { body: { id: "d_10", updated_at: 1, revision: 1 } };
       },
     });
     const first = renderWith(<CanvasEditor />, services);
@@ -446,7 +484,7 @@ describe("the canvas editor", () => {
       "POST /api/v1/drafts": async () => {
         n += 1;
         if (n === 1) await gate;
-        return { body: { id: "d_11", updated_at: 1 } };
+        return { body: { id: "d_11", updated_at: 1, revision: 1 } };
       },
       "POST /api/v1/drafts/d_11/publish": () => ({ body: { artifact_id: "t_5", post_id: "p", version: 1 } }),
     });
@@ -476,7 +514,7 @@ describe("the canvas editor", () => {
     function DraftVersion() {
       return <span data-testid="draft-version">{useDraftsVersion()}</span>;
     }
-    const { services } = makeServices({ "POST /api/v1/drafts": () => ({ body: { id: "d_13", updated_at: 1 } }) });
+    const { services } = makeServices({ "POST /api/v1/drafts": () => ({ body: { id: "d_13", updated_at: 1, revision: 1 } }) });
     renderWith(
       <>
         <CanvasEditor />

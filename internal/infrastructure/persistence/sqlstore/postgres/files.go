@@ -60,3 +60,22 @@ func (r *repo) FileUse(ctx context.Context, owner kernel.OwnerID, sha256, sessio
 	}
 	return files.Use{Stored: true, Size: u.Size, Mine: u.Mine > 0}, nil
 }
+
+// FileHolders is how many owners still keep a record of the file.
+func (r *repo) FileHolders(ctx context.Context, sha256 string) (int, error) {
+	n, err := r.q.FileHolders(ctx, sha256)
+	return int(n), wrap(err, "count a file's owners")
+}
+
+func (r *repo) MarkDeletion(ctx context.Context, sha256 string) error {
+	return wrap(r.q.AddPendingFile(ctx, sha256), "record a pending file deletion")
+}
+
+func (r *repo) DeletionPending(ctx context.Context, sha256 string) (bool, error) {
+	n, err := r.q.FilePending(ctx, sha256)
+	return n > 0, wrap(err, "look for a pending file deletion")
+}
+
+func (r *repo) ClearDeletion(ctx context.Context, sha256 string) error {
+	return wrap(r.q.ClearPendingFile(ctx, sha256), "clear a pending file deletion")
+}

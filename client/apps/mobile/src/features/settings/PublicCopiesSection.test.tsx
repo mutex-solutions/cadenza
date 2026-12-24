@@ -57,6 +57,21 @@ describe("PublicCopiesSection", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("says a source disconnected this one, and still removes it", async () => {
+    const { client } = fakeClient({ "share-hosts": { hosts: [{ ...HOST, disconnected: true }] } });
+    const { Wrapper } = shellOf([]);
+    await render(
+      <Wrapper>
+        <InSource client={client}>
+          <PublicCopiesSection title="Public copies" source="Home" />
+        </InSource>
+      </Wrapper>,
+    );
+    expect(await screen.findByText(/^Mutex share disconnected Home, so nothing goes there any more/)).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: "Agents may publish to Mutex share" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove Mutex share" })).toBeTruthy();
+  });
+
   it("renames a share host", async () => {
     const { client, call } = fakeClient({ "share-hosts": { hosts: [HOST] }, "share-host-set": { ...HOST, name: "Work share" } });
     const { Wrapper, shell } = shellOf([]);

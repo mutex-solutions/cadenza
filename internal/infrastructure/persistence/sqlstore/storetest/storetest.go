@@ -46,7 +46,25 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 	for name, fn := range storeTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
+	for name, fn := range filePurgeTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
+	for name, fn := range fileLossTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
+	for name, fn := range exportFileTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
+	for name, fn := range askEndTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
+	for name, fn := range draftTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
 	for name, fn := range fileKeepingTests() {
+		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
+	for name, fn := range undeleteTests() {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
 	for name, fn := range permissionTests() {
@@ -114,6 +132,8 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ReplyGrantLeavesDirect": testReplyGrantLeavesDirectGrant,
 		"OwnerChangeRaces":       testOwnerChangeRaces,
 		"LostUpdates":            testLostUpdates,
+		"StatusChangesBetween":   testStatusChangesBetween,
+		"ReplaceVsAnswer":        testReplaceVsAnswer,
 		"AgentOwnerRaces":        testAgentOwnerRaces,
 		"NothingOutlivesDelete":  testNothingOutlivesADelete,
 		"DeleteRaces":            testDeleteRaces,

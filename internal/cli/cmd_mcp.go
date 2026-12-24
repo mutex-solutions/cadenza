@@ -203,5 +203,5 @@ func (b *localBackend) MakeTemplate(ctx context.Context, def json.RawMessage) (a
 }
 
 func (b *localBackend) Upload(context.Context, []media.FileRef) (any, error) {
-	return nil, kernel.Invalid("upload is not needed locally").WithFix("pass file paths to show")
+	return nil, kernel.Invalid("upload is not needed locally").WithFix(`pass the paths to post as "files"`)
 }

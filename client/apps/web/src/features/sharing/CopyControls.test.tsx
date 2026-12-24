@@ -30,6 +30,12 @@ describe("CopyControls", () => {
     await waitFor(() => expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(1));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(3));
   });
+  it("offers only Remove once its source is not connected any more", () => {
+    const { services } = makeServices({});
+    renderWith(<CopyControls copy={sent({ behind: 2 })} words={{ ...words, disconnected: true }} onChanged={() => {}} />, services);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Remove link"]);
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
   it("cancels turning sync on for a behind copy without calling the server", () => {
     const { services, f } = makeServices({});
     renderWith(<CopyControls copy={sent({ behind: 1 })} words={words} onChanged={() => {}} />, services);

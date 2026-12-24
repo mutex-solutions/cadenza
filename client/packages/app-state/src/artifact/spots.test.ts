@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PostView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import { answerSummary, artifactCards } from "./cards.ts";
-import { canvasReaders } from "./readers.ts";
-import { describeSpot, pinnedReplies, postParts } from "./spots.ts";
+import { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./spots.ts";
 
 const reply = (id: string, extra: Partial<ReplyView> = {}): ReplyView => ({
   id,
@@ -51,6 +50,42 @@ describe("spots", () => {
     ]);
     expect(postParts(undefined)).toEqual([]);
   });
+  it("tells parts with the same name apart, to pick and in what was sent", () => {
+    const file = { sha256: "a", size: 1, type: "application/pdf", name: "report.pdf" };
+    const slot = (name: string) => ({ name, label: "Summary" });
+    const twins = {
+      attachments: [
+        { index: 0, file },
+        { index: 1, file: { ...file, sha256: "b" } },
+        { index: 2, data: { slots: [slot("short"), slot("long")] } },
+        { index: 3, data: { slots: [slot("short")] } },
+      ],
+    } as Pick<PostView, "attachments">;
+    expect(postParts(twins).map((p) => p.label)).toEqual([
+      "report.pdf (attachment 1)",
+      "report.pdf (attachment 2)",
+      "Summary (short, attachment 3)",
+      "Summary (long, attachment 3)",
+      "Summary (attachment 4)",
+    ]);
+    expect(describeSpot({ attachment: 1 }, twins)).toBe("report.pdf (attachment 2)");
+    expect(describeSpot({ attachment: 1, x: 0.5, y: 0.5 }, twins)).toBe("spot at 50% across, 50% down in report.pdf (attachment 2)");
+  });
+  it("puts the part's name in the words for a server that would drop it", async () => {
+    const part = postParts(post)[0]!;
+    const on = (server?: string) =>
+      ({ call: async () => (server ? { server } : Promise.reject(new Error("offline"))) }) as unknown as Parameters<typeof changesBody>[0];
+    const pinned = { text: "Crop it", spot: { attachment: 0, block: "fix" } };
+    for (const v of ["0.3.2", "0.3.2-rc.1", "v0.4.0", "1.0.0", "dev"]) expect(await changesBody(on(v), "Crop it", part)).toEqual(pinned);
+    for (const v of ["0.3.1", "0.2.9", undefined]) {
+      expect(await changesBody(on(v), "Crop it", part)).toEqual({ text: "On Fix: Crop it" });
+    }
+    expect(await changesBody(on("0.3.1"), "Crop it")).toEqual({ text: "Crop it" });
+  });
+  it("knows which answers were corrected since", () => {
+    const note = reply("n", { question: undefined });
+    expect([...correctedReplies([reply("a"), note, reply("b"), reply("c", { question: "other" })])]).toEqual(["a"]);
+  });
   it("pins comments and the standing request for changes, not one corrected since", () => {
     const spot = { attachment: 0 };
     const old = reply("a", { verdict: "request_changes", spot });
@@ -85,24 +120,5 @@ describe("answering again", () => {
     expect(again(view(true, true))).toEqual([[false, true]]);
     expect(again(view(true, true, ["p", "p2"]))).toEqual([[false, false]]);
     expect(again(view(false, true, ["p", "p2"]))).toEqual([[false, true]]);
-  });
-});
-
-describe("canvas readers", () => {
-  const client = (answers: Record<string, unknown>) =>
-    ({
-      call: async (name: string) => {
-        if (!(name in answers)) throw new Error("offline");
-        return answers[name];
-      },
-    }) as unknown as Parameters<typeof canvasReaders>[0];
-  it("asks for this canvas, or for a new one", async () => {
-    const c = client({ "artifact-access": { readers: 3 }, access: { level: 4, new_readers: 5 } });
-    expect(await canvasReaders(c, "t")).toBe(3);
-    expect(await canvasReaders(c)).toBe(5);
-  });
-  it("is unknown on an older server or without a connection", async () => {
-    expect(await canvasReaders(client({ access: { level: 4 } }))).toBeUndefined();
-    expect(await canvasReaders(client({}), "t")).toBeUndefined();
   });
 });

@@ -61,7 +61,7 @@ func (s *Service) uploadMatchesGrant(ctx context.Context, ref media.FileRef, gra
 	if n, err := s.repo.FileHolders(ctx, ref.SHA256); err != nil || n > 0 {
 		return 0, false, err
 	}
-	if err := s.blobs.Delete(ctx, ref.SHA256); err != nil {
+	if err := s.dropper.delete(ctx, ref.SHA256); err != nil {
 		return 0, false, kernel.Unavailable("file storage is not reachable")
 	}
 	return 0, false, nil

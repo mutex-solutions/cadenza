@@ -44,7 +44,8 @@ export function Menu({ label, items, text = "⋯" }: { label: string; items: Men
   };
   const pick = (item: MenuItem) => {
     if (item.disabled) return;
-    setOpen(false);
+    // Focus goes back first: a dialog the item opens returns it there.
+    close();
     item.onSelect();
   };
 

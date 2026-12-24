@@ -2,7 +2,8 @@
 
 Lets self-hosted Cadenza servers notify the official iOS and Android apps. Only the app's
 publisher can send to it through Apple and Google, so servers send the relay a signed signal and the relay
-forwards it. A push is exactly `{v, handle, kind, id, badge, ts}`, and the relay shows fixed wording for its kind.
+forwards it. A push is exactly `{v, handle, kind, id, badge, ts}`, and the relay shows fixed wording for its kind,
+or a neutral sentence for a kind newer than the relay.
 Only when the owner turns private titles off does the server add `title` and `body` (at most 512 bytes each), and
 the relay shows those instead; anything else is refused. The phone fetches the details from its server.
 

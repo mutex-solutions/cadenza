@@ -189,14 +189,14 @@ func TestConsole(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Close()
-	out, err := mai.share.OpenPath(ctx, mai.owner, path, false)
+	out, err := mai.share.OpenPath(ctx, mai.owner, path, fileshare.OpenFileInput{})
 	if err != nil || out.Status != fileshare.OpenFileNeedsOK {
 		t.Fatalf("%+v %v", out, err)
 	}
-	if out, err = mai.share.OpenPath(ctx, mai.owner, path, true); err != nil || out.Status != fileshare.OpenFileOpened {
+	if out, err = mai.share.OpenPath(ctx, mai.owner, path, fileshare.OpenFileInput{Accept: true}); err != nil || out.Status != fileshare.OpenFileOpened {
 		t.Fatalf("%+v %v", out, err)
 	}
-	if _, err := mai.share.OpenPath(ctx, mai.owner, path+".missing", true); err == nil {
+	if _, err := mai.share.OpenPath(ctx, mai.owner, path+".missing", fileshare.OpenFileInput{Accept: true}); err == nil {
 		t.Fatal("opened a missing path")
 	}
 }

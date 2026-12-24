@@ -2,6 +2,7 @@ package permission
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,14 +13,15 @@ import (
 // fakeSessions are sessions by when they were last used.
 type fakeSessions map[permissiondomain.Viewer]time.Time
 
-func (f fakeSessions) ActiveSessions(_ context.Context, o kernel.OwnerID, since time.Time) ([]permissiondomain.Viewer, error) {
-	var out []permissiondomain.Viewer
+func (f fakeSessions) CountActiveSessions(_ context.Context, o kernel.OwnerID, since time.Time, readers permissiondomain.ReaderSet) (int, error) {
+	n := 0
 	for v, used := range f {
-		if v.Owner == o && !used.Before(since) {
-			out = append(out, v)
+		match := readers.All || slices.Contains(readers.Machines, v.MachineID) || slices.Contains(readers.Sessions, v.SessionID)
+		if v.Owner == o && !used.Before(since) && match {
+			n++
 		}
 	}
-	return out, nil
+	return n, nil
 }
 
 // The count is the policy's answer for each session: the level, the rule,

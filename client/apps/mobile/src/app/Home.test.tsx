@@ -157,6 +157,21 @@ describe("Home", () => {
     ]);
   });
 
+  it("opens a copy sent to you in the app, also when its link has another address than the source", async () => {
+    jest.mocked(WebBrowser.openBrowserAsync).mockClear();
+    const link = "https://cadenza.example/s/trip1234";
+    const libs = [{ source: HOME, items: [{ id: "c1", author: "shared", shared_url: link }] }] as never;
+    const s = shellOf([HOME], { signedIn: [HOME.id], libs });
+    await render(<Home open={null} upload={null} setUpload={jest.fn()} />, { wrapper: s.Wrapper });
+    const screenOf = { type: "push", screen: { name: "shared-copy", source: HOME.id, slug: "trip1234" } };
+    await act(() => last("Library").onOpenLink(link));
+    expect(s.shell.nav).toHaveBeenLastCalledWith(screenOf);
+    await act(() => last("Library").onOpenLink("http://cz.local/s/trip1234"));
+    expect(s.shell.nav).toHaveBeenLastCalledWith(screenOf);
+    expect(s.shell.nav).toHaveBeenCalledTimes(2);
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
+  });
+
   it("copies an artifact's private web link instead of sending it to the share sheet, and opens its access sheet", async () => {
     const copy = jest.mocked(Clipboard.setStringAsync);
     copy.mockClear();

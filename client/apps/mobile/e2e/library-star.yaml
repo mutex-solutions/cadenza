@@ -1,6 +1,6 @@
-# Star (test guide lib-star): long-press → Star marks the row ★ and gives the
-# library a ★ chip that filters to starred; Unstar takes it back.
-# Inputs: SERVER_URL, PASSWORD.
+# Star (test guide lib-star): long-press → Star moves the row under Starred and
+# gives the library a ★ chip that filters to starred; Unstar takes it back.
+# The seeded library has nothing starred. Inputs: SERVER_URL, PASSWORD.
 appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
@@ -11,12 +11,12 @@ appId: solutions.mutex.cadenza
 # A run that stopped half-way may have left it starred: start unstarred.
 - runFlow:
     when:
-      visible: "★ Pick a job queue"
+      visible: "Starred, \\d+"
     commands:
-      - longPressOn: "★ Pick a job queue"
+      - longPressOn: "Pick a job queue"
       - tapOn: "Unstar"
       - extendedWaitUntil:
-          visible: "Pick a job queue"
+          notVisible: "Starred, \\d+"
           timeout: 10000
 - longPressOn: "Pick a job queue"
 - extendedWaitUntil:
@@ -25,19 +25,23 @@ appId: solutions.mutex.cadenza
     timeout: 5000
 - tapOn: "Star"
 - extendedWaitUntil:
-    visible: "★ Pick a job queue"
+    visible:
+      text: "Pick a job queue"
+      below: "Starred"
     timeout: 10000
-# Clear the search: the ★ chip filters to what is starred.
+# Clear the search: the ★ chip counts it and filters to what is starred.
 - tapOn: "Clear"
-- tapOn: "Starred, \\d+"
+- tapOn: "Starred, 1"
 - assertVisible: "Starred ×"
-- assertVisible: "★ Pick a job queue"
+- assertVisible:
+    text: "Pick a job queue"
+    below: "Starred"
 - assertNotVisible: "Checkout tests"
-# Undo it: Unstar from the same menu.
-- longPressOn: "★ Pick a job queue"
+# Undo it: Unstar from the same menu. With nothing starred the chip goes away.
+- longPressOn: "Pick a job queue"
 - tapOn: "Unstar"
-- extendedWaitUntil:
-    notVisible: "★ Pick a job queue"
-    timeout: 10000
 - tapOn: "Clear"
-- assertVisible: "Filter ▾"
+- extendedWaitUntil:
+    notVisible: "Starred, \\d+"
+    timeout: 10000
+- assertVisible: "Filter"

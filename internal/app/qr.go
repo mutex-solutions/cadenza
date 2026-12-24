@@ -176,7 +176,8 @@ func printLogin(w io.Writer, address string, showQR bool) {
 // token that works only from the server's own computer, which a browser in
 // front of a container's published port never is.
 func printSetup(w io.Writer, c Config, setupToken string, running bool) {
-	here := c.ownInterfaces()
+	// Bound to one address, even this computer's browser arrives from the network.
+	here := c.ownInterfaces() && c.onlyHost() == ""
 	switch {
 	case !running && here:
 		fmt.Fprintln(w, "\nNew server? Set your password: on this computer open the localhost address; from another\ncomputer you need the setup token. Once the server runs, cadenza-server address shows it.")

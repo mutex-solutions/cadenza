@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith, type Routes } from "../../app/test/helpers.tsx";
@@ -112,6 +113,70 @@ describe("Open a link", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     await waitFor(() => expect(go).toHaveBeenCalled());
     expect(services.recent.getState().entries[0]).toMatchObject({ url: "https://c.example.com/p/t_1", kind: "public", title: "Checkout" });
+  });
+});
+
+describe("a link that is no longer the one asked about", () => {
+  const share = (title: string) => ({
+    body: { state: "pending", kind: "share", host: "c.example.com", id: "x", url: "u", share_id: "sh_1", title },
+  });
+  const type = (value: string) => fireEvent.change(screen.getByLabelText("Link"), { target: { value } });
+  const open = () => fireEvent.click(screen.getByRole("button", { name: "Open" }));
+  /** A server that answers each link when told to. */
+  function slow() {
+    const answers: ((r: object) => void)[] = [];
+    const made = makeServices({ "GET /api/v1/links/resolve": () => new Promise((done) => answers.push((r) => done(r))) });
+    return { ...made, answer: (i: number, r: object) => act(async () => answers[i]?.(r)), asked: () => answers.length };
+  }
+
+  it("takes Accept and Decline away as soon as the link is edited", async () => {
+    const { services } = makeServices({ "GET /api/v1/links/resolve": () => share("Plan") });
+    renderWith(<OpenLinkPage initial="https://c.example.com/s/abcdefgh" />, services);
+    open();
+    expect(await screen.findByRole("button", { name: "Accept" })).toBeTruthy();
+    type("https://work.example/s/other");
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
+  });
+
+  it("keeps only the answer about the newest link, and Open works while one is on its way", async () => {
+    const { services, answer, asked } = slow();
+    renderWith(<OpenLinkPage initial="https://c.example.com/a/t_1" />, services);
+    open();
+    await waitFor(() => expect(asked()).toBe(1));
+    type("https://c.example.com/s/abcdefgh");
+    open();
+    await waitFor(() => expect(asked()).toBe(2));
+    await answer(0, resolution("open"));
+    expect(location.pathname).toBe("/");
+    await answer(1, share("Newest"));
+    expect(await screen.findByText("“Newest”")).toBeTruthy();
+  });
+
+  it("goes nowhere and keeps the search once it is closed", async () => {
+    const { services, answer, asked } = slow();
+    const q = "https://c.example.com/a/t_1";
+    services.library.setFilters((f) => ({ ...f, q }));
+    renderWith(<SearchAddress q={q} />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Open this link" }));
+    await waitFor(() => expect(asked()).toBe(1));
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await answer(0, resolution("open"));
+    expect(location.pathname).toBe("/");
+    expect(services.library.getState().filters.q).toBe(q);
+    services.library.stop();
+  });
+
+  it("still opens at once under React's strict mode, which mounts twice", async () => {
+    const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("open") });
+    renderWith(
+      <StrictMode>
+        <OpenLinkPage initial="https://c.example.com/a/t_1" start />
+      </StrictMode>,
+      services,
+    );
+    await waitFor(() => expect(location.pathname).toBe("/a/t_1"));
   });
 });
 

@@ -4,7 +4,7 @@ import { createClient } from "../client.ts";
 import { memoryStorage, type KV } from "../storage.ts";
 import { fakeFetch, thread, threadView } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";
-import { flush, installSyncTestClock } from "./test/fakeEventSource.ts";
+import { FakeES, ev, flush, installSyncTestClock } from "./test/fakeEventSource.ts";
 
 installSyncTestClock();
 
@@ -83,6 +83,50 @@ describe("SyncEngine cache eviction", () => {
     await sync.start();
     expect(sync.getState().threads.dead).toBeUndefined();
     expect(saved(storage).threads.dead).toBeUndefined();
+    sync.stop();
+  });
+
+  /** t1, open on a screen, deleted and then brought back elsewhere. */
+  async function deletedWhileOpen() {
+    const server = { gone: false };
+    const f = fakeFetch({
+      "GET /api/v1/threads": () => ({ body: { threads: server.gone ? [] : [thread("t1", 1)] } }),
+      "GET /api/v1/threads/t1": () =>
+        server.gone ? { status: 404, body: { error: { kind: "not_found", message: "No such artifact" } } } : { body: threadView("t1", 1) },
+    });
+    const sync = new SyncEngine({
+      client: createClient({ fetch: f.fetch }),
+      storage: memoryStorage(),
+      eventSource: (u) => new FakeES(u),
+    });
+    await sync.start();
+    const es = FakeES.last!;
+    es.emit("ready");
+    await flush();
+    await sync.openThread("t1");
+    server.gone = true;
+    es.emit("change", ev(2, "artifact.deleted", "t1"));
+    await flush();
+    expect(sync.getState().unavailable.t1).toBeDefined();
+    server.gone = false;
+    return { sync, es };
+  }
+
+  it("loads a thread again when a change says it is back", async () => {
+    const { sync, es } = await deletedWhileOpen();
+    es.emit("change", ev(3, "artifact.restored", "t1"));
+    await flush();
+    expect(sync.getState().threads.t1?.thread.id).toBe("t1");
+    expect(sync.getState().unavailable).toEqual({});
+    sync.stop();
+  });
+
+  it("loads a thread again when only the list says it is back", async () => {
+    const { sync, es } = await deletedWhileOpen();
+    es.emit("open");
+    es.emit("ready");
+    await flush(400);
+    expect(sync.getState().threads.t1?.thread.id).toBe("t1");
     sync.stop();
   });
 });

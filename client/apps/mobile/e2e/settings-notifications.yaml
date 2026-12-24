@@ -10,33 +10,42 @@ appId: solutions.mutex.cadenza
 - tapOn:
     id: "menu-settings"
 # A source's notifications are on that source's own page.
+- scrollUntilVisible:
+    element:
+      id: "source-.*"
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: "source-.*"
     index: 0
 - scrollUntilVisible:
-    element: "Private titles.*"
+    element: "When an agent asks a question"
     direction: DOWN
-- assertVisible: "When an agent asks a question"
+# Centred, so a message at the bottom never covers the switches.
+- scrollUntilVisible:
+    element: "Quiet hours, .*"
+    direction: DOWN
+    centerElement: true
 - assertVisible:
-    text: "Private titles.*"
+    text: "Private titles, .*"
     checked: true
-- tapOn: "Private titles.*"
+- tapOn: "Private titles, .*"
 - extendedWaitUntil:
     visible: "Titles show on the lock screen"
     timeout: 10000
 - assertVisible:
-    text: "Private titles.*"
+    text: "Private titles, .*"
     checked: false
-- tapOn: "Private titles.*"
+- tapOn: "Private titles, .*"
 - extendedWaitUntil:
     visible: "Private titles on"
     timeout: 10000
-- tapOn: "Quiet hours.*"
+- tapOn: "Quiet hours, .*"
 - extendedWaitUntil:
     visible: "Quiet hours on: 22:00 to 07:00"
     timeout: 10000
 - assertVisible: "Quiet hours, 22:00 to 07:00. You get one summary when they end."
-- tapOn: "Quiet hours.*"
+- tapOn: "Quiet hours, .*"
 - extendedWaitUntil:
     visible: "Quiet hours off"
     timeout: 10000

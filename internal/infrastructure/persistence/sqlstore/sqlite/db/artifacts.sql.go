@@ -73,6 +73,42 @@ func (q *Queries) ArtifactOpenRequests(ctx context.Context, arg ArtifactOpenRequ
 	return items, nil
 }
 
+const closeArtifactPublishRequests = `-- name: CloseArtifactPublishRequests :many
+UPDATE publish_requests SET status = 'expired'
+WHERE owner_id = ?1 AND artifact_id = ?2 AND status = 'open'
+RETURNING id
+`
+
+type CloseArtifactPublishRequestsParams struct {
+	OwnerID    string
+	ArtifactID string
+}
+
+// Nothing is left to publish or send. One the owner allowed already
+// ('publishing') is left to finish, or to close when its copy fails.
+func (q *Queries) CloseArtifactPublishRequests(ctx context.Context, arg CloseArtifactPublishRequestsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, closeArtifactPublishRequests, arg.OwnerID, arg.ArtifactID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const closeArtifactRequests = `-- name: CloseArtifactRequests :exec
 UPDATE access_requests SET status = 'expired'
 WHERE owner_id = ?1 AND artifact_id = ?2 AND status = 'open'
@@ -117,9 +153,9 @@ func (q *Queries) CountDrafts(ctx context.Context, ownerID string) (int64, error
 
 const createDraft = `-- name: CreateDraft :exec
 
-INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name)
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9, ?10)
+  ?7, ?8, ?9, ?10, ?11)
 `
 
 type CreateDraftParams struct {
@@ -133,6 +169,7 @@ type CreateDraftParams struct {
 	UpdatedAt  int64
 	ClientID   string
 	ClientName string
+	Revision   int64
 }
 
 // The owner's uploads and canvases: drafts, and what deleting an artifact
@@ -149,6 +186,7 @@ func (q *Queries) CreateDraft(ctx context.Context, arg CreateDraftParams) error 
 		arg.UpdatedAt,
 		arg.ClientID,
 		arg.ClientName,
+		arg.Revision,
 	)
 	return err
 }
@@ -331,8 +369,8 @@ func (q *Queries) LockDraft(ctx context.Context, arg LockDraftParams) (int64, er
 }
 
 const recordDeletedArtifact = `-- name: RecordDeletedArtifact :exec
-INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at)
-VALUES (?1, ?2, ?3, ?4)
+INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at, snapshot)
+VALUES (?1, ?2, ?3, ?4, ?5)
 `
 
 type RecordDeletedArtifactParams struct {
@@ -340,6 +378,7 @@ type RecordDeletedArtifactParams struct {
 	ArtifactID string
 	Kind       string
 	DeletedAt  int64
+	Snapshot   string
 }
 
 func (q *Queries) RecordDeletedArtifact(ctx context.Context, arg RecordDeletedArtifactParams) error {
@@ -348,6 +387,7 @@ func (q *Queries) RecordDeletedArtifact(ctx context.Context, arg RecordDeletedAr
 		arg.ArtifactID,
 		arg.Kind,
 		arg.DeletedAt,
+		arg.Snapshot,
 	)
 	return err
 }

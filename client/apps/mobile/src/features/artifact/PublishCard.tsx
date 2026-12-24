@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentLabel, agentReasonNote, agoText, repoName } from "@cadenza/app-state";
+import { agentLabel, agentReasonNote, agoText, repoName, serverHas } from "@cadenza/app-state";
 import type { PublishRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -36,11 +36,9 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; onD
     setError("");
     try {
       await client.call("publish-request-decide", { params: { id: req.id }, body: { decision } });
-      toast(
-        decision === "allow" ? (person ? "Sent" : `Public on ${req.host ?? "the public server"}`) : "Not allowed",
-        // Only a no has Undo: an allowed copy is out already.
-        decision === "deny" ? () => void reopen() : undefined,
-      );
+      // Only a no has Undo: an allowed copy is out already. An older server can't take a no back.
+      const undo = decision === "deny" && (await serverHas(client, "undo-deny")) ? () => void reopen() : undefined;
+      toast(decision === "allow" ? (person ? "Sent" : `Public on ${req.host ?? "the public server"}`) : "Not allowed", undo);
       props.onDone();
     } catch (err) {
       setError(errorText(err));

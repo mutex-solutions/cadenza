@@ -61,10 +61,10 @@ func fillAccount(t *testing.T, s Store) string {
 func export(t *testing.T, s Store, who kernel.OwnerID) map[string][]account.Row {
 	t.Helper()
 	out := map[string][]account.Row{}
-	must(t, s.Archive().ExportRows(ctx, who, func(table string, r account.Row) error {
+	must(t, s.Archive().Export(ctx, who, func(table string, r account.Row) error {
 		out[table] = append(out[table], r)
 		return nil
-	}))
+	}, func(account.Row) error { return nil }))
 	return out
 }
 

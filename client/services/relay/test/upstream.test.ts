@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { decode, utf8 } from "../src/b64.ts";
 import { apns, fcm } from "../src/upstream.ts";
@@ -29,7 +30,36 @@ async function verifyJWT(jwt: string, key: CryptoKey, algo: AlgorithmIdentifier 
   return crypto.subtle.verify(algo, key, decode(s!), utf8(`${h}.${c}`));
 }
 
+/** Every kind the server sends, written by the Go server's own test (vector_test.go). */
+const { kinds } = JSON.parse(readFileSync(new URL("./vector.json", import.meta.url), "utf8")) as { kinds: string[] };
+
+const NEUTRAL = { title: "Cadenza", body: "Open Cadenza to see it." };
+
+/** What a phone shows for a push of kind without the owner's own text. */
+async function shownFor(kind: string): Promise<unknown> {
+  const key = await pem("EC");
+  const { calls, f } = fakeFetch([]);
+  await apns({ key: key.pem, keyId: "K", teamId: "T", topic: "app" }, f, Date.now)({ ...delivery, kind });
+  return (JSON.parse(String(calls[0]!.init.body)) as { aps: { alert: unknown } }).aps.alert;
+}
+
 const delivery = { token: "tok/1", kind: "question" as const, id: "t_1", badge: 4, server: "srv" };
+
+describe("wording", () => {
+  it("has a sentence for every kind the server sends", async () => {
+    expect(kinds).toContain("takedown");
+    for (const kind of kinds) expect(await shownFor(kind), kind).not.toEqual(NEUTRAL);
+    expect(await shownFor("takedown")).toEqual({
+      title: "A public link of yours was taken down",
+      body: "Open the link to see why and to send a counter-notice.",
+    });
+  });
+
+  it("is neutral for a kind newer than the relay", async () => {
+    expect(await shownFor("something-new")).toEqual(NEUTRAL);
+    expect(await shownFor("constructor")).toEqual(NEUTRAL);
+  });
+});
 
 describe("fcm", () => {
   it("gets a token with a signed assertion and sends fixed wording for the kind with its data", async () => {

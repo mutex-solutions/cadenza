@@ -42,3 +42,4 @@ overrides:
   terser@5: 5.51.3
   glob@13: 13.0.7
   minimatch@11: 11.0.10
+  es-toolkit@1: 1.53.1

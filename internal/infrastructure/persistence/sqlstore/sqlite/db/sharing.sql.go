@@ -1241,7 +1241,9 @@ func (q *Queries) ProfileByHandle(ctx context.Context, handle string) (ShareProf
 
 const releasePublishRequest = `-- name: ReleasePublishRequest :execrows
 UPDATE publish_requests SET decided_at = 0, status = CASE WHEN EXISTS (
-  SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL) THEN 'expired' ELSE 'open' END
+    SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+  OR NOT EXISTS (SELECT 1 FROM threads t WHERE t.owner_id = publish_requests.owner_id AND t.id = publish_requests.artifact_id)
+  THEN 'expired' ELSE 'open' END
 WHERE publish_requests.owner_id = ?1 AND publish_requests.id = ?2 AND publish_requests.status = 'publishing'
 `
 
@@ -1251,7 +1253,8 @@ type ReleasePublishRequestParams struct {
 }
 
 // Puts a claimed allow whose copy failed back to open for another try, or
-// closes it when the machine that asked was removed meanwhile.
+// closes it when the machine that asked was removed or the artifact deleted
+// meanwhile. The caller holds the locks of both.
 func (q *Queries) ReleasePublishRequest(ctx context.Context, arg ReleasePublishRequestParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, releasePublishRequest, arg.OwnerID, arg.ID)
 	if err != nil {
@@ -1285,6 +1288,36 @@ type RemoveContactParams struct {
 
 func (q *Queries) RemoveContact(ctx context.Context, arg RemoveContactParams) error {
 	_, err := q.db.ExecContext(ctx, removeContact, arg.OwnerID, arg.PersonID)
+	return err
+}
+
+const removeCopy = `-- name: RemoveCopy :exec
+UPDATE copies SET removed_at = CAST(?1 AS BIGINT) WHERE id = ?2 AND removed_at IS NULL
+`
+
+type RemoveCopyParams struct {
+	RemovedAt int64
+	ID        string
+}
+
+func (q *Queries) RemoveCopy(ctx context.Context, arg RemoveCopyParams) error {
+	_, err := q.db.ExecContext(ctx, removeCopy, arg.RemovedAt, arg.ID)
+	return err
+}
+
+const removeSent = `-- name: RemoveSent :exec
+UPDATE sent_copies SET removed_at = CAST(?1 AS BIGINT), updated_at = CAST(?1 AS BIGINT)
+WHERE owner_id = ?2 AND id = ?3 AND removed_at IS NULL
+`
+
+type RemoveSentParams struct {
+	RemovedAt int64
+	OwnerID   string
+	ID        string
+}
+
+func (q *Queries) RemoveSent(ctx context.Context, arg RemoveSentParams) error {
+	_, err := q.db.ExecContext(ctx, removeSent, arg.RemovedAt, arg.OwnerID, arg.ID)
 	return err
 }
 
@@ -1430,29 +1463,30 @@ func (q *Queries) TouchHostKey(ctx context.Context, arg TouchHostKeyParams) erro
 	return err
 }
 
-const updateCopy = `-- name: UpdateCopy :exec
-UPDATE copies SET content = ?1, origin = ?2, updated_at = ?3,
-  removed_at = ?4
-WHERE id = ?5
+const updateCopy = `-- name: UpdateCopy :execrows
+UPDATE copies SET content = ?1, origin = ?2, updated_at = ?3
+WHERE id = ?4 AND removed_at IS NULL
 `
 
 type UpdateCopyParams struct {
 	Content   string
 	Origin    string
 	UpdatedAt int64
-	RemovedAt sql.NullInt64
 	ID        string
 }
 
-func (q *Queries) UpdateCopy(ctx context.Context, arg UpdateCopyParams) error {
-	_, err := q.db.ExecContext(ctx, updateCopy,
+// 0 rows means the copy was removed meanwhile, which is final.
+func (q *Queries) UpdateCopy(ctx context.Context, arg UpdateCopyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateCopy,
 		arg.Content,
 		arg.Origin,
 		arg.UpdatedAt,
-		arg.RemovedAt,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updatePublishRequest = `-- name: UpdatePublishRequest :execrows
@@ -1507,10 +1541,10 @@ func (q *Queries) UpdateRecipient(ctx context.Context, arg UpdateRecipientParams
 	return err
 }
 
-const updateSent = `-- name: UpdateSent :exec
+const updateSent = `-- name: UpdateSent :execrows
 UPDATE sent_copies SET title = ?1, version = ?2, recipient_id = ?3,
-  updated_at = ?4, removed_at = ?5
-WHERE owner_id = ?6 AND id = ?7
+  updated_at = ?4
+WHERE owner_id = ?5 AND id = ?6 AND removed_at IS NULL
 `
 
 type UpdateSentParams struct {
@@ -1518,24 +1552,26 @@ type UpdateSentParams struct {
 	Version     int64
 	RecipientID string
 	UpdatedAt   int64
-	RemovedAt   sql.NullInt64
 	OwnerID     string
 	ID          string
 }
 
 // Version-related columns only: an update in flight must not overwrite a
-// sync setting changed meanwhile (SetSentSync owns sync).
-func (q *Queries) UpdateSent(ctx context.Context, arg UpdateSentParams) error {
-	_, err := q.db.ExecContext(ctx, updateSent,
+// sync setting changed meanwhile (SetSentSync owns sync). 0 rows means the
+// copy was removed meanwhile, which is final.
+func (q *Queries) UpdateSent(ctx context.Context, arg UpdateSentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateSent,
 		arg.Title,
 		arg.Version,
 		arg.RecipientID,
 		arg.UpdatedAt,
-		arg.RemovedAt,
 		arg.OwnerID,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateShareHost = `-- name: UpdateShareHost :exec

@@ -52,6 +52,7 @@ describe("PublishCard", () => {
   it("Undo after Don't allow asks again, and says why when it fails", async () => {
     let gone = false;
     const client = fakeClient({
+      version: () => ({ features: ["undo-deny"] }),
       "publish-request-decide": () => ({}),
       "publish-request-undo": () => {
         if (gone) throw new Error("its CLI was removed");
@@ -70,6 +71,14 @@ describe("PublishCard", () => {
     undo?.();
     await waitFor(() => expect(shell.toast).toHaveBeenLastCalledWith("Its CLI was removed."));
     expect(onDone).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers no Undo on a server that has none", async () => {
+    const client = fakeClient({ version: () => ({ server: "0.3.1" }), "publish-request-decide": () => ({}) });
+    const shell = fakeShell();
+    await renderInApp(<PublishCard req={REQ} onDone={jest.fn()} />, { client, shell });
+    await fireEvent.press(screen.getByTestId("publish-deny"));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Not allowed", undefined));
   });
 
   it("says just now for a request made this minute", async () => {

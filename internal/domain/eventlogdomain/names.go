@@ -8,6 +8,8 @@ const (
 	EventArtifactUnpublished = "artifact.unpublished"
 	EventArtifactRenamed     = "artifact.renamed"
 	EventArtifactDeleted     = "artifact.deleted"
+	// EventArtifactRestored is a delete undone.
+	EventArtifactRestored = "artifact.restored"
 	// EventDraftChanged is a draft saved, discarded or published (ref: the
 	// draft). Its thread is the canvas, or empty for a canvas not published yet.
 	EventDraftChanged = "draft.changed"

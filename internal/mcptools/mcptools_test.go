@@ -120,6 +120,22 @@ func call(t *testing.T, cs *mcp.ClientSession, name string, args any) *mcp.CallT
 
 func text(r *mcp.CallToolResult) string { return r.Content[0].(*mcp.TextContent).Text }
 
+// A local server has no upload tool, so nothing may send an agent to it.
+func TestLocalToolsNeverNameTheUploadTool(t *testing.T) {
+	cs, _ := connect(t, false)
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schemas, err := json.Marshal(res.Tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(schemas), "upload tool") {
+		t.Error("a tool points to the upload tool, which a local server doesn't have")
+	}
+}
+
 func TestToolsListMatchesSpec(t *testing.T) {
 	for _, remote := range []bool{false, true} {
 		cs, _ := connect(t, remote)

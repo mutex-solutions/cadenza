@@ -438,6 +438,10 @@ a.cell {
   left: auto;
   right: 0;
 }
+.menu-up {
+  top: auto;
+  bottom: calc(100% + 0.25rem);
+}
 .menu .lbl {
   margin: 0;
   padding: 0.5rem 0.5rem 0.25rem;
@@ -858,6 +862,8 @@ html:has(main.auth):not([data-text-size]) {
 }
 .toast span {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .toast button {
   flex: none;

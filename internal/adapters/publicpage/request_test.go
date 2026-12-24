@@ -93,8 +93,8 @@ func TestPersonPageOfAShareRequest(t *testing.T) {
 	if code, body := rp.open(rp.chiToken); code != http.StatusNotFound || !strings.Contains(body, "Nothing here") {
 		t.Fatalf("someone else %d: %s", code, body)
 	}
-	if code, _ := rp.open(""); code != http.StatusUnauthorized {
-		t.Fatalf("signed out: %d", code)
+	if code, body := rp.open(""); code != http.StatusUnauthorized || !strings.Contains(body, `href="/signin?return=%2Fs%2F`) {
+		t.Fatalf("signed out %d, without a way to sign in: %s", code, body)
 	}
 }
 

@@ -4,8 +4,11 @@ import { h } from "../dom.ts";
 import type { Ctx } from "../types.ts";
 import { type Obj, str } from "./values.ts";
 
-function codeFrame(ctx: Ctx, cls: string, filename: string, extra: string, rows: HTMLElement[]): HTMLElement {
+/** last is the highest line number: the number columns are as wide as it needs. */
+function codeFrame(ctx: Ctx, cls: string, filename: string, extra: string, rows: HTMLElement[], last: number): HTMLElement {
   const d = ctx.doc;
+  const lines = h(d, "div", { class: "cz-lines" }, ...rows);
+  lines.style.setProperty("--cz-digits", String(String(last).length));
   return h(
     d,
     "div",
@@ -19,7 +22,7 @@ function codeFrame(ctx: Ctx, cls: string, filename: string, extra: string, rows:
           extra ? h(d, "span", { class: "cz-lang", text: extra }) : null,
         )
       : null,
-    h(d, "div", { class: "cz-code-body", attrs: { tabindex: "0" } }, h(d, "div", { class: "cz-lines" }, ...rows)),
+    h(d, "div", { class: "cz-code-body", attrs: { tabindex: "0" } }, lines),
   );
 }
 
@@ -35,12 +38,14 @@ export function code(ctx: Ctx, o: Obj): HTMLElement {
       h(d, "span", { class: "cz-line-text", text }),
     ),
   );
-  return codeFrame(ctx, "cz-code", str(o.filename), str(o.language), rows);
+  return codeFrame(ctx, "cz-code", str(o.filename), str(o.language), rows, lines.length);
 }
 
 export function diff(ctx: Ctx, o: Obj): HTMLElement {
   const d = ctx.doc;
-  const rows = parseDiff(str(o.diff)).map((r) => {
+  const parsed = parseDiff(str(o.diff));
+  const last = parsed.reduce((n, r) => Math.max(n, r.old ?? 0, r.new ?? 0), 0);
+  const rows = parsed.map((r) => {
     if (r.kind === "file" || r.kind === "hunk" || r.kind === "meta") {
       return h(d, "div", { class: `cz-diff-sep cz-diff-${r.kind}`, text: r.text });
     }
@@ -61,5 +66,5 @@ export function diff(ctx: Ctx, o: Obj): HTMLElement {
       h(d, "span", { class: "cz-line-text", text: r.text }),
     );
   });
-  return codeFrame(ctx, "cz-code cz-diff", str(o.filename), "", rows);
+  return codeFrame(ctx, "cz-code cz-diff", str(o.filename), "", rows, last);
 }

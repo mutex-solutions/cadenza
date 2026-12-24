@@ -8,6 +8,7 @@ type ShareHost struct {
 	URL              string     `json:"url"`
 	AgentsMayPublish bool       `json:"agents_may_publish"`
 	Publishes        bool       `json:"publishes"`
+	Disconnected     bool       `json:"disconnected,omitempty"`
 	Copies           []SentCopy `json:"copies"`
 	CreatedAt        int64      `json:"created_at"`
 }

@@ -21,7 +21,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 |---|---|---|---|
 | `title` | string | yes | the artifact's title when starting one; also the version's title |
 | `data` | object | no | the template's slots as a JSON object |
-| `file_refs` | array of object | no | already uploaded files to show (see the upload tool) |
+| `file_refs` | array of object | no | refs of files already uploaded, to show |
 | `files` | array of string | no | local file paths to show as attachments (local server only) |
 | `new_thread` | boolean | no | start a new artifact |
 | `notify_title` | string | no | short title for the notification |

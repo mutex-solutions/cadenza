@@ -23,11 +23,13 @@ type Exported struct {
 
 // ExportedBlock is one filled template: its place among the version's
 // attachments, its data as sent, its view and the files they point to.
+// Problem is why a file with it could not be opened, "" if it could.
 type ExportedBlock struct {
 	Index      int
 	Template   string
 	Data, View json.RawMessage
 	Files      []media.FileRef
+	Problem    string
 }
 
 // Export reads one version of an artifact the owner has, theirs or an
@@ -53,12 +55,17 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, v
 		p = posts[i]
 	}
 	out := Exported{ID: t.ID, Title: t.Title, Kind: t.Kind, Version: p.Seq, Body: p.Summary}
-	for _, a := range p.Attachments {
+	for i, a := range p.Attachments {
 		if a.File != nil {
 			out.Files = append(out.Files, *a.File)
 		} else if a.Template != "" {
-			out.Blocks = append(out.Blocks, ExportedBlock{Index: a.Index, Template: a.Template, Data: a.Data, View: a.View,
-				Files: blockRefs(a.Data, a.View)})
+			_, problem := s.readBlock(a.Data, a.View)
+			refs := blockRefs(a.Data, a.View)
+			if problem == "" && checkRefs(refs) != nil {
+				problem = "points to a file that is not valid"
+			}
+			// Its place now: a file before it may be gone.
+			out.Blocks = append(out.Blocks, ExportedBlock{Index: i, Template: a.Template, Data: a.Data, View: a.View, Files: refs, Problem: problem})
 		}
 	}
 	return out, nil
@@ -109,21 +116,33 @@ func (s *Service) importedBlocks(in Imported) ([]Attachment, []media.FileRef, er
 			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template is out of place")
 		}
 		taken[b.Index] = true
-		view, err := template.Rerender(b.View, s.render)
-		if err != nil {
-			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template is unreadable")
+		att, problem := s.readBlock(b.Data, b.View)
+		if problem != "" {
+			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template %s", problem)
 		}
-		var v template.View
-		if err := json.Unmarshal(view, &v); err != nil || v.Template == "" {
-			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template has no name")
-		}
-		if len(b.Data) > template.MaxDocumentBytes || !json.Valid(b.Data) {
-			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template's data is unreadable")
-		}
-		atts = append(atts, Attachment{Index: b.Index, Template: v.Template, Version: v.Version, Data: b.Data, View: view})
-		refs = append(refs, blockRefs(b.Data, view)...)
+		att.Index = b.Index
+		atts = append(atts, att)
+		refs = append(refs, blockRefs(att.Data, att.View)...)
 	}
 	return atts, refs, checkRefs(refs)
+}
+
+// readBlock is the filled template a .cadenza file holds as data and view, or
+// what is wrong with it. An export checks the same, so it never makes a file
+// that can't be opened.
+func (s *Service) readBlock(data, view json.RawMessage) (a Attachment, problem string) {
+	view, err := template.Rerender(view, s.render)
+	if err != nil {
+		return Attachment{}, "is unreadable"
+	}
+	var v template.View
+	if err := json.Unmarshal(view, &v); err != nil || v.Template == "" {
+		return Attachment{}, "has no name"
+	}
+	if len(data) > template.MaxDocumentBytes || !json.Valid(data) {
+		return Attachment{}, "has unreadable data"
+	}
+	return Attachment{Template: v.Template, Version: v.Version, Data: data, View: view}, ""
 }
 
 // checkRefs requires every file a filled template points to to be well

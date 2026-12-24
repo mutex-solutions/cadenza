@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { mediaTitle, splitMedia } from "./media";
+import { mediaTitle, readPending, splitMedia } from "./media";
 
 const deps = {
   toWebP: vi.fn(async (uri: string, width: number, height: number) => ({ uri: `${uri}.webp`, width, height })),
@@ -46,5 +46,24 @@ describe("splitMedia", () => {
 
   it.each(["IMG_2041.jpg", "Beach at dusk.png", "Screenshot_20261220-140511.png"])("leaves a library photo named %j its name", (name) => {
     expect(mediaTitle("library", [asset(name)], { files: [], photos: [photo] }, at)).toBeUndefined();
+  });
+});
+
+describe("readPending", () => {
+  const file = { uri: "file:///a.md", name: "Kế hoạch.md", type: "application/octet-stream" };
+  const reading = (text: string) => ({ ...deps, readBlob: async () => new Blob([text]) });
+
+  it("gives the whole file under its own name", async () => {
+    const out = await readPending({ ...file, size: 3 }, reading("abc"));
+    expect({ name: out.name, size: out.data.size }).toEqual({ name: "Kế hoạch.md", size: 3 });
+    expect((await readPending(file, reading("abc"))).data.size).toBe(3);
+  });
+
+  it.each([
+    ["shorter than it should be", { size: 64 }, reading("File not found")],
+    ["empty", {}, reading("")],
+    ["unreadable", {}, { ...deps, readBlob: () => Promise.reject(new Error("gone")) }],
+  ])("refuses a file that is %s, by name", async (_why, extra, d) => {
+    await expect(readPending({ ...file, ...extra }, d)).rejects.toThrow(/^Kế hoạch\.md couldn't be read, so it wasn't uploaded/);
   });
 });

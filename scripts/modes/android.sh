@@ -26,6 +26,8 @@ set -euo pipefail
 
 sdk="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export ANDROID_HOME="$sdk"
+# The agents' answers are read as JSON.
+export CADENZA_OUTPUT=json
 avd="${CADENZA_AVD:-pixel6a}"
 adb="$sdk/platform-tools/adb"
 state="$modes_dir/local"
@@ -94,10 +96,10 @@ agent() {
   (cd "$m/code/phone" && HOME="$m" CADENZA_CONFIG_DIR="$m/config" CADENZA_AGENT="$3" CADENZA_SESSION="$2" "$cli_bin" "${@:4}")
 }
 
-# post <title> [--review]: a new artifact from vm0's phone session; prints its thread id.
+# post <title> [--review]: a new artifact from vm0's phone session; prints the CLI's answer (post, thread).
 post() {
   agent vm0 "phone-$run" claude-code post --new --title "$1" --template release-notes \
-    --data '{"version":"0.9.9","highlights":["Checked on the phone"]}' "${@:2}" | json_field thread
+    --data '{"version":"0.9.9","highlights":["Checked on the phone"]}' "${@:2}"
 }
 
 # fixtures: fresh artifacts for the flows that change what they touch.
@@ -112,12 +114,12 @@ fixtures() {
   ACCESS_TITLE="Phone access $run"
   MUTE_TITLE="Phone mute $run"
   ACCESS_REASON="I need the release dates for the payments migration."
-  thread=$(post "$THREAD_TITLE")
-  qid=$(agent vm0 "phone-$run" claude-code ask "$QUESTION" --choice "$CHOICE" --choice Hold --thread "$thread" | json_field question)
+  about=$(post "$THREAD_TITLE" | json_field post)
+  qid=$(agent vm0 "phone-$run" claude-code ask "$QUESTION" --choice "$CHOICE" --choice Hold --about "$about" | json_field question)
   post "$REVIEW_TITLE" --review >/dev/null
   post "$CHANGES_TITLE" --review >/dev/null
   for t in "$ACCESS_TITLE" "$MUTE_TITLE"; do
-    id=$(post "$t")
+    id=$(post "$t" | json_field thread)
     # Outside the default level (same machine), so `cadenza open` asks the owner and waits (exit 2).
     code=0
     agent macbook "phone-mac-$run" codex open "$id" --reason "$ACCESS_REASON" >/dev/null 2>&1 || code=$?

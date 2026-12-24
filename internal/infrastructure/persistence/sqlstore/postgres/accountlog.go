@@ -91,6 +91,11 @@ func (r *repo) ListAccountReports(ctx context.Context) ([]account.Report, error)
 	return out, wrap(err, "list reports")
 }
 
+func (r *repo) CountOpenAccountReports(ctx context.Context) (int64, error) {
+	n, err := r.q.CountOpenAccountReports(ctx)
+	return n, wrap(err, "count open reports")
+}
+
 func (r *repo) ClaimAccountReport(ctx context.Context, id string, admin kernel.OwnerID) error {
 	_, err := r.q.ClaimAccountReport(ctx, db.ClaimAccountReportParams{ID: id, HandledBy: string(admin)})
 	return wrap(err, "claim report")

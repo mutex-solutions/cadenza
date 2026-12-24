@@ -101,7 +101,7 @@ func undoOthers(ctx context.Context, r Repo, row *Shared, was string, now time.T
 // of the same original stay as they are.
 func (s *Service) takeBack(ctx context.Context, r Repo, rec *recorder, c *Copy, now time.Time) error {
 	c.Remove(now)
-	if err := r.UpdateCopy(ctx, c); err != nil {
+	if err := r.RemoveCopy(ctx, c.ID, now); err != nil {
 		return err
 	}
 	rcs, err := r.ListRecipients(ctx, c.ID)

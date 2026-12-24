@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"github.com/jackc/pgx/v5"
 	"os"
 	"testing"
@@ -35,7 +34,7 @@ func TestUpgradeFromV01(t *testing.T) {
 		t.Skip("CADENZA_TEST_POSTGRES not set")
 	}
 	reset(t, url)
-	db, err := sql.Open("pgx", url)
+	db, err := openDB(url, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +51,7 @@ func TestUpgradeFromV01(t *testing.T) {
 
 func reset(t *testing.T, url string) {
 	t.Helper()
-	db, err := sql.Open("pgx", url)
+	db, err := openDB(url, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

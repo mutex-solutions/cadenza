@@ -6,10 +6,10 @@ import { HOSTED_URL, sourceId, type Source } from "../sources/sources.ts";
 import { EMPTY_FILTER, toLibraryQuery, type LibraryFilter } from "./sourceFilter.ts";
 import type { LibraryMachine, SourceLibrary } from "./rows.ts";
 import { filterSaved } from "./savedFilter.ts";
+import { MAX_LIMIT, starredBeyond } from "./starred.ts";
 
 const ONLINE_WITHIN_MS = 5 * 60_000;
 const DEFAULT_PAGE = 50;
-const MAX_LIMIT = 200;
 
 /** A source and its API client; no client means signed out there. */
 export interface SourceConnection {
@@ -34,6 +34,8 @@ export interface SourcesLibraryState {
 /** A source's library as it last loaded, kept on the device so it shows when the source can't be reached. */
 export interface KeptLibrary {
   items: LibraryItem[];
+  /** Starred rows further down than `items` goes. */
+  starred?: LibraryItem[];
   counts?: LibraryCounts;
   machines: Machine[];
   /** When it loaded. */
@@ -59,6 +61,7 @@ const PLAIN = JSON.stringify(toLibraryQuery(EMPTY_FILTER, ""));
 
 interface Loaded {
   items: LibraryItem[];
+  starred?: LibraryItem[];
   counts?: LibraryCounts;
   next?: string;
   machines: Machine[];
@@ -89,6 +92,8 @@ export class SourcesLibraryStore {
   private readonly pageSize: number;
   private readonly kept: KeptLibraries | undefined;
   private readonly loaded = new Map<string, Loaded>();
+  /** Each source's unfiltered rows, every page of them, while a filter shows others: what a search offline looks through. */
+  private readonly whole = new Map<string, Loaded>();
   private readonly listeners = new Set<() => void>();
   private readonly reloadSeq = new Map<string, number>();
   private readonly moreVersion = new Map<string, number>();
@@ -142,6 +147,8 @@ export class SourcesLibraryStore {
       const items = [...cur.items, ...page.items.filter((i) => !have.has(i.id))];
       this.moreVersion.set(id, (this.moreVersion.get(id) ?? 0) + 1);
       this.loaded.set(id, { ...cur, items, next: page.next });
+      if (queryKey === PLAIN)
+        this.keep(id, { items, starred: cur.starred, counts: cur.counts, machines: cur.machines, at: cur.lastOk ?? this.now() });
       this.publish();
     } catch (err) {
       if (gen !== this.gen) return;
@@ -153,27 +160,43 @@ export class SourcesLibraryStore {
   async star(id: string, artifactId: string, on: boolean): Promise<void> {
     const conn = this.conns.find((c) => c.source.id === id);
     if (!conn?.client || !this.loaded.has(id)) return;
-    this.setStarred(id, artifactId, on);
+    this.patchRow(id, artifactId, { starred: on });
     try {
       await conn.client.call(on ? "star" : "unstar", { params: { id: artifactId } });
     } catch (err) {
-      this.setStarred(id, artifactId, !on);
+      this.patchRow(id, artifactId, { starred: !on });
       this.set({ error: errorText(err) });
     }
   }
 
   /** Opening an artifact read it: its row loses the new mark now, without waiting for the next reload. */
   markSeen(id: string, artifactId: string): void {
+    const isNew = (i: LibraryItem) => i.id === artifactId && !!i.unread;
+    const shows = (l: { items: LibraryItem[]; starred?: LibraryItem[] }) => l.items.some(isNew) || !!l.starred?.some(isNew);
+    const row = (list: LibraryItem[]) => list.map((i) => (isNew(i) ? { ...i, unread: false } : i));
+    const seen = <T extends { items: LibraryItem[]; starred?: LibraryItem[] }>(l: T): T => ({
+      ...l,
+      items: row(l.items),
+      ...(l.starred ? { starred: row(l.starred) } : {}),
+    });
+    // The kept copy too: offline, the next filter or start of the app shows that one.
+    void this.kept
+      ?.load(id)
+      .then((k) => (k && shows(k) ? this.kept?.save(id, seen(k)) : undefined))
+      .catch(() => undefined);
+    const whole = this.whole.get(id);
+    if (whole) this.whole.set(id, seen(whole));
     const had = this.loaded.get(id);
-    if (!had?.items.some((i) => i.id === artifactId && i.unread)) return;
-    this.loaded.set(id, { ...had, items: had.items.map((i) => (i.id === artifactId && i.unread ? { ...i, unread: false } : i)) });
+    if (!had || !shows(had)) return;
+    this.loaded.set(id, seen(had));
     this.publish();
   }
 
-  private setStarred(id: string, artifactId: string, on: boolean): void {
+  private patchRow(id: string, artifactId: string, patch: Partial<LibraryItem>): void {
     const had = this.loaded.get(id);
     if (!had) return;
-    this.loaded.set(id, { ...had, items: had.items.map((i) => (i.id === artifactId ? { ...i, starred: on } : i)) });
+    const row = (list: LibraryItem[]) => list.map((i) => (i.id === artifactId ? { ...i, ...patch } : i));
+    this.loaded.set(id, { ...had, items: row(had.items), ...(had.starred ? { starred: row(had.starred) } : {}) });
     this.publish();
   }
 
@@ -194,7 +217,9 @@ export class SourcesLibraryStore {
     const had = this.loaded.get(id);
     const query = toLibraryQuery(this.state.filter, id);
     const queryKey = query ? JSON.stringify(query) : "";
+    if (had?.query === PLAIN && had.signedIn) this.whole.set(id, had);
     if (!conn.client) {
+      this.whole.delete(id);
       this.loaded.set(id, { items: [], machines: [], signedIn: false, reachable: true, query: queryKey });
       return this.publish();
     }
@@ -222,6 +247,8 @@ export class SourcesLibraryStore {
         next = more.next;
         if (more.items.length === 0 || next === cursor) break;
       }
+      const before = had?.query === queryKey ? had.starred : undefined;
+      const starred = await starredBeyond(conn.client, query, { ...first, items, next }).catch(() => before ?? []);
       if (gen !== this.gen || seq !== this.reloadSeq.get(id)) return;
       const current = this.loaded.get(id);
       if (current?.query === queryKey && (this.moreVersion.get(id) ?? 0) !== beforeMore && current.items.length > items.length) {
@@ -230,6 +257,7 @@ export class SourcesLibraryStore {
       const at = this.now();
       this.loaded.set(id, {
         items,
+        starred,
         counts: first.counts,
         next,
         machines: machines.machines,
@@ -238,8 +266,7 @@ export class SourcesLibraryStore {
         lastOk: at,
         query: queryKey,
       });
-      if (queryKey === PLAIN)
-        void this.kept?.save(id, { items, counts: first.counts, machines: machines.machines, at }).catch(() => undefined);
+      if (queryKey === PLAIN) this.keep(id, { items, starred, counts: first.counts, machines: machines.machines, at });
       this.publish();
     } catch (err) {
       const current = () => gen === this.gen && seq === this.reloadSeq.get(id);
@@ -254,13 +281,15 @@ export class SourcesLibraryStore {
 
   /** What the current filter keeps of the saved library, or of the rows at hand when none is saved. */
   private async fromSaved(id: string, had: Loaded | undefined, query: string): Promise<Loaded | undefined> {
-    const kept = await this.kept?.load(id).catch(() => undefined);
-    const rows = kept ? { ...kept, lastOk: kept.at } : had;
+    const whole = had?.query === PLAIN ? had : this.whole.get(id);
+    const kept = whole ? undefined : await this.kept?.load(id).catch(() => undefined);
+    const rows = whole ?? (kept ? { ...kept, lastOk: kept.at } : had);
     if (!rows) return undefined;
     const items = filterSaved(rows.items, this.state.filter);
     const plain = query === PLAIN;
     return {
       items,
+      ...(rows.starred ? { starred: filterSaved(rows.starred, this.state.filter) } : {}),
       ...(rows.counts ? { counts: plain ? rows.counts : { ...rows.counts, matching: items.length } } : {}),
       machines: rows.machines,
       signedIn: true,
@@ -269,6 +298,10 @@ export class SourcesLibraryStore {
       fromKept: true,
       query,
     };
+  }
+
+  private keep(id: string, lib: KeptLibrary): void {
+    void this.kept?.save(id, lib).catch(() => undefined);
   }
 
   /** Shows what was kept from the last run until the server answers; it stays, marked as saved, when the server can't be reached. */
@@ -283,6 +316,7 @@ export class SourcesLibraryStore {
   private failed(id: string, had: Loaded | undefined, err: unknown): void {
     const base: Loaded = had ?? { items: [], machines: [], signedIn: true, reachable: true, query: "" };
     if (err instanceof ApiError && err.unauthorized) {
+      this.whole.delete(id);
       this.loaded.set(id, { items: [], machines: [], signedIn: false, reachable: base.reachable, query: base.query });
     } else if (err instanceof ApiError && err.offline) {
       this.loaded.set(id, { ...base, reachable: false });
@@ -297,7 +331,8 @@ export class SourcesLibraryStore {
   private toLib(conn: SourceConnection, l: Loaded): SourceLibrary {
     const now = this.now();
     const machines: LibraryMachine[] = l.machines.map((m) => {
-      const online = m.last_seen_at > 0 && now - m.last_seen_at < ONLINE_WITHIN_MS;
+      // Out of reach, nobody can say who is online now: only when each was last seen.
+      const online = l.reachable && m.last_seen_at > 0 && now - m.last_seen_at < ONLINE_WITHIN_MS;
       return { id: m.id, name: m.name, online, ...(online || !m.last_seen_at ? {} : { seenAgo: timeAgo(m.last_seen_at, now) }) };
     });
     const mode = conn.mode ?? (conn.source.id === sourceId(HOSTED_URL) ? "Hosted" : "Local");
@@ -308,6 +343,7 @@ export class SourcesLibraryStore {
       reachable: l.reachable,
       ...(staleFor ? { staleFor } : {}),
       items: l.items,
+      ...(l.starred ? { starred: l.starred } : {}),
       ...(l.counts ? { counts: l.counts } : {}),
       machines,
     };

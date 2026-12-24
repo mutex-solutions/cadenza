@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -73,4 +74,20 @@ func TestImportUploadLimits(t *testing.T) {
 	if !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("a second import at once: %v", err)
 	}
+}
+
+// An export that fails breaks the connection: a response that ends normally is
+// a complete file to a browser.
+func TestFailedExportIsNotADownload(t *testing.T) {
+	a := API{d: Deps{Accounts: account.NewService(account.Deps{}), Log: slog.New(slog.DiscardHandler)}}
+	p := &accessdomain.Principal{Owner: "o_1"}
+	defer func() {
+		if r := recover(); r != any(http.ErrAbortHandler) {
+			t.Fatalf("the export ended with %v, want the connection aborted", r)
+		}
+		if st := a.d.Accounts.ExportStatus("o_1", "x"); st.State != account.ExportFailed {
+			t.Fatalf("status %+v", st)
+		}
+	}()
+	_ = a.export(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/v1/account/export?id=x", nil), p)
 }

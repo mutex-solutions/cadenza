@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -118,6 +119,9 @@ var agentCases = map[string]guardCase{
 		own, err := g.Library.Show(context.Background(), asker, library.ShowInput{Title: "Mine", RetryID: "r-share",
 			Attachments: []library.AttachmentInput{{File: &ref}}})
 		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := g.Sharing.AddHost(context.Background(), asker.Owner, sharing.ShareHostInput{URL: "https://team.test", Key: sharingdomain.PrefixHostKey + "k"}); err != nil {
 			t.Fatal(err)
 		}
 		req, err := g.Sharing.AgentShare(context.Background(), asker, own.ThreadID, sharing.AgentShareInput{ToPerson: "@someone"})

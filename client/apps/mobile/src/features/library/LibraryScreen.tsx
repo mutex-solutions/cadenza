@@ -71,6 +71,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   );
   const view = useLibraryView(state, groupBy, setFilter);
   const shares = useShareRequests();
+  const { senders } = shares;
   const list = useRef<FlatList<LibraryRow>>(null);
   const [offset, setOffset] = useState(0);
   const kept = useScrollKeep(list, props.scroll);
@@ -95,6 +96,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
           now={view.now}
           thumbs={sources.conns[r.sourceId]?.thumbs}
           fresh={rowIsNew(r.item, opened.entries)}
+          from={r.item.author === "shared" ? senders[`${r.sourceId}/${r.item.id}`] : undefined}
           onOpen={(it) => {
             if (it.author === "shared" && it.shared_url) {
               const link = linkOpened(it.shared_url, it.title);
@@ -106,7 +108,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         />
       );
     },
-    [props, state.libs, view.now, view.rows, opened.entries, recent, sources.conns],
+    [props, state.libs, view.now, view.rows, opened.entries, recent, sources.conns, senders],
   );
   const openRecent = (e: RecentEntry) => {
     if (e.kind === "artifact" && e.source !== undefined && e.id) props.onOpen(e.source, e.id);
@@ -123,6 +125,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
   const rows = listedRows(view.rows, state.filter);
+  // No source has given its saved library or the server's yet: a count of 0 would be wrong.
+  const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
   const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
   const src = menuItem?.source ?? "";
   const setPublished = (source: string, id: string, on: boolean) => {
@@ -170,7 +174,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         ListHeaderComponent={
           <>
             <PullStatus refreshing={state.refreshing} />
-            <LibraryHeader compact={props.sidebar} total={view.totals.total} needsYou={view.totals.needsYou} />
+            <LibraryHeader compact={props.sidebar} total={starting ? undefined : view.totals.total} needsYou={view.totals.needsYou} />
             <SearchBox
               value={view.query}
               onChange={view.setQuery}
@@ -234,7 +238,9 @@ export function LibraryScreen(props: LibraryScreenProps) {
           </>
         }
         ListEmptyComponent={
-          state.loading || showingRecent ? undefined : (sources.list?.length ?? 0) === 0 ? (
+          showingRecent ? undefined : starting ? (
+            <EmptyState testID="library-loading" title={S.library.loading} />
+          ) : state.loading ? undefined : (sources.list?.length ?? 0) === 0 ? (
             <NoSources />
           ) : (
             <EmptyState testID="library-empty" title={empty.title} body={empty.body} tone={empty.tone} />

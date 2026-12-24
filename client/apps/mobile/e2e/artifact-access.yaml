@@ -21,7 +21,7 @@ appId: solutions.mutex.cadenza
 - tapOn:
     id: "allow"
 - extendedWaitUntil:
-    visible: "Allowed on the CLI"
+    visible: "Allowed on macbook"
     timeout: 10000
 - assertNotVisible:
     id: "access-card"

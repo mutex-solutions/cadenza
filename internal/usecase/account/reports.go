@@ -17,7 +17,11 @@ type NewReport struct {
 	Reason    string
 	Reporter  string // the reporter's name, or "" for a visitor
 	Snapshot  string
+	By        kernel.OwnerID // the reporter's account, or "" for a visitor
 }
+
+// OnReport sets what tells the admins about a report once it is stored.
+func (s *Service) OnReport(f func(ctx context.Context, id string, by kernel.OwnerID)) { s.onReport = f }
 
 // FileReport records a report for the admins (the hook for blocking and
 // Report this page). It returns the report's id.
@@ -35,7 +39,19 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 	r := &Report{ID: kernel.NewID("rp"), Kind: in.Kind, AccountID: in.AccountID, TargetRef: clip(in.TargetRef, 128),
 		Title: clip(in.Title, 200), Reason: clip(in.Reason, maxReason), Reporter: reporter, Snapshot: in.Snapshot,
 		Status: ReportOpen, CreatedAt: s.d.Clock.Now()}
-	return r.ID, s.d.Store.CreateAccountReport(ctx, r)
+	if err := s.d.Store.CreateAccountReport(ctx, r); err != nil {
+		return "", err
+	}
+	if s.onReport != nil {
+		s.onReport(ctx, r.ID, in.By)
+	}
+	return r.ID, nil
+}
+
+// CountOpenReports is how many reports wait for an admin (for metrics and
+// alerts).
+func (s *Service) CountOpenReports(ctx context.Context) (int64, error) {
+	return s.d.Store.CountOpenAccountReports(ctx)
 }
 
 // Reports lists reports, open first, without their snapshots.

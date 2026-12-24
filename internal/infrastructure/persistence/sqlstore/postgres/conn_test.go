@@ -1,8 +1,35 @@
+// Connection defaults and parameter encoding without a running database.
+
 package postgres
 
 import (
+	"database/sql"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+func TestParametersWithoutStatementDescription(t *testing.T) {
+	m := pgtype.NewMap()
+	registerParameters(m)
+	for _, tc := range []struct {
+		value any
+		want  string
+	}{
+		{"table", "table"}, {true, "t"}, {7, "7"}, {int32(42), "42"},
+		{int64(1 << 40), "1099511627776"}, {sql.NullInt64{Int64: 8, Valid: true}, "8"},
+		{time.Unix(0, 0).UTC(), "1970-01-01 00:00:00Z"},
+	} {
+		var q pgx.ExtendedQueryBuilder
+		if err := q.Build(m, nil, []any{tc.value}); err != nil {
+			t.Errorf("encode %T: %v", tc.value, err)
+		} else if got := string(q.ParamValues[0]); got != tc.want {
+			t.Errorf("encode %T = %q, want %q", tc.value, got, tc.want)
+		}
+	}
+}
 
 // Every connection asks Postgres to probe a silent client, so a dead
 // server's session (and the writer lock it holds) ends within minutes. The

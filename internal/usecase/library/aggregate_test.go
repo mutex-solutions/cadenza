@@ -144,7 +144,8 @@ func TestThreadSummaryClearedOnActivity(t *testing.T) {
 		t.Fatalf("approving keeps the finished summary: %v %q", err, th.Summary)
 	}
 	th.Summary = "finished"
-	if !th.UndoVerdict(t0) || th.Summary != "" || th.Status != librarydomain.ThreadActive {
+	th.UndoVerdict(t0)
+	if th.Summary != "" || th.Status != librarydomain.ThreadActive {
 		t.Fatalf("undoing a verdict clears the summary: %+v", th)
 	}
 	for name, clear := range map[string]func(){

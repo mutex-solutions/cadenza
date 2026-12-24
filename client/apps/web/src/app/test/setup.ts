@@ -13,6 +13,7 @@ afterEach(() => {
   cleanup();
   try {
     localStorage.clear();
+    sessionStorage.clear();
   } catch {
     /* node environment */
   }

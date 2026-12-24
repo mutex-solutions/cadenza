@@ -3,6 +3,7 @@ import type { LibraryPage } from "@cadenza/app-transport/api";
 import { createClient } from "@cadenza/app-transport";
 import { fakeFetch, libraryItem as item } from "@cadenza/app-transport/test/fakes";
 import { NO_FILTERS } from "./filters.ts";
+import { buildSections } from "./sections.ts";
 import { LibraryStore } from "./store.ts";
 
 const counts = { total: 3, matching: 3, needs_you: 1, starred: 0, clients: [], authors: [] };
@@ -162,5 +163,42 @@ describe("LibraryStore", () => {
     store.markSeen("a");
     store.markSeen("nope");
     expect(store.getState()).not.toBe(before);
+  });
+
+  it("has every starred row at once, those past the first page too, and stars or opens them there", async () => {
+    const { store, queries } = setup((q) =>
+      q.get("star")
+        ? { items: [item("b", { starred: true }), item("a", { starred: true, unread: true })], as_of: 1 }
+        : { items: [item("b", { starred: true }), item("c")], next: "c2", counts: { ...counts, starred: 2 }, as_of: 1 },
+    );
+    await store.reload();
+    expect(queries()).toEqual(["limit=2", "limit=200&star=true"]);
+    const top = () => {
+      const s = store.getState();
+      return buildSections(s.items, "client", s.counts, false, [], s.starred)[0]?.blocks[0]?.items.map((i) => i.id);
+    };
+    expect(top()).toEqual(["b", "a"]);
+    store.markSeen("a");
+    expect(store.getState().starred.some((i) => i.unread)).toBe(false);
+    await store.setStar("a", false).catch(() => undefined);
+    // The server refused: it is starred again.
+    expect(top()).toEqual(["b", "a"]);
+    store.stop();
+    expect(store.getState().starred).toEqual([]);
+  });
+
+  it("asks for no starred rows when the page has them all, in a search or under the starred filter", async () => {
+    const { store, queries } = setup((q) => ({
+      items: [item("a", { starred: true })],
+      next: "c2",
+      counts: { ...counts, starred: q.get("star") || q.get("q") ? 9 : 1 },
+      as_of: 1,
+    }));
+    await store.reload();
+    store.setFilters((f) => ({ ...f, star: true }));
+    await vi.runAllTimersAsync();
+    store.setFilters({ ...NO_FILTERS, q: "x" });
+    await vi.runAllTimersAsync();
+    expect(queries()).toHaveLength(3);
   });
 });

@@ -1,18 +1,79 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ServicesProvider } from "../../app/services.tsx";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { DataSection } from "./DataSection.tsx";
+import { EXPORT_POLL_MS } from "./useExportDownload.ts";
 
 describe("DataSection", () => {
   it("links the export", () => {
     const { services } = makeServices({});
     renderWith(<DataSection account="o_1" upload={vi.fn()} />, services);
     const link = screen.getByRole("link", { name: "Export everything" });
-    expect(link.getAttribute("href")).toBe("/api/v1/account/export");
+    expect(link.getAttribute("href")).toMatch(/^\/api\/v1\/account\/export\?id=[0-9a-f]{24}$/);
     expect(link.hasAttribute("download")).toBe(true);
     // The export holds no list of people, so the line does not promise one.
     expect(screen.getByText("Artifacts, files, versions, permissions and settings in one file.")).toBeTruthy();
+  });
+
+  describe("after Export everything", () => {
+    const click = () => {
+      const link = screen.getByRole("link", { name: "Export everything" });
+      link.addEventListener("click", (e) => e.preventDefault()); // jsdom can't download
+      fireEvent.click(link);
+      return new URL(link.getAttribute("href")!, "http://x").searchParams.get("id");
+    };
+    const tick = (n = 1) => act(() => vi.advanceTimersByTimeAsync(EXPORT_POLL_MS * n));
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it("asks how it goes until it ends, and says which files it lacks", async () => {
+      const answers = [
+        { state: "unknown", files: 0, missing_files: 0 },
+        { state: "running", files: 0, missing_files: 0 },
+        { state: "done", files: 3, missing_files: 2 },
+      ];
+      const { services, f } = makeServices({ "GET /api/v1/account/export/status": () => ({ body: answers.shift() }) });
+      renderWith(<DataSection account="o_1" />, services);
+      await tick();
+      const asked = () => f.of("GET", "/api/v1/account/export/status");
+      expect(asked()).toHaveLength(0);
+      const id = click();
+      expect(screen.getByRole("status").textContent).toContain("Keep this page open");
+      await tick(3);
+      expect(screen.getByRole("status").textContent).toContain("3 files in the export. 2 files are missing or damaged");
+      await tick(3);
+      expect(asked()).toHaveLength(3);
+      expect(new URL(asked()[0]!.url, "http://x").searchParams.get("id")).toBe(id);
+    });
+
+    it("never leaves an export it can't ask about looking complete", async () => {
+      const { services } = makeServices({ "GET /api/v1/account/export/status": () => ({ status: 503, body: {} }) });
+      renderWith(<DataSection account="o_1" />, services);
+      click();
+      await tick(20);
+      expect(screen.getByRole("status").textContent).toContain("can't tell how the export went");
+    });
+
+    it("gives each download its own id, and tells only of the last", async () => {
+      const waiting: ((state: string) => void)[] = [];
+      const { services, f } = makeServices({
+        "GET /api/v1/account/export/status": () =>
+          new Promise((r) => waiting.push((state) => r({ body: { state, files: 9, missing_files: 0 } }))),
+      });
+      renderWith(<DataSection account="o_1" />, services);
+      const first = click();
+      await tick();
+      const second = click();
+      await tick();
+      expect(second).not.toBe(first);
+      const asked = f.of("GET", "/api/v1/account/export/status").map((r) => new URL(r.url, "http://x").searchParams.get("id"));
+      expect(asked).toEqual([first, second]);
+      await act(async () => waiting[0]!("done"));
+      expect(screen.getByRole("status").textContent).toContain("Exporting.");
+      await act(async () => waiting[1]!("done"));
+      expect(screen.getByRole("status").textContent).toContain("9 files in the export");
+    });
   });
 
   it("says an import replaces the settings before it imports, then reloads what it replaced", async () => {

@@ -74,6 +74,16 @@ describe("libraryRows with one source", () => {
     expect(show(libraryRows([lib("home", homeItems)], groupBy, { now: NOW }))).toEqual(want);
   });
 
+  it("says only when a computer was last seen while the server can't be reached", () => {
+    const heading = (seenAgo?: string) => {
+      const machines = [{ id: "m1", name: "vm0", online: false, ...(seenAgo ? { seenAgo } : {}) }];
+      return show(libraryRows([lib("home", [libItem("a1")], { reachable: false, machines })], "client", { now: NOW }))[0];
+    };
+    expect(heading("3 h")).toBe("## vm0 — seen 3 h ago · 1 session");
+    expect(heading("now")).toBe("## vm0 — seen a moment ago · 1 session");
+    expect(heading()).toBe("## vm0 — offline · 1 session");
+  });
+
   it("puts machines in the server's order and names unknown ones from the counts", () => {
     const counts = {
       total: 2,

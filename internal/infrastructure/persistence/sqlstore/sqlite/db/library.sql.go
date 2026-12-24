@@ -1277,8 +1277,10 @@ func (q *Queries) MarkDelivered(ctx context.Context, arg MarkDeliveredParams) (i
 
 const moveUndelivered = `-- name: MoveUndelivered :exec
 UPDATE replies SET session_id = ?1,
-  seq = CASE WHEN seq <= ?2 THEN ?3 ELSE seq END
-WHERE owner_id = ?4 AND thread_id = ?5 AND delivered_at IS NULL
+  seq = CASE WHEN replies.seq <= ?2 THEN ?3 ELSE replies.seq END
+WHERE replies.owner_id = ?4 AND replies.thread_id = ?5 AND replies.delivered_at IS NULL
+  AND NOT (replies.kind = 'answer' AND EXISTS (SELECT 1 FROM replies earlier WHERE earlier.owner_id = replies.owner_id
+    AND earlier.question_id = replies.question_id AND earlier.kind = 'answer' AND earlier.delivered_at IS NOT NULL))
 `
 
 type MoveUndeliveredParams struct {
@@ -1293,7 +1295,8 @@ type MoveUndeliveredParams struct {
 // sequence is at or behind the destination's acknowledged cursor get a
 // fresh delivery sequence (the adopting post or question's event number,
 // or above the cursor), so the session still receives them; newer ones
-// keep their place.
+// keep their place. A correction stays: only the session that got the
+// answer it corrects can redo what relied on it.
 func (q *Queries) MoveUndelivered(ctx context.Context, arg MoveUndeliveredParams) error {
 	_, err := q.db.ExecContext(ctx, moveUndelivered,
 		arg.ToSessionID,

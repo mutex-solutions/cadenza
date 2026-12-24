@@ -15,11 +15,13 @@ import {
   fakeClient,
   fakeShell,
   fakeSync,
+  inApp,
   renderInApp,
 } from "../../test/artifact";
 import type { AppContextValue } from "../../context";
 import { ArtifactScreen } from "./ArtifactScreen";
 import { screenReaderProblems } from "../../test/a11y";
+import { libItem } from "../../test/library";
 
 jest.mock("react-native-webview", () => {
   const React = jest.requireActual<typeof import("react")>("react");
@@ -73,6 +75,14 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(await screen.findByText("Not found.")).toBeTruthy();
   });
+  it("drops the error of an artifact that was gone once it is back", async () => {
+    const s = setup(aView());
+    s.sync.openThread.mockRejectedValue(new ApiError("not_found", "No such artifact", 404));
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    expect(s.sync.openThread).toHaveBeenCalledWith("t1");
+    expect(screen.queryByText(/No such artifact/)).toBeNull();
+  });
+
   it("shows no error over a saved artifact when opening it can't reach the source", async () => {
     const s = setup(aView(), []);
     s.sync.openThread.mockRejectedValue(new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0));
@@ -81,11 +91,21 @@ describe("ArtifactScreen", () => {
     expect(screen.getByRole("header", { name: "Login redesign" })).toBeTruthy();
     expect(screen.queryByText(/Check your connection/)).toBeNull();
   });
-  it("says the source can't be reached when there is no saved artifact to show", async () => {
+  it("names an artifact that isn't saved, says so without the source, and opens it once the source is back", async () => {
     const s = setup(undefined, []);
-    s.sync.openThread.mockRejectedValue(new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0));
-    await show(<ArtifactScreen id="t1" bar={bar} />, s);
-    expect(await screen.findByText(/Check your connection/)).toBeTruthy();
+    const libs = { libs: [{ items: [libItem("t1", { title: "Q3 plan" })] }] };
+    (s.shell.sources.library as { getState: () => unknown }).getState = () => libs;
+    const state = s.sync.getState() as { connection: string };
+    state.connection = "offline";
+    s.sync.openThread.mockRejectedValueOnce(new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0));
+    const { rerender } = await show(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, s);
+    expect(await screen.findByRole("header", { name: "Q3 plan" })).toBeTruthy();
+    expect(screen.getByText(/^Can't reach Home, and this isn't saved on this phone\./)).toBeTruthy();
+    expect(screen.queryByText(/Check your connection/)).toBeNull();
+    expect(s.sync.openThread).toHaveBeenCalledTimes(1);
+    state.connection = "polling";
+    await rerender(inApp(<ArtifactScreen id="t1" sourceName="Home" bar={bar} />, s));
+    expect(s.sync.openThread).toHaveBeenCalledTimes(2);
   });
   it("leaves loading when a cached thread was evicted after a 404", async () => {
     const s = setup(undefined, [], { t1: new ApiError("not_found", "No such artifact", 404) });

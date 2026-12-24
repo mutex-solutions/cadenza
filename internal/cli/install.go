@@ -18,6 +18,8 @@ const (
 	// the agent always reads. The skill replaces it; it must be gone, or the
 	// agent loads the guide twice.
 	formRetired form = "old block"
+	// formPlugin is the OpenCode plugin that names the session.
+	formPlugin form = "plugin"
 )
 
 // Agents `cadenza setup` installs the guide for, and the internal name of
@@ -77,7 +79,13 @@ func (a *App) placements(agent, dir string) []placement {
 			{Agent: agent, Form: formSkill, Path: agentsSkill},
 			{Agent: agent, Form: formRetired, Path: in(".gemini", "GEMINI.md")},
 		}
-	case agentOpencode, agentDSH:
+	case agentOpencode:
+		ps := []placement{{Agent: agent, Form: formSkill, Path: agentsSkill}}
+		if a.usesOpencode(dir) {
+			ps = append(ps, placement{Agent: agent, Form: formPlugin, Path: a.opencodePluginPath(dir)})
+		}
+		return ps
+	case agentDSH:
 		return []placement{{Agent: agent, Form: formSkill, Path: agentsSkill}}
 	case agentPlain:
 		return []placement{{Agent: agent, Form: formFile, Path: a.guidePath()}}
@@ -97,16 +105,22 @@ func (a *App) guidePath() string {
 
 // wanted is what the copy at p should hold, stamped with version.
 func wanted(p placement, version string) string {
-	if p.Form == formSkill {
+	switch p.Form {
+	case formSkill:
 		return guide.SkillFile(version)
+	case formPlugin:
+		return opencodePlugin
 	}
 	return guide.File(version)
 }
 
 // place writes or cleans p and reports whether it changed a file.
 func place(p placement, version string) (bool, error) {
-	if p.Form == formRetired {
+	switch p.Form {
+	case formRetired:
 		return removeBlock(p.Path)
+	case formPlugin:
+		return placePlugin(p.Path)
 	}
 	return writeIfChanged(p.Path, wanted(p, version))
 }
@@ -118,6 +132,8 @@ const (
 	statusMissing = "missing"
 	// statusGone is a project install whose folder no longer exists.
 	statusGone = "project gone"
+	// statusForeign is a file of the plugin's name that setup did not write.
+	statusForeign = "not ours"
 )
 
 // inspect reports whether the copy at p is current, stale or missing.
@@ -135,6 +151,8 @@ func inspect(p placement, version string) (string, error) {
 		return "", err
 	case text == "":
 		return statusMissing, nil
+	case p.Form == formPlugin && !isOurPlugin(text):
+		return statusForeign, nil
 	case text != wanted(p, version):
 		return statusStale, nil
 	}

@@ -21,7 +21,7 @@ appId: solutions.mutex.cadenza
 - tapOn: "Approved.*"
 # Back closes the sheet; the filter line says Filter 2 and lists each filter.
 - back
-- assertVisible: "Filter 2 ▾"
+- assertVisible: "Filter 2"
 - assertVisible: "vm0 ×"
 - assertVisible: "Approved ×"
 # × removes one filter.
@@ -32,7 +32,7 @@ appId: solutions.mutex.cadenza
 - tapOn: "Clear"
 - assertNotVisible: "vm0 ×"
 - assertNotVisible: "Needs you ×"
-- assertVisible: "Filter ▾"
+- assertVisible: "Filter"
 # Who picks one at a time: Yours leaves only your uploads and canvases.
 - tapOn:
     id: "chip-filter"
@@ -43,4 +43,4 @@ appId: solutions.mutex.cadenza
 - assertNotVisible: "Checkout tests"
 - tapOn: "Clear"
 - assertNotVisible: "Yours ×"
-- assertVisible: "Filter ▾"
+- assertVisible: "Filter"

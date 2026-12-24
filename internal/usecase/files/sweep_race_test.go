@@ -24,6 +24,15 @@ func (r *racingBlobs) Delete(ctx context.Context, sha string) error {
 }
 
 func TestASweepNeverLeavesAnUploadWithoutBytes(t *testing.T) {
+	testSweepRace(t, (*Service).Confirm)
+}
+
+// Adopting bytes that are already stored, as a copy does, is held to the same.
+func TestASweepNeverLeavesAnAdoptedFileWithoutBytes(t *testing.T) {
+	testSweepRace(t, (*Service).Adopt)
+}
+
+func testSweepRace(t *testing.T, record func(*Service, context.Context, kernel.OwnerID, []media.FileRef) error) {
 	ctx := context.Background()
 	repo := &memRepo{recs: map[string]Record{}}
 	blobs := &racingBlobs{fakeBlobs: &fakeBlobs{objects: map[string]int64{}}}
@@ -31,7 +40,7 @@ func TestASweepNeverLeavesAnUploadWithoutBytes(t *testing.T) {
 	uploadAs(t, s, blobs.fakeBlobs, "o_1", ref(shaA, 10))
 	confirmed := make(chan error, 1)
 	blobs.during = func() {
-		go func() { confirmed <- s.Confirm(ctx, "o_1", []media.FileRef{ref(shaA, 10)}) }()
+		go func() { confirmed <- record(s, ctx, "o_1", []media.FileRef{ref(shaA, 10)}) }()
 		select {
 		case err := <-confirmed:
 			confirmed <- err // finished inside the sweep's window

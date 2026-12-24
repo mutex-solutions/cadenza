@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import type { CopyWords } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { fakeClient, renderInApp } from "../../test/artifact";
 import { CopyActions } from "./CopyActions";
@@ -22,7 +23,7 @@ function copy(over: Partial<SentCopy> = {}): SentCopy {
   };
 }
 
-function setup(c: SentCopy, fail = false) {
+function setup(c: SentCopy, fail = false, words: CopyWords = WORDS) {
   const client = fakeClient({
     "copy-sync": () => ({}),
     "copy-update": () => ({}),
@@ -32,7 +33,7 @@ function setup(c: SentCopy, fail = false) {
     },
   });
   const onChanged = jest.fn();
-  return { client, onChanged, ui: <CopyActions copy={c} words={WORDS} onChanged={onChanged} /> };
+  return { client, onChanged, ui: <CopyActions copy={c} words={words} onChanged={onChanged} /> };
 }
 
 describe("CopyActions", () => {
@@ -78,6 +79,14 @@ describe("CopyActions", () => {
     const person = setup(copy({ audience: "person", to: "@bao" }));
     await renderInApp(person.ui, person);
     expect(screen.getByText("Remove copy")).toBeTruthy();
+  });
+
+  it("offers only Remove once its source is not connected any more", async () => {
+    const s = setup(copy({ behind: 2 }), false, { ...WORDS, disconnected: true });
+    await renderInApp(s.ui, s);
+    expect(screen.getByText("Remove link")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByText(/^Update to version/)).toBeNull();
   });
 
   it("says why when it can't", async () => {

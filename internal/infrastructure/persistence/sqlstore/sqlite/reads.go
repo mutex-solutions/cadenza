@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -49,4 +50,26 @@ func (r *repo) ArtifactUpdatesPage(ctx context.Context, owner kernel.OwnerID, se
 		out = append(out, library.UpdateRow{ThreadRow: row, Known: int(x.KnownVersion)})
 	}
 	return out, nil
+}
+
+func (a libraryStore) InboxQuestions(ctx context.Context, owner kernel.OwnerID, ids []string) (map[string]library.InboxQuestion, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	query, args := sqlstore.InboxQuestionsSQL(dialect, string(owner), ids)
+	rows, err := a.s.p.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, wrap(err, "read inbox questions")
+	}
+	defer rows.Close()
+	out := make(map[string]library.InboxQuestion, len(ids))
+	for rows.Next() {
+		var id string
+		var q library.InboxQuestion
+		if err := rows.Scan(&id, &q.Text, &q.FirstAnswerSeq); err != nil {
+			return nil, wrap(err, "scan inbox question")
+		}
+		out[id] = q
+	}
+	return out, wrap(rows.Err(), "read inbox questions")
 }

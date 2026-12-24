@@ -53,6 +53,25 @@ func (q *Queries) ArchivedBefore(ctx context.Context, arg ArchivedBeforeParams) 
 	return items, nil
 }
 
+const artifactContent = `-- name: ArtifactContent :one
+SELECT CAST((SELECT COUNT(*) FROM posts p WHERE p.owner_id = ?1 AND p.thread_id = ?2)
+  + (SELECT COUNT(*) FROM replies r WHERE r.owner_id = ?1 AND r.thread_id = ?2)
+  AS BIGINT)
+`
+
+type ArtifactContentParams struct {
+	OwnerID  string
+	ThreadID string
+}
+
+// How many versions and replies are stored of an artifact.
+func (q *Queries) ArtifactContent(ctx context.Context, arg ArtifactContentParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, artifactContent, arg.OwnerID, arg.ThreadID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const artifactFileRefs = `-- name: ArtifactFileRefs :many
 SELECT sha256 FROM artifact_files WHERE owner_id = ?1 AND thread_id = ?2
 `
@@ -143,9 +162,21 @@ func (q *Queries) FileHolders(ctx context.Context, sha256 string) (int64, error)
 	return column_1, err
 }
 
+const filePending = `-- name: FilePending :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM pending_file_deletions WHERE sha256 = ?1
+`
+
+func (q *Queries) FilePending(ctx context.Context, sha256 string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, filePending, sha256)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const fileReferenced = `-- name: FileReferenced :one
 SELECT CAST((SELECT COUNT(*) FROM artifact_files f WHERE f.owner_id = ?1 AND f.sha256 = ?2)
   + (SELECT COUNT(*) FROM drafts d WHERE d.owner_id = ?1 AND d.files LIKE '%' || ?2 || '%')
+  + (SELECT COUNT(*) FROM deleted_artifacts x WHERE x.owner_id = ?1 AND x.snapshot LIKE '%' || ?2 || '%')
   + (SELECT COUNT(*) FROM copies c WHERE c.owner_id = ?1 AND c.removed_at IS NULL
       AND c.content LIKE '%' || ?2 || '%')
   AS BIGINT)
@@ -157,7 +188,8 @@ type FileReferencedParams struct {
 }
 
 // Whether any artifact, canvas draft or live held copy of the owner still
-// uses the owner's file: a copy is frozen and keeps its files.
+// uses the owner's file: a copy is frozen and keeps its files, and a deleted
+// artifact keeps its draft's files while it can be brought back.
 func (q *Queries) FileReferenced(ctx context.Context, arg FileReferencedParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, fileReferenced, arg.OwnerID, arg.Sha256)
 	var column_1 int64
@@ -205,9 +237,12 @@ func (q *Queries) GetRetention(ctx context.Context, ownerID string) (int64, erro
 }
 
 const listPendingFiles = `-- name: ListPendingFiles :many
-SELECT sha256 FROM pending_file_deletions ORDER BY sha256 LIMIT CAST(?1 AS BIGINT)
+SELECT sha256 FROM pending_file_deletions WHERE sha256 NOT IN (SELECT f.sha256 FROM files f)
+ORDER BY sha256 LIMIT CAST(?1 AS BIGINT)
 `
 
+// A file somebody has again is not to be deleted; its mark says that an
+// earlier delete may still be carried out.
 func (q *Queries) ListPendingFiles(ctx context.Context, rowLimit int64) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listPendingFiles, rowLimit)
 	if err != nil {

@@ -118,7 +118,7 @@ var flagHelp = map[string]string{
 	"why":        "why you ask: what the answer decides (a question needs --why, --if-yes and --if-no, or --about)",
 	"if-yes":     "what happens if your human says yes",
 	"if-no":      "what happens if your human says no",
-	"about":      "the artifact the question is about, instead of --why, --if-yes and --if-no",
+	"about":      "the id of the post the question is about (p_…, from post), instead of --why, --if-yes and --if-no",
 	"choice":     "one answer your human can pick; repeat for each",
 }
 
