@@ -214,6 +214,17 @@ func (s *Server) stopStreams() {
 	}
 }
 
+// warnAboutSettings logs settings that start but leave the server open.
+func (s *Server) warnAboutSettings() {
+	if s.cfg.plainHTTP() {
+		s.log.Warn("passwords and sign-ins reach this server unencrypted; put HTTPS in front and set CADENZA_PUBLIC_URL to the https address",
+			"public_url", s.cfg.PublicURL)
+	}
+	if turnstile.TestSecret(s.cfg.Accounts.TurnstileSecret) {
+		s.log.Warn("Turnstile uses Cloudflare's test keys: the human check proves nothing; use real keys in production")
+	}
+}
+
 // Run serves until ctx ends, then shuts down gracefully and waits for every
 // background worker before returning, so Close never races a worker. If the
 // database writer claim is lost, it stops serving at once and returns the
@@ -265,13 +276,7 @@ func (s *Server) Run(ctx context.Context) error {
 	if s.banner != nil {
 		PrintAddresses(s.banner, s.cfg, s.setupToken, true)
 	}
-	if s.cfg.plainHTTP() {
-		s.log.Warn("passwords and sign-ins reach this server unencrypted; put HTTPS in front and set CADENZA_PUBLIC_URL to the https address",
-			"public_url", s.cfg.PublicURL)
-	}
-	if turnstile.TestSecret(s.cfg.Accounts.TurnstileSecret) {
-		s.log.Warn("Turnstile uses Cloudflare's test keys: the human check proves nothing; use real keys in production")
-	}
+	s.warnAboutSettings()
 	var lost error
 	select {
 	case err := <-errc:
