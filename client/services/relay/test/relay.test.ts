@@ -29,6 +29,7 @@ async function relay(opts: { outcome?: Outcome; now?: number; key?: string } = {
     key: await handleKey(opts.key ?? vector.handle_key),
     send: { fcm: send, apns: send },
     pushLimit: memoryLimiter(3, 60_000, now),
+    serverLimit: memoryLimiter(8, 60_000, now),
     handleLimit: memoryLimiter(2, 60_000, now),
     now,
   };
@@ -38,6 +39,12 @@ async function relay(opts: { outcome?: Outcome; now?: number; key?: string } = {
 }
 
 const vectorHeaders = { "cadenza-key": vector.key, "cadenza-signature": vector.signature };
+
+async function signedPush(pair: CryptoKeyPair, pub: Uint8Array, handle: string, now: number) {
+  const body = JSON.stringify({ v: 1, handle, kind: "question", id: "t_1", badge: 0, ts: now });
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, utf8(body)));
+  return { body, headers: { "cadenza-key": encode(pub), "cadenza-signature": encode(sig) } };
+}
 
 describe("push", () => {
   it("accepts the Go server's signed push and forwards kind, id and badge only", async () => {
@@ -213,6 +220,26 @@ describe("push limits", () => {
     }
     expect(codes).toEqual([202, 202, 202, 429, 429, 429]);
   });
+
+  it("gives each phone of one server its own limit, under a higher one for the server", async () => {
+    const r = await relay();
+    const relayKey = await handleKey(vector.handle_key);
+    const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+    const server = await serverId(pub);
+    const push = async (t: string) => {
+      const h = await seal(relayKey, { p: "fcm", t, s: server, iat: vector.now, exp: vector.now + HANDLE_TTL_SECONDS });
+      const { body, headers } = await signedPush(pair, pub, h, vector.now);
+      return (await r.call("/v1/push", body, headers)).status;
+    };
+    const codes = [];
+    for (let i = 0; i < 5; i++) codes.push(await push("busy-phone"));
+    expect(codes).toEqual([202, 202, 202, 429, 429]);
+    // More phones than one phone's limit all get theirs; the refused pushes above took nothing from the server's limit.
+    const others = [];
+    for (let i = 0; i < 6; i++) others.push(await push(`phone-${i}`));
+    expect(others).toEqual([202, 202, 202, 202, 202, 429]);
+  });
 });
 
 describe("handles", () => {
@@ -229,12 +256,6 @@ describe("handles", () => {
     out.set(iv);
     out.set(ct, 12);
     return encode(out);
-  }
-
-  async function signedPush(pair: CryptoKeyPair, pub: Uint8Array, handle: string, now: number) {
-    const body = JSON.stringify({ v: 1, handle, kind: "question", id: "t_1", badge: 0, ts: now });
-    const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, utf8(body)));
-    return { body, headers: { "cadenza-key": encode(pub), "cadenza-signature": encode(sig) } };
   }
 
   it("accepts legacy handles without a lifetime during the migration window, then expires them", async () => {

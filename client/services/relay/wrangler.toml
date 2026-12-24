@@ -19,11 +19,17 @@ APNS_TOPIC = "solutions.mutex.cadenza"
 [secrets]
 required = ["HANDLE_KEY"]
 
-# Per server and per handle: 120 pushes a minute.
+# Per phone: 120 pushes a minute. Phones of one server never share it.
 [[ratelimits]]
 name = "PUSH_LIMIT"
 namespace_id = "1001"
 simple = { limit = 120, period = 60 }
+
+# Per server, over all its phones: 6000 pushes a minute, a ceiling on what one server can make the relay do.
+[[ratelimits]]
+name = "SERVER_LIMIT"
+namespace_id = "1003"
+simple = { limit = 6000, period = 60 }
 
 # Per client address: 30 handle registrations a minute.
 [[ratelimits]]

@@ -10,7 +10,8 @@ export type Limiter = { limit(o: { key: string }): Promise<{ success: boolean }>
 export type Deps = {
   key: CryptoKey; // seals and opens handles
   send: Partial<Record<Platform, Send>>; // the platforms this relay is set up for
-  pushLimit: Limiter; // per server, and per phone
+  pushLimit: Limiter; // per phone
+  serverLimit: Limiter; // per server, over all its phones; much higher than pushLimit
   handleLimit: Limiter; // per client address
   now: () => number; // milliseconds
 };
@@ -112,10 +113,10 @@ async function push(req: Request, d: Deps): Promise<Response> {
   if (sealed.exp <= now) return answer(410, { error: "handle expired" });
   const send = d.send[sealed.p];
   if (!send) return answer(400, { error: "platform not served" });
-  // Per phone, not per handle: anyone can reseal the same token under made-up server keys for a fresh handle.
-  for (const key of [`s:${server}`, `t:${await phoneKey(sealed)}`]) {
-    if (!(await d.pushLimit.limit({ key })).success) return answer(429, { error: "rate limited" });
-  }
+  // Per phone, not per handle: a phone has a handle for every server it uses, and new ones as they expire. The phone
+  // comes first, so pushes over one phone's limit don't count towards its server's.
+  if (!(await d.pushLimit.limit({ key: `t:${await phoneKey(sealed)}` })).success) return answer(429, { error: "rate limited" });
+  if (!(await d.serverLimit.limit({ key: `s:${server}` })).success) return answer(429, { error: "rate limited" });
   const text = p.title !== undefined && p.body !== undefined ? { title: p.title, body: p.body } : {};
   const outcome = await send({ token: sealed.t, kind: p.kind, id: p.id, badge: p.badge, server, ...text });
   if (outcome === "gone") return answer(410, { error: "token unregistered" });

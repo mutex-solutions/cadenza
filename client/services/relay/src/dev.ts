@@ -18,6 +18,7 @@ async function devDeps(): Promise<Deps> {
   const env = { ...process.env } as unknown as Env;
   env.HANDLE_KEY ||= encode(crypto.getRandomValues(new Uint8Array(32)));
   env.PUSH_LIMIT = memoryLimiter(120, 60_000, Date.now);
+  env.SERVER_LIMIT = memoryLimiter(6000, 60_000, Date.now);
   env.HANDLE_LIMIT = memoryLimiter(30, 60_000, Date.now);
   const d = await depsFrom(env);
   if (process.env.RELAY_FAKE_UPSTREAM === "1") {
