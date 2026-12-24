@@ -73,11 +73,10 @@ func renameDraft(ctx context.Context, r Repo, rec *recorder, t *Thread, oldTitle
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil
 	}
-	if err != nil || d.ArtifactID != t.ID || d.Title != oldTitle {
+	if err != nil || d.ArtifactID != t.ID || !librarydomain.DraftFollowsRename(d.Title, oldTitle) {
 		return err
 	}
 	d.Title, d.UpdatedAt = t.Title, now
-	d.Revision++
 	if err := r.UpdateDraft(ctx, d); err != nil {
 		return err
 	}

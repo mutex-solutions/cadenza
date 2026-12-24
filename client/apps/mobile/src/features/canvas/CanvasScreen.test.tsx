@@ -326,11 +326,35 @@ describe("CanvasScreen", () => {
     });
   });
 
+  it("keeps a rename with Use this text after Publish was refused", async () => {
+    const draft = { id: "d1", artifact_id: "t1", title: "Old", body: "first", files: [], revision: 1 };
+    const client = fakeClient({
+      "artifact-access": () => ({ readers: 1 }),
+      draft: () => ({ ...draft }),
+      "draft-save": (o) => {
+        Object.assign(draft, (o as { body: object }).body);
+        return { id: draft.id, updated_at: 1, revision: ++draft.revision };
+      },
+      "draft-publish": () => {
+        draft.title = "New";
+        draft.revision++;
+        throw new ApiError("conflict", "changed", 409);
+      },
+    });
+    await renderInApp(<CanvasScreen artifactId="t1" draftId="d1" />, { client });
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "typed");
+    await fireEvent.press(screen.getByTestId("canvas-publish"));
+    await fireEvent.press(await screen.findByText("Use this text"));
+    expect(screen.getByTestId("canvas-title").props.value).toBe("New");
+    expect(draft).toMatchObject({ title: "New", body: "typed", revision: 4 });
+  });
+
   it("edits a published canvas: starts from its latest version and publishes the next", async () => {
+    let title = "Plan";
     const client = fakeClient({
       drafts: () => ({ drafts: [], revisions: true }),
       "thread-view": () => ({
-        thread: { title: "Plan" },
+        thread: { title },
         posts: [
           { seq: 1, summary: "v1", attachments: [] },
           { seq: 2, summary: "v2", attachments: [] },
@@ -344,6 +368,7 @@ describe("CanvasScreen", () => {
     expect(screen.getByRole("header", { name: "Edit canvas" })).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId("canvas-body").props.value).toBe("v2"));
     expect(screen.getByText("Published version 2. Changes are a private draft until you publish.")).toBeTruthy();
+    title = "Renamed elsewhere";
     await fireEvent.changeText(screen.getByTestId("canvas-body"), "v3");
     await fireEvent.press(screen.getByTestId("canvas-publish"));
     await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" }));
@@ -352,7 +377,7 @@ describe("CanvasScreen", () => {
         id: undefined,
         new_id: expect.any(String),
         artifact_id: "t1",
-        title: "Plan",
+        title: "Renamed elsewhere",
         body: "v3",
         files: [],
         revision: 0,

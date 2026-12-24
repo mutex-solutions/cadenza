@@ -188,7 +188,7 @@ var Endpoints = append([]Endpoint{
 		Summary: "Publish a draft as the canvas's next version; agents read the latest version. With base_version, it is refused when the canvas has another version by now.",
 		Query:   PublishDraftQuery{}, Output: PublishOutput{}},
 	{Name: "artifact-rename", Method: "POST", Path: "/api/v1/artifacts/{id}/rename", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Rename one of your uploads or canvases.", Input: RenameArtifactInput{}},
+		Summary: "Rename one of your uploads or canvases. A waiting draft takes the new name if its title matches the canvas title just before the rename. Otherwise it keeps its own title.", Input: RenameArtifactInput{}},
 	{Name: "artifact-unpublish", Method: "POST", Path: "/api/v1/artifacts/{id}/unpublish", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Take back one of your artifacts: agents see nothing of it until you publish it again."},
 	{Name: "artifact-publish", Method: "POST", Path: "/api/v1/artifacts/{id}/publish", Auth: AuthOwner, Guard: GuardOwnerOnly,

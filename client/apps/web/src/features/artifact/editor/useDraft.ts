@@ -236,6 +236,10 @@ function useWaysOut({ editing, pending, chain, publishingRef, metAnother, settle
         settle(text, "restored");
         return undefined;
       }
+      if (text !== latest.current) {
+        latest.current = text;
+        settle(text, "saving");
+      }
       revision.current += 1;
       await persist();
       return choice === "both" ? hold.current.id : undefined;

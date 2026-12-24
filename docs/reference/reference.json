@@ -1600,7 +1600,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Rename one of your uploads or canvases.",
+      "summary": "Rename one of your uploads or canvases. A waiting draft takes the new name if its title matches the canvas title just before the rename. Otherwise it keeps its own title.",
       "input": "RenameArtifactInput"
     },
     {

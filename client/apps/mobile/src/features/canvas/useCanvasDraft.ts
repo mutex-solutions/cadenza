@@ -266,10 +266,11 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
     async (choice: DraftChoice) => {
       await settled();
       const text = hold.settle(choice, latest.current);
+      if (choice === "mine" && text !== latest.current) change({ title: text.title });
       if (choice !== "theirs") return save();
       show(text, true);
     },
-    [hold, latest, save, settled, show],
+    [change, hold, latest, save, settled, show],
   );
 
   const empty = !content.title.trim() && !content.body.trim() && content.files.length === 0;

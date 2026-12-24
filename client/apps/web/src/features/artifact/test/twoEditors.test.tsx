@@ -319,8 +319,20 @@ describe("a version published in another editor", { timeout: 15_000 }, () => {
   });
 });
 
-describe("a canvas renamed while its draft is open", () => {
+describe("a canvas renamed while its draft is open", { timeout: 15_000 }, () => {
   begin(false);
+
+  it("takes a rename before the first save without waiting for an event", async () => {
+    let title = "Old";
+    server.routes["GET /api/v1/threads/t1"] = () => ({ body: ownView("canvas", { title }) });
+    const tab = await open();
+    title = "New";
+    await tab.typeSaved("typed here");
+    expect(tab.ui.getByDisplayValue("New")).toBeTruthy();
+    expect(server.state.drafts.get("d_1")).toMatchObject({ title, body: "typed here" });
+    tab.press("Publish");
+    await waitFor(() => expect(server.state.published.at(-1)).toBe("typed here"));
+  });
 
   async function renamed() {
     const draft = { id: "d_1", artifact_id: "t1", title: "Old", body: "first", revision: 1, base_version: 1 };
@@ -335,6 +347,29 @@ describe("a canvas renamed while its draft is open", () => {
     await tab.typeSaved("typed here");
     expect(tab.title.value).toBe("New");
     expect(server.state.drafts.get("d_1")).toMatchObject({ title: "New", body: "typed here", base_version: 1 });
+  });
+
+  it("discards immediately when only the title changed", async () => {
+    const tab = await renamed();
+    tab.press("Discard draft");
+    await waitFor(() => expect(server.state.drafts.size).toBe(0));
+  });
+
+  it("keeps the rename with Use this text after the forced save", async () => {
+    const publish = "POST /api/v1/drafts/d_1/publish";
+    const original = server.routes[publish]!;
+    server.routes[publish] = (c) => {
+      const draft = server.state.drafts.get("d_1")!;
+      server.state.drafts.set("d_1", { ...draft, title: "Newest", revision: draft.revision + 1 });
+      return original(c);
+    };
+    const tab = await renamed();
+    await tab.typeSaved("typed here");
+    tab.press("Publish");
+    await tab.ui.findByRole("button", { name: "Use this text" });
+    tab.press("Use this text");
+    await waitFor(() => expect(tab.title.value).toBe("Newest"));
+    await waitFor(() => expect(server.state.drafts.get("d_1")).toMatchObject({ title: "Newest", body: "typed here", revision: 6 }));
   });
 
   it("keeps a title being typed for the conflict choice", async () => {

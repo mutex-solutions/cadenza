@@ -1,7 +1,7 @@
 import { ApiError, createClient } from "@cadenza/app-transport";
 import { fakeFetch } from "@cadenza/app-transport/test/fakes";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DraftConflict, DraftHold } from "./drafts.ts";
+import { DraftConflict, DraftHold, canTakeTitle } from "./drafts.ts";
 
 const text = { title: "T", body: "typed", files: [] };
 const error = (status: number, kind: string) => ({ status, body: { error: { kind, message: kind } } });
@@ -269,6 +269,107 @@ function draftServer(old: boolean) {
 }
 
 const say = (body: string) => ({ ...text, body });
+
+describe("taking another title", () => {
+  it.each(["offline", "hanging"])("saves anyway and never repeats the title read: %s", async (failure) => {
+    vi.useFakeTimers();
+    try {
+      const s = draftServer(false);
+      let reads = 0;
+      const client = createClient({
+        fetch: async (url, init) => {
+          if (String(url).includes("/threads/") && ++reads > 1) {
+            if (failure === "offline") throw new TypeError("offline");
+            return new Promise<Response>(() => undefined);
+          }
+          return s.fetch(url, init);
+        },
+      });
+      const a = new DraftHold(client, "t_1");
+      await a.open();
+      const latest = { current: text };
+      const saving = a.saveEditor(latest, vi.fn());
+      await vi.advanceTimersByTimeAsync(1000);
+      expect([...s.state.drafts.values()]).toMatchObject([{ title: "T", body: "typed" }]);
+      await saving;
+      await a.saveEditor({ current: say("more") }, vi.fn());
+      expect(reads).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["T", "Mine"])("keeps typing during the first title read (title: %s)", async (title) => {
+    const s = draftServer(false);
+    let reads = 0;
+    const latest = { current: text };
+    const client = createClient({
+      fetch: async (url, init) => {
+        if (String(url).includes("/threads/") && ++reads > 1) {
+          latest.current = { ...say("still typing"), title };
+          return new Response(JSON.stringify({ thread: { title: "New" }, posts: [{ seq: 2 }] }));
+        }
+        return s.fetch(url, init);
+      },
+    });
+    const a = new DraftHold(client, "t_1");
+    await a.open();
+    await a.saveEditor(latest, vi.fn());
+    expect([...s.state.drafts.values()]).toMatchObject([{ title: title === "T" ? "New" : "Mine", body: "still typing", base_version: 1 }]);
+  });
+
+  it.each([
+    ["only the title changed", "T", "T", "typed", true],
+    ["title edited before the save", "Mine", "T", "typed", false],
+    ["title edited during the save", "T", "Mine", "typed", false],
+    ["another body", "T", "T", "more", false],
+  ] as const)("%s", (_, sent, live, body, want) => {
+    expect(canTakeTitle(text, { ...say(body), title: "New" }, sent, live)).toBe(want);
+  });
+
+  it("takes another device's draft title without a canvas rename", async () => {
+    const s = draftServer(false);
+    const a = await s.editor("t_1");
+    await a.save(text);
+    const b = await s.editor("t_1");
+    await a.save({ ...text, title: "New" });
+    const latest = { current: say("more") };
+    await b.saveEditor(latest, vi.fn());
+    expect(latest.current).toEqual({ ...say("more"), title: "New" });
+  });
+
+  it("discards across a title-only change even between the read and delete", async () => {
+    const s = draftServer(false);
+    const a = await s.editor("t_1");
+    await a.save(text);
+    s.state.before = () => Object.assign([...s.state.drafts.values()][0]!, { title: "New", revision: 2 });
+    await a.discard();
+    expect(s.bodies()).toEqual([]);
+  });
+
+  it("keeps the newer name with Use this text after a rename between save and Publish", async () => {
+    const s = draftServer(false);
+    const a = await s.editor("t_1");
+    await a.save(text);
+    s.state.before = () => Object.assign([...s.state.drafts.values()][0]!, { title: "New", revision: 2 });
+    await expect(a.publish(text)).rejects.toBeInstanceOf(DraftConflict);
+    await a.save(a.settle("mine", text));
+    expect([...s.state.drafts.values()][0]).toMatchObject({ title: "New", body: "typed", base_version: 1 });
+  });
+
+  it("recognizes a renamed draft after the save answer was lost", async () => {
+    const s = draftServer(false);
+    const a = await s.editor("t_1");
+    await a.save(text);
+    s.state.loseAnswers = true;
+    await expect(a.save(say("more"))).rejects.toMatchObject({ offline: true });
+    s.state.loseAnswers = false;
+    Object.assign([...s.state.drafts.values()][0]!, { title: "New", revision: 3 });
+    const latest = { current: say("even more") };
+    await a.saveEditor(latest, vi.fn());
+    expect(latest.current).toEqual({ ...say("even more"), title: "New" });
+  });
+});
 
 describe.each([false, true])("two editors (server before 0.3.2: %s)", (old) => {
   let s: ReturnType<typeof draftServer>;
