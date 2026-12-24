@@ -64,6 +64,8 @@ type DraftInput struct {
 	// from. The draft keeps it for the next editor that opens it; without it
 	// the draft keeps the one it has.
 	BaseVersion int `json:"base_version,omitempty"`
+	// BaseTitle is the title the editor started from, if it told us.
+	BaseTitle *string `json:"base_title,omitempty"`
 	// ClientID and ClientName are the phone or browser the save came from;
 	// the server sets them from who is signed in. A new draft keeps them.
 	ClientID   string `json:"-"`
@@ -73,6 +75,7 @@ type DraftInput struct {
 // DraftOutput is the draft just saved.
 type DraftOutput struct {
 	ID        string `json:"id"`
+	Title     string `json:"title,omitempty"`
 	UpdatedAt int64  `json:"updated_at"`
 	// Revision advances on every save; send it with the next one.
 	Revision int64 `json:"revision"`

@@ -79,6 +79,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Sending a copy to a second address of someone who already has that version no longer notifies them again.
 - The link of a page that was taken down resolves as not found.
 - Files kept in AWS S3 without `CADENZA_S3_ENDPOINT` load in the web app.
+- Renaming a canvas also renames its waiting draft if the titles match, so publishing the draft keeps the new name.
 
 ## v0.3.3
 

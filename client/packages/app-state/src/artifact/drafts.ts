@@ -94,9 +94,18 @@ function madeUpId(random: (bytes: number) => Uint8Array): string {
   return `d_${Array.from(random(26), (b) => "abcdefghijklmnopqrstuvwxyz234567"[b % 32]).join("")}`;
 }
 
-function sameText(a: DraftText, b: DraftText): boolean {
+function sameBodyAndFiles(a: DraftText, b: DraftText): boolean {
   const files = (d: DraftText) => d.files.map((f) => `${f.sha256} ${f.name}`).join("\n");
-  return a.title === b.title && a.body === b.body && files(a) === files(b);
+  return a.body === b.body && files(a) === files(b);
+}
+
+function sameText(a: DraftText, b: DraftText): boolean {
+  return a.title === b.title && sameBodyAndFiles(a, b);
+}
+
+/** @internal Exported for its tests. Only the remote title may differ from a text this editor knows. */
+export function canTakeTitle(seen: DraftText, remote: DraftText, sent: string, live: string): boolean {
+  return sent === seen.title && live === seen.title && sameBodyAndFiles(seen, remote);
 }
 
 export class DraftHold {
@@ -118,6 +127,10 @@ export class DraftHold {
    * the same text from another editor, which may have seen a version this person has not.
    */
   private base: number | undefined;
+  /** The title this editor opened or accepted, independent of its own autosaves. */
+  private openedTitle: string | undefined;
+  /** An existing draft may have a hand-written title, so opening it tells us no canvas name. */
+  private canvasTitle: string | undefined;
   /** The server's text this editor last showed or wrote. */
   private seen: DraftText | undefined;
   /** Texts whose save got no answer: one of them may be there, and then it is no one else's. */
@@ -153,13 +166,47 @@ export class DraftHold {
     const saved = await this.current(draftId);
     if (saved) {
       this.base = saved.base;
+      this.openedTitle = saved.text.title;
       return { text: this.follow(saved) };
     }
     const v = await this.client.call("thread-view", { params: { id: this.artifactId ?? "" } });
     const latest = [...v.posts].sort((a, b) => b.seq - a.seq)[0];
     this.base = latest?.seq;
+    this.openedTitle = v.thread.title;
+    this.canvasTitle = v.thread.title;
     const files = (latest?.attachments ?? []).flatMap((a) => (a.file ? [a.file] : []));
     return { text: { title: v.thread.title, body: latest?.summary ?? "", files }, version: v.posts.length };
+  }
+
+  /** Show the title the server saved without replacing anything typed while the save was in flight. */
+  async saveEditor(latest: { current: DraftText }, show: (text: DraftText) => void): Promise<DraftText> {
+    if (this.conflict) throw new DraftConflict();
+    let sent = latest.current;
+    try {
+      await this.save(sent);
+    } catch (e) {
+      const { seen, theirs } = this;
+      if (!(e instanceof DraftConflict) || !this.canvas || !theirs || theirs.id !== (this.id ?? this.newId)) throw e;
+      if (
+        sent.title !== this.openedTitle ||
+        ![seen, ...this.unanswered].some((t) => t && canTakeTitle(t, theirs.text, sent.title, latest.current.title))
+      )
+        throw e;
+      this.follow(theirs);
+      this.openedTitle = theirs.text.title;
+      sent = { ...latest.current, title: this.openedTitle };
+      latest.current = sent;
+      show(sent);
+      await this.save(sent);
+    }
+    const saved = this.seen;
+    if (!saved || saved.title === sent.title) return sent;
+    if (latest.current.title === sent.title) {
+      this.openedTitle = saved.title;
+      latest.current = latest.current === sent ? saved : { ...latest.current, title: saved.title };
+      show(latest.current);
+    }
+    return saved;
   }
 
   /**
@@ -189,7 +236,7 @@ export class DraftHold {
    * DraftMoved, until told is called, when the text had to go to a new draft since the person last chose where it goes, or when the
    * canvas has a newer version than the text was made from.
    */
-  async publish(text: DraftText): Promise<PublishOutput> {
+  async publish(text: DraftText, save = () => this.save(text)): Promise<PublishOutput> {
     if (this.theirs) throw new DraftConflict();
     if (this.moved) {
       const readers = await canvasReaders(this.client, this.artifactId);
@@ -199,7 +246,7 @@ export class DraftHold {
     try {
       if (this.old) {
         const saved = await this.current(this.id);
-        if (saved) this.meet(saved);
+        if (saved) this.meet(saved, text);
       }
       const out = await this.sendPublish();
       // What this editor writes next is made from the version it just published.
@@ -211,10 +258,10 @@ export class DraftHold {
       if (isBehind(e)) this.moved = true;
       else if (isGone(e)) {
         this.seen = undefined;
-        await this.save(text);
+        await save();
         if (!this.moved) throw e;
-      } else if (!(await this.caughtUp(e, text))) await this.save(text);
-      return this.publish(text);
+      } else if (!(await this.caughtUp(e, text))) await save();
+      return this.publish(text, save);
     }
   }
 
@@ -260,7 +307,9 @@ export class DraftHold {
     if (choice !== "both") {
       const text = this.follow(theirs);
       // Mine is chosen over the other draft, not over a version published since.
-      if (choice === "mine") return mine;
+      if (choice === "mine" && (!this.canvas || mine.title !== this.openedTitle)) return mine;
+      this.openedTitle = text.title;
+      if (choice === "mine") return text.title === mine.title ? mine : { ...mine, title: text.title };
       this.base = theirs.base;
       return text;
     }
@@ -305,9 +354,10 @@ export class DraftHold {
   }
 
   private async send(text: DraftText): Promise<SavedDraft> {
+    const baseTitle = this.canvas && !this.id ? this.canvasTitle : undefined;
     try {
       // Read in here: an empty answer is one that got lost.
-      const { id, revision } = await this.client.call("draft-save", {
+      const { id, revision, title } = await this.client.call("draft-save", {
         body: {
           id: this.id,
           new_id: this.id ? undefined : this.newId,
@@ -315,10 +365,12 @@ export class DraftHold {
           ...text,
           revision: this.revision,
           base_version: this.baseVersion,
+          base_title: baseTitle,
         },
         keepalive: true,
       });
-      return { id, revision, text };
+      if (title !== undefined && text.title === baseTitle) this.canvasTitle = title;
+      return { id, revision, text: title !== undefined && title !== text.title ? { ...text, title } : text };
     } catch (e) {
       if (mayHaveArrived(e)) {
         // The first one is the likeliest to have arrived before the connection went.
@@ -355,7 +407,8 @@ export class DraftHold {
 
   /** Goes on from the draft as it is now if this editor knows its text; otherwise the person has to choose. */
   private meet(saved: SavedDraft, mine?: DraftText): void {
-    if (![mine, this.seen, ...this.unanswered].some((t) => t && sameText(saved.text, t))) {
+    const matches = !mine && this.canvas && saved.id === this.id ? sameBodyAndFiles : sameText;
+    if (![mine, this.seen, ...this.unanswered].some((t) => t && matches(saved.text, t))) {
       this.theirs = saved;
       throw new DraftConflict();
     }

@@ -74,6 +74,21 @@ func TestOwnerArtifactsOverHTTP(t *testing.T) {
 	}
 }
 
+func TestRenameBeforeFirstSaveOverHTTP(t *testing.T) {
+	h, owner, _, _ := libraryHarness(t)
+	var d spec.DraftOutput
+	h.mustCall(t, "POST", "/api/v1/drafts", owner, spec.DraftInput{Title: "Old", Body: "first"}, &d)
+	var c spec.PublishOutput
+	h.mustCall(t, "POST", "/api/v1/drafts/"+d.ID+"/publish", owner, nil, &c)
+	h.mustCall(t, "POST", "/api/v1/artifacts/"+c.ArtifactID+"/rename", owner, spec.RenameArtifactInput{Title: "New"}, nil)
+	in := map[string]any{"artifact_id": c.ArtifactID, "title": "Old", "base_title": "Old", "body": "typed", "revision": 0, "base_version": 1}
+	var saved map[string]any
+	h.mustCall(t, "POST", "/api/v1/drafts", owner, in, &saved)
+	if saved["title"] != "New" {
+		t.Fatalf("saved title: %v, want New", saved["title"])
+	}
+}
+
 // Publishing or discarding a draft names its revision in the query; apps before 0.3.2 name none.
 func TestDraftRevisionsOverHTTP(t *testing.T) {
 	h, owner, _, _ := libraryHarness(t)

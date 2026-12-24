@@ -458,6 +458,7 @@ export interface DraftInput {
   files?: FileRef[];
   revision?: number;
   base_version?: number;
+  base_title?: string;
 }
 
 export interface DraftList {
@@ -467,6 +468,7 @@ export interface DraftList {
 
 export interface DraftOutput {
   id: string;
+  title?: string;
   updated_at: number;
   revision: number;
   other_draft?: string;
@@ -1841,13 +1843,13 @@ export const endpoints = {
   "drafts": { method: "GET", path: "/api/v1/drafts", auth: "owner" },
   /** One canvas draft. */
   "draft": { method: "GET", path: "/api/v1/drafts/{id}", auth: "owner" },
-  /** Save a canvas draft: a new canvas, or changes to a published one. */
+  /** Save a canvas draft. A new draft of a published canvas takes its current name if title matches base_title. The reply includes the saved title. */
   "draft-save": { method: "POST", path: "/api/v1/drafts", auth: "owner" },
   /** Discard a canvas draft. The published canvas stays as it is. */
   "draft-discard": { method: "DELETE", path: "/api/v1/drafts/{id}", auth: "owner" },
   /** Publish a draft as the canvas's next version; agents read the latest version. With base_version, it is refused when the canvas has another version by now. */
   "draft-publish": { method: "POST", path: "/api/v1/drafts/{id}/publish", auth: "owner" },
-  /** Rename one of your uploads or canvases. */
+  /** Rename one of your uploads or canvases. A waiting draft takes the new name if its title matches the canvas title just before the rename. Otherwise it keeps its own title. */
   "artifact-rename": { method: "POST", path: "/api/v1/artifacts/{id}/rename", auth: "owner" },
   /** Take back one of your artifacts: agents see nothing of it until you publish it again. */
   "artifact-unpublish": { method: "POST", path: "/api/v1/artifacts/{id}/unpublish", auth: "owner" },

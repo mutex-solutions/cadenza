@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -44,6 +45,7 @@ func (s *Service) ownerChange(ctx context.Context, owner kernel.OwnerID, id, kin
 		if err != nil {
 			return err
 		}
+		oldTitle := t.Title
 		changed, err := change(t, now)
 		if err != nil || !changed {
 			return err
@@ -51,9 +53,35 @@ func (s *Service) ownerChange(ctx context.Context, owner kernel.OwnerID, id, kin
 		if err := r.UpdateThread(ctx, t); err != nil {
 			return err
 		}
+		if t.Kind == librarydomain.KindCanvas && t.Title != oldTitle {
+			if err := renameDraft(ctx, r, rec, t, oldTitle, now); err != nil {
+				return err
+			}
+		}
 		_, err = rec.add(ctx, ownerEvent(owner, kind, t, t.ID, now))
 		return err
 	})
+}
+
+// A matching title follows the canvas. Read again under the draft lock:
+// an editor may have saved or discarded it since we found its id.
+func renameDraft(ctx context.Context, r Repo, rec *recorder, t *Thread, oldTitle string, now time.Time) error {
+	d, err := r.ArtifactDraft(ctx, t.Owner, t.ID)
+	if err == nil {
+		d, err = r.GetDraftForUpdate(ctx, t.Owner, d.ID)
+	}
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil
+	}
+	if err != nil || d.ArtifactID != t.ID || !librarydomain.DraftFollowsRename(d.Title, oldTitle) {
+		return err
+	}
+	d.Title, d.UpdatedAt = t.Title, now
+	if err := r.UpdateDraft(ctx, d); err != nil {
+		return err
+	}
+	_, err = rec.add(ctx, draftEvent(d, t.ID, now))
+	return err
 }
 
 // Delete deletes an artifact, the owner's or an agent's: its row goes,
