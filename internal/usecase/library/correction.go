@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -37,21 +38,25 @@ func correctable(ctx context.Context, r Repo, t *Thread, q *Question, in AnswerI
 		return nil, kernel.Conflict("another agent session continued this work, and it never got your first answer").
 			WithFix("add a comment to the artifact instead: it goes to the session that has the work now")
 	}
-	ended, err := sessionEnded(ctx, r, q.Owner, prev.SessionID, now)
+	ended, err := sessionEnded(ctx, r.GetAgentSession, q.Owner, prev.SessionID, now)
 	if err != nil {
 		return nil, err
 	}
 	if ended {
 		return nil, kernel.Conflict("the agent session that got your answer has ended, so it can't get a new one").
-			WithFix("add a comment to the artifact instead: the next session that continues this work gets it")
+			WithFix("add a comment instead: if a session continues this work, it gets it")
 	}
 	return prev, nil
 }
 
-// sessionEnded says whether an agent session can't pick anything up any more:
-// revoked, also with its machine, or its key expired (AgentSession.Usable).
-func sessionEnded(ctx context.Context, r Repo, owner kernel.OwnerID, id string, now time.Time) (bool, error) {
-	as, err := r.GetAgentSession(ctx, owner, id)
+// findSession is Sessions.Session, or in a transaction Repo.GetAgentSession.
+type findSession func(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)
+
+// sessionEnded says whether an agent session's key stopped working: revoked,
+// also with its machine, or expired (AgentSession.Usable). An expired one is
+// live again when the agent resumes it.
+func sessionEnded(ctx context.Context, find findSession, owner kernel.OwnerID, id string, now time.Time) (bool, error) {
+	as, err := find(ctx, owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return true, nil
 	}
@@ -67,7 +72,7 @@ func (s *Service) endedSessions(ctx context.Context, owner kernel.OwnerID, reps 
 		if _, done := out[id]; done || reps[i].Kind != librarydomain.ReplyAnswer {
 			continue
 		}
-		ended, err := sessionEnded(ctx, s.store, owner, id, s.clock.Now())
+		ended, err := sessionEnded(ctx, s.sessions.Session, owner, id, s.clock.Now())
 		if err != nil {
 			return nil, err
 		}

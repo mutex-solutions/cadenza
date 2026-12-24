@@ -172,7 +172,7 @@ func TestCorrectionRefusedOnceTheSessionEnded(t *testing.T) {
 				library.AnswerInput{Verdict: librarydomain.VerdictRequestChanges, Text: "bigger", Again: true})
 			var ke *kernel.Error
 			if !errors.As(err, &ke) || ke.Kind != kernel.KindConflict || !strings.Contains(ke.Msg, "has ended") ||
-				!strings.Contains(ke.Fix, "add a comment") {
+				!strings.Contains(ke.Fix, "add a comment instead: if a session continues this work, it gets it") {
 				t.Fatalf("want a refusal that says why and points to a comment: %v", err)
 			}
 			if got := answersEnded(t, f, out.ThreadID); !slices.Equal(got, []bool{true}) {
@@ -208,6 +208,24 @@ func TestWaitingCorrectionWhoseSessionEnds(t *testing.T) {
 				t.Fatalf("the first verdict stands again: %s", s)
 			}
 		})
+	}
+}
+
+// An expired session that is resumed gets a new key: it is live again, and
+// the correction that waited for it is delivered.
+func TestWaitingCorrectionReachesAResumedSession(t *testing.T) {
+	f := setup(t)
+	out := reviewed(t, f, librarydomain.VerdictApprove)
+	fix, err := f.Library.Answer(ctx, f.owner, out.QuestionID,
+		library.AnswerInput{Verdict: librarydomain.VerdictRequestChanges, Text: "bigger", Again: true})
+	mustOK(t, err)
+	ends["seven days without use"](t, f)
+	_, resumed := f.Session(t, f.mk, "session-1")
+	if got := answersEnded(t, f, out.ThreadID); !slices.Equal(got, []bool{false, false}) {
+		t.Fatalf("a resumed session has not ended: %v", got)
+	}
+	if resp, err := f.Library.Responses(ctx, resumed); err != nil || len(resp.Items) != 1 || resp.Items[0].ID != fix.ReplyID {
+		t.Fatalf("the resumed session's inbox: %+v %v", resp.Items, err)
 	}
 }
 

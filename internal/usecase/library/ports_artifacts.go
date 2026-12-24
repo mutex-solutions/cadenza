@@ -63,8 +63,8 @@ type ArtifactSettings interface {
 	SaveArtifactSetting(ctx context.Context, owner kernel.OwnerID, s permissiondomain.Setting) error
 }
 
-// AgentSessions reads the agent sessions that answers are for, in the
-// transaction that corrects one.
+// AgentSessions reads the session an answer is for in the transaction that
+// corrects it, under the machine's lock (hold). Outside one, use Sessions.
 type AgentSessions interface {
 	// GetAgentSession returns one agent session, ended or not, or a NotFound
 	// error.
