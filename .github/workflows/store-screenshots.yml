@@ -135,7 +135,7 @@ jobs:
           (cd client && pnpm install --frozen-lockfile)
           scripts/modes/local.sh up
           # A name to show instead of an address.
-          echo "127.0.0.1 cadenza.test" | sudo tee -a /etc/hosts
+          echo "127.0.0.1 cadenza.local" | sudo tee -a /etc/hosts
 
       - name: Take the pictures
         env:
@@ -145,7 +145,7 @@ jobs:
           . "$HOME/.cache/cadenza-build/modes/local/credentials.env"
           echo "::add-mask::$OWNER_PASSWORD"
           mkdir -p "$RUNNER_TEMP/shots" && cd "$RUNNER_TEMP/shots"
-          maestro --udid "$UDID" test -e SERVER_URL=http://cadenza.test:18480 -e PASSWORD="$OWNER_PASSWORD" \
+          maestro --udid "$UDID" test -e SERVER_URL=http://cadenza.local:18480 -e PASSWORD="$OWNER_PASSWORD" \
             "$GITHUB_WORKSPACE/client/apps/mobile/store/screenshots.yaml"
 
       - name: Last screen, when it failed

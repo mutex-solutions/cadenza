@@ -1,0 +1,22 @@
+# Finds one artifact with the library's search and opens it. Input: ARTIFACT.
+appId: solutions.mutex.cadenza
+---
+- runFlow:
+    when:
+      visible: "Clear"
+    commands:
+      - tapOn: "Clear"
+- tapOn:
+    id: "search"
+- eraseText: 60
+- inputText: ${ARTIFACT}
+- pressKey: Enter
+# The row, not the search box that holds the same words.
+- tapOn:
+    text: "(★ )?${ARTIFACT}.*"
+    below:
+      id: "chip-filter"
+- extendedWaitUntil:
+    visible:
+      id: "artifact-title"
+    timeout: 20000

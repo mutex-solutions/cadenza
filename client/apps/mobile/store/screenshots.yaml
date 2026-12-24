@@ -3,37 +3,80 @@
 # Inputs: SERVER_URL, PASSWORD.
 appId: solutions.mutex.cadenza
 ---
-- runFlow: ../e2e/steps/sign-in.yaml
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "welcome-connect"
+    timeout: 90000
+- tapOn:
+    id: "welcome-connect"
+# iOS can't hide a keyboard on request, so Return does it (e2e/steps are Android's).
+- tapOn:
+    id: "server-url"
+- inputText: ${SERVER_URL}
+- tapOn:
+    id: "connect-continue"
 - runFlow:
     when:
-      visible: "Not now"
+      visible:
+        id: "connect-continue"
     commands:
-      - tapOn: "Not now"
+      - tapOn:
+          id: "connect-continue"
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "use-password"
+    timeout: 30000
+- tapOn:
+    id: "use-password"
+- tapOn:
+    id: "password"
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- runFlow:
+    when:
+      visible:
+        id: "login"
+    commands:
+      - tapOn:
+          id: "login"
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "(?i)not now"
+    commands:
+      - tapOn: "(?i)not now"
 - waitForAnimationToEnd
 - takeScreenshot: 1-library
 - runFlow:
-    file: ../e2e/steps/open-artifact.yaml
+    file: open.yaml
     env:
       ARTIFACT: "Checkout redesign"
 - waitForAnimationToEnd
 - takeScreenshot: 2-review
-- runFlow: ../store/back.yaml
+- runFlow: back.yaml
 - runFlow:
-    file: ../e2e/steps/open-artifact.yaml
+    file: open.yaml
     env:
       ARTIFACT: "Pick a job queue"
 - waitForAnimationToEnd
 - takeScreenshot: 3-question
-- runFlow: ../store/back.yaml
+- runFlow: back.yaml
 - runFlow:
-    file: ../e2e/steps/open-artifact.yaml
+    file: open.yaml
     env:
       ARTIFACT: "Refunds by country, Q4"
 - waitForAnimationToEnd
 - takeScreenshot: 4-report
-- runFlow: ../store/back.yaml
+- runFlow: back.yaml
 - runFlow:
-    file: ../e2e/steps/open-artifact.yaml
+    file: open.yaml
     env:
       ARTIFACT: "Checkout tests"
 - waitForAnimationToEnd
