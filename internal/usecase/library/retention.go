@@ -20,8 +20,7 @@ import (
 // DeleteGrace is how long a deleted artifact's content stays.
 const DeleteGrace = DeleteGraceDays * 24 * time.Hour
 
-// sweepBatch bounds the work one sweep does per step, so a sweep never
-// holds the database long; the next sweep continues.
+// sweepBatch bounds each query, so a sweep never holds the database long.
 const sweepBatch = 100
 
 // RetentionPolicy is one owner's retention setting.
@@ -213,24 +212,37 @@ func (s *Service) filesInContent(ctx context.Context, due []DeletedRef) (map[ker
 	return out, errs
 }
 
-// retryPending deletes files a previous purge could not delete from storage.
+// retryPending drains clean batches and leaves any failed batch for the next sweep.
 func (s *Service) retryPending(ctx context.Context) error {
-	shas, err := s.store.PendingFiles(ctx, sweepBatch)
-	if err != nil || len(shas) == 0 {
-		return err
+	for ctx.Err() == nil {
+		shas, err := s.store.PendingFiles(ctx, sweepBatch)
+		if err != nil || len(shas) == 0 {
+			return err
+		}
+		if err := s.dropPending(ctx, shas); err != nil {
+			return err
+		}
 	}
-	return s.dropPending(ctx, shas)
+	return ctx.Err()
 }
 
-// dropPending deletes the bytes of files marked for deletion one at a time, so
-// a persistently failing file never blocks the others. Its mark stays until
-// storage confirmed the deletion.
+// dropPending continues after one timeout so a single bad file cannot block
+// the batch. A second timeout stops it; unconfirmed marks stay pending.
 func (s *Service) dropPending(ctx context.Context, shas []string) error {
+	const timeoutLimit = 2
+	timeouts := 0
 	var errs []error
 	for _, sha := range shas {
-		if err := s.files.DropUnused(ctx, []string{sha}); err != nil {
+		err := s.files.DropUnused(ctx, []string{sha})
+		if err != nil {
 			s.log.Warn("pending file deletion failed", "sha256", sha, "error", err)
 			errs = append(errs, fmt.Errorf("delete %s: %w", sha, err))
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			timeouts++
+		}
+		if ctx.Err() != nil || timeouts == timeoutLimit {
+			break
 		}
 	}
 	return errors.Join(errs...)

@@ -36,6 +36,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   manages.
 - iOS: the privacy manifests of the app and its share extension declare the storage they share.
 - Phone app updates: images and fonts in an over-the-air update are listed under the name the app looks them up by.
+- Account imports and opening `.cadenza` files with attachments now work with RustFS and other S3 storage over HTTP.
+  The hourly sweep keeps deleting files after one timeout in a batch and starts another batch only after an error-free one.
 
 ## v0.3.3 (unreleased)
 

@@ -31,20 +31,44 @@ func (d *Dropper) LockFiles(sha256s []string) func() {
 	return d.locks.lockAll(sha256s)
 }
 
-// DropUnused deletes the bytes of each file no owner keeps a record of any
-// more. One that can't be deleted now doesn't stop the others: it stays marked
-// and the sweep tries again.
+// DropUnused marks every unused file before deleting any bytes, so the sweep
+// can resume the work if the process stops while waiting for storage. A storage
+// timeout leaves the remaining files for the sweep.
 func (d *Dropper) DropUnused(ctx context.Context, sha256s []string) error {
 	var errs []error
+	pending := make([]string, 0, len(sha256s))
 	for _, sha := range sha256s {
-		if err := d.dropIfUnused(ctx, sha); err != nil {
+		marked, err := d.markUnused(ctx, sha)
+		if err != nil {
 			errs = append(errs, err)
 		}
+		if marked {
+			pending = append(pending, sha)
+		}
 		if ctx.Err() != nil {
+			return errors.Join(errs...)
+		}
+	}
+	for _, sha := range pending {
+		err := d.dropIfUnused(ctx, sha)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
 			break
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (d *Dropper) markUnused(ctx context.Context, sha string) (bool, error) {
+	defer d.locks.lock(sha)()
+	n, err := d.repo.FileHolders(ctx, sha)
+	if err != nil || n > 0 {
+		return false, err
+	}
+	err = d.repo.MarkDeletion(ctx, sha)
+	return err == nil, err
 }
 
 // dropIfUnused holds sha's lock so no upload or import records the bytes
