@@ -22,6 +22,7 @@ export function watchShareCopies(
   let live = true;
   let latest = 0;
   let shown = 0;
+  let failure: { request: number; error: unknown } | undefined;
   const reload = async () => {
     const request = ++latest;
     try {
@@ -33,9 +34,14 @@ export function watchShareCopies(
       if (live && request > shown) {
         shown = request;
         loaded({ hosts: hosts.hosts, copies: copies.copies, mode: version?.mode, hostedOff: version?.hosted_off });
+        if (failure && failure.request > request) failed(failure.error);
+        else failure = undefined;
       }
     } catch (error) {
-      if (live && request === latest) failed(error);
+      if (live && request === latest) {
+        failure = { request, error };
+        failed(error);
+      }
     }
   };
   void reload();

@@ -14,8 +14,13 @@ function setup() {
   } as unknown as Pick<Client, "call">;
   let tell: (event?: Event) => void = () => undefined;
   const unsubscribe = vi.fn();
-  const loaded = vi.fn();
-  const failed = vi.fn();
+  let visibleError: unknown;
+  const loaded = vi.fn(() => {
+    visibleError = undefined;
+  });
+  const failed = vi.fn((error: unknown) => {
+    visibleError = error;
+  });
   const watch = watchShareCopies(
     {
       client,
@@ -28,7 +33,7 @@ function setup() {
     { loaded, failed },
   );
   const change = (kind: string, thread: string) => tell({ kind, thread, seq: 1, at: 1 });
-  return { waiting, watch, loaded, failed, unsubscribe, change, reset: () => tell() };
+  return { waiting, watch, loaded, failed, unsubscribe, change, reset: () => tell(), visibleError: () => visibleError };
 }
 
 describe("watchShareCopies", () => {
@@ -63,14 +68,20 @@ describe("watchShareCopies", () => {
     expect(s.failed).not.toHaveBeenCalled();
   });
 
-  it("can show an older answer when the newer read fails", async () => {
+  it("can show an older answer without clearing a newer failure until another read succeeds", async () => {
     const s = setup();
+    const offline = new Error("offline");
     const failed = s.watch.reload();
-    s.waiting[1]?.reject(new Error("offline"));
+    s.waiting[1]?.reject(offline);
     await failed;
     expect(s.failed).toHaveBeenCalledOnce();
     s.waiting[0]?.resolve({ copies: [] });
     await vi.waitFor(() => expect(s.loaded).toHaveBeenCalledWith(expect.objectContaining({ copies: [] })));
+    expect(s.visibleError()).toBe(offline);
+    const recovered = s.watch.reload();
+    s.waiting[2]?.resolve({ copies: [] });
+    await recovered;
+    expect(s.visibleError()).toBeUndefined();
     s.watch.stop();
   });
 });
