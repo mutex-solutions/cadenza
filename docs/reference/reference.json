@@ -417,7 +417,7 @@
     {
       "name": "mcp",
       "usage": "mcp [--remote]",
-      "summary": "Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP. --remote prints instead what a client that can't run commands needs for the server's /mcp: its URL and this agent session's key as a Bearer header. The key is a password: paste it only into that client's settings.",
+      "summary": "Serve the Cadenza tools over MCP on stdin/stdout, for agents that prefer MCP. --remote prints instead what a client that can't run commands needs for the server's /api/mcp: its URL and this agent session's key as a Bearer header. The key is a password: paste it only into that client's settings.",
       "agent": false,
       "flags": [
         {
@@ -490,7 +490,7 @@
     },
     {
       "code": 1,
-      "meaning": "error (stderr says the cause and fix)"
+      "meaning": "error (stderr says why)"
     },
     {
       "code": 3,
@@ -3288,7 +3288,7 @@
       "kind": "invalid",
       "http_status": 400,
       "exit_code": 1,
-      "meaning": "The request is wrong. `fix` says how to correct it."
+      "meaning": "The request is wrong."
     },
     {
       "kind": "not_found",
