@@ -24,6 +24,7 @@ export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { DraftConflict, draftConflictWords, DraftHold } from "./artifact/drafts.ts";
 export type { DraftChoice, DraftText } from "./artifact/drafts.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
+export { followSessions } from "./artifact/followSessions.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
 export { watchReaders } from "./artifact/readers.ts";
 export type { ReadersWatch } from "./artifact/readers.ts";

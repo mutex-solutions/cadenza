@@ -1,4 +1,4 @@
-import { artifactCards } from "@cadenza/app-state";
+import { artifactCards, followSessions } from "@cadenza/app-state";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
@@ -77,6 +77,7 @@ export function ArtifactScreen(props: {
   useEffect(() => {
     sync.openThread(props.id).catch(setFailure);
   }, [sync, props.id]);
+  useEffect(() => followSessions(sync, props.id), [sync, props.id]);
   // One that wasn't saved loads by itself once the source is back.
   const unreached = !has && failure instanceof ApiError && failure.offline;
   useEffect(() => {

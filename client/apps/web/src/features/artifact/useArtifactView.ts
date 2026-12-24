@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { followSessions } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useServices, useSync } from "../../app/services.tsx";
 
@@ -14,6 +15,8 @@ export function useArtifactView(id: string): { view?: ThreadView; error: unknown
     setError(null);
     sync.openThread(id).catch((e: unknown) => setError(e));
   }, [id, sync]);
+
+  useEffect(() => followSessions(sync, id), [id, sync]);
 
   const loaded = view !== undefined;
   const unread = view?.thread.unread === true;
