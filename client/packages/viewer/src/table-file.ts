@@ -2,6 +2,7 @@
 // never evaluates it, and the cells are set as text.
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, whenVisible } from "./dom.ts";
+import { watchTableScroll } from "./table-scroll.ts";
 import type { Ctx } from "./types.ts";
 
 /** Files larger than this only get their card. */
@@ -53,25 +54,27 @@ export function parseDelimited(text: string, delim: string, max: number): string
 }
 
 /** The table drawn from the rows: the first row as the heading. */
-function table(ctx: Ctx, rows: string[][], more: boolean): HTMLElement {
+function table(ctx: Ctx, rows: string[][], more: boolean, name: string): HTMLElement {
   const d = ctx.doc;
   const [head = [], ...body] = rows.map((r) => r.slice(0, MAX_COLS));
+  const box = h(
+    d,
+    "div",
+    { class: "cz-table-wrap" },
+    h(
+      d,
+      "table",
+      { class: "cz-table" },
+      h(d, "thead", {}, h(d, "tr", {}, ...head.map((c) => h(d, "th", { text: c })))),
+      h(d, "tbody", {}, ...body.map((r) => h(d, "tr", {}, ...r.map((c) => h(d, "td", { text: c }))))),
+    ),
+  );
+  ctx.cleanups.push(watchTableScroll(box, name));
   return h(
     d,
     "div",
     { class: "cz-table-file" },
-    h(
-      d,
-      "div",
-      { class: "cz-table-wrap" },
-      h(
-        d,
-        "table",
-        { class: "cz-table" },
-        h(d, "thead", {}, h(d, "tr", {}, ...head.map((c) => h(d, "th", { text: c })))),
-        h(d, "tbody", {}, ...body.map((r) => h(d, "tr", {}, ...r.map((c) => h(d, "td", { text: c }))))),
-      ),
-    ),
+    box,
     more ? h(d, "p", { class: "cz-note", text: `The first ${MAX_ROWS} rows. Download the file for the rest.` }) : null,
   );
 }
@@ -84,13 +87,18 @@ export function tableFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement 
   box.append(card);
   const fetchText =
     ctx.opts.fetchText ?? ((u: string) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))));
+  let active = true;
+  ctx.cleanups.push(() => {
+    active = false;
+  });
   whenVisible(ctx, box, () => {
     ctx.opts
       .resolveFile(f.sha256)
       .then(fetchText)
       .then((text) => {
+        if (!active) return;
         const rows = parseDelimited(text, delim, MAX_ROWS + 2);
-        if (rows.length > 1) box.prepend(table(ctx, rows.slice(0, MAX_ROWS + 1), rows.length > MAX_ROWS + 1));
+        if (rows.length > 1) box.prepend(table(ctx, rows.slice(0, MAX_ROWS + 1), rows.length > MAX_ROWS + 1, f.name));
       })
       .catch(() => undefined);
   });

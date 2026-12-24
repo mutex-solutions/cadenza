@@ -36,7 +36,9 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
-    // Plain HTML form posts depend on each engine's Origin and referrer rules.
-    ...(docs || mode ? [] : [{ name: "webkit", testMatch: ["public-forms.spec.ts"], use: { ...devices["Desktop Safari"] } }]),
+    // Form posts and keyboard scrolling depend on the browser engine.
+    ...(docs || mode
+      ? []
+      : [{ name: "webkit", testMatch: ["public-forms.spec.ts", "wide-table.spec.ts"], use: { ...devices["Desktop Safari"] } }]),
   ],
 });

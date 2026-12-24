@@ -19,7 +19,9 @@ const CSS = `
 .cz-slot>h3{font-size:15px;font-weight:600;color:var(--_text);margin:0 0 10px;display:flex;align-items:center;gap:8px}.cz-attachment{counter-reset:cz-slot}.cz-slot{counter-increment:cz-slot}.cz-slot>h3::before{content:"[" counter(cz-slot,upper-alpha) "]";display:inline-block;min-width:24px;font:600 12px/1 var(--_mono);color:var(--_muted)}
 .cz-md>:first-child{margin-top:0}.cz-md>:last-child{margin-bottom:0}
 .cz-md,.cz-root p,.cz-root li{overflow-wrap:anywhere;min-width:0}
-.cz-md table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;margin:12px 0;overflow-wrap:normal}
+.cz-md-scroll{overflow-x:auto}
+.cz-md .cz-md-scroll,.post-summary .cz-md-scroll{margin:12px 0}
+.cz-md-scroll table{border-collapse:collapse;overflow-wrap:normal}
 .cz-md th,.cz-md td{padding:6px 12px;border:1px solid var(--_line);text-align:left;vertical-align:top}
 .cz-md th{background:var(--_surface);font-weight:600}
 .cz-md a,.cz-links a{color:var(--_accent)}
@@ -57,6 +59,7 @@ figcaption{font-size:13px;color:var(--_muted);margin-top:6px}
 .cz-chart-canvas,.cz-chart-canvas.vega-embed{display:block;width:100%;box-sizing:border-box;padding:16px 16px 10px;border:1px solid var(--_line);border-radius:var(--_r)}
 .cz-chart-canvas svg,.cz-diagram-canvas svg{max-width:100%;height:auto}
 .cz-table-wrap{overflow-x:auto;border:1px solid var(--_line);border-radius:var(--_r)}
+.cz-table-wrap:focus-visible,.cz-md-scroll:focus-visible{outline:2px solid var(--cz-accent,var(--pencil,var(--_accent)));outline-offset:-2px}
 .cz-table{border-collapse:collapse;width:100%;font:13px/1.5 var(--_mono)}
 .cz-table th,.cz-table td{padding:9px 12px;border-bottom:1px solid var(--_line);text-align:left;vertical-align:top}
 .cz-table th{background:var(--_surface);font-weight:500;font-size:12px;color:var(--_muted)}
