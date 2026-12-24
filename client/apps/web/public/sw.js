@@ -1,6 +1,7 @@
 /* Cadenza service worker: shows notifications, and keeps the app shell so the
    installed app opens offline. API calls (/api/v1/) and files (/blob/) are never cached. */
-const SHELL = "cadenza-shell-v1";
+// A new name drops what older versions kept, such as a proxy's page saved under a script's address.
+const SHELL = "cadenza-shell-v2";
 
 /** Public copies and invite pages are rendered by the server, not the app shell. */
 function isServerPage(pathname) {
@@ -15,6 +16,11 @@ async function isShellResponse(res) {
   } catch {
     return false;
   }
+}
+
+/** True for an answer that is a web page, whatever was asked for. */
+function isWebPage(res) {
+  return (res.headers.get("content-type") || "").toLowerCase().startsWith("text/html");
 }
 
 /** Clears the caches that can hold a signed-in app or a copy page. */
@@ -91,7 +97,8 @@ self.addEventListener("fetch", (event) => {
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            if (res.ok && url.pathname.startsWith("/assets/")) {
+            // A web page here is a proxy's, answering in the server's place: kept, it would hide the real file for good.
+            if (res.ok && url.pathname.startsWith("/assets/") && !isWebPage(res)) {
               const copy = res.clone();
               caches
                 .open(SHELL)

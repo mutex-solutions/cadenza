@@ -117,6 +117,38 @@ test("a dialog opened while the server is down says it waits, then opens", async
   await expect(away(page)).toBeHidden();
 });
 
+test("a proxy's page that answered for a script isn't kept in its place when the server is back", async ({ page }) => {
+  await library(page);
+  const { port } = new URL(server.url);
+  await server.outage(async () => {
+    // A real listener, not page.route: the service worker asks for the scripts, and it must get the proxy's page.
+    const proxy = createServer((_, res) =>
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end("<title>Maintenance</title><h1>Back soon</h1>"),
+    );
+    await new Promise<void>((r) => proxy.listen(Number(port), "127.0.0.1", r));
+    try {
+      await link(page, "First plan").click();
+      await expect(elsewhere(page)).toBeVisible();
+      const kept = await page.evaluate(async () => {
+        const pages: string[] = [];
+        for (const name of await caches.keys()) {
+          const cache = await caches.open(name);
+          for (const req of await cache.keys()) {
+            const type = (await cache.match(req))?.headers.get("content-type") ?? "";
+            if (new URL(req.url).pathname.startsWith("/assets/") && type.startsWith("text/html")) pages.push(req.url);
+          }
+        }
+        return pages;
+      });
+      expect(kept).toEqual([]);
+    } finally {
+      proxy.closeAllConnections();
+      await new Promise((r) => proxy.close(r));
+    }
+  });
+  await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+});
+
 test.describe("when something else answers", () => {
   // Requests must reach page.route, not the service worker.
   test.use({ serviceWorkers: "block" });

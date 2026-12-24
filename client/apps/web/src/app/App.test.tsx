@@ -53,7 +53,7 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "serviceWorker");
 });
 
-function stubCacheStorage(keys = ["cadenza-shell-v1", "other"]) {
+function stubCacheStorage(keys = ["cadenza-shell-v2", "other"]) {
   const postMessage = vi.fn();
   const deleted: string[] = [];
   vi.stubGlobal("caches", {
@@ -525,7 +525,7 @@ describe("shell", () => {
     renderWith(<App />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
-    await waitFor(() => expect(cached.deleted).toEqual(["cadenza-shell-v1"]));
+    await waitFor(() => expect(cached.deleted).toEqual(["cadenza-shell-v2"]));
     expect(cached.postMessage).toHaveBeenCalledWith({ type: "clear-private-caches" });
   });
 
