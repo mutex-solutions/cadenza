@@ -109,7 +109,7 @@ func (s *seeder) signIn(ctx context.Context, password string) error {
 		}
 		in := spec.SetupInput{Password: password, AcceptTerms: v.Legal.TermsVersion}
 		if err := anon.do(ctx, request{"POST", "/auth/setup", in}, &out); err != nil {
-			return fmt.Errorf("owner setup (a server not on this computer needs its setup token; set it up first and pass --password): %w", err)
+			return fmt.Errorf("owner setup (a Public server, or one on another computer, needs its setup token: set it up first and pass --password): %w", err)
 		}
 		s.result.Password = password
 	} else {

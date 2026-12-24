@@ -31,8 +31,7 @@ up() {
   start
   terms=$(curl -sf $curl_opts "$apiurl/api/v1/version" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["legal"].get("terms_version",""))')
   say "Owner setup, accepting terms $terms, with the setup token from the server's log"
-  token=$($compose logs cadenza 2>/dev/null | grep -o 'cz_setup_[A-Za-z0-9_-]*' | tail -1)
-  [ -n "$token" ] || die "no setup token in the server's log"
+  token=$($compose logs cadenza 2>/dev/null | setup_token)
   prepare_seed
   owner_setup "$state" "$terms" "$token"
   # The CLI and node trust the local CA through these.

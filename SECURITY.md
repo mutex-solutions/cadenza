@@ -136,6 +136,8 @@ What the operator of a Public server should know:
 - **Set `CADENZA_MODE=public` explicitly** for a Public deployment; a fresh database starts in Local mode without
   it. **Run it over HTTPS only**, with `CADENZA_PUBLIC_URL` set to the public `https` address. Secure cookies and
   passkeys depend on it.
+- **First-run setup always needs the setup token** from the server's log, also on the server's own computer, unless
+  `CADENZA_OWNER_EMAIL` names the owner.
 - **Keep the number of admins small**, and use SSO only on company servers so leavers lose access when their
   company login is removed (at their next SSO sign-in or when the session expires).
 - **Backups contain every account.** Sign-in secrets are in them as hashes, but some working secrets are not: the

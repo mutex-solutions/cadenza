@@ -63,7 +63,7 @@ func TestPublicURLDeployModeIsConsistent(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(cfg.DataDir, ConsoleKeyFile)); err != nil {
 		t.Fatalf("the console key must be written in Public mode too: %v", err)
 	}
-	token := setupPublicOwner(t, srv)
+	token := setupPublicOwner(t, s, srv)
 	checkPublicMe(t, srv, token)
 	checkPublicServerMode(t, srv, token)
 }
@@ -79,10 +79,25 @@ func checkPublicVersion(t *testing.T, srv *httptest.Server) {
 	}
 }
 
-func setupPublicOwner(t *testing.T, srv *httptest.Server) string {
+// setupPublicOwner sets the server up with the token from its log, as a
+// Public server asks of every client, also one on its own computer.
+func setupPublicOwner(t *testing.T, s *Server, srv *httptest.Server) string {
 	t.Helper()
-	setupBody := []byte(`{"password":"correct horse battery"}`)
-	code, body := modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/auth/setup", body: setupBody})
+	setup := func(token string) (int, []byte) {
+		in, err := json.Marshal(spec.SetupInput{Password: "correct horse battery", SetupToken: token}) //nolint:gosec // test password sent to a test server
+		if err != nil {
+			t.Fatal(err)
+		}
+		return modeCall(t, srv, modeReq{method: http.MethodPost, path: "/api/v1/auth/setup", body: in})
+	}
+	var v spec.Version
+	if _, body := modeCall(t, srv, modeReq{method: http.MethodGet, path: "/api/v1/version"}); json.Unmarshal(body, &v) != nil || !v.SetupTokenNeeded {
+		t.Fatalf("version must say that setup needs the token: %s", body)
+	}
+	if code, body := setup(""); code != http.StatusForbidden {
+		t.Fatalf("setup without the token: %d %s", code, body)
+	}
+	code, body := setup(s.setupToken)
 	var login spec.LoginOutput
 	if code >= 300 || json.Unmarshal(body, &login) != nil || login.Token == "" {
 		t.Fatalf("setup: %d %s", code, body)

@@ -79,9 +79,14 @@ get_cred() { sed -n "s/^$2=//p" "$1/credentials.env" 2>/dev/null | head -1; }
 # json_field <field>: reads JSON on stdin and prints one top-level field.
 json_field() { python3 -I -c 'import json,sys; v=json.load(sys.stdin).get(sys.argv[1]); print("" if v is None else v)' "$1"; }
 
+# setup_token: the latest first-run setup token in the server log on stdin.
+setup_token() {
+  grep -o 'cz_setup_[A-Za-z0-9_-]*' | tail -1 | grep . || die "no setup token in the server's log"
+}
+
 # owner_setup <state> [terms-version] [setup-token]: the first run's owner
 # password (random, kept in credentials.env) and the session token it
-# returns. A server reached through a proxy needs the setup token from its log.
+# returns. A Public server needs the setup token from its log.
 owner_setup() {
   password=$(get_cred "$1" OWNER_PASSWORD)
   [ -n "$password" ] || { password=$(secret); put_cred "$1" OWNER_PASSWORD "$password"; }

@@ -25,12 +25,16 @@ const asBrowser: typeof fetch = (input, init) => {
 /**
  * Signs the owner in: sets the password on a new server (first run), or logs
  * in. Uses the same typed client as the web app (@cadenza/app-transport).
+ * log is what the server printed: a Public server asks for the setup token in it.
  */
-export async function signInOwner(url: string): Promise<Owner> {
+export async function signInOwner(url: string, log = ""): Promise<Owner> {
   const anon = createClient({ baseUrl: url, fetch: asBrowser });
   const version = await anon.call("version");
   const body = { password: ownerPassword };
-  const { token } = version.setup_needed ? await anon.call("setup", { body }) : await anon.call("login", { body });
+  const setup_token = version.setup_token_needed ? /cz_setup_[\w-]+/.exec(log)?.[0] : undefined;
+  const { token } = version.setup_needed
+    ? await anon.call("setup", { body: { ...body, setup_token } })
+    : await anon.call("login", { body });
   // No token means the owner has a passkey too (second_factor); the e2e owner never does.
   if (!token) throw new Error("the owner's password sign-in needs a passkey too");
   return { token, client: createClient({ baseUrl: url, token: () => token }) };

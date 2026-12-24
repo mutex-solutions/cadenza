@@ -49,7 +49,8 @@ up() {
   [ ! -f "$state/stack.json" ] || die "already seeded: scripts/modes/public.sh clean first, or scripts/modes/public.sh start"
   build
   start
-  owner_setup "$state"
+  token=$(setup_token <"$state/server.log")
+  owner_setup "$state" "" "$token"
   say "Owner email, sign-in methods and company SSO (Keycloak realm cadenza)"
   api "$state" POST /api/v1/auth/email-address '{"email":"owner@acme.dev"}' >/dev/null
   verify_owner_email "$state"
