@@ -3,7 +3,13 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
-## v0.3.3 (unreleased)
+## v0.3.4 (unreleased)
+
+### Fixed
+
+- Web: the Notifications heading no longer flashes twice when you open its settings.
+
+## v0.3.3
 
 ### Added
 

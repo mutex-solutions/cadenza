@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeCanvas } from "../../src/canvas.ts";
 import { expect, test } from "../../src/fixtures.ts";
@@ -9,7 +9,10 @@ import { expect, test } from "../../src/fixtures.ts";
 // script through the real setup call (it is refused without it).
 
 test("the server publishes its terms, and the owner accepted them at setup", async ({ cadenza }) => {
-  const expectedLegal = JSON.parse(await readFile(join(cadenza.stack!.dir, "legal.json"), "utf8"));
+  const { dir } = cadenza.stack!;
+  const legalFile = join(dir, "legal.json");
+  if (!existsSync(legalFile)) throw new Error(`no legal.json in ${dir}: run scripts/modes/hosted.sh start`);
+  const expectedLegal = JSON.parse(readFileSync(legalFile, "utf8"));
   const version = await cadenza.owner.client.call("version");
   expect(version.setup_needed).toBe(false);
   expect(version.legal).toMatchObject(expectedLegal);
@@ -42,7 +45,6 @@ test("anyone can send a report from the web host; the owner sees it", async ({ b
   const { client } = cadenza.owner;
   const { web, api } = cadenza.stack!;
   const host = await client.call("share-host-here");
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
   const details = `e2e report ${Date.now()}`;
   const title = "Hosted report check";
   const id = await makeCanvas(client, title, "A public page for the hosted report check.");
@@ -50,22 +52,31 @@ test("anyone can send a report from the web host; the owner sees it", async ({ b
     const { link } = await client.call("copy-publish", { params: { id }, body: { host_id: host.id } });
     if (!link) throw new Error("Publishing the canvas returned no public link");
     const publicURL = new URL(link, api);
-    const page = await ctx.newPage();
-    await page.goto(publicURL.href);
-    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
-    await page.goto(`${web}/report`);
-    await expect(page.getByRole("heading", { name: "Report content" })).toBeVisible();
-    await page.getByLabel("Address of the content").fill(publicURL.href);
-    await page.getByLabel("What is wrong").selectOption("malware");
-    await page.getByLabel("Details").fill(details);
-    await page.getByLabel("Your name").fill("Rae Porter");
-    await page.getByLabel("Your email").fill("rae@example.com");
-    await page.getByRole("button", { name: "Send report" }).click();
-    await expect(page.getByRole("heading", { name: "Report received" })).toBeVisible();
-    const reports = await client.call("reports");
-    expect(reports.reports).toContainEqual(expect.objectContaining({ details, path: publicURL.pathname, reason: "malware" }));
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const page = await ctx.newPage();
+      await page.goto(publicURL.href);
+      await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+      await page.goto(`${web}/report`);
+      await expect(page.getByRole("heading", { name: "Report content" })).toBeVisible();
+      await page.getByLabel("Address of the content").fill(publicURL.href);
+      await page.getByLabel("What is wrong").selectOption("malware");
+      await page.getByLabel("Details").fill(details);
+      await page.getByLabel("Your name").fill("Rae Porter");
+      await page.getByLabel("Your email").fill("rae@example.com");
+      await page.getByRole("button", { name: "Send report" }).click();
+      await expect(page.getByRole("heading", { name: "Report received" })).toBeVisible();
+      const reports = await client.call("reports");
+      const report = reports.reports.find((entry) => entry.details === details);
+      try {
+        expect(report).toMatchObject({ path: publicURL.pathname, reason: "malware" });
+      } finally {
+        if (report) await client.call("report-decide", { params: { id: report.id }, body: { action: "reject" } });
+      }
+    } finally {
+      await ctx.close();
+    }
   } finally {
-    await ctx.close();
     await client.call("artifact-delete-copies", { params: { id } });
   }
 });

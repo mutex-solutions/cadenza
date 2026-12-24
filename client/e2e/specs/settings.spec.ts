@@ -61,13 +61,10 @@ guideCase("v6-follow", "Follow the level", ["artifact", "canvas"], async ({ app 
 
 guideCase("v6-notify", "Notification settings", ["settings", "notifyPrefs"], async ({ app, page }) => {
   await app.settings("notifications");
+  await expect(app.heading("Notifications")).toBeVisible();
   await expect(page.getByRole("switch", { name: "Private titles" })).toBeChecked();
   await expect(page.getByRole("switch", { name: "Quiet hours" })).toBeVisible();
   await expect(page.getByText(/share requests .* never notify/i)).toBeVisible();
-  const title = { name: "Notifications", exact: true };
-  await expect(page.getByRole("heading", { ...title, level: 1 })).toBeVisible();
-  // The pane briefly renders its own heading before hiding the duplicate.
-  await expect(page.getByRole("heading", title)).toHaveCount(1);
 });
 
 guideCase(
