@@ -1,6 +1,6 @@
 # Pull to check (test guide ph-basics): pulling the library down checks for
 # new work and says Up to date when done. Inputs: SERVER_URL, PASSWORD.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - swipe:

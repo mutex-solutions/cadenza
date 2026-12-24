@@ -56,8 +56,8 @@ func TestWellKnownFiles(t *testing.T) {
 			t.Errorf("unconfigured %s: %d", p, res.StatusCode)
 		}
 	}
-	on := linkServer(t, map[string]string{"CADENZA_ANDROID_APP_ID": "dev.cadenza.app",
-		"CADENZA_ANDROID_CERT_SHA256": "AA:BB, CC:DD", "CADENZA_APPLE_APP_ID": "TEAM.dev.cadenza.app"})
+	on := linkServer(t, map[string]string{"CADENZA_ANDROID_APP_ID": "solutions.mutex.cadenza",
+		"CADENZA_ANDROID_CERT_SHA256": "AA:BB, CC:DD", "CADENZA_APPLE_APP_ID": "TEAM.solutions.mutex.cadenza"})
 	for _, p := range paths {
 		res, err := http.Get(on.URL + p)
 		if err != nil {

@@ -1,6 +1,6 @@
 # Long-press one of yours (test guide ph-long, own-manage): your uploads and canvases add Rename and Delete to the sheet.
 # Inputs: SERVER_URL, PASSWORD.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - scrollUntilVisible:

@@ -12,7 +12,7 @@ installed must uninstall it before installing the other.
 
 1. **Firebase project.** At <https://console.firebase.google.com/> → **Create a project** (Google Analytics is not
    needed). The free Spark plan includes App Distribution.
-2. **Android app.** In the project → **Add app → Android**, package name **`dev.cadenza.app`**. Skip the config
+2. **Android app.** In the project → **Add app → Android**, package name **`solutions.mutex.cadenza`**. Skip the config
    file and SDK steps; App Distribution does not need them. Then **Project settings → General → Your apps** shows the
    **App ID** (`1:…:android:…`).
 3. **Testers.** **Release & Monitor → App Distribution → Get started**, then **Testers & Groups → Add group**,

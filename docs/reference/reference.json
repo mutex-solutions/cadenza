@@ -3172,7 +3172,7 @@
         "default": "",
         "mode": "Both",
         "group": "Phone apps and clients",
-        "description": "The Android package that may open this server's links directly, such as `dev.cadenza.app`. With the next variable it serves `/.well-known/assetlinks.json`."
+        "description": "The Android package that may open this server's links directly, such as `solutions.mutex.cadenza`. With the next variable it serves `/.well-known/assetlinks.json`."
       },
       {
         "name": "CADENZA_ANDROID_CERT_SHA256",

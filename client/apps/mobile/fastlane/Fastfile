@@ -15,7 +15,7 @@
 #   ASC_APP_APPLE_ID, IOS_DIST_P12_PATH, IOS_DIST_P12_PASSWORD
 #   IOS_PROFILE_PATH, IOS_PROFILE_NAME (the app)
 #   IOS_SHARE_PROFILE_PATH, IOS_SHARE_PROFILE_NAME (the share extension)
-#   APP_IDENTIFIER, SHARE_APP_IDENTIFIER (defaults: dev.cadenza.app, dev.cadenza.app.share-extension)
+#   APP_IDENTIFIER, SHARE_APP_IDENTIFIER (defaults: solutions.mutex.cadenza, solutions.mutex.cadenza.share-extension)
 default_platform(:android)
 
 platform :android do
@@ -43,8 +43,8 @@ end
 platform :ios do
   desc "Build the signed release IPA and upload it to TestFlight"
   lane :testflight do
-    app_id = ENV.fetch("APP_IDENTIFIER", "dev.cadenza.app")
-    share_id = ENV.fetch("SHARE_APP_IDENTIFIER", "dev.cadenza.app.share-extension")
+    app_id = ENV.fetch("APP_IDENTIFIER", "solutions.mutex.cadenza")
+    share_id = ENV.fetch("SHARE_APP_IDENTIFIER", "solutions.mutex.cadenza.share-extension")
     main_profile = ENV.fetch("IOS_PROFILE_NAME")
     share_profile = ENV.fetch("IOS_SHARE_PROFILE_NAME")
     team_id = ENV.fetch("APPLE_TEAM_ID")

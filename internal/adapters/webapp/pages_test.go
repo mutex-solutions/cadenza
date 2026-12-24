@@ -14,7 +14,7 @@ import (
 )
 
 var pagesConfig = SiteConfig{APIURL: "https://api.example.com", FilesURLs: []string{"https://r2.example.com"},
-	Apps: linksdomain.Apps{AndroidPackage: "dev.cadenza.app", AndroidCerts: []string{"AA:BB"}, AppleAppID: "TEAM.dev.cadenza.app"}}
+	Apps: linksdomain.Apps{AndroidPackage: "solutions.mutex.cadenza", AndroidCerts: []string{"AA:BB"}, AppleAppID: "TEAM.solutions.mutex.cadenza"}}
 
 var pagesBuild = fstest.MapFS{
 	"index.html":                {Data: []byte("<html>app</html>")},
