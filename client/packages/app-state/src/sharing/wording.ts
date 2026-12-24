@@ -71,6 +71,11 @@ export function publishAnswerLine(r: PublishRequest, decision: "allow" | "deny")
   return send ? `Allowed. Sent to ${r.to ?? "them"} as from you, sent by ${who}` : `Allowed. Published to ${r.host ?? "the other source"}`;
 }
 
+/** Name the source that gets permission, not the host that holds the copies. */
+export function connectionLine(who: string): string {
+  return `${who} can publish public copies and send copies to people under your name.`;
+}
+
 /** What Remove asks before a source (here, by its name) forgets a place it publishes to: its copies there stay. */
 export function removeHostAsk(name: string, copies: number, here: string): { title: string; message: string } {
   const left =

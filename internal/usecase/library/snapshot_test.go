@@ -135,6 +135,27 @@ func TestAgentRoundsSnapshotTitles(t *testing.T) {
 	}
 }
 
+func TestDecisionDoesNotChangeLatestWorkTitle(t *testing.T) {
+	f := setup(t)
+	id := f.post(t, "Checkout")
+	f.postTo(t, id, "Round 2")
+	decision := library.AttachmentInput{Template: library.DecisionTemplate, Data: []byte(`{"what":"Ship it?","why":"Tests pass."}`)}
+	_, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Ship it?", ThreadID: id, RetryID: "r3", Attachments: []library.AttachmentInput{decision}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := f.Library.Snapshot(ctx, f.owner, id, 2)
+	if err != nil || snap.Title != "Checkout" {
+		t.Fatalf("link for round 2: %q, %v", snap.Title, err)
+	}
+	for _, version := range []int{2, 3, 0} {
+		file, err := f.Library.Export(ctx, f.owner, id, version)
+		if err != nil || file.Title != snap.Title {
+			t.Errorf("export %d: %q, %v; want %q", version, file.Title, err, snap.Title)
+		}
+	}
+}
+
 func TestAgentSnapshotChecksPermission(t *testing.T) {
 	f := setup(t)
 	out, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Mine", Summary: "x", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})

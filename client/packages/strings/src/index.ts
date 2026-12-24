@@ -265,6 +265,7 @@ export const S = {
     oneVersion: "There is only one version",
   },
   people: {
+    copyTakenBack: "This copy was taken back.",
     share: "To send an artifact to someone, open it and choose Share → Send to a person.",
     handleHint: (handle: string) => `Your name here. People send to you as @${handle || "handle"}.`,
     handleInvalid: "Use 2–32 lowercase letters, digits, dots, dashes or underscores. Start with a letter or digit.",

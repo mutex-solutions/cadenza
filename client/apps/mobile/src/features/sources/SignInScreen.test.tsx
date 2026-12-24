@@ -5,6 +5,7 @@ import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { signInInBrowser } from "../../native/browserSignIn";
 import { useDiscovery } from "../../native/discovery";
 import { ApiError } from "@cadenza/app-transport";
+import { connectionLine } from "@cadenza/app-state";
 import { fakeClient } from "../../test/source";
 import { SignInScreen } from "./SignInScreen";
 import { screenReaderProblems } from "../../test/a11y";
@@ -642,7 +643,7 @@ describe("SignInScreen: what else to use the source for", () => {
     await connectWith("cadenza.example.com");
     expect(await screen.findByRole("header", { name: "Also use it for" })).toBeTruthy();
     expect(screen.getByText(/Keep this phone's settings on cadenza\.example\.com.*Sign-ins never sync\./)).toBeTruthy();
-    expect(screen.getByText("Home publishes your public links on cadenza.example.com, where people open them.")).toBeTruthy();
+    expect(screen.getByText(connectionLine("Home"))).toBeTruthy();
     expect(screen.getByRole("switch", { name: "Settings sync" }).props.accessibilityState.checked).toBe(false);
     expect(screen.getByRole("switch", { name: "Public links" }).props.accessibilityState.checked).toBe(false);
     expect(screenReaderProblems()).toEqual([]);

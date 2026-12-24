@@ -23,6 +23,7 @@ describe("PersonDialog (the person sheet)", () => {
     expect(await screen.findByText("You sent Mai")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Take back Plan" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/copies/c1")).toHaveLength(1));
+    await waitFor(() => expect(services.toaster.getState()?.text).toBe("This copy was taken back."));
     fireEvent.click(screen.getByRole("button", { name: "Remove from all 2" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/people/o_mai/copies")).toHaveLength(1));
     expect(changed).toHaveBeenCalled();

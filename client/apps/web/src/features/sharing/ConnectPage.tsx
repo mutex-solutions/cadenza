@@ -1,9 +1,10 @@
 /**
- * `/connect?code=…`: another server asks to publish public copies to your account here; you check its code
+ * `/connect?code=…`: another server asks to share through your account here; you check its code
  * against the one on that server.
  */
 import { useEffect, useState } from "react";
 import type { PendingConnection } from "@cadenza/app-transport/api";
+import { connectionLine } from "@cadenza/app-state";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useSearch } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
@@ -32,15 +33,11 @@ export default function ConnectPage() {
       <h1>Connect a server</h1>
       {!code && <p>This link has no code. Start again from the server you're connecting.</p>}
       <ErrorText error={error} />
-      {done === "connected" && (
-        <p role="status">Connected. {pending?.name} can now publish public copies to your account. You can close this tab.</p>
-      )}
+      {done === "connected" && <p role="status">Connected. You can close this tab.</p>}
       {done === "denied" && <p role="status">Refused. Nothing was connected.</p>}
       {pending && !done && (
         <>
-          <p>
-            <b>{pending.name}</b> wants to publish public copies to your account here. It can't read your library or anything else.
-          </p>
+          <p>Once connected, {connectionLine(pending.name)} It can't read your library.</p>
           <dl className="connect-facts">
             <dt>Code</dt>
             <dd className="mono">{code.toUpperCase()}</dd>

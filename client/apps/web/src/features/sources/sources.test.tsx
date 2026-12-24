@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RECENT_KEY, artifactOpened, parseRecent, serializeRecent } from "@cadenza/app-state";
+import { RECENT_KEY, artifactOpened, connectionLine, parseRecent, serializeRecent } from "@cadenza/app-state";
 import LibraryPage from "../library/LibraryPage.tsx";
 import { libItem, libPage, makeServices, renderWith, thread, threadView } from "../../app/test/helpers.tsx";
 import { useServices } from "../../app/services.tsx";
@@ -325,6 +325,7 @@ describe("Add a source", () => {
   it("offers, in the same step, to sync settings through a Public source and publish public links there", async () => {
     const { services, signIn, dialog } = await found("public");
     expect(dialog.textContent).toContain("work.example is a Public source.");
+    expect(dialog.textContent).toContain(connectionLine("Home"));
     const sync = within(dialog).getByRole("switch", { name: "Settings sync" });
     const links = within(dialog).getByRole("switch", { name: "Public links" });
     expect([sync, links].map((sw) => sw.getAttribute("aria-checked"))).toEqual(["false", "false"]);

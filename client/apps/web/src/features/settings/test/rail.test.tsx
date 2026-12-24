@@ -66,7 +66,7 @@ describe("Settings rail", () => {
     });
     const pub = makeServices(settingsRoutes({ ...keys, ...hosts, ...version("public") }));
     const view = renderWith(<SettingsPage params={{ "*": "sharing" }} />, pub.services);
-    expect(await screen.findByRole("heading", { name: "Sources that publish here" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Sources that share here" })).toBeTruthy();
     view.unmount();
 
     const local = makeServices(settingsRoutes({ ...keys, ...hosts, ...version("local") }));
@@ -74,6 +74,6 @@ describe("Settings rail", () => {
     expect(await screen.findByRole("heading", { name: "Sharing", level: 1 })).toBeTruthy();
     await waitFor(() => expect(local.f.of("GET", "/api/v1/version")).not.toHaveLength(0));
     await new Promise((r) => setTimeout(r, 0));
-    expect(screen.queryByRole("heading", { name: "Sources that publish here" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Sources that share here" })).toBeNull();
   });
 });

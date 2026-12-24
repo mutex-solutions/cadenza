@@ -1,4 +1,4 @@
-import { answerWords, deleteArtifact, shareVersions, showDeleted, wordsKey, workVersion } from "@cadenza/app-state";
+import { answerWords, deleteArtifact, exportTitle, shareVersions, showDeleted, wordsKey, workVersion } from "@cadenza/app-state";
 import type { PostView, ThreadSummary } from "@cadenza/app-transport/api";
 import { navigate } from "../../app/router.tsx";
 import { ShareDialog } from "../sharing/index.ts";
@@ -56,7 +56,7 @@ export function ArtifactDialogs({
       return (
         <ExportDialog
           id={id}
-          title={thread.title}
+          title={exportTitle(thread.title, posts, post?.seq)}
           version={post?.seq}
           onClose={onClose}
           onSaved={(name) => {

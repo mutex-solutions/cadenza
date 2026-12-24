@@ -1,8 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { versionTabs, workVersion } from "./versions.ts";
+import { exportTitle, versionTabs, workVersion } from "./versions.ts";
 
 const work = (id: string, title = "Checkout", summary?: string) => ({ id, title, summary, attachments: [] });
 const decision = (id: string, title: string) => ({ id, title, attachments: [{ template: "decision" }] as never });
+
+it("uses the current title for the latest export and when an older post has no title", () => {
+  const posts = [
+    { ...work("a", ""), seq: 1 },
+    { ...work("b", "Draft"), seq: 2 },
+    { ...work("c", "Before rename"), seq: 3 },
+  ];
+  expect(exportTitle("Current", posts, 2)).toBe("Draft");
+  expect(exportTitle("Current", posts, 1)).toBe("Current");
+  expect(exportTitle("Current", posts, 3)).toBe("Current");
+  expect(exportTitle("Current", posts)).toBe("Current");
+});
+
+it("keeps the latest work title when a decision follows Round 2", () => {
+  const posts = [
+    { ...work("a", "Checkout"), seq: 1 },
+    { ...work("b", "Round 2"), seq: 2 },
+    { ...decision("c", "Ship it?"), seq: 3 },
+  ];
+  expect(exportTitle("Checkout", posts, 2)).toBe("Checkout");
+  expect(exportTitle("Checkout", posts, 3)).toBe("Checkout");
+});
 
 describe("versionTabs", () => {
   it("numbers work versions on their own, so a decision takes no number", () => {

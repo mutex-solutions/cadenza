@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { Linking } from "react-native";
+import { connectionLine } from "@cadenza/app-state";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { fakeClient, renderInApp } from "../../test/artifact";
 import { ConnectDest } from "./ConnectDest";
@@ -49,6 +50,7 @@ describe("ConnectDest", () => {
     await renderInApp(s.ui, s);
     await fireEvent.press(screen.getByRole("button", { name: NAME }));
     expect(await screen.findByText(/confirm code KQ7-4XM/)).toBeTruthy();
+    expect(screen.getByText(connectionLine("this source"), { exact: false })).toBeTruthy();
     await fireEvent.press(screen.getByTestId("connect-open"));
     expect(open).toHaveBeenCalledWith(PENDING.confirm_url);
     await fireEvent.press(screen.getByText("Cancel"));

@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { connectionLine } from "@cadenza/app-state";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import ConnectPage from "./ConnectPage.tsx";
 
@@ -14,11 +15,11 @@ describe("ConnectPage", () => {
     });
     renderWith(<ConnectPage />, services);
     expect(screen.queryByRole("main")).toBeNull();
-    expect(await screen.findByText("vm2")).toBeTruthy();
+    expect(await screen.findByText(`Once connected, ${connectionLine("vm2")} It can't read your library.`)).toBeTruthy();
     expect(screen.getByText("203.0.113.4")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/connections/approve")[0]?.body).toEqual({ code: "KQ7-4XM" }));
-    expect(await screen.findByText(/can now publish/)).toBeTruthy();
+    expect((await screen.findByRole("status")).textContent).toBe("Connected. You can close this tab.");
   });
 
   it("refuses", async () => {

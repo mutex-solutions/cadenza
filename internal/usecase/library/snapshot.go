@@ -69,27 +69,15 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 	if err != nil {
 		return Snapshot{}, err
 	}
-	qs, err := s.store.ListQuestions(ctx, row.Owner, row.ID)
+	posts, err := s.workPosts(ctx, row.Owner, row.ID, all)
 	if err != nil {
 		return Snapshot{}, err
-	}
-	questions := questionPosts(all, qs)
-	posts := all[:0:0]
-	for _, p := range all {
-		if !questions[p.ID] {
-			posts = append(posts, p)
-		}
 	}
 	if len(posts) == 0 {
 		return Snapshot{}, kernel.Conflict("there's nothing to share yet: this artifact only holds a question").
 			WithFix("share it once the agent shows its work in it")
 	}
-	latest := posts[0]
-	for _, p := range posts {
-		if p.Seq > latest.Seq {
-			latest = p
-		}
-	}
+	latest := posts[len(posts)-1]
 	chosen := latest
 	if version != 0 {
 		found := false
@@ -108,13 +96,37 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 	if row.Author == permissiondomain.AuthorAgent {
 		author = accessdomain.AgentLabel(row.Agent)
 	}
-	title := row.Title
-	if chosen.Seq != latest.Seq && chosen.Title != "" {
-		title = chosen.Title
-	}
+	title := versionTitle(row.Title, chosen, posts)
 	snap := Snapshot{Title: title, Kind: row.Kind, Author: author, Version: chosen.Seq,
 		Summary: chosen.Summary, Post: postView(chosen), Files: postFiles(chosen)}
 	return snap, nil
+}
+
+// ListPosts is in sequence order. A question alone doesn't start a new work version.
+func (s *Service) workPosts(ctx context.Context, owner kernel.OwnerID, id string, all []Post) ([]Post, error) {
+	qs, err := s.store.ListQuestions(ctx, owner, id)
+	if err != nil {
+		return nil, err
+	}
+	questions := questionPosts(all, qs)
+	if len(questions) == 0 {
+		return all, nil
+	}
+	var posts []Post
+	for _, p := range all {
+		if !questions[p.ID] {
+			posts = append(posts, p)
+		}
+	}
+	return posts, nil
+}
+
+// A rename applies to the latest work and any trailing questions.
+func versionTitle(current string, chosen Post, work []Post) string {
+	if len(work) > 0 && chosen.Seq < work[len(work)-1].Seq && chosen.Title != "" {
+		return chosen.Title
+	}
+	return current
 }
 
 // postFiles are every file a post uses: attached ones and those its filled

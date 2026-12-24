@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { connectionLine } from "@cadenza/app-state";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { ConnectSourceForm } from "./ConnectSourceForm.tsx";
 
@@ -25,12 +26,13 @@ describe("ConnectSourceForm", () => {
 
   it("connects another source by its address, and hides Hosted when it's off", async () => {
     const { services, f } = makeServices({ "POST /api/v1/connections": () => ({ body: pending }) });
-    renderWith(<ConnectSourceForm onConnected={() => {}} hosted={false} pollMs={60_000} />, services);
+    renderWith(<ConnectSourceForm here="Home" onConnected={() => {}} hosted={false} pollMs={60_000} />, services);
     expect(screen.queryByRole("button", { name: /Cadenza Hosted/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Connect another source" }));
     fireEvent.change(screen.getByLabelText("Address of the source"), { target: { value: "https://share.acme.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Get a code" }));
     expect(await screen.findByText("KQ7-4XM")).toBeTruthy();
+    expect(screen.getByText(/signed in/).textContent).toContain(connectionLine("Home"));
     expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: "https://share.acme.test" });
   });
 
