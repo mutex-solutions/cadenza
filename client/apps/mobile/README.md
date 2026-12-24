@@ -45,10 +45,11 @@ it also has its own Firebase/Expo configuration present.
    create an Expo access token (expo.dev → Account settings → Access tokens)
    and set `CADENZA_EXPO=1` and `CADENZA_EXPO_ACCESS_TOKEN=…` on the server.
    Set `CADENZA_PUSH_RELAY=off` so the app does not pick the relay route.
-6. **Updates.** Add `"env": { "CADENZA_UPDATES": "off" }` to your build profile in `eas.json`. Otherwise your
-   build takes the official app's over-the-air updates, which replace its JavaScript and its Expo project id.
-7. **Build.** `eas build -p android --profile preview` makes an APK you can
+6. **Build.** `eas build -p android --profile preview` makes an APK you can
    install directly. Use `--profile production` for a Play Store bundle.
+
+The profiles in `eas.json` set `CADENZA_UPDATES=off`. Keep it, and set it for a build without EAS too: otherwise
+your app takes the official app's over-the-air updates, which replace its JavaScript and its Expo project id.
 
 Then open the app, enter your server address and password, and turn on
 notifications in Settings. "Send a test" checks the whole chain; the log
@@ -124,7 +125,7 @@ Release build on a Pixel 6a emulator profile (Android 15, x86_64 on KVM), Novemb
 Every release has `cadenza-android-arm64.apk` attached (debug-signed, for your own phone; native libraries are
 unpacked at install, so it also runs on x86_64 emulators with arm64 translation):
 `adb install -r cadenza-android-arm64.apk`. To build it yourself (debug-signed for sideloading):
-`CADENZA_ALLOW_DEBUG_SIGNING=1 npx expo prebuild --platform android`, then
+`CADENZA_UPDATES=off CADENZA_ALLOW_DEBUG_SIGNING=1 npx expo prebuild --platform android`, then
 `cd android && CADENZA_ALLOW_DEBUG_SIGNING=1 ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a`.
 
 ## iOS
@@ -133,8 +134,8 @@ The same code builds for iOS (`app.json` → `expo.ios`): bundle id `solutions.m
 passkeys for the link domain (`applinks:` and `webcredentials:` from `app.config.js`), the login token in the
 Keychain (`expo-secure-store`), and a share extension ("Cadenza Share", from `expo-share-intent`) so Share →
 Cadenza works from other apps. CI builds it for the simulator on every change to the app
-(`.github/workflows/ios.yml`). To build it yourself on a Mac: `npx expo prebuild --platform ios`, then open
-`ios/Cadenza.xcworkspace` in Xcode, pick your team for the app and the share extension, and run.
+(`.github/workflows/ios.yml`). To build it yourself on a Mac: `CADENZA_UPDATES=off npx expo prebuild --platform ios`,
+then open `ios/Cadenza.xcworkspace` in Xcode, pick your team for the app and the share extension, and run.
 
 TestFlight and the App Store need the Apple developer account. `.github/workflows/ios-testflight.yml` builds the
 signed release IPA and uploads it to TestFlight after a `v*` Release tag (or by hand); see

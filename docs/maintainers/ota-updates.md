@@ -14,6 +14,8 @@ Expo account or EAS is involved.
   in each store workflow, which applies the `expo-updates` config, so every store build has it.
 - **Runtime version.** An update reaches only builds whose app version (`expo.version`, or the tag's version in
   CI builds) equals the update's runtime. A build of 0.2.10 never gets an update published for 0.2.11.
+  An Android build run by hand between releases is named like 0.3.2-dev.35, so it gets no updates at all; test an
+  update on a release build.
 - **Signing.** The app embeds `client/apps/mobile/certs/updates-certificate.pem` and rejects any manifest or
   directive that is not signed by its key (`codeSigningMetadata` keyid `main`, alg `rsa-v1_5-sha256`). The private
   key is the `EXPO_UPDATES_PRIVATE_KEY` secret; only the publisher has it. The service stores and sends the
