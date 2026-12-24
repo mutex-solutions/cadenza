@@ -163,6 +163,7 @@ are shown for reference and are not enforced as account quotas.
 | Invites per account per day | 20 (`CADENZA_INVITES_PER_DAY=20`) | 20 |
 | Reports and counter-notices per address | 5 a minute | 5 a minute (built in) |
 | Sign-in and setup attempts per address | 10 a minute | 10 a minute (built in) |
+| Live streams and waits open at once per account | 200 | 200 (built in) |
 | Share copies to people per account | 60 an hour, 20 invites a day | same (built in) |
 
 ## Abuse handling

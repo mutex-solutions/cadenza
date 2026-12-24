@@ -36,6 +36,9 @@ type Deps struct {
 	Sharing *sharing.Service
 	Bus     *eventlog.Bus
 	Version string
+	// HoldOpen counts a wait against its account's open calls until leave
+	// runs, or refuses it; nil doesn't count.
+	HoldOpen func(kernel.OwnerID) (leave func(), err error)
 }
 
 type principalKey struct{}
@@ -109,9 +112,22 @@ func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
 	return specmap.Result(specmap.AskOutputToSpec)(b.d.Library.Ask(ctx, b.actor(), specmap.AskInputFromSpec(in)))
 }
 
+// hold counts a wait against the account's open calls until leave runs.
+func (b *backend) hold() (leave func(), err error) {
+	if b.d.HoldOpen == nil {
+		return func() {}, nil
+	}
+	return b.d.HoldOpen(b.p.Owner)
+}
+
 // Wait checks the question until it changes or d passes, again as soon
 // as an event says it changed, and at least every second.
 func (b *backend) Wait(ctx context.Context, id string, d time.Duration) (any, error) {
+	leave, err := b.hold()
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	deadline := time.Now().Add(d)
 	sub := b.subscribe()
 	defer sub.close()
@@ -261,6 +277,11 @@ func (o opener) Request(ctx context.Context, id, reason string) (spec.OpenReques
 // RequestState checks the request until the owner answers or d passes,
 // again as soon as an event says it was answered.
 func (o opener) RequestState(ctx context.Context, id string, d time.Duration) (spec.OpenRequestOutput, error) {
+	leave, err := o.b.hold()
+	if err != nil {
+		return spec.OpenRequestOutput{}, err
+	}
+	defer leave()
 	deadline := time.Now().Add(d)
 	sub := o.b.subscribe()
 	defer sub.close()

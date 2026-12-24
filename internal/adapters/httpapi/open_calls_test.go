@@ -1,0 +1,68 @@
+package httpapi_test
+
+import (
+	"context"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+)
+
+// An account that holds as many calls open as it may is told when to ask
+// again. Calls that answer at once still work, and so do other accounts.
+func TestOneAccountHoldsOnlySoManyCallsOpen(t *testing.T) {
+	h := newHarness(t)
+	owner, token := h.Public(t)
+	member, memberToken := h.Member(t, "mai@acme.dev", account.RoleMember)
+	key, _ := h.Session(t, h.Machine(t, "vm-03"), "s-1")
+	var asked spec.AskOutput
+	h.mustCall(t, "POST", "/api/v1/questions", key, spec.AskInput{Text: "Ship it?", Why: "test", IfYes: "go", IfNo: "wait", RetryID: "q1"}, &asked)
+
+	var leave func()
+	for {
+		l, err := h.API.HoldOpen(owner)
+		if kernel.Is(err, kernel.KindRateLimited) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		leave = l
+	}
+	wait := "/api/v1/questions/" + asked.QuestionID + "/wait"
+	for path, token := range map[string]string{"/api/v1/events/stream": token, wait + "?timeout=20": key} {
+		if code, retry := h.openCall(t, path, token); code != http.StatusTooManyRequests || retry == "" {
+			t.Errorf("%s past the limit: %d, Retry-After %q", path, code, retry)
+		}
+	}
+	h.mustCall(t, "GET", wait+"?timeout=0", key, nil, nil)
+	h.mustCall(t, "GET", "/api/v1/events", token, nil, nil)
+	h.mustCall(t, "GET", "/api/v1/events", memberToken, nil, nil)
+	if _, err := h.API.HoldOpen(member); err != nil {
+		t.Errorf("another account: %v", err)
+	}
+	leave()
+	h.mustCall(t, "GET", wait+"?timeout=1", key, nil, nil)
+}
+
+// openCall opens a stream or a wait and answers with the status and the
+// Retry-After it starts with, without reading a stream that is let in.
+func (h *harness) openCall(t *testing.T, path, token string) (code int, retryAfter string) {
+	t.Helper()
+	c, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(c, http.MethodGet, h.srv.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	defer res.Body.Close()
+	return res.StatusCode, res.Header.Get("Retry-After")
+}

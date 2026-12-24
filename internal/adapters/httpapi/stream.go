@@ -21,7 +21,7 @@ import (
 // passes or the client leaves. The CLI calls it in a loop.
 func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	id := r.PathValue("id")
-	return a.holdUntilDecided(w, r, spec.EventQuestionChanged, id, func(ctx context.Context) (any, bool, error) {
+	return a.holdUntilDecided(w, r, p.Owner, spec.EventQuestionChanged, id, func(ctx context.Context) (any, bool, error) {
 		out, _, err := a.d.Library.QuestionState(ctx, actor(p), id)
 		return specmap.WaitOutputToSpec(out), out.Status == spec.QuestionOpen, err
 	})
@@ -58,7 +58,7 @@ func (a *API) waitForChange(ctx context.Context, sub **eventlog.Subscription, de
 // calls it in a loop.
 func (a *API) requestWait(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	id := r.PathValue("id")
-	return a.holdUntilDecided(w, r, spec.EventAccessDecided, id, func(ctx context.Context) (any, bool, error) {
+	return a.holdUntilDecided(w, r, p.Owner, spec.EventAccessDecided, id, func(ctx context.Context) (any, bool, error) {
 		out, err := a.d.Library.AccessRequestState(ctx, actor(p), id)
 		return specmap.OpenRequestOutputToSpec(out), out.Status == spec.OpenWaiting, err
 	})
@@ -69,7 +69,7 @@ func (a *API) requestWait(w http.ResponseWriter, r *http.Request, p *accessdomai
 // calls it in a loop.
 func (a *API) shareWait(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	id := r.PathValue("id")
-	return a.holdUntilDecided(w, r, spec.EventPublishDecided, id, func(ctx context.Context) (any, bool, error) {
+	return a.holdUntilDecided(w, r, p.Owner, spec.EventPublishDecided, id, func(ctx context.Context) (any, bool, error) {
 		out, err := a.d.Sharing.PublishRequestState(ctx, actor(p), id)
 		return specmap.AgentShareOutputToSpec(out), out.Status == spec.ShareWaiting, err
 	})
@@ -80,9 +80,16 @@ func (a *API) shareWait(w http.ResponseWriter, r *http.Request, p *accessdomain.
 // that kind for it, the timeout or the client leaving. At the timeout it
 // reads the state again: the artifact may have been deleted meanwhile, which
 // doesn't end the call at once because the owner can undo it.
-func (a *API) holdUntilDecided(w http.ResponseWriter, r *http.Request, kind, id string,
+func (a *API) holdUntilDecided(w http.ResponseWriter, r *http.Request, owner kernel.OwnerID, kind, id string,
 	state func(context.Context) (out any, waiting bool, err error)) error {
 	timeout := waitTimeout(r)
+	if timeout > 0 { // else it answers at once, holding nothing
+		leave, err := a.HoldOpen(owner)
+		if err != nil {
+			return err
+		}
+		defer leave()
+	}
 	// Subscribe before reading so an answer between the read and the wait is not missed.
 	sub := a.d.Bus.Subscribe(64)
 	defer func() { sub.Close() }()
@@ -161,6 +168,11 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 	if after == 0 {
 		after, _ = strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	}
+	leave, err := a.HoldOpen(p.Owner)
+	if err != nil {
+		return err
+	}
+	defer leave()
 	sub := a.d.Bus.Subscribe(256)
 	defer sub.Close()
 	a.streams.Add(1)

@@ -103,6 +103,7 @@ type API struct {
 	mux     *http.ServeMux
 	limiter *limiter
 	streams atomic.Int64  // open /api/v1/stream connections
+	open    openCalls     // the calls each account holds open
 	recheck time.Duration // how often an open stream checks its sign-in again
 	// streamBase is cancelled by StopStreams so shutdown ends open streams
 	// without cancelling ordinary in-flight requests.
