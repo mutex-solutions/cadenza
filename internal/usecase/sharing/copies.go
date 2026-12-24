@@ -185,7 +185,13 @@ func (s *Service) removeRemote(ctx context.Context, sent *sharingdomain.Sent) er
 	err = s.remote(conn).Remove(ctx, conn, sent.RemoteID)
 	var refused *KeyRefused
 	if kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindUnauthorized) || errors.As(err, &refused) {
-		return s.removeWithoutHost(ctx, sent, h.Name)
+		fallback := s.removeWithoutHost(ctx, sent, h.Name)
+		if problem, ok := errors.AsType[*kernel.Error](fallback); ok {
+			withCause := *problem
+			withCause.Err = errors.Join(problem.Err, err)
+			return &withCause
+		}
+		return fallback
 	}
 	return err
 }

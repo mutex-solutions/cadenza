@@ -164,9 +164,9 @@ func TestDeleteWithCopiesReportsPartialRemoval(t *testing.T) {
 			_, pageErr := f.Sharing.PublicCopy(ctx, slug)
 			wantKind(t, pageErr, kernel.KindNotFound, "removed public page")
 			var problem *kernel.Error
-			if !errors.As(err, &problem) || !strings.Contains(problem.Msg, "Could not reach “Team site”. The artifact was not deleted.") ||
+			if !errors.As(err, &problem) || !strings.Contains(problem.Msg, "Can't reach “Team site”. The artifact was not deleted.") ||
 				!strings.Contains(problem.Msg, want) || strings.Contains(problem.Msg+problem.Fix, "https://") ||
-				problem.Fix != "try again when “Team site” answers" {
+				problem.Fix != "Try again when “Team site” answers" {
 				t.Errorf("partial removal didn't explain what happened: %v", err)
 			}
 
