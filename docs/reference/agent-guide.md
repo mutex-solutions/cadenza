@@ -23,7 +23,7 @@ Prefer it to a chat summary when a picture, page or video shows the result faste
 ## Commands
 
 **Add `--json` to every command** (or set `CADENZA_OUTPUT=json`): one line of JSON out, JSON errors on stderr.
-Unknown commands print text. Pass file paths, never contents.
+Pass file paths, never contents.
 
 - `cadenza post --title "Checkout redesign" --template ui-change --data '{"summary": "…", "after": {"file": "./after.png"}}'`
   Post a filled template or files: a new artifact, or a new version with --artifact. Flags: --title --summary --template --data --artifact --notify-title --retry-id --new --review.
