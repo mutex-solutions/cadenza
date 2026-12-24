@@ -105,7 +105,8 @@ var jsonString = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
 // looks at the text a string stands for, not at its escaped form, and at a
 // value together with its name, as in {"password": "…"}. All else, such as
 // numbers and the order of names, stays byte for byte as it was. Text that is
-// not valid JSON is returned unchanged.
+// not valid JSON is returned unchanged. Each string is read alone: of a private
+// key split over several strings, only the one with its BEGIN line is hidden.
 func RedactJSON(data json.RawMessage) json.RawMessage {
 	if !json.Valid(data) {
 		return data
