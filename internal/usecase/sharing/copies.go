@@ -150,6 +150,8 @@ func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent) error {
 		if err := s.removeRemote(ctx, sent); err != nil {
 			return err
 		}
+		// The remote removal can't be rolled back if the request goes away.
+		ctx = context.WithoutCancel(ctx)
 	}
 	now := s.d.Clock.Now()
 	sent.Remove(now)
