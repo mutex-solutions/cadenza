@@ -98,12 +98,17 @@ type fakeRun struct {
 	cwd         string
 }
 
-func (f *fakeAPI) run(stdin string, args ...string) *fakeRun {
+func (f *fakeAPI) run(stdin string, args ...string) *fakeRun { return f.runAs(true, stdin, args...) }
+
+// runText runs the CLI for a person, without --json.
+func (f *fakeAPI) runText(args ...string) *fakeRun { return f.runAs(false, "", args...) }
+
+func (f *fakeAPI) runAs(asJSON bool, stdin string, args ...string) *fakeRun {
 	f.t.Helper()
 	dir := f.t.TempDir()
 	res := &fakeRun{cwd: filepath.Join(dir, "work")}
 	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "sess-1", noGuideRefreshEnv: "1"}
-	a := &App{JSON: true, Stdin: strings.NewReader(stdin), Stdout: &res.out, Stderr: &res.errOut, Getenv: func(k string) string { return env[k] },
+	a := &App{JSON: asJSON, Stdin: strings.NewReader(stdin), Stdout: &res.out, Stderr: &res.errOut, Getenv: func(k string) string { return env[k] },
 		HTTP: http.DefaultClient, ConfigDir: filepath.Join(dir, "config"), Cwd: res.cwd, Home: filepath.Join(dir, "home"), Version: "0.1.0"}
 	if err := a.saveConfig(&Config{Server: f.srv.URL, MachineName: "vm-03"}, "machine-key"); err != nil {
 		f.t.Fatal(err)

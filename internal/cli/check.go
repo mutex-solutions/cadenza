@@ -100,7 +100,7 @@ func (a *App) setupCheck() error {
 			return err
 		}
 	} else {
-		rep.write(a.Stdout)
+		rep.write(plainText{a.Stdout})
 	}
 	if !rep.OK {
 		return &exitError{code: spec.ExitError}
