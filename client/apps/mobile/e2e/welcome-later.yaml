@@ -2,7 +2,7 @@
 # empty library that says so and offers Connect a server; the choice is kept,
 # so a relaunch opens the library, not the Welcome; Settings → Show the
 # welcome again brings it back. Inputs: none.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - launchApp:
     clearState: true

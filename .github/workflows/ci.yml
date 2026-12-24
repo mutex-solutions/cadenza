@@ -495,9 +495,9 @@ jobs:
       WRANGLER_VERSION: 4.171.0
       CADENZA_API_URL: https://cadenza-api.example.com
       CADENZA_FILES_URL: https://files.example.com
-      CADENZA_ANDROID_APP_ID: dev.cadenza.app
+      CADENZA_ANDROID_APP_ID: solutions.mutex.cadenza
       CADENZA_ANDROID_CERT_SHA256: "AA:BB:CC"
-      CADENZA_APPLE_APP_ID: TEAM.dev.cadenza.app
+      CADENZA_APPLE_APP_ID: TEAM.solutions.mutex.cadenza
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

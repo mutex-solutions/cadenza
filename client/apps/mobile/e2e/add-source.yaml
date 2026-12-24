@@ -3,7 +3,7 @@
 # source, Filter → Where lists both, and Remove takes the second one off.
 # Inputs: SERVER_URL, PASSWORD, SECOND_URL, SECOND_PASSWORD (a second, empty
 # Local server android.sh starts).
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - tapOn:

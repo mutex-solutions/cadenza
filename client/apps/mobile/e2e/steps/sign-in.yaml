@@ -1,7 +1,7 @@
 # Sub-flow: a fresh app signs in to the Local stack with the owner password
 # (Welcome → Connect your server → Use a password instead) and waits for the
 # library. Inputs: SERVER_URL, PASSWORD.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - launchApp:
     clearState: true

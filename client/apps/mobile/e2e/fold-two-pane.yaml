@@ -3,7 +3,7 @@
 # hides it again; picking a row in the sidebar opens it beside the list.
 # android.sh runs fold-* flows with the screen set to 1768x2208 at 320 dpi.
 # Inputs: SERVER_URL, PASSWORD.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - runFlow:

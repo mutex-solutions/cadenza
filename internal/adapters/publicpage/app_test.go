@@ -15,7 +15,7 @@ const (
 	macUA      = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Safari/605.1.15"
 )
 
-var stores = GetApp{IOS: "https://testflight.apple.com/join/abc", Android: "https://play.google.com/store/apps/details?id=dev.cadenza.app"}
+var stores = GetApp{IOS: "https://testflight.apple.com/join/abc", Android: "https://play.google.com/store/apps/details?id=solutions.mutex.cadenza"}
 
 func phoneRequest(target, ua string) *http.Request {
 	r := httptest.NewRequest("GET", target, nil)

@@ -1,7 +1,7 @@
 # Search (test guide lib-search): filters as you type, matching titles, with
 # the result line "N of M match “…”"; Clear empties it. Inputs: SERVER_URL,
 # PASSWORD.
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - tapOn:

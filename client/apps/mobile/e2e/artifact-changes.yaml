@@ -1,7 +1,7 @@
 # Ask for changes (test guide ask-change, phone part): Ask for changes opens a
 # note, Send stays off until there is one, and sending answers the review.
 # Inputs: SERVER_URL, PASSWORD, CHANGES_TITLE (a fresh --review post).
-appId: dev.cadenza.app
+appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - runFlow:

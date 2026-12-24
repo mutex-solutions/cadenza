@@ -122,7 +122,7 @@ func TestWellKnown(t *testing.T) {
 	if (linksdomain.Apps{}).AssetLinks() != nil || (linksdomain.Apps{AndroidPackage: "x"}).AssetLinks() != nil || (linksdomain.Apps{}).AppleAppSiteAssociation() != nil {
 		t.Fatal("unconfigured apps must serve nothing")
 	}
-	a := linksdomain.Apps{AndroidPackage: "dev.cadenza.app", AndroidCerts: []string{"AA:BB"}, AppleAppID: "TEAM.dev.cadenza.app"}
+	a := linksdomain.Apps{AndroidPackage: "solutions.mutex.cadenza", AndroidCerts: []string{"AA:BB"}, AppleAppID: "TEAM.solutions.mutex.cadenza"}
 	var al []struct {
 		Relation []string `json:"relation"`
 		Target   struct {
@@ -130,7 +130,7 @@ func TestWellKnown(t *testing.T) {
 			Certs   []string `json:"sha256_cert_fingerprints"`
 		} `json:"target"`
 	}
-	if err := json.Unmarshal(a.AssetLinks(), &al); err != nil || len(al) != 1 || al[0].Target.Package != "dev.cadenza.app" ||
+	if err := json.Unmarshal(a.AssetLinks(), &al); err != nil || len(al) != 1 || al[0].Target.Package != "solutions.mutex.cadenza" ||
 		al[0].Target.Certs[0] != "AA:BB" || al[0].Relation[0] != "delegate_permission/common.handle_all_urls" {
 		t.Fatalf("assetlinks = %s (%v)", a.AssetLinks(), err)
 	}
@@ -146,7 +146,7 @@ func TestWellKnown(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := aasa.Applinks.Details[0]
-	if d.AppIDs[0] != "TEAM.dev.cadenza.app" || len(d.Components) != 3 || d.Components[0]["/"] != "/a/*" || d.Components[2]["/"] != "/s/*" {
+	if d.AppIDs[0] != "TEAM.solutions.mutex.cadenza" || len(d.Components) != 3 || d.Components[0]["/"] != "/a/*" || d.Components[2]["/"] != "/s/*" {
 		t.Fatalf("aasa = %s", a.AppleAppSiteAssociation())
 	}
 }
@@ -154,7 +154,7 @@ func TestWellKnown(t *testing.T) {
 // The web app's host is the passkeys' relying party; the well-known files
 // let the phone apps use its passkeys too.
 func TestWellKnownLetsTheAppsUsePasskeys(t *testing.T) {
-	a := linksdomain.Apps{AndroidPackage: "dev.cadenza.app", AndroidCerts: []string{"AA:BB"}, AppleAppID: "TEAM.dev.cadenza.app"}
+	a := linksdomain.Apps{AndroidPackage: "solutions.mutex.cadenza", AndroidCerts: []string{"AA:BB"}, AppleAppID: "TEAM.solutions.mutex.cadenza"}
 	var al []struct {
 		Relation []string `json:"relation"`
 	}
@@ -167,7 +167,7 @@ func TestWellKnownLetsTheAppsUsePasskeys(t *testing.T) {
 			Apps []string `json:"apps"`
 		} `json:"webcredentials"`
 	}
-	if err := json.Unmarshal(a.AppleAppSiteAssociation(), &aasa); err != nil || !slices.Equal(aasa.WebCredentials.Apps, []string{"TEAM.dev.cadenza.app"}) {
+	if err := json.Unmarshal(a.AppleAppSiteAssociation(), &aasa); err != nil || !slices.Equal(aasa.WebCredentials.Apps, []string{"TEAM.solutions.mutex.cadenza"}) {
 		t.Fatalf("aasa = %s (%v)", a.AppleAppSiteAssociation(), err)
 	}
 }

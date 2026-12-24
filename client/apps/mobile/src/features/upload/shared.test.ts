@@ -5,7 +5,7 @@ describe("sharedAction", () => {
   it("uploads shared files, with file:// paths and stored types", () => {
     const out = sharedAction({
       files: [
-        { fileName: "plan.pdf", mimeType: "application/pdf", path: "/data/user/0/dev.cadenza.app/cache/plan.pdf", size: 100 },
+        { fileName: "plan.pdf", mimeType: "application/pdf", path: "/data/user/0/solutions.mutex.cadenza/cache/plan.pdf", size: 100 },
         { fileName: "a.docx", mimeType: "application/msword", path: "file:///tmp/a.docx", size: null },
       ],
       text: "ignored",
@@ -13,7 +13,7 @@ describe("sharedAction", () => {
     expect(out).toEqual({
       kind: "files",
       files: [
-        { uri: "file:///data/user/0/dev.cadenza.app/cache/plan.pdf", name: "plan.pdf", type: "application/pdf", size: 100 },
+        { uri: "file:///data/user/0/solutions.mutex.cadenza/cache/plan.pdf", name: "plan.pdf", type: "application/pdf", size: 100 },
         { uri: "file:///tmp/a.docx", name: "a.docx", type: "application/octet-stream", size: undefined },
       ],
     });
@@ -38,7 +38,7 @@ describe("sharedAction", () => {
     const out = sharedAction({
       files: [
         { fileName: null, mimeType: null, path: "content://com.android.providers.media.documents/document/image%3A33", size: null },
-        { mimeType: "image/jpeg", path: "file:///data/user/0/dev.cadenza.app/cache/IMG_1.jpg?x=1" },
+        { mimeType: "image/jpeg", path: "file:///data/user/0/solutions.mutex.cadenza/cache/IMG_1.jpg?x=1" },
         { fileName: " ", mimeType: "application/pdf", path: "/cache/plan.pdf", size: 9 },
         { fileName: "lost.txt", path: null },
       ],
@@ -53,7 +53,7 @@ describe("sharedAction", () => {
           size: undefined,
         },
         {
-          uri: "file:///data/user/0/dev.cadenza.app/cache/IMG_1.jpg?x=1",
+          uri: "file:///data/user/0/solutions.mutex.cadenza/cache/IMG_1.jpg?x=1",
           name: "IMG_1.jpg",
           type: "image/jpeg",
           size: undefined,
