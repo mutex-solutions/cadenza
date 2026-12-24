@@ -78,6 +78,13 @@ platform :ios do
     entitlements = File.join(mobile_root, "ios", "Cadenza", "Cadenza.entitlements")
     sh("/usr/libexec/PlistBuddy", "-c", "Set :aps-environment production", entitlements)
 
+    # The share extension hands files to the app through their App Group's
+    # UserDefaults: reason 1C8F.1. expo-share-intent writes only CA92.1, in the
+    # manifest's one entry; app.json declares both for the app.
+    share_privacy = File.join(mobile_root, "ios", "CadenzaShare", "PrivacyInfo.xcprivacy")
+    sh("/usr/libexec/PlistBuddy", "-c",
+       "Add :NSPrivacyAccessedAPITypes:0:NSPrivacyAccessedAPITypeReasons: string 1C8F.1", share_privacy)
+
     # prebuild regenerates ios/ on every run, so signing is applied per target
     # here. The app and the share extension each have their own bundle ID and
     # App Store provisioning profile.

@@ -45,6 +45,14 @@
         "UIBackgroundModes": ["remote-notification"],
         "NSLocalNetworkUsageDescription": "Cadenza looks for servers on your local network.",
         "NSBonjourServices": ["_cadenza._tcp"]
+      },
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1", "1C8F.1"]
+          }
+        ]
       }
     },
     "plugins": [
