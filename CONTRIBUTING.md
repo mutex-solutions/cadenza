@@ -181,9 +181,9 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   `android` (the release APK), `e2e` (the phone's Maestro flow),
   and `docs` (link and drift checks of `docs/` and the README).
   Other prose (Markdown other than the generated agent guide and test data), licence files, GitHub's
-  templates and the workflows that are not part of CI run only the size and baseline checks. **A file no
-  rule knows runs everything** (a new folder, `go.work`, `install.sh`, `deploy/`): add a rule when that is
-  too much. A change to CI itself runs everything, and so does every push to main. Files `make gen` writes
+  templates and the workflows that are not part of CI run only the size and baseline checks and the release
+  workflow test. **A file no rule knows runs everything** (a new folder, `go.work`, `install.sh`, `deploy/`): add a
+  rule when that is too much. A change to CI itself runs everything, and so does every push to main. Files `make gen` writes
   (`docs/cadenza.md`, `internal/guide/`, `api.gen.ts`) count as Go, so hand edits meet the generated-files
   check.
 - **macOS and iOS** (the Go tests on macOS and the iOS simulator build) run nightly on main and on demand, not on

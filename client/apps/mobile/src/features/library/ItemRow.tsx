@@ -149,7 +149,7 @@ export const ItemRow = memo(function ItemRow(props: {
   );
 });
 
-/** The new mark: changed since you last opened it. */
+/** The new mark: new activity. */
 export function NewDot() {
   const { colors } = useTheme();
   return <View testID="new-dot" style={[styles.dot, { backgroundColor: colors.accent }]} />;

@@ -621,7 +621,7 @@ func TestHelpAndVersion(t *testing.T) {
 	}
 }
 
-// `mcp --remote` prints the server's /mcp address and a working session key
+// `mcp --remote` prints the server's /api/mcp address and a working session key
 // for clients that can't run commands.
 func TestMCPRemotePrintsTheKey(t *testing.T) {
 	w := newWorld(t)

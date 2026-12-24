@@ -12,7 +12,7 @@ import (
 )
 
 // Opening an artifact is one flow for `cadenza open`, `cadenza mcp` and the
-// server's /mcp: find it by id or title, read it if the level or a grant
+// server's /api/mcp: find it by id or title, read it if the level or a grant
 // allows, else ask the owner (once; repeats merge) and optionally wait for
 // the answer. Each side gives it an Opener that reaches the server its way.
 

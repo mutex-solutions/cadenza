@@ -43,7 +43,7 @@ type Deps struct {
 
 type principalKey struct{}
 
-// New returns the /mcp handler.
+// New returns the /api/mcp handler.
 func New(d Deps) http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		p, _ := r.Context().Value(principalKey{}).(*accessdomain.Principal)

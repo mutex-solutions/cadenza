@@ -12,7 +12,7 @@ import (
 )
 
 // MCPReference renders docs/reference/mcp-tools.md from the tools the
-// server's /mcp registers, read back over an in-memory MCP session so the
+// server's /api/mcp registers, read back over an in-memory MCP session so the
 // descriptions and arguments are exactly what agents see.
 func MCPReference() string {
 	tools, err := listTools()

@@ -28,7 +28,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   `CADENZA_TRUSTED_PROXIES`, or all visitors share one address's 5. The log says when the hour's 30 are used, and
   `/metrics` counts the refused ones in `cadenza_app_signups_refused_total`. It also says, once an hour, when an
   address used its 5, and counts those in `cadenza_app_signups_refused_address_total`.
-- A report about an admin's own account is opened and decided by another admin, if the server has one.
+- A report about a copy an admin sent is opened and decided by another admin, if the server has one.
 - Pictures and video in artifacts load only from your server, its file store and the servers you added, also in Local
   mode and on the phone. A picture linked from another website no longer loads; attach it instead. The web app keeps the
   addresses of the servers you added in a cookie for this, which `PRIVACY.md` describes.
@@ -49,7 +49,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   correction still waiting when its session ends says "Not picked up: the agent's session has ended".
 - Publishing a canvas from an editor opened before a newer version was published elsewhere no longer replaces that version
   without a word: Publish stops once and says so, on the web and the phone, also when the draft is opened on another
-  device. Press Publish again to add your text as the next version. It needs both the server and the app updated.
+  device. Press Publish again to add your text as the next version. It needs both the server and the app updated; a
+  draft saved before the update is still published without the stop.
 - Phone: discarding a draft of a published canvas closes the editor and returns to the published canvas.
 - If Delete stops while removing copies, the web and phone apps say which copies were removed and which source stopped the delete. The artifact stays.
 - The push relay limits each phone on its own, so a burst to one phone no longer holds back notifications to the
@@ -59,7 +60,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - iOS: the privacy manifests of the app and its share extension declare the storage they share.
 - Phone app updates: images and fonts in an over-the-air update are listed under the name the app looks them up by.
 - Account imports and opening `.cadenza` files with attachments now work with RustFS and other S3 storage over HTTP.
-  The hourly sweep keeps deleting files after one timeout in a batch and starts another batch only after an error-free one.
+  Deleted files leave storage sooner, and one that can't be deleted no longer holds up the rest.
 - Reporting the same copy again while the first report is open adds no second report, unless the copy has changed.
 - The phone app's update service tells caches not to keep error answers.
 - Phone: signed out of every source, the library says so and offers Sign in, instead of "Nothing here yet".
@@ -71,7 +72,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   copy you took back. Connecting a server explains that it can publish public copies and send copies to people under your name.
 - Phone and web screen readers and web tooltips say “new activity” for marked library rows when the app can't confirm a
   change since you opened it.
-- Web: the Notifications heading no longer flashes twice when you open its settings.
+- Web: Notifications in Settings no longer shows its heading twice for a moment.
 - Web: long titles and large Settings choices wrap, keyboard focus stays in view after Undo, and answer shortcuts are easier to read.
 - Web and phone: use Tab and the arrow keys to read every column of a wide table.
 - A file downloads under the name it has in the artifact, reply or copy you are reading, also when the same file was
