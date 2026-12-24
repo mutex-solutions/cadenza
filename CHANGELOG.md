@@ -65,6 +65,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   change since you opened it.
 - Web: the Notifications heading no longer flashes twice when you open its settings.
 - Web: long titles and large Settings choices wrap, keyboard focus stays in view after Undo, and answer shortcuts are easier to read.
+- Web and phone: use Tab and the arrow keys to read every column of a wide table.
 
 ## v0.3.3
 

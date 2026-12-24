@@ -3,6 +3,7 @@ import { h } from "./dom.ts";
 import { plainFile } from "./media.ts";
 import { MarkerLayer, spotFor } from "./spots.ts";
 import { injectStyles } from "./styles.ts";
+import { prepareMarkdownTables } from "./table-scroll.ts";
 import type { AttachmentView, Ctx, Marker, PostViewer, Spot, View, ViewerOptions, ViewSlot } from "./types.ts";
 
 export const VERSION = "0.1.0";
@@ -27,7 +28,10 @@ function drawAttachment(ctx: Ctx, att: AttachmentView): HTMLElement {
   section.dataset.template = view.template;
   for (const slot of view.slots as ViewSlot[]) {
     const el = h(d, "div", { class: "cz-slot", attrs: { "data-slot": slot.name, "data-block": String(slot.block) } });
-    el.append(h(d, "h3", { text: slot.label || slot.name }), renderBlock(ctx, slot));
+    const label = slot.label || slot.name;
+    el.append(h(d, "h3", { text: label }), renderBlock(ctx, slot));
+    const cleanup = prepareMarkdownTables(el, label);
+    if (cleanup) ctx.cleanups.push(cleanup);
     section.append(el);
   }
   return section;

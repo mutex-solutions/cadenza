@@ -88,6 +88,7 @@ const BRIDGE = `
   function send(m) { m.k = KEY; if (RN) RN.postMessage(JSON.stringify(m)); }
   var root = document.getElementById("posts");
   var viewers = {};
+  var summaryTables = [];
 
   // Only what Markdown makes, as the web's safeHtml: the page never trusts a server's HTML.
   var TAGS = "p br hr h1 h2 h3 h4 h5 h6 em strong del s code pre blockquote ul ol li a img table thead tbody tr th td input span div sup sub".split(" ");
@@ -178,6 +179,8 @@ const BRIDGE = `
   };
   function clear() {
     for (var k in viewers) { try { viewers[k].destroy(); } catch (e) {} }
+    summaryTables.forEach(function (cleanup) { cleanup(); });
+    summaryTables = [];
     viewers = {};
     root.textContent = "";
   }
@@ -200,6 +203,9 @@ const BRIDGE = `
           var s = document.createElement("div");
           s.className = "cz-host-summary";
           s.innerHTML = safeHtml(post.summary_html);
+          // A kept viewer from an older server may not have this method yet.
+          var cleanup = V.prepareMarkdownTables && V.prepareMarkdownTables(s, post.title);
+          if (cleanup) summaryTables.push(cleanup);
           // A canvas image of one of its attached files comes as cadenza-file:<sha256>: fetch its link.
           s.querySelectorAll('img[data-file]').forEach(function (img) {
             var sha = img.getAttribute("data-file");

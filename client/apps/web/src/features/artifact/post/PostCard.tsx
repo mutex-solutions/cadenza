@@ -86,7 +86,7 @@ export function PostCard({
       </div>
       {post.summary_html && (
         <div ref={summary}>
-          <Html className="post-summary" html={post.summary_html} />
+          <Html className="post-summary" html={post.summary_html} tableName={post.title} />
         </div>
       )}
       <div className="post-body" ref={box} />
