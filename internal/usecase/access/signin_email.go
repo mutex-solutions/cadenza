@@ -61,7 +61,7 @@ func (s *Signin) EmailLink(ctx context.Context, c Client, email, appKey string) 
 	} else if c.Binding == "" {
 		return EmailCodeSent{}, kernel.Invalid("this browser has no sign-in cookie").WithFix("allow cookies for this site and try again")
 	}
-	if err := s.addressee(ctx, &a); err != nil {
+	if err := s.addressee(ctx, c, &a); err != nil {
 		return EmailCodeSent{}, err
 	}
 	return s.sendEmailCode(ctx, c, a, func(is issuedCode) Mail {
@@ -77,7 +77,7 @@ func (s *Signin) EmailLink(ctx context.Context, c Client, email, appKey string) 
 // account: one with that verified address that may sign in this way, the
 // owner address before anyone claimed the server, or, on a server open to
 // sign-up, any other address. Either way the answer looks the same.
-func (s *Signin) addressee(ctx context.Context, a *emailAttempt) error {
+func (s *Signin) addressee(ctx context.Context, c Client, a *emailAttempt) error {
 	acct, err := s.d.Store.AccountByEmail(ctx, a.email)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return err
@@ -101,7 +101,7 @@ func (s *Signin) addressee(ctx context.Context, a *emailAttempt) error {
 		}
 		a.deliver, a.data = unclaimed, emailLinkData{ClaimOwner: unclaimed}
 	case acct == nil && s.SignupOpen() && st.Allows(MethodEmail, AccountMember):
-		return s.signUpAddressee(ctx, a)
+		return s.signUpAddressee(ctx, c, a)
 	}
 	return nil
 }
@@ -112,14 +112,14 @@ func (s *Signin) disabled(acct *Account) bool {
 
 // signUpAddressee decides whether a new address on an open server gets a
 // sign-up code: once the server has its owner, and for the phone app's
-// requests within the hour's cap (AppSignupsPerHour).
-func (s *Signin) signUpAddressee(ctx context.Context, a *emailAttempt) error {
+// requests within the hour's caps (AppSignupsPerHour, AppSignupsPerAddress).
+func (s *Signin) signUpAddressee(ctx context.Context, c Client, a *emailAttempt) error {
 	ready, err := s.joinable(ctx)
 	if err != nil {
 		return err
 	}
 	if ready && a.app {
-		ready = s.appJoins.allow(s.d.Clock.Now())
+		ready = s.appJoins.allow(c.IP, s.d.Clock.Now())
 	}
 	a.deliver, a.data = ready, emailLinkData{SignUp: ready}
 	return nil
