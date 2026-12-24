@@ -42,7 +42,10 @@ guideCase("src-filter", "One filter line", ["library"], async ({ app, page }) =>
   for (const width of [1280, 884, 360]) {
     await page.setViewportSize({ width, height: 900 });
     await app.gotoLibrary();
+    await expect(app.filter).toBeVisible();
     await page.keyboard.press("f");
+    // pickFilter's click would close a menu still opening.
+    await expect(app.menu).toBeVisible();
     await app.pickFilter("Yours");
     await app.pickFilter("vm0");
     await page.keyboard.press("Escape");

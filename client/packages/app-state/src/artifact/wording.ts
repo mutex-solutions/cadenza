@@ -8,6 +8,15 @@ export const answerWords = {
   correctionHint: (agent: string) => `${agent} already has your answer. A new one goes as a correction.`,
   correctionSent: (agent: string) => `Correction sent to ${agent}`,
   correctionTakenBack: (agent: string) => `Taken back. ${agent} keeps your earlier answer`,
+  corrected: "You corrected this since",
+  /** On a comment about a version that isn't the latest. */
+  olderVersion: (n?: number) => `There's a newer version. This goes with ${n ? `version ${n}, ` : ""}the one you were reading.`,
+  notSent: "Not sent",
+  unsent: {
+    newVersion: "A new version arrived before you sent this. Your words are still here to copy.",
+    answered: "This was already answered. Your words are still here to copy.",
+    closed: "The question was closed before you sent this. Your words are still here to copy.",
+  },
 };
 
 /** The canvas editor's line about who can read it. */

@@ -36,7 +36,18 @@ describe("routeLink", () => {
     });
   });
 
-  it("opens public and shared pages on the web", () => {
+  it("opens a copy sent to you in the app, on the source that has it", () => {
+    const home = sources[0]?.id;
+    expect(routeLink("https://home.example.com/s/trip1234", sources, signedIn)).toEqual({ kind: "shared", source: home, slug: "trip1234" });
+    expect(routeLink("http://192.168.1.5:8080/s/trip1234", sources, signedIn, home)).toEqual({
+      kind: "shared",
+      source: home,
+      slug: "trip1234",
+    });
+    expect(routeLink("https://cadenza.mutex.solutions/s/trip1234", sources, signedIn)).toMatchObject({ kind: "sign-in" });
+  });
+
+  it("opens public pages on the web", () => {
     expect(routeLink("https://cadenza.mutex.solutions/p/pub12345", sources, signedIn)).toEqual({
       kind: "web",
       url: "https://cadenza.mutex.solutions/p/pub12345",

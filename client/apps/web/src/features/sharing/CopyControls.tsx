@@ -29,13 +29,15 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
   };
   return (
     <>
-      <div className="share-sync">
-        <span>
-          Keep up to date
-          <small>New versions go to the copy on their own.</small>
-        </span>
-        <Switch on={synced} label={`Keep the copy ${words.where} up to date`} onToggle={toggleSync} disabled={act.busy} />
-      </div>
+      {!words.disconnected && (
+        <div className="share-sync">
+          <span>
+            Keep up to date
+            <small>New versions go to the copy on their own.</small>
+          </span>
+          <Switch on={synced} label={`Keep the copy ${words.where} up to date`} onToggle={toggleSync} disabled={act.busy} />
+        </div>
+      )}
       {asking ? (
         <div className="share-ask" role="group" aria-label={asking === "sync" ? "Keep up to date" : remove}>
           <p>{asking === "sync" ? `Keep up to date will update this copy to version ${newest}.` : words.removeAsk}</p>
@@ -50,7 +52,7 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
         </div>
       ) : (
         <div className="share-acts">
-          {copy.behind > 0 && (
+          {copy.behind > 0 && !words.disconnected && (
             <Button variant="link" disabled={act.busy} onClick={() => void act.run(() => client.call("copy-update", { params: { id } }))}>
               Update to version {newest}
             </Button>

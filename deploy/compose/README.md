@@ -48,8 +48,33 @@ On its first run `up.sh` writes `.env` in this folder (mode 600) and runs `docke
 - `POSTGRES_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`: random values.
 
 Later runs keep `.env` and start the same stack, so the name, ports and secrets never change under your data.
-`.env` also sets `COMPOSE_FILE`, so plain `docker compose logs -f cadenza`, `docker compose ps` and
+`.env` also sets `COMPOSE_FILE` (the stack and `compose.override.yml`), so plain `docker compose logs -f cadenza`, `docker compose ps` and
 `docker compose down` work from this folder.
+
+## Your own settings
+
+The first run also writes `compose.override.yml`. Put every setting of your own there, not in the stack file:
+Compose lays it over the stack, and updates never touch it. For a server only this computer can reach, in Public
+mode and with email:
+
+```yaml
+services:
+  cadenza:
+    ports: !override ["127.0.0.1:${CADENZA_PORT}:8080"]
+    environment:
+      CADENZA_MODE: public
+      CADENZA_SMTP_URL: smtps://user:password@smtp.example.com:465
+      CADENZA_SMTP_FROM: Cadenza <cadenza@example.com>
+```
+
+Apply it with `docker compose up -d --wait`. Without `!override` (Compose 2.24.4 or newer) Compose would add the
+port to the stack's own instead of replacing it.
+
+If you edited a stack file such as `sqlite.yml` instead, `install-docker.sh` keeps yours in use, so the server comes
+back with the same ports and settings, and puts the new release's beside it as `sqlite.yml.new`. To take the new
+one, move your changes to `compose.override.yml`, then run `mv sqlite.yml.new sqlite.yml && ./up.sh`.
+
+## Folders and project names
 
 Each folder is its own server. Docker Compose keeps containers and volumes by project name, and two folders with
 the same name are one stack: starting the second replaces the first, and `docker compose down -v` in either
@@ -80,7 +105,8 @@ The RustFS stacks also set `CADENZA_S3_CORS=1`: at every start Cadenza sets the 
 `CADENZA_PUBLIC_URL` can upload and download, with no step on the bucket by hand. A changed `CADENZA_PUBLIC_URL`
 takes effect at the next start.
 
-Any other server setting (`docs/reference/configuration.md`) goes in the `environment:` of the `cadenza` service.
+Any other server setting (`docs/reference/configuration.md`) goes in `compose.override.yml`, in the
+`environment:` of the `cadenza` service ([Your own settings](#your-own-settings)).
 
 ## What is exposed
 
@@ -124,7 +150,7 @@ volumes. To pick a release yourself, set `CADENZA_VERSION` in `.env` and run `do
 
 ```sh
 ./up.sh update               # upgrade to the latest release
-curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-docker.sh | sh   # the same, and it brings the release's stack files; keeps .env and the data
+curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-docker.sh | sh   # the same, and it brings the release's stack files; keeps .env, compose.override.yml and the data
 docker compose down          # stop; data stays in the volumes
 docker compose down -v       # stop and delete every volume: all data is gone
 ```

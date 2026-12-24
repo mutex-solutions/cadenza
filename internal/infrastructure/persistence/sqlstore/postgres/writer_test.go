@@ -285,7 +285,7 @@ func releaseOtherLock(ctx context.Context, t *testing.T, conn *sql.Conn) {
 
 func openAdmin(t *testing.T, url string) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("pgx", url)
+	db, err := openDB(url, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

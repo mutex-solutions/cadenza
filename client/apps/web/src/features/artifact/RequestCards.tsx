@@ -2,13 +2,15 @@ import { artifactCards, workVersion } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { AccessRequestCard } from "./cards/AccessRequestCard.tsx";
 import { AnsweredCard } from "./cards/AnsweredCard.tsx";
+import { useUnsent } from "./cards/answers.ts";
 import { AskCard } from "./cards/AskCard.tsx";
 import { PublishRequestCards } from "./cards/PublishRequestCards.tsx";
 import { ReviewCard } from "./cards/ReviewCard.tsx";
+import { UnsentCard } from "./cards/UnsentCard.tsx";
 import type { Notify } from "./notify.ts";
 import type { AccessData } from "./useArtifactAccess.ts";
 
-/** The cards above an artifact's body, only when an agent asks. Each button shows the key that presses it. */
+/** The cards above an artifact's body: what an agent asks, and what you wrote for it and couldn't send. Each button shows the key that presses it. */
 export function RequestCards({
   view,
   postId,
@@ -27,6 +29,7 @@ export function RequestCards({
   notify: Notify;
 }) {
   const cards = artifactCards(view, postId);
+  const unsent = useUnsent(view, postId);
   return (
     <div className="cz-cards" id="requests">
       {cards.reviews.map((q) => (
@@ -34,6 +37,9 @@ export function RequestCards({
       ))}
       {cards.questions.map((q) => (
         <AskCard key={q.id} q={q} agent={agent} notify={notify} />
+      ))}
+      {unsent.map((u) => (
+        <UnsentCard key={u.key} unsent={u} />
       ))}
       {cards.answered.map((c) => (
         <AnsweredCard key={c.reply.id} card={c} agent={agent} posts={view.posts} notify={notify} />

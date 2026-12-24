@@ -50,11 +50,19 @@ DELETE FROM deleted_artifacts WHERE artifact_id = sqlc.arg(artifact_id) AND owne
 
 -- name: FileReferenced :one
 -- Whether any artifact, canvas draft or live held copy of the owner still
--- uses the owner's file: a copy is frozen and keeps its files.
+-- uses the owner's file: a copy is frozen and keeps its files, and a deleted
+-- artifact keeps its draft's files while it can be brought back.
 SELECT CAST((SELECT COUNT(*) FROM artifact_files f WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256))
   + (SELECT COUNT(*) FROM drafts d WHERE d.owner_id = sqlc.arg(owner_id) AND d.files LIKE '%' || sqlc.arg(sha256) || '%')
+  + (SELECT COUNT(*) FROM deleted_artifacts x WHERE x.owner_id = sqlc.arg(owner_id) AND x.snapshot LIKE '%' || sqlc.arg(sha256) || '%')
   + (SELECT COUNT(*) FROM copies c WHERE c.owner_id = sqlc.arg(owner_id) AND c.removed_at IS NULL
       AND c.content LIKE '%' || sqlc.arg(sha256) || '%')
+  AS BIGINT);
+
+-- name: ArtifactContent :one
+-- How many versions and replies are stored of an artifact.
+SELECT CAST((SELECT COUNT(*) FROM posts p WHERE p.owner_id = sqlc.arg(owner_id) AND p.thread_id = sqlc.arg(thread_id))
+  + (SELECT COUNT(*) FROM replies r WHERE r.owner_id = sqlc.arg(owner_id) AND r.thread_id = sqlc.arg(thread_id))
   AS BIGINT);
 
 -- name: ForgetFile :exec
@@ -70,7 +78,13 @@ SELECT CAST(COUNT(*) AS BIGINT) FROM files WHERE sha256 = sqlc.arg(sha256);
 INSERT INTO pending_file_deletions (sha256) VALUES (sqlc.arg(sha256)) ON CONFLICT (sha256) DO NOTHING;
 
 -- name: ListPendingFiles :many
-SELECT sha256 FROM pending_file_deletions ORDER BY sha256 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+-- A file somebody has again is not to be deleted; its mark says that an
+-- earlier delete may still be carried out.
+SELECT sha256 FROM pending_file_deletions WHERE sha256 NOT IN (SELECT f.sha256 FROM files f)
+ORDER BY sha256 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+
+-- name: FilePending :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM pending_file_deletions WHERE sha256 = sqlc.arg(sha256);
 
 -- name: ClearPendingFile :exec
 DELETE FROM pending_file_deletions WHERE sha256 = sqlc.arg(sha256);

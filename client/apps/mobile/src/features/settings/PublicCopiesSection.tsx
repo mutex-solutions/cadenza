@@ -116,20 +116,24 @@ export function PublicCopiesSection({
               }}
             />
             <HostCopies host={h} onChanged={load} />
-            <Cell
-              title="Agents may publish here"
-              sub="Agents can publish what they made. Publishing yours always needs your OK first."
-              right={
-                <Switch
-                  value={h.agents_may_publish}
-                  disabled={busy}
-                  label={`Agents may publish to ${h.name}`}
-                  onChange={(on) =>
-                    void act(() => client.call("share-host-set", { params: { id: h.id }, body: { agents_may_publish: on } }), "Saved")
-                  }
-                />
-              }
-            />
+            {h.disconnected ? (
+              <Note>{`${h.name} disconnected ${source}, so nothing goes there any more. Connect it again, or remove it here.`}</Note>
+            ) : (
+              <Cell
+                title="Agents may publish here"
+                sub="Agents can publish what they made. Publishing yours always needs your OK first."
+                right={
+                  <Switch
+                    value={h.agents_may_publish}
+                    disabled={busy}
+                    label={`Agents may publish to ${h.name}`}
+                    onChange={(on) =>
+                      void act(() => client.call("share-host-set", { params: { id: h.id }, body: { agents_may_publish: on } }), "Saved")
+                    }
+                  />
+                }
+              />
+            )}
           </View>
         ))}
         {hosted && !onHosted ? (

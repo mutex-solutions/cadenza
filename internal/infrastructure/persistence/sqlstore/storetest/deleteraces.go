@@ -38,7 +38,8 @@ func testDeleteRaces(t *testing.T, s Store) {
 }
 
 // raceDeletes races act against del on racePairs fresh canvases; act may
-// find the canvas gone. It returns the canvases.
+// find the canvas gone, or its text moved to a draft of a new canvas, which it
+// may not publish unasked. It returns the canvases.
 func raceDeletes(t *testing.T, s Store, act, del func(id string) error) []string {
 	t.Helper()
 	ids := make([]string, racePairs)
@@ -48,7 +49,8 @@ func raceDeletes(t *testing.T, s Store, act, del func(id string) error) []string
 	errs := make([]error, raceCalls)
 	raceSides(func(p int) { errs[2*p] = act(ids[p]) }, func(p int) { errs[2*p+1] = del(ids[p]) })
 	for i, err := range errs {
-		foundGone := i%2 == 0 && kernel.Is(err, kernel.KindNotFound) // act came after the delete
+		// act came after the delete.
+		foundGone := i%2 == 0 && (kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindConflict))
 		if err != nil && !foundGone {
 			t.Fatalf("call %d: %v", i, err)
 		}

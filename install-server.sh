@@ -3,6 +3,7 @@
 # writes its settings and, if you want, runs it as a user service (systemd on
 # Linux, launchd on macOS). Run it again to update: it replaces the binary (and
 # the cadenza CLI next to it), keeps your settings and restarts the service.
+# It never installs a release older than the one you have.
 #
 #   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh -s -- --yes
@@ -103,6 +104,15 @@ main() {
   if [ "$set_data" = 1 ]; then
     data_dir=${data_dir-${CADENZA_DATA_DIR:-}}
     [ -n "$data_dir" ] || data_dir=$(ask "Data folder? [$(default_data_dir)]" "$(default_data_dir)")
+    # The service and the console commands start in other folders than this one.
+    # shellcheck disable=SC2088 # a ~ typed at the question is not expanded
+    case "$data_dir" in
+      /*) ;;
+      "~/"*) data_dir="$HOME/${data_dir#"~/"}" ;;
+      *) data_dir="$(pwd)/${data_dir#./}" ;;
+    esac
+  else
+    fix_data_dir
   fi
   [ "$set_db" = 0 ] || choose_database
   [ "$set_storage" = 0 ] || choose_storage
@@ -282,6 +292,13 @@ install_binary() {
       | grep '"tag_name":' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
     [ -n "$version" ] || err "could not determine latest version (is a release published?)"
   fi
+  if newer_than "$old" "$version"; then
+    if [ "$bin" = "$BINARY" ]; then
+      err "keeping $bin v${old#v}; refusing to downgrade to v${version#v}, which may not open the database v${old#v} updated"
+    fi
+    info "Keeping $bin v${old#v}: it is newer than v${version#v}."
+    return 0
+  fi
   base="${CADENZA_RELEASE_URL:-https://github.com/$REPO/releases/download/$version}"
   archive="${bin}_${os}_${arch}.tar.gz"
   if [ "$os" = darwin ]; then
@@ -308,6 +325,31 @@ install_binary() {
   else
     info "Installed $install_dir/$bin"
   fi
+}
+
+# newer_than reports whether version $1 is newer than $2; an unknown $1 is not.
+newer_than() {
+  [ -n "$1" ] || return 1
+  # This script runs standalone, including on macOS without sort -V.
+  LC_ALL=C awk -v old="${1#v}" -v new="${2#v}" 'BEGIN {
+    i = index(old, "-"); if (i) { oldpre = substr(old, i + 1); old = substr(old, 1, i - 1) }
+    i = index(new, "-"); if (i) { newpre = substr(new, i + 1); new = substr(new, 1, i - 1) }
+    split(old, a, "."); split(new, b, ".")
+    for (i = 1; i <= 3; i++) {
+      if (a[i] + 0 != b[i] + 0) exit !(a[i] + 0 > b[i] + 0)
+    }
+    # A release is newer than its pre-releases, and rc.10 is newer than rc.9.
+    if (oldpre == "" || newpre == "") exit !(oldpre == "" && newpre != "")
+    n = split(oldpre, a, "."); m = split(newpre, b, ".")
+    for (i = 1; i <= n && i <= m; i++) {
+      if (a[i] "" == b[i] "") continue
+      x = a[i] ~ /^[0-9]+$/; y = b[i] ~ /^[0-9]+$/
+      if (x && y) exit !(a[i] + 0 > b[i] + 0)
+      if (x || y) exit !y
+      exit !(a[i] "" > b[i] "")
+    }
+    exit !(n > m)
+  }'
 }
 
 sha256_of() {
@@ -439,6 +481,37 @@ write_env() {
   umask "$old_umask"
   mv "$env_file.tmp" "$env_file"
   info "Wrote $env_file."
+}
+
+# service_data_dir is the saved data folder. An older installer kept a
+# relative one as given, which the service reads from where it starts: the
+# home folder for systemd, / for launchd. It fails for a relative one with no
+# service, which depends on where the server was started by hand.
+service_data_dir() {
+  saved_dir=$(saved CADENZA_DATA_DIR)
+  case "$saved_dir" in
+    ""|/*) printf '%s' "$saved_dir" ;;
+    *)
+      has_service || return 1
+      if [ "$os" = darwin ]; then printf '/%s' "$saved_dir"; else printf '%s/%s' "$HOME" "$saved_dir"; fi ;;
+  esac
+}
+
+# fix_data_dir writes a relative data folder in the settings as the absolute
+# one the service uses, so every command opens the same data.
+fix_data_dir() {
+  data_dir=$(service_data_dir) \
+    || err "the data folder in $env_file is relative ($(saved CADENZA_DATA_DIR)); run this again with --data-dir and the full path of the folder that holds your data"
+  [ "$data_dir" != "$(saved CADENZA_DATA_DIR)" ] || return 0
+  old_umask=$(umask)
+  umask 077
+  {
+    grep -v '^CADENZA_DATA_DIR=' "$env_file" || true
+    env_line CADENZA_DATA_DIR "$data_dir"
+  } >"$env_file.tmp"
+  umask "$old_umask"
+  mv "$env_file.tmp" "$env_file"
+  info "Your data folder is $data_dir; the settings now say so in full."
 }
 
 # set_port changes only the port in the settings file; every other line stays.
@@ -645,11 +718,19 @@ print_address() {
 }
 
 do_uninstall() {
+  found=0
+  dir=""
+  # Asked before the service goes: a relative folder is where the service had it.
+  if [ -f "$env_file" ] && ! dir=$(service_data_dir); then
+    [ "$purge" = 0 ] || err "the data folder in $env_file is relative ($(saved CADENZA_DATA_DIR)), so --purge can't tell which one to delete; write its full path there, or uninstall without --purge"
+    dir=$(saved CADENZA_DATA_DIR)
+  fi
   if [ "$os" = darwin ]; then
     plist=$(launchd_plist)
     if [ -f "$plist" ]; then
       launchctl bootout "gui/$(id -u)/$LAUNCHD_LABEL" >/dev/null 2>&1 || true
       rm -f "$plist"
+      found=1
       info "Removed the launchd agent."
     fi
   else
@@ -657,17 +738,19 @@ do_uninstall() {
     if [ -f "$unit" ]; then
       systemctl --user disable --now cadenza-server.service >/dev/null 2>&1 || true
       rm -f "$unit"
+      found=1
       systemctl --user daemon-reload >/dev/null 2>&1 || true
       info "Removed the systemd user service."
     fi
   fi
   if [ -f "$install_dir/$BINARY" ]; then
     rm -f "$install_dir/$BINARY"
+    found=1
     info "Removed $install_dir/$BINARY"
   fi
-  dir=""
-  [ -f "$env_file" ] && dir=$(sed -n "s/^CADENZA_DATA_DIR='\(.*\)'$/\1/p" "$env_file")
-  if [ "$purge" = 1 ]; then
+  if [ ! -f "$env_file" ]; then
+    [ "$found" = 1 ] || info "Nothing to uninstall: no cadenza-server in $install_dir and no settings in $config_dir."
+  elif [ "$purge" = 1 ]; then
     case "$dir" in
       ""|/|"$HOME"|"$HOME/") ;;
       *) rm -rf "$dir"; info "Deleted the data folder $dir" ;;

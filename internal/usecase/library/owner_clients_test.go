@@ -49,7 +49,7 @@ func TestDraftsKeepTheirClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	later := library.DraftInput{ID: d.ID, Title: "Copy rules", Body: "Two", ClientID: "sd_chrome", ClientName: "Chrome on macOS"}
+	later := library.DraftInput{ID: d.ID, Title: "Copy rules", Body: "Two", ClientID: "sd_chrome", ClientName: "Chrome on macOS", Revision: &d.Revision}
 	if _, err := f.Library.SaveDraft(ctx, f.owner, later); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestDraftsKeepTheirClient(t *testing.T) {
 			t.Fatalf("draft %q: client %q %q, want %q %q", s.Title, s.ClientID, s.ClientName, wantID, wantName)
 		}
 	}
-	out, err := f.Library.PublishDraft(ctx, f.owner, d.ID)
+	out, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID, Revision: d.Revision + 1})
 	if err != nil {
 		t.Fatal(err)
 	}

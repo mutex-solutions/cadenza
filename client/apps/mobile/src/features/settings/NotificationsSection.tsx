@@ -6,8 +6,7 @@ import type { Device, NotificationEntry } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 import { missingPushSetup } from "../../lib/push";
 import { deviceRows } from "../../lib/inbox";
-import { S } from "@cadenza/strings";
-import { disableNotifications, enableNotifications, pushAvailable } from "../../native/notifications";
+import { disableNotifications, enableNotifications, pushProblem } from "../../native/notifications";
 import { MONO, useTheme } from "../../theme";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
@@ -30,12 +29,12 @@ export function NotificationsSection(props: { title: string }) {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const ownError = useLoadError("notifications", loadError);
-  // Null while checking; false while the push relay can't be reached (it isn't deployed yet).
-  const [available, setAvailable] = useState<boolean | null>(null);
+  // Why this phone can't get notifications from this source; null when it can, and while checking.
+  const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    void pushAvailable(client).then((ok) => live && setAvailable(ok));
+    void pushProblem(client).then((why) => live && setProblem(why));
     return () => {
       live = false;
     };
@@ -88,8 +87,8 @@ export function NotificationsSection(props: { title: string }) {
       <CellGroup>
         {unsupported ? (
           <Cell title="This phone" sub="Notifications are unavailable in this build." />
-        ) : available === false && !on ? (
-          <Cell testID="notify-soon" title="This phone" sub={S.notifications.comingSoon} />
+        ) : problem && !on ? (
+          <Cell testID="notify-problem" title="This phone" sub={problem} />
         ) : (
           <Cell
             title="This phone"
@@ -109,7 +108,7 @@ export function NotificationsSection(props: { title: string }) {
             }
           />
         )}
-        {unsupported || (available === false && !on) ? null : (
+        {unsupported || (problem && !on) ? null : (
           <Cell
             testID="notify-test"
             icon="info"

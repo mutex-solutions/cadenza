@@ -176,4 +176,22 @@ type AdminLog struct {
 type ImportOutput struct {
 	Artifacts int `json:"artifacts"`
 	Files     int `json:"files"`
+	// Missing is how many files the export lacks or has damaged.
+	Missing int `json:"missing_files,omitempty"`
+}
+
+// Export states (ExportStatus.State).
+const (
+	ExportUnknown = "unknown" // not started yet, or no longer remembered
+	ExportRunning = "running"
+	ExportDone    = "done"
+	ExportFailed  = "failed" // it stopped: the file is not complete
+)
+
+// ExportStatus is how one download of an account's export went.
+type ExportStatus struct {
+	State string `json:"state"`
+	Files int    `json:"files"`
+	// Missing is how many files the server didn't have, or had damaged.
+	Missing int `json:"missing_files"`
 }

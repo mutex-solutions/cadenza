@@ -156,13 +156,12 @@ func checkDueCursor(t *testing.T, st sharing.Store, sent *sharingdomain.Sent) {
 // synced again, and the copy is still found by its slug as removed.
 func removeCopy(t *testing.T, st sharing.Store, c *sharing.Copy, sent *sharingdomain.Sent) {
 	ctx := context.Background()
-	c.Remove(at)
-	must(t, st.UpdateCopy(ctx, c))
+	must(t, st.RemoveCopy(ctx, c.ID, at))
 	if rows, _ := st.ListShared(ctx, "bao", "", nil, 10); len(rows) != 0 {
 		t.Fatalf("a removed copy is still shared: %+v", rows)
 	}
 	sent.Remove(at)
-	must(t, st.UpdateSent(ctx, sent))
+	must(t, st.RemoveSent(ctx, sent.Owner, sent.ID, at))
 	checkSent(t, st, sent, 0)
 	if auto, _ := st.ListAutoSync(ctx, time.Time{}, "", 10); len(auto) != 0 {
 		t.Fatalf("a removed copy still syncs: %+v", auto)

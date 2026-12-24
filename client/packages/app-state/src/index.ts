@@ -19,12 +19,19 @@ export {
 } from "./artifact/access.ts";
 export type { Decision, Names, Rule } from "./artifact/access.ts";
 export { attachFiles } from "./artifact/attached.ts";
-export { discardDraft, isGone, saveDraft } from "./artifact/drafts.ts";
+export { DELETE_TEXT, canDeleteCopies, deleteArtifact, showDeleted } from "./artifact/remove.ts";
+export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
+export { DraftConflict, draftConflictWords, DraftHold } from "./artifact/drafts.ts";
+export type { DraftChoice, DraftText } from "./artifact/drafts.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
-export { canvasReaders } from "./artifact/readers.ts";
-export { describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
+export { watchReaders } from "./artifact/readers.ts";
+export type { ReadersWatch } from "./artifact/readers.ts";
+export { serverHas } from "./serverFeatures.ts";
+export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
 export type { PostPart } from "./artifact/spots.ts";
+export { sendWords, unsentWords, wordsKey, writingOn } from "./artifact/unsent.ts";
+export type { Unsent, Words } from "./artifact/unsent.ts";
 export { answerWords, readersLine } from "./artifact/wording.ts";
 export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./artifact/heading.ts";
 export { copyLine, haveLine, isSavedCopy, watchOriginal } from "./artifact/origin.ts";
@@ -143,7 +150,16 @@ export {
   waitForApproval,
 } from "./devices/approval.ts";
 export type { DeviceSignIn } from "./devices/approval.ts";
-export { accountActions, accountName, firstName, importExport, importSummary, isAdmin, roleLabel } from "./accounts/accounts.ts";
+export {
+  accountActions,
+  accountName,
+  exportSummary,
+  firstName,
+  importExport,
+  importSummary,
+  isAdmin,
+  roleLabel,
+} from "./accounts/accounts.ts";
 export {
   adminSection,
   adminSections,
@@ -202,7 +218,16 @@ export {
 } from "./sync/settingsSync.ts";
 export type { JoinMode, Stamps, SyncCategory, SyncChoice, SyncedSource, Values } from "./sync/settingsSync.ts";
 export { forgetSource } from "./recent/forgetSource.ts";
-export { RECENT_KEY, artifactOpened, linkOpened, parseRecent, rememberOpened, rowIsNew, serializeRecent } from "./recent/recent.ts";
+export {
+  RECENT_KEY,
+  artifactOpened,
+  linkOpened,
+  parseRecent,
+  rememberOpened,
+  rowIsNew,
+  serializeRecent,
+  sharedKey,
+} from "./recent/recent.ts";
 export { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./recent/wording.ts";
 export type { RecentEntry } from "./recent/recent.ts";
 export { RecentStore } from "./recent/store.ts";

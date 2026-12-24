@@ -10,13 +10,13 @@ const manifest = (attrs: Record<string, string>) => ({
 });
 
 describe("large-screens config plugin", () => {
-  it("handles rotation, fold/unfold and density changes in place, without recreating the activity", () => {
+  it("handles rotation, fold/unfold, density and text-size changes in place, without recreating the activity", () => {
     const out = setLargeScreen(
       manifest({ "android:configChanges": "keyboard|orientation|assetsPaths", "android:screenOrientation": "portrait" }),
     );
     const main = out.manifest.application?.[0]?.activity?.[1]?.$ ?? {};
     const changes = main["android:configChanges"]!.split("|");
-    for (const c of ["orientation", "screenSize", "screenLayout", "smallestScreenSize", "density", "assetsPaths"]) {
+    for (const c of ["orientation", "screenSize", "screenLayout", "smallestScreenSize", "density", "fontScale", "assetsPaths"]) {
       expect(changes).toContain(c);
     }
     expect(new Set(changes).size).toBe(changes.length);

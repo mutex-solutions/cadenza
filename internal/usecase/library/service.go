@@ -28,6 +28,8 @@ type Service struct {
 	// publicURL is the API's public address, which serves the shared copy pages.
 	publicURL string
 	log       *slog.Logger
+	// unversioned is in memory: one server runs per database.
+	unversioned unversionedSaves
 }
 
 // Deps are the Service's collaborators.

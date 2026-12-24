@@ -66,7 +66,7 @@ func TestSnapshotUsesChosenVersionTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Library.PublishDraft(ctx, f.owner, d.ID); err != nil {
+	if _, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID}); err != nil {
 		t.Fatal(err)
 	}
 	snap, err := f.Library.Snapshot(ctx, f.owner, first.ArtifactID, 1)
@@ -88,7 +88,7 @@ func TestRenamedCanvasSnapshotUsesCurrentTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Library.PublishDraft(ctx, f.owner, d.ID); err != nil {
+	if _, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Library.Rename(ctx, f.owner, c.ArtifactID, "Public name"); err != nil {

@@ -67,14 +67,18 @@ func checkOrigin(g GrantSpec) error {
 
 // Covers reports whether the grant lets v read artifactID.
 func (g Grant) Covers(v Viewer, artifactID string) bool {
-	if g.Owner != v.Owner || g.ArtifactID != artifactID || g.SubjectID == "" {
-		return false
+	machine, session := g.subject(v.Owner, artifactID)
+	return machine != "" && machine == v.MachineID || session != "" && session == v.SessionID
+}
+
+func (g Grant) subject(owner kernel.OwnerID, artifactID string) (machine, session string) {
+	if g.Owner == owner && g.ArtifactID == artifactID {
+		switch g.Scope {
+		case ScopeMachine:
+			return g.SubjectID, ""
+		case ScopeSession:
+			return "", g.SubjectID
+		}
 	}
-	switch g.Scope {
-	case ScopeSession:
-		return g.SubjectID == v.SessionID
-	case ScopeMachine:
-		return g.SubjectID == v.MachineID
-	}
-	return false
+	return "", ""
 }

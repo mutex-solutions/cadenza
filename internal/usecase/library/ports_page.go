@@ -9,12 +9,14 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// Pages reads the owner's library a page at a time. The page and
+// Pages reads the library and inbox a page at a time. The library page and
 // the counts apply the same filter, but they are separate statements outside
 // any transaction: a write between them can make them differ by that write
 // (a count one off the rows shown). The events after the page's as_of carry
 // that write, so the client's view settles; no lock is held for it.
 type Pages interface {
+	// InboxQuestions reads the text and first answer sequence for a page of question IDs.
+	InboxQuestions(ctx context.Context, owner kernel.OwnerID, ids []string) (map[string]InboxQuestion, error)
 	// LibraryPage returns up to q.Limit rows after q.After that match
 	// q.Filter, newest change first (updated_at, then id, both descending).
 	LibraryPage(ctx context.Context, owner kernel.OwnerID, q PageQuery) ([]PageRow, error)

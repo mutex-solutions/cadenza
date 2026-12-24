@@ -4,6 +4,8 @@ import { sourceId } from "@cadenza/app-state";
 export type Screen =
   | { name: "library" }
   | { name: "artifact"; source: string; id: string }
+  /** A copy someone sent you on one source, by the slug of its /s/ link. */
+  | { name: "shared-copy"; source: string; slug: string }
   | { name: "settings" }
   | { name: "sources" }
   /** One source's own settings: its clients, sharing, access, notifications and server. */

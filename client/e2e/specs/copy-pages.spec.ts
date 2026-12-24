@@ -268,3 +268,25 @@ test("an open shared page drops the copy when it is taken back", async ({ browse
   await expect(page.locator("#cz-view")).toHaveCount(0);
   await ctx.close();
 });
+
+test("a link sent to you opens after signing in from it", async ({ browser }) => {
+  const def = templates.find((d) => d.name === "progress")!;
+  const data = JSON.stringify(await postData(def));
+  const post = ["post", "--new", "--title", "Read me signed out", "--template", def.name, "--data", data];
+  const out = await machine.json<{ thread: string }>(session, post);
+  const sent = await owner.client.call("copy-send", { params: { id: out.thread }, body: { to: "@bao" } });
+  await acceptAll();
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto(new URL(sent.link!, server.url).href);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in to see this");
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await page.getByRole("textbox", { name: "Email" }).fill("bao@acme.dev");
+  const before = sink.mail.length;
+  await page.getByRole("button", { name: "Email me a sign-in code" }).click();
+  await page.getByRole("textbox", { name: "Code" }).fill(await sink.codeFor("bao@acme.dev", before));
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Read me signed out", { timeout: 10_000 });
+  await expect(page.locator("#cz-view .cz-slot").first()).toBeVisible();
+  await ctx.close();
+});

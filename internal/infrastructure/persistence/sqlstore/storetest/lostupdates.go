@@ -188,10 +188,19 @@ func takeBackKeepsARename(t *testing.T, s Store) {
 	w := newAgentWork(t, s, "Plan", true)
 	rep, err := libraryOver(s.Library()).Answer(ctx, owner, w.review, library.AnswerInput{Verdict: librarydomain.VerdictApprove, PostID: w.post})
 	must(t, err)
-	lib := libraryOver(&meanwhile{Store: s.Library(), on: "thread", change: renameAndCount(w.thread)})
+	lib := libraryOver(&meanwhile{Store: s.Library(), on: "thread", change: func(r library.Repo) error {
+		th, err := r.GetThread(ctx, owner, w.thread)
+		if err != nil {
+			return err
+		}
+		th.Title = "Renamed"
+		return r.UpdateThread(ctx, th)
+	}})
 	must(t, lib.TakeBack(ctx, owner, rep.ReplyID))
-	if th := wantRenamed(t, s, w.thread); th.Status != librarydomain.ThreadActive {
-		t.Fatalf("the verdict was not undone: %s", th.Status)
+	th, err := s.Library().GetThread(ctx, owner, w.thread)
+	must(t, err)
+	if th.Title != "Renamed" || th.Status != librarydomain.ThreadActive {
+		t.Fatalf("the rename or taking back the verdict was undone: %q %s", th.Title, th.Status)
 	}
 }
 
@@ -291,5 +300,5 @@ func discardAPublishedDraft(t *testing.T, s Store) {
 	d, err := libraryOver(s.Library()).SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "v1"})
 	must(t, err)
 	store := &meanwhile{Store: s.Library(), on: "draft", change: func(r library.Repo) error { return r.DeleteDraft(ctx, owner, d.ID) }}
-	wantNotFound(t, libraryOver(store).DiscardDraft(ctx, owner, d.ID))
+	wantNotFound(t, libraryOver(store).DiscardDraft(ctx, owner, d.ID, 0))
 }

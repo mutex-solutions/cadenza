@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { accountActions, accountName, firstName, importExport, importSummary, isAdmin, megabytes, roleLabel } from "./accounts.ts";
+import {
+  accountActions,
+  accountName,
+  exportSummary,
+  firstName,
+  importExport,
+  importSummary,
+  isAdmin,
+  megabytes,
+  roleLabel,
+} from "./accounts.ts";
 import { ApiError, createClient } from "@cadenza/app-transport";
 
 const owner = { owner_id: "o1", role: "owner" };
@@ -41,6 +51,21 @@ describe("accounts", () => {
     expect(megabytes(512 * 1024)).toBe("0.5 MB");
     expect(megabytes(25 * 1024 * 1024)).toBe("25 MB");
     expect(importSummary({ artifacts: 1, files: 3 })).toBe("Added 1 artifact and 3 files");
+    expect(importSummary({ artifacts: 1, files: 3, missing_files: 1 })).toBe(
+      "Added 1 artifact and 3 files. 1 file was missing or damaged in the export, so what used it is here without. Keep the original account.",
+    );
+  });
+
+  it("says how an export ended", () => {
+    expect(exportSummary({ state: "done", files: 1, missing_files: 0 })).toBe(
+      "The server put your artifacts and 1 file in the export. It found no file missing. Before you delete this account, import the export or open it, and check that what you need is there.",
+    );
+    expect(exportSummary({ state: "done", files: 4, missing_files: 2 })).toBe(
+      "The server put your artifacts and 4 files in the export. 2 files are missing or damaged: the index.html in it lists them. Before you delete this account, import the export or open it, and check that what you need is there.",
+    );
+    expect(exportSummary({ state: "failed", files: 0, missing_files: 0 })).toBe(
+      "The export stopped before it was complete. Download it again.",
+    );
   });
 
   /** A fake server: records each request and answers /api/v1/me with a CSRF value. */

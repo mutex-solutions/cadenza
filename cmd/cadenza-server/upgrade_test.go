@@ -274,6 +274,12 @@ func TestServerUpgradeHomebrewAndDocker(t *testing.T) {
 	if err := runUpgrade(context.Background(), r.u, []string{"--check"}); err != nil || !strings.Contains(r.out.String(), "docker compose pull") {
 		t.Fatalf("--check in a container: %v %q", err, r.out)
 	}
+	r.out.Reset()
+	r.u.version = "0.4.0"
+	if err := runUpgrade(context.Background(), r.u, nil); err != nil || !strings.Contains(r.out.String(), "v0.4.0 is newer than the latest release (v0.3.0)") ||
+		strings.Contains(r.out.String(), "docker compose pull") {
+		t.Fatalf("a newer server in a container: %v %q", err, r.out)
+	}
 	if !inContainer("/cadenza-server") {
 		t.Fatal("the image's binary path means a container")
 	}

@@ -96,10 +96,11 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 		if err != nil {
 			return err
 		}
-		t, err := r.GetThreadForUpdate(ctx, owner, q.ThreadID)
+		w, err := hold(ctx, r, owner, q.ThreadID, attached)
 		if err != nil {
 			return err
 		}
+		t := w.t
 		prev, err := correctable(ctx, r, t, q, in)
 		if err != nil {
 			return err
@@ -187,10 +188,11 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in ReplyIn
 		if err := checkSpot(in.Spot, p); err != nil {
 			return err
 		}
-		t, err := r.GetThreadForUpdate(ctx, owner, p.ThreadID)
+		w, err := hold(ctx, r, owner, p.ThreadID, attached)
 		if err != nil {
 			return err
 		}
+		t := w.t
 		if in.Kind == librarydomain.ReplyVerdict {
 			if err := s.requireLatestPost(ctx, r, owner, t, p.ID); err != nil {
 				return err
@@ -325,6 +327,9 @@ func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, t *Threa
 		return err
 	}
 	rep.Seq = seq
+	if err := keepFiles(ctx, r, rep.Owner, withPreviews(rep.Files)); err != nil {
+		return err
+	}
 	if err := r.CreateReply(ctx, rep); err != nil {
 		return err
 	}

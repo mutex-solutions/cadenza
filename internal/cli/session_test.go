@@ -16,7 +16,7 @@ func TestSessionFromTheAgentsEnvironment(t *testing.T) {
 		{"CODEX_THREAD_ID", "codex"},
 		{"GEMINI_SESSION_ID", "gemini"},
 		{"HERMES_SESSION_ID", "hermes"},
-		{"OPENCODE_SESSION_ID", "opencode"},
+		{"CADENZA_OPENCODE_SESSION", "opencode"},
 		{"DSH_SESSION_ID", "dsh"},
 	} {
 		for _, c := range []struct {
@@ -55,7 +55,26 @@ func TestNoSessionNamesTheAgentsThatSetOne(t *testing.T) {
 	}
 	_, err = a.resolveSession(f)
 	var ke *kernel.Error
-	if !errors.As(err, &ke) || !strings.Contains(ke.Fix, "Claude Code, Codex, Gemini, OpenCode and DeepSeek Harness set one automatically") {
+	if !errors.As(err, &ke) || !strings.Contains(ke.Fix, "Claude Code, Codex, Gemini and DeepSeek Harness set one automatically, OpenCode after `cadenza setup`") {
 		t.Errorf("got %v", err)
+	}
+}
+
+// OpenCode sets OPENCODE for its commands but no session id: without the
+// plugin the error says exactly what to run.
+func TestOpencodeWithoutThePluginSaysWhatToRun(t *testing.T) {
+	a := &App{Getenv: func(k string) string { return map[string]string{"OPENCODE": "1"}[k] }}
+	f, err := parseCommandFlags("post", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.resolveSession(f)
+	var ke *kernel.Error
+	if !errors.As(err, &ke) || !strings.Contains(ke.Fix, "run `cadenza setup --agent opencode`, then quit OpenCode and start it again") {
+		t.Errorf("got %v", err)
+	}
+	f.values["session"] = []string{"mine"}
+	if got, err := a.resolveSession(f); err != nil || got != (agentSession{Agent: "opencode", ID: "mine"}) {
+		t.Errorf("--session: %+v, %v", got, err)
 	}
 }

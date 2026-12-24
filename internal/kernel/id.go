@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base32"
+	"encoding/binary"
 	"strings"
 )
 
@@ -53,3 +54,13 @@ func HasPrefix(id, prefix string) bool {
 // OwnerID identifies the person who owns everything. Cadenza has one owner
 // today; every record carries it so more users can be added later.
 type OwnerID string
+
+// RandomStart is a number to count up from that nobody counted from before:
+// from 1 to 2^52, so that JavaScript holds it and all that follow exactly.
+func RandomStart() int64 {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic("kernel: crypto/rand failed: " + err.Error())
+	}
+	return int64(binary.BigEndian.Uint64(b[:])>>12) + 1
+}

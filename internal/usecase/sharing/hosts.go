@@ -49,7 +49,7 @@ func (s *Service) RemoveHost(ctx context.Context, owner kernel.OwnerID, id strin
 
 // Hosts lists the share hosts with the copies sent to each.
 func (s *Service) Hosts(ctx context.Context, owner kernel.OwnerID) (ShareHostList, error) {
-	hosts, err := s.d.Store.ListShareHosts(ctx, owner)
+	hosts, err := s.hosts(ctx, owner)
 	if err != nil {
 		return ShareHostList{}, err
 	}
@@ -74,14 +74,18 @@ func (s *Service) Hosts(ctx context.Context, owner kernel.OwnerID) (ShareHostLis
 	return out, nil
 }
 
-// AgentHosts is `cadenza hosts`: names and addresses, nothing else.
+// AgentHosts is `cadenza hosts`: names and addresses, nothing else. A source
+// that disconnected this server is left out: nothing can go there.
 func (s *Service) AgentHosts(ctx context.Context, owner kernel.OwnerID) (AgentHostList, error) {
-	hosts, err := s.d.Store.ListShareHosts(ctx, owner)
+	hosts, err := s.hosts(ctx, owner)
 	if err != nil {
 		return AgentHostList{}, err
 	}
 	out := AgentHostList{Hosts: make([]AgentHost, 0, len(hosts))}
 	for _, h := range hosts {
+		if s.refused.has(h.Key) {
+			continue
+		}
 		// A source switched off publishes for nobody, agents included.
 		out.Hosts = append(out.Hosts, AgentHost{Name: h.Name, URL: h.URL, AgentsMayPublish: h.AgentsMayPublish && h.Publishes})
 	}
@@ -96,16 +100,22 @@ func (s *Service) host(ctx context.Context, r Repo, owner kernel.OwnerID, id str
 	return h, err
 }
 
-// hostNamed finds a host by its name or address, as agents give it.
+// hostNamed finds a host by its name or address, as agents give it: a
+// connected one before one of the same name that disconnected this server.
 func (s *Service) hostNamed(ctx context.Context, owner kernel.OwnerID, name string) (*sharingdomain.Host, error) {
-	hosts, err := s.d.Store.ListShareHosts(ctx, owner)
+	hosts, err := s.hosts(ctx, owner)
 	if err != nil {
 		return nil, err
 	}
 	for i := range hosts {
-		if hosts[i].Named(name) {
-			return &hosts[i], nil
+		if !hosts[i].Named(name) {
+			continue
 		}
+		if s.refused.has(hosts[i].Key) {
+			return nil, kernel.Forbidden("%s disconnected this server, so nothing can be sent there", hosts[i].Name).
+				WithFix("ask your human to connect it again in Settings → Sharing")
+		}
+		return &hosts[i], nil
 	}
 	return nil, kernel.NotFound("no share host is called %q", name).WithFix("run `cadenza hosts` to see the names")
 }

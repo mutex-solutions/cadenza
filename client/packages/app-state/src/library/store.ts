@@ -1,12 +1,15 @@
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import { NO_FILTERS, toQuery, type GroupBy, type LibraryFilters } from "./filters.ts";
+import { MAX_LIMIT, starredBeyond } from "./starred.ts";
 
 export interface LibraryState {
   filters: LibraryFilters;
   groupBy: GroupBy;
   /** What's loaded so far, newest change first. */
   items: LibraryItem[];
+  /** Starred rows further down than `items` goes; a row can be in both. */
+  starred: LibraryItem[];
   /** Counts over the whole library, from the first page. */
   counts?: LibraryCounts;
   /** The cursor of the next page; undefined when everything is loaded. */
@@ -27,8 +30,6 @@ export interface LibraryStoreOptions {
   groupBy?: GroupBy;
 }
 
-const MAX_LIMIT = 200;
-
 function asApiError(e: unknown): ApiError {
   return e instanceof ApiError ? e : new ApiError("network", e instanceof Error ? e.message : String(e), 0);
 }
@@ -48,7 +49,15 @@ export class LibraryStore {
     this.client = o.client;
     this.pageSize = o.pageSize ?? 50;
     this.debounceMs = o.debounceMs ?? 150;
-    this.state = { filters: NO_FILTERS, groupBy: o.groupBy ?? "client", items: [], ready: false, loading: false, loadingMore: false };
+    this.state = {
+      filters: NO_FILTERS,
+      groupBy: o.groupBy ?? "client",
+      items: [],
+      starred: [],
+      ready: false,
+      loading: false,
+      loadingMore: false,
+    };
   }
 
   getState = (): LibraryState => this.state;
@@ -69,7 +78,7 @@ export class LibraryStore {
     const typing = filters.q !== this.state.filters.q;
     // Ignore the previous search even during the debounce window.
     if (typing) this.seq++;
-    this.set({ filters, loading: true, next: undefined });
+    this.set({ filters, loading: true, next: undefined, starred: [] });
     if (typing) this.schedule();
     else void this.reload();
   }
@@ -85,9 +94,13 @@ export class LibraryStore {
     const limit = Math.min(MAX_LIMIT, Math.max(this.pageSize, this.state.items.length));
     this.set({ loading: true });
     try {
-      const page = await this.client.call("library", { query: toQuery(this.state.filters, undefined, limit) });
+      const query = toQuery(this.state.filters, undefined, limit);
+      const page = await this.client.call("library", { query });
       if (seq !== this.seq) return;
       this.set({ items: page.items, counts: page.counts, next: page.next || undefined, ready: true, loading: false, error: undefined });
+      // The page shows without waiting for these; when they fail, the next reload asks again.
+      const starred = await starredBeyond(this.client, query, page).catch(() => undefined);
+      if (starred && seq === this.seq) this.set({ starred });
     } catch (e) {
       if (seq !== this.seq) return;
       this.set({ loading: false, ready: true, error: asApiError(e) });
@@ -124,11 +137,11 @@ export class LibraryStore {
   /** Stars or unstars at once, and puts it back if the server says no. */
   async setStar(id: string, on: boolean): Promise<void> {
     const flip = (v: boolean) => {
-      const items = this.state.items.map((i) => (i.id === id ? { ...i, starred: v } : i));
+      const mark = (list: LibraryItem[]) => list.map((i) => (i.id === id ? { ...i, starred: v } : i));
       const counts = this.state.counts && { ...this.state.counts, starred: Math.max(0, this.state.counts.starred + (v ? 1 : -1)) };
-      this.set({ items, counts });
+      this.set({ items: mark(this.state.items), starred: mark(this.state.starred), counts });
     };
-    const was = !!this.state.items.find((i) => i.id === id)?.starred;
+    const was = !![...this.state.items, ...this.state.starred].find((i) => i.id === id)?.starred;
     if (was === on) return;
     flip(on);
     // A first page asked for before this still has the old star: its answer is dropped and asked for again.
@@ -146,8 +159,10 @@ export class LibraryStore {
 
   /** Opening an artifact read it: its row loses the new mark now, without waiting for the next reload. */
   markSeen(id: string): void {
-    if (!this.state.items.some((i) => i.id === id && i.unread)) return;
-    this.set({ items: this.state.items.map((i) => (i.id === id && i.unread ? { ...i, unread: false } : i)) });
+    const { items, starred } = this.state;
+    if (![...items, ...starred].some((i) => i.id === id && i.unread)) return;
+    const seen = (list: LibraryItem[]) => list.map((i) => (i.id === id && i.unread ? { ...i, unread: false } : i));
+    this.set({ items: seen(items), starred: seen(starred) });
   }
 
   /** Stops pending work and clears the signed-in account's data, e.g. on sign-out. */
@@ -157,6 +172,7 @@ export class LibraryStore {
     this.set({
       filters: NO_FILTERS,
       items: [],
+      starred: [],
       counts: undefined,
       next: undefined,
       ready: false,

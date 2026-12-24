@@ -85,7 +85,7 @@ func TestDoneHonoursPositionalThreadAndRejectsUnknown(t *testing.T) {
 		t.Fatalf("done positional finished the wrong thread: one %s, two %s", v1.Thread.Status, v2.Thread.Status)
 	}
 	w.stderr.Reset()
-	if _, code := w.run("done", "t_does_not_exist"); code != spec.ExitError || !strings.Contains(w.stderr.String(), "not found") {
+	if _, code := w.run("done", "t_does_not_exist"); code != spec.ExitNotFound || !strings.Contains(w.stderr.String(), "not found") {
 		t.Fatalf("unknown thread id must fail: exit %d %s", code, w.stderr.String())
 	}
 	v2, _ = w.Library.ThreadView(context.Background(), w.owner, two)

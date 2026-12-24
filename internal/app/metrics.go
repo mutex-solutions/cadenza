@@ -67,17 +67,23 @@ func (m *metrics) families() []observe.Family {
 }
 
 // legalFamilies are the reports waiting for the operator, for alerts: a
-// takedown notice must get a decision, and a counter-noticed takedown must
-// be restored once its waiting period ends.
+// takedown notice, or a report from someone who blocked a sender, must get a
+// decision, and a counter-noticed takedown must be restored once its waiting
+// period ends.
 func (m *metrics) legalFamilies(ctx context.Context) []observe.Family {
 	open, due, err := m.s.legal.Counts(ctx)
 	if err != nil {
 		m.s.log.Warn("counting reports for metrics", "error", err)
 		return nil
 	}
+	reported, err := m.s.accounts.CountOpenReports(ctx)
+	if err != nil {
+		m.s.log.Warn("counting reports for metrics", "error", err)
+		return nil
+	}
 	return []observe.Family{
 		{Name: "cadenza_reports_open", Type: "gauge", Help: "Reports waiting for the operator's decision.",
-			Samples: []observe.Sample{{Value: float64(open)}}},
+			Samples: []observe.Sample{{Value: float64(open) + float64(reported)}}},
 		{Name: "cadenza_takedowns_restore_due", Type: "gauge",
 			Help:    "Counter-noticed takedowns whose waiting period ended: restore them or record the court case.",
 			Samples: []observe.Sample{{Value: float64(due)}}},

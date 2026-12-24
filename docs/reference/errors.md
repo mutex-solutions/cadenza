@@ -24,7 +24,7 @@ The CLI prints the same on stderr as `{"error": …, "kind": …, "fix": …}`. 
 | Kind | HTTP status | CLI exit code | Meaning |
 |---|---|---|---|
 | `invalid` | 400 | 1 | The request is wrong. `fix` says how to correct it. |
-| `not_found` | 404 | 1 | It doesn't exist, or you can't see it. Hidden work looks the same as missing work. |
+| `not_found` | 404 | 3 | It doesn't exist, or you can't see it. Hidden work looks the same as missing work. |
 | `conflict` | 409 | 1 | It is in a state that doesn't allow this, such as a question already answered. |
 | `unauthorized` | 401 | 1 | No credentials, or they expired or were removed. Sign in or pair again. |
 | `forbidden` | 403 | 1 | You are signed in but may not do this. |
@@ -38,7 +38,8 @@ The CLI prints the same on stderr as `{"error": …, "kind": …, "fix": …}`. 
 | Code | Meaning |
 |---|---|
 | 0 | done |
-| 1 | error (stderr says the cause and the fix) |
+| 1 | error (stderr says the cause and fix) |
+| 3 | not found |
 | 5 | Cadenza unreachable (decide yourself what to do; Cadenza never decides for you) |
 
 ## Exit codes of single commands

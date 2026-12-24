@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Keyboard, Platform } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /**
  * How tall the on-screen keyboard is, 0 when it's down. A bottom sheet sits
@@ -18,4 +19,11 @@ export function useKeyboardHeight(): number {
     };
   }, []);
   return height;
+}
+
+/** How much of the app's safe area the keyboard covers. iOS counts the bar at the bottom in the keyboard's height, Android doesn't. */
+export function useKeyboardCover(): number {
+  const height = useKeyboardHeight();
+  const { bottom } = useSafeAreaInsets();
+  return Platform.OS === "ios" ? Math.max(0, height - bottom) : height;
 }

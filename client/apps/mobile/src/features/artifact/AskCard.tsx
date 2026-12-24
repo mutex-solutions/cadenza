@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../../ui/Text";
-import { agentLabel, postParts, shortAgo, type PostPart, answerWords } from "@cadenza/app-state";
+import { agentLabel, answerWords, changesBody, postParts, sendWords, shortAgo, wordsKey, type PostPart } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import type { PostView, QuestionView, Spot } from "@cadenza/app-transport/api";
+import type { PostView, QuestionView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { htmlToText } from "../../lib/text";
@@ -11,6 +11,7 @@ import { MONO, SANS, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { FermataIcon } from "../../ui/Icon";
+import { useWords } from "./useWords";
 
 import { haptics } from "../../native/haptics";
 /**
@@ -30,25 +31,30 @@ export function AskCard(props: {
   const { client } = useApp();
   const { toast } = useShell();
   const { q } = props;
-  const [choice, setChoiceState] = useState<string | undefined>();
+  const [words, keep] = useWords(props.again ? wordsKey.again(q.id) : q.review ? wordsKey.changes(q.id) : wordsKey.answer(q.id));
+  const choice = words.choice ?? undefined;
+  const note = (q.review ? words.text : words.note) ?? "";
+  const setNote = (text: string) => keep(q.review ? { ...words, text } : { ...words, note: text });
   // The note opens with the first choice and stays open.
-  const [opened, setOpened] = useState(false);
+  const [opened, setOpened] = useState(!!choice);
   const setChoice = (c: string | undefined) => {
-    setChoiceState(c);
+    keep({ ...words, choice: c });
     if (c) setOpened(true);
   };
-  const [note, setNote] = useState("");
-  const [changes, setChanges] = useState(false);
-  const [part, setPart] = useState<PostPart>();
+  const [changes, setChanges] = useState(!!q.review && !!note);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || props.latestPostId);
 
-  async function send(body: { choice?: string; text?: string; verdict?: string; post_id?: string; spot?: Spot }, done: string) {
+  async function send(body: { choice?: string; text?: string; verdict?: string; post_id?: string }, done: string, at?: PostPart) {
     setBusy(true);
     setError("");
     try {
-      const out = await client.call("answer", { params: { id: q.id }, body: props.again ? { ...body, again: true } : body });
+      // Approving drops a request for changes written before it.
+      const out = await sendWords(keep, words, async () => {
+        const full = at && body.text ? { ...body, ...(await changesBody(client, body.text, at)) } : body;
+        return client.call("answer", { params: { id: q.id }, body: props.again ? { ...full, again: true } : full });
+      });
       haptics.success();
       props.onDone();
       toast(
@@ -90,6 +96,7 @@ export function AskCard(props: {
   const stale = !!q.review && !!selectedPostId && !!props.latestPostId && selectedPostId !== props.latestPostId;
   const round = selectedPostId ? { post_id: selectedPostId } : {};
   const parts = q.review && changes ? postParts(props.posts?.find((p) => p.id === selectedPostId)) : [];
+  const part = parts.find((p) => p.key === words.part);
   return (
     <View testID="ask-card" style={[styles.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <View style={styles.whoRow}>
@@ -113,7 +120,7 @@ export function AskCard(props: {
               label={p.label}
               accessibilityLabel={p.label}
               pressed={part?.key === p.key}
-              onPress={() => setPart(part?.key === p.key ? undefined : p)}
+              onPress={() => keep({ ...words, part: part?.key === p.key ? undefined : p.key })}
             />
           ))}
         </View>
@@ -172,7 +179,7 @@ export function AskCard(props: {
               grow
               busy={busy}
               disabled={!text || stale}
-              onPress={() => send({ verdict: "request_changes", text, spot: part?.spot, ...round }, S.artifact.askedForChanges)}
+              onPress={() => send({ verdict: "request_changes", text, ...round }, S.artifact.askedForChanges, part)}
             />
           ) : (
             <>

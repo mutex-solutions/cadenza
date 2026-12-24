@@ -1,8 +1,7 @@
-import type { Kind } from "./push.ts";
 import { sign, signer, type Signer } from "./jwt.ts";
 
 /** What goes to Apple or Google: kind, id, count and server, and a title and body only with private titles off. */
-export type Delivery = { token: string; kind: Kind; id: string; badge: number; server: string; title?: string; body?: string };
+export type Delivery = { token: string; kind: string; id: string; badge: number; server: string; title?: string; body?: string };
 /** @internal Exported for its tests. */
 export type Outcome = "sent" | "gone" | "failed";
 export type Send = (d: Delivery) => Promise<Outcome>;
@@ -11,12 +10,13 @@ type Fetch = typeof fetch;
 type ServiceAccount = { project_id: string; client_email: string; private_key: string; token_uri?: string };
 
 /** Fixed wording per kind, shown unless the server sent the owner's own title and body. */
-const WORDING: Record<Kind, { title: string; body: string }> = {
+const WORDING: Record<string, { title: string; body: string }> = {
   question: { title: "An agent asks a question", body: "Open Cadenza to see it." },
   review: { title: "An agent wants your OK", body: "Open Cadenza to see it." },
   request: { title: "An agent wants to read or publish something of yours", body: "Open the request to answer." },
   publish: { title: "An agent published something", body: "Open Cadenza to see it." },
   shared: { title: "Someone shared something with you", body: "Open Cadenza to see it." },
+  takedown: { title: "A public link of yours was taken down", body: "Open the link to see why and to send a counter-notice." },
   device: { title: "New sign-in to your Cadenza account", body: "If this wasn't you, sign that device out in Settings." },
   summary: { title: "Notifications arrived during quiet hours", body: "Open Cadenza to see them." },
   test: { title: "Test notification from Cadenza", body: "Notifications are working." },
@@ -24,7 +24,7 @@ const WORDING: Record<Kind, { title: string; body: string }> = {
 
 function wording(d: Delivery): { title: string; body: string } {
   if (d.title && d.body) return { title: d.title, body: d.body };
-  return WORDING[d.kind] ?? { title: "Cadenza", body: "Open Cadenza to see it." };
+  return (Object.hasOwn(WORDING, d.kind) ? WORDING[d.kind] : undefined) ?? { title: "Cadenza", body: "Open Cadenza to see it." };
 }
 
 /** The owner's own title and body for the tap data, so the app shows the same text when it draws the alert itself. */

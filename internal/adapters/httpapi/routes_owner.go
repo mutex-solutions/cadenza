@@ -30,7 +30,8 @@ func (a *API) version(w http.ResponseWriter, r *http.Request, _ *accessdomain.Pr
 		SetupTokenNeeded: !has && a.setupTokenNeeded(r), OwnerUnclaimed: !has && a.d.Signin.ClaimByEmail(), Mode: mode, Legal: a.d.LegalLinks, WebSources: a.d.WebSources, HostedOff: a.d.HostedOff,
 		Signup: a.signupMode(has, methods), TurnstileSiteKey: a.humanSiteKey(),
 		SigninMethods: specmap.SigninMethodNames(methods), ShareHosts: nonNil(a.d.ShareHosts),
-		Push: spec.PushCapability{Web: true, Apps: a.d.PushApps}, Addresses: addresses, Discovery: discovery})
+		Push: spec.PushCapability{Web: true, Apps: a.d.PushApps}, Addresses: addresses, Discovery: discovery,
+		Features: spec.ServerFeatures()})
 }
 
 // setupTokenNeeded reports whether setup from this client needs the setup

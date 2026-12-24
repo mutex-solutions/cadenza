@@ -74,7 +74,7 @@ func TestAskHelpIsPerCommand(t *testing.T) {
 	out := stdout.String()
 	for _, want := range []string{
 		"cadenza ask", "Usage:", "--choice VALUE", "Example:",
-		`ask "Delete tests/legacy.test.js?"`, "Exit codes:", "0  done",
+		`ask "Delete tests/legacy.test.js?"`, "Exit codes:", "0  done", "the id of the post the question is about",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("ask help lacks %q:\n%s", want, out)

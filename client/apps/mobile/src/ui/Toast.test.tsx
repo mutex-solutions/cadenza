@@ -1,5 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
+import { fakeKeyboard } from "../test/keyboard";
 import { SafeArea } from "../test/safeArea";
 import { Toast } from "./Toast";
 import { screenReaderProblems } from "../test/a11y";
@@ -19,5 +21,16 @@ describe("Toast", () => {
     await render(<Toast text="Unstarred" onUndo={onUndo} />, { wrapper: SafeArea });
     await fireEvent.press(screen.getByRole("button", { name: "Undo" }));
     expect(onUndo).toHaveBeenCalledTimes(1);
+  });
+  it("sits above the keyboard while it's up, so Undo can be reached", async () => {
+    const keyboard = fakeKeyboard();
+    await render(<Toast text="Renamed" onUndo={jest.fn()} />, { wrapper: SafeArea });
+    const bottom = () => StyleSheet.flatten(screen.getByTestId("toast").props.style).bottom;
+    expect(bottom()).toBe(16);
+    await keyboard.show(336);
+    expect(bottom()).toBe(352);
+    await keyboard.hide();
+    expect(bottom()).toBe(16);
+    keyboard.restore();
   });
 });

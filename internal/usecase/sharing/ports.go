@@ -38,6 +38,9 @@ type Artifacts interface {
 	AgentSnapshot(ctx context.Context, a library.Actor, id string) (library.Snapshot, error)
 	// LatestVersion is the artifact's latest published version.
 	LatestVersion(ctx context.Context, owner kernel.OwnerID, id string) (int, error)
+	// DeleteUncopied deletes the artifact unless a copy of it is still out
+	// there, and reports whether it did.
+	DeleteUncopied(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
 }
 
 // Files is what sharing needs from file storage: the files service.

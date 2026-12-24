@@ -84,9 +84,7 @@ func cmdUpgrade(ctx context.Context, a *App, args []string) error {
 			return releasesUnreachable(err)
 		}
 	}
-	current, _, pre := strings.Cut(strings.TrimPrefix(a.Version, "v"), "-")
-	target, _, _ := strings.Cut(want, "-")
-	available := spec.VersionOlder(current, target) || (pre && current == want)
+	available := spec.ReleaseOlder(a.Version, want)
 	out := map[string]any{"cadenza": a.Version, "latest": want, "update_available": available}
 	if f.bool("check") || !available {
 		out["upgraded"] = false

@@ -18,28 +18,26 @@ const failing = (e: Error) =>
   });
 
 describe("checkOriginal", () => {
+  const original = (posts: PostView[], copied: number) =>
+    checkOriginal(
+      answering(() => ({ posts })),
+      "t1",
+      copied,
+    );
+  const question = (seq: number) => post(seq, { question_only: true });
+
   it("finds a newer version, and not a question asked after the version copied", async () => {
-    expect(
-      await checkOriginal(
-        answering(() => ({ posts: [post(3), post(5)] })),
-        "t1",
-        3,
-      ),
-    ).toEqual({ is: "newer", version: 5 });
-    expect(
-      await checkOriginal(
-        answering(() => ({ posts: [post(3)] })),
-        "t1",
-        3,
-      ),
-    ).toEqual({ is: "same" });
-    expect(
-      await checkOriginal(
-        answering(() => ({ posts: [post(3), post(4, { question_only: true })] })),
-        "t1",
-        3,
-      ),
-    ).toEqual({ is: "same" });
+    expect(await original([post(1), post(2)], 1)).toEqual({ is: "newer", copied: 1, version: 2 });
+    expect(await original([post(1)], 1)).toEqual({ is: "same", copied: 1 });
+    expect(await original([post(1), question(2)], 1)).toEqual({ is: "same", copied: 1 });
+  });
+
+  it("numbers versions like the original's own page, which skips the questions between", async () => {
+    const posts = [post(1), question(2), post(3), question(4), post(5)];
+    expect(await original(posts, 1)).toEqual({ is: "newer", copied: 1, version: 3 });
+    expect(await original(posts, 3)).toEqual({ is: "newer", copied: 2, version: 3 });
+    expect(await original(posts, 5)).toEqual({ is: "same", copied: 3 });
+    expect(await original(posts, 4)).toEqual({ is: "newer", copied: undefined, version: 3 });
   });
 
   it("says gone only when the source says so", async () => {
@@ -70,8 +68,9 @@ describe("the lines", () => {
 
   it("say what became of the original", () => {
     expect(copyLine(o, "Mutex", { is: "unknown" })).toBe("Copy from Mutex · v3");
-    expect(copyLine(o, "Mutex", { is: "same" })).toBe("Copy from Mutex · v3");
-    expect(copyLine(o, "Mutex", { is: "newer", version: 5 })).toBe("Copy from Mutex · v3, original now v5");
+    expect(copyLine(o, "Mutex", { is: "same", copied: 2 })).toBe("Copy from Mutex · v2");
+    expect(copyLine(o, "Mutex", { is: "newer", copied: 2, version: 4 })).toBe("Copy from Mutex · v2, original now v4");
+    expect(copyLine(o, "Mutex", { is: "newer", version: 4 })).toBe("Copy from Mutex, original now v4");
     expect(copyLine(o, "Mutex", { is: "gone" })).toBe("Copy from Mutex · v3 · original no longer available");
   });
 

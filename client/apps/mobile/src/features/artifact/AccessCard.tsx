@@ -12,8 +12,7 @@ import { req as reqStyle } from "./requestCard";
 /** The answers to an access request (spec permission.go Decision*). */
 type Decision = "allow" | "allow-session" | "deny" | "deny-mute-session" | "deny-mute-machine";
 
-const DONE: Record<Decision, string> = {
-  allow: "Allowed on the CLI",
+const DONE: Record<Exclude<Decision, "allow">, string> = {
   "allow-session": "Allowed for this session",
   deny: "Not allowed",
   "deny-mute-session": "Not allowed, session muted",
@@ -38,7 +37,10 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
     try {
       await client.call("access-request-decide", { params: { id: req.id }, body: { decision } });
       // As on the web, only allowing has Undo: undoing a mute's answer would leave the mute.
-      toast(DONE[decision], decision.startsWith("allow") ? () => void reopen() : undefined);
+      toast(
+        decision === "allow" ? `Allowed on ${machine}` : DONE[decision],
+        decision.startsWith("allow") ? () => void reopen() : undefined,
+      );
       props.onDone();
     } catch (err) {
       setError(errorText(err));

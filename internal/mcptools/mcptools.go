@@ -27,7 +27,7 @@ type ShowArgs struct {
 	Template    string          `json:"template,omitempty" jsonschema:"built-in or custom template name, e.g. ui-change; see the templates tool"`
 	Data        map[string]any  `json:"data,omitempty" jsonschema:"the template's slots as a JSON object"`
 	Files       []string        `json:"files,omitempty" jsonschema:"local file paths to show as attachments (local server only)"`
-	FileRefs    []media.FileRef `json:"file_refs,omitempty" jsonschema:"already uploaded files to show (see the upload tool)"`
+	FileRefs    []media.FileRef `json:"file_refs,omitempty" jsonschema:"refs of files already uploaded, to show"`
 	ThreadID    string          `json:"thread_id,omitempty" jsonschema:"add a version to this artifact"`
 	NewThread   bool            `json:"new_thread,omitempty" jsonschema:"start a new artifact"`
 	NotifyTitle string          `json:"notify_title,omitempty" jsonschema:"short title for the notification"`
@@ -252,7 +252,7 @@ func add[In any](s *mcp.Server, name, description string, fn func(context.Contex
 // Result turns a value or error into a tool result with JSON text.
 func Result(v any, err error) *mcp.CallToolResult {
 	if err != nil {
-		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}
+		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: errorText(err)}}}
 	}
 	b, merr := json.Marshal(v)
 	if merr != nil {

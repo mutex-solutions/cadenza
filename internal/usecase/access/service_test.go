@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -220,7 +221,7 @@ func TestActiveSessions(t *testing.T) {
 	e.Session(t, mk, "old")
 	e.Clock.Advance(time.Hour)
 	since := e.Clock.Now()
-	_, a := e.Session(t, mk, "a")
+	e.Session(t, mk, "a")
 	_, b := e.Session(t, mk, "b")
 	_, c := e.Session(t, gone, "c")
 	if err := e.Access.RevokeSession(ctx, owner, b.SessionID); err != nil {
@@ -229,11 +230,12 @@ func TestActiveSessions(t *testing.T) {
 	if err := e.Access.RemoveMachine(ctx, owner, c.MachineID); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.Access.ActiveSessions(ctx, owner, since)
-	if err != nil || len(got) != 1 || got[0].SessionID != a.SessionID || got[0].MachineID != a.MachineID || !got[0].Valid() {
+	all := permissiondomain.ReaderSet{All: true}
+	got, err := e.Access.CountActiveSessions(ctx, owner, since, all)
+	if err != nil || got != 1 {
 		t.Fatalf("active sessions: %+v %v", got, err)
 	}
-	if other, err := e.Access.ActiveSessions(ctx, "o_other", since); err != nil || len(other) != 0 {
+	if other, err := e.Access.CountActiveSessions(ctx, "o_other", since, all); err != nil || other != 0 {
 		t.Fatalf("another account's: %+v %v", other, err)
 	}
 }

@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -28,7 +29,7 @@ func TestUploadsAndCanvasesNameTheirClient(t *testing.T) {
 	if len(drafts.Drafts) != 1 || drafts.Drafts[0].ClientName != "Pixel 9" || drafts.Drafts[0].ClientID == "" {
 		t.Fatalf("the draft names the phone: %+v", drafts)
 	}
-	h.mustCall(t, "POST", "/api/v1/drafts/"+d.ID+"/publish", owner, nil, &canvas)
+	h.mustCall(t, "POST", fmt.Sprintf("/api/v1/drafts/%s/publish?revision=%d", d.ID, d.Revision), owner, nil, &canvas)
 
 	var page spec.LibraryPage
 	h.mustCall(t, "GET", "/api/v1/library", owner, nil, &page)

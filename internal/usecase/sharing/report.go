@@ -23,7 +23,7 @@ func (s *Service) report(ctx context.Context, row *Shared, why string) error {
 	}
 	_, err = s.d.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportAccount, AccountID: row.Copy.Owner,
 		TargetRef: row.Copy.ID, Title: row.Copy.Content.Title, Reason: reason,
-		Reporter: reporter.Label(), Snapshot: row.Copy.Content.Title + "\n\n" + row.Copy.Content.Summary})
+		Reporter: reporter.Label(), By: row.Recipient.Person, Snapshot: row.Copy.Content.Title + "\n\n" + row.Copy.Content.Summary})
 	if err != nil {
 		return fmt.Errorf("report a blocked sender: %w", err)
 	}

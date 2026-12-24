@@ -19,6 +19,7 @@ import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { CanvasScreen } from "./src/features/canvas/CanvasScreen";
 import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
+import { SharedCopyScreen } from "./src/features/shared/SharedCopyScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
@@ -34,6 +35,7 @@ import { TEXT_SIZES } from "@cadenza/tokens";
 import { lookFamilies } from "./src/lib/monoFont";
 import { AppearanceContext, LookContext, useTheme } from "./src/theme";
 import { TypeContext } from "./src/ui/Text";
+import { AboveKeyboard } from "./src/ui/AboveKeyboard";
 import { EdgeSwipe } from "./src/ui/EdgeSwipe";
 import { Toast } from "./src/ui/Toast";
 
@@ -227,6 +229,12 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
           onCancel={() => nav({ type: "pop" })}
         />,
       );
+    case "shared-copy":
+      return swipeBack(
+        <SourceScope sourceId={top.source}>
+          <SharedCopyScreen key={`${top.source}/${top.slug}`} slug={top.slug} onBack={() => nav({ type: "pop" })} />
+        </SourceScope>,
+      );
     case "canvas":
       return swipeBack(
         <SourceScope sourceId={top.source}>
@@ -244,9 +252,17 @@ function Screens(props: { stack: ReturnType<typeof navReducer>; later: boolean; 
         />
       );
     case "artifact":
-      return <Home open={{ source: top.source, id: top.id }} upload={upload} setUpload={setUpload} />;
+      return (
+        <AboveKeyboard>
+          <Home open={{ source: top.source, id: top.id }} upload={upload} setUpload={setUpload} />
+        </AboveKeyboard>
+      );
     case "library":
-      return <Home open={null} upload={upload} setUpload={setUpload} />;
+      return (
+        <AboveKeyboard>
+          <Home open={null} upload={upload} setUpload={setUpload} />
+        </AboveKeyboard>
+      );
   }
 }
 

@@ -2,7 +2,7 @@
 // whose `call` is a jest.fn answering from a table, a shell with a jest.fn
 // toast, a sync engine holding fixed thread views, and builders for the
 // server's shapes. Nothing here touches the network.
-import { jest } from "@jest/globals";
+import { afterEach, jest } from "@jest/globals";
 import type { ReactElement } from "react";
 import { render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -10,6 +10,10 @@ import type { ApiError, Client, SyncEngine, SyncState } from "@cadenza/app-trans
 import type { AccessRequest, QuestionView, ReplyView, Session, ThreadSummary, ThreadView } from "@cadenza/app-transport/api";
 import { ShellContext, type Shell } from "../app/shell";
 import { AppContext, type AppContextValue } from "../context";
+import { unsent } from "../lib/unsent";
+
+// What one test wrote and didn't send isn't there in the next.
+afterEach(() => unsent.forget("src1"));
 
 type Handler = (opts: unknown) => unknown;
 export type CallMock = jest.Mock<(name: string, opts?: unknown) => Promise<unknown>>;
@@ -29,6 +33,7 @@ export function fakeSync(threads: Record<string, ThreadView> = {}, unavailable: 
   const state = { ready: true, fromCache: false, inbox: [], threads, unavailable, cursor: 0, connection: "live" } as unknown as SyncState;
   return {
     subscribe: () => () => undefined,
+    onChange: jest.fn<SyncEngine["onChange"]>(() => () => undefined),
     getState: () => state,
     openThread: jest.fn<(id: string) => Promise<void>>(async () => undefined),
     refreshThread: jest.fn<(id: string) => Promise<void>>(async () => undefined),
@@ -36,7 +41,7 @@ export function fakeSync(threads: Record<string, ThreadView> = {}, unavailable: 
   };
 }
 
-export type FakeSync = ReturnType<typeof fakeSync>;
+type FakeSync = ReturnType<typeof fakeSync>;
 
 /** An empty merged library, one object so useSyncExternalStore sees it unchanged. */
 const NO_LIBS = { libs: [] };
@@ -59,11 +64,16 @@ export function fakeShell(over: Partial<Shell> = {}): Shell & { toast: jest.Mock
 
 const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 
-/** Renders ui inside a shell and one source (client, sync, files). */
-export async function renderInApp(
-  ui: ReactElement,
-  opts: { client?: Client; sync?: FakeSync; shell?: Shell; files?: Partial<AppContextValue["files"]>; viewerJs?: string } = {},
-) {
+interface AppParts {
+  client?: Client;
+  sync?: FakeSync;
+  shell?: Shell;
+  files?: Partial<AppContextValue["files"]>;
+  viewerJs?: string;
+}
+
+/** ui inside a shell and one source (client, sync, files), to render or to render again. */
+export function inApp(ui: ReactElement, opts: AppParts = {}): ReactElement {
   const shell = opts.shell ?? fakeShell();
   const app: AppContextValue = {
     sourceId: "src1",
@@ -82,13 +92,18 @@ export async function renderInApp(
     devices: { get: async () => null, set: async () => undefined, clear: async () => undefined },
     nav: jest.fn(),
   };
-  return render(
+  return (
     <SafeAreaProvider initialMetrics={METRICS}>
       <ShellContext.Provider value={shell}>
         <AppContext.Provider value={app}>{ui}</AppContext.Provider>
       </ShellContext.Provider>
-    </SafeAreaProvider>,
+    </SafeAreaProvider>
   );
+}
+
+/** Renders ui as inApp gives it. */
+export async function renderInApp(ui: ReactElement, opts: AppParts = {}) {
+  return render(inApp(ui, opts));
 }
 
 const NOW = Date.now();

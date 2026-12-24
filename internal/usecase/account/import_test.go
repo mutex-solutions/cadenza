@@ -215,6 +215,41 @@ func TestImportRerendersStoredHTML(t *testing.T) {
 	}
 }
 
+// A filled template whose definition isn't in the export keeps what it showed,
+// made again here: the archive's own HTML is never kept, nor is a view of
+// another template.
+func TestImportKeepsAViewWithoutItsTemplate(t *testing.T) {
+	src := testkit.New(t)
+	owner, _ := src.Owner(t)
+	_, actor := src.Session(t, src.Machine(t, "vm0"), "s1")
+	show, err := src.Library.Show(ctx, actor, library.ShowInput{Title: "Report", RetryID: "r1",
+		Attachments: []library.AttachmentInput{{Template: "bug-fix", Data: json.RawMessage(`{"symptom":"x","cause":"y"}`)}}})
+	must(t, err)
+	var buf bytes.Buffer
+	must(t, src.Accounts.Export(ctx, owner, &buf))
+	view := func(template string) string {
+		return `{"template":"` + template + `","version":3,"slots":[{"name":"body","block":"text","label":"Body",` +
+			`"value":{"md":"Hello **there**","html":"<meta http-equiv=\"refresh\"><b>evil</b>"}}]}`
+	}
+	for name, kept := range map[string]bool{"elsewhere": true, "another": false} {
+		file := editJSONL(t, buf.Bytes(), "attachments", func(r map[string]any) {
+			r["template"], r["version"], r["data"], r["view"] = "elsewhere", 3, `{"body":"Hello **there**"}`, view(name)
+		})
+		dst := testkit.New(t)
+		dest, _ := dst.Owner(t)
+		must(t, importInto(t, dst, dest, file))
+		posts, err := dst.Store.Library().ListPosts(ctx, dest, show.ThreadID)
+		must(t, err)
+		got := string(posts[0].Attachments[0].View)
+		if strings.Contains(got, "meta") || strings.Contains(got, "evil") {
+			t.Fatalf("the archive's HTML was kept: %s", got)
+		}
+		if shown := strings.Contains(got, `"html":"`+(testkit.Markdown{}).Render("Hello **there**")+`"`); shown != kept {
+			t.Fatalf("view of %q kept %v, want %v: %s", name, shown, kept, got)
+		}
+	}
+}
+
 func TestImportChargesTheBytesItStoresNotTheRowsClaim(t *testing.T) {
 	sizes := regexp.MustCompile(`"size":\d+`)
 	lying := rewrite(t, exportWithFile(t), func(name string, b []byte) []byte {
@@ -264,7 +299,7 @@ func TestMissingFileExportImportsTheRest(t *testing.T) {
 	dest, _ := dst.Owner(t)
 	out, err := dst.Accounts.Import(ctx, dest, "", bytes.NewReader(buf.Bytes()), int64(buf.Len()))
 	must(t, err)
-	if out.Artifacts != 1 || out.Files != 0 {
+	if out.Artifacts != 1 || out.Files != 0 || out.Missing != 1 {
 		t.Fatalf("imported %+v", out)
 	}
 	if _, ok := dst.Blobs.Get(ref.SHA256); ok {
@@ -476,7 +511,7 @@ func importedCanvas(t *testing.T, body string, names ...string) (from, to librar
 	}
 	d, err := src.Library.SaveDraft(ctx, owner, library.DraftInput{Title: "Canvas", Body: body, Files: files})
 	must(t, err)
-	pub, err := src.Library.PublishDraft(ctx, owner, d.ID)
+	pub, err := src.Library.PublishDraft(ctx, owner, library.PublishDraftInput{ID: d.ID})
 	must(t, err)
 	var buf bytes.Buffer
 	must(t, src.Accounts.Export(ctx, owner, &buf))

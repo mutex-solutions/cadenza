@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -143,5 +144,60 @@ func TestConsoleSettingsPrecedence(t *testing.T) {
 	}
 	if cfg, err := loadConfig("backup"); err != nil || cfg.DataDir != "./data" {
 		t.Errorf("ignored the local database: %v", err)
+	}
+}
+
+// A relative data folder in the settings is the one the service uses,
+// wherever the command runs; without a service there is no telling which.
+func TestRelativeDataIsTheServices(t *testing.T) {
+	path := consoleHome(t)
+	settings := "CADENZA_DATA_DIR='my data'\nCADENZA_DATABASE='sqlite:db/cadenza.db'\n"
+	if err := os.WriteFile(path, []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadConfig("backup"); err == nil || !strings.Contains(err.Error(), "write the full path") {
+		t.Fatalf("opened a relative folder with no service: %v", err)
+	}
+	home := os.Getenv("HOME")
+	unit := serviceFile(runtime.GOOS, home)
+	if err := os.MkdirAll(filepath.Dir(unit), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(unit, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	base, err := serviceDir(runtime.GOOS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		t.Chdir(t.TempDir())
+		cfg, err := loadConfig("backup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.DataDir != filepath.Join(base, "my data") || cfg.Database != "sqlite:"+filepath.Join(base, "db", "cadenza.db") {
+			t.Fatalf("opens %q and %q", cfg.DataDir, cfg.Database)
+		}
+	}
+}
+
+func TestServiceDir(t *testing.T) {
+	consoleHome(t)
+	home := os.Getenv("HOME")
+	for goos, want := range map[string]string{"linux": home, "darwin": "/"} {
+		if dir, err := serviceDir(goos); err != nil || dir != "" {
+			t.Fatalf("%s without a service: %q, %v", goos, dir, err)
+		}
+		file := serviceFile(goos, home)
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if dir, err := serviceDir(goos); err != nil || dir != want {
+			t.Fatalf("%s: %q, %v; want %q", goos, dir, err, want)
+		}
 	}
 }

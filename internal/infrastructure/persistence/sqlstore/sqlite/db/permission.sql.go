@@ -869,6 +869,54 @@ func (q *Queries) LockSessionRequests(ctx context.Context, arg LockSessionReques
 	return err
 }
 
+const machineArtifacts = `-- name: MachineArtifacts :many
+SELECT t.id FROM threads t
+WHERE t.owner_id = ?1 AND t.id IN (
+  SELECT q.thread_id FROM questions q JOIN agent_sessions s ON s.owner_id = q.owner_id AND s.id = q.session_id
+  WHERE q.owner_id = ?1 AND q.status = 'open' AND s.machine_id = ?2
+  UNION SELECT g.artifact_id FROM grants g
+  WHERE g.owner_id = ?1 AND ((g.scope = 'machine' AND g.subject_id = ?2)
+    OR (g.scope = 'session' AND g.subject_id IN
+      (SELECT s.id FROM agent_sessions s WHERE s.owner_id = g.owner_id AND s.machine_id = ?2)))
+  UNION SELECT r.artifact_id FROM access_requests r
+  WHERE r.owner_id = ?1 AND r.machine_id = ?2 AND r.status = 'open'
+  UNION SELECT p.artifact_id FROM publish_requests p
+  WHERE p.owner_id = ?1 AND p.machine_id = ?2 AND p.status = 'open'
+  UNION SELECT a.artifact_id FROM artifact_access a
+  WHERE a.owner_id = ?1 AND a.rule = 'machine' AND a.machine_id = ?2)
+ORDER BY t.id
+`
+
+type MachineArtifactsParams struct {
+	OwnerID   string
+	MachineID string
+}
+
+// The artifacts whose rows change when a machine is removed. Removal locks
+// them, in this order, before it changes anything of theirs.
+func (q *Queries) MachineArtifacts(ctx context.Context, arg MachineArtifactsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, machineArtifacts, arg.OwnerID, arg.MachineID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const machineGrants = `-- name: MachineGrants :many
 SELECT g.id, g.artifact_id, g.scope, g.subject_id FROM grants g
 WHERE g.owner_id = ?1 AND ((g.scope = 'machine' AND g.subject_id = ?2)

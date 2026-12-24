@@ -4,6 +4,7 @@ import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, repoName } from "../format.ts";
 import { shortAgo, shortSession } from "./wording.ts";
 import type { GroupBy } from "./filters.ts";
+import { starredRows } from "./starred.ts";
 
 /** A paired CLI, as the headings show it. */
 export interface LibraryMachine {
@@ -22,6 +23,8 @@ export interface SourceLibrary {
   /** How old the shown items are when the source can't be reached, e.g. "2 h". */
   staleFor?: string;
   items: LibraryItem[];
+  /** Starred rows further down than `items` goes. */
+  starred?: LibraryItem[];
   counts?: LibraryCounts;
   machines: LibraryMachine[];
 }
@@ -132,7 +135,10 @@ function machineHeading(c: Ctx, key: string, items: LibraryItem[]): void {
   const id = key.slice(2);
   const m = c.lib.machines.find((x) => x.id === id);
   const name = m?.name ?? c.lib.counts?.clients.find((x) => x.key === key)?.name ?? id;
-  const state = m?.online ? "online" : m?.seenAgo ? `offline · seen ${m.seenAgo} ago` : "offline";
+  const seen = m?.seenAgo ? `seen ${m.seenAgo === "now" ? "a moment" : m.seenAgo} ago` : "";
+  // Without the server nobody knows whether it is offline, only when it was last seen.
+  const away = c.lib.reachable && seen ? `offline · ${seen}` : seen || "offline";
+  const state = m?.online ? "online" : away;
   const sessions = new Set(items.map((i) => i.session_id).filter(Boolean)).size;
   group(c, key, name, `${state} · ${plural(sessions, "session", "sessions")}`, m?.online ?? false);
 }
@@ -184,11 +190,11 @@ export function libraryRows(libs: SourceLibrary[], groupBy: GroupBy, opts: Libra
   const many = opts.sourceNames ?? libs.length >= 2;
   const out: LibraryRow[] = [];
   const shown = libs.filter((l) => l.signedIn);
-  if (shown.some((l) => l.items.some((i) => i.starred))) {
+  if (shown.some((l) => starredRows(l.items, l.starred).length > 0)) {
     out.push({ kind: "starred", key: "starred" });
     for (const lib of shown) {
       const c: Ctx = { lib, now: opts.now, many, out };
-      for (const i of lib.items.filter((x) => x.starred)) out.push(itemRow(c, i, "star/"));
+      for (const i of starredRows(lib.items, lib.starred)) out.push(itemRow(c, i, "star/"));
     }
   }
   for (const lib of libs) {

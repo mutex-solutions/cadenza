@@ -28,7 +28,8 @@ These work with every command that talks to the server.
 | Code | Meaning |
 |---|---|
 | 0 | done |
-| 1 | error (stderr says the cause and the fix) |
+| 1 | error (stderr says the cause and fix) |
+| 3 | not found |
 | 5 | Cadenza unreachable (decide yourself what to do; Cadenza never decides for you) |
 
 ## Agent commands
@@ -41,7 +42,7 @@ Agents run these; the agent guide covers each one.
 cadenza post [files…] --title T [--template NAME --data JSON|@file] [--artifact ID]
 ```
 
-Post your work: a filled template or files. Makes a new artifact, or a new version of one named with artifact. Safe to retry with the same retry_id.
+Post a filled template or files: a new artifact, or a new version with --artifact.
 
 Example:
 
@@ -101,7 +102,7 @@ cadenza ask "Delete tests/legacy.test.js?" --review --why "It tests code removed
 cadenza wait <question-id|request-id> [--timeout 10m]
 ```
 
-Wait for the answer to a question, or to a share request (pr_…): the link when allowed.
+Wait for the answer to a question, or to a share request (pr_…).
 
 Example:
 
@@ -233,10 +234,10 @@ Where public copies can go (Sharing); whether agents may publish there.
 ### share
 
 ```sh
-cadenza share <id> --to <host> [--sync] | --to-person <email|@handle> [--reason "…"]
+cadenza share <id> --to <host> [--sync] | --to-person <email|@handle> [--host <source>] [--reason "…"]
 ```
 
-Publish your own work, or send it to a person. Others' work and sends need your human's OK (say why with --reason): `wait <request id>` gives the answer.
+Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason "For review"`. Exit 2 with a `request_id`: your human must OK it, so `cadenza wait <request_id>`. Publishing gives a link; sending gives only its status.
 
 Example:
 
@@ -320,7 +321,7 @@ Forget every server pairing of this computer and all session keys.
 cadenza setup [--agent NAME] [--project] [--plan-check] [--check|--remove|--print]
 ```
 
-Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex, gemini, opencode or dsh (default all). --plan-check also installs Claude Code's plan-check hook.
+Install the guide that teaches agents to use Cadenza: a skill for --agent claude-code, codex, gemini, opencode or dsh (default all). For OpenCode it adds a small plugin that names the session. --plan-check also installs Claude Code's plan-check hook; --remove takes all of it out.
 
 | Flag | Takes a value |
 |---|---|

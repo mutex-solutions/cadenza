@@ -48,8 +48,7 @@ func (s *Service) RemovePublic(ctx context.Context, viewer kernel.OwnerID, slug 
 	if !ok {
 		return kernel.NotFound("no such page")
 	}
-	c.Remove(s.d.Clock.Now())
-	return s.d.Store.UpdateCopy(ctx, c)
+	return s.d.Store.RemoveCopy(ctx, c.ID, s.d.Clock.Now())
 }
 
 // CheckPersonLink checks the link before asking someone to sign in, without returning the copy.
@@ -98,6 +97,11 @@ func (s *Service) PersonCopy(ctx context.Context, viewer kernel.OwnerID, slug st
 		return nil, kernel.NotFound("no such page")
 	}
 	return c, err
+}
+
+// Sender is who sent a copy, as others see them.
+func (s *Service) Sender(ctx context.Context, c *Copy) (Person, error) {
+	return s.person(ctx, c.Owner, nil)
 }
 
 // PersonRequest is the share request at /s/<slug> while it waits for

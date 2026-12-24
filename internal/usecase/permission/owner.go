@@ -17,7 +17,7 @@ func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (AccessSet
 		return AccessSettings{}, err
 	}
 	canvas := permissiondomain.Artifact{ID: "new", Owner: owner, Author: permissiondomain.AuthorOwner}
-	n, err := s.readers(ctx, canvas, l, nil, nil)
+	n, err := s.readers(ctx, canvas, l, permissiondomain.Setting{}, nil)
 	return AccessSettings{Level: int(l), NewReaders: n}, err
 }
 
@@ -31,6 +31,9 @@ func (s *Service) SetLevel(ctx context.Context, owner kernel.OwnerID, n int) (Ac
 	}
 	now := s.clock.Now()
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return err
+		}
 		if err := r.SetLevel(ctx, owner, l, now); err != nil {
 			return err
 		}
@@ -64,7 +67,7 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 	if err != nil {
 		return ArtifactAccess{}, err
 	}
-	readers, err := s.readers(ctx, art, level, []permissiondomain.Setting{set}, grants)
+	readers, err := s.readers(ctx, art, level, set, grants)
 	if err != nil {
 		return ArtifactAccess{}, err
 	}
@@ -204,13 +207,21 @@ func (s *Service) DecideRequest(ctx context.Context, owner kernel.OwnerID, id, d
 }
 
 // UndoDecision takes back an answer: the grant the request made goes, and the
-// request waits for an answer again. A mute stays; it is removed on its own.
+// request waits for an answer again, if the session that asked is still there
+// to get it. A mute stays; it is removed on its own.
 func (s *Service) UndoDecision(ctx context.Context, owner kernel.OwnerID, id string) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		req, err := r.GetRequest(ctx, owner, id)
 		if err != nil {
 			return ownerNotFound(err, "access request", id)
+		}
+		live, err := r.SubjectLive(ctx, owner, permissiondomain.ScopeSession, req.SessionID)
+		if err != nil {
+			return err
+		}
+		if err := checkArtifact(ctx, r, owner, req.ArtifactID); err != nil {
+			return err
 		}
 		was, err := req.Reopen(now)
 		if err != nil {
@@ -220,16 +231,24 @@ func (s *Service) UndoDecision(ctx context.Context, owner kernel.OwnerID, id str
 		if err != nil {
 			return err
 		}
+		taken := false
 		for _, g := range grants {
 			if g.RequestID != req.ID {
 				continue
 			}
+			taken = true
 			if err := r.DeleteGrant(ctx, owner, g.ID); err != nil {
 				return err
 			}
 			if err := rec.add(ctx, s.event(owner, eventlogdomain.EventAccessRevoked, g.ArtifactID, g.ID, now)); err != nil {
 				return err
 			}
+		}
+		if !live {
+			if taken {
+				return nil
+			}
+			return kernel.Conflict("this request can't be reopened: the agent session that asked has ended")
 		}
 		if err := r.ReopenRequest(ctx, req, was); err != nil {
 			return err

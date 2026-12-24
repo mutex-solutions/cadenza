@@ -1,3 +1,5 @@
+// Connection defaults for pooled queries and direct backup and restore sessions.
+
 package postgres
 
 import (
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
@@ -85,20 +88,30 @@ func openDB(url string, wrap sqlstore.DriverWrapper) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	var opts []stdlib.OptionOpenDB
-	if query != "" {
-		opts = append(opts, stdlib.OptionAfterConnect(func(ctx context.Context, conn *pgx.Conn) error {
+	connector := stdlib.GetConnector(*cfg, stdlib.OptionAfterConnect(func(ctx context.Context, conn *pgx.Conn) error {
+		registerParameters(conn.TypeMap())
+		if query != "" {
 			if _, err := conn.Exec(ctx, query); err != nil {
 				return fmt.Errorf("set the connection's TCP keepalives: %w", err)
 			}
-			return nil
-		}))
-	}
-	connector := stdlib.GetConnector(*cfg, opts...)
+		}
+		return nil
+	}))
 	if wrap == nil {
 		return sql.OpenDB(connector), nil
 	}
 	return sql.OpenDB(wrappedConnector{drv: wrap(connectorDriver{connector})}), nil
+}
+
+// With nopgxregisterdefaulttypes, exec and simple protocol still need the
+// Go types we bind: Postgres doesn't supply parameter OIDs in those modes.
+func registerParameters(m *pgtype.Map) {
+	m.RegisterDefaultPgType("", "text")
+	m.RegisterDefaultPgType(false, "bool")
+	m.RegisterDefaultPgType(0, "int8")
+	m.RegisterDefaultPgType(int32(0), "int4")
+	m.RegisterDefaultPgType(int64(0), "int8")
+	m.RegisterDefaultPgType(time.Time{}, "timestamptz")
 }
 
 // connectorDriver opens connections from a parsed configuration, so a

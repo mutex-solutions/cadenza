@@ -68,8 +68,13 @@ export function mediaTitle(source: "library" | "camera", assets: PickedMedia[], 
   return source === "camera" || madeUpName(assets[0]?.fileName) ? timeTitle(m, at) : undefined;
 }
 
-/** One picked or shared file as an upload item: a photo re-encoded without its metadata, anything else as it is. */
+/**
+ * One picked or shared file as an upload item: a photo re-encoded without its metadata, anything else as it is.
+ * It fails when the file can't be read whole.
+ */
 export async function readPending(f: PendingFile, deps: PhotoDeps): Promise<UploadItem> {
   if (f.photo) return preparePhotoFile(f, deps);
-  return { data: await deps.readBlob(f.uri), name: f.name, type: f.type };
+  const data = await deps.readBlob(f.uri).catch(() => undefined);
+  if (!data || data.size < (f.size ?? 1)) throw new Error(`${f.name} couldn't be read, so it wasn't uploaded. Try adding it again.`);
+  return { data, name: f.name, type: f.type };
 }

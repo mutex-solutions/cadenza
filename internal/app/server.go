@@ -128,6 +128,7 @@ func assemble(p parts) *Server {
 		ctx = context.WithoutCancel(ctx)
 		return errors.Join(svc.Signin.EndAll(ctx, id), svc.Access.EndAgents(ctx, id))
 	})
+	svc.Accounts.OnReport(svc.Legal.AccountReported)
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", cfg.requestBase(api, local))
 	mux.Handle("/api/mcp", cfg.requestBase(p.MCP, local))

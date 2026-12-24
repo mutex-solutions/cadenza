@@ -88,6 +88,8 @@ describe("built-in templates", () => {
       ["9,100", "cz-num"],
       ["4.2", "cz-num"],
     ]);
+    const heads = el.querySelectorAll('[data-index="3"] table thead th');
+    expect(Array.from(heads).map((th) => th.className)).toEqual(["", "cz-num", "cz-num"]);
     // "Churn" went from 3.8% to 3.1%, and lower is good.
     const churn = el.querySelectorAll('[data-index="3"] .cz-metric')[1]!;
     expect(churn.querySelector(".cz-metric-change")!.classList.contains("cz-good")).toBe(true);
@@ -213,6 +215,22 @@ describe("files", () => {
     const el = renderAttachment({ index: 0, file: f }, options());
     await flush();
     expect(el.querySelector("img")!.getAttribute("src")).toBe(`https://files.test/${f.sha256}`);
+  });
+
+  it("says so and offers the file when a picture can't be drawn, though not for its preview", async () => {
+    const plain = { ...ref("./a.png", "image/webp"), preview_sha256: undefined };
+    const el = renderAttachment({ index: 0, file: plain }, options());
+    await flush();
+    el.querySelector("img")!.dispatchEvent(new Event("error"));
+    expect(el.querySelector("img")).toBeNull();
+    expect(el.textContent).toContain("This picture can't be shown.");
+    expect(el.querySelector(".cz-file button")!.textContent).toBe("Download");
+
+    const both = renderAttachment({ index: 0, file: ref("./a.png", "image/webp") }, options());
+    await flush();
+    await flush();
+    both.querySelector("img")!.dispatchEvent(new Event("error"));
+    expect(both.querySelector("img")).not.toBeNull();
   });
 
   it("waits until a file is near the screen before resolving it", async () => {
