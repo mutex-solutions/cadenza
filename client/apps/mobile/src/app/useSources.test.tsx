@@ -2,10 +2,12 @@
 import { afterEach, expect, it, jest } from "@jest/globals";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { SourceStore } from "../lib/sourceStore";
+import { HOSTED_URL } from "@cadenza/app-state";
 import { fakeDisk } from "../test/disk";
 import { useSources } from "./useSources";
 
 jest.mock("../native/notifications", () => ({ ensureNotifications: async () => undefined }));
+jest.mock("expo-application", () => ({ nativeApplicationVersion: "0.9.3" }));
 
 const HOME = { id: "home.example", name: "Home", url: "https://home.example", addedAt: 0 };
 
@@ -42,4 +44,25 @@ it.each(["signed out", "online", "offline"])("removes a source from this phone: 
       expect.objectContaining({ method: "POST", headers: expect.objectContaining({ Authorization: "Bearer home-token" }) }),
     );
   }
+});
+
+it.each([
+  ["your own server", HOME.url, "0.10.0", true],
+  ["the hosted service", HOSTED_URL, "0.10.0", true],
+  ["a server this app is new enough for", HOME.url, "0.9.3", false],
+])("knows when %s needs a newer app", async (_name, url, min, needed) => {
+  const source = { id: new URL(url).host, name: "Home", url, addedAt: 0 };
+  const version = `${url}/api/v1/version`;
+  const fetch = jest.spyOn(globalThis, "fetch").mockImplementation(async (u) => {
+    if (u === version) return Response.json({ mode: "public", min_app_version: min });
+    throw new TypeError("no network");
+  });
+  const store = { load: async () => ({ sources: [source], tokens: {} }), getDevice: async () => null } as unknown as SourceStore;
+  const disk = fakeDisk();
+  const diskOf = () => disk;
+  const { result } = await renderHook(() => useSources(store, diskOf));
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(version, expect.anything()));
+  await act(async () => undefined);
+  expect(result.current.updateFor?.url).toBe(needed ? url : undefined);
+  expect(result.current.modes).toEqual(url === HOSTED_URL ? {} : { [source.id]: "Public" });
 });

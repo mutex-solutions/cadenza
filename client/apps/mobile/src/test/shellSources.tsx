@@ -39,7 +39,14 @@ export function memDeviceIds(initial: string | null = null): DeviceRegistrations
  */
 export function shellOf(
   list: Source[],
-  opts: { signedIn?: string[]; client?: Client; libs?: Partial<SourceLibrary>[]; hostedOffBy?: Source; over?: Partial<Shell> } = {},
+  opts: {
+    signedIn?: string[];
+    client?: Client;
+    libs?: Partial<SourceLibrary>[];
+    hostedOffBy?: Source;
+    updateFor?: Source;
+    over?: Partial<Shell>;
+  } = {},
 ) {
   const libState = { ...EMPTY_LIBRARY, libs: opts.libs ?? [], allLibs: opts.libs ?? [] };
   const conns = Object.fromEntries(
@@ -49,6 +56,7 @@ export function shellOf(
     list,
     conns,
     hostedOffBy: opts.hostedOffBy,
+    updateFor: opts.updateFor,
     library: { subscribe: () => () => undefined, getState: () => libState, reload: jest.fn(async (_id?: string) => undefined) },
     add: jest.fn(async () => list[0]),
     rename: jest.fn(async (_id: string, _name: string) => undefined),

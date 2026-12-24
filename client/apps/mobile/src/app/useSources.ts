@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
+import { nativeApplicationVersion } from "expo-application";
 import { useOfflineRetry } from "./useOfflineRetry";
 import {
   addSource,
@@ -16,6 +17,7 @@ import {
 import { createClient } from "@cadenza/app-transport";
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
+import { versionOlder } from "../lib/versionOlder";
 import { connect, type SourceConn } from "./connections";
 import { useBadgeShare } from "./useBadgeShare";
 import { useNotificationRenewal } from "./useNotificationRenewal";
@@ -29,6 +31,8 @@ export interface Sources {
   modes: Record<string, string>;
   /** The first source whose server has Cadenza Hosted turned off, so the app doesn't offer it; undefined when none does. */
   hostedOffBy: Source | undefined;
+  /** The first source whose server needs a newer app than this one; undefined when none does. */
+  updateFor: Source | undefined;
   library: SourcesLibraryStore;
   /** Adds a source signed in with token (or updates the token of one already there). */
   add(url: string, token: SourceToken): Promise<Source>;
@@ -238,19 +242,25 @@ function useSavedSources(store: SourceStore) {
 
 /**
  * Asks each source's server once what it is: its mode, so a Public server shows as "Public" rather than a guessed
- * "Local", and whether it has Cadenza Hosted turned off.
+ * "Local", whether it has Cadenza Hosted turned off, and the oldest app it serves.
  */
-function useSourceModes(list: Source[] | undefined, conns: Record<string, SourceConn>): Pick<Sources, "modes" | "hostedOffBy"> {
+function useSourceModes(
+  list: Source[] | undefined,
+  conns: Record<string, SourceConn>,
+): Pick<Sources, "modes" | "hostedOffBy" | "updateFor"> {
   const [modes, setModes] = useState<Record<string, string>>({});
   const [hostedOff, setHostedOff] = useState<Record<string, boolean>>({});
+  const [minApp, setMinApp] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true;
     for (const c of Object.values(conns)) {
       const id = c.source.id;
-      if (id === sourceId(HOSTED_URL)) continue;
       void c.client.call("version").then(
         (v) => {
           if (!live) return;
+          setMinApp((m) => (m[id] === v.min_app_version ? m : { ...m, [id]: v.min_app_version }));
+          // The hosted service is known by name; it has no mode to show.
+          if (id === sourceId(HOSTED_URL)) return;
           setModes((m) => (m[id] === modeLabel(v.mode) ? m : { ...m, [id]: modeLabel(v.mode) }));
           setHostedOff((m) => (!!m[id] === (v.hosted_off === true) ? m : { ...m, [id]: v.hosted_off === true }));
         },
@@ -261,7 +271,11 @@ function useSourceModes(list: Source[] | undefined, conns: Record<string, Source
       live = false;
     };
   }, [conns]);
-  return { modes, hostedOffBy: list?.find((s) => hostedOff[s.id]) };
+  return {
+    modes,
+    hostedOffBy: list?.find((s) => hostedOff[s.id]),
+    updateFor: list?.find((s) => versionOlder(nativeApplicationVersion, minApp[s.id])),
+  };
 }
 
 function modeLabel(mode: string): string {

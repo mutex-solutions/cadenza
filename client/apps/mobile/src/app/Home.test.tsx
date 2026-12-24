@@ -112,6 +112,21 @@ describe("Home", () => {
     expect(shell.setAppearance).toHaveBeenCalledWith("dark");
   });
 
+  it("says which source needs a newer app above the library, until it is dismissed", async () => {
+    const dismissUpdate = jest.fn();
+    const s = shellOf([HOME, WORK], { updateFor: WORK, over: { dismissUpdate } });
+    const { rerender } = await render(<Home open={null} upload={null} setUpload={jest.fn()} />, { wrapper: s.Wrapper });
+    expect(screen.getByText("Update Cadenza")).toBeTruthy();
+    expect(screen.getByText("Work needs a newer version of this app. Update it where you installed it.")).toBeTruthy();
+    expect(screen.getByText("Library")).toBeTruthy();
+    expect(screenReaderProblems()).toEqual([]);
+    await fireEvent.press(screen.getByRole("button", { name: "Dismiss the update notice" }));
+    expect(dismissUpdate).toHaveBeenCalledTimes(1);
+    Object.assign(s.shell, { dismissUpdate: undefined });
+    await rerender(<Home open={null} upload={null} setUpload={jest.fn()} />);
+    expect(screen.queryByText("Update Cadenza")).toBeNull();
+  });
+
   it("uploads picked files and photos, and says why picking failed", async () => {
     const { shell, setUpload } = await renderHome();
     const file = { uri: "file:///a.pdf", name: "a.pdf" };
