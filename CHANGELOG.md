@@ -10,9 +10,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **A server that holds copies now permanently deletes the content of removed ones.** 7 days after a public link is
   removed or a copy is taken back, its text goes, and its files that nothing else uses. **This includes copies removed
   before the upgrade: deleting those older than 7 days begins when the new version starts, and only a backup can bring
-  them back.** The server works on it for about a minute every hour, so a large backlog takes several hours. A copy
-  stays while a report about it is open or an admin can still undo its takedown. That it existed and was removed stays
-  on record.
+  them back.** The server works on these for about a minute every hour, so one with thousands of removed copies can need
+  a day or more. A copy stays while a report about it is open or an admin can still undo its takedown. That it existed
+  and was removed stays on record.
 
 ## v0.3.3 (unreleased)
 
