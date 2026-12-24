@@ -141,6 +141,16 @@ func testReportsAndLog(t *testing.T, s Store) {
 	if n, err := r.CountOpenAccountReports(ctx); err != nil || n != 1 {
 		t.Fatalf("open reports = %d, %v", n, err)
 	}
+	if id, err := r.OpenAccountReportOn(ctx, account.ReportCopy, "c_1", "Connect your wallet"); err != nil || id != "rp_1" {
+		t.Fatalf("open report about c_1 = %q, %v", id, err)
+	}
+	if _, err := r.OpenAccountReportOn(ctx, account.ReportAccount, "c_1", "Connect your wallet"); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("a report of another kind: %v", err)
+	}
+	if _, err := r.OpenAccountReportOn(ctx, account.ReportCopy, "c_1", "Something else"); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("a report of other content: %v", err)
+	}
+	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_2")) // whom it is about: any other admin takes it over
 	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_admin"))
 	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_other"))
 	got, err := r.GetAccountReport(ctx, "rp_1")
@@ -153,6 +163,9 @@ func testReportsAndLog(t *testing.T, s Store) {
 	}
 	if ok, _ := r.CloseAccountReport(ctx, "rp_1", account.ReportSuspended, "", t0); ok {
 		t.Fatal("a report closes once")
+	}
+	if _, err := r.OpenAccountReportOn(ctx, account.ReportCopy, "c_1", "Connect your wallet"); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("a closed report: %v", err)
 	}
 	if n, err := r.CountOpenAccountReports(ctx); err != nil || n != 0 {
 		t.Fatalf("open reports after closing = %d, %v", n, err)

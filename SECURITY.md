@@ -94,8 +94,8 @@ What protects people on it:
   belongs to the account that approved its pairing code, and its agents read only within that account.
 - **Roles:** owner (the first account), admin, member. Admins manage accounts, invites, sign-in settings, quotas
   and reports, and see account names, usage numbers and the security log. **Admins never open anyone's content**;
-  the one exception is the snapshot a report carries, visible only to the admins handling that report. Admin
-  actions go to the security log.
+  the one exception is the snapshot a report carries, visible only to the admin handling that report, who is
+  another one than the admin it is about, if there is another. Admin actions go to the security log.
 - **Sign-in:** passkeys first, one-time email codes (6 digits, bound to the browser or app that asked, 5 tries per
   code, 10 minutes; ten wrong codes for an address lock its codes for an hour, then a day, while the email's link,
   which works only in the browser that asked, keeps working; 3 emails per address per 10 minutes). The phone app has
@@ -118,8 +118,8 @@ What protects people on it:
   Everyone can see and end their signed-in devices; a new device is notified. A device handed to an app ends with
   the sign-in it came from.
 - **Limits:** sign-in attempts are rate limited per account and per address, and replies never reveal whether an
-  account exists. Quotas per account. Invites are limited per account per day, and every invite email has a link to
-  stop all invites to that address.
+  account exists. Quotas per account, and at most 200 live streams and waits open at once. Invites are limited per
+  account per day, and every invite email has a link to stop all invites to that address.
 - **Sending to people needs consent.** A first share from someone new arrives as a request with no content; the
   recipient accepts once, always (a contact), declines, or blocks and reports. Senders never learn of a decline or a
   block. Requests never push.

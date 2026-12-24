@@ -108,8 +108,13 @@ FROM account_reports ORDER BY CASE WHEN status = 'open' THEN 0 ELSE 1 END, creat
 -- name: CountOpenAccountReports :one
 SELECT COUNT(*) FROM account_reports WHERE status = 'open';
 
+-- name: OpenAccountReportOn :one
+SELECT id FROM account_reports WHERE status = 'open' AND kind = sqlc.arg(kind) AND target_ref = sqlc.arg(target_ref)
+AND snapshot = sqlc.arg(snapshot)
+ORDER BY created_at, id LIMIT 1;
+
 -- name: ClaimAccountReport :execrows
-UPDATE account_reports SET handled_by = sqlc.arg(handled_by) WHERE id = sqlc.arg(id) AND handled_by = '';
+UPDATE account_reports SET handled_by = sqlc.arg(handled_by) WHERE id = sqlc.arg(id) AND handled_by IN ('', account_id);
 
 -- name: CloseAccountReport :execrows
 UPDATE account_reports SET status = sqlc.arg(status), note = sqlc.arg(note), closed_at = sqlc.arg(closed_at)
