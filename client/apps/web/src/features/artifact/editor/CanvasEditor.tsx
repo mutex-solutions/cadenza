@@ -1,5 +1,14 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { DraftConflict, draftConflictWords, prefixLine, wrapSelection, type DraftChoice, type Edit, readersLine } from "@cadenza/app-state";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  DraftConflict,
+  draftConflictWords,
+  DraftMoved,
+  prefixLine,
+  wrapSelection,
+  type DraftChoice,
+  type Edit,
+  readersLine,
+} from "@cadenza/app-state";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { draftPath, navigate, PathBase } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
@@ -57,6 +66,11 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     const out = await draft.publish();
     navigate(base + artifactPath(out.artifact_id));
   });
+  const { told } = draft;
+  // An effect: it runs once the message is on the screen, and never in an editor that was left.
+  useEffect(() => {
+    if (publish.error instanceof DraftMoved) told();
+  }, [publish.error, told]);
   const leave = () => navigate(id ? base + artifactPath(id) : "/");
   // A save that fails here is kept for when the editor opens again (useDraft).
   const close = async () => {

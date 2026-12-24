@@ -46,9 +46,9 @@ export class DraftConflict extends Error {
 /**
  * The draft was gone, or its canvas too, so the text was saved as a new draft, or the canvas has a newer version than
  * the one the text was made from. Nothing was published: the person hears what publishing does now, and who can read
- * it, and presses Publish again.
+ * it, and presses Publish again. The editor calls told once this is on the screen.
  */
-class DraftMoved extends Error {
+export class DraftMoved extends Error {
   constructor(canvas: string | undefined, readers: number | undefined) {
     const now = canvas
       ? "Your text is saved as a new draft of this canvas. Look at the latest version, then press Publish again to add yours."
@@ -99,6 +99,8 @@ export class DraftHold {
   private newId: string;
   /** The draft is gone and the text went to a new one, or the canvas has a newer version; the person has not been told. */
   private moved = false;
+  /** The newest version when Publish was refused; the person has not been told. */
+  private newer: number | undefined;
   /** The other editor's draft, while the person has not chosen. */
   private theirs: SavedDraft | undefined;
   /** The revision this editor's text was made from. */
@@ -159,12 +161,14 @@ export class DraftHold {
    */
   async save(text: DraftText): Promise<void> {
     if (this.theirs) throw new DraftConflict();
+    const { id } = this;
     try {
       await this.lookFirst(text);
       this.follow(await this.send(text));
     } catch (e) {
-      if (isGone(e) && (this.id || this.artifactId)) {
-        if (!this.id) this.artifactId = undefined;
+      if (isGone(e) && (id || this.artifactId)) {
+        // Asked of the draft this save named: a publish that got through meanwhile has let go of it.
+        if (!id) this.artifactId = undefined;
         this.startAnew();
         this.moved = true;
         return this.save(text);
@@ -175,15 +179,14 @@ export class DraftHold {
 
   /**
    * Publishes the text just saved. Publishes nothing and throws DraftConflict when another one is there by now, or
-   * DraftMoved, once, when the text had to go to a new draft since the person last chose where it goes, or when the
+   * DraftMoved, until told is called, when the text had to go to a new draft since the person last chose where it goes, or when the
    * canvas has a newer version than the text was made from.
    */
   async publish(text: DraftText): Promise<PublishOutput> {
     if (this.theirs) throw new DraftConflict();
     if (this.moved) {
       const readers = await canvasReaders(this.client, this.artifactId);
-      if (this.baseVersion) await this.goOnFrom(await this.latestVersion());
-      this.moved = false;
+      this.newer = this.baseVersion && (await this.latestVersion());
       throw new DraftMoved(this.artifactId, readers);
     }
     try {
@@ -209,6 +212,19 @@ export class DraftHold {
       } else if (!(await this.caughtUp(e, text))) await this.save(text);
       return this.publish(text);
     }
+  }
+
+  /**
+   * The person has DraftMoved on the screen: the next publish goes through. Never called for an editor that was left
+   * before. True when the draft is to be saved again, so that it has the version the person heard of.
+   */
+  told(): boolean {
+    const { newer } = this;
+    this.moved = false;
+    this.newer = undefined;
+    if (!newer || newer === this.base) return false;
+    this.base = newer;
+    return true;
   }
 
   /** Discards the draft; one already gone counts as discarded, one changed elsewhere is a DraftConflict. */
@@ -262,19 +278,6 @@ export class DraftHold {
   private async latestVersion(): Promise<number> {
     const { posts } = await this.client.call("thread-view", { params: { id: this.artifactId ?? "" } });
     return Math.max(...posts.map((p) => p.seq));
-  }
-
-  /**
-   * Takes the version the person is about to hear of, in the draft too: they may close the editor to look at it. One
-   * try, of the text as last saved: a later save, or the one before the next publish, brings the number as well.
-   */
-  private async goOnFrom(version: number): Promise<void> {
-    if (version === this.base) return;
-    this.base = version;
-    if (this.old || !this.seen) return;
-    const saved = await this.send(this.seen).catch(() => undefined);
-    // What was typed meanwhile may have been saved and answered first.
-    if (saved && (saved.revision ?? 0) > (this.revision ?? 0)) this.follow(saved);
   }
 
   private async send(text: DraftText): Promise<SavedDraft> {

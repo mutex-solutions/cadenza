@@ -392,6 +392,7 @@ describe.each([false, true])("a draft that is gone (server before 0.3.2: %s)", (
     expect(s.state.published).toEqual([]);
     expect(s.bodies()).toEqual(["mine"]);
     expect([a.canvas, a.has(say("mine"))]).toEqual([undefined, true]);
+    a.told();
     await a.publish(say("mine"));
     expect(s.state.published).toEqual([{ canvas: undefined, body: "mine" }]);
   });
@@ -415,6 +416,7 @@ describe.each([false, true])("a draft that is gone (server before 0.3.2: %s)", (
   it("stops once when only the draft went, and says it is a new draft of the canvas", async () => {
     s.state.before = () => s.state.drafts.clear();
     await expect(a.publish(say("mine"))).rejects.toThrow(/new draft of this canvas.*Readable by 1 agent session /);
+    a.told();
     await a.publish(say("mine"));
     expect(s.state.published).toEqual([{ canvas: "t_1", body: "mine" }]);
   });
@@ -439,10 +441,16 @@ describe("a version published elsewhere since the editor opened", () => {
     return h.publish(say(body));
   };
 
+  /** The message is on the screen: what both apps do then. */
+  const shown = async (h: DraftHold, body: string) => {
+    if (h.told()) await h.save(say(body));
+  };
+
   it("stops once, and publishes the text as the next version when asked again", async () => {
     await elsewhere("PHONE");
     await a.save(say("WEB"));
     await expect(press(a, "WEB")).rejects.toThrow(/published.*somewhere else.*latest version.*Readable by 1 agent session /);
+    await shown(a, "WEB");
     expect(s.state.versions).toEqual(["v1", "PHONE"]);
     expect([a.conflict, a.has(say("WEB"))]).toEqual([false, true]);
     await press(a, "WEB");
@@ -455,6 +463,7 @@ describe("a version published elsewhere since the editor opened", () => {
     s.state.down = false;
     await elsewhere("PHONE");
     await expect(press(a, "WEB")).rejects.toThrow(/somewhere else/);
+    await shown(a, "WEB");
     expect(s.state.versions).toEqual(["v1", "PHONE"]);
   });
 
@@ -463,6 +472,7 @@ describe("a version published elsewhere since the editor opened", () => {
     await a.save(say("WEB"));
     const c = await s.editor("t_1");
     await expect(press(c, "WEB")).rejects.toThrow(/somewhere else/);
+    await shown(c, "WEB");
     await press(c, "WEB");
     expect(s.state.versions).toEqual(["v1", "PHONE", "WEB"]);
   });
@@ -471,6 +481,7 @@ describe("a version published elsewhere since the editor opened", () => {
     await a.save(say("mine"));
     await (await s.editor("t_1")).publish(say("mine"));
     await expect(press(a, "mine, more")).rejects.toThrow(/somewhere else/);
+    await shown(a, "mine, more");
     await press(a, "mine, more");
     expect(s.state.versions).toEqual(["v1", "mine", "mine, more"]);
   });
@@ -480,6 +491,7 @@ describe("a version published elsewhere since the editor opened", () => {
     await (await s.editor("t_1")).save(say("PHONE, more"));
     await expect(a.save(say("WEB"))).rejects.toBeInstanceOf(DraftConflict);
     await expect(press(a, a.settle("mine", say("WEB")).body)).rejects.toThrow(/somewhere else/);
+    await shown(a, "WEB");
     await press(a, "WEB");
     expect(s.state.versions).toEqual(["v1", "PHONE", "WEB"]);
   });
@@ -489,6 +501,7 @@ describe("a version published elsewhere since the editor opened", () => {
     await (await s.editor("t_1")).save(say("v1"));
     await a.save(say("v1"));
     await expect(press(a, "v1 WEB")).rejects.toThrow(/somewhere else/);
+    await shown(a, "v1 WEB");
     expect(s.state.versions).toEqual(["v1", "PHONE"]);
     await press(a, "v1 WEB");
     expect(s.state.versions).toEqual(["v1", "PHONE", "v1 WEB"]);
@@ -499,8 +512,10 @@ describe("a version published elsewhere since the editor opened", () => {
     await a.save(say("WEB"));
     const c = await s.editor("t_1");
     await expect(press(a, "WEB")).rejects.toThrow(/somewhere else/);
+    await shown(a, "WEB");
     await a.save(say("WEB"));
     await expect(press(c, "WEB")).rejects.toThrow(/somewhere else/);
+    await shown(c, "WEB");
     expect(s.state.versions).toEqual(["v1", "PHONE"]);
     await press(c, "WEB");
     expect(s.state.versions).toEqual(["v1", "PHONE", "WEB"]);
@@ -509,16 +524,46 @@ describe("a version published elsewhere since the editor opened", () => {
   it("does not stop again after leaving to look at the latest version", async () => {
     await elsewhere("PHONE");
     await expect(press(a, "WEB")).rejects.toThrow(/somewhere else/);
+    await shown(a, "WEB");
     await press(await s.editor("t_1"), "WEB");
     expect(s.state.versions).toEqual(["v1", "PHONE", "WEB"]);
+  });
+
+  it("stops again when the editor was left before the message was on the screen", async () => {
+    await elsewhere("PHONE");
+    await expect(press(a, "WEB")).rejects.toThrow(/somewhere else/);
+    await expect(press(await s.editor("t_1"), "WEB")).rejects.toThrow(/somewhere else/);
+    expect(s.state.versions).toEqual(["v1", "PHONE"]);
+  });
+
+  it("keeps words saved while a publish got through in a draft of the same canvas", async () => {
+    let published: () => void = () => undefined;
+    let late = Promise.resolve();
+    const client = createClient({
+      fetch: async (url, init) => {
+        if (init?.method === "POST" && !String(url).includes("/publish")) await late;
+        return s.fetch(url, init);
+      },
+    });
+    a = new DraftHold(client, "t_1");
+    await a.open();
+    await a.save(say("one"));
+    late = new Promise((r) => (published = r));
+    const typed = a.save(say("one two"));
+    await a.publish(say("one"));
+    published();
+    await typed;
+    expect([...s.state.drafts.values()]).toMatchObject([{ artifact_id: "t_1", body: "one two" }]);
   });
 
   it("stops again for a version published after the message", async () => {
     await elsewhere("PHONE");
     await expect(press(a, "WEB")).rejects.toThrow(/somewhere else/);
+    await shown(a, "WEB");
     const b = await s.editor("t_1");
     await press(b, "WEB");
     await expect(press(a, "WEB, more")).rejects.toThrow(/somewhere else/);
+    await shown(a, "WEB, more");
     await press(a, "WEB, more");
     expect(s.state.versions).toEqual(["v1", "PHONE", "WEB", "WEB, more"]);
   });
@@ -526,8 +571,9 @@ describe("a version published elsewhere since the editor opened", () => {
   it("says so and keeps the text when the draft can't be saved with the new number", async () => {
     await elsewhere("PHONE");
     await a.save(say("WEB"));
-    s.state.before = () => (s.state.down = true);
     await expect(a.publish(say("WEB"))).rejects.toThrow(/somewhere else/);
+    s.state.down = true;
+    await expect(shown(a, "WEB")).rejects.toMatchObject({ offline: true });
     expect([s.bodies(), a.has(say("WEB"))]).toEqual([["WEB"], true]);
     s.state.down = false;
     await press(a, "WEB");

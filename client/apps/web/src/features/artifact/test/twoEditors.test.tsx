@@ -249,6 +249,27 @@ describe("a version published in another editor", { timeout: 15_000 }, () => {
     await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE", "first WEB"]));
   });
 
+  it("stops again when the person went back before the message was on the screen", async () => {
+    const publish = "POST /api/v1/drafts/d_1/publish";
+    const answer = server.routes[publish]!;
+    let left = false;
+    server.routes[publish] = (c) => {
+      if (!left) a.unmount();
+      left = true;
+      return answer(c);
+    };
+    const a = await open();
+    server.state.published.push("first PHONE");
+    await a.typeSaved("first WEB");
+    a.press("Publish");
+    await waitFor(() => expect(left).toBe(true));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    const again = await open();
+    again.press("Publish");
+    expect((await again.ui.findByRole("alert")).textContent).toMatch(/somewhere else/);
+    expect(server.state.published).toEqual(["first", "first PHONE"]);
+  });
+
   it("publishes at once when the editor was closed to look at the latest version, and opened again", async () => {
     const a = await open();
     server.state.published.push("first PHONE");

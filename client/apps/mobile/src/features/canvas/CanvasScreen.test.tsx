@@ -315,30 +315,98 @@ describe("CanvasScreen", () => {
     expect(shell.toast).toHaveBeenCalledWith("Published a new version");
   });
 
-  it("stops once when a newer version was published elsewhere since the editor opened", async () => {
-    const versions = ["v1"];
-    const client = fakeClient({
-      "artifact-access": () => ({ readers: 1 }),
-      drafts: () => ({ drafts: [], revisions: true }),
-      "thread-view": () => ({ thread: { title: "Plan" }, posts: versions.map((summary, i) => ({ seq: i + 1, summary, attachments: [] })) }),
-      "draft-save": () => ({ id: "d9", updated_at: 1, revision: 1 }),
-      "draft-publish": (o) => {
-        const { base_version } = (o as { query: { base_version?: number } }).query;
-        if (base_version && base_version !== versions.length) throw new ApiError("conflict", "newer version", 409, undefined, "t1");
-        return { artifact_id: "t1", post_id: "p3", version: versions.push("phone") };
-      },
+  describe("when a newer version was published elsewhere since the editor opened", () => {
+    /** The canvas t1, open here at v1, with a version published elsewhere since. */
+    async function behind() {
+      const versions = ["v1"];
+      let draft: { body: string; base_version?: number } | undefined;
+      const state = { publishing: undefined as Promise<void> | undefined };
+      const client = fakeClient({
+        "artifact-access": () => ({ readers: 1 }),
+        drafts: () => ({ drafts: draft ? [{ id: "d9", artifact_id: "t1", title: "Plan" }] : [], revisions: true }),
+        draft: () => ({ id: "d9", artifact_id: "t1", title: "Plan", files: [], revision: 1, ...draft }),
+        "thread-view": () => ({
+          thread: { title: "Plan" },
+          posts: versions.map((summary, i) => ({ seq: i + 1, summary, attachments: [] })),
+        }),
+        "draft-save": (o) => {
+          draft = { ...draft, ...(o as { body: { body: string; base_version?: number } }).body };
+          return { id: "d9", updated_at: 1, revision: 1 };
+        },
+        "draft-publish": async (o) => {
+          await state.publishing;
+          const { base_version } = (o as { query: { base_version?: number } }).query;
+          if (base_version && base_version !== versions.length) throw new ApiError("conflict", "newer version", 409, undefined, "t1");
+          return { artifact_id: "t1", post_id: "p3", version: versions.push(draft?.body ?? "") };
+        },
+      });
+      const shell = fakeShell();
+      const open = () => renderInApp(<CanvasScreen artifactId="t1" />, { client, shell });
+      const view = await open();
+      await screen.findByDisplayValue("v1");
+      versions.push("web");
+      await fireEvent.changeText(screen.getByTestId("canvas-body"), "phone");
+      return { versions, state, shell, open, view };
+    }
+    const message = /published.*somewhere else.*Look at the latest version/;
+
+    it("stops once, and not again after leaving to look at it", async () => {
+      const { versions, shell, open, view } = await behind();
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      expect(await screen.findByText(message)).toBeTruthy();
+      expect(versions).toEqual(["v1", "web"]);
+      await view.unmount();
+      await open();
+      await screen.findByDisplayValue("phone");
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" }));
+      expect(versions).toEqual(["v1", "web", "phone"]);
     });
-    const shell = fakeShell();
-    await renderInApp(<CanvasScreen artifactId="t1" />, { client, shell });
-    await screen.findByDisplayValue("v1");
-    versions.push("web");
-    await fireEvent.changeText(screen.getByTestId("canvas-body"), "phone");
-    await fireEvent.press(screen.getByTestId("canvas-publish"));
-    expect(await screen.findByText(/published.*somewhere else.*Look at the latest version/)).toBeTruthy();
-    expect(versions).toEqual(["v1", "web"]);
-    await fireEvent.press(screen.getByTestId("canvas-publish"));
-    await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" }));
-    expect(versions).toEqual(["v1", "web", "phone"]);
+
+    it("stops again when the person left before the message was on the screen", async () => {
+      const { versions, state, open, view } = await behind();
+      let refuse: () => void = () => undefined;
+      state.publishing = new Promise((r) => (refuse = r));
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      await fireEvent.press(screen.getByTestId("canvas-cancel"));
+      await view.unmount();
+      await act(async () => refuse());
+      await open();
+      await screen.findByDisplayValue("phone");
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      expect(await screen.findByText(message)).toBeTruthy();
+      expect(versions).toEqual(["v1", "web"]);
+    });
+
+    it("locks the text while it publishes", async () => {
+      const { state } = await behind();
+      let refuse: () => void = () => undefined;
+      state.publishing = new Promise((r) => (refuse = r));
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      const locked = () => [
+        ...["canvas-title", "canvas-body"].map((id) => screen.getByTestId(id).props.editable === false),
+        ...["Heading", "Take a photo", "Attach files"].map((l) => screen.getByLabelText(l).props.accessibilityState?.disabled === true),
+      ];
+      expect(locked()).toEqual([true, true, true, true, true]);
+      await act(async () => refuse());
+      expect(await screen.findByText(message)).toBeTruthy();
+      expect(locked()).toEqual([false, false, false, false, false]);
+    });
+
+    it("keeps the message while what is typed next is saved", async () => {
+      const { versions, shell } = await behind();
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      await screen.findByText(message);
+      await fireEvent.changeText(screen.getByTestId("canvas-body"), "phone, more");
+      await act(async () => {
+        jest.advanceTimersByTime(SAVE_AFTER_MS);
+      });
+      expect(screen.getByText(message)).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t1" }));
+      expect(screen.queryByText(message)).toBeNull();
+      expect(versions).toEqual(["v1", "web", "phone, more"]);
+    });
   });
 
   it("stops when the canvas was deleted meanwhile, says it is a new one now, and publishes it when asked again", async () => {
