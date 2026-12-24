@@ -1,14 +1,18 @@
 package account_test
 
 import (
+	"archive/zip"
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/s3"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
@@ -16,6 +20,27 @@ import (
 
 func TestImportAttachmentOverHTTPToS3(t *testing.T) {
 	archive := exportWithFiles(t, 1)
+	importAttachmentOverHTTP(t, archive, false)
+}
+
+func TestImportDamagedAttachmentOverHTTPToS3(t *testing.T) {
+	archive := exportWithFiles(t, 1)
+	z, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	must(t, err)
+	for _, f := range z.File {
+		if strings.HasPrefix(f.Name, "files/") {
+			start, err := f.DataOffset()
+			must(t, err)
+			archive[start] ^= 1
+			importAttachmentOverHTTP(t, archive, true)
+			return
+		}
+	}
+	t.Fatal("export has no attachment")
+}
+
+func importAttachmentOverHTTP(t *testing.T, archive []byte, damaged bool) {
+	t.Helper()
 	var uploaded atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -43,6 +68,13 @@ func TestImportAttachmentOverHTTPToS3(t *testing.T) {
 		Blobs: blobs, Sweeper: files.NewDropper(dst.Store.Files(), blobs), Renderer: testkit.Markdown{}, Clock: dst.Clock})
 	must(t, svc.Load(ctx))
 	out, err := svc.Import(ctx, owner, "", bytes.NewReader(archive), int64(len(archive)))
+	if damaged {
+		var invalid *kernel.Error
+		if !errors.Is(err, zip.ErrChecksum) || !errors.As(err, &invalid) || invalid.Kind != kernel.KindInvalid || invalid.Fix == "" || uploaded.Load() {
+			t.Fatalf("want a damaged-export error with a fix and no upload, got import %+v, error %v, uploaded %t", out, err, uploaded.Load())
+		}
+		return
+	}
 	must(t, err)
 	if out.Artifacts != 1 || out.Files != 1 || !uploaded.Load() {
 		t.Fatalf("import = %+v, attachment uploaded = %t", out, uploaded.Load())

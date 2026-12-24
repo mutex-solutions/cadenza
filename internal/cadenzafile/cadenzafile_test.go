@@ -7,10 +7,13 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
@@ -171,6 +174,15 @@ func TestFileBytesChecked(t *testing.T) {
 	rc, _ := f.OpenFile(r.SHA256)
 	if _, err := io.ReadAll(rc); err == nil || !strings.Contains(err.Error(), "does not match") {
 		t.Fatalf("swapped bytes: %v", err)
+	}
+}
+
+func TestFileReadErrorRefusesDamagedAttachment(t *testing.T) {
+	r := checked{r: iotest.ErrReader(zip.ErrChecksum), want: "attachment", h: sha256.New()}
+	_, err := io.ReadAll(&r)
+	var invalid *kernel.Error
+	if !errors.Is(err, zip.ErrChecksum) || !errors.As(err, &invalid) || invalid.Kind != kernel.KindInvalid || invalid.Fix == "" {
+		t.Fatalf("want a damaged Cadenza file error with a fix, got %v", err)
 	}
 }
 

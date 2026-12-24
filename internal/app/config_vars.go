@@ -141,7 +141,7 @@ var EnvVars = []EnvVar{
 		About: "The largest export an account may import, in megabytes. An import is also held to the account's free storage " +
 			"plus room for its tables, and its upload waits in the temporary folder (`TMPDIR`) while it is checked: " +
 			"allow room for two exports of this size, since two imports may run at once. With S3 storage over HTTP, " +
-			"also allow room for one unpacked attachment per import or `.cadenza` file being opened."},
+			"also allow room for two unpacked attachments per server, shared by imports and opening `.cadenza` files."},
 	{Name: "CADENZA_SIGNUP", Default: "invite", Mode: InPublicMode, Group: GroupAccounts,
 		About: "`invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that " +
 			"asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms " +
