@@ -12,6 +12,10 @@ jest.mock("./NotificationsSection", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return { NotificationsSection: (p: { title: string }) => <Text>{p.title}</Text> };
 });
+jest.mock("./NotificationPrefs", () => {
+  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
+  return { NotificationPrefs: () => <Text>Quiet hours</Text> };
+});
 jest.mock("./MutedRequestsSection", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return { MutedRequestsSection: (p: { title: string }) => <Text>{p.title}</Text> };
@@ -70,10 +74,16 @@ describe("SourceSettings", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
-  it("leaves out what the server can't do: no push, no Local devices on a Public server", async () => {
+  it("keeps Notifications, with the choices the server stores, when the server can't send to phones", async () => {
+    await show({ version: { ...PUBLIC, push: { web: true, apps: false } }, me: { role: "member" } });
+    await screen.findByText("0.2.7");
+    expect(screen.getByText("Notifications")).toBeTruthy();
+    expect(screen.getByText("Quiet hours")).toBeTruthy();
+  });
+
+  it("leaves out what the server can't do: no Local devices on a Public server", async () => {
     await show({ version: PUBLIC, me: { role: "member" } });
     await screen.findByText("0.2.7");
-    expect(screen.queryByText("Notifications")).toBeNull();
     expect(screen.queryByText("Approved phones and browsers")).toBeNull();
     expect(screen.getByText("Clients")).toBeTruthy();
     expect(screen.getByText("Signed-in phones and browsers")).toBeTruthy();

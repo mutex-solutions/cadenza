@@ -14,7 +14,7 @@ import { FilterLine } from "./FilterLine";
 import { FilterSheet } from "./FilterSheet";
 import { GroupSheet } from "./GroupSheet";
 import { ItemRow, type RowPlace } from "./ItemRow";
-import { emptyMessage, listedRows } from "./libraryEmpty";
+import { emptyMessage, listedRows, signedOutOfAll } from "./libraryEmpty";
 import { LibraryHeader } from "./LibraryHeader";
 import { NoSources } from "./NoSources";
 import { PullStatus } from "./PullStatus";
@@ -24,6 +24,7 @@ import { RowMenuSheet, type RowMenuActions } from "./RowMenuSheet";
 import { SearchBox } from "./SearchBox";
 import { ShareRequestCard } from "./ShareRequestCard";
 import { ShareRequestRow } from "./ShareRequestRow";
+import { SignedOut } from "./SignedOut";
 import { useGroupByPref } from "./useGroupByPref";
 import { useLibraryView } from "./useLibraryView";
 import { useShareRequests } from "./useShareRequests";
@@ -124,7 +125,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const requests = view.query.trim() || showingRecent ? [] : shares.requests;
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
-  const rows = listedRows(view.rows, state.filter);
+  const signedOut = signedOutOfAll(state.allLibs, sources.list?.length ?? 0);
+  const rows = signedOut.length ? [] : listedRows(view.rows, state.filter);
   // No source has given its saved library or the server's yet: a count of 0 would be wrong.
   const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
   const offline = state.libs.filter((l) => l.signedIn && !l.reachable);
@@ -175,7 +177,11 @@ export function LibraryScreen(props: LibraryScreenProps) {
         ListHeaderComponent={
           <>
             <PullStatus refreshing={state.refreshing} />
-            <LibraryHeader compact={props.sidebar} total={starting ? undefined : view.totals.total} needsYou={view.totals.needsYou} />
+            <LibraryHeader
+              compact={props.sidebar}
+              total={starting || signedOut.length ? undefined : view.totals.total}
+              needsYou={view.totals.needsYou}
+            />
             <SearchBox
               value={view.query}
               onChange={view.setQuery}
@@ -241,6 +247,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
         ListEmptyComponent={
           showingRecent ? undefined : starting ? (
             <EmptyState testID="library-loading" title={S.library.loading} />
+          ) : signedOut.length ? (
+            <SignedOut sources={signedOut} onSignIn={props.onSignIn} />
           ) : state.loading ? undefined : (sources.list?.length ?? 0) === 0 ? (
             <NoSources />
           ) : (

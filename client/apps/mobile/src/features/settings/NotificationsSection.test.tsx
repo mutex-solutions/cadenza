@@ -162,4 +162,20 @@ describe("NotificationsSection", () => {
     expect(screen.queryByRole("switch", { name: "Notifications on this phone" })).toBeNull();
     expect(screen.queryByTestId("notify-test")).toBeNull();
   });
+
+  it("says why on a phone that registered before the server stopped sending, and still lets it turn off", async () => {
+    const why = "This server can't send to phones yet. Ask its owner to turn on the push relay or Firebase.";
+    jest.mocked(pushProblem).mockResolvedValueOnce(why);
+    const { client } = fakeClient(answers([PHONE]));
+    const ids = memDeviceIds("d1");
+    await render(
+      <InSourceWithDevices client={client} devices={ids}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    expect(await screen.findByText(why)).toBeTruthy();
+    expect(screen.queryByText("Gets a notification when an agent needs you.")).toBeNull();
+    await fireEvent.press(screen.getByRole("switch", { name: "Notifications on this phone" }));
+    await waitFor(() => expect(ids.current()).toBeNull());
+  });
 });

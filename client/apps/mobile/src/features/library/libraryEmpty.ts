@@ -27,6 +27,15 @@ export function emptyMessage(libs: SourceLibrary[], filter: LibraryFilter, names
   return { title: "Nothing here yet.", body: "Agents add artifacts with cadenza post." };
 }
 
+/**
+ * The sources to sign in to when you are signed out of every one, else none. While one of the configured sources has
+ * not loaded, nobody can say that.
+ */
+export function signedOutOfAll(allLibs: SourceLibrary[], configured: number): SourceLibrary["source"][] {
+  if (allLibs.length < configured || allLibs.some((l) => l.signedIn)) return [];
+  return allLibs.map((l) => l.source);
+}
+
 /** The rows to list: a search or filter that matches nothing shows the empty message alone, not empty source bands. */
 export function listedRows(rows: LibraryRow[], filter: LibraryFilter): LibraryRow[] {
   return isFiltering(filter) && !rows.some((r) => r.kind === "item") ? [] : rows;

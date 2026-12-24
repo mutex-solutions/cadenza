@@ -25,6 +25,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - The push relay no longer keeps trying an iPhone that still has the app under its old id.
 - A phone app you build yourself no longer takes the official app's updates.
 - Rolling the phone app back to an earlier update names one platform, and refuses before changing anything.
+- Phone: signed out of every source, the library says so and offers Sign in, instead of "Nothing here yet".
+- Phone: a source's Settings always show Notifications. When its server can't send to phones they say to ask its
+  owner, and quiet hours, private titles and which kinds notify can still be changed.
 ### Security
 
 - Self-hosting: the SQLite database file can no longer be read by other accounts of the computer.

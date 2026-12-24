@@ -92,7 +92,7 @@ export function NotificationsSection(props: { title: string }) {
         ) : (
           <Cell
             title="This phone"
-            sub={on ? "Gets a notification when an agent needs you." : "Notifications are off on this phone."}
+            sub={on ? (problem ?? "Gets a notification when an agent needs you.") : "Notifications are off on this phone."}
             right={
               <Switch
                 testID="notify-phone"

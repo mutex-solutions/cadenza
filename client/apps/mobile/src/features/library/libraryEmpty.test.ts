@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_FILTER, libraryRows, type SourceLibrary } from "@cadenza/app-state";
 import { libItem } from "@cadenza/app-state/test/library";
-import { emptyMessage, listedRows } from "./libraryEmpty";
+import { emptyMessage, listedRows, signedOutOfAll } from "./libraryEmpty";
 
 const names = { source: (id: string) => id, machine: (_s: string, m: string) => m };
 const lib = (over: Partial<SourceLibrary> = {}): SourceLibrary => ({
@@ -38,6 +38,19 @@ describe("emptyMessage", () => {
   });
   it("says what the filter left out", () => {
     expect(emptyMessage([lib()], { ...EMPTY_FILTER, star: true }, names).title).toMatch(/^Nothing starred/);
+  });
+});
+
+describe("signedOutOfAll", () => {
+  const out = lib({ signedIn: false });
+  it("names every source when none is signed in", () => {
+    expect(signedOutOfAll([out, out], 2)).toEqual([out.source, out.source]);
+  });
+  it("is nothing with one signed in, reachable or not, one still to load, or no source", () => {
+    expect(signedOutOfAll([out, lib()], 2)).toEqual([]);
+    expect(signedOutOfAll([out, lib({ reachable: false })], 2)).toEqual([]);
+    expect(signedOutOfAll([out], 2)).toEqual([]);
+    expect(signedOutOfAll([], 0)).toEqual([]);
   });
 });
 
