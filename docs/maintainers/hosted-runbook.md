@@ -193,8 +193,8 @@ the database backup taken before the deploy; when in doubt, restore the pre-depl
    the drill file (it holds secrets).
 
 R2 files are not in the database backups, and they are not immortal: deleted artifacts are purged 7 days after
-deletion (archived artifacts after the owner's 30/90-day retention) and files no account holds are deleted from the
-bucket. Keep bucket versioning or replication **at least as long as the database backup retention**, and restore
+deletion (archived artifacts after the owner's 30/90-day retention), the content of removed copies 7 days after their
+removal, and files no account holds are deleted from the bucket. Keep bucket versioning or replication **at least as long as the database backup retention**, and restore
 the bucket version that matches the backup date into the scratch bucket for drills. `rclone sync` mirrors
 deletions; keep versions or dated copies ([backups](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)). See the launch checklist in
 [deploy/hosted/README.md](../../deploy/hosted/README.md).

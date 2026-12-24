@@ -115,6 +115,19 @@ WHERE id = sqlc.arg(id) AND removed_at IS NULL;
 -- name: RemoveCopy :exec
 UPDATE copies SET removed_at = CAST(sqlc.arg(removed_at) AS BIGINT) WHERE id = sqlc.arg(id) AND removed_at IS NULL;
 
+-- name: RemovedCopies :many
+-- Copies removed at or before a time that still have content, oldest first. A
+-- report that is not settled keeps its copy: one an admin has not closed, and
+-- a takedown that can still be answered or undone.
+SELECT c.id FROM copies c
+WHERE c.removed_at <= CAST(sqlc.arg(before) AS BIGINT) AND c.content <> '{}'
+  AND NOT EXISTS (SELECT 1 FROM account_reports a WHERE a.status = 'open' AND a.target_ref = c.id)
+  AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.status IN ('received', 'disabled', 'countered') AND r.path LIKE '/_/' || c.slug || '%')
+ORDER BY c.removed_at, c.id LIMIT CAST(sqlc.arg(max_rows) AS BIGINT);
+
+-- name: EmptyCopy :exec
+UPDATE copies SET content = '{}' WHERE id = sqlc.arg(id) AND removed_at IS NOT NULL;
+
 -- name: CreateRecipient :exec
 INSERT INTO copy_recipients (copy_id, person_id, state, prev_state, opened_at, created_at, updated_at)
 VALUES (sqlc.arg(copy_id), sqlc.arg(person_id), sqlc.arg(state), sqlc.arg(prev_state), sqlc.arg(opened_at), sqlc.arg(created_at),

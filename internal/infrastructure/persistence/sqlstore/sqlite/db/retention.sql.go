@@ -177,7 +177,9 @@ const fileReferenced = `-- name: FileReferenced :one
 SELECT CAST((SELECT COUNT(*) FROM artifact_files f WHERE f.owner_id = ?1 AND f.sha256 = ?2)
   + (SELECT COUNT(*) FROM drafts d WHERE d.owner_id = ?1 AND d.files LIKE '%' || ?2 || '%')
   + (SELECT COUNT(*) FROM deleted_artifacts x WHERE x.owner_id = ?1 AND x.snapshot LIKE '%' || ?2 || '%')
-  + (SELECT COUNT(*) FROM copies c WHERE c.owner_id = ?1 AND c.removed_at IS NULL
+  + (SELECT COUNT(*) FROM copies c WHERE c.owner_id = ?1 AND (c.removed_at IS NULL
+        OR EXISTS (SELECT 1 FROM account_reports a WHERE a.status = 'open' AND a.target_ref = c.id)
+        OR EXISTS (SELECT 1 FROM reports r WHERE r.status IN ('received', 'disabled', 'countered') AND r.path LIKE '/_/' || c.slug || '%'))
       AND c.content LIKE '%' || ?2 || '%')
   AS BIGINT)
 `
@@ -187,9 +189,10 @@ type FileReferencedParams struct {
 	Sha256  string
 }
 
-// Whether any artifact, canvas draft or live held copy of the owner still
-// uses the owner's file: a copy is frozen and keeps its files, and a deleted
-// artifact keeps its draft's files while it can be brought back.
+// Whether any artifact, canvas draft or held copy of the owner still uses the
+// owner's file: a copy is frozen and keeps its files, a removed one only while
+// a report keeps it (RemovedCopies), and a deleted artifact keeps its draft's
+// files while it can be brought back.
 func (q *Queries) FileReferenced(ctx context.Context, arg FileReferencedParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, fileReferenced, arg.OwnerID, arg.Sha256)
 	var column_1 int64

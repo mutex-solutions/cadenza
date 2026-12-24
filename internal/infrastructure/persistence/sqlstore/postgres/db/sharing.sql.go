@@ -387,6 +387,15 @@ func (q *Queries) DeleteShareHost(ctx context.Context, arg DeleteShareHostParams
 	return err
 }
 
+const emptyCopy = `-- name: EmptyCopy :exec
+UPDATE copies SET content = '{}' WHERE id = $1 AND removed_at IS NOT NULL
+`
+
+func (q *Queries) EmptyCopy(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, emptyCopy, id)
+	return err
+}
+
 const finishPublishRequest = `-- name: FinishPublishRequest :execrows
 UPDATE publish_requests SET status = $1, decided_at = $2
 WHERE owner_id = $3 AND id = $4 AND status = 'publishing'
@@ -1319,6 +1328,45 @@ type RemoveSentParams struct {
 func (q *Queries) RemoveSent(ctx context.Context, arg RemoveSentParams) error {
 	_, err := q.db.ExecContext(ctx, removeSent, arg.RemovedAt, arg.OwnerID, arg.ID)
 	return err
+}
+
+const removedCopies = `-- name: RemovedCopies :many
+SELECT c.id FROM copies c
+WHERE c.removed_at <= CAST($1 AS BIGINT) AND c.content <> '{}'
+  AND NOT EXISTS (SELECT 1 FROM account_reports a WHERE a.status = 'open' AND a.target_ref = c.id)
+  AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.status IN ('received', 'disabled', 'countered') AND r.path LIKE '/_/' || c.slug || '%')
+ORDER BY c.removed_at, c.id LIMIT CAST($2 AS BIGINT)
+`
+
+type RemovedCopiesParams struct {
+	Before  int64
+	MaxRows int64
+}
+
+// Copies removed at or before a time that still have content, oldest first. A
+// report that is not settled keeps its copy: one an admin has not closed, and
+// a takedown that can still be answered or undone.
+func (q *Queries) RemovedCopies(ctx context.Context, arg RemovedCopiesParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, removedCopies, arg.Before, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const renameHostKey = `-- name: RenameHostKey :execrows

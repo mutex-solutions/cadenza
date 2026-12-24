@@ -1,6 +1,6 @@
 # Cadenza privacy policy
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 Cadenza is software you can host yourself. The Cadenza apps (the Android and iOS apps and the web app) send your work
 only to the Cadenza servers that **you** add, which you or your organization run. If you use Cadenza Hosted at
@@ -100,8 +100,12 @@ When you publish a public copy or send a copy to a person, your server sends tha
 chose: the artifact's title, text/content, files and metadata (version, sender name, and your server's address).
 The host can be a server you run, your company's, or a third-party server (including cadenza.mutex.solutions if you
 add it). The host stores the copy to serve its `/p/` or `/s/` link until you remove it or take it back; if **Keep in
-sync** is on, your server sends each new version to that host automatically. A copy already seen cannot be taken
-back. `.cadenza` files leave your server only when you send them yourself.
+sync** is on, your server sends each new version to that host automatically. When you remove a copy, its link stops
+working at once. A host on v0.3.4 or later deletes the copy's text, and its files that nothing else there uses, after
+7 days. It keeps them longer while a report about the copy is open or an admin can still undo its takedown. The host
+keeps a record that the copy existed, without its title or text, and what a report recorded. A file that only an
+earlier version of the copy had can stay in the host's storage. A copy already seen cannot be taken back. `.cadenza`
+files leave your server only when you send them yourself.
 
 For remote person-to-person sharing, the recipient identifier you type — an email address or an `@handle` — is also
 sent to that share host along with the copy, so the host can find the person or send them an invite; if you send

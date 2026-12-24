@@ -3,6 +3,16 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.4 (unreleased)
+
+### Changed
+
+- **A server that holds copies now permanently deletes the content of removed ones.** 7 days after a public link is
+  removed or a copy is taken back, its text goes, and its files that nothing else uses. **This includes copies removed
+  before the upgrade: the first start deletes those older than 7 days, and only a backup can bring them back.** A copy
+  stays while a report about it is open or an admin can still undo its takedown. That it existed and was removed stays
+  on record.
+
 ## v0.3.3 (unreleased)
 
 ### Added

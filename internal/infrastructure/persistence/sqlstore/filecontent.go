@@ -145,12 +145,17 @@ WHERE r.files <> '' OR ` + mayName(d, "r.extra"),
 	return nil
 }
 
+// keptByReport is the condition that a report keeps a removed copy, as the
+// queries RemovedCopies and FileReferenced have it.
+const keptByReport = `EXISTS (SELECT 1 FROM account_reports a WHERE a.status = 'open' AND a.target_ref = copies.id)
+OR EXISTS (SELECT 1 FROM reports r WHERE r.status IN ('received', 'disabled', 'countered') AND r.path LIKE '/_/' || copies.slug || '%')`
+
 // searchEscaped is searchContent for the owner's drafts and held copies, of
 // which it reads only those that escape a digit of a hash.
 func searchEscaped(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, fn func(thread, sha string)) error {
 	for _, query := range []string{
 		`SELECT files FROM drafts WHERE owner_id = ` + placeholder(d, 1) + ` AND (` + escapesDigit(d, "files") + `)`,
-		`SELECT content FROM copies WHERE owner_id = ` + placeholder(d, 1) + ` AND removed_at IS NULL AND (` + escapesDigit(d, "content") + `)`,
+		`SELECT content FROM copies WHERE owner_id = ` + placeholder(d, 1) + ` AND (removed_at IS NULL OR ` + keptByReport + `) AND (` + escapesDigit(d, "content") + `)`,
 	} {
 		err := eachRow(ctx, q, query, []any{string(owner)}, func(rows *sql.Rows) error {
 			var text string
