@@ -1,6 +1,6 @@
 // One canvas open in two tabs: what one tab does to the draft must never cost the other its text or hold it on the page.
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DraftInput } from "@cadenza/app-transport/api";
 import { navigate } from "../../../app/router.tsx";
 import { makeServices, renderWith, type Routes } from "../../../app/test/helpers.tsx";
@@ -268,6 +268,38 @@ describe("a version published in another editor", { timeout: 15_000 }, () => {
     again.press("Publish");
     expect((await again.ui.findByRole("alert")).textContent).toMatch(/somewhere else/);
     expect(server.state.published).toEqual(["first", "first PHONE"]);
+  });
+
+  /** Publishes in a hidden tab, over a version published elsewhere. */
+  async function refusedInTheBackground() {
+    const a = await open();
+    server.state.published.push("first PHONE");
+    await a.typeSaved("first WEB");
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    a.press("Publish");
+    await a.ui.findByRole("alert");
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    return { a, visibility };
+  }
+
+  it("stops again when the tab was closed before the person came back to it", async () => {
+    const { a, visibility } = await refusedInTheBackground();
+    a.unmount();
+    visibility.mockRestore();
+    const again = await open();
+    again.press("Publish");
+    expect((await again.ui.findByRole("alert")).textContent).toMatch(/somewhere else/);
+    expect(server.state.published).toEqual(["first", "first PHONE"]);
+  });
+
+  it("counts the message as seen once the person comes back to the tab", async () => {
+    const { a, visibility } = await refusedInTheBackground();
+    expect([...server.state.drafts.values()][0]?.base_version).toBe(1);
+    visibility.mockRestore();
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect([...server.state.drafts.values()][0]?.base_version).toBe(2));
+    a.press("Publish");
+    await waitFor(() => expect(server.state.published).toEqual(["first", "first PHONE", "first WEB"]));
   });
 
   it("publishes at once when the editor was closed to look at the latest version, and opened again", async () => {

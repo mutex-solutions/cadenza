@@ -542,6 +542,12 @@
 }
 
 /* The canvas editor. */
+.cz-editor .cz-art-nav {
+  flex-wrap: wrap;
+}
+.cz-editor .cz-art-nav .error {
+  flex: 1 0 100%;
+}
 .cz-ed-title {
   box-sizing: border-box;
   width: 100%;

@@ -1,6 +1,6 @@
 import { ApiError, createClient } from "@cadenza/app-transport";
 import { fakeFetch } from "@cadenza/app-transport/test/fakes";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DraftConflict, DraftHold } from "./drafts.ts";
 
 const text = { title: "T", body: "typed", files: [] };
@@ -155,7 +155,7 @@ const readerCounts: Routes = {
   "GET /api/v1/artifacts/t_1/access": () => ({ body: { readers: 1 } }),
 };
 
-/** Why a server from 0.3.3 on doesn't publish: the draft was saved again, or the canvas has another version by now. */
+/** Why a server that compares versions doesn't publish: the draft was saved again, or the canvas has another version by now. */
 function publishRefusal(url: string, d: Sent, version: number) {
   const query = new URL(url, "http://x").searchParams;
   const [from, base] = [query.get("revision"), query.get("base_version")];
@@ -614,6 +614,34 @@ it("discards nothing saved between its look and the discard", async () => {
   };
   await expect(a.discard()).rejects.toBeInstanceOf(DraftConflict);
   expect(s.bodies()).toEqual(["theirs"]);
+});
+
+it.each([true, false])("ends a publish that gets no answer, and asks once more only if it had arrived (arrived: %s)", async (arrived) => {
+  vi.useFakeTimers();
+  try {
+    const s = draftServer(false);
+    let silent = true;
+    const client = createClient({
+      fetch: async (url, init) => {
+        if (!silent || !String(url).includes("/publish")) return s.fetch(url, init);
+        if (arrived) await s.fetch(url, init);
+        return new Promise((_, fail) => init?.signal?.addEventListener("abort", () => fail(new DOMException("", "AbortError"))));
+      },
+    });
+    const a = new DraftHold(client, "t_1");
+    await a.open();
+    await a.save(say("one"));
+    const publish = expect(a.publish(say("one"))).rejects.toThrow(/server didn't answer/);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await publish;
+    silent = false;
+    await a.save(say("one"));
+    if (arrived) await expect(a.publish(say("one"))).rejects.toThrow(/somewhere else/);
+    else await a.publish(say("one"));
+    expect(s.state.versions).toEqual(["v1", "one"]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it.each(["", "{"])("knows its own draft after half an answer (%s)", async (half) => {

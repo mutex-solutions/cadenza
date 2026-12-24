@@ -59,6 +59,13 @@ export class DraftMoved extends Error {
   }
 }
 
+/** How long a publish may take: the editor is locked while it runs, and some phones never give up on a dead connection. */
+const PUBLISH_WAIT_MS = 30_000;
+
+/** The words when that is over: it may have arrived all the same. */
+const NO_ANSWER =
+  "The server didn't answer, so your text may be published or not. Look at the canvas, or press Publish again. Your text is kept.";
+
 /** How many texts whose save got no answer are remembered. */
 const REMEMBERED = 20;
 
@@ -194,10 +201,7 @@ export class DraftHold {
         const saved = await this.current(this.id);
         if (saved) this.meet(saved);
       }
-      const out = await this.client.call("draft-publish", {
-        params: { id: this.id ?? "" },
-        query: { revision: this.revision, base_version: this.baseVersion },
-      });
+      const out = await this.sendPublish();
       // What this editor writes next is made from the version it just published.
       this.startAnew();
       this.artifactId = out.artifact_id;
@@ -273,6 +277,22 @@ export class DraftHold {
   /** What the server is told of the base: nothing for a new canvas, also once the text was kept as one. */
   private get baseVersion(): number | undefined {
     return this.artifactId ? this.base : undefined;
+  }
+
+  private async sendPublish(): Promise<PublishOutput> {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), PUBLISH_WAIT_MS);
+    try {
+      return await this.client.call("draft-publish", {
+        params: { id: this.id ?? "" },
+        query: { revision: this.revision, base_version: this.baseVersion },
+        signal: ctl.signal,
+      });
+    } catch (e) {
+      throw ctl.signal.aborted ? new Error(NO_ANSWER) : e;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async latestVersion(): Promise<number> {

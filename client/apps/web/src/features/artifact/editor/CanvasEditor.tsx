@@ -3,6 +3,8 @@ import {
   DraftConflict,
   draftConflictWords,
   DraftMoved,
+  onceSeen,
+  type InFront,
   prefixLine,
   wrapSelection,
   type DraftChoice,
@@ -18,6 +20,14 @@ import { AttachedFiles } from "./AttachedFiles.tsx";
 import { MarkdownPreview } from "./MarkdownPreview.tsx";
 import { useReaders } from "./useReaders.ts";
 import { useDraft, type DraftStatus } from "./useDraft.ts";
+
+const tab: InFront = {
+  now: () => document.visibilityState === "visible",
+  onChange: (f) => {
+    document.addEventListener("visibilitychange", f);
+    return () => document.removeEventListener("visibilitychange", f);
+  },
+};
 
 const CHOICES: DraftChoice[] = ["both", "mine", "theirs"];
 
@@ -68,9 +78,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   });
   const { told } = draft;
   // An effect: it runs once the message is on the screen, and never in an editor that was left.
-  useEffect(() => {
-    if (publish.error instanceof DraftMoved) told();
-  }, [publish.error, told]);
+  useEffect(() => (publish.error instanceof DraftMoved ? onceSeen(tab, told) : undefined), [publish.error, told]);
   const leave = () => navigate(id ? base + artifactPath(id) : "/");
   // A save that fails here is kept for when the editor opens again (useDraft).
   const close = async () => {
@@ -113,6 +121,8 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
         >
           Publish
         </button>
+        {/* Beside the button, which stays in view: a long text puts everything under it off the screen. */}
+        <ErrorText error={publish.error instanceof DraftConflict ? null : publish.error} />
       </header>
       <div className="cz-col">
         <input
@@ -193,7 +203,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
           </div>
         )}
         {readers !== undefined && <p className="cz-hint">{readersLine(readers)}</p>}
-        <ErrorText error={publish.error instanceof DraftConflict ? null : (publish.error ?? draft.error)} />
+        <ErrorText error={publish.error ? null : draft.error} />
       </div>
     </div>
   );

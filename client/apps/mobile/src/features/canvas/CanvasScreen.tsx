@@ -4,9 +4,7 @@ import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   attachFiles,
-  DraftConflict,
   draftConflictWords,
-  DraftMoved,
   markdownBlocks,
   prefixLine,
   uploadProblem,
@@ -107,12 +105,15 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   async function publish() {
     setBusy(true);
     try {
-      await watch.current?.confirm();
+      await watch.current?.confirm().catch((e: unknown) => {
+        d.setError(errorText(e));
+        throw e;
+      });
       const id = await d.publish();
       toast(editing ? "Published a new version" : "Published. Only you can see it until you allow an agent");
       nav({ type: "open", source: sourceId, id });
-    } catch (e) {
-      if (!(e instanceof DraftConflict || e instanceof DraftMoved)) d.setError(errorText(e));
+    } catch {
+      // Why is on the screen already.
     } finally {
       setBusy(false);
     }
@@ -162,6 +163,14 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           <Text style={[styles.navText, styles.strong, { color: colors.accentInk }]}>Publish</Text>
         </Pressable>
       </View>
+      {/* Beside the button, which stays in view: a long text puts everything under it off the screen. */}
+      {d.stopped ? (
+        <View style={styles.stopped}>
+          <Note tone="error" testID="canvas-stopped">
+            {d.stopped}
+          </Note>
+        </View>
+      ) : null}
       <ScrollView contentContainerStyle={styles.ed} keyboardShouldPersistTaps="handled">
         {d.shown ? (
           <TextInput
@@ -302,11 +311,6 @@ function Notices({ d, busy, choose }: { d: ReturnType<typeof useCanvasDraft>; bu
           </View>
         </View>
       ) : null}
-      {d.stopped ? (
-        <Note tone="error" testID="canvas-stopped">
-          {d.stopped.message}
-        </Note>
-      ) : null}
       {d.error ? (
         <Note tone="error" testID="canvas-error">
           {d.error}
@@ -415,6 +419,7 @@ const styles = StyleSheet.create({
   txtbtn: { height: 44, justifyContent: "center", paddingHorizontal: 10 },
   navText: { fontFamily: MONO, fontSize: 16 },
   strong: { fontWeight: "700" },
+  stopped: { paddingHorizontal: 12, paddingBottom: 8 },
   mid: { flex: 1, textAlign: "center", fontFamily: MONO, fontSize: 16, fontWeight: "600" },
   ed: { paddingTop: 8, paddingHorizontal: 16, paddingBottom: 96, gap: 14 },
   title: { fontFamily: MONO, fontSize: 28, lineHeight: 34, fontWeight: "700", letterSpacing: -0.56, paddingVertical: 4 },

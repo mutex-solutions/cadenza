@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
-import { AppState } from "react-native";
-import { DraftConflict, DraftHold, draftKey, DraftMoved, type DraftChoice, type DraftText } from "@cadenza/app-state";
+import { AccessibilityInfo, AppState, Platform } from "react-native";
+import {
+  DraftConflict,
+  DraftHold,
+  draftKey,
+  DraftMoved,
+  onceSeen,
+  type DraftChoice,
+  type DraftText,
+  type InFront,
+} from "@cadenza/app-state";
 import { errorText, useApp } from "../../context";
 import { randomBytes } from "../../native/randomBytes";
 import { unsavedCanvases } from "./unsavedCanvases";
@@ -40,8 +49,8 @@ function useOutcome(dirty: MutableRefObject<boolean>) {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
-  /** Why Publish stopped: it stays until the next one, whatever is saved or fails meanwhile. */
-  const [stopped, setStopped] = useState<DraftMoved>();
+  /** Why the last Publish didn't go through: it stays until the next one, whatever is saved or fails meanwhile. */
+  const [stopped, setStopped] = useState<unknown>();
 
   const failed = useCallback(
     (e: unknown) => {
@@ -49,8 +58,7 @@ function useOutcome(dirty: MutableRefObject<boolean>) {
       // Also after publishing or discarding: until the person has chosen, this text is nowhere else.
       if (both) dirty.current = true;
       setConflict(both);
-      if (e instanceof DraftMoved) setStopped(e);
-      else setError(both ? "" : errorText(e));
+      setError(both ? "" : errorText(e));
     },
     [dirty],
   );
@@ -64,13 +72,27 @@ function useOutcome(dirty: MutableRefObject<boolean>) {
   return { saved, error, setError, conflict, stopped, setStopped, failed, succeeded };
 }
 
+const app: InFront = {
+  // Not known before the first event on some platforms: then it has just been opened.
+  now: () => !AppState.currentState || AppState.currentState === "active",
+  onChange: (f) => {
+    const sub = AppState.addEventListener("change", f);
+    return () => sub.remove();
+  },
+};
+
 /** Once the person sees why Publish stopped, the draft keeps that, for when it is opened again. */
-function useTold(stopped: DraftMoved | undefined, hold: DraftHold, dirty: MutableRefObject<boolean>, save: () => Promise<void>): void {
+function useTold(stopped: unknown, hold: DraftHold, dirty: MutableRefObject<boolean>, save: () => Promise<void>): void {
   // An effect: it runs once the message is on the screen, and never in an editor that was left.
   useEffect(() => {
-    if (!stopped || !hold.told()) return;
-    dirty.current = true;
-    void save().catch(() => undefined);
+    if (!stopped) return undefined;
+    return onceSeen(app, () => {
+      // Android reads it out itself (Note). Queued: VoiceOver may still be saying the button.
+      if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(errorText(stopped), { queue: true });
+      if (!(stopped instanceof DraftMoved) || !hold.told()) return;
+      dirty.current = true;
+      void save().catch(() => undefined);
+    });
   }, [stopped, hold, dirty, save]);
 }
 
@@ -214,7 +236,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
     } catch (e) {
       // The draft was gone, and saving the text again failed.
       if (!hold.has(latest.current)) dirty.current = true;
-      failed(e);
+      (e instanceof DraftConflict ? failed : setStopped)(e);
       throw e;
     }
   }, [change, save, hold, latest, dirty, failed, setStopped]);
@@ -248,7 +270,7 @@ export function useCanvasDraft(start: { artifactId?: string; draftId?: string },
     error,
     setError,
     conflict,
-    stopped,
+    stopped: stopped ? errorText(stopped) : "",
     canvas: hold.canvas,
     empty,
     published,

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
-import { AppState } from "react-native";
+import { AccessibilityInfo, AppState } from "react-native";
 import { fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { CanvasScreen } from "./CanvasScreen";
 import { unsavedCanvases } from "./unsavedCanvases";
@@ -24,11 +24,14 @@ function setup() {
 }
 
 describe("CanvasScreen", () => {
+  const appState = AppState.currentState;
   beforeEach(() => {
+    AppState.currentState = "active";
     jest.useFakeTimers();
   });
   afterEach(() => {
     unsavedCanvases.forget();
+    AppState.currentState = appState;
     jest.useRealTimers();
   });
 
@@ -51,7 +54,11 @@ describe("CanvasScreen", () => {
     expect(await screen.findByText("Discard draft")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("canvas-publish"));
     await waitFor(() => expect(s.shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t9" }));
-    expect(s.client.call).toHaveBeenCalledWith("draft-publish", { params: { id: "d1" }, query: { revision: 1 } });
+    expect(s.client.call).toHaveBeenCalledWith("draft-publish", {
+      params: { id: "d1" },
+      query: { revision: 1 },
+      signal: expect.anything(),
+    });
     expect(s.shell.toast).toHaveBeenCalledWith("Published. Only you can see it until you allow an agent");
     expect(screenReaderProblems()).toEqual([]);
   });
@@ -334,7 +341,11 @@ describe("CanvasScreen", () => {
           return { id: "d9", updated_at: 1, revision: 1 };
         },
         "draft-publish": async (o) => {
-          await state.publishing;
+          const { signal } = o as { signal?: AbortSignal };
+          await Promise.race([
+            state.publishing,
+            new Promise((_, fail) => signal?.addEventListener("abort", () => fail(new Error("aborted")))),
+          ]);
           const { base_version } = (o as { query: { base_version?: number } }).query;
           if (base_version && base_version !== versions.length) throw new ApiError("conflict", "newer version", 409, undefined, "t1");
           return { artifact_id: "t1", post_id: "p3", version: versions.push(draft?.body ?? "") };
@@ -376,6 +387,65 @@ describe("CanvasScreen", () => {
       await fireEvent.press(screen.getByTestId("canvas-publish"));
       expect(await screen.findByText(message)).toBeTruthy();
       expect(versions).toEqual(["v1", "web"]);
+    });
+
+    it("shows it above the text, however long that is, and says it to VoiceOver", async () => {
+      const say = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions").mockImplementation(() => undefined);
+      say.mockClear();
+      await behind();
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      const scrolls = (node: { type: unknown; parent: unknown } | null): boolean =>
+        !!node && (node.type === "RCTScrollView" || scrolls(node.parent as typeof node));
+      expect(scrolls(screen.getByTestId("canvas-body"))).toBe(true);
+      expect(scrolls(await screen.findByText(message))).toBe(false);
+      expect(say).toHaveBeenCalledTimes(1);
+      expect(say).toHaveBeenCalledWith(expect.stringMatching(message), { queue: true });
+    });
+
+    /** Publishes, and the refusal arrives while another app is in front. */
+    async function refusedInTheBackground() {
+      const s = await behind();
+      const listen = jest.spyOn(AppState, "addEventListener");
+      const before = listen.mock.calls.length;
+      AppState.currentState = "background";
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      await screen.findByText(message);
+      const back = async () => {
+        AppState.currentState = "active";
+        const heard = listen.mock.calls.slice(before).map(([, f]) => f as (state: string) => void);
+        await act(async () => heard.forEach((f) => f("active")));
+      };
+      return { ...s, back };
+    }
+
+    it.each([
+      ["stops again when the app was closed before the person came back to it", false, ["v1", "web"]],
+      ["counts the message as seen once the person comes back to the app", true, ["v1", "web", "phone"]],
+    ])("%s", async (_, cameBack, want) => {
+      const { versions, open, view, back } = await refusedInTheBackground();
+      if (cameBack) await back();
+      await view.unmount();
+      AppState.currentState = "active";
+      await open();
+      await screen.findByDisplayValue("phone");
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      if (!cameBack) expect(await screen.findByText(message)).toBeTruthy();
+      await waitFor(() => expect(versions).toEqual(want));
+    });
+
+    it("unlocks the text and says so when a publish gets no answer", async () => {
+      const { state } = await behind();
+      state.publishing = new Promise(() => undefined);
+      await fireEvent.press(screen.getByTestId("canvas-publish"));
+      await act(async () => {
+        jest.advanceTimersByTime(29_000);
+      });
+      expect(screen.getByTestId("canvas-body").props.editable).toBe(false);
+      await act(async () => {
+        jest.advanceTimersByTime(1_000);
+      });
+      expect(await screen.findByText(/server didn't answer/)).toBeTruthy();
+      expect(screen.getByTestId("canvas-body").props.editable).toBe(true);
     });
 
     it("locks the text while it publishes", async () => {

@@ -3,6 +3,14 @@
 Version tags are created from `main` through the release process ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.4 (unreleased)
+
+### Fixed
+
+- Publishing a canvas from an editor opened before a newer version was published elsewhere no longer replaces that version
+  without a word: Publish stops once and says so, on the web and the phone, also when the draft is opened on another
+  device. Press Publish again to add your text as the next version. It needs both the server and the app updated.
+
 ## v0.3.3 (unreleased)
 
 ### Added
@@ -25,9 +33,6 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - The push relay no longer keeps trying an iPhone that still has the app under its old id.
 - A phone app you build yourself no longer takes the official app's updates.
 - Rolling the phone app back to an earlier update names one platform, and refuses before changing anything.
-- Publishing a canvas from an editor opened before a newer version was published elsewhere no longer replaces that version
-  without a word: Publish stops once and says so, on the web and the phone, also when the draft is opened on another
-  device. Press Publish again to add your text as the next version. It needs both the server and the app updated.
 ### Security
 
 - Self-hosting: the SQLite database file can no longer be read by other accounts of the computer.
