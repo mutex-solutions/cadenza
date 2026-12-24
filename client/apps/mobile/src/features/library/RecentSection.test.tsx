@@ -69,6 +69,15 @@ describe("Recently viewed", () => {
     await setup([]);
     expect(screen.queryByTestId("chip-recent")).toBeNull();
   });
+  it("does not say an artifact changed after opening if the server still marks it unread", async () => {
+    // A refresh after the mark-read request failed still returns the earlier update as unread.
+    const { recent } = await setup([art], {
+      libs: [sourceLib("home", [libItem("a1", { title: "Checkout", unread: true, updated_at: art.openedAt - 1 })])],
+    });
+    await act(async () => recent.show(true));
+    expect(screen.getByTestId("recent-0").props.accessibilityLabel).toMatch(/, new activity$/);
+    expect(screen.getAllByTestId("new-dot")).toHaveLength(1);
+  });
   it("shows what this phone opened, newest first, in place of the library", async () => {
     await setup([art, pub]);
     await fireEvent.press(screen.getByRole("button", { name: "Recently viewed, 2" }));

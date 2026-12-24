@@ -32,6 +32,31 @@ beforeEach(() => {
 });
 
 describe("several sources in the library", () => {
+  it("only matches a saved opening to the row from that source", async () => {
+    withWork();
+    const opened = artifactOpened({ source: "work.example", origin: "https://work.example", where: "Work", id: "t1", title: "Checkout" });
+    localStorage.setItem(RECENT_KEY, serializeRecent([{ ...opened, openedAt: 1 }]));
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout", unread: true, updated_at: 2 })]),
+    });
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, services);
+    const work = await screen.findByRole("region", { name: "Work" });
+    const home = await screen.findByRole("region", { name: "Home" });
+    const row = await within(work).findByRole("link", { name: /^Checkout/ });
+    expect(row.getAttribute("aria-label")).toMatch(/, changed since you opened it$/);
+    expect(
+      within(home)
+        .getByRole("link", { name: /^Checkout/ })
+        .getAttribute("aria-label"),
+    ).toMatch(/, new activity$/);
+    services.sources.stop();
+  });
+
   it("shows a band per source, their list and rows that open on their own source", async () => {
     withWork();
     const { services, f } = makeServices(routes);

@@ -57,7 +57,6 @@ export const S = {
     recentCleared: "Cleared Recently viewed",
     recentRemove: (title: string) => `Remove ${title} from Recently viewed`,
     recentRemoved: "Removed from Recently viewed",
-    changed: "Changed since you opened it",
   },
   privacyPolicy: "Privacy policy",
   onboarding: {

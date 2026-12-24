@@ -13,7 +13,6 @@ import {
   shortAgo,
   type RowItem,
 } from "@cadenza/app-state";
-import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 import { artifactPath, Link } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
@@ -96,7 +95,7 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
   const body = (
     <>
       <span className="ttl">
-        {newLabel && <i className="new-dot" title={S.library.changed} />}
+        {newLabel && <i className="new-dot" title={newLabel} />}
         {item.title}
         {!sharedURL && item.starred && compact && (
           <span className="star-mark" aria-hidden="true">

@@ -7,7 +7,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Fixed
 
-- Phone and web screen readers say “new activity” for marked library rows when the app can't confirm a previous opening.
+- Phone and web screen readers and web tooltips say “new activity” for marked library rows when the app can't confirm a
+  change since you opened it.
 
 ## v0.3.3 (unreleased)
 
