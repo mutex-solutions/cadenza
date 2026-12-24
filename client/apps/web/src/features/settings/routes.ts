@@ -1,4 +1,4 @@
-import { lazy } from "react";
+import { lazy } from "../../app/lazy.ts";
 import type { FeatureRoutes } from "../../app/registry.ts";
 
 /** Settings is one page; /settings/<section> opens that section (params["*"]). */

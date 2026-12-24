@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
+import { lazy } from "../../app/lazy.ts";
 import { createPortal } from "react-dom";
 import { navigate } from "../../app/router.tsx";
 import { NEW_CANVAS_PATH } from "./paths.ts";

@@ -1,5 +1,6 @@
 /** The library's ⋯ menu loads just after the library shows (bundle budget); a plain ⋯ holds its place. */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazy } from "../../app/lazy.ts";
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 

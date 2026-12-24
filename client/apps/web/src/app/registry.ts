@@ -18,7 +18,7 @@ export interface RouteDef {
   frame: "library" | "sidebar" | "page";
   /** Anyone may open it without signing in (the hosted report forms); shown outside the shell. */
   public?: boolean;
-  /** Use React.lazy for anything that isn't the first screen (bundle budget). */
+  /** Use lazy (lazy.ts) for anything that isn't the first screen (bundle budget). */
   component: ComponentType<RouteProps>;
 }
 

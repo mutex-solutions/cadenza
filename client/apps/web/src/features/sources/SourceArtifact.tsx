@@ -1,4 +1,5 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazy } from "../../app/lazy.ts";
 import { Button } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";
 import type { RouteProps } from "../../app/registry.ts";

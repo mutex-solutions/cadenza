@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy } from "./lazy.ts";
 import { appRequest } from "@cadenza/app-state";
 import { ApiError, csrfFromCookies, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
@@ -24,6 +25,7 @@ import { KeyProvider } from "./keys.tsx";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
+import { untilLoaded } from "./staleChunks.ts";
 import { useServices } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
 import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
@@ -150,7 +152,7 @@ function SignedIn() {
     if (auth !== "in") return;
     let stop: (() => void) | undefined;
     let live = true;
-    void import("./settingsSync.ts").then((m) => {
+    void untilLoaded(() => import("./settingsSync.ts")).then((m) => {
       if (live) stop = m.startSettingsSync(client, services.sources);
     });
     return () => {

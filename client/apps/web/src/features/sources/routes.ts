@@ -1,4 +1,4 @@
-import { lazy } from "react";
+import { lazy } from "../../app/lazy.ts";
 import type { FeatureRoutes } from "../../app/registry.ts";
 import { CALLBACK_PATH } from "./registry.ts";
 

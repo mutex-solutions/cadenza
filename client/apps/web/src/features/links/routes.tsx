@@ -1,4 +1,4 @@
-import { lazy } from "react";
+import { lazy } from "../../app/lazy.ts";
 import { useSearch } from "../../app/router.tsx";
 import type { FeatureRoutes } from "../../app/registry.ts";
 
