@@ -4,7 +4,6 @@ import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   attachFiles,
-  DraftConflict,
   draftConflictWords,
   markdownBlocks,
   prefixLine,
@@ -106,12 +105,11 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   async function publish() {
     setBusy(true);
     try {
-      await watch.current?.confirm();
-      const id = await d.publish();
+      const id = await d.publish(() => watch.current?.confirm());
       toast(editing ? "Published a new version" : "Published. Only you can see it until you allow an agent");
       nav({ type: "open", source: sourceId, id });
-    } catch (e) {
-      if (!(e instanceof DraftConflict)) d.setError(errorText(e));
+    } catch {
+      // Why is on the screen already.
     } finally {
       setBusy(false);
     }
@@ -161,6 +159,14 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           <Text style={[styles.navText, styles.strong, { color: colors.accentInk }]}>Publish</Text>
         </Pressable>
       </View>
+      {/* Beside the button, which stays in view: a long text puts everything under it off the screen. */}
+      {d.stopped ? (
+        <View style={styles.stopped}>
+          <Note tone="error" testID="canvas-stopped">
+            {d.stopped}
+          </Note>
+        </View>
+      ) : null}
       <ScrollView contentContainerStyle={styles.ed} keyboardShouldPersistTaps="handled">
         {d.shown ? (
           <TextInput
@@ -168,6 +174,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             testID="canvas-title"
             accessibilityLabel="Title"
             value={d.content.title}
+            editable={!busy}
             onChangeText={(title) => d.change({ title })}
             placeholder="Untitled canvas"
             placeholderTextColor={colors.lineStrong}
@@ -186,6 +193,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             accessibilityLabel="Text"
             multiline
             value={d.content.body}
+            editable={!busy}
             selection={sel}
             onSelectionChange={(e) => setSel(e.nativeEvent.selection)}
             onChangeText={(text) => d.change({ body: text })}
@@ -214,6 +222,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
                 <LinkButton
                   label="Remove"
                   accessibilityLabel={`Remove ${f.name}`}
+                  disabled={busy}
                   onPress={() => d.change({ files: d.content.files.filter((x) => x.sha256 !== f.sha256) })}
                 />
               </View>
@@ -221,21 +230,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             {attaching ? <Text style={[styles.draft, { color: colors.muted }]}>Uploading {attaching}…</Text> : null}
           </View>
         ) : null}
-        {d.conflict ? (
-          <View testID="canvas-conflict">
-            <Note tone="strong">{draftConflictWords.what}</Note>
-            <View style={styles.choices}>
-              {CHOICES.map((c) => (
-                <LinkButton key={c} label={draftConflictWords[c]} disabled={busy} onPress={() => void choose(c)} />
-              ))}
-            </View>
-          </View>
-        ) : null}
-        {d.error ? (
-          <Note tone="error" testID="canvas-error">
-            {d.error}
-          </Note>
-        ) : null}
+        <Notices d={d} busy={busy} choose={(c) => void choose(c)} />
         {readers !== undefined ? <Text style={[styles.draft, { color: colors.text2 }]}>{readersLine(readers)}</Text> : null}
         <View style={styles.draftRow}>
           <Text style={[styles.draft, { color: colors.muted }]}>
@@ -243,7 +238,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
               ? `Published version ${d.published}. Changes are a private draft until you publish.`
               : "Private draft. Agents see it only after you publish."}
           </Text>
-          {d.saved && !d.conflict ? <LinkButton label="Discard draft" danger onPress={() => void d.discard()} /> : null}
+          {d.saved && !d.conflict ? <LinkButton label="Discard draft" danger disabled={busy} onPress={() => void d.discard()} /> : null}
         </View>
       </ScrollView>
       <View style={[styles.edbar, { backgroundColor: colors.sheet, borderTopColor: colors.line, paddingBottom: 8 + insets.bottom }]}>
@@ -252,7 +247,8 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             key={t.label}
             accessibilityRole="button"
             accessibilityLabel={t.label}
-            disabled={mode !== "write"}
+            disabled={busy || mode !== "write"}
+            accessibilityState={{ disabled: busy || mode !== "write" }}
             onPress={() => tool(t.edit)}
             style={({ pressed }) => [styles.tb, pressed && { backgroundColor: colors.surface }]}
           >
@@ -263,6 +259,8 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Take a photo"
+          accessibilityState={{ disabled: busy }}
+          disabled={busy}
           onPress={() => void attach(() => pickPhotos("camera"))}
           style={styles.tb}
         >
@@ -272,6 +270,8 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           testID="canvas-attach"
           accessibilityRole="button"
           accessibilityLabel="Attach files"
+          accessibilityState={{ disabled: busy }}
+          disabled={busy}
           onPress={() => void attach(async () => readFiles(await pickFiles()))}
           style={[styles.tb, styles.attach]}
         >
@@ -290,6 +290,29 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
         onCancel={() => setUnsaved(false)}
       />
     </KeyboardAvoidingView>
+  );
+}
+
+/** What the person has to know or choose before the canvas can be saved or published. */
+function Notices({ d, busy, choose }: { d: ReturnType<typeof useCanvasDraft>; busy: boolean; choose: (c: DraftChoice) => void }) {
+  return (
+    <>
+      {d.conflict ? (
+        <View testID="canvas-conflict">
+          <Note tone="strong">{draftConflictWords.what}</Note>
+          <View style={styles.choices}>
+            {CHOICES.map((c) => (
+              <LinkButton key={c} label={draftConflictWords[c]} disabled={busy} onPress={() => choose(c)} />
+            ))}
+          </View>
+        </View>
+      ) : null}
+      {d.error ? (
+        <Note tone="error" testID="canvas-error">
+          {d.error}
+        </Note>
+      ) : null}
+    </>
   );
 }
 
@@ -392,6 +415,7 @@ const styles = StyleSheet.create({
   txtbtn: { height: 44, justifyContent: "center", paddingHorizontal: 10 },
   navText: { fontFamily: MONO, fontSize: 16 },
   strong: { fontWeight: "700" },
+  stopped: { paddingHorizontal: 12, paddingBottom: 8 },
   mid: { flex: 1, textAlign: "center", fontFamily: MONO, fontSize: 16, fontWeight: "600" },
   ed: { paddingTop: 8, paddingHorizontal: 16, paddingBottom: 96, gap: 14 },
   title: { fontFamily: MONO, fontSize: 28, lineHeight: 34, fontWeight: "700", letterSpacing: -0.56, paddingVertical: 4 },

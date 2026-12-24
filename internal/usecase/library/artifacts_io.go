@@ -60,6 +60,10 @@ type DraftInput struct {
 	// none. The save is refused when another one came in between. Without it
 	// both texts are kept, and other_draft names the draft with the other.
 	Revision *int64 `json:"revision,omitempty"`
+	// BaseVersion is the published version of the canvas this text was made
+	// from. The draft keeps it for the next editor that opens it; without it
+	// the draft keeps the one it has.
+	BaseVersion int `json:"base_version,omitempty"`
 	// ClientID and ClientName are the phone or browser the save came from;
 	// the server sets them from who is signed in. A new draft keeps them.
 	ClientID   string `json:"-"`
@@ -86,6 +90,10 @@ type PublishDraftInput struct {
 	// since, nothing is published. 0 when the app doesn't say: then the
 	// client must have saved it last itself.
 	Revision int64
+	// BaseVersion is the published version the person's text was made from:
+	// when the canvas has another one by now, nothing is published. 0 when
+	// the app doesn't say: then that is not checked.
+	BaseVersion int
 	// ClientID is the phone or browser that publishes, "" when not known.
 	ClientID string
 }
@@ -104,6 +112,9 @@ type DraftView struct {
 	UpdatedAt  int64           `json:"updated_at"`
 	// Revision advances on every save; send it with yours.
 	Revision int64 `json:"revision"`
+	// BaseVersion is the published version of the canvas the text was made
+	// from; left out when the app that saved it didn't say.
+	BaseVersion int `json:"base_version,omitempty"`
 }
 
 // DraftSummary is a draft as the library lists it: what it is called and

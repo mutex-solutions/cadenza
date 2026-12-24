@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -68,14 +69,21 @@ AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'threads_search%'`)
 }
 
 // A database from v0.1 upgrades with its data.
-func TestUpgradeFromV01(t *testing.T) {
+func TestUpgradeFromV01(t *testing.T) { upgrade(t, storetest.Upgrade) }
+
+// Drafts from v0.3.2 upgrade and still publish.
+func TestUpgradeDrafts(t *testing.T) { upgrade(t, storetest.UpgradeDrafts) }
+
+// upgrade runs check on an empty database and a way to open it as a store.
+func upgrade(t *testing.T, check func(*testing.T, *sql.DB, string, func(*testing.T) storetest.Store)) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "cadenza.db")
 	db, err := sqlstore.OpenDB("sqlite", dsnFor(path, roleWriter), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	storetest.Upgrade(t, db, "sqlite", func(t *testing.T) storetest.Store {
+	check(t, db, "sqlite", func(t *testing.T) storetest.Store {
 		s, err := Open(context.Background(), path)
 		if err != nil {
 			t.Fatal(err)

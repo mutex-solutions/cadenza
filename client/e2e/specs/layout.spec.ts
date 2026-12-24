@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
 
 // Layout checks: nothing scrolls the page sideways, Markdown tables are tables, the options template
@@ -114,6 +115,32 @@ test("the canvas toolbar keeps its place over a reload", async ({ app, page }) =
   await expect(first).toBeVisible();
   expect((await first.boundingBox())!.x).toBe(before!.x);
 });
+
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+]) {
+  test(`why Publish stopped is in view above a long canvas at ${size.width}`, async ({ cadenza, page }) => {
+    const { client } = cadenza.owner;
+    const line = "A line of a long canvas.\n\n";
+    const id = await makeCanvas(client, `Long at ${size.width}`, line.repeat(60));
+    await page.setViewportSize(size);
+    await page.goto(`/a/${id}/edit`);
+    const body = page.getByRole("textbox", { name: "Body" });
+    await expect(body).toHaveValue(/long canvas/);
+    await newVersion(client, id);
+    await body.fill(line.repeat(61));
+    await expect(page.getByRole("status")).toContainText("Draft saved");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByRole("button", { name: "Publish" }).click();
+    const why = page.getByText(/published, discarded or deleted somewhere else/);
+    await expect(why).toBeVisible();
+    await expect(why).toBeInViewport({ ratio: 1, timeout: 1000 });
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(why).toBeInViewport({ ratio: 1, timeout: 1000 });
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+  });
+}
 
 test("the ⋯ menu of a row at the window's lower edge opens inside the window", async ({ app, page }) => {
   await page.setViewportSize({ width: 1280, height: 500 });

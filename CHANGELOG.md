@@ -19,6 +19,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web and phone: an answer that reached the server no longer also shows as “Not sent” when the connection drops.
 - Answer again to an agent session that has ended says so and points to a comment, instead of "Correction sent". A
   correction still waiting when its session ends says "Not picked up: the agent's session has ended".
+- Publishing a canvas from an editor opened before a newer version was published elsewhere no longer replaces that version
+  without a word: Publish stops once and says so, on the web and the phone, also when the draft is opened on another
+  device. Press Publish again to add your text as the next version. It needs both the server and the app updated.
 
 ## v0.3.3 (unreleased)
 

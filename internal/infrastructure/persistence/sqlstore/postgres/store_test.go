@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"github.com/jackc/pgx/v5"
 	"os"
 	"testing"
@@ -28,7 +29,14 @@ func TestStoreSuite(t *testing.T) {
 }
 
 // A database from v0.1 upgrades with its data.
-func TestUpgradeFromV01(t *testing.T) {
+func TestUpgradeFromV01(t *testing.T) { upgrade(t, storetest.Upgrade) }
+
+// Drafts from v0.3.2 upgrade and still publish.
+func TestUpgradeDrafts(t *testing.T) { upgrade(t, storetest.UpgradeDrafts) }
+
+// upgrade runs check on an empty database and a way to open it as a store.
+func upgrade(t *testing.T, check func(*testing.T, *sql.DB, string, func(*testing.T) storetest.Store)) {
+	t.Helper()
 	url := os.Getenv("CADENZA_TEST_POSTGRES")
 	if url == "" {
 		t.Skip("CADENZA_TEST_POSTGRES not set")
@@ -39,7 +47,7 @@ func TestUpgradeFromV01(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	storetest.Upgrade(t, db, "postgres", func(t *testing.T) storetest.Store {
+	check(t, db, "postgres", func(t *testing.T) storetest.Store {
 		s, err := Open(context.Background(), url)
 		if err != nil {
 			t.Fatal(err)
