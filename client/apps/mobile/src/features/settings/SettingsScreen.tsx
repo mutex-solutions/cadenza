@@ -5,6 +5,7 @@ import { Text } from "../../ui/Text";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
+import { openPrivacyPolicy } from "../../lib/privacy";
 import { appVersion } from "../../native/appVersion";
 import { APPEARANCES, MONO, useTheme, type Appearance } from "../../theme";
 import { Cell } from "../../ui/Cell";
@@ -129,6 +130,7 @@ export function SettingsScreen() {
           <Cell title="Version" sub={appVersion()} testID="app-version" />
           <Cell title="Made by" sub="Mutex Solutions" />
           <Cell title="License" sub="Open source, Apache 2.0" />
+          <Cell testID="privacy-policy" title={S.privacyPolicy} sub="Opens in the browser" chevron onPress={openPrivacyPolicy} />
         </CellGroup>
         <Note>© 2026 Mutex Solutions</Note>
       </ScrollView>
