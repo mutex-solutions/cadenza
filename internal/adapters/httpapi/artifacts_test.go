@@ -135,8 +135,14 @@ func TestPublishStopsOnANewerVersionOverHTTP(t *testing.T) {
 	if kept["body"] != "WEB" || kept["base_version"] != float64(1) {
 		t.Fatalf("the draft is %v, want its text and the version it began on", kept)
 	}
-	if code, e, _ := publish(late, "&base_version=x"); code != http.StatusBadRequest {
-		t.Fatalf("publish on version x: %d %+v", code, e)
+	for _, bad := range []string{"x", "-1"} {
+		if code, e, _ := publish(late, "&base_version="+bad); code != http.StatusBadRequest || e.Fix == "" {
+			t.Fatalf("publish on version %s: %d %+v, want invalid with a fix", bad, code, e)
+		}
+	}
+	in := spec.DraftInput{Title: "Copy rules", BaseVersion: -1}
+	if code, e := h.call(t, "POST", "/api/v1/drafts", owner, in, nil); code != http.StatusBadRequest || e.Fix == "" {
+		t.Fatalf("save on version -1: %d %+v, want invalid with a fix", code, e)
 	}
 	if code, e, out := publish(late, ""); code != http.StatusCreated || out.Version != 3 {
 		t.Fatalf("publish by an app that names no version: %d %+v %+v", code, e, out)

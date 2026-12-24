@@ -1840,7 +1840,7 @@ export const endpoints = {
   "draft-save": { method: "POST", path: "/api/v1/drafts", auth: "owner" },
   /** Discard a canvas draft. The published canvas stays as it is. */
   "draft-discard": { method: "DELETE", path: "/api/v1/drafts/{id}", auth: "owner" },
-  /** Publish a draft as the canvas's next version; agents read the latest version. */
+  /** Publish a draft as the canvas's next version; agents read the latest version. With base_version, it is refused when the canvas has another version by now. */
   "draft-publish": { method: "POST", path: "/api/v1/drafts/{id}/publish", auth: "owner" },
   /** Rename one of your uploads or canvases. */
   "artifact-rename": { method: "POST", path: "/api/v1/artifacts/{id}/rename", auth: "owner" },

@@ -5,11 +5,13 @@ package storetest
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -326,5 +328,38 @@ func testDraftBaseVersion(t *testing.T, s Store) {
 	must(t, publish())
 	if body, n := w.latest(canvas); body != "late" || n != 3 {
 		t.Fatalf("version %d %q, want the late text", n, body)
+	}
+}
+
+// v032Schema is the last schema version v0.3.2 shipped, before drafts kept
+// the version their text was made from.
+const v032Schema = 36
+
+// UpgradeDrafts checks that a canvas draft saved before the upgrade keeps its
+// text and revision, names no version it began on, and still publishes. db is
+// empty; open opens the store on it after the migration.
+func UpgradeDrafts(t *testing.T, db *sql.DB, engine string, open func(t *testing.T) Store) {
+	must(t, sqlstore.MigrateTo(ctx, db, engine, v032Schema))
+	for _, q := range []string{
+		`INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, author, kind)
+		 VALUES ('t_old', 'o_1', '', '', 'Plan', 'active', 3, 1, 1, 'owner', 'canvas')`,
+		`INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision)
+		 VALUES ('d_old', 'o_1', 't_old', 'Plan', 'written before', '[]', 1, 1, 7)`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("v0.3.2 data: %v\n%s", err, q)
+		}
+	}
+	must(t, sqlstore.Migrate(ctx, db, engine))
+	w := newDraftWorld(t, open(t))
+	d, err := w.lib.Draft(ctx, owner, "d_old")
+	must(t, err)
+	if d.Body != "written before" || d.Revision != 7 || d.BaseVersion != 0 {
+		t.Fatalf("the draft is %+v, want its text at revision 7 and no base version", d)
+	}
+	out, err := w.lib.PublishDraft(ctx, owner, library.PublishDraftInput{ID: d.ID, Revision: d.Revision, BaseVersion: d.BaseVersion})
+	must(t, err)
+	if body, n := w.latest("t_old"); body != d.Body || n != 3 || out.Version != 3 {
+		t.Fatalf("version %d %q, want the draft as version 3", n, body)
 	}
 }

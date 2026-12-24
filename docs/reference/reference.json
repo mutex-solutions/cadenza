@@ -1589,7 +1589,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Publish a draft as the canvas's next version; agents read the latest version.",
+      "summary": "Publish a draft as the canvas's next version; agents read the latest version. With base_version, it is refused when the canvas has another version by now.",
       "query": "PublishDraftQuery",
       "output": "PublishOutput"
     },

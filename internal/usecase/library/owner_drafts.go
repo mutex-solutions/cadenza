@@ -68,10 +68,17 @@ func (in DraftInput) check() error {
 	if in.NewID != "" && !kernel.HasPrefix(in.NewID, "d") {
 		return kernel.Invalid("new_id is not a draft id").WithFix("leave it out: the server then makes one")
 	}
-	if in.BaseVersion < 0 {
-		return kernel.Invalid("base_version is not a version number").WithFix("leave it out when you don't know it")
+	if err := checkBaseVersion(in.BaseVersion); err != nil {
+		return err
 	}
 	return DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}.check()
+}
+
+func checkBaseVersion(n int) error {
+	if n < 0 {
+		return kernel.Invalid("base_version %d is not a version number", n).WithFix("leave it out when you don't know it")
+	}
+	return nil
 }
 
 func createDraft(ctx context.Context, r Repo, rec *recorder, d *Draft, now time.Time) error {

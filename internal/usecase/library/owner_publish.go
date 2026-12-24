@@ -157,6 +157,9 @@ func (s *Service) applyUploadAudience(ctx context.Context, r Repo, rec *recorder
 // A caller that names the version its text was made from is refused when the
 // canvas has a newer one.
 func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in PublishDraftInput) (PublishOutput, error) {
+	if err := checkBaseVersion(in.BaseVersion); err != nil {
+		return PublishOutput{}, err
+	}
 	d, err := s.store.GetDraft(ctx, owner, in.ID)
 	if err != nil {
 		return PublishOutput{}, err
