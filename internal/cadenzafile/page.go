@@ -15,7 +15,7 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'">
 <title>{{.Title}}</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}pre{white-space:pre-wrap}small{color:#666}</style>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}h1{overflow-wrap:anywhere}pre{white-space:pre-wrap}small{color:#666}</style>
 </head><body>
 <h1>{{.Title}}</h1>
 <p><small>Version {{.Version}} · from {{.Sender}} ({{.Fingerprint}}) · {{.When}}</small></p>

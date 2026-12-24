@@ -7,6 +7,17 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
+func TestPageWrapsLongTitles(t *testing.T) {
+	title := strings.Repeat("A", 145)
+	b, err := Page(Manifest{Artifact: Artifact{Title: title}}, Content{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "<h1>"+title+"</h1>") || !strings.Contains(string(b), "overflow-wrap:anywhere") {
+		t.Fatal("readable page must wrap the complete title")
+	}
+}
+
 // The page opens from the reader's disk: no name or text in it becomes HTML.
 func TestPageEscapesEveryField(t *testing.T) {
 	const hostile = `"'><script>alert(1)</script>`
