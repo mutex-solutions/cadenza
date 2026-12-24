@@ -53,6 +53,11 @@ func (s *Service) artifactHere(c *Copy) string {
 	return ""
 }
 
+// TakenDown reports whether an admin took down c's page after a report.
+func (s *Service) TakenDown(c *Copy) bool {
+	return s.down != nil && s.down(s.d.BaseURL+c.path())
+}
+
 // takenDown marks a public copy on this server an admin took down.
 func (s *Service) takenDown(w SentCopy) SentCopy {
 	if s.down != nil && w.State == sharingdomain.CopyPublic && w.Link != "" && s.down(w.Link) {

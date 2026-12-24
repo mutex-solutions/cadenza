@@ -46,6 +46,14 @@ func NewCopy(owner kernel.OwnerID, audience string, c CopyContent, o CopyOrigin,
 // newSlug is 128 random bits, the unguessable part of a copy's link.
 func newSlug() string { return strings.TrimPrefix(kernel.NewID("x"), "x_") }
 
+// path is the copy's page on this server.
+func (c *Copy) path() string {
+	if c.Audience == sharingdomain.AudiencePublic {
+		return "/p/" + c.Slug
+	}
+	return "/s/" + c.Slug
+}
+
 func checkContent(c CopyContent) error {
 	if err := kernel.CheckText("title", c.Title, 200); err != nil {
 		return err

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/linksdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -38,6 +39,9 @@ func TestATakenDownLinkTellsItsAccountAndShowsOnTheCopy(t *testing.T) {
 	must(t, err)
 	if got := state(); got != sharingdomain.CopyTakenDown {
 		t.Fatalf("state = %q", got)
+	}
+	if got, err := f.Links.Resolve(ctx, "", sent.Link); err != nil || got.State != linksdomain.LinkNotFound || got.Title != "" {
+		t.Fatalf("the link resolves to %+v, %v", got, err)
 	}
 
 	events, err := f.Store.Events().ListEventsAfter(ctx, 0, 1000)
@@ -77,6 +81,9 @@ func TestATakenDownLinkTellsItsAccountAndShowsOnTheCopy(t *testing.T) {
 	must(t, err)
 	if got := state(); got != sharingdomain.CopyPublic {
 		t.Fatalf("restored: state = %q", got)
+	}
+	if got, err := f.Links.Resolve(ctx, "", sent.Link); err != nil || got.State != linksdomain.LinkReadOnly || got.Title == "" {
+		t.Fatalf("restored: the link resolves to %+v, %v", got, err)
 	}
 }
 

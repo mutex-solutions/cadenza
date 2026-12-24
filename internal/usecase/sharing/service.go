@@ -98,14 +98,10 @@ func (s *Service) server() string {
 // at the address the request came in on when the server is in Local mode
 // (linkbase), else at the server's own.
 func (s *Service) link(ctx context.Context, c *Copy) string {
-	prefix := "/s/"
-	if c.Audience == sharingdomain.AudiencePublic {
-		prefix = "/p/"
-	}
 	if b := linkbase.From(ctx); b != "" {
-		return b + prefix + c.Slug
+		return b + c.path()
 	}
-	return s.d.BaseURL + prefix + c.Slug
+	return s.d.BaseURL + c.path()
 }
 
 func (s *Service) tx(ctx context.Context, fn func(r Repo, rec *recorder) error) error {
