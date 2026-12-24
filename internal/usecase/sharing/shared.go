@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -85,22 +86,23 @@ func (s *Service) person(ctx context.Context, id kernel.OwnerID, contacts []shar
 	return personView(p, s.server(), contacts), nil
 }
 
-// SharedCopy is an accepted copy with its content; opening it is recorded,
-// which a contact's sender sees as "Opened".
+// SharedCopy is an accepted copy with its content. Opening one from a contact
+// is recorded, which its sender sees as "Opened".
 func (s *Service) SharedCopy(ctx context.Context, owner kernel.OwnerID, id string) (SharedCopy, error) {
 	row, err := s.accepted(ctx, owner, id)
 	if err != nil {
 		return SharedCopy{}, err
 	}
-	if row.Recipient.OpenedAt.IsZero() {
+	contacts, err := s.d.Store.ListContacts(ctx, owner)
+	if err != nil {
+		return SharedCopy{}, err
+	}
+	contact := slices.ContainsFunc(contacts, func(p sharingdomain.Profile) bool { return p.Owner == row.Copy.Owner })
+	if contact && row.Recipient.OpenedAt.IsZero() {
 		row.Recipient.Open(s.d.Clock.Now())
 		if err := s.d.Store.UpdateRecipient(ctx, &row.Recipient); err != nil {
 			return SharedCopy{}, err
 		}
-	}
-	contacts, err := s.d.Store.ListContacts(ctx, owner)
-	if err != nil {
-		return SharedCopy{}, err
 	}
 	item, err := s.item(ctx, row, contacts)
 	if err != nil {
@@ -119,12 +121,14 @@ func (s *Service) SharedFile(ctx context.Context, owner kernel.OwnerID, id, sha2
 }
 
 // copyFile signs a link to one of the copy's files, and only those: an
-// attached file, or one its filled templates refer to.
+// attached file, or one its filled templates refer to. It downloads under the
+// name the copy gives it.
 func (s *Service) copyFile(ctx context.Context, c *Copy, sha256 string) (files.FileURL, error) {
-	if !media.ValidSHA256(sha256) || !c.HasFile(sha256) {
+	name, ok := c.fileName(sha256)
+	if !media.ValidSHA256(sha256) || !ok {
 		return files.FileURL{}, kernel.NotFound("file not found")
 	}
-	return s.d.Files.DownloadURL(ctx, c.Owner, sha256)
+	return s.d.Files.DownloadURL(ctx, c.Owner, sha256, name)
 }
 
 // SharedTitle shows a request's title, only when asked (Show title).

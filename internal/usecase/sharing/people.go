@@ -139,7 +139,16 @@ func (s *Service) Always(ctx context.Context, owner kernel.OwnerID, id string, o
 	if err := s.known(ctx, id); err != nil {
 		return err
 	}
-	return s.d.Store.AddContact(ctx, owner, kernel.OwnerID(id), s.d.Clock.Now())
+	person, now := kernel.OwnerID(id), s.d.Clock.Now()
+	return s.tx(ctx, func(r Repo, _ *recorder) error {
+		if err := r.LockOwner(ctx, person); err != nil {
+			return err
+		}
+		if err := r.AddContact(ctx, owner, person, now); err != nil {
+			return err
+		}
+		return s.eachFrom(ctx, r, owner, person, "", func(o *sharingdomain.Recipient) { o.Delivered = true })
+	})
 }
 
 // Block blocks a person: what they sent you disappears and stops;

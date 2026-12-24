@@ -291,6 +291,7 @@ func (s *Service) reach(ctx context.Context, r Repo, rec *recorder, c *Copy, p s
 	}
 	d := sharingdomain.Deliver(p, contact, blocked)
 	rc := sharingdomain.NewRecipient(c.ID, p.Owner, d, blocked, now)
+	rc.Delivered = contact
 	if err := answerAsBefore(ctx, r, c, rc, now); err != nil {
 		return err
 	}
@@ -299,6 +300,9 @@ func (s *Service) reach(ctx context.Context, r Repo, rec *recorder, c *Copy, p s
 	}
 	switch {
 	case d == sharingdomain.Accept:
+		if has, err := hasVersion(ctx, r, p.Owner, c); err != nil || has {
+			return err
+		}
 		return rec.add(ctx, p.Owner, eventlogdomain.EventCopyShared, c.Origin.ArtifactID, c.ID, now)
 	case rc.Visible():
 		return rec.add(ctx, p.Owner, sharingdomain.EventShareRequested, "", c.ID, now)
@@ -357,12 +361,7 @@ func (s *Service) seen(ctx context.Context, sent *sharingdomain.Sent) (sharingdo
 	if err != nil {
 		return sharingdomain.Seen{}, err
 	}
-	contact, err := s.d.Store.IsContact(ctx, sent.Recipient, sent.Owner)
-	// A copy that arrived accepted (they always accepted from the sender
-	// then) stays delivered when they later go back to Ask first; one that
-	// arrived as a request stays pending whatever they answered.
-	delivered := rc.State == sharingdomain.ShareAccepted && rc.Prev == ""
-	return sharingdomain.Seen{Opened: !rc.OpenedAt.IsZero(), Contact: contact, Pending: !contact && !delivered}, err
+	return sharingdomain.Seen{Opened: !rc.OpenedAt.IsZero(), Pending: !rc.Delivered}, nil
 }
 
 // TakeBackFrom takes back everything you sent one person here by handle:

@@ -173,12 +173,8 @@ func assemble(p parts) *Server {
 // mode at each request: Turnstile is allowed only while the server is in
 // Public mode, the only mode that uses it.
 func (s *Server) secure(next http.Handler, public func() bool) http.Handler {
-	local, inPublic := s.contentSecurityPolicy(false), s.contentSecurityPolicy(true)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		policy := local
-		if public() {
-			policy = inPublic
-		}
+		policy := s.contentSecurityPolicy(public(), webapp.AddedServers(r)) //nolint:contextcheck // naming the bucket on AWS calls nothing
 		if strings.HasPrefix(r.URL.Path, diskblob.PathPrefix) {
 			policy = "" // files on disk set their own
 		}
@@ -188,21 +184,17 @@ func (s *Server) secure(next http.Handler, public func() bool) http.Handler {
 }
 
 // contentSecurityPolicy lets the app load files from object storage, and
-// Turnstile when it is configured and the server is public; the policy
-// itself is the web app's (webapp.ContentSecurityPolicy).
-func (s *Server) contentSecurityPolicy(public bool) string {
-	return webapp.ContentSecurityPolicy(s.cfg.appOrigins(), public && s.cfg.Accounts.TurnstileSiteKey != "")
-}
-
-// appOrigins are the origins the web app may call and load from: object
-// storage, and with CADENZA_WEB_SOURCES every other server it can add
-// (https anywhere, plain http only on this computer, as Add a server allows).
-func (c Config) appOrigins() []string {
-	origins := c.storageOrigins()
-	if c.WebSources {
-		origins = append(origins, webapp.WebSourceOrigins...)
+// Turnstile when it is configured and the server is public. With
+// CADENZA_WEB_SOURCES it may also call every server Add a server can reach,
+// and load files from those added in this browser. The policy itself is the
+// web app's (webapp.ContentSecurityPolicy).
+func (s *Server) contentSecurityPolicy(public bool, added []string) string {
+	files := s.cfg.storageOrigins()
+	var reach []string
+	if s.cfg.WebSources {
+		files, reach = append(files, added...), webapp.WebSourceOrigins
 	}
-	return origins
+	return webapp.ContentSecurityPolicy(files, reach, public && s.cfg.Accounts.TurnstileSiteKey != "")
 }
 
 // Handler is the server's HTTP handler (for tests).

@@ -1,12 +1,12 @@
 package fileshare
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
 	"os"
 	"strings"
-	"unicode"
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -68,16 +68,16 @@ func (s *Service) senderName(ctx context.Context, owner kernel.OwnerID, given st
 	if kernel.Is(err, kernel.KindNotFound) {
 		return defaultSender, nil
 	}
-	return v, err
+	return cmp.Or(kernel.CleanName(v), defaultSender), err
 }
 
-// checkName refuses sender names that are too long or hold control
-// characters, so a name cannot pose as other text.
+// checkName refuses sender names that are too long or hold characters
+// kernel.CheckName refuses, so a name cannot pose as other text.
 func checkName(name string) error {
-	if name == "" || len([]rune(name)) > MaxSenderName || strings.IndexFunc(name, unicode.IsControl) >= 0 {
-		return kernel.Invalid("a sender name is 1 to %d characters, without control characters", MaxSenderName)
+	if name == "" || len([]rune(name)) > MaxSenderName {
+		return kernel.Invalid("a sender name is 1 to %d characters", MaxSenderName)
 	}
-	return nil
+	return kernel.CheckName("a sender name", name)
 }
 
 func acceptedKey(owner kernel.OwnerID, key string) string {

@@ -196,6 +196,27 @@ describe("PostWebView", () => {
     await send({ type: "resolve", id: 4, sha256: SHA });
     expect(mockInject).toHaveBeenCalledWith(jsCall("resolved", 4, null));
   });
+  it("loads the page again to draw a picture kept outside the server, and asks for it anew", async () => {
+    const image = { index: 0, file: { sha256: SHA, size: 1, name: "a.png", type: "image/png" } };
+    const p = { ...setup(), serverUrl: "https://storage.test", posts: [{ id: "p1", title: "", attachments: [image] }] };
+    const html = () => (screen.getByTestId("webview").props.source as { html: string }).html;
+    const { rerender } = await render(<PostWebView {...p} />);
+    await frames();
+    await send({ type: "ready" });
+    expect(html()).toContain("img-src 'self' data: blob:;");
+    mockInject.mockReset();
+    await send({ type: "resolve", id: 1, sha256: SHA });
+    expect(html()).toContain("img-src 'self' data: blob: https://files.test;");
+    expect(mockInject).not.toHaveBeenCalled();
+    await send({ type: "ready" });
+    expect(mockInject).toHaveBeenCalledWith(jsCall("render", p.posts));
+    await send({ type: "resolve", id: 1, sha256: SHA });
+    expect(mockInject).toHaveBeenCalledWith(jsCall("resolved", 1, "https://files.test/a"));
+    // The next page starts with it.
+    await rerender(<PostWebView {...p} key="next" />);
+    await frames();
+    expect(html()).toContain("https://files.test;");
+  });
   it("passes spots and markers up, opens links outside and drops bad messages", async () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const p = setup();

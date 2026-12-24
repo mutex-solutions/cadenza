@@ -79,6 +79,10 @@ func TestAccountLabelAndRoles(t *testing.T) {
 	if a.Label() != "Mai" || validRole(RoleOwner) || !validRole(RoleMember) {
 		t.Fatal("name label; the owner role is never given")
 	}
+	a.Name = "Mai\nTran"
+	if a.Label() != "Mai Tran" {
+		t.Fatalf("a stored name with a line break: %q", a.Label())
+	}
 }
 
 func TestIndexPageNamesTheImportControlAndTheArtifacts(t *testing.T) {

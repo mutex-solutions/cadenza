@@ -4,13 +4,13 @@ import { markdownBlocks } from "@cadenza/app-state";
 import { prepareMarkdownTables } from "@cadenza/viewer";
 import { MdSpans as Spans } from "./MdSpans.tsx";
 
-type Resolve = (sha: string) => Promise<string>;
+type Resolve = (sha: string, name: string) => Promise<string>;
 
 function PreviewFile({ file, alt, resolve }: { file: FileRef; alt: string; resolve: Resolve }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
     let active = true;
-    void resolve(file.sha256).then(
+    void resolve(file.sha256, file.name).then(
       (u) => {
         if (active) setUrl(u);
       },
@@ -19,7 +19,7 @@ function PreviewFile({ file, alt, resolve }: { file: FileRef; alt: string; resol
     return () => {
       active = false;
     };
-  }, [file.sha256, resolve]);
+  }, [file.sha256, file.name, resolve]);
   if (!url) return <span>{file.name}</span>;
   return file.type.startsWith("image/") ? (
     <img className="cz-inline-img" src={url} alt={alt} />

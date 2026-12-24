@@ -57,6 +57,7 @@ describe("Reports", () => {
     await screen.findByText("snap");
     fireEvent.click(screen.getByRole("button", { name: "Remove the page" }));
     const confirm = screen.getByRole("dialog", { name: "Remove the page?" });
+    expect(confirm.textContent).toContain("A copy someone already saved to their library stays there.");
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(f.of("POST", "/api/v1/admin/reports/rp_1/resolve")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Remove the page" }));

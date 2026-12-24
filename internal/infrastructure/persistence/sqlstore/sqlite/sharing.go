@@ -274,7 +274,7 @@ func openedAt(v int64) time.Time {
 
 func (r *repo) CreateRecipient(ctx context.Context, rc *sharingdomain.Recipient) error {
 	return wrap(r.q.CreateRecipient(ctx, db.CreateRecipientParams{CopyID: rc.CopyID, PersonID: string(rc.Person), State: rc.State,
-		PrevState: rc.Prev, OpenedAt: openedMS(rc.OpenedAt), CreatedAt: ms(rc.CreatedAt), UpdatedAt: ms(rc.UpdatedAt)}), "add recipient")
+		PrevState: rc.Prev, OpenedAt: openedMS(rc.OpenedAt), Delivered: flag(rc.Delivered), CreatedAt: ms(rc.CreatedAt), UpdatedAt: ms(rc.UpdatedAt)}), "add recipient")
 }
 
 func (r *repo) GetRecipient(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error) {
@@ -288,7 +288,7 @@ func (r *repo) GetRecipient(ctx context.Context, copyID string, person kernel.Ow
 
 func fromRecipient(rc db.CopyRecipient) sharingdomain.Recipient {
 	return sharingdomain.Recipient{CopyID: rc.CopyID, Person: kernel.OwnerID(rc.PersonID), State: rc.State, Prev: rc.PrevState,
-		OpenedAt: openedAt(rc.OpenedAt), CreatedAt: tm(rc.CreatedAt), UpdatedAt: tm(rc.UpdatedAt)}
+		OpenedAt: openedAt(rc.OpenedAt), Delivered: rc.Delivered != 0, CreatedAt: tm(rc.CreatedAt), UpdatedAt: tm(rc.UpdatedAt)}
 }
 
 func (r *repo) ListRecipients(ctx context.Context, copyID string) ([]sharingdomain.Recipient, error) {
@@ -305,7 +305,7 @@ func (r *repo) ListRecipients(ctx context.Context, copyID string) ([]sharingdoma
 
 func (r *repo) UpdateRecipient(ctx context.Context, rc *sharingdomain.Recipient) error {
 	return wrap(r.q.UpdateRecipient(ctx, db.UpdateRecipientParams{State: rc.State, PrevState: rc.Prev, OpenedAt: openedMS(rc.OpenedAt),
-		UpdatedAt: ms(rc.UpdatedAt), CopyID: rc.CopyID, PersonID: string(rc.Person)}), "update recipient")
+		Delivered: flag(rc.Delivered), UpdatedAt: ms(rc.UpdatedAt), CopyID: rc.CopyID, PersonID: string(rc.Person)}), "update recipient")
 }
 
 func (r *repo) ListReceived(ctx context.Context, person, sender kernel.OwnerID) ([]sharing.Received, error) {
@@ -320,7 +320,7 @@ func (r *repo) ListReceived(ctx context.Context, person, sender kernel.OwnerID) 
 			return nil, kernel.Internal(err, "read copy %s", x.CopyID)
 		}
 		out = append(out, sharing.Received{KeyID: x.KeyID, Origin: o, Recipient: fromRecipient(db.CopyRecipient{CopyID: x.CopyID, PersonID: x.PersonID,
-			State: x.State, PrevState: x.PrevState, OpenedAt: x.OpenedAt, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt})})
+			State: x.State, PrevState: x.PrevState, OpenedAt: x.OpenedAt, Delivered: x.Delivered, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt})})
 	}
 	return out, nil
 }
@@ -338,7 +338,7 @@ func (a sharingStore) ListShared(ctx context.Context, person, from kernel.OwnerI
 		var c db.Copy
 		rc := db.CopyRecipient{PersonID: string(person)}
 		if err := rows.Scan(&c.ID, &c.OwnerID, &c.Slug, &c.Audience, &c.Content, &c.Origin, &c.SentBy, &c.KeyID, &c.CreatedAt, &c.UpdatedAt,
-			&rc.State, &rc.PrevState, &rc.OpenedAt, &rc.CreatedAt, &rc.UpdatedAt); err != nil {
+			&rc.State, &rc.PrevState, &rc.OpenedAt, &rc.Delivered, &rc.CreatedAt, &rc.UpdatedAt); err != nil {
 			return nil, wrap(err, "read shared with you")
 		}
 		rc.CopyID = c.ID

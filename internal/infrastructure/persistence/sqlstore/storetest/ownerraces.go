@@ -19,7 +19,7 @@ import (
 type storedFiles struct{}
 
 func (storedFiles) Confirm(context.Context, kernel.OwnerID, []media.FileRef) error { return nil }
-func (storedFiles) DownloadURL(context.Context, kernel.OwnerID, string) (files.FileURL, error) {
+func (storedFiles) DownloadURL(context.Context, kernel.OwnerID, string, string) (files.FileURL, error) {
 	return files.FileURL{}, nil
 }
 func (storedFiles) RowURL(context.Context, media.FileRef) (files.FileURL, error) {

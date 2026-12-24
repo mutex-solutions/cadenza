@@ -1,6 +1,7 @@
 package files
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -449,8 +450,11 @@ func withKeptHint(err error, kept []string) error {
 	return &out
 }
 
-// DownloadURL signs a link to a file the owner has.
-func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 string) (FileURL, error) {
+// DownloadURL signs a link to a file the owner has, which downloads as name:
+// what the post, reply or copy being read calls it. The owner's record keeps
+// one name for the bytes, the first; it is used when name is empty, so a
+// caller who may not see it always gives one.
+func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256, name string) (FileURL, error) {
 	if !media.ValidSHA256(sha256) {
 		return FileURL{}, kernel.Invalid("bad sha256")
 	}
@@ -458,7 +462,7 @@ func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256 
 	if err != nil {
 		return FileURL{}, err
 	}
-	u, err := s.blobs.PresignGet(ctx, rec.SHA256, rec.Type, rec.Name, DownloadTTL)
+	u, err := s.blobs.PresignGet(ctx, rec.SHA256, rec.Type, cmp.Or(name, rec.Name), DownloadTTL)
 	if err != nil {
 		return FileURL{}, kernel.Unavailable("file storage is not reachable")
 	}

@@ -58,7 +58,7 @@ export function ReportView({ id, onClosed }: { id: string; onClosed: (message: s
           onClose={() => setConfirming(null)}
           onConfirm={() => resolve("removed")}
         >
-          <p>“{report.title}” stops being reachable. This cannot be undone.</p>
+          <p>“{report.title}” stops being reachable. This cannot be undone. A copy someone already saved to their library stays there.</p>
         </Confirm>
       )}
       {confirming === "suspended" && (

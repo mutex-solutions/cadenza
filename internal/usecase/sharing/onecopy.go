@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -35,6 +36,16 @@ func others(ctx context.Context, r Repo, person kernel.OwnerID, c *Copy) ([]shar
 		}
 	}
 	return out, nil
+}
+
+// hasVersion reports whether the person already accepted another copy of c's
+// original at this version or a newer one: c changes nothing they see.
+func hasVersion(ctx context.Context, r Repo, person kernel.OwnerID, c *Copy) (bool, error) {
+	rows, err := r.ListReceived(ctx, person, c.Owner)
+	return slices.ContainsFunc(rows, func(o Received) bool {
+		return o.Recipient.CopyID != c.ID && o.Recipient.State == sharingdomain.ShareAccepted &&
+			o.Origin.Version >= c.Origin.Version && c.sameOriginal(&o)
+	}), err
 }
 
 // answerAsBefore gives a request that has just arrived the answer the person

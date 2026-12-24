@@ -28,6 +28,13 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   `CADENZA_TRUSTED_PROXIES`, or all visitors share one address's 5. The log says when the hour's 30 are used, and
   `/metrics` counts the refused ones in `cadenza_app_signups_refused_total`.
 - A report about an admin's own account is opened and decided by another admin, if the server has one.
+- Pictures and video in artifacts load only from your server, its file store and the servers you added, also in Local
+  mode and on the phone. A picture linked from another website no longer loads; attach it instead. The web app keeps the
+  addresses of the servers you added in a cookie for this, which `PRIVACY.md` describes.
+- What you see of a copy you sent (Pending, Sent, Opened) no longer goes back after the person changes their settings.
+- **Remove the page** on a report says that a copy someone already saved to their library stays, and the report names the
+  version it shows.
+- Names of people and of `.cadenza` senders are plain text on one line. Names saved earlier are shown that way too.
 
 ### Fixed
 
@@ -66,6 +73,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: the Notifications heading no longer flashes twice when you open its settings.
 - Web: long titles and large Settings choices wrap, keyboard focus stays in view after Undo, and answer shortcuts are easier to read.
 - Web and phone: use Tab and the arrow keys to read every column of a wide table.
+- A file downloads under the name it has in the artifact, reply or copy you are reading, also when the same file was
+  added elsewhere under another name.
+- Sending a copy to a second address of someone who already has that version no longer notifies them again.
+- The link of a page that was taken down resolves as not found.
+- Files kept in AWS S3 without `CADENZA_S3_ENDPOINT` load in the web app.
 
 ## v0.3.3
 

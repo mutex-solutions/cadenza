@@ -46,7 +46,7 @@ export interface View {
 
 export interface ViewerOptions {
   /** Returns a signed URL for a stored file. */
-  resolveFile: (sha256: string) => Promise<string>;
+  resolveFile: (sha256: string, name?: string) => Promise<string>;
   /** Downloads text (webpages). Default: fetch(url).then(r => r.text()). */
   fetchText?: (url: string) => Promise<string>;
   /**

@@ -12,6 +12,21 @@ import (
 
 func slugOf(link string) string { return link[strings.LastIndex(link, "/")+1:] }
 
+// A file downloads under the name the copy gives it, whatever the same bytes
+// are called in another artifact.
+func TestACopysFileKeepsItsNameInTheCopy(t *testing.T) {
+	f := setup(t) // the bytes are stored as a.png first
+	f.file.Name = "chart.png"
+	id := f.sharedFor(t, f.bao)
+	_, err := f.Sharing.Decide(ctx, f.bao, id, sharingdomain.ShareAcceptOnce)
+	must(t, err)
+	u, err := f.Sharing.SharedFile(ctx, f.bao, id, f.file.SHA256)
+	must(t, err)
+	if !strings.HasSuffix(u.URL, "/chart.png") {
+		t.Fatalf("the link is %s", u.URL)
+	}
+}
+
 // /s/ opens only for the person once accepted, and for its sender; files
 // are signed only for the copy's own.
 func TestPersonCopyAndItsFiles(t *testing.T) {

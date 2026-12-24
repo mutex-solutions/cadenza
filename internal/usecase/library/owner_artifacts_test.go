@@ -3,6 +3,7 @@ package library_test
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,7 +177,7 @@ func TestDraftsArePrivate(t *testing.T) {
 	if len(list.Artifacts) != 0 {
 		t.Fatalf("a draft is never listed to agents: %+v", list)
 	}
-	if _, err := f.Library.AgentFileURL(ctx, f.a, img.SHA256); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := f.Library.AgentFileURL(ctx, f.a, img.SHA256, ""); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("a draft's file is not an agent's to download: %v", err)
 	}
 	v1, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID})
@@ -186,8 +187,15 @@ func TestDraftsArePrivate(t *testing.T) {
 	if _, err := f.Library.Draft(ctx, f.owner, d.ID); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("publishing removes the draft: %v", err)
 	}
-	if _, err := f.Library.AgentFileURL(ctx, f.a, img.SHA256); err != nil {
+	u, err := f.Library.AgentFileURL(ctx, f.a, img.SHA256, "")
+	if err != nil {
 		t.Fatalf("a published file is readable with its canvas: %v", err)
+	}
+	if strings.Contains(u.URL, img.Name) {
+		t.Fatalf("the link names the file, which the agent did not: %s", u.URL)
+	}
+	if u, err = f.Library.AgentFileURL(ctx, f.a, img.SHA256, "c.webp"); err != nil || !strings.HasSuffix(u.URL, "/c.webp") {
+		t.Fatalf("the link is %s, %v", u.URL, err)
 	}
 }
 
@@ -243,14 +251,14 @@ func TestDroppedFilesCloseWithTheVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Library.AgentFileURL(ctx, f.a, img.SHA256); err != nil {
+	if _, err := f.Library.AgentFileURL(ctx, f.a, img.SHA256, ""); err != nil {
 		t.Fatalf("version 1's file is readable: %v", err)
 	}
 	d, _ = f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ArtifactID: v1.ArtifactID, Title: "Plan", Body: "v2 without the chart"})
 	if _, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Library.AgentFileURL(ctx, f.a, img.SHA256); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := f.Library.AgentFileURL(ctx, f.a, img.SHA256, ""); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("a file version 2 dropped has no link: %v", err)
 	}
 	_, err = f.Library.Show(ctx, f.a, library.ShowInput{Title: "Copy", RetryID: "copy", Attachments: []library.AttachmentInput{{File: &img}}})
@@ -276,13 +284,13 @@ func TestFileInManyArtifactsStaysLinkable(t *testing.T) {
 		}
 	}
 	sha := f.Upload("mockup.pdf", media.TypePDF, []byte("same file")).SHA256
-	if _, err := f.Library.AgentFileURL(ctx, f.a, sha); err != nil {
+	if _, err := f.Library.AgentFileURL(ctx, f.a, sha, ""); err != nil {
 		t.Fatalf("the one published artifact, past the first 100, still links its file: %v", err)
 	}
 	if err := f.Library.SetPublished(ctx, f.owner, ids[len(ids)-1], false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Library.AgentFileURL(ctx, f.a, sha); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := f.Library.AgentFileURL(ctx, f.a, sha, ""); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("with every artifact taken back, the file is not found: %v", err)
 	}
 }

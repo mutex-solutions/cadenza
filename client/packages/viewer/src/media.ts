@@ -7,10 +7,10 @@ import { textFile } from "./text-file.ts";
 import type { Ctx } from "./types.ts";
 
 /** Resolves a file's signed URL once it's near the screen; shows "unavailable" if that fails. */
-function resolveWhenVisible(ctx: Ctx, el: HTMLElement, sha: string, what: string, use: (url: string) => void | Promise<void>): void {
+function resolveWhenVisible(ctx: Ctx, el: HTMLElement, f: FileRef, what: string, use: (url: string) => void | Promise<void>): void {
   whenVisible(ctx, el, () => {
     ctx.opts
-      .resolveFile(sha)
+      .resolveFile(f.sha256, f.name)
       .then(use)
       .catch(() => unavailable(ctx, el, what));
   });
@@ -55,7 +55,7 @@ export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
         .catch(() => undefined);
     }
     ctx.opts
-      .resolveFile(f.sha256)
+      .resolveFile(f.sha256, f.name)
       .then((u) => {
         full = u;
         img.dataset.full = u;
@@ -83,7 +83,7 @@ export function video(ctx: Ctx, f: FileRef): HTMLElement {
   const v = h(ctx.doc, "video", { attrs: { controls: "", playsinline: "", preload: "metadata" } });
   v.setAttribute("aria-label", f.name);
   wrap.appendChild(v);
-  resolveWhenVisible(ctx, wrap, f.sha256, "Video", (u) => {
+  resolveWhenVisible(ctx, wrap, f, "Video", (u) => {
     v.src = u;
   });
   return wrap;
@@ -105,7 +105,7 @@ export function fileCard(ctx: Ctx, f: FileRef): HTMLElement {
   const status = h(ctx.doc, "span", { class: "cz-file-status", attrs: { role: "status" } });
   btn.addEventListener("click", () => {
     status.textContent = "";
-    ctx.opts.resolveFile(f.sha256).then(
+    ctx.opts.resolveFile(f.sha256, f.name).then(
       (u) => (ctx.opts.openLink ? openLink(ctx, u) : downloadFile(ctx.doc, u, f.name)),
       () => {
         status.textContent = "File unavailable. Try again later.";
@@ -167,7 +167,7 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
     // Register cleanup before the fetch: the reader may leave while it is in flight.
     connectPageLinks(ctx, frame);
     ctx.opts
-      .resolveFile(f.sha256)
+      .resolveFile(f.sha256, f.name)
       .then(fetchText)
       .then((html) => {
         // Attributes are set before the frame is in the page or has content.

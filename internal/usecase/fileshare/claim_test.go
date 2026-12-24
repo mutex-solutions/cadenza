@@ -23,7 +23,7 @@ func TestOpenChecksFilesTheServerAlreadyHas(t *testing.T) {
 	if _, err := mai.open(t, forged, true); err == nil || !strings.Contains(err.Error(), "does not match") {
 		t.Fatalf("a forged file opened: %v", err)
 	}
-	if _, err := mai.Files.DownloadURL(ctx, mai.owner, sha(page)); err == nil {
+	if _, err := mai.Files.DownloadURL(ctx, mai.owner, sha(page), ""); err == nil {
 		t.Fatal("the forged file gave mai the stored bytes")
 	}
 }

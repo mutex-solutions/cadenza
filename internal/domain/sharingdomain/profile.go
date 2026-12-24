@@ -40,10 +40,14 @@ func (p *Profile) Apply(c ProfileChange) error {
 		p.Handle = h
 	}
 	if c.Name != nil {
-		if err := kernel.CheckText("name", *c.Name, 80); err != nil {
+		name := strings.TrimSpace(*c.Name)
+		if err := kernel.CheckText("name", name, 80); err != nil {
 			return err
 		}
-		p.Name = strings.TrimSpace(*c.Name)
+		if err := kernel.CheckName("name", name); err != nil {
+			return err
+		}
+		p.Name = name
 	}
 	if c.Email != nil {
 		if err := p.setEmail(*c.Email); err != nil {
@@ -80,8 +84,8 @@ func (p *Profile) setEmail(s string) error {
 
 // Label is the person's name, or their handle when they have none.
 func (p Profile) Label() string {
-	if p.Name != "" {
-		return p.Name
+	if name := kernel.CleanName(p.Name); name != "" {
+		return name
 	}
 	return "@" + p.Handle
 }

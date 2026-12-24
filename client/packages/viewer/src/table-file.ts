@@ -93,7 +93,7 @@ export function tableFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement 
   });
   whenVisible(ctx, box, () => {
     ctx.opts
-      .resolveFile(f.sha256)
+      .resolveFile(f.sha256, f.name)
       .then(fetchText)
       .then((text) => {
         if (!active) return;

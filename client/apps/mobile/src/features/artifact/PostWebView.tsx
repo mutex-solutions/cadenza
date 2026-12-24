@@ -6,7 +6,9 @@ import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTyp
 import type { Spot } from "@cadenza/app-transport/api";
 import { fromHost, jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
 import { newBridgeKey } from "../../native/bridgeKey";
+import { fileOrigins, sawFileLink } from "../../lib/fileOrigins";
 import { buildHostHtml } from "../../lib/hostHtml";
+import { fileHints } from "../../lib/kept/files";
 import { useTheme } from "../../theme";
 import { TypeContext } from "../../ui/Text";
 
@@ -69,6 +71,7 @@ export function PostWebView(props: Props) {
   const [viewerJs, setViewerJs] = useState<string | null | undefined>(props.viewer ? null : undefined);
   const [ready, setReady] = useState(false);
   const [height, setHeight] = useState(0);
+  const [origins, setOrigins] = useState(() => fileOrigins(props.serverUrl));
   const key = useMemo(newBridgeKey, []);
   const html = useMemo(
     () =>
@@ -77,6 +80,7 @@ export function PostWebView(props: Props) {
         theme: scheme,
         key,
         ...(viewerJs ? { viewerJs } : {}),
+        fileOrigins: origins,
         type: { scale, sans, mono },
         colors: {
           bg: colors.bg,
@@ -91,7 +95,7 @@ export function PostWebView(props: Props) {
           warn: colors.warn,
         },
       }),
-    [props.serverUrl, scheme, key, colors, scale, sans, mono, viewerJs],
+    [props.serverUrl, scheme, key, colors, scale, sans, mono, viewerJs, origins],
   );
 
   const window = useWindowDimensions();
@@ -143,6 +147,22 @@ export function PostWebView(props: Props) {
     for (const [postId, list] of Object.entries(props.markers)) web.current?.injectJavaScript(jsCall("markers", postId, list));
   }, [ready, full, props.posts, props.markers]);
 
+  // A page keeps its policy: one that can't draw from where the files are is loaded again, and asks for them anew.
+  const page = useRef(html);
+  useEffect(() => {
+    page.current = html;
+  }, [html]);
+  function answerFile(id: number, asked: string, sha256: string, url: string) {
+    if (page.current !== asked) return;
+    sawFileLink(props.serverUrl, url);
+    const now = fileOrigins(props.serverUrl);
+    const type = fileHints(props.posts.flatMap((p) => p.attachments))[sha256]?.type ?? "";
+    if (now === origins || !/^(image|video)\//.test(type)) return web.current?.injectJavaScript(jsCall("resolved", id, url));
+    drawn.current = null;
+    setReady(false);
+    setOrigins(now);
+  }
+
   function onMessage(e: WebViewMessageEvent) {
     const m = fromHost(e.nativeEvent.data, key);
     if (!m) return;
@@ -153,7 +173,7 @@ export function PostWebView(props: Props) {
         break;
       case "resolve":
         props.resolveFile(m.sha256).then(
-          (url) => web.current?.injectJavaScript(jsCall("resolved", m.id, url)),
+          (url) => answerFile(m.id, html, m.sha256, url),
           () => web.current?.injectJavaScript(jsCall("resolved", m.id, null)),
         );
         break;

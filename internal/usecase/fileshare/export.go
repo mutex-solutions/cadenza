@@ -48,7 +48,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 	if err := s.d.Files.Adopt(ctx, owner, []media.FileRef{ref}); err != nil {
 		return ExportFileOutput{}, err
 	}
-	link, err := s.d.Files.DownloadURL(ctx, owner, ref.SHA256)
+	link, err := s.d.Files.DownloadURL(ctx, owner, ref.SHA256, ref.Name)
 	if err != nil {
 		return ExportFileOutput{}, err
 	}
