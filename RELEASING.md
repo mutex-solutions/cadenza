@@ -160,4 +160,4 @@ release. Native changes still need a store build. How it works, rolling back and
 ## Homebrew tap
 
 The workflow pushes the formula with a write deploy key on `mutex-solutions/homebrew-tap`, stored as the secret
-`HOMEBREW_TAP_DEPLOY_KEY`. Without the secret the step is skipped and the release still succeeds.
+`HOMEBREW_TAP_DEPLOY_KEY` of the environment `release`. Without the secret the step is skipped and the release still succeeds.

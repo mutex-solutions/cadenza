@@ -40,42 +40,77 @@ defaults:
     shell: bash
 
 jobs:
-  ota:
-    name: Publish or roll back
-    if: github.ref == 'refs/heads/main'
-    environment: updates
+  # Runs the tag's own code and its npm packages, so it holds no secret.
+  export:
+    name: Export the app's JavaScript
+    if: github.ref == 'refs/heads/main' && inputs.rollback == ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      CADENZA_UPDATES_PUBLIC_URL: https://updates.mutex.solutions
-      CADENZA_UPDATES_S3_ENDPOINT: ${{ secrets.CADENZA_UPDATES_S3_ENDPOINT }}
-      CADENZA_UPDATES_S3_BUCKET: ${{ secrets.CADENZA_UPDATES_S3_BUCKET }}
-      CADENZA_UPDATES_S3_ACCESS_KEY: ${{ secrets.CADENZA_UPDATES_S3_ACCESS_KEY }}
-      CADENZA_UPDATES_S3_SECRET_KEY: ${{ secrets.CADENZA_UPDATES_S3_SECRET_KEY }}
       PLATFORM: ${{ inputs.platform }}
-      ROLLBACK: ${{ inputs.rollback }}
-      MESSAGE: ${{ inputs.message }}
       REF: ${{ inputs.ref }}
-      # The workspace to export: the tag's, checked out under release/.
-      # cadenza-updates itself is always built from main.
-      CLIENT: release/client
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - name: Check the inputs and the secrets
-        env:
-          HAS_KEY: ${{ secrets.EXPO_UPDATES_PRIVATE_KEY != '' }}
+      - name: Check the tag
+        run: sh scripts/check-update-tag.sh name
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ inputs.ref }}
+          path: release
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: release/client/package.json
+
+      # No package cache: a poisoned one would end up in a signed update.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: release/client/.nvmrc
+
+      - name: Export
         run: |
-          for v in CADENZA_UPDATES_S3_ENDPOINT CADENZA_UPDATES_S3_BUCKET CADENZA_UPDATES_S3_ACCESS_KEY CADENZA_UPDATES_S3_SECRET_KEY; do
-            if [ -z "${!v}" ]; then echo "::error::The secret $v is not set in the updates environment (docs/maintainers/ota-updates.md)."; exit 1; fi
-          done
-          if [ "$HAS_KEY" != true ]; then echo "::error::The secret EXPO_UPDATES_PRIVATE_KEY is not set in the updates environment."; exit 1; fi
-          if ! printf '%s' "$REF" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$'; then
-            echo "::error::ref must be a version tag like v0.2.10 or v0.2.10-ota.1, got '$REF'."
-            exit 1
-          fi
+          cd release/client && pnpm install --frozen-lockfile
+          cd apps/mobile
+          npx expo export --platform "$PLATFORM" --output-dir "$RUNNER_TEMP/update/dist"
+          npx expo config --type public --json > "$RUNNER_TEMP/update/app-config.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: update
+          path: ${{ runner.temp }}/update
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  # Holds the signing key and the bucket's keys. It runs main's cadenza-updates and
+  # reads the export and the tag as data only: it never runs anything from them.
+  ota:
+    name: Publish or roll back
+    needs: export
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.export.result == 'success' || (needs.export.result == 'skipped' && inputs.rollback != '')) }}
+    environment: updates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PLATFORM: ${{ inputs.platform }}
+      ROLLBACK: ${{ inputs.rollback }}
+      MESSAGE: ${{ inputs.message }}
+      REF: ${{ inputs.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check the inputs
+        run: |
+          sh scripts/check-update-tag.sh name
           if [ -n "$ROLLBACK" ] && [ "$ROLLBACK" != embedded ] && [ "$PLATFORM" = all ]; then
             echo "::error::An update id belongs to one platform. Pick ios or android."
             exit 1
@@ -94,71 +129,50 @@ jobs:
 
       - name: Runtime version
         run: |
-          runtime=$(python3 -c 'import json, os; print(json.load(open(os.environ["CLIENT"] + "/apps/mobile/app.json"))["expo"]["version"])')
-          if ! printf '%s' "$runtime" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$'; then
-            echo "::error::app.json expo.version '$runtime' is not a release version."
-            exit 1
-          fi
-          tag="${REF#v}"
-          if [ "${tag%%-*}" != "$runtime" ]; then
-            echo "::error::$REF carries app.json expo.version $runtime. An update tag must keep the version of the release it fixes."
-            exit 1
-          fi
+          runtime=$(sh scripts/check-update-tag.sh runtime release)
           echo "RUNTIME=$runtime" >> "$GITHUB_ENV"
           echo "Runtime version $runtime, platform $PLATFORM"
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
+          cache: false
 
       - name: Build cadenza-updates
         run: go build -o "$RUNNER_TEMP/cadenza-updates" ./cmd/cadenza-updates
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: inputs.rollback == ''
         with:
-          package_json_file: release/client/package.json
+          name: update
+          path: ${{ runner.temp }}/update
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        if: inputs.rollback == ''
-        with:
-          node-version-file: release/client/.nvmrc
-          cache: pnpm
-          cache-dependency-path: release/client/pnpm-lock.yaml
-
-      - name: Export the app's JavaScript
-        if: inputs.rollback == ''
-        run: |
-          cd "$CLIENT" && pnpm install --frozen-lockfile
-          cd apps/mobile
-          npx expo export --platform "$PLATFORM" --output-dir "$RUNNER_TEMP/dist"
-          npx expo config --type public --json > "$RUNNER_TEMP/app-config.json"
-          echo "SOURCE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-          echo "SUBJECT=$(git log -1 --format=%s)" >> "$GITHUB_ENV"
-
-      - name: Write the signing key
+      - name: Publish or roll back
         env:
           EXPO_UPDATES_PRIVATE_KEY: ${{ secrets.EXPO_UPDATES_PRIVATE_KEY }}
+          CADENZA_UPDATES_PUBLIC_URL: https://updates.mutex.solutions
+          CADENZA_UPDATES_S3_ENDPOINT: ${{ secrets.CADENZA_UPDATES_S3_ENDPOINT }}
+          CADENZA_UPDATES_S3_BUCKET: ${{ secrets.CADENZA_UPDATES_S3_BUCKET }}
+          CADENZA_UPDATES_S3_ACCESS_KEY: ${{ secrets.CADENZA_UPDATES_S3_ACCESS_KEY }}
+          CADENZA_UPDATES_S3_SECRET_KEY: ${{ secrets.CADENZA_UPDATES_S3_SECRET_KEY }}
         run: |
-          umask 077
-          printf '%s\n' "$EXPO_UPDATES_PRIVATE_KEY" > "$RUNNER_TEMP/ota-key.pem"
-
-      - name: Publish
-        if: inputs.rollback == ''
-        run: |
-          "$RUNNER_TEMP/cadenza-updates" publish --dist "$RUNNER_TEMP/dist" --runtime "$RUNTIME" --platform "$PLATFORM" \
-            --key "$RUNNER_TEMP/ota-key.pem" --cert "$CLIENT/apps/mobile/certs/updates-certificate.pem" \
-            --app-config "$RUNNER_TEMP/app-config.json" --message "${MESSAGE:-$SUBJECT} ($SOURCE)" \
-            | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Roll back
-        if: inputs.rollback != ''
-        run: |
-          if [ "$ROLLBACK" = embedded ]; then target=(--embedded); else target=(--to "$ROLLBACK"); fi
-          "$RUNNER_TEMP/cadenza-updates" rollback --runtime "$RUNTIME" --platform "$PLATFORM" \
-            --key "$RUNNER_TEMP/ota-key.pem" --cert "$CLIENT/apps/mobile/certs/updates-certificate.pem" "${target[@]}" \
-            | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Remove the signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/ota-key.pem"
+          for v in EXPO_UPDATES_PRIVATE_KEY CADENZA_UPDATES_S3_ENDPOINT CADENZA_UPDATES_S3_BUCKET CADENZA_UPDATES_S3_ACCESS_KEY CADENZA_UPDATES_S3_SECRET_KEY; do
+            if [ -z "${!v}" ]; then echo "::error::The secret $v is not set in the updates environment (docs/maintainers/ota-updates.md)."; exit 1; fi
+          done
+          key="$RUNNER_TEMP/ota-key.pem"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$EXPO_UPDATES_PRIVATE_KEY" > "$key")
+          unset EXPO_UPDATES_PRIVATE_KEY
+          common=(--runtime "$RUNTIME" --platform "$PLATFORM" --key "$key"
+            --cert release/client/apps/mobile/certs/updates-certificate.pem)
+          if [ -z "$ROLLBACK" ]; then
+            commit=$(git -C release rev-parse HEAD)
+            subject=$(git -C release log -1 --format=%s)
+            "$RUNNER_TEMP/cadenza-updates" publish "${common[@]}" --dist "$RUNNER_TEMP/update/dist" \
+              --app-config "$RUNNER_TEMP/update/app-config.json" --message "${MESSAGE:-$subject} ($commit)" \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$ROLLBACK" = embedded ]; then
+            "$RUNNER_TEMP/cadenza-updates" rollback "${common[@]}" --embedded | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            "$RUNNER_TEMP/cadenza-updates" rollback "${common[@]}" --to "$ROLLBACK" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

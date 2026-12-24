@@ -50,8 +50,8 @@ Expo account or EAS is involved.
    the *next* version and changes nobody has released. To fix the released 0.2.10, commit the fix on a branch
    made from `v0.2.10` (keeping `expo.version` 0.2.10), tag it `v0.2.10-ota.1`, push the tag, and give that tag
    as **ref**. A `-ota.` tag starts no release. Pick the platform and write a message.
-3. The job runs `npx expo export`, then `cadenza-updates publish` with the runtime from `app.json`, and prints each
-   platform's update id. Phones pick it up on their next two starts (one to download, one to run).
+3. One job runs `npx expo export` on the tag and holds no secret. A second one signs the result with `cadenza-updates
+   publish`, with the runtime from the tag's `app.json`, and prints each platform's update id. Phones pick it up on their next two starts (one to download, one to run).
 
 By hand, with the bucket variables set:
 

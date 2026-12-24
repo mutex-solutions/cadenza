@@ -26,7 +26,7 @@ earlier had the public debug key (and another app id).
    **IAM & Admin → Workload Identity Federation** create a pool and an OpenID Connect provider with issuer
    `https://token.actions.githubusercontent.com`, the default audience, mappings `google.subject=assertion.sub`,
    `attribute.repository=assertion.repository`, `attribute.repository_owner=assertion.repository_owner`,
-   `attribute.ref=assertion.ref`, and condition `assertion.repository == 'mutex-solutions/cadenza'`. Grant the
+   `attribute.ref=assertion.ref`, and condition `assertion.repository == 'mutex-solutions/cadenza' && assertion.ref == 'refs/heads/main'`. Grant the
    service account **Workload Identity User** to the principal set for `attribute.repository` =
    `mutex-solutions/cadenza`. The provider resource name is
    `projects/<project-number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`.
@@ -34,6 +34,8 @@ earlier had the public debug key (and another app id).
    [android-play-setup.md](android-play-setup.md), step 3 and step 7). Create the key once with `keytool`.
 
 ## GitHub secrets
+
+In the GitHub environment `distribution`, which only jobs from `main` may use:
 
 | Secret | Value |
 |---|---|
@@ -55,5 +57,5 @@ Android asks once to allow installs from App Tester.
   the run number; an arm64 APK signed with your upload key (the build fails if it would use the debug key); sent
   to the tester group with firebase-tools. The job authenticates to Google Cloud with short-lived OIDC
   credentials; no service account key file exists. A rejected tag never distributes.
-- Pull requests that change the workflow build and sign the APK but do not send it.
+- It runs from `main` only; pull requests build a debug-signed APK in CI.
 - The key files are written to the runner's temp folder only for the build and deleted afterwards.

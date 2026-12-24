@@ -16,19 +16,10 @@ on:
         description: "Verified release commit to build (default: the calling ref)"
         type: string
         default: ""
-    secrets:
-      ANDROID_GOOGLE_SERVICES_JSON:
-        description: "google-services.json of the official app; pull requests build without it"
-        required: false
-      ANDROID_UPLOAD_KEYSTORE_BASE64:
-        description: "The upload key, from android-release.yml; without it (pull requests, CI) the APK is debug-signed"
-        required: false
-      ANDROID_UPLOAD_KEYSTORE_PASSWORD:
-        required: false
-      ANDROID_UPLOAD_KEY_ALIAS:
-        required: false
-      ANDROID_UPLOAD_KEY_PASSWORD:
-        required: false
+      environment:
+        description: "The environment with the upload key and google-services.json; without it the APK is debug-signed"
+        type: string
+        default: ""
   workflow_dispatch:
 
 permissions:
@@ -37,6 +28,7 @@ permissions:
 jobs:
   apk:
     name: Build the release APK
+    environment: ${{ inputs.environment }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -115,7 +107,12 @@ jobs:
       - name: Choose the signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ENVIRONMENT: ${{ inputs.environment }}
         run: |
+          if [ -n "$ENVIRONMENT" ] && [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::The environment $ENVIRONMENT has no ANDROID_UPLOAD_KEYSTORE_BASE64, and this APK must not be debug-signed."
+            exit 1
+          fi
           if [ -n "$KEYSTORE_BASE64" ]; then
             umask 077
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
