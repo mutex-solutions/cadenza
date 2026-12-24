@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PublishRequest, SentCopy, SharedItem } from "@cadenza/app-transport/api";
 import {
   behindLabel,
+  connectionLine,
   copyStateLabel,
   copyWhere,
   looksLikeWarning,
@@ -91,6 +92,10 @@ describe("people and requests", () => {
     expect(publishAnswerLine(r, "deny")).toBe("Not published. Codex is told no");
     expect(publishAnswerLine({ ...r, dest: "person", to: "@bao" }, "deny")).toBe("Not sent. Codex is told no");
   });
+});
+
+it("names the source that gets permission to publish and send", () => {
+  expect(connectionLine("Home")).toBe("Home can publish public copies and send copies to people under your name.");
 });
 
 describe("removeHostAsk", () => {

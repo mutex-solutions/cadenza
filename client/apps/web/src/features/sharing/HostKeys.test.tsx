@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { S } from "@cadenza/strings";
+import { connectionLine } from "@cadenza/app-state";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { HostKeys } from "./HostKeys.tsx";
 
@@ -10,10 +10,10 @@ describe("HostKeys", () => {
       "GET /api/v1/host-keys": () => ({ body: { keys: [{ id: "hk1", label: "vm2", created_at: 0 }] } }),
       "DELETE /api/v1/host-keys/hk1": () => ({ body: {} }),
     });
-    renderWith(<HostKeys name="Cadenza Hosted" />, services);
+    renderWith(<HostKeys />, services);
     expect(((await screen.findByLabelText("Name of vm2")) as HTMLInputElement).value).toBe("vm2");
     expect(screen.queryByText(/Make a host key/)).toBeNull();
-    expect(screen.getByText(/Name each/).textContent).toContain(S.sharing.connectionActions);
+    expect(screen.getByText(/Name each/).textContent).toContain(connectionLine("These sources"));
     fireEvent.click(screen.getByRole("button", { name: "Disconnect vm2" }));
     const ask = screen.getByRole("dialog", { name: "Disconnect vm2?" });
     expect(ask.textContent).toContain("This connection will no longer let the source publish or send copies.");
@@ -34,7 +34,7 @@ describe("HostKeys", () => {
       }),
       "POST /api/v1/host-keys/hk1": () => ({ body: { id: "hk1", label: "Office server", created_at: 0 } }),
     });
-    renderWith(<HostKeys name="Cadenza Hosted" />, services);
+    renderWith(<HostKeys />, services);
     const name = (await screen.findByLabelText("Name of A Cadenza server")) as HTMLInputElement;
     fireEvent.change(name, { target: { value: "  Office server " } });
     fireEvent.blur(name);
@@ -51,7 +51,7 @@ describe("HostKeys", () => {
 
   it("shows nothing when no source publishes here", async () => {
     const { services } = makeServices({ "GET /api/v1/host-keys": () => ({ body: { keys: [] } }) });
-    const { container } = renderWith(<HostKeys name="Cadenza Hosted" />, services);
+    const { container } = renderWith(<HostKeys />, services);
     await waitFor(() => expect(container.textContent).toBe(""));
   });
 });

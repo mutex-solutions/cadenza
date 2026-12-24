@@ -64,7 +64,7 @@ describe("coming back from a source's sign-in", () => {
         "GET /api/v1/connections/cs_1": () => ({ body: { id: "cs_1", status: "connected" } }),
       },
     );
-    await waitFor(() => expect(said).toContain("Connected to Work"));
+    await waitFor(() => expect(said).toContain("Public links can now be published on Work"));
     expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: WORK });
     const approve = f.of("POST", `${WORK}/api/v1/connections/approve`)[0];
     expect(approve?.body).toEqual({ code: "ABCD-1234" });

@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { Linking } from "react-native";
-import { S } from "@cadenza/strings";
+import { connectionLine } from "@cadenza/app-state";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { fakeClient, renderInApp } from "../../test/artifact";
 import { ConnectDest } from "./ConnectDest";
@@ -38,7 +38,7 @@ describe("ConnectDest", () => {
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("connection-start", { body: { url: "https://cadenza.mutex.solutions" } }),
     );
-    expect(await screen.findByText(`Connected to Cadenza Hosted. ${S.sharing.connectionActions}`)).toBeTruthy();
+    expect(await screen.findByText("Connected. Public links from this source can now go to Cadenza Hosted.")).toBeTruthy();
     expect(s.onConnected).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByText("Done"));
     expect(screen.getByRole("button", { name: NAME })).toBeTruthy();
@@ -50,7 +50,7 @@ describe("ConnectDest", () => {
     await renderInApp(s.ui, s);
     await fireEvent.press(screen.getByRole("button", { name: NAME }));
     expect(await screen.findByText(/confirm code KQ7-4XM/)).toBeTruthy();
-    expect(screen.getByText(S.sharing.connectionActions, { exact: false })).toBeTruthy();
+    expect(screen.getByText(connectionLine("this source"), { exact: false })).toBeTruthy();
     await fireEvent.press(screen.getByTestId("connect-open"));
     expect(open).toHaveBeenCalledWith(PENDING.confirm_url);
     await fireEvent.press(screen.getByText("Cancel"));

@@ -50,7 +50,7 @@ describe("what adding a source also asked for", () => {
     expect(await applyAlso({ sync: false, publish: true }, d)).toBe("/");
     expect(d.home.call).toHaveBeenCalledWith("connection-start", { body: { url: "https://work.example" } });
     expect(d.approve).toHaveBeenCalledWith("connection-approve", { body: { code: "ABCD-1234" } });
-    expect(d.said).toEqual(["Connected to Work"]);
+    expect(d.said).toEqual(["Public links can now be published on Work"]);
     expect(d.syncThrough).not.toHaveBeenCalled();
   });
 

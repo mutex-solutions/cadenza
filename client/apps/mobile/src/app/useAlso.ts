@@ -29,7 +29,7 @@ async function apply(source: Source, also: Also, to: SourceConn, d: Deps): Promi
     const failed: string[] = [];
     for (const c of from) await connectSources(c.client, to.client, source.url).catch(() => failed.push(c.source.name));
     if (failed.length) d.toast(`Couldn't set up public links on ${source.name}. Connect it under Settings → Sharing.`);
-    else if (from.length) d.toast(`Connected to ${source.name}`);
+    else if (from.length) d.toast(`Public links can now be published on ${source.name}`);
   }
   const sync = d.settingsSync;
   if (!also.sync || !sync || (sync.choice.on && sync.choice.through === source.url)) return;
