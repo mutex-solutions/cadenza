@@ -38,8 +38,9 @@ export function SourceSettings(props: { name: string; many: boolean; hasClient: 
           hosted={!info?.caps.hostedOff}
         />
       ) : null}
-      {show?.notifications !== false ? <NotificationsSection title={named("Notifications")} /> : null}
-      {show?.notifications !== false ? <NotificationPrefs /> : null}
+      {/* Always here: without push it says to ask the server's owner, and the server still keeps your choices. */}
+      <NotificationsSection title={named("Notifications")} />
+      <NotificationPrefs />
       <AccessSection title={named("Access")} />
       {info?.caps.mode === "public" ? <PeopleSection title={named("People")} /> : null}
       <MutedRequestsSection title={named(S.settings.mutedRequests)} />

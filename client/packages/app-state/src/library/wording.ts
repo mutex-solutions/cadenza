@@ -114,6 +114,11 @@ export function shortSession(id: string): string {
   return id.replace(/^[a-z]+_/, "").slice(0, 4);
 }
 
+/** What the library says when you are signed out of its only source. */
+export function signedOutOf(source: string): string {
+  return `You're signed out of ${source}.`;
+}
+
 /** The tab title: `(2) Checkout redesign · Cadenza` while two things need you. */
 export function tabTitle(needsYou: number, page?: string): string {
   const label = page ? `${page} · ` : "";

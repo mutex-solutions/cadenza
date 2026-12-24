@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View, AppState } from "react-native";
 import { Text } from "../../ui/Text";
 import { timeAgo } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { Device, NotificationEntry } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 import { missingPushSetup } from "../../lib/push";
@@ -81,6 +82,8 @@ export function NotificationsSection(props: { title: string }) {
   }
 
   const on = deviceId !== null;
+  // This phone failing to reach the relay stops no push to one already registered: the server sends them.
+  const serverCantSend = problem !== null && problem !== S.notifications.relayUnreachable;
   return (
     <View>
       <SectionLabel>{props.title}</SectionLabel>
@@ -92,7 +95,7 @@ export function NotificationsSection(props: { title: string }) {
         ) : (
           <Cell
             title="This phone"
-            sub={on ? "Gets a notification when an agent needs you." : "Notifications are off on this phone."}
+            sub={on ? (serverCantSend ? problem : "Gets a notification when an agent needs you.") : "Notifications are off on this phone."}
             right={
               <Switch
                 testID="notify-phone"
@@ -108,7 +111,7 @@ export function NotificationsSection(props: { title: string }) {
             }
           />
         )}
-        {unsupported || (problem && !on) ? null : (
+        {unsupported || serverCantSend || (problem && !on) ? null : (
           <Cell
             testID="notify-test"
             icon="info"

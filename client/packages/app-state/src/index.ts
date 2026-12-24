@@ -91,6 +91,7 @@ export {
   rowWhat,
   shortAgo,
   shortSession,
+  signedOutOf,
   tabTitle,
 } from "./library/wording.ts";
 export { accessLabel, isOwn, rowNeed, rowThumb, rowVerdict, type RowItem } from "./library/rowkind.ts";

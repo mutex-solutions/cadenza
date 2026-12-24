@@ -105,6 +105,8 @@ export class SourcesLibraryStore {
     this.now = opts.now ?? Date.now;
     this.pageSize = opts.pageSize ?? DEFAULT_PAGE;
     this.kept = opts.kept;
+    // Nothing is known until the first load: without this the first render reads as an empty library.
+    this.state = { ...this.state, loading: opts.connections.length > 0 };
   }
 
   subscribe = (fn: () => void): (() => void) => {
@@ -119,7 +121,6 @@ export class SourcesLibraryStore {
   async setFilter(f: LibraryFilter): Promise<void> {
     this.set({ filter: f, loading: true, error: null });
     await this.reloadAll();
-    this.set({ loading: false });
   }
 
   /** Reloads everything (pull to refresh). */
@@ -209,7 +210,12 @@ export class SourcesLibraryStore {
 
   private async reloadAll(): Promise<void> {
     const gen = ++this.gen;
-    await Promise.all(this.conns.map((c) => this.loadFirst(c, gen)));
+    try {
+      await Promise.all(this.conns.map((c) => this.loadFirst(c, gen)));
+    } finally {
+      // Only the newest load ends it: the answers of a replaced one were dropped, so the library is still unknown.
+      if (gen === this.gen) this.set({ loading: false });
+    }
   }
 
   private async loadFirst(conn: SourceConnection, gen: number): Promise<void> {

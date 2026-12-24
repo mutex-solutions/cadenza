@@ -54,6 +54,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
   The hourly sweep keeps deleting files after one timeout in a batch and starts another batch only after an error-free one.
 - Reporting the same copy again while the first report is open adds no second report, unless the copy has changed.
 - The phone app's update service tells caches not to keep error answers.
+- Phone: signed out of every source, the library says so and offers Sign in, instead of "Nothing here yet".
+- Phone: a source's Settings always show Notifications. When its server can't send to phones they say to ask its
+  owner, and quiet hours, private titles and which kinds notify can still be changed.
 
 ## v0.3.3 (unreleased)
 
