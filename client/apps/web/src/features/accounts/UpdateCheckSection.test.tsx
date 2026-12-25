@@ -66,7 +66,8 @@ describe("UpdateCheckSection", () => {
   it("shows what the server has after a switch that failed", async () => {
     let state = "off";
     const { services } = makeServices({
-      [`GET ${PATH}`]: () => (state === "gone" ? { status: 500, body: { error: { kind: "internal", message: "down" } } } : { body: { state } }),
+      [`GET ${PATH}`]: () =>
+        state === "gone" ? { status: 500, body: { error: { kind: "internal", message: "down" } } } : { body: { state } },
       [`POST ${PATH}`]: () => {
         state = state === "off" ? "on" : "gone"; // stored, but the answer was lost
         return { status: 500, body: { error: { kind: "internal", message: "no answer" } } };

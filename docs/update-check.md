@@ -159,8 +159,8 @@ The request is signed with a key that only the project's releases hold: the serv
 `ghcr.io/mutex-solutions/cadenza` images of a version tag. A release that was built without a key never asks either, and
 **Admin → Server → Updates** says so. A build of your own, a fork, a development image and the builds
 of a pull request have no key and send nothing. The CLI, the phone apps and the web app never send this request; the web
-app shows its state to admins and has the switch. The phone apps have [an update check of their
-own](../PRIVACY.md#app-updates).
+app shows its state to admins and has the switch. The phone apps have an update check of their
+own ([privacy policy](../PRIVACY.md#what-the-apps-handle), App updates).
 
 ## What the signature is worth
 
