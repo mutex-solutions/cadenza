@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { muteFor, sessionsOn, type SettingsState, type SettingsStore } from "@cadenza/app-state";
 import type { Machine } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { ErrorText, useAction, useOpeningClick } from "@cadenza/ui-web";
 import { Dialog } from "./Dialog.tsx";
 import { MuteMachine } from "./MuteMachine.tsx";
 import type { Say } from "./Notice.tsx";
@@ -19,6 +19,7 @@ interface Props {
 /** One machine: its agent sessions with Revoke, rename, mute its requests, and remove it. */
 export function MachineDialog({ machine: m, store, state, say, onClose }: Props) {
   const [confirming, setConfirming] = useState(false);
+  useOpeningClick(confirming); // the question takes the place of its button
   const sessions = sessionsOn(m.id, state.sessions);
   const remove = useAction(async () => {
     await store.removeMachine(m.id);

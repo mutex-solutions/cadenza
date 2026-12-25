@@ -56,6 +56,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server, Web, Phone: a comment or note you send again after the connection dropped reaches the agent once. It needs both the server and the app updated.
 - Server, Web, Phone: when an agent asks to publish or send an artifact with several pages, the card with **Allow** says how many pages go out. It needs both the server and the app updated.
 - Server: a library search stays fast when people have sent you many artifacts.
+- Web, Phone: a double click or double tap on **Sign out**, or on any other button that opens a dialog, menu or sheet, no longer closes it at once, nor presses a button in it.
 
 ### For admins and self-hosters
 

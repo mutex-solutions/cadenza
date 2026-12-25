@@ -8,6 +8,13 @@ import { Menu, MenuItem } from "./Menu.tsx";
 import { ToastView } from "./ToastView.tsx";
 import { Toaster, TOAST_MS, TOAST_UNDO_MS } from "./toaster.ts";
 
+/** The nth click of a row, as a browser sends it: `n` is 2 for the second click of a double click. */
+function press(el: Element, n = 1) {
+  fireEvent.pointerDown(el);
+  if (el.isConnected) fireEvent.mouseDown(el, { detail: n });
+  if (el.isConnected) fireEvent.click(el, { detail: n });
+}
+
 function Demo({ onPick }: { onPick: (v: string) => void }) {
   return (
     <Menu label="More" button="⋯">
@@ -126,6 +133,12 @@ describe("Menu", () => {
       expect(document.activeElement).toBe(within(menu).getAllByRole("menuitem")[0]);
       fireEvent.keyDown(menu, { key: "Escape" });
       expect(screen.queryByRole("menu")).toBeNull();
+
+      press(screen.getByRole("button", { name: "More" }));
+      press(document.querySelector(".menu-scrim")!, 2);
+      expect(screen.getByRole("menu")).toBeTruthy();
+      press(document.querySelector(".menu-scrim")!);
+      expect(screen.queryByRole("menu")).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -135,6 +148,19 @@ describe("Menu", () => {
     render(<Demo onPick={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("stays open after a double click on its button, and picks nothing", () => {
+    const pick = vi.fn();
+    render(<Demo onPick={pick} />);
+    const btn = screen.getByRole("button", { name: "More" });
+    press(btn);
+    press(btn, 2);
+    const item = within(screen.getByRole("menu")).getByRole("menuitem");
+    press(item, 2);
+    expect(pick).not.toHaveBeenCalled();
+    press(btn);
     expect(screen.queryByRole("menu")).toBeNull();
   });
 });
@@ -170,6 +196,27 @@ describe("Dialog", () => {
     fireEvent.keyDown(dlg, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+
+  it("stays open when the second click of a double click lands beside it; a click there closes it", () => {
+    render(<DialogDemo />);
+    press(screen.getByRole("button", { name: "Rename" }));
+    const scrim = screen.getByRole("dialog").parentElement!;
+    press(scrim, 2);
+    press(scrim, 3);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    press(scrim);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("stays open when a press that began in it ends beside it", () => {
+    render(<DialogDemo />);
+    press(screen.getByRole("button", { name: "Rename" }));
+    const scrim = screen.getByRole("dialog").parentElement!;
+    // Selecting text past the edge: the browser sends the click to what holds both ends.
+    fireEvent.pointerDown(screen.getByLabelText("Name"));
+    fireEvent.click(scrim, { detail: 1 });
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
   it("with nothing to press in it, puts focus on what it says, so the arrows can scroll it", () => {
@@ -233,6 +280,28 @@ describe("Confirm", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it("takes the second click of a double click for no answer; the next click, Enter or a screen reader's press counts", () => {
+    const onConfirm = vi.fn(() => new Promise<void>(() => {}));
+    render(<ConfirmDemo onConfirm={onConfirm} />);
+    press(screen.getByRole("button", { name: "Remove" }));
+    const run = within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" });
+    press(run, 2);
+    expect(onConfirm).not.toHaveBeenCalled();
+    fireEvent.click(run); // a press without a mouse has detail 0
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a double click made in it as usual", () => {
+    render(<ConfirmDemo onConfirm={async () => {}} />);
+    press(screen.getByRole("button", { name: "Remove" }));
+    const dialog = screen.getByRole("dialog");
+    const seen = vi.fn();
+    dialog.addEventListener("click", seen);
+    press(dialog, 1);
+    press(dialog, 2);
+    expect(seen).toHaveBeenCalledTimes(2);
+  });
+
   it("stays open with the error when the action fails", async () => {
     const onConfirm = vi.fn(async () => {
       throw new Error("nope");
@@ -259,7 +328,7 @@ describe("Confirm", () => {
     fireEvent.click(cancel);
     fireEvent.keyDown(dialog, { key: "Escape" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-    fireEvent.pointerDown(dialog.parentElement!);
+    press(dialog.parentElement!);
     expect(screen.getByRole("dialog", { name: "Remove it?" })).toBeTruthy();
     await act(async () => finish());
     expect(screen.queryByRole("dialog")).toBeNull();

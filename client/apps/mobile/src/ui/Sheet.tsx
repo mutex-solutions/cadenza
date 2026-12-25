@@ -1,10 +1,13 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { useKeyboardHeight } from "./useKeyboardHeight";
+
+/** How long after it opens a sheet takes no touch, in ms: a double tap's second tap comes within 300 of the first. */
+const OPENING_TAP = 400;
 
 /**
  * A bottom sheet: every menu and dialog on phones and tablets. The scrim, ×
@@ -26,11 +29,18 @@ export function Sheet(props: {
   const top = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0, Platform.OS === "ios" ? 44 : 0);
   // A Modal doesn't resize for the keyboard: ride above it so fields and buttons stay in sight.
   const keyboard = useKeyboardHeight();
+  const opened = useRef(0);
+  useLayoutEffect(() => {
+    if (props.visible) opened.current = Date.now();
+  }, [props.visible]);
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose} statusBarTranslucent>
       <View
         testID={props.testID ? `${props.testID}-root` : undefined}
         style={[styles.root, { paddingTop: top + 12, paddingBottom: keyboard }]}
+        // The second tap of a double tap would close the sheet, or press a button nobody has read. A screen reader's
+        // press doesn't come this way.
+        onStartShouldSetResponderCapture={() => Date.now() - opened.current < OPENING_TAP}
       >
         <Pressable
           style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}

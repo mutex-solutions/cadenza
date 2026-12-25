@@ -74,12 +74,18 @@ async function pictures(app: App, browser: Browser, key: SessionKey): Promise<{ 
 const note = (app: App, key: SessionKey, body: string, to: string[] = ["--new"]) =>
   app.agent(key).json<{ thread: string }>(["post", ...to, "--title", "Note", "--template", "note", "--data", JSON.stringify({ body })]);
 
-/** Every picture has come, so nothing changes its size any more. */
+/** Every picture `pictures` posted is drawn in full, so nothing changes its size any more. */
 async function loaded(page: Page) {
+  const all = page.locator(".cz-slot img");
+  await expect(all).toHaveCount(8); // before that the page may show none, and none of none is missing
+  for (const img of await all.all()) {
+    await img.evaluate((i) => i.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }));
+    // A preview comes first and has its own size; data-full names the picture itself.
+    await expect
+      .poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0 && i.getAttribute("src") === i.dataset.full))
+      .toBe(true);
+  }
   for (const slot of await page.locator(".cz-slot").all()) await slot.scrollIntoViewIfNeeded();
-  await expect
-    .poll(() => page.locator(".cz-slot img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0)))
-    .toBe(true);
 }
 
 test("a comparison ends with its pictures, names both, and an agent's page can't choose the width", async ({ app, page, browser }) => {

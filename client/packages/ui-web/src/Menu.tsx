@@ -11,6 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { menuItems, moveFocus } from "./focus.ts";
+import { useOpeningClick } from "./useOpeningClick.ts";
 
 /** What a menu keeps free between itself, its button and the window's edge, in px. */
 const EDGE = 12;
@@ -53,11 +54,13 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
   const id = useId();
   const btn = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
+  const scrim = useRef<HTMLSpanElement>(null);
   const [flip, setFlip] = useState(false);
   const [up, setUp] = useState(false);
   const [room, setRoom] = useState<number>();
   const sheet = useSyncExternalStore(onSheetChange, isSheet);
 
+  useOpeningClick(open);
   const setOpen = useCallback(
     (v: boolean) => {
       setOwn(v);
@@ -99,7 +102,8 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
     if (!open) return;
     const away = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (!pop.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
+      // The scrim closes it with a click of its own, which can tell the second click of a double click.
+      if (t !== scrim.current && !pop.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
@@ -127,7 +131,7 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
   // <body> because a header with backdrop-filter would pin a fixed child to itself instead of the window.
   const popup = (
     <>
-      <span className="menu-scrim" aria-hidden="true" />
+      <span ref={scrim} className="menu-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
       {/* The popup handles arrow keys for the items inside it (WAI-ARIA menu pattern). */}
       <div
         ref={pop}

@@ -53,6 +53,34 @@ describe("Sheet", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("takes the second tap of a double tap for nothing: it neither closes the sheet nor presses a button in it", async () => {
+    let now = 1_000_000;
+    const clock = jest.spyOn(Date, "now").mockImplementation(() => now);
+    const sheet = (visible: boolean) => (
+      <Sheet visible={visible} title="Filter" onClose={() => undefined} testID="sheet">
+        <Text>Body</Text>
+      </Sheet>
+    );
+    // What the sheet keeps from everything in it, scrim and buttons alike.
+    const kept = () => (screen.getByTestId("sheet-root").props.onStartShouldSetResponderCapture as () => boolean)();
+    try {
+      await render(sheet(false), { wrapper: SafeArea });
+      now += 60_000;
+      await screen.rerender(sheet(true));
+      now += 300;
+      expect(kept()).toBe(true);
+      now += 200;
+      expect(kept()).toBe(false);
+      // Opened once more, it starts again.
+      await screen.rerender(sheet(false));
+      now += 60_000;
+      await screen.rerender(sheet(true));
+      expect(kept()).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("rides above the keyboard while it's up, so fields and buttons stay in sight (QA F4)", async () => {
     const on: Record<string, (e: KeyboardEvent) => void> = {};
     const spy = jest.spyOn(Keyboard, "addListener").mockImplementation(((name: string, f: (e: KeyboardEvent) => void) => {
