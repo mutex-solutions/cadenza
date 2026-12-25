@@ -129,7 +129,7 @@ func TestReleaseGivesTheServerItsUpdateCheckKey(t *testing.T) {
 	inOrder(images, "environment: release", script+"derive", "context: .", "secret-files: ${{ steps.update-check-key.outputs.secret }}",
 		script+"image", "file: web.Dockerfile")
 	inOrder(archives, script+"derive", "updatecheck/maskkey", script+"program", "goreleaser/goreleaser-action@")
-	inOrder(tags, "Tag the signed images", "if: steps.line.outputs.latest == 'true'", "gh workflow run publish-update.yml --ref main")
+	inOrder(tags, "Tag the signed images", "\n  announce:\n", "gh workflow run publish-update.yml --ref main")
 	if n := strings.Count(images, "secret-files:"); n != 1 {
 		t.Errorf("%d builds get the key, want the server's alone", n)
 	}
@@ -144,7 +144,71 @@ func TestReleaseGivesTheServerItsUpdateCheckKey(t *testing.T) {
 	}
 	requireAll(t, "Dockerfile", string(dockerfile), "RUN --mount=type=secret,id=update_check_key go run")
 	requireAll(t, "publish-update.yml", readWorkflow(t, "publish-update.yml"), "SERVICE: https://updates.mutex.solutions/v1/cadenza\n",
-		"permissions: {}", "permissions: {id-token: write}")
+		"permissions: {}", "permissions: {contents: read, id-token: write}")
+}
+
+// Telling the update service comes after the finished release, with no right
+// but the one to start it, and can't turn the release red.
+func TestReleaseIsDoneBeforeServersHearOfIt(t *testing.T) {
+	jobs := workflowJobs(t, "release.yml")
+	announce := jobs["announce"]
+	requireAll(t, "release.yml announce", announce, "needs: tag-images\n", "if: needs.tag-images.outputs.latest == 'true'\n",
+		"continue-on-error: true\n", "permissions:\n      actions: write\n    steps:")
+	requireAll(t, "release.yml tag-images", jobs["tag-images"], "latest: ${{ steps.line.outputs.latest }}")
+	for name, job := range jobs {
+		if name != "announce" {
+			requireNone(t, "release.yml "+name, job, "actions: write", "announce")
+		}
+	}
+	for answer, ok := range map[string]bool{`echo "$*" >> "$CALLS"`: true, "exit 1": false} {
+		calls, err := runStep(t, "release.yml", "announce", "Start publish-update.yml", map[string]string{"gh": answer}, "GITHUB_REF_NAME=v1.2.3")
+		if (err == nil) != ok || ok && calls != "workflow run publish-update.yml --ref main --repo o/r -f version=1.2.3\n" {
+			t.Errorf("gh %q: %v, %q", answer, err, calls)
+		}
+	}
+}
+
+// Servers show the published version to their admins, so a version without a
+// stable release that is out must never get there.
+func TestOnlyAStableReleaseIsPublishedToServers(t *testing.T) {
+	const step = "The version is a stable release that is out"
+	job := workflowJobs(t, "publish-update.yml")["publish"]
+	check, _, found := strings.Cut(job, "- name: Tell the update service\n")
+	if !found || !strings.Contains(check, "- name: "+step+"\n") || strings.Contains(check, "$SERVICE") {
+		t.Error("the version must be checked before the update service hears of it")
+	}
+	for _, c := range []struct {
+		version, gh string
+		ok          bool
+	}{
+		{"1.2.3", "echo 'v1.2.3 draft=false prerelease=false'", true},
+		{"1.2.3", "echo 'v1.2.3 draft=true prerelease=false'", false},
+		{"1.2.3", "echo 'v1.2.3 draft=false prerelease=true'", false},
+		{"9.9.9", "echo 'release not found' >&2; exit 1", false},
+		{"1.2.3", "", false},
+		{"1.2.3-rc.1", "echo 'v1.2.3-rc.1 draft=false prerelease=false'", false},
+		{"v1.2.3", "echo 'vv1.2.3 draft=false prerelease=false'", false},
+		{"", "echo 'v draft=false prerelease=false'", false},
+	} {
+		if _, err := runStep(t, "publish-update.yml", "publish", step, map[string]string{"gh": c.gh}, "VERSION="+c.version); (err == nil) != c.ok {
+			t.Errorf("%q with gh %q: %v", c.version, c.gh, err)
+		}
+	}
+}
+
+// The arm64 image can't be run where it is checked. Both platforms share the
+// step that writes the key, because it stands before the platform's argument.
+func TestEveryPlatformGetsTheSameUpdateCheckKey(t *testing.T) {
+	body, err := os.ReadFile("../../Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, stage, _ := strings.Cut(string(body), "\nFROM --platform=$BUILDPLATFORM golang:")
+	stage, _, _ = strings.Cut(stage, "\nFROM ")
+	key, platform := strings.Index(stage, "id=update_check_key"), strings.Index(stage, "ARG TARGET")
+	if key < 0 || platform < key {
+		t.Errorf("the key is at %d and the platform at %d of the server's stage", key, platform)
+	}
 }
 
 func TestLaterReleaseJobsUseVerifiedCommit(t *testing.T) {

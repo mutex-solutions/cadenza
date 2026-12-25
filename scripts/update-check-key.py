@@ -5,19 +5,20 @@ Each release has its own key: HMAC-SHA256(UPDATE_CHECK_MASTER, the version witho
 of the environment `release` that only this file reads; a build gets the key of its one release.
 
   derive FILE       writes the key of the tag GITHUB_REF_NAME to FILE, hides it in the log and names it in the step
-                    output `secret`. Without UPDATE_CHECK_MASTER: an error in Cadenza's own repository, where a release
-                    without the key would run for good without being counted. A fork gets a warning and no file, and
-                    its release never asks.
+                    output `secret`. Without UPDATE_CHECK_MASTER: a warning, also on the page of the run, and no file.
+                    The release goes on, and its servers never ask: a fix must not wait for this secret.
   program PROGRAM   checks a built cadenza-server: with UPDATE_CHECK_MASTER it must sign as the tag's version with the
                     tag's key, and neither key may be readable in it. Without, it must have no key.
   image IMAGE       checks a pushed image the same way: every layer, the history, the labels and the environment, and
-                    its provenance in the registry. BuildKit does not put a secret in its cache key, so a cache could
+                    its provenance in the registry. It searches the image of every platform, and runs the one of this
+                    machine; the others are built from the same source file with the key (Dockerfile). BuildKit does not put a secret in its cache key, so a cache could
                     hand out a build with another key or none.
 """
 import base64
 import gzip
 import hashlib
 import hmac
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -53,13 +54,13 @@ def secrets(master, version):
     return found | {"the text of the master key": master.strip().encode()}
 
 
-def readable(parts, hidden):
+def readable(parts, hidden, control=True):
     """Where the secrets can be read in (name, bytes) parts. The names only, never a value."""
     found, blind = [], True
     for where, data in parts:
         found += [f"{what} is readable in {where}" for what, value in hidden.items() if value in data]
         blind = blind and CONTROL not in data
-    return found + (["the search did not find the address of the update check: it proves nothing"] if blind else [])
+    return found + (["the search did not find the address of the update check: it proves nothing"] if blind and control else [])
 
 
 def saved(archive):
@@ -93,23 +94,43 @@ def check_program(program, version, master):
     return found + readable([(program, Path(program).read_bytes())], secrets(master, version)) if master else found
 
 
+def platforms(image, index):
+    """(platform, image by its own digest) of every platform in an image index; attestations have none."""
+    name = image.split("@")[0]
+    found = [("/".join(filter(None, (p["os"], p["architecture"], p.get("variant")))), f"{name}@{m['digest']}")
+             for m in index["manifests"] for p in [m["platform"]] if p["os"] != "unknown"]
+    if not found:
+        raise SystemExit("::error::the image names no platform")
+    return found
+
+
 def check_image(image, version, master):
     found = signs(["docker", "run", "--rm", "--network", "none", image], version, master)
     if not master:
         return found
+    index = json.loads(subprocess.run(["docker", "buildx", "imagetools", "inspect", image, "--raw"],
+                                      check=True, capture_output=True).stdout)
     provenance = subprocess.run(["docker", "buildx", "imagetools", "inspect", image, "--format", "{{json .Provenance}}"],
                                 check=True, capture_output=True).stdout
     with tempfile.TemporaryDirectory() as directory:
-        archive = Path(directory) / "image.tar"
-        subprocess.run(["docker", "save", "-o", str(archive), image], check=True)
-        return found + readable([*saved(archive), ("the provenance", provenance)], secrets(master, version))
+        parts = [("the provenance", provenance)]
+        found += readable(parts, secrets(master, version), control=False)
+        for platform, one in platforms(image, index):
+            archive = Path(directory) / "image.tar"
+            subprocess.run(["docker", "pull", "--quiet", "--platform", platform, one], check=True)
+            subprocess.run(["docker", "save", "-o", str(archive), one], check=True)
+            found += [f"{platform}: {what}" for what in readable(saved(archive), secrets(master, version))]
+        return found
 
 
 def derive(target, version, master):
-    if not master and os.environ.get("GITHUB_REPOSITORY") == "mutex-solutions/cadenza":
-        return ["no UPDATE_CHECK_MASTER secret in the environment release"]
     if not master:
-        print("::warning::no UPDATE_CHECK_MASTER secret: this release never asks for updates and is not counted")
+        said = (f"No UPDATE_CHECK_MASTER secret in the environment release: the servers of v{version} never ask for updates, "
+                "never tell their admins of a newer version and are not counted. Everything else of the release is as always.")
+        print(f"::warning title=This release has no update check::{said}")
+        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(summary, "a", encoding="utf-8") as page:
+                page.write(f"## ⚠️ This release has no update check\n\n{said}\n")
         return []
     key = release_key(master, version).hex()
     print(f"::add-mask::{key}")

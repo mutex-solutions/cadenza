@@ -4,7 +4,8 @@ name: Publish update
 # service checks GitHub's identity token and takes a version of Cadenza only
 # from this file on main, so a new name or path of it needs a change of the
 # service first. release.yml starts it for the newest stable release; start it
-# by hand to repeat that, or to go back to a lower version.
+# by hand to repeat that, or to go back to a lower version. Every server shows
+# its admins this version, so only a stable release that is out is told.
 on:
   workflow_dispatch:
     inputs:
@@ -18,14 +19,30 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {id-token: write}
+    permissions: {contents: read, id-token: write}
     env:
       SERVICE: https://updates.mutex.solutions/v1/cadenza
       VERSION: ${{ inputs.version }}
       CHANNEL: ${{ inputs.channel }}
       ROLLBACK: ${{ inputs.rollback }}
     steps:
-      - shell: bash
+      - name: The version is a stable release that is out
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$VERSION' is not a stable version like 1.4.0"; exit 1
+          fi
+          state=$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease \
+            --jq '"\(.tagName) draft=\(.isDraft) prerelease=\(.isPrerelease)"') || {
+            echo "::error::found no release v$VERSION, so no server is told of it"; exit 1; }
+          if [ "$state" != "v$VERSION draft=false prerelease=false" ]; then
+            echo "::error::v$VERSION is not a stable release that is out: $state"; exit 1
+          fi
+
+      - name: Tell the update service
+        shell: bash
         run: |
           set -euo pipefail
           token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \

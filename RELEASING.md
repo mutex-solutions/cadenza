@@ -98,8 +98,9 @@ number it has on `main`. Once the line's first release is out, CI refuses one th
     its settings are in [deploy/hosted](deploy/hosted/README.md)),
 - gives the server in the image and in the archives this release's key for the daily
   [update check](docs/update-check.md), derived from the secret `UPDATE_CHECK_MASTER` of the environment `release`, and checks
-  that it signs and can't be read (`scripts/update-check-key.py`). Without the secret our
-  release stops; a fork's goes on, and its servers never ask,
+  that it signs and can't be read (`scripts/update-check-key.py`). Without the secret the release goes on with a warning on
+  the page of the run, and its servers never ask: look for that warning before you announce a release. A key that is
+  wrong or can be read stops the release,
 - builds the web app in a job without secrets; the images and the archives take it from there,
 - builds `cadenza` for linux, darwin and windows and `cadenza-server` for linux and darwin, amd64 and arm64,
   both with `nodynamic` (never load a system libwebp). The server also uses `nopgxregisterdefaulttypes`:
@@ -120,9 +121,10 @@ number it has on `main`. Once the line's first release is out, CI refuses one th
   ([how to check a signature](SECURITY.md#verify-a-container-image)),
 - regenerates `Formula/cadenza.rb` and `Formula/cadenza-server.rb` in `mutex-solutions/homebrew-tap`, from the signed
   checksums, when the tap deploy key secret is set and this is the newest stable release,
-- starts `.github/workflows/publish-update.yml` on `main` for the newest stable release: it tells the update service the
-  version, and servers show their owners that it is out. To withdraw a version, run that workflow by hand with the lower one
-  and `rollback`.
+- starts `.github/workflows/publish-update.yml` on `main` for the newest stable release: it checks that the release is out
+  and stable and tells the update service the version, and servers show their owners that it is out. This is a job of its
+  own, `announce`, which leaves a finished release green when it fails; start the workflow by hand then. To withdraw a
+  version, run it by hand with the lower one and `rollback`.
 
 Images are published only for release tags, never for pushes to `main`.
 

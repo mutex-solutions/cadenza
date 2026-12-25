@@ -468,8 +468,9 @@ jobs:
     needs: [images, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      latest: ${{ steps.line.outputs.latest }}
     permissions:
-      actions: write  # to start publish-update.yml
       contents: read
       packages: write
     steps:
@@ -508,9 +509,23 @@ jobs:
             docker buildx imagetools create --prefer-index=false "${tags[@]}" "$image"
           done
 
-      # Servers hear of a version only once everything of it is out.
-      - name: Tell the update service the newest version
-        if: steps.line.outputs.latest == 'true'
+  # Servers hear of a version only once everything of it is out. The release is
+  # finished by then, so this job can fail without turning it red.
+  announce:
+    name: Tell the update service the newest version
+    needs: tag-images
+    if: needs.tag-images.outputs.latest == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - name: Start publish-update.yml
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run publish-update.yml --ref main --repo "$GITHUB_REPOSITORY" -f version="${GITHUB_REF_NAME#v}"
+        run: |
+          gh workflow run publish-update.yml --ref main --repo "$GITHUB_REPOSITORY" -f version="${GITHUB_REF_NAME#v}" || {
+            echo "::warning::The release is out, but servers are not told of it. Start publish-update.yml by hand with version ${GITHUB_REF_NAME#v}."
+            exit 1
+          }

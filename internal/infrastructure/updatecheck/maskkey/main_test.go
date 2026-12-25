@@ -50,14 +50,21 @@ func TestAReleaseHoldsItsKeyMasked(t *testing.T) {
 	if out, err := script(master, "v0.4.0", "derive", file); err != nil {
 		t.Fatal(out)
 	}
-	// Our release stops without the key; a fork's goes on, and never asks.
-	t.Setenv("GITHUB_REPOSITORY", "mutex-solutions/cadenza")
-	if out, err := script("", "v0.4.0", "derive", file+"-none"); err == nil || !strings.Contains(out, "no UPDATE_CHECK_MASTER secret") {
-		t.Errorf("our release without the secret: %v\n%s", err, out)
-	}
-	t.Setenv("GITHUB_REPOSITORY", "somebody/cadenza")
-	if out, err := script("", "v0.4.0", "derive", file+"-none"); err != nil {
-		t.Errorf("a fork's release without the secret: %v\n%s", err, out)
+	// Without the secret a release goes on, ours too: it warns in the log and
+	// on the run's page, and has no key.
+	summary := filepath.Join(dir, "summary")
+	t.Setenv("GITHUB_STEP_SUMMARY", summary)
+	for _, repo := range []string{"mutex-solutions/cadenza", "somebody/cadenza"} {
+		t.Setenv("GITHUB_REPOSITORY", repo)
+		out, err := script("", "v0.4.0", "derive", file+"-none")
+		page, _ := os.ReadFile(summary)
+		if err != nil || !strings.Contains(out, "::warning title=This release has no update check::") || !strings.Contains(string(page), "the servers of v0.4.0 never ask") {
+			t.Errorf("%s without the secret: %v\n%s\non the page: %s", repo, err, out, page)
+		}
+		if _, err := os.Stat(file + "-none"); !os.IsNotExist(err) {
+			t.Errorf("%s without the secret has a key file: %v", repo, err)
+		}
+		_ = os.Remove(summary)
 	}
 	text, err := os.ReadFile(file)
 	if err != nil {
