@@ -11,9 +11,36 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
 
-// PublicCopy is the copy at /p/<slug>: public and not removed.
+// PublicCopy is the copy at /p/<slug>: public, not removed and open. One that
+// is switched off or ended is "not found" with ReasonOff.
 func (s *Service) PublicCopy(ctx context.Context, slug string) (*Copy, error) {
+	c, err := s.heldPublic(ctx, slug)
+	if err == nil && c.Page.Shut(s.d.Clock.Now()) {
+		return nil, kernel.NotFound("this link was switched off").WithReason(kernel.ReasonOff)
+	}
+	return c, err
+}
+
+// heldPublic is the copy at /p/<slug>, also while it is switched off or ended.
+func (s *Service) heldPublic(ctx context.Context, slug string) (*Copy, error) {
 	return s.bySlug(ctx, slug, sharingdomain.AudiencePublic)
+}
+
+// RemovablePublic is the copy at /p/<slug> if viewer may take it down, also
+// while it is switched off or ended; for anyone else there is no page.
+func (s *Service) RemovablePublic(ctx context.Context, viewer kernel.OwnerID, slug string) (*Copy, error) {
+	c, err := s.heldPublic(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+	ok, err := s.MayRemovePublic(ctx, viewer, c)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, kernel.NotFound("no such page")
+	}
+	return c, nil
 }
 
 // HiddenPublic reports whether the public copy at slug is only hidden: not
@@ -51,16 +78,9 @@ func (s *Service) MayRemovePublic(ctx context.Context, viewer kernel.OwnerID, c 
 // published to or an admin: the link stops working, whatever became of the
 // source that sent it. Anyone else finds no page to remove.
 func (s *Service) RemovePublic(ctx context.Context, viewer kernel.OwnerID, slug string) error {
-	c, err := s.PublicCopy(ctx, slug)
+	c, err := s.RemovablePublic(ctx, viewer, slug)
 	if err != nil {
 		return err
-	}
-	ok, err := s.MayRemovePublic(ctx, viewer, c)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return kernel.NotFound("no such page")
 	}
 	return s.d.Store.RemoveCopy(ctx, c.ID, s.d.Clock.Now())
 }
@@ -92,6 +112,9 @@ func (s *Service) CheckReportTarget(ctx context.Context, path string) (legal.Sho
 	c, err := s.bySlug(ctx, parts[1], audience)
 	if err != nil {
 		return legal.Shown{}, err
+	}
+	if audience == sharingdomain.AudiencePublic && c.Page.Shut(s.d.Clock.Now()) {
+		return legal.Shown{}, kernel.NotFound("no such page")
 	}
 	if len(parts) == 4 && (parts[2] != "files" || !c.HasFile(parts[3])) {
 		return legal.Shown{}, kernel.NotFound("no such page")

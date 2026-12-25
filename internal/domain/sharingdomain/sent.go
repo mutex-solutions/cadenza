@@ -35,6 +35,10 @@ type Sent struct {
 	// TakenDown is what the source last said of a copy it holds: an
 	// admin there took it down after a report.
 	TakenDown bool
+	// Name is what the owner calls a public page. Nobody else sees it.
+	Name string
+	// Page is the end and the switch of a public page, as its host has them.
+	Page      Page
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	RemovedAt *time.Time

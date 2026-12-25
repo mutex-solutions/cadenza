@@ -107,6 +107,14 @@ type Remote interface {
 	Remove(ctx context.Context, c Conn, id string) error
 }
 
+// PageRemote is a Remote that also sets public pages. SetsPages asks the
+// host first: one from before v0.3.9 would make a page without its end and
+// not say so.
+type PageRemote interface {
+	SetsPages(ctx context.Context, c Conn) (bool, error)
+	SetPage(ctx context.Context, c Conn, id string, in IncomingCopySet) (IncomingCopyOutput, error)
+}
+
 // LinkState is what a copy's link answers someone who is not signed in.
 type LinkState int
 
@@ -116,6 +124,7 @@ const (
 	LinkGone                       // the source says nothing is there
 	LinkTakenDown                  // an admin took the page down after a report; it may be restored
 	LinkHidden                     // the page's account is suspended; it comes back when that ends
+	LinkShut                       // the page is switched off or ended; it may open again
 	LinkUp                         // the source answered: no admin has the page down
 )
 

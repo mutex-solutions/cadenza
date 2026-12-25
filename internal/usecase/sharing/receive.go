@@ -19,7 +19,7 @@ import (
 // ids of the copies it is sent.
 type IncomingUploadOutput struct {
 	files.UploadResponse
-	KeepsIDs bool
+	KeepsIDs, SetsPages bool
 }
 
 // IncomingUpload signs uploads for a copy's files, to the key owner's
@@ -28,7 +28,7 @@ func (s *Service) IncomingUpload(ctx context.Context, k *sharingdomain.HostKey, 
 	if err := s.checkActive(k.Owner); err != nil {
 		return IncomingUploadOutput{}, err
 	}
-	out := IncomingUploadOutput{UploadResponse: files.UploadResponse{Uploads: []files.Upload{}, Existing: []string{}}, KeepsIDs: true}
+	out := IncomingUploadOutput{UploadResponse: files.UploadResponse{Uploads: []files.Upload{}, Existing: []string{}}, KeepsIDs: true, SetsPages: true}
 	if len(refs) == 0 {
 		return out, nil
 	}
@@ -64,6 +64,11 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 		return IncomingCopyOutput{}, err
 	}
 	c.KeyID = k.ID
+	if c.Audience == sharingdomain.AudiencePublic {
+		if err := c.Page.Set(sharingdomain.PageChange{EndsAt: &in.EndsAt}, now); err != nil {
+			return IncomingCopyOutput{}, err
+		}
+	}
 	if in.ID != "" {
 		if !kernel.HasPrefix(in.ID, "sc") {
 			return IncomingCopyOutput{}, kernel.Invalid("the copy's id is not one a server makes")
@@ -136,6 +141,12 @@ func (s *Service) receiveAgain(ctx context.Context, r Repo, k *sharingdomain.Hos
 	}
 	if err := r.UpdateCopy(ctx, held); err != nil {
 		return nil, "", err
+	}
+	if !held.Page.EndsAt.Equal(sent.Page.EndsAt) {
+		held.Page.EndsAt = sent.Page.EndsAt
+		if err := r.SetCopyPage(ctx, held); err != nil {
+			return nil, "", err
+		}
 	}
 	if s.TakenDown(held) {
 		return held, sharingdomain.CopyTakenDown, nil

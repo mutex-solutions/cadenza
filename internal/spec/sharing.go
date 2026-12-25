@@ -183,6 +183,13 @@ type SentCopy struct {
 	// WaitsUntil is when a copy of a canvas that keeps up to date takes the
 	// latest text, unless the canvas changes again before; 0 when it doesn't wait.
 	WaitsUntil int64 `json:"waits_until,omitempty"`
+	// Name is what you call a public page; nobody else sees it. EndsAt is when
+	// it stops opening (0 is never), and Ended says that this has passed. Off
+	// says you switched it off. State stays "public" through all of them.
+	Name   string `json:"name,omitempty"`
+	EndsAt int64  `json:"ends_at,omitempty"`
+	Ended  bool   `json:"ended,omitempty"`
+	Off    bool   `json:"off,omitempty"`
 }
 
 // SentCopyList is the copies of one artifact.
@@ -196,6 +203,37 @@ type PublishInput struct {
 	HostID  string `json:"host_id"`
 	Sync    bool   `json:"sync,omitempty"`
 	Version int    `json:"version,omitempty"`
+	// Name and EndsAt are SentCopy's. An end needs a host that knows ends: an
+	// older one is a conflict with the reason "old_host", and no page is made.
+	Name   string `json:"name,omitempty"`
+	EndsAt int64  `json:"ends_at,omitempty"`
+	// SendID names this press of Publish, made by the app: 8 to 64 letters,
+	// digits, dashes or underscores. The same call again with it makes no
+	// second page and returns the first.
+	SendID string `json:"send_id,omitempty"`
+}
+
+// CopySetInput sets a public page; unset fields stay as they are.
+type CopySetInput struct {
+	On *bool `json:"on,omitempty"`
+	// EndsAt is in Unix milliseconds, at most ten years ahead; 0 is never.
+	EndsAt *int64 `json:"ends_at,omitempty"`
+	// Name is at most 80 characters.
+	Name *string `json:"name,omitempty"`
+}
+
+// PageTellInput is who to tell about a public page: @handle or email.
+type PageTellInput struct {
+	To string `json:"to"`
+}
+
+// PageTold is what became of telling one person. State is CopySent,
+// CopyPending or CopyInvited, as for a copy sent to them. NoMail is true when
+// this server sends no email: they see it in Cadenza only.
+type PageTold struct {
+	To     string `json:"to"`
+	State  string `json:"state"`
+	NoMail bool   `json:"no_mail,omitempty"`
 }
 
 // SendInput sends a copy to a person: @handle or email. With a
@@ -269,6 +307,18 @@ type IncomingCopy struct {
 	To       string      `json:"to,omitempty"`
 	Content  CopyContent `json:"content"`
 	Origin   CopyOrigin  `json:"origin"`
+	// EndsAt is when a public copy stops opening; 0 is never. Only a server
+	// that says SetsPages (incoming-upload) heeds it.
+	EndsAt int64 `json:"ends_at,omitempty"`
+}
+
+// IncomingCopySet sets a public copy the key made; unset fields stay.
+type IncomingCopySet struct {
+	On     *bool  `json:"on,omitempty"`
+	EndsAt *int64 `json:"ends_at,omitempty"`
+	// NewAddress gives it another address, which the answer has; the old one
+	// stops for good.
+	NewAddress bool `json:"new_address,omitempty"`
 }
 
 // IncomingCopyOutput is where the copy now lives.
@@ -290,10 +340,19 @@ type Person struct {
 	LooksLike string `json:"looks_like,omitempty"`
 }
 
+// What a row of Shared with you is.
+const (
+	SharedCopyItem = "copy" // a copy sent to you
+	SharedPageItem = "page" // a public page somebody told you about
+)
+
 // SharedItem is a copy sent to you. A request shows only who sent it and
 // what kind of thing it is.
 type SharedItem struct {
-	ID    string `json:"id"`
+	ID string `json:"id"`
+	// What is SharedCopyItem or SharedPageItem; a server before v0.3.9 leaves
+	// it out and has only copies. Every shared-* call takes either's id.
+	What  string `json:"what,omitempty"`
 	From  Person `json:"from"`
 	State string `json:"state"`
 	Kind  string `json:"kind"`

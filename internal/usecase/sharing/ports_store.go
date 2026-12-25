@@ -90,6 +90,9 @@ type CopyRepo interface {
 	// FinishSent records where a copy lives on its source, once the source
 	// answered; a copy removed meanwhile is "not found".
 	FinishSent(ctx context.Context, s *sharingdomain.Sent) error
+	// SetSentPage stores what the owner set on a public page (its name, end and
+	// switch) and its address; a page removed meanwhile is "not found".
+	SetSentPage(ctx context.Context, s *sharingdomain.Sent) error
 	// DropUnfinishedSent forgets a copy its source refused.
 	DropUnfinishedSent(ctx context.Context, owner kernel.OwnerID, id string) error
 	// SetSentTakenDown records what the source said: an admin took the copy down, or not.
@@ -132,6 +135,9 @@ type CopyRepo interface {
 	// UpdateCopy replaces what a copy holds; a NotFound error if it was
 	// removed since it was read: removal is final.
 	UpdateCopy(ctx context.Context, c *Copy) error
+	// SetCopyPage stores the end, the switch and the slug of a public page; a
+	// NotFound error if it was removed since it was read.
+	SetCopyPage(ctx context.Context, c *Copy) error
 	// RemoveCopy marks a copy removed; the first removal's time stays.
 	RemoveCopy(ctx context.Context, id string, at time.Time) error
 

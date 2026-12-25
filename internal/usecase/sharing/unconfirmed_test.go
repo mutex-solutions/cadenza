@@ -21,11 +21,12 @@ import (
 // across carries a sender's calls to a real receiving server, and can lose
 // answers, refuse, hold a call or behave like a server that keeps no ids.
 type across struct {
-	to   *sharing.Service
-	old  bool  // a server from before ids were kept
-	lose int   // answers to Create that get lost
-	deny error // what Create answers instead of taking the copy
-	away bool  // Remove can't reach the receiver
+	to      *sharing.Service
+	old     bool  // a server from before ids were kept
+	noPages bool  // a server from before pages had an end and a switch
+	lose    int   // answers to Create that get lost
+	deny    error // what Create answers instead of taking the copy
+	away    bool  // Remove can't reach the receiver
 
 	mu      sync.Mutex
 	made    map[string]bool // the ids of the copies the receiver answered with
@@ -101,6 +102,16 @@ func (a *across) Update(ctx context.Context, c sharing.Conn, id string, in shari
 		return sharing.IncomingCopyOutput{}, err
 	}
 	return a.to.ReceiveUpdate(ctx, k, id, in)
+}
+
+func (a *across) SetsPages(context.Context, sharing.Conn) (bool, error) { return !a.noPages, nil }
+
+func (a *across) SetPage(ctx context.Context, c sharing.Conn, id string, in sharing.IncomingCopySet) (sharing.IncomingCopyOutput, error) {
+	k, err := a.to.AuthenticateHostKey(ctx, c.Key)
+	if err != nil {
+		return sharing.IncomingCopyOutput{}, err
+	}
+	return a.to.ReceiveSet(ctx, k, id, in)
 }
 
 func (a *across) Remove(ctx context.Context, c sharing.Conn, id string) error {

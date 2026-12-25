@@ -1,0 +1,218 @@
+package sharing
+
+import (
+	"context"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// A public page has a name, an end and a switch, and can get a new address.
+// Its host decides who gets in, so it is asked first; this server keeps what
+// the host said for the owner's list, and the name for itself.
+
+// SetPage sets a public page: its name, its end, and whether it is on.
+func (s *Service) SetPage(ctx context.Context, owner kernel.OwnerID, id string, in CopySetInput) (SentCopy, error) {
+	return s.changePage(ctx, owner, id, func(sent *sharingdomain.Sent) (IncomingCopySet, error) {
+		if in.Name != nil {
+			name, err := pageName(*in.Name)
+			if err != nil {
+				return IncomingCopySet{}, err
+			}
+			sent.Name = name
+		}
+		return IncomingCopySet{On: in.On, EndsAt: in.EndsAt}, sent.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt}, s.d.Clock.Now())
+	})
+}
+
+// RenewPage gives a public page a new address; the old one stops for good.
+func (s *Service) RenewPage(ctx context.Context, owner kernel.OwnerID, id string) (SentCopy, error) {
+	return s.changePage(ctx, owner, id, func(*sharingdomain.Sent) (IncomingCopySet, error) {
+		return IncomingCopySet{NewAddress: true}, nil
+	})
+}
+
+// changePage applies change to a page and tells its host, one call at a time
+// for a page, so that this server and the host end with the same.
+func (s *Service) changePage(ctx context.Context, owner kernel.OwnerID, id string, change func(*sharingdomain.Sent) (IncomingCopySet, error)) (SentCopy, error) {
+	claim := "page " + id
+	if !s.claim(claim) {
+		return SentCopy{}, kernel.Conflict("this page is being changed right now").WithFix("wait a moment, then try again")
+	}
+	defer s.unclaim(claim)
+	sent, err := s.page(ctx, owner, id)
+	if err != nil {
+		return SentCopy{}, err
+	}
+	set, err := change(sent)
+	if err != nil {
+		return SentCopy{}, err
+	}
+	if set != (IncomingCopySet{}) {
+		out, err := s.setOnHost(ctx, sent, set)
+		if err != nil {
+			return SentCopy{}, err
+		}
+		sent.Link = out.Link
+		ctx = context.WithoutCancel(ctx) // the host did it, whoever asked is still there or not
+	}
+	sent.UpdatedAt = s.d.Clock.Now()
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := r.SetSentPage(ctx, sent); err != nil {
+			return err
+		}
+		return rec.add(ctx, owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, sent.UpdatedAt)
+	})
+	if kernel.Is(err, kernel.KindNotFound) {
+		return SentCopy{}, errCopyRemoved()
+	}
+	if err != nil {
+		return SentCopy{}, err
+	}
+	return s.sentWire(ctx, sent, "")
+}
+
+// page is a public page of the owner's that its host confirmed.
+func (s *Service) page(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error) {
+	sent, err := s.sent(ctx, owner, id)
+	switch {
+	case err != nil:
+		return nil, err
+	case sent.Audience != sharingdomain.AudiencePublic:
+		return nil, kernel.Invalid("this copy was sent to a person: only a public page can be set").WithFix("take the copy back instead")
+	case sent.Removed():
+		return nil, errCopyRemoved()
+	case sent.Unfinished():
+		return nil, errUnconfirmed()
+	}
+	return sent, nil
+}
+
+func (s *Service) setOnHost(ctx context.Context, sent *sharingdomain.Sent, in IncomingCopySet) (IncomingCopyOutput, error) {
+	h, err := s.host(ctx, s.d.Store, sent.Owner, sent.HostID)
+	if err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	if err := s.checkHosted(h.URL); err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	if err := s.checkSetsPages(ctx, h); err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	conn := Conn{URL: h.URL, Key: h.Key}
+	out, err := s.pageRemote(conn).SetPage(ctx, conn, sent.RemoteID, in)
+	if err == nil && out.Link == "" {
+		err = kernel.Unavailable("%s did not say where the page is now", h.Name)
+	}
+	return out, err
+}
+
+// pageRemote is the part of a host's Remote that sets pages, nil without one.
+func (s *Service) pageRemote(c Conn) PageRemote {
+	r, _ := s.remote(c).(PageRemote)
+	return r
+}
+
+// checkSetsPages refuses a host from before pages had an end and a switch.
+func (s *Service) checkSetsPages(ctx context.Context, h *sharingdomain.Host) error {
+	conn := Conn{URL: h.URL, Key: h.Key}
+	can := false
+	if r := s.pageRemote(conn); r != nil {
+		var err error
+		if can, err = r.SetsPages(ctx, conn); err != nil {
+			return err
+		}
+	}
+	if !can {
+		return kernel.Conflict("%s is an older server: it can't end a page, switch it off or give it a new address", h.Name).
+			WithFix("Unpublish works there; to set a page, ask for an upgrade of %s", h.Name).WithReason(kernel.ReasonOldHost)
+	}
+	return nil
+}
+
+// ReceiveSet sets a public copy k made: its end, its switch or its address.
+func (s *Service) ReceiveSet(ctx context.Context, k *sharingdomain.HostKey, id string, in IncomingCopySet) (IncomingCopyOutput, error) {
+	if err := s.checkActive(k.Owner); err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	var c *Copy
+	err := s.tx(ctx, func(r Repo, _ *recorder) error {
+		if err := r.LockOwner(ctx, k.Owner); err != nil {
+			return err
+		}
+		var err error
+		if c, err = s.keyCopy(ctx, r, k, id); err != nil {
+			return err
+		}
+		if c.Audience != sharingdomain.AudiencePublic {
+			return kernel.Invalid("only a public copy can be set")
+		}
+		if err := c.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt}, s.d.Clock.Now()); err != nil {
+			return err
+		}
+		if in.NewAddress {
+			// A takedown is of an address: a new one would get around it.
+			if s.TakenDown(c) {
+				return errPageDown()
+			}
+			c.Slug = newSlug()
+		}
+		return r.SetCopyPage(ctx, c)
+	})
+	if err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	state := sharingdomain.CopyPublic
+	if s.TakenDown(c) {
+		state = sharingdomain.CopyTakenDown
+	}
+	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state}, nil
+}
+
+func errPageDown() error {
+	return kernel.Conflict("an admin took this page down after a report, so it gets no new address").
+		WithFix("answer the report, or unpublish the page")
+}
+
+func pageName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	return name, kernel.CheckChars("name", name, sharingdomain.MaxPageName)
+}
+
+// publishID is the form of PublishInput.SendID, the same as a send's.
+var publishID = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
+
+// pageSendID is the id of the page one press of Publish makes. It also stands
+// for the artifact, the host and the version: another of them is another page.
+func pageSendID(owner kernel.OwnerID, artifactID string, in PublishInput) (string, error) {
+	if !publishID.MatchString(in.SendID) {
+		return "", kernel.Invalid("send_id must be 8 to 64 letters, digits, dashes or underscores")
+	}
+	return kernel.DerivedID("sc", strings.Join([]string{"publish", string(owner), in.SendID, artifactID, in.HostID, strconv.Itoa(in.Version)}, " ")), nil
+}
+
+// madeBefore is the page an earlier call of the same publish made, nil for
+// none, and the id the page gets then. createOn gives a page the next id when
+// its host had removed the first.
+func (s *Service) madeBefore(ctx context.Context, owner kernel.OwnerID, first string) (made *sharingdomain.Sent, id string, err error) {
+	id = first
+	for {
+		x, err := s.d.Store.GetSent(ctx, owner, id)
+		switch {
+		case kernel.Is(err, kernel.KindNotFound) && id == first:
+			return nil, id, nil
+		case kernel.Is(err, kernel.KindNotFound):
+			return nil, "", kernel.NotFound("this page was published and then removed").WithFix("publish it again to make a new one")
+		case err != nil:
+			return nil, "", err
+		case x.Unfinished():
+			return nil, id, nil // its host never answered: asking again finishes it
+		case !x.Removed():
+			return x, id, nil
+		}
+		id = nextCopyID(id)
+	}
+}

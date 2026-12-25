@@ -101,7 +101,9 @@ type ErrorBody struct {
 	// Reason names the cause where the kind alone doesn't tell it apart:
 	// "nobody" when nobody has the handle a copy was sent to, "not_uploaded"
 	// when a file has to be uploaded (again) first, "deleted" when a wait ends
-	// because the owner deleted the artifact.
+	// because the owner deleted the artifact, "off" when a link was switched
+	// off or ended, "old_host" when the server that holds a page is too old to
+	// set it, "other_address" when an invite went to another email address.
 	Reason string `json:"reason,omitempty"`
 	// RetryAfter is how many seconds to wait before trying again, for a
 	// rate_limited error (the Retry-After header says the same).
@@ -222,6 +224,13 @@ const (
 	// FeatureSearchText: search looks inside artifacts, and a library page
 	// says while older ones are still read (still_reading).
 	FeatureSearchText = "search-text"
+	// FeatureSeveralLinks: several public pages of an artifact on one host,
+	// each with a name, an end and a switch (copy-set, copy-renew).
+	// ServerFeatures names it once all of it is built.
+	FeatureSeveralLinks = "several-links"
+	// FeatureGive: publish-tell, and public pages in shared. ServerFeatures
+	// names it once all of it is built.
+	FeatureGive = "give"
 )
 
 // ServerFeatures is what this server names in Version.Features.

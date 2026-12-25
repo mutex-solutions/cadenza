@@ -91,6 +91,26 @@ func (l listening) Update(ctx context.Context, c Conn, id string, in IncomingCop
 	return out, err
 }
 
+func (l listening) SetsPages(ctx context.Context, c Conn) (bool, error) {
+	r, ok := l.Remote.(PageRemote)
+	if !ok {
+		return false, nil
+	}
+	can, err := r.SetsPages(ctx, c)
+	l.heard.hear(c.Key, err)
+	return can, err
+}
+
+func (l listening) SetPage(ctx context.Context, c Conn, id string, in IncomingCopySet) (IncomingCopyOutput, error) {
+	r, ok := l.Remote.(PageRemote)
+	if !ok {
+		return IncomingCopyOutput{}, kernel.Unavailable("the source can't set pages")
+	}
+	out, err := r.SetPage(ctx, c, id, in)
+	l.heard.hear(c.Key, err)
+	return out, err
+}
+
 func (l listening) Remove(ctx context.Context, c Conn, id string) error {
 	err := l.Remote.Remove(ctx, c, id)
 	l.heard.hear(c.Key, err)

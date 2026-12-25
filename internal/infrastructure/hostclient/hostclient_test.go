@@ -213,6 +213,7 @@ func TestCheckLink(t *testing.T) {
 	}{
 		"removed":        {http.StatusNotFound, own, "", sharing.LinkGone},
 		"hidden":         {http.StatusNotFound, http.Header{"X-Robots-Tag": own["X-Robots-Tag"], "Cadenza-Copy-State": {"hidden"}}, "", sharing.LinkHidden},
+		"switched off":   {http.StatusNotFound, http.Header{"X-Robots-Tag": own["X-Robots-Tag"], "Cadenza-Copy-State": {"off"}}, "", sharing.LinkShut},
 		"online":         {http.StatusOK, own, "", sharing.LinkUp},
 		"for a person":   {http.StatusUnauthorized, own, "", sharing.LinkUp},
 		"too many":       {http.StatusTooManyRequests, own, "", sharing.LinkUnknown},

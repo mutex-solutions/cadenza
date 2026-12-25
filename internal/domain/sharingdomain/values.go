@@ -30,6 +30,9 @@ const (
 	CopyTakenDown = "taken_down"
 )
 
+// ItemCopy is a row of Shared with you that is a copy sent to the person.
+const ItemCopy = "copy"
+
 // Where a copy stands for its recipient.
 const (
 	ShareRequest  = "request"  // from someone not accepted yet: no content, no title

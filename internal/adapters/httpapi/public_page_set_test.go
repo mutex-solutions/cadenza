@@ -1,0 +1,66 @@
+package httpapi_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/spec"
+)
+
+// A page on another server that its owner switches off says so to a visitor,
+// closes its files, and offers Remove link to the account that holds it; its
+// name never reaches that server.
+func TestAPageOnAnotherServerIsSwitchedOffAndMoved(t *testing.T) {
+	w := newWorld(t)
+	var pub, set, moved spec.SentCopy
+	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID, Name: "Secret customer"}, &pub)
+	at := "/api/v1/copies/" + pub.ID
+	w.home.mustCall(t, "POST", at, w.owner, spec.CopySetInput{On: new(false)}, &set)
+	if !set.Off || set.Name != "Secret customer" || set.Link != pub.Link {
+		t.Fatalf("switched off: %+v", set)
+	}
+	code, body := w.page(t, pub.Link, "")
+	if code != http.StatusNotFound || !strings.Contains(body, "This link was switched off") || strings.Contains(body, "Checkout redesign") ||
+		strings.Contains(body, "/remove") {
+		t.Errorf("a visitor gets %d: %s", code, body)
+	}
+	if got := fileBytes(t, w.host.srv.URL+strings.TrimPrefix(pub.Link, w.host.BaseURL)+"/files/"+w.file.SHA256); got == "pixels" {
+		t.Error("a file of the page still opens")
+	}
+	if _, body := w.page(t, pub.Link, w.ana); !strings.Contains(body, "/remove") || strings.Contains(body, "Secret customer") {
+		t.Errorf("its account gets: %s", body)
+	}
+	if _, body := w.page(t, pub.Link, w.bao); strings.Contains(body, "/remove") {
+		t.Error("another account is offered Remove link")
+	}
+	w.home.mustCall(t, "POST", at, w.owner, spec.CopySetInput{On: new(true)}, nil)
+	w.home.mustCall(t, "POST", at+"/renew", w.owner, nil, &moved)
+	if code, body := w.page(t, pub.Link, ""); code != http.StatusNotFound || strings.Contains(body, "switched off") {
+		t.Errorf("the old address answers %d: %s", code, body)
+	}
+	if code, body := w.page(t, moved.Link, ""); code != http.StatusOK || strings.Contains(body, "Secret customer") {
+		t.Errorf("the new address answers %d", code)
+	}
+}
+
+// Agents are not let in to the calls that set and renew a page, nor strangers.
+func TestOnlyAPersonSetsAPage(t *testing.T) {
+	w := newWorld(t)
+	pub := w.publishChecked(t)
+	for _, path := range []string{"", "/renew", "/tell"} {
+		for who, token := range map[string]string{"an agent": w.agent, "nobody": ""} {
+			in := map[string]any{"on": false}
+			if path == "/tell" {
+				in = map[string]any{"to": "@bao"}
+			}
+			code, _ := w.home.call(t, "POST", "/api/v1/copies/"+pub.ID+path, token, in, nil)
+			if code != http.StatusUnauthorized && code != http.StatusForbidden {
+				t.Errorf("%s calling %q gets %d", who, path, code)
+			}
+		}
+	}
+	if code, _ := w.page(t, pub.Link, ""); code != http.StatusOK {
+		t.Errorf("the page answers %d", code)
+	}
+}

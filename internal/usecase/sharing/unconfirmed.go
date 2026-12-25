@@ -83,7 +83,7 @@ func (s *Service) createOn(ctx context.Context, h *sharingdomain.Host, sent *sha
 }
 
 // begin records sent before its source is asked, and reports whether it is
-// new. A copy of the same artifact for the same place that was never
+// new. A copy of the same artifact for the same place and name that was never
 // confirmed is taken up again instead, whoever sent it: the source may hold
 // it already. It is the owner's if either time was; an agent sharing its own
 // work (ownWork) then leaves Keep up to date as the owner chose it.
@@ -107,7 +107,7 @@ func (s *Service) begin(ctx context.Context, h *sharingdomain.Host, sent *sharin
 		}
 		for i := range active {
 			x := &active[i]
-			if x.Unfinished() && x.HostID == sent.HostID && x.Audience == sent.Audience && sharingdomain.Address(x.To) == sharingdomain.Address(sent.To) {
+			if x.Unfinished() && x.HostID == sent.HostID && x.Audience == sent.Audience && sharingdomain.Address(x.To) == sharingdomain.Address(sent.To) && x.Name == sent.Name {
 				sent.ID, sent.CreatedAt = x.ID, x.CreatedAt
 				if x.SentBy == "" {
 					sent.SentBy = ""

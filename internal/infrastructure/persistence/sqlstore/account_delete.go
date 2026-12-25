@@ -16,6 +16,8 @@ import (
 // terms and its address's sign-in limits. Each is "table.column".
 var otherParty = []string{
 	"copy_recipients.person_id",
+	"shared_pages.person_id",
+	"shared_pages.from_id",
 	"share_contacts.person_id",
 	"share_blocks.person_id",
 	"grants.subject_id",
