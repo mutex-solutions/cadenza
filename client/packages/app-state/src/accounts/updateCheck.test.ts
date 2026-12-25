@@ -16,7 +16,11 @@ describe("updateCheckText", () => {
     [{ last_at: now - 5 * min, last_result: "http_401" }, "Last try: 5 min · no version (http_401)"],
     [{ last_at: now - 1000 }, "Last try: now · waiting for the answer"],
     [{ last_at: now - 5 * min }, "Last try: 5 min · no answer"],
-    [{ state: "ask" }, "Nothing is sent until an admin says yes."],
+    [
+      { state: "ask" },
+      "Once a day this server asks the Cadenza project for the newest version. It sends a random id, its own version, how it was " +
+        "installed and its mode, and nothing about you. The project counts servers by it. Nothing is sent until you say yes.",
+    ],
   ])("%o", (c, want) => expect(text(c)).toBe(want));
 
   it("says why there is no switch", () => {

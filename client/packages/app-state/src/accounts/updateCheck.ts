@@ -10,6 +10,16 @@ const FIXED: Record<string, string> = {
   no_key: "This build never asks. Only the project's releases can.",
 };
 
+/** The question to an admin where the check is off until somebody says yes: all that the request holds, in short. */
+const ASK =
+  "Once a day this server asks the Cadenza project for the newest version. It sends a random id, its own version, how it was " +
+  "installed and its mode, and nothing about you. The project counts servers by it. Nothing is sent until you say yes.";
+
+/** That a newer version is out, if one is. */
+export function updateCheckNews(c: UpdateCheck): string | undefined {
+  return c.new_version && `Version ${c.new_version} is out`;
+}
+
 /** Whether an admin can switch the check here. */
 export function updateCheckFixed(c: UpdateCheck): boolean {
   return c.state in FIXED;
@@ -19,7 +29,7 @@ export function updateCheckFixed(c: UpdateCheck): boolean {
 export function updateCheckText(c: UpdateCheck, now: number = Date.now()): string {
   const fixed = FIXED[c.state];
   if (fixed) return fixed;
-  if (c.state === "ask") return "Nothing is sent until an admin says yes.";
+  if (c.state === "ask") return ASK;
   if (c.first_at) {
     const when = c.first_at > now ? `on ${momentText(c.first_at)} at the earliest, after a day of running` : "within minutes";
     return `Begins ${when}.${c.last_at ? "" : " Nothing has been sent yet."}`;
@@ -31,7 +41,8 @@ export function updateCheckText(c: UpdateCheck, now: number = Date.now()): strin
 
 /** What the menu's Admin item says: a newer version, or once that the check is about to begin or needs an answer. */
 export function updateCheckHint(c: UpdateCheck | null, told: boolean): string | undefined {
-  if (c?.new_version) return `Version ${c.new_version} is out`;
+  const news = c && updateCheckNews(c);
+  if (news) return news;
   if (told) return undefined;
   if (c?.state === "ask") return "Update check: yes or no?";
   return c?.state === "on" && c.first_at ? "Update check begins soon" : undefined;

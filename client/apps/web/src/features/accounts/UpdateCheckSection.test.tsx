@@ -1,5 +1,6 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { updateCheckHint } from "@cadenza/app-state/web";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { UpdateCheckSection } from "./UpdateCheckSection.tsx";
 
@@ -24,7 +25,9 @@ describe("UpdateCheckSection", () => {
       [`POST ${PATH}`]: () => ({ body: { state: "off" } }),
     });
     renderWith(<UpdateCheckSection />, services);
-    expect((await screen.findByRole("link", { name: /Version 0\.4\.1 is out/ })).getAttribute("href")).toBe(PAGE);
+    // In the words of the library's menu.
+    const news = updateCheckHint({ state: "on", new_version: "0.4.1" }, true) ?? "";
+    expect((await screen.findByRole("link", { name: new RegExp(news) })).getAttribute("href")).toBe(PAGE);
     expect(screen.getByText("Last try: now · answered")).toBeTruthy();
     expect(screen.getByText("Show an example with this server's id")).toBeTruthy();
     expect(screen.getByText(/X-Client-Version: 0\.4\.0/)).toBeTruthy();
@@ -82,6 +85,36 @@ describe("UpdateCheckSection", () => {
     // When the server doesn't say either, nothing is claimed.
     fireEvent.click(screen.getByRole("switch"));
     await vi.waitFor(() => expect(screen.queryByRole("switch")).toBeNull());
+    expect(screen.getByRole("heading", { name: "Updates" })).toBeTruthy(); // it says what the error is about
+  });
+
+  it("shows no switch after one that failed until a read succeeds", async () => {
+    const down = { status: 500, body: { error: { kind: "internal", message: "down" } } };
+    const waiting: ((answer: object) => void)[] = [];
+    let reads = 0;
+    const { services } = makeServices({
+      [`GET ${PATH}`]: () =>
+        reads++ === 0 ? { body: { state: "off" } } : new Promise<{ status?: number; body: object }>((done) => waiting.push((a) => done(a as { body: object }))),
+      [`POST ${PATH}`]: () => down, // stored, but the answer was lost
+    });
+    renderWith(<UpdateCheckSection />, services);
+    const answer = (i: number, a: object) =>
+      act(async () => {
+        waiting[i]?.(a);
+        await new Promise((done) => setTimeout(done, 0));
+      });
+    fireEvent.click(await screen.findByRole("switch"));
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    expect(screen.queryByRole("switch")).toBeNull();
+    window.dispatchEvent(new Event("focus")); // a second read, inside the first
+    await vi.waitFor(() => expect(waiting).toHaveLength(2));
+    await answer(0, down);
+    await answer(1, down);
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /try again|retry/i }));
+    await vi.waitFor(() => expect(waiting).toHaveLength(3));
+    await answer(2, { body: { state: "on" } });
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
   });
 
   it("drops an older read that comes after a switch", async () => {
@@ -109,19 +142,20 @@ describe("UpdateCheckSection", () => {
 
   it.each([
     ["Yes", true, "on"],
-    ["No", false, "off"],
-  ])("asks a server's admin first where it is off by default: %s", async (answer, on, state) => {
+    ["No thanks", false, "off"],
+  ])("asks a server's admin once where it is off by default: %s", async (answer, on, state) => {
     const { services, f } = makeServices({
       [`GET ${PATH}`]: () => ({ body: { state: "ask" } }),
       [`POST ${PATH}`]: () => ({ body: { state } }),
     });
     renderWith(<UpdateCheckSection />, services);
-    expect(await screen.findByText("Nothing is sent until an admin says yes.")).toBeTruthy();
+    expect(await screen.findByText("Check for new versions?")).toBeTruthy();
+    expect(screen.getByText(/^Once a day this server asks .* random id, its own version, how it was installed and its mode/)).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: answer }));
     expect((await screen.findByRole("switch")).getAttribute("aria-checked")).toBe(String(on));
     expect(f.of("POST", PATH)[0]?.body).toEqual({ on });
-    expect(screen.queryByRole("button", { name: answer })).toBeNull();
+    expect(screen.queryByText("Check for new versions?")).toBeNull();
   });
 
   it.each([

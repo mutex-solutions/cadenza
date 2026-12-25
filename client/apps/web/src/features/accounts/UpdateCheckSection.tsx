@@ -1,4 +1,4 @@
-import { updateCheckFixed, updateCheckText } from "@cadenza/app-state/web";
+import { updateCheckFixed, updateCheckNews, updateCheckText } from "@cadenza/app-state/web";
 import { Button, ErrorText, Switch, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { useUpdateCheck } from "../../app/useUpdateCheck.ts";
@@ -17,7 +17,18 @@ export function UpdateCheckSection() {
       throw e;
     }
   });
-  if (!check) return <ErrorText error={error} onRetry={load} />;
+  if (!check) {
+    if (!error && !toggle.error) return null; // the first read is on its way
+    return (
+      <section className="set-section" aria-labelledby="update-check-title">
+        <h2 id="update-check-title" className="set-lbl">
+          Updates
+        </h2>
+        <ErrorText error={error ?? toggle.error} onRetry={load} />
+      </section>
+    );
+  }
+  const news = updateCheckNews(check);
   const fixed = updateCheckFixed(check);
   const on = check.state === "on";
   const ask = check.state === "ask";
@@ -27,10 +38,10 @@ export function UpdateCheckSection() {
         Updates
       </h2>
       <div className="set-cells">
-        {check.new_version && (
+        {news && (
           <a className="set-cell" href={check.new_version_url} target="_blank" rel="noopener noreferrer">
             <span className="set-tx">
-              <span className="set-ink">Version {check.new_version} is out</span>
+              <span className="set-ink">{news}</span>
               <small>What changed, and how to update. Nothing is installed by itself.</small>
             </span>
             <span className="set-chev set-out" aria-hidden="true">
@@ -40,14 +51,14 @@ export function UpdateCheckSection() {
         )}
         <div className="set-cell">
           <span className="set-tx">
-            {ask ? "May this server ask for the newest version once a day?" : "Ask for the newest version once a day"}
+            {ask ? "Check for new versions?" : "Ask for the newest version once a day"}
             <small>{updateCheckText(check)}</small>
             <ErrorText error={toggle.error} />
           </span>
           {ask && (
             <span className="adm-answers">
               <Button small busy={toggle.busy} onClick={() => void toggle.run(false)}>
-                No
+                No thanks
               </Button>
               <Button small busy={toggle.busy} onClick={() => void toggle.run(true)}>
                 Yes
