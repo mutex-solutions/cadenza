@@ -162,7 +162,7 @@ A signed-in person: the web and phone apps.
 | `invite-create` | `POST /api/v1/invites` | admin | Invite someone by email. The link lasts 14 days. | `InviteInput` | `InviteOutput` |
 | `invite-revoke` | `DELETE /api/v1/invites/{id}` | admin | Cancel an invite; its link stops working. |  |  |
 | `account-reports` | `GET /api/v1/admin/reports` | admin | Reports of copies and people, open first; never the snapshot. |  | `AccountReportList` |
-| `account-report` | `GET /api/v1/admin/reports/{id}` | admin | Handle one report: its snapshot, seen only by the admin handling it. |  | `ReportView` |
+| `account-report` | `GET /api/v1/admin/reports/{id}` | admin | Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it. |  | `ReportView` |
 | `account-report-resolve` | `POST /api/v1/admin/reports/{id}/resolve` | admin | Close a report: dismiss it, remove the copy or suspend the account. | `ReportResolveInput` |  |
 | `admin-log` | `GET /api/v1/admin/log` | admin | What admins did: roles, suspensions, invites, quotas, reports and mode changes. |  | `AdminLog` |
 | `admin-status` | `GET /api/v1/admin/status` | admin | The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas. |  | `ServerStatus` |

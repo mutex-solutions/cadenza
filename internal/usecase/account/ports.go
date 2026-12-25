@@ -158,8 +158,12 @@ type BlobSweeper interface {
 	DropUnused(ctx context.Context, sha256s []string) error
 }
 
-// Remover takes down what a report was about (a copy on a share host);
-// share hosts provide it. Nil until they do.
+// Remover shows and takes down what a report was about (a copy on a share
+// host); share hosts provide it. Nil until they do.
 type Remover interface {
 	RemoveReported(ctx context.Context, r Report) error
+	// ReportedNow is the reported copy's text as it is now, made as the
+	// report's snapshot was, and when its sender last updated it. A NotFound
+	// error if the copy is gone.
+	ReportedNow(ctx context.Context, r Report) (text string, updated time.Time, err error)
 }
