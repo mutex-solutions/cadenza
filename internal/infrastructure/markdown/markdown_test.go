@@ -61,6 +61,16 @@ func TestUnsafeLinkKeepsText(t *testing.T) {
 	}
 }
 
+// A link into the app is drawn as its words only: under an agent's words
+// it would open a screen of the app, such as a setting.
+func TestLinksIntoTheAppAreRemoved(t *testing.T) {
+	for _, dest := range []string{"/a/t_81", "/settings/sharing", "../library", "?page=plan", "settings", "./x#y"} {
+		if out := render(t, "Tap [Approve]("+dest+") now"); strings.Contains(out, "<a") || !strings.Contains(out, "Approve") {
+			t.Errorf("%s: %s", dest, out)
+		}
+	}
+}
+
 func TestLinkAttributes(t *testing.T) {
 	cases := []struct {
 		in, href string
@@ -73,8 +83,6 @@ func TestLinkAttributes(t *testing.T) {
 		{`see www.example.com now`, `href="http://www.example.com"`, true},
 		{`[a](mailto:me@example.com)`, `href="mailto:me@example.com"`, false},
 		{`mail me@example.com`, `href="mailto:me@example.com"`, false},
-		{`[a](/t/t_81)`, `href="/t/t_81"`, false},
-		{`[a](../x)`, `href="../x"`, false},
 		{`[a](#section)`, `href="#section"`, false},
 	}
 	for _, c := range cases {

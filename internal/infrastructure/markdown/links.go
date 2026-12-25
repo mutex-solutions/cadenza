@@ -45,10 +45,14 @@ func (linkPolicy) Transform(doc *ast.Document, reader text.Reader, pc parser.Con
 				n.Destination = []byte(library.FileScheme + sha)
 				continue
 			}
-			if safe, _ := classify(string(n.Destination)); !safe {
+			// An image opens nothing, so one beside the post may stay.
+			if safe, _ := classify(string(n.Destination)); !safe && !beside(string(n.Destination)) {
 				replace(n, ast.NewString(textOf(n, src)))
 			}
 		case *ast.AutoLink:
+			if n.AutoLinkType == ast.AutoLinkEmail {
+				continue // drawn as mailto:
+			}
 			apply(n, string(n.URL(src)), func() { replace(n, ast.NewString(n.Label(src))) })
 		}
 	}
@@ -81,8 +85,8 @@ func apply(n ast.Node, dest string, remove func()) {
 }
 
 // classify reports whether dest is an allowed link target and whether it
-// leaves the site. Allowed: http, https, mailto, relative paths (including
-// protocol-relative //host, treated as external) and #anchors.
+// leaves the site. Allowed: http, https, mailto, //host (external) and
+// #anchors. A path or query without a host is a link into the app: not allowed.
 func classify(dest string) (safe, external bool) {
 	if strings.ContainsFunc(dest, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
 		return false, false
@@ -97,10 +101,21 @@ func classify(dest string) (safe, external bool) {
 	case "mailto":
 		return true, false
 	case "":
-		return true, u.Host != ""
+		// No address of its own: only a place in the same post. A path would
+		// open a screen of the app under words the reader trusts as the app's.
+		return u.Host != "" || strings.HasPrefix(strings.TrimSpace(dest), "#"), u.Host != ""
 	default:
 		return false, false
 	}
+}
+
+// beside reports whether dest is a path without scheme or host.
+func beside(dest string) bool {
+	if strings.ContainsFunc(dest, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return false
+	}
+	u, err := url.Parse(strings.TrimSpace(dest))
+	return err == nil && u.Scheme == "" && u.Host == ""
 }
 
 func unwrap(n ast.Node) {
