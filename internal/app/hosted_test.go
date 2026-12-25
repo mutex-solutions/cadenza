@@ -205,6 +205,9 @@ func TestTakenDownContentAnswers451(t *testing.T) {
 		if !strings.Contains(body, `<meta name="color-scheme" content="light dark">`) {
 			t.Fatalf("%s is a white page in dark mode: %s", p, body)
 		}
+		if !strings.Contains(body, `<meta name="viewport" content="width=device-width`) {
+			t.Fatalf("%s is drawn as wide as a desktop on a phone: %s", p, body)
+		}
 	}
 	// Another server that sent the page tells it from one that is up or gone.
 	if state, err := hostclient.New(nil, "test").CheckLink(ctx, srv.URL+"/p/abc", ""); err != nil || state != sharing.LinkTakenDown {
