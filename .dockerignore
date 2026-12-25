@@ -5,3 +5,4 @@ data/
 client/**/dist/
 client/**/.expo/
 .git/
+internal/infrastructure/updatecheck/key_release.go

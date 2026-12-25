@@ -19,6 +19,13 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/client/apps/web/dist/ internal/adapters/webapp/dist/
+# The build secret update_check_key (release.yml only) is this release's key
+# for the daily update check. maskkey writes it into the source under random
+# bytes, in this stage alone: it is in no build log and no layer of the image,
+# and not readable in the binary (docs/update-check.md). Without it the build
+# works and never asks for updates.
+RUN --mount=type=secret,id=update_check_key go run ./internal/infrastructure/updatecheck/maskkey \
+    /run/secrets/update_check_key internal/infrastructure/updatecheck/key_release.go
 ARG VERSION=dev
 ARG TARGETOS=linux
 ARG TARGETARCH

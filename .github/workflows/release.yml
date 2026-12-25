@@ -127,9 +127,12 @@ jobs:
 
   # The images go up by digest, without a tag, and are signed before anything
   # points at them. The tags come last, after the release is published.
+  # This job can read a secret, so it runs no npm package: the web app of the
+  # job web takes the place of the stage web of both Dockerfiles.
   images:
-    needs: verify
+    needs: [verify, web]
     name: Build the images
+    environment: release  # holds UPDATE_CHECK_MASTER; v* tags only
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -147,6 +150,11 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: webapp
+          path: ${{ runner.temp }}/web/src/client/apps/web/dist
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
@@ -154,6 +162,15 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Each release signs its daily update check with a key of its own
+      # (docs/update-check.md). Only the script reads the master key; the build
+      # gets this release's key as a secret, never as a build argument.
+      - name: Derive this release's update check key
+        id: update-check-key
+        env:
+          UPDATE_CHECK_MASTER: ${{ secrets.UPDATE_CHECK_MASTER }}
+        run: python3 -I scripts/update-check-key.py derive "$RUNNER_TEMP/update-check-key"
 
       - name: Build and push the server image by digest
         id: server
@@ -164,7 +181,15 @@ jobs:
           # Dockerfile), so arm64 needs no emulation.
           platforms: linux/amd64,linux/arm64
           build-args: VERSION=${{ github.ref_name }}
+          build-contexts: web=${{ runner.temp }}/web
+          secret-files: ${{ steps.update-check-key.outputs.secret }}
           outputs: type=image,name=${{ env.SERVER_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Check the update check key of the pushed image
+        env:
+          UPDATE_CHECK_MASTER: ${{ secrets.UPDATE_CHECK_MASTER }}
+          IMAGE: ${{ env.SERVER_IMAGE }}@${{ steps.server.outputs.digest }}
+        run: python3 -I scripts/update-check-key.py image "$IMAGE"
 
       # The web app alone, for serving it on its own origin (split;
       # deploy/hosted/README.md).
@@ -176,6 +201,7 @@ jobs:
           file: web.Dockerfile
           platforms: linux/amd64
           build-args: VERSION=${{ github.ref_name }}
+          build-contexts: web=${{ runner.temp }}/web
           outputs: type=image,name=${{ env.WEB_IMAGE }},push-by-digest=true,name-canonical=true,push=true
 
   # Only this job and sign-checksums can ask for a signing identity. It runs no code of ours.
@@ -259,6 +285,21 @@ jobs:
             echo "::error::$GITHUB_REF_NAME already has a public release. Unsigned files must not go into it; see RELEASING.md."
             exit 1
           fi
+
+      # As for the image: the key goes into the source, masked, and only the
+      # server links it. GoReleaser publishes what it builds, so a build like
+      # its own is checked first.
+      - name: Give the server this release's update check key
+        env:
+          UPDATE_CHECK_MASTER: ${{ secrets.UPDATE_CHECK_MASTER }}
+        run: |
+          key="$RUNNER_TEMP/update-check-key" server="$RUNNER_TEMP/cadenza-server"
+          python3 -I scripts/update-check-key.py derive "$key"
+          go run ./internal/infrastructure/updatecheck/maskkey "$key" internal/infrastructure/updatecheck/key_release.go
+          rm -f "$key"
+          CGO_ENABLED=0 go build -trimpath -tags=nodynamic,nopgxregisterdefaulttypes \
+            -ldflags "-s -w -X main.Version=${GITHUB_REF_NAME#v}" -o "$server" ./cmd/cadenza-server
+          python3 -I scripts/update-check-key.py program "$server"
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
@@ -428,6 +469,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: write  # to start publish-update.yml
       contents: read
       packages: write
     steps:
@@ -465,3 +507,10 @@ jobs:
             fi
             docker buildx imagetools create --prefer-index=false "${tags[@]}" "$image"
           done
+
+      # Servers hear of a version only once everything of it is out.
+      - name: Tell the update service the newest version
+        if: steps.line.outputs.latest == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run publish-update.yml --ref main --repo "$GITHUB_REPOSITORY" -f version="${GITHUB_REF_NAME#v}"

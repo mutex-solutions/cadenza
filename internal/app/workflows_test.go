@@ -81,7 +81,7 @@ func TestReleaseSignsBothImagesBeforePublishing(t *testing.T) {
 	text := readWorkflow(t, name)
 	build, rest, _ := strings.Cut(text, "\n  sign:\n")
 	sign, publish, _ := strings.Cut(rest, "\n  goreleaser:\n")
-	requireAll(t, name, build, "images:\n    needs: verify",
+	requireAll(t, name, build, "images:\n    needs: [verify, web]",
 		"server: ${{ env.SERVER_IMAGE }}@${{ steps.server.outputs.digest }}",
 		"web: ${{ env.WEB_IMAGE }}@${{ steps.web.outputs.digest }}")
 	if strings.Count(build, "push-by-digest=true") != 2 || strings.Contains(build, ":latest") {
@@ -104,6 +104,47 @@ func TestReleaseSignsBothImagesBeforePublishing(t *testing.T) {
 	}
 	requireAll(t, name, tags, "needs: [images, publish]", `for image in "$SERVER" "$WEB"`,
 		"LATEST: ${{ steps.line.outputs.latest }}", `if [ "$LATEST" = true ]`, ":latest", "imagetools create --prefer-index=false")
+}
+
+// The update check's key reaches the server's builds as a secret only, each
+// build is checked before anything points at it, and the update service
+// hears of the newest stable release last, from main.
+func TestReleaseGivesTheServerItsUpdateCheckKey(t *testing.T) {
+	const name, script = "release.yml", "python3 -I scripts/update-check-key.py "
+	text := readWorkflow(t, name)
+	_, rest, _ := strings.Cut(text, "\n  images:\n")
+	images, rest, _ := strings.Cut(rest, "\n  sign:\n")
+	_, rest, _ = strings.Cut(rest, "\n  goreleaser:\n")
+	archives, tags, _ := strings.Cut(rest, "\n  tag-images:\n")
+	inOrder := func(job string, wants ...string) {
+		t.Helper()
+		for _, want := range wants {
+			_, after, found := strings.Cut(job, want)
+			if !found {
+				t.Fatalf("%s: missing, or out of order: %q", name, want)
+			}
+			job = after
+		}
+	}
+	inOrder(images, "environment: release", script+"derive", "context: .", "secret-files: ${{ steps.update-check-key.outputs.secret }}",
+		script+"image", "file: web.Dockerfile")
+	inOrder(archives, script+"derive", "updatecheck/maskkey", script+"program", "goreleaser/goreleaser-action@")
+	inOrder(tags, "Tag the signed images", "if: steps.line.outputs.latest == 'true'", "gh workflow run publish-update.yml --ref main")
+	if n := strings.Count(images, "secret-files:"); n != 1 {
+		t.Errorf("%d builds get the key, want the server's alone", n)
+	}
+	for line := range strings.Lines(text) {
+		if strings.Contains(line, "secrets.UPDATE_CHECK_MASTER") && strings.TrimSpace(line) != "UPDATE_CHECK_MASTER: ${{ secrets.UPDATE_CHECK_MASTER }}" {
+			t.Errorf("the master key goes to the script alone: %s", line)
+		}
+	}
+	dockerfile, err := os.ReadFile("../../Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireAll(t, "Dockerfile", string(dockerfile), "RUN --mount=type=secret,id=update_check_key go run")
+	requireAll(t, "publish-update.yml", readWorkflow(t, "publish-update.yml"), "SERVICE: https://updates.mutex.solutions/v1/cadenza\n",
+		"permissions: {}", "permissions: {id-token: write}")
 }
 
 func TestLaterReleaseJobsUseVerifiedCommit(t *testing.T) {
