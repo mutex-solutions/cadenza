@@ -22,7 +22,12 @@ const routes = (me: object, version: object) => ({
 
 /** Makes the window wide (the menu beside the section) or phone-sized. */
 function screenWidth(wide: boolean) {
-  vi.stubGlobal("matchMedia", (q: string) => ({ matches: wide, media: q, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    matches: q.includes("max-width") ? !wide : wide,
+    media: q,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
 }
 
 function open(path: string, me: object = meOwner, version: object = current) {

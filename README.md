@@ -224,7 +224,7 @@ Any agent that can run a command can use the [CLI](docs/reference/cli.md); agent
 Then open the app:
 
 - **Cadenza Hosted:** tap **Sign in to Cadenza Hosted** and sign in with an email code.
-- **Your own server:** in your signed-in browser, open **Settings → Clients → Connect a phone or browser** and scan
+- **Your own server:** in your signed-in browser, open **Settings → Clients → Approve a phone or browser** and scan
   the QR code with the phone's camera. Then approve the phone under **Settings → Clients**
   ([connect your phone](https://mutex.solutions/docs/cadenza/devices/connect-your-phone/)). To use it away from home,
   [reach your server over Tailscale](https://mutex.solutions/docs/cadenza/self-host/tailscale/).

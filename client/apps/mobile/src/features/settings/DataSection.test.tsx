@@ -35,7 +35,7 @@ describe("DataSection", () => {
 
   it("restores the previous selection when saving fails", async () => {
     const call = await show("member", new Error("retention not saved"));
-    await fireEvent.press(screen.getByRole("tab", { name: "Keep forever" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Forever" }));
     expect(call).toHaveBeenCalledWith("retention-set", { body: { archived_days: 0 } });
     expect(await screen.findByText("Retention not saved.")).toBeTruthy();
     expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("90 days");
@@ -66,7 +66,7 @@ describe("DataSection", () => {
   // Two saves on their way could arrive in one order and answer in the other.
   it.each([
     ["the switch", () => screen.getByRole("switch"), () => screen.getByRole("switch")],
-    ["the days", () => screen.getByRole("tab", { name: "30 days" }), () => screen.getByRole("tab", { name: "Keep forever" })],
+    ["the days", () => screen.getByRole("tab", { name: "30 days" }), () => screen.getByRole("tab", { name: "Forever" })],
   ])("saves one change of %s at a time", async (_what, first, second) => {
     const saves: ((v: object) => void)[] = [];
     const save = () => new Promise((resolve) => saves.push(resolve));

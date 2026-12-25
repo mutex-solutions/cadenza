@@ -62,9 +62,9 @@ export function SignedInDevices() {
   return (
     <View>
       <SectionLabel sub>Phones</SectionLabel>
-      <CellGroup testID="clients-phones">{groups.phone.length ? groups.phone.map(row) : <Cell title="No phone yet" />}</CellGroup>
+      <CellGroup testID="clients-phones">{groups.phone.length ? groups.phone.map(row) : <Cell title="No phone yet." />}</CellGroup>
       <SectionLabel sub>Browsers</SectionLabel>
-      <CellGroup testID="clients-browsers">{groups.browser.length ? groups.browser.map(row) : <Cell title="No browser yet" />}</CellGroup>
+      <CellGroup testID="clients-browsers">{groups.browser.length ? groups.browser.map(row) : <Cell title="No browser yet." />}</CellGroup>
       <CellGroup style={styles.gap}>
         <Cell
           icon="plus"

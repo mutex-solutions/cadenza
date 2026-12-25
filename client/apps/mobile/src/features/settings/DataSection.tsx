@@ -12,7 +12,7 @@ import { DeleteAccountSheet } from "./DeleteAccountSheet";
 import { useLoadError } from "./settingsErrors";
 
 const KEEP = [
-  { value: "0", label: "Keep forever" },
+  { value: "0", label: "Forever" },
   { value: "90", label: "90 days" },
   { value: "30", label: "30 days" },
 ] as const;
@@ -77,6 +77,7 @@ export function DataSection(props: { title: string; webUrl: string; role?: strin
   return (
     <View>
       <SectionLabel>{props.title}</SectionLabel>
+      <Note>Keep archived artifacts</Note>
       <Segmented
         label="Keep archived artifacts"
         options={KEEP}

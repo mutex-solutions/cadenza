@@ -15,7 +15,8 @@ async function doubleText(page: Page) {
 }
 
 /**
- * What reaches past the right edge of the screen or of the open dialog, or is cut by its own box without an ellipsis.
+ * What reaches past the right edge of the screen or of the open dialog, is cut by its own box without an ellipsis, or
+ * is a settings row's text squeezed to a few letters a line or a list squeezed to no height.
  * The filter line is left out: it scrolls sideways by design.
  */
 const cut = (page: Page) =>
@@ -33,6 +34,8 @@ const cut = (page: Page) =>
       const what = `${el.tagName.toLowerCase()}.${el.getAttribute("class") ?? ""} "${(el.textContent ?? "").trim().slice(0, 30)}"`;
       if (box.width > 1 && box.right > edge + 1) found.add(`${what} ends at ${Math.round(box.right)}`);
       const scrolls = style.overflowX === "auto" || style.overflowX === "scroll";
+      if (el.matches(".set-tx:not(:has(+ .set-value))") && box.width < 128) found.add(`${what} is ${Math.round(box.width)} px wide`);
+      if (el.matches(".set-cells") && el.scrollHeight > el.clientHeight + 1) found.add(`${what} is ${el.clientHeight} px high`);
       const typed = el.matches("input, textarea, select");
       if (
         el.scrollWidth > el.clientWidth + 1 &&
@@ -72,6 +75,7 @@ test("Share fits at 200 % text", async ({ app, page }) => {
 for (const section of [
   "appearance",
   "keyboard",
+  "notes",
   "sync",
   "web-sources",
   "clients",
@@ -90,6 +94,30 @@ for (const section of ["people", "account"])
     await app.settings(section);
     await fits(page);
   });
+
+test("a CLI's sessions and settings fit at 200 % text", async ({ app, page }) => {
+  await app.settings("clients");
+  await page
+    .getByRole("region", { name: "CLIs" })
+    .getByRole("button", { name: /^macbook/ })
+    .click();
+  await expect(
+    app
+      .dialog("macbook")
+      .getByRole("button", { name: /^Revoke / })
+      .first(),
+  ).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+});
+
+peopleTest("Company SSO fits at 200 % text", async ({ app, page }) => {
+  await page.goto("/admin/signin");
+  await page.getByRole("button", { name: /Company SSO/ }).click();
+  await expect(app.dialog("Company SSO")).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+});
 
 for (const section of ["users", "invites", "signin", "reports", "log", "server"])
   peopleTest(`Admin, ${section} fits at 200 % text`, async ({ page }) => {

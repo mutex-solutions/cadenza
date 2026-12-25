@@ -19,12 +19,11 @@ export function RenameMachine({ machine: m, store, say }: { machine: Machine; st
   };
   if (!editing) {
     return (
-      <p className="set-hint set-row">
-        <span>Name: {m.name}</span>
+      <div>
         <button type="button" className="set-link" onClick={() => setEditing(true)}>
           Rename
         </button>
-      </p>
+      </div>
     );
   }
   return (

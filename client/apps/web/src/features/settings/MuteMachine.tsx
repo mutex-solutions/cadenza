@@ -28,7 +28,7 @@ export function MuteMachine({
     <div className="set-cells">
       <div className="set-cell">
         <span className="set-tx">
-          Mute requests from {m.name}
+          Mute requests
           <small>{muteLine(!!mute)}</small>
           <ErrorText error={toggle.error} />
         </span>

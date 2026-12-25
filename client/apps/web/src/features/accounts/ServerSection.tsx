@@ -10,9 +10,9 @@ function ValueRow({ label, value, mono, bad }: { label: string; value: string; m
   return (
     <li className="set-cell">
       <span className="set-tx">
-        <span className="set-ink adm-label">{label}</span>
+        <span className="set-ink">{label}</span>
       </span>
-      <span className={`adm-value${mono ? " mono" : ""}${bad ? " adm-bad" : ""}`}>{value}</span>
+      <span className={`set-value${mono ? " mono" : ""}${bad ? " bad" : ""}`}>{value}</span>
     </li>
   );
 }

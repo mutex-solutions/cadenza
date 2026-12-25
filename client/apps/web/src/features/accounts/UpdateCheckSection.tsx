@@ -49,14 +49,14 @@ export function UpdateCheckSection() {
             </span>
           </a>
         )}
-        <div className="set-cell">
+        <div className={`set-cell${ask ? " set-request" : ""}`}>
           <span className="set-tx">
             {ask ? "Check for new versions?" : "Ask for the newest version once a day"}
             <small>{updateCheckText(check)}</small>
             <ErrorText error={toggle.error} />
           </span>
           {ask && (
-            <span className="adm-answers">
+            <span className="set-actions">
               <Button small busy={toggle.busy} onClick={() => void toggle.run(false)}>
                 No thanks
               </Button>

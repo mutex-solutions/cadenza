@@ -366,6 +366,16 @@ describe("Settings → Machines", () => {
     expect(await within(dialog).findByText("Another computer is already called vm-03.")).toBeTruthy();
   });
 
+  it("doesn't say no CLI is paired when the list can't be loaded", async () => {
+    const { services } = makeServices(
+      settingsRoutes({ "GET /api/v1/machines": () => ({ status: 500, body: { error: { kind: "internal", message: "It broke." } } }) }),
+    );
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
+    expect(await screen.findByText("It broke.")).toBeTruthy();
+    expect(screen.queryByText("None paired yet.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Pair a CLI" })).toBeTruthy();
+  });
+
   it("loads again when a machine changes on the server", async () => {
     const { services, f } = makeServices(settingsRoutes());
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);

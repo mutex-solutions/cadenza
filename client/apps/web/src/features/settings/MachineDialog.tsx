@@ -57,9 +57,11 @@ export function MachineDialog({ machine: m, store, state, say, onClose }: Props)
           </button>
         </div>
       ) : (
-        <button type="button" className="bad block" onClick={() => setConfirming(true)}>
-          Remove {m.name}
-        </button>
+        <div>
+          <button type="button" className="set-link bad" aria-label={`Remove ${m.name}`} onClick={() => setConfirming(true)}>
+            Remove
+          </button>
+        </div>
       )}
       <ErrorText error={remove.error} />
     </Dialog>

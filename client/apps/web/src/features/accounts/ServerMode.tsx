@@ -43,7 +43,7 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
         <div className="set-cells">
           <div className="set-cell">
             <span className="set-tx">{pub ? "Public" : "Local"}</span>
-            <small className="mono">set by CADENZA_MODE</small>
+            <span className="set-value mono">set by CADENZA_MODE</span>
           </div>
         </div>
       ) : (

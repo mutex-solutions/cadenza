@@ -11,14 +11,14 @@ describe("machineSub", () => {
   it("counts a single session and goes offline at five minutes", () => {
     const seen = { ...machine, sessions: 1, last_seen_at: now - 5 * 60_000 };
     expect(machineSub(seen, now - 1)).toBe("1 session · online");
-    expect(machineSub(seen, now)).toBe("1 session · offline, seen 5m ago");
+    expect(machineSub(seen, now)).toBe("1 session · seen 5m ago");
   });
 
   it("shows whole minutes, hours or days offline, or never seen", () => {
     const ago = (minutes: number) => machineSub({ ...machine, sessions: 2, last_seen_at: now - minutes * 60_000 }, now);
-    expect(ago(18)).toBe("2 sessions · offline, seen 18m ago");
-    expect(ago(125)).toBe("2 sessions · offline, seen 2h ago");
-    expect(ago(3 * 1440 + 60)).toBe("2 sessions · offline, seen 3d ago");
+    expect(ago(18)).toBe("2 sessions · seen 18m ago");
+    expect(ago(125)).toBe("2 sessions · seen 2h ago");
+    expect(ago(3 * 1440 + 60)).toBe("2 sessions · seen 3d ago");
     expect(machineSub(machine, now)).toBe("0 sessions · never seen");
   });
 });
@@ -45,7 +45,7 @@ describe("MachinesSection", () => {
     await fireEvent.changeText(screen.getByLabelText("Code"), "kq7 4x");
     expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
     await fireEvent.changeText(screen.getByLabelText("Code"), "kq7 4xm");
-    await fireEvent.changeText(screen.getByLabelText("Name (optional)"), " vm0 ");
+    await fireEvent.changeText(screen.getByLabelText("Computer name (optional)"), " vm0 ");
     await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
     expect(call).toHaveBeenCalledWith("pair-approve", { body: { code: "KQ7-4XM", name: "vm0" } });
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("vm0 is paired"));

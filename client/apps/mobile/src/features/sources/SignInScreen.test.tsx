@@ -230,7 +230,7 @@ describe("SignInScreen: Connect your server", () => {
     discovery.mockReturnValue({ servers: [], failed: true });
     await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
     expect(screen.queryByText("Looking for servers on your network…")).toBeNull();
-    expect(screen.getByText(/same Wi-Fi \(same subnet\).*Settings → Clients → Connect a phone or browser/)).toBeTruthy();
+    expect(screen.getByText(/same Wi-Fi \(same subnet\).*Settings → Clients → Approve a phone or browser/)).toBeTruthy();
   });
 
   it("checks a known source's address straight away, without looking on the network", async () => {

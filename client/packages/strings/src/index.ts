@@ -111,7 +111,7 @@ export const S = {
     noneFound: "No server found on this network.",
     discoveryOff: "Couldn't look for servers: connect to Wi-Fi, and allow Cadenza to find devices on your network.",
     whereAddress:
-      "Use the same Wi-Fi (same subnet) as the server. For the address or QR code, open Settings → Clients → Connect a phone or browser in the web app, or check the server terminal.",
+      "Use the same Wi-Fi (same subnet) as the server. For the address or QR code, open Settings → Clients → Approve a phone or browser in the web app, or check the server terminal.",
     retry: "Look again",
     retryHint: "Search this Wi-Fi for Cadenza servers once more.",
     address: "Type the address",
