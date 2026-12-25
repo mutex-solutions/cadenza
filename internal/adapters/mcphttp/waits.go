@@ -93,9 +93,10 @@ func (o opener) RequestState(ctx context.Context, id string, d time.Duration) (s
 // again as soon as an event of kind about it arrives, and at least every
 // second. It counts against the account's open calls. When the client is gone
 // or the server stops it ends on the state read last, so an answer that comes
-// later stays new. A key that ended during the wait gets no answer. take, if
-// any, takes the answer while the caller still listens; when it finds none
-// left to take the wait goes on.
+// later stays new. A key that ended during the wait gets no answer, and a
+// delete counts once the owner can hardly undo it (library.DeleteWatch). take,
+// if any, takes the answer while the caller still listens; when the owner took
+// it back just then the state is read once more, and else the wait goes on.
 func (b *backend) hold(d time.Duration, kind, id string, state func() (waiting bool, err error), take func(context.Context) (taken bool, err error)) error {
 	if b.d.HoldOpen != nil {
 		leave, err := b.d.HoldOpen(b.p.Owner)
@@ -112,20 +113,51 @@ func (b *backend) hold(d time.Duration, kind, id string, state func() (waiting b
 	deadline := time.Now().Add(d)
 	sub := b.subscribe()
 	defer sub.close()
+	var deleted library.DeleteWatch
+	reread := false
 	for {
 		waiting, err := state()
 		if err != nil {
-			return b.endedOr(ctx, err)
-		}
-		if !waiting {
-			if taken, err := b.handOver(ctx, take); taken || err != nil {
+			if err = b.refused(ctx, &deleted, err, deadline); err != nil {
 				return err
+			}
+			if !sub.nap(ctx, deadline, kind, id) {
+				return stopped()
+			}
+			continue
+		}
+		deleted = library.DeleteWatch{}
+		if !waiting {
+			taken, err := b.handOver(ctx, take)
+			if taken || err != nil {
+				return err
+			}
+			if !reread {
+				reread = true
+				continue
 			}
 		}
 		if !time.Now().Before(deadline) || !sub.nap(ctx, deadline, kind, id) {
 			return nil
 		}
 	}
+}
+
+// refused is what a wait says of err, which its read ended with; nil while
+// that is only a delete the owner may undo before the deadline.
+func (b *backend) refused(ctx context.Context, deleted *library.DeleteWatch, err error, deadline time.Time) error {
+	now := time.Now()
+	undoable := deleted.Undoable(err, now) && now.Before(deadline)
+	if err = b.endedOr(ctx, err); undoable && kernel.HasReason(err, kernel.ReasonDeleted) {
+		return nil
+	}
+	return err
+}
+
+// stopped is the end of a wait that has nothing to give: the server stops, or
+// the caller is gone and doesn't read it.
+func stopped() error {
+	return kernel.Unavailable("the server is stopping; a wait goes on once it is back").WithFix("make the same call again")
 }
 
 // handOver checks the key again and takes the answer. ctx ends with the

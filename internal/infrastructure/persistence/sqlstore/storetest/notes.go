@@ -206,7 +206,7 @@ func testNoteDraftsToKeep(t *testing.T, s Store) {
 	if got, want := ids(at(60), 2), "d_first(o_1) d_other(o_other) "; got != want {
 		t.Fatalf("the two oldest: %q, want %q", got, want)
 	}
-	if got, want := ids(at(60), 2, library.DraftRef{ID: "d_first", UpdatedAt: at(1)}), "d_other(o_other) d_late(o_1) "; got != want {
+	if got, want := ids(at(60), 2, library.DraftRef{Owner: owner, ID: "d_first", UpdatedAt: at(1)}), "d_other(o_other) d_late(o_1) "; got != want {
 		t.Fatalf("the two after the oldest: %q, want %q", got, want)
 	}
 	if got, want := ids(at(60), 1, library.DraftRef{ID: "d_a", UpdatedAt: at(1)}), "d_first(o_1) "; got != want {

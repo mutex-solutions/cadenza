@@ -79,7 +79,7 @@ func (r *repo) MarkDraftKept(ctx context.Context, d *library.Draft) error {
 
 func (r *repo) ListDraftsToKeep(ctx context.Context, idleSince time.Time, after library.DraftRef, limit int) ([]library.DraftRef, error) {
 	xs, err := r.q.ListDraftsToKeep(ctx, db.ListDraftsToKeepParams{IdleSince: ms(idleSince), AfterAt: ms(after.UpdatedAt), AfterID: after.ID,
-		RowLimit: int64(limit)})
+		AfterOwner: string(after.Owner), RowLimit: int64(limit)})
 	if err != nil {
 		return nil, wrap(err, "list drafts to keep")
 	}

@@ -44,15 +44,42 @@ func (s *Service) closedPages(ctx context.Context, req *sharingdomain.PublishReq
 }
 
 // pageState is whether an agent may be told that c's page is there. Unknown
-// also stands for a source that can't be asked: the page is taken to be up. A
-// copy without a source is held here, where knownState knows.
+// also stands for a source that can't be asked: the page is taken to be as it
+// was last known.
 func (s *Service) pageState(ctx context.Context, c *sharingdomain.Sent) LinkState {
-	if state := s.knownState(c); state != LinkUnknown || c.HostID == "" {
+	state := s.askPage(ctx, c)
+	if state == LinkGone || state == LinkUp {
 		return state
 	}
-	ctx, cancel := context.WithTimeout(ctx, pageCheck)
+	return s.knownState(c)
+}
+
+// askPage is what the source of c says of its page now, and keeps whether an
+// admin took it down. A copy without a source is held here, where
+// knownState knows.
+func (s *Service) askPage(ctx context.Context, c *sharingdomain.Sent) LinkState {
+	if s.linkDown(c.Link) {
+		return LinkTakenDown
+	}
+	if c.HostID == "" {
+		return LinkUnknown
+	}
+	look := s.looks.start(c.ID)
+	defer look.end()
+	if s.linkHere(c.Link) {
+		s.learnTakenDown(ctx, c, look, false)
+	}
+	asking, cancel := context.WithTimeout(ctx, pageCheck)
 	defer cancel()
-	return s.linkState(ctx, c)
+	state := s.linkState(asking, c)
+	if state != LinkUp && state != LinkTakenDown {
+		return state
+	}
+	// A later look may know better by now.
+	if s.learnTakenDown(ctx, c, look, state == LinkTakenDown); c.TakenDown {
+		return LinkTakenDown
+	}
+	return LinkUp
 }
 
 // knownState is what this server knows without asking: an admin here, or by

@@ -121,6 +121,7 @@ func (s *Service) throughUndo(ctx context.Context, a Actor, read func() (*Questi
 			return err
 		}
 		return kernel.NotFound("the owner deleted the artifact question %s is in, so no answer will come", q.ID).
+			WithReason(kernel.ReasonDeleted).
 			WithFix("go on without the answer; if the owner brings the artifact back within %d days, you can wait for it again", DeleteGraceDays)
 	}
 }

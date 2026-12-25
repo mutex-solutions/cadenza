@@ -102,6 +102,56 @@ describe("leaving a source", () => {
   });
 });
 
+describe("a phone that fails for a moment", () => {
+  it("knows that it could not read a note or the folder, and reads it when asked again", async () => {
+    for (const broken of ["read", "list"] as const) {
+      const disk = memoryDisk(new Map([["n1.json", JSON.stringify(note("n1", "typed offline", { unsent: true }))]]));
+      const works = disk[broken];
+      Object.assign(disk, { [broken]: () => Promise.reject(new Error("busy")) });
+      const s = new NoteStore(disk);
+      expect(await s.list()).toEqual([]);
+      expect(await s.readable()).toBe(false);
+      Object.assign(disk, { [broken]: works });
+      expect(await s.readable()).toBe(true);
+      expect((await s.list()).map((r) => r.text.body)).toEqual(["typed offline"]);
+    }
+  });
+
+  it("says so when it can't delete a source's notes, and still has them", async () => {
+    const disk = memoryDisk();
+    const notes = new Notes(() => disk);
+    await notes.of("home").put(note("n1", "theirs", { unsent: true }));
+    const works = disk.clear;
+    disk.clear = () => Promise.reject(new Error("busy"));
+    await expect(notes.forget("home")).rejects.toThrow("busy");
+    expect(await notes.of("home").readable()).toBe(true);
+    expect(await notes.of("home").list()).toHaveLength(1);
+    disk.clear = works;
+    await notes.forget("home");
+    expect(disk.files.size).toBe(0);
+  });
+
+  it("keeps a note written while the place is being emptied", async () => {
+    const disk = memoryDisk();
+    const s = new NoteStore(disk);
+    await s.put(note("n1", "before"));
+    const works = disk.clear;
+    let free = () => {};
+    const held = new Promise<void>((r) => (free = r));
+    disk.clear = async () => {
+      await held;
+      await works();
+    };
+    const clearing = s.clear();
+    const writing = s.put(note("n2", "after"));
+    // The write has every chance to come before the folder goes.
+    await new Promise((r) => setTimeout(r, 0));
+    free();
+    await Promise.all([clearing, writing]);
+    expect([...disk.files.keys()]).toEqual(["n2.json"]);
+  });
+});
+
 describe("a new note's name", () => {
   it("is made of the phone's random bytes", () => {
     expect(newNoteKey((n) => new Uint8Array(n).fill(171))).toBe("n" + "ab".repeat(12));

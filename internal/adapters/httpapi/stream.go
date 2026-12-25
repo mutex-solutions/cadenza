@@ -15,6 +15,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // wait holds the request until the question is no longer open, the timeout
@@ -109,18 +110,27 @@ func (a *API) holdUntilDecided(w http.ResponseWriter, r *http.Request, owner ker
 	return a.holdUntil(w, r, owner, h, func(e eventlogdomain.Event) bool { return e.Kind == h.kind && e.RefID == h.id }, state)
 }
 
+// holdFor is HoldOpen for a call that may be held for d: without any time it
+// answers at once, holding nothing.
+func (a *API) holdFor(owner kernel.OwnerID, d time.Duration) (leave func(), err error) {
+	if d <= 0 {
+		return func() {}, nil
+	}
+	return a.HoldOpen(owner)
+}
+
 // holdUntil is holdUntilDecided for any event that may change the state. A key
-// that ended while the call was held gets no answer.
+// that ended while the call was held gets no answer. A read that finds the
+// artifact deleted, at another event or after missed ones, counts once the
+// owner can hardly undo it (library.DeleteWatch).
 func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.OwnerID, h held, changed func(eventlogdomain.Event) bool,
 	state func(context.Context) (out any, waiting bool, err error)) error {
 	timeout := waitTimeout(r)
-	if timeout > 0 { // else it answers at once, holding nothing
-		leave, err := a.HoldOpen(owner)
-		if err != nil {
-			return err
-		}
-		defer leave()
+	leave, err := a.holdFor(owner, timeout)
+	if err != nil {
+		return err
 	}
+	defer leave()
 	// Subscribe before reading so an answer between the read and the wait is not missed.
 	sub := a.d.Bus.Subscribe(64)
 	defer func() { sub.Close() }()
@@ -129,6 +139,7 @@ func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.Own
 	ctx, stop := a.StreamContext(r.Context())
 	defer stop()
 	last := timeout == 0
+	var deleted library.DeleteWatch
 	for {
 		out, waiting, err := state(r.Context())
 		if timeout > 0 && (err != nil || !waiting || last) {
@@ -136,14 +147,16 @@ func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.Own
 				return ended // the reason comes before what else the state says
 			}
 		}
-		if err != nil {
+		next := h
+		if deleted.Undoable(err, time.Now()) && !last {
+			next.recheck = library.DeletedRead
+		} else if err != nil {
 			return err
-		}
-		if !waiting || last {
+		} else if !waiting || last {
 			return ok(w, out)
 		}
 		var gone bool
-		again, stopAgain := h.again()
+		again, stopAgain := next.again()
 		last, gone, err = a.waitForChange(ctx, &sub, timers{deadline: deadline.C, again: again}, changed)
 		stopAgain()
 		if gone || err != nil {

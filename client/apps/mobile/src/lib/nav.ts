@@ -26,7 +26,12 @@ export type NavAction =
   | { type: "replace"; screen: Screen }
   | { type: "pop" }
   | { type: "reset"; screen: Screen }
+  /** A source is no longer on this phone: its screens go. */
+  | { type: "gone"; source: string }
   | { type: "open"; source: string; id: string; at?: AddressPlace };
+
+/** Whether a screen shows something of a source. */
+export const isOf = (s: Screen, source: string): boolean => "source" in s && s.source === source;
 
 /** A tiny screen stack. The bottom screen is never popped. */
 export function navReducer(stack: Screen[], a: NavAction): Screen[] {
@@ -39,6 +44,11 @@ export function navReducer(stack: Screen[], a: NavAction): Screen[] {
       return stack.length > 1 ? stack.slice(0, -1) : stack;
     case "reset":
       return [a.screen];
+    case "gone": {
+      const rest = stack.filter((s) => !isOf(s, a.source));
+      if (rest.length === stack.length) return stack;
+      return rest.length ? rest : [{ name: "library" }];
+    }
     case "open": {
       // From a notification or a link: the library underneath, the artifact on top, no duplicates.
       const top = stack[stack.length - 1];

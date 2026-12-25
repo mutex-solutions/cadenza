@@ -104,6 +104,12 @@ function owedList(store: SecureStoreLike) {
 /** Hears of a source a person left. What it returns is waited for before anyone else is signed in there. */
 type OnLeft = (id: string, ended: boolean) => void | Promise<void>;
 
+/** Waits for each to end, then fails as the first that failed: the sign-in goes also when a listener can't delete its part. */
+async function allDone(all: Promise<unknown>[]): Promise<void> {
+  await Promise.allSettled(all);
+  await Promise.all(all);
+}
+
 /** Keeps sources and their tokens in the Keychain (iOS) or Keystore-backed storage (Android). */
 export function createSourceStore(store: SecureStoreLike, now: () => number = Date.now) {
   const leftListeners = new Set<OnLeft>();
@@ -143,10 +149,7 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     setToken: (id: string, t: SourceToken) => store.setItemAsync(tokenKey(id), JSON.stringify(t)),
     /** Signs this phone out of one source; the source stays in the list. ended: the server ended the sign-in, not the person. */
     async signOut(id: string, ended = false): Promise<void> {
-      const gone = left(id, ended);
-      await store.deleteItemAsync(tokenKey(id));
-      await store.deleteItemAsync(deviceKey(id));
-      await gone;
+      await allDone([left(id, ended), ...[tokenKey(id), deviceKey(id)].map((k) => store.deleteItemAsync(k))]);
     },
     /**
      * Notes the account signing in to a source ("" when the server didn't say). True when someone else may have used

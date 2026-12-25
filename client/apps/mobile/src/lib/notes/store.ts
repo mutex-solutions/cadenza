@@ -71,22 +71,47 @@ export class NoteStore {
   private listeners = new Set<() => void>();
   /** Counts the times the place was emptied: a write that began before is not finished after. */
   private cleared = 0;
+  /** The emptying under way, or the last one: what is written after it began is not deleted by it. */
+  private clearing: Promise<void> = Promise.resolve();
+  /** Some file is there and could not be read. */
+  private unread = false;
 
   constructor(private readonly disk: NoteDisk) {}
 
   private load(): Promise<Map<string, NoteRecord>> {
     this.all ??= (async () => {
       const out = new Map<string, NoteRecord>();
-      const names = await this.disk.list().catch(() => []);
-      for (const { name } of names) {
-        if (!name.endsWith(".json")) continue;
-        // A file that can't be read is left alone: it may be read by a later version of the app.
-        const r = readRecord(await this.disk.read(name).catch(() => undefined));
-        if (r && fileOf(r.key) === name) out.set(r.key, r);
-      }
+      await this.readInto(out);
       return out;
     })();
     return this.all;
+  }
+
+  /** Reads the files `out` doesn't have. */
+  private async readInto(out: Map<string, NoteRecord>): Promise<void> {
+    const at = this.cleared;
+    let unread = false;
+    const names = await this.disk.list().catch(() => ((unread = true), []));
+    for (const { name } of names) {
+      const key = name.replace(/\.json$/, "");
+      if (key === name || out.has(key)) continue;
+      // A file that can't be read is left alone: it may be read by a later version of the app.
+      const r = readRecord(await this.disk.read(name).catch(() => undefined));
+      // One written or removed meanwhile is as it was left.
+      if (out.has(key) || this.writes.has(key)) continue;
+      if (r && r.key === key) out.set(key, r);
+      else unread = true;
+    }
+    if (at === this.cleared) this.unread = unread;
+  }
+
+  /** Whether every note of the place is known; files that could not be read before are tried again. */
+  async readable(): Promise<boolean> {
+    const all = await this.load();
+    const had = all.size;
+    if (this.unread) await this.readInto(all);
+    if (all.size !== had) this.changed();
+    return !this.unread;
   }
 
   /** Every note of the place, the one changed last first. */
@@ -176,16 +201,26 @@ export class NoteStore {
     await this.toDisk(key, () => this.disk.remove(fileOf(key)));
   }
 
-  /** Deletes every note of the place: the person left the source. */
+  /** Deletes every note of the place: the person left the source. Rejects when the phone still has them. */
   async clear(): Promise<void> {
-    this.cleared++;
+    const at = ++this.cleared;
     this.claims.clear();
     this.failed.clear();
     this.all = Promise.resolve(new Map());
+    this.unread = false;
     this.changed();
     // A write on its way would put its file back after the folder was emptied.
-    await Promise.all([...this.writes.values()].map((w) => w.catch(() => undefined)));
-    await this.disk.clear();
+    const before = [this.clearing, ...[...this.writes.values()].map((w) => w.catch(() => undefined))];
+    this.writes = new Map();
+    const done = Promise.all(before).then(() => this.disk.clear());
+    this.clearing = done.catch(() => undefined);
+    try {
+      await done;
+    } catch (e) {
+      // They are still there: read again, not taken for gone.
+      if (at === this.cleared) this.unread = true;
+      throw e;
+    }
   }
 
   subscribe(f: () => void): () => void {
@@ -194,7 +229,7 @@ export class NoteStore {
   }
 
   private toDisk(key: string, f: () => Promise<void>): Promise<void> {
-    const next = (this.writes.get(key) ?? Promise.resolve()).catch(() => undefined).then(f);
+    const next = (this.writes.get(key) ?? this.clearing).catch(() => undefined).then(f);
     this.writes.set(key, next);
     return next;
   }
@@ -216,12 +251,10 @@ export class Notes {
     return s;
   }
 
-  /** The person left a source, or somebody else signed in to it: its notes go. The phone's own notes never go this way. */
+  /** The person left a source, or somebody else signed in to it: its notes go. The phone's own notes never go this way. Rejects when the phone still has some. */
   async forget(sourceId: string): Promise<void> {
     if (sourceId === PHONE) return;
-    await this.of(sourceId)
-      .clear()
-      .catch(() => undefined);
+    await this.of(sourceId).clear();
   }
 }
 

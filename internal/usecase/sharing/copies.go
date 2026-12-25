@@ -11,12 +11,14 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// Copies lists the copies of one artifact you sent.
+// Copies lists the copies of one artifact you sent. Of one that was taken
+// down its source is asked again.
 func (s *Service) Copies(ctx context.Context, owner kernel.OwnerID, artifactID string) (SentCopyList, error) {
 	sent, err := s.d.Store.ListSent(ctx, owner, artifactID)
 	if err != nil {
 		return SentCopyList{}, err
 	}
+	s.askRestored(ctx, sent)
 	return s.sentWires(ctx, sent)
 }
 
@@ -86,17 +88,30 @@ func (s *Service) updateRemote(ctx context.Context, sent *sharingdomain.Sent, sn
 		return err
 	}
 	conn := Conn{URL: h.URL, Key: h.Key}
-	if _, err := s.pushFiles(ctx, sent.Owner, conn, snap.Files); err != nil {
+	keepsIDs, err := s.pushFiles(ctx, sent.Owner, conn, snap.Files)
+	if err != nil {
 		return err
 	}
+	look := s.looks.start(sent.ID)
+	defer look.end()
 	out, err := s.remote(conn).Update(ctx, conn, sent.RemoteID, s.incoming(sent.Audience, sent.To, sent.ArtifactID, snap))
 	if err != nil {
 		return err
 	}
-	// Only a source that knows the state says "taken_down"; any other answer means the page is up.
-	if down := out.State == sharingdomain.CopyTakenDown; down != sent.TakenDown {
-		sent.TakenDown = down
-		return s.d.Store.SetSentTakenDown(ctx, sent.Owner, sent.ID, down)
+	if out.State == sharingdomain.CopyTakenDown {
+		s.learnTakenDown(ctx, sent, look, true)
+		return nil
+	}
+	if !sent.TakenDown {
+		return nil
+	}
+	// "sent" for a copy known to be down counts for a public page on a source
+	// that keeps ids: both came with v0.3.5, and sources before it say "sent"
+	// either way, as v0.3.5 does for a person's copy. What the page says, asked
+	// later, counts more.
+	s.askPage(ctx, sent)
+	if keepsIDs && sent.Audience == sharingdomain.AudiencePublic {
+		s.learnTakenDown(ctx, sent, look, false)
 	}
 	return nil
 }
@@ -249,7 +264,7 @@ func (s *Service) removeWithoutHost(ctx context.Context, sent *sharingdomain.Sen
 	if held || err != nil {
 		return err
 	}
-	switch s.linkState(ctx, sent) {
+	switch s.askPage(ctx, sent) {
 	case LinkGone:
 		return nil
 	case LinkHidden:
@@ -274,6 +289,9 @@ func (s *Service) linkState(ctx context.Context, sent *sharingdomain.Sent) LinkS
 		return LinkUnknown
 	}
 	state, err := s.d.LinkChecker.CheckLink(ctx, sent.Link, sent.RemoteID)
+	if !errors.Is(ctx.Err(), context.Canceled) { // whoever asked is gone: that says nothing of the source
+		s.looks.heard(sent.HostID, err == nil, s.d.Clock.Now())
+	}
 	if err != nil {
 		s.log.Warn("a copy's link could not be checked", "copy", sent.ID, "error", err)
 		return LinkUnknown

@@ -13,11 +13,19 @@ import (
 // more text is set aside, and the app has to save again before it publishes.
 type unversionedSaves struct {
 	mu   sync.Mutex
-	last map[string]unversionedSave
+	last map[draftKey]unversionedSave
 	// moved has, by draft and client, the saves that ended up in another
 	// draft or canvas than the app shows, and whether its user was told.
-	moved map[string]map[string]bool
+	moved map[draftKey]map[string]bool
 }
+
+// draftKey names a draft: two accounts can have one with the same id.
+type draftKey struct {
+	owner kernel.OwnerID
+	id    string
+}
+
+func (d *Draft) key() draftKey { return draftKey{d.Owner, d.ID} }
 
 type unversionedSave struct {
 	client   string
@@ -30,17 +38,17 @@ func (u *unversionedSaves) note(d *Draft, client string, moved bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.last == nil {
-		u.last, u.moved = map[string]unversionedSave{}, map[string]map[string]bool{}
+		u.last, u.moved = map[draftKey]unversionedSave{}, map[draftKey]map[string]bool{}
 	}
-	if _, known := u.moved[d.ID][client]; moved && !known {
-		if u.moved[d.ID] == nil {
-			u.moved[d.ID] = map[string]bool{}
+	if _, known := u.moved[d.key()][client]; moved && !known {
+		if u.moved[d.key()] == nil {
+			u.moved[d.key()] = map[string]bool{}
 		}
-		u.moved[d.ID][client] = false
+		u.moved[d.key()][client] = false
 	}
 	// Saves are noted after they commit, so an older one can come late.
-	if u.last[d.ID].revision < d.Revision {
-		u.last[d.ID] = unversionedSave{client, d.Revision}
+	if u.last[d.key()].revision < d.Revision {
+		u.last[d.key()] = unversionedSave{client, d.Revision}
 	}
 }
 
@@ -48,7 +56,7 @@ func (u *unversionedSaves) note(d *Draft, client string, moved bool) {
 func (u *unversionedSaves) wrote(d *Draft, client string) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return u.last[d.ID] == unversionedSave{client, d.Revision}
+	return u.last[d.key()] == unversionedSave{client, d.Revision}
 }
 
 // mayPublish refuses to publish d for client unless client saved exactly what
@@ -62,10 +70,10 @@ func (u *unversionedSaves) mayPublish(d *Draft, client string) error {
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if told, moved := u.moved[d.ID][client]; !moved || told {
+	if told, moved := u.moved[d.key()][client]; !moved || told {
 		return nil
 	}
-	u.moved[d.ID][client] = true
+	u.moved[d.key()][client] = true
 	if d.ArtifactID != "" {
 		return kernel.Conflict("the draft you were editing was published or discarded somewhere else; your text is saved as a new draft").
 			WithFix("look at the canvas first, then press Publish again to publish your text as its next version")
@@ -75,9 +83,9 @@ func (u *unversionedSaves) mayPublish(d *Draft, client string) error {
 }
 
 // forget drops a draft that is gone.
-func (u *unversionedSaves) forget(id string) {
+func (u *unversionedSaves) forget(d *Draft) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	delete(u.last, id)
-	delete(u.moved, id)
+	delete(u.last, d.key())
+	delete(u.moved, d.key())
 }

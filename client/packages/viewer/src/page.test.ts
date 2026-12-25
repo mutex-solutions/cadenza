@@ -165,12 +165,18 @@ function fakeStream() {
   const s = {
     url: "",
     closed: false,
+    readyState: 1,
     addEventListener: (type: string, l: (e: MessageEvent) => void) => listeners.push([type, l]),
     close: () => {
       s.closed = true;
     },
-    push: (data: unknown, type = "change") =>
-      listeners.forEach(([t, l]) => t === type && l({ data: JSON.stringify(data) } as MessageEvent)),
+    push: (data: unknown, type = "change", lastEventId = "") =>
+      listeners.forEach(([t, l]) => t === type && l({ data: JSON.stringify(data), lastEventId } as MessageEvent)),
+    /** The connection is lost; the browser gives up when the next one gets an error for an answer. */
+    fail: (gaveUp: boolean) => {
+      s.readyState = gaveUp ? 2 : 0;
+      s.push(undefined, "error");
+    },
   };
   return s;
 }
@@ -234,10 +240,79 @@ describe("watchPage", () => {
     expect(s.closed).toBe(true);
   });
 
+  describe("when the browser gives up on the connection", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    const watched = () => {
+      document.getElementById("cz-view")!.dataset.after = "41";
+      const streams: ReturnType<typeof fakeStream>[] = [];
+      const reload = vi.fn();
+      watchPage(
+        document,
+        (url) => {
+          const s = fakeStream();
+          s.url = url;
+          streams.push(s);
+          return s;
+        },
+        reload,
+      );
+      return { streams, reload };
+    };
+
+    it("connects again and hears what it missed", () => {
+      const { streams, reload } = watched();
+      streams[0]!.push({ kind: "copy.shared", ref: "c_other" }, "change", "57");
+      streams[0]!.fail(true);
+      expect(streams).toHaveLength(1);
+      vi.advanceTimersByTime(5_000);
+      expect(streams.map((s) => s.url)).toEqual(["/api/v1/events/stream?after=41", "/api/v1/events/stream?after=57"]);
+      streams[1]!.push({ kind: "shared.changed", ref: "c_1" }, "change", "60");
+      expect(document.body.textContent).not.toContain("secret plan");
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks from where the page was drawn, or the stream began, when nothing was heard since", () => {
+      const { streams } = watched();
+      streams[0]!.fail(true);
+      vi.advanceTimersByTime(5_000);
+      expect(streams[1]!.url).toBe("/api/v1/events/stream?after=41");
+      streams[1]!.push({ ready: true }, "ready", "70");
+      streams[1]!.fail(true);
+      vi.advanceTimersByTime(60_000);
+      expect(streams[2]!.url).toBe("/api/v1/events/stream?after=70");
+    });
+
+    it("leaves a connection alone that the browser opens again itself", () => {
+      const { streams } = watched();
+      streams[0]!.fail(false);
+      vi.advanceTimersByTime(600_000);
+      expect(streams).toHaveLength(1);
+    });
+
+    it("waits longer each time, at most a minute, and starts over once it is connected", () => {
+      const { streams } = watched();
+      for (const wait of [5, 10, 20, 40, 60, 60]) {
+        const before = streams.length;
+        streams.at(-1)!.fail(true);
+        vi.advanceTimersByTime(wait * 1000 - 1);
+        expect(streams).toHaveLength(before);
+        vi.advanceTimersByTime(1);
+        expect(streams).toHaveLength(before + 1);
+      }
+      streams.at(-1)!.push(undefined, "open");
+      const before = streams.length;
+      streams.at(-1)!.fail(true);
+      vi.advanceTimersByTime(5_000);
+      expect(streams).toHaveLength(before + 1);
+    });
+  });
+
   it("follows nothing on a public page", () => {
     document.getElementById("cz-view")!.removeAttribute("data-copy");
     const open = vi.fn();
-    expect(watchPage(document, open, vi.fn())).toBeNull();
+    watchPage(document, open, vi.fn());
     expect(open).not.toHaveBeenCalled();
   });
 });

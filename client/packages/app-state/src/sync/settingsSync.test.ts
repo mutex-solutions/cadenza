@@ -5,14 +5,17 @@ import {
   isRemoved,
   joinStamps,
   knowSources,
+  newerStamps,
   notificationValues,
   parseSyncChoice,
   sourceEntries,
   stampChanges,
+  stampOwnChanges,
   syncCategory,
   syncNotifications,
   withNotifications,
 } from "./settingsSync.ts";
+import { markRemovedElsewhere, renameSource } from "../sources/sources.ts";
 import { DEFAULT_NOTIFICATION_SETTINGS } from "../notifications/preferences.ts";
 
 describe("settings sync", () => {
@@ -21,6 +24,23 @@ describe("settings sync", () => {
       font: 3,
       theme: 10,
     });
+  });
+
+  it("tells what sync set here from what the person changed meanwhile", () => {
+    const bySync = { theme: "light", size: "l" };
+    const before = { theme: "dark", font: "geist", size: "m" };
+    expect(stampOwnChanges(before, { theme: "light", font: "plex", size: "s" }, {}, bySync, 10)).toEqual({ font: 10, size: 10 });
+    // Told once: the same value chosen later is the person's.
+    expect(stampOwnChanges({ theme: "dark" }, { theme: "light" }, {}, bySync, 20)).toEqual({ theme: 20 });
+  });
+
+  it("keeps a choice made during a round of sync the newest, whatever the other device's clock says", () => {
+    expect(newerStamps({ a: 1, b: 1 }, { a: 5, b: 1, c: 0 }, { a: 90, b: 7 })).toEqual({ a: 91, b: 7, c: 0 });
+  });
+
+  it("makes no removal new when sync is joined again", () => {
+    const local = { work: { removed: true }, home: { url: "https://home", name: "Home" } };
+    expect(joinStamps("mine", local, {}, { work: 4, home: 4 }, 10)).toEqual({ work: 4, home: 10 });
   });
 
   it("stamps a change later than the value it replaces, whatever the clock says", () => {
@@ -92,6 +112,20 @@ describe("settings sync", () => {
     expect(isRemoved(v["home:7380"])).toBe(false);
     // Removing Home here changes its value, so stamping marks the removal as the newest.
     expect(stampChanges(v, sourceEntries([], stamps), stamps, 99)["home:7380"]).toBe(99);
+  });
+
+  it("sends a source kept here after a removal as removed, also when it changes here", () => {
+    const list = markRemovedElsewhere(
+      [{ id: "acme.example", url: "https://acme.example", name: "Acme", addedAt: 1 }],
+      "acme.example",
+      true,
+    );
+    const was = sourceEntries(list, { "acme.example": 7 });
+    expect(was).toEqual({ "acme.example": { removed: true } });
+    const renamed = sourceEntries(renameSource(list, "acme.example", "Work"), { "acme.example": 7 });
+    expect(stampChanges(was, renamed, { "acme.example": 7 }, 99)).toEqual({ "acme.example": 7 });
+    const back = sourceEntries(markRemovedElsewhere(list, "acme.example", false), { "acme.example": 7 });
+    expect(back).toEqual({ "acme.example": { url: "https://acme.example", name: "Acme" } });
   });
 
   it("never sends a sign-in with a source", () => {

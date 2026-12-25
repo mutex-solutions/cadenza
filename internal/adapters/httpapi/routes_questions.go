@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 
@@ -44,13 +45,14 @@ func (a *API) questionRoutes() map[string]handler {
 // post is open, until a question of that artifact changes, the timeout
 // passes or the client leaves. `cadenza wait p_…` calls it in a loop.
 func (a *API) postAnswers(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-	id, thread := r.PathValue("id"), ""
+	id := r.PathValue("id")
+	thread := "" // the last known: a read that fails names none
 	changed := func(e eventlogdomain.Event) bool {
-		return e.Kind == spec.EventQuestionChanged && (thread == "" || e.ThreadID == thread)
+		return e.Kind == spec.EventQuestionChanged && thread != "" && e.ThreadID == thread
 	}
 	return a.holdUntil(w, r, p.Owner, held{}, changed, func(ctx context.Context) (any, bool, error) {
 		out, err := a.d.Library.PostAnswers(ctx, actor(p), id)
-		thread = out.ThreadID
+		thread = cmp.Or(out.ThreadID, thread)
 		return specmap.PostAnswersToSpec(out), out.Status == spec.AnswersOpen, err
 	})
 }

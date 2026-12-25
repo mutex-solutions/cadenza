@@ -130,6 +130,7 @@ func assemble(p parts) *Server {
 	})
 	svc.Signin.OnAppSignupsAddressFull(func() { warnAppSignupsAddress(log) })
 	svc.Accounts.OnDisable(usecase.OnDisable(svc.Signin, svc.Access, svc.Sharing))
+	svc.Accounts.OnCopyRemoved(svc.Sharing.TellReadersOfCopy)
 	svc.Accounts.OnReport(svc.Legal.AccountReported)
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", cfg.requestBase(api, local))
